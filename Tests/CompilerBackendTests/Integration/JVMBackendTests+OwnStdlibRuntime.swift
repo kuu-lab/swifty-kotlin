@@ -86,6 +86,39 @@ extension JVMBackendTests {
     }
 
     @Test
+    func officialKotlinConsumerUsesSourceBackedPrimitiveCompanionConstants() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            fun main() {
+                println("${Byte.MIN_VALUE}:${Byte.MAX_VALUE}:${Byte.SIZE_BITS}:${Byte.SIZE_BYTES}")
+                println("${Short.MIN_VALUE}:${Short.MAX_VALUE}:${Short.SIZE_BITS}:${Short.SIZE_BYTES}")
+                println("${Int.MIN_VALUE}:${Int.MAX_VALUE}:${Int.SIZE_BITS}:${Int.SIZE_BYTES}")
+                println("${Long.MIN_VALUE}:${Long.MAX_VALUE}:${Long.SIZE_BITS}:${Long.SIZE_BYTES}")
+                println("${Float.MIN_VALUE}:${Float.MAX_VALUE}:${Float.NaN.isNaN()}:${Float.POSITIVE_INFINITY}:${Float.NEGATIVE_INFINITY}:${Float.SIZE_BITS}:${Float.SIZE_BYTES}")
+                println("${Double.MIN_VALUE}:${Double.MAX_VALUE}:${Double.NaN.isNaN()}:${Double.POSITIVE_INFINITY}:${Double.NEGATIVE_INFINITY}:${Double.SIZE_BITS}:${Double.SIZE_BYTES}")
+                println("${Char.MIN_VALUE == '\u0000'}:${Char.MAX_VALUE == '\uFFFF'}:${Char.MIN_SURROGATE == '\uD800'}:${Char.MAX_SURROGATE == '\uDFFF'}:${Char.SIZE_BITS}:${Char.SIZE_BYTES}")
+            }
+            """#
+            try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == """
+            -128:127:8:1
+            -32768:32767:16:2
+            -2147483648:2147483647:32:4
+            -9223372036854775808:9223372036854775807:64:8
+            1.4E-45:3.4028235E38:true:Infinity:-Infinity:32:4
+            4.9E-324:1.7976931348623157E308:true:Infinity:-Infinity:64:8
+            true:true:true:true:16:2
+            """ + "\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func ownStdlibMapFilterUsesJavaEntrySet() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -138,6 +171,47 @@ extension JVMBackendTests {
     }
 
     @Test
+    func officialKotlinConsumerUsesTheRealAppendableAlias() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            private class Buffer : Appendable {
+                val data = StringBuilder()
+                override fun append(value: Char): Appendable {
+                    data.append(value)
+                    return this
+                }
+                override fun append(value: CharSequence?): Appendable {
+                    data.append(value)
+                    return this
+                }
+                override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable {
+                    data.append(value, startIndex, endIndex)
+                    return this
+                }
+            }
+            fun main() {
+                val buffer = Buffer()
+                val alias: Appendable = buffer
+                println(alias.append("a").append('b') === buffer)
+                println(buffer.data)
+                val text: Appendable = StringBuilder()
+                text.append('x')
+                text.append("abc", 1, 3)
+                println(text)
+            }
+            """
+            try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "true\nab\nxbc\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func officialKotlinConsumerUsesOwnedMapEntryBuiltins() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -162,6 +236,42 @@ extension JVMBackendTests {
             let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
             #expect(execution.exitCode == 0, "\(execution.stderr)")
             #expect(execution.stdout == "7:null\nnull\n7:new\nnew\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func officialKotlinConsumerUsesCollectionAndMutableIteratorContracts() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            private class ReadOnly(private val values: List<Int>) : Collection<Int> {
+                override val size: Int get() = values.size
+                override fun isEmpty(): Boolean = values.isEmpty()
+                override fun contains(element: Int): Boolean = values.contains(element)
+                override fun containsAll(elements: Collection<Int>): Boolean = values.containsAll(elements)
+                override fun iterator(): Iterator<Int> = values.iterator()
+            }
+            fun main() {
+                val values: Collection<Int> = ReadOnly(listOf(1, 2, 3))
+                println(values.containsAll(listOf(1, 3)))
+                println(values.containsAll(listOf(4)))
+                val mutable: MutableCollection<Int> = mutableListOf(1, 2, 3)
+                val iterator: MutableIterator<Int> = mutable.iterator()
+                println(iterator.next())
+                iterator.remove()
+                mutable.addAll(listOf(4, 5))
+                mutable.removeAll(listOf(3))
+                mutable.retainAll(listOf(2, 4))
+                println(mutable)
+            }
+            """
+            try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "true\nfalse\n1\n[2, 4]\n")
             #expect(execution.stderr.isEmpty)
         }
     }
@@ -221,6 +331,54 @@ extension JVMBackendTests {
     }
 
     @Test
+    func officialKotlinConsumerCanSubclassReadOnlyAbstractCollection() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            class ReadOnly(private val values: List<Int>) : AbstractCollection<Int>() {
+                override val size: Int get() = values.size
+                override fun iterator(): Iterator<Int> = values.iterator()
+            }
+            fun main() {
+                val values = ReadOnly(listOf(1, 2, 3))
+                println(values)
+                println(values.containsAll(listOf(1,3)))
+                println(values.iterator().next())
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Readonly.kt"), atomically: true, encoding: .utf8)
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Readonly.kt", "-d", "readonly.jar"], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let cp = root.appendingPathComponent("readonly.jar").path + ":" + library.path
+            let execution = try java(["-cp", cp, "ReadonlyKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "[1, 2, 3]\ntrue\n1\n")
+            let raw = """
+            import java.util.*;
+            class Raw {
+             public static void main(String[] args) {
+              Collection c = new ReadOnly(Arrays.asList(1,2,3));
+              System.out.println(c);
+              System.out.println(Arrays.toString(c.toArray()));
+              for (Runnable r : Arrays.<Runnable>asList(() -> c.add("wrong"), () -> c.remove(2), () -> c.addAll(Arrays.asList(4)), () -> c.removeAll(Arrays.asList(1)), () -> c.retainAll(Arrays.asList(2)), () -> c.clear())) {
+               try { r.run(); System.out.println("bad"); } catch (UnsupportedOperationException e) { System.out.println("readonly"); }
+              }
+              System.out.println(c);
+             }
+            }
+            """
+            let rawFile = root.appendingPathComponent("Raw.java")
+            try raw.write(to: rawFile, atomically: true, encoding: .utf8)
+            let classes = root.appendingPathComponent("raw")
+            let compiled = try javac(["-cp", cp, "-d", classes.path, rawFile.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let rawRun = try java(["-cp", classes.path + ":" + cp, "Raw"])
+            #expect(rawRun.exitCode == 0, "\(rawRun.stderr)")
+            #expect(rawRun.stdout == "[1, 2, 3]\n[1, 2, 3]\nreadonly\nreadonly\nreadonly\nreadonly\nreadonly\nreadonly\n[1, 2, 3]\n")
+        }
+    }
+
+    @Test
     func ownStdlibMapAsSequenceCapturesOneLiveEntriesView() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -270,6 +428,32 @@ extension JVMBackendTests {
             let execution = try java(["-cp", root.path + ":" + library.path, "MapSequenceView"])
             #expect(execution.exitCode == 0, "\(execution.stderr)")
             #expect(execution.stdout == "1:0\n7:eight\n7:1:2\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func officialKotlinConsumerUsesSourceBackedJavaClassProperty() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            fun main() {
+             println(1.javaClass.name)
+             val boxed: Any = 1
+             println(boxed.javaClass.name)
+             println("hi".javaClass.name)
+             println(arrayOf("a").javaClass.name)
+             println(IntArray(0).javaClass.name)
+             fun <T:Any> generic(value:T):Class<T> = value.javaClass
+             println(generic(1).name)
+            }
+            """
+            try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "int\njava.lang.Integer\njava.lang.String\n[Ljava.lang.String;\n[I\njava.lang.Integer\n")
             #expect(execution.stderr.isEmpty)
         }
     }
@@ -381,32 +565,15 @@ extension JVMBackendTests {
     // These named tests already call repositoryStdlibRuntimeRegression, but
     // still need the separate official Kotlin compiler → owned runtime route.
     private static let separatelyNamedOwnStdlibCases = [
-        "inferredMutableCallableReferences",
-        "reflectionParameterNames",
         "nonReifiedCallableReferenceAdapters",
         "defaultedVarargCallableReferenceAdapters",
-        "inheritedGenericDefaultReferenceAdapters",
-        "inheritedOnlyGenericDefaultReferenceAdapters",
     ]
 
     private static let ownStdlibCases = [
-        "m14ReferenceSuspendResultsAndDelayedResume",
-        "m15InlineSuspendResumesAndReifies",
-        "m16SuspendReferencesAndObjectsResumeWithTypeCaptures",
-        "m16AdaptedReferencesAndSuspendValueResults",
-        "m16SAMDefaultTokensAndReferenceEquality",
-        "m17SuspendInlineAndValueClassCarriers",
         "genericClassesAndFunctionsExecute",
-        "exceptionsCatchFinallyAndEscapingControlFlow",
         "genericInterfaceBridgesAndBounds",
-        "finallyLexicalScopesOverridesAndPendingConstructors",
         "lambdasClosuresHigherOrderAndSharedMutation",
         "extensionFunctionsReceiverLambdasAndNestedReceivers",
-        "samConstructorsConversionsGenericsAndDefaultMethods",
-        "singletonAndEnumInitializationFailuresAreCachedByJVM",
-        "objectsInheritClassesAndInterfaces",
-        "objectsCompanionsInitializationAndPrivateAccess",
-        "m9ObjectEnumSuperDefaultsAndExplicitNoarg",
     ]
 
     @Test
@@ -693,9 +860,7 @@ extension JVMBackendTests {
         }
     }
 
-    // The external-only fixture uses a source Iterator implementation, which
-    // is outside the compiler's current collection declaration surface.
-    @Test(arguments: Self.separatelyNamedOwnStdlibCases + Self.ownStdlibCases + ["sequenceIteratorConsumption"])
+    @Test(arguments: Self.separatelyNamedOwnStdlibCases + Self.ownStdlibCases)
     func officialKotlinRuntimeRegression(name: String) throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")

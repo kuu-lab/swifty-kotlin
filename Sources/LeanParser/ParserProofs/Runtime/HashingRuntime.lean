@@ -93,9 +93,48 @@ end ParserProofs.Runtime.ContentAddressedHeaderEncode
 
 namespace ParserProofs.Runtime.ContentAddressedKey
 
-@[export kswiftk_lean_content_addressed_key_encode]
-def encode (parts : Array ByteArray) : ByteArray :=
-  ParserProofs.ContentAddressedKey.encode parts
+structure Input where
+  bytes : ByteArray
+  partCount : UInt64
+
+structure Result where
+  valid : Bool
+  byteCount : UInt64
+  packedBytes : Array UInt64
+
+private def decode (input : Input) : Option (Array ByteArray) := do
+  let mut offset := 0
+  let mut parts := #[]
+  for _ in [:input.partCount.toNat] do
+    if offset + 8 > input.bytes.size then failure
+    let mut length : UInt64 := 0
+    for i in [:8] do
+      length := length ||| (input.bytes[offset + i]!.toUInt64 <<< UInt64.ofNat (8 * i))
+    offset := offset + 8
+    let stop := offset + length.toNat
+    if stop > input.bytes.size then failure
+    parts := parts.push ⟨input.bytes.data.extract offset stop⟩
+    offset := stop
+  if offset != input.bytes.size then none else some parts
+
+private def pack (bytes : ByteArray) : Array UInt64 := Id.run do
+  let mut words := #[]
+  let mut word : UInt64 := 0
+  for i in [:bytes.size] do
+    word := word ||| (bytes[i]!.toUInt64 <<< UInt64.ofNat (8 * (i % 8)))
+    if i % 8 == 7 then
+      words := words.push word
+      word := 0
+  if bytes.size % 8 != 0 then words := words.push word
+  return words
+
+-- @describe word ParserProofs.Runtime.ContentAddressedKey.run
+def run (input : Input) : Result :=
+  match decode input with
+  | none => ⟨false, 0, #[]⟩
+  | some parts =>
+    let bytes := ParserProofs.ContentAddressedKey.encode parts
+    ⟨true, bytes.size.toUInt64, pack bytes⟩
 
 end ParserProofs.Runtime.ContentAddressedKey
 

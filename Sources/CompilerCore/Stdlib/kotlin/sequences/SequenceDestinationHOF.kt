@@ -1,50 +1,5 @@
 package kotlin.sequences
 
-public inline fun <T, C : MutableCollection<in T>> Sequence<T>.filterTo(
-    destination: C,
-    predicate: (T) -> Boolean
-): C {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (predicate(element)) destination.add(element)
-    }
-    return destination
-}
-
-public inline fun <T, C : MutableCollection<in T>> Sequence<T>.filterNotTo(
-    destination: C,
-    predicate: (T) -> Boolean
-): C {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (!predicate(element)) destination.add(element)
-    }
-    return destination
-}
-
-public fun <T, R, C : MutableCollection<R>> Sequence<T>.mapTo(
-    destination: C,
-    transform: (T) -> R
-): C {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) destination.add(transform(iterator.next()))
-    return destination
-}
-
-public fun <T, R : Any, C : MutableCollection<R>> Sequence<T>.mapNotNullTo(
-    destination: C,
-    transform: (T) -> R?
-): C {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        val item = transform(iterator.next())
-        if (item != null) destination.add(item)
-    }
-    return destination
-}
-
 public fun <T, R, C : MutableCollection<R>> Sequence<T>.mapIndexedTo(
     destination: C,
     transform: (Int, T) -> R
@@ -66,18 +21,6 @@ public fun <T, R, C : MutableCollection<R>> Sequence<T>.mapIndexedTo(
 public inline fun <T, R, C : MutableCollection<in R>> Sequence<T>.flatMapTo(
     destination: C,
     transform: (T) -> Iterable<R>
-): C {
-    for (element in this) {
-        val list = transform(element)
-        destination.addAll(list)
-    }
-    return destination
-}
-
-@IgnorableReturnValue
-public inline fun <T, R, C : MutableCollection<in R>> Sequence<T>.flatMapTo(
-    destination: C,
-    transform: (T) -> Sequence<R>
 ): C {
     for (element in this) {
         val list = transform(element)
@@ -150,17 +93,6 @@ public inline fun <T, R, C : MutableCollection<in R>> Sequence<T>.flatMapIndexed
     return destination
 }
 
-public fun <C : MutableCollection<in T>, T : Any> Sequence<T?>.filterNotNullTo(
-    destination: C
-): C {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (element != null) destination.add(element)
-    }
-    return destination
-}
-
 public inline fun <reified R, C : MutableCollection<in R>> Sequence<*>.filterIsInstanceTo(
     destination: C
 ): C {
@@ -170,9 +102,4 @@ public inline fun <reified R, C : MutableCollection<in R>> Sequence<*>.filterIsI
         if (element is R) destination.add(element)
     }
     return destination
-}
-
-@Suppress("UNCHECKED_CAST")
-public inline fun <reified R> Sequence<*>.filterIsInstance(): Sequence<R> {
-    return filter { it is R } as Sequence<R>
 }

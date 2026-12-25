@@ -383,7 +383,7 @@ struct ReflectKCallableSourceTests {
     private static let fixture = SemaFixture(surface: "KCallable", includeStdlib: true)
 
     @Test func bundledContractHasSourceBackedMembers() throws {
-        let (sema, interner) = try Self.fixture.shared()
+        let (sema, interner) = try Self.fixture.make(source: "fun noop() {}")
         let owner = ["kotlin", "reflect", "KCallable"].map(interner.intern)
         for name in ["call", "callBy", "parameters", "typeParameters", "visibility", "isFinal", "isOpen", "isAbstract", "isSuspend", "annotations"] {
             let member = try #require(sema.symbols.lookup(fqName: owner + [interner.intern(name)]))

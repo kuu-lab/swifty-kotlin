@@ -1,4 +1,5 @@
 import ParserProofs.FrontendOperators
+import ParserProofs.Runtime.FrontendOperatorsRuntime
 
 section
 namespace ParserProofs.Tests.BinaryOperators
@@ -65,4 +66,19 @@ namespace ParserProofs
 
 end ParserProofs
 
+end
+
+
+section
+namespace ParserProofs.Tests.CompoundAssignmentBinding
+
+open ParserProofs.Runtime.CompoundAssignmentFFI
+
+#guard (run ⟨2, 255, 0, 0, 0, 0⟩).plan == 3
+#guard (run ⟨2, 255, 0, 1, 0, 0⟩).plan == 0
+#guard (run ⟨2, 0, 255, 0, 0, 0⟩).plan == 5
+#guard (run ⟨6, 0, 0, 0, 0, 255⟩).plan == 6
+#guard (run ⟨255, 255, 255, 255, 255, 255⟩).plan == 0
+
+end ParserProofs.Tests.CompoundAssignmentBinding
 end

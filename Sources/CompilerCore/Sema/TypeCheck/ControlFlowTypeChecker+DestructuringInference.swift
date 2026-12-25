@@ -78,7 +78,10 @@ extension ControlFlowTypeChecker {
                 sema: sema,
                 interner: interner
             )
-            let candidates = allComponentMembers.filter {
+            let memberVisibility = componentMemberVisibility(
+                allComponentMembers, receiverType: rhsType, range: range, ctx: declCtx
+            )
+            let candidates = memberVisibility.visible.filter {
                 ctx.cachedSymbol($0)?.flags.contains(.operatorFunction) == true
             }
 
@@ -97,7 +100,8 @@ extension ControlFlowTypeChecker {
                 let extensionCandidate = selectComponentOperatorExtension(
                     named: componentName,
                     receiverType: rhsType,
-                    ctx: ctx
+                    ctx: ctx,
+                    allowUnscopedFallback: memberVisibility.invisible.isEmpty
                 )
                 if let candidate = extensionCandidate,
                    let signature = sema.symbols.functionSignature(for: candidate)
@@ -109,11 +113,17 @@ extension ControlFlowTypeChecker {
                         sema: sema
                     )
                     sema.bindings.bindDestructuringComponentCallee(id, index: index, symbol: candidate)
-                } else if allComponentMembers.contains(where: { driver.helpers.isNonOperatorConventionFunction($0, sema: sema) }) {
+                } else if memberVisibility.visible.contains(where: { driver.helpers.isNonOperatorConventionFunction($0, sema: sema) }) {
                     ctx.sema.diagnostics.error(
                         "KSWIFTK-SEMA-0432",
                         "'operator' modifier is required on 'component\(componentIndex)' in '\(driver.helpers.conventionReceiverDisplayName(rhsType, sema: sema, interner: interner))'.",
                         range: range
+                    )
+                    componentType = sema.types.errorType
+                } else if let invisible = memberVisibility.invisible.first {
+                    driver.helpers.emitVisibilityError(
+                        for: invisible, name: interner.resolve(componentName), range: range,
+                        diagnostics: sema.diagnostics
                     )
                     componentType = sema.types.errorType
                 } else {
@@ -250,13 +260,17 @@ extension ControlFlowTypeChecker {
                 sema: sema,
                 interner: interner
             )
-            let candidates = allComponentMembers.filter {
+            let memberVisibility = componentMemberVisibility(
+                allComponentMembers, receiverType: elementType, range: range, ctx: ctx
+            )
+            let candidates = memberVisibility.visible.filter {
                 ctx.cachedSymbol($0)?.flags.contains(.operatorFunction) == true
             }
             let extensionCandidate = selectComponentOperatorExtension(
                 named: componentName,
                 receiverType: elementType,
-                ctx: ctx
+                ctx: ctx,
+                allowUnscopedFallback: memberVisibility.invisible.isEmpty
             )
 
             let componentType: TypeID
@@ -272,11 +286,17 @@ extension ControlFlowTypeChecker {
                     sema: sema
                 )
                 sema.bindings.bindDestructuringComponentCallee(id, index: index, symbol: candidate)
-            } else if allComponentMembers.contains(where: { driver.helpers.isNonOperatorConventionFunction($0, sema: sema) }) {
+            } else if memberVisibility.visible.contains(where: { driver.helpers.isNonOperatorConventionFunction($0, sema: sema) }) {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0432",
                     "'operator' modifier is required on 'component\(componentIndex)' in '\(driver.helpers.conventionReceiverDisplayName(elementType, sema: sema, interner: interner))'.",
                     range: range
+                )
+                componentType = sema.types.errorType
+            } else if let invisible = memberVisibility.invisible.first {
+                driver.helpers.emitVisibilityError(
+                    for: invisible, name: interner.resolve(componentName), range: range,
+                    diagnostics: sema.diagnostics
                 )
                 componentType = sema.types.errorType
             } else {
@@ -421,17 +441,48 @@ extension ControlFlowTypeChecker {
         }
     }
 
+    /// Positional components are ordinary member calls on the destructured
+    /// value (or loop element), including protected explicit-receiver rules.
+    private func componentMemberVisibility(
+        _ candidates: [SymbolID],
+        receiverType: TypeID,
+        range: SourceRange,
+        ctx: TypeInferenceContext
+    ) -> (visible: [SymbolID], invisible: [SemanticSymbol]) {
+        let sema = ctx.sema
+        let receiverClass = driver.helpers.jvmProtectedReceiverClass(
+            of: receiverType, types: sema.types, symbols: sema.symbols
+        )
+        var visible: [SymbolID] = []
+        var invisible: [SemanticSymbol] = []
+        for candidate in candidates {
+            guard let symbol = ctx.cachedSymbol(candidate) else { continue }
+            if ctx.visibilityChecker.isAccessible(
+                symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol,
+                usageRange: range, receiverClass: receiverClass, receiverIsExplicit: true
+            ) {
+                visible.append(candidate)
+            } else {
+                invisible.append(symbol)
+            }
+        }
+        return (visible, invisible)
+    }
+
     private func selectComponentOperatorExtension(
         named componentName: InternedString,
         receiverType: TypeID,
-        ctx: TypeInferenceContext
+        ctx: TypeInferenceContext,
+        allowUnscopedFallback: Bool
     ) -> SymbolID? {
         let sema = ctx.sema
         let nonNullReceiver = sema.types.makeNonNullable(receiverType)
 
         return LeanParser.selectComponentOperatorExtension(
             scoped: ctx.filterByVisibility(ctx.cachedScopeLookup(componentName)).visible,
-            fallback: { sema.symbols.lookupByShortName(componentName) },
+            // An inaccessible member may be bypassed by a visible lexical
+            // extension, not by an unimported compatibility fallback.
+            fallback: { allowUnscopedFallback ? sema.symbols.lookupByShortName(componentName) : [] },
             facts: { candidate in
                 let symbol = ctx.cachedSymbol(candidate)
                 let isFunction = symbol?.kind == .function

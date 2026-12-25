@@ -1,6 +1,6 @@
 import ParserProofs.TypeInference
 import ParserProofs.TypeGraph
-import ParserProofs.Runtime.PrimitiveUpperBound
+import ParserProofs.Runtime.TypeConstraintBoundRuntime
 import ParserProofs.PlatformInterop
 
 section
@@ -159,6 +159,75 @@ private def cyclicQueries : Queries Id where
 
 #guard (firstMatchingNominal cyclicQueries [0] {}).run == some 50
 #guard (firstMatchingNominal cyclicQueries [1, 2] {}).run == none
+
+
+-- A shared DAG node remains observable on each separate structural path.
+private def sharedQueries : Queries (StateM (List Query)) where
+  readableCapture := fun type => log (.capture type) type
+  inspect := fun type => log (.inspect type) (match type with
+    | 0 => .intersection [1, 2, 3]
+    | 1 | 2 => .intersection [5]
+    | 5 => .nominal 50 15
+    | 3 => .nominal 30 13
+    | _ => .terminal)
+  declaredBounds := fun symbol => log (.bounds symbol) []
+  matchesNominal := fun symbol => log (.nominal symbol) (symbol == 13)
+
+theorem sharedNodeKeepsBothVisitsAndFirstMatch :
+    let run := (firstMatchingNominal sharedQueries [0] {}).run []
+    run.1 = some 30 ∧ run.2.reverse = [
+      .capture 0, .inspect 0,
+      .capture 1, .inspect 1, .capture 5, .inspect 5, .nominal 15,
+      .capture 2, .inspect 2, .capture 5, .inspect 5, .nominal 15,
+      .capture 3, .inspect 3, .nominal 13
+    ] := by native_decide
+
+-- A new parameter resets only the structural path; its visited symbol is
+-- retained, so the same structural node can occur in the new segment.
+private def resetQueries : Queries (StateM (List Query)) where
+  readableCapture := fun type => log (.capture type) type
+  inspect := fun type => log (.inspect type) (match type with
+    | 0 => .intersection [1, 2]
+    | 1 => .parameter 10 none
+    | 2 => .nominal 20 12
+    | _ => .terminal)
+  declaredBounds := fun symbol => log (.bounds symbol) [0]
+  matchesNominal := fun symbol => log (.nominal symbol) true
+
+theorem parameterRestartsOnlyStructuralSegment :
+    let run := (firstMatchingNominal resetQueries [0] {}).run []
+    run.1 = some 20 ∧ run.2.reverse = [
+      .capture 0, .inspect 0, .capture 1, .inspect 1, .bounds 10,
+      .capture 0, .inspect 0, .capture 1, .inspect 1,
+      .capture 2, .inspect 2, .nominal 12
+    ] := by native_decide
+
+-- A malformed structural-only cycle must fail the entire search; the later
+-- matching sibling is not a valid result from an invalid graph.
+private def structuralCycleQueries : Queries (StateM (List Query)) where
+  readableCapture := fun type => log (.capture type) type
+  inspect := fun type => log (.inspect type) (match type with
+    | 0 => .intersection [1, 2]
+    | 1 => .intersection [0]
+    | 2 => .nominal 20 12
+    | _ => .terminal)
+  declaredBounds := fun symbol => log (.bounds symbol) []
+  matchesNominal := fun symbol => log (.nominal symbol) true
+
+theorem malformedStructuralCycleFailsWholeTraversal :
+    let run := (firstMatchingNominal structuralCycleQueries [0] {}).run []
+    run.1 = none ∧ run.2.reverse = [
+      .capture 0, .inspect 0, .capture 1, .inspect 1, .capture 0
+    ] := by native_decide
+
+-- Deep valid structural chains are not cut off at an arbitrary limit.
+private def deepQueries : Queries Id where
+  readableCapture := pure
+  inspect := fun id => if id < 4096 then .intersection [id + 1] else .nominal id 9
+  declaredBounds := fun _ => []
+  matchesNominal := fun _ => true
+
+example : (firstMatchingNominal deepQueries [0] {}).run = some 4096 := by native_decide
 
 end ParserProofs.Tests.TypeGraph
 

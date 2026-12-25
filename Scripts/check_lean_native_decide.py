@@ -10,9 +10,16 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = Path("Sources/LeanParser/ParserProofs")
 BACKEND_SOURCE = Path("Sources/LeanParser/BackendProofs")
+SEMA_SOURCE = Path("Sources/LeanParser/SemaProofs")
+KIR_SOURCE = Path("Sources/LeanParser/KIRProofs")
 # Preserve the existing ParserProofs-relative baseline keys. New domain paths
 # use a disjoint prefix so the same filename cannot share an allowance.
-PRODUCTION_SOURCES = ((SOURCE, Path()), (BACKEND_SOURCE, Path("BackendProofs")))
+PRODUCTION_SOURCES = (
+    (SOURCE, Path()),
+    (BACKEND_SOURCE, Path("BackendProofs")),
+    (SEMA_SOURCE, Path("SemaProofs")),
+    (KIR_SOURCE, Path("KIRProofs")),
+)
 BASELINE = Path("Scripts/lean_native_decide_baseline.tsv")
 TOKEN = re.compile(
     r"""(?P<char>'(?:[^'\\
