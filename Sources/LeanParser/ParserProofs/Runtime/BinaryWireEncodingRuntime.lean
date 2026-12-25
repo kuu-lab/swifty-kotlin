@@ -2,6 +2,135 @@ import ParserProofs.BinaryWireEncoding
 
 set_option warningAsError true
 
+section
+
+/- Original module: LEB128SignedToUnsigned. -/
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+/-
+Record-shaped signed LEB128 encoding for the generated word binding.
+-/
+
+namespace ParserProofs.Runtime.LEB128Signed
+
+structure Input where
+  bits : UInt64
+
+structure Result where
+  b0 : UInt64
+  b1 : UInt64
+  b2 : UInt64
+  b3 : UInt64
+  b4 : UInt64
+  b5 : UInt64
+  b6 : UInt64
+  b7 : UInt64
+  b8 : UInt64
+  b9 : UInt64
+  count : UInt64
+
+private def byteAt (bytes : List Nat) (index : Nat) : UInt64 :=
+  UInt64.ofNat (bytes.getD index 0)
+
+-- @describe word ParserProofs.Runtime.LEB128Signed.run
+def run (input : Input) : Result :=
+  let bytes := ParserProofs.LEB128.encodeSigned input.bits.toInt64.toInt
+  ⟨byteAt bytes 0, byteAt bytes 1, byteAt bytes 2, byteAt bytes 3, byteAt bytes 4,
+   byteAt bytes 5, byteAt bytes 6, byteAt bytes 7, byteAt bytes 8, byteAt bytes 9,
+   UInt64.ofNat bytes.length⟩
+
+end ParserProofs.Runtime.LEB128Signed
+end
+
+section
+/-
+Record-shaped unsigned LEB128 encoding for the generated word binding.
+-/
+
+namespace ParserProofs.Runtime.LEB128Unsigned
+
+structure Input where
+  value : UInt64
+
+structure Result where
+  b0 : UInt64
+  b1 : UInt64
+  b2 : UInt64
+  b3 : UInt64
+  b4 : UInt64
+  b5 : UInt64
+  b6 : UInt64
+  b7 : UInt64
+  b8 : UInt64
+  b9 : UInt64
+  count : UInt64
+
+private def byteAt (bytes : List Nat) (index : Nat) : UInt64 :=
+  UInt64.ofNat (bytes.getD index 0)
+
+-- @describe word ParserProofs.Runtime.LEB128Unsigned.run
+def run (input : Input) : Result :=
+  let bytes := ParserProofs.LEB128.encodeUnsigned input.value.toNat
+  ⟨byteAt bytes 0, byteAt bytes 1, byteAt bytes 2, byteAt bytes 3, byteAt bytes 4,
+   byteAt bytes 5, byteAt bytes 6, byteAt bytes 7, byteAt bytes 8, byteAt bytes 9,
+   UInt64.ofNat bytes.length⟩
+
+end ParserProofs.Runtime.LEB128Unsigned
+end
+
+end
+
+section
+
+/- Original module: ProtoFixed64. -/
+
+namespace ParserProofs.Runtime.ProtoFixed64
+
+structure ScanInput where
+  bytes : ByteArray
+  offset : UInt64
+
+structure ScanResult where
+  outcome : UInt8
+  consumed : UInt64
+  value : UInt64
+
+-- @describe word ParserProofs.Runtime.ProtoFixed64.run
+def run (input : ScanInput) : ScanResult :=
+  let offset := input.offset.toNat
+  match ProtoFixed64.decode input.bytes.size
+      (fun index => (input.bytes.get! index).toNat) offset with
+  | .ok (value, next) => ⟨0, UInt64.ofNat (next - offset), UInt64.ofNat value⟩
+  | .error .truncated => ⟨1, 0, 0⟩
+  | .error .offsetOutOfRange => ⟨2, 0, 0⟩
+
+theorem run_success (input : ScanInput) (value next : Nat)
+    (decoded : ProtoFixed64.decode input.bytes.size
+      (fun index => (input.bytes.get! index).toNat) input.offset.toNat = .ok (value, next)) :
+    (run input).outcome = 0 ∧ (run input).consumed = 8 ∧ (run input).value.toNat = value := by
+  obtain ⟨valueEq, nextEq, _⟩ := ProtoFixed64.decode_success _ _ _ _ _ decoded
+  have fits : value < 2 ^ 64 := by
+    rw [valueEq]
+    exact ProtoFixed64.littleEndian_fits_uint64 _ _ (fun index => UInt8.toNat_lt _)
+  have consumed : next - input.offset.toNat = 8 := by omega
+  simp [run, decoded, consumed, Nat.mod_eq_of_lt fits]
+
+theorem run_failure_does_not_consume (input : ScanInput) (error : ProtoFixed64.ReadError)
+    (decoded : ProtoFixed64.decode input.bytes.size
+      (fun index => (input.bytes.get! index).toNat) input.offset.toNat = .error error) :
+    (run input).consumed = 0 := by
+  cases error <;> simp [run, decoded]
+
+end ParserProofs.Runtime.ProtoFixed64
+
+end
+
+section
+
+/- Original module: ProtoLengthToRuntime. -/
+
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 
 section
@@ -163,4 +292,6 @@ def run (input : ScanInput) : ScanResult :=
   | .overflow next => ⟨2, UInt64.ofNat next, 0⟩
 
 end ParserProofs.Runtime.ProtoVarint
+end
+
 end
