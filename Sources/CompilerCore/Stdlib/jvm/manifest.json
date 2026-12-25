@@ -1609,6 +1609,11 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/TypeAliases.kt",
+      "virtualPath": "<kswiftk-jvm>/collection-constructor-aliases.kt",
+      "excludeFromStdlibBuild": true
+    },
+    {
       "path": "declarations/CollectionTerminalFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collections-terminal.kt",
       "excludeFromStdlibBuild": true
