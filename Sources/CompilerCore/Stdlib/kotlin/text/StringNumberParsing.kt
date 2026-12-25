@@ -225,4 +225,3 @@ private fun parseUnsignedLong(input: CharSequence, radix: Int): ULong? {
 
 public fun String?.toBoolean(): Boolean =
     this != null && this.equals("true", ignoreCase = true)
-
