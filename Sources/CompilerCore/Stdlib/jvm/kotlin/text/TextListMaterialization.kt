@@ -26,3 +26,5 @@ inline fun <R> CharSequence.zipWithNext(transform: (Char, Char) -> R): List<R> {
     }
     return result
 }
+
+public fun CharSequence.toMutableList(): MutableList<Char> = toCollection(ArrayList<Char>(length))

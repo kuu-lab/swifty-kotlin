@@ -23,3 +23,14 @@ inline fun CharSequence.toSet(): Set<Char> {
         }
     }
 }
+
+public fun CharSequence.toHashSet(): java.util.HashSet<Char> {
+    val observedLength = length
+    val expectedSize = if (observedLength < 128) observedLength else 128
+    val capacity = when {
+        expectedSize < 0 -> expectedSize
+        expectedSize < 3 -> expectedSize + 1
+        else -> expectedSize * 4 / 3 + 1
+    }
+    return toCollection(java.util.HashSet<Char>(capacity))
+}
