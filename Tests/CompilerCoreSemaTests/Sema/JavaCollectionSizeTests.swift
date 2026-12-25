@@ -1,6 +1,71 @@
 @testable import CompilerCore
-@testable import CompilerTestSupport
+import Foundation
 import Testing
+@testable import CompilerTestSupport
+
+@Suite
+struct JavaCollectionSizeTests {
+    @Test
+    func javaCollectionListSizes() throws {
+        let source = """
+        import java.util.Collections
+        import java.util.LinkedList
+        fun <L : List<Int>> bounded(values: L) = Collections.checkedList(values, Int::class.java).size
+        fun main() {
+            val checked = Collections.checkedList(listOf(1), Int::class.java)
+            val backing = mutableListOf(1, 2)
+            val synchronized = Collections.synchronizedList(backing)
+            val unmodifiable = Collections.unmodifiableList(backing)
+            println(checked.size)
+            println(synchronized.size)
+            println(unmodifiable.size)
+            println(LinkedList(backing).size)
+        }
+        """
+        let context = makeContextFromSource(source, includeStdlib: true)
+        do { try runSema(context) } catch {}
+        let errors = context.errorDiagnostics
+        #expect(errors.isEmpty, "\(errors)")
+    }
+
+    @Test
+    func checkedListRetainsInvariantElementType() throws {
+        let context = makeContextFromSource("""
+        import java.util.Collections
+        fun wrong(values: MutableList<Int>) = Collections.checkedList(values, String::class.java)
+        fun widened(values: MutableList<String>) = Collections.checkedList(values, Any::class.java)
+        """, includeStdlib: true)
+        do { try runSema(context) } catch {}
+        let errors = context.errorDiagnostics
+        let lines = Set(errors.compactMap { error in
+            error.primaryRange.map { context.sourceManager.lineColumn(of: $0.start).line }
+        })
+        #expect(lines.isSuperset(of: [2, 3]), "\(errors)")
+    }
+
+    @Test
+    func userDefinedJavaPackageFunctionKeepsKotlinArgumentRules() throws {
+        try withTemporaryFile(contents: """
+        package java.util
+        object Collections {
+            fun <T> checkedList(list: MutableList<T>, type: T): MutableList<T> = list
+        }
+        fun bad(values: List<Int>) = Collections.checkedList(values, 1)
+        """) { path in
+            let context = makeCompilationContext(inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false)
+            do { try runSema(context) } catch {}
+            let errors = context.errorDiagnostics
+            #expect(errors.count == 1 && errors[0].code == "KSWIFTK-SEMA-0473", "\(errors)")
+        }
+    }
+}
+
+/// KUU-4428: bundled java.util.Vector/Hashtable are JVM classes, not typealiases.
+/// Modelling them as `typealias Vector<E> = ArrayList<E>` /
+/// `typealias Hashtable<K, V> = HashMap<K, V>` forced `elements()`/`keys()`/
+/// `contains(value)` to live in source-backed extensions that only resolved
+/// through the importless atomic-stdlib fallback, so ordinary member calls
+/// without an explicit extension import were rejected with SEMA-0024.
 
 extension JavaCollectionSizeTests {
     @Test
