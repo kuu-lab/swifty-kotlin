@@ -390,21 +390,6 @@ extension CallLowerer {
             return true
         }()
 
-        if let lowered = lowerLegacyReduceRightOrNullFallback(
-            receiverExpr: receiverExpr,
-            calleeNameStr: calleeNameStr,
-            args: args,
-            sema: sema,
-            interner: interner,
-            chosenBase64Callee: chosenBase64Callee,
-            loweredReceiverID: loweredReceiverID,
-            normalizedArgIDs: normalizedArgIDs,
-            result: result,
-            instructions: &instructions
-        ) {
-            return lowered
-        }
-
         if let storedObjectProperty = tryLowerObjectLiteralStoredPropertyRead(
             exprID,
             loweredReceiverID: loweredReceiverID,
@@ -496,7 +481,18 @@ extension CallLowerer {
             )
         }
 
-        if let lowered = lowerPrimitiveMemberConversionCall(
+        let selectedNullablePrimitiveExtension = chosenCalleeForArgumentAdaptation.map { selected in
+            guard sema.symbols.isSourceBackedSymbol(selected),
+                  !sema.symbols.isSyntheticStubSymbol(selected),
+                  let receiver = sema.symbols.functionSignature(for: selected)?.receiverType,
+                  case .primitive(_, .nullable) = sema.types.kind(of: receiver)
+            else { return false }
+            return true
+        } ?? false
+        // A nullable primitive extension is an ordinary selected declaration,
+        // not the intrinsic conversion on a non-null primitive member.
+        if !selectedNullablePrimitiveExtension,
+           let lowered = lowerPrimitiveMemberConversionCall(
             exprID,
             receiverExpr: receiverExpr,
             calleeNameStr: calleeNameStr,
@@ -528,19 +524,6 @@ extension CallLowerer {
         }
 
         if !isSourceBackedMemberCall, !isSourceBackedIterableCollectionCall, !isSourceBackedArrayIterableCall {
-            if emitUnresolvedCollectionIsNullOrEmpty(
-                memberName: calleeName,
-                sourceArgumentCount: args.count,
-                binding: callBinding,
-                receiverExpr: receiverExpr,
-                receiver: loweredReceiverID,
-                result: result,
-                sema: sema,
-                interner: interner,
-                instructions: &instructions
-            ) {
-                return result
-            }
             if let lowered = lowerLegacySingleArgStringMemberCall(
                 receiverExpr: receiverExpr,
                 calleeName: calleeName,
@@ -632,8 +615,20 @@ extension CallLowerer {
                 sema: sema,
                 interner: interner
             ) != nil
-        let emissionBinding = usesSequenceCompatibility ? nil : callBinding
-        let isSuperCall = !usesSequenceCompatibility && sema.bindings.isSuperCallExpr(exprID)
+        // The bootstrap concrete reduction route has no authoritative Sema
+        // binding. Keep the previous unbound eligibility, but use normal
+        // receiver placement, callable ABI adaptation and call emission.
+        let unboundReductionCallee = chosenBase64Callee == nil
+            ? unboundConcreteCollectionReduceRightOrNullCallee(
+                memberName: calleeName,
+                receiverType: sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
+                sourceArgumentCount: args.count,
+                sema: sema,
+                interner: interner
+            ) : nil
+        let usesCompatibility = usesSequenceCompatibility || unboundReductionCallee != nil
+        let emissionBinding = usesCompatibility ? nil : callBinding
+        let isSuperCall = !usesCompatibility && sema.bindings.isSuperCallExpr(exprID)
 
         var qualifiedSuperType: SymbolID?
         if isSuperCall,
@@ -693,7 +688,8 @@ extension CallLowerer {
             sourceArgExprs: args.map(\.expr),
             sourceArgLabels: args.map(\.label),
             callExprID: exprID,
-            ast: ast
+            ast: ast,
+            unboundCompatibilityCallee: unboundReductionCallee
         )
         return result
     }
