@@ -138,6 +138,9 @@ kswiftk_setup_compile_cache_env
 # Without identical flags SwiftPM may invalidate the incremental cache and
 # rebuild from scratch.
 kswiftk_append_compile_cache_flags command
+if [[ "$supports_parallel_flags" == true ]]; then
+    kswiftk_append_frontend_thread_flags command "$@"
+fi
 
 # -j and --num-workers both fall back to the same autodetected core count;
 # detect_workers forks nproc/sysctl, so cache its result across both callers
