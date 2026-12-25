@@ -2,6 +2,8 @@
 
 package kotlin.collections
 
+public fun <T> Iterable<T>.withIndex(): Iterable<IndexedValue<T>> = IndexingIterable(this)
+
 public fun <T> Iterable<Iterable<T>>.flatten(): List<T> {
     val result = mutableListOf<T>()
     for (element in this) {

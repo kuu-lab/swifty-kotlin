@@ -142,10 +142,6 @@ private func runtimeFoundationPlistToKotlin(_ object: Any?) -> Int {
     return runtimeNullSentinelInt
 }
 
-private func runtimeFoundationStringListRaw(_ strings: [String]) -> Int {
-    runtimeMakeListRaw(strings.map(runtimeMakeStringRaw))
-}
-
 private func runtimeFoundationMapRaw(_ dictionary: [String: Any]?) -> Int {
     guard let dictionary else { return runtimeNullSentinelInt }
     var keys: [Int] = []
@@ -1250,7 +1246,7 @@ public func __kk_foundation_uuid_string(_ handle: Int, _ outThrown: UnsafeMutabl
 public func __kk_foundation_thread_callstack(_ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        return runtimeFoundationStringListRaw(Thread.callStackSymbols)
+        return runtimeMakeStringListRaw(Thread.callStackSymbols)
         #else
         return runtimeMakeListRaw([])
         #endif
