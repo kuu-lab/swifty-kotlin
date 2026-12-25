@@ -188,7 +188,6 @@ fun __jvmGenericArrayComponentType(type: Any): Any = null!!
 fun __jvmLoadClass(name: String, initialize: Boolean, loader: Any?): Any = null!!
 fun __jvmClassAnnotation(type: Any, annotationType: Any): Annotation? = null
 fun __jvmAnnotations(element: Any): Array<Annotation> = null!!
-fun __jvmAnnotationsByType(element: Any, type: Any): Array<Annotation> = null!!
 fun __jvmMethodName(method: Any): String = null!!
 fun __jvmMethodReturn(method: Any): Any = null!!
 fun __jvmMethodDefault(method: Any): Any? = null

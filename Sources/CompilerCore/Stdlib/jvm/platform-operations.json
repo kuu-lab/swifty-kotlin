@@ -1183,13 +1183,6 @@
     "kind": "interface"
   },
   {
-    "symbol": "__jvmAnnotationsByType",
-    "owner": "java/lang/reflect/AnnotatedElement",
-    "name": "getAnnotationsByType",
-    "descriptor": "(Ljava/lang/Class;)[Ljava/lang/annotation/Annotation;",
-    "kind": "interface"
-  },
-  {
     "symbol": "__jvmMethodName",
     "owner": "java/lang/reflect/Method",
     "name": "getName",
