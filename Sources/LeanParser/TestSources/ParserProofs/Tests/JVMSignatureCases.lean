@@ -3,7 +3,7 @@ import ParserProofs.Runtime.JVMPropertySignature
 import ParserProofs.JVMMetadataPlans
 import ParserProofs.Runtime.JVMSignatureVariables
 import ParserProofs.JVMGenericSignaturePlans
-import ParserProofs.MetadataConstantEncoding
+import ParserProofs.CompactMetadataWire
 
 section
 
