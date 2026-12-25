@@ -56,6 +56,7 @@ fun __jvmLowercase(value: String, locale: Any): String = null!!
 fun __jvmStringFormat(format: String, args: Array<out Any?>): String = null!!
 fun __jvmStringFormatLocale(locale: java.util.Locale?, format: String, args: Array<out Any?>): String = null!!
 fun __jvmEqualsIgnoreCase(value: String, other: String?): Boolean = false
+fun __jvmCompareToIgnoreCase(value: String, other: String): Int = 0
 fun __jvmParseByte(value: String, radix: Int): Byte = null!!
 fun __jvmParseShort(value: String, radix: Int): Short = null!!
 fun __jvmParseInt(value: String, radix: Int): Int = null!!
