@@ -42,41 +42,41 @@ def native_decide_count := 1
 def syntaxExamples := "decide +native; decide (config := {native := true})"
 -- decide +native
 /- by decide (config := {native := true}) -/
-example : true = true := by decide
-example : true = true := by decide +kernel
-example : true = true := by decide -native
-example : true = true := by decide (config := { native := false, kernel := true })
-example : true = true := by native_decide
+theorem fixture : true = true := by decide
+theorem fixture : true = true := by decide +kernel
+theorem fixture : true = true := by decide -native
+theorem fixture : true = true := by decide (config := { native := false, kernel := true })
+theorem fixture : true = true := by native_decide
 EOF
 printf 'example : true = true := by native_decide\n' > "$tests/TestOnly.lean"
 check
 
-printf 'example : true = true := by native_decide\n' >> "$proofs/Existing.lean"
+printf 'theorem fixture : true = true := by native_decide\n' >> "$proofs/Existing.lean"
 expect_error '2 native decision uses exceed the reviewed limit of 1'
 sed 's/by native_decide/by decide/' "$proofs/Existing.lean" > "$proofs/Replacement.lean"
 mv "$proofs/Replacement.lean" "$proofs/Existing.lean"
 check
 
-printf 'example : true = true := by\n  native_decide\n' > "$proofs/Runtime/New.lean"
+printf 'theorem fixture : true = true := by\n  native_decide\n' > "$proofs/Runtime/New.lean"
 expect_error 'Runtime/New.lean:2: 1 native decision uses exceed the reviewed limit of 0'
 rm "$proofs/Runtime/New.lean"
 
 # The separated backend library is still covered, with a distinct budget.
-printf 'example : true = true := by native_decide\n' > "$backend/Existing.lean"
+printf 'theorem fixture : true = true := by native_decide\n' > "$backend/Existing.lean"
 expect_error 'BackendProofs/Existing.lean:1: 1 native decision uses exceed the reviewed limit of 0'
 rm "$backend/Existing.lean"
 for domain in "$sema" "$kir"; do
-  printf 'example : true = true := by native_decide\n' > "$domain/Existing.lean"
+  printf 'theorem fixture : true = true := by native_decide\n' > "$domain/Existing.lean"
   expect_error "$(basename "$domain")/Existing.lean:1: 1 native decision uses exceed the reviewed limit of 0"
   rm "$domain/Existing.lean"
 done
 
 cat > "$proofs/Runtime/ExplicitOptions.lean" <<'EOF'
-example : true = true := by decide +native
-example : true = true := by decide -revert /- preserved comment -/ +native
-example : true = true := by
+theorem fixture : true = true := by decide +native
+theorem fixture : true = true := by decide -revert /- preserved comment -/ +native
+theorem fixture : true = true := by
   decide (config := { revert := false, native := true })
-example : true = true := by decide (config := { native := (Bool.true) })
+theorem fixture : true = true := by decide (config := { native := (Bool.true) })
 EOF
 expect_error 'Runtime/ExplicitOptions.lean:1: 4 native decision uses exceed the reviewed limit of 0 (lines 1, 2, 4, 5)'
 rm "$proofs/Runtime/ExplicitOptions.lean"
@@ -98,3 +98,30 @@ expect_error 'cannot check a symlinked proof source'
 rm "$proofs/Alias"
 mv "$proofs" "$fixture/moved"
 expect_error 'missing or symlinked production proof root'
+
+mv "$fixture/moved" "$proofs"
+# Keep production hygiene at the already achieved zero count without a
+# second lexical pass. Comments and strings do not introduce declarations.
+cat > "$proofs/Hygiene.lean" <<'EOF'
+import Std.Data.HashMap
+-- import Std
+/- example : True := trivial
+  /- partial def loop : Nat := loop -/
+-/
+def note := "example partial def import Std"
+def «example» := 1
+def «partial def import Std» := 2
+theorem keep : True := trivial
+EOF
+printf 'import Std\nexample : True := trivial\npartial def testOnly : Nat := 1\n' > "$tests/Hygiene.lean"
+check
+for domain in "$proofs" "$backend" "$sema" "$kir"; do
+  printf 'example : True := trivial\n' > "$domain/Regression.lean"
+  expect_error 'production example; move concrete examples to TestSources/'
+  printf 'private partial /- comment -/ def repeated : Nat := repeated\n' > "$domain/Regression.lean"
+  expect_error 'production partial def; use a terminating definition'
+  printf 'import Std\n' > "$domain/Regression.lean"
+  expect_error 'umbrella import Std; import only required submodules'
+  rm "$domain/Regression.lean"
+done
+check
