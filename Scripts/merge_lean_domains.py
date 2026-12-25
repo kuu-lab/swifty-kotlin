@@ -172,6 +172,11 @@ def scan_decls(text: str) -> set[tuple[tuple[str, ...], str]] | None:
             found.add((ns_name, name))
     except ScanError:
         return None
+    # Lean permits namespaces and sections to remain open at module EOF.
+    # Their implicit close will not happen when another source is appended
+    # inside a merged module, so leave these sources in separate files.
+    if stack:
+        return None
     return found
 
 
