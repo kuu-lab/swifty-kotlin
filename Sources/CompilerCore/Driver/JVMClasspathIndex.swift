@@ -743,7 +743,8 @@ final class JVMClasspathIndex {
         kotlinFunction(method)?.name ?? method.sourceName
     }
     private func isExposed(_ method: JVMForeignMethod) -> Bool {
-        if JVMAndroidXActivityViewModel.isEntry(owner: method.owner, name: method.name, descriptor: method.descriptor) {
+        if classes[method.owner]?.hasKotlinMetadata == true,
+           JVMAndroidXActivityViewModel.isEntry(owner: method.owner, name: method.name, descriptor: method.descriptor) {
             return false
         }
         if isReifiedGlanceAction(method) || isReifiedWorkBuilder(method) { return false }

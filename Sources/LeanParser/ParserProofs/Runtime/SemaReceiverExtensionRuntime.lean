@@ -534,16 +534,15 @@ def decodeCandidates : Nat → List UInt64 → List FlatMapCandidate
   | Nat.succ _, _ => []
 
 def selectEncoded (values : List UInt64) : Option UInt64 := do
-  let family ← match (inputAt values 0).toNat with
-    | 0 => some FlatMapFamily.sequence
-    | 1 => some FlatMapFamily.iterable
-    | _ => none
+  -- Keep the original Iterable discriminator and three-word header.
+  -- The Sequence selector has no callers after ordinary resolution.
+  guard (inputAt values 0 == 1)
   let lambdaReturnsSequenceWord := inputAt values 1
   let candidateCount := (inputAt values 2).toNat
   guard (lambdaReturnsSequenceWord ≤ 1 && values.length == 3 + candidateCount * 8)
   let candidates := decodeCandidates candidateCount (values.drop 3)
   guard (candidates.length == candidateCount)
-  let selected := selectSourceBackedFlatMapOverload family (lambdaReturnsSequenceWord != 0) candidates
+  let selected := selectSourceBackedFlatMapOverload (lambdaReturnsSequenceWord != 0) candidates
   return selected.map UInt64.ofNat |>.getD failure
 
 def run (context : USize) (inputCount : UInt64) : IO UInt64 := do

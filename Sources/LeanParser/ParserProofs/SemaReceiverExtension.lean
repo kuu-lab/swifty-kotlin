@@ -1543,11 +1543,6 @@ set_option warningAsError true
 
 namespace ParserProofs
 
-inductive FlatMapFamily where
-  | sequence
-  | iterable
-  deriving DecidableEq, Repr
-
 structure FlatMapCandidate where
   isFunction : Bool
   isSourceBacked : Bool
@@ -1559,19 +1554,17 @@ structure FlatMapCandidate where
   transformReturnsSequence : Bool
   deriving DecidableEq, Repr
 
-def candidateIsEligible (family : FlatMapFamily) (candidate : FlatMapCandidate) : Bool :=
+def candidateIsEligible (candidate : FlatMapCandidate) : Bool :=
   candidate.isFunction
     && candidate.isSourceBacked
     && candidate.hasSignature
     && candidate.parameterCount == 1
     && candidate.hasReceiver
-    && (match family with
-      | .sequence => true
-      | .iterable => candidate.receiverIsIterable)
+    && candidate.receiverIsIterable
 
-def candidateMatchesTransform (family : FlatMapFamily) (lambdaReturnsSequence : Bool)
+def candidateMatchesTransform (lambdaReturnsSequence : Bool)
     (candidate : FlatMapCandidate) : Bool :=
-  candidateIsEligible family candidate
+  candidateIsEligible candidate
     && candidate.hasTransformFunction
     && candidate.transformReturnsSequence == lambdaReturnsSequence
 
@@ -1581,11 +1574,11 @@ def firstCandidateIndex (predicate : FlatMapCandidate → Bool) :
   | candidate :: rest, index =>
       if predicate candidate then some index else firstCandidateIndex predicate rest (index + 1)
 
-def selectSourceBackedFlatMapOverload (family : FlatMapFamily) (lambdaReturnsSequence : Bool)
+def selectSourceBackedFlatMapOverload (lambdaReturnsSequence : Bool)
     (candidates : List FlatMapCandidate) : Option Nat :=
-  match firstCandidateIndex (candidateMatchesTransform family lambdaReturnsSequence) candidates 0 with
+  match firstCandidateIndex (candidateMatchesTransform lambdaReturnsSequence) candidates 0 with
   | some index => some index
-  | none => firstCandidateIndex (candidateIsEligible family) candidates 0
+  | none => firstCandidateIndex (candidateIsEligible) candidates 0
 
 
 end ParserProofs

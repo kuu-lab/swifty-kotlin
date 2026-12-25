@@ -91,7 +91,7 @@ extension CallTypeChecker {
         declaredRangeCandidates: [SymbolID]?,
         isSourceBackedProgressionExtremum: Bool,
         isLongRangeLiteralContainsCall: Bool,
-        ulongRangeLiteralMember: SymbolID?,
+        wideRangeLiteralMember: SymbolID?,
         callableReferenceFunctionType: TypeID?,
         locals: LocalBindings,
         typeAliasConstructor: inout TypeAliasConstructorContext?
@@ -517,7 +517,7 @@ extension CallTypeChecker {
             } else if request.calleeName == request.knownNames.contains,
                       let rangeSourceMemberLookupType,
                       rangeReceiverKind == .ulongRange,
-                      ulongRangeLiteralMember == nil
+                      wideRangeLiteralMember == nil
             {
                 collectScopedRangeUserExtensionCandidates(
                     named: request.calleeName,
@@ -607,10 +607,10 @@ extension CallTypeChecker {
             let workerMemberCandidates = collectWorkerMemberCandidates(
                 named: request.calleeName, receiverType: memberLookupType, sema: request.sema, interner: request.interner
             )
-            // The argument is already contextualized as ULong. Consider the
+            // The argument is already contextualized to the member width. Consider the
             // actual receiver member before the package's narrower extensions.
-            if let ulongRangeLiteralMember {
-                standardMemberCandidates = [ulongRangeLiteralMember]
+            if let wideRangeLiteralMember {
+                standardMemberCandidates = [wideRangeLiteralMember]
             } else if !workerMemberCandidates.isEmpty {
                 standardMemberCandidates = workerMemberCandidates
             } else if !arrayConversionSourceCandidates.isEmpty {
