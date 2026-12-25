@@ -354,6 +354,28 @@ Do not compare failed producers, different machine types, or mixed release/debug
 binaries as an optimization result. The tool deliberately does not dump the
 process environment or credentials.
 
+Aggregate at least three completed matched serial/capped observations, with
+alternating run order to help reduce ordering effects. The pair arguments
+always place the serial receipt first and capped receipt second, regardless
+of their actual execution order:
+
+```bash
+python3 Scripts/aggregate_native_codegen_benchmarks.py \
+  --pair serial-first "$SCRATCH/a1/receipt.json" "$SCRATCH/b1/receipt.json" \
+  --pair capped-first "$SCRATCH/a2/receipt.json" "$SCRATCH/b2/receipt.json" \
+  --pair serial-first "$SCRATCH/a3/receipt.json" "$SCRATCH/b3/receipt.json"
+```
+
+Each pair must pass the existing strict comparator, all pairs must use the
+same recorded controls and phase sets, and no receipt, log, output directory
+or fresh cache identity may be reused. Reports include serial/capped
+median/min/max for process metrics and top-level phases and the distribution
+of **paired** percentage changes (not a ratio of medians). Undefined changes
+with a zero serial denominator are excluded from that percentage distribution
+and the count is reported. Run order is caller-declared: receipt files do not
+prove chronology, host load, actual loader identity, product equivalence or
+causal speedup. Cross-revision comparisons are separate.
+
 For the existing Nightly Full Verification workflow, the manual
 `native_stdlib_benchmark` input defaults to **off**. Scheduled and ordinary
 manual runs retain the existing packaged Native and Wasm producer commands.
