@@ -175,6 +175,11 @@ inputs into executable suites.
 - `char_property_dispatch_standalone_class_jvm.kt` keeps the Char property-value
   invocation and implicit receiver tests isolated from the user-declared
   Char.code() and zero-argument Int.invoke() extensions in the language suite.
+- `class_annotation_retention.kt` is shared byte-for-byte with the distinct
+  Swift producer/consumer metadata test. Keep its `retentioncases` package,
+  self-package import alias, and declared annotation names isolated: combining
+  it into a default-package domain changes the visibility and retention lookup
+  contract and prevents splitting the exact declarations from its main.
 - `runtime_exit.kt` checks the actual process exit status, 23, which cannot be
   isolated from other cases in the same executable.
 - `coroutines_flow_builder_inference.kt` is the exact shared source for Sema
