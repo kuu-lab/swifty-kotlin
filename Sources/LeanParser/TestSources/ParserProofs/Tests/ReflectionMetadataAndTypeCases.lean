@@ -1,6 +1,7 @@
 import ParserProofs.ReflectionMetadata
 import ParserProofs.ReflectionTypePlanning
 import ParserProofs.Runtime.CompactMetadataWireRuntime
+import ParserProofs.Runtime.DescriptionTransport
 import ParserProofs.Runtime.ReflectionMetadataRuntime
 import ParserProofs.Runtime.TypeDisplay
 import ParserProofs.TypeSignatureEncoding
@@ -435,5 +436,32 @@ example :
 end ParserProofs.Tests.TypeSignatureEncoding
 
 end
+
+end
+
+section
+
+/-! ## KClass supertypes byte transport -/
+
+namespace ParserProofs.Tests.KClassSupertypesWire
+
+open ParserProofs.Runtime.KClassSupertypesJoin
+open ParserProofs.Runtime.DescriptionTransport (pushStringFrame pushU64LE packByteArray)
+open ParserProofs.GeneratedEnumCodes
+
+private def header := pushStringFrame (pushStringFrame ByteArray.empty "pkg.例") "例"
+private def entry := (pushStringFrame (pushStringFrame (pushStringFrame ByteArray.empty "基底") "pkg.Base") "").push 2
+private def validBytes := header ++ entry
+private def result := run ⟨validBytes, UInt8.ofNat symbolKindClass, 1⟩
+
+#guard result.valid && result.byteCount == "基底".utf8ByteSize.toUInt64 &&
+  result.packedBytes == (packByteArray "基底".toUTF8).extract 1 2
+#guard !(run ⟨validBytes ++ ByteArray.mk #[0], UInt8.ofNat symbolKindClass, 1⟩).valid
+#guard !(run ⟨validBytes.extract 0 (validBytes.size - 1), UInt8.ofNat symbolKindClass, 1⟩).valid
+#guard !(run ⟨header, UInt8.ofNat symbolKindClass, 0xFFFFFFFFFFFFFFFF⟩).valid
+#guard !(run ⟨pushU64LE ByteArray.empty 0xFFFFFFFFFFFFFFFF, UInt8.ofNat symbolKindClass, 0⟩).valid
+#guard !(run ⟨pushU64LE ByteArray.empty 1 ++ ByteArray.mk #[0xFF], UInt8.ofNat symbolKindClass, 0⟩).valid
+
+end ParserProofs.Tests.KClassSupertypesWire
 
 end
