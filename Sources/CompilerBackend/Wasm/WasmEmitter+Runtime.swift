@@ -581,6 +581,7 @@ enum WasmRuntimeHelpers {
         "__kk_singleton_list_of": 1,
         "__kk_assertions_enabled": 0,
         "kk_assertions_set_enabled": 1,
+        "__kk_kclass_object_instance": 1,
         "__kk_enum_entries_from_array": 1,
     ]
 
@@ -1825,6 +1826,10 @@ enum WasmRuntimeHelpers {
         case "__kk_kclass_register_metadata":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 1, argumentCount: argumentCount)
+        case "__kk_kclass_object_instance":
+            guard argumentCount == 1 else { return nil }
+            extraLocals = 2
+            emitKClassObjectInstanceBody(&code, ctx: ctx)
         case "__kk_kclass_register_object":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 2, argumentCount: argumentCount)
