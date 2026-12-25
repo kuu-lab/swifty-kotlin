@@ -52,7 +52,8 @@ extension CallTypeChecker {
         ))
         guard hasRangeEvidence || eligibility.typedFallback else { return nil }
 
-        if (typedReceiver == .intRange || typedReceiver == .longRange || typedReceiver?.isUIntRangeLike == true),
+        if (typedReceiver == .intRange || typedReceiver == .longRange
+            || typedReceiver?.isUIntRangeLike == true || typedReceiver?.isULongRangeLike == true),
            calleeName == knownNames.contains,
            args.contains(where: { argument in
                guard let label = argument.label else { return false }
@@ -527,6 +528,38 @@ extension CallTypeChecker {
             interner.intern("ranges"),
             containsName,
         ]).first(where: matches)
+    }
+
+    func contextualizedULongRangeLiteralMember(
+        _ request: MemberCallInferenceRequest,
+        receiverType: TypeID
+    ) -> SymbolID? {
+        guard request.calleeName == request.knownNames.contains,
+              request.args.count == 1,
+              MemberRuntimeDispatch.rangeReceiverKind(
+                  receiverExpr: request.receiverID,
+                  receiverType: receiverType,
+                  sema: request.sema,
+                  interner: request.interner
+              ) == .ulongRange,
+              isContextualizableUnsignedIntegerLiteral(request.args[0].expr, ast: request.ast)
+        else { return nil }
+        return applicableULongRangeContainsMember(request, receiverType: receiverType)
+    }
+
+    func applicableULongRangeContainsMember(
+        _ request: MemberCallInferenceRequest,
+        receiverType: TypeID
+    ) -> SymbolID? {
+        guard request.explicitTypeArgs.isEmpty,
+              let member = ulongRangeContainsMemberSymbol(
+                  receiverType: receiverType, sema: request.sema, interner: request.interner
+              ),
+              let signature = request.sema.symbols.functionSignature(for: member),
+              parameterMappingForCallArguments(request.args, in: signature, callRange: request.range, ctx: request.ctx) != nil,
+              request.ctx.filterByVisibility([member]).0.contains(member)
+        else { return nil }
+        return member
     }
 
     func ulongRangeContainsMemberSymbol(
