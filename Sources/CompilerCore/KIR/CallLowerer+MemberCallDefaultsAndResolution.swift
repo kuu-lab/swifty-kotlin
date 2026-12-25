@@ -149,6 +149,7 @@ extension CallLowerer {
     }
 
     func listIteratorInheritedDispatchCallee(
+        selectedCallee: SymbolID?,
         receiverType: TypeID?,
         calleeName: InternedString,
         sema: SemaModule,
@@ -156,10 +157,19 @@ extension CallLowerer {
     ) -> SymbolID? {
         guard let receiverType,
               isExactListIteratorReceiverType(receiverType, sema: sema, interner: interner),
-              calleeName == interner.intern("hasNext") || calleeName == interner.intern("next")
+              calleeName == interner.intern("hasNext") || calleeName == interner.intern("next"),
+              let selectedCallee,
+              let selected = sema.symbols.symbol(selectedCallee)
         else {
             return nil
         }
+        // Only a selected Iterator/ListIterator member needs inherited
+        // itable dispatch. Ordinary nullable-receiver extensions can share
+        // these names without owning a member slot.
+        let knownNames = KnownCompilerNames(interner: interner)
+        guard selected.fqName == knownNames.kotlinCollectionsIteratorFQName + [calleeName]
+            || selected.fqName == knownNames.kotlinCollectionsListIteratorFQName + [calleeName]
+        else { return nil }
         return sema.symbols.lookup(
             fqName: [
                 interner.intern("kotlin"),
@@ -199,6 +209,7 @@ extension CallLowerer {
             ) != nil
         }()
         let listIteratorInheritedDispatch = listIteratorInheritedDispatchCallee(
+            selectedCallee: chosenCallee,
             receiverType: receiverTypeForDispatch,
             calleeName: calleeName,
             sema: sema,
