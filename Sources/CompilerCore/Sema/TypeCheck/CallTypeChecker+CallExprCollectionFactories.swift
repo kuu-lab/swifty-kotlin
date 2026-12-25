@@ -485,8 +485,13 @@ extension CallTypeChecker {
             case knownNames.emptyListFn, knownNames.listOf, knownNames.listOfNotNull, knownNames.mutableListOf, knownNames.arrayListOf,
                  knownNames.emptySet, knownNames.setOf, knownNames.setOfNotNull, knownNames.mutableSetOf, knownNames.hashSetOf, knownNames.linkedSetOf:
                 1
-            case knownNames.emptyMap, knownNames.mapOf, knownNames.mutableMapOf, knownNames.hashMapOf, knownNames.linkedMapOf:
+            case knownNames.emptyMap, knownNames.mapOf:
                 2
+            case knownNames.mutableMapOf, knownNames.hashMapOf, knownNames.linkedMapOf:
+                // With inputs and no expected-type inference to rescue, use
+                // the actual Pair constraints and declared factory result.
+                // A nominal HashMap result must not be inferred as MutableMap.
+                args.isEmpty || expectedType != nil ? 2 : nil
             default:
                 nil
             }
