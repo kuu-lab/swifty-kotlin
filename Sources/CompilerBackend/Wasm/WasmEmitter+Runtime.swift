@@ -586,6 +586,7 @@ enum WasmRuntimeHelpers {
             || channelResultHelperArities[name] != nil
             || instantAccessorOffsets[name] != nil
             || ktypeParameterNameGetters.contains(name)
+            || kparameterMetadataGetters.contains(name)
             || throwableHelperKind(for: name) != nil
     }
 
@@ -595,6 +596,7 @@ enum WasmRuntimeHelpers {
         if let arity = fixedArityHelpers[name] { return argumentCount == arity }
         if ktypeParameterNameGetters.contains(name) { return argumentCount == 1 }
         if name == "__kk_ktypeparameter_set_upper_bounds" { return argumentCount == 2 }
+        if kparameterMetadataGetters.contains(name) { return argumentCount == 1 }
         return isEmittedHelperName(name)
     }
 
@@ -1775,6 +1777,10 @@ enum WasmRuntimeHelpers {
                 fields: [16: 0, 24: 1, 32: 2, 40: 3, 48: 4, 56: 5, 64: 6],
                 boxLocal: argumentCount
             )
+        case _ where kparameterMetadataGetters.contains(name):
+            guard argumentCount == 1 else { return nil }
+            extraLocals = 0
+            emitKParameterMetadataGetterBody(&code, ctx: ctx, name: name)
         case "__kk_kparameter_set_type", "__kk_kparameter_get_type":
             extraLocals = 0
             emitKParameterReflectedTypeBody(&code, ctx: ctx, set: name == "__kk_kparameter_set_type")
