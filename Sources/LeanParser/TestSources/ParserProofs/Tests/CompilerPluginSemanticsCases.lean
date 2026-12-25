@@ -1,9 +1,33 @@
+import ParserProofs.CompilerPluginsCore
+import ParserProofs.ComposePlans
+
+set_option warningAsError true
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+namespace ParserProofs.Tests.ComposableContext
+
+open ParserProofs.ComposableContext
+
+example : evaluate #[] false false false false = ⟨false, false⟩ := by decide
+example : evaluate #[] true true true false = ⟨true, true⟩ := by decide
+example : evaluate #[] true false true true = ⟨true, false⟩ := by decide
+example : evaluate #[composableBit] false false false false = ⟨true, false⟩ := by decide
+example : evaluate #[composableBit, 0] true true true false = ⟨false, false⟩ := by decide
+example : evaluate #[composableBit + disallowedBit] true true true false = ⟨false, false⟩ := by decide
+example : evaluate #[inlineLambdaBit] true true false false = ⟨true, false⟩ := by decide
+example : evaluate #[inlineAnonymousFunctionBit] true true false false = ⟨true, false⟩ := by decide
+
+end ParserProofs.Tests.ComposableContext
+end
+
+section
 /-
 Tests for the serializer mask plan: disjointness and coverage of
 required/optional, default-bit fidelity, and the missing-field decision,
 all decided by exhaustive evaluation over the 0/1/31-element boundaries.
 -/
-import ParserProofs.CompilerPluginsCore
 
 namespace ParserProofs.Tests
 
@@ -101,3 +125,4 @@ example : spScan [⟨true, 5, []⟩, ⟨true, 6, [[34, 97, 34]]⟩, ⟨true, 7, 
     [⟨5, none⟩, ⟨6, some [97]⟩, ⟨7, none⟩] := by decide
 
 end ParserProofs.Tests
+end
