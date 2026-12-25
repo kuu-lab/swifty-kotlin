@@ -155,6 +155,27 @@ except ValueError as error:
 else:
     raise AssertionError("legacy nullary word-plan ABI shape silently changed")
 
+# Source line indexing uses both existing bulk transports without changing its
+# word request frame, operation key, or Swift result layout.
+line_starts_op = {
+    "module": "ParserProofs.Runtime.FrontendLexerRuntime",
+    "signature": {
+        "abi": "word",
+        "function": "ParserProofs.Runtime.SourceLineStarts.run",
+        "input": {"name": "ParserProofs.Runtime.SourceLineStarts.Input", "fields": [["bytes", "ByteArray"]]},
+        "output": {"name": "ParserProofs.Runtime.SourceLineStarts.Result", "fields": [["starts", "Array UInt64"]]},
+    },
+}
+Generate.generate([line_starts_op], out)
+sw = (out / "Generated.swift").read_text()
+dispatch = (out / "TypedDispatch.c").read_text()
+typed = "".join(p.read_text() for p in out.glob("TypedDispatch*.lean"))
+assert "let byteArray := readBytes ctx 2 byteCount.toUInt64" in typed
+assert "writeWords ctx 0 result.starts" in typed
+assert "arr.push" not in typed and "result.starts.getD" not in typed
+assert "let bytes: [UInt8]" in sw and "let starts: [UInt64]" in sw
+assert "kswiftk_typed_op_" in dispatch
+
 print("PASS: Python binding generator unit tests")
 PY
 

@@ -26,7 +26,10 @@ SCAN_INPUT_TYPES = ("ByteArray", "Array UInt64", "List Nat")
 # Keep other operations on the scalar output path until their real workload
 # warrants a bulk writer. This is a transport choice, not part of the v1 layout
 # or the operation's hashed signature.
-BULK_WORD_SCAN_OUTPUTS = {"ParserProofs.Runtime.DeflateHuffman.run"}
+BULK_WORD_SCAN_OUTPUTS = {
+    "ParserProofs.Runtime.DeflateHuffman.run",
+    "ParserProofs.Runtime.SourceLineStarts.run",
+}
 
 # A migrated typed operation may still have an already-shipped raw word-plan
 # entry. Generate that compatibility wrapper using the original compute
@@ -580,9 +583,12 @@ def lean_word_encode_field(field, typ, idx_at, encode_enums, indent):
     raise ValueError(f"unsupported output field type: {typ}")
 
 
-# The JVM d1 reader receives packed bytes for potentially large Kotlin class
-# metadata. Keep the v1 frame unchanged and opt in only this byte scan.
-BULK_BYTE_SCAN_INPUTS = {"ParserProofs.Runtime.KotlinMetadataD1Decode.run"}
+# These scans receive potentially large packed byte arrays (Kotlin metadata
+# and complete source files). Keep the v1 frame and exported keys unchanged.
+BULK_BYTE_SCAN_INPUTS = {
+    "ParserProofs.Runtime.KotlinMetadataD1Decode.run",
+    "ParserProofs.Runtime.SourceLineStarts.run",
+}
 
 
 LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ExternalCalleeNamesFFI.run"] = (
