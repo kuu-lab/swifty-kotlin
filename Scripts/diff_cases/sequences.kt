@@ -1018,6 +1018,61 @@ private fun caseSequenceRunningReduceLaziness() {
     println(nullable.toList())
 }
 
+private class SequenceCollectionTraceDestination(
+    private val trace: MutableList<String>,
+    private val fail: Boolean
+) : MutableCollection<Any?> {
+    val values: MutableList<Any?> = mutableListOf("seed")
+    override val size: Int get() = values.size
+    override fun isEmpty(): Boolean = values.isEmpty()
+    override fun contains(element: Any?): Boolean = values.contains(element)
+    override fun containsAll(elements: Collection<Any?>): Boolean = values.containsAll(elements)
+    override fun iterator(): MutableIterator<Any?> = values.iterator()
+    override fun add(element: Any?): Boolean {
+        trace.add("add:$element")
+        if (fail && element == "stop") throw IllegalStateException("stop")
+        if (element == "skip") return false
+        return values.add(element)
+    }
+    override fun addAll(elements: Collection<Any?>): Boolean = values.addAll(elements)
+    override fun clear() { values.clear() }
+    override fun remove(element: Any?): Boolean = values.remove(element)
+    override fun removeAll(elements: Collection<Any?>): Boolean = values.removeAll(elements)
+    override fun retainAll(elements: Collection<Any?>): Boolean = values.retainAll(elements)
+}
+
+private fun caseSequenceSharedToCollection() {
+    for (data in listOf(emptyArray<String?>(), arrayOf("a", "skip", null, "a"), arrayOf("a", "stop", "never"))) {
+        val trace = mutableListOf<String>()
+        val destination = SequenceCollectionTraceDestination(trace, data.size == 3)
+        val source = object : Sequence<String?> {
+            override fun iterator(): Iterator<String?> {
+                trace.add("iterator")
+                return object : Iterator<String?> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("has:$index")
+                        return index < data.size
+                    }
+                    override fun next(): String? {
+                        trace.add("pull:$index:${destination.values}")
+                        return data[index++]
+                    }
+                }
+            }
+        }
+        try {
+            val result = source.toCollection(destination = destination)
+            println("${result === destination}:${destination.values}:$trace")
+        } catch (e: IllegalStateException) {
+            println("${e.message}:${destination.values}:$trace")
+        }
+    }
+    val destination = linkedSetOf<Any?>("seed")
+    val result = sequenceOf("x", "x", null).toCollection(destination)
+    println("${result === destination}:$destination")
+}
+
 private fun caseEdgeSequenceToCollectionEdgeCases() {
     val seq = sequenceOf(1, 2, 2, 3)
 
@@ -2613,6 +2668,32 @@ private fun case_sequence_tocollection() {
     println(setDestination)
 }
 
+private fun caseSequenceSharedHashSet() {
+    val trace = mutableListOf<String>()
+    val data = arrayOf<Int?>(3, 1, null, 3, 2)
+    val source = object : Sequence<Int?> {
+        override fun iterator(): Iterator<Int?> {
+            trace.add("iterator")
+            return object : Iterator<Int?> {
+                var index = 0
+                override fun hasNext(): Boolean {
+                    trace.add("has:$index")
+                    return index < data.size
+                }
+                override fun next(): Int? {
+                    trace.add("pull:$index")
+                    return data[index++]
+                }
+            }
+        }
+    }
+    val values: HashSet<Int?> = source.toHashSet()
+    println("${values.size}:${values.contains(null)}:${values.containsAll(listOf(1, 2, 3))}:$trace")
+    println("${values.add(7)}:${values.add(3)}:${values.size}:${values.contains(7)}")
+    val empty: HashSet<Int> = emptySequence<Int>().toHashSet()
+    println("${empty.isEmpty()}:${empty.add(8)}:${empty.size}")
+}
+
 private fun case_sequence_tohashset() {
     val hashSet = sequenceOf(3, 1, 2, 1, 3).toHashSet()
     println(hashSet.size)
@@ -2961,6 +3042,8 @@ fun main() {
     caseSequenceRunningReduceLaziness()
     println("[edge_sequence_to_collection_edge_cases]")
     caseEdgeSequenceToCollectionEdgeCases()
+    println("[sequence_to_collection_interleaved]")
+    caseSequenceSharedToCollection()
     println("[edge_sequence_flat_map_indexed_edge_cases]")
     caseEdgeSequenceFlatMapIndexedEdgeCases()
     println("[edge_sequence_zip_with_next_transform]")
@@ -3184,6 +3267,8 @@ fun main() {
     case_sequence_tocollection()
     println("[sequence_tohashset]")
     case_sequence_tohashset()
+    println("[sequence_shared_hash_set]")
+    caseSequenceSharedHashSet()
     println("[sequence_tosortedset]")
     case_sequence_tosortedset()
     println("[sequence_withindex]")

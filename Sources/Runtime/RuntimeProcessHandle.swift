@@ -7,11 +7,6 @@ import RuntimeABI
     import Glibc
 #endif
 
-private func runtimeUTF8String(fromCString buffer: [CChar]) -> String {
-    let end = buffer.firstIndex(of: 0) ?? buffer.count
-    return String(decoding: buffer[..<end].map { UInt8(bitPattern: $0) }, as: UTF8.self)
-}
-
 #if canImport(Darwin)
     private func runtimeDarwinBsdInfo(_ pid: pid_t) -> proc_bsdinfo? {
         var info = proc_bsdinfo()
@@ -24,7 +19,7 @@ private func runtimeUTF8String(fromCString buffer: [CChar]) -> String {
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
         guard length > 0 else { return nil }
-        return runtimeUTF8String(fromCString: buffer)
+        return javaNetUTF8String(fromCString: buffer)
     }
 
     private func runtimeProcessArguments(_ pid: pid_t) -> [String]? {
@@ -115,7 +110,7 @@ private func runtimeUTF8String(fromCString buffer: [CChar]) -> String {
         let count = readlink("/proc/\(pid)/exe", &buffer, buffer.count - 1)
         guard count > 0 else { return nil }
         buffer[count] = 0
-        return runtimeUTF8String(fromCString: buffer)
+        return javaNetUTF8String(fromCString: buffer)
     }
 
     private func runtimeProcessArguments(_ pid: pid_t) -> [String]? {

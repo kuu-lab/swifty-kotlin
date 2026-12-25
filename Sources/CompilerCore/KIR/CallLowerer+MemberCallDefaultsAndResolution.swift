@@ -486,6 +486,7 @@ extension CallLowerer {
             if let progressionMember = runtimeBackedULongProgressionMemberCallee(
                 memberName: fallback,
                 receiverType: receiverType,
+                chosenCallee: chosenCallee,
                 sema: sema,
                 interner: interner
             ) {

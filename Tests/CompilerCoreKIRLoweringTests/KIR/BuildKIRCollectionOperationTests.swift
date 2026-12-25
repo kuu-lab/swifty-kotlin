@@ -520,4 +520,57 @@ extension BuildKIRRegressionTests {
         _ = try findKIRFunctionBody(named: "arrayOps", in: module, interner: ctx.interner)
     }
 }
+
+extension BuildKIRRegressionTests {
+    @Test func testBareSortedByCallbackABI() throws {
+        let ctx = try kirContext(from: """
+        fun direct(v: List<String>): List<String> = v.sortedBy { it }
+        fun directCaptured(v: List<String>, prefix: String): List<String> = v.sortedBy { it + prefix }
+        fun directOpaque(v: List<String>, op: (String) -> String): List<String> = v.sortedBy(op)
+        fun safe(v: List<String>?): List<String>? = v?.sortedBy { it }
+        fun safeCaptured(v: List<String>?, prefix: String): List<String>? = v?.sortedBy { it + prefix }
+        fun safeOpaque(v: List<String>?, op: (String) -> String): List<String>? = v?.sortedBy(op)
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let abi = try #require(RuntimeABISpec.byName["kk_list_sortedBy"])
+        #expect(abi.isThrowing)
+        #expect(abi.parameters.last?.isThrownResult == true)
+        for name in ["direct", "directCaptured", "directOpaque", "safe", "safeCaptured", "safeOpaque"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let calls = body.enumerated().compactMap { index, instruction -> (Int, [KIRExprID], Bool)? in
+                guard case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction,
+                      ctx.interner.resolve(callee) == abi.name else { return nil }
+                return (index, arguments, canThrow)
+            }
+            #expect(calls.count == 1)
+            let call = try #require(calls.first)
+            #expect(call.1.count == abi.parameters.count - 1)
+            #expect(call.2)
+            if name.hasPrefix("safe") {
+                let check = try #require(body.firstIndex(where: {
+                    if case .jumpIfNotNull = $0 { return true }
+                    return false
+                }))
+                #expect(check < call.0)
+            }
+            if name.hasSuffix("Opaque"), call.1.count == 3 {
+                let extraction = body.compactMap { instruction -> (String, KIRExprID)? in
+                    guard case let .call(_, callee, _, result?, _, _, _, _) = instruction else { return nil }
+                    return (ctx.interner.resolve(callee), result)
+                }
+                #expect(extraction.contains { $0.0 == "kk_function_value_fn_ptr" && $0.1 == call.1[1] })
+                #expect(extraction.contains { $0.0 == "kk_function_value_closure_raw" && $0.1 == call.1[2] })
+            }
+            if name.hasSuffix("Captured"), call.1.count == 3 {
+                #expect(!body.contains { instruction in
+                    if case let .constValue(result, .intLiteral(value)) = instruction {
+                        return result == call.1[2] && value == 0
+                    }
+                    return false
+                })
+            }
+        }
+    }
+}
+
 #endif
