@@ -185,25 +185,10 @@ extension CallLowerer {
             instructions: &instructions
         )
 
-        let valueArgs: [KIRExprID] = memberName == "isInstance"
-            ? args.map {
-                driver.lowerExpr(
-                    $0.expr,
-                    ast: ast, sema: sema, arena: arena, interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers,
-                    instructions: &instructions
-                )
-            }
-            : []
-
-        return lowerKClassRuntimeMemberCall(
-            exprID,
-            kclassExpr: kclassExpr,
-            memberName: memberName,
-            valueArgs: valueArgs,
-            sema: sema,
-            arena: arena,
-            interner: interner,
+        return lowerKClassMemberWithArguments(
+            exprID, kclassExpr: kclassExpr, memberName: memberName, args: args,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
     }
@@ -377,6 +362,26 @@ extension CallLowerer {
             instructions: &instructions
         )
 
+        return lowerKClassMemberWithArguments(
+            exprID, kclassExpr: kclassExpr, memberName: memberName, args: args,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
+    }
+
+    private func lowerKClassMemberWithArguments(
+        _ exprID: ExprID,
+        kclassExpr: KIRExprID,
+        memberName: String,
+        args: [CallArgument],
+        ast: ASTModule,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
         let valueArgs: [KIRExprID] = memberName == "isInstance"
             ? args.map {
                 driver.lowerExpr(
