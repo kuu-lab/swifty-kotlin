@@ -70,6 +70,7 @@
     "kotlin/sequences/SequenceSortedSetComparator.kt",
     "kotlin/collections/IterableSortedSet.kt",
     "kotlin/collections/IterableIndexedRunningFolds.kt",
+    "kotlin/collections/ListTakeLastWhile.kt",
     "kotlin/collections/MapFirstNotNull/Maps.kt",
     "kotlin/collections/ArrayFoldIndexed.kt",
     "kotlin/IgnorableReturnValue.kt",
@@ -882,7 +883,9 @@
     {
       "path": "kotlin/collections/ListTakeLastWhile.kt",
       "virtualPath": "<kswiftk-jvm>/m20-list-take-last-while-inline.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
       "path": "kotlin/collections/ArrayFilterPredicates.kt",
