@@ -73,6 +73,41 @@ struct RuntimeAtomicBooleanTests {
         #expect(__kk_atomic_bool_load(handle) == 0, "Value must not change on failure")
     }
 
+    @Test func erasedRenderingUsesBoxRepresentationAndPreservesRegisteredOverrides() {
+        let flag = kk_atomic_bool_create(0)
+        let other = kk_atomic_bool_create(1)
+        #expect(extractString(from: kk_any_member_to_string(flag)) == "false")
+        #expect(extractString(from: kk_any_to_string(flag, 1)) == "false")
+        _ = __kk_atomic_bool_store(flag, 1)
+        #expect(extractString(from: kk_any_member_to_string(flag)) == "true")
+        #expect(extractString(from: kk_any_to_string(flag, 1)) == "true")
+        _ = __kk_atomic_bool_store(flag, 0)
+        #expect(extractString(from: kk_any_member_to_string(flag)) == "false")
+        #expect(extractString(from: kk_any_member_to_string(other)) == "true")
+
+        let count = kk_atomic_int_create(-17)
+        #expect(extractString(from: kk_any_member_to_string(count)) == "-17")
+        _ = __kk_atomic_int_store(count, 12)
+        #expect(extractString(from: kk_any_member_to_string(count)) == "12")
+        let ref = kk_atomic_ref_create(Int(bitPattern: runtimeMakeStringPointer("first")))
+        #expect(extractString(from: kk_any_member_to_string(ref)) == "first")
+        _ = __kk_atomic_ref_store(ref, Int(bitPattern: runtimeMakeStringPointer("second")))
+        #expect(extractString(from: kk_any_member_to_string(ref)) == "second")
+        let nested = kk_atomic_ref_create(flag)
+        #expect(extractString(from: kk_any_member_to_string(nested)) == "false")
+        _ = __kk_atomic_bool_store(flag, 1)
+        #expect(extractString(from: kk_any_member_to_string(nested)) == "true")
+
+        let override: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, thrown in
+            thrown?.pointee = 0
+            return Int(bitPattern: runtimeMakeStringPointer("override"))
+        }
+        _ = kk_object_register_any_to_string(flag, unsafeBitCast(override, to: Int.self))
+        #expect(extractString(from: kk_any_member_to_string(flag)) == "override")
+        #expect(extractString(from: kk_any_to_string(flag, 1)) == "override")
+        #expect(extractString(from: kk_any_member_to_string(other)) == "true")
+    }
+
     @Test func invalidHandleReturnsZero() {
         #expect(__kk_atomic_bool_load(0) == 0)
         #expect(__kk_atomic_bool_store(0, 1) == 0)
