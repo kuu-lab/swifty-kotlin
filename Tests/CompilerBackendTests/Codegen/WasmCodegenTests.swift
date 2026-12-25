@@ -998,6 +998,14 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func characterCodeHelperHasOneArgument() {
+        #expect(WasmRuntimeHelpers.isEmittedHelperName("kk_char_code"))
+        #expect(WasmRuntimeHelpers.isEmittedHelperName("kk_char_code", argumentCount: 1))
+        #expect(!WasmRuntimeHelpers.isEmittedHelperName("kk_char_code", argumentCount: 0))
+        #expect(!WasmRuntimeHelpers.isEmittedHelperName("kk_char_code", argumentCount: 2))
+    }
+
+    @Test
     func characterDigitValueHandlesUnicodeDecimalsAndActualCharCodeUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()

@@ -263,6 +263,27 @@ class Odd : CharSequence {
     override fun toString(): String = "T"
 }
 
+private class IndexedObserved(val source: StringBuilder): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return source.length }
+    override fun get(index: Int): Char { reads++; if (index == 1) throw IllegalStateException("skip"); return source[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+}
+private fun caseCharSequenceWithIndex() {
+    val empty: CharSequence = ""; val ei = empty.withIndex().iterator(); println(ei.hasNext())
+    try { ei.next() } catch (e: IndexOutOfBoundsException) { println("exhausted") }
+    val text: CharSequence = "😀Z"; println(text.withIndex().map { it.index to it.value.code })
+    val b = StringBuilder("ab"); val seq = b.withIndex(); b.append('c')
+    val i = seq.iterator(); println(i.next()); b.append('d'); println(i.next()); println(i.next()); println(i.next()); println(i.hasNext())
+    try { i.next() } catch (e: IndexOutOfBoundsException) { println("exhausted") }
+    b.append('e'); b.append('f'); println(i.next()); println(seq.toList())
+    val o = IndexedObserved(StringBuilder("abc")); val indexed = o.withIndex(); println("${o.lengths}:${o.reads}")
+    val iter = indexed.iterator(); println("${o.lengths}:${o.reads}"); println(iter.next())
+    try { iter.next() } catch (e: IllegalStateException) { println(e.message) }
+    println(iter.next()); println("${o.lengths}:${o.reads}")
+}
+
 private fun caseReplaceFirstCharNamesAndText() {
     val withChar: (String, (Char) -> Char) -> String = String::replaceFirstChar
     val withText: (String, (Char) -> CharSequence) -> String = String::replaceFirstChar
@@ -1108,6 +1129,8 @@ fun main() {
     caseCharSequenceRunningFold()
     println("[replace_first_char_names_and_text]")
     caseReplaceFirstCharNamesAndText()
+    println("[charsequence_with_index]")
+    caseCharSequenceWithIndex()
     println("[own_stdlib_char_companion_surrogate_constants]")
     outputOwnStdlibCharCompanionSurrogateConstants.setLength(0)
     caseOwnStdlibCharCompanionSurrogateConstants()
@@ -1178,6 +1201,8 @@ fun main() {
     caseCharSequenceMappingDestinations()
     println("[owned_m18_templates_preserve_suspension_and_reified_captures]")
     caseOwnedM18TemplatesPreserveSuspensionAndReifiedCaptures()
+    println("[named_code_point_string_constructor]")
+    caseNamedCodePointStringConstructor()
 }
 
 private fun caseByteArrayDecodeToStringUtf8() {
@@ -1186,4 +1211,10 @@ private fun caseByteArrayDecodeToStringUtf8() {
     println(byteArrayOf().decodeToString())
     val malformed = byteArrayOf(0xC3.toByte(), 0x28)
     println(malformed.decodeToString())
+}
+
+private fun caseNamedCodePointStringConstructor() {
+    val cps = intArrayOf(65, 128512, 90)
+    println(String(codePoints = cps, offset = 1, length = 1))
+    println(String(codePoints = cps, offset = 0, length = 3))
 }

@@ -476,7 +476,47 @@ final class TypeCheckSemaPhase: CompilerPhase {
             functionDeclBySymbol: functionDeclBySymbol
         )
         for (funDecl, signature) in inlineFunctions {
+            if sourceManager.origin(of: funDecl.range.start.file) == .user,
+               !sema.jvmClasspathStubFiles.contains(funDecl.range.start.file)
+            {
+                for (parameter, parameterType) in zip(funDecl.valueParams, signature.parameterTypes) {
+                    if Self.hasIllegalInlineParameterModifier(
+                        parameter, parameterType: parameterType, types: sema.types
+                    ) {
+                        diagnostics.error(
+                            "KSWIFTK-SEMA-ILLEGAL-INLINE-PARAMETER-MODIFIER",
+                            "Modifier is only allowed for function parameters of an inline function ('\(interner.resolve(parameter.name))').",
+                            range: funDecl.range
+                        )
+                    }
+                }
+            }
             walker.check(funDecl: funDecl, signature: signature)
+        }
+    }
+
+    /// A vararg signature records the element, not array storage type.
+    /// Function-valued elements are not eligible inline parameters. For
+    /// nominal types use known callable-interface identities, not arbitrary
+    /// functional-interface inheritance or name spelling.
+    static func hasIllegalInlineParameterModifier(
+        _ parameter: ValueParamDecl,
+        parameterType: TypeID,
+        types: TypeSystem
+    ) -> Bool {
+        guard parameter.isCrossinline || parameter.isNoinline else { return false }
+        if parameter.isVararg { return true }
+        switch types.kind(of: parameterType) {
+        case .functionType:
+            return false
+        case let .classType(classType):
+            return types.nominalFunctionInterfaceShape(of: classType.classSymbol) == nil
+                && types.nominalFunctionType(for: parameterType) == nil
+        case .error, .intersection:
+            // Preserve existing recovery and structural-bound diagnostics.
+            return false
+        default:
+            return true
         }
     }
 }

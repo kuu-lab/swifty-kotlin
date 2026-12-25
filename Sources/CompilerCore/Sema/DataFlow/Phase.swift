@@ -332,6 +332,9 @@ final class DataFlowSemaPhase: CompilerPhase {
         registerMissingCInteropNativeNullPointerFallback(
             symbols: symbols, types: types, interner: ctx.interner
         )
+        registerMissingCInteropDeferFallback(
+            symbols: symbols, types: types, interner: ctx.interner
+        )
         patchSourceBackedNativeUnhandledExceptionHookContract(
             symbols: symbols,
             interner: ctx.interner,
