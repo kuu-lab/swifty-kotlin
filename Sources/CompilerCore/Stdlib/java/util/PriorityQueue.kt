@@ -61,7 +61,7 @@ public open class PriorityQueue<E>(
             if (compare(element, heap[parent].value) >= 0) break
             insertion = parent
         }
-        val entry = Entry(element)
+        val entry = Entry<E>(element)
         heap.add(entry)
         var index = heap.lastIndex
         while (index > insertion) {
