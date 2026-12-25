@@ -1,4 +1,6 @@
 import ParserProofs.Hashing
+import ParserProofs.Runtime.HashingRuntime
+import ParserProofs.Runtime.DescriptionTransport
 
 section
 
@@ -84,6 +86,21 @@ section
 namespace ParserProofs.Tests.FingerprintIDNormalization
 
 open ParserProofs.FingerprintIDNormalization
+
+-- Runtime row encoding preserves first occurrence numbering, including separate label IDs.
+private def fingerprintWire (raw : List UInt32) (exprCount labelCount : UInt64) : Array UInt64 :=
+  let bytes := raw.foldl (fun out x =>
+    out ++ ((ParserProofs.Runtime.DescriptionTransport.pushU64LE ByteArray.empty x.toNat).extract 0 4)) ByteArray.empty
+  (ParserProofs.Runtime.FingerprintIDNormalization.run ⟨bytes, exprCount, labelCount⟩).words
+
+#guard fingerprintWire [7, 9, 7] 3 0 == #[3, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0]
+#guard fingerprintWire [7, 7] 1 1 == #[1, 1, 0, 0, 1, 0, 1]
+#guard fingerprintWire [0xFFFFFFFF, 7, 7] 3 0 == #[3, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0]
+#guard fingerprintWire [0xFFFFFFFF, 0xFFFFFFFF] 0 2 == #[0, 2, 0, 1, 0, 0]
+#guard fingerprintWire [9, 8, 9, 7] 0 4 == #[0, 4, 0, 1, 1, 1, 0, 0, 2, 1]
+-- Truncated expression/label rows retain headers and earlier complete rows.
+#guard fingerprintWire [5] 2 1 == #[2, 1, 0, 0, 1]
+#guard fingerprintWire [5, 7] 1 2 == #[1, 2, 0, 0, 1, 0, 1]
 
 example : normalize [7, 9, 7] [] = ⟨[⟨false,0,true⟩, ⟨false,1,true⟩, ⟨false,0,false⟩], []⟩ := by decide
 example : normalize [5] [5] = ⟨[⟨false,0,true⟩], [⟨0,true⟩]⟩ := by decide
