@@ -617,8 +617,6 @@ extension DataFlowSemaPhase {
             nativePlacementType: nativePlacementType,
             nativeFreeablePlacementSymbol: nativeFreeablePlacementSymbol,
             nativeFreeablePlacementType: nativeFreeablePlacementType,
-            deferScopeSymbol: deferScopeSymbol,
-            deferScopeType: deferScopeType,
             autofreeScopeSymbol: autofreeScopeSymbol,
             autofreeScopeType: autofreeScopeType,
             arenaSymbol: arenaSymbol,
