@@ -637,7 +637,7 @@ public func __kk_reader_readText(_ readerRaw: Int, _ outThrown: UnsafeMutablePoi
         guard let reader = runtimeReaderCharSource(from: readerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_reader_readText received invalid Reader handle")
         }
-        return runtimeMakeUTF8StringRaw(try reader.readText())
+        return runtimeMakeStringRaw(try reader.readText())
     }
 }
 
