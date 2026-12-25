@@ -3887,6 +3887,25 @@ private fun caseIterableAssociateDestinations() {
     println("escape=$escaped:$escape")
 }
 
+private fun caseObjectToPrimitiveArrays() {
+    println(arrayOf(true, false, true).toBooleanArray().joinToString(","))
+    println(arrayOf<Byte>(-128, 0, 127).toByteArray().joinToString(","))
+    val chars = arrayOf('a', '\u0000', '\uffff').toCharArray()
+    println("${chars[0].code},${chars[1].code},${chars[2].code}")
+    println(arrayOf(-0.0, Double.NaN, Double.POSITIVE_INFINITY).toDoubleArray().joinToString(","))
+    println(arrayOf(-0.0f, Float.NaN, Float.NEGATIVE_INFINITY).toFloatArray().joinToString(","))
+    println(arrayOf(Int.MIN_VALUE, 0, Int.MAX_VALUE).toIntArray().joinToString(","))
+    println(arrayOf(Long.MIN_VALUE, 0L, Long.MAX_VALUE).toLongArray().joinToString(","))
+    println(arrayOf<Short>(Short.MIN_VALUE, 0, Short.MAX_VALUE).toShortArray().joinToString(","))
+    val source = arrayOf(1, 2)
+    val projected: Array<out Int> = source
+    val target = projected.toIntArray()
+    source[0] = 3
+    target[1] = 4
+    println("${source.joinToString(",")}:${target.joinToString(",")}")
+    println(emptyArray<Int>().toIntArray().size)
+}
+
 private fun caseCollectionPrimitiveArrays() {
     val bools: Collection<Boolean> = listOf(true, false, true)
     val ints: Collection<Int> = linkedSetOf(Int.MIN_VALUE, 4, Int.MAX_VALUE)
@@ -4312,6 +4331,8 @@ fun main() {
     caseCollectionCardinality()
     println("[array_map_filter_destinations]")
     caseArrayMapFilterDestinations()
+    println("[object_to_primitive_arrays]")
+    caseObjectToPrimitiveArrays()
     println("[iterable_associate_destinations]")
     caseIterableAssociateDestinations()
     println("[collection_primitive_arrays]")

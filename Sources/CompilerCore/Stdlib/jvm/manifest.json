@@ -12,6 +12,7 @@
     "kotlin/collections/ArraySortedSet.kt",
     "kotlin/Pair/Pair.kt",
     "kotlin/collections/ArrayMapFilterDestinations.kt",
+    "kotlin/collections/ArrayToPrimitiveArrays.kt",
     "kotlin/collections/ArrayUnzip.kt",
     "kotlin/collections/ArrayPredicateCount.kt",
     "kotlin/collections/IterableUnzip.kt",
@@ -985,6 +986,13 @@
       "virtualPath": "<kswiftk-jvm>/m20-collection-cardinality.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayToPrimitiveArrays.kt",
+      "virtualPath": "<kswiftk-jvm>/array-to-primitive-arrays-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "kotlin/collections/CollectionPrimitiveArrays.kt",
