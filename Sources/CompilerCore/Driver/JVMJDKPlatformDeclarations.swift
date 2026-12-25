@@ -87,6 +87,14 @@ extension JVMClasspathIndex {
         }
         arraysSource += "\n                }\n            }\n"
         let declarations: [(String, String, UInt16, String?, [JVMForeignMethod])] = [
+            ("java/lang/Object", """
+            package java.lang
+            open class Object {
+                external fun getClass(): java.lang.Class<*>
+            }
+            """, 0x0001, nil, [
+                method("java/lang/Object", "getClass", [], .reference("java/lang/Class", nullable: false)),
+            ]),
             ("java/lang/String", """
             package java.lang
             class String(value: kotlin.String) {
@@ -531,6 +539,7 @@ extension JVMClasspathIndex {
                 method("java/util/TreeSet", "comparator", [], .reference("java/util/Comparator", nullable: true)),
                 method("java/util/TreeSet", "first", [], object),
                 method("java/util/TreeSet", "last", [], object),
+                method("java/util/TreeSet", "add", [object], .boolean),
                 method("java/util/TreeSet", "headSet", [object], .reference("java/util/SortedSet", nullable: false)),
                 method("java/util/TreeSet", "tailSet", [object], .reference("java/util/SortedSet", nullable: false)),
                 method("java/util/TreeSet", "subSet", [object, object], .reference("java/util/SortedSet", nullable: false)),
@@ -801,6 +810,10 @@ extension JVMClasspathIndex {
                     method("java/util/AbstractList", "isEmpty", [], .boolean),
                     method("java/util/AbstractList", "contains", [object], .boolean),
                     method("java/util/AbstractList", "get", [.int], object),
+                    method("java/util/AbstractList", "set", [.int, object], object),
+                    method("java/util/AbstractList", "add", [.int, object], .unit),
+                    method("java/util/AbstractList", "iterator", [], iterator),
+                    method("java/util/AbstractList", "clear", [], .unit),
                     method("java/util/AbstractList", "listIterator", [], listIterator),
                     method("java/util/AbstractList", "listIterator", [.int], listIterator),
                 ]),
@@ -837,17 +850,6 @@ extension JVMClasspathIndex {
             }
         }
 
-        // The bundled `kotlin.Comparator` declaration erases to the JDK
-        // interface (`builtinName` maps it to java/util/Comparator) and is
-        // never lowered into a classfile. Binding its source file to the
-        // platform import profile registers `compare` as an imported method
-        // like other JDK-backed declarations, which SAM conversion and member
-        // calls rely on.
-        let comparatorPath = "<kswiftk-jvm>/comparator.kt"
-        if let file = ctx.sourceManager.fileIDs().first(where: { ctx.sourceManager.path(of: $0) == comparatorPath }),
-           let info = classes["java/util/Comparator"] {
-            sourceClasses[file] = info
-        }
     }
 
     func bindJDKFileMembers(in ctx: CompilationContext, sema: SemaModule) throws {

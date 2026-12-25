@@ -1,26 +1,5 @@
 package kotlin.sequences
 
-public fun <T, R, C : MutableCollection<R>> Sequence<T>.mapTo(
-    destination: C,
-    transform: (T) -> R
-): C {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) destination.add(transform(iterator.next()))
-    return destination
-}
-
-public fun <T, R : Any, C : MutableCollection<R>> Sequence<T>.mapNotNullTo(
-    destination: C,
-    transform: (T) -> R?
-): C {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        val item = transform(iterator.next())
-        if (item != null) destination.add(item)
-    }
-    return destination
-}
-
 @SinceKotlin("1.4")
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
@@ -29,18 +8,6 @@ public fun <T, R : Any, C : MutableCollection<R>> Sequence<T>.mapNotNullTo(
 public inline fun <T, R, C : MutableCollection<in R>> Sequence<T>.flatMapTo(
     destination: C,
     transform: (T) -> Iterable<R>
-): C {
-    for (element in this) {
-        val list = transform(element)
-        destination.addAll(list)
-    }
-    return destination
-}
-
-@IgnorableReturnValue
-public inline fun <T, R, C : MutableCollection<in R>> Sequence<T>.flatMapTo(
-    destination: C,
-    transform: (T) -> Sequence<R>
 ): C {
     for (element in this) {
         val list = transform(element)
