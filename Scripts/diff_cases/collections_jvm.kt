@@ -2006,6 +2006,43 @@ private fun case_iterable_set_conversions() {
     println(listOf("one").toSet().joinToString(","))
 }
 
+private fun flatMapNestedTrace(value: String?, trace: MutableList<String>, fail: Boolean): Iterable<String?> =
+    object : Iterable<String?> {
+        override fun iterator(): Iterator<String?> = object : Iterator<String?> {
+            private var index = 0
+            override fun hasNext(): Boolean = index < 2
+            override fun next(): String? {
+                trace.add("inner:$value:$index")
+                if (fail && index == 1) throw IllegalStateException("inner-stop")
+                return if (index++ == 0) value else null
+            }
+        }
+    }
+
+private fun escapeObjectArrayFlatMap(values: Array<Int>): Int {
+    values.flatMap { x -> if (x > 0) return x; listOf(x) }
+    return -1
+}
+
+private fun caseObjectArrayFlatMap() {
+    val trace = mutableListOf<String>()
+    for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf("a", null, "b"))) {
+        val projected: Array<out String?> = values
+        trace.clear()
+        println("${projected.flatMap(transform = { x -> trace.add("outer:$x"); if (x == null) emptyList() else flatMapNestedTrace(x, trace, false) })}:$trace")
+    }
+    val values = arrayOf("a", "b", "c")
+    trace.clear()
+    println("${values.flatMap { x -> trace.add("outer:$x"); if (x == "a") values[1] = "changed"; flatMapNestedTrace(x, trace, false) }}:$trace:${values.toList()}")
+    trace.clear()
+    try { arrayOf("a", "b", "c").flatMap { x -> trace.add("outer:$x"); if (x == "b") throw IllegalStateException("outer-stop"); flatMapNestedTrace(x, trace, false) } }
+    catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    trace.clear()
+    try { arrayOf("a", "b", "c").flatMap { x -> trace.add("outer:$x"); flatMapNestedTrace(x, trace, x == "b") } }
+    catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    println(escapeObjectArrayFlatMap(arrayOf(-1, 4, 8)))
+}
+
 private fun case_list_transforms() {
     val list = listOf(3, 1, 2, 1)
     println(list.take(3))
@@ -4713,6 +4750,8 @@ fun main() {
     case_iterable_set_conversions()
     println("[declared_map_transform_destinations]")
     caseDeclaredMapTransformDestinations()
+    println("[object_array_flat_map]")
+    caseObjectArrayFlatMap()
     println("[list_transforms]")
     case_list_transforms()
     println("[array_getter_references]")
