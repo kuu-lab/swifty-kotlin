@@ -1316,13 +1316,6 @@
     "kind": "virtual"
   },
   {
-    "symbol": "__jvmNewStackTraceElement",
-    "owner": "java/lang/StackTraceElement",
-    "name": "<init>",
-    "descriptor": "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V",
-    "kind": "constructor"
-  },
-  {
     "symbol": "__jvmProxy",
     "owner": "java/lang/reflect/Proxy",
     "name": "newProxyInstance",

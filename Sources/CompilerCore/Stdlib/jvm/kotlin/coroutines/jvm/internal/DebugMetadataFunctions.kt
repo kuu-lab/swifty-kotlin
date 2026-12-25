@@ -13,5 +13,5 @@ fun stackTraceElement(frame: BaseContinuationImpl): java.lang.StackTraceElement?
     }
     val lines = metadata.l
     val line = if (label >= 0 && label < lines.size) lines[label] else -1
-    return __jvmNewStackTraceElement(metadata.c, metadata.m, metadata.f, line)
+    return java.lang.StackTraceElement(metadata.c, metadata.m, metadata.f, line)
 }
