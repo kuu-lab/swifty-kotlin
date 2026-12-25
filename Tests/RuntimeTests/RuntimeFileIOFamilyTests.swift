@@ -44,6 +44,56 @@ struct RuntimeFileIOTests {
         #expect(readInputStreamBytes(streamRaw) == [20, 30, 40])
     }
 
+    @Test func testByteArrayInputStreamZeroLengthReadAtEof() {
+        var thrown = 0
+        let whole = __kk_bytearray_inputStream(makeByteArray([7]), &thrown)
+        #expect(thrown == 0)
+        let range = __kk_bytearray_inputStream_range(makeByteArray([0, 7, 0]), 1, 1, &thrown)
+        #expect(thrown == 0)
+        let stringStream = withFlatString("A") { data, length, byteCount, hash in
+            __kk_string_byteInputStream_flat(data, length, byteCount, hash)
+        }
+        let empty = __kk_bytearrayinputstream_new(makeByteArray([]), &thrown)
+        #expect(thrown == 0)
+        for (stream, expectedByte) in [(whole, 7), (range, 7), (stringStream, 65), (empty, -1)] {
+            let buffer = makeByteArray([99])
+            let emptyBuffer = makeByteArray([])
+            let initial = expectedByte == -1 ? -1 : 0
+            let count = expectedByte == -1 ? 0 : 1
+            #expect(__kk_input_stream_read_range(stream, buffer, 1, 0, &thrown) == initial)
+            #expect(thrown == 0)
+            #expect(__kk_input_stream_read_bytes(stream, emptyBuffer, &thrown) == initial)
+            #expect(thrown == 0)
+            #expect(__kk_input_stream_available_throwing(stream, &thrown) == count)
+            #expect(thrown == 0)
+            #expect(__kk_input_stream_read(stream, &thrown) == expectedByte)
+            #expect(thrown == 0)
+            #expect(__kk_input_stream_read_range(stream, buffer, 1, 0, &thrown) == -1)
+            #expect(thrown == 0)
+            #expect(__kk_input_stream_read_bytes(stream, emptyBuffer, &thrown) == -1)
+            #expect(thrown == 0)
+            #expect(runtimeArrayBox(from: buffer)?[0] == 99)
+            #expect(__kk_input_stream_read_range(stream, buffer, 2, 0, &thrown) == -1)
+            #expect(thrown != 0)
+            thrown = 0
+            _ = __kk_input_stream_close_throwing(stream, &thrown)
+            #expect(thrown == 0)
+            #expect(__kk_input_stream_read_bytes(stream, emptyBuffer, &thrown) == -1)
+            #expect(thrown == 0)
+            _ = __kk_input_stream_reset(stream, &thrown)
+            #expect(thrown == 0)
+            #expect(__kk_input_stream_read_bytes(stream, emptyBuffer, &thrown) == initial)
+            #expect(thrown == 0)
+            #expect(__kk_input_stream_available_throwing(stream, &thrown) == count)
+            #expect(thrown == 0)
+        }
+
+        // An ordinary native InputStream still returns zero for an empty read.
+        let generic = registerRuntimeObject(RuntimeInputStreamBox(data: Data()))
+        #expect(__kk_input_stream_read_bytes(generic, makeByteArray([]), &thrown) == 0)
+        #expect(thrown == 0)
+    }
+
     @Test func testByteArrayInputStreamRangeOverflowDoesNotTrap() {
         let array = makeByteArray([1, 2, 3])
         var thrown = 0

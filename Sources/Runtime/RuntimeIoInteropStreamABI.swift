@@ -33,7 +33,7 @@ public func __kk_input_stream_read_range(
         guard offset >= 0, count >= 0, offset <= size - count else {
             throw RuntimeThrownHandle(runtimeAllocateIndexOutOfBoundsException(message: "offset/count out of bounds"))
         }
-        if count == 0 { return 0 }
+        if count == 0 { return input.emptyReadResult() }
         if let chunked = input as? RuntimeChunkedInputStream {
             let chunk = chunked.readChunk(count)
             for (index, value) in chunk.enumerated() {
