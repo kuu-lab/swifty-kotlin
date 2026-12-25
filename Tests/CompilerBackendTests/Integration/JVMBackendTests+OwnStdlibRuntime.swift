@@ -306,6 +306,58 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibPreservesDeprecatedKClassJavaClassABI() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let bad = "fun main() { println(String::class.javaClass.name) }"
+            try bad.write(to: root.appendingPathComponent("Bad.kt"), atomically: true, encoding: .utf8)
+            do {
+                _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Bad.kt", "-d", "bad.jar"], root: root)
+                Issue.record("Own stdlib accepted the deprecated-error KClass.javaClass overload.")
+            } catch CommandRunnerError.nonZeroExit(let error) {
+                #expect(error.stderr.contains("is deprecated. Use 'java' property"))
+                #expect(error.stderr.contains("or cast this instance to Any"))
+            }
+            try """
+            fun main() {
+                val type = String::class
+                println(type.java.name)
+                println((type as Any).javaClass.name)
+                println(1.javaClass.name)
+                println("s".javaClass.name)
+            }
+            """.write(to: root.appendingPathComponent("Good.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Good.kt", "-d", "good.jar"], root: root)
+            let good = try java(["-cp", root.appendingPathComponent("good.jar").path + ":" + library.path, "GoodKt"])
+            #expect(good.exitCode == 0)
+            #expect(good.stderr.isEmpty)
+            #expect(good.stdout == "java.lang.String\nkotlin.jvm.internal.ClassReference\nint\njava.lang.String\n")
+
+            try """
+            public class CarrierConsumer {
+                public static void main(String[] args) throws Exception {
+                    Class<?> owner = kotlin.jvm.JvmClassMappingKt.class;
+                    Class<?> kclass = kotlin.reflect.KClass.class;
+                    Object type = kotlin.jvm.internal.Reflection.getOrCreateKotlinClass(String.class);
+                    java.lang.reflect.Method getter = owner.getDeclaredMethod("getRuntimeClassOfKClassInstance", kclass);
+                    java.lang.reflect.Method carrier = owner.getDeclaredMethod("getRuntimeClassOfKClassInstance$annotations", kclass);
+                    System.out.println(getter.invoke(null, type) == type.getClass());
+                    System.out.println(carrier.isSynthetic());
+                    kotlin.Deprecated annotation = carrier.getAnnotation(kotlin.Deprecated.class);
+                    System.out.println(annotation.level());
+                    System.out.println(annotation.replaceWith().expression());
+                }
+            }
+            """.write(to: root.appendingPathComponent("CarrierConsumer.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["-cp", library.path, "CarrierConsumer.java"], root: root)
+            let result = try java(["-cp", root.path + ":" + library.path, "CarrierConsumer"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "true\ntrue\nERROR\n(this as Any).javaClass\n")
+        }
+    }
+
+    @Test
     func classpathExtensionShadowsStdlibBitReinterpret() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
