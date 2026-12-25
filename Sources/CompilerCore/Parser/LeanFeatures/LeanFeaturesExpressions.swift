@@ -286,13 +286,31 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    static func prefixUnaryDispatch(_ input: [UInt64]) -> UInt64? {
-        guard input.count == 3 else { return nil }
-        guard let result = runWordBatch([PrefixUnaryDispatchInput(
-            current: input[1],
-            next: input[2]
-        )])?.first else { return nil }
-        return result.action
+    // The AST token encoder emits zero or one of ten flag bits. Ask Lean for
+    // every pair once; preserve the ordinary word-dispatch path for other
+    // callers/flag combinations and for an unavailable table.
+    private static let prefixUnaryDispatchTable: [UInt64]? = {
+        let flags: [UInt64] = [0] + (0 ..< 10).map { UInt64(1) << $0 }
+        let inputs = flags.flatMap { current in
+            flags.map { next in PrefixUnaryDispatchInput(current: current, next: next) }
+        }
+        guard let results = runWordBatch(inputs), results.allSatisfy({ $0.action <= 7 }) else { return nil }
+        return results.map(\.action)
+    }()
+
+    private static func prefixUnaryDispatchIndex(_ word: UInt64) -> Int? {
+        if word == 0 { return 0 }
+        guard word.nonzeroBitCount == 1, word.trailingZeroBitCount < 10 else { return nil }
+        return word.trailingZeroBitCount + 1
+    }
+
+    static func prefixUnaryDispatch(current: UInt64, next: UInt64) -> UInt64? {
+        if let currentIndex = prefixUnaryDispatchIndex(current),
+           let nextIndex = prefixUnaryDispatchIndex(next),
+           let table = prefixUnaryDispatchTable {
+            return table[currentIndex * 11 + nextIndex]
+        }
+        return runWordBatch([PrefixUnaryDispatchInput(current: current, next: next)])?.first?.action
     }
 }
 
