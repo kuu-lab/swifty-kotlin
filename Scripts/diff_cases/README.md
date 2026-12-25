@@ -165,6 +165,10 @@ inputs into executable suites.
 - `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
   domain would lose Wasm coverage, and adding a Wasm marker would opt every
   other case in that domain in.
+- `user_collection_class_names.kt` keeps the original `package mypkg` and
+  user-declared collection-family names separate. Combining them with
+  `collections.kt` shadows the ordinary stdlib collection types, causing
+  stock Kotlin type errors and changing the dispatch being tested.
 - `suspend_entry_official_runtime_jvm.kt` groups JVM suspend-main cases
   compiled without an explicit candidate classpath and launched with official
   Kotlin jars. Neither a regular main nor the owned or embedded-reference
