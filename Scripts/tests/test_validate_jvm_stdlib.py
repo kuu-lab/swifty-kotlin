@@ -30,6 +30,99 @@ public class Parent extends RuntimeException {
 }''')
         self.compile(self.parent, self.consumer)
 
+    def test_static_interface_methods_are_not_inherited(self):
+        iface = self.root / "Iface.java"
+        iface.write_text("""package kotlin.probe;
+public interface Iface {
+    static int answer() { return 1; }
+    default int defaultValue() { return 2; }
+}""")
+        child = self.root / "Child.java"
+        child.write_text("""package kotlin.probe;
+public class Child implements Iface { public static int answer() { return 42; } }""")
+        consumer = self.root / "StaticConsumer.java"
+        consumer.write_text("""public class StaticConsumer {
+    public static void main(String[] args) {
+        System.out.println(kotlin.probe.Child.answer());
+    }
+}""")
+        self.compile(iface, child, consumer)
+        run = ["java", "-cp", str(self.root), "StaticConsumer"]
+        self.assertEqual(subprocess.check_output(run, text=True).strip(), "42")
+        self.assertEqual(self.audit().returncode, 0)
+        child.write_text("package kotlin.probe; public class Child implements Iface {}")
+        self.compile(iface, child)
+        execution = subprocess.run(run, capture_output=True, text=True)
+        self.assertNotEqual(execution.returncode, 0)
+        self.assertIn("NoSuchMethodError", execution.stderr)
+        result = self.audit()
+        with self.subTest("static interface method"):
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn("missing method kotlin/probe/Child.answer()I", result.stderr)
+
+        # Direct interface static calls, inherited defaults and inherited
+        # ordinary superclass static methods still resolve.
+        parent = self.root / "StaticParent.java"
+        parent.write_text("package kotlin.probe; public class StaticParent { public static int answer() { return 3; } }")
+        child.write_text("package kotlin.probe; public class Child extends StaticParent implements Iface {}")
+        consumer.write_text("""public class StaticConsumer {
+    public static void main(String[] args) {
+        System.out.println(kotlin.probe.Iface.answer() + new kotlin.probe.Child().defaultValue() + kotlin.probe.Child.answer());
+    }
+}""")
+        self.compile(iface, parent, child, consumer)
+        self.assertEqual(subprocess.check_output(run, text=True).strip(), "6")
+        self.assertEqual(self.audit().returncode, 0)
+
+    def test_private_interface_method_is_not_inherited(self):
+        iface = self.root / "PrivateIface.java"
+        iface.write_text("package kotlin.probe; public interface PrivateIface { private int answer() { return 1; } }")
+        child = self.root / "PrivateChild.java"
+        child.write_text("package kotlin.probe; public class PrivateChild implements PrivateIface { public int answer() { return 42; } }")
+        consumer = self.root / "PrivateConsumer.java"
+        consumer.write_text("public class PrivateConsumer { public static void main(String[] args) { System.out.println(new kotlin.probe.PrivateChild().answer()); } }")
+        self.compile(iface, child, consumer)
+        run = ["java", "-cp", str(self.root), "PrivateConsumer"]
+        self.assertEqual(subprocess.check_output(run, text=True).strip(), "42")
+        self.assertEqual(self.audit().returncode, 0)
+        child.write_text("package kotlin.probe; public class PrivateChild implements PrivateIface {}")
+        self.compile(iface, child)
+        execution = subprocess.run(run, capture_output=True, text=True)
+        self.assertNotEqual(execution.returncode, 0)
+        self.assertIn("NoSuchMethodError", execution.stderr)
+        result = self.audit()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("missing method kotlin/probe/PrivateChild.answer()I", result.stderr)
+
+    def test_static_jdk_interface_method_is_not_inherited(self):
+        child = self.root / "JDKChild.java"
+        child.write_text("""package kotlin.probe;
+public class JDKChild implements java.util.Comparator<String> {
+    public int compare(String a, String b) { return a.compareTo(b); }
+    public static java.util.Comparator<String> naturalOrder() { return java.util.Comparator.naturalOrder(); }
+}""")
+        consumer = self.root / "JDKConsumer.java"
+        consumer.write_text("""public class JDKConsumer {
+    public static void main(String[] args) {
+        System.out.println(kotlin.probe.JDKChild.naturalOrder().compare("a", "a"));
+    }
+}""")
+        self.compile(child, consumer)
+        run = ["java", "-cp", str(self.root), "JDKConsumer"]
+        self.assertEqual(subprocess.check_output(run, text=True).strip(), "0")
+        self.assertEqual(self.audit().returncode, 0)
+        child.write_text("""package kotlin.probe;
+public class JDKChild implements java.util.Comparator<String> {
+    public int compare(String a, String b) { return a.compareTo(b); }
+}""")
+        self.compile(child)
+        execution = subprocess.run(run, capture_output=True, text=True)
+        self.assertNotEqual(execution.returncode, 0)
+        self.assertIn("NoSuchMethodError", execution.stderr)
+        result = self.audit()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("missing method kotlin/probe/JDKChild.naturalOrder()Ljava/util/Comparator;", result.stderr)
+
     def compile(self, *sources):
         subprocess.run(["javac", "-d", str(self.root), *map(str, sources)], check=True, capture_output=True)
 
