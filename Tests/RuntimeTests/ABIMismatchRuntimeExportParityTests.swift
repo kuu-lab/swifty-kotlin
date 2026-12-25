@@ -510,6 +510,23 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testPointerHandleAddressOperationsHaveNoThrownResultChannel() throws {
+        let names = [
+            "kk_cpointer_new", "kk_cpointer_address", "kk_cpointer_toLong",
+            "kk_copaque_pointer_new", "kk_copaque_pointer_address",
+        ]
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in names {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+    }
+
+    @Test
     func testCharCodeAndCaseReadersHaveNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in ["kk_char_code", "__kk_char_is_uppercase", "__kk_char_is_lowercase"] {
