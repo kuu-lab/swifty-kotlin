@@ -1210,6 +1210,35 @@ private class CountingSequence(private val values: List<String>) : Sequence<Stri
 private fun rejectSecond(sequence: Sequence<String>): String {
     return try { sequence.iterator(); "unexpected" } catch (_: IllegalStateException) { "rejected" }
 }
+@OptIn(ExperimentalStdlibApi::class)
+private fun firstPositiveSequenceEquality(values: Sequence<Int>): Int {
+    values.allEqualBy { if (it > 0) return it; it }
+    return -1
+}
+
+@OptIn(ExperimentalStdlibApi::class)
+private fun caseSequenceAllEqual() {
+    println(emptySequence<String>().allEqual())
+    println(sequenceOf<String?>(null).allEqual())
+    println(sequenceOf<String?>(null, null).allEqual())
+    println(sequenceOf<String?>(null, "x").allEqual())
+    println(sequenceOf(Double.NaN, Double.NaN).allEqual())
+    println(sequenceOf(0.0, -0.0).allEqual())
+    println(emptySequence<String>().allEqualBy { error("unexpected") })
+    println(sequenceOf<String?>(null).allEqualBy { error("unexpected") })
+    val source = CountingSequence(listOf("a", "a", "cc", "d"))
+    val trace = mutableListOf<String>()
+    println(source.allEqualBy { trace.add(it); it.length })
+    println(trace)
+    println(source.iteratorCalls)
+    println(source.nextCalls)
+    println(sequenceOf("a", "b").allEqualBy { null })
+    val mutable = mutableListOf(1, 2)
+    println(mutable.asSequence().allEqualBy { if (it == 1) mutable[1] = 1; it })
+    println(mutable)
+    println(firstPositiveSequenceEquality(sequenceOf(-1, 4, 8)))
+}
+
 private fun case_sequence_views_laziness_and_once() {
     val source = CountingSequence(listOf("a", "b"))
     val iterable = source.asIterable()
@@ -1438,6 +1467,8 @@ fun main() {
     caseSequenceNaturalSorted()
     println("[sequence_yieldall_lazy_order]")
     case_sequence_yieldall_lazy_order()
+    println("[sequence_all_equal]")
+    caseSequenceAllEqual()
     println("[sequence_zipwithnext]")
     case_sequence_zipwithnext()
 }
