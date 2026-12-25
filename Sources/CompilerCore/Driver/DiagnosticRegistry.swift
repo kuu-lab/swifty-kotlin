@@ -153,6 +153,7 @@ enum DiagnosticRegistry {
         "INITIALIZER_TYPE_MISMATCH": ["KSWIFTK-SEMA-0468"],
         "RETURN_TYPE_MISMATCH": ["KSWIFTK-SEMA-0469"],
         "ASSIGNMENT_TYPE_MISMATCH": ["KSWIFTK-SEMA-0470"],
+        "FORBIDDEN_VARARG_PARAMETER_TYPE": ["KSWIFTK-SEMA-FORBIDDEN-VARARG-TYPE"],
         "EQUALITY_NOT_APPLICABLE": ["KSWIFTK-SEMA-0471"],
         "FORBIDDEN_IDENTITY_EQUALS": ["KSWIFTK-SEMA-0472"],
         "ARGUMENT_TYPE_MISMATCH": [
@@ -1222,6 +1223,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "Multiple vararg parameters are prohibited."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-FORBIDDEN-VARARG-TYPE",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Prohibited vararg parameter type."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0442",
