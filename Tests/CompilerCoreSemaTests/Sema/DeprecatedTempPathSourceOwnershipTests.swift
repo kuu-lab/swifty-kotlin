@@ -4,6 +4,104 @@ import Foundation
 import Testing
 
 @Suite
+struct DeprecatedTempDirectorySourceOwnershipTests {
+    @Test(arguments: StdlibProfile.allCases)
+    func bundledDirectoryOverloadsPreserveBootstrapAndDeprecation(profile: StdlibProfile) throws {
+        let source = """
+        import java.io.File
+        import kotlin.io.createTempDir
+
+        fun defaults(): File = createTempDir()
+        fun prefixOnly(): File = createTempDir(prefix = "sample")
+        fun withSuffix(): File = createTempDir(prefix = "sample", suffix = null)
+        fun withDirectory(home: File): File = createTempDir(prefix = "sample", suffix = null, directory = home)
+        """
+        let libraryPath = "__bundled_native/TempDirectory.kt"
+        let library = try #require(BundledStdlib.collectBundledStdlibSources(profile: profile).first {
+            $0.path == libraryPath
+        })
+        let wasmSources = try BundledStdlib.collectBundledStdlibSources(profile: profile, forWasmTarget: true)
+        #expect(!wasmSources.contains { $0.path.hasSuffix("/TempDirectory.kt") })
+        let expected = [
+            "__kk_io_createTempDir_default:0:true",
+            "__kk_io_createTempDir_prefix:1:true",
+            "__kk_io_createTempDir_prefix_suffix:2:true",
+            "__kk_io_createTempDir:3:true",
+        ]
+        var baselineDeprecations: [String] = []
+        for (target, bundled) in [(TargetTriple.hostDefault(), false), (.hostDefault(), true), (.wasmWASI, false)] {
+            let ctx = context(
+                "@file:Suppress(\"DEPRECATION_ERROR\")\n" + source,
+                profile: profile,
+                target: target,
+                library: bundled ? library : nil
+            )
+            try runToLowering(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let kir = try #require(ctx.kir)
+            let fqName = ["kotlin", "io", "createTempDir"].map(ctx.interner.intern)
+            #expect(sema.symbols.lookupAll(fqName: fqName).count == expected.count)
+
+            var calls: [String] = []
+            for declaration in kir.arena.declarations {
+                guard case let .function(function) = declaration else { continue }
+                for instruction in function.body {
+                    guard case let .call(symbol, name, arguments, _, canThrow, _, _, _) = instruction else { continue }
+                    let label = ctx.interner.resolve(name)
+                    guard label.hasPrefix("__kk_io_createTempDir") else { continue }
+                    calls.append("\(label):\(arguments.count):\(canThrow)")
+                    let declaredAt = symbol.flatMap { sema.symbols.symbol($0)?.declSite }
+                    let originatesFromStdlib = declaredAt.flatMap { ctx.sourceManager.origin(of: $0.start.file) } == .bundledStdlib
+                    #expect(originatesFromStdlib == bundled)
+                }
+            }
+            #expect(calls.sorted() == expected.sorted())
+
+            let deprecated = context(source, profile: profile, target: target, library: bundled ? library : nil)
+            try runSema(deprecated)
+            let errors = deprecated.diagnostics.diagnostics.filter { $0.severity == .error }
+            #expect(errors.count == expected.count)
+            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-DEPRECATED" })
+            if bundled || target.isWasm {
+                #expect(errors.map(\.message) == baselineDeprecations)
+            } else {
+                baselineDeprecations = errors.map(\.message)
+            }
+        }
+    }
+
+    private func context(
+        _ source: String,
+        profile: StdlibProfile,
+        target: TargetTriple,
+        library: (path: String, contents: Data)?
+    ) -> CompilationContext {
+        let userPath = "temp-directory-user.kt"
+        let manager = SourceManager()
+        _ = manager.addFile(path: userPath, contents: Data(source.utf8))
+        if let library {
+            _ = manager.addFile(path: library.path, contents: library.contents, origin: .bundledStdlib)
+        }
+        return CompilationContext(
+            options: CompilerOptions(
+                moduleName: "DeprecatedTempDirectorySourceOwnership",
+                inputs: [userPath],
+                outputPath: "unused.kir",
+                emit: .kirDump,
+                target: target,
+                includeStdlib: false,
+                allowDefaultStdlibLibrary: false,
+                stdlibProfile: profile
+            ),
+            sourceManager: manager,
+            diagnostics: DiagnosticEngine(),
+            interner: StringInterner()
+        )
+    }
+}
+
+@Suite
 struct DeprecatedTempFileSourceOwnershipTests {
     @Test(arguments: StdlibProfile.allCases)
     func bundledFileOverloadsPreserveBootstrapAndDeprecation(profile: StdlibProfile) throws {
