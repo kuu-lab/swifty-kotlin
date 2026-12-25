@@ -30,6 +30,41 @@ struct SequenceProvenanceFactsTests {
         #expect(state.sequenceRuntimeRepresentation(of: merged) == .runtimeBox)
     }
 
+    @Test
+    func seedUnionAndConflictResolutionPreserveEveryClassification() throws {
+        typealias Classification = CollectionLiteralLoweringSupport.Classification
+        let source = KIRExprID(rawValue: 10)
+        let destination = KIRExprID(rawValue: 11)
+        let box = Facts(.sequence)
+        let object = Facts(.sequenceSourceObject)
+        let all = Facts(rawValue: Classification.allCases.reduce(UInt32(0)) {
+            $0 | Facts($1).rawValue
+        })
+        let masks = [Facts(), box, object, box.union(object), all,
+                     all.subtracting(box), all.subtracting(object)]
+        for sourceFacts in masks {
+            for destinationFacts in masks {
+                var state = State()
+                state[source] = sourceFacts
+                state[destination] = destinationFacts
+                let union = sourceFacts.union(destinationFacts)
+
+                state.seedCopy(from: source, to: destination)
+                #expect(state[destination] == union)
+                #expect(state[source] == sourceFacts)
+                state.seedCopy(from: destination, to: destination)
+                #expect(state[destination] == union)
+
+                let resolved = try #require(LeanParser.resolveSequenceProvenanceFacts(
+                    union.rawValue
+                ))
+                state.resolveSequenceProvenanceConflicts(at: destination)
+                #expect(state[destination] == Facts(rawValue: resolved))
+                #expect(state[source] == sourceFacts)
+            }
+        }
+    }
+
     // MARK: - Real-KIR branch-merge parity
 
     /// Two branches seeding the same slot with a `RuntimeSequenceBox` and a
