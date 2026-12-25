@@ -42,8 +42,9 @@ enum JVMBuiltins {
         func property(_ name: String, _ type: Data, flags: Int = 550, getterFlags: Int = 38) -> Data {
             var p = Proto(); p.int(11, flags); p.int(2, index(name)); p.data(3, type); p.int(7, getterFlags); return p.bytes
         }
-        func declaration(_ name: String, flags: Int = 6, parameters: [(String, Int)] = [], parameterBounds: [Int: Data] = [:], supertypes: [Data] = [], functions: [Data] = [], properties: [Data] = [], constructor: [(String, Data)]? = nil, nestedClasses: [String] = []) {
+        func declaration(_ name: String, flags: Int = 6, parameters: [(String, Int)] = [], parameterBounds: [Int: Data] = [:], supertypes: [Data] = [], functions: [Data] = [], properties: [Data] = [], constructor: [(String, Data)]? = nil, nestedClasses: [String] = [], companion: String? = nil) {
             var p = Proto(); p.int(1, flags); p.int(3, qualified(name))
+            if let companion { p.int(4, index(companion)) }
             for (i, pair) in parameters.enumerated() {
                 var t = Proto(); t.int(1, i); t.int(2, index(pair.0)); t.int(4, pair.1); t.data(5, parameterBounds[i] ?? type("kotlin/Any", nullable: true)); p.data(5, t.bytes)
             }
@@ -101,7 +102,9 @@ enum JVMBuiltins {
                          ],
                          properties: [root.property("name", root.type("kotlin/String"), flags: 518, getterFlags: 6),
                                       root.property("ordinal", int, flags: 518, getterFlags: 6)],
-                         constructor: [("name", root.type("kotlin/String")), ("ordinal", int)])
+                         constructor: [("name", root.type("kotlin/String")), ("ordinal", int)],
+                         nestedClasses: ["Companion"], companion: "Companion")
+        root.declaration("kotlin/Enum.Companion", flags: 390, supertypes: [any])
         let conversions = ["Byte", "Short", "Int", "Long", "Float", "Double"]
         root.declaration("kotlin/Number", flags: 38, supertypes: [any], functions: conversions.map { root.function("to" + $0, root.type("kotlin/" + $0)) })
         for name in ["Byte", "Short", "Int", "Long", "Float", "Double", "Char", "Boolean"] {
