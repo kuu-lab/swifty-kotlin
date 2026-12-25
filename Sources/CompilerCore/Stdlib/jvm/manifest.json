@@ -24,6 +24,7 @@
     "kotlin/collections/SignedArrayFoldIndexed.kt.tmpl",
     "kotlin/collections/ArrayForwardReductions.kt",
     "kotlin/sequences/SequenceReductions.kt",
+    "kotlin/sequences/SequenceAverages.kt",
     "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
     "kotlin/collections/ArrayRunningReductions.kt",
     "kotlin/collections/SignedArrayReductions.kt.tmpl",
@@ -1049,6 +1050,13 @@
       "path": "kotlin/sequences/SequenceReductions.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-reductions-common.kt",
       "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceAverages.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-averages-common.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
