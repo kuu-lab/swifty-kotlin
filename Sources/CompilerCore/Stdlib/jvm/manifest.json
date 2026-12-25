@@ -31,6 +31,7 @@
     "kotlin/collections/Maps.kt",
     "kotlin/ExperimentalStdlibApi.kt",
     "kotlin/OptIn.kt",
+    "kotlin/OverloadResolutionByLambdaReturnType.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
     "kotlin/collections/ArrayAssociateWithDestination.kt",
     "kotlin/collections/ArrayForEachIndexed.kt",
@@ -932,9 +933,10 @@
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
-      "path": "declarations/InferenceAnnotations.kt",
+      "path": "kotlin/OverloadResolutionByLambdaReturnType.kt",
       "virtualPath": "<kswiftk-jvm>/m20-inference-annotations.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "commonSource": true
     },
     {
       "path": "declarations/ExperimentalTypeInference.kt",
