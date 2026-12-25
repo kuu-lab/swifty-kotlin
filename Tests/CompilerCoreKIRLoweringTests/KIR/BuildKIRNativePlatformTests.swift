@@ -11,33 +11,19 @@ extension BuildKIRRegressionTests {
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
 
         import kotlin.native.concurrent.Future
-        import kotlin.native.concurrent.TransferMode
         import kotlin.native.concurrent.Worker
         import kotlin.native.concurrent.atomicLazy
-        import kotlin.native.concurrent.attachObjectGraphInternal
-        import kotlin.native.concurrent.consumeFuture
-        import kotlin.native.concurrent.detachObjectGraphInternal
-        import kotlin.native.concurrent.executeImpl
         import kotlin.native.concurrent.freeze
         import kotlin.native.concurrent.waitForMultipleFutures
         import kotlin.native.concurrent.waitWorkerTermination
         import kotlin.native.concurrent.withWorker
-        import kotlin.native.internal.NativePtr
-        import kotlinx.cinterop.CFunction
-        import kotlinx.cinterop.CPointer
 
         fun nativeConcurrentProbe(
             futures: Collection<Future<Int>>,
-            worker: Worker,
-            stable: NativePtr,
-            job: CPointer<CFunction<*>>
+            worker: Worker
         ): Int {
             val lazyValue = atomicLazy { 42 }
             val frozen = lazyValue.value.freeze()
-            attachObjectGraphInternal(stable)
-            consumeFuture(0)
-            detachObjectGraphInternal(0) { frozen }
-            executeImpl(worker, TransferMode.SAFE, { frozen }, job)
             waitForMultipleFutures(futures, 0)
             waitWorkerTermination(worker)
             return withWorker(null, true) { frozen }
@@ -69,10 +55,11 @@ extension BuildKIRRegressionTests {
         let package = ["kotlin", "native", "concurrent"]
         let functions = findAllKIRFunctions(in: module)
 
-        for name in [
-            "attachObjectGraphInternal", "consumeFuture", "detachObjectGraphInternal",
-            "executeImpl", "waitForMultipleFutures", "waitWorkerTermination", "withWorker",
-        ] {
+        // Inspect internal declarations in the bundled bodies without having the consumer call them.
+        let internalNames = [
+            "attachObjectGraphInternal", "consumeFuture", "detachObjectGraphInternal", "executeImpl",
+        ]
+        for name in internalNames + ["waitForMultipleFutures", "waitWorkerTermination", "withWorker"] {
             let symbols = sema.symbols.lookupAll(
                 fqName: (package + [name]).map(context.interner.intern)
             ).filter { symbol in
@@ -86,6 +73,10 @@ extension BuildKIRRegressionTests {
             }
             let symbol = try #require(symbols.first, "Expected source symbol for \(name)")
             #expect(sema.symbols.isSourceBackedSymbol(symbol))
+            #expect(
+                sema.symbols.symbol(symbol)?.visibility == (internalNames.contains(name) ? .internal : .public),
+                "Expected the bundled visibility boundary for \(name)"
+            )
             #expect(functions.contains { $0.symbol == symbol && !$0.body.isEmpty },
                     "Expected a bundled KIR body for \(name)")
         }

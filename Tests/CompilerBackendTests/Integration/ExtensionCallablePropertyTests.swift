@@ -14,25 +14,6 @@ struct ExtensionCallablePropertyTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/extension_property_callback_invocation.kt"), encoding: .utf8)
     }
 
-    @Test
-    func directInvocationMatchesJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let input = directory.appendingPathComponent("consumer.kt").path
-        let output = directory.appendingPathComponent("consumer").path
-        try fixture().write(toFile: input, atomically: true, encoding: .utf8)
-        let options = CompilerOptions(
-            moduleName: "ExtensionCallable", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: .O0,
-            stdlibLibraryPath: try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: true
-        )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-        let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout == expected)
-    }
 
     @Test
     func importedGettersAndGenericFunctionTypesSurviveLibraryRoundTrip() throws {

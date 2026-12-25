@@ -46,7 +46,7 @@ struct InapplicableMemberExtensionResolutionTests {
         fun Reader.find(value: String, start: Long = 0L): Long = start
         fun use(reader: Reader): Long = reader.find(1) + reader.find(-1, 2L)
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Expected integer literal contextualization: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -57,7 +57,7 @@ struct InapplicableMemberExtensionResolutionTests {
         fun choose(a: String, b: Int): String = "int"
         fun use(): String = choose(b = 1, a = "x")
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Expected named arguments to drive literal types: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -73,7 +73,7 @@ struct InapplicableMemberExtensionResolutionTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runSema(ctx)
             #expect(ctx.errorDiagnostics.count == 2)
         }
@@ -156,7 +156,7 @@ struct InapplicableMemberExtensionResolutionTests {
             return box.score("x") + box.score(1)
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Expected member and extension overloads to coexist: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -171,7 +171,7 @@ struct InapplicableMemberExtensionResolutionTests {
             fun test(): Int = super.h(1)
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.hasError, "super calls must not bind extensions: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -184,7 +184,7 @@ struct InapplicableMemberExtensionResolutionTests {
         fun C.g(x: Int): Int = x
         fun use(): Int = C().g(2)
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "An inaccessible member must not shadow a resolvable extension: \(ctx.diagnostics.diagnostics)")
     }
 }

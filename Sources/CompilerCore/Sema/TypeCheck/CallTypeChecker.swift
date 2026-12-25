@@ -1,61 +1,4 @@
 extension CallTypeChecker {
-    func inferCallableReferenceMember(
-        _ id: ExprID, functionType: FunctionType, calleeName: InternedString,
-        args: [CallArgument], safeCall: Bool, ctx: TypeInferenceContext, locals: inout LocalBindings
-    ) -> TypeID? {
-        let sema = ctx.sema
-        let fqName = ["kotlin", "reflect", "KCallable"].map(ctx.interner.intern) + [calleeName]
-        guard let member = sema.symbols.lookup(fqName: fqName),
-              let info = sema.symbols.symbol(member) else { return nil }
-        let knownNames = KnownCompilerNames(interner: ctx.interner)
-        let resultType: TypeID
-        if info.kind == .property, args.isEmpty, let type = sema.symbols.propertyType(for: member) {
-            resultType = type
-        } else if calleeName == knownNames.callBy {
-            guard args.count == 1,
-                  let signature = sema.symbols.functionSignature(for: member),
-                  let expected = signature.parameterTypes.first,
-                  let callRange = ctx.ast.arena.exprRange(id),
-                  parameterMappingForCallArguments(args, in: signature, callRange: callRange, ctx: ctx) != nil
-            else { return nil }
-            let checkpoint = sema.diagnostics.checkpoint()
-            var probeLocals = locals
-            let argument = args[0].expr
-            let argumentType = driver.inferExpr(argument, ctx: ctx, locals: &probeLocals, expectedType: expected)
-            driver.emitSubtypeConstraint(
-                left: argumentType,
-                right: expected,
-                range: ctx.ast.arena.exprRange(argument),
-                solver: ConstraintSolver(),
-                sema: sema,
-                diagnostics: sema.diagnostics
-            )
-            if argumentType == sema.types.errorType
-                || typeContainsErrorType(argumentType, sema: sema)
-                || sema.diagnostics.diagnostics.dropFirst(checkpoint).contains(where: { $0.severity == .error })
-            {
-                sema.diagnostics.rollback(to: checkpoint)
-                var restoredLocals = locals
-                _ = driver.inferExpr(argument, ctx: ctx, locals: &restoredLocals)
-                sema.diagnostics.rollback(to: checkpoint)
-                return nil
-            }
-            locals = probeLocals
-            resultType = functionType.returnType
-        } else if calleeName == knownNames.call {
-            for arg in args {
-                _ = driver.inferExpr(arg.expr, ctx: ctx, locals: &locals)
-            }
-            resultType = functionType.returnType
-        } else { return nil }
-        sema.bindings.bindIdentifier(id, symbol: member)
-        let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-        sema.bindings.bindExprType(id, type: finalType)
-        return finalType
-    }
-}
-
-extension CallTypeChecker {
     func comparisonSpecialCallKind(
         for calleeName: InternedString,
         argCount: Int,
@@ -255,7 +198,6 @@ extension CallTypeChecker {
         args: [CallArgument], range: SourceRange, ctx: TypeInferenceContext,
         locals: inout LocalBindings, expectedType: TypeID?, explicitTypeArgs: [TypeID] = []
     ) -> TypeID {
-        let knownNames = KnownCompilerNames(interner: ctx.interner)
         // Same foreign-typeParam guard as `inferCallExpr`: an enclosing
         // call's own inference variable must not reach the callee as a
         // same-symbol pin target (e.g. `xs.listOf(x.listOf(y))`).
@@ -272,18 +214,16 @@ extension CallTypeChecker {
         guard ctx.ast.arena.isInfixCall(id), result != ctx.sema.types.errorType else {
             return result
         }
-        let isPrimitiveIntrinsic = isInfixPrimitiveIntrinsic(
-            calleeName, receiverType: ctx.sema.bindings.exprType(for: receiverID), ctx: ctx
-        )
+        let isLegacyUnsignedCompareTo = calleeName == KnownCompilerNames(interner: ctx.interner).compareTo
+            && isLegacyUnsignedCompareToInfixReceiver(ctx.sema.bindings.exprType(for: receiverID), types: ctx.sema.types)
         let isInfix: Bool
         if let binding = ctx.sema.bindings.callBindings[id] {
-            let isUnsignedComparableCompareTo = isPrimitiveIntrinsic
-                && calleeName == knownNames.compareTo
+            let isUnsignedComparableCompareTo = isLegacyUnsignedCompareTo
                 && ctx.sema.symbols.parentSymbol(for: binding.chosenCallee) == ctx.sema.types.comparableInterfaceSymbol
             isInfix = ctx.sema.symbols.symbol(binding.chosenCallee)?.flags.contains(.infixFunction) == true
                 || isUnsignedComparableCompareTo
         } else {
-            isInfix = isPrimitiveIntrinsic
+            isInfix = isLegacyUnsignedCompareTo
         }
         guard isInfix else {
             ctx.sema.diagnostics.error(
@@ -297,20 +237,12 @@ extension CallTypeChecker {
         return result
     }
 
-    func isInfixPrimitiveIntrinsic(
-        _ calleeName: InternedString, receiverType: TypeID?, ctx: TypeInferenceContext
-    ) -> Bool {
-        let name = ctx.interner.resolve(calleeName)
-        switch receiverType.map({ ctx.sema.types.kind(of: $0) }) {
-        case .primitive(.int, .nonNull), .primitive(.long, .nonNull):
-            return ["and", "or", "xor", "shl", "shr", "ushr"].contains(name)
-        case .primitive(.boolean, .nonNull):
-            return ["and", "or", "xor"].contains(name)
+    // Unsigned compareTo still uses the Comparable compatibility route.
+    // Declared primitive operators carry their own infix flag.
+    func isLegacyUnsignedCompareToInfixReceiver(_ receiverType: TypeID?, types: TypeSystem) -> Bool {
+        switch receiverType.map({ types.kind(of: $0) }) {
         case .primitive(.uint, .nonNull), .primitive(.ulong, .nonNull):
-            return ["and", "or", "xor", "shl", "shr"].contains(name)
-                || name == "compareTo"
-        case .primitive(.ubyte, .nonNull), .primitive(.ushort, .nonNull):
-            return ["and", "or", "xor", "shl", "shr"].contains(name)
+            return true
         default:
             return false
         }
@@ -621,7 +553,15 @@ extension CallTypeChecker {
         ))).words
         precondition(plan.count == arguments.count, "Invalid Lean reified argument plan")
         var hasInvalidArgument = false
-        for (index, diagnostic) in plan.enumerated() where diagnostic != 0 {
+        for (index, diagnostic) in plan.enumerated() {
+            if signature.reifiedTypeParameterIndices.contains(index),
+               let argument = arguments[index],
+               diagnoseErasedReifiedTypeArgument(argument, range: range, sema: sema)
+            {
+                hasInvalidArgument = true
+                continue
+            }
+            guard diagnostic != 0 else { continue }
             guard let argument = arguments[index] else {
                 preconditionFailure("Lean diagnosed a missing reified argument")
             }
@@ -646,6 +586,46 @@ extension CallTypeChecker {
             hasInvalidArgument = true
         }
         return !hasInvalidArgument
+    }
+
+    /// A bare erased parameter has no runtime type token. A parameter nested
+    /// inside a nominal type argument is not itself the argument to reify.
+    func validateErasedReifiedTypeArguments(
+        for callee: SymbolID,
+        substitutedTypeArguments: [TypeVarID: TypeID],
+        range: SourceRange,
+        sema: SemaModule
+    ) -> Bool {
+        guard let signature = sema.symbols.functionSignature(for: callee),
+              !signature.reifiedTypeParameterIndices.isEmpty else { return true }
+        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+        var isValid = true
+        for index in signature.reifiedTypeParameterIndices.sorted() {
+            guard signature.typeParameterSymbols.indices.contains(index),
+                  let variable = typeVarBySymbol[signature.typeParameterSymbols[index]],
+                  let argument = substitutedTypeArguments[variable]
+            else { continue }
+            if diagnoseErasedReifiedTypeArgument(argument, range: range, sema: sema) {
+                isValid = false
+            }
+        }
+        return isValid
+    }
+
+    private func diagnoseErasedReifiedTypeArgument(
+        _ argument: TypeID, range: SourceRange, sema: SemaModule
+    ) -> Bool {
+        guard case let .typeParam(parameter) = sema.types.kind(of: argument),
+              parameter.capture == nil,
+              let symbol = sema.symbols.symbol(parameter.symbol),
+              !symbol.flags.contains(.reifiedTypeParameter)
+        else { return false }
+        sema.diagnostics.error(
+            "KSWIFTK-SEMA-REIFIED",
+            "Cannot use '\(driver.interner.resolve(symbol.name))' as reified type parameter.",
+            range: range
+        )
+        return true
     }
 
     private func reifiedArgumentFacts(for argument: TypeID?, types: TypeSystem) -> [UInt64] {

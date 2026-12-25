@@ -194,6 +194,19 @@ extension ExprLowerer {
                         into: &instructions
                     )
                     instructions.append(.storeGlobal(value: storedValueID, symbol: backingFieldSymbol))
+                } else if symInfo.kind == .property,
+                          symInfo.declSite != nil,
+                          symInfo.flags.contains(.mutable),
+                          !symInfo.flags.contains(.importedLibrary),
+                          sema.symbols.externalLinkNameIfKnown(for: symbol) == nil,
+                          sema.symbols.parentSymbol(for: symbol).flatMap({ sema.symbols.symbol($0)?.kind }) != .object
+                {
+                    // Keep the declared slot type for ABI conversion, but make
+                    // the storage effect a separate, explicit instruction.
+                    let slotType = sema.symbols.propertyType(for: symbol) ?? sema.types.anyType
+                    let storedValueID = arena.appendTemporary(type: slotType)
+                    instructions.append(.copy(from: valueID, to: storedValueID))
+                    instructions.append(.storeGlobal(value: storedValueID, symbol: symbol))
                 } else {
                     let propType = sema.symbols.propertyType(for: symbol) ?? sema.types.anyType
                     let globalRef = arena.appendExpr(.symbolRef(symbol), type: propType)

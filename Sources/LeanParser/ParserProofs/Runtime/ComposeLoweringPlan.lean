@@ -1,4 +1,4 @@
-import ParserProofs.ComposeLoweringPlan
+import ParserProofs.ComposePlans
 
 namespace ParserProofs.Runtime.ComposeLoweringPlan
 open ParserProofs.ComposeLoweringPlan

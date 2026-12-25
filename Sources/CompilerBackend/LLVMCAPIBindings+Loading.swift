@@ -19,6 +19,7 @@ extension LLVMCAPIBindings {
             candidates: candidateLibraryPaths(environment: environment),
             bind: { load(candidates: [$0]) },
             isUsable: { $0.smokeTestContextLifecycle() },
+            prepare: { $0.prepareTargetRegistry() },
             diagnose: diagnose
         )
     }
@@ -27,6 +28,7 @@ extension LLVMCAPIBindings {
         candidates: [String],
         bind: (String) -> Bindings?,
         isUsable: (Bindings) -> Bool,
+        prepare: (Bindings) -> Void = { _ in },
         diagnose: (String) -> Void
     ) -> Bindings? {
         for candidate in candidates {
@@ -34,6 +36,7 @@ extension LLVMCAPIBindings {
                 continue
             }
             if isUsable(bindings) {
+                prepare(bindings)
                 return bindings
             }
             diagnose(smokeTestFailedDiagnostic(libraryPath: candidate))
@@ -151,10 +154,10 @@ extension LLVMCAPIBindings {
     }
 
     static func load(environment: [String: String] = ProcessInfo.processInfo.environment) -> LLVMCAPIBindings? {
-        load(candidates: candidateLibraryPaths(environment: environment))
+        loadUsable(environment: environment)
     }
 
-    static func load(candidates: [String]) -> LLVMCAPIBindings? {
+    private static func load(candidates: [String]) -> LLVMCAPIBindings? {
         for candidate in candidates {
             let libraryPath: String
             switch TrustedFileSystem.inspectLoadableFile(candidate) {

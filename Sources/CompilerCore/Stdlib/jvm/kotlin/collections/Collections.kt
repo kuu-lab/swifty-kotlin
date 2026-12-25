@@ -47,55 +47,19 @@ public fun <T> mutableListOf(vararg elements: T): MutableList<T> {
     return result
 }
 
-public val Collection<*>.indices: IntRange get() = this.indices()
-public val List<*>.lastIndex: Int get() = this.lastIndex()
-
-public fun Collection<*>.indices(): IntRange = 0..this.size - 1
-public fun <T> List<T>.indices(): IntRange = 0..this.size - 1
-public fun <T> List<T>.lastIndex(): Int = this.size - 1
-
 public fun <T> List<T>.slice(indices: IntRange): List<T> {
     if (indices.isEmpty()) return emptyList()
     return subList(indices.first, indices.last + 1).toList()
 }
 
-public operator fun <T> List<T>.component1(): T = this[0]
-public operator fun <T> List<T>.component2(): T = this[1]
-public operator fun <T> List<T>.component3(): T = this[2]
-public operator fun <T> List<T>.component4(): T = this[3]
-public operator fun <T> List<T>.component5(): T = this[4]
+public fun <T> List<T>.slice(indices: Iterable<Int>): List<T> {
+    val capacity = if (indices is Collection<*>) indices.size else 10
+    if (capacity == 0) return emptyList()
+    val result = java.util.ArrayList<T>(capacity)
+    for (index in indices) result.add(this[index])
+    return result
+}
 
-private fun <T> reverseInPlace(list: MutableList<T>) {
-    var left = 0
-    var right = list.size - 1
-    while (left < right) {
-        val saved = list[left]
-        list[left] = list[right]
-        list[right] = saved
-        left++; right--
-    }
-}
-public fun <T> Iterable<T>.reversed(): List<T> {
-    val original: Iterable<T> = this
-    if (this is Collection<*> && this.size <= 1) return original.toList()
-    val result = this.toMutableList()
-    reverseInPlace(result)
-    return result
-}
-public fun <T> Iterable<T>.take(n: Int): List<T> {
-    if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
-    if (n == 0) return emptyList<T>()
-    val result = mutableListOf<T>()
-    var remaining = n
-    for (element in this) {
-        result.add(element)
-        remaining--
-        if (remaining == 0) break
-    }
-    if (result.size == 0) return emptyList<T>()
-    if (result.size == 1) return listOf(result[0])
-    return result
-}
 public fun <T> List<T>.takeLast(n: Int): List<T> {
     if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
     if (n == 0) return emptyList<T>()
@@ -110,17 +74,6 @@ public fun <T> List<T>.takeLast(n: Int): List<T> {
     }
     return result
 }
-public fun <T> Iterable<T>.drop(n: Int): List<T> {
-    if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
-    val result = mutableListOf<T>()
-    var remaining = n
-    for (element in this) {
-        if (remaining == 0) result.add(element) else remaining--
-    }
-    if (result.size == 0) return emptyList<T>()
-    if (result.size == 1) return listOf(result[0])
-    return result
-}
 public fun <T> List<T>.dropLast(n: Int): List<T> {
     if (n < 0) throw IllegalArgumentException("Requested element count $n is less than zero.")
     if (n == 0) return this.toList()
@@ -132,11 +85,6 @@ public fun <T> List<T>.getOrNull(index: Int): T? = if (index >= 0 && index < siz
 
 fun <T> collectionSizeOrDefault(value: Iterable<T>, defaultValue: Int): Int = if (value is Collection<*>) value.size else defaultValue
 fun <T> collectionSizeOrNull(value: Iterable<T>): Int? = if (value is Collection<*>) value.size else null
-fun <T> Iterable<T>.sortedWith(comparator: Comparator<in T>): List<T> {
-    val result = this.toMutableList()
-    __jvmSortListWithComparator(result, comparator)
-    return result
-}
 
 public fun <T> arrayListOf(vararg elements: T): java.util.ArrayList<T> {
     val result = __jvmNewArrayList<T>()
@@ -193,22 +141,4 @@ public fun <T> List<T>.indexOf(element: T): Int = this.indexOf(element)
 
 public fun <T : Comparable<T>> List<T?>.binarySearch(element: T?, fromIndex: Int = 0, toIndex: Int = size): Int {
     return binarySearch(fromIndex, toIndex) { compareValues(it, element) }
-}
-
-public fun <T> List<T>.binarySearch(
-    fromIndex: Int = 0, toIndex: Int = size, comparison: (T) -> Int
-): Int {
-    if (fromIndex > toIndex) throw IllegalArgumentException("fromIndex ($fromIndex) is greater than toIndex ($toIndex).")
-    if (fromIndex < 0) throw IndexOutOfBoundsException("fromIndex ($fromIndex) is less than zero.")
-    if (toIndex > size) throw IndexOutOfBoundsException("toIndex ($toIndex) is greater than size ($size).")
-    var low = fromIndex
-    var high = toIndex - 1
-    while (low <= high) {
-        val middle = (low + high) ushr 1
-        val order = comparison(this[middle])
-        if (order < 0) low = middle + 1
-        else if (order > 0) high = middle - 1
-        else return middle
-    }
-    return -low - 1
 }
