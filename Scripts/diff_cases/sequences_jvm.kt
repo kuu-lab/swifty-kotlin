@@ -826,6 +826,54 @@ private class NullableExtremaKey(val label: String, val rank: Int) {
     override fun toString(): String = label
 }
 
+private fun sequenceComparatorExtremaTrace(values: Array<String?>, trace: MutableList<String>): Sequence<String?> =
+    Sequence {
+        trace.add("iterator")
+        object : Iterator<String?> {
+            private var index = 0
+            override fun hasNext(): Boolean { trace.add("has:$index"); return index < values.size }
+            override fun next(): String? { trace.add("pull:$index"); return values[index++] }
+        }
+    }
+
+private fun chooseSequenceComparatorExtrema(maximum: Boolean, values: Sequence<String?>, comparator: Comparator<CharSequence?>): String? =
+    if (maximum) values.maxWith(comparator = comparator) else values.minWith(comparator = comparator)
+
+private fun caseSequenceComparatorExtrema() {
+    for (maximum in listOf(false, true)) {
+        for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>("a", "bb", "cc", "d"), arrayOf<String?>(null, "bb", "a"))) {
+            val trace = mutableListOf<String>()
+            try {
+                val result = chooseSequenceComparatorExtrema(maximum, sequenceComparatorExtremaTrace(values, trace), Comparator { x, y ->
+                    trace.add("compare:$x:$y")
+                    (x?.length ?: 0).compareTo(y?.length ?: 0)
+                })
+                println("$result:$trace")
+            } catch (e: NoSuchElementException) {
+                println("empty:${e.message}:$trace")
+            }
+        }
+        val values = arrayOf<String?>("a", "bb", "c")
+        val trace = mutableListOf<String>()
+        val result = chooseSequenceComparatorExtrema(maximum, sequenceComparatorExtremaTrace(values, trace), Comparator { x, y ->
+            trace.add("compare:$x:$y")
+            values[2] = "changed"
+            (x?.length ?: 0).compareTo(y?.length ?: 0)
+        })
+        println("$result:$trace:${values.toList()}")
+        trace.clear()
+        try {
+            chooseSequenceComparatorExtrema(maximum, sequenceComparatorExtremaTrace(values, trace), Comparator { x, y ->
+                trace.add("compare:$x:$y")
+                if (y == "changed") throw IllegalStateException("stop")
+                (x?.length ?: 0).compareTo(y?.length ?: 0)
+            })
+        } catch (e: IllegalStateException) {
+            println("${e.message}:$trace")
+        }
+    }
+}
+
 private fun caseSequenceComparatorNullableExtrema() {
     val first = NullableExtremaKey("first", 2)
     val second = NullableExtremaKey("second", 2)
@@ -1493,6 +1541,8 @@ fun main() {
     case_sequence_selector_extrema()
     println("[sequence_comparator_nullable_extrema]")
     caseSequenceComparatorNullableExtrema()
+    println("[sequence_comparator_extrema]")
+    caseSequenceComparatorExtrema()
     println("[sequence_sorted_descending]")
     case_sequence_sorted_descending()
     println("[sequence_sum]")
