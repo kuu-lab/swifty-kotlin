@@ -272,7 +272,27 @@ private fun case_char_is_title_case_matches_expected_output() {
     println('A'.isTitleCase().toString())
 }
 
+private fun sharedDigitToCharProbe() {
+    for (digit in listOf(Int.MIN_VALUE, -1, 0, 9, 10, Int.MAX_VALUE)) {
+        try { println(digit.digitToChar()) } catch (e: IllegalArgumentException) { println(e.message) }
+    }
+    for (radix in 2..36) {
+        val rendered = StringBuilder()
+        for (digit in 0 until radix) rendered.append(digit.digitToChar(radix))
+        println("$radix:$rendered")
+        for (digit in listOf(Int.MIN_VALUE, -1, radix, Int.MAX_VALUE)) {
+            try { println(digit.digitToChar(radix)) } catch (e: IllegalArgumentException) { println(e.message) }
+        }
+    }
+    for (radix in listOf(Int.MIN_VALUE, 0, 1, 37, Int.MAX_VALUE)) {
+        for (digit in listOf(-1, 0, Int.MAX_VALUE)) {
+            try { println(digit.digitToChar(radix)) } catch (e: IllegalArgumentException) { println(e.message) }
+        }
+    }
+}
+
 private fun case_char_case_conversion_helpers_handle_unicode_mappings() {
+    sharedDigitToCharProbe()
     println('a'.uppercaseChar())
     println('A'.lowercaseChar())
     println('\u00DF'.uppercaseChar())

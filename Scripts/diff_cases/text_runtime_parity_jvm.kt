@@ -891,7 +891,27 @@ private fun caseCharSequenceExtrema() {
     val unicode: CharSequence = "😀Z"; println(unicode.min().code); println(unicode.max().code)
 }
 
+private fun sharedDigitToCharProbe() {
+    for (digit in listOf(Int.MIN_VALUE, -1, 0, 9, 10, Int.MAX_VALUE)) {
+        try { println(digit.digitToChar()) } catch (e: IllegalArgumentException) { println(e.message) }
+    }
+    for (radix in 2..36) {
+        val rendered = StringBuilder()
+        for (digit in 0 until radix) rendered.append(digit.digitToChar(radix))
+        println("$radix:$rendered")
+        for (digit in listOf(Int.MIN_VALUE, -1, radix, Int.MAX_VALUE)) {
+            try { println(digit.digitToChar(radix)) } catch (e: IllegalArgumentException) { println(e.message) }
+        }
+    }
+    for (radix in listOf(Int.MIN_VALUE, 0, 1, 37, Int.MAX_VALUE)) {
+        for (digit in listOf(-1, 0, Int.MAX_VALUE)) {
+            try { println(digit.digitToChar(radix)) } catch (e: IllegalArgumentException) { println(e.message) }
+        }
+    }
+}
+
 private fun caseCharConversionAndCategories() {
+    sharedDigitToCharProbe()
     checkTextRuntime('a'.toByte(), "97")
     checkTextRuntime('\u00FF'.toByte(), "-1")
     checkTextRuntime('5'.isDigit(), "true")

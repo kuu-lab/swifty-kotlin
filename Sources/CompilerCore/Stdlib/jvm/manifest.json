@@ -97,6 +97,7 @@
     "kotlin/collections/MapSequenceView/Maps.kt",
     "kotlin/sequences/SequenceSortedNatural.kt",
     "kotlin/collections/ArrayDistinctBy.kt",
+    "kotlin/text/IntDigitToChar.kt",
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/collections/IterableDistinctQuantifiers.kt",
     "kotlin/sequences/SequenceGroupingBy.kt",
@@ -1714,6 +1715,13 @@
       "path": "kotlin/text/CharsDigits.kt",
       "virtualPath": "<kswiftk-jvm>/char-digit-functions.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/CharsKt"
+    },
+    {
+      "path": "kotlin/text/IntDigitToChar.kt",
+      "virtualPath": "<kswiftk-jvm>/int-digit-to-char.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/text/CharsKt"
     },
     {
