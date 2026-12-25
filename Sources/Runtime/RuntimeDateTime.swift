@@ -581,7 +581,12 @@ private func runtimeCalendarActualMaximum(_ field: Int, box: RuntimeCalendarBox)
     case 6:
         return runtimeCalendarRangeMaximum(.day, in: .year, field: field, box: box)
     case 8:
-        return runtimeCalendarRangeMaximum(.weekdayOrdinal, in: .month, field: field, box: box)
+        // The maximum is the number of occurrences of the current weekday,
+        // not the largest ordinal reached by any weekday in this month.
+        let components = runtimeCalendarComponents(box)
+        let lastDay = runtimeCalendarRangeMaximum(.day, in: .month, field: 5, box: box)
+        let day = components.day ?? 1
+        return (components.weekdayOrdinal ?? 1) + (lastDay - day) / 7
     case 0, 7, 9, 10, 11, 12, 13, 14, 15, 16:
         return runtimeCalendarFieldBound(
             runtimeCalendarFieldMaxValues, field,
