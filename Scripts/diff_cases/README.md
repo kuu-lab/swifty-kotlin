@@ -34,6 +34,10 @@ bash Scripts/diff_kotlinc.sh Scripts/diff_cases/atomics.kt
 bash Scripts/diff_kotlinc.sh Scripts/diff_cases/calls_generics.kt
 ```
 
+`collection_rendering.kt` owns Native collection rendering, element string
+dispatch, self-reference handling, and the related joinTo/joinToString APIs.
+Keep the domain together rather than adding per-regression files.
+
 `collections_jvm.kt`, `interfaces_value_classes.kt`, `strings_numbers.kt`,
 `sequences_jvm.kt`, and `bug_regressions_jvm.kt` opt into the JVM lane.
 `unsigned_progressions.kt` and `collections_wasm.kt` opt into the WASM lane. A
