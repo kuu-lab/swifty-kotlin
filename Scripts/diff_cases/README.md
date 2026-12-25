@@ -165,6 +165,11 @@ inputs into executable suites.
   compiled without an explicit candidate classpath and launched with official
   Kotlin jars. Neither a regular main nor the owned or embedded-reference
   runtime profile preserves this launcher contract.
+- `reified_member_defaults.kt` remains the exact shared source for the
+  source-stdlib test and a separate library producer/consumer test. Its original
+  `fixture` package and split at the consumer enum declarations preserve
+  reified defaults and reflective vararg type checks across the module boundary;
+  the ordinary Native differential lane covers the cached execution.
 - `data_objects_package_jvm.kt` uses the original package demo and adjacent
   M22 oracle, because the data-object hash output depends on its fully
   qualified class name. A default-package domain would change the contract.
