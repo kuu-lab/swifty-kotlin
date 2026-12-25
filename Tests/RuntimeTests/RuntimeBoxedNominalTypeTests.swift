@@ -279,3 +279,185 @@ struct RuntimeIsCheckRangeBoxTests {
         #expect(kk_op_safe_cast(iterator, intIteratorToken) == runtimeNullSentinelInt)
     }
 }
+
+@testable import Runtime
+import Testing
+
+@Suite(.runtimeIsolation(.gcAndMetadata))
+struct RuntimeIntegerTypeIdentityTests {
+    private let tokens: [Int64] = [
+        RuntimeTypeTokenEncoding.byteBase, RuntimeTypeTokenEncoding.shortBase,
+        RuntimeTypeTokenEncoding.ubyteBase, RuntimeTypeTokenEncoding.ushortBase,
+        RuntimeTypeTokenEncoding.uintBase, RuntimeTypeTokenEncoding.ulongBase,
+        RuntimeTypeTokenEncoding.intBase, RuntimeTypeTokenEncoding.longBase,
+    ]
+
+    @Test
+    func integerBoxesMatchTheirOwnType() {
+        let legacy = [
+            kk_box_byte(-128), kk_box_short(0x1234), kk_box_ubyte(255), kk_box_ushort(0x8000),
+            kk_box_uint(0xDEADBEEF), kk_box_ulong_nonnull(Int.min), kk_box_int(42), kk_box_long_nonnull(Int.min),
+        ]
+        let fast = [
+            kk_box_byte_static(-128), kk_box_short_static(0x1234), kk_box_ubyte_static(255), kk_box_ushort_static(0x8000),
+            kk_box_uint_static(0xDEADBEEF), kk_box_ulong_nonnull_static(Int.min), kk_box_int_static(42), kk_box_long_nonnull_static(Int.min),
+        ]
+        for boxes in [legacy, fast] {
+            for (index, box) in boxes.enumerated() {
+                let token = tokens[index]
+                #expect(kk_op_is(box, Int(token)) == 1)
+                #expect(kk_op_is(box, Int(token | RuntimeTypeTokenEncoding.nullableBit)) == 1)
+                #expect(kk_op_safe_cast(box, Int(token)) == box)
+                var thrown = 0
+                let cast = kk_op_cast(box, Int(token), &thrown)
+                #expect(thrown == 0)
+                #expect(cast == box)
+            }
+        }
+    }
+
+    @Test
+    func integerBoxesRejectDifferentTypes() {
+        let legacy = [
+            kk_box_byte(-128), kk_box_short(0x1234), kk_box_ubyte(255), kk_box_ushort(0x8000),
+            kk_box_uint(0xDEADBEEF), kk_box_ulong_nonnull(Int.min), kk_box_int(42), kk_box_long_nonnull(Int.min),
+        ]
+        let fast = [
+            kk_box_byte_static(-128), kk_box_short_static(0x1234), kk_box_ubyte_static(255), kk_box_ushort_static(0x8000),
+            kk_box_uint_static(0xDEADBEEF), kk_box_ulong_nonnull_static(Int.min), kk_box_int_static(42), kk_box_long_nonnull_static(Int.min),
+        ]
+        for boxes in [legacy, fast] {
+            for (index, box) in boxes.enumerated() {
+                for (target, token) in tokens.enumerated() where index != target {
+                    #expect(kk_op_is(box, Int(token)) == 0)
+                    #expect(kk_op_is(box, Int(token | RuntimeTypeTokenEncoding.nullableBit)) == 0)
+                    #expect(kk_op_safe_cast(box, Int(token)) == runtimeNullSentinelInt)
+                    var thrown = 0
+                    _ = kk_op_cast(box, Int(token), &thrown)
+                    #expect(thrown != 0)
+                }
+            }
+        }
+    }
+
+    @Test
+    func narrowBoxesPreservePayloadAndNull() {
+        for (box, value) in [
+            (kk_box_byte(-128), -128), (kk_box_byte_static(127), 127),
+            (kk_box_short(-32768), -32768), (kk_box_short_static(32767), 32767),
+        ] {
+            #expect(kk_unbox_int(box) == value)
+            #expect(kk_unbox_int_static(box) == value)
+            #expect(kk_any_hashCode(box, 0) == value)
+        }
+        for box in [kk_box_byte, kk_box_short, kk_box_byte_static, kk_box_short_static] {
+            #expect(box(runtimeNullSentinelInt) == runtimeNullSentinelInt)
+        }
+        for token in tokens {
+            #expect(kk_op_is(runtimeNullSentinelInt, Int(token)) == 0)
+            #expect(kk_op_is(runtimeNullSentinelInt, Int(token | RuntimeTypeTokenEncoding.nullableBit)) == 1)
+        }
+    }
+
+    @Test
+    func nonIntegerAndNominalBoxesDoNotMatchIntegerTypes() {
+        let enumBox = kk_enum_box_ordinal(1, 0, Int(runtimeStableNominalTypeID(fqName: "test.Entry")))
+        let valueClassBox = kk_tag_value_class_box(
+            kk_box_byte_static(1), Int(runtimeStableNominalTypeID(fqName: "test.WrappedByte"))
+        )
+        for box in [kk_box_bool(1), kk_box_char(65), kk_box_float(0), kk_box_double(0), enumBox, valueClassBox] {
+            for token in tokens {
+                #expect(kk_op_is(box, Int(token)) == 0)
+            }
+        }
+    }
+}
+
+@testable import Runtime
+import Testing
+
+@Suite(.runtimeIsolation(.gcAndMetadata))
+struct RuntimeRangeClassLiteralTests {
+    private var cases: [(RuntimeRangeKind, String)] {
+        [(.intRange, "IntRange"), (.intProgression, "IntProgression"),
+         (.longRange, "LongRange"), (.longProgression, "LongProgression"),
+         (.charRange, "CharRange"), (.charProgression, "CharProgression"),
+         (.uintRange, "UIntRange"), (.uintProgression, "UIntProgression"),
+         (.ulongRange, "ULongRange"), (.ulongProgression, "ULongProgression")]
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func cachedMissingOrShortNamesDoNotChangeRangeNames(metadataPresent: Bool, namedHint: Bool) throws {
+        for (kind, simpleName) in cases {
+            let qualifiedName = "kotlin.ranges." + simpleName
+            let typeID = runtimeStableNominalTypeID(fqName: qualifiedName)
+            let token = Int(truncatingIfNeeded:
+                (typeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift
+                    | RuntimeTypeTokenEncoding.nominalBase)
+            let shortHint = runtimeMakeStringRaw(simpleName)
+            let hint = namedHint ? shortHint : 0
+            let cached = __kk_kclass_create(token, hint)
+            if metadataPresent {
+                _ = __kk_kclass_register_metadata(token, shortHint, shortHint, 0, 0, 0, 0, 0)
+            }
+            let range = registerRuntimeObject(RuntimeRangeBox(first: 1, last: 2, step: 1, kind: kind))
+            #expect(__kk_kclass_of(range, Int(RuntimeTypeTokenEncoding.anyBase), 0) == cached)
+            #expect(runtimeRenderAnyForPrint(__kk_type_token_simple_name(token, hint)) == simpleName)
+            #expect(runtimeRenderAnyForPrint(__kk_type_token_qualified_name(token, shortHint)) == qualifiedName)
+            kk_gc_collect()
+            #expect(runtimeRenderAnyForPrint(__kk_kclass_simple_name(cached)) == simpleName)
+            #expect(runtimeRenderAnyForPrint(__kk_kclass_qualified_name(cached)) == qualifiedName)
+        }
+    }
+
+    @Test func unrelatedClassNamedIntRangeKeepsItsQualifiedName() {
+        let qualifiedName = "sample.IntRange"
+        let typeID = runtimeStableNominalTypeID(fqName: qualifiedName)
+        let token = Int(truncatingIfNeeded:
+            (typeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift
+                | RuntimeTypeTokenEncoding.nominalBase)
+        _ = __kk_kclass_register_metadata(
+            token, runtimeMakeStringRaw(qualifiedName), runtimeMakeStringRaw("IntRange"),
+            0, 0, 0, 0, 0
+        )
+        let value = kk_object_new(0, Int(typeID))
+        let actual = __kk_kclass_of(value, Int(RuntimeTypeTokenEncoding.anyBase), 0)
+        #expect(runtimeRenderAnyForPrint(__kk_kclass_qualified_name(actual)) == qualifiedName)
+        #expect(runtimeRenderAnyForPrint(__kk_type_token_qualified_name(token, 0)) == qualifiedName)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func rangeIdentitySurvivesLiteralAndMetadataRegistrationOrder(literalFirst: Bool, metadataFirst: Bool) throws {
+        for (kind, simpleName) in cases {
+            let qualifiedName = "kotlin.ranges." + simpleName
+            let typeID = runtimeStableNominalTypeID(fqName: qualifiedName)
+            let token = Int(truncatingIfNeeded:
+                (typeID & RuntimeTypeTokenEncoding.payloadMask) << RuntimeTypeTokenEncoding.payloadShift
+                    | RuntimeTypeTokenEncoding.nominalBase)
+            let registerMetadata = {
+                _ = __kk_kclass_register_metadata(
+                    token, runtimeMakeStringRaw(qualifiedName), runtimeMakeStringRaw(simpleName),
+                    0, 0, 0, 0, 0
+                )
+            }
+            if metadataFirst { registerMetadata() }
+            let literal = literalFirst ? __kk_kclass_create(token, runtimeMakeStringRaw(qualifiedName)) : nil
+            let range = registerRuntimeObject(RuntimeRangeBox(first: 1, last: 2, step: 1, kind: kind))
+            let actual = __kk_kclass_of(range, Int(RuntimeTypeTokenEncoding.anyBase), runtimeMakeStringRaw("Any"))
+            let expectedLiteral = literal ?? __kk_kclass_create(token, runtimeMakeStringRaw(qualifiedName))
+            #expect(try #require(runtimeKClassBox(from: actual)).typeToken == token)
+            #expect(runtimeRenderAnyForPrint(__kk_kclass_simple_name(actual)) == simpleName)
+            #expect(runtimeRenderAnyForPrint(__kk_kclass_qualified_name(actual)) == qualifiedName)
+            #expect(actual == expectedLiteral)
+            #expect(kk_op_is(range, token) == 1)
+            // Collect before late registration so metadata cannot hide a lost name hint.
+            kk_gc_collect()
+            #expect(runtimeRenderAnyForPrint(__kk_kclass_simple_name(actual)) == simpleName)
+            #expect(runtimeRenderAnyForPrint(__kk_kclass_qualified_name(actual)) == qualifiedName)
+            if !metadataFirst { registerMetadata() }
+            #expect(runtimeRenderAnyForPrint(__kk_kclass_simple_name(actual)) == simpleName)
+            #expect(runtimeRenderAnyForPrint(__kk_kclass_qualified_name(actual)) == qualifiedName)
+            #expect(__kk_kclass_of(range, Int(RuntimeTypeTokenEncoding.intBase), 0) == actual)
+        }
+    }
+}
