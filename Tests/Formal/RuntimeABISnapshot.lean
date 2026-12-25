@@ -73,6 +73,14 @@ def main (arguments : List String) : IO Unit := do
   let firstName ← requireOk (first.getObjValAs? String "name")
   requireError s!"duplicate Runtime ABI symbol: {firstName}"
     (readCurrent (source.setObjValAs! "declarations" #[first, first]) version layout)
+  let namedParameter : Parameter := { name := "value", type := .intptr }
+  let repeatedParameter := first.setObjValAs! "parameters" #[namedParameter, namedParameter]
+  requireError s!"duplicate Runtime ABI parameter: {firstName}.value"
+    (readCurrent (source.setObjValAs! "declarations" #[repeatedParameter]) version layout)
+  let unnamedParameter : Parameter := { name := "", type := .intptr }
+  let emptyName := first.setObjValAs! "parameters" #[unnamedParameter]
+  requireError s!"empty Runtime ABI parameter name: {firstName}"
+    (readCurrent (source.setObjValAs! "declarations" #[emptyName]) version layout)
   let unknownType := first.setObjValAs! "returnType" "unknown"
   requireError "unknown Runtime ABI type: unknown"
     (readCurrent (source.setObjValAs! "declarations" #[unknownType]) version layout)
