@@ -1,4 +1,4 @@
-import ParserProofs.LEB128
+import ParserProofs.BinaryWireEncoding
 
 set_option warningAsError true
 
