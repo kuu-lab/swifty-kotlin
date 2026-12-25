@@ -202,7 +202,7 @@ extension CallTypeChecker {
                     return false
                 }
 
-                if let call, wouldPruneAnnotatedGenericLambdaResult(
+                if let call, wouldPruneAnnotatedLambdaResult(
                     candidate: candidate, other: other, receiverType: actualReceiver, call: call
                 ) {
                     return false
@@ -308,10 +308,10 @@ extension CallTypeChecker {
         }
     }
 
-    /// Preserve an annotated generic selector until the ordinary overload
+    /// Preserve an annotated selector until the ordinary overload
     /// solver can check the lambda's result. Receiver specificity alone
-    /// cannot compare unrelated generic result classifiers.
-    private func wouldPruneAnnotatedGenericLambdaResult(
+    /// cannot compare unrelated result types.
+    private func wouldPruneAnnotatedLambdaResult(
         candidate: SymbolID,
         other: SymbolID,
         receiverType: TypeID,
@@ -345,15 +345,26 @@ extension CallTypeChecker {
               lhs.params == rhs.params, lhs.receiver == rhs.receiver,
               lhs.contextReceivers == rhs.contextReceivers,
               lhs.isSuspend == rhs.isSuspend, lhs.nullability == rhs.nullability,
-              lhs.throws == rhs.throws,
-              sema.types.typeContainsAnyTypeParam(lhs.returnType),
-              sema.types.typeContainsAnyTypeParam(rhs.returnType),
-              let lhsResult = driver.helpers.nominalSymbol(of: lhs.returnType, types: sema.types),
-              let rhsResult = driver.helpers.nominalSymbol(of: rhs.returnType, types: sema.types),
-              lhsResult != rhsResult
+              lhs.throws == rhs.throws
         else { return false }
-        return !sema.types.isNominalSubtypeSymbol(lhsResult, of: rhsResult)
-            && !sema.types.isNominalSubtypeSymbol(rhsResult, of: lhsResult)
+        let lhsGeneric = sema.types.typeContainsAnyTypeParam(lhs.returnType)
+        let rhsGeneric = sema.types.typeContainsAnyTypeParam(rhs.returnType)
+        if lhsGeneric || rhsGeneric {
+            guard lhsGeneric, rhsGeneric,
+                  let lhsResult = driver.helpers.nominalSymbol(of: lhs.returnType, types: sema.types),
+                  let rhsResult = driver.helpers.nominalSymbol(of: rhs.returnType, types: sema.types),
+                  lhsResult != rhsResult
+            else { return false }
+            return !sema.types.isNominalSubtypeSymbol(lhsResult, of: rhsResult)
+                && !sema.types.isNominalSubtypeSymbol(rhsResult, of: lhsResult)
+        }
+        // Unit coercion is a separate lambda-result contract. Keep fixed
+        // result alternatives only when normal subtyping cannot order them.
+        guard lhs.returnType != sema.types.unitType, rhs.returnType != sema.types.unitType,
+              lhs.returnType != sema.types.errorType, rhs.returnType != sema.types.errorType
+        else { return false }
+        return !sema.types.isSubtype(lhs.returnType, rhs.returnType)
+            && !sema.types.isSubtype(rhs.returnType, lhs.returnType)
     }
 
     private func isDispatchMemberFunction(_ symbolID: SymbolID, sema: SemaModule) -> Bool {

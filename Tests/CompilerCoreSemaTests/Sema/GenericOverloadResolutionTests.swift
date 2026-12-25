@@ -56,6 +56,35 @@ struct GenericFunctionValueOverloadResolutionTests {
         #expect(try selectedExtensionReceiverNames(ctx) == ["Iterable", "Collection", "Iterable", "Iterable", "Collection", "Collection", "Iterable", "Iterable", "Iterable", "Iterable"])
     }
 
+    @Test
+    func annotatedFixedSelectorKeepsUnrelatedResultsUntilRefinement() throws {
+        let ctx = try semaContext(from: """
+            open class Base
+            class Child: Base()
+            @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+            @OverloadResolutionByLambdaReturnType
+            fun Base.choose(value: (Int)->String): String = value(1)
+            fun Child.choose(value: (Int)->Int): Int = value(1)
+            fun check(x: Child): String = x.choose { "ok" }
+            fun control(x: Child): Int = x.choose { 2 }
+            @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+            @OverloadResolutionByLambdaReturnType
+            fun <T> Iterable<T>.choose(value: (Int)->String): String = value(1)
+            fun <T> Collection<T>.choose(value: (Int)->Int): Int = value(1)
+            fun collection(x: Collection<Int>): String = x.choose { "c" }
+            fun list(x: List<Int>): Int = x.choose { 3 }
+            fun safe(x: List<Int>?): String? = x?.choose { "safe" }
+            fun named(x: Child): String = x.choose(value={ "named" })
+            fun typed(x: Child, value: (Int)->String): String = x.choose(value)
+            @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+            @OverloadResolutionByLambdaReturnType
+            fun Base.same(value: (Int)->Any): String = "base"
+            fun Child.same(value: (Int)->Int): Int = value(1)
+            fun related(x: Child): Int = x.same { 4 }
+            """, includeStdlib: false)
+        #expect(try selectedExtensionReceiverNames(ctx) == ["Base", "Child", "Iterable", "Collection", "Iterable", "Base", "Base", "Child"])
+    }
+
     private func selectedExtensionReceiverNames(_ ctx: CompilationContext) throws -> [String] {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
