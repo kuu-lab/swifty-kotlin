@@ -495,6 +495,15 @@ extension CallTypeChecker {
             default:
                 nil
             }
+            // An explicit type argument must satisfy the declaration's
+            // arity, bounds and every actual argument constraint. The
+            // synthetic result constructor would otherwise accept
+            // setOf<String>(1) and silently discard extra type arguments.
+            // Ordinary resolution also contextualizes integer literals using
+            // the selected substituted parameter type.
+            if factoryTypeArity != nil, !explicitTypeArgs.isEmpty {
+                return nil
+            }
             // listOf must use the declaration's argument and result constraints,
             // including explicit type arguments and spread arrays. Assigning the
             // expected result directly would accept List<String> = listOf(1).
