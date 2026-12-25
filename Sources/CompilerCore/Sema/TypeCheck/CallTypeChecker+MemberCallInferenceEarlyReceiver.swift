@@ -113,6 +113,34 @@ extension CallTypeChecker {
         }
     }
 
+    /// Early flatMap inference can infer a callback before it has selected a
+    /// declaration. Never let that positional recovery invent a mapping for
+    /// a label that no applicable bundled declaration recognizes.
+    func hasUnmappableBundledFlatMapArgumentLabel(
+        _ request: MemberCallInferenceRequest,
+        receiverType: TypeID
+    ) -> Bool {
+        guard request.calleeName == request.knownNames.flatMap,
+              request.args.count == 1, request.args[0].label != nil
+        else { return false }
+        let receiver = request.safeCall ? request.sema.types.makeNonNullable(receiverType) : receiverType
+        let candidates = request.sema.symbols.lookupAll(
+            fqName: request.knownNames.kotlinCollectionsPackage + [request.calleeName]
+        ).compactMap { candidate -> FunctionSignature? in
+            guard request.sema.symbols.isSourceBackedSymbol(candidate),
+                  let signature = request.sema.symbols.functionSignature(for: candidate),
+                  let declaredReceiver = signature.receiverType,
+                  extensionSyntheticFallbackReceiverMatches(
+                      callSiteReceiver: receiver, declaredReceiver: declaredReceiver, sema: request.sema
+                  )
+            else { return nil }
+            return signature
+        }
+        return !candidates.isEmpty && !candidates.contains { signature in
+            parameterMappingForCallArguments(request.args, in: signature, callRange: request.range, ctx: request.ctx) != nil
+        }
+    }
+
     func tryInferMemberCallEarlyReceiverSpecials(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
