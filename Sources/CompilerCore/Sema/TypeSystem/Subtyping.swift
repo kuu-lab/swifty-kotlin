@@ -134,6 +134,13 @@ extension TypeSystem {
         if case let .typeParam(typeParam) = lhs {
             let upperBounds = declaredUpperBounds(for: typeParam.symbol)
             if !upperBounds.isEmpty {
+                // The upper bound describes T, not T?. Preserve explicit
+                // nullable use sites before walking declared bounds.
+                if typeParam.nullability == .nullable,
+                   !nullabilitySubtype(.nullable, nullability(of: supertype))
+                {
+                    return false
+                }
                 if upperBounds.contains(where: { isSubtype($0, supertype) }) {
                     return true
                 }
