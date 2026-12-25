@@ -225,17 +225,28 @@ def body_without_header(text: str) -> str:
 
 
 def body_is_wrapped_sections(body: str) -> bool:
-    lines = [line for line in body.splitlines() if line.strip()]
-    if not lines or lines[0] != "section":
+    from check_lean_native_decide import code_tokens
+
+    # Recognize complete existing section wrappers with nested sections.
+    # Ignore text inside comments/strings and reject code between wrappers.
+    try:
+        active: dict[int, list[str]] = {}
+        for token, line in code_tokens(body):
+            active.setdefault(line, []).append(token)
+    except ValueError:
         return False
+    if not active or scan_decls(body) is None:
+        return False
+    lines = body.split("\n")
     depth = 0
     saw_inner = False
-    for line in lines:
-        if line == "section":
+    for line, tokens in active.items():
+        raw = lines[line - 1]
+        if tokens == ["section"] and not raw.startswith((" ", "\t")):
             depth += 1
             if depth > 1:
                 saw_inner = True
-        elif line == "end":
+        elif tokens == ["end"] and not raw.startswith((" ", "\t")):
             depth -= 1
             if depth < 0:
                 return False
