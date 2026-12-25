@@ -249,6 +249,21 @@ def main() -> int:
     except RuntimeImportError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
+    # Validate every input before printing any IR paths. Callers consuming a
+    # list must never receive a seemingly usable prefix of an incomplete build.
+    if args.format == "ir":
+        paths = []
+        for root, rel in entries:
+            base = f"{source_dir}/.lake/packages/{root}" if root else source_dir
+            ir = f"{base}/.lake/build/ir/{rel[:-5]}.c"
+            if not os.path.isfile(ir):
+                print(f"error: Missing Lean IR {ir}. Run lake build ParserRuntime first.", file=sys.stderr)
+                return 1
+            paths.append(ir)
+        for ir in paths:
+            print(ir)
+        return 0
+
     for root, rel in entries:
         base = f"{source_dir}/.lake/packages/{root}" if root else source_dir
         if args.format == "paths":
@@ -257,12 +272,6 @@ def main() -> int:
                 print(f"{base}/{rel}")
         elif args.format == "modules":
             print(rel[:-5].replace("/", "."))
-        elif args.format == "ir":
-            ir = f"{base}/.lake/build/ir/{rel[:-5]}.c"
-            if root and not os.path.isfile(ir):
-                print(f"error: Missing Lean IR {ir}. Run lake build ParserRuntime first.", file=sys.stderr)
-                return 1
-            print(ir)
     return 0
 
 
