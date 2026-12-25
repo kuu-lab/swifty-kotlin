@@ -35,6 +35,13 @@ class CheckGroup:
     env: tuple[tuple[str, str], ...]
 
 
+def oracle_relative_path(formal_file: str) -> Path:
+    path = Path(formal_file)
+    if path.is_absolute() or ".." in path.parts or path.suffix != ".lean":
+        raise ValueError(f"invalid relative Lean oracle path: {formal_file!r}")
+    return path.with_suffix(".json")
+
+
 def parse_manifest(path: Path = DEFAULT_MANIFEST) -> list[LeanCheck]:
     if not path.is_file():
         raise ValueError(f"Lean check manifest not found: {path}")
@@ -70,6 +77,10 @@ def parse_manifest(path: Path = DEFAULT_MANIFEST) -> list[LeanCheck]:
                 if ":" not in spec:
                     raise ValueError(f"{path}:{lineno}: invalid oracle spec {attr!r}")
                 formal_file, env_var = spec.split(":", 1)
+                try:
+                    oracle_relative_path(formal_file)
+                except ValueError as exc:
+                    raise ValueError(f"{path}:{lineno}: {exc}") from exc
                 oracles.append((formal_file, env_var))
             elif attr.startswith("env="):
                 spec = attr[len("env="):]
@@ -238,7 +249,8 @@ def generate_oracles(
 
     outputs: dict[str, Path] = {}
     for formal_file in sorted(formal_files):
-        out_path = work_dir / f"{Path(formal_file).stem}.json"
+        out_path = work_dir / oracle_relative_path(formal_file)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
         proc = subprocess.run(
             [lake_bin, "env", lean_bin, "--run", f"../../Tests/Formal/{formal_file}"],
             cwd=lean_parser_dir,
@@ -372,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory(prefix="kswiftk-lean-tests.") as tmp:
         if oracle_input:
             directory = Path(oracle_input).resolve()
-            oracle_paths = {fname: directory / f"{Path(fname).stem}.json" for fname in needed_oracles}
+            oracle_paths = {fname: directory / oracle_relative_path(fname) for fname in needed_oracles}
             try:
                 if (directory / "commit").read_text(encoding="utf-8").strip() != head:
                     raise ValueError("Lean oracle artifact does not match checkout HEAD")
