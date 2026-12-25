@@ -140,7 +140,8 @@ public final class CodegenPhase: CompilerPhase {
             types: ctx.sema?.types,
             entrySymbol: entrySymbol,
             target: ctx.options.target,
-            diagnostics: ctx.diagnostics
+            diagnostics: ctx.diagnostics,
+            assertionsMode: ctx.options.assertionsMode
         )
         try Data(result.bytes).write(to: URL(fileURLWithPath: outputPath), options: .atomic)
     }

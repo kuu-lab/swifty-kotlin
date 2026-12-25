@@ -35,6 +35,8 @@ def normalize(type_text, where):
 def prototypes(ir_file):
     found = {}
     for line in Path(ir_file).read_text().splitlines():
+        if PREFIX not in line:
+            continue
         match = PROTOTYPE.match(line.strip())
         if match is None:
             continue

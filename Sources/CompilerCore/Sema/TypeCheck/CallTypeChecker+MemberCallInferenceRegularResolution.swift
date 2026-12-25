@@ -56,6 +56,10 @@ extension CallTypeChecker {
                 interner: request.interner
             ) == .ulongRange
             && driver.callChecker.isContextualizableUnsignedIntegerLiteral(request.args[0].expr, ast: request.ast)
+        let longRangeLiteralMember = isLongRangeLiteralContainsCall
+            ? applicableWideRangeContainsMember(request, receiverType: receiverType, kind: .longRange) : nil
+        let ulongRangeLiteralMember = isULongRangeLiteralContainsCall
+            ? applicableWideRangeContainsMember(request, receiverType: receiverType, kind: .ulongRange) : nil
         // Skip lambda literals and callable refs so that their first inference
         // happens inside prepareCallArguments with a contextual expected type,
         // preventing a stale no-expectedType binding from poisoning the cache.
@@ -139,7 +143,7 @@ extension CallTypeChecker {
                     break
                 }
             }
-            if isLongRangeLiteralContainsCall {
+            if longRangeLiteralMember != nil {
                 return driver.inferExpr(
                     arg.expr,
                     ctx: memberArgumentCtx,
@@ -147,7 +151,7 @@ extension CallTypeChecker {
                     expectedType: request.sema.types.longType
                 )
             }
-            if isULongRangeLiteralContainsCall {
+            if ulongRangeLiteralMember != nil {
                 return driver.inferExpr(
                     arg.expr,
                     ctx: memberArgumentCtx,
@@ -185,8 +189,6 @@ extension CallTypeChecker {
             return inferredType
         }
 
-        let hasLeadingLocaleArgument = request.calleeName == request.knownNames.format
-            && argTypes.first.map { isJavaUtilLocaleType($0, sema: request.sema, interner: request.interner) } == true
         let baseLookupReceiverType = request.safeCall ? request.sema.types.makeNonNullable(receiverType) : receiverType
         let callableReferenceFunctionType: TypeID? = {
             guard case let .functionType(functionType) = request.sema.types.kind(of: baseLookupReceiverType),
@@ -608,7 +610,8 @@ extension CallTypeChecker {
             rangeSourceMemberLookupType: rangeSourceMemberLookupType,
             declaredRangeCandidates: declaredRangeSource?.candidates,
             isSourceBackedProgressionExtremum: progressionExtremumLookupType != nil,
-            isLongRangeLiteralContainsCall: isLongRangeLiteralContainsCall,
+            isLongRangeLiteralContainsCall: longRangeLiteralMember != nil,
+            wideRangeLiteralMember: longRangeLiteralMember ?? ulongRangeLiteralMember,
             callableReferenceFunctionType: callableReferenceFunctionType,
             locals: locals,
             typeAliasConstructor: &typeAliasConstructor
@@ -659,7 +662,6 @@ extension CallTypeChecker {
             isNullLiteralReceiver: isNullLiteralReceiver,
             isFlowReceiver: isFlowReceiver,
             flowElementType: flowElementType,
-            hasLeadingLocaleArgument: hasLeadingLocaleArgument,
             isSuperCall: isSuperCall,
             supertypeSymbols: supertypeSymbols,
             locals: &locals
@@ -700,8 +702,8 @@ extension CallTypeChecker {
             isClassNameReceiver: isClassNameReceiver,
             isSuperCall: isSuperCall,
             companionReceiverType: companionReceiverType,
-            isLongRangeLiteralContainsCall: isLongRangeLiteralContainsCall,
-            isULongRangeLiteralContainsCall: isULongRangeLiteralContainsCall,
+            isLongRangeLiteralContainsCall: longRangeLiteralMember != nil,
+            isULongRangeLiteralContainsCall: ulongRangeLiteralMember != nil,
             typeAliasConstructor: typeAliasConstructor,
             locals: &locals
         )

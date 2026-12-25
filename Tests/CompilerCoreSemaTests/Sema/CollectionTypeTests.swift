@@ -8,6 +8,29 @@ import RuntimeABI
 @Suite
 struct CollectionMarkerDeclarationTests {
     @Test
+    func abstractCollectionFamilyRequiresTheFullNativeSourceClosure() {
+        for (sourceCount, isJVMTarget) in [(0, false), (1, false), (3, false), (4, false), (4, true)] {
+            let symbols = SymbolTable()
+            let types = TypeSystem()
+            let interner = StringInterner()
+            let pkg = ["kotlin", "collections"].map(interner.intern)
+            let names = ["AbstractCollection", "AbstractMutableCollection", "AbstractList", "AbstractMutableList"]
+                .map { pkg + [interner.intern($0)] }
+            let index = BundledDeclarationIndex(nominalFQNames: Set(names.prefix(sourceCount)))
+            DataFlowSemaPhase().registerSyntheticCollectionStubs(
+                symbols: symbols, types: types, interner: interner, bundledIndex: index, isJVMTarget: isJVMTarget
+            )
+            let usesSource = sourceCount == 4 && !isJVMTarget
+            for name in names {
+                #expect((symbols.lookupNominal(fqName: name) == nil) == usesSource)
+            }
+            for name in ["Collection", "MutableCollection", "List", "MutableList"] {
+                #expect(symbols.lookupNominal(fqName: pkg + [interner.intern(name)]) != nil)
+            }
+        }
+    }
+
+    @Test
     func randomAccessIsNotSynthesizedInBareMode() {
         let symbols = SymbolTable()
         let types = TypeSystem()

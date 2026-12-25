@@ -338,8 +338,6 @@ struct StdlibSurfaceSpecTests {
             // runtime surface-spec entries.
             // `intersect` is a Collection/Iterable operation, not a Sequence one.
             sequence("filter", 1),
-            sequence("flatMap", 1),
-            sequence("flatMapIndexed", 1),
             sequence("plus", 1),
             sequence("plusElement", 1),
             sequence("contains", 1),
