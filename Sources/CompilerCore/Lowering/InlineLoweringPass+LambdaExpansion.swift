@@ -272,29 +272,12 @@ extension InlineLoweringPass {
             case .beginBlock, .endBlock:
                 continue
 
-            case .nop:
-                lowered.append(.nop)
-
-            case let .label(id):
-                lowered.append(.label(labelRemap[id] ?? id))
-
-            case let .jump(target):
-                let remappedTarget: Int32
-                if let externalTarget = KIRExternalLoopJump.label(for: target) {
-                    remappedTarget = KIRExternalLoopJump.marker(for: labelRemap[externalTarget] ?? externalTarget)
-                } else {
-                    remappedTarget = labelRemap[target] ?? target
-                }
-                lowered.append(.jump(remappedTarget))
-
-            case let .jumpIfEqual(lhs, rhs, target):
-                lowered.append(
-                    .jumpIfEqual(
-                        lhs: InlineExprAliasing.resolveAlias(of: lhs, aliases: localExprMap),
-                        rhs: InlineExprAliasing.resolveAlias(of: rhs, aliases: localExprMap),
-                        target: labelRemap[target] ?? target
-                    )
-                )
+            case .nop, .label, .jump, .jumpIfEqual, .jumpIfNotNull,
+                 .beginFinallyGuard, .endFinallyGuard, .beginFinallyCleanup, .endFinallyCleanup,
+                 .endNonLocalReturnScope:
+                lowered.append(InlineExprCloning.cloneControlFlowInstruction(
+                    instruction, aliases: localExprMap, labelRemap: labelRemap
+                ))
 
             case .returnUnit:
                 hasNormalReturn = true
@@ -399,14 +382,6 @@ extension InlineLoweringPass {
                     )
                 )
 
-            case let .jumpIfNotNull(value, target):
-                lowered.append(
-                    .jumpIfNotNull(
-                        value: InlineExprAliasing.resolveAlias(of: value, aliases: localExprMap),
-                        target: labelRemap[target] ?? target
-                    )
-                )
-
             case let .copy(from, to):
                 // A copy defines its destination, so it clones like a call's
                 // result rather than merely resolving an alias: a temporary
@@ -461,24 +436,13 @@ extension InlineLoweringPass {
                     lowered.append(.nonLocalReturn(nil, target: target))
                 }
 
-            case .beginFinallyGuard:
-                lowered.append(.beginFinallyGuard)
-
-            case .beginFinallyCleanup, .endFinallyCleanup:
-                lowered.append(instruction)
-
             case let .beginNonLocalReturnScope(value, target, function):
                 let slot = InlineExprCloning.cloneOrReuseExpr(value, localExprMap: &localExprMap, in: module.arena)
                 lowered.append(.beginNonLocalReturnScope(value: slot, target: labelRemap[target] ?? target, function: function))
 
-            case .endNonLocalReturnScope:
-                lowered.append(.endNonLocalReturnScope)
-
             case let .resumeNonLocalReturn(value):
                 lowered.append(.resumeNonLocalReturn(InlineExprAliasing.resolveAlias(of: value, aliases: localExprMap)))
 
-            case .endFinallyGuard:
-                lowered.append(.endFinallyGuard)
             }
         }
 
@@ -536,6 +500,50 @@ extension InlineLoweringPass {
         }
         if let label = routed.throwDispatchLabel {
             lowered.append(.label(label))
+        }
+    }
+}
+
+extension InlineExprCloning {
+    static func cloneControlFlowInstruction(
+        _ instruction: KIRInstruction,
+        aliases: [KIRExprID: KIRExprID],
+        labelRemap: [Int32: Int32]
+    ) -> KIRInstruction {
+        switch instruction {
+        case .nop, .beginFinallyGuard, .endFinallyGuard, .beginFinallyCleanup, .endFinallyCleanup,
+             .endNonLocalReturnScope:
+            return instruction
+
+        case let .label(id):
+            return .label(labelRemap[id] ?? id)
+
+        case let .jump(target):
+            let remappedTarget: Int32
+            if let externalTarget = KIRExternalLoopJump.label(for: target) {
+                remappedTarget = KIRExternalLoopJump.marker(for: labelRemap[externalTarget] ?? externalTarget)
+            } else {
+                remappedTarget = labelRemap[target] ?? target
+            }
+            return .jump(remappedTarget)
+
+        case let .jumpIfEqual(lhs, rhs, target):
+            return .jumpIfEqual(
+                lhs: InlineExprAliasing.resolveAlias(of: lhs, aliases: aliases),
+                rhs: InlineExprAliasing.resolveAlias(of: rhs, aliases: aliases),
+                target: labelRemap[target] ?? target
+            )
+
+        case let .jumpIfNotNull(value, target):
+            return .jumpIfNotNull(
+                value: InlineExprAliasing.resolveAlias(of: value, aliases: aliases),
+                target: labelRemap[target] ?? target
+            )
+
+        case .beginBlock, .endBlock, .returnUnit, .returnValue, .returnIfEqual, .constValue,
+             .binary, .unary, .nullAssert, .call, .virtualCall, .copy, .storeGlobal, .loadGlobal,
+             .rethrow, .nonLocalReturn, .resumeNonLocalReturn, .beginNonLocalReturnScope:
+            preconditionFailure("Expected an inline control-flow instruction")
         }
     }
 }
