@@ -128,25 +128,6 @@ public inline fun <T, K, V> Iterable<T>.associateBy(
 }
 
 @IgnorableReturnValue
-public inline fun <T, K, M : MutableMap<in K, in T>> Iterable<T>.associateByTo(
-    destination: M,
-    keySelector: (T) -> K
-): M {
-    for (element in this) destination.put(keySelector(element), element)
-    return destination
-}
-
-@IgnorableReturnValue
-public inline fun <T, K, V, M : MutableMap<in K, in V>> Iterable<T>.associateByTo(
-    destination: M,
-    keySelector: (T) -> K,
-    valueTransform: (T) -> V
-): M {
-    for (element in this) destination.put(keySelector(element), valueTransform(element))
-    return destination
-}
-
-@IgnorableReturnValue
 public inline fun <T, K, V, M : MutableMap<in K, in V>> Iterable<T>.associateTo(
     destination: M,
     transform: (T) -> Pair<K, V>
@@ -164,16 +145,6 @@ public inline fun <K, V> Iterable<K>.associateWith(valueSelector: (K) -> V): Map
     val result = mutableMapOf<K, V>()
     for (element in this) result[element] = valueSelector(element)
     return result as Map<K, V>
-}
-
-@SinceKotlin("1.3")
-@IgnorableReturnValue
-public inline fun <K, V, M : MutableMap<in K, in V>> Iterable<K>.associateWithTo(
-    destination: M,
-    valueSelector: (K) -> V
-): M {
-    for (element in this) destination.put(element, valueSelector(element))
-    return destination
 }
 
 public fun <T> Iterable<Iterable<T>>.flatten(): List<T> {
@@ -709,16 +680,6 @@ public inline fun <T> Iterable<T>.findLast(predicate: (T) -> Boolean): T? {
     return last
 }
 
-public inline fun <T> Iterable<T>.filterIndexed(predicate: (Int, T) -> Boolean): List<T> {
-    val result = mutableListOf<T>()
-    var index = 0
-    for (element in this) {
-        if (predicate(index, element)) result.add(element)
-        index++
-    }
-    return result
-}
-
 public inline fun <reified R> Iterable<*>.filterIsInstance(): List<R> {
     val destination = mutableListOf<R>()
     for (element in this) {
@@ -750,15 +711,6 @@ public fun <T : Any> Iterable<T?>.filterNotNull(): List<T> {
         if (element != null) result.add(element)
     }
     return result
-}
-
-public fun <C : MutableCollection<in T>, T : Any> Iterable<T?>.filterNotNullTo(
-    destination: C
-): C {
-    for (element in this) {
-        if (element != null) destination.add(element)
-    }
-    return destination
 }
 
 public inline fun <T> Iterable<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, List<T>> {
@@ -795,30 +747,6 @@ public inline fun <T> Iterable<T>.takeWhile(predicate: (T) -> Boolean): List<T> 
         result.add(element)
     }
     return result
-}
-
-public inline fun <S, T : S> Iterable<T>.reduceIndexed(operation: (index: Int, acc: S, T) -> S): S {
-    val iterator = iterator()
-    if (!iterator.hasNext()) throw UnsupportedOperationException("Empty collection can't be reduced.")
-    var accumulator: S = iterator.next()
-    var index = 1
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
-}
-
-public inline fun <S, T : S> Iterable<T>.reduceIndexedOrNull(operation: (index: Int, acc: S, T) -> S): S? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var accumulator: S = iterator.next()
-    var index = 1
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
 }
 
 public fun <T> Iterable<T>.single(): T {

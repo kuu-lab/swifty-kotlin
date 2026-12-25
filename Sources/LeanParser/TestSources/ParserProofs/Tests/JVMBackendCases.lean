@@ -1,10 +1,10 @@
 import ParserProofs.Runtime.JVMDefaultMethodPlanningRuntime
 import ParserProofs.Runtime.JVMInnerClasses
 import ParserProofs.Runtime.JVMOpcodePlanningRuntime
-import ParserProofs.Runtime.JVMBootstrapMethods
+import ParserProofs.Runtime.JVMClassfileAndCodegenRuntime
 import ParserProofs.JVMCodegenPlans
 import ParserProofs.Runtime.JVMCodegenPlansRuntime
-import ParserProofs.Runtime.JVMCastToInstanceAndValidation
+import ParserProofs.Runtime.JVMCastToClasspath
 
 section
 

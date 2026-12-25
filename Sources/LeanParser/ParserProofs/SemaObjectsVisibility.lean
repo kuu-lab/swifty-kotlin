@@ -1,6 +1,5 @@
 import Init.Data.List.Sort.Lemmas
 import ParserProofs.ObjectAccessorScan
-import Std.Data.HashSet
 import Std.Data.HashSet.Lemmas
 
 set_option warningAsError true

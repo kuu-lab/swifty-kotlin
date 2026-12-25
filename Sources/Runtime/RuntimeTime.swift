@@ -17,11 +17,6 @@ final class RuntimeTimeMarkBox {
     }
 }
 
-private func runtimeKotlinInstantBox(from raw: Int) -> RuntimeInstantBox? {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: raw) else { return nil }
-    return tryCast(ptr, to: RuntimeInstantBox.self)
-}
-
 private func runtimeJSDateBox(from raw: Int) -> RuntimeJSDateBox? {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: raw) else { return nil }
     return tryCast(ptr, to: RuntimeJSDateBox.self)
@@ -55,7 +50,7 @@ private func runtimeInstantFromEpochMilliseconds(_ epochMilliseconds: Double) ->
     return RuntimeInstantBox(epochSeconds: clampedSeconds, nanoOfSecond: nanos)
 }
 
-private func runtimeSaturatingAdd(_ lhs: Int64, _ rhs: Int64) -> Int64 {
+func runtimeSaturatingAdd(_ lhs: Int64, _ rhs: Int64) -> Int64 {
     let (result, overflow) = lhs.addingReportingOverflow(rhs)
     if overflow {
         return rhs < 0 ? Int64.min : Int64.max
@@ -63,7 +58,7 @@ private func runtimeSaturatingAdd(_ lhs: Int64, _ rhs: Int64) -> Int64 {
     return result
 }
 
-private func runtimeMonotonicNowNanoseconds() -> Int64 {
+func runtimeMonotonicNowNanoseconds() -> Int64 {
     let now = DispatchTime.now().uptimeNanoseconds
     return now <= UInt64(Int64.max) ? Int64(now) : Int64.max
 }
@@ -105,7 +100,7 @@ private func runtimeRegisterTimeSourceClockItable(_ raw: Int) {
 
 @_cdecl("__kk_time_source_as_clock")
 public func kk_time_source_as_clock(_ sourceRaw: Int, _ originRaw: Int) -> Int {
-    guard let origin = runtimeKotlinInstantBox(from: originRaw) else {
+    guard let origin = runtimeInstantBox(from: originRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_time_source_as_clock received invalid Instant handle")
     }
     let raw = registerRuntimeObject(RuntimeTimeSourceClockBox(
@@ -143,14 +138,6 @@ private func runtimeTimeSourceUnitScale(_ ordinal: Int) -> Int64 {
     }
 }
 
-private func runtimeTimeSaturatingAdd(_ lhs: Int64, _ rhs: Int64) -> Int64 {
-    let (result, overflow) = lhs.addingReportingOverflow(rhs)
-    if overflow {
-        return lhs >= 0 ? Int64.max : Int64.min
-    }
-    return result
-}
-
 private func runtimeTimeSaturatingMultiply(_ lhs: Int64, _ rhs: Int64) -> Int64 {
     let (result, overflow) = lhs.multipliedReportingOverflow(by: rhs)
     if overflow {
@@ -168,7 +155,7 @@ private func runtimeAbstractLongTimeMarkReadingNanos(_ markRaw: Int) -> Int? {
     let scale = runtimeTimeSourceUnitScale(unit)
     let startedAt = Int64(mark[2])
     let offset = Int64(kk_duration_inWholeNanoseconds(mark[4]))
-    return Int(runtimeTimeSaturatingAdd(runtimeTimeSaturatingMultiply(startedAt, scale), offset))
+    return Int(runtimeSaturatingAdd(runtimeTimeSaturatingMultiply(startedAt, scale), offset))
 }
 
 private func runtimeAbstractDoubleTimeMarkReadingNanos(_ markRaw: Int) -> Int? {
@@ -191,7 +178,7 @@ private func runtimeAbstractDoubleTimeMarkReadingNanos(_ markRaw: Int) -> Int? {
         startedAtNanos = Int64(scaled.rounded())
     }
     let offset = Int64(kk_duration_inWholeNanoseconds(mark[4]))
-    return Int(runtimeTimeSaturatingAdd(startedAtNanos, offset))
+    return Int(runtimeSaturatingAdd(startedAtNanos, offset))
 }
 
 public func __kk_time_mark_reading_nanos(_ markRaw: Int) -> Int {
@@ -230,7 +217,7 @@ public func __kk_time_mark_from_reading_nanos(_ readingNanos: Int) -> Int {
 }
 
 public func kk_instant_to_foundation_date(_ instantRaw: Int) -> Int {
-    guard let instant = runtimeKotlinInstantBox(from: instantRaw) else {
+    guard let instant = runtimeInstantBox(from: instantRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_instant_to_foundation_date received invalid Instant handle")
     }
     let timeInterval = Double(instant.epochSeconds) + Double(instant.nanoOfSecond) / 1_000_000_000
@@ -267,7 +254,7 @@ public func kk_clock_monotonic_mark_now() -> Int {
 }
 
 public func kk_instant_to_epoch_millis(_ instantRaw: Int) -> Int {
-    guard let instant = runtimeKotlinInstantBox(from: instantRaw) else {
+    guard let instant = runtimeInstantBox(from: instantRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_instant_to_epoch_millis received invalid Instant handle")
     }
     let millis = runtimeEpochMilliseconds(epochSeconds: instant.epochSeconds, nanoOfSecond: instant.nanoOfSecond)

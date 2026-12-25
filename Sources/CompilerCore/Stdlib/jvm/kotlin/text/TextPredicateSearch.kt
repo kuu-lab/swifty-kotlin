@@ -9,6 +9,186 @@ inline fun CharSequence.last(predicate: (Char) -> Boolean): Char { var i = this.
 
 inline fun CharSequence.lastOrNull(predicate: (Char) -> Boolean): Char? { var i = this.length - 1; while (i >= 0) { val c = this[i]; if (predicate(c)) return c; i-- }; return null }
 
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun CharSequence.minOf(selector: (Char) -> Double): Double {
+    if (length == 0) throw NoSuchElementException()
+    var result = selector(this[0])
+    val end = length
+    for (i in 1 until end) {
+        val value = selector(this[i])
+        result = minOf(result, value)
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun CharSequence.minOf(selector: (Char) -> Float): Float {
+    if (length == 0) throw NoSuchElementException()
+    var result = selector(this[0])
+    val end = length
+    for (i in 1 until end) {
+        val value = selector(this[i])
+        result = minOf(result, value)
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <R : Comparable<@kotlin.jvm.JvmWildcard R>> CharSequence.minOf(selector: (Char) -> R): R {
+    if (length == 0) throw NoSuchElementException()
+    var result = selector(this[0])
+    val end = length
+    for (i in 1 until end) {
+        val value = selector(this[i])
+        if (result.compareTo(value) > 0) result = value
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun CharSequence.minOfOrNull(selector: (Char) -> Double): Double? {
+    if (length == 0) return null
+    var result = selector(this[0])
+    val end = length
+    for (i in 1 until end) {
+        val value = selector(this[i])
+        result = minOf(result, value)
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun CharSequence.minOfOrNull(selector: (Char) -> Float): Float? {
+    if (length == 0) return null
+    var result = selector(this[0])
+    val end = length
+    for (i in 1 until end) {
+        val value = selector(this[i])
+        result = minOf(result, value)
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <R : Comparable<@kotlin.jvm.JvmWildcard R>> CharSequence.minOfOrNull(selector: (Char) -> R): R? {
+    if (length == 0) return null
+    var result = selector(this[0])
+    val end = length
+    for (i in 1 until end) {
+        val value = selector(this[i])
+        if (result.compareTo(value) > 0) result = value
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun CharSequence.maxOf(selector: (Char) -> Double): Double {
+    if (length == 0) throw NoSuchElementException()
+    var result = selector(this[0])
+    val end = length
+    for (i in 1 until end) {
+        val value = selector(this[i])
+        result = maxOf(result, value)
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun CharSequence.maxOf(selector: (Char) -> Float): Float {
+    if (length == 0) throw NoSuchElementException()
+    var result = selector(this[0])
+    val end = length
+    for (i in 1 until end) {
+        val value = selector(this[i])
+        result = maxOf(result, value)
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <R : Comparable<@kotlin.jvm.JvmWildcard R>> CharSequence.maxOf(selector: (Char) -> R): R {
+    if (length == 0) throw NoSuchElementException()
+    var result = selector(this[0])
+    val end = length
+    for (i in 1 until end) {
+        val value = selector(this[i])
+        if (result.compareTo(value) < 0) result = value
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun CharSequence.maxOfOrNull(selector: (Char) -> Double): Double? {
+    if (length == 0) return null
+    var result = selector(this[0])
+    val end = length
+    for (i in 1 until end) {
+        val value = selector(this[i])
+        result = maxOf(result, value)
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun CharSequence.maxOfOrNull(selector: (Char) -> Float): Float? {
+    if (length == 0) return null
+    var result = selector(this[0])
+    val end = length
+    for (i in 1 until end) {
+        val value = selector(this[i])
+        result = maxOf(result, value)
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <R : Comparable<@kotlin.jvm.JvmWildcard R>> CharSequence.maxOfOrNull(selector: (Char) -> R): R? {
+    if (length == 0) return null
+    var result = selector(this[0])
+    val end = length
+    for (i in 1 until end) {
+        val value = selector(this[i])
+        if (result.compareTo(value) < 0) result = value
+    }
+    return result
+}
+
 inline fun CharSequence.indexOfFirst(predicate: (Char) -> Boolean): Int { val size = this.length; var i = 0; while (i < size) { if (predicate(this[i])) return i; i++ }; return -1 }
 
 inline fun CharSequence.indexOfLast(predicate: (Char) -> Boolean): Int { var i = this.length - 1; while (i >= 0) { if (predicate(this[i])) return i; i-- }; return -1 }

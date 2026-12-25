@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -187,6 +188,13 @@ def scan(source: str) -> SwiftSource:
             depth = max(0, depth - 1)
         elif (name := tokens[i + 1]).isidentifier():
             if token in TYPE_DECLARATIONS and (token != "class" or name not in ("func", "var", "let")):
+                # A plain, top-level, empty extension has no members or
+                # conformance. Do not make a sibling test extension required
+                # just because a removed test left an empty block behind.
+                # Qualified/conformance/where clauses and conditional or helper
+                # declarations have additional tokens and remain conservative.
+                if token == "extension" and depth == 0 and tokens[i + 2:i + 4] == ["{", "}"]:
+                    continue
                 # Include qualified/namespace-nested suite names conservatively.
                 suites.add(name)
                 if token != "extension":
@@ -250,7 +258,8 @@ def scan(source: str) -> SwiftSource:
     )
 
 
-def matches_suite(test_filter: str, suite: str) -> bool:
+def suite_matcher(test_filter: str):
+    """Compile the suite predicate once for all candidates of one filter."""
     prefix = MODULE_RE.match(test_filter)
     if prefix is None:
         raise ValueError(f"Cannot extract module from {test_filter!r}")
@@ -258,9 +267,30 @@ def matches_suite(test_filter: str, suite: str) -> bool:
     suffix = test_filter[prefix.end():]
     parts = SUITE_PREFIX.match(suffix)
     pattern = re.compile(parts.group())
-    if suffix[parts.end():].startswith("/"):
-        return pattern.fullmatch(suite) is not None
-    return pattern.match(suite) is not None
+    return pattern.fullmatch if suffix[parts.end():].startswith("/") else pattern.match
+
+
+def matches_suite(test_filter: str, suite: str) -> bool:
+    return suite_matcher(test_filter)(suite) is not None
+
+
+class SourceScanCache:
+    """Bounded, opt-in cache for an in-process series of snapshot checks.
+
+    Keys are the complete decoded source, not paths or timestamps. Every
+    resolve still reads each current file and reruns selection/dependency
+    closure; only the pure source scan is reused. Instances are independent
+    and never persisted across invocations.
+    """
+
+    def __init__(self, maxsize: int = 1024):
+        self._scan = lru_cache(maxsize=maxsize)(scan)
+
+    def scan(self, source: str) -> SwiftSource:
+        return self._scan(source)
+
+    def cache_info(self):
+        return self._scan.cache_info()
 
 
 def method_pattern(test_filter: str) -> re.Pattern[str] | None:
@@ -292,7 +322,10 @@ def matches_method(test_filter: str, suite: str, method: str) -> bool:
     return pattern is None or pattern.match(method) is not None
 
 
-def resolve(root: Path, targets: list[dict], checks: list[LeanCheck]) -> dict[str, list[str]]:
+def resolve(
+    root: Path, targets: list[dict], checks: list[LeanCheck], *,
+    source_cache: SourceScanCache | None = None,
+) -> dict[str, list[str]]:
     filters_by_target = defaultdict(list)
     for check in checks:
         filters_by_target[check.module].append(check.test_filter)
@@ -306,10 +339,20 @@ def resolve(root: Path, targets: list[dict], checks: list[LeanCheck]) -> dict[st
         target = target_by_name[module]
         target_path = root / (target.get("path") or f"Tests/{module}")
         excluded = [target_path / p for p in target["exclude"]]
+        excluded += [target_path / resource["path"] for resource in target.get("resources", [])]
+        declared_sources = target.get("sources")
+        locations = [target_path] if declared_sources is None else [
+            target_path / p for p in declared_sources
+        ]
+        files = set()
+        for location in locations:
+            files.update(location.rglob("*.swift") if location.is_dir() else [location])
         sources = {}
-        for path in sorted(target_path.rglob("*.swift")):
-            if path.is_file() and not any(p == path or p in path.parents for p in excluded):
-                sources[path] = scan(path.read_text(encoding="utf-8"))
+        scan_source = source_cache.scan if source_cache is not None else scan
+        for path in sorted(files):
+            if (path.suffix == ".swift" and path.is_file()
+                    and not any(p == path or p in path.parents for p in excluded)):
+                sources[path] = scan_source(path.read_text(encoding="utf-8"))
         selected = {path for path, src in sources.items() if not src.has_test}
         suites = defaultdict(set)
         for path, src in sources.items():
@@ -317,7 +360,10 @@ def resolve(root: Path, targets: list[dict], checks: list[LeanCheck]) -> dict[st
                 suites[name].add(path)
         pruned_extensions: set[tuple[str, Path]] = set()
         for test_filter in filters:
-            matches = [name for name in suites if matches_suite(test_filter, name)]
+            # No suite candidates means the same "no suite matches" error
+            # as before; otherwise parse/compile the fixed filter just once.
+            match_suite = suite_matcher(test_filter) if suites else None
+            matches = [name for name in suites if match_suite(name) is not None]
             if not matches:
                 raise ValueError(f"No Swift suite matches FFI filter {test_filter!r} in {target_path}")
             pattern = method_pattern(test_filter)
