@@ -171,6 +171,40 @@ if ! python3 -B "$fake_repo/Scripts/lean_bindings/RuntimeModules.py" --source-di
   echo "FAIL: RuntimeModules.py must follow runtime imports into Batteries" >&2
   exit 1
 fi
+# IR lists must be all-or-nothing for both local and package modules.
+runtime_source="$fake_repo/Sources/LeanParser"
+runtime_modules="$fake_repo/Scripts/lean_bindings/RuntimeModules.py"
+check_missing_ir() {
+  if python3 -B "$runtime_modules" --source-dir "$runtime_source" --format ir \
+      > "$TMP_DIR/ir-list" 2> "$TMP_DIR/ir-error"; then
+    echo "FAIL: RuntimeModules.py must reject missing $1 IR" >&2
+    exit 1
+  fi
+  if [[ -s "$TMP_DIR/ir-list" ]] || ! grep -Fq 'Missing Lean IR' "$TMP_DIR/ir-error"; then
+    echo "FAIL: missing $1 IR must not emit a partial IR list" >&2
+    exit 1
+  fi
+}
+check_missing_ir local
+python3 -B "$runtime_modules" --source-dir "$runtime_source" --format paths > "$TMP_DIR/local-lean-paths"
+while IFS= read -r source; do
+  ir="$runtime_source/.lake/build/ir/${source#"$runtime_source/"}"
+  ir="${ir%.lean}.c"
+  mkdir -p "$(dirname "$ir")"
+  touch "$ir"
+  printf '%s\n' "$ir"
+done < "$TMP_DIR/local-lean-paths" > "$TMP_DIR/expected-ir"
+check_missing_ir package
+package_ir="$runtime_source/.lake/packages/batteries/.lake/build/ir/Batteries/Data/List/Basic.c"
+mkdir -p "$(dirname "$package_ir")"
+touch "$package_ir"
+printf '%s\n' "$package_ir" >> "$TMP_DIR/expected-ir"
+python3 -B "$runtime_modules" --source-dir "$runtime_source" --format ir > "$TMP_DIR/ir-list"
+if ! cmp -s "$TMP_DIR/expected-ir" "$TMP_DIR/ir-list"; then
+  echo "FAIL: complete IR list must preserve all paths in order" >&2
+  exit 1
+fi
+rm -rf "$runtime_source/.lake"
 rm -f "$fake_repo/Sources/LeanParser/ParserProofs/Runtime/UsesBatteries.lean"
 
 printf 'import ParserProofs.Shared\ntheorem viaMathlib : sharedVal = 1 := rfl\n' \

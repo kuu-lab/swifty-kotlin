@@ -4,7 +4,7 @@ import argparse
 import re
 import subprocess
 
-FFI_SMOKE = "Tests/CompilerCoreSemaTests/Sema/LeanFFITests.swift"
+FFI_SMOKE = "Tests/CompilerCoreSemaTests/Sema/LeanFFIStdlibContractTests.swift"
 RUNTIME_PIN = re.compile(
     r'^\s*#(?:expect|require)\((?:callees|callNames|runtimeCallees)'
     r'\.contains\("(?:__)?kk_[A-Za-z0-9_]+"\)\)\s*$'
