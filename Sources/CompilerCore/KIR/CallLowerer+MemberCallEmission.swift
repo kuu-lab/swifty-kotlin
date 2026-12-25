@@ -447,13 +447,6 @@ extension CallLowerer {
         else {
             return
         }
-        if unresolvedCharArrayConcatCallee(
-            memberName: calleeName, receiverType: receiverType, argumentCount: arguments.count,
-            sema: sema, interner: interner
-        ) != nil {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
         if sequenceMemberCompatibilityCallee(
             memberName: calleeName, receiverExpr: receiverExpr, receiverType: receiverType,
             sourceArgumentCount: sourceArgumentCount ?? arguments.count, sema: sema, interner: interner
@@ -1139,6 +1132,11 @@ extension CallLowerer {
                 arguments: &finalArguments
             )
         }
+        adaptBufferedReaderRuntimeCallback(
+            callee: loweredCallee, sourceArgExprs: sourceArgExprs,
+            arguments: &finalArguments, sema: sema, arena: arena,
+            interner: interner, instructions: &instructions
+        )
         let isStringRuntimeHOFCallee = switch loweredCalleeText {
         case "kk_string_indexOfFirst",
              "kk_string_indexOfLast":
@@ -1263,6 +1261,7 @@ extension CallLowerer {
         // loweredMemberCalleeName intentionally retains those names so the
         // implementation can be selected through its dynamic itable.
         let listIteratorInheritedDispatch = listIteratorInheritedDispatchCallee(
+            selectedCallee: chosenCallee,
             receiverType: receiver.type(in: sema),
             calleeName: loweredCallee,
             sema: sema,

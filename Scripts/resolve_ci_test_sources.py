@@ -188,6 +188,13 @@ def scan(source: str) -> SwiftSource:
             depth = max(0, depth - 1)
         elif (name := tokens[i + 1]).isidentifier():
             if token in TYPE_DECLARATIONS and (token != "class" or name not in ("func", "var", "let")):
+                # A plain, top-level, empty extension has no members or
+                # conformance. Do not make a sibling test extension required
+                # just because a removed test left an empty block behind.
+                # Qualified/conformance/where clauses and conditional or helper
+                # declarations have additional tokens and remain conservative.
+                if token == "extension" and depth == 0 and tokens[i + 2:i + 4] == ["{", "}"]:
+                    continue
                 # Include qualified/namespace-nested suite names conservatively.
                 suites.add(name)
                 if token != "extension":
@@ -332,10 +339,19 @@ def resolve(
         target = target_by_name[module]
         target_path = root / (target.get("path") or f"Tests/{module}")
         excluded = [target_path / p for p in target["exclude"]]
+        excluded += [target_path / resource["path"] for resource in target.get("resources", [])]
+        declared_sources = target.get("sources")
+        locations = [target_path] if declared_sources is None else [
+            target_path / p for p in declared_sources
+        ]
+        files = set()
+        for location in locations:
+            files.update(location.rglob("*.swift") if location.is_dir() else [location])
         sources = {}
         scan_source = source_cache.scan if source_cache is not None else scan
-        for path in sorted(target_path.rglob("*.swift")):
-            if path.is_file() and not any(p == path or p in path.parents for p in excluded):
+        for path in sorted(files):
+            if (path.suffix == ".swift" and path.is_file()
+                    and not any(p == path or p in path.parents for p in excluded)):
                 sources[path] = scan_source(path.read_text(encoding="utf-8"))
         selected = {path for path, src in sources.items() if not src.has_test}
         suites = defaultdict(set)
