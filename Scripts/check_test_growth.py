@@ -84,6 +84,32 @@ def advisories(diff, read_file):
                     yield path, start, "New simple stdout-only fixture wrapper: prefer a Kotlin diff_cases domain suite when equivalent."
 
 
+def new_diff_case_paths(diff):
+    new_file = False
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            new_file = False
+        elif line.startswith("new file mode "):
+            new_file = True
+        elif new_file and line.startswith("+++ b/"):
+            path = line[6:].removesuffix("\t")
+            if re.fullmatch(r"Scripts/diff_cases/[^/]+\.kt", path):
+                yield path
+            new_file = False
+
+
+def diff_case_advisories(diff, read_file):
+    # Respect the existing README preference, not a hard file-count rule.
+    # Special execution contracts and explicit backend lanes may need their
+    # own files. Report only small, ordinary new root cases.
+    for path in new_diff_case_paths(diff):
+        source = read_file(path)
+        if 0 < len(source.splitlines()) <= 65 and not re.search(
+            r"^\s*//\s*(?:DIFF_[A-Z_]+|XFAIL)\b", source, re.MULTILINE
+        ):
+            yield path, 1, "New small ordinary differential file: consider an existing domain suite to avoid per-file compiler startup."
+
+
 def git(*args):
     return subprocess.check_output(["git", *args], text=True)
 
@@ -94,8 +120,9 @@ def main():
     parser.add_argument("head", nargs="?", default="HEAD")
     args = parser.parse_args()
     base, head = (git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}").strip() for ref in (args.base, args.head))
-    diff = git("diff", "--unified=0", "--no-color", "--no-ext-diff", "--find-renames", base, head, "--", "Tests")
-    for path, line, message in advisories(diff, lambda path: git("show", f"{head}:{path}")):
+    diff = git("diff", "--unified=0", "--no-color", "--no-ext-diff", "--find-renames", base, head, "--", "Tests", "Scripts/diff_cases")
+    read_file = lambda path: git("show", f"{head}:{path}")
+    for path, line, message in (*advisories(diff, read_file), *diff_case_advisories(diff, read_file)):
         # Plain log messages avoid treating untrusted Git paths as Actions commands.
         print(f"{path}:{line}: warning: {message}")
 
