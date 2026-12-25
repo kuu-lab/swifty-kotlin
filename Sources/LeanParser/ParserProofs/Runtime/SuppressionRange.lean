@@ -2,7 +2,7 @@
 Record-shaped suppression range verdict for the generated word binding.
 Input layout: count, qfile, qstart, qend, qsev, then per entry file start end constraint.
 -/
-import ParserProofs.AnnotationDiagnosticPolicyPlans
+import ParserProofs.AnnotationApplicationAndPolicy
 
 namespace ParserProofs.Runtime.SuppressionRange
 

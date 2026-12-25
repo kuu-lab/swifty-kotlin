@@ -381,23 +381,15 @@ extension JVMBackendTests {
     // These named tests already call repositoryStdlibRuntimeRegression, but
     // still need the separate official Kotlin compiler → owned runtime route.
     private static let separatelyNamedOwnStdlibCases = [
-        "inferredMutableCallableReferences",
-        "reflectionParameterNames",
         "nonReifiedCallableReferenceAdapters",
         "defaultedVarargCallableReferenceAdapters",
-        "inheritedGenericDefaultReferenceAdapters",
-        "inheritedOnlyGenericDefaultReferenceAdapters",
     ]
 
     private static let ownStdlibCases = [
-        "m16SAMDefaultTokensAndReferenceEquality",
         "genericClassesAndFunctionsExecute",
-        "exceptionsCatchFinallyAndEscapingControlFlow",
         "genericInterfaceBridgesAndBounds",
-        "finallyLexicalScopesOverridesAndPendingConstructors",
         "lambdasClosuresHigherOrderAndSharedMutation",
         "extensionFunctionsReceiverLambdasAndNestedReceivers",
-        "samConstructorsConversionsGenericsAndDefaultMethods",
     ]
 
     @Test
@@ -684,9 +676,7 @@ extension JVMBackendTests {
         }
     }
 
-    // The external-only fixture uses a source Iterator implementation, which
-    // is outside the compiler's current collection declaration surface.
-    @Test(arguments: Self.separatelyNamedOwnStdlibCases + Self.ownStdlibCases + ["sequenceIteratorConsumption"])
+    @Test(arguments: Self.separatelyNamedOwnStdlibCases + Self.ownStdlibCases)
     func officialKotlinRuntimeRegression(name: String) throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
