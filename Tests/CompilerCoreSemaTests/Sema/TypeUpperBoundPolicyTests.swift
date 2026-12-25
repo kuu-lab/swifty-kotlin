@@ -4,6 +4,32 @@ import Testing
 
 @Suite
 struct ConflictingClassUpperBoundsTests {
+    @Test
+    func repeatedResolvedClassifiersAreDiagnosedBeforeCanonicalBoundDeduplication() throws {
+        let ctx = try semaContext(from: """
+        interface A
+        interface B
+        interface G<T>
+        typealias AliasA = A
+        fun <T> repeated(x: T): T where T: A, T: A = x
+        fun <T> nullable(x: T): T where T: A, T: A? = x
+        fun <T> alias(x: T): T where T: AliasA, T: A = x
+        fun <T> arguments(x: T): T where T: G<Int>, T: G<String> = x
+        fun <T> primitive(x: T): T where T: Int, T: Int? = x
+        class RepeatedClass<T> where T: A, T: A
+        interface RepeatedInterface<T> where T: A, T: A
+        fun local(): Int {
+            fun <T> repeat(x: T): T where T: A, T: A = x
+            return 1
+        }
+        val <T> T.prop: T where T: A, T: A get() = this
+        fun <T> distinct(x: T): T where T: A, T: B = x
+        @Suppress("REPEATED_BOUND")
+        fun <T> quiet(x: T): T where T: A, T: A = x
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-REPEATED-BOUND", severity: .error).count == 9)
+    }
+
 
     @Test
     func reportsTheFirstIncomparablePairInDeclarationOrder() throws {
