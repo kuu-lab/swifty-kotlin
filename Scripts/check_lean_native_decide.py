@@ -31,7 +31,7 @@ QUOTED = re.compile(r'(?:[^"\\]|\\[\s\S])*"')
 BLOCK_DELIMITER = re.compile(r"/-|-/")
 
 
-def code_tokens(source: str):
+def code_tokens(source: str, *, include_line_comments: bool = False):
     """Yield Lean tokens, treating literals as opaque and skipping nested comments."""
     offset, line = 0, 1
     while match := TOKEN.search(source, offset):
@@ -41,6 +41,8 @@ def code_tokens(source: str):
         if match[0] == "--":
             newline = source.find("\n", end)
             end = len(source) if newline == -1 else newline
+            if include_line_comments:
+                yield source[start:end], line
         elif match[0] == "/-":
             depth = 1
             while depth:
