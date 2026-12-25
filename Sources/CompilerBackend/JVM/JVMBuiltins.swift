@@ -133,6 +133,10 @@ enum JVMBuiltins {
         root.declaration("kotlin/Any", flags: 22, functions: [root.function("equals", boolean, [("other", root.type("kotlin/Any", nullable: true))], flags: 278), root.function("hashCode", int, flags: 22), root.function("toString", root.type("kotlin/String"), flags: 22)], constructor: [])
         root.declaration("kotlin/Nothing", supertypes: [any])
         root.declaration("kotlin/Annotation", flags: 102, supertypes: [any])
+        // JVM Cloneable is a marker mapped to java.lang.Cloneable, with the
+        // protected open Object.clone member exposed by Kotlin built-ins.
+        root.declaration("kotlin/Cloneable", flags: 102, supertypes: [any],
+                         functions: [root.function("clone", any, flags: 20)])
         root.declaration("kotlin/Throwable", flags: 22, supertypes: [any], properties: [root.property("message", root.type("kotlin/String", nullable: true)), root.property("cause", root.type("kotlin/Throwable", nullable: true))])
         root.declaration("kotlin/Unit", flags: 326, supertypes: [any])
         root.declaration("kotlin/Comparable", flags: 102, parameters: [("T", 0)], supertypes: [any], functions: [root.function("compareTo", int, [("other", root.parameterType(0))], flags: 294)])
