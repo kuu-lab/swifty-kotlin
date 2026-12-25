@@ -43,7 +43,10 @@ def prototypes(ir_file):
         result = normalize(match.group("result"), where)
         params = [part for part in match.group("params").split(",") if part.strip()]
         params = [normalize(param, where) for param in params if param.strip() != "void"]
-        found[name] = (result, params)
+        signature = (result, params)
+        previous = found.setdefault(name, signature)
+        if previous != signature:
+            raise ValueError(f"{where}: conflicting prototypes within Lean module: {previous} vs {signature}")
     return found
 
 
