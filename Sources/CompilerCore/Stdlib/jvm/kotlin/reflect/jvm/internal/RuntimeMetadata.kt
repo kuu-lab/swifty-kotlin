@@ -312,7 +312,7 @@ internal fun loadMetadataType(name: String, owner: Any): Any = when (name) {
             "kotlin/collections/Map.Entry", "kotlin/collections/MutableMap.MutableEntry" -> "java.util.Map\$Entry"
             else -> if (name.startsWith("kotlin/Function") && name != "kotlin/Function") name.replace("kotlin/", "kotlin.jvm.functions.") else name.replace(".", "$").replace("/", ".")
         }
-        __jvmLoadClass(runtimeName, false, __jvmClassLoader(owner))
+        __jvmLoadClass(runtimeName, false, (owner as java.lang.Class<*>).getClassLoader())
     }
 }
 

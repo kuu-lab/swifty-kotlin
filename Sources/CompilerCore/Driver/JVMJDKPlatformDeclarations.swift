@@ -189,6 +189,10 @@ extension JVMClasspathIndex {
                 method("java/lang/System", "arraycopy", [object, .int, object, .int, .int], .unit, staticMember: true),
                 method("java/lang/System", "exit", [.int], .unit, staticMember: true),
             ]),
+            ("java/lang/ClassLoader", """
+            package java.lang
+            abstract class ClassLoader protected constructor()
+            """, 0x0401, "java/lang/Object", []),
             ("java/lang/StackTraceElement", """
             package java.lang
             class StackTraceElement private constructor()
@@ -658,6 +662,7 @@ extension JVMClasspathIndex {
         }
         let className = "java/lang/Class"
         let classMembers = ["isArray", "isInterface", "isAnnotation"].map { method(className, $0, [], .boolean) } + [
+            method(className, "getClassLoader", [], .reference("java/lang/ClassLoader", nullable: true)),
             method(className, "getComponentType", [], .reference("java/lang/Class", nullable: true)),
             method(className, "isInstance", [object], .boolean),
             method(className, "getDeclaredMethods", [], .reference("[Ljava/lang/reflect/Method;", nullable: false)),

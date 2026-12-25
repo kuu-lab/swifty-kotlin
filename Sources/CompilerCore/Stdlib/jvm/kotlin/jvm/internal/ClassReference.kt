@@ -118,7 +118,7 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
         for (memberField in jClass.getDeclaredFields()) if (__jvmFieldName(memberField) == "INSTANCE") return __jvmFieldGet(memberField, null) as T?
         if (isCompanion) {
             val outerName = __jvmClassName(jClass).substringBeforeLast("$")
-            val outer = __jvmLoadClass(outerName, false, __jvmClassLoader(jClass))
+            val outer = __jvmLoadClass(outerName, false, jClass.getClassLoader())
             for (memberField in (outer as java.lang.Class<*>).getDeclaredFields()) if (__jvmFieldName(memberField) == __jvmClassSimpleName(jClass)) return __jvmFieldGet(memberField, null) as T?
         }
         return null
