@@ -1263,6 +1263,11 @@ extension CallLowerer {
                 ) != nil
             } ?? false
             let hasExternalLink = chosen.map { kirIsRuntimeBridgedCallee($0, sema: sema) } ?? false
+            adaptBufferedReaderRuntimeCallback(
+                callee: resolvedCalleeName, sourceArgExprs: args.map(\.expr),
+                arguments: &finalArguments, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions.instructions
+            )
             let usesIteratorRuntimeVirtualBridge = chosen.map {
                 isIteratorRuntimeVirtualBridge(
                     $0,

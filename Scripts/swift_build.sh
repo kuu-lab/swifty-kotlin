@@ -22,7 +22,7 @@ kswiftk_append_debug_info_flags command build "$@"
 kswiftk_append_linux_linker_flags command build "$@"
 kswiftk_append_build_system_flag command
 kswiftk_append_testing_plugin_path command
-kswiftk_setup_compile_cache_env
+kswiftk_setup_compile_cache_env "${command[@]}" "$@"
 kswiftk_append_compile_cache_flags command
 kswiftk_append_frontend_thread_flags command "$@"
 

@@ -38,6 +38,9 @@ func runtimeStringsEqual(_ lhs: String, _ rhs: String) -> Bool {
     KotlinStringSurrogateEncoding.UTF16CodeUnits(lhs).elementsEqual(KotlinStringSurrogateEncoding.UTF16CodeUnits(rhs))
 }
 
+/// Returns the Kotlin marker-encoded string unchanged: regex matching decodes
+/// surrogate markers itself so isolated surrogates reach ICU as real UTF-16
+/// code units instead of being repaired to U+FFFD up front (KUU-4319).
 func runtimeStringFromRaw(_ raw: Int) -> String? {
     if raw == runtimeNullSentinelInt {
         return nil
@@ -175,8 +178,8 @@ func runtimeKotlinCaseMapped(_ source: String, mapping: (String) -> String) -> S
 }
 
 func runtimeKotlinLowercased(_ source: String) -> String {
+    guard source.unicodeScalars.contains(where: { $0.value == 0x3A3 }) else { return source.lowercased() }
     let scalars = Array(source.unicodeScalars)
-    guard scalars.contains(where: { $0.value == 0x3A3 }) else { return source.lowercased() }
 
     func lowercased(_ range: Range<Int>) -> String {
         var view = String.UnicodeScalarView()
@@ -264,6 +267,10 @@ func runtimeSplitStringLimit(
     ignoreCase: Bool,
     limit: Int
 ) -> [String] {
+    // A single output field never examines the delimiter. The plain
+    // representation is already the exact UTF-16 round trip; keep the
+    // original path for the codec's U+E800 escape sequences.
+    if limit == 1, !source.utf16.contains(0xE800) { return [source] }
     if delimiter.isEmpty {
         return runtimeSplitStringOnEmptyDelimiter(source, limit: limit)
     }

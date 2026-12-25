@@ -37,7 +37,8 @@ extension CallTypeChecker {
                let staticMember = resolveClassNameMemberValue(
                    ownerNominalSymbol: classNameReceiverNominalSymbol,
                    memberName: request.calleeName,
-                   sema: request.sema
+                   sema: request.sema,
+                   isExplicitCall: request.ast.arena.isExplicitCall(request.id)
                ),
                !(receiverQualifierIsTypeAlias(receiverID: request.receiverID, ctx: request.ctx)
                    && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object),
@@ -73,18 +74,6 @@ extension CallTypeChecker {
             ) {
                 request.ctx.sema.diagnostics.emit(projectionDiagnostic)
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-            }
-            if let fallbackType = tryArrayMemberFallback(
-                request.id,
-                calleeName: request.calleeName,
-                isClassNameReceiver: isClassNameReceiver,
-                safeCall: request.safeCall,
-                receiverID: request.receiverID,
-                args: request.args,
-                ctx: request.ctx,
-                locals: &locals
-            ) {
-                return fallbackType
             }
             if let fallbackType = tryRangeMemberFallback(
                 request.id,
@@ -538,7 +527,8 @@ extension CallTypeChecker {
                let staticMember = resolveClassNameMemberValue(
                    ownerNominalSymbol: classNameReceiverNominalSymbol,
                    memberName: request.calleeName,
-                   sema: request.sema
+                   sema: request.sema,
+                   isExplicitCall: request.ast.arena.isExplicitCall(request.id)
                ),
                !(receiverQualifierIsTypeAlias(receiverID: request.receiverID, ctx: request.ctx)
                    && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object),

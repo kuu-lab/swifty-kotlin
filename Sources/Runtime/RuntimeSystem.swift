@@ -39,8 +39,10 @@ private let runtimeSystemProperties: [String: String] = {
 
 private final class RuntimeSystemPropertyState: @unchecked Sendable {
     let lock = NSLock()
-    var overrides: [String: String] = [:]
-    var cleared: Set<String> = []
+    // Java String keys compare exact UTF-16 code units, not Swift's
+    // canonically equivalent grapheme clusters.
+    var overrides: [[UInt16]: String] = [:]
+    var cleared: Set<[UInt16]> = []
 }
 
 private let runtimeSystemPropertyState = RuntimeSystemPropertyState()
@@ -122,11 +124,12 @@ public func __kk_system_getProperty(_ propertyNameRaw: Int) -> Int {
     guard let propertyName = runtimeStringFromRaw(propertyNameRaw) else {
         return runtimeNullSentinelInt
     }
+    let propertyKey = runtimeKotlinStringUTF16CodeUnits(propertyName)
     runtimeSystemPropertyState.lock.lock()
-    let value: String? = if runtimeSystemPropertyState.cleared.contains(propertyName) {
+    let value: String? = if runtimeSystemPropertyState.cleared.contains(propertyKey) {
         nil
     } else {
-        runtimeSystemPropertyState.overrides[propertyName]
+        runtimeSystemPropertyState.overrides[propertyKey]
             ?? runtimeSystemProperties[propertyName]
             ?? ProcessInfo.processInfo.environment[propertyName]
     }
@@ -143,16 +146,17 @@ public func __kk_system_setProperty(_ propertyNameRaw: Int, _ valueRaw: Int) -> 
         return runtimeNullSentinelInt
     }
 
+    let propertyKey = runtimeKotlinStringUTF16CodeUnits(propertyName)
     runtimeSystemPropertyState.lock.lock()
-    let previous: String? = if runtimeSystemPropertyState.cleared.contains(propertyName) {
+    let previous: String? = if runtimeSystemPropertyState.cleared.contains(propertyKey) {
         nil
     } else {
-        runtimeSystemPropertyState.overrides[propertyName]
+        runtimeSystemPropertyState.overrides[propertyKey]
             ?? runtimeSystemProperties[propertyName]
             ?? ProcessInfo.processInfo.environment[propertyName]
     }
-    runtimeSystemPropertyState.overrides[propertyName] = value
-    runtimeSystemPropertyState.cleared.remove(propertyName)
+    runtimeSystemPropertyState.overrides[propertyKey] = value
+    runtimeSystemPropertyState.cleared.remove(propertyKey)
     runtimeSystemPropertyState.lock.unlock()
 
     guard let previous else { return runtimeNullSentinelInt }
@@ -165,16 +169,17 @@ public func __kk_system_clearProperty(_ propertyNameRaw: Int) -> Int {
         return runtimeNullSentinelInt
     }
 
+    let propertyKey = runtimeKotlinStringUTF16CodeUnits(propertyName)
     runtimeSystemPropertyState.lock.lock()
-    let previous: String? = if runtimeSystemPropertyState.cleared.contains(propertyName) {
+    let previous: String? = if runtimeSystemPropertyState.cleared.contains(propertyKey) {
         nil
     } else {
-        runtimeSystemPropertyState.overrides[propertyName]
+        runtimeSystemPropertyState.overrides[propertyKey]
             ?? runtimeSystemProperties[propertyName]
             ?? ProcessInfo.processInfo.environment[propertyName]
     }
-    runtimeSystemPropertyState.overrides.removeValue(forKey: propertyName)
-    runtimeSystemPropertyState.cleared.insert(propertyName)
+    runtimeSystemPropertyState.overrides.removeValue(forKey: propertyKey)
+    runtimeSystemPropertyState.cleared.insert(propertyKey)
     runtimeSystemPropertyState.lock.unlock()
 
     guard let previous else { return runtimeNullSentinelInt }

@@ -60,6 +60,18 @@ public func kk_string_getOrNull(_ strRaw: Int, _ index: Int) -> Int {
     return kk_box_char(Int(codeUnits[index]))
 }
 
+// Match bundled Char.isWhitespace: separator categories plus the JVM
+// control whitespace ranges, evaluated over Kotlin UTF-16 code units.
+private func runtimeIfBlankWhitespace(_ units: [UInt16]) -> Bool {
+    units.allSatisfy { unit in
+        if (0x09 ... 0x0D).contains(unit) || (0x1C ... 0x1F).contains(unit) {
+            return true
+        }
+        let category = __kk_char_unicode_category(Int(unit))
+        return category == 12 || category == 13 || category == 14
+    }
+}
+
 // The public declarations remain bundled Kotlin source. Flat String call
 // sites use these compatibility bridges because String has an aggregate ABI
 // and cannot be erased to a CharSequence object receiver.
@@ -72,7 +84,7 @@ public func kk_string_ifBlank_flat(
 ) -> UnsafeMutablePointer<UInt8>? {
     return runtimeThrowingBridge(outThrown, defaultOnFailure: nil) {
     let source = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
-    guard source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+    guard runtimeIfBlankWhitespace(runtimeKotlinStringUTF16CodeUnits(source)) else {
         return runtimeRegisterFlatString(source, outLength: outLength, outByteCount: outByteCount, outHash: outHash)
 
     }
@@ -149,8 +161,7 @@ public func kk_charsequence_ifBlank(
         return 0
 
     }
-        let source = String(decoding: codeUnits, as: UTF16.self)
-        guard source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard runtimeIfBlankWhitespace(codeUnits) else {
             return sequenceRaw
         }
         return runtimeInvokeCharSequenceDefaultValue(

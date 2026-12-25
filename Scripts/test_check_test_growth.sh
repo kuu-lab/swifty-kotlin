@@ -53,7 +53,7 @@ EOF
 cat > Tests/CompilerCoreKIRLoweringTests/ABISuite.swift <<'EOF'
 #expect(callees.contains("kk_abi"))
 EOF
-cat > Tests/CompilerCoreSemaTests/Sema/LeanFFITests.swift <<'EOF'
+cat > Tests/CompilerCoreSemaTests/Sema/LeanFFIStdlibContractTests.swift <<'EOF'
 let ffi = fixture(includeStdlib: true)
 let safe = fixture(includeStdlib: false) // includeStdlib: true is not allowed here
 EOF
@@ -67,7 +67,7 @@ output="$(python3 "$scripts/check_test_growth.py" "$base")"
 grep -q '^Tests/CompilerBackendTests/Fixture.swift:1: warning:' <<< "$output"
 grep -q '^Tests/CompilerBackendTests/Fixture.swift:17: warning:' <<< "$output"
 grep -q '^Tests/CompilerCoreKIRLoweringTests/KIR.swift:1: warning:' <<< "$output"
-grep -q '^Tests/CompilerCoreSemaTests/Sema/LeanFFITests.swift:1: warning:' <<< "$output"
+grep -q '^Tests/CompilerCoreSemaTests/Sema/LeanFFIStdlibContractTests.swift:1: warning:' <<< "$output"
 grep -q '^Tests/CompilerCoreSemaTests/Sema/Domain.swift:1: warning: Net stdlib opt-in growth: +1' <<< "$output"
 [[ -z "$(python3 "$scripts/check_test_growth.py" HEAD)" ]]
 

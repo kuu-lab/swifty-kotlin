@@ -29,6 +29,30 @@ struct RuntimeSystemEdgeCaseTests {
         let _: () -> Int = __kk_system_process_start_nanos
     }
 
+    @Test
+    func systemPropertyKeysUseExactUTF16Equality() {
+        let prefix = "kswiftk.test.property." + UUID().uuidString
+        let composed = runtimeMakeUTF8StringRaw(prefix + "\u{00E9}")
+        let decomposed = runtimeMakeUTF8StringRaw(prefix + "e\u{0301}")
+        let first = runtimeMakeUTF8StringRaw("first")
+        let second = runtimeMakeUTF8StringRaw("second")
+        defer {
+            _ = __kk_system_clearProperty(composed)
+            _ = __kk_system_clearProperty(decomposed)
+        }
+        #expect(__kk_system_setProperty(composed, first) == runtimeNullSentinelInt)
+        #expect(__kk_system_getProperty(decomposed) == runtimeNullSentinelInt)
+        #expect(__kk_system_setProperty(decomposed, second) == runtimeNullSentinelInt)
+        #expect(runtimeStringFromRaw(__kk_system_getProperty(composed)) == "first")
+        #expect(runtimeStringFromRaw(__kk_system_getProperty(decomposed)) == "second")
+        #expect(runtimeStringFromRaw(__kk_system_clearProperty(composed)) == "first")
+        #expect(__kk_system_getProperty(composed) == runtimeNullSentinelInt)
+        #expect(runtimeStringFromRaw(__kk_system_getProperty(decomposed)) == "second")
+        #expect(__kk_system_setProperty(composed, first) == runtimeNullSentinelInt)
+        #expect(runtimeStringFromRaw(__kk_system_clearProperty(decomposed)) == "second")
+        #expect(runtimeStringFromRaw(__kk_system_getProperty(composed)) == "first")
+    }
+
     // MARK: - __kk_system_currentTimeMillis
 
     @Test

@@ -59,6 +59,14 @@ func runtimeBigDecimalParts(_ source: String) throws -> RuntimeBigDecimalParts {
 }
 
 private func runtimeNormalizeMagnitude(_ digits: String) -> String {
+    let bytes = digits.utf8
+    let firstNonzero = bytes.firstIndex(where: { $0 != 48 }) ?? bytes.endIndex
+    if firstNonzero == bytes.endIndex { return "0" }
+    if let index = firstNonzero.samePosition(in: digits) {
+        return index == digits.startIndex ? digits : String(digits[index...])
+    }
+    // The legacy parser can accept a grapheme beginning with a zero byte.
+    // Preserve Character-based normalization when that byte isn't a boundary.
     let trimmed = digits.drop(while: { $0 == "0" })
     return trimmed.isEmpty ? "0" : String(trimmed)
 }
@@ -337,8 +345,14 @@ private func runtimeAddBigDecimals(
     var rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
     if subtract, rhs.digits != "0" { rhs.negative.toggle() }
     let resultScale = max(lhs.scale, rhs.scale)
-    lhs.digits += String(repeating: "0", count: resultScale - lhs.scale)
-    rhs.digits += String(repeating: "0", count: resultScale - rhs.scale)
+    // A zero magnitude is unchanged by decimal scale alignment; do not
+    // materialize padding that the arithmetic and formatter would discard.
+    if lhs.digits != "0" {
+        lhs.digits += String(repeating: "0", count: resultScale - lhs.scale)
+    }
+    if rhs.digits != "0" {
+        rhs.digits += String(repeating: "0", count: resultScale - rhs.scale)
+    }
 
     let resultDigits: String
     let resultNegative: Bool
@@ -397,8 +411,14 @@ public func __kk_bignum_multiply(
         do {
             let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
             let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
-            let (scale, overflow) = lhs.scale.addingReportingOverflow(rhs.scale)
+            let (combinedScale, overflow) = lhs.scale.addingReportingOverflow(rhs.scale)
             guard !overflow else { throw RuntimeBigDecimalError.arithmetic("BigDecimal scale out of range") }
+            // JDK BigDecimal.multiply clamps an out-of-range preferred scale
+            // only when the receiver is zero; a nonzero receiver still throws,
+            // including when the other operand is zero.
+            let scale = lhs.digits == "0"
+                ? min(max(combinedScale, Int(Int32.min)), Int(Int32.max))
+                : combinedScale
             return try runtimeMakeBigDecimal(RuntimeBigDecimalParts(
                 digits: runtimeMultiplyMagnitudes(lhs.digits, rhs.digits),
                 negative: lhs.negative != rhs.negative,
@@ -408,6 +428,16 @@ public func __kk_bignum_multiply(
             return runtimeArithmeticException(error, outThrown: outThrown)
         }
     }
+}
+
+/// Exact and MathContext division saturate the preferred scale for a zero
+/// dividend (after the zero-divisor check), as JDK BigDecimal does.
+private func runtimeZeroBigDecimalQuotient(preferredScale: Int) -> RuntimeBigDecimalParts {
+    RuntimeBigDecimalParts(
+        digits: "0",
+        negative: false,
+        scale: min(max(preferredScale, Int(Int32.min)), Int(Int32.max))
+    )
 }
 
 private func runtimeExactDivide(
@@ -420,7 +450,7 @@ private func runtimeExactDivide(
     let (preferredScale, scaleOverflow) = lhs.scale.subtractingReportingOverflow(rhs.scale)
     guard !scaleOverflow else { throw RuntimeBigDecimalError.arithmetic("BigDecimal scale out of range") }
     if lhs.digits == "0" {
-        return RuntimeBigDecimalParts(digits: "0", negative: false, scale: preferredScale)
+        return runtimeZeroBigDecimalQuotient(preferredScale: preferredScale)
     }
 
     var numerator = lhs.digits
@@ -498,6 +528,27 @@ private func runtimeRoundBigDecimalToPrecision(
 }
 
 private func runtimeFloorLog10Ratio(_ lhs: String, _ rhs: String) -> Int {
+    let leftBytes = lhs.utf8
+    let rightBytes = rhs.utf8
+    // Canonical positive decimal magnitudes can compare virtual trailing zeros.
+    // Retain the original algorithm for zero and legacy malformed inputs.
+    if leftBytes.count != rightBytes.count,
+       let firstLeft = leftBytes.first, (49 ... 57).contains(firstLeft),
+       let firstRight = rightBytes.first, (49 ... 57).contains(firstRight),
+       leftBytes.allSatisfy({ (48 ... 57).contains($0) }),
+       rightBytes.allSatisfy({ (48 ... 57).contains($0) })
+    {
+        let delta = leftBytes.count - rightBytes.count
+        for (left, right) in zip(leftBytes, rightBytes) where left != right {
+            return left < right ? delta - 1 : delta
+        }
+        // The shared prefix is equal. If lhs is shorter, a nonzero rhs
+        // suffix makes its virtually zero-padded lhs strictly smaller.
+        if delta < 0, rightBytes.dropFirst(leftBytes.count).contains(where: { $0 != 48 }) {
+            return delta - 1
+        }
+        return delta
+    }
     let lengthDelta = lhs.count - rhs.count
     let scaledLeft: String
     let scaledRight: String
@@ -580,7 +631,7 @@ private func runtimeMathContextDivide(
     }
     let preferredScale = lhs.scale - rhs.scale
     if lhs.digits == "0" {
-        return RuntimeBigDecimalParts(digits: "0", negative: false, scale: preferredScale)
+        return runtimeZeroBigDecimalQuotient(preferredScale: preferredScale)
     }
     if precision == 0 {
         return try runtimeExactDivide(lhs, rhs)
@@ -737,6 +788,11 @@ private func runtimeSetBigDecimalScale(
     scale: Int,
     roundingMode: Int
 ) throws -> RuntimeBigDecimalParts {
+    // Zero has no significant digits to extend or discard, regardless of
+    // scale. Preserve its requested scale without allocating padding.
+    if value.digits == "0" {
+        return RuntimeBigDecimalParts(digits: "0", negative: false, scale: scale)
+    }
     if scale >= value.scale {
         return RuntimeBigDecimalParts(
             digits: value.digits + String(repeating: "0", count: scale - value.scale),
