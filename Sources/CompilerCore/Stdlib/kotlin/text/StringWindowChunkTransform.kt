@@ -177,10 +177,17 @@ public fun <R> CharSequence.windowedSequence(
 
             override fun next(): R {
                 if (!hasWindow()) throw NoSuchElementException()
-                val end = clampedCharSequenceWindowEnd(index, length, size)
-                val result = transform(charSequenceWindow(source, index, end))
+                val start = index
+                // The mapped index iterator consumes this window before invoking the transform.
                 index = clampedCharSequenceWindowEnd(index, length, step)
-                return result
+                // Initial indices are fixed, but the end is bounded by the live receiver length.
+                val end = if (size > Int.MAX_VALUE - start) {
+                    source.length
+                } else {
+                    val requestedEnd = start + size
+                    if (requestedEnd > source.length) source.length else requestedEnd
+                }
+                return transform(source.subSequence(start, end))
             }
         }
     }
