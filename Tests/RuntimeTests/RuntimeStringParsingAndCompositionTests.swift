@@ -121,4 +121,115 @@ struct RuntimeStringJVMEdgeCaseTests {
         #expect(!runtimeCharsEqualIgnoringCase(0xD83D, 0xD83E))
     }
 }
+
+/// Tests for string split, join, chunked, windowed, zip functions migrated to Kotlin stdlib
+/// MIGRATION-TEXT-004
+@Suite
+struct RuntimeStringSplitJoinTests {
+
+    private func runtimeStringFromRaw(_ raw: Int) -> String {
+        extractString(from: UnsafeMutableRawPointer(bitPattern: raw)) ?? ""
+    }
+
+    private func stringListElements(from listRaw: Int) -> [String]? {
+        runtimeListBox(from: listRaw)?.elements.map(runtimeStringFromRaw)
+    }
+
+    private func stringSequenceElements(from sequenceRaw: Int) -> [String]? {
+        runtimeSequenceSourceElements(from: sequenceRaw)?.map(runtimeStringFromRaw)
+    }
+
+    private func withFlatString<T>(
+        _ value: String,
+        _ body: (UnsafePointer<UInt8>?, Int, Int, Int) -> T
+    ) -> T {
+        Array(value.utf8).withUnsafeBufferPointer { buffer in
+            body(buffer.baseAddress, value.unicodeScalars.count, value.utf8.count, 0)
+        }
+    }
+
+    private func withFlatStrings<T>(
+        _ value: String,
+        _ other: String,
+        _ body: (UnsafePointer<UInt8>?, Int, Int, Int, UnsafePointer<UInt8>?, Int, Int, Int) -> T
+    ) -> T {
+        withFlatString(value) { data, length, byteCount, hash in
+            withFlatString(other) { otherData, otherLength, otherByteCount, otherHash in
+                body(data, length, byteCount, hash, otherData, otherLength, otherByteCount, otherHash)
+            }
+        }
+    }
+
+    private func split(_ value: String, delimiter: String) -> Int {
+        withFlatStrings(value, delimiter) { data, length, byteCount, hash, delimiterData, delimiterLength, delimiterByteCount, delimiterHash in
+            kk_string_split_flat(data, length, byteCount, hash, delimiterData, delimiterLength, delimiterByteCount, delimiterHash)
+        }
+    }
+
+    private func splitToSequence(_ value: String, delimiter: String) -> Int {
+        kk_string_splitToSequence(runtimeMakeStringRaw(value), runtimeMakeStringRaw(delimiter))
+    }
+
+    private func splitLimit(_ value: String, delimiter: String, ignoreCase: Int, limit: Int) -> Int {
+        kk_string_split_limit(runtimeMakeStringRaw(value), runtimeMakeStringRaw(delimiter), ignoreCase, limit)
+    }
+
+    // MARK: - joinToString tests
+
+    @Test
+    func testSplitToSequenceBasic() {
+        let result = splitToSequence("a,b,c", delimiter: ",")
+        #expect(stringSequenceElements(from: result) == ["a", "b", "c"])
+    }
+
+    @Test
+    func testSplitToSequenceEmptyDelimiter() {
+        let result = splitToSequence("abc", delimiter: "")
+        #expect(stringSequenceElements(from: result) == ["", "a", "b", "c", ""])
+    }
+
+    // MARK: - split tests (existing bridge functions)
+
+    @Test
+    func testSplitBasic() {
+        let result = split("a,b,c", delimiter: ",")
+        let list = runtimeListBox(from: result)
+        #expect(list != nil)
+        #expect(list?.elements.count == 3)
+    }
+
+    @Test
+    func testSplitEmptyDelimiter() {
+        let result = split("abc", delimiter: "")
+        #expect(stringListElements(from: result) == ["", "a", "b", "c", ""])
+    }
+
+    @Test
+    func testSplitWithLimit() {
+        let result = splitLimit("a,b,c,d", delimiter: ",", ignoreCase: 0, limit: 2)
+        let list = runtimeListBox(from: result)
+        #expect(list != nil)
+        #expect(list?.elements.count == 2)
+    }
+
+    @Test
+    func testSplitEmptyDelimiterWithLimit() {
+        let result = splitLimit("abc", delimiter: "", ignoreCase: 0, limit: 2)
+        #expect(stringListElements(from: result) == ["", "abc"])
+    }
+
+    @Test
+    func testSplitWithIgnoreCase() {
+        let result = splitLimit("A,B,C", delimiter: ",", ignoreCase: 1, limit: 0)
+        let list = runtimeListBox(from: result)
+        #expect(list != nil)
+        #expect(list?.elements.count == 3)
+    }
+
+    @Test
+    func testSplitEmptyDelimiterWithIgnoreCase() {
+        let result = splitLimit("abc", delimiter: "", ignoreCase: 1, limit: 0)
+        #expect(stringListElements(from: result) == ["", "a", "b", "c", ""])
+    }
+}
 #endif
