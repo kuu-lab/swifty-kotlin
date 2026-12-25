@@ -81,9 +81,9 @@ struct UIntArrayExtensionTests {
 /// kotlinc 2.4.20 and the v2.3.10 stdlib source, and by reflecting
 /// `UInt::class.members`), so it must stay unresolved rather than being
 /// source-backed. The dead `kk_uint_to_char` bridge (Runtime/RuntimeABI/
-/// CallLowerer) has been removed; the other 9 UInt numeric conversions
-/// remain compiler/runtime-owned residuals via the primitive-specials fast
-/// path, not Sema symbols.
+/// CallLowerer) has been removed; the other 9 UInt numeric conversions keep
+/// their compiler-provided explicit member path and use native ordinary
+/// extension declarations for implicit receivers when source is present.
 @Suite
 struct UIntConversionMemberCallTests {
     @Test

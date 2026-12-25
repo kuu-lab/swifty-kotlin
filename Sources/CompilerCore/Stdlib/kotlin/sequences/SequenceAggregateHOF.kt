@@ -685,17 +685,3 @@ public fun Sequence<Int>.sum(): Int {
     }
     return sum
 }
-
-// KUU-1413: accumulate in Double like the Iterable counterpart (and the other
-// Sequence averages in SequenceConversionsAndSetOps.kt) so large Int inputs do
-// not overflow the running sum before the division.
-public fun Sequence<Int>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        if (count < 0) throw ArithmeticException("Count overflow has happened.")
-    }
-    return if (count == 0) Double.NaN else sum / count
-}

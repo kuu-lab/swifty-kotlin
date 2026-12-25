@@ -204,6 +204,11 @@ extension JVMFunctionBuilder {
            let semantic = program.sema.bindings.exprType(for: receiver),
            case let .primitive(primitive, _) = program.sema.types.kind(of: program.specialized(semantic)) {
             nonNullType = .primitive(primitive)
+        } else if let semanticType = try? program.expressionType(receiver),
+                  case let .unsignedArray(primitive, _) = semanticType {
+            // Retain the unsigned value-class carrier through safe access so an
+            // inline extension can box it for its declared Collection receiver.
+            nonNullType = .unsignedArray(primitive, nullable: false)
         } else if let name = source.type.referenceName { nonNullType = .reference(name, nullable: false) }
         else { nonNullType = source.type }
         evaluatedOperands[receiver] = try convert(source, to: nonNullType)
