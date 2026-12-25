@@ -12,7 +12,31 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         case knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count,
              knownNames.sum, knownNames.average:
+            if checker.requiresDeclaredListCallbackShape(
+                named: calleeName, args: args, receiverType: receiverType, ctx: ctx
+            ) {
+                didReturnNil = true
+                return nil
+            }
             if args.isEmpty {
+                // A known nonnumeric List element type cannot use the legacy
+                // numeric result assumption. Let actual declarations reject
+                // the receiver or select an applicable lexical overload.
+                // Keep the bootstrap and erased-Any compatibility path.
+                if (calleeName == knownNames.sum || calleeName == knownNames.average),
+                   receiverClassifier.isConcreteListLikeType(receiverType),
+                   collectionElementType != sema.types.anyType,
+                   collectionElementType != sema.types.nullableAnyType,
+                   !checker.typeContainsErrorType(collectionElementType, sema: sema),
+                   !checker.typeMentionsTypeParameter(collectionElementType, sema: sema),
+                   checker.collectionSumResultType(elementType: collectionElementType, sema: sema) == nil,
+                   sema.symbols.lookupAll(fqName: [
+                       interner.intern("kotlin"), interner.intern("collections"), calleeName,
+                   ]).contains(where: { sema.symbols.isSourceBackedSymbol($0) })
+                {
+                    didReturnNil = true
+                    return nil
+                }
                 switch calleeName {
                 case knownNames.count: resultType = sema.types.intType
                 case knownNames.sum:
@@ -138,6 +162,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     let lambdaBodyType = inferredLambdaReturnType(
                         argExpr: args[0].expr, ast: ast, sema: sema
                     )
+                    if receiverClassifier.isConcreteListLikeType(receiverType),
+                       checker.flatMapTransformHasKnownIncompatibleReturn(
+                           lambdaArgExpr: args[0].expr, returnType: lambdaBodyType,
+                           ast: ast, sema: sema, interner: interner
+                       )
+                    {
+                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
+                        didReturnNil = true
+                        return nil
+                    }
                     let innerElementType = flatMapTransformElementType(
                         lambdaArgExpr: args[0].expr,
                         returnType: lambdaBodyType
