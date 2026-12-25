@@ -225,10 +225,8 @@ def parseInput (bytes : List UInt8) : Option (String × String × String) := do
   let (descriptor, finish) ← readString bytes afterName
   if finish == bytes.length then some (owner, name, descriptor) else none
 
-def versionTag : Version → UInt64
-  | .none => 0
-  | .legacy => 1
-  | .keyed => 2
+def versionTag : Version → UInt64 :=
+  ParserProofs.Runtime.HiltViewModelClasspath.versionTag
 
 -- @describe word ParserProofs.Runtime.HiltViewModelMethodIdentity.run
 def run (input : ScanInput) : ScanResult :=
@@ -477,9 +475,8 @@ def parseInput (bytes : List UInt8) : Option (List MethodFacts × List DefaultMe
   else
     none
 
-def encodeIndex : Option Nat → UInt64
-  | some index => UInt64.ofNat (index + 1)
-  | none => 0
+def encodeIndex : Option Nat → UInt64 :=
+  ParserProofs.Runtime.HiltViewModelClasspath.plusOne
 
 -- @describe word ParserProofs.Runtime.GlanceActivityActionTarget.run
 def run (input : ScanInput) : ScanResult :=
