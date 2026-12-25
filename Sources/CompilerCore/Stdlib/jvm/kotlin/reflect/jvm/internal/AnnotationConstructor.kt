@@ -5,10 +5,10 @@ import kotlin.jvm.getJavaClass
 internal fun constructAnnotation(type: Any, arguments: Map<String, Any?>): Any {
     val values = mutableMapOf<String, Any?>()
     for (method in __jvmDeclaredMethods(type)) {
-        val name = __jvmMethodName(method)
-        val value = if (arguments.containsKey(name)) arguments[name] else __jvmMethodDefault(method)
+        val name = (method as java.lang.reflect.Method).getName()
+        val value = if (arguments.containsKey(name)) arguments[name] else (method as java.lang.reflect.Method).getDefaultValue()
         if (value == null) throw IllegalArgumentException("Missing annotation argument: $name")
-        val resultType = __jvmMethodReturn(method)
+        val resultType = (method as java.lang.reflect.Method).getReturnType()
         values[name] = if (value is KClass<*>) getJavaClass(value)
         else if (value is Array<*> && __jvmClassIsArray(resultType) && __jvmClassName(__jvmComponentType(resultType)) == "java.lang.Class") {
             val classes = arrayOfNulls<java.lang.Class<*>>(value.size)
@@ -25,21 +25,21 @@ internal fun constructAnnotation(type: Any, arguments: Map<String, Any?>): Any {
 }
 private class AnnotationHandler(private val type: Any, private val values: Map<String, Any?>): java.lang.reflect.InvocationHandler {
     override fun invoke(proxy: Any, method: java.lang.reflect.Method, args: Array<Any?>?): Any? {
-        val name = __jvmMethodName(method)
+        val name = (method as java.lang.reflect.Method).getName()
         if (name == "annotationType") return type
         if (name == "equals") {
             val other = args!![0]
             if (other == null || !__jvmClassInstance(type, other)) return false
             for (member in __jvmDeclaredMethods(type)) {
                 __jvmSetAccessible(member, true)
-                if (!__jvmDeepEquals(values[__jvmMethodName(member)], invokeMethod(member, other, arrayOf<Any?>()))) return false
+                if (!__jvmDeepEquals(values[(member as java.lang.reflect.Method).getName()], invokeMethod(member, other, arrayOf<Any?>()))) return false
             }
             return true
         }
         if (name == "hashCode") {
             var hash = 0
             for (member in __jvmDeclaredMethods(type)) {
-                val memberName = __jvmMethodName(member)
+                val memberName = (member as java.lang.reflect.Method).getName()
                 hash += (127 * memberName.hashCode()) xor (__jvmDeepHash(arrayOf(values[memberName])) - 31)
             }
             return hash
@@ -50,7 +50,7 @@ private class AnnotationHandler(private val type: Any, private val values: Map<S
             for (member in __jvmDeclaredMethods(type)) {
                 if (!first) result.append(", ")
                 first = false
-                val memberName = __jvmMethodName(member)
+                val memberName = (member as java.lang.reflect.Method).getName()
                 result.append(memberName); result.append("=")
                 val value = values[memberName]
                 if (value is String) { result.append('"'); result.append(value); result.append('"') }

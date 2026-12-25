@@ -1190,27 +1190,6 @@
     "kind": "interface"
   },
   {
-    "symbol": "__jvmMethodName",
-    "owner": "java/lang/reflect/Method",
-    "name": "getName",
-    "descriptor": "()Ljava/lang/String;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmMethodReturn",
-    "owner": "java/lang/reflect/Method",
-    "name": "getReturnType",
-    "descriptor": "()Ljava/lang/Class;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmMethodDefault",
-    "owner": "java/lang/reflect/Method",
-    "name": "getDefaultValue",
-    "descriptor": "()Ljava/lang/Object;",
-    "kind": "virtual"
-  },
-  {
     "symbol": "__jvmMethodInvoke",
     "owner": "java/lang/reflect/Method",
     "name": "invoke",
