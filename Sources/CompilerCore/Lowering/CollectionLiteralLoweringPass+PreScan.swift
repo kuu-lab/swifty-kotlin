@@ -283,11 +283,15 @@ extension CollectionLiteralLoweringSupport {
         {
             state.listExprIDs.insert(result.rawValue)
         }
-        if facts.addMap { state.mapExprIDs.insert(result.rawValue) }
+        if facts.addMap,
+           !selectedCallReturnsUntrackedNominal(symbol: symbol, sema: sema, lookup: lookup)
+        {
+            state.mapExprIDs.insert(result.rawValue)
+        }
     }
 
     /// Name-based propagation cannot turn a selected source declaration
-    /// returning an ordinary nominal object into a runtime list.
+    /// returning an ordinary nominal object into a runtime collection.
     /// Unknown, generic and synthetic compatibility results are unchanged.
     private func selectedCallReturnsUntrackedNominal(
         symbol: SymbolID?,
