@@ -214,6 +214,11 @@ extension CallTypeChecker {
                 return nil
             }
         }
+        if requiresDeclaredListCallbackShape(
+            named: calleeName, args: args, receiverType: receiverType, ctx: ctx
+        ) {
+            return nil
+        }
         let receiverClassification = receiverClassifier.classify(receiverID: receiverID)
         if prefersDeclaredSort(
             named: calleeName, receiverID: receiverID, receiverType: receiverType,
@@ -254,7 +259,6 @@ extension CallTypeChecker {
         let admitIterableReceiver = admitNominalIterableReceiver
             && receiverClassification.isIterableReceiver
         guard !isClassNameReceiver,
-              !(isArrayReceiver && isSupportedArrayMember(calleeName, knownNames: knownNames)),
               isCollectionReceiver
                 || isSequenceReceiver
                 // Array factories intentionally stay out of the generic

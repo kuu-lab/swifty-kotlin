@@ -858,18 +858,6 @@ public fun List<ULong>.toULongArray(): ULongArray {
     return result
 }
 
-public fun <T> Array<T>.reverse() {
-    var left = 0
-    var right = this.size - 1
-    while (left < right) {
-        val element = this[left]
-        this[left] = this[right]
-        this[right] = element
-        left += 1
-        right -= 1
-    }
-}
-
 public fun <T> Array<out T>.reversed(): List<T> = this.toList().reversed()
 
 public fun IntArray.reverse() {

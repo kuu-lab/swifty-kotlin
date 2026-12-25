@@ -513,19 +513,6 @@ extension CallLowerer {
         }
 
         if !isSourceBackedMemberCall, !isSourceBackedIterableCollectionCall, !isSourceBackedArrayIterableCall {
-            if emitUnresolvedCollectionIsNullOrEmpty(
-                memberName: calleeName,
-                sourceArgumentCount: args.count,
-                binding: callBinding,
-                receiverExpr: receiverExpr,
-                receiver: loweredReceiverID,
-                result: result,
-                sema: sema,
-                interner: interner,
-                instructions: &instructions
-            ) {
-                return result
-            }
             if let lowered = lowerLegacySingleArgStringMemberCall(
                 receiverExpr: receiverExpr,
                 calleeName: calleeName,
