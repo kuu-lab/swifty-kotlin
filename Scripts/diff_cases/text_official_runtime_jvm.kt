@@ -73,7 +73,33 @@ private fun observeM18TextOfficial(value: Any?) {
     println(text)
 }
 
+private class SingleBackwardSearchObserved(private var value: String, private val mode: Int): CharSequence {
+    var trace = ""
+    private var reads = 0
+    override val length: Int get() {
+        val result = value.length
+        trace += "L${value.length};"
+        if (reads++ == 0 && mode == 1) value += "z"
+        if (reads > 1 && mode == 2) error("second length")
+        return result
+    }
+    override fun get(index: Int): Char {
+        trace += "G$index;"
+        return value[index]
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.substring(startIndex, endIndex)
+}
+
 private fun caseM18TextOperationsUnicodeAndDefaults() {
+    for (mode in 0..2) {
+        val p = SingleBackwardSearchObserved("abc", mode)
+        try { println(p.lastIndexOf('z', startIndex = 7)) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(p.trace)
+    }
+    val defaults = SingleBackwardSearchObserved("abc", 0)
+    println(defaults.lastIndexOf('a'))
+    println(defaults.trace)
     val text = "A😀界"; observeM18TextOfficial(text.length); observeM18TextOfficial(text.lastIndex)
     observeM18TextOfficial(text[1].code); observeM18TextOfficial(text[2].code); observeM18TextOfficial(text.get(3))
     for (c in "界A") { observeM18TextOfficial(c.code) }

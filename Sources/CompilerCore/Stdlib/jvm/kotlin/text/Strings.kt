@@ -266,9 +266,9 @@ public fun CharSequence.lastIndexOf(string: String, startIndex: Int = this.lengt
     return -1
 }
 public fun CharSequence.lastIndexOf(char: Char, startIndex: Int = this.length - 1, ignoreCase: Boolean = false): Int {
-    var i = if (startIndex < this.length) startIndex else this.length - 1
+    var i = textSearchBackwardStart(startIndex, length)
     while (i >= 0) {
-        if (charsEqual(this[i], char, ignoreCase)) return i
+        if (charsEqual(char, this[i], ignoreCase)) return i
         i--
     }
     return -1
