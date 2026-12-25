@@ -344,6 +344,31 @@ public final class CodegenPhase: CompilerPhase {
         return info
     }
 
+    // IDs belong to this emission's interner. Unlike String equality, the
+    // interner preserves distinct UTF-16 spellings (and therefore UTF-8 bytes).
+    // Bound the memo even when emitting a very large user or Wasm library.
+    struct InlineCalleeEncodingCache {
+        private let interner: StringInterner
+        private var encodedByID: [InternedString: String] = [:]
+
+        init(interner: StringInterner) {
+            self.interner = interner
+        }
+
+        mutating func encode(_ callee: InternedString) -> String {
+            if let encoded = encodedByID[callee] {
+                return encoded
+            }
+            let encoded = Data(interner.resolve(callee).utf8).base64EncodedString()
+            // An unknown ID resolves to the empty string; do not memoize it
+            // in case the interner later assigns that ID.
+            if !encoded.isEmpty, encodedByID.count < 4096 {
+                encodedByID[callee] = encoded
+            }
+            return encoded
+        }
+    }
+
     private func emitInlineKIRArtifacts(
         module: KIRModule,
         outputDir: String,
@@ -355,6 +380,7 @@ public final class CodegenPhase: CompilerPhase {
         }
         let mangler = NameMangler()
         let functionLinkNamesBySymbol = functionLinkInfo.functionLinkNamesBySymbol
+        var calleeEncodingCache = InlineCalleeEncodingCache(interner: ctx.interner)
 
         func writeKirbin(function: KIRFunction, mangled: String) throws {
             let fileName = MetadataEncoder.inlineKIRFileName(for: mangled)
@@ -372,6 +398,7 @@ public final class CodegenPhase: CompilerPhase {
                 return serializeInlineInstruction(
                     instruction,
                     interner: ctx.interner,
+                    calleeEncodingCache: &calleeEncodingCache,
                     functionLinkNames: functionLinkNamesBySymbol,
                     unemittedFunctionSymbols: functionLinkInfo.unemittedFunctionSymbols,
                     parameterSymbols: parameterSymbols,
@@ -645,6 +672,7 @@ public final class CodegenPhase: CompilerPhase {
     private func serializeInlineInstruction(
         _ instruction: KIRInstruction,
         interner: StringInterner,
+        calleeEncodingCache: inout InlineCalleeEncodingCache,
         functionLinkNames: [SymbolID: String],
         unemittedFunctionSymbols: Set<SymbolID>,
         parameterSymbols: Set<SymbolID>,
@@ -685,6 +713,7 @@ public final class CodegenPhase: CompilerPhase {
                 result: result,
                 thrownResult: thrownResult,
                 interner: interner,
+                calleeEncodingCache: &calleeEncodingCache,
                 functionLinkNames: functionLinkNames,
                 symbols: symbols
             )
@@ -701,6 +730,7 @@ public final class CodegenPhase: CompilerPhase {
                 result: result,
                 thrownResult: thrownResult,
                 interner: interner,
+                calleeEncodingCache: &calleeEncodingCache,
                 functionLinkNames: functionLinkNames,
                 symbols: symbols
             )
@@ -765,6 +795,7 @@ public final class CodegenPhase: CompilerPhase {
         result: KIRExprID?,
         thrownResult: KIRExprID?,
         interner: StringInterner,
+        calleeEncodingCache: inout InlineCalleeEncodingCache,
         functionLinkNames: [SymbolID: String],
         symbols: SymbolTable?
     ) -> (args: String, symbolValue: String, resultValue: String, thrownResultValue: String, calleeName: String, linkField: String, symbolFQNameField: String) {
@@ -775,7 +806,7 @@ public final class CodegenPhase: CompilerPhase {
             symbolValue: symbol.map { String($0.rawValue) } ?? "_",
             resultValue: result.map { String($0.rawValue) } ?? "_",
             thrownResultValue: thrownResult.map { String($0.rawValue) } ?? "_",
-            calleeName: base64Encode(interner.resolve(callee)),
+            calleeName: calleeEncodingCache.encode(callee),
             linkField: linkField,
             symbolFQNameField: inlineSymbolFQNameField(symbol, interner: interner, symbols: symbols)
         )
