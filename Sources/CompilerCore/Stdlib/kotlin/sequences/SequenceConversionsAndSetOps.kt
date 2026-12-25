@@ -268,7 +268,7 @@ public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> {
 
 public fun <T> Sequence<T>.plusElement(element: T): Sequence<T> = plus(element)
 
-public operator fun <T> Sequence<T>.plus(other: Iterable<T>): Sequence<T> {
+public operator fun <T> Sequence<T>.plus(elements: Iterable<T>): Sequence<T> {
     val source = this
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
@@ -276,7 +276,7 @@ public operator fun <T> Sequence<T>.plus(other: Iterable<T>): Sequence<T> {
             var otherIterator: Iterator<T>? = null
 
             fun ensureOtherIterator() {
-                if (otherIterator == null) otherIterator = other.iterator()
+                if (otherIterator == null) otherIterator = elements.iterator()
             }
 
             override fun hasNext(): Boolean {
@@ -295,7 +295,7 @@ public operator fun <T> Sequence<T>.plus(other: Iterable<T>): Sequence<T> {
     }
 }
 
-public operator fun <T> Sequence<T>.plus(other: Sequence<T>): Sequence<T> {
+public operator fun <T> Sequence<T>.plus(elements: Sequence<T>): Sequence<T> {
     val source = this
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
@@ -303,7 +303,7 @@ public operator fun <T> Sequence<T>.plus(other: Sequence<T>): Sequence<T> {
             var otherIterator: Iterator<T>? = null
 
             fun ensureOtherIterator() {
-                if (otherIterator == null) otherIterator = other.iterator()
+                if (otherIterator == null) otherIterator = elements.iterator()
             }
 
             override fun hasNext(): Boolean {
@@ -322,9 +322,9 @@ public operator fun <T> Sequence<T>.plus(other: Sequence<T>): Sequence<T> {
     }
 }
 
-public operator fun <T> Sequence<T>.plus(other: Array<out T>): Sequence<T> {
+public operator fun <T> Sequence<T>.plus(elements: Array<out T>): Sequence<T> {
     val source = this
-    val array = other
+    val array = elements
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
             val sourceIterator = source.iterator()
