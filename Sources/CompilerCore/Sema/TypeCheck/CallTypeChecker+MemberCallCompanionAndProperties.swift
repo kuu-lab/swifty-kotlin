@@ -26,7 +26,8 @@ extension CallTypeChecker {
     func resolveClassNameMemberValue(
         ownerNominalSymbol: SymbolID,
         memberName: InternedString,
-        sema: SemaModule
+        sema: SemaModule,
+        isExplicitCall: Bool
     ) -> (symbol: SymbolID, type: TypeID)? {
         guard let owner = sema.symbols.symbol(ownerNominalSymbol) else {
             return nil
@@ -58,6 +59,11 @@ extension CallTypeChecker {
             }
             switch candidateSymbol.kind {
             case .field:
+                // Explicit enum-entry calls require a real operator invoke;
+                // a field read must not stand in for that invocation.
+                if isExplicitCall, sema.symbols.enumOwnerSymbol(for: candidateSymbol) != nil {
+                    continue
+                }
                 if let fieldType = sema.symbols.propertyType(for: candidate) {
                     return (candidate, fieldType)
                 }
