@@ -2632,10 +2632,51 @@ private fun caseCodegenCollectionRequireNoNullsChecksIterableReceivers() {
     println(checked.toList())
 }
 
+private class RunningFoldDispatchProbe(private val count: Int, private val failIterator: Boolean) : AbstractList<Int>() {
+    var calls = ""
+    override val size: Int get() {
+        calls += "S"
+        return count
+    }
+    override fun get(index: Int): Int {
+        calls += "G"
+        return index + 1
+    }
+    override fun iterator(): Iterator<Int> {
+        calls += "I"
+        if (failIterator) throw IllegalStateException("fold iterator")
+        return if (count == 0) emptyList<Int>().iterator() else listOf(1, 2).iterator()
+    }
+}
+
 private fun caseCodegenCollectionRunningFoldUsesListRuntime() {
     val values = listOf(1, 2, 3)
     println(values.runningFold(10) { acc, value -> acc + value })
     println(listOf<Int>().runningFold(7) { acc, value -> acc + value })
+
+    for (mode in 0..7) {
+        for (scenario in 0..2) {
+            val probe = RunningFoldDispatchProbe(if (scenario == 0) 0 else 2, scenario == 2)
+            val list: List<Int> = probe
+            val iterable: Iterable<Int> = probe
+            try {
+                val folded = when (mode) {
+                    0 -> list.scan(0) { acc, value -> probe.calls += "C"; acc + value }
+                    1 -> list.runningFold(0) { acc, value -> probe.calls += "C"; acc + value }
+                    2 -> list.scanIndexed(0) { index, acc, value -> probe.calls += "C"; index + acc + value }
+                    3 -> list.runningFoldIndexed(0) { index, acc, value -> probe.calls += "C"; index + acc + value }
+                    4 -> iterable.scan(0) { acc, value -> probe.calls += "C"; acc + value }
+                    5 -> iterable.runningFold(0) { acc, value -> probe.calls += "C"; acc + value }
+                    6 -> iterable.scanIndexed(0) { index, acc, value -> probe.calls += "C"; index + acc + value }
+                    else -> iterable.runningFoldIndexed(0) { index, acc, value -> probe.calls += "C"; index + acc + value }
+                }
+                println(folded)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
+    }
 }
 
 private fun caseCodegenCollectionRemoveAllMutatesListsAndSets() {

@@ -117,57 +117,17 @@ public inline fun <T> List<T>.reduceRightIndexedOrNull(operation: (Int, T, T) ->
     return accumulator
 }
 
-public inline fun <T, R> List<T>.scan(initial: R, operation: (R, T) -> R): List<R> {
-    val result = mutableListOf<R>()
-    var accumulator = initial
-    result.add(accumulator)
-    var i = 0
-    while (i < size) {
-        accumulator = operation(accumulator, this[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result
-}
+public inline fun <T, R> List<T>.scan(initial: R, operation: (R, T) -> R): List<R> =
+    (this as Iterable<T>).scan(initial, operation)
 
-public inline fun <T, R> List<T>.scanIndexed(initial: R, operation: (Int, R, T) -> R): List<R> {
-    val result = mutableListOf<R>()
-    var accumulator = initial
-    result.add(accumulator)
-    var i = 0
-    while (i < size) {
-        accumulator = operation(i, accumulator, this[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result
-}
+public inline fun <T, R> List<T>.scanIndexed(initial: R, operation: (Int, R, T) -> R): List<R> =
+    (this as Iterable<T>).scanIndexed(initial, operation)
 
-public inline fun <T, R> List<T>.runningFold(initial: R, operation: (R, T) -> R): List<R> {
-    val result = mutableListOf<R>()
-    var accumulator = initial
-    result.add(accumulator)
-    var i = 0
-    while (i < size) {
-        accumulator = operation(accumulator, this[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result
-}
+public inline fun <T, R> List<T>.runningFold(initial: R, operation: (R, T) -> R): List<R> =
+    (this as Iterable<T>).runningFold(initial, operation)
 
-public inline fun <T, R> List<T>.runningFoldIndexed(initial: R, operation: (Int, R, T) -> R): List<R> {
-    val result = mutableListOf<R>()
-    var accumulator = initial
-    result.add(accumulator)
-    var i = 0
-    while (i < size) {
-        accumulator = operation(i, accumulator, this[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result
-}
+public inline fun <T, R> List<T>.runningFoldIndexed(initial: R, operation: (Int, R, T) -> R): List<R> =
+    (this as Iterable<T>).runningFoldIndexed(initial, operation)
 
 public inline fun <S, T : S> List<T>.runningReduce(operation: (S, T) -> S): List<S> {
     if (size == 0) return emptyList()
