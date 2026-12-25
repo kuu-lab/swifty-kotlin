@@ -397,6 +397,32 @@ struct RuntimeEncodeDecodeTests {
     }
 
     @Test
+    func defaultDecoderMatchesJDKMalformedSurrogatePrefixesAndKeepsCInteropPolicy() throws {
+        let array = makeArrayRaw([0xED, Int(Int8(bitPattern: 0xA0)), Int(Int8(bitPattern: 0x80))])
+        var thrown = 0
+        let result = __kk_bytearray_decodeToString_range_throw(array, 0, 3, 0, &thrown)
+        #expect(thrown == 0)
+        #expect(extractSwiftString(result) == "\u{FFFD}")
+        #expect(extractSwiftString(__kk_bytearray_decodeToString(array)) == "\u{FFFD}")
+        for length in [1, 2, 3] {
+            thrown = 0
+            let strict = __kk_bytearray_decodeToString_range_throw(array, 0, length, 1, &thrown)
+            let error = try #require(runtimeThrowableBox(from: thrown))
+            #expect(runtimeThrowableBoxHasExactType(error, RuntimeMalformedInputExceptionBox.self))
+            #expect(error.message == "Input length = \(length)")
+            #expect(extractSwiftString(strict) == "")
+        }
+        // Kotlin/Native CInterop keeps Swift maximal-subpart replacement,
+        // including its existing strict malformed-input diagnostic.
+        thrown = 0
+        let cinterop = __kk_byteArray_toKString(array, 0, 3, 0, &thrown)
+        #expect(thrown == 0)
+        #expect(extractSwiftString(cinterop) == "\u{FFFD}\u{FFFD}\u{FFFD}")
+        _ = __kk_byteArray_toKString(array, 0, 3, 1, &thrown)
+        try expectMalformedInputException(thrown)
+    }
+
+    @Test
     func testDecodeToStringRangeNonStrictMalformedUTF8UsesReplacement() {
         var thrown = 0
         let byteArray = makeListRaw([0xC3, 0x28])

@@ -524,20 +524,6 @@ extension CallLowerer {
         }
 
         if !isSourceBackedMemberCall, !isSourceBackedIterableCollectionCall, !isSourceBackedArrayIterableCall {
-            if let lowered = lowerLegacySingleArgStringMemberCall(
-                receiverExpr: receiverExpr,
-                calleeName: calleeName,
-                args: args,
-                sema: sema,
-                interner: interner,
-                selectedCallee: callBinding?.chosenCallee,
-                loweredReceiverID: loweredReceiverID,
-                loweredArgIDs: loweredArgIDs,
-                result: result,
-                instructions: &instructions
-            ) {
-                return lowered
-            }
             if let lowered = lowerLegacySequenceIterableSingleArgFallback(
                 receiverExpr: receiverExpr,
                 calleeName: calleeName,
@@ -546,20 +532,6 @@ extension CallLowerer {
                 arena: arena,
                 interner: interner,
                 isSourceBackedTerminalCall: isSourceBackedTerminalCall,
-                loweredReceiverID: loweredReceiverID,
-                normalizedArgIDs: normalizedArgIDs,
-                result: result,
-                instructions: &instructions
-            ) {
-                return lowered
-            }
-            if let lowered = lowerLegacySingleArgListMemberCall(
-                receiverExpr: receiverExpr,
-                calleeNameStr: calleeNameStr,
-                args: args,
-                sema: sema,
-                interner: interner,
-                chosenBase64Callee: chosenBase64Callee,
                 loweredReceiverID: loweredReceiverID,
                 normalizedArgIDs: normalizedArgIDs,
                 result: result,
@@ -626,7 +598,23 @@ extension CallLowerer {
                 sema: sema,
                 interner: interner
             ) : nil
-        let usesCompatibility = usesSequenceCompatibility || unboundReductionCallee != nil
+        let unboundSortCallee = if !isSourceBackedMemberCall,
+                                   !isSourceBackedIterableCollectionCall,
+                                   !isSourceBackedArrayIterableCall
+        {
+            concreteListSortedByCompatibilityCallee(
+                memberName: calleeName,
+                receiverType: sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
+                sourceArgExprs: args.map(\.expr),
+                chosenCallee: chosenBase64Callee,
+                sema: sema,
+                interner: interner
+            )
+        } else {
+            nil as InternedString?
+        }
+        let unboundCompatibilityCallee = unboundReductionCallee ?? unboundSortCallee
+        let usesCompatibility = usesSequenceCompatibility || unboundCompatibilityCallee != nil
         let emissionBinding = usesCompatibility ? nil : callBinding
         let isSuperCall = !usesCompatibility && sema.bindings.isSuperCallExpr(exprID)
 
@@ -689,7 +677,7 @@ extension CallLowerer {
             sourceArgLabels: args.map(\.label),
             callExprID: exprID,
             ast: ast,
-            unboundCompatibilityCallee: unboundReductionCallee
+            unboundCompatibilityCallee: unboundCompatibilityCallee
         )
         return result
     }
