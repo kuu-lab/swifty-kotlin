@@ -165,7 +165,8 @@ struct ABIMismatchRuntimeExportParityTests {
     func testRuntimeExportSignaturesMatchRuntimeABISpec() throws {
         let specsByName = Dictionary(uniqueKeysWithValues: RuntimeABISpec.allFunctions.map { ($0.name, $0) })
         for exported in try runtimeExportedABIs() {
-            // Generic functions cannot have their parameter types validated against C ABI types
+            // Generic Swift signatures cannot satisfy this C ABI registry.
+            #expect(exported.returnType != "generic", "Runtime export '\(exported.name)' from \(exported.source) has no concrete C ABI signature")
             guard exported.returnType != "generic" else { continue }
             let spec = try #require(
                 specsByName[exported.name],
