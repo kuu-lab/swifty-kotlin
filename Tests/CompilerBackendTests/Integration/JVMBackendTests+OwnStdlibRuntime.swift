@@ -693,6 +693,39 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibClassPredicatesPreserveReflectionAndAnnotations() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            import kotlin.reflect.*
+            import kotlin.reflect.full.*
+            interface Marker
+            annotation class Kinds(val classes: Array<KClass<*>>)
+            @Repeatable @Retention(AnnotationRetention.RUNTIME)
+            annotation class Tag(val value: String)
+            @Tag("first") @Tag("second") class Tagged
+            fun main() {
+                println(Marker::class.supertypes.map { (it.classifier as KClass<*>).qualifiedName }.joinToString("|"))
+                println(java.lang.Runnable::class.supertypes.map { (it.classifier as KClass<*>).qualifiedName }.joinToString("|"))
+                println(Array<String>::class.isSubclassOf(Array<String>::class))
+                println(Array<String>::class.isSubclassOf(Array<Any>::class))
+                println(IntArray::class.isSubclassOf(Any::class))
+                val ctor = Kinds::class.constructors.single()
+                val annotation = ctor.call(arrayOf(String::class, Int::class))
+                println(annotation.classes.map { it.qualifiedName }.joinToString("|"))
+                println(Tagged::class.annotations.map { (it as Tag).value }.joinToString("|"))
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Predicates.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Predicates.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "PredicatesKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "kotlin.Any\nkotlin.Any\ntrue\nfalse\ntrue\nkotlin.String|kotlin.Int\nfirst|second\n")
+        }
+    }
+
+    @Test
     func ownStdlibMapCollectionDestinationsPreserveJavaABI() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
