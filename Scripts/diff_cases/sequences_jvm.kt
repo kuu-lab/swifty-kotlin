@@ -308,6 +308,18 @@ private fun case_sequence_forEach_flatMap() {
     println(result)
 }
 
+// Deliberately asymmetric equality exposes which operand owns Sequence.contains' comparison.
+private class SequenceContainsDirectional(
+    val label: String, private val accepts: Boolean, private val equalityCalls: MutableList<String>
+) {
+    override fun equals(other: Any?): Boolean {
+        equalityCalls.add(label)
+        return other is SequenceContainsDirectional && accepts
+    }
+
+    override fun hashCode(): Int = 0
+}
+
 private fun case_sequence_contains() {
     val trace = mutableListOf<String>()
     val input = sequenceOf("a","b","c").onEach { trace.add(it) }
@@ -318,6 +330,18 @@ private fun case_sequence_contains() {
     println(trace)
     println(null in sequenceOf<String?>("present", null))
     println("no" in emptySequence<String>())
+
+    val equalityCalls = mutableListOf<String>()
+    val pulled = mutableListOf<String>()
+    val accepts = SequenceContainsDirectional("accepts", true, equalityCalls)
+    val rejects = SequenceContainsDirectional("rejects", false, equalityCalls)
+    val asymmetric = sequenceOf(rejects, accepts).onEach { pulled.add(it.label) }
+    println(asymmetric.contains(element = accepts))
+    println(equalityCalls)
+    println(pulled)
+    equalityCalls.clear()
+    println(rejects in sequenceOf(accepts))
+    println(equalityCalls)
 }
 
 private fun case_sequence_generator_unbounded() {
