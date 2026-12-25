@@ -298,7 +298,33 @@ private fun caseM19RegexAndSequences() {
 
 fun effect() { observeM19TextOfficial("effect") }
 fun input(n: Int): Int { observeM19TextOfficial("arg$n"); return n }
+private class SingleForwardSearchObserved(private var value: String, private val mode: Int): CharSequence {
+    var trace = ""
+    private var reads = 0
+    override val length: Int get() {
+        trace += "L${value.length};"
+        if (mode == 2 && reads++ > 0) error("second length")
+        return value.length
+    }
+    override fun get(index: Int): Char {
+        trace += "G$index;"
+        val ch = value[index]
+        if (mode == 1 && index == 0) value += "z"
+        return ch
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.substring(startIndex, endIndex)
+}
+
 private fun caseM19BuilderRangesDefaultsAndExceptions() {
+    for (mode in 0..2) {
+        val observed = SingleForwardSearchObserved("abc", mode)
+        try { println(observed.indexOf('z', startIndex = -1)) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(observed.trace)
+    }
+    val defaults = SingleForwardSearchObserved("abc", 0)
+    println(defaults.indexOf('c'))
+    println(defaults.trace)
     val special = StringBuilder("abc")
     observeM19TextOfficial(special.get(index = 0)); special.set(index = 0, value = 'A')
     observeM19TextOfficial(special.subSequence(startIndex = 0, endIndex = 2)); observeM19TextOfficial(special.substring(startIndex = 1))
