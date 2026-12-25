@@ -312,11 +312,10 @@ public inline fun CharSequence.indexOfFirst(predicate: (Char) -> Boolean): Int {
 }
 
 public inline fun CharSequence.indexOfLast(predicate: (Char) -> Boolean): Int {
-    val selfChars = this.toString().toList()
-    var i = selfChars.size - 1
-    while (i >= 0) {
-        if (predicate(selfChars[i])) return i
+    var i = this.length
+    while (i > 0) {
         i--
+        if (predicate(this[i])) return i
     }
     return -1
 }

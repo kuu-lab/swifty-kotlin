@@ -486,6 +486,64 @@ private fun case_string_index_of_last_uses_runtime_helper() {
     println("abcabc".indexOfLast { it == 'z' })
     println("hello".indexOfLast { it == 'l' })
     println("".indexOfLast { it == 'a' })
+    class IndexedLastText(initial: String, private val rendered: String?, private val atGet: String?) : CharSequence {
+        var value = initial
+        private val initialLength = initial.length
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            val char = value[index]
+            if (index == initialLength - 1 && atGet != null) value = atGet
+            return char
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+        override fun toString(): String {
+            events.add("toString")
+            return rendered ?: error("rendered")
+        }
+    }
+    val lastInputs = listOf(
+        Triple("az", "aa", null), Triple("aa", "za", null), Triple("az", null, null),
+        Triple("ab", "ab", "zab"), Triple("abc", "abc", "a"),
+        Triple("", "z", null), Triple("\u0000a", "aa", null), Triple("\uD800x", "x", null)
+    )
+    for ((initial, rendered, atGet) in lastInputs) {
+        val receiver = IndexedLastText(initial, rendered, atGet)
+        try {
+            println(receiver.indexOfLast { char ->
+                receiver.events.add("predicate:${char.code}")
+                char == 'z' || char == '\u0000' || char == '\uD800'
+            })
+        } catch (_: IndexOutOfBoundsException) { println("last:index-error") }
+        catch (error: IllegalStateException) { println(error.message) }
+        println(receiver.events)
+    }
+    for (replacement in listOf("abz", "a", "")) {
+        val receiver = IndexedLastText("ab", "ab", null)
+        try {
+            println(receiver.indexOfLast { char ->
+                receiver.events.add("predicate:${char.code}")
+                if (char == 'b') receiver.value = replacement
+                char == 'z'
+            })
+        } catch (_: IndexOutOfBoundsException) { println("last:index-error") }
+        println(receiver.events)
+    }
+    val failure = IndexedLastText("ab", "ab", null)
+    try {
+        failure.indexOfLast { char ->
+            failure.events.add("predicate:${char.code}")
+            error("last:callback")
+        }
+    } catch (error: IllegalStateException) { println(error.message) }
+    println(failure.events)
+    fun indexedLastNonlocal(): String {
+        "ab".indexOfLast { if (it == 'b') return "last:nonlocal"; false }
+        return "missed"
+    }
+    println(indexedLastNonlocal())
 }
 
 private fun case_string_remove_prefix_suffix_surrounding() {
