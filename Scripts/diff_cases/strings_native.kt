@@ -4390,8 +4390,46 @@ private fun caseRotateExecutesThroughBundledKotlin() {
     println(0x0F0F0F0F.rotateLeft(4).rotateRight(4))
 }
 
+private fun hexFormatNumberTokenEscaped(value: String): String =
+    value.replace("\r", "<CR>").replace("\n", "<LF>").replace("\t", "<TAB>")
+
+private fun caseHexFormatNumberBuilderValidation() {
+    val format = HexFormat {
+        number {
+            println("number defaults=${prefix.isEmpty()}:${suffix.isEmpty()}")
+            prefix = "0x"
+            suffix = "h"
+            // Bare DSL writes and explicit receiver writes must fail at the setter,
+            // before updating either previous value or reaching the builder's build().
+            for (token in arrayOf("\n", "\r", "x\ny", "x\ry", "x\r\ny")) {
+                try {
+                    prefix = token
+                    println("prefix accepted " + hexFormatNumberTokenEscaped(token))
+                } catch (failure: IllegalArgumentException) {
+                    println(hexFormatNumberTokenEscaped(failure.message ?: "") + "|prefix=" + hexFormatNumberTokenEscaped(prefix))
+                }
+                try {
+                    this.suffix = token
+                    println("suffix accepted " + hexFormatNumberTokenEscaped(token))
+                } catch (failure: IllegalArgumentException) {
+                    println(hexFormatNumberTokenEscaped(failure.message ?: "") + "|suffix=" + hexFormatNumberTokenEscaped(suffix))
+                }
+            }
+            prefix = "\t"
+            suffix = "中"
+            println("number valid=" + hexFormatNumberTokenEscaped(prefix) + ":" + suffix)
+            prefix = ""
+            suffix = ""
+        }
+    }
+    println("number reset=${format.number.prefix.isEmpty()}:${format.number.suffix.isEmpty()}")
+    val tokens = HexFormat { number { prefix = "0x"; suffix = "h" } }
+    println("number token roundtrip=" + "0XffH".hexToInt(tokens))
+}
+
 // KUU-1106: Kotlin 2.2+ HexFormat APIs are stable without stdlib opt-in.
 private fun caseMigratedHexFormatBuilder() {
+    caseHexFormatNumberBuilderValidation()
     println(255.toHexString())
     println(255L.toHexString())
     println(byteArrayOf(1, 2).toHexString())

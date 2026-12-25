@@ -138,7 +138,17 @@ public class HexFormat internal constructor(
 
         public class Builder internal constructor() {
             public var prefix: String = ""
+                set(value) {
+                    if (value.contains('\n') || value.contains('\r'))
+                        throw IllegalArgumentException("LF and CR characters are prohibited in prefix, but was $value")
+                    field = value
+                }
             public var suffix: String = ""
+                set(value) {
+                    if (value.contains('\n') || value.contains('\r'))
+                        throw IllegalArgumentException("LF and CR characters are prohibited in suffix, but was $value")
+                    field = value
+                }
             public var removeLeadingZeros: Boolean = false
             public var minLength: Int = 1
                 set(value) {
