@@ -143,6 +143,8 @@ def read_class(data):
     fields = declarations()
     methods = declarations()
     attributes()
+    if r.offset != len(data):
+        raise ValueError(f"Trailing data after class file {name}")
     references = set()
     members = []
     for entry in pool:

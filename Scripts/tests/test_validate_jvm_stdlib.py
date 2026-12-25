@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 
 AUDIT = pathlib.Path(__file__).resolve().parents[1] / "validate_jvm_stdlib.py"
@@ -32,6 +33,33 @@ public class Parent extends RuntimeException {
 
     def compile(self, *sources):
         subprocess.run(["javac", "-d", str(self.root), *map(str, sources)], check=True, capture_output=True)
+
+    def test_complete_class_file_consumption(self):
+        runner = self.root / "Runner.java"
+        runner.write_text("public class Runner { public static void main(String[] args) { System.out.println(Consumer.member()); } }")
+        self.compile(self.parent, self.consumer, runner)
+        parent = self.root / "kotlin/probe/Parent.class"
+        original = parent.read_bytes()
+        jar = self.root / "fixture.jar"
+        for corrupt in (False, True):
+            with self.subTest(corrupt=corrupt):
+                parent.write_bytes(original + (b"\x00" if corrupt else b""))
+                with zipfile.ZipFile(jar, "w") as archive:
+                    for path in self.root.rglob("*.class"):
+                        archive.write(path, path.relative_to(self.root))
+                for artifact in (self.root, jar):
+                    actual = subprocess.run(["java", "-cp", str(artifact), "Runner"], capture_output=True, text=True)
+                    audit = subprocess.run([sys.executable, str(AUDIT), str(artifact)], capture_output=True, text=True)
+                    if corrupt:
+                        self.assertNotEqual(actual.returncode, 0)
+                        self.assertIn("ClassFormatError", actual.stderr)
+                        self.assertIn("Extra bytes", actual.stderr)
+                        self.assertNotEqual(audit.returncode, 0)
+                        self.assertIn("Trailing data after class file kotlin/probe/Parent", audit.stderr)
+                    else:
+                        self.assertEqual(actual.returncode, 0, actual.stderr)
+                        self.assertEqual(actual.stdout.strip(), "1")
+                        self.assertEqual(audit.returncode, 0, audit.stderr)
 
     def audit(self):
         return subprocess.run([sys.executable, str(AUDIT), str(self.root)], capture_output=True, text=True)
