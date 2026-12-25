@@ -5,6 +5,68 @@ import Testing
 
 extension ASTModelsTests {
     @Test
+    func testConstructorDeclAndDelegationCallInitializers() {
+        let interner = StringInterner()
+        let range = makeRange(start: 10, end: 50)
+        let typeRef = TypeRefID(rawValue: 0)
+
+        let delegationThis = ConstructorDelegationCall(
+            kind: .this,
+            args: [CallArgument(label: nil, expr: ExprID(rawValue: 0))],
+            range: range
+        )
+        #expect(delegationThis.kind == .this)
+        #expect(delegationThis.args.count == 1)
+        #expect(delegationThis.range == range)
+
+        let delegationSuper = ConstructorDelegationCall(
+            kind: .super_,
+            args: [],
+            range: range
+        )
+        #expect(delegationSuper.kind == .super_)
+        #expect(delegationSuper.args.isEmpty)
+        #expect(delegationThis != delegationSuper)
+
+        let ctorDefault = ConstructorDecl(range: range)
+        #expect(ctorDefault.range == range)
+        #expect(ctorDefault.modifiers == [])
+        #expect(ctorDefault.valueParams.isEmpty)
+        #expect(ctorDefault.delegationCall == nil)
+        #expect(ctorDefault.body == .unit)
+
+        let param = ValueParamDecl(name: interner.intern("x"), type: typeRef)
+        let ctorFull = ConstructorDecl(
+            range: range,
+            modifiers: [.public],
+            valueParams: [param],
+            delegationCall: delegationThis,
+            body: .block([ExprID(rawValue: 1)], range)
+        )
+        #expect(ctorFull.modifiers == [.public])
+        #expect(ctorFull.valueParams.count == 1)
+        #expect(ctorFull.delegationCall != nil)
+        if case let .block(exprs, _) = ctorFull.body {
+            #expect(exprs.count == 1)
+        } else {
+            Issue.record("Expected .block body")
+        }
+
+        let classDeclWithCtor = ClassDecl(
+            range: range,
+            name: interner.intern("Foo"),
+            modifiers: [],
+            typeParams: [],
+            primaryConstructorParams: [],
+            secondaryConstructors: [ctorFull]
+        )
+        #expect(classDeclWithCtor.secondaryConstructors.count == 1)
+        #expect(classDeclWithCtor.initBlocks.isEmpty)
+    }
+}
+
+extension ASTModelsTests {
+    @Test
     func testAllDeclVariantsInArena() {
         let interner = StringInterner()
         let r = makeRange(start: 0, end: 5)
@@ -166,6 +228,119 @@ extension ASTModelsTests {
         #expect(TypeArgRef.out(typeRef) == outArg)
         #expect(TypeArgRef.in(typeRef) == inArg)
         #expect(TypeArgRef.star == star)
+    }
+}
+
+extension ASTModelsTests {
+
+    @Test
+    func testASTArenaExprLookup() {
+        let r = makeRange(start: 0, end: 5)
+        let arena = ASTArena()
+        let id0 = arena.appendExpr(.intLiteral(42, r))
+        let id1 = arena.appendExpr(.boolLiteral(true, r))
+
+        if case let .intLiteral(val, _) = arena.expr(id0) {
+            #expect(val == 42)
+        } else {
+            Issue.record("Expected .intLiteral from arena.expr()")
+        }
+
+        if case let .boolLiteral(val, _) = arena.expr(id1) {
+            #expect(val)
+        } else {
+            Issue.record("Expected .boolLiteral from arena.expr()")
+        }
+    }
+
+    @Test
+    func testASTArenaExprReturnsNilForInvalidID() {
+        let arena = ASTArena()
+        #expect(arena.expr(ExprID(rawValue: -1)) == nil)
+        #expect(arena.expr(ExprID(rawValue: 0)) == nil)
+        #expect(arena.expr(ExprID(rawValue: 999)) == nil)
+    }
+
+    @Test
+    func testASTArenaExprSequentialIDs() {
+        let r = makeRange(start: 0, end: 5)
+        let arena = ASTArena()
+        let id0 = arena.appendExpr(.intLiteral(1, r))
+        let id1 = arena.appendExpr(.intLiteral(2, r))
+        let id2 = arena.appendExpr(.intLiteral(3, r))
+        #expect(id0.rawValue == 0)
+        #expect(id1.rawValue == 1)
+        #expect(id2.rawValue == 2)
+    }
+
+    @Test
+    func testASTArenaIndexesCallArgumentParentsAndTracksAppends() {
+        let interner = StringInterner()
+        let range = makeRange(start: 0, end: 1)
+        let arena = ASTArena()
+        let body = arena.appendExpr(.intLiteral(1, range))
+        let lambda = arena.appendExpr(.lambdaLiteral(params: [], body: body, range: range))
+        let otherArgument = arena.appendExpr(.intLiteral(2, range))
+        let callee = arena.appendExpr(.nameRef(interner.intern("consume"), range))
+        let topLevelCall = arena.appendExpr(.call(
+            callee: callee,
+            typeArgs: [],
+            args: [
+                CallArgument(expr: otherArgument),
+                CallArgument(expr: lambda),
+                CallArgument(expr: lambda)
+            ],
+            range: range
+        ))
+        let receiver = arena.appendExpr(.nameRef(interner.intern("receiver"), range))
+        let memberCall = arena.appendExpr(.memberCall(
+            receiver: receiver,
+            callee: interner.intern("consume"),
+            typeArgs: [],
+            args: [CallArgument(expr: lambda)],
+            range: range
+        ))
+        let safeMemberCall = arena.appendExpr(.safeMemberCall(
+            receiver: receiver,
+            callee: interner.intern("consume"),
+            typeArgs: [],
+            args: [CallArgument(expr: lambda)],
+            range: range
+        ))
+
+        let initialParents = [
+            ASTCallArgumentParent(callExprID: topLevelCall, argumentIndex: 1),
+            ASTCallArgumentParent(callExprID: memberCall, argumentIndex: 0),
+            ASTCallArgumentParent(callExprID: safeMemberCall, argumentIndex: 0)
+        ]
+        #expect(arena.callArgumentParents(of: lambda) == initialParents)
+
+        let appendedCall = arena.appendExpr(.memberCall(
+            receiver: receiver,
+            callee: interner.intern("consume"),
+            typeArgs: [],
+            args: [CallArgument(expr: lambda)],
+            range: range
+        ))
+        #expect(arena.callArgumentParents(of: lambda) == initialParents + [
+            ASTCallArgumentParent(callExprID: appendedCall, argumentIndex: 0)
+        ])
+    }
+
+    @Test
+    func testASTArenaExprWithMultipleTypes() {
+        let interner = StringInterner()
+        let r = makeRange(start: 0, end: 10)
+        let arena = ASTArena()
+        let intID = arena.appendExpr(.intLiteral(1, r))
+        let boolID = arena.appendExpr(.boolLiteral(false, r))
+        let strID = arena.appendExpr(.stringLiteral(interner.intern("test"), r))
+        let breakID = arena.appendExpr(.breakExpr(range: r))
+
+        if case .intLiteral = arena.expr(intID) {} else { Issue.record("Expected .intLiteral") }
+        if case .boolLiteral = arena.expr(boolID) {} else { Issue.record("Expected .boolLiteral") }
+        if case .stringLiteral = arena.expr(strID) {} else { Issue.record("Expected .stringLiteral") }
+        if case .breakExpr = arena.expr(breakID) {} else { Issue.record("Expected .breakExpr") }
     }
 }
 #endif
