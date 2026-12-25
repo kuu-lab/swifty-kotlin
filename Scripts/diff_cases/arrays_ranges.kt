@@ -2026,6 +2026,14 @@ private fun caseCodegenArrayAsIterableAndSumOfOverloads() {
     println(values.sumOf { it.length.toDouble() })
     println(values.sumOf { it.length.toUInt() })
     println(values.sumOf { it.length.toULong() })
+    println(booleanArrayOf(true, false, true).sumOf { if (it) 1L else 0L })
+    println(byteArrayOf(1, 2, 3).sumOf { it.toDouble() })
+    println(shortArrayOf(1, 2, 3).sumOf { it.toInt() })
+    println(intArrayOf(1, 2, 3).sumOf { it.toUInt() })
+    println(longArrayOf(1L, 2L, 3L).sumOf { it.toULong() })
+    println(floatArrayOf(1f, 2f, 3f).sumOf { it.toDouble() })
+    println(doubleArrayOf(1.0, 2.0, 3.0).sumOf { it.toLong() })
+    println(doubleArrayOf().sumOf { it.toUInt() })
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
