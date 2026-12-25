@@ -539,6 +539,38 @@ private fun casePrecompiledCharSequenceEndsWith() {
     println("x".let { it as CharSequence }.endsWith(filename))
 }
 
+private class PrefixObserved(val text: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return text.length }
+    override fun get(index: Int): Char { reads++; return text[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequencePrefixOverloads() {
+    val s: CharSequence = StringBuilder("aİ😀z")
+    println(s.startsWith(StringBuilder("a")))
+    println(s.startsWith(StringBuilder("A"), ignoreCase = true))
+    println(s.startsWith(StringBuilder("İ"), 1))
+    println(s.startsWith(StringBuilder("i"), startIndex = 1, ignoreCase = true))
+    println(s.startsWith(StringBuilder("😀"), 2))
+    println(s.startsWith("", -1)); println(s.startsWith("", s.length)); println(s.startsWith("", s.length + 1))
+    println(s.startsWith("z", Int.MAX_VALUE)); println(s.startsWith("z", Int.MIN_VALUE))
+    val a: CharSequence = "abc"
+    val b: CharSequence = "ab"
+    println(a.startsWith(b)); println(a.startsWith(b, 1)); println(a.startsWith("AB", true))
+    println("abc".startsWith("a")); println("abc".startsWith("b", 1)); println("abc".startsWith('a'))
+    val c = PrefixObserved("abc")
+    val d = PrefixObserved("ab")
+    println(c.startsWith(d)); println("${c.lengths}:${c.reads}:${d.lengths}:${d.reads}")
+    val e = PrefixObserved("abc")
+    val f = PrefixObserved("ab")
+    println(e.startsWith(f, -1)); println("${e.lengths}:${e.reads}:${f.lengths}:${f.reads}")
+    val g = PrefixObserved("abc")
+    val h = PrefixObserved("ax")
+    println(g.startsWith(h)); println("${g.lengths}:${g.reads}:${h.lengths}:${h.reads}")
+}
+
 private class OwnedM18ConcatText(val n: Int) {
     override fun toString(): String { println("str$n"); return "T$n" }
 }
@@ -596,6 +628,8 @@ fun main() {
     casePrecompiledCharIndexOfAny()
     println("[PrecompiledCharSequenceEndsWith]")
     casePrecompiledCharSequenceEndsWith()
+    println("[char_sequence_prefix_overloads]")
+    caseCharSequencePrefixOverloads()
     println("[charSequenceReversal]")
     caseCharSequenceReversal()
     println("[kuu4734_text_callable_references_run_on_own_and_official_runtimes]")
