@@ -3,6 +3,57 @@ import Foundation
 import Testing
 @testable import CompilerTestSupport
 
+private func expectLegacyPrimitiveArrayMembers(
+    _ ctx: CompilationContext,
+    ownerFQName: [InternedString],
+    valueType: TypeID
+) throws {
+    let sema = try #require(ctx.sema)
+    let ast = try #require(ctx.ast)
+    let owner = try #require(sema.symbols.lookupNominal(fqName: ownerFQName))
+    let indexType = sema.types.intType
+    for (name, alias, labels) in [
+        ("loadAt", "aliasLoad", ["index"]),
+        ("storeAt", "aliasStore", ["index", "value"]),
+        ("get", "aliasGet", ["index"]),
+        ("set", "aliasSet", ["index", "value"]),
+        ("exchangeAt", "aliasExchange", ["index", "newValue"]),
+        ("compareAndSetAt", "aliasCAS", ["index", "expectedValue", "update"]),
+        ("compareAndExchangeAt", "aliasCAX", ["index", "expectedValue", "update"]),
+        ("fetchAndAddAt", "aliasOldAdd", ["index", "delta"]),
+        ("addAndFetchAt", "aliasNewAdd", ["index", "delta"]),
+        ("fetchAndIncrementAt", "aliasOldInc", ["index"]),
+        ("incrementAndFetchAt", "aliasNewInc", ["index"]),
+        ("fetchAndDecrementAt", "aliasOldDec", ["index"]),
+        ("decrementAndFetchAt", "aliasNewDec", ["index"]),
+    ] {
+        let interned = ctx.interner.intern(name)
+        let members = sema.symbols.lookupAll(fqName: ownerFQName + [interned])
+            .filter { sema.symbols.symbol($0)?.kind == .function }
+        let member = try #require(members.count == 1 ? members.first : nil)
+        #expect(sema.symbols.parentSymbol(for: member) == owner)
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        #expect(!sema.symbols.isSyntheticStubSymbol(member))
+        let signature = try #require(sema.symbols.functionSignature(for: member))
+        #expect(signature.parameterTypes == [indexType] + Array(repeating: valueType, count: labels.count - 1))
+        let result = name == "compareAndSetAt" ? sema.types.booleanType
+            : (name == "set" || name == "storeAt" ? sema.types.unitType : valueType)
+        #expect(signature.returnType == result)
+        #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve) == labels)
+        let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        let call = try #require(calls.count == 1 ? calls.first : nil)
+        #expect(sema.bindings.callBinding(for: call)?.chosenCallee == member)
+        let aliases = memberCallExprIDs(named: alias, in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        let aliasCall = try #require(aliases.count == 1 ? aliases.first : nil)
+        let chosen = try #require(sema.bindings.callBinding(for: aliasCall)?.chosenCallee)
+        #expect(chosen != member)
+        #expect(sema.symbols.symbol(chosen)?.fqName == Array(ownerFQName.dropLast()) + [interned])
+        #expect(sema.symbols.isSourceBackedSymbol(chosen))
+    }
+}
+
 @Suite
 struct AtomicLongArrayCompareAndExchangeSourceTests {
     @Test
@@ -231,7 +282,50 @@ struct AtomicIntArraySourceMigrationTests {
         @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
 
         import kotlin.concurrent.AtomicIntArray
+        import kotlin.concurrent.loadAt as aliasLoad
+        import kotlin.concurrent.storeAt as aliasStore
+        import kotlin.concurrent.get as aliasGet
+        import kotlin.concurrent.set as aliasSet
+        import kotlin.concurrent.exchangeAt as aliasExchange
+        import kotlin.concurrent.compareAndSetAt as aliasCAS
+        import kotlin.concurrent.compareAndExchangeAt as aliasCAX
+        import kotlin.concurrent.fetchAndAddAt as aliasOldAdd
+        import kotlin.concurrent.addAndFetchAt as aliasNewAdd
+        import kotlin.concurrent.fetchAndIncrementAt as aliasOldInc
+        import kotlin.concurrent.incrementAndFetchAt as aliasNewInc
+        import kotlin.concurrent.fetchAndDecrementAt as aliasOldDec
+        import kotlin.concurrent.decrementAndFetchAt as aliasNewDec
 
+        fun direct(a: AtomicIntArray) {
+            a.loadAt(index = 0)
+            a.storeAt(index = 0, value = 7)
+            a.get(index = 0)
+            a.set(index = 0, value = 7)
+            a.exchangeAt(index = 0, newValue = 7)
+            a.compareAndSetAt(index = 0, expectedValue = 7, update = 8)
+            a.compareAndExchangeAt(index = 0, expectedValue = 8, update = 9)
+            a.fetchAndAddAt(index = 0, delta = 1)
+            a.addAndFetchAt(index = 0, delta = 1)
+            a.fetchAndIncrementAt(index = 0)
+            a.incrementAndFetchAt(index = 0)
+            a.fetchAndDecrementAt(index = 0)
+            a.decrementAndFetchAt(index = 0)
+        }
+        fun aliases(a: AtomicIntArray) {
+            a.aliasLoad(index = 0)
+            a.aliasStore(index = 0, value = 7)
+            a.aliasGet(index = 0)
+            a.aliasSet(index = 0, value = 7)
+            a.aliasExchange(index = 0, newValue = 7)
+            a.aliasCAS(index = 0, expectedValue = 7, update = 8)
+            a.aliasCAX(index = 0, expectedValue = 8, update = 9)
+            a.aliasOldAdd(index = 0, delta = 1)
+            a.aliasNewAdd(index = 0, delta = 1)
+            a.aliasOldInc(index = 0)
+            a.aliasNewInc(index = 0)
+            a.aliasOldDec(index = 0)
+            a.aliasNewDec(index = 0)
+        }
         fun fromSize(size: Int): AtomicIntArray = AtomicIntArray(size)
         fun fromArray(values: IntArray): AtomicIntArray = AtomicIntArray(values)
         """, includeStdlib: true)
@@ -315,6 +409,7 @@ struct AtomicIntArraySourceMigrationTests {
         #expect(chosenCallees.contains(storageConstructor))
         #expect(chosenCallees.allSatisfy { sema.symbols.isSourceBackedSymbol($0) })
         #expect(calls.allSatisfy { sema.bindings.stdlibSpecialCallKind(for: $0) == nil })
+        try expectLegacyPrimitiveArrayMembers(ctx, ownerFQName: constructorFQName, valueType: sema.types.intType)
     }
 }
 
@@ -566,7 +661,50 @@ struct AtomicLongArraySourceMigrationTests {
         @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
 
         import kotlin.concurrent.AtomicLongArray
+        import kotlin.concurrent.loadAt as aliasLoad
+        import kotlin.concurrent.storeAt as aliasStore
+        import kotlin.concurrent.get as aliasGet
+        import kotlin.concurrent.set as aliasSet
+        import kotlin.concurrent.exchangeAt as aliasExchange
+        import kotlin.concurrent.compareAndSetAt as aliasCAS
+        import kotlin.concurrent.compareAndExchangeAt as aliasCAX
+        import kotlin.concurrent.fetchAndAddAt as aliasOldAdd
+        import kotlin.concurrent.addAndFetchAt as aliasNewAdd
+        import kotlin.concurrent.fetchAndIncrementAt as aliasOldInc
+        import kotlin.concurrent.incrementAndFetchAt as aliasNewInc
+        import kotlin.concurrent.fetchAndDecrementAt as aliasOldDec
+        import kotlin.concurrent.decrementAndFetchAt as aliasNewDec
 
+        fun direct(a: AtomicLongArray) {
+            a.loadAt(index = 0)
+            a.storeAt(index = 0, value = 7L)
+            a.get(index = 0)
+            a.set(index = 0, value = 7L)
+            a.exchangeAt(index = 0, newValue = 7L)
+            a.compareAndSetAt(index = 0, expectedValue = 7L, update = 8L)
+            a.compareAndExchangeAt(index = 0, expectedValue = 8L, update = 9L)
+            a.fetchAndAddAt(index = 0, delta = 1L)
+            a.addAndFetchAt(index = 0, delta = 1L)
+            a.fetchAndIncrementAt(index = 0)
+            a.incrementAndFetchAt(index = 0)
+            a.fetchAndDecrementAt(index = 0)
+            a.decrementAndFetchAt(index = 0)
+        }
+        fun aliases(a: AtomicLongArray) {
+            a.aliasLoad(index = 0)
+            a.aliasStore(index = 0, value = 7L)
+            a.aliasGet(index = 0)
+            a.aliasSet(index = 0, value = 7L)
+            a.aliasExchange(index = 0, newValue = 7L)
+            a.aliasCAS(index = 0, expectedValue = 7L, update = 8L)
+            a.aliasCAX(index = 0, expectedValue = 8L, update = 9L)
+            a.aliasOldAdd(index = 0, delta = 1L)
+            a.aliasNewAdd(index = 0, delta = 1L)
+            a.aliasOldInc(index = 0)
+            a.aliasNewInc(index = 0)
+            a.aliasOldDec(index = 0)
+            a.aliasNewDec(index = 0)
+        }
         fun fromSize(size: Int): AtomicLongArray = AtomicLongArray(size)
         fun fromArray(values: LongArray): AtomicLongArray = AtomicLongArray(values)
         """, includeStdlib: true)
@@ -650,6 +788,7 @@ struct AtomicLongArraySourceMigrationTests {
         #expect(chosenCallees.contains(storageConstructor))
         #expect(chosenCallees.allSatisfy { sema.symbols.isSourceBackedSymbol($0) })
         #expect(calls.allSatisfy { sema.bindings.stdlibSpecialCallKind(for: $0) == nil })
+        try expectLegacyPrimitiveArrayMembers(ctx, ownerFQName: constructorFQName, valueType: sema.types.longType)
     }
 }
 
