@@ -2583,6 +2583,63 @@ private fun caseArraySortedSets() {
     println("empty=${emptyArray<Int>().toSortedSet()}")
 }
 
+private class SliceArrayTraceIndices(
+    private val reportedSize: Int,
+    private val trace: MutableList<String>,
+    private val source: Array<String?>,
+    private val indices: List<Int>
+) : Collection<Int> {
+    override val size: Int get() {
+        trace.add("size")
+        return reportedSize
+    }
+    override fun isEmpty(): Boolean = reportedSize == 0
+    override fun contains(element: Int): Boolean = indices.contains(element)
+    override fun containsAll(elements: Collection<Int>): Boolean = indices.containsAll(elements)
+    override fun iterator(): Iterator<Int> {
+        trace.add("iterator")
+        return object : Iterator<Int> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                trace.add("has:$index")
+                return index < indices.size
+            }
+            override fun next(): Int {
+                trace.add("pull:$index")
+                if (index == 1) source[0] = "changed"
+                return indices[index++]
+            }
+        }
+    }
+}
+
+private fun caseArraySliceArrayCollection() {
+    for (mode in 0..6) {
+        val source: Array<String?> = arrayOf("a", null, "c")
+        val trace = mutableListOf<String>()
+        val indices = when (mode) {
+            0 -> SliceArrayTraceIndices(0, trace, source, emptyList())
+            1 -> SliceArrayTraceIndices(3, trace, source, listOf(2, 0, 1))
+            2 -> SliceArrayTraceIndices(5, trace, source, listOf(1))
+            3 -> SliceArrayTraceIndices(1, trace, source, listOf(1, 0))
+            4 -> SliceArrayTraceIndices(1, trace, source, listOf(4))
+            5 -> SliceArrayTraceIndices(-1, trace, source, emptyList())
+            else -> SliceArrayTraceIndices(2, trace, source, listOf(0, 0))
+        }
+        try {
+            val result = source.sliceArray(indices)
+            println("$mode:${result.toList()}:${result.javaClass.name}:$trace:${source.toList()}")
+        } catch (_: IndexOutOfBoundsException) {
+            println("$mode:ArrayIndexOutOfBoundsException:$trace:${source.toList()}")
+        } catch (_: NegativeArraySizeException) {
+            println("$mode:NegativeArraySizeException:$trace:${source.toList()}")
+        }
+    }
+    val numbers: Array<Number> = arrayOf(1, 2L)
+    val selected = numbers.sliceArray(listOf(1, 0))
+    println("${selected.toList()}:${selected.javaClass.name}")
+}
+
 private fun caseJvmArrayComponents() {
     val refs = arrayOf<String?>("a", null, "c", "d", "e")
     println(listOf(refs.component1(), refs.component2(), refs.component3(), refs.component4(), refs.component5()))
@@ -3399,6 +3456,8 @@ fun main() {
     caseArraySortedSets()
     println("[array_components]")
     caseJvmArrayComponents()
+    println("[array_slice_array_collection]")
+    caseArraySliceArrayCollection()
     println("[ordinary_nested_array_flatten]")
     caseOrdinaryNestedArrayFlatten()
     println("[array_indexed_observation]")
