@@ -62,6 +62,35 @@ extension DataFlowSemaPhase {
         )
     }
 
+    func registerSyntheticCharArithmetic(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        kotlinPkg: [InternedString]
+    ) {
+        let owner = ensureClassSymbol(named: "Char", in: kotlinPkg, symbols: symbols, interner: interner)
+        for (name, operand, result, link) in [
+            ("plus", types.intType, types.charType, "kk_op_add"),
+            ("minus", types.intType, types.charType, "kk_op_sub"),
+            ("minus", types.charType, types.intType, "kk_op_sub"),
+        ] {
+            registerSyntheticFunctionStub(
+                named: name,
+                ownerFQName: kotlinPkg + [interner.intern("Char")],
+                parentSymbol: owner,
+                receiverType: types.charType,
+                parameters: [(name: "other", type: operand, hasDefault: false, isVararg: false)],
+                returnType: result,
+                externalLinkName: link,
+                flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
+                matchReturnType: true,
+                types: types,
+                symbols: symbols,
+                interner: interner
+            )
+        }
+    }
+
     func registerSyntheticIntegralBitwiseOperators(
         symbols: SymbolTable,
         types: TypeSystem,

@@ -1,7 +1,6 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
 import Foundation
-import TestStdlibCache
 import Testing
 
 @Suite(.serialized)
@@ -133,43 +132,15 @@ struct GenericInterfaceValueClassDefaultArgumentTests {
 
     @Test
     func inheritedDefaultArgumentFromSource() throws {
-        try runInheritedDefaultArgument(allowDefaultStdlibLibrary: false)
+        let source = try diffCaseSource("value_class_generic_interface_default_arg.kt", file: #filePath)
+        let expectedOutput = "OK\nOK\nO!\nO!\n"
+        try runFromSource(source, moduleName: "KUU3617GenericInterfaceValueClassDefaultArgument", includeStdlib: true, expectedOutput: expectedOutput)
     }
 
     @Test
     func differentValueClassBackingsFromSource() throws {
-        try runDifferentValueClassBackings(allowDefaultStdlibLibrary: false)
-    }
-
-    private func runInheritedDefaultArgument(allowDefaultStdlibLibrary: Bool) throws {
-        let source = try diffCaseSource("value_class_generic_interface_default_arg.kt", file: #filePath)
-        let expectedOutput = "OK\nOK\nO!\nO!\n"
-        guard allowDefaultStdlibLibrary else {
-            try runFromSource(source, moduleName: "KUU3617GenericInterfaceValueClassDefaultArgument", includeStdlib: true, expectedOutput: expectedOutput)
-            return
-        }
-        TestStdlibCache.shared.prepare()
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: expectedOutput,
-            moduleName: "KUU3617GenericInterfaceValueClassDefaultArgument",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-        )
-    }
-
-    private func runDifferentValueClassBackings(allowDefaultStdlibLibrary: Bool) throws {
         let source = try diffCaseSource("value_class_generic_interface_default_arg_backings.kt", file: #filePath)
         let expectedOutput = "42!\n42!\n-0.0!\n-0.0!\nnull!\nX!\nR!\nR!\nS!\nS!\nG!\nG!\n"
-        guard allowDefaultStdlibLibrary else {
-            try runFromSource(source, moduleName: "KUU3617GenericInterfaceValueClassBackings", includeStdlib: true, expectedOutput: expectedOutput)
-            return
-        }
-        TestStdlibCache.shared.prepare()
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: expectedOutput,
-            moduleName: "KUU3617GenericInterfaceValueClassBackings",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-        )
+        try runFromSource(source, moduleName: "KUU3617GenericInterfaceValueClassBackings", includeStdlib: true, expectedOutput: expectedOutput)
     }
 }
