@@ -1457,6 +1457,45 @@ private fun SuspendProbebuilder(block: suspend () -> Unit) {
     block.startCoroutine(SuspendProbecompletion)
 }
 
+// KUU-3403: reified class literals survive chained suspend inline calls through crossinline lambdas.
+
+private class Controller {
+    var result = ""
+}
+
+private object SuspendReifiedEmptyContinuation : Continuation<Unit> {
+    override val context: CoroutineContext = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Unit>) {}
+}
+
+private fun suspendReifiedClassBuilder(block: suspend Controller.() -> Unit): String {
+    val controller = Controller()
+    block.startCoroutine(controller, SuspendReifiedEmptyContinuation)
+    return controller.result
+}
+
+private inline fun <reified T : Any> nameOf(): String = T::class.simpleName!!
+
+private inline fun nonSuspend(crossinline block: () -> String): String = block()
+private inline fun <reified T : Any> nonSuspend(): String = nonSuspend { T::class.simpleName!! }
+
+private inline suspend fun si(value: String): String =
+    suspendCoroutineUninterceptedOrReturn { continuation ->
+        continuation.resume(value)
+        COROUTINE_SUSPENDED
+    }
+
+private inline suspend fun si(crossinline block: () -> String): String = si(block())
+private inline suspend fun <reified T : Any> si(): String = si({ T::class.simpleName!! })
+
+private class OK2
+
+private fun caseSuspendInlineReifiedClassLiteral() {
+    println(nameOf<OK2>())
+    println(nonSuspend<OK2>())
+    println(suspendReifiedClassBuilder { result = si<OK2>() })
+}
+
 private fun caseInlineSuspendLambdaOriginalCoroutineContext() {
     var result = "DIRECT FAIL"
     SuspendProbebuilder {
@@ -2423,4 +2462,6 @@ fun main() {
     caseSuspendLambdaCallsDefaultedSuspendFunctions()
     println("[inline_suspend_context_identity]")
     caseInlineSuspendLambdaOriginalCoroutineContext()
+    println("[suspend_inline_reified_class_literal]")
+    caseSuspendInlineReifiedClassLiteral()
 }
