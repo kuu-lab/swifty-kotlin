@@ -223,7 +223,7 @@ internal fun classDescriptor(type: Any): String {
 }
 internal fun executableDescriptor(method: Any, constructor: Boolean = false): String {
     var descriptor = "("
-    for (parameter in __jvmExecutableParams(method)) descriptor += classDescriptor(parameter)
+    for (parameter in (method as java.lang.reflect.Executable).getParameterTypes()) descriptor += classDescriptor(parameter)
     return descriptor + ")" + if (constructor) "V" else classDescriptor((method as java.lang.reflect.Method).getReturnType())
 }
 internal fun hasMethod(owner: Any, signature: String): Boolean {
@@ -256,7 +256,7 @@ internal fun expandAnnotations(annotations: Array<Annotation>): List<Annotation>
         for (method in __jvmDeclaredMethods(type)) {
             if ((method as java.lang.reflect.Method).getName() != "value") continue
             val returnType = (method as java.lang.reflect.Method).getReturnType()
-            if (!__jvmClassIsArray(returnType)) continue
+            if (!(returnType as java.lang.Class<*>).isArray()) continue
             val component = __jvmComponentType(returnType)
             if (!__jvmClassIsAnnotation(component)) continue
             val repeatable = __jvmClassAnnotation(component, repeatableType)

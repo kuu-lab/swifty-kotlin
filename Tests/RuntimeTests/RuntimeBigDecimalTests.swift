@@ -21,6 +21,39 @@ struct RuntimeBigDecimalTests {
     }
 
     @Test
+    func testBigDecimalAcceptsBMPDecimalDigitsAcrossStringRepresentations() {
+        let cases: [(String, String?)] = [
+            ("١٢.٣٤", "12.34"), ("１２.３４", "12.34"),
+            ("१.२e-३", "0.0012"), ("-٠.٠", "0.0"),
+            ("1e１２", "1E+12"), ("١٢e+٠٣", "1.2E+4"),
+            ("𝟙", nil), ("²", nil), ("1́", nil),
+            ("1٫2", nil), ("１．２", nil), (" ١", nil), ("١e+", nil),
+        ]
+        for (input, expected) in cases {
+            var thrown = 0
+            let raw = __kk_string_toBigDecimal(runtimeString(input), &thrown)
+            var flatThrown = 0
+            let flat = withFlatString(input) { data, length, byteCount, hash in
+                __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &flatThrown)
+            }
+            let nullable = __kk_string_toBigDecimalOrNull(runtimeString(input))
+            let flatNullable = withFlatString(input) { data, length, byteCount, hash in
+                __kk_string_toBigDecimalOrNull_flat(data, length, byteCount, hash)
+            }
+            if let expected {
+                #expect(thrown == 0 && flatThrown == 0)
+                for result in [raw, flat, nullable, flatNullable] {
+                    #expect(result != runtimeNullSentinelInt)
+                    #expect(stringValue(__kk_bignum_toString(result)) == expected)
+                }
+            } else {
+                #expect(thrown != 0 && flatThrown != 0)
+                #expect(nullable == runtimeNullSentinelInt && flatNullable == runtimeNullSentinelInt)
+            }
+        }
+    }
+
+    @Test
     func testStringToBigDecimalAcceptsScientificNotation() {
         var thrown = 0
         let raw = withFlatString("1.25e3") { data, length, byteCount, hash in
@@ -167,6 +200,29 @@ struct RuntimeBigDecimalTests {
     }
 
     @Test
+    func testBigDecimalComparisonAndNarrowingIgnoreInsignificantZeros() {
+        let zero = makeBigDecimal("-0.0")
+        let tinyZero = makeBigDecimal("0E-2147483647")
+        #expect(__kk_bignum_compareTo(zero, tinyZero) == 0)
+        #expect(__kk_bignum_toDouble(tinyZero) == 0)
+        #expect(__kk_bignum_toFloat(tinyZero) == 0)
+
+        let first = makeBigDecimal("123000.00")
+        let second = makeBigDecimal("1.23000E+5")
+        #expect(__kk_bignum_compareTo(first, second) == 0)
+        #expect(__kk_bignum_toLong(first) == 123_000)
+        #expect(__kk_bignum_toLong(second) == 123_000)
+
+        let huge = makeBigDecimal("1E+2147483647")
+        let tiny = makeBigDecimal("-1E-2147483647")
+        #expect(__kk_bignum_compareTo(huge, first) > 0)
+        #expect(__kk_bignum_compareTo(tiny, zero) < 0)
+        #expect(__kk_bignum_toLong(huge) == 0)
+        #expect(__kk_bignum_toLong(tiny) == 0)
+        #expect(__kk_bignum_toDouble(tiny) == Int(bitPattern: UInt(Double(-0.0).bitPattern)))
+    }
+
+    @Test
     func testBigDecimalCompareToComparesNumerically() {
         func box(_ text: String) -> Int {
             var thrown = 0
@@ -238,6 +294,34 @@ struct RuntimeBigDecimalTests {
 
         _ = __kk_bignum_divide(box("1"), box("3"), &thrown)
         #expect(thrown != 0)
+    }
+
+    @Test
+    func testZeroBigDecimalExactAndMathContextDivisionClampPreferredScale() {
+        let cases: [(lhs: String, rhs: String, expected: String?, scale: Int)] = [
+            ("0E+2147483647", "1E-12", "0E+2147483648", Int(Int32.min)),
+            ("0E-2147483647", "1E+12", "0E-2147483647", Int(Int32.max)),
+            ("0.00", "-1.0", "0.0", 1),
+            ("0E-2147483647", "0", nil, 0),
+            ("0", "0E+2147483647", nil, 0),
+        ]
+        for row in cases {
+            let lhs = makeBigDecimal(row.lhs)
+            let rhs = makeBigDecimal(row.rhs)
+            for precision in [-1, 0, 1, 16] {
+                var thrown = 0
+                let result = precision < 0
+                    ? __kk_bignum_divide(lhs, rhs, &thrown)
+                    : __kk_bignum_divideMathContext(lhs, rhs, precision, 7, &thrown)
+                if let expected = row.expected {
+                    #expect(thrown == 0)
+                    #expect(stringValue(__kk_bignum_toString(result)) == expected)
+                    #expect(__kk_bignum_scale(result) == row.scale)
+                } else {
+                    #expect(thrown != 0)
+                }
+            }
+        }
     }
 
     @Test

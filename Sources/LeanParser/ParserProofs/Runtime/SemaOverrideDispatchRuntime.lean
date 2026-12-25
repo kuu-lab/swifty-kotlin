@@ -2,7 +2,6 @@ import ParserProofs.GeneratedEnumCodes
 import ParserProofs.Runtime.LeanBatch
 import ParserProofs.SemaOverrideDispatch
 import Std.Data.HashMap
-import Std.Data.HashSet
 import Std.Data.HashSet.Lemmas
 
 set_option warningAsError true

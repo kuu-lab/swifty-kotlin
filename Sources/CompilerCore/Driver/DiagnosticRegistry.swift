@@ -143,6 +143,7 @@ enum DiagnosticRegistry {
         "UNCHECKED_IS": ["KSWIFTK-SEMA-ERASED-TYPE"],
         "CANNOT_CHECK_FOR_ERASED": ["KSWIFTK-SEMA-ERASED-TYPE"],
         "ANNOTATION_TARGET": ["KSWIFTK-SEMA-ANNOTATION-TARGET"],
+        "INAPPLICABLE_OPERATOR_MODIFIER": ["KSWIFTK-SEMA-OPERATOR-RESULT-TYPE"],
         "NON_REPEATABLE_ANNOTATION": ["KSWIFTK-SEMA-ANNOTATION-NOT-REPEATABLE"],
         "ANNOTATION_ARGUMENT_MUST_BE_CONST": ["KSWIFTK-SEMA-ANNOTATION-ARGUMENT-CONST"],
         // kotlinc K2 position-specific type-mismatch names (verified against
@@ -153,6 +154,7 @@ enum DiagnosticRegistry {
         "INITIALIZER_TYPE_MISMATCH": ["KSWIFTK-SEMA-0468"],
         "RETURN_TYPE_MISMATCH": ["KSWIFTK-SEMA-0469"],
         "ASSIGNMENT_TYPE_MISMATCH": ["KSWIFTK-SEMA-0470"],
+        "FORBIDDEN_VARARG_PARAMETER_TYPE": ["KSWIFTK-SEMA-FORBIDDEN-VARARG-TYPE"],
         "EQUALITY_NOT_APPLICABLE": ["KSWIFTK-SEMA-0471"],
         "FORBIDDEN_IDENTITY_EQUALS": ["KSWIFTK-SEMA-0472"],
         "ARGUMENT_TYPE_MISMATCH": [
@@ -163,10 +165,12 @@ enum DiagnosticRegistry {
         "CANNOT_WEAKEN_ACCESS_PRIVILEGE": ["KSWIFTK-SEMA-0478"],
         "CANNOT_CHANGE_ACCESS_PRIVILEGE": ["KSWIFTK-SEMA-0479"],
         "TOO_MANY_ARGUMENTS": ["KSWIFTK-SEMA-ANNOTATION-ARGUMENT-ARITY"],
+        "ANONYMOUS_FUNCTION_PARAMETER_WITH_DEFAULT_VALUE": ["KSWIFTK-SEMA-ANONYMOUS-DEFAULT-VALUE"],
         "NO_VALUE_FOR_PARAMETER": [
             "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-ARITY", "KSWIFTK-SEMA-0480",
         ],
         "DATA_CLASS_COPY_VISIBILITY": ["KSWIFTK-SEMA-DATA-COPY-VISIBILITY"],
+        "USELESS_VARARG_ON_PARAMETER": ["KSWIFTK-SEMA-USELESS-ANONYMOUS-VARARG"],
         "NOT_YET_SUPPORTED_LOCAL_INLINE_FUNCTION": ["KSWIFTK-SEMA-0400"],
     ]
 
@@ -631,6 +635,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "Cannot access 'this' before the instance has been initialized."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-USELESS-ANONYMOUS-VARARG",
+            pass: "SEMA",
+            defaultSeverity: .warning,
+            summary: "The vararg modifier is ignored on parameters of anonymous functions."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-UNCHECKED-CAST",
@@ -1206,6 +1216,12 @@ enum DiagnosticRegistry {
             summary: "An interface cannot extend a class."
         ),
         DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-OPERATOR-RESULT-TYPE",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Operator modifier is not applicable to a function with this return type."
+        ),
+        DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0439",
             pass: "SEMA",
             defaultSeverity: .error,
@@ -1224,10 +1240,22 @@ enum DiagnosticRegistry {
             summary: "Multiple vararg parameters are prohibited."
         ),
         DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-FORBIDDEN-VARARG-TYPE",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Prohibited vararg parameter type."
+        ),
+        DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0442",
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "Generated data class componentN() conflicts with a supertype member."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-ANONYMOUS-DEFAULT-VALUE",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Anonymous functions cannot specify default values for their parameters."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0443",

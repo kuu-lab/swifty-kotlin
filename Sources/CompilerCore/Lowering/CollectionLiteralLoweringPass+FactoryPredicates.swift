@@ -58,6 +58,38 @@ extension CollectionLiteralLoweringSupport {
         )
     }
 
+    func isStdlibArrayListConstructor(
+        symbol: SymbolID?,
+        callee: InternedString,
+        lookup: CollectionLiteralLookupTables,
+        sema: SemaModule?,
+        interner: StringInterner
+    ) -> Bool {
+        let stdlibOwnerFQName = [
+            lookup.kotlinName,
+            interner.intern("collections"),
+            lookup.arrayListName,
+        ]
+        // KUU-4448: resolved ctor calls keep the source callee name
+        // (`ArrayList`), so the bare name alone cannot discriminate — a user
+        // class that merely shares the simple name would otherwise lose its
+        // object allocation to the runtime list factory. A resolved symbol is
+        // authoritative; the bare name only covers calls that never bound a
+        // symbol (the synthetic collection-constructor path).
+        if let symbol,
+           let resolved = sema?.symbols.symbol(symbol) {
+            switch resolved.kind {
+            case .constructor:
+                return resolved.fqName == stdlibOwnerFQName + [lookup.initName]
+            case .class, .typeAlias:
+                return resolved.fqName == stdlibOwnerFQName
+            default:
+                return false
+            }
+        }
+        return lookup.mutableListConstructorNames.contains(callee)
+    }
+
     func stdlibMutableMapConstructorName(
         symbol: SymbolID?,
         callee: InternedString,
@@ -414,29 +446,9 @@ extension CollectionLiteralConstructionLoweringPass {
         lookup: CollectionLiteralLookupTables,
         ctx: KIRContext
     ) -> Bool {
-        let stdlibOwnerFQName = [
-            lookup.kotlinName,
-            ctx.interner.intern("collections"),
-            lookup.arrayListName,
-        ]
-        // KUU-4448: resolved ctor calls keep the source callee name
-        // (`ArrayList`), so the bare name alone cannot discriminate — a user
-        // class that merely shares the simple name would otherwise lose its
-        // object allocation to the runtime list factory. A resolved symbol is
-        // authoritative; the bare name only covers calls that never bound a
-        // symbol (the synthetic collection-constructor path).
-        if let symbol,
-           let resolved = ctx.sema?.symbols.symbol(symbol) {
-            switch resolved.kind {
-            case .constructor:
-                return resolved.fqName == stdlibOwnerFQName + [lookup.initName]
-            case .class, .typeAlias:
-                return resolved.fqName == stdlibOwnerFQName
-            default:
-                return false
-            }
-        }
-        return lookup.mutableListConstructorNames.contains(callee)
+        isStdlibArrayListConstructor(
+            symbol: symbol, callee: callee, lookup: lookup, sema: ctx.sema, interner: ctx.interner
+        )
     }
 
     func isStdlibArrayFactoryCall(
