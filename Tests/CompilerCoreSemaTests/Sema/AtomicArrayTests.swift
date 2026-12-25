@@ -60,8 +60,11 @@ struct AtomicLongArrayCompareAndExchangeSourceTests {
     func canonicalLongArrayCompareAndExchangeUsesMemberAndKeepsOldImports() throws {
         let ctx = try semaContext(from: """
             @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import java.util.concurrent.atomic.AtomicIntegerArray as JavaAtomicIntegerArray
             import java.util.concurrent.atomic.AtomicLongArray as JavaAtomicLongArray
             import java.util.concurrent.atomic.compareAndExchangeAt as javaCAX
+            import java.util.concurrent.atomic.compareAndSetAt as javaCAS
+            import java.util.concurrent.atomic.exchangeAt as javaExchange
             import kotlin.concurrent.atomics.AtomicLongArray
             import kotlin.concurrent.atomics.compareAndExchangeAt
             import kotlin.concurrent.atomics.compareAndExchangeAt as legacyCAX
@@ -74,6 +77,25 @@ struct AtomicLongArrayCompareAndExchangeSourceTests {
                 array.legacyCAX(update = 4294967297L, expectedValue = 0L, index = 0)
             fun java(array: JavaAtomicLongArray): Long =
                 array.javaCAX(update = 4294967297L, expectedValue = 0L, index = 0)
+            fun javaIntDirect(array: JavaAtomicIntegerArray): Boolean {
+                array.exchangeAt(index = 0, newValue = 7)
+                array.compareAndExchangeAt(index = 0, expectedValue = 7, update = 8)
+                return array.compareAndSetAt(index = 0, expectedValue = 8, update = 9)
+            }
+            fun javaLongDirect(array: JavaAtomicLongArray): Boolean {
+                array.exchangeAt(index = 0, newValue = 7L)
+                array.compareAndExchangeAt(index = 0, expectedValue = 7L, update = 8L)
+                return array.compareAndSetAt(index = 0, expectedValue = 8L, update = 9L)
+            }
+            fun javaIntAliases(array: JavaAtomicIntegerArray): Boolean {
+                array.javaExchange(index = 0, newValue = 7)
+                array.javaCAX(index = 0, expectedValue = 7, update = 8)
+                return array.javaCAS(index = 0, expectedValue = 8, update = 9)
+            }
+            fun javaLongAliases(array: JavaAtomicLongArray): Boolean {
+                array.javaExchange(index = 0, newValue = 7L)
+                return array.javaCAS(index = 0, expectedValue = 8L, update = 9L)
+            }
             """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         try #require(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
         let sema = try #require(ctx.sema)
@@ -98,7 +120,9 @@ struct AtomicLongArrayCompareAndExchangeSourceTests {
             }
         }
 
-        let members = try callees(named: "compareAndExchangeAt")
+        let members = try callees(named: "compareAndExchangeAt").filter {
+            symbols.symbol($0)?.fqName.starts(with: package) == true
+        }
         try #require(members.count == 2)
         let member = members[0]
         #expect(symbols.lookupAll(fqName: owner + [memberName])
@@ -112,10 +136,54 @@ struct AtomicLongArrayCompareAndExchangeSourceTests {
         #expect(legacy != member)
         #expect(symbols.symbol(legacy)?.fqName == package + [memberName])
 
+        let javaPackage = ["java", "util", "concurrent", "atomic"].map(ctx.interner.intern)
+        let indexType = sema.types.intType
+        for (name, alias, labels) in [
+            ("exchangeAt", "javaExchange", ["index", "newValue"]),
+            ("compareAndExchangeAt", "javaCAX", ["index", "expectedValue", "update"]),
+            ("compareAndSetAt", "javaCAS", ["index", "expectedValue", "update"]),
+        ] {
+            let interned = ctx.interner.intern(name)
+            var expectedMembers: Set<SymbolID> = []
+            let aliases = try callees(named: alias)
+            #expect(aliases.count == 2)
+            for (className, valueType) in [
+                ("AtomicIntegerArray", sema.types.intType),
+                ("AtomicLongArray", sema.types.longType),
+            ] {
+                let fqName = javaPackage + [ctx.interner.intern(className)]
+                let owner = try #require(symbols.lookupNominal(fqName: fqName))
+                let candidates = symbols.lookupAll(fqName: fqName + [interned])
+                    .filter { symbols.symbol($0)?.kind == .function }
+                let member = try #require(candidates.count == 1 ? candidates.first : nil)
+                #expect(symbols.parentSymbol(for: member) == owner)
+                #expect(symbols.isSourceBackedSymbol(member))
+                #expect(!symbols.isSyntheticStubSymbol(member))
+                let signature = try #require(symbols.functionSignature(for: member))
+                let parameterTypes = [indexType] + Array(repeating: valueType, count: labels.count - 1)
+                #expect(signature.parameterTypes == parameterTypes)
+                let result = name == "compareAndSetAt" ? sema.types.booleanType : valueType
+                #expect(signature.returnType == result)
+                #expect(signature.valueParameterSymbols.compactMap { symbols.symbol($0)?.name }.map(ctx.interner.resolve) == labels)
+                expectedMembers.insert(member)
+                let aliasesOfType = aliases.filter { symbols.functionSignature(for: $0)?.parameterTypes == parameterTypes }
+                let aliasMember = try #require(aliasesOfType.count == 1 ? aliasesOfType.first : nil)
+                #expect(aliasMember != member)
+                #expect(symbols.symbol(aliasMember)?.fqName == javaPackage + [interned])
+                #expect(symbols.isSourceBackedSymbol(aliasMember))
+            }
+            let direct = try callees(named: name).filter {
+                symbols.symbol($0)?.fqName.starts(with: javaPackage) == true
+            }
+            #expect(direct.count == 2)
+            #expect(Set(direct) == expectedMembers)
+        }
+
         let java = try #require(callees(named: "javaCAX").first)
         #expect(symbols.symbol(java)?.fqName ==
             ["java", "util", "concurrent", "atomic", "compareAndExchangeAt"].map(ctx.interner.intern))
         #expect(symbols.functionSignature(for: java)?.returnType == sema.types.longType)
+
     }
 }
 
