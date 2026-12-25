@@ -110,6 +110,9 @@ enum DiagnosticRegistry {
         "UPPER_BOUND_VIOLATED_IN_TYPE_OPERATOR_OR_PARAMETER_BOUNDS_WARNING": ["KSWIFTK-SEMA-BOUND"],
         "UPPER_BOUND_VIOLATED_IN_TYPE_OPERATOR_OR_PARAMETER_BOUNDS_ERROR": ["KSWIFTK-SEMA-BOUND"],
         "UNCHECKED_CAST": ["KSWIFTK-SEMA-UNCHECKED-CAST"],
+        "NON_SUSPEND_OVERRIDDEN_BY_SUSPEND": ["KSWIFTK-SEMA-NON-SUSPEND-OVERRIDDEN-BY-SUSPEND"],
+        "SUSPEND_OVERRIDDEN_BY_NON_SUSPEND": ["KSWIFTK-SEMA-SUSPEND-OVERRIDDEN-BY-NON-SUSPEND"],
+        "VIRTUAL_MEMBER_HIDDEN": ["KSWIFTK-SEMA-OVERRIDE"],
         // kotlinc reports every non-exhaustive `when` error as NO_ELSE_IN_WHEN:
         // sealed subjects name the missing branches (KSWIFTK-SEMA-0071) while
         // enum/Boolean/subject-less and other closed-domain subjects take the
@@ -882,6 +885,18 @@ enum DiagnosticRegistry {
             defaultSeverity: .error,
             summary: "Missing 'override' keyword on overriding member.",
             codeActions: [DiagnosticCodeAction(title: "Add 'override' keyword")]
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-NON-SUSPEND-OVERRIDDEN-BY-SUSPEND",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Suspend function cannot override a non-suspend function."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-SUSPEND-OVERRIDDEN-BY-NON-SUSPEND",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Non-suspend function cannot override a suspend function."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-OVERRIDE-NOTHING",
