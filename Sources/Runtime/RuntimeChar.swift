@@ -288,7 +288,6 @@ public func kk_char_isJavaIdentifierPart(_ value: Int) -> Int {
          .decimalNumber,
          .nonspacingMark,
          .spacingMark,
-         .enclosingMark,
          .connectorPunctuation,
          .currencySymbol:
         return kk_box_bool(1)
