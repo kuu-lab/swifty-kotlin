@@ -445,6 +445,22 @@ private fun case_string_builder_index_out_of_bounds() {
     } catch (e: IndexOutOfBoundsException) {
         println("replace: caught")
     }
+    val bounds = StringBuilder("hello")
+    println(bounds.substring(5))
+    println(bounds.substring(2, 4))
+    println(bounds.replace(3, 99, "X"))
+    try {
+        bounds.substring(3, 2)
+        println("substring: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("substring: caught")
+    }
+    try {
+        bounds.insertRange(-1, "X", 0, 1)
+        println("insertRange: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("insertRange: caught")
+    }
 }
 
 private fun case_string_builder_insert_typed() {
@@ -1688,6 +1704,10 @@ private fun case_string_utf16_normalization() {
     println("emojiHash=${emoji.hashCode()}")
     println("compare=${emoji.compareTo(0xE000.toChar().toString())}")
     println("reversedUnits=${reversedEmoji.toList().map { it.code }}")
+    val nonString: CharSequence = StringBuilder("a😀é")
+    println(nonString.reversed().toString().toList().map { it.code })
+    println("a😀é".reversed().toList().map { it.code })
+    println(nonString.toString())
 }
 
 private fun case_string_zip() {
