@@ -1302,13 +1302,6 @@
     "kind": "interface"
   },
   {
-    "symbol": "__jvmAnnotationType",
-    "owner": "java/lang/annotation/Annotation",
-    "name": "annotationType",
-    "descriptor": "()Ljava/lang/Class;",
-    "kind": "interface"
-  },
-  {
     "symbol": "__jvmComponentType",
     "owner": "java/lang/Class",
     "name": "getComponentType",

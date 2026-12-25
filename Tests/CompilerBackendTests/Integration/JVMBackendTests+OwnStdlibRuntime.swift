@@ -724,6 +724,40 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibOrdinaryAnnotationTypeRetainsRepeatableExpansion() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            """
+            @Repeatable @Retention(AnnotationRetention.RUNTIME)
+            annotation class Tag(val value: String)
+            @Retention(AnnotationRetention.RUNTIME)
+            annotation class Mark(val value: String)
+            @Tag("one") @Tag("two") @Mark("other") class Tagged
+            @Tag("single") class Single
+            class Plain
+            fun main() {
+                val tags = mutableListOf<Tag>()
+                val marks = mutableListOf<Mark>()
+                for (a in Tagged::class.annotations) {
+                    if (a is Tag) tags.add(a)
+                    if (a is Mark) marks.add(a)
+                }
+                println(tags.joinToString("|") { it.value })
+                println(tags.all { it.annotationClass == Tag::class })
+                println(marks.single().value)
+                println((Single::class.annotations.single() as Tag).value)
+                println(Plain::class.annotations.size)
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ProbeKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "one|two\ntrue\nother\nsingle\n0\n")
+        }
+    }
+
+    @Test
     func ownStdlibAnnotationClassUsesActualAnnotationDeclaration() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in

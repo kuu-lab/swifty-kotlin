@@ -205,7 +205,6 @@ fun __jvmFieldGet(field: Any, receiver: Any?): Any? = null
 fun __jvmFieldSet(field: Any, receiver: Any?, value: Any?): Unit {}
 fun __jvmFieldModifiers(field: Any): Int = 0
 fun __jvmRepeatableContainer(annotation: Any): Any = null!!
-fun __jvmAnnotationType(annotation: Annotation): Any = null!!
 fun __jvmComponentType(type: Any): Any = null!!
 fun __jvmNewStackTraceElement(type: String, method: String, file: String, line: Int): java.lang.StackTraceElement = null!!
 fun __jvmProxy(loader: Any?, types: Array<java.lang.Class<*>>, handler: java.lang.reflect.InvocationHandler): Any = null!!
