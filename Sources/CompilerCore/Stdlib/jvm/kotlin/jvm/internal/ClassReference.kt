@@ -199,7 +199,7 @@ private fun collectMembers(owner: Any, inherited: Boolean, result: MutableList<K
     }
     // Bridges are not separate Kotlin members, but suppress overridden ancestors.
     for (method in __jvmDeclaredMethods(owner)) {
-        if (((method as java.lang.reflect.Executable).getModifiers() and 10) == 0) signatures.add(memberKey(__jvmMethodName(method) + executableDescriptor(method)))
+        if (((method as java.lang.reflect.Executable).getModifiers() and 10) == 0) signatures.add(memberKey((method as java.lang.reflect.Method).getName() + executableDescriptor(method)))
     }
     val parent = __jvmClassSuperclass(owner)
     if (parent != null) collectMembers(parent, true, result, signatures, visited)

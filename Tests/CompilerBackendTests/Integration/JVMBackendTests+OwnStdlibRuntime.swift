@@ -861,6 +861,61 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibOrdinaryJavaMethodMetadataPreservesReflection() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            public class JavaMethods {
+                public String hello(int number) { return "java:" + number; }
+            }
+            """.write(to: root.appendingPathComponent("JavaMethods.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["JavaMethods.java"], root: root)
+            try """
+            import kotlin.reflect.*
+            import kotlin.reflect.full.*
+            annotation class Mark(val count: Int, val text: String = "default")
+            open class Parent { open fun hello(value: Int): String = "kotlin:" + value }
+            class Child: Parent()
+            fun main() {
+                val constructor = Mark::class.constructors.single()
+                val p = constructor.parameters.first { it.name == "count" }
+                val text = constructor.parameters.first { it.name == "text" }
+                println(text.isOptional)
+                val mark = constructor.callBy(mapOf(p to 7))
+                println(mark.count)
+                println(mark.text)
+                println(mark == Mark(7))
+                println(mark.hashCode() == Mark(7).hashCode())
+                val inherited = Child::class.members.first { it.name == "hello" }
+                println(inherited.call(Child(), 3))
+                val java = JavaMethods::hello
+                println(java.returnType.classifier == String::class)
+                println(java.call(JavaMethods(), 5))
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            let classpath = root.path + ":" + library.path
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", classpath, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + classpath, "ProbeKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "true\n7\ndefault\ntrue\ntrue\nkotlin:3\ntrue\njava:5\n")
+
+            try """
+            import kotlin.reflect.full.*
+            @Repeatable @Retention(AnnotationRetention.RUNTIME)
+            annotation class Tag(val value: String)
+            @Tag("first") @Tag("second") class Tagged
+            fun main() { println(Tagged::class.findAnnotations<Tag>().map { it.value }.joinToString("|")) }
+            """.write(to: root.appendingPathComponent("Repeat.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["Repeat.kt", "-cp", m11Runtime(), "-d", "repeat.jar"], root: root)
+            let repeated = try java(["-cp", root.appendingPathComponent("repeat.jar").path + ":" + library.path, "RepeatKt"])
+            #expect(repeated.exitCode == 0)
+            #expect(repeated.stderr.isEmpty)
+            #expect(repeated.stdout == "first|second\n")
+        }
+    }
+
+    @Test
     func ownStdlibMapNotNullMatchesProjectedJavaSignature() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in

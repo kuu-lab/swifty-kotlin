@@ -174,7 +174,7 @@ internal class RuntimeParameter(private val key: RuntimeCallable, override val i
 internal fun adaptArgument(value: Any?, target: Any): Any? {
     if (value == null || __jvmClassInstance(target, value)) return value
     for (method in __jvmDeclaredMethods(__jvmClassOf(value))) {
-        if (__jvmMethodName(method) == "unbox-impl") return __jvmMethodInvoke(method, value, arrayOf<Any?>())
+        if ((method as java.lang.reflect.Method).getName() == "unbox-impl") return __jvmMethodInvoke(method, value, arrayOf<Any?>())
     }
     return value
 }
@@ -193,7 +193,7 @@ internal fun boxResult(value: Any?, metadata: RuntimeMetadata, type: Proto): Any
     val klass = loadMetadataType(name, metadata.owner)
     if ((RuntimeMetadata(klass).root.number(1) and 8192) == 0 || value == null && type.number(3) != 0) return value
     if (value != null && __jvmClassInstance(klass, value)) return value
-    for (method in __jvmDeclaredMethods(klass)) if (__jvmMethodName(method) == "box-impl") return invokeMethod(method, null, arrayOf(value))
+    for (method in __jvmDeclaredMethods(klass)) if ((method as java.lang.reflect.Method).getName() == "box-impl") return invokeMethod(method, null, arrayOf(value))
     return value
 }
 open class RuntimeCallable(
@@ -220,7 +220,7 @@ open class RuntimeCallable(
     override val isSuspend: Boolean get() = (node.number(9) and 8192) != 0
     override val returnType: KType get() {
         if (displayName == "<init>") return RuntimeClassType(ownerClass, metadata)
-        if (metadata.strings.isEmpty()) return javaRuntimeType(__jvmMethodReturn(method))
+        if (metadata.strings.isEmpty()) return javaRuntimeType((method as java.lang.reflect.Method).getReturnType())
         return RuntimeType(metadata, metadata.type(node, 3, 7), node.children(4))
     }
     override val typeParameters: List<KTypeParameter> get() {
@@ -236,7 +236,7 @@ open class RuntimeCallable(
             for (parameter in node.children(2)) {
                 val name = metadata.string(parameter.number(2))
                 var optional = false
-                for (method in __jvmDeclaredMethods(ownerClass)) if (__jvmMethodName(method) == name) optional = __jvmMethodDefault(method) != null
+                for (method in __jvmDeclaredMethods(ownerClass)) if ((method as java.lang.reflect.Method).getName() == name) optional = (method as java.lang.reflect.Method).getDefaultValue() != null
                 result.add(RuntimeParameter(this, result.size, name, optional, emptyList()))
             }
             return result
@@ -294,7 +294,7 @@ open class RuntimeCallable(
         while (index < parameterTypes.size) { actual[index] = adaptArgument(args[offset++], parameterTypes[index]); index++ }
         val value: Any? = if (constructor) __jvmConstructorInvoke(method, actual) else if (unwrapException) invokeMethod(method, receiver, actual) else __jvmMethodInvoke(method, receiver, actual)
         if (displayName == "<init>" && !constructor) {
-            for (box in __jvmDeclaredMethods(ownerClass)) if (__jvmMethodName(box) == "box-impl") return invokeMethod(box, null, arrayOf(value))
+            for (box in __jvmDeclaredMethods(ownerClass)) if ((box as java.lang.reflect.Method).getName() == "box-impl") return invokeMethod(box, null, arrayOf(value))
         }
         return if (constructor) value else boxResult(value, metadata, resultType())
     }
@@ -383,7 +383,7 @@ open class RuntimeCallable(
         } else {
             val name = signatureString.substringBefore("(") + "$" + "default"
             for (candidate in __jvmDeclaredMethods(ownerClass)) {
-                if (__jvmMethodName(candidate) == name && executableDescriptor(candidate) == expectedDescriptor) {
+                if ((candidate as java.lang.reflect.Method).getName() == name && executableDescriptor(candidate) == expectedDescriptor) {
                     __jvmSetAccessible(candidate, true)
                     return boxResult(__jvmMethodInvoke(candidate, null, actual), metadata, resultType())
                 }
