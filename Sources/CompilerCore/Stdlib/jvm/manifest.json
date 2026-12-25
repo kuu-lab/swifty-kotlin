@@ -1932,6 +1932,12 @@
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
+      "path": "kotlin/text/CharSequenceIterator.kt",
+      "virtualPath": "<kswiftk-jvm>/char-sequence-iterator.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/CharIterator.kt",
       "virtualPath": "<kswiftk-jvm>/m19-char-iterator.kt",
       "excludeFromStdlibBuild": true
