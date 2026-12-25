@@ -1048,9 +1048,16 @@ package struct KnownCompilerNames {
         // AtomicArray and AtomicNativePtr use ordinary Kotlin member and
         // extension lookup; no importless migration candidate is needed.
         atomicMigrationReceiverFQNames = atomicScalarFactoryFQNames.subtracting([
+            // Native Java numeric atomics now own their complete member surface.
+            [java, util, javaConcurrent, javaAtomic, javaAtomicIntegerName],
+            [java, util, javaConcurrent, javaAtomic, atomicLongName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicBooleanName], // Ordinary members.
             [java, util, javaConcurrent, javaAtomic, atomicBooleanName], // Ordinary Native members.
+            [java, util, javaConcurrent, javaAtomic, interner.intern("AtomicIntegerArray")], // Ordinary checked Native members.
+            [java, util, javaConcurrent, javaAtomic, interner.intern("AtomicLongArray")],
             [kotlin, kotlinConcurrent, atomicArrayName],
+            [kotlin, kotlinConcurrent, atomicIntArrayName], // Ordinary legacy members.
+            [kotlin, kotlinConcurrent, atomicLongArrayName],
             // These scalar classes already declare their core members.
             // Their helper extensions must follow ordinary import scope.
             [kotlin, kotlinConcurrent, atomicReferenceName], // Ordinary legacy members.

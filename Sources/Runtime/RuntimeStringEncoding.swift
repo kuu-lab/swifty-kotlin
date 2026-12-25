@@ -239,7 +239,8 @@ private func runtimeDecodeUTF8Bytes(
         return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.encode(result.decoded))
     }
     if throwOnInvalidSequence {
-        if let decoded = String(data: Data(bytes), encoding: .utf8) {
+        // Kotlin decodes a leading UTF-8 BOM as U+FEFF, not metadata.
+        if let decoded = String(validating: bytes, as: UTF8.self) {
             return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.encode(decoded))
         }
         outThrown?.pointee = runtimeAllocateMalformedInputException()

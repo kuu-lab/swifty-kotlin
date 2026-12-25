@@ -314,6 +314,91 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
     }
 
+    // These masks are the flags payload written by the existing
+    // __kk_kclass_register_metadata ABI (CallLowerer+TypeOfAndMetadata).
+    static let kclassMetadataFlagMasks: [String: Int64] = [
+        "__kk_kclass_is_data": 1 << 0,
+        "__kk_kclass_is_sealed": 1 << 1,
+        "__kk_kclass_is_value": 1 << 2,
+        "__kk_kclass_is_interface": 1 << 3,
+        "__kk_kclass_is_object": 1 << 4,
+        "__kk_kclass_is_enum": 1 << 5,
+        "__kk_kclass_is_abstract": 1 << 7,
+        "__kk_kclass_is_final": 1 << 8,
+        "__kk_kclass_is_open": 1 << 9,
+        "__kk_kclass_is_inner": 1 << 10,
+        "__kk_kclass_is_companion": 1 << 11,
+        "__kk_kclass_is_fun": 1 << 12,
+    ]
+
+    static func emitKClassMetadataFlagBody(_ code: inout WasmCode, ctx: WasmModuleContext, mask: Int64) {
+        let entry = 1
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64LtU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.i64Const(24)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.kclassTypeID)
+        code.op(WasmOpcode.i64Ne)
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        // KClass metadata is keyed by its exact type token, just like
+        // RuntimeKClassBox.metadata. Do not derive flags from names or tags.
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record_get", 1)
+        code.localTee(entry)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: entry, byteOffset: L.regHeadOffset)
+        code.localSet(entry)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(entry)
+        code.op(WasmOpcode.i64Eqz)
+        code.brIf(1)
+        // reglist_add prepends records, so the first complete metadata row
+        // wins (matching register_metadata's last-write-wins registry).
+        emitLoadAt(&code, baseLocal: entry, byteOffset: 16)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Eq)
+        emitLoadAt(&code, baseLocal: entry, byteOffset: 24)
+        code.i64Const(7)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        // Payload a3 at 56 is the flags argument. Other row kinds and
+        // incomplete records have no flag payload.
+        emitLoadAt(&code, baseLocal: entry, byteOffset: 56)
+        code.i64Const(mask)
+        code.op(WasmOpcode.i64And)
+        code.i64Truthy()
+        code.i64ExtendFromComparison()
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: entry, byteOffset: 96)
+        code.localSet(entry)
+        code.br(0)
+        code.end()
+        code.end()
+        code.i64Const(0)
+    }
+
     static func emitKClassCreateBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -576,6 +661,70 @@ extension WasmRuntimeHelpers {
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.kparameterReflectedTypeOffset)
             code.end()
         }
+    }
+
+    /// Read the existing typed projection (type@16, variance@24).
+    /// Native treats the internal -1 variance as STAR regardless of the
+    /// stored type, and represents an absent type with the null sentinel.
+    static func emitKTypeProjectionTypeBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64LtU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.i64Const(32)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i32Or)
+        code.localGet(0)
+        code.i64Const(7)
+        code.op(WasmOpcode.i64And)
+        code.i64Truthy()
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.ktypeProjectionTypeID)
+        code.op(WasmOpcode.i64Ne)
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.i64Const(4)
+        code.op(WasmOpcode.i64LtU)
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
+        code.i64Const(-1)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        code.localTee(1)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        code.i64Const(L.nullSentinel)
+        code.elseBranch()
+        code.localGet(1)
+        code.end()
     }
 
     static func emitSmallBoxBody(
