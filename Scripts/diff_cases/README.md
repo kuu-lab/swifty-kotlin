@@ -58,6 +58,10 @@ output reports XPASS and fails the run. Use it only for a tracked difference
 and remove it when the case matches `kotlinc`. The same backend markers apply
 to single-file runs. Nightly CI uses Kotlin 2.4.20 with JDK 21.
 
+`collection_construction.kt` groups Native collection factories, capacity, copy constructors,
+and builder/freeze behavior. Keep transformations and ordinary collection usage in
+`collections.kt` rather than creating per-regression files.
+
 Every strict JVM parity profile requires exactly one nonempty
 `// DIFF_JVM_RUNTIME_PARITY: <mode>` marker in the first eight lines, and
 forbids `XFAIL` anywhere in the selected source. Invalid metadata is rejected
