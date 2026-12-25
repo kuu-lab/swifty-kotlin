@@ -1,21 +1,13 @@
 import ParserProofs.CompilerPluginSelectionPlans
+import ParserProofs.Runtime.DescriptionTransport
 
 namespace ParserProofs.Runtime.PluginSelection
 
-def readWord (bytes : ByteArray) (position : Nat) : Option (Nat × Nat) :=
-  if position + 8 <= bytes.size then
-    let word := (List.range 8).foldl (fun acc offset =>
-      acc + bytes[position + offset]!.toNat * 256 ^ offset) 0
-    some (word, position + 8)
-  else none
+@[inline] def readWord (bytes : ByteArray) (position : Nat) : Option (Nat × Nat) :=
+  DescriptionTransport.readU64 bytes position
 
-def readString (bytes : ByteArray) (position : Nat) : Option (String × Nat) := do
-  let (length, start) ← readWord bytes position
-  let finish := start + length
-  if finish > bytes.size then none
-  else
-    let text ← String.fromUTF8? (bytes.extract start finish)
-    some (text, finish)
+@[inline] def readString (bytes : ByteArray) (position : Nat) : Option (String × Nat) :=
+  DescriptionTransport.readString bytes position
 
 private def readRows (readRow : Nat → Option (α × Nat)) :
     Nat → Nat → List α → Option (List α × Nat)

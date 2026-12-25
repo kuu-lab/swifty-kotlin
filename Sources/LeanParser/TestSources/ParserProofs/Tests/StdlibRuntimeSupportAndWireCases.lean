@@ -3,9 +3,32 @@ import ParserProofs.Runtime.DescriptionTransport
 import ParserProofs.Runtime.FlowArgumentToCollect
 import ParserProofs.Runtime.ImplicitItUsage
 import ParserProofs.Runtime.StdlibRuntimeSupportRuntime
+import ParserProofs.Runtime.SamWithReceiverPluginRuntime
 import ParserProofs.StdlibRuntimeSupport
 
 section
+
+section
+
+/-! ## SAM plugin byte decoding -/
+
+namespace ParserProofs.Tests.SamPluginTransport
+
+open ParserProofs.Runtime.DescriptionTransport (pushStringFrame pushU64LE)
+open ParserProofs.Runtime.PluginSelection
+
+example : readWord (pushU64LE (ByteArray.mk #[0xAA]) 0xFEDCBA9876543210) 1 =
+    some (0xFEDCBA9876543210, 9) := by decide
+example : readWord (ByteArray.mk #[0,1,2,3,4,5,6]) 0 = none := by decide
+example : readWord ByteArray.empty 0xFFFFFFFF = none := by decide
+example : readString (pushStringFrame (ByteArray.mk #[0xAA]) "日本語") 1 =
+    some ("日本語", 18) := by decide
+example : readString (pushU64LE ByteArray.empty 1 ++ ByteArray.mk #[0xFF]) 0 = none := by decide
+example : readString (pushU64LE ByteArray.empty 0xFFFFFFFFFFFFFFFF) 0 = none := by decide
+
+end ParserProofs.Tests.SamPluginTransport
+
+end
 
 /- Original test module: StdlibRuntimeSupportCases. -/
 
