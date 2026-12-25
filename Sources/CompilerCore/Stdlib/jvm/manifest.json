@@ -19,6 +19,7 @@
     "kotlin/sequences/SequenceComparatorNullableExtrema.kt",
     "kotlin/collections/ArrayRunningFolds.kt",
     "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
+    "kotlin/collections/ArrayPredicateQuantifiers.kt",
     "kotlin/collections/UnsignedArrayNullableEndpoints.kt.tmpl",
     "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
     "kotlin/collections/SignedArrayFoldIndexed.kt.tmpl",
@@ -1732,6 +1733,14 @@
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
       "consumerIdentifiers": ["indices", "lastIndex"]
+    },
+    {
+      "path": "kotlin/collections/ArrayPredicateQuantifiers.kt",
+      "virtualPath": "<kswiftk-jvm>/array-predicate-quantifiers-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/sequences/SequenceScalarExtrema.kt",

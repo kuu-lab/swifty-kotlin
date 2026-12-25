@@ -3131,6 +3131,49 @@ private fun mutableReversedView(values: MutableList<Int>): MutableList<Int> = va
 private fun readOnlyReversedView(values: List<Int>): List<Int> = values.asReversed()
 private fun nullableReversedView(values: MutableList<Int>?): MutableList<Int>? = values?.asReversed()
 
+private inline fun objectArrayQuantifier(which: Int, values: Array<out String?>, predicate: (String?) -> Boolean): Boolean =
+    when (which) {
+        0 -> values.any(predicate = predicate)
+        1 -> values.all(predicate = predicate)
+        else -> values.none(predicate = predicate)
+    }
+
+private fun escapeObjectArrayAny(values: Array<Int>): Int {
+    values.any { x -> if (x > 0) return x; false }
+    return -1
+}
+private fun escapeObjectArrayAll(values: Array<Int>): Int {
+    values.all { x -> if (x > 0) return x; true }
+    return -1
+}
+private fun escapeObjectArrayNone(values: Array<Int>): Int {
+    values.none { x -> if (x > 0) return x; false }
+    return -1
+}
+
+private fun caseObjectArrayPredicateQuantifiers() {
+    for (which in 0..2) {
+        for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>("a", null, "bb", "c"), arrayOf<String?>("bb", "cc"))) {
+            val trace = mutableListOf<String?>()
+            val result = objectArrayQuantifier(which, values) { x -> trace.add(x); x != null && x.length == 1 }
+            println("$result:$trace")
+        }
+        val values = arrayOf<String?>(if (which == 1) "a" else "aa", "bb", "c")
+        val trace = mutableListOf<String?>()
+        val result = objectArrayQuantifier(which, values) { x -> trace.add(x); values[1] = "d"; x?.length == 1 }
+        println("$result:$trace:${values.toList()}")
+        trace.clear()
+        val failing = arrayOf<String?>(if (which == 1) "a" else "aa", "stop", "c")
+        try {
+            objectArrayQuantifier(which, failing) { x -> trace.add(x); if (x == "stop") throw IllegalStateException("stop"); x?.length == 1 }
+        } catch (e: IllegalStateException) {
+            println("${e.message}:$trace")
+        }
+    }
+    val values = arrayOf(-1, 4, 8)
+    println("${escapeObjectArrayAny(values)}:${escapeObjectArrayAll(values)}:${escapeObjectArrayNone(values)}")
+}
+
 private fun case_list_reversed_view() {
     val base = mutableListOf(1, 2, 3)
     val readOnly = readOnlyReversedView(base)
@@ -3513,6 +3556,8 @@ fun main() {
     caseObjectArrayFoldIndexed()
     println("[list_reversed_view]")
     case_list_reversed_view()
+    println("[object_array_predicate_quantifiers]")
+    caseObjectArrayPredicateQuantifiers()
     println("[list_sublist]")
     case_list_sublist()
     println("[iterable_named_scalar_slices]")
