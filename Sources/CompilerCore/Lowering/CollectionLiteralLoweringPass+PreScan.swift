@@ -168,6 +168,28 @@ extension CollectionLiteralLoweringSupport {
         state: inout CollectionRewriteState
     ) {
         guard let result else { return }
+        // Sorted-set construction must not tag ordinary user objects just
+        // because their selected factory or constructor uses a familiar name.
+        // Unbound compatibility calls retain the existing classification.
+        if let symbol, let sema, let declaration = sema.symbols.symbol(symbol) {
+            if callee == lookup.sortedSetOfName,
+               declaration.kind != .function
+                   || declaration.fqName != [lookup.kotlinName, interner.intern("collections"), callee]
+            {
+                return
+            }
+            if callee == lookup.treeSetName {
+                let owner = [interner.intern("java"), interner.intern("util"), callee]
+                switch declaration.kind {
+                case .constructor:
+                    guard declaration.fqName == owner + [lookup.initName] else { return }
+                case .class, .typeAlias:
+                    guard declaration.fqName == owner else { return }
+                default:
+                    return
+                }
+            }
+        }
         let mutableMapConstructorName = stdlibMutableMapConstructorName(
             symbol: symbol,
             callee: callee,
@@ -177,6 +199,15 @@ extension CollectionLiteralLoweringSupport {
             sema: sema,
             interner: interner
         )
+        // The constructor rewrite already distinguishes the stdlib
+        // ArrayList from a user function/class with the same short name.
+        if lookup.mutableListConstructorNames.contains(callee),
+           !isStdlibArrayListConstructor(
+               symbol: symbol, callee: callee, lookup: lookup, sema: sema, interner: interner
+           )
+        {
+            return
+        }
         if lookup.mutableSetConstructorNames.contains(callee),
            !isStdlibCollectionConstructor(
                symbol: symbol, className: callee, result: result,

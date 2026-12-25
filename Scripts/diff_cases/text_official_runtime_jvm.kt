@@ -303,6 +303,35 @@ private fun caseCharSequenceContentEqualsResolvesWithNullableReceiverAndIgnoreCa
     checkTextOfficial("\uD801\uDC00".contentEquals("\uD801\uDC28", false), "false")
 }
 
+private class EqualityObserved(val value: String): CharSequence {
+    var lengthReads = 0
+    var indexed = 0
+    override val length: Int get() { lengthReads++; return value.length }
+    override fun get(index: Int): Char { indexed++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseStringContentEqualsOverload() {
+    val a: CharSequence = StringBuilder("a😀")
+    println("a😀".contentEquals(charSequence = a)); println("a😁".contentEquals(a))
+    val b = java.lang.StringBuffer("ab")
+    println("ab".contentEquals(charSequence = b as CharSequence)); println("a".contentEquals(b)); b.append("c"); println("abc".contentEquals(b))
+    val c: CharSequence = b as CharSequence
+    println("abc".contentEquals(charSequence = c))
+    val x = EqualityObserved("abc"); println("abc".contentEquals(charSequence = x)); println("${x.lengthReads}:${x.indexed}")
+    val y = EqualityObserved("axc"); println("abc".contentEquals(charSequence = y)); println("${y.lengthReads}:${y.indexed}")
+    val z = EqualityObserved("ab"); println("abc".contentEquals(charSequence = z)); println("${z.lengthReads}:${z.indexed}")
+    val n: CharSequence? = null
+    println("a".contentEquals(n)); println(n.contentEquals(n)); println("A".contentEquals("a", ignoreCase = true))
+}
+
+private fun caseStringContentEqualsReferences() {
+    val a: (CharSequence?) -> Boolean = "ab"::contentEquals
+    val b: (CharSequence) -> Boolean = "ab"::contentEquals
+    val c: (String, CharSequence) -> Boolean = String::contentEquals
+    println(a(null)); println(a(StringBuilder("ab"))); println(b(StringBuilder("ab"))); println(c("ab", "ax"))
+}
+
 fun sameText(left: CharSequence, right: CharSequence?): Boolean = left contentEquals right
 
 private fun caseIndexOfAnyResolvesOnExplicitCharSequenceReceiver() {
@@ -793,6 +822,9 @@ fun main() {
     check(m19TextOutput.joinToString(separator = "\n", postfix = "\n") == "a\nAb\nbc\n1\n2\ntrue\nc\n2\nABCD\ntrue\nBCxy\nyzBBCCxy\n!BB\n3\n6\neffect\nkotlin.Unit\nA/42//\n😀\n2\n0\nx\nnullarray\nset\ndelete\nrange\narg1\na1\ncapacity\n")
     println("[charSequenceContentEqualsResolvesWithNullableReceiverAndIgnoreCase]")
     caseCharSequenceContentEqualsResolvesWithNullableReceiverAndIgnoreCase()
+    println("[string_content_equals_overload]")
+    caseStringContentEqualsOverload()
+    caseStringContentEqualsReferences()
     println("[indexOfAnyResolvesOnExplicitCharSequenceReceiver]")
     caseIndexOfAnyResolvesOnExplicitCharSequenceReceiver()
     println("[m18_text_operations_unicode_and_defaults]")

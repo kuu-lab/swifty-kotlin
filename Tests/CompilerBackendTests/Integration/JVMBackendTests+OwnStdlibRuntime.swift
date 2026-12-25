@@ -722,6 +722,43 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibOrdinaryExecutableMembersPreserveReflection() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            import kotlin.reflect.*
+            import kotlin.reflect.full.*
+            @Target(AnnotationTarget.VALUE_PARAMETER)
+            @Retention(AnnotationRetention.RUNTIME)
+            annotation class Label(val value: String)
+            class Box(@Label("constructor") var value: Int) {
+                fun plus(@Label("method") extra: Int = 5): Int = value + extra
+            }
+            fun main() {
+                val constructor = Box::class.constructors.single()
+                println((constructor.parameters[0].annotations.single() as Label).value)
+                val box = constructor.call(7)
+                val member = Box::class.members.first { it.name == "plus" }
+                println(member.parameters.size)
+                println((member.parameters[1].annotations.single() as Label).value)
+                println(member.parameters[1].isOptional)
+                println(member.call(box, 3))
+                println(member.callBy(mapOf(member.parameters[0] to box)))
+                val property = Box::value
+                property.set(box, 9)
+                println(property.get(box))
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ProbeKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "constructor\n2\nmethod\ntrue\n10\n12\n9\n")
+        }
+    }
+
+    @Test
     func ownStdlibMapEntryTraversalMatchesJavaAndKotlinCallbacks() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -878,6 +915,52 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibJavaArrayReflectionUsesInvariantComponents() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            import java.util.List;
+            class ArrayBase<T> {}
+            public class JavaArrays<T> extends ArrayBase<T[]> {}
+            class ParameterizedArray extends ArrayBase<List<String>[]> {}
+            class ReferenceArray extends ArrayBase<String[]> {}
+            class PrimitiveArray extends ArrayBase<int[]> {}
+            class NestedArray extends ArrayBase<String[][]> {}
+            """.write(to: root.appendingPathComponent("JavaArrays.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["JavaArrays.java"], root: root)
+            try """
+            import kotlin.reflect.*
+            fun shape(type: KType): String = (type.classifier as? KClass<*>)?.qualifiedName ?: (type.classifier as KTypeParameter).name
+            fun report(type: KClass<*>) {
+                val a = type.supertypes[0].arguments[0].type!!
+                println(shape(a) + ":" + a.arguments.size)
+                if (a.arguments.isNotEmpty()) {
+                    val p = a.arguments[0]
+                    println(p.variance.toString() + ":" + shape(p.type!!))
+                    if (p.type!!.arguments.isNotEmpty()) {
+                        val q = p.type!!.arguments[0]
+                        println(q.variance.toString() + ":" + shape(q.type!!))
+                    }
+                }
+            }
+            fun main() {
+                report(JavaArrays::class)
+                report(ParameterizedArray::class)
+                report(ReferenceArray::class)
+                report(PrimitiveArray::class)
+                report(NestedArray::class)
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            let classpath = root.path + ":" + library.path
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", classpath, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + classpath, "ProbeKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "kotlin.Array:1\nINVARIANT:T\nkotlin.Array:1\nINVARIANT:kotlin.collections.List\nINVARIANT:kotlin.String\nkotlin.Array:1\nINVARIANT:kotlin.String\nkotlin.IntArray:0\nkotlin.Array:1\nINVARIANT:kotlin.Array\nINVARIANT:kotlin.String\n")
+        }
+    }
+
+    @Test
     func ownStdlibPreservesLegacySequenceFlatMapIndexedJavaABI() throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let sourceName = "LegacySequenceFlatMapIndexedConsumer"
@@ -895,6 +978,75 @@ extension JVMBackendTests {
         }
     }
 
+    @Test
+    func ownStdlibOrdinaryJavaFieldsPreserveReflectionAndDebugMetadata() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            import kotlin.reflect.*
+            import kotlin.reflect.full.*
+            object Singleton
+            class Container { companion object }
+            class Sample(@JvmField val count: Int)
+            object StaticOwner { @JvmField val number = 17 }
+            const val TOP = 42
+            class Delegated {
+                val hidden by lazy { 91 }
+                fun property() = this::hidden
+            }
+            fun main() {
+                println(Singleton::class.objectInstance === Singleton)
+                println(Container.Companion::class.objectInstance === Container.Companion)
+                println(Sample::class.members.first { it.name == "count" }.call(Sample(7)))
+                println(StaticOwner::class.members.first { it.name == "number" }.call())
+                println(::TOP.call())
+                try {
+                    Delegated().property().getDelegate()
+                    println("unexpected")
+                } catch (e: Exception) {
+                    println(e::class.simpleName)
+                }
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["Probe.kt", "-cp", m11Runtime(), "-d", "stock.jar"], root: root)
+            let linked = try java(["-cp", root.appendingPathComponent("stock.jar").path + ":" + library.path, "ProbeKt"])
+            #expect(linked.exitCode == 0)
+            #expect(linked.stderr.isEmpty)
+            #expect(linked.stdout == "true\ntrue\n7\n17\n42\nIllegalPropertyDelegateAccessException\n")
+            // Own-only annotation transport for static @JvmField is a separate
+            // existing gap; exercise the other field paths without that input.
+            let ownSource = source.components(separatedBy: "\n").filter {
+                !$0.contains("StaticOwner::class.members")
+            }.joined(separator: "\n")
+            try ownSource.write(to: root.appendingPathComponent("OwnProbe.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "OwnProbe.kt", "-d", "own.jar"], root: root)
+            let own = try java(["-cp", root.appendingPathComponent("own.jar").path + ":" + library.path, "OwnProbeKt"])
+            #expect(own.exitCode == 0)
+            #expect(own.stderr.isEmpty)
+            #expect(own.stdout == "true\ntrue\n7\n42\nIllegalPropertyDelegateAccessException\n")
+
+            try """
+            @kotlin.coroutines.jvm.internal.DebugMetadata(c="Example", f="Example.kt", l={11,22}, m="run", n={}, s={}, i={})
+            public class DebugFrame extends kotlin.coroutines.jvm.internal.BaseContinuationImpl {
+                private int label = 2;
+                public DebugFrame() { super(null); }
+                @Override public kotlin.coroutines.CoroutineContext getContext() { return kotlin.coroutines.EmptyCoroutineContext.INSTANCE; }
+                @Override public Object invokeSuspend(Object value) { return value; }
+                public static void main(String[] args) {
+                    StackTraceElement row = new DebugFrame().getStackTraceElement();
+                    System.out.println(row.getClassName() + ":" + row.getMethodName() + ":" + row.getFileName() + ":" + row.getLineNumber());
+                }
+            }
+            """.write(to: root.appendingPathComponent("DebugFrame.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["-cp", m11Runtime(), "DebugFrame.java"], root: root)
+            let debug = try java(["-cp", root.path + ":" + library.path, "DebugFrame"])
+            #expect(debug.exitCode == 0)
+            #expect(debug.stderr.isEmpty)
+            #expect(debug.stdout == "Example:run:Example.kt:22\n")
+        }
+    }
+
     @Test(arguments: Self.separatelyNamedOwnStdlibCases + Self.ownStdlibCases)
     func officialKotlinRuntimeRegression(name: String) throws {
         let library = try JVMOwnStdlibCache.shared.library()
@@ -908,6 +1060,39 @@ extension JVMBackendTests {
             let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, package + "HelloKt"])
             #expect(result.stdout == expected)
             #expect(result.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownStdlibClassPredicatesPreserveReflectionAndAnnotations() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            import kotlin.reflect.*
+            import kotlin.reflect.full.*
+            interface Marker
+            annotation class Kinds(val classes: Array<KClass<*>>)
+            @Repeatable @Retention(AnnotationRetention.RUNTIME)
+            annotation class Tag(val value: String)
+            @Tag("first") @Tag("second") class Tagged
+            fun main() {
+                println(Marker::class.supertypes.map { (it.classifier as KClass<*>).qualifiedName }.joinToString("|"))
+                println(java.lang.Runnable::class.supertypes.map { (it.classifier as KClass<*>).qualifiedName }.joinToString("|"))
+                println(Array<String>::class.isSubclassOf(Array<String>::class))
+                println(Array<String>::class.isSubclassOf(Array<Any>::class))
+                println(IntArray::class.isSubclassOf(Any::class))
+                val ctor = Kinds::class.constructors.single()
+                val annotation = ctor.call(arrayOf(String::class, Int::class))
+                println(annotation.classes.map { it.qualifiedName }.joinToString("|"))
+                println(Tagged::class.annotations.map { (it as Tag).value }.joinToString("|"))
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Predicates.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Predicates.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "PredicatesKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "kotlin.Any\nkotlin.Any\ntrue\nfalse\ntrue\nkotlin.String|kotlin.Int\nfirst|second\n")
         }
     }
 
@@ -978,6 +1163,37 @@ extension JVMBackendTests {
             #expect(execution.exitCode == 0, "\(execution.stderr)")
             #expect(execution.stdout == "true\ntrue\n{7=null}\n")
             #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownStdlibJavaTypeVariableBoundsUseRealJDKMembers() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            class JavaBase<T> {}
+            public class JavaBounds<T extends Number & Comparable<T>> extends JavaBase<T> {}
+            """.write(to: root.appendingPathComponent("JavaBounds.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["JavaBounds.java"], root: root)
+            try """
+            import kotlin.reflect.*
+            fun main() {
+                val p = JavaBounds::class.supertypes[0].arguments[0].type!!.classifier as KTypeParameter
+                println(p.name)
+                println(p.isReified)
+                println(p.upperBounds.map { (it.classifier as KClass<*>).qualifiedName }.joinToString("|"))
+                println(p.upperBounds[1].arguments[0].type!!.classifier == p)
+                val e = java.util.ArrayList::class.supertypes[0].arguments[0].type!!.classifier as KTypeParameter
+                println(e.name)
+                println((e.upperBounds[0].classifier as KClass<*>).qualifiedName)
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            let classpath = root.path + ":" + library.path
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", classpath, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + classpath, "ProbeKt"])
+            #expect(execution.exitCode == 0)
+            #expect(execution.stderr.isEmpty)
+            #expect(execution.stdout == "T\nfalse\nkotlin.Number|kotlin.Comparable\ntrue\nE\nkotlin.Any\n")
         }
     }
 
