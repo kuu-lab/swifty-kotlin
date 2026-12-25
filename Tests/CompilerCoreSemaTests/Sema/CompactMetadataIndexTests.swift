@@ -8,6 +8,17 @@ import Testing
 @Suite
 struct CompactMetadataIndexTests {
 
+    @Test
+    func compactAssemblyCapacityIsExactAndBounded() {
+        let limit = MetadataEncoder.compactAssemblyReservationLimit
+        #expect(MetadataEncoder.compactAssemblyCapacity([34, 0, 0, 0]) == 34)
+        #expect(MetadataEncoder.compactAssemblyCapacity([34, 9_663_159, 4_496_560, 19_897_587]) == 34_057_340)
+        #expect(MetadataEncoder.compactAssemblyCapacity([limit - 1, 1]) == limit)
+        #expect(MetadataEncoder.compactAssemblyCapacity([limit, 1]) == nil)
+        #expect(MetadataEncoder.compactAssemblyCapacity([Int.max, Int.max]) == nil)
+        #expect(MetadataEncoder.compactAssemblyCapacity([1, -1]) == nil)
+    }
+
     @Test(arguments: CompactMetadataIndex.kinds, CompactMetadataIndex.visibilities)
     func compactShellAndBodyMatchV2(kind: SymbolKind, visibility: Visibility) throws {
         let record = MetadataRecord(
