@@ -14,6 +14,7 @@ from FieldTypes import (
     lean_ctor_name,
     lean_ident,
     lean_qualified_name,
+    register_enum,
     render_swift_enums,
     swift_enum_type,
     swift_ident,
@@ -468,13 +469,7 @@ LEGACY_WORD_PLAN_EXPORTS.update({
 
 
 def register_shard_enum(table, prefix, spec):
-    name = spec["name"]
-    entry = table.get(name)
-    if entry is None:
-        helper = f"{prefix}_{len(table)}"
-        table[name] = (helper, list(spec["cases"]))
-        return helper
-    return entry[0]
+    return register_enum(table, spec["name"], prefix, spec)
 
 
 LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.DeclarationHashRangesFFI.run"] = (
