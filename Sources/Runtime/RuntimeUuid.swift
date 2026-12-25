@@ -17,14 +17,16 @@ final class RuntimeUuidBox {
 
 private final class RuntimeUuidLexicalOrderComparatorBox {}
 
+private typealias RuntimeUuidBits = (mostSignificantBits: Int64, leastSignificantBits: Int64)
+
 private let kkUuidLexicalOrderComparator: @convention(c) (
     Int,
     Int,
     Int,
     UnsafeMutablePointer<Int>?
 ) -> Int = { _, lhsRaw, rhsRaw, outThrown in
-    guard let lhs = runtimeUuidBox(from: lhsRaw),
-          let rhs = runtimeUuidBox(from: rhsRaw)
+    guard let lhs = runtimeUuidBits(from: lhsRaw),
+          let rhs = runtimeUuidBits(from: rhsRaw)
     else {
         outThrown?.pointee = runtimeAllocateIllegalArgumentException(
             message: "Uuid.LEXICAL_ORDER.compare expected Uuid arguments"
@@ -34,7 +36,7 @@ private let kkUuidLexicalOrderComparator: @convention(c) (
     return runtimeCompareUuidLexically(lhs, rhs)
 }
 
-private func runtimeCompareUuidLexically(_ lhs: RuntimeUuidBox, _ rhs: RuntimeUuidBox) -> Int {
+private func runtimeCompareUuidLexically(_ lhs: RuntimeUuidBits, _ rhs: RuntimeUuidBits) -> Int {
     let lhsMsb = UInt64(bitPattern: lhs.mostSignificantBits)
     let rhsMsb = UInt64(bitPattern: rhs.mostSignificantBits)
     if lhsMsb != rhsMsb {
@@ -58,22 +60,22 @@ public func __kk_uuid_lexicalOrder() -> Int {
     return raw
 }
 
-private func runtimeUuidBox(from rawValue: Int) -> RuntimeUuidBox? {
+private func runtimeUuidBits(from rawValue: Int) -> RuntimeUuidBits? {
     if let legacyBox = resolveRuntimeHandle(rawValue, as: RuntimeUuidBox.self) {
-        return legacyBox
+        return (legacyBox.mostSignificantBits, legacyBox.leastSignificantBits)
     }
     guard let arrayBox = runtimeArrayBox(from: rawValue) else {
         return nil
     }
     let elements = arrayBox.elements
     if elements.count >= 4 {
-        return RuntimeUuidBox(
+        return (
             mostSignificantBits: Int64(elements[2]),
             leastSignificantBits: Int64(elements[3])
         )
     }
     if elements.count >= 2 {
-        return RuntimeUuidBox(
+        return (
             mostSignificantBits: Int64(elements[0]),
             leastSignificantBits: Int64(elements[1])
         )
@@ -132,7 +134,7 @@ public func __kk_uuid_fromLongs(_ msbRaw: Int, _ lsbRaw: Int) -> Int {
 
 @_cdecl("__kk_uuid_toKotlinUuid")
 public func kk_uuid_toKotlinUuid(_ receiver: Int) -> Int {
-    guard let box = runtimeUuidBox(from: receiver) else {
+    guard let box = runtimeUuidBits(from: receiver) else {
         return runtimeUuidObjectRaw(mostSignificantBits: 0, leastSignificantBits: 0)
     }
     return runtimeUuidObjectRaw(
