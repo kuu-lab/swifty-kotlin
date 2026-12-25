@@ -902,6 +902,59 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibKClassVisibilityDistinguishesKotlinAndJavaDeclarations() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            class PublicClass
+            internal class InternalClass
+            private class PrivateClass
+            class Outer {
+                protected class ProtectedNested
+                private class PrivateNested
+                internal class InternalNested
+                fun report() {
+                    println(ProtectedNested::class.visibility)
+                    println(PrivateNested::class.visibility)
+                    println(InternalNested::class.visibility)
+                }
+            }
+            fun main() {
+                class Local
+                val anonymous = object {}
+                println(PublicClass::class.visibility)
+                println(InternalClass::class.visibility)
+                println(PrivateClass::class.visibility)
+                Outer().report()
+                println(Local::class.visibility)
+                println(anonymous::class.visibility)
+                println(String::class.visibility)
+                println(Int::class.visibility)
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Visibility.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Visibility.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "VisibilityKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "PUBLIC\nINTERNAL\nPRIVATE\nPROTECTED\nPRIVATE\nINTERNAL\nnull\nnull\nPUBLIC\nPUBLIC\n")
+
+            try """
+            fun main() {
+                println(Class.forName("java.util.Arrays").kotlin.visibility)
+                println(Class.forName("java.util.Arrays" + "$" + "ArrayList").kotlin.visibility)
+                println(Class.forName("java.util.RegularEnumSet").kotlin.visibility)
+            }
+            """.write(to: root.appendingPathComponent("JavaVisibility.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["JavaVisibility.kt", "-cp", m11Runtime(), "-d", "java-visibility.jar"], root: root)
+            let javaResult = try java(["-cp", root.appendingPathComponent("java-visibility.jar").path + ":" + library.path, "JavaVisibilityKt"])
+            #expect(javaResult.exitCode == 0)
+            #expect(javaResult.stderr.isEmpty)
+            #expect(javaResult.stdout == "PUBLIC\nPRIVATE\nnull\n")
+        }
+    }
+
+    @Test
     func ownStdlibLazyConcurrencyAndJavaConsumer() throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlibInterop/LazyConsumer.java")

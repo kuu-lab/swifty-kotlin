@@ -25,6 +25,7 @@
     "kotlin/collections/ArrayFilterPredicates.kt",
     "kotlin/sequences/SequenceToCollection.kt",
     "kotlin/Function.kt",
+    "kotlin/reflect/KVisibility.kt",
     "kotlin/sequences/SequenceFlatMapDestinations.kt",
     "kotlin/sequences/SequenceComparatorExtrema.kt",
     "kotlin/sequences/SequenceComparatorNullableExtrema.kt",
@@ -434,6 +435,12 @@
       "virtualPath": "<kswiftk-jvm>/map-nullable-mapping.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/reflect/KVisibility.kt",
+      "virtualPath": "<kswiftk-jvm>/k-visibility.kt",
+      "excludeFromStdlibBuild": true,
       "commonSource": true
     },
     {
