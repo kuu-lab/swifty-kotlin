@@ -7,7 +7,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             return nil
         }
         switch calleeName {
-        case knownNames.foldIndexed, knownNames.foldRight:
+        case knownNames.foldIndexed:
             guard args.count == 2 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -19,15 +19,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             let initialType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
             let accumulatorType = inferFoldAccumulatorType(initialType: initialType, locals: &locals)
             foldAccumulatorType = accumulatorType
-            let isRightFold = calleeName == knownNames.foldRight
-            var parameters = isRightFold
-                ? [collectionElementType, accumulatorType]
-                : [accumulatorType, collectionElementType]
-            if calleeName == knownNames.foldIndexed {
-                parameters.insert(sema.types.intType, at: 0)
-            }
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: parameters,
+                params: [sema.types.intType, accumulatorType, collectionElementType],
                 returnType: accumulatorType
             )))
             if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
@@ -35,7 +28,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
             _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
             resultType = accumulatorType
-            if isSequenceReceiver && !isRightFold {
+            if isSequenceReceiver {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType, accumulatorType]
             }
 

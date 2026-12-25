@@ -89,6 +89,36 @@ struct InlineOnlyImportResolutionTests {
 }
 
 @Suite
+struct InlineParameterModifierTypeTests {
+    @Test func inlineParameterModifiersRequireFunctionTypesNotArbitraryCallableValues() throws {
+        let ctx = try semaContext(from: """
+        fun interface Action { fun run(): Int }
+        class Custom : Function0<Int> { override fun invoke(): Int = 1 }
+        class Owner { inline fun member(crossinline x: Int): Int = 0 }
+        inline fun primitive(noinline x: Int): Int = 0
+        inline fun sam(noinline x: Action): Int = 0
+        inline fun collection(noinline x: List<Int>): Int = 0
+        inline fun subtype(noinline x: Custom): Int = 0
+        inline fun <T> constrained(noinline x: T): Int where T: () -> Int = 0
+        inline fun varargCross(crossinline vararg x: () -> Int): Int = 0
+        inline fun varargNo(noinline vararg x: () -> Int): Int = 0
+        inline fun plain(x: Int): Int = x
+        inline fun normal(noinline x: () -> Int): Int = 0
+        inline fun cross(crossinline x: () -> Int): Int = x()
+        inline fun nominal(noinline x: Function0<Int>): Int = 0
+        inline fun nullable(noinline x: (() -> Int)?): Int = 0
+        inline fun suspendArg(noinline x: suspend () -> Int): Int = 0
+        inline fun extensionArg(crossinline x: Int.() -> Int): Int = 0
+        typealias Alias = () -> Int
+        inline fun alias(crossinline x: Alias): Int = x()
+        @Suppress("ILLEGAL_INLINE_PARAMETER_MODIFIER")
+        inline fun quiet(noinline x: Int): Int = x
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-ILLEGAL-INLINE-PARAMETER-MODIFIER", severity: .error).count == 8)
+    }
+}
+
+@Suite
 struct InlineMemberGenericNonLocalReturnInferenceTests {
     /// KUU-4357: the caller's class type parameter must stay rigid while the
     /// generic inline member's result is inferred from the surrounding type.

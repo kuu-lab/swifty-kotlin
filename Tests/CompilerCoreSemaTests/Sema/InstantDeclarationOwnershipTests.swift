@@ -176,10 +176,14 @@ struct InstantScalarGetterSourceTests {
         }
         let ctx = makeContextFromSource(
             """
-            import kotlin.time.*
+            import kotlin.time.Instant
 
             fun seconds(value: Instant): Long = value.epochSeconds
             fun nanos(value: Instant): Int = value.nanosecondsOfSecond
+            fun safeSeconds(value: Instant?): Long? = value?.epochSeconds
+            fun safeNanos(value: Instant?): Int? = value?.nanosecondsOfSecond
+            fun secondsReference(): (Instant) -> Long = Instant::epochSeconds
+            fun nanosReference(): (Instant) -> Int = Instant::nanosecondsOfSecond
             """,
             emit: useArtifact ? .executable : .kirDump,
             includeStdlib: true,
@@ -197,49 +201,45 @@ struct InstantScalarGetterSourceTests {
             ("nanosecondsOfSecond", "__kk_instant_nano_of_second", "kk_instant_nano_of_second", sema.types.intType),
         ]
         for (propertyName, bridgeName, runtimeLink, scalarType) in cases {
-            let property = try #require(ctx.symbol("kotlin.time.\(propertyName)"))
+            let property = try #require(ctx.symbol("kotlin.time.Instant.\(propertyName)"))
             #expect(sema.symbols.symbol(property)?.kind == .property)
             #expect(sema.symbols.propertyType(for: property) == scalarType)
             #expect(sema.symbols.isSourceBackedSymbol(property))
-            let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
-            let reads = memberCallExprIDs(named: propertyName, in: ast, interner: ctx.interner)
-                .filter { isUserSourceExpr($0, in: ctx) }
-            #expect(reads.count == 1)
-            let read = try #require(reads.first)
-            #expect(sema.bindings.extensionPropertyGetterCalls[read]?.chosenCallee == getter)
+            #expect(sema.symbols.parentSymbol(for: property) == instant)
+            #expect(sema.symbols.extensionPropertyReceiverType(for: property) == nil)
+            #expect(sema.symbols.extensionPropertyGetterAccessor(for: property) == nil)
+            #expect(sema.symbols.externalLinkName(for: property) == runtimeLink)
+            #expect(ctx.symbol("kotlin.time.\(propertyName)") == nil)
+            #expect(ctx.symbol("kotlin.time.\(bridgeName)") == nil)
             #expect(ctx.symbol("kotlin.time.Instant.\(bridgeName)") == nil)
             #expect(!ctx.diagnostics.diagnostics.contains {
                 $0.code == "KSWIFTK-SEMA-0102" && ($0.message.contains(bridgeName) || $0.message.contains(propertyName))
             })
 
+            let reads = ast.arena.exprs.indices.compactMap { index -> (ExprID, Bool)? in
+                let id = ExprID(rawValue: Int32(index))
+                guard isUserSourceExpr(id, in: ctx) else { return nil }
+                switch ast.arena.expr(id) {
+                case let .memberCall(_, name, _, _, _) where ctx.interner.resolve(name) == propertyName:
+                    return (id, false)
+                case let .safeMemberCall(_, name, _, _, _) where ctx.interner.resolve(name) == propertyName:
+                    return (id, true)
+                default:
+                    return nil
+                }
+            }
+            #expect(reads.count == 2)
+            for (read, safe) in reads {
+                #expect(sema.bindings.identifierSymbol(for: read) == property)
+                #expect(sema.bindings.extensionPropertyGetterCalls[read] == nil)
+                let expected = safe ? sema.types.makeNullable(scalarType) : scalarType
+                #expect(sema.bindings.exprType(for: read) == expected)
+            }
             if useArtifact {
-                // Imported property containers do not have a callable link;
-                // the compiled accessor, rather than the container, does.
                 #expect(sema.symbols.isImportedStdlibSymbol(property))
-                let getterLink = try #require(sema.symbols.externalLinkName(for: getter))
-                #expect(!getterLink.isEmpty)
-                #expect(getterLink != runtimeLink)
-                #expect(sema.symbols.functionSignature(for: getter)?.returnType == scalarType)
-                continue
+            } else {
+                #expect(!sema.symbols.isSyntheticStubSymbol(property))
             }
-            #expect(!sema.symbols.isSyntheticStubSymbol(property))
-            let calls = memberCallExprIDs(named: bridgeName, in: ast, interner: ctx.interner)
-            #expect(calls.count == 1)
-            let call = try #require(calls.first)
-            let binding = try #require(sema.bindings.callBinding(for: call))
-            let declaration = try #require(sema.symbols.symbol(binding.chosenCallee))
-            let signature = try #require(sema.symbols.functionSignature(for: declaration.id))
-            #expect(declaration.visibility == .private)
-            #expect(!sema.symbols.isSyntheticStubSymbol(declaration.id))
-            #expect(sema.symbols.externalLinkName(for: declaration.id) == runtimeLink)
-            #expect(signature.parameterTypes.isEmpty)
-            #expect(signature.returnType == scalarType)
-            let receiver = try #require(signature.receiverType)
-            guard case let .classType(receiverType) = sema.types.kind(of: receiver) else {
-                Issue.record("Expected Instant as the private bridge's extension receiver")
-                continue
-            }
-            #expect(receiverType.classSymbol == instant)
         }
     }
 }

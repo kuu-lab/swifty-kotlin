@@ -225,10 +225,22 @@ private func runtimeByteArrayRangeError(
 private func runtimeDecodeUTF8Bytes(
     _ bytes: [UInt8],
     throwOnInvalidSequence: Bool,
+    javaUTF8Semantics: Bool,
     outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
+    if javaUTF8Semantics {
+        let result = runtimeDecodeJavaUTF8(bytes, stopOnMalformed: throwOnInvalidSequence)
+        if throwOnInvalidSequence, let malformedLength = result.malformedLength {
+            outThrown?.pointee = runtimeAllocateMalformedInputException(
+                message: "Input length = \(malformedLength)"
+            )
+            return runtimeMakeStringRaw("")
+        }
+        return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.encode(result.decoded))
+    }
     if throwOnInvalidSequence {
-        if let decoded = String(data: Data(bytes), encoding: .utf8) {
+        // Kotlin decodes a leading UTF-8 BOM as U+FEFF, not metadata.
+        if let decoded = String(validating: bytes, as: UTF8.self) {
             return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.encode(decoded))
         }
         outThrown?.pointee = runtimeAllocateMalformedInputException()
@@ -242,6 +254,7 @@ private func runtimeDecodeByteArrayRange(
     _ startIndex: Int,
     _ endIndex: Int,
     throwOnInvalidSequence: Bool,
+    javaUTF8Semantics: Bool = true,
     outThrown: UnsafeMutablePointer<Int>?,
     caller: String
 ) -> Int {
@@ -261,6 +274,7 @@ private func runtimeDecodeByteArrayRange(
         return runtimeDecodeUTF8Bytes(
             bytes,
             throwOnInvalidSequence: throwOnInvalidSequence,
+            javaUTF8Semantics: javaUTF8Semantics,
             outThrown: outThrown
         )
     }
@@ -272,7 +286,7 @@ public func __kk_bytearray_decodeToString(_ arrRaw: Int) -> Int {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_bytearray_decodeToString received invalid byte array handle \(arrRaw)")
     }
     let bytes = elements.map { UInt8(truncatingIfNeeded: $0) }
-    let decoded = String(decoding: bytes, as: UTF8.self)
+    let decoded = runtimeDecodeJavaCharsetUTF8(bytes)
     return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.encode(decoded))
 }
 
@@ -324,6 +338,7 @@ public func __kk_byteArray_toKString(
         startIndex,
         endIndex,
         throwOnInvalidSequence: throwOnInvalidSequence != 0,
+        javaUTF8Semantics: false,
         outThrown: outThrown,
         caller: #function
     )
@@ -331,10 +346,27 @@ public func __kk_byteArray_toKString(
 
 // JDK Charset UTF-8 replacement consumes a well-formed three-byte surrogate
 // encoding as one malformed sequence. Swift String(decoding:) replaces its
-// individual bytes, so the explicit java Charset boundary needs this decoder.
+// individual bytes, so the ordinary JVM-style UTF-8 decode and explicit Java Charset boundaries
+// share this decoder. Native CInterop toKString keeps its existing policy.
 private func runtimeDecodeJavaCharsetUTF8(_ bytes: [UInt8]) -> String {
+    runtimeDecodeJavaUTF8(bytes, stopOnMalformed: false).decoded
+}
+
+private func runtimeDecodeJavaUTF8(
+    _ bytes: [UInt8], stopOnMalformed: Bool
+) -> (decoded: String, malformedLength: Int?) {
+    // Valid UTF-8 needs no recovery scan. The validating initializer keeps
+    // an initial BOM as a String code unit (unlike a text-file decoder).
+    if let valid = String(validating: bytes, as: UTF8.self) {
+        return (valid, nil)
+    }
     var units: [UInt16] = []
     var index = 0
+    var malformedLength: Int?
+    func recordMalformed(_ length: Int) -> Bool {
+        if malformedLength == nil { malformedLength = length }
+        return stopOnMalformed
+    }
     func continuation(_ byte: UInt8) -> Bool { byte & 0xc0 == 0x80 }
     while index < bytes.count {
         let first = bytes[index]
@@ -342,7 +374,10 @@ private func runtimeDecodeJavaCharsetUTF8(_ bytes: [UInt8]) -> String {
         let length = first >= 0xc2 && first <= 0xdf ? 2
             : first >= 0xe0 && first <= 0xef ? 3
             : first >= 0xf0 && first <= 0xf4 ? 4 : 0
-        guard length != 0 else { units.append(0xfffd); index += 1; continue }
+        guard length != 0 else {
+            if recordMalformed(1) { break }
+            units.append(0xfffd); index += 1; continue
+        }
         var consumed = 1
         var valid = true
         for offset in 1..<length {
@@ -354,12 +389,16 @@ private func runtimeDecodeJavaCharsetUTF8(_ bytes: [UInt8]) -> String {
                   !(offset == 1 && first == 0xf4 && byte > 0x8f) else { valid = false; break }
             consumed += 1
         }
-        guard valid else { units.append(0xfffd); index += consumed; continue }
+        guard valid else {
+            if recordMalformed(consumed) { break }
+            units.append(0xfffd); index += consumed; continue
+        }
         let masks: [UInt8] = [0, 0, 0x1f, 0x0f, 0x07]
         var scalar = UInt32(first & masks[length])
         for offset in 1..<length { scalar = (scalar << 6) | UInt32(bytes[index + offset] & 0x3f) }
         index += length
         if (0xd800...0xdfff).contains(scalar) {
+            if recordMalformed(length) { break }
             units.append(0xfffd)
         } else if scalar < 0x10000 {
             units.append(UInt16(scalar))
@@ -368,7 +407,7 @@ private func runtimeDecodeJavaCharsetUTF8(_ bytes: [UInt8]) -> String {
             units.append(UInt16(0xdc00 + ((scalar - 0x10000) & 0x3ff)))
         }
     }
-    return String(decoding: units, as: UTF16.self)
+    return (String(decoding: units, as: UTF16.self), malformedLength)
 }
 
 @_cdecl("__kk_bytearray_decodeToString_charset")

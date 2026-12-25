@@ -443,7 +443,7 @@ extension ExprTypeChecker {
             } else if let functionType = sema.types.nominalFunctionType(for: expectedType) {
                 expectedFunctionType = sema.types.make(.functionType(functionType))
                 expectedSamInterfaceType = nil
-            } else if let samFT = driver.helpers.samCallableReferenceFunctionType(for: expectedType, sema: sema) {
+            } else if let samFT = driver.helpers.samFunctionType(for: expectedType, sema: sema) {
                 expectedFunctionType = sema.types.make(.functionType(samFT))
                 expectedSamInterfaceType = expectedType
             } else {
@@ -2988,7 +2988,7 @@ extension ExprTypeChecker {
     ) {
         guard let expectedType,
               resultType == expectedType,
-              let samFunctionType = driver.helpers.samCallableReferenceFunctionType(for: expectedType, sema: sema)
+              let samFunctionType = driver.helpers.samFunctionType(for: expectedType, sema: sema)
         else {
             return
         }
@@ -3058,7 +3058,7 @@ extension ExprTypeChecker {
             }
             return expectedType
         }
-        if let samFunctionType = driver.helpers.samCallableReferenceFunctionType(for: expectedType, sema: sema) {
+        if let samFunctionType = driver.helpers.samFunctionType(for: expectedType, sema: sema) {
             let samFunctionTypeID = sema.types.make(.functionType(samFunctionType))
             if !sema.types.typeContainsAnyTypeParam(expectedType),
                isConcreteKPropertyReferenceShape(inferredType, sema: sema, interner: interner),
