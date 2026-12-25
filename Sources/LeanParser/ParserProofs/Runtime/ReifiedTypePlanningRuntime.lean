@@ -1,5 +1,51 @@
 import ParserProofs.InlineGenericTypePlans
 
+set_option warningAsError true
+
+section
+
+/- Original module: ReifiedCallArguments. -/
+
+namespace ParserProofs.Runtime.ReifiedCallArguments
+
+open ParserProofs.ReifiedCallArguments
+
+structure ScanInput where
+  parameterFacts : Array UInt64
+  isKotlinArrayOf : Bool
+
+structure ScanResult where
+  words : Array UInt64
+
+private def decodeParameter (facts : Array UInt64) (index : Nat) : Parameter :=
+  let offset := index * 6
+  let argument := if facts[offset + 1]! == 1 then
+    let intersectionSize := facts[offset + 3]!.toNat
+    let intersection := if intersectionSize == 0 then none else
+      some ⟨intersectionSize - 1, facts[offset + 4]!.toNat, facts[offset + 5]!.toNat⟩
+    some { containsCapture := facts[offset + 2]! == 1, intersection }
+  else
+    none
+  { isReified := facts[offset]! == 1, argument }
+
+private def encodeDiagnostic : Option Diagnostic → UInt64
+  | none => 0
+  | some .capture => 1
+  | some .intersection => 2
+
+-- @describe word ParserProofs.Runtime.ReifiedCallArguments.run
+def run (input : ScanInput) : ScanResult :=
+  let parameters := (List.range (input.parameterFacts.size / 6)).map (decodeParameter input.parameterFacts)
+  ⟨((plan input.isKotlinArrayOf parameters).map encodeDiagnostic).toArray⟩
+
+end ParserProofs.Runtime.ReifiedCallArguments
+
+end
+
+section
+
+/- Original module: ReifiedTypeTokenCapture. -/
+
 namespace ParserProofs.Runtime.ReifiedTypeTokenCapture
 
 open ParserProofs.ReifiedTypeTokenCapture
@@ -100,3 +146,47 @@ def run (words : Array UInt64) : Option (Array UInt32) := do
   return collect nodes roots
 
 end ParserProofs.Runtime.ReifiedTypeTokenCapture
+
+end
+
+section
+
+/- Original module: ReifiedTypeTokenCaptureFFI. -/
+
+namespace ParserProofs.Runtime.ReifiedTypeTokenCaptureFFI
+
+@[extern "kswiftk_lean_word_plan_read_input"]
+opaque readInput (context : USize) (index : UInt64) : UInt64
+
+@[extern "kswiftk_lean_word_plan_write_output"]
+opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
+
+@[export kswiftk_lean_reified_type_token_capture_compute]
+def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  let failure : UInt64 := 18446744073709551615
+  let mut words := #[]
+  for index in [:inputCount.toNat] do
+    words := words.push (readInput context index.toUInt64)
+  let some output := ReifiedTypeTokenCapture.run words | return failure
+  let mut written : UInt64 := 0
+  for symbol in output do
+    writeOutput context written (UInt64.ofNat symbol.toNat)
+    written := written + 1
+  return written
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  symbols : Array UInt64
+
+-- @describe word ParserProofs.Runtime.ReifiedTypeTokenCaptureFFI.run
+def run (input : Input) : Result :=
+  match ReifiedTypeTokenCapture.run input.words with
+  | none => ⟨false, #[]⟩
+  | some symbols => ⟨true, symbols.map fun symbol => UInt64.ofNat symbol.toNat⟩
+
+end ParserProofs.Runtime.ReifiedTypeTokenCaptureFFI
+
+end
