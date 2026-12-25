@@ -148,9 +148,12 @@ extension CallTypeChecker {
         // A source extension in the ordinary lexical tier must also own
         // contextual lambda inference. Compare only candidate call shape
         // here; let the normal resolver diagnose the selected lambda body.
-        if request.ctx.builderInference == nil, request.args.count == 1,
-           case .lambdaLiteral = request.ast.arena.expr(request.args[0].expr)
+        let hasContextualLambda = if request.ctx.builderInference == nil, request.args.count == 1,
+                                      case .lambdaLiteral = request.ast.arena.expr(request.args[0].expr)
         {
+            true
+        } else { false }
+        if hasContextualLambda {
             let receiver = request.safeCall
                 ? request.sema.types.makeNonNullable(receiverType) : receiverType
             var candidates = request.ctx.scope.lookupMergingChain(request.calleeName)
@@ -184,7 +187,7 @@ extension CallTypeChecker {
         let directNullableReceiver = !request.safeCall && potentiallyNullableReceiver
         guard request.args.count != 1
                   || request.args.contains(where: { $0.label != nil || $0.isSpread })
-                  || !request.explicitTypeArgs.isEmpty || directNullableReceiver
+                  || !request.explicitTypeArgs.isEmpty || directNullableReceiver || hasContextualLambda
         else { return false }
         // Probe only declaration existence for the nullable receiver's
         // non-null view. The subsequent ordinary call keeps the actual
@@ -198,7 +201,7 @@ extension CallTypeChecker {
         }
         let candidates = request.sema.symbols.lookupAll(
             fqName: request.knownNames.kotlinCollectionsPackage + [request.calleeName]
-        ).compactMap { candidate -> FunctionSignature? in
+        ).compactMap { candidate -> (symbol: SymbolID, signature: FunctionSignature)? in
             guard request.sema.symbols.isSourceBackedSymbol(candidate),
                   let signature = request.sema.symbols.functionSignature(for: candidate),
                   let declaredReceiver = signature.receiverType,
@@ -206,14 +209,33 @@ extension CallTypeChecker {
                       callSiteReceiver: receiver, declaredReceiver: declaredReceiver, sema: request.sema
                   )
             else { return nil }
-            return signature
+            return (candidate, signature)
         }
         guard !candidates.isEmpty else { return false }
         if !request.explicitTypeArgs.isEmpty || directNullableReceiver {
             return true
         }
-        return !candidates.contains { signature in
-            parameterMappingForCallArguments(request.args, in: signature, callRange: request.range, ctx: request.ctx) != nil
+        if hasContextualLambda {
+            let owners = candidates.compactMap { candidate in
+                candidate.signature.receiverType.flatMap {
+                    driver.helpers.nominalSymbol(of: $0, types: request.sema.types)
+                }
+            }
+            // Ordinary lambda-return refinement is already sufficient within
+            // one receiver-owner tier. Keep recovery for competing receiver
+            // owners until refinement can revisit the less-specific tier.
+            if owners.count == candidates.count, Set(owners).count == 1,
+               candidates.count == 1 || candidates.contains(where: { candidate in
+                   request.sema.symbols.annotations(for: candidate.symbol).contains {
+                       KnownCompilerAnnotation.overloadResolutionByLambdaReturnType.matches($0.annotationFQName)
+                   }
+               })
+            {
+                return true
+            }
+        }
+        return !candidates.contains { candidate in
+            parameterMappingForCallArguments(request.args, in: candidate.signature, callRange: request.range, ctx: request.ctx) != nil
         }
     }
 
