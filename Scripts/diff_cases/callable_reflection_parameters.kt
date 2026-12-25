@@ -8,6 +8,71 @@ import kotlin.reflect.typeOf
 import kotlin.reflect.typeOf as reflectedType
 import kotlin.reflect.full.starProjectedType
 
+private inline fun foo(init: () -> String): String = init()
+
+@JvmInline
+private value class IcInt(val i: Int) {
+    fun simple(): String = i.toString()
+}
+
+@JvmInline
+private value class IcLong(val l: Long) {
+    fun simple(): String = l.toString()
+}
+
+@JvmInline
+private value class IcAny(val a: Any?) {
+    fun simple(): String = a?.toString() ?: "null"
+}
+
+@JvmInline
+private value class IcOverIc(val o: IcLong) {
+    fun simple(): String = o.toString()
+}
+
+private fun testUnboxed(i: IcInt, l: IcLong, a: IcAny, o: IcOverIc): String =
+    foo(i::simple) + foo(l::simple) + foo(a::simple) + foo(o::simple)
+
+private fun testBoxed(i: IcInt?, l: IcLong?, a: IcAny?, o: IcOverIc?): String =
+    foo(i!!::simple) + foo(l!!::simple) + foo(a!!::simple) + foo(o!!::simple)
+
+private fun testLocalVars(): String {
+    val i = IcInt(0)
+    val l = IcLong(1L)
+    val a = IcAny(2)
+    val o = IcOverIc(IcLong(3L))
+    return foo(i::simple) + foo(l::simple) + foo(a::simple) + foo(o::simple)
+}
+
+private val ip = IcInt(1)
+private val lp = IcLong(2L)
+private val ap = IcAny(3)
+private val op = IcOverIc(IcLong(4L))
+
+private fun testGlobalProperties(): String =
+    foo(ip::simple) + foo(lp::simple) + foo(ap::simple) + foo(op::simple)
+
+private fun testCapturedVars(): String =
+    IcInt(2).let { foo(it::simple) } +
+        IcLong(3L).let { foo(it::simple) } +
+        IcAny(4).let { foo(it::simple) } +
+        IcOverIc(IcLong(5L)).let { foo(it::simple) }
+
+private fun mark(index: Int, actual: String, expected: String) {
+    if (actual == expected) println(index) else println("FAIL-$index:$actual")
+}
+
+private fun caseValueClassBoundCallableReferenceInline() {
+    mark(0, IcAny(5).simple(), "5")
+    mark(1, testUnboxed(IcInt(3), IcLong(4L), IcAny(5), IcOverIc(IcLong(6L))), "345IcLong(l=6)")
+    mark(2, testBoxed(IcInt(3), IcLong(4L), IcAny(5), IcOverIc(IcLong(6L))), "345IcLong(l=6)")
+    mark(3, testLocalVars(), "012IcLong(l=3)")
+    mark(4, testGlobalProperties(), "123IcLong(l=4)")
+    mark(5, testCapturedVars(), "234IcLong(l=5)")
+    println(6)
+    println(7)
+}
+
 fun String.decorate(prefix: String = ">", vararg suffixes: String): String =
     prefix + this + suffixes.joinToString()
 
@@ -593,6 +658,8 @@ fun main() {
     casePropertyAccessorParameterIdentity()
     typedContextMemberExtension()
     primitiveValueClassExtension()
+    println("[value_class_bound_callable_reference_inline]")
+    caseValueClassBoundCallableReferenceInline()
     println("[type_of_nothing_kotlin_name]")
     caseTypeOfNothingKotlinName()
     println("[find_annotation_alias_and_annotated_element]")
