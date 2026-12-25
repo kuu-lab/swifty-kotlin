@@ -301,7 +301,7 @@ public extension RuntimeABISpec {
         abiReflectionFunctions.nt("__kk_kfunction_get_parameters", "handle"),
         abiReflectionFunctions.nt("__kk_kfunction_get_value_parameters", "handle"),
         abiReflectionFunctions.nt("__kk_kfunction_get_type", "handle"),
-        abiReflectionFunctions.th("__kk_kconstructor_create", "nameRaw arity returnTypeRaw fnPtr isPrimary visibilityRaw declaringClassRaw"),
+        abiReflectionFunctions.nt("__kk_kconstructor_create", "nameRaw arity returnTypeRaw fnPtr isPrimary visibilityRaw declaringClassRaw"),
         abiReflectionFunctions.nt("__kk_kconstructor_set_parameter_type", "constructorRaw index typeToken"),
         abiReflectionFunctions.nt("__kk_kconstructor_set_jvm_visibility", "constructorRaw visibilityOrdinal"),
     ]

@@ -493,6 +493,25 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testKConstructorRegistrationIsNonthrowingButInvocationRetainsThrownChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        let registration = try #require(RuntimeABISpec.byName["__kk_kconstructor_create"])
+        let export = try #require(exports[registration.name])
+        #expect(!registration.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(registration.name))
+        #expect(registration.parameterTypeStrings == export.parameterTypes)
+        #expect(registration.returnTypeString == export.returnType)
+
+        for name in ["__kk_kcallable_call", "__kk_kcallable_call_by"] {
+            let invocation = try #require(RuntimeABISpec.byName[name])
+            #expect(invocation.isThrowing)
+            let hasThrownResult = invocation.parameters.contains(where: \.isThrownResult)
+            #expect(hasThrownResult)
+            #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        }
+    }
+
+    @Test
     func testUnicodeCharQueriesAndCaseMappingsHaveNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in [
