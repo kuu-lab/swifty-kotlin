@@ -14,6 +14,13 @@ FULL_SHA = re.compile(r"^[0-9a-fA-F]{40}$")
 
 def check_lean_layout() -> list[str]:
     violations: list[str] = []
+    old_checks = ROOT / "Scripts/lean_checks"
+    if old_checks.exists() or old_checks.is_symlink():
+        violations.append(
+            f"{old_checks.relative_to(ROOT)} must not be recreated. "
+            "Register Lean checks in Scripts/lean_checks.tsv instead."
+        )
+
     old_tests = ROOT / "Sources/LeanParser/ParserProofs/Tests"
     if old_tests.exists() or old_tests.is_symlink():
         violations.append(
