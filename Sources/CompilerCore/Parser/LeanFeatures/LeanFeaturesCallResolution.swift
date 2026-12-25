@@ -1622,11 +1622,13 @@ extension LeanParser {
         })
     }
 
+    private static let unsafeImplicitReceiverCallBinding = UnsafeNullableImplicitReceiverCallScalar(resolve: resolveFeatureSymbol)
+
     static func unsafeImplicitReceiverCallAction(
         facts: LeanUnsafeImplicitReceiverCallFacts,
         stage: LeanUnsafeImplicitReceiverCallStage
     ) -> LeanUnsafeImplicitReceiverCallAction {
-        requireLeanResult(runWordBatch([facts.input(stage: stage)])?.first?.action)
+        requireLeanResult(unsafeImplicitReceiverCallBinding?.call(facts.input(stage: stage))?.action)
     }
 }
 
