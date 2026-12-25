@@ -8,20 +8,6 @@
 package kotlin.collections
 
 import kotlin.comparisons.compareValues
-import kotlin.comparisons.naturalOrder
-import kotlin.comparisons.reverseOrder
-
-@SinceKotlin("2.4")
-public fun <T : Comparable<T>> Iterable<T>.isSorted(): Boolean =
-    isSortedWith(naturalOrder<T>())
-
-@SinceKotlin("2.4")
-public fun <T : Comparable<T>> Iterable<T>.isSortedDescending(): Boolean =
-    isSortedWith(reverseOrder<T>())
-
-@SinceKotlin("2.4")
-public fun <T> Iterable<T>.isSortedWith(comparator: Comparator<in T>): Boolean =
-    iterator().isSortedWithComparator(comparator)
 
 internal fun <T> Iterator<T>.isSortedWithComparator(comparator: Comparator<in T>): Boolean {
     if (!hasNext()) return true
