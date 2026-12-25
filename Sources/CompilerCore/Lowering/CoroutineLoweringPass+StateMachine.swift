@@ -24,6 +24,7 @@ extension CoroutineLoweringPass {
         suspendFunctionSymbols: Set<SymbolID>,
         suspendFunctionNames: Set<InternedString>,
         runtimeSuspendCallNames: Set<InternedString>,
+        symbolIdentityRequiredCallees: Set<InternedString> = [],
         runtimeDelayCallee: InternedString,
         runtimeYieldCallee: InternedString,
         sourceYieldCallee: InternedString,
@@ -257,7 +258,8 @@ extension CoroutineLoweringPass {
                        callee: suspendCallInfo.callee,
                        suspendFunctionSymbols: suspendFunctionSymbols,
                        suspendFunctionNames: suspendFunctionNames,
-                       runtimeSuspendCallNames: runtimeSuspendCallNames
+                       runtimeSuspendCallNames: runtimeSuspendCallNames,
+                       symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
                    ),
                    let nextResumeLabel
                 {

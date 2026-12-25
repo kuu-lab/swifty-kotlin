@@ -10,35 +10,48 @@ if grep -qE '^(import ParserProofs\.|#describe )' "$DESCRIBE_LEAN"; then
   exit 1
 fi
 
-count=0
-while IFS= read -r lean_file; do
-  mod_name="$(basename "$lean_file" .lean)"
-  while IFS= read -r line; do
-    spec="${line#-- @describe }"
-    read -r abi fn rest <<< "$spec"
-    if [[ "$abi" != "word" && "$abi" != "scalar" ]] || [[ -n "${rest:-}" ]]; then
-      echo "FAIL: invalid -- @describe directive in $lean_file: $line" >&2
-      exit 1
-    fi
-    if [[ -n "${fn:-}" && ! "$fn" =~ ^ParserProofs\.Runtime\.[A-Za-z][A-Za-z0-9]*\.[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-      echo "FAIL: -- @describe function must be fully qualified in $lean_file: $line" >&2
-      exit 1
-    fi
-    if [[ -z "${fn:-}" ]] && ! grep -qxF "namespace ParserProofs.Runtime.${mod_name}" "$lean_file"; then
-      echo "FAIL: -- @describe requires a fully qualified function when $lean_file does not declare namespace ParserProofs.Runtime.$mod_name" >&2
-      exit 1
-    fi
-    if [[ ! "$mod_name" =~ ^[A-Za-z][A-Za-z0-9]*$ ]]; then
-      echo "FAIL: non-alphanumeric Lean runtime module name: $lean_file" >&2
-      exit 1
-    fi
-    count=$((count + 1))
-  done < <(grep -E '^-- @describe ' "$lean_file" || true)
-done < <(find "$RUNTIME_DIR" -maxdepth 1 -type f -name '*.lean' ! -name 'TypedDispatch*.lean' ! -name 'TypedScalar.lean' | LC_ALL=C sort)
-
-if (( count == 0 )); then
-  echo "FAIL: no -- @describe directives found under $RUNTIME_DIR" >&2
-  exit 1
-fi
-
+count=$(python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$RUNTIME_DIR" --count)
 echo "PASS: validated $count Lean binding directives"
+
+# Exercise the discovery contract separately from the current repository data.
+fixture=$(mktemp -d "${TMPDIR:-/tmp}/lean-discovery.XXXXXX")
+trap 'rm -rf "$fixture"' EXIT
+mkdir "$fixture/runtime"
+cat > "$fixture/runtime/Alpha.lean" <<'EOF'
+namespace ParserProofs.Runtime.Alpha
+-- @describe word
+ -- @describe invalid
+-- @describe scalar ParserProofs.Runtime.Other.explicit
+EOF
+printf '%s\n' '-- @describe word ParserProofs.Runtime.Zeta.run' > "$fixture/runtime/Zeta.lean"
+printf '%s\n' '-- @describe invalid' > "$fixture/runtime/TypedDispatch0.lean"
+printf '%s\n' '-- @describe invalid' > "$fixture/runtime/TypedScalar.lean"
+ln -s TypedScalar.lean "$fixture/runtime/Linked.lean"
+python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixture/runtime" \
+    --modules-output "$fixture/modules" --describes-output "$fixture/describes"
+printf '%s\n' ParserProofs.Runtime.Alpha ParserProofs.Runtime.Zeta > "$fixture/expected-modules"
+printf '%s\n' '#describe word ParserProofs.Runtime.Alpha.run' \
+    '#describe scalar ParserProofs.Runtime.Other.explicit' '#describe word ParserProofs.Runtime.Zeta.run' > "$fixture/expected-describes"
+cmp "$fixture/expected-modules" "$fixture/modules"
+cmp "$fixture/expected-describes" "$fixture/describes"
+reject() {
+    local name=$1 directive=$2
+    printf '%s\n' "$directive" > "$fixture/runtime/$name.lean"
+    if python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixture/runtime" --count > /dev/null 2>&1; then
+        echo "FAIL: accepted invalid directive '$directive' in $name.lean" >&2
+        exit 1
+    fi
+    rm "$fixture/runtime/$name.lean"
+}
+reject InvalidABI '-- @describe bogus ParserProofs.Runtime.Other.run'
+reject Extra '-- @describe word ParserProofs.Runtime.Other.run extra'
+reject MissingNamespace '-- @describe scalar'
+reject Unqualified '-- @describe word run'
+reject 'Invalid-Name' '-- @describe word ParserProofs.Runtime.Other.run'
+reject '' '-- @describe word ParserProofs.Runtime.Other.run'
+mkdir "$fixture/empty"
+if python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixture/empty" --count > /dev/null 2>&1; then
+    echo 'FAIL: accepted empty runtime directory' >&2
+    exit 1
+fi
+echo 'PASS: binding discovery ordering and invalid-directive checks'
