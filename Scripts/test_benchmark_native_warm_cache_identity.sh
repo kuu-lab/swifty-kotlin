@@ -35,6 +35,9 @@ elif mode=="fail":
     (cache/"platform/object.o").write_bytes(b"bad")
     sys.exit(7)
 print("===== Phase Timing Summary =====",file=sys.stderr)
+for phase in ["LoadSources", "Lex", "Parse", "BuildAST", "Sema", "BuildKIR", "Lowerings", "Codegen", "Link"]:
+    print(f"{phase}   100.00   11.1%", file=sys.stderr)
+print("TOTAL   900.00   100.0%", file=sys.stderr)
 PY
 chmod +x "$tmp/compiler"
 export TRACE="$tmp/trace"
