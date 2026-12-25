@@ -504,6 +504,9 @@ extension CallTypeChecker {
             if !sema.requiresResolvedLibraryCalls, !(calleeName == knownNames.listOf && !args.isEmpty), !(calleeName == knownNames.mapOf && !args.isEmpty),
                let factoryTypeArity,
                !hasNonStdlibCollectionFactoryShadow(calleeName, locals: locals, ctx: ctx),
+               // Named arguments require the declared parameter mapping and
+               // array-valued vararg constraints, not an assumed slot zero.
+               !args.contains(where: { $0.label != nil }),
                let chosen = candidates.first(where: { candidate in
                    guard let symbol = ctx.cachedSymbol(candidate),
                          isKotlinCollectionsFactorySymbol(symbol, named: calleeName)
