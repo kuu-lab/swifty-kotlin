@@ -11,6 +11,31 @@ AUDIT = pathlib.Path(__file__).resolve().parents[1] / "validate_jvm_stdlib.py"
 
 
 class RuntimeLinkageAuditTests(unittest.TestCase):
+    def test_method_reference_owner_kind(self):
+        target = self.root / "Shape.java"
+        runner = self.root / "Runner.java"
+        runner.write_text("public class Runner { public static void main(String[] args) { System.out.println(kotlin.probe.Shape.value()); } }")
+        sources = {
+            "class": "package kotlin.probe; public class Shape { public static int value() { return 42; } }",
+            "interface": "package kotlin.probe; public interface Shape { public static int value() { return 42; } }",
+        }
+        for expected, replacement in (("class", "interface"), ("interface", "class")):
+            with self.subTest(expected=expected):
+                target.write_text(sources[expected])
+                self.compile(target, runner)
+                actual = subprocess.run(["java", "-cp", str(self.root), "Runner"], capture_output=True, text=True)
+                self.assertEqual(actual.returncode, 0, actual.stderr)
+                self.assertEqual(actual.stdout.strip(), "42")
+                self.assertEqual(self.audit().returncode, 0)
+                target.write_text(sources[replacement])
+                self.compile(target)
+                actual = subprocess.run(["java", "-cp", str(self.root), "Runner"], capture_output=True, text=True)
+                self.assertNotEqual(actual.returncode, 0)
+                self.assertIn("IncompatibleClassChangeError", actual.stderr)
+                result = self.audit()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"method reference expects {expected} kotlin/probe/Shape.value()I", result.stderr)
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
