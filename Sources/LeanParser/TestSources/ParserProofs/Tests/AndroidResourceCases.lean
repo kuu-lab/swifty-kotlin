@@ -233,6 +233,27 @@ end
 
 section
 
+namespace ParserProofs.Tests.GlanceActivityActionCall
+
+open ParserProofs.GlanceActivityAction
+open ParserProofs.Runtime.GlanceActivityActionCall
+
+#guard (nthSlot [] 0).isNone
+#guard encodeSlotAt [] 0 == 255
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 0 == 0
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 1 == 1
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 2 == 2
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 3 == 3
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 4 == 4
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 5 == 255
+#guard (nthSlot [.activity] 18446744073709551615).isNone
+
+end ParserProofs.Tests.GlanceActivityActionCall
+
+end
+
+section
+
 /- Original module: MetroQualifierKey. -/
 
 namespace ParserProofs.Tests.MetroQualifierKey
