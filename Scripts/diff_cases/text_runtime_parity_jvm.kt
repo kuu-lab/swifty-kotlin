@@ -1178,6 +1178,8 @@ fun main() {
     caseCharSequenceMappingDestinations()
     println("[owned_m18_templates_preserve_suspension_and_reified_captures]")
     caseOwnedM18TemplatesPreserveSuspensionAndReifiedCaptures()
+    println("[named_code_point_string_constructor]")
+    caseNamedCodePointStringConstructor()
 }
 
 private fun caseByteArrayDecodeToStringUtf8() {
@@ -1186,4 +1188,10 @@ private fun caseByteArrayDecodeToStringUtf8() {
     println(byteArrayOf().decodeToString())
     val malformed = byteArrayOf(0xC3.toByte(), 0x28)
     println(malformed.decodeToString())
+}
+
+private fun caseNamedCodePointStringConstructor() {
+    val cps = intArrayOf(65, 128512, 90)
+    println(String(codePoints = cps, offset = 1, length = 1))
+    println(String(codePoints = cps, offset = 0, length = 3))
 }
