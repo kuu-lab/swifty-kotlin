@@ -915,6 +915,52 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibJavaArrayReflectionUsesInvariantComponents() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            import java.util.List;
+            class ArrayBase<T> {}
+            public class JavaArrays<T> extends ArrayBase<T[]> {}
+            class ParameterizedArray extends ArrayBase<List<String>[]> {}
+            class ReferenceArray extends ArrayBase<String[]> {}
+            class PrimitiveArray extends ArrayBase<int[]> {}
+            class NestedArray extends ArrayBase<String[][]> {}
+            """.write(to: root.appendingPathComponent("JavaArrays.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["JavaArrays.java"], root: root)
+            try """
+            import kotlin.reflect.*
+            fun shape(type: KType): String = (type.classifier as? KClass<*>)?.qualifiedName ?: (type.classifier as KTypeParameter).name
+            fun report(type: KClass<*>) {
+                val a = type.supertypes[0].arguments[0].type!!
+                println(shape(a) + ":" + a.arguments.size)
+                if (a.arguments.isNotEmpty()) {
+                    val p = a.arguments[0]
+                    println(p.variance.toString() + ":" + shape(p.type!!))
+                    if (p.type!!.arguments.isNotEmpty()) {
+                        val q = p.type!!.arguments[0]
+                        println(q.variance.toString() + ":" + shape(q.type!!))
+                    }
+                }
+            }
+            fun main() {
+                report(JavaArrays::class)
+                report(ParameterizedArray::class)
+                report(ReferenceArray::class)
+                report(PrimitiveArray::class)
+                report(NestedArray::class)
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            let classpath = root.path + ":" + library.path
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", classpath, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + classpath, "ProbeKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "kotlin.Array:1\nINVARIANT:T\nkotlin.Array:1\nINVARIANT:kotlin.collections.List\nINVARIANT:kotlin.String\nkotlin.Array:1\nINVARIANT:kotlin.String\nkotlin.IntArray:0\nkotlin.Array:1\nINVARIANT:kotlin.Array\nINVARIANT:kotlin.String\n")
+        }
+    }
+
+    @Test
     func ownStdlibPreservesLegacySequenceFlatMapIndexedJavaABI() throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let sourceName = "LegacySequenceFlatMapIndexedConsumer"

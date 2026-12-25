@@ -108,7 +108,7 @@ internal fun javaRuntimeType(type: Any): KType {
     if (isJavaReflectionType(type, "java.lang.reflect.GenericArrayType")) {
         val component = __jvmGenericArrayComponentType(type)
         val array = __jvmLoadClass("[Ljava.lang.Object;", false, null)
-        return RuntimeClassType(array, false, listOf(KTypeProjection.covariant(javaRuntimeType(component))))
+        return RuntimeClassType(array, false, listOf(KTypeProjection.invariant(javaRuntimeType(component))))
     }
     if (!isJavaReflectionType(type, "java.lang.Class")) {
         return RuntimeClassType(__jvmLoadClass("java.lang.Object", false, null))
@@ -117,7 +117,7 @@ internal fun javaRuntimeType(type: Any): KType {
     if (!__jvmClassIsArray(type)) return RuntimeClassType(type)
     val component = __jvmComponentType(type)
     if (__jvmClassIsPrimitive(component)) return RuntimeClassType(type)
-    return RuntimeClassType(type, false, listOf(KTypeProjection.covariant(javaRuntimeType(component))))
+    return RuntimeClassType(type, false, listOf(KTypeProjection.invariant(javaRuntimeType(component))))
 }
 private fun isJavaReflectionType(type: Any, name: String): Boolean =
     __jvmClassInstance(__jvmLoadClass(name, false, null), type)
