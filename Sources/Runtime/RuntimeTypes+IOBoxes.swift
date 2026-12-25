@@ -264,27 +264,15 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
     }
 
     private func locateLineTerminator() -> (lineLength: Int, terminatorLength: Int)? {
-        let startIndex = pendingStartIndex
-        var index = startIndex
-        while index < pendingData.endIndex {
-            let byte = pendingData[index]
-            if byte == 0x0A {
-                return (pendingData.distance(from: startIndex, to: index), 1)
-            }
-            if byte == 0x0D {
-                let nextIndex = pendingData.index(after: index)
-                if nextIndex < pendingData.endIndex {
-                    let lineLength = pendingData.distance(from: startIndex, to: index)
-                    return (lineLength, pendingData[nextIndex] == 0x0A ? 2 : 1)
-                }
-                if reachedEOF {
-                    return (pendingData.distance(from: startIndex, to: index), 1)
-                }
-                return nil
-            }
-            index = pendingData.index(after: index)
+        let start = pendingStartIndex
+        guard let index = pendingData[start...].firstIndex(where: { $0 == 0x0A || $0 == 0x0D }) else { return nil }
+        let lineLength = index - start
+        if pendingData[index] == 0x0A { return (lineLength, 1) }
+        let next = index + 1
+        if next < pendingData.endIndex {
+            return (lineLength, pendingData[next] == 0x0A ? 2 : 1)
         }
-        return nil
+        return reachedEOF ? (lineLength, 1) : nil
     }
 }
 
