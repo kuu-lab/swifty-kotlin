@@ -99,18 +99,18 @@ internal class RuntimeClassType(
     }
 }
 internal fun javaRuntimeType(type: Any): KType {
-    if (isJavaReflectionType(type, "java.lang.reflect.ParameterizedType")) {
-        val rawType = __jvmParameterizedTypeRawType(type) as java.lang.Class<Any>
-        val arguments = __jvmParameterizedTypeArguments(type).map { javaRuntimeProjection(it) }
+    if (type is java.lang.reflect.ParameterizedType) {
+        val rawType = type.getRawType() as java.lang.Class<Any>
+        val arguments = type.getActualTypeArguments().map { javaRuntimeProjection(it) }
         return RuntimeClassType(rawType, false, arguments)
     }
-    if (isJavaReflectionType(type, "java.lang.reflect.TypeVariable")) return RuntimeJavaType(type)
-    if (isJavaReflectionType(type, "java.lang.reflect.GenericArrayType")) {
-        val component = __jvmGenericArrayComponentType(type)
+    if (type is java.lang.reflect.TypeVariable<*>) return RuntimeJavaType(type)
+    if (type is java.lang.reflect.GenericArrayType) {
+        val component = type.getGenericComponentType()
         val array = __jvmLoadClass("[Ljava.lang.Object;", false, null)
         return RuntimeClassType(array, false, listOf(KTypeProjection.covariant(javaRuntimeType(component))))
     }
-    if (!isJavaReflectionType(type, "java.lang.Class")) {
+    if (type !is java.lang.Class<*>) {
         return RuntimeClassType(__jvmLoadClass("java.lang.Object", false, null))
     }
     if (__jvmClassName(type) == "void") return RuntimeClassType(Unit::class.java)
@@ -119,17 +119,12 @@ internal fun javaRuntimeType(type: Any): KType {
     if (__jvmClassIsPrimitive(component)) return RuntimeClassType(type)
     return RuntimeClassType(type, false, listOf(KTypeProjection.covariant(javaRuntimeType(component))))
 }
-private fun isJavaReflectionType(type: Any, name: String): Boolean =
-    __jvmClassInstance(__jvmLoadClass(name, false, null), type)
 private fun javaRuntimeProjection(type: Any): KTypeProjection {
-    if (isJavaReflectionType(type, "java.lang.reflect.WildcardType")) {
-        val lower = __jvmWildcardLowerBounds(type)
+    if (type is java.lang.reflect.WildcardType) {
+        val lower = type.getLowerBounds()
         if (lower.isNotEmpty()) return KTypeProjection.contravariant(javaRuntimeType(lower[0]))
-        val upper = __jvmWildcardUpperBounds(type)
-        if (upper.isEmpty() || upper.size == 1 &&
-            __jvmClassInstance(__jvmLoadClass("java.lang.Class", false, null), upper[0]) &&
-            __jvmClassName(upper[0]) == "java.lang.Object"
-        ) return KTypeProjection.STAR
+        val upper = type.getUpperBounds()
+        if (upper.isEmpty() || upper.size == 1 && upper[0] == Any::class.java) return KTypeProjection.STAR
         return KTypeProjection.covariant(javaRuntimeType(upper[0]))
     }
     return KTypeProjection.invariant(javaRuntimeType(type))
