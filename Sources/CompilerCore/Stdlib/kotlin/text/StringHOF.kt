@@ -1262,11 +1262,10 @@ public fun CharSequence.minOrNull(): Char? {
 public fun CharSequence.minWith(comparator: Comparator<in Char>): Char {
     if (this.length == 0) throw NoSuchElementException()
     var min = this[0]
-    var i = 1
-    while (i < this.length) {
+    val lastIndex = this.length - 1
+    for (i in 1..lastIndex) {
         val value = this[i]
         if (comparator.compare(min, value) > 0) min = value
-        i++
     }
     return min
 }
@@ -1275,11 +1274,10 @@ public fun CharSequence.minWith(comparator: Comparator<in Char>): Char {
 public fun CharSequence.minWithOrNull(comparator: Comparator<in Char>): Char? {
     if (this.length == 0) return null
     var min = this[0]
-    var i = 1
-    while (i < this.length) {
+    val lastIndex = this.length - 1
+    for (i in 1..lastIndex) {
         val value = this[i]
         if (comparator.compare(min, value) > 0) min = value
-        i++
     }
     return min
 }

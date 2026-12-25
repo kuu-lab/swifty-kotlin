@@ -4342,6 +4342,60 @@ private fun caseCharSequenceComparatorMinimum() {
     println(empty.minWithOrNull(narrow))
     println(absent?.minWith(wide))
     println(selectedLocalMin(source, narrow))
+    class ComparatorMinText(initial: String, private val atZero: String?) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            val char = value[index]
+            if (index == 0 && atZero != null) value = atZero
+            return char
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    val scenarios = listOf(
+        Triple("cd", "cda", null), Triple("cde", "c", null),
+        Triple("cd", null, "cda"), Triple("cde", null, "c"),
+        Triple("bacb", null, null), Triple("\u0000", null, null),
+        Triple("a\u0000", null, null), Triple("", "z", null)
+    )
+    for ((initial, atZero, atCompare) in scenarios) {
+        for (nullable in listOf(false, true)) {
+            val receiver = ComparatorMinText(initial, atZero)
+            var calls = 0
+            val comparator = Comparator<Char> { current, element ->
+                receiver.events.add("cmp:${current.code}:${element.code}")
+                if (calls++ == 0 && atCompare != null) receiver.value = atCompare
+                current.compareTo(element)
+            }
+            try {
+                val result = if (nullable) receiver.minWithOrNull(comparator) else receiver.minWith(comparator)
+                println(result?.code)
+            } catch (_: IndexOutOfBoundsException) { println("minWith:index-error") }
+            catch (error: NoSuchElementException) { println("minWith:empty:${error.message}") }
+            println(receiver.events)
+        }
+    }
+    for (nullable in listOf(false, true)) {
+        val receiver = ComparatorMinText("baC", null)
+        val ties = Comparator<Char> { current, element ->
+            receiver.events.add("cmp:${current.code}:${element.code}")
+            0
+        }
+        println((if (nullable) receiver.minWithOrNull(ties) else receiver.minWith(ties))?.code)
+        println(receiver.events)
+        val failure = ComparatorMinText("ab", null)
+        val throwing = Comparator<Char> { current, element ->
+            failure.events.add("cmp:${current.code}:${element.code}")
+            error("minWith:callback")
+        }
+        try {
+            if (nullable) failure.minWithOrNull(throwing) else failure.minWith(throwing)
+        } catch (error: IllegalStateException) { println(error.message) }
+        println(failure.events)
+    }
 }
 
 private fun caseBitCountFunctionsExecuteThroughBundledKotlin() {
