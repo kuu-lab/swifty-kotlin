@@ -14,8 +14,12 @@ extension CallTypeChecker {
         // The ordinary non-null member property is not an applicable
         // callable-value candidate on a direct nullable receiver. Continue
         // through lexical/extension property lookup instead.
-        let memberProperty = !request.safeCall && !isSuperReceiver
-            && request.sema.types.nullability(of: memberLookupType) == .nullable
+        let potentiallyNullableReceiver = if case .typeParam = request.sema.types.kind(of: memberLookupType) {
+            request.sema.types.canHoldNull(memberLookupType)
+        } else {
+            request.sema.types.nullability(of: memberLookupType) == .nullable
+        }
+        let memberProperty = !request.safeCall && !isSuperReceiver && potentiallyNullableReceiver
             ? nil
             : driver.helpers.lookupMemberProperty(
                 named: request.calleeName,
