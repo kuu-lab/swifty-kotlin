@@ -1,5 +1,6 @@
 import ParserProofs.GeneratedEnumCodes
 import ParserProofs.ReflectionMetadata
+import ParserProofs.Runtime.DescriptionTransport
 import Std.Data.HashMap.Basic
 import Std.Data.HashSet.Basic
 import Batteries.Data.List.Basic
@@ -845,25 +846,10 @@ private def serializeFast (recordCount : Nat) (bytes : ByteArray) : Option ByteA
 
   return some out
 
-def packOutput (bytes : ByteArray) : Array UInt64 := Id.run do
-  let total := bytes.size
-  let wordCount := (total + 7) / 8
-  let mut words : Array UInt64 := Array.mkEmpty (wordCount + 1)
-  words := words.push (UInt64.ofNat total)
-  for w in [0:wordCount] do
-    let base := w * 8
-    let mut word : UInt64 := 0
-    for b in [0:8] do
-      let idx := base + b
-      if idx < total then
-        word := word ||| ((bytes.get! idx).toUInt64 <<< (UInt64.ofNat (b * 8)))
-    words := words.push word
-  return words
-
 -- @describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
 def run (input : ScanInput) : ScanResult :=
   match serializeFast input.recordCount.toNat input.bytes with
-  | some encoded => ⟨packOutput encoded⟩
+  | some encoded => ⟨DescriptionTransport.packByteArray encoded⟩
   | none => ⟨#[0]⟩
 
 end ParserProofs.Runtime.ReflectionMetadataSerialization

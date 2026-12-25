@@ -1,6 +1,7 @@
 import ParserProofs.ReflectionMetadata
 import ParserProofs.ReflectionTypePlanning
 import ParserProofs.Runtime.CompactMetadataWireRuntime
+import ParserProofs.Runtime.DescriptionTransport
 import ParserProofs.Runtime.ReflectionMetadataRuntime
 import ParserProofs.Runtime.TypeDisplay
 import ParserProofs.TypeSignatureEncoding
@@ -413,6 +414,34 @@ open ParserProofs.Runtime.TypeDisplay (render)
 #guard (render #[3, 1, 0, 4, 0, 0, 0, 0] "例".toUTF8).isNone
 
 end ParserProofs.Tests.TypeDisplay
+
+end
+
+section
+
+/-! ## Reflection metadata serialization byte packing -/
+
+namespace ParserProofs.Tests.ReflectionMetadataSerializationWire
+
+open ParserProofs.Runtime.ReflectionMetadataSerialization
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE)
+
+private def u32 (n : Nat) : ByteArray :=
+  ByteArray.mk ((List.range 4).map (fun i => UInt8.ofNat (n / 256^i))).toArray
+
+private def emptyRecord : ByteArray :=
+  pushU64LE (ByteArray.mk #[1,0,0]) 0 ++ pushU64LE (ByteArray.mk #[0,0]) 0 ++
+    pushU64LE (ByteArray.mk #[0,0]) 0 ++ ByteArray.mk #[0] ++ u32 1 ++ u32 0 ++ ByteArray.mk #[65]
+
+#guard (run ⟨ByteArray.empty, 0⟩).words == #[20, 0x14D524B4B, 0x1000000000, 0]
+#guard (run ⟨emptyRecord, 1⟩).words ==
+  #[49, 0x14D524B4B, 0x2800000001, 1, 0xFFFFFFFF00000000, 0xFFFFFFFFFFFFFFFF, 0x100000001, 0x41]
+#guard (run ⟨emptyRecord ++ ByteArray.mk #[0], 1⟩).words == #[0]
+#guard (run ⟨emptyRecord.extract 0 (emptyRecord.size - 1), 1⟩).words == #[0]
+#guard (run ⟨ByteArray.empty, 1⟩).words == #[0]
+#guard (run ⟨emptyRecord, 0⟩).words == #[0]
+
+end ParserProofs.Tests.ReflectionMetadataSerializationWire
 
 end
 
