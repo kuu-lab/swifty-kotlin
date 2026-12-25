@@ -2,13 +2,16 @@
 struct SuspendCallIdentityPolicy {
     let symbolIdentityRequiredCallees: Set<InternedString>
     let ordinaryFunctionSymbols: Set<SymbolID>
+    let ordinarySourceMarkerCallees: Set<InternedString>
 
     init(
         symbolIdentityRequiredCallees: Set<InternedString> = [],
-        ordinaryFunctionSymbols: Set<SymbolID> = []
+        ordinaryFunctionSymbols: Set<SymbolID> = [],
+        ordinarySourceMarkerCallees: Set<InternedString> = []
     ) {
         self.symbolIdentityRequiredCallees = symbolIdentityRequiredCallees
         self.ordinaryFunctionSymbols = ordinaryFunctionSymbols
+        self.ordinarySourceMarkerCallees = ordinarySourceMarkerCallees
     }
 }
 
@@ -569,6 +572,15 @@ extension CoroutineLoweringPass {
         if suspendFunctionNames.contains(callee),
            symbol.map({ !identityPolicy.ordinaryFunctionSymbols.contains($0) }) ?? true {
             return true
+        }
+        // Some source spellings also have a symbol-less runtime fallback.
+        // A selected known ordinary function is not such a marker. Keep
+        // unknown or external symbols and the actual runtime-link spelling.
+        if identityPolicy.ordinarySourceMarkerCallees.contains(callee),
+           let symbol,
+           identityPolicy.ordinaryFunctionSymbols.contains(symbol)
+        {
+            return false
         }
         return runtimeSuspendCallNames.contains(callee)
     }
