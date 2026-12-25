@@ -539,6 +539,36 @@ private fun caseOwnedM19RegexAndSequences() {
 }
 
 fun grow(b: StringBuilder, c: Char) { if (c == 'a') b.append('c') }
+private class RunningObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun runningEscape(src: CharSequence): Int {
+    src.runningReduce { a, b -> if (b == 'b') return 42 else a }
+    return -1
+}
+private fun caseCharSequenceRunningReduce() {
+    val empty: CharSequence = ""
+    println(empty.runningReduce { a, b -> error("empty") })
+    println(empty.runningReduceIndexed { i, a, b -> error("empty") })
+    val single: CharSequence = "a"
+    println(single.runningReduce { a, b -> error("single") })
+    val text: CharSequence = "abcd"
+    println(text.runningReduce { a, b -> if (a == 'a') b else 'x' })
+    println(text.runningReduceIndexed { i, a, b -> if (i == 1) b else a })
+    val o = RunningObserved("abcd")
+    println(o.runningReduce { a, b -> b }); println("${o.lengths}:${o.reads}")
+    val p = RunningObserved("abcd")
+    println(p.runningReduceIndexed { i, a, b -> b }); println("${p.lengths}:${p.reads}")
+    val b = StringBuilder("abc")
+    println(b.runningReduceIndexed { i, a, c -> b.append('z'); c }); println(b)
+    println(runningEscape("ab")); println(runningEscape("ac"))
+}
+
 private fun caseOwnedM19MutableSequencesAndHigherOrderVariants() {
     var reduction = StringBuilder("ab")
     println(reduction.reduce { a, c -> if (c == 'b') reduction.append('c'); c })
@@ -1048,6 +1078,8 @@ fun main() {
     caseCharSequenceFirstNotNull()
     println("[owned_m19_mutable_sequences_and_higher_order_variants]")
     caseOwnedM19MutableSequencesAndHigherOrderVariants()
+    println("[charsequence_running_reduce]")
+    caseCharSequenceRunningReduce()
     println("[owned_m19_builder_ranges_defaults_and_exceptions]")
     caseOwnedM19BuilderRangesDefaultsAndExceptions()
     println("[owned_m18_text_operations_unicode_and_defaults]")

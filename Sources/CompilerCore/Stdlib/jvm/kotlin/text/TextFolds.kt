@@ -50,3 +50,31 @@ inline fun CharSequence.reduceRight(operation: (Char, Char) -> Char): Char { if 
 inline fun CharSequence.reduceRightOrNull(operation: (Char, Char) -> Char): Char? { if (this.length == 0) { return null }; val size = this.length; var accumulator = this[size - 1]; var i = size - 2; while (i >= 0) { accumulator = operation(this[i], accumulator); i-- }; return accumulator }
 inline fun CharSequence.reduceRightIndexed(operation: (Int, Char, Char) -> Char): Char { if (this.length == 0) { throw UnsupportedOperationException("Empty char sequence can't be reduced.") }; val size = this.length; var accumulator = this[size - 1]; var i = size - 2; while (i >= 0) { accumulator = operation(i, this[i], accumulator); i-- }; return accumulator }
 inline fun CharSequence.reduceRightIndexedOrNull(operation: (Int, Char, Char) -> Char): Char? { if (this.length == 0) { return null }; val size = this.length; var accumulator = this[size - 1]; var i = size - 2; while (i >= 0) { accumulator = operation(i, this[i], accumulator); i-- }; return accumulator }
+
+@SinceKotlin("1.4")
+inline fun CharSequence.runningReduce(operation: (acc: Char, Char) -> Char): List<Char> {
+    if (length == 0) return emptyList()
+    var accumulator = this[0]
+    val result = java.util.ArrayList<Char>(length)
+    result.add(accumulator)
+    val end = length
+    for (index in 1 until end) {
+        accumulator = operation(accumulator, this[index])
+        result.add(accumulator)
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+inline fun CharSequence.runningReduceIndexed(operation: (index: Int, acc: Char, Char) -> Char): List<Char> {
+    if (length == 0) return emptyList()
+    var accumulator = this[0]
+    val result = java.util.ArrayList<Char>(length)
+    result.add(accumulator)
+    val end = length
+    for (index in 1 until end) {
+        accumulator = operation(index, accumulator, this[index])
+        result.add(accumulator)
+    }
+    return result
+}
