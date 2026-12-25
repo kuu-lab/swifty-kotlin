@@ -167,47 +167,12 @@ extension CallTypeChecker {
         }
         let specificityCandidates = potentiallyApplicableCandidates
 
-        let collectionFQName = [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("Collection"),
-        ]
-        let iterableFQName = [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("Iterable"),
-        ]
-        var remainingCandidates = candidates
-        let hasCollectionReceiver = receiverTypes.contains { candidate, receiver in
-            guard specificityCandidates.contains(candidate) else { return false }
-            return driver.helpers.nominalSymbol(of: receiver, types: sema.types)
-                .flatMap { sema.symbols.symbol($0)?.fqName } == collectionFQName
-        }
-        if hasCollectionReceiver,
-           let actualNominal = driver.helpers.nominalSymbol(of: actualReceiver, types: sema.types),
-           sema.types.isNominalSubtypeSymbol(
-               actualNominal,
-               of: sema.symbols.lookup(fqName: collectionFQName) ?? actualNominal
-           )
-        {
-            let filtered = remainingCandidates.filter { candidate in
-                guard let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
-                      let nominal = driver.helpers.nominalSymbol(of: receiver, types: sema.types),
-                      let symbol = sema.symbols.symbol(nominal)
-                else {
-                    return true
-                }
-                return symbol.fqName != iterableFQName
-            }
-            if !filtered.isEmpty { remainingCandidates = filtered }
-        }
-
         let actualNominal = driver.helpers.nominalSymbol(of: actualReceiver, types: sema.types)
         let lessSpecific = Set(receiverTypes.compactMap { candidate, candidateReceiver -> SymbolID? in
-            guard remainingCandidates.contains(candidate), specificityCandidates.contains(candidate) else { return nil }
+            guard specificityCandidates.contains(candidate) else { return nil }
             let candidateNominal = driver.helpers.nominalSymbol(of: candidateReceiver, types: sema.types)
             let hasMoreSpecific = receiverTypes.contains { other, otherReceiver in
-                guard remainingCandidates.contains(other), specificityCandidates.contains(other), candidate != other else { return false }
+                guard specificityCandidates.contains(other), candidate != other else { return false }
                 let nominallyMoreSpecific: Bool = if let actualNominal,
                                                      let candidateNominal,
                                                      let otherNominal = driver.helpers.nominalSymbol(of: otherReceiver, types: sema.types)
@@ -279,7 +244,7 @@ extension CallTypeChecker {
             }
             return hasMoreSpecific ? candidate : nil
         })
-        let filtered = remainingCandidates.filter { !lessSpecific.contains($0) }
+        let filtered = candidates.filter { !lessSpecific.contains($0) }
         return filtered.isEmpty ? candidates : filtered
     }
 
