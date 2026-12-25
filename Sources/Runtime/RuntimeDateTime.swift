@@ -261,19 +261,70 @@ public func __kk_time_zone_get_default() -> Int {
     registerRuntimeObject(RuntimeTimeZoneBox(.current), typeID: runtimeTimeZoneNominalTypeID)
 }
 
+// java.util.TimeZone accepts a case-sensitive GMT custom ID with one/two
+// hour digits, optional two minute digits (with or without a colon), and
+// normalizes it to GMT±HH:mm. Foundation's parser is not the Java grammar.
+private func runtimeJavaCustomTimeZone(_ id: String) -> RuntimeTimeZoneBox? {
+    let bytes = Array(id.utf8)
+    guard bytes.count >= 5, bytes.prefix(3).elementsEqual([0x47, 0x4D, 0x54]),
+          bytes[3] == 0x2B || bytes[3] == 0x2D else { return nil }
+    let parts = bytes.dropFirst(4).split(separator: 0x3A, omittingEmptySubsequences: false)
+    func decimal(_ digits: ArraySlice<UInt8>) -> Int? {
+        guard !digits.isEmpty, digits.allSatisfy({ (0x30 ... 0x39).contains($0) }) else { return nil }
+        return digits.reduce(0) { $0 * 10 + Int($1 - 0x30) }
+    }
+    let hours: Int
+    let minutes: Int
+    switch parts.count {
+    case 1:
+        let digits = parts[0]
+        guard (1 ... 4).contains(digits.count) else { return nil }
+        if digits.count <= 2 {
+            guard let parsed = decimal(digits) else { return nil }
+            hours = parsed
+            minutes = 0
+        } else {
+            guard let h = decimal(digits.dropLast(2)),
+                  let m = decimal(digits.suffix(2)) else { return nil }
+            hours = h
+            minutes = m
+        }
+    case 2:
+        guard (1 ... 2).contains(parts[0].count), parts[1].count == 2,
+              let h = decimal(parts[0]), let m = decimal(parts[1]) else { return nil }
+        hours = h
+        minutes = m
+    default:
+        return nil
+    }
+    guard hours <= 23, minutes <= 59 else { return nil }
+    let sign = bytes[3] == 0x2D ? -1 : 1
+    let seconds = sign * (hours * 3_600 + minutes * 60)
+    // Foundation limits fixed offsets to ±18h. Do not fabricate a time zone
+    // that Calendar would interpret incorrectly outside that range.
+    guard let zone = Foundation.TimeZone(secondsFromGMT: seconds) else { return nil }
+    let hourText = hours < 10 ? "0\(hours)" : "\(hours)"
+    let minuteText = minutes < 10 ? "0\(minutes)" : "\(minutes)"
+    let signText = sign < 0 ? "-" : "+"
+    return RuntimeTimeZoneBox(zone, identifier: "GMT\(signText)\(hourText):\(minuteText)")
+}
+
+private func runtimeJavaTimeZone(_ id: String) -> RuntimeTimeZoneBox {
+    let upper = id.uppercased()
+    if ["GMT+", "GMT-", "UTC+", "UTC-", "UT+", "UT-"].contains(where: { upper.hasPrefix($0) }) {
+        if let custom = runtimeJavaCustomTimeZone(id) { return custom }
+    } else if let timeZone = Foundation.TimeZone(identifier: id) {
+        return RuntimeTimeZoneBox(timeZone, identifier: id)
+    }
+    return RuntimeTimeZoneBox(Foundation.TimeZone(secondsFromGMT: 0)!)
+}
+
 @_cdecl("__kk_time_zone_get_time_zone")
 public func __kk_time_zone_get_time_zone(_ idRaw: Int) -> Int {
     guard let id = runtimeStringBox(fromRaw: idRaw)?.value else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_time_zone_get_time_zone received invalid String handle")
     }
-    if let timeZone = Foundation.TimeZone(identifier: id) {
-        return registerRuntimeObject(
-            RuntimeTimeZoneBox(timeZone, identifier: id),
-            typeID: runtimeTimeZoneNominalTypeID
-        )
-    }
-    let fallback = Foundation.TimeZone(secondsFromGMT: 0)!
-    return registerRuntimeObject(RuntimeTimeZoneBox(fallback), typeID: runtimeTimeZoneNominalTypeID)
+    return registerRuntimeObject(runtimeJavaTimeZone(id), typeID: runtimeTimeZoneNominalTypeID)
 }
 
 @_cdecl("__kk_time_zone_get_id")
