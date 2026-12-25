@@ -842,37 +842,4 @@ extension CallTypeChecker {
         }
     }
 
-    func tryInferNumericCompanionMemberCall(
-        _ id: ExprID,
-        receiverID: ExprID,
-        calleeName: InternedString,
-        args: [CallArgument],
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) -> TypeID? {
-        let ast = ctx.ast
-        let sema = ctx.sema
-        let interner = ctx.interner
-
-        guard case let .nameRef(receiverName, _) = ast.arena.expr(receiverID),
-              locals[receiverName] == nil
-        else {
-            return nil
-        }
-
-        let receiverStr = interner.resolve(receiverName)
-        let memberStr = interner.resolve(calleeName)
-
-        if args.isEmpty,
-           let (constantType, constantValue) = numericCompanionConstant(
-               typeName: receiverStr, memberName: memberStr)
-        {
-            sema.bindings.bindConstExprValue(id, value: constantValue)
-            sema.bindings.bindExprType(id, type: constantType)
-            return constantType
-        }
-
-        return nil
-    }
-
 }
