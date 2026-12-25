@@ -111,6 +111,38 @@ private fun caseRangedTextEncoding() {
     }
 }
 
+private class FoldObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun foldEscape(src: CharSequence): Int {
+    src.scan("") { a, b -> if (b == 'b') return 42 else a + b }
+    return -1
+}
+private fun caseCharSequenceRunningFold() {
+    val empty: CharSequence = ""
+    println(empty.runningFold("z") { a, b -> error("empty") })
+    println(empty.runningFoldIndexed<String?>(null) { i, a, b -> error("empty") })
+    val text: CharSequence = "abcd"
+    println(text.runningFold("") { a, b -> a + b })
+    println(text.runningFoldIndexed(0) { i, a, b -> a + i })
+    println(text.scan<String?>(null) { a, b -> if (b == 'b') null else "$a$b" })
+    println(text.scanIndexed("") { i, a, b -> "$a$i$b" })
+    val o = FoldObserved("abcd")
+    println(o.runningFold("") { a, b -> a + b }); println("${o.lengths}:${o.reads}")
+    val p = FoldObserved("abcd")
+    println(p.runningFoldIndexed("") { i, a, b -> a + b }); println("${p.lengths}:${p.reads}")
+    val b = StringBuilder("abc")
+    println(b.runningFold("") { a, c -> if (c == 'b') b.append('z'); a + c }); println(b)
+    val c = StringBuilder("abc")
+    println(c.runningFoldIndexed("") { i, a, ch -> if (ch == 'b') c.append('z'); a + ch }); println(c)
+    println(foldEscape("ab")); println(foldEscape("ac"))
+}
+
 private fun caseNullableAndInlineTextReferences() {
     val missing: String? = null
     val fromNull: (CharSequence?) -> Boolean = missing::contentEquals
@@ -618,6 +650,8 @@ fun main() {
     caseRangedTextEncoding()
     println("[nullable_and_inline_text_references]")
     caseNullableAndInlineTextReferences()
+    println("[charsequence_running_fold]")
+    caseCharSequenceRunningFold()
     println("[replace_first_char_names_and_text]")
     caseReplaceFirstCharNamesAndText()
     println("[own_stdlib_char_companion_surrogate_constants]")
