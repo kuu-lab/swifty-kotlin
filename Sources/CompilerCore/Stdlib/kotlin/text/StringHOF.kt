@@ -481,20 +481,18 @@ public fun CharSequence.randomOrNull(random: Random): Char? {
     return get(random.nextInt(length))
 }
 
-public fun CharSequence.any(predicate: (Char) -> Boolean): Boolean {
+public inline fun CharSequence.any(predicate: (Char) -> Boolean): Boolean {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         if (predicate(this[i])) return true
         i++
     }
     return false
 }
 
-public fun CharSequence.all(predicate: (Char) -> Boolean): Boolean {
+public inline fun CharSequence.all(predicate: (Char) -> Boolean): Boolean {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         if (!predicate(this[i])) return false
         i++
     }
@@ -520,11 +518,10 @@ public inline fun CharSequence.count(): Int {
     return length
 }
 
-public fun CharSequence.count(predicate: (Char) -> Boolean): Int {
+public inline fun CharSequence.count(predicate: (Char) -> Boolean): Int {
     var count = 0
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         if (predicate(this[i])) count++
         i++
     }

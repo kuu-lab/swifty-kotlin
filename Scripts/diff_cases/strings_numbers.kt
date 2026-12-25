@@ -800,6 +800,70 @@ private fun case_string_hof_scalars() {
     val text = "abca"
     val charSequence: CharSequence = text
 
+    class MutablePredicateText(initial: String) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    fun observePredicate(mode: String, initial: String, mutate: String?, match: Int, throws: Boolean = false) {
+        val input = MutablePredicateText(initial)
+        val visited = mutableListOf<Int>()
+        val predicate = { c: Char ->
+            visited.add(c.code)
+            if (visited.size == 1 && mutate != null) input.value = mutate
+            if (throws && c == 'b') throw IllegalStateException("predicate:$mode")
+            if (mode == "all") c.code != match else c.code == match
+        }
+        try {
+            when (mode) {
+                "any" -> println(input.any(predicate))
+                "all" -> println(input.all(predicate))
+                else -> println(input.count(predicate))
+            }
+        } catch (_: IndexOutOfBoundsException) {
+            println("index-error")
+        } catch (error: IllegalStateException) {
+            println(error.message)
+        }
+        println(visited)
+        println(input.events)
+    }
+    for (mode in listOf("any", "all", "count")) {
+        observePredicate(mode, "a", "ab", 'b'.code)
+        observePredicate(mode, "abc", "a", if (mode == "count") 'a'.code else 'z'.code)
+        observePredicate(mode, "abc", "abcd", 'a'.code)
+        observePredicate(mode, "😀", null, 56832)
+        observePredicate(mode, "", null, 'a'.code)
+        observePredicate(mode, "abc", null, 'z'.code, true)
+    }
+    fun escapeAny(input: MutablePredicateText): Int {
+        input.any { if (it == 'b') return it.code; false }
+        return -1
+    }
+    fun escapeAll(input: MutablePredicateText): Int {
+        input.all { if (it == 'b') return it.code; true }
+        return -1
+    }
+    fun escapeCount(input: MutablePredicateText): Int {
+        input.count { if (it == 'b') return it.code; false }
+        return -1
+    }
+    val anyEscape = MutablePredicateText("abc")
+    println(escapeAny(anyEscape))
+    println(anyEscape.events)
+    val allEscape = MutablePredicateText("abc")
+    println(escapeAll(allEscape))
+    println(allEscape.events)
+    val countEscape = MutablePredicateText("abc")
+    println(escapeCount(countEscape))
+    println(countEscape.events)
+
     println(text.count { it == 'a' })
     println(charSequence.count { it > 'b' })
     println("".any { true })
