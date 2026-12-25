@@ -1900,6 +1900,34 @@ fun runningReduceFailOnTwo(value: Int): Int {
     return value
 }
 
+private class RunningReduceDispatchProbe(private val count: Int, private val failure: Int) : AbstractList<Int>() {
+    var calls = ""
+    override val size: Int get() {
+        calls += "S"
+        if (failure == 2) throw IllegalStateException("reduce size")
+        return count
+    }
+    override fun get(index: Int): Int {
+        calls += "G"
+        return index + 1
+    }
+    override fun iterator(): Iterator<Int> {
+        calls += "I"
+        if (failure == 1) throw IllegalStateException("reduce iterator")
+        val inner = (if (count == 0) emptyList<Int>() else listOf(1, 2)).iterator()
+        return object : Iterator<Int> {
+            override fun hasNext(): Boolean {
+                calls += "H"
+                return inner.hasNext()
+            }
+            override fun next(): Int {
+                calls += "N"
+                return inner.next()
+            }
+        }
+    }
+}
+
 private fun caseIterableRunningReduceGenericOverloads() {
     val widened: Iterable<Int> = listOf(1, 2, 3)
     println(widened.runningReduce { acc, value -> acc + value })
@@ -1934,6 +1962,26 @@ private fun caseIterableRunningReduceGenericOverloads() {
 
     println(listOf(1, 2, 3).runningReduce { acc, value -> acc + value })
     println(listOf(1, 2, 3).asSequence().runningReduce { acc, value -> acc + value }.toList())
+
+    for (mode in 0..3) {
+        for (scenario in 0..3) {
+            val probe = RunningReduceDispatchProbe(if (scenario == 0) 0 else 2, if (scenario < 2) 0 else scenario - 1)
+            val list: List<Int> = probe
+            val iterable: Iterable<Int> = probe
+            try {
+                val reduced = when (mode) {
+                    0 -> list.runningReduce { acc, value -> probe.calls += "C"; acc + value }
+                    1 -> list.runningReduceIndexed { index, acc, value -> probe.calls += "C"; index + acc + value }
+                    2 -> iterable.runningReduce { acc, value -> probe.calls += "C"; acc + value }
+                    else -> iterable.runningReduceIndexed { index, acc, value -> probe.calls += "C"; index + acc + value }
+                }
+                println(reduced)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
+    }
 }
 
 private fun caseIterableRunningReductionsUseDeclaredOverloads() {

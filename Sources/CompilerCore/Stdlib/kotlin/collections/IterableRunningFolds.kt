@@ -17,7 +17,8 @@ public inline fun <S, T : S> Iterable<T>.runningReduce(operation: (acc: S, T) ->
     val iterator = this.iterator()
     if (!iterator.hasNext()) return emptyList()
     var accumulator: S = iterator.next()
-    val result = mutableListOf<S>()
+    val estimatedSize = if (this is Collection<*>) this.size else 10
+    val result = ArrayList<S>(estimatedSize)
     result.add(accumulator)
     while (iterator.hasNext()) {
         accumulator = operation(accumulator, iterator.next())
