@@ -3,6 +3,48 @@
 import Testing
 
 struct PropertyInitializationLeanTests {
+    @Test func ordinaryExtensionInitializersHaveNoBackingField() throws {
+        let source = """
+        class Box
+        val Box.top: Int = 1
+        var Box.write: Int = 2
+        class Holder {
+            val Box.member: Int = 3
+            var Box.rw: Int = 4
+        }
+        """
+        let code = "KSWIFTK-SEMA-EXTENSION-PROPERTY-INITIALIZER"
+        let ctx = try semaContext(
+            from: source,
+            expecting: [.error(code, containing: "no backing field", count: 4)],
+            includeStdlib: false
+        )
+        let diagnostics = ctx.errorDiagnostics.filter { $0.code == code }
+        #expect(diagnostics.count == 4)
+        let bytes = Array(source.utf8)
+        let ranges = try diagnostics.map { try #require($0.primaryRange) }
+        #expect(ranges.map {
+            String(decoding: bytes[$0.start.offset..<$0.end.offset], as: UTF8.self)
+        } == ["1", "2", "3", "4"])
+    }
+
+    @Test func ordinaryComputedExtensionsAndStoredCompanionExtensionsRemainValid() throws {
+        _ = try semaContext(from: """
+        class Box
+        val Box.read: Int get() = 1
+        class Holder {
+            var stored = 3
+            var Box.rw: Int get() = stored
+                set(value) { stored = value }
+        }
+        interface Face { val Box.abstractValue: Int }
+        abstract class Abstract { abstract val Box.abstractValue: Int }
+        companion val Box.stored: Int = 7
+        @Suppress("EXTENSION_PROPERTY_WITH_BACKING_FIELD")
+        val Box.suppressed: Int = 8
+        """, includeStdlib: false)
+    }
+
     @Test func reportsInitializationAndExtensionDiagnosticsInSourceOrder() throws {
         let source = """
         internal var stored: Int

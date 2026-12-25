@@ -126,6 +126,7 @@ def run (input : Input) : Result :=
     hasDelegate := input.hasDelegate
     hasExplicitBackingField := input.hasExplicitBackingField
     isExtension := input.isExtension
+    isCompanion := input.modifiers &&& ((1 : UInt32) <<< 24) != 0
     isVar := input.isVar
     getter := input.getter
     setter := input.setter }

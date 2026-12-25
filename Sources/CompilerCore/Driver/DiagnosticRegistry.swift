@@ -158,6 +158,7 @@ enum DiagnosticRegistry {
         "ARGUMENT_TYPE_MISMATCH": [
             "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-TYPE", "KSWIFTK-SEMA-0473",
         ],
+        "EXTENSION_PROPERTY_WITH_BACKING_FIELD": ["KSWIFTK-SEMA-EXTENSION-PROPERTY-INITIALIZER"],
         "GETTER_VISIBILITY_DIFFERS_FROM_PROPERTY_VISIBILITY": ["KSWIFTK-SEMA-0476"],
         "SETTER_VISIBILITY_INCONSISTENT_WITH_PROPERTY_VISIBILITY": ["KSWIFTK-SEMA-0477"],
         "CANNOT_WEAKEN_ACCESS_PRIVILEGE": ["KSWIFTK-SEMA-0478"],
@@ -1144,6 +1145,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "Extension property must have accessors or be abstract."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-EXTENSION-PROPERTY-INITIALIZER",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Extension property cannot be initialized because it has no backing field."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0426",
