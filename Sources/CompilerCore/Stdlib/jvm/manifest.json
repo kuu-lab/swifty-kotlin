@@ -1657,6 +1657,12 @@
       "onlyForStdlibBuild": true
     },
     {
+      "path": "kotlin/text/StringsCommonEdges.kt",
+      "virtualPath": "<kswiftk-jvm>/strings-common-edges.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "kotlin/text/CharacterBoundaries.kt",
       "virtualPath": "<kswiftk-jvm>/character-boundaries.kt",
       "excludeFromStdlibBuild": true,
