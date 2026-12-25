@@ -143,6 +143,12 @@ func runtimePropagateThrownOrTrap(
 /// Decode before mapping and re-encode afterwards so literal private-use scalars
 /// cannot be confused with the runtime's escaped surrogate representation.
 func runtimeKotlinCaseMapped(_ source: String, mapping: (String) -> String) -> String {
+    // The empty input has no mapped run. Without NUL or the surrogate
+    // escape, the entire source is one valid Unicode run.
+    if source.isEmpty { return "" }
+    if !source.unicodeScalars.contains(where: { $0.value == 0 || $0.value == 0xE800 }) {
+        return KotlinStringSurrogateEncoding.encode(mapping(source))
+    }
     let units = runtimeKotlinStringUTF16CodeUnits(source)
     var result: [UInt16] = []
     result.reserveCapacity(units.count)
