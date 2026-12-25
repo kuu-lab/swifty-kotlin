@@ -3935,6 +3935,18 @@ private fun caseIterableToCollectionDestination() {
     println("singleton=$singleton")
 }
 
+private fun caseArrayToCollectionDestination() {
+    val values: Array<out String?> = arrayOf("a", null, "a", "b")
+    val list = arrayListOf<Any?>("seed")
+    val appended: java.util.ArrayList<Any?> = values.toCollection(destination = list)
+    println("list=$list:${appended === list}")
+    val set = linkedSetOf<Any?>("seed")
+    val gathered: java.util.LinkedHashSet<Any?> = values.toCollection(set)
+    println("set=$set:${gathered === set}")
+    val untouched = emptyArray<String?>().toCollection(list)
+    println("empty=$untouched:${untouched === list}")
+}
+
 private fun caseIterableTraversal() {
     val nested: Iterable<Iterable<String?>> = listOf(
         emptyList(), SearchInput(listOf("first", null)), listOf("last"), emptyList()
@@ -4345,6 +4357,8 @@ fun main() {
     caseArraySortedSets()
     println("[array_components]")
     caseJvmArrayComponents()
+    println("[array_to_collection_destination]")
+    caseArrayToCollectionDestination()
     println("[array_slice_array_collection]")
     caseArraySliceArrayCollection()
     println("[ordinary_nested_array_flatten]")

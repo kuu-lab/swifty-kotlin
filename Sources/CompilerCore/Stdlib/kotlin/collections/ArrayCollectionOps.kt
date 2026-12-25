@@ -54,9 +54,6 @@ public fun <T : Any> Array<T?>.requireNoNulls(): Array<T> {
     return this as Array<T>
 }
 
-public fun <T, C : MutableCollection<in T>> Array<out T>.toCollection(destination: C): C =
-    asIterable().toCollection(destination)
-
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 @kotlin.jvm.JvmName("flatMapSequenceTo")

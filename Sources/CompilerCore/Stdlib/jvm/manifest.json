@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "commonSources": [
+    "kotlin/collections/ArrayToCollection.kt",
     "kotlin/collections/ArrayFlatten/Arrays.kt",
     "kotlin/collections/IterableToCollection.kt",
     "kotlin/collections/IterableComparatorExtrema/Collections.kt",
@@ -1459,6 +1460,13 @@
     {
       "path": "kotlin/collections/ArrayFlatten/Arrays.kt",
       "virtualPath": "<kswiftk-jvm>/array-flatten.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/ArrayToCollection.kt",
+      "virtualPath": "<kswiftk-jvm>/array-to-collection-common.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
       "commonSource": true
