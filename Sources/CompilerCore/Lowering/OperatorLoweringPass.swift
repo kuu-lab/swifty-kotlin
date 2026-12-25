@@ -43,8 +43,6 @@ final class OperatorLoweringPass: LoweringPass {
                         symbols: ctx.sema?.symbols,
                         newBody: &newBody
                     )
-                case .call:
-                    newBody.append(instruction)
                 default:
                     newBody.append(instruction)
                 }
@@ -626,12 +624,8 @@ final class OperatorLoweringPass: LoweringPass {
     /// comparison's own Boolean result type, or later ABI lowering misreads the
     /// widened numeric value as a boxed Boolean needing its own unboxing.
     private func widenedPrimitiveType(rank: Int, types: TypeSystem?) -> TypeID? {
-        guard let types else { return nil }
-        switch rank {
-        case 2: return types.make(.primitive(.double, .nonNull))
-        case 1: return types.make(.primitive(.float, .nonNull))
-        default: return nil
-        }
+        guard let types, rank == 1 || rank == 2 else { return nil }
+        return types.make(.primitive(rank == 2 ? .double : .float, .nonNull))
     }
 
     private func conversionCallee(fromRank: Int, toRank: Int, interner: StringInterner) -> InternedString {
