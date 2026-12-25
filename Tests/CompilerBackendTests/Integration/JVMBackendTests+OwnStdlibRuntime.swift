@@ -494,7 +494,7 @@ extension JVMBackendTests {
     func ownStdlibOrdinaryClassComponentTypePreservesAnnotationClassArrays() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            """
+            try """
             import kotlin.reflect.*
             annotation class Types(val classes: Array<KClass<*>>)
             fun main() {
@@ -519,7 +519,7 @@ extension JVMBackendTests {
     func ownStdlibOrdinaryClassInstanceRetainsBoxedAndValueClassSemantics() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            """
+            try """
             import kotlin.reflect.*
             interface Face
             open class Parent
@@ -563,7 +563,7 @@ extension JVMBackendTests {
     func ownStdlibDeclaredMemberArraysPreserveOverloadAndFieldIdentity() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            """
+            try """
             import kotlin.reflect.*
             import kotlin.reflect.full.*
             object Singleton
@@ -598,7 +598,7 @@ extension JVMBackendTests {
     func ownStdlibOrdinaryClassAnnotationAndNestedClasses() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            """
+            try """
             import kotlin.reflect.full.*
             annotation class Mark(val name: String = "default", val amount: Int = 7)
             class Outer {
