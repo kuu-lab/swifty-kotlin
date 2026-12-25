@@ -138,9 +138,6 @@ extension CallTypeChecker {
                         && (isAddAllArrayArgument || isAddAllSequenceArgument || isAddAllIterableArgument)
                 )
         }
-        if memberName == knownNames.putAll {
-            return isMutableMapReceiver
-        }
         if memberName == knownNames.requireNoNulls {
             return !isMapReceiver && (isNominalIterableReceiver || isListReceiver || isSetReceiver || isSequenceReceiver)
         }
@@ -255,7 +252,7 @@ extension CallTypeChecker {
              knownNames.maxWith, knownNames.maxWithOrNull,
              knownNames.minWith, knownNames.minWithOrNull:
             return argCount == 1
-        case knownNames.toCollection, knownNames.filterNotNullTo:
+        case knownNames.toCollection:
             return argCount == 1
         case knownNames.reduceTo:
             return argCount == 2

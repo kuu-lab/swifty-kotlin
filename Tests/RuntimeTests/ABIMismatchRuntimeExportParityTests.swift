@@ -142,6 +142,27 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testKClassNameRegistrationsHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["__kk_kclass_register_display_name", "__kk_kclass_register_cast_name"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == [RuntimeABICType.intptr.rawValue, RuntimeABICType.intptr.rawValue])
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == RuntimeABICType.intptr.rawValue)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+        // Object initialization is not a pure metadata registration.
+        let checked = try #require(RuntimeABISpec.byName["__kk_kclass_object_instance"])
+        #expect(checked.isThrowing)
+        let checkedHasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+        #expect(checkedHasThrownResult)
+        #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(checked.name))
+    }
+
+    @Test
     func testPinnedHandleLifecycleHasNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in ["kk_pin_object", "kk_pinned_get", "kk_unpin_object"] {
@@ -309,6 +330,25 @@ struct ABIMismatchRuntimeExportParityTests {
             let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
             #expect(hasThrownResult)
         }
+    }
+
+    @Test
+    func testKClassMetadataRegistrationHasNoThrownResultChannel() throws {
+        let name = "__kk_kclass_register_metadata"
+        let exports = try runtimeExportedABIs()
+        let export = try #require(exports.first { $0.name == name })
+        let spec = try #require(RuntimeABISpec.byName[name])
+        #expect(!spec.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        #expect(spec.parameterTypeStrings == Array(repeating: RuntimeABICType.intptr.rawValue, count: 8))
+        #expect(spec.parameterTypeStrings == export.parameterTypes)
+        #expect(spec.returnTypeString == RuntimeABICType.intptr.rawValue)
+        #expect(spec.returnTypeString == export.returnType)
+        let checked = try #require(RuntimeABISpec.byName["__kk_kclass_object_instance"])
+        let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+        #expect(checked.isThrowing)
+        #expect(hasThrownResult)
+        #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(checked.name))
     }
 
     @Test

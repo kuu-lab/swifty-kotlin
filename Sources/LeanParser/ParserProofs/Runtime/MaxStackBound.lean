@@ -2,7 +2,7 @@
 Record-shaped max-stack site requirement for the generated word binding.
 Input: base, count, then per-element width.
 -/
-import ParserProofs.JVMFramePlans
+import BackendProofs.JVMFramePlans
 
 namespace ParserProofs.Runtime.MaxStackBound
 
