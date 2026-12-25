@@ -297,6 +297,34 @@ struct RuntimeBigDecimalTests {
     }
 
     @Test
+    func testZeroBigDecimalExactAndMathContextDivisionClampPreferredScale() {
+        let cases: [(lhs: String, rhs: String, expected: String?, scale: Int)] = [
+            ("0E+2147483647", "1E-12", "0E+2147483648", Int(Int32.min)),
+            ("0E-2147483647", "1E+12", "0E-2147483647", Int(Int32.max)),
+            ("0.00", "-1.0", "0.0", 1),
+            ("0E-2147483647", "0", nil, 0),
+            ("0", "0E+2147483647", nil, 0),
+        ]
+        for row in cases {
+            let lhs = makeBigDecimal(row.lhs)
+            let rhs = makeBigDecimal(row.rhs)
+            for precision in [-1, 0, 1, 16] {
+                var thrown = 0
+                let result = precision < 0
+                    ? __kk_bignum_divide(lhs, rhs, &thrown)
+                    : __kk_bignum_divideMathContext(lhs, rhs, precision, 7, &thrown)
+                if let expected = row.expected {
+                    #expect(thrown == 0)
+                    #expect(stringValue(__kk_bignum_toString(result)) == expected)
+                    #expect(__kk_bignum_scale(result) == row.scale)
+                } else {
+                    #expect(thrown != 0)
+                }
+            }
+        }
+    }
+
+    @Test
     func testBigDecimalNominalTypeChecks() {
         var thrown = 0
         let value = withFlatString("10.5") { data, length, byteCount, hash in
