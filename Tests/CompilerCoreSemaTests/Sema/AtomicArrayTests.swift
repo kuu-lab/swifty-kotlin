@@ -6,12 +6,16 @@ import Testing
 private func expectLegacyPrimitiveArrayMembers(
     _ ctx: CompilationContext,
     ownerFQName: [InternedString],
-    valueType: TypeID
+    valueType: TypeID,
+    mode: NativeStdlibOwnershipMode = .source
 ) throws {
     let sema = try #require(ctx.sema)
     let ast = try #require(ctx.ast)
     let owner = try #require(sema.symbols.lookupNominal(fqName: ownerFQName))
     let indexType = sema.types.intType
+    let names = KnownCompilerNames(interner: ctx.interner)
+    #expect(names.atomicScalarFactoryFQNames.contains(ownerFQName))
+    #expect(!names.atomicMigrationReceiverFQNames.contains(ownerFQName))
     for (name, alias, labels) in [
         ("loadAt", "aliasLoad", ["index"]),
         ("storeAt", "aliasStore", ["index", "value"]),
@@ -32,7 +36,7 @@ private func expectLegacyPrimitiveArrayMembers(
             .filter { sema.symbols.symbol($0)?.kind == .function }
         let member = try #require(members.count == 1 ? members.first : nil)
         #expect(sema.symbols.parentSymbol(for: member) == owner)
-        #expect(sema.symbols.isSourceBackedSymbol(member))
+        #expect(mode.matchesOrigin(of: member, in: ctx))
         #expect(!sema.symbols.isSyntheticStubSymbol(member))
         let signature = try #require(sema.symbols.functionSignature(for: member))
         #expect(signature.parameterTypes == [indexType] + Array(repeating: valueType, count: labels.count - 1))
@@ -50,12 +54,69 @@ private func expectLegacyPrimitiveArrayMembers(
         let chosen = try #require(sema.bindings.callBinding(for: aliasCall)?.chosenCallee)
         #expect(chosen != member)
         #expect(sema.symbols.symbol(chosen)?.fqName == Array(ownerFQName.dropLast()) + [interned])
-        #expect(sema.symbols.isSourceBackedSymbol(chosen))
+        #expect(mode.matchesOrigin(of: chosen, in: ctx))
     }
 }
 
 @Suite
 struct AtomicLongArrayCompareAndExchangeSourceTests {
+
+    @Test(arguments: ["Int", "Long"])
+    func legacyArrayArtifactUsesOrdinaryMembersAndExplicitAliases(kind: String) throws {
+        let literal = kind == "Long" ? "1L" : "1"
+        let ctx = try NativeStdlibOwnershipMode.artifact.context(for: """
+            @file:OptIn(kotlin.ExperimentalStdlibApi::class)
+            import kotlin.concurrent.Atomic\(kind)Array
+            import kotlin.concurrent.loadAt as aliasLoad
+            import kotlin.concurrent.storeAt as aliasStore
+            import kotlin.concurrent.get as aliasGet
+            import kotlin.concurrent.set as aliasSet
+            import kotlin.concurrent.exchangeAt as aliasExchange
+            import kotlin.concurrent.compareAndSetAt as aliasCAS
+            import kotlin.concurrent.compareAndExchangeAt as aliasCAX
+            import kotlin.concurrent.fetchAndAddAt as aliasOldAdd
+            import kotlin.concurrent.addAndFetchAt as aliasNewAdd
+            import kotlin.concurrent.fetchAndIncrementAt as aliasOldInc
+            import kotlin.concurrent.incrementAndFetchAt as aliasNewInc
+            import kotlin.concurrent.fetchAndDecrementAt as aliasOldDec
+            import kotlin.concurrent.decrementAndFetchAt as aliasNewDec
+            fun probe(a: Atomic\(kind)Array) {
+                a.loadAt(index = 0)
+                a.storeAt(index = 0, value = \(literal))
+                a.get(index = 0)
+                a.set(index = 0, value = \(literal))
+                a.exchangeAt(index = 0, newValue = \(literal))
+                a.compareAndSetAt(index = 0, expectedValue = \(literal), update = \(literal))
+                a.compareAndExchangeAt(index = 0, expectedValue = \(literal), update = \(literal))
+                a.fetchAndAddAt(index = 0, delta = \(literal))
+                a.addAndFetchAt(index = 0, delta = \(literal))
+                a.fetchAndIncrementAt(index = 0)
+                a.incrementAndFetchAt(index = 0)
+                a.fetchAndDecrementAt(index = 0)
+                a.decrementAndFetchAt(index = 0)
+                a.aliasLoad(0)
+                a.aliasStore(0, \(literal))
+                a.aliasGet(0)
+                a.aliasSet(0, \(literal))
+                a.aliasExchange(0, \(literal))
+                a.aliasCAS(0, \(literal), \(literal))
+                a.aliasCAX(0, \(literal), \(literal))
+                a.aliasOldAdd(0, \(literal))
+                a.aliasNewAdd(0, \(literal))
+                a.aliasOldInc(0)
+                a.aliasNewInc(0)
+                a.aliasOldDec(0)
+                a.aliasNewDec(0)
+            }
+            """)
+        let sema = try #require(ctx.sema)
+        try expectLegacyPrimitiveArrayMembers(
+            ctx, ownerFQName: ["kotlin", "concurrent", "Atomic\(kind)Array"].map(ctx.interner.intern),
+            valueType: kind == "Long" ? sema.types.longType : sema.types.intType,
+            mode: .artifact
+        )
+    }
+
     @Test
     func canonicalLongArrayCompareAndExchangeUsesMemberAndKeepsOldImports() throws {
         let ctx = try semaContext(from: """
