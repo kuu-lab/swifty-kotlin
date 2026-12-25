@@ -167,6 +167,7 @@ enum DiagnosticRegistry {
             "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-ARITY", "KSWIFTK-SEMA-0480",
         ],
         "DATA_CLASS_COPY_VISIBILITY": ["KSWIFTK-SEMA-DATA-COPY-VISIBILITY"],
+        "USELESS_VARARG_ON_PARAMETER": ["KSWIFTK-SEMA-USELESS-ANONYMOUS-VARARG"],
         "NOT_YET_SUPPORTED_LOCAL_INLINE_FUNCTION": ["KSWIFTK-SEMA-0400"],
     ]
 
@@ -631,6 +632,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "Cannot access 'this' before the instance has been initialized."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-USELESS-ANONYMOUS-VARARG",
+            pass: "SEMA",
+            defaultSeverity: .warning,
+            summary: "The vararg modifier is ignored on parameters of anonymous functions."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-UNCHECKED-CAST",
