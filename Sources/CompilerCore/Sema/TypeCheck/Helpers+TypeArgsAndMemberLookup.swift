@@ -40,26 +40,16 @@ extension TypeCheckHelpers {
                 return replacement
             }
             return .invariant(applyAliasSubstitution(inner, argSubstitution: argSubstitution, sema: sema))
-        case let .out(inner):
+        case let .out(inner), let .in(inner):
             if case let .typeParam(tp) = sema.types.kind(of: inner),
                let replacement = argSubstitution[tp.symbol]
             {
                 if case .star = replacement { return .star }
                 let innerType = typeArgInnerTypeForCheck(replacement)
                 let resolved = tp.nullability == .nullable ? applyNullabilityForTypeCheck(innerType, types: sema.types) : innerType
-                return .out(resolved)
+                return arg.mapTypes { _ in resolved }
             }
-            return .out(applyAliasSubstitution(inner, argSubstitution: argSubstitution, sema: sema))
-        case let .in(inner):
-            if case let .typeParam(tp) = sema.types.kind(of: inner),
-               let replacement = argSubstitution[tp.symbol]
-            {
-                if case .star = replacement { return .star }
-                let innerType = typeArgInnerTypeForCheck(replacement)
-                let resolved = tp.nullability == .nullable ? applyNullabilityForTypeCheck(innerType, types: sema.types) : innerType
-                return .in(resolved)
-            }
-            return .in(applyAliasSubstitution(inner, argSubstitution: argSubstitution, sema: sema))
+            return arg.mapTypes { applyAliasSubstitution($0, argSubstitution: argSubstitution, sema: sema) }
         case .star:
             return .star
         }
