@@ -110,6 +110,23 @@ extension CoroutineLoweringPass {
             return nil
         }
 
+        // Mangled names are compatibility markers, not declaration
+        // identities. Keep real selected non-coroutine functions ordinary.
+        if call.callee != rewrite.runtimeWithTimeoutCallee,
+           call.callee != rewrite.runtimeWithTimeoutOrNullCallee,
+           let selected = call.symbol,
+           let sema = rewrite.ctx.sema,
+           let selectedInfo = sema.symbols.symbol(selected),
+           sema.symbols.isSourceBackedSymbol(selected),
+           !sema.symbols.isSyntheticStubSymbol(selected)
+        {
+            let expectedName = runtimeCallee == rewrite.runtimeWithTimeoutOrNullCallee
+                ? "withTimeoutOrNull" : "withTimeout"
+            guard selectedInfo.fqName
+                == ["kotlinx", "coroutines", expectedName].map(rewrite.ctx.interner.intern)
+            else { return nil }
+        }
+
         guard call.arguments.count >= 2 else {
             return nil
         }
