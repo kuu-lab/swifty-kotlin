@@ -604,7 +604,10 @@ run_jvm_runtime_parity() {
 run_case() {
   local file="$1" index="$2"
   local dir="$TEMP_DIR/$index"
-  mkdir -p "$dir"
+  if ! mkdir -p "$dir"; then
+    echo "FAIL $file (could not create case work directory)"
+    return 1
+  fi
   local ref_compile=0 candidate_compile=0 ref_run=0 candidate_run=0
   local ref_jar="$dir/reference.jar" candidate_out="$dir/candidate"
   local classpath_args=()
@@ -666,13 +669,27 @@ run_case() {
     wait "$ref_pid" || ref_compile=$?
     native_precompiled=1
   else
-    run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "${classpath_args[@]}" "$file" -include-runtime -d "$ref_jar" \
-      >"$dir/reference-compile.out" 2>"$dir/reference-compile.err" || ref_compile=$?
+    # Capture the compiler status inside the redirected group, not the
+    # status of opening its logs. A redirection error is not a rejection.
+    if {
+      run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "${classpath_args[@]}" "$file" -include-runtime -d "$ref_jar" || ref_compile=$?
+    } >"$dir/reference-compile.out" 2>"$dir/reference-compile.err"; then
+      :
+    else
+      echo "FAIL $file (could not open reference compile logs)"
+      return 1
+    fi
   fi
 
   if [[ "$file" == */compile_fail/*.kt ]]; then
-    run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" \
-      >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err" || candidate_compile=$?
+    if {
+      run_with_timeout "$COMPILE_TIMEOUT" "$KSWIFTC" --no-stdlib --stdlib-library "$STDLIB" "${CANDIDATE_FLAGS[@]}" "$file" -o "$candidate_out" || candidate_compile=$?
+    } >"$dir/candidate-compile.out" 2>"$dir/candidate-compile.err"; then
+      :
+    else
+      echo "FAIL $file (could not open candidate compile logs)"
+      return 1
+    fi
     # kotlinc COMPILATION_ERROR and kswiftc's diagnostic failure both use 1.
     # A timeout, missing executable, internal-error exit or signal termination
     # is not evidence that an invalid source was rejected by either compiler.
