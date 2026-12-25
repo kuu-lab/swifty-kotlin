@@ -234,7 +234,14 @@ extension CallTypeChecker {
 
         if let calleeName,
            calleeName == knownNames.suspendCoroutine,
-           args.count == 1
+           args.count == 1,
+           locals[calleeName] == nil,
+           !ctx.cachedScopeLookup(calleeName).contains(where: { candidate in
+               guard let symbol = ctx.cachedSymbol(candidate) else { return false }
+               return symbol.kind == .function
+                   && !symbol.flags.contains(.synthetic)
+                   && symbol.fqName != knownNames.kotlinSuspendCoroutineFQName
+           })
         {
             let resultType = expectedType ?? resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) ?? sema.types.anyType
             let continuationType: TypeID = if let continuationSymbol = continuationNominalSymbol(
