@@ -5,13 +5,15 @@ extension CoroutineLoweringPass {
         module: KIRModule,
         suspendFunctionSymbols: Set<SymbolID>,
         suspendFunctionNames: Set<InternedString>,
-        runtimeSuspendCallNames: Set<InternedString>
+        runtimeSuspendCallNames: Set<InternedString>,
+        symbolIdentityRequiredCallees: Set<InternedString> = []
     ) -> SuspendLoweringPlan {
         let stateBlocks = buildSuspendStateBlocks(
             originalBody: originalBody,
             suspendFunctionSymbols: suspendFunctionSymbols,
             suspendFunctionNames: suspendFunctionNames,
-            runtimeSuspendCallNames: runtimeSuspendCallNames
+            runtimeSuspendCallNames: runtimeSuspendCallNames,
+            symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
         )
         let liveOutByInstruction = computeLiveOutByInstruction(
             originalBody,
@@ -35,7 +37,8 @@ extension CoroutineLoweringPass {
                       callee: callInfo.callee,
                       suspendFunctionSymbols: suspendFunctionSymbols,
                       suspendFunctionNames: suspendFunctionNames,
-                      runtimeSuspendCallNames: runtimeSuspendCallNames
+                      runtimeSuspendCallNames: runtimeSuspendCallNames,
+                      symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
                   )
             else {
                 continue
@@ -64,7 +67,8 @@ extension CoroutineLoweringPass {
         originalBody: [KIRInstruction],
         suspendFunctionSymbols: Set<SymbolID>,
         suspendFunctionNames: Set<InternedString>,
-        runtimeSuspendCallNames: Set<InternedString>
+        runtimeSuspendCallNames: Set<InternedString>,
+        symbolIdentityRequiredCallees: Set<InternedString> = []
     ) -> [SuspendStateBlock] {
         let cfgBlocks = buildControlFlowBlocks(originalBody)
         guard !cfgBlocks.isEmpty else {
@@ -94,7 +98,8 @@ extension CoroutineLoweringPass {
                     callee: callInfo.callee,
                     suspendFunctionSymbols: suspendFunctionSymbols,
                     suspendFunctionNames: suspendFunctionNames,
-                    runtimeSuspendCallNames: runtimeSuspendCallNames
+                    runtimeSuspendCallNames: runtimeSuspendCallNames,
+                    symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
                 ) else {
                     continue
                 }
@@ -533,10 +538,17 @@ extension CoroutineLoweringPass {
         callee: InternedString,
         suspendFunctionSymbols: Set<SymbolID>,
         suspendFunctionNames: Set<InternedString>,
-        runtimeSuspendCallNames: Set<InternedString>
+        runtimeSuspendCallNames: Set<InternedString>,
+        symbolIdentityRequiredCallees: Set<InternedString> = []
     ) -> Bool {
         if let symbol, suspendFunctionSymbols.contains(symbol) {
             return true
+        }
+        // Certain legacy plain marker names are valid source spellings.
+        // A bound non-suspend declaration must not become a suspend call just
+        // because its spelling matches a symbol-less runtime marker.
+        if symbol != nil, symbolIdentityRequiredCallees.contains(callee) {
+            return false
         }
         if suspendFunctionNames.contains(callee) {
             return true
@@ -563,7 +575,8 @@ extension CoroutineLoweringPass {
         interner: StringInterner,
         suspendFunctionSymbols: Set<SymbolID>,
         suspendFunctionNames: Set<InternedString>,
-        runtimeSuspendCallNames: Set<InternedString>
+        runtimeSuspendCallNames: Set<InternedString>,
+        symbolIdentityRequiredCallees: Set<InternedString> = []
     ) -> Bool {
         var labelToInstructionIndex: [Int32: Int] = [:]
         for (index, instruction) in originalBody.enumerated() {
@@ -580,7 +593,8 @@ extension CoroutineLoweringPass {
                       callee: callInfo.callee,
                       suspendFunctionSymbols: suspendFunctionSymbols,
                       suspendFunctionNames: suspendFunctionNames,
-                      runtimeSuspendCallNames: runtimeSuspendCallNames
+                      runtimeSuspendCallNames: runtimeSuspendCallNames,
+                      symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
                   )
             else {
                 continue
@@ -616,7 +630,8 @@ extension CoroutineLoweringPass {
                             callee: nextCallInfo.callee,
                             suspendFunctionSymbols: suspendFunctionSymbols,
                             suspendFunctionNames: suspendFunctionNames,
-                            runtimeSuspendCallNames: runtimeSuspendCallNames
+                            runtimeSuspendCallNames: runtimeSuspendCallNames,
+                            symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
                         ),
                         hasDerivedArgument: nextCallInfo.arguments.contains(where: { derived.contains($0) }),
                         hasResult: nextCallInfo.result != nil

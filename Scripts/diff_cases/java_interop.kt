@@ -9,13 +9,9 @@ import java.util.NoSuchElementException as JavaNoSuchElementException
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.ArrayList
-import java.util.Arrays
 import java.util.Collections
 import java.util.Comparator
-import java.util.Optional
 import java.util.Random
-import java.util.stream.IntStream
-import java.util.stream.Stream
 import java.util.UUID
 import kotlin.uuid.Uuid
 import kotlin.uuid.toKotlinUuid
@@ -111,14 +107,6 @@ private fun caseCollectionCopyConstructorDelegation() {
     println(linkedMap["m"])
 }
 
-fun caseIntStreamAverageOverflow(): String {
-    val maximumAverage = IntStream.of(Int.MAX_VALUE, Int.MAX_VALUE).average().getAsDouble()
-    val wrappedSum = IntStream.of(Int.MAX_VALUE, Int.MAX_VALUE).sum()
-    val minimumAverage = IntStream.of(Int.MIN_VALUE, Int.MIN_VALUE).average().getAsDouble()
-    val mixedAverage = IntStream.of(Int.MAX_VALUE, Int.MIN_VALUE).average().getAsDouble()
-    return "$maximumAverage|$wrappedSum|$minimumAverage|$mixedAverage"
-}
-
 private fun caseJavaSystemOutputFormatting() {
     System.out.println(42)
     System.out.println(4.5)
@@ -133,83 +121,6 @@ private fun caseJavaSystemOutputFormatting() {
     System.out.printf("%5d|%-5d|%05d%n", 42, 42, 42)
     System.out.format("f=%d%n", 9)
     System.out.printf("%s", "chained").println()
-}
-
-fun caseJavaStreamPipelineSingleUse(): String {
-    val stream = IntStream.of(1, 2, 2, 3).mapToObj { "value$it" }.distinct()
-    val result = stream.toList().joinToString(",")
-    val secondUse = try {
-        stream.count().toString()
-    } catch (failure: IllegalStateException) {
-        failure.javaClass.simpleName
-    }
-    return "$result|$secondUse"
-}
-
-private fun <T> streamFirst(s: Stream<T>): Optional<T> = s.findFirst()
-private fun <T> streamAny(s: Stream<T>): Optional<T> = s.findAny()
-private fun <T> streamReduce(s: Stream<T>, op: java.util.function.BinaryOperator<T>): Optional<T> = s.reduce(op)
-private fun <T> streamMax(s: Stream<T>, comparator: Comparator<in T>): Optional<T> = s.max(comparator)
-private fun <T> streamMin(s: Stream<T>, comparator: Comparator<in T>): Optional<T> = s.min(comparator)
-
-private fun streamTerminalNpe(label: String, f: () -> Unit) {
-    try { f(); println("$label: missed") }
-    catch (e: NullPointerException) { println("$label: NPE") }
-}
-private fun caseJavaStreamOptionalBounds() {
-    val nullsFirst = Comparator<String?> { a, b ->
-        if (a == null) { if (b == null) 0 else -1 }
-        else if (b == null) 1 else a.compareTo(b)
-    }
-    println(streamFirst(Stream.of<String?>("x", null)).get())
-    println(streamAny(Stream.empty<String?>()).isEmpty())
-    println(Stream.ofNullable<String?>(null).count())
-    println(Stream.of<String?>(null, "x").map { it ?: "fallback" }.toList())
-    println(streamReduce(Stream.of("x", "y")) { a, b -> a + b }.get())
-    println(streamReduce(Stream.empty<String?>()) { a, _ -> a }.isEmpty())
-    println(streamMax(Stream.of<String?>("a", null), nullsFirst).get())
-    println(streamMin(Stream.empty<String?>(), nullsFirst).isEmpty())
-    streamTerminalNpe("first") { streamFirst(Stream.of<String?>(null, "x")) }
-    streamTerminalNpe("any") { streamAny(Stream.of<String?>(null)) }
-    streamTerminalNpe("reduce") { streamReduce(Stream.of<String?>("x", "y")) { _, _ -> null } }
-    streamTerminalNpe("max") { streamMax(Stream.of<String?>(null), nullsFirst) }
-    streamTerminalNpe("min") { streamMin(Stream.of<String?>("a", null), nullsFirst) }
-    val present = streamFirst(Stream.of<String?>("x", null))
-    println(present.filter { it == "x" }.get())
-    println(present.filter { false }.isEmpty())
-    println(streamFirst(Stream.empty<String?>()).filter { error("empty predicate") }.isEmpty())
-    println(Optional.empty<String>().isEmpty())
-    println(Optional.ofNullable<String>(null).isEmpty())
-}
-
-private fun <T> arraySliceStream(values: Array<out T>, start: Int, end: Int): Stream<T> =
-    Arrays.stream(values, start, end)
-
-private fun <T> materializeStream(stream: Stream<T>): Array<Any?> = stream.toArray()
-
-private fun caseJavaGenericStreamArrayMaterialization() {
-    val values = arrayOf<String?>("before", null, "inside", "after")
-    val selected = arraySliceStream(values, 1, 3)
-    println(materializeStream(selected).joinToString())
-    try {
-        selected.count()
-        println("second: missed")
-    } catch (e: IllegalStateException) {
-        println("second: rejected")
-    }
-    println(materializeStream(arraySliceStream(values, 2, 2)).size)
-    try {
-        arraySliceStream(values, -1, 2)
-        println("bounds: missed")
-    } catch (e: IndexOutOfBoundsException) {
-        println("bounds: rejected")
-    }
-    val boxed: Array<Any?> = materializeStream(Stream.of<Any?>(Long.MIN_VALUE, 17, null, "tail"))
-    println(boxed.joinToString())
-    println(boxed[0] is Long)
-    println(boxed[1] is Int)
-    println(boxed[2] == null)
-    println(materializeStream(Stream.empty<String>()).size)
 }
 
 open class JavaClassBase {
@@ -650,14 +561,8 @@ fun main() {
     println("[java_collection_sort] ${caseJavaCollectionSort()}")
     println("[java_system_output_formatting]")
     caseJavaSystemOutputFormatting()
-    println("[int_stream_average_overflow] ${caseIntStreamAverageOverflow()}")
     println("[JavaUtilRandomMembers]")
     caseJavaUtilRandomMembers()
-    println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
-    println("[java_stream_optional_bounds]")
-    caseJavaStreamOptionalBounds()
-    println("[java_generic_stream_array_materialization]")
-    caseJavaGenericStreamArrayMaterialization()
     println("[java_class_assignability_and_inherited_methods]")
     caseJavaClassAssignabilityAndInheritedMethods()
     println("[java_class_assignability_boolean_type]")

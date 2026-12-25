@@ -787,7 +787,7 @@ extension ExprTypeChecker {
                     return false
                 }
                 guard driver.callChecker.extensionSyntheticFallbackReceiverMatches(
-                    callSiteReceiver: nonNullReceiver,
+                    callSiteReceiver: effectiveReceiverType,
                     declaredReceiver: declaredReceiver,
                     sema: sema
                 ) else {
@@ -868,7 +868,7 @@ extension ExprTypeChecker {
                         for: signature,
                         targetSymbol: symbol,
                         bindReceiver: unboundClassType == nil,
-                        boundReceiver: unboundClassType == nil ? (symbol, nonNullReceiver) : nil,
+                        boundReceiver: unboundClassType == nil ? (symbol, effectiveReceiverType) : nil,
                         unboundReceiverType: unboundClassType,
                         expectedFunctionType: expectedFunctionType,
                         interner: interner,
@@ -1994,7 +1994,7 @@ extension ExprTypeChecker {
                       let declaredReceiver = sema.symbols.functionSignature(for: symbolID)?.receiverType
                 else { return false }
                 return driver.callChecker.extensionSyntheticFallbackReceiverMatches(
-                    callSiteReceiver: nonNullReceiver,
+                    callSiteReceiver: effectiveReceiverType,
                     declaredReceiver: declaredReceiver,
                     sema: sema
                 )
