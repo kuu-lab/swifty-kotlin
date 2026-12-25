@@ -218,6 +218,9 @@ private func runtimeIndexOfCodeUnits(
 ) -> Int? {
     let lastStart = units.count - needle.count
     guard start <= lastStart else { return nil }
+    if !ignoreCase, needle.count == 1 {
+        return units[start...].firstIndex(of: needle[0])
+    }
     var candidate = start
     while candidate <= lastStart {
         var offset = 0
