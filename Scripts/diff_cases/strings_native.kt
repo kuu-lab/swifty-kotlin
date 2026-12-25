@@ -4380,7 +4380,25 @@ private fun caseSingleByteCharsetControls() {
     println(String(byteArrayOf(0xED.toByte(), 0xA0.toByte(), 0x80.toByte()), Charsets.UTF_8).length)
 }
 
+private fun caseBuildStringImplicitReceiverMethods() {
+    println(buildString { append("x"); reverse() })
+    println(buildString { append("abc"); reverse() })
+    println(buildString { append("abc"); clear(); append("z") })
+    println(buildString { append("abc"); deleteAt(1) })
+    println(buildString { append("abc"); deleteCharAt(0) })
+    println(buildString { append("abc"); setCharAt(1, 'Y') })
+    println(buildString { append("abc"); set(2, 'Z') })
+    println(buildString { append("abc"); append(get(1)) })
+    println(buildString { append("ab"); append(capacity() > 0) })
+    println(buildString { append("ab"); ensureCapacity(64); trimToSize(); append("c") })
+    println(buildString { append("abcd"); setRange(1, 3, "XY") })
+    println(buildString { append("abcd"); deleteRange(1, 3) })
+    println(buildString { append("hello"); append(toString().length) })
+}
+
 fun main() {
+    println("[build_string_implicit_receiver_methods]")
+    caseBuildStringImplicitReceiverMethods()
     println("[migrated_char_sequence_if_empty_only_reads_length]")
     caseMigratedCharSequenceIfEmptyOnlyReadsLength()
     println("[migrated_hex_format_builder]")
