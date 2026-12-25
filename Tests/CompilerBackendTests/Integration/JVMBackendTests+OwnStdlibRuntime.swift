@@ -727,7 +727,7 @@ extension JVMBackendTests {
     func ownStdlibOrdinaryAnnotationTypeRetainsRepeatableExpansion() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            """
+            try """
             @Repeatable @Retention(AnnotationRetention.RUNTIME)
             annotation class Tag(val value: String)
             @Retention(AnnotationRetention.RUNTIME)
