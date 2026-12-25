@@ -2,7 +2,7 @@ import ParserProofs.Runtime.FrontendLexerRuntime
 import ParserProofs.Runtime.TypeArgumentsFFI
 import ParserProofs.Runtime.FrontendLiteralsRuntime
 import ParserProofs.FrontendLexer
-import ParserProofs.NumericLiteralScan
+import ParserProofs.LiteralScanAndTemplatePlans
 import ParserProofs.StringLexicalPlans
 
 section
