@@ -752,15 +752,6 @@ public fun <T : Any> Iterable<T?>.filterNotNull(): List<T> {
     return result
 }
 
-public fun <C : MutableCollection<in T>, T : Any> Iterable<T?>.filterNotNullTo(
-    destination: C
-): C {
-    for (element in this) {
-        if (element != null) destination.add(element)
-    }
-    return destination
-}
-
 public inline fun <T> Iterable<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, List<T>> {
     val first = ArrayList<T>()
     val second = ArrayList<T>()

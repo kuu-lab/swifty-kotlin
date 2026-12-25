@@ -23,9 +23,8 @@ public enum RuntimeABIExterns {
 
     public static let allExterns = RuntimeABISpec.allFunctions.map(ExternDecl.init(spec:))
 
-    private static let externsByName: [String: ExternDecl] = Dictionary(
-        uniqueKeysWithValues: allExterns.map { ($0.name, $0) }
-    )
+    // Derive the cached extern lookup from the canonical, uniqueness-checked index.
+    private static let externsByName = RuntimeABISpec.byName.mapValues(ExternDecl.init(spec:))
 
     public static func externDecl(named name: String) -> ExternDecl? {
         externsByName[name]

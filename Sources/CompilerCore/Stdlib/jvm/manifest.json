@@ -5,6 +5,7 @@
     "kotlin/collections/IterableToCollection.kt",
     "kotlin/collections/IterableComparatorExtrema/Collections.kt",
     "kotlin/collections/ArrayGetOrNull/Arrays.kt",
+    "kotlin/collections/IterableFilterNotNullTo.kt",
     "kotlin/collections/ArraySortedSet.kt",
     "kotlin/Pair/Pair.kt",
     "kotlin/collections/ArrayMapFilterDestinations.kt",
@@ -21,17 +22,22 @@
     "kotlin/collections/UnsignedArrayNullableEndpoints.kt.tmpl",
     "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
     "kotlin/collections/SignedArrayFoldIndexed.kt.tmpl",
+    "kotlin/collections/ArrayForwardReductions.kt",
     "kotlin/sequences/SequenceReductions.kt",
     "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
+    "kotlin/collections/ArrayRunningReductions.kt",
     "kotlin/collections/SignedArrayReductions.kt.tmpl",
     "kotlin/collections/IterableReductions.kt",
     "kotlin/collections/ArrayRightReductions.kt",
     "kotlin/collections/Maps.kt",
     "kotlin/ExperimentalStdlibApi.kt",
     "kotlin/OptIn.kt",
+    "kotlin/OverloadResolutionByLambdaReturnType.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
+    "kotlin/collections/ArrayAssociateWithDestination.kt",
     "kotlin/collections/ArrayForEachIndexed.kt",
     "kotlin/collections/MapNullableMapping/Maps.kt",
+    "kotlin/collections/ArrayEmptyQuantifiers.kt",
     "kotlin/collections/MapCount/Maps.kt",
     "kotlin/collections/IterableSortedSet.kt",
     "kotlin/collections/MapFirstNotNull/Maps.kt",
@@ -66,6 +72,7 @@
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/sequences/SequenceGroupingBy.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt",
+    "kotlin/collections/IterableAllEqual.kt",
     "kotlin/collections/MapPutAll/Maps.kt"
   ],
   "requiredLazyClassNames": [
@@ -755,6 +762,13 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
+      "path": "kotlin/collections/IterableFilterNotNullTo.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-filter-not-null-to-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "kotlin/collections/ArrayUnzip.kt",
       "virtualPath": "<kswiftk-jvm>/arrayunzip-common.kt",
       "excludeFromStdlibBuild": true,
@@ -835,6 +849,14 @@
       "virtualPath": "<kswiftk-jvm>/m20-iterable-element-access.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableAllEqual.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-all-equal-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/collections/CollectionCardinality.kt",
@@ -928,9 +950,10 @@
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
-      "path": "declarations/InferenceAnnotations.kt",
+      "path": "kotlin/OverloadResolutionByLambdaReturnType.kt",
       "virtualPath": "<kswiftk-jvm>/m20-inference-annotations.kt",
-      "excludeFromStdlibBuild": true
+      "excludeFromStdlibBuild": true,
+      "commonSource": true
     },
     {
       "path": "declarations/ExperimentalTypeInference.kt",
@@ -1107,6 +1130,14 @@
       "commonSource": true
     },
     {
+      "path": "kotlin/collections/ArrayRunningReductions.kt",
+      "virtualPath": "<kswiftk-jvm>/array-running-reductions-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
+    },
+    {
       "path": "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/signed-array-quantifiers.kt",
       "excludeFromStdlibBuild": true,
@@ -1186,6 +1217,14 @@
       "commonSource": true
     },
     {
+      "path": "kotlin/collections/ArrayForwardReductions.kt",
+      "virtualPath": "<kswiftk-jvm>/array-forward-reductions-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
+    },
+    {
       "path": "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/signed-array-indexed-filters.kt",
       "excludeFromStdlibBuild": true,
@@ -1248,6 +1287,14 @@
     {
       "path": "kotlin/collections/ArrayForEachIndexed.kt",
       "virtualPath": "<kswiftk-jvm>/array-for-each-indexed-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
+    },
+    {
+      "path": "kotlin/collections/ArrayAssociateWithDestination.kt",
+      "virtualPath": "<kswiftk-jvm>/array-associate-with-destination-common.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
@@ -1328,6 +1375,13 @@
       "virtualPath": "<kswiftk-jvm>/unsigned-array-copies.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/unsigned/UArraysKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayEmptyQuantifiers.kt",
+      "virtualPath": "<kswiftk-jvm>/array-empty-quantifiers-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "declarations/UnsignedArrayWithIndex.kt",

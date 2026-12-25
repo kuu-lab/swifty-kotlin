@@ -22,7 +22,8 @@ usage() {
 Usage: bash Scripts/diff_kotlinc.sh <file.kt|directory>
 
 Compares compilation and stdout with kotlinc. Runtime cases must exit 0
-unless marked DIFF_EXPECT_EXIT. Cases under compile_fail/ pass when both
+unless marked DIFF_EXPECT_EXIT. DIFF_EXPECT_STDERR_EMPTY additionally
+requires both runtime stderr streams to be empty. Cases under compile_fail/ pass when both
 compilers reject them.
 
 Environment: KSWIFTC, KOTLINC, JAVA_BIN, DIFF_BACKEND (native|jvm|wasm),
@@ -622,6 +623,20 @@ run_case() {
       return 1
     fi
   fi
+  local expect_stderr_empty=0 stderr_header
+  stderr_header="$(grep -nE '^[[:space:]]*//[[:space:]]*DIFF_EXPECT_STDERR_EMPTY([[:space:]:]|$)' "$file" || true)"
+  if [[ -n "$stderr_header" ]]; then
+    if [[ ! "$stderr_header" =~ ^[1-8]:[[:space:]]*//[[:space:]]*DIFF_EXPECT_STDERR_EMPTY[[:space:]]*$ ]]; then
+      echo "FAIL $file (expected one DIFF_EXPECT_STDERR_EMPTY header in the first eight lines)"
+      return 1
+    fi
+    if [[ "$file" == */compile_fail/*.kt || -n "$xfail_reason" ]] ||
+       grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file"; then
+      echo "FAIL $file (DIFF_EXPECT_STDERR_EMPTY cannot be used with compile_fail, XFAIL, or strict JVM runtime parity)"
+      return 1
+    fi
+    expect_stderr_empty=1
+  fi
   local parity_mode=""
   if [[ "$DIFF_BACKEND" == jvm ]]; then parity_mode="$(jvm_runtime_parity_mode "$file")"; fi
   if [[ -n "$parity_mode" ]]; then
@@ -686,6 +701,13 @@ run_case() {
       fi
       ;;
   esac
+
+  if [[ $expect_stderr_empty -eq 1 && $ref_compile -eq 0 && $candidate_compile -eq 0 ]] &&
+     [[ -s "$dir/reference.err" || -s "$dir/candidate.err" ]]; then
+    echo "FAIL $file (expected empty runtime stderr from both implementations)"
+    sed -n '1,80p' "$dir/reference.err" "$dir/candidate.err"
+    return 1
+  fi
 
   local stdout_diff=1
   if [[ $ref_compile -eq 0 && $candidate_compile -eq 0 ]]; then
