@@ -1567,6 +1567,56 @@ private class LocalMapMembership(private val backing: Map<Int, String?>) : Map<I
     override fun containsKey(key: Int): Boolean = key == 42
 }
 
+private fun caseSequenceIndexedReductions() {
+    for (nullable in listOf(false, true)) {
+        for (source in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf("a", "bb", null, "c"), arrayOf("a", "stop", "never"))) {
+            val trace = mutableListOf<String>()
+            val values = Sequence {
+                trace.add("iterator")
+                object : Iterator<String?> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("has:$index")
+                        return index < source.size
+                    }
+                    override fun next(): String? {
+                        trace.add("pull:$index")
+                        return source[index++]
+                    }
+                }
+            }
+            val operation: (Int, CharSequence?, String?) -> CharSequence? = { index, accumulator, value ->
+                trace.add("callback:$index:$accumulator:$value")
+                if (value == "stop") throw IllegalStateException("stop")
+                "$accumulator|$value"
+            }
+            try {
+                val result = if (nullable) values.reduceIndexedOrNull<CharSequence?, String?>(operation)
+                    else values.reduceIndexed<CharSequence?, String?>(operation)
+                println("$nullable:$result:$trace")
+            } catch (e: UnsupportedOperationException) {
+                println("$nullable:UnsupportedOperationException:${e.message}:$trace")
+            } catch (e: IllegalStateException) {
+                println("$nullable:IllegalStateException:${e.message}:$trace")
+            }
+        }
+    }
+    println(escapeSequenceIndexedReduction(false))
+    println(escapeSequenceIndexedReduction(true))
+}
+
+private fun escapeSequenceIndexedReduction(nullable: Boolean): Int {
+    val input: Sequence<String> = sequenceOf("a", "stop", "never")
+    if (nullable) input.reduceIndexedOrNull { index, accumulator, value ->
+        if (value == "stop") return index
+        accumulator + value
+    } else input.reduceIndexed { index, accumulator, value ->
+        if (value == "stop") return index
+        accumulator + value
+    }
+    return -1
+}
+
 private fun caseMapMembership() {
     val map: Map<out Number, String?> = linkedMapOf(2 to null, 7 to "seven")
     println(2 in map)
@@ -3802,6 +3852,8 @@ fun main() {
     case_list_take_drop_last()
     println("[list_take_last_while]")
     case_list_take_last_while()
+    println("[sequence_indexed_reductions]")
+    caseSequenceIndexedReductions()
     println("[map_membership]")
     caseMapMembership()
     println("[sequence_if_empty]")
