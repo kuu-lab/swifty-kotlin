@@ -87,6 +87,7 @@
     "kotlin/time/InstantFormatting.kt",
     "kotlin/collections/ArrayReverse.kt",
     "kotlin/time/InstantParsing.kt",
+    "kotlin/collections/IterableSortedNatural.kt",
     "kotlin/collections/ArrayToHashSet.kt",
     "kotlin/collections/IterableIndexedTransforms.kt",
     "kotlin/collections/MapSequenceView/Maps.kt",
@@ -1937,6 +1938,13 @@
       "virtualPath": "<kswiftk-jvm>/set-operators.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/SetsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableSortedNatural.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-sorted-natural-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
       "path": "declarations/SequenceIdentity.kt",
