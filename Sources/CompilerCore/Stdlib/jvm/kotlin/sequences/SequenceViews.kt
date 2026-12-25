@@ -16,13 +16,14 @@ public fun <T> Sequence<T>.asIterable(): Iterable<T> {
         override fun iterator(): Iterator<T> = source.iterator()
     }
 }
-public fun <T> Sequence<T>.constrainOnce(): Sequence<T> {
-    val source = this
-    val used = __jvmAtomicFlag()
-    return object: Sequence<T> {
-        override fun iterator(): Iterator<T> {
-            if (!__jvmCompareFlag(used, false, true)) throw IllegalStateException("This sequence can be consumed only once.")
-            return source.iterator()
-        }
+private class ConstrainedOnceSequence<T>(private val source: Sequence<T>) : Sequence<T> {
+    private val used = __jvmAtomicFlag()
+
+    override fun iterator(): Iterator<T> {
+        if (!__jvmCompareFlag(used, false, true)) throw IllegalStateException("This sequence can be consumed only once.")
+        return source.iterator()
     }
 }
+
+public fun <T> Sequence<T>.constrainOnce(): Sequence<T> =
+    if (this is ConstrainedOnceSequence<T>) this else ConstrainedOnceSequence(this)
