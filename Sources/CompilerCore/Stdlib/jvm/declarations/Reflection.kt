@@ -65,3 +65,4 @@ data class KTypeProjection(val variance: KVariance?, val type: KType?) {
     }
 }
 interface KParameter: KAnnotatedElement { val name: String?; val index: Int; val isOptional: Boolean }
+interface KTypeParameter: KClassifier { val name: String; val isReified: Boolean; val upperBounds: List<KType>; val variance: KVariance }
