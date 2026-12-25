@@ -91,7 +91,10 @@ extension TypeSystem {
             case let .functionType(functionType):
                 return nullabilitySubtype(functionType.nullability, .nonNull)
             case let .typeParam(typeParam):
-                return nullabilitySubtype(typeParam.nullability, .nonNull)
+                // An unmarked type parameter has an implicit Any? bound.
+                // Only a definitely non-null bound (or a flexible type)
+                // permits it to be used as non-null Any.
+                return typeParam.nullability == .platformType || !canHoldNull(subtype)
             case let .kClassType(kClassType):
                 return nullabilitySubtype(kClassType.nullability, .nonNull)
             case .intersection:
