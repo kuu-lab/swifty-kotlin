@@ -35,6 +35,19 @@ private fun firstPositiveArrayIndexed(values: Array<Int>): Int {
     return -1
 }
 
+private fun <T> arrayEmptyQuantifiers(values: Array<out T>): String =
+    "${values.any()}:${values.none()}"
+
+private fun caseArrayEmptyQuantifiers() {
+    println(arrayEmptyQuantifiers(emptyArray<String>()))
+    println(arrayEmptyQuantifiers(arrayOf<String?>(null)))
+    println(arrayEmptyQuantifiers(arrayOf("a", "b", "a")))
+    val values = arrayOf<Any?>(null, 1)
+    println(arrayEmptyQuantifiers(values))
+    values[0] = "x"
+    println(arrayEmptyQuantifiers(values))
+}
+
 private fun caseArrayIndexedObservation() {
     val trace = mutableListOf<String>()
     val values: Array<out String?> = arrayOf("a", null, "a")
@@ -299,6 +312,34 @@ private fun casePrimitiveArrayToMutableList() {
     println(optional?.size == 1)
 }
 
+private fun escapeArrayAssociateWithDestination(values: Array<Int>, destination: MutableMap<Int, Int>): Int {
+    values.associateWithTo(destination = destination) { if (it > 0) return it; it * 2 }
+    return -1
+}
+
+private fun caseArrayAssociateWithDestination() {
+    val values: Array<out String?> = arrayOf("a", null, "a", "long")
+    val destination = linkedMapOf<Any?, Any?>("seed" to 99)
+    val trace = mutableListOf<String?>()
+    val result = values.associateWithTo(destination = destination, valueSelector = {
+        trace.add(it)
+        if (it == null) null else trace.size
+    })
+    println("${result === destination}:$destination:$trace")
+    println(emptyArray<String>().associateWithTo(destination) { error("unexpected") } === destination)
+    val mutable = arrayOf(1, 2, 3)
+    val target = linkedMapOf<Int, Int>()
+    println(mutable.associateWithTo(target) { if (it == 1) mutable[1] = 9; it * 2 })
+    val stop = linkedMapOf<String?, Int>()
+    trace.clear()
+    try {
+        values.associateWithTo(stop) { trace.add(it); if (it == null) error("stop"); 1 }
+    } catch (e: IllegalStateException) { println("$stop:$trace:${e.message}") }
+    val escaped = linkedMapOf<Int, Int>()
+    println(escapeArrayAssociateWithDestination(arrayOf(-1, 4, 8), escaped))
+    println(escaped)
+}
+
 private fun case_list_associate_with() {
     // Basic associateWith on list of integers
     val numbers = listOf(1, 2, 3, 4, 5)
@@ -341,6 +382,38 @@ private fun primitiveIndexedFoldUnsignedReturn(values: ULongArray): String {
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
+private fun firstPositiveArrayReduction(values: Array<Int>): Int {
+    values.reduce { acc, value -> if (value > 0) return value; acc }
+    return -1
+}
+
+private fun caseArrayForwardReductions() {
+    val values: Array<out String?> = arrayOf("a", null, "c")
+    val trace = mutableListOf<String?>()
+    println(values.reduce(operation = { acc, value -> trace.add(value); "($acc:$value)" }))
+    println(trace)
+    val indexedTrace = mutableListOf<String>()
+    println(values.reduceIndexed { index, acc, value -> indexedTrace.add("$index:$value"); "$acc:$index:$value" })
+    println(indexedTrace)
+    println(emptyArray<String>().reduceOrNull { _, _ -> error("unexpected") })
+    println(emptyArray<String>().reduceIndexedOrNull { _, _, _ -> error("unexpected") })
+    println(arrayOf<String?>(null).reduceOrNull { _, _ -> error("unexpected") })
+    println(arrayOf("one").reduceIndexedOrNull { _, _, _ -> error("unexpected") })
+    println(arrayOf("one").reduce { _, _ -> error("unexpected") })
+    println(arrayOf("one").reduceIndexed { _, _, _ -> error("unexpected") })
+    try { emptyArray<String>().reduce { acc, _ -> acc } }
+    catch (e: UnsupportedOperationException) { println(e.message) }
+    try { emptyArray<String>().reduceIndexed { _, acc, _ -> acc } }
+    catch (e: UnsupportedOperationException) { println(e.message) }
+    val mutable = arrayOf(1, 2, 3)
+    println(mutable.reduceIndexedOrNull { index, acc, value -> if (index == 1) mutable[2] = 9; acc + value })
+    println(mutable.toList())
+    val broad: Any? = arrayOf(1, 2).reduceOrNull<Any, Int> { acc, value -> "$acc:$value" }
+    println(broad)
+    println(values.reduceIndexedOrNull { index, acc, _ -> if (index == 2) null else acc })
+    println(firstPositiveArrayReduction(arrayOf(-1, 4, 8)))
+}
+
 private fun casePrimitiveArrayIndexedFold() {
     println(byteArrayOf(-128, 127).foldIndexed("") { i, acc, it -> "$acc/$i:$it" })
     println(shortArrayOf(-32768, 32767).foldIndexed("") { i, acc, it -> "$acc/$i:$it" })
@@ -1847,6 +1920,36 @@ private fun casePrimitiveArrayScalarQuantifiers() {
     println(charArrayOf('x', 'y').any(predicate = { it == 'y' }))
 }
 
+private fun firstPositiveArrayRunningReduce(values: Array<Int>): Int {
+    values.runningReduce { acc, value -> if (value > 0) return value; acc }
+    return -1
+}
+
+private fun caseArrayRunningReductions() {
+    val values: Array<out String?> = arrayOf("a", null, "b")
+    val trace = mutableListOf<String?>()
+    println(values.runningReduce(operation = { acc, value -> trace.add(value); "$acc:$value" }))
+    println(trace)
+    val indexes = mutableListOf<String>()
+    println(values.runningReduceIndexed { index, acc, value -> indexes.add("$index:$value"); "$acc:$index:$value" })
+    println(indexes)
+    val empty = emptyArray<String>()
+    println(empty.runningReduce { _, _ -> error("unexpected") })
+    println(empty.runningReduceIndexed { _, _, _ -> error("unexpected") })
+    println(arrayOf("one").runningReduce { _, _ -> error("unexpected") })
+    println(arrayOf<String?>(null).runningReduceIndexed { _, _, _ -> error("unexpected") })
+    val mutable = arrayOf(1, 2, 3)
+    println(mutable.runningReduceIndexed { index, acc, value -> if (index == 1) mutable[2] = 9; acc + value })
+    println(mutable.toList())
+    val broad: List<Any> = arrayOf(1, 2).runningReduce<Any, Int> { acc, value -> "$acc:$value" }
+    println(broad)
+    trace.clear()
+    try {
+        values.runningReduce { acc, value -> trace.add(value); if (value == null) error("stop"); acc }
+    } catch (e: IllegalStateException) { println("$trace:${e.message}") }
+    println(firstPositiveArrayRunningReduce(arrayOf(-1, 4, 8)))
+}
+
 @OptIn(ExperimentalUnsignedTypes::class)
 private fun casePrimitiveArrayCount() {
     val bytes = byteArrayOf(-128, 0, 127)
@@ -3081,6 +3184,8 @@ fun main() {
     caseOrdinaryNestedArrayFlatten()
     println("[array_indexed_observation]")
     caseArrayIndexedObservation()
+    println("[array_empty_quantifiers]")
+    caseArrayEmptyQuantifiers()
     println("[primitive_array_index_properties]")
     case_primitive_array_index_properties()
     println("[array_index_of_last]")
@@ -3114,8 +3219,12 @@ fun main() {
     case_list_associate()
     println("[list_associate_by]")
     case_list_associate_by()
+    println("[array_associate_with_destination]")
+    caseArrayAssociateWithDestination()
     println("[list_associate_with]")
     case_list_associate_with()
+    println("[array_forward_reductions]")
+    caseArrayForwardReductions()
     println("[primitive_array_indexed_fold]")
     casePrimitiveArrayIndexedFold()
     println("[primitive_array_last_index]")
@@ -3266,6 +3375,8 @@ fun main() {
     casePrimitiveArrayScalarQuantifiers()
     println("[sized_array_copies]")
     caseSizedArrayCopies()
+    println("[array_running_reductions]")
+    caseArrayRunningReductions()
     println("[primitive_array_count]")
     casePrimitiveArrayCount()
     println("[array_single]")
