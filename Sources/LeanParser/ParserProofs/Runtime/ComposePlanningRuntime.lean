@@ -1,5 +1,43 @@
 import ParserProofs.ComposePlans
 
+set_option warningAsError true
+
+section
+
+/- Original module: ComposableContext. -/
+
+/-
+Array-backed composable-context input for the generated typed word binding.
+Each lambda word carries the bit layout defined in ParserProofs.ComposableContext.
+-/
+
+namespace ParserProofs.Runtime.ComposableContext
+
+structure ScanInput where
+  lambdaFacts : Array UInt64
+  hasFunction : Bool
+  isComposable : Bool
+  isReadOnly : Bool
+  isSuppressed : Bool
+
+structure ScanResult where
+  allowed : Bool
+  isReadOnly : Bool
+
+-- @describe word ParserProofs.Runtime.ComposableContext.run
+def run (input : ScanInput) : ScanResult :=
+  let state := ParserProofs.ComposableContext.evaluate
+    input.lambdaFacts input.hasFunction input.isComposable input.isReadOnly input.isSuppressed
+  ⟨state.allowed, state.isReadOnly⟩
+
+end ParserProofs.Runtime.ComposableContext
+
+end
+
+section
+
+/- Original module: ComposeLoweringPlan. -/
+
 namespace ParserProofs.Runtime.ComposeLoweringPlan
 open ParserProofs.ComposeLoweringPlan
 
@@ -26,7 +64,7 @@ private def encodeRewrite : Rewrite → UInt64
   | .copyComposer => 2
   | .drop => 3
 
--- @describe word
+-- @describe word ParserProofs.Runtime.ComposeLoweringPlan.run
 def run (input : Input) : Result :=
   let planned := plan (input.instructions.map decodeInstruction) input.hasInjected input.hasExplicit
   match planned.preamble with
@@ -35,3 +73,5 @@ def run (input : Input) : Result :=
     ⟨some preamble.composer, preamble.index.toUInt64, planned.rewrites.map encodeRewrite⟩
 
 end ParserProofs.Runtime.ComposeLoweringPlan
+
+end
