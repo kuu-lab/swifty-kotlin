@@ -327,6 +327,21 @@ public func __kk_calendar_create(_ timeZoneRaw: Int) -> Int {
     return registerRuntimeObject(box, typeID: runtimeCalendarNominalTypeID)
 }
 
+// GregorianCalendar resolves an ambiguous wall-clock time to the later
+// occurrence. Foundation date(from:) may return the earlier occurrence,
+// including non-hour transitions. Only shift if the same local time exists
+// on the other side of the next backwards offset transition.
+private func runtimeCalendarLaterRepeatedTime(_ date: Date, in zone: Foundation.TimeZone) -> Date {
+    guard let transition = zone.nextDaylightSavingTimeTransition(after: date) else { return date }
+    let beforeOffset = zone.secondsFromGMT(for: date)
+    let afterOffset = zone.secondsFromGMT(for: transition)
+    let difference = beforeOffset - afterOffset
+    guard difference > 0 else { return date }
+    let later = date.addingTimeInterval(Double(difference))
+    guard later >= transition, zone.secondsFromGMT(for: later) == afterOffset else { return date }
+    return later
+}
+
 /// Atomically builds a calendar for explicit wall-clock fields so intermediate
 /// normalization cannot disturb sibling fields (e.g. setting February before
 /// the day on a 31st rolls the date into March). Out-of-range fields normalize
@@ -357,7 +372,9 @@ public func __kk_calendar_create_fields(
     components.minute = minute
     components.second = second
     components.nanosecond = 0
-    let date = calendar.date(from: components) ?? Date(timeIntervalSince1970: 0)
+    let date = calendar.date(from: components).map {
+        runtimeCalendarLaterRepeatedTime($0, in: calendar.timeZone)
+    } ?? Date(timeIntervalSince1970: 0)
     let box = RuntimeCalendarBox(calendar: calendar, date: date, timeZoneIdentifier: timeZoneBox.identifier)
     runtimeCalendarMaterializeWeekFields(box)
     return registerRuntimeObject(box, typeID: runtimeCalendarNominalTypeID)
