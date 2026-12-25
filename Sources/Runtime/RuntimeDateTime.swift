@@ -74,10 +74,12 @@ private func runtimeTimeZoneOffset(milliseconds: Int, in timeZone: Foundation.Ti
     return timeZone.secondsFromGMT(for: timestamp) * 1_000
 }
 
-private func runtimeTimeZoneRawOffset(in timeZone: Foundation.TimeZone) -> Int {
-    let january = Date(timeIntervalSince1970: 1_578_096_000) // 2020-01-15T00:00:00Z
-    let july = Date(timeIntervalSince1970: 1_594_771_200) // 2020-07-15T00:00:00Z
-    return min(timeZone.secondsFromGMT(for: january), timeZone.secondsFromGMT(for: july)) * 1_000
+private func runtimeTimeZoneDaylightOffset(in timeZone: Foundation.TimeZone, at date: Date) -> Int {
+    Int(timeZone.daylightSavingTimeOffset(for: date) * 1_000)
+}
+
+private func runtimeTimeZoneRawOffset(in timeZone: Foundation.TimeZone, at date: Date) -> Int {
+    timeZone.secondsFromGMT(for: date) * 1_000 - runtimeTimeZoneDaylightOffset(in: timeZone, at: date)
 }
 
 private func runtimeDate(milliseconds: Int) -> Date {
@@ -117,9 +119,8 @@ private func runtimeCalendarField(_ field: Int, box: RuntimeCalendarBox) -> Int 
     case 12: return components.minute ?? 0
     case 13: return components.second ?? 0
     case 14: return ((components.nanosecond ?? 0) + 500_000) / 1_000_000
-    case 15: return runtimeTimeZoneRawOffset(in: box.calendar.timeZone)
-    case 16: return runtimeTimeZoneOffset(milliseconds: runtimeEpochMilliseconds(box.date), in: box.calendar.timeZone)
-            - runtimeTimeZoneRawOffset(in: box.calendar.timeZone)
+    case 15: return runtimeTimeZoneRawOffset(in: box.calendar.timeZone, at: box.date)
+    case 16: return runtimeTimeZoneDaylightOffset(in: box.calendar.timeZone, at: box.date)
     default:
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: Calendar.get received unsupported field \(field)")
     }
@@ -367,7 +368,8 @@ public func __kk_time_zone_get_id(_ timeZoneRaw: Int) -> Int {
 
 @_cdecl("__kk_time_zone_get_raw_offset")
 public func __kk_time_zone_get_raw_offset(_ timeZoneRaw: Int) -> Int {
-    runtimeTimeZoneRawOffset(in: requiredRuntimeTimeZone(timeZoneRaw, symbol: "__kk_time_zone_get_raw_offset").timeZone)
+    let timeZone = requiredRuntimeTimeZone(timeZoneRaw, symbol: "__kk_time_zone_get_raw_offset").timeZone
+    return runtimeTimeZoneRawOffset(in: timeZone, at: Date())
 }
 
 @_cdecl("__kk_time_zone_get_offset")
