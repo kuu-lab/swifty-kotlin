@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 import java.util.ArrayDeque
 import java.io.SequenceInputStream
 import java.io.IOException
@@ -406,6 +407,62 @@ private inline fun invokeThrowableCallback(callback: (String) -> Unit) {
     callback("value")
 }
 
+class Return(val value:Int):RuntimeException(null,null,false,false)
+class KotloxReturn(val value: Any?) : RuntimeException(null, null, false, false)
+class DisabledSuppression(message: String?, cause: Throwable?) :
+    RuntimeException(message, cause, false, true)
+class DisabledStackTrace(message: String?, cause: Throwable?) :
+    RuntimeException(message, cause, true, false)
+class EnabledOptions(message: String?, cause: Throwable?) :
+    RuntimeException(message, cause, true, true)
+class CauseOnly(cause: Throwable?) : RuntimeException(cause)
+class TwoArgument(message: String?, cause: Throwable?) : RuntimeException(message, cause)
+
+private fun caseRuntimeExceptionConstructorOptions() {
+    try {
+        throw Return(3)
+    } catch (e: Return) {
+        println(e.value)
+        println(e.message)
+    }
+
+    try {
+        throw KotloxReturn(3)
+    } catch (e: KotloxReturn) {
+        println(e.value)
+        println(e.message)
+    }
+
+    val cause = IllegalArgumentException("root cause")
+    val disabledSuppression = DisabledSuppression("disabled", cause)
+    disabledSuppression.addSuppressed(IllegalStateException("ignored"))
+    println(disabledSuppression.message)
+    println(disabledSuppression.cause === cause)
+    println(disabledSuppression.getSuppressed().size)
+    println(disabledSuppression.getStackTrace().size > 0)
+
+    val disabledStackTrace = DisabledStackTrace("no stack", cause)
+    disabledStackTrace.addSuppressed(IllegalStateException("kept"))
+    println(disabledStackTrace.message)
+    println(disabledStackTrace.cause === cause)
+    println(disabledStackTrace.getSuppressed().size)
+    println(disabledStackTrace.getStackTrace().size)
+
+    val enabledOptions = EnabledOptions("enabled", cause)
+    enabledOptions.addSuppressed(IllegalStateException("kept"))
+    println(enabledOptions.message)
+    println(enabledOptions.getSuppressed().size)
+    println(enabledOptions.getStackTrace().size > 0)
+
+    val causeOnly = CauseOnly(cause)
+    println(causeOnly.message == cause.toString())
+    println(causeOnly.cause === cause)
+
+    val twoArgument = TwoArgument("two argument", cause)
+    println(twoArgument.message)
+    println(twoArgument.cause === cause)
+}
+
 private fun caseThrowableMessageAndCauseVirtualDispatch() {
     println("[throwable_message_and_cause_virtual_dispatch]")
     try {
@@ -777,6 +834,8 @@ fun main() {
     caseCapturedRequirementMessage()
     caseKuu4545ErasedCreateFailureToString()
     caseThrowableMessageAndCauseVirtualDispatch()
+    println("[runtime_exception_constructor_options]")
+    caseRuntimeExceptionConstructorOptions()
     println("[inline_function_internal_catch_lambda_exception]")
     caseInlineFunctionInternalCatchLambdaException()
     println("[kuu995_non_null_assertion_catch]")
