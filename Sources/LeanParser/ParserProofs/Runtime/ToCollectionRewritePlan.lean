@@ -1,4 +1,4 @@
-import ParserProofs.ToCollectionRewrite
+import ParserProofs.CollectionCallToMember
 
 namespace ParserProofs.Runtime.ToCollectionRewritePlan
 

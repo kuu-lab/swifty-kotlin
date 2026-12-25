@@ -485,8 +485,13 @@ extension CallTypeChecker {
             case knownNames.emptyListFn, knownNames.listOf, knownNames.listOfNotNull, knownNames.mutableListOf, knownNames.arrayListOf,
                  knownNames.emptySet, knownNames.setOf, knownNames.setOfNotNull, knownNames.mutableSetOf, knownNames.hashSetOf, knownNames.linkedSetOf:
                 1
-            case knownNames.emptyMap, knownNames.mapOf, knownNames.mutableMapOf, knownNames.hashMapOf, knownNames.linkedMapOf:
+            case knownNames.emptyMap, knownNames.mapOf:
                 2
+            case knownNames.mutableMapOf, knownNames.hashMapOf, knownNames.linkedMapOf:
+                // With inputs and no expected-type inference to rescue, use
+                // the actual Pair constraints and declared factory result.
+                // A nominal HashMap result must not be inferred as MutableMap.
+                args.isEmpty || expectedType != nil ? 2 : nil
             default:
                 nil
             }
@@ -499,6 +504,9 @@ extension CallTypeChecker {
             if !sema.requiresResolvedLibraryCalls, !(calleeName == knownNames.listOf && !args.isEmpty), !(calleeName == knownNames.mapOf && !args.isEmpty),
                let factoryTypeArity,
                !hasNonStdlibCollectionFactoryShadow(calleeName, locals: locals, ctx: ctx),
+               // Named arguments require the declared parameter mapping and
+               // array-valued vararg constraints, not an assumed slot zero.
+               !args.contains(where: { $0.label != nil }),
                let chosen = candidates.first(where: { candidate in
                    guard let symbol = ctx.cachedSymbol(candidate),
                          isKotlinCollectionsFactorySymbol(symbol, named: calleeName)
@@ -562,6 +570,48 @@ extension CallTypeChecker {
                             expectedType: elementType
                         )
                     }
+                }
+                // The expected type is a hint, not evidence that the
+                // factory actually produces it. Validate adopted results
+                // using ordinary overload resolution after the existing
+                // integer-literal contextualization (e.g. Set<Long>).
+                // A viable candidate alone is insufficient: its inferred
+                // return may still be Set<Int> rather than Set<String>.
+                if let expectedType, !args.isEmpty,
+                   sourceBackedFactory.type == sema.types.makeNonNullable(expectedType)
+                {
+                    let callArgs = zip(args, argTypes).map { argument, type in
+                        let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
+                        return CallArg(
+                            label: argument.label, isSpread: argument.isSpread,
+                            type: sema.bindings.exprType(for: argument.expr) ?? type,
+                            signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned,
+                            isTrailingLambda: argument.isTrailingLambda
+                        )
+                    }
+                    let factoryCandidates = candidates.filter { candidate in
+                        guard let symbol = ctx.cachedSymbol(candidate) else { return false }
+                        return isKotlinCollectionsFactorySymbol(symbol, named: calleeName)
+                    }
+                    guard let range = ctx.ast.arena.exprRange(id) else { return nil }
+                    let resolved = ctx.resolver.resolveCall(
+                        candidates: factoryCandidates,
+                        call: CallExpr(
+                            range: range, calleeName: calleeName, args: callArgs,
+                            explicitTypeArgs: explicitTypeArgs
+                        ),
+                        expectedType: expectedType, ctx: sema
+                    )
+                    guard let selected = resolved.chosenCallee,
+                          resolved.diagnostic == nil,
+                          let signature = sema.symbols.functionSignature(for: selected)
+                    else { return nil }
+                    let actualResult = sema.types.substituteTypeParameters(
+                        in: signature.returnType,
+                        substitution: resolved.substitutedTypeArguments,
+                        typeVarBySymbol: sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                    )
+                    guard sema.types.isSubtype(actualResult, expectedType) else { return nil }
                 }
                 sema.bindings.bindCall(
                     id,

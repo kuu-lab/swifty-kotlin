@@ -16,17 +16,6 @@ public fun <T, R> Array<out T>.fold(initial: R, operation: (R, T) -> R): R {
     return acc
 }
 
-public fun <T, R> Array<out T>.foldIndexed(initial: R, operation: (Int, R, T) -> R): R {
-    var acc = initial
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        acc = operation(i, acc, this[i])
-        i++
-    }
-    return acc
-}
-
 @SinceKotlin("1.4")
 @OptIn(ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
@@ -106,35 +95,9 @@ public fun Array<out Double>.sum(): Double = asIterable().sum()
 
 public fun Array<out Double>.average(): Double = asIterable().average()
 
-public fun <T : Comparable<T>> Array<out T>.min(): T = asList().min()
-
-public fun <T : Comparable<T>> Array<out T>.max(): T = asList().max()
-
 public fun <T : Comparable<T>> Array<out T>.minOrNull(): T? = asList().minOrNull()
 
 public fun <T : Comparable<T>> Array<out T>.maxOrNull(): T? = asList().maxOrNull()
-
-@SinceKotlin("1.7")
-@kotlin.jvm.JvmName("maxByOrThrow")
-public inline fun <T, R : Comparable<R>> Array<out T>.maxBy(selector: (T) -> R): T {
-    val sz = size
-    if (sz == 0) throw NoSuchElementException()
-    var bestElem = this[0]
-    // Kotlin skips the selector when there is only one element.
-    if (sz == 1) return bestElem
-    var bestKey = selector(bestElem)
-    var index = 1
-    while (index < sz) {
-        val elem = this[index]
-        val key = selector(elem)
-        if (bestKey < key) {
-            bestElem = elem
-            bestKey = key
-        }
-        index++
-    }
-    return bestElem
-}
 
 public fun Array<out Double>.minOrNull(): Double? {
     if (size == 0) return null
