@@ -66,8 +66,10 @@ private func runtimeNormalizeMagnitude(_ digits: String) -> String {
 private func runtimeCompareMagnitudes(_ lhs: String, _ rhs: String) -> Int {
     let left = runtimeNormalizeMagnitude(lhs)
     let right = runtimeNormalizeMagnitude(rhs)
-    if left.count != right.count {
-        return left.count < right.count ? -1 : 1
+    let leftCount = left.count
+    let rightCount = right.count
+    if leftCount != rightCount {
+        return leftCount < rightCount ? -1 : 1
     }
     if left == right { return 0 }
     return left < right ? -1 : 1
