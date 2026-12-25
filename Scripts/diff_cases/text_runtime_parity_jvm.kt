@@ -14,6 +14,29 @@ private fun <T> checkTextRuntime(actual: T, expected: String) {
     println(rendered)
 }
 
+private class SingleObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequenceSingle() {
+    val empty: CharSequence = ""
+    try { println(empty.single()) } catch (e: NoSuchElementException) { println(e.message) }
+    println(empty.singleOrNull())
+    val multi: CharSequence = "ab"
+    try { println(multi.single()) } catch (e: IllegalArgumentException) { println(e.message) }
+    println(multi.singleOrNull())
+    val one: CharSequence = "q"; println(one.single()); println(one.singleOrNull())
+    val source = StringBuilder("x"); println(source.single()); source.append('y'); println(source.singleOrNull())
+    val a = SingleObserved("a"); println(a.single()); println("${a.lengths}:${a.reads}")
+    val b = SingleObserved("ab"); println(b.singleOrNull()); println("${b.lengths}:${b.reads}")
+    val c = SingleObserved(""); try { c.single() } catch (e: NoSuchElementException) { println(e.message) }; println("${c.lengths}:${c.reads}")
+    println(multi.single { it == 'b' }); println(multi.singleOrNull { true })
+}
+
 private fun caseCharSequenceReversal() {
     val original = StringBuilder("A🌙界")
     val sequence: CharSequence = original
@@ -598,6 +621,8 @@ fun main() {
     casePrecompiledCharSequenceEndsWith()
     println("[charSequenceReversal]")
     caseCharSequenceReversal()
+    println("[charsequence_single]")
+    caseCharSequenceSingle()
     println("[kuu4734_text_callable_references_run_on_own_and_official_runtimes]")
     resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes.clear()
     caseKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes()
