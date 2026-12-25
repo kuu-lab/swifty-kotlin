@@ -762,5 +762,36 @@ extension JVMBackendTests {
         }
     }
 
+    @Test
+    func ownStdlibJavaTypeVariableBoundsUseRealJDKMembers() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            class JavaBase<T> {}
+            public class JavaBounds<T extends Number & Comparable<T>> extends JavaBase<T> {}
+            """.write(to: root.appendingPathComponent("JavaBounds.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["JavaBounds.java"], root: root)
+            try """
+            import kotlin.reflect.*
+            fun main() {
+                val p = JavaBounds::class.supertypes[0].arguments[0].type!!.classifier as KTypeParameter
+                println(p.name)
+                println(p.isReified)
+                println(p.upperBounds.map { (it.classifier as KClass<*>).qualifiedName }.joinToString("|"))
+                println(p.upperBounds[1].arguments[0].type!!.classifier == p)
+                val e = java.util.ArrayList::class.supertypes[0].arguments[0].type!!.classifier as KTypeParameter
+                println(e.name)
+                println((e.upperBounds[0].classifier as KClass<*>).qualifiedName)
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            let classpath = root.path + ":" + library.path
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", classpath, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + classpath, "ProbeKt"])
+            #expect(execution.exitCode == 0)
+            #expect(execution.stderr.isEmpty)
+            #expect(execution.stdout == "T\nfalse\nkotlin.Number|kotlin.Comparable\ntrue\nE\nkotlin.Any\n")
+        }
+    }
+
 }
 #endif
