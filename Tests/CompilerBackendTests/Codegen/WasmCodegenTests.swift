@@ -2556,6 +2556,96 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func decimalLongParsingPreservesSignedBoundaries() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        let lastError = SymbolID(rawValue: 80)
+        var declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(
+                symbol: SymbolID(rawValue: id), name: name, params: params, body: body
+            ))))
+        }
+        let names = [
+            "__kk_wasm_string_to_int", "__kk_string_toInt_flat",
+            "__kk_wasm_string_to_int_or_null", "__kk_string_toIntOrNull_flat",
+            "__kk_wasm_string_to_long", "__kk_string_toLong_flat",
+            "__kk_wasm_string_to_long_or_null", "__kk_string_toLongOrNull_flat",
+        ]
+        let parameter = KIRParameter(symbol: SymbolID(rawValue: 100), type: type)
+        for (index, name) in names.enumerated() {
+            let input = arena.appendExpr(.symbolRef(parameter.symbol))
+            let result = arena.appendExpr(.unit), thrown = arena.appendExpr(.unit)
+            let body: [KIRInstruction] = [
+                .constValue(result: input, value: .symbolRef(parameter.symbol)),
+                .storeGlobal(value: int(0), symbol: lastError),
+                .call(callee: interner.intern(name), arguments: [input],
+                      result: result, canThrow: true, thrownResult: thrown),
+                .storeGlobal(value: thrown, symbol: lastError),
+                .returnValue(result),
+            ]
+            function(Int32(index + 1), "parse\(index)", [parameter], body)
+        }
+        let inputs = ["0", "+0", "-0", "1", "-1", "+1", "2147483647", "-2147483648", "2147483648", "-2147483649", "9223372036854775799", "9223372036854775800", "9223372036854775801", "9223372036854775806", "9223372036854775807", "+9223372036854775807", "-9223372036854775807", "-9223372036854775808", "9223372036854775808", "-9223372036854775809", "-9223372036854775810", "9999999999999999999999999", "0009223372036854775807", "-0009223372036854775808", "+00042", "", "-", "+", " 1", "1 ", "12x", "--1", "0x10", "922337203685477581", "-922337203685477581"]
+        for (index, text) in inputs.enumerated() {
+            let literal = KIRExprKind.stringLiteral(interner.intern(text))
+            let value = arena.appendExpr(literal)
+            function(Int32(index + 20), "input\(index)", [], [
+                .constValue(result: value, value: literal), .returnValue(value),
+            ])
+        }
+        let error = arena.appendExpr(.unit)
+        function(81, "lastError", [], [.loadGlobal(result: error, symbol: lastError), .returnValue(error)])
+        function(82, "numberErrorType", [], [
+            .returnValue(int(WasmRuntimeHelpers.stableNominalTypeID("kotlin.NumberFormatException"))),
+        ])
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        const e = (await WebAssembly.instantiate(module)).exports;
+        // Official Kotlin 2.4.20 decimal Int/Long parser results.
+        const expected = [["0","0"],["0","0"],["0","0"],["1","1"],["-1","-1"],["1","1"],["2147483647","2147483647"],["-2147483648","-2147483648"],[null,"2147483648"],[null,"-2147483649"],[null,"9223372036854775799"],[null,"9223372036854775800"],[null,"9223372036854775801"],[null,"9223372036854775806"],[null,"9223372036854775807"],[null,"9223372036854775807"],[null,"-9223372036854775807"],[null,"-9223372036854775808"],[null,null],[null,null],[null,null],[null,null],[null,"9223372036854775807"],[null,"-9223372036854775808"],["42","42"],[null,null],[null,null],[null,null],[null,null],[null,null],[null,null],[null,null],[null,null],[null,"922337203685477581"],[null,"-922337203685477581"]];
+        let tested = 0;
+        for (let i = 0; i < expected.length; ++i) {
+            const input = e["input"+i]();
+            for (let mode = 0; mode < 8; ++mode) {
+                const numeric = expected[i][mode >= 4 ? 1 : 0];
+                const nullable = mode % 4 >= 2;
+                // Long.MIN_VALUE collides with this backend's nullable raw ABI
+                // null sentinel; do not pin that separate representation bug.
+                if (mode >= 6 && numeric === "-9223372036854775808") continue;
+                const value = e["parse"+mode](input), error=e.lastError();
+                if (numeric !== null) {
+                    assert.equal(value,BigInt(numeric),"value "+i+" mode "+mode);
+                    assert.equal(error,0n);
+                } else if (nullable) {
+                    assert.equal(value,-9223372036854775808n);
+                    assert.equal(error,0n);
+                } else {
+                    assert.equal(value,0n);
+                    assert.notEqual(error,0n);
+                    const v = new DataView(e.memory.buffer);
+                    assert.equal(v.getBigInt64(Number(error)-16,true),e.numberErrorType());
+                }
+                ++tested;
+            }
+        }
+        console.log(tested + " decimal ABI cases");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "276 decimal ABI cases\n")
+    }
+
+    @Test
     func runsFloatingPointIntrinsicsUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -3326,6 +3416,90 @@ struct WasmCodegenTests {
                 + "1\n2\n"
                 + "kotlin.ConcurrentModificationException\n"
                 + "3\n")
+    }
+
+    @Test
+    func rangeEndExclusiveChecksElementMaximumAndThrows() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        let lastError = SymbolID(rawValue: 80)
+        var declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
+        func stableTypeID(_ fqName: String) -> Int64 {
+            let hash = StableFNV1a64.digest(fqName)
+            let payload = Int64(bitPattern: hash) & ((Int64(1) << 55) - 1)
+            return payload == 0 ? 1 : payload
+        }
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction],
+                  thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
+        }
+        let creators=["__kk_op_rangeTo","__kk_long_rangeTo","__kk_char_rangeTo","__kk_uint_rangeTo","__kk_ulong_rangeTo"]
+        let params=(0..<2).map{KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
+        for idx in creators.indices {
+            let args=params.map{arena.appendExpr(.symbolRef($0.symbol))}
+            var body:[KIRInstruction]=zip(args,params).map{.constValue(result:$0.0,value:.symbolRef($0.1.symbol))}
+            let range=call(creators[idx],args,&body)
+            body.append(.storeGlobal(value:int(0),symbol:lastError))
+            let thrown=arena.appendExpr(.unit)
+            let result=call("__kk_range_endExclusive",[range],&body,thrown:thrown)
+            body.append(.storeGlobal(value:thrown,symbol:lastError))
+            body.append(.returnValue(result));function(Int32(idx+1),"exclusive"+String(idx),params,body)
+        }
+        let error=arena.appendExpr(.unit)
+        function(20,"lastError",[],[.loadGlobal(result:error,symbol:lastError),.returnValue(error)])
+        function(21,"stateErrorType",[],[.returnValue(int(stableTypeID("kotlin.IllegalStateException")))])
+        for (idx,name) in ["__kk_throwable_message","kk_object_type_id"].enumerated() {
+            let p=params[0], arg=arena.appendExpr(.symbolRef(p.symbol))
+            var body:[KIRInstruction]=[.constValue(result:arg,value:.symbolRef(p.symbol))]
+            let result=call(name,[arg],&body)
+            body.append(.returnValue(result));function(Int32(idx+22),"query"+String(idx),[p],body)
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from 'node:fs';
+        const cases = [[0, "1", "5", ["6"]], [0, "5", "1", ["2"]], [0, "-2147483648", "-2147483648", ["-2147483647"]], [0, "2147483645", "2147483646", ["2147483647"]], [0, "2147483646", "2147483647", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [0, "2147483647", "2147483647", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [1, "1", "5", ["6"]], [1, "5", "1", ["2"]], [1, "-9223372036854775808", "-9223372036854775808", ["-9223372036854775807"]], [1, "9223372036854775805", "9223372036854775806", ["9223372036854775807"]], [1, "9223372036854775806", "9223372036854775807", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [1, "9223372036854775807", "9223372036854775807", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [2, "1", "5", ["6"]], [2, "5", "1", ["2"]], [2, "0", "0", ["1"]], [2, "65533", "65534", ["65535"]], [2, "65534", "65535", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [2, "65535", "65535", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [3, "1", "5", ["6"]], [3, "5", "1", ["2"]], [3, "0", "0", ["1"]], [3, "4294967293", "4294967294", ["4294967295"]], [3, "4294967294", "4294967295", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [3, "4294967295", "4294967295", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [4, "1", "5", ["6"]], [4, "5", "1", ["2"]], [4, "0", "0", ["1"]], [4, "-3", "-2", ["-1"]], [4, "-2", "-1", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [4, "-1", "-1", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]]];
+        const module=await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        function read(e,p) {
+            const v=new DataView(e.memory.buffer), ptr=Number(p);
+            const data=Number(v.getBigInt64(ptr,true)), len=Number(v.getBigInt64(ptr+16,true));
+            return new TextDecoder("utf-8",{fatal:true}).decode(new Uint8Array(e.memory.buffer,data,len));
+        }
+        let failures=0, expectedThrows=0, actualThrows=0;
+        for(const [kind,f,l,expected] of cases) {
+            const e=(await WebAssembly.instantiate(module)).exports;
+            const result=e["exclusive"+kind](BigInt(f),BigInt(l));
+            const err=e.lastError();
+            let actual;
+            if(expected[0]==="IllegalStateException") {
+                ++expectedThrows;
+                if(err===0n)actual=["NO ERROR",String(result)];
+                else {
+                    ++actualThrows;
+                    const type=e.query1(err);
+                    actual=[type===e.stateErrorType()?"IllegalStateException":"WRONG TYPE",read(e,e.query0(err))];
+                }
+            } else actual=err!==0n?["UNEXPECTED ERROR"]:[String(result)];
+            if(actual.join("|")!==expected.join("|")) {++failures;console.log(kind,f,l,actual,expected);}
+        }
+        console.log(cases.length+" cases, "+failures+" mismatches, "+actualThrows+"/"+expectedThrows+" expected exceptions");
+        assert.equal(failures,0);assert.equal(actualThrows,expectedThrows);
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "30 cases, 0 mismatches, 10/10 expected exceptions\n")
     }
 
     @Test

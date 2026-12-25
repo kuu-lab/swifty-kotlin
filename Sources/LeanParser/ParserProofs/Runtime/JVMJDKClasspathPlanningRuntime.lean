@@ -1,4 +1,4 @@
-import ParserProofs.JVMJDKClasspathPlanning
+import ParserProofs.JVMClasspathAndNominalTypes
 
 namespace ParserProofs.Runtime.JVMJDKImportSelection
 
