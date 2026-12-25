@@ -1416,6 +1416,57 @@ private fun caseCodegenCollectionPlusHandlesListAndMapVariants() {
 private fun caseCodegenCollectionPlusElementAppendsElementToIterableAsList() {
     println(listOf(1, 2).plusElement(3))
     println(setOf("a", "b").plusElement("c"))
+    val nestedList: Iterable<List<Int>> = listOf(listOf(1))
+    println(nestedList.plusElement(listOf(2, 3)))
+    val nestedArray: Iterable<Array<Int>> = listOf(arrayOf(1))
+    println(nestedArray.plusElement(arrayOf(2, 3)).map { it.toList() })
+    val nestedIterable: Iterable<Iterable<Int>> = listOf(listOf(1))
+    println(nestedIterable.plusElement(listOf(2, 3)).map { it.toList() })
+    val nestedSequence: Iterable<Sequence<Int>> = listOf(sequenceOf(1))
+    println(nestedSequence.plusElement(sequenceOf(2, 3)).map { it.toList() })
+    println(listOf<Int?>(null, 1, 1).plusElement(null))
+
+    val trace = mutableListOf<String>()
+    val oneShot = object : Iterable<Int> {
+        var consumed = false
+        override fun iterator(): Iterator<Int> {
+            if (consumed) throw IllegalStateException("already consumed")
+            consumed = true
+            trace.add("iterator")
+            return object : Iterator<Int> {
+                var position = 0
+                override fun hasNext(): Boolean = position < 2
+                override fun next(): Int {
+                    trace.add("next:$position")
+                    return ++position
+                }
+            }
+        }
+    }
+    println(oneShot.plusElement(3))
+    println(trace)
+    val throwing = object : Iterable<Int> {
+        override fun iterator(): Iterator<Int> {
+            trace.add("throwing-iterator")
+            return object : Iterator<Int> {
+                var position = 0
+                override fun hasNext(): Boolean = position < 3
+                override fun next(): Int {
+                    trace.add("throwing-next:$position")
+                    if (position++ == 1) throw IllegalStateException("source")
+                    return 1
+                }
+            }
+        }
+    }
+    trace.clear()
+    try {
+        throwing.plusElement(7.also { trace.add("argument") })
+        println("unexpected")
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+    println(trace)
 }
 
 private fun caseDeclaredMutableListShuffle() {
