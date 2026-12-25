@@ -648,6 +648,56 @@ private fun requireNoNullsIsLazy() {
     println(checked.iterator().next())
     println(pulls)
     println(checkedElements(emptySequence<String?>()).toList())
+
+    val renderingTrace = mutableListOf<String>()
+    val described = object : Sequence<Int?> {
+        override fun iterator(): Iterator<Int?> {
+            renderingTrace.add("iterator")
+            val upstream = listOf<Int?>(1, null, 3).iterator()
+            return object : Iterator<Int?> {
+                override fun hasNext(): Boolean {
+                    renderingTrace.add("has")
+                    return upstream.hasNext()
+                }
+
+                override fun next(): Int? {
+                    val value = upstream.next()
+                    renderingTrace.add("pull:$value")
+                    return value
+                }
+            }
+        }
+
+        override fun toString(): String {
+            renderingTrace.add("describe")
+            return "described-source"
+        }
+    }
+    val describedChecked = checkedElements(described)
+    println(renderingTrace)
+    val describedIterator = describedChecked.iterator()
+    println(describedIterator.hasNext())
+    println(describedIterator.next())
+    println(renderingTrace)
+    println(describedIterator.hasNext())
+    try {
+        describedIterator.next()
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    println(renderingTrace)
+    println(describedIterator.next())
+    println(renderingTrace)
+
+    val throwingDescription = object : Sequence<Int?> {
+        override fun iterator(): Iterator<Int?> = sequenceOf<Int?>(null).iterator()
+        override fun toString(): String = throw IllegalStateException("describe")
+    }
+    try {
+        checkedElements(throwingDescription).iterator().next()
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
 }
 
 private fun caseSequenceIndependentIterators() {
