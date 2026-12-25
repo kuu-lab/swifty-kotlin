@@ -23,6 +23,31 @@ private fun caseStringComparisonThroughAlias() {
     println("a" < "b")
 }
 
+private class RegionObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseTextRegionMatches() {
+    println("xab".regionMatches(thisOffset = 1, other = "abz", otherOffset = 0, length = 2))
+    println("xaB".regionMatches(1, "abz", 0, 2)); println("xaB".regionMatches(1, "abz", 0, 2, true))
+    println("İ".regionMatches(0, "i", 0, 1, true)); println("x😀".regionMatches(1, "😀z", 0, 2))
+    println("ab".regionMatches(-1, "ab", 0, 0)); println("ab".regionMatches(2, "ab", 2, 0)); println("ab".regionMatches(3, "ab", 0, -1))
+    println("ab".regionMatches(Int.MAX_VALUE, "ab", 0, -1)); println("ab".regionMatches(0, "ab", 0, Int.MIN_VALUE))
+    val a: CharSequence = StringBuilder("xaB"); val b: CharSequence = StringBuilder("abz")
+    println(a.regionMatches(1,b,0,2)); println(a.regionMatches(1,b,0,2,true))
+    println(a.regionMatches(3,b,3,0)); println(a.regionMatches(4,b,0,-1)); println(a.regionMatches(0,b,-1,0)); println(a.regionMatches(0,b,0,Int.MIN_VALUE))
+    val c: CharSequence = "ab"; val d: CharSequence = "ab"
+    println(c.regionMatches(0,d,0,Int.MIN_VALUE)); println(c.regionMatches(0,d,0,2))
+    val x = RegionObserved("abc"); val y = RegionObserved("abx")
+    println(x.regionMatches(0,y,0,3)); println("${x.lengths}:${x.reads}:${y.lengths}:${y.reads}")
+    val p = RegionObserved("abc"); val q = RegionObserved("abc")
+    println(p.regionMatches(0,q,-1,0)); println("${p.lengths}:${p.reads}:${q.lengths}:${q.reads}")
+}
+
 private var m18TextOfficialOutput = ""
 private fun observeM18TextOfficial(value: Any?) {
     val text = value.toString()
@@ -655,6 +680,8 @@ fun main() {
     caseTemplateTryPreservesPrefixAndEvaluationOrder()
     println("[stringComparisonThroughAlias]")
     caseStringComparisonThroughAlias()
+    println("[text_region_matches]")
+    caseTextRegionMatches()
     println("[char_sequence_comparator_minimum]")
     caseCharSequenceComparatorMinimum()
     println("[m19BuilderAndInlineText]")
