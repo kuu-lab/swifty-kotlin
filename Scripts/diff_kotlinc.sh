@@ -60,8 +60,19 @@ run_with_timeout() {
 }
 
 declare -a CASES=()
-if [[ -f "$TARGET" ]]; then CASES=("$TARGET")
-else while IFS= read -r file; do CASES+=("$file"); done < <(find "$TARGET" -type f -name '*.kt' | LC_ALL=C sort); fi
+if [[ -f "$TARGET" ]]; then
+  CASES=("$TARGET")
+else
+  # Reject partial directory listings; process substitution hides producer
+  # failures even when the discovered prefix contains runnable cases.
+  if ! case_list="$(find "$TARGET" -type f -name '*.kt' | LC_ALL=C sort)"; then
+    echo "Failed to discover .kt cases: $TARGET" >&2
+    exit 1
+  fi
+  if [[ -n "$case_list" ]]; then
+    while IFS= read -r file; do CASES+=("$file"); done <<< "$case_list"
+  fi
+fi
 if [[ ${#CASES[@]} -eq 0 ]]; then echo "No .kt files found: $TARGET" >&2; exit 1; fi
 
 backend_case() {
