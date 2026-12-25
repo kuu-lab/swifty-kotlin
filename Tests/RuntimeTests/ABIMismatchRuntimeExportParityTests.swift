@@ -457,6 +457,21 @@ struct ABIMismatchRuntimeExportParityTests {
             #expect(spec.parameterTypeStrings == export.parameterTypes)
             #expect(spec.returnTypeString == export.returnType)
         }
+        // This is a fatal dispatch trap, not a recoverable Kotlin exception.
+        // Keep the physical zero-argument word signature used by NativeEmitter.
+        let trap = try #require(RuntimeABISpec.byName["kk_dispatch_error"])
+        let export = try #require(exports[trap.name])
+        #expect(!trap.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(trap.name))
+        #expect(trap.parameters.isEmpty)
+        #expect(trap.returnType == .intptr)
+        #expect(trap.parameterTypeStrings == export.parameterTypes)
+        #expect(trap.returnTypeString == export.returnType)
+
+        let checked = try #require(RuntimeABISpec.byName["__kk_compare_with_comparator"])
+        #expect(checked.isThrowing)
+        let checkedHasThrownResult = checked.parameters.contains(where: \.isThrownResult)
+        #expect(checkedHasThrownResult)
     }
 
     @Test
