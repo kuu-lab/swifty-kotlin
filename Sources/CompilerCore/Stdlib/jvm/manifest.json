@@ -17,6 +17,7 @@
     "kotlin/collections/IterableRequireNoNulls.kt",
     "kotlin/sequences/SequenceUnzip.kt",
     "kotlin/sequences/SequenceFilterDestinations.kt",
+    "kotlin/collections/ArrayFilterPredicates.kt",
     "kotlin/Function.kt",
     "kotlin/sequences/SequenceFlatMapDestinations.kt",
     "kotlin/sequences/SequenceComparatorNullableExtrema.kt",
@@ -801,6 +802,14 @@
       "path": "kotlin/collections/ListTakeLastWhile.kt",
       "virtualPath": "<kswiftk-jvm>/m20-list-take-last-while-inline.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/collections/ArrayFilterPredicates.kt",
+      "virtualPath": "<kswiftk-jvm>/array-filter-predicates-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "declarations/CollectionHigherOrderFunctions.kt",

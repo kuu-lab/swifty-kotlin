@@ -1157,6 +1157,40 @@ private fun case_list_ksp429_safe_join_defaults() {
     println(absent?.joinToString(limit = 1))
 }
 
+private fun escapeArrayFilterIndexed(values: Array<Int>): Int {
+    values.filterIndexed { i, x -> if (x > 0) return i; true }
+    return -1
+}
+private fun escapeArrayFilterNot(values: Array<Int>): Int {
+    values.filterNot { x -> if (x > 0) return x; false }
+    return -1
+}
+
+private fun caseObjectArrayFilterPredicates() {
+    val trace = mutableListOf<String>()
+    for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf("a", null, "b", "a"))) {
+        val projected: Array<out String?> = values
+        trace.clear()
+        println("${projected.filterIndexed(predicate = { i, x -> trace.add("$i:$x"); i % 2 == 0 })}:$trace")
+        trace.clear()
+        println("${projected.filterNot(predicate = { x -> trace.add("$x"); x == null || x == "b" })}:$trace")
+    }
+    val a = arrayOf("a", "b", "c")
+    trace.clear()
+    println("${a.filterIndexed { i, x -> trace.add("$i:$x"); if (i == 0) a[1] = "changed"; true }}:$trace:${a.toList()}")
+    val b = arrayOf("a", "b", "c")
+    trace.clear()
+    println("${b.filterNot { x -> trace.add(x); if (x == "a") b[1] = "changed"; false }}:$trace:${b.toList()}")
+    trace.clear()
+    try { arrayOf("a", "b", "c").filterIndexed { i, x -> trace.add(x); if (i == 1) throw IllegalStateException("stop"); true } }
+    catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    trace.clear()
+    try { arrayOf("a", "b", "c").filterNot { x -> trace.add(x); if (x == "b") throw IllegalStateException("stop"); false } }
+    catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    println(escapeArrayFilterIndexed(arrayOf(-1, 4, 8)))
+    println(escapeArrayFilterNot(arrayOf(-1, 4, 8)))
+}
+
 private fun case_list_map_not_null() {
     // Basic mapNotNull: identity on non-null list
     val values = listOf(1, 0, 2)
@@ -4053,6 +4087,8 @@ fun main() {
     caseIterableDistinctQuantifiers()
     println("[projected_map_nullable_mapping]")
     case_projected_map_nullable_mapping()
+    println("[object_array_filter_predicates]")
+    caseObjectArrayFilterPredicates()
     println("[list_map_not_null]")
     case_list_map_not_null()
     println("[iterable_stable_natural_sort]")
