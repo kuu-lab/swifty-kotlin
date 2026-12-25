@@ -248,7 +248,13 @@ extension CallTypeChecker {
         if !isClassNameReceiver, isChannelReceiver {
             switch (request.calleeName, request.args.count) {
             case (request.knownNames.receive, 0) where request.ast.arena.isExplicitCall(request.id) && request.explicitTypeArgs.isEmpty:
-                guard receiverClassifier.isKotlinxCoroutinesChannelType(lookupReceiverType) else {
+                // A direct nullable receiver may have an applicable nullable
+                // extension, or it may be an unsafe member call. Let ordinary
+                // overload resolution decide rather than binding an unguarded
+                // channel operation before checking receiver applicability.
+                guard receiverClassifier.isKotlinxCoroutinesChannelType(lookupReceiverType),
+                      request.safeCall || request.sema.types.nullability(of: lookupReceiverType) != .nullable
+                else {
                     break
                 }
                 driver.specialSuspendingCallNames[request.id] = request.interner.resolve(request.calleeName)
