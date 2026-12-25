@@ -156,6 +156,29 @@ private fun caseTextCallableReferencesWithoutReflect() {
     casePrivateJvmTextInlineBodies()
 }
 
+private class IndexedObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequenceIndexedEndpoints() {
+    val c: CharSequence = StringBuilder("x😀z")
+    println(c.elementAt(index = 0)); println(c.elementAt(1).code); println(c.getOrNull(2)?.code); println(c.elementAtOrNull(3)?.code)
+    println(c.getOrNull(-1)); println(c.elementAtOrNull(4)); println(c.getOrNull(Int.MAX_VALUE)); println(c.elementAtOrNull(Int.MIN_VALUE))
+    try { c.elementAt(4) } catch(e: IndexOutOfBoundsException) { println("bounds") }
+    val e: CharSequence = ""
+    println(e.getOrNull(0)); println(e.elementAtOrNull(0))
+    val a = IndexedObserved("ab")
+    println(a.elementAt(0)); println("${a.lengths}:${a.reads}")
+    println(a.getOrNull(-1)); println("${a.lengths}:${a.reads}")
+    println(a.getOrNull(1)); println("${a.lengths}:${a.reads}")
+    println(a.elementAtOrNull(2)); println("${a.lengths}:${a.reads}")
+    println(a.elementAtOrNull(-1)); println("${a.lengths}:${a.reads}")
+}
+
 private fun caseCharSequencePredicateSearchWithoutReflect() {
     val text: CharSequence = StringBuilder("abcb")
     val first: (CharSequence, (Char) -> Boolean) -> Char = CharSequence::first
@@ -261,6 +284,8 @@ fun main() {
     caseTextCallableReferencesWithoutReflect()
     println("[char_sequence_predicate_search_without_reflect]")
     caseCharSequencePredicateSearchWithoutReflect()
+    println("[char_sequence_indexed_endpoints]")
+    caseCharSequenceIndexedEndpoints()
     println("[private_extension_references_without_reflect]")
     casePrivateExtensionReferencesWithoutReflect()
     println("[char_sequence_folds_and_reductions_without_reflect]")
