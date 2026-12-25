@@ -157,6 +157,30 @@ struct RuntimeEncodeDecodeTests {
     }
 
     @Test
+    func defaultUTF8EncodingUsesJDKReplacementForIsolatedSurrogates() {
+        let source = runtimeKotlinStringFromUTF16CodeUnits([0xD800, 65, 0xD83D, 0xDE00, 0xDC00])
+        let expected = [63, 65, -16, -97, -104, -128, 63]
+        withFlatString(source) { data, length, byteCount, hash in
+            // Default whole and source-backed range APIs must agree with
+            // explicit UTF-8 charset handling, not insert three-byte U+FFFD.
+            #expect(extractListElements(__kk_string_toByteArray_flat(data, length, byteCount, hash)) == expected)
+            #expect(extractListElements(__kk_string_encodeToByteArray_flat(data, length, byteCount, hash)) == expected)
+            #expect(extractListElements(__kk_string_encodeToByteArray_charset_flat(
+                data, length, byteCount, hash, __kk_charset_utf_8()
+            )) == expected)
+            let cases: [(Int, Int, [Int])] = [
+                (0, length, expected), (2, 3, [63]), (3, 4, [63]),
+                (2, 4, [-16, -97, -104, -128]), (1, 2, [65]), (3, 3, []),
+            ]
+            for (start, end, bytes) in cases {
+                let result = __kk_string_encodeToByteArray_range_flat(data, length, byteCount, hash, start, end)
+                #expect(runtimeArrayBox(from: result) != nil)
+                #expect(extractListElements(result) == bytes)
+            }
+        }
+    }
+
+    @Test
     func testFlatStringEncodeToByteArrayRuntimeAPIsUseFlattenedStringFields() {
         withFlatString("H\u{00E9}") { data, length, byteCount, hash in
             let expected = [72, -61, -87]
