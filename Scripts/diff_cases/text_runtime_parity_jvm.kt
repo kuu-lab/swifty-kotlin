@@ -272,6 +272,31 @@ private fun caseExplicitCharStringPlusConcatenatesAndPreservesScalarControls() {
     observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls(2.plus(3)); observeExplicitCharStringPlusConcatenatesAndPreservesScalarControls(7.5.div(2.5))
 }
 
+private class ComparatorObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequenceComparatorMaximum() {
+    val reverse = Comparator<Char> { a, b -> b.code - a.code }
+    val equal = Comparator<Char> { _, _ -> 0 }
+    val empty: CharSequence = ""
+    try { println(empty.minWith(reverse)) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(empty.maxWith(reverse)) } catch (e: NoSuchElementException) { println(e.message) }
+    println(empty.minWithOrNull(reverse)); println(empty.maxWithOrNull(reverse))
+    val one: CharSequence = "q"; println(one.minWith(Comparator { _, _ -> error("single") })); println(one.maxWith(Comparator { _, _ -> error("single") }))
+    val text: CharSequence = "zabbA"; println(text.minWith(reverse)); println(text.maxWith(reverse))
+    println(text.minWithOrNull(equal)); println(text.maxWithOrNull(equal))
+    val o = ComparatorObserved("cbba"); var calls = 0
+    println(o.maxWith(comparator = Comparator { a, b -> calls++; a.code - b.code })); println("${o.lengths}:${o.reads}:$calls")
+    val p = ComparatorObserved("cbba"); println(p.maxWithOrNull(reverse)); println("${p.lengths}:${p.reads}")
+    val broad: Comparator<Any> = Comparator { a,b -> a.toString().compareTo(b.toString()) }
+    println(text.minWith(broad)); println(text.maxWith(broad))
+}
+
 private fun caseInlineCharFunctions() {
     checkTextRuntime('5'.isDigit(), "true")
     checkTextRuntime('a'.isLowerCase(), "true")
@@ -820,6 +845,8 @@ fun main() {
     ).joinToString("\n", postfix = "\n"))
     println("[inline_char_functions]")
     caseInlineCharFunctions()
+    println("[charsequence_comparator_maximum]")
+    caseCharSequenceComparatorMaximum()
     println("[file_extension_basenames]")
     caseFileExtensionBasenames()
     println("[file_resolve_paths]")
