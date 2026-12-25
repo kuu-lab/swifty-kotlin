@@ -112,12 +112,18 @@ def parse_args():
                         help="explicit LLVM dynamic library override (otherwise compiler discovery)")
     parser.add_argument("--fixture", type=existing_file,
                         help="measure only stdlib-free KIR emission, not the producer")
+    parser.add_argument("--sample-child-rss", action="store_true",
+                        help="sample aggregate known-child-tree RSS on supported Linux hosts")
     return parser.parse_args()
 
 
 def run(args):
     if sys.platform not in ("darwin", "linux"):
         raise ValueError("this recorder supports macOS and Linux")
+
+    sys.dont_write_bytecode = True
+    from native_benchmark_resources import SAMPLE_METHOD, SAMPLE_INTERVAL_SECONDS, runner_limits, wait_for_child
+
     if not os.access(args.compiler, os.X_OK):
         raise ValueError("compiler is not executable")
     if args.target and any(name in args.target.lower() for name in ("wasm", "jvm")):
@@ -231,6 +237,7 @@ def run(args):
         "runtime_cache": {"path": str(cache), "mode": "warm-explicit" if args.warm_runtime_cache else "fresh"},
         "compiler_environment_controls": controls,
         "argv": command,
+        "runner_limits": runner_limits(output.parent),
         "stdout": "stdout.log",
         "stderr": "stderr.log",
     }
@@ -243,20 +250,31 @@ def run(args):
     start = time.monotonic()
     returncode = None
     usage = None
+    completed_at = None
+    aggregate_rss = ({"status": "unavailable", "reason": "producer did not start"}
+                     if args.sample_child_rss else {"status": "not-requested"})
     try:
         with (output / "stdout.log").open("wb") as stdout, (output / "stderr.log").open("wb") as stderr:
             # wait4 reports this child, not an aggregate polluted by the git
             # provenance subprocesses. Resource usage covers waited descendants;
             # peak RSS is not the sum of simultaneously live process RSS.
             with subprocess.Popen(command, env=env, stdout=stdout, stderr=stderr) as child:
-                _, status, usage = os.wait4(child.pid, 0)
+                status, usage, aggregate_rss, completed_at = wait_for_child(child, args.sample_child_rss)
                 returncode = os.waitstatus_to_exitcode(status)
                 child.returncode = returncode
     except OSError as error:
         receipt["launch_error"] = str(error)
     finally:
-        receipt["wall_seconds"] = time.monotonic() - start
+        receipt["wall_seconds"] = (completed_at if completed_at is not None else time.monotonic()) - start
         receipt["exit_code"] = returncode
+        receipt["aggregate_child_rss"] = aggregate_rss
+        if args.sample_child_rss:
+            # Include the sampling configuration in the existing host comparison
+            # identity so sampled and unsampled timings are not matched.
+            receipt["host"]["aggregate_rss_sampling"] = {
+                "method": SAMPLE_METHOD, "interval_seconds": SAMPLE_INTERVAL_SECONDS,
+                "status": aggregate_rss["status"],
+            }
         if usage is not None:
             receipt["user_cpu_seconds"] = usage.ru_utime
             receipt["system_cpu_seconds"] = usage.ru_stime

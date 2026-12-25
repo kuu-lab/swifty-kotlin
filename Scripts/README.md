@@ -338,6 +338,22 @@ a cap, preserves the exact argv, and records `codegen_jobs_requested` and
 `codegen_jobs_effective` (the configured limit, not measured worker concurrency).
 Omitting the cap preserves the existing serial or uncapped parallel command;
 `--cli-default` continues to preserve the packaged producer flags.
+
+The recorder additionally captures visible CPU affinity, physical memory,
+readable cgroup-v2 ancestor ceilings, resource limits and available output
+filesystem capacity. Missing controls are explicitly unavailable; visible
+memory and disk availability are not guaranteed process capacity or quotas.
+Opt in with `--sample-child-rss` to sample the known producer child tree on
+supported Linux hosts. The recorder reads only that child's process metadata
+and the descendants reported by its task children interface, never scans all
+host processes or changes their signals/cgroups. RSS is sampled with a 50 ms delay between scans;
+summing process RSS double-counts shared pages and can miss short-lived or
+reparented descendants. It is not an exact simultaneous physical-memory
+peak. Unsupported hosts/interfaces report unavailable, not a fabricated
+aggregate; the existing wait4 peak/exit/accounting remain separate. Use the
+same sampling configuration and availability for compared runs (recorded in
+host identity).
+
 The frontend worker count is explicit; `--sema-serial` disables
 eligible Sema workers, but Lex/Parse are not controlled by that flag. Use
 `--no-phase-timing` for an otherwise identical untimed comparison. The phase
