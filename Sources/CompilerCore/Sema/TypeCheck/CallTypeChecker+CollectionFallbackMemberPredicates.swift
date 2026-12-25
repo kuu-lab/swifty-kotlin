@@ -1,6 +1,32 @@
 import RuntimeABI
 
 extension CallTypeChecker {
+    /// Source-backed List callbacks need ordinary applicability checks for
+    /// non-lambda arguments and unusual arities. Keep lambda contextual
+    /// inference and the stdlib-free compatibility path separate.
+    func requiresDeclaredListCallbackShape(
+        named name: InternedString,
+        args: [CallArgument],
+        receiverType: TypeID,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        let interner = ctx.interner
+        let names = KnownCompilerNames(interner: interner)
+        guard name == names.count || name == names.forEach,
+              ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
+        else { return false }
+        if name == names.count, args.isEmpty { return false }
+        if args.count == 1,
+           ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == true
+        {
+            return false
+        }
+        return sema.symbols.lookupAll(fqName: [
+            interner.intern("kotlin"), interner.intern("collections"), name,
+        ]).contains { sema.symbols.isSourceBackedSymbol($0) }
+    }
+
     func stdlibSurfaceOwnerKindsForCollectionFallback(
         isIterableReceiver: Bool,
         isListReceiver: Bool,
