@@ -32,6 +32,7 @@ public final class PhaseTimer {
     }
 
     private let lock = NSLock()
+    private let progressSink: ((String) -> Void)?
     private var records: [PhaseRecord] = []
     private var currentPhaseName: String?
     private var currentPhaseStart: UInt64 = 0
@@ -47,7 +48,33 @@ public final class PhaseTimer {
     private var accumulatedRecords: [PhaseRecord] = []
     private var activeAccumulations: [String: Int] = [:]
 
-    public init() {}
+    public init() {
+        if ProcessInfo.processInfo.environment["KSWIFTK_TIME_PHASES_STREAM"] == "1" {
+            progressSink = { FileHandle.standardError.write(Data($0.utf8)) }
+        } else {
+            progressSink = nil
+        }
+    }
+
+    /// Test hook for observing synchronous progress without redirecting stderr.
+    init(progressSink: ((String) -> Void)?) {
+        self.progressSink = progressSink
+    }
+
+    // Called under the timer lock, so progress lines retain the same order as
+    // recorded scopes. Do not stream accumulated per-invocation hot paths.
+    private func emitProgress(_ event: String, name: String, timestamp: UInt64, startTime: UInt64? = nil) {
+        guard let progressSink, let phase = currentPhaseName else { return }
+        let elapsed = startTime.map { String(timestamp - $0) } ?? "-"
+        progressSink("kswiftk-phase\t\(event)\t\(phase)\t\(name)\t\(timestamp)\t\(elapsed)\n")
+    }
+
+    private func beginMeasuredSubPhase(_ name: String, startTime: UInt64) {
+        guard progressSink != nil else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        emitProgress("subphase-begin", name: name, timestamp: startTime)
+    }
 
     public func beginPhase(_ name: String) {
         lock.lock()
@@ -58,6 +85,7 @@ public final class PhaseTimer {
         subPhaseStack = []
         accumulatedRecords = []
         activeAccumulations = [:]
+        emitProgress("phase-begin", name: name, timestamp: currentPhaseStart)
     }
 
     public func endPhase() {
@@ -71,6 +99,7 @@ public final class PhaseTimer {
             endTime: endTime,
             subRecords: currentSubRecords + accumulatedRecords
         ))
+        emitProgress("phase-end", name: name, timestamp: endTime, startTime: currentPhaseStart)
         currentPhaseName = nil
         currentSubRecords = []
         accumulatedRecords = []
@@ -80,6 +109,7 @@ public final class PhaseTimer {
         lock.lock()
         defer { lock.unlock() }
         appendSubRecord(PhaseRecord(name: name, startTime: startTime, endTime: endTime))
+        emitProgress("subphase-end", name: name, timestamp: endTime, startTime: startTime)
     }
 
 
@@ -146,7 +176,9 @@ public final class PhaseTimer {
             }
             return try body()
         }
-        subPhaseStack.append(SubPhase(name: name, startTime: DispatchTime.now().uptimeNanoseconds))
+        let start = DispatchTime.now().uptimeNanoseconds
+        subPhaseStack.append(SubPhase(name: name, startTime: start))
+        emitProgress("subphase-begin", name: name, timestamp: start)
         lock.unlock()
         defer {
             let end = DispatchTime.now().uptimeNanoseconds
@@ -157,6 +189,7 @@ public final class PhaseTimer {
                     name: scope.name, startTime: scope.startTime,
                     endTime: end, subRecords: scope.records
                 ))
+                emitProgress("subphase-end", name: scope.name, timestamp: end, startTime: scope.startTime)
             }
             lock.unlock()
         }
@@ -171,6 +204,7 @@ public final class PhaseTimer {
     ) rethrows -> T {
         guard let timer else { return try body() }
         let start = DispatchTime.now().uptimeNanoseconds
+        timer.beginMeasuredSubPhase(name, startTime: start)
         defer {
             timer.recordSubPhase(name, startTime: start, endTime: DispatchTime.now().uptimeNanoseconds)
         }

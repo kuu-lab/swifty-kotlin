@@ -125,6 +125,30 @@ struct AccessorBackingFieldLeanTests {
 
 @Suite
 struct LateinitIsInitializedLeanTests {
+    @Test func rejectsMemberLateinitWithoutNonNullGenericBound() throws {
+        _ = try semaContext(from: """
+        class Unbounded<T> { lateinit var value: T }
+        class NullableBound<T: Any?> { lateinit var value: T }
+        class Chain<U, T: U> { lateinit var value: T }
+        class ExplicitNullable<T: Any> { lateinit var value: T? }
+        """, expecting: [
+            .error("KSWIFTK-SEMA-LATEINIT", containing: "property type must be non-null", count: 4),
+        ], includeStdlib: false)
+    }
+
+    @Test func permitsMemberLateinitWithNonNullGenericBound() throws {
+        _ = try semaContext(from: """
+        interface Marker
+        interface Another
+        class Bound<T: Any> { lateinit var value: T }
+        class NominalBound<T: Marker> { lateinit var value: T }
+        class Multi<T> where T: Marker?, T: Another { lateinit var value: T }
+        class Chain<U: Any, T: U> { lateinit var value: T }
+        class Concrete { lateinit var value: String }
+        fun <T: Any> local(input: T): T { lateinit var value: T; value = input; return value }
+        """, includeStdlib: false)
+    }
+
     @Test func acceptsSameFileAndEnclosingClass() throws {
         _ = try semaContext(from: """
         package flags

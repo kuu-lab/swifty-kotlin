@@ -17,6 +17,26 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
         val simple = kotlinName(name)
         return if (simple != null) "kotlin.$simple" else name.replace("$", ".")
     }
+    override val visibility: KVisibility? get() {
+        if (__jvmClassIsLocal(jClass) || __jvmClassIsAnonymous(jClass)) return null
+        val info = metadata
+        if (info.isClass) {
+            return when ((info.root.number(1, 6) and 14) ushr 1) {
+                0 -> KVisibility.INTERNAL
+                1, 4 -> KVisibility.PRIVATE
+                2 -> KVisibility.PROTECTED
+                3 -> KVisibility.PUBLIC
+                else -> null
+            }
+        }
+        val modifiers = __jvmClassModifiers(jClass)
+        return when {
+            (modifiers and 1) != 0 -> KVisibility.PUBLIC
+            (modifiers and 2) != 0 -> KVisibility.PRIVATE
+            (modifiers and 4) != 0 -> KVisibility.PROTECTED
+            else -> null
+        }
+    }
     override val annotations: List<Annotation> get() = visibleAnnotations(jClass)
     override val members: Collection<KCallable<*>> get() {
         val result = mutableListOf<KCallable<*>>()
@@ -179,7 +199,7 @@ private fun collectMembers(owner: Any, inherited: Boolean, result: MutableList<K
     }
     // Bridges are not separate Kotlin members, but suppress overridden ancestors.
     for (method in __jvmDeclaredMethods(owner)) {
-        if (((method as java.lang.reflect.Executable).getModifiers() and 10) == 0) signatures.add(memberKey(__jvmMethodName(method) + executableDescriptor(method)))
+        if (((method as java.lang.reflect.Executable).getModifiers() and 10) == 0) signatures.add(memberKey((method as java.lang.reflect.Method).getName() + executableDescriptor(method)))
     }
     val parent = __jvmClassSuperclass(owner)
     if (parent != null) collectMembers(parent, true, result, signatures, visited)
