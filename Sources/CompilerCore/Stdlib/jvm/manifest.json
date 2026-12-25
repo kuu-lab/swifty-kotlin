@@ -1634,6 +1634,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/text/StringsRangeReplacement.kt",
+      "virtualPath": "<kswiftk-jvm>/strings-range-replacement.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "kotlin/text/StringsRemoveAffixes.kt",
       "virtualPath": "<kswiftk-jvm>/remove-text-affixes.kt",
       "excludeFromStdlibBuild": true,
