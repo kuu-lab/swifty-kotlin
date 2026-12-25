@@ -733,7 +733,6 @@ public inline fun <T> Iterable<T>.singleOrNull(predicate: (T) -> Boolean): T? {
             found = true
         }
     }
-    if (!found) return null
     return single
 }
 
