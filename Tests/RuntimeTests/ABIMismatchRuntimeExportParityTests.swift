@@ -469,6 +469,19 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testDurationIntegralUnitConversionsHaveNoThrownResultChannel() throws {
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in ["kk_duration_inWholeNanoseconds", "kk_duration_toDuration_long"] {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+    }
+
+    @Test
     func testSchedulerClockUsesWordABI() throws {
         for name in [RuntimeABISpec.testScopeCurrentTimeSpec, RuntimeABISpec.testSchedulerCurrentTimeSpec] {
             let spec = try name.requireRegistration()
@@ -491,6 +504,23 @@ struct ABIMismatchRuntimeExportParityTests {
             #expect(!spec.isThrowing)
             #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
             #expect(spec.parameterTypeStrings == [RuntimeABICType.intptr.rawValue])
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
+        }
+    }
+
+    @Test
+    func testPointerHandleAddressOperationsHaveNoThrownResultChannel() throws {
+        let names = [
+            "kk_cpointer_new", "kk_cpointer_address", "kk_cpointer_toLong",
+            "kk_copaque_pointer_new", "kk_copaque_pointer_address",
+        ]
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in names {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
             #expect(spec.parameterTypeStrings == export.parameterTypes)
             #expect(spec.returnTypeString == export.returnType)
         }
@@ -1067,6 +1097,25 @@ struct ABIMismatchRuntimeExportParityTests {
             #expect(checked.isThrowing)
             let hasThrownResult = checked.parameters.contains(where: \.isThrownResult)
             #expect(hasThrownResult)
+        }
+    }
+
+    @Test
+    func testAtomicReferenceArrayExportsHaveNoThrownResultChannel() throws {
+        let names = [
+            "kk_atomic_ref_array_new", "kk_atomic_ref_array_of",
+            "kk_atomic_ref_array_size", "kk_atomic_ref_array_loadAt",
+            "kk_atomic_ref_array_storeAt", "kk_atomic_ref_array_exchangeAt",
+            "kk_atomic_ref_array_compareAndSetAt", "kk_atomic_ref_array_compareAndExchangeAt",
+        ]
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        for name in names {
+            let spec = try #require(RuntimeABISpec.byName[name])
+            let export = try #require(exports[name])
+            #expect(!spec.isThrowing)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+            #expect(spec.parameterTypeStrings == export.parameterTypes)
+            #expect(spec.returnTypeString == export.returnType)
         }
     }
 
