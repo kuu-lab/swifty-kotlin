@@ -175,8 +175,8 @@ func runtimeKotlinCaseMapped(_ source: String, mapping: (String) -> String) -> S
 }
 
 func runtimeKotlinLowercased(_ source: String) -> String {
+    guard source.unicodeScalars.contains(where: { $0.value == 0x3A3 }) else { return source.lowercased() }
     let scalars = Array(source.unicodeScalars)
-    guard scalars.contains(where: { $0.value == 0x3A3 }) else { return source.lowercased() }
 
     func lowercased(_ range: Range<Int>) -> String {
         var view = String.UnicodeScalarView()
