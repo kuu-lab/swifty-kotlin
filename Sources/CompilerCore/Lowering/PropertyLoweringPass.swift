@@ -244,9 +244,9 @@ final class PropertyLoweringPass: LoweringPass {
                         loweredBody.append(instruction)
                         continue
                     }
-                    let accessorSymbol = isSetter
-                        ? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: propSymbol)
-                        : SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propSymbol)
+                    let accessorSymbol = SyntheticSymbolScheme.propertyAccessorSymbol(
+                        for: propSymbol, kind: isSetter ? .setter : .getter
+                    )
                     if function.symbol == accessorSymbol {
                         loweredBody.append(instruction)
                         continue
@@ -276,9 +276,9 @@ final class PropertyLoweringPass: LoweringPass {
                    let symInfo = sema.symbols.symbol(sym),
                    symInfo.kind == .property || symInfo.kind == .backingField
                 {
-                    let accessorSymbol = isSetter
-                        ? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: sym)
-                        : SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: sym)
+                    let accessorSymbol = SyntheticSymbolScheme.propertyAccessorSymbol(
+                        for: sym, kind: isSetter ? .setter : .getter
+                    )
                     loweredBody.append(
                         .call(
                             symbol: accessorSymbol,
