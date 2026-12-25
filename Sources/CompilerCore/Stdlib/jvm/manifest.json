@@ -103,6 +103,7 @@
     "kotlin/sequences/SequenceRunningFolds.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt",
     "kotlin/collections/IterableAllEqual.kt",
+    "kotlin/collections/IterableFlatten.kt",
     "kotlin/collections/MapPutAll/Maps.kt"
   ],
   "requiredLazyClassNames": [
@@ -1014,6 +1015,13 @@
       "path": "kotlin/collections/IterableTraversal.kt",
       "virtualPath": "<kswiftk-jvm>/m20-iterable-traversal.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableFlatten.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-flatten.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {

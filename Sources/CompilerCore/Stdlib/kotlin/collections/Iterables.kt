@@ -147,14 +147,6 @@ public inline fun <K, V> Iterable<K>.associateWith(valueSelector: (K) -> V): Map
     return result as Map<K, V>
 }
 
-public fun <T> Iterable<Iterable<T>>.flatten(): List<T> {
-    val result = mutableListOf<T>()
-    for (element in this) {
-        for (nestedElement in element) result.add(nestedElement)
-    }
-    return result
-}
-
 @Suppress("UNCHECKED_CAST")
 public inline fun <T, K> Iterable<T>.groupBy(keySelector: (T) -> K): Map<K, List<T>> {
     val result = mutableMapOf<K, MutableList<T>>()
