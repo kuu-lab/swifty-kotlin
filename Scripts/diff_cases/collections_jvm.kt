@@ -4,6 +4,37 @@
 import kotlin.collections.lastIndex
 import kotlin.collections.lastIndex as declaredLastIndex
 
+private fun mapFilterDestinationNonLocal(source: Map<Int, String?>, destination: MutableMap<Any?, Any?>): String {
+    source.filterTo(destination) { entry ->
+        if (entry.key == 2) return "stop"
+        true
+    }
+    return "finished"
+}
+
+private fun caseMapFilterDestinations() {
+    val source: Map<out Int, String?> = linkedMapOf(1 to "one", 2 to null, 3 to "three")
+    val destination = linkedMapOf<Any?, Any?>("existing" to 9, 3 to "old")
+    val visited = mutableListOf<Int>()
+    val selected: MutableMap<Any?, Any?> = source.filterTo(destination) { entry ->
+        visited.add(entry.key)
+        entry.value != null
+    }
+    println("${selected === destination}:$destination:$visited")
+    val rejected = linkedMapOf<Any?, Any?>("existing" to 9)
+    println("${source.filterNotTo(rejected) { it.value != null } === rejected}:$rejected")
+    val exact = linkedMapOf<Any?, Any?>()
+    println("${emptyMap<Int, String>().filterTo(exact) { error("unexpected") } === exact}:$exact")
+    val partial = linkedMapOf<Any?, Any?>()
+    try {
+        source.filterNotTo(partial) { if (it.key == 2) error("failure") else false }
+    } catch (e: IllegalStateException) {
+        println("${e.message}:$partial")
+    }
+    val nonLocal = linkedMapOf<Any?, Any?>()
+    println("${mapFilterDestinationNonLocal(linkedMapOf(1 to "one", 2 to null, 3 to "three"), nonLocal)}:$nonLocal")
+}
+
 private fun caseDeclaredMapEntryMapOnJVM() {
     val values: Map<out Int, String?> = mapOf(1 to "one", -2 to null, 11 to "eleven")
     var calls = 0
@@ -3137,6 +3168,7 @@ class ObservedEmptinessCollection(private val empty: Boolean) : Collection<Int> 
 }
 
 fun main() {
+    caseMapFilterDestinations()
     println("[iterable_search]")
     caseIterableSearch()
     println("[collection_nullable_ends]")

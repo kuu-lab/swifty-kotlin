@@ -62,6 +62,7 @@
     "kotlin/time/DurationUnit.kt",
     "kotlin/collections/ArraySetAlgebra.kt",
     "kotlin/collections/MapCollectionDestinations/Maps.kt",
+    "kotlin/collections/MapFilterDestinations/Maps.kt",
     "kotlin/collections/ArrayPredicateSlices.kt",
     "kotlin/time/InstantFormatting.kt",
     "kotlin/time/InstantParsing.kt",
@@ -1896,6 +1897,13 @@
     {
       "path": "kotlin/collections/MapCollectionDestinations/Maps.kt",
       "virtualPath": "<kswiftk-jvm>/map-collection-destinations.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/MapFilterDestinations/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-filter-destinations.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapsKt",
       "commonSource": true
