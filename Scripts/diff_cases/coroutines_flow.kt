@@ -1277,6 +1277,33 @@ private fun CoroutineScope.completionHandlerActor(
     return job
 }
 
+private fun registerMigratedJobCompletion(job: Job, handler: (Throwable?) -> Unit) = job.invokeOnCompletion(handler)
+
+@OptIn(InternalCoroutinesApi::class)
+private fun caseJobCompletionHandlersPreserveCapturedCells() = runBlocking {
+    val job = launch {}
+    var calls = 0
+    job.invokeOnCompletion { calls++ }
+    job.join()
+    println(calls)
+
+    val completed = Job()
+    var total = 0
+    val amount = 2
+    val handler: (Throwable?) -> Unit = { total += amount }
+    registerMigratedJobCompletion(completed, handler)
+    completed.invokeOnCompletion { total += amount }
+    val disposed = completed.invokeOnCompletion { total += 100 }
+    disposed.dispose()
+    completed.invokeOnCompletion { println(it == null) }
+    completed.complete()
+    println(total)
+    completed.invokeOnCompletion(handler)
+    println(total)
+    completed.invokeOnCompletion(false, false) { total += 100 }
+    println(total)
+}
+
 private fun caseCompletionHandler() = runBlocking {
     println("[completion_handler]")
     // Stored handler fires once with a null cause on normal completion.
@@ -2273,6 +2300,8 @@ fun main() {
     caseCoroutineStartIsLazy()
     caseSuspendUnitAfterResume()
     caseCompletionHandler()
+    println("[job_completion_captured_cells]")
+    caseJobCompletionHandlersPreserveCapturedCells()
     println("[suspend_lambda_defaulted_suspend_functions]")
     caseSuspendLambdaCallsDefaultedSuspendFunctions()
     println("[inline_suspend_context_identity]")
