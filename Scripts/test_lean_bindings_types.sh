@@ -68,6 +68,30 @@ assert "UInt16($0.rawValue) + 1" in scalar_swift
 assert "def decodeOptEnum_0 : UInt16 → Option (Option _root_.ParserProofs.Wide.Byte256)" in scalar_lean
 assert "_root_.ParserProofs.Demo.Mode.«in»" in scalar_lean
 
+# Mixed-width fields exercise the shared offsets in all three word layouts.
+mixed_inputs = [["maybe", {"kind": "option", "inner": "UInt16"}], ["mode", enum_a], ["flag", "Bool"]]
+mixed_outputs = [["maybe", {"kind": "option", "inner": "Bool"}], ["top", enum_b]]
+for inputs, outputs, input_base, output_base in (
+    (mixed_inputs, mixed_outputs, "1 + i * 4 + ", "i * 3 + "),
+    ([["bytes", "ByteArray"]] + mixed_inputs, mixed_outputs, "2 + packedWords + ", ""),
+    (mixed_inputs, mixed_outputs + [["words", "Array UInt64"]], "1 + ", ""),
+):
+    decoded, encoded = {}, {}
+    body = "\n".join(Generate.lean_operation("Demo.run", inputs, outputs, 1, decoded, encoded))
+    # Option consumes two words, not one; following enum and flag keep their slots.
+    assert f"readWord ctx ({input_base}0).toUInt64" in body
+    assert f"readWord ctx ({input_base}1).toUInt64" in body
+    assert f"readWord ctx ({input_base}2).toUInt64" in body
+    assert f"readWord ctx ({input_base}3).toUInt64" in body
+    if output_base:
+        assert f"writeWord ctx ({output_base}2).toUInt64 (encodeEnum_0 result.top)" in body
+    else:
+        assert "writeWord ctx (2 : UInt64) (encodeEnum_0 result.top)" in body
+    assert decoded[enum_a["name"]][0] == "decodeEnum_0"
+    assert encoded[enum_b["name"]][0] == "encodeEnum_0"
+    if outputs[-1][1] == "Array UInt64":
+        assert "writeWord ctx (3 + j).toUInt64" in body
+
 # Reordering enum cases must change both word key and scalar symbol.
 enum_a_reordered = {"kind": "enum", "name": "ParserProofs.Demo.Mode", "cases": ["default", "in", "class"]}
 op1 = ops[0]["signature"]
