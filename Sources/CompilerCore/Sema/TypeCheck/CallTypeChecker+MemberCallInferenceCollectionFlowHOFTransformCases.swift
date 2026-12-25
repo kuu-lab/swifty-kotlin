@@ -2,11 +2,41 @@
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFTransformCases(locals: inout LocalBindings) -> TypeID? {
+        // Sequence overloads must be resolved from their declarations.
+        // Keep Collection/Iterable fallback behavior until their own migration.
+        if isSequenceReceiver, calleeName == knownNames.flatMap || calleeName == knownNames.flatMapIndexed {
+            didReturnNil = true
+            return nil
+        }
         switch calleeName {
         case knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count,
              knownNames.sum, knownNames.average:
+            if checker.requiresDeclaredListCallbackShape(
+                named: calleeName, args: args, receiverType: receiverType, ctx: ctx
+            ) {
+                didReturnNil = true
+                return nil
+            }
             if args.isEmpty {
+                // A known nonnumeric List element type cannot use the legacy
+                // numeric result assumption. Let actual declarations reject
+                // the receiver or select an applicable lexical overload.
+                // Keep the bootstrap and erased-Any compatibility path.
+                if (calleeName == knownNames.sum || calleeName == knownNames.average),
+                   receiverClassifier.isConcreteListLikeType(receiverType),
+                   collectionElementType != sema.types.anyType,
+                   collectionElementType != sema.types.nullableAnyType,
+                   !checker.typeContainsErrorType(collectionElementType, sema: sema),
+                   !checker.typeMentionsTypeParameter(collectionElementType, sema: sema),
+                   checker.collectionSumResultType(elementType: collectionElementType, sema: sema) == nil,
+                   sema.symbols.lookupAll(fqName: [
+                       interner.intern("kotlin"), interner.intern("collections"), calleeName,
+                   ]).contains(where: { sema.symbols.isSourceBackedSymbol($0) })
+                {
+                    didReturnNil = true
+                    return nil
+                }
                 switch calleeName {
                 case knownNames.count: resultType = sema.types.intType
                 case knownNames.sum:
