@@ -139,6 +139,60 @@ struct BundledFlatMapArgumentLabelTests {
         }
     }
 
+    @Test
+    func lexicalLambdaGetsDeclaredContextBeforeBundledInference() throws {
+        let source = """
+        fun List<Int>.flatMap(transform: (Int) -> Iterable<Int>): String = "lexical"
+        fun body(x: Int): Iterable<Int> = null!!
+        fun lexical(xs: List<Int>): String = xs.flatMap { body(it) }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let library = addBundledDeclaration(ctx)
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let binding = try #require(sema.bindings.callBindings.values.first {
+                sema.symbols.symbol($0.chosenCallee)?.name == ctx.interner.intern("flatMap")
+            })
+            #expect(sema.symbols.sourceFileID(for: binding.chosenCallee) != library)
+        }
+    }
+
+    @Test
+    func lexicalLambdaReturnMismatchIsNotHiddenByBundledRecovery() throws {
+        let source = """
+        fun List<Int>.flatMap(transform: (Int) -> String): String = "lexical"
+        fun body(x: Int): Iterable<Int> = null!!
+        fun bad(xs: List<Int>): List<Int> = xs.flatMap { body(it) }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            _ = addBundledDeclaration(ctx)
+            try? runSema(ctx)
+            #expect(ctx.diagnostics.hasError)
+        }
+    }
+
+    @Test
+    func incompatibleLexicalLambdaArityDoesNotSuppressBundledCall() throws {
+        let source = """
+        fun List<Int>.flatMap(transform: (Int, Int) -> Iterable<Int>): String = "lexical"
+        fun body(x: Int): Iterable<Int> = null!!
+        fun bundled(xs: List<Int>): List<Int> = xs.flatMap { body(it) }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let library = addBundledDeclaration(ctx)
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            #expect(sema.bindings.callBindings.values.contains {
+                sema.symbols.sourceFileID(for: $0.chosenCallee) == library
+            })
+        }
+    }
+
     private func addBundledDeclaration(_ ctx: CompilationContext) -> FileID {
         let declaration = """
         package kotlin.collections
