@@ -18,6 +18,126 @@ struct RuntimeMathTests {
         #expect(abs(floatFromBits(__kk_math_ln1p_float(floatToBits(value))) - log1pf(value)) <= 1e-6)
     }
 
+    @Test func testPowSpecialValuesMatchKotlinJvm() {
+        // Kotlin/JVM oracle: NaN classification, otherwise exact signed IEEE bits.
+        let cases: [(Double, Double, UInt64?, UInt32?)] = [
+            (Double(bitPattern: 0xfff0000000000000), Double(bitPattern: 0xfff0000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0xfff0000000000000), Double(bitPattern: 0xc008000000000000), 0x8000000000000000, 0x80000000),
+            (Double(bitPattern: 0xfff0000000000000), Double(bitPattern: 0xc000000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0xfff0000000000000), Double(bitPattern: 0x8000000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0xfff0000000000000), Double(bitPattern: 0x0), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0xfff0000000000000), Double(bitPattern: 0x3fe0000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0xfff0000000000000), Double(bitPattern: 0x4000000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0xfff0000000000000), Double(bitPattern: 0x4008000000000000), 0xfff0000000000000, 0xff800000),
+            (Double(bitPattern: 0xfff0000000000000), Double(bitPattern: 0x7ff0000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0xfff0000000000000), Double.nan, nil, nil),
+            (Double(bitPattern: 0xc000000000000000), Double(bitPattern: 0xfff0000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0xc000000000000000), Double(bitPattern: 0xc008000000000000), 0xbfc0000000000000, 0xbe000000),
+            (Double(bitPattern: 0xc000000000000000), Double(bitPattern: 0xc000000000000000), 0x3fd0000000000000, 0x3e800000),
+            (Double(bitPattern: 0xc000000000000000), Double(bitPattern: 0x8000000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0xc000000000000000), Double(bitPattern: 0x0), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0xc000000000000000), Double(bitPattern: 0x3fe0000000000000), nil, nil),
+            (Double(bitPattern: 0xc000000000000000), Double(bitPattern: 0x4000000000000000), 0x4010000000000000, 0x40800000),
+            (Double(bitPattern: 0xc000000000000000), Double(bitPattern: 0x4008000000000000), 0xc020000000000000, 0xc1000000),
+            (Double(bitPattern: 0xc000000000000000), Double(bitPattern: 0x7ff0000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0xc000000000000000), Double.nan, nil, nil),
+            (Double(bitPattern: 0xbff0000000000000), Double(bitPattern: 0xfff0000000000000), nil, nil),
+            (Double(bitPattern: 0xbff0000000000000), Double(bitPattern: 0xc008000000000000), 0xbff0000000000000, 0xbf800000),
+            (Double(bitPattern: 0xbff0000000000000), Double(bitPattern: 0xc000000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0xbff0000000000000), Double(bitPattern: 0x8000000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0xbff0000000000000), Double(bitPattern: 0x0), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0xbff0000000000000), Double(bitPattern: 0x3fe0000000000000), nil, nil),
+            (Double(bitPattern: 0xbff0000000000000), Double(bitPattern: 0x4000000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0xbff0000000000000), Double(bitPattern: 0x4008000000000000), 0xbff0000000000000, 0xbf800000),
+            (Double(bitPattern: 0xbff0000000000000), Double(bitPattern: 0x7ff0000000000000), nil, nil),
+            (Double(bitPattern: 0xbff0000000000000), Double.nan, nil, nil),
+            (Double(bitPattern: 0x8000000000000000), Double(bitPattern: 0xfff0000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0x8000000000000000), Double(bitPattern: 0xc008000000000000), 0xfff0000000000000, 0xff800000),
+            (Double(bitPattern: 0x8000000000000000), Double(bitPattern: 0xc000000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0x8000000000000000), Double(bitPattern: 0x8000000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x8000000000000000), Double(bitPattern: 0x0), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x8000000000000000), Double(bitPattern: 0x3fe0000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0x8000000000000000), Double(bitPattern: 0x4000000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0x8000000000000000), Double(bitPattern: 0x4008000000000000), 0x8000000000000000, 0x80000000),
+            (Double(bitPattern: 0x8000000000000000), Double(bitPattern: 0x7ff0000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0x8000000000000000), Double.nan, nil, nil),
+            (Double(bitPattern: 0x0), Double(bitPattern: 0xfff0000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0x0), Double(bitPattern: 0xc008000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0x0), Double(bitPattern: 0xc000000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0x0), Double(bitPattern: 0x8000000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x0), Double(bitPattern: 0x0), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x0), Double(bitPattern: 0x3fe0000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0x0), Double(bitPattern: 0x4000000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0x0), Double(bitPattern: 0x4008000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0x0), Double(bitPattern: 0x7ff0000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0x0), Double.nan, nil, nil),
+            (Double(bitPattern: 0x3fe0000000000000), Double(bitPattern: 0xfff0000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0x3fe0000000000000), Double(bitPattern: 0xc008000000000000), 0x4020000000000000, 0x41000000),
+            (Double(bitPattern: 0x3fe0000000000000), Double(bitPattern: 0xc000000000000000), 0x4010000000000000, 0x40800000),
+            (Double(bitPattern: 0x3fe0000000000000), Double(bitPattern: 0x8000000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x3fe0000000000000), Double(bitPattern: 0x0), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x3fe0000000000000), Double(bitPattern: 0x3fe0000000000000), 0x3fe6a09e667f3bcd, 0x3f3504f3),
+            (Double(bitPattern: 0x3fe0000000000000), Double(bitPattern: 0x4000000000000000), 0x3fd0000000000000, 0x3e800000),
+            (Double(bitPattern: 0x3fe0000000000000), Double(bitPattern: 0x4008000000000000), 0x3fc0000000000000, 0x3e000000),
+            (Double(bitPattern: 0x3fe0000000000000), Double(bitPattern: 0x7ff0000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0x3fe0000000000000), Double.nan, nil, nil),
+            (Double(bitPattern: 0x3ff0000000000000), Double(bitPattern: 0xfff0000000000000), nil, nil),
+            (Double(bitPattern: 0x3ff0000000000000), Double(bitPattern: 0xc008000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x3ff0000000000000), Double(bitPattern: 0xc000000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x3ff0000000000000), Double(bitPattern: 0x8000000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x3ff0000000000000), Double(bitPattern: 0x0), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x3ff0000000000000), Double(bitPattern: 0x3fe0000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x3ff0000000000000), Double(bitPattern: 0x4000000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x3ff0000000000000), Double(bitPattern: 0x4008000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x3ff0000000000000), Double(bitPattern: 0x7ff0000000000000), nil, nil),
+            (Double(bitPattern: 0x3ff0000000000000), Double.nan, nil, nil),
+            (Double(bitPattern: 0x4000000000000000), Double(bitPattern: 0xfff0000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0x4000000000000000), Double(bitPattern: 0xc008000000000000), 0x3fc0000000000000, 0x3e000000),
+            (Double(bitPattern: 0x4000000000000000), Double(bitPattern: 0xc000000000000000), 0x3fd0000000000000, 0x3e800000),
+            (Double(bitPattern: 0x4000000000000000), Double(bitPattern: 0x8000000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x4000000000000000), Double(bitPattern: 0x0), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x4000000000000000), Double(bitPattern: 0x3fe0000000000000), 0x3ff6a09e667f3bcd, 0x3fb504f3),
+            (Double(bitPattern: 0x4000000000000000), Double(bitPattern: 0x4000000000000000), 0x4010000000000000, 0x40800000),
+            (Double(bitPattern: 0x4000000000000000), Double(bitPattern: 0x4008000000000000), 0x4020000000000000, 0x41000000),
+            (Double(bitPattern: 0x4000000000000000), Double(bitPattern: 0x7ff0000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0x4000000000000000), Double.nan, nil, nil),
+            (Double(bitPattern: 0x7ff0000000000000), Double(bitPattern: 0xfff0000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0x7ff0000000000000), Double(bitPattern: 0xc008000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0x7ff0000000000000), Double(bitPattern: 0xc000000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0x7ff0000000000000), Double(bitPattern: 0x8000000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x7ff0000000000000), Double(bitPattern: 0x0), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x7ff0000000000000), Double(bitPattern: 0x3fe0000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0x7ff0000000000000), Double(bitPattern: 0x4000000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0x7ff0000000000000), Double(bitPattern: 0x4008000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0x7ff0000000000000), Double(bitPattern: 0x7ff0000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0x7ff0000000000000), Double.nan, nil, nil),
+            (Double.nan, Double(bitPattern: 0xfff0000000000000), nil, nil),
+            (Double.nan, Double(bitPattern: 0xc008000000000000), nil, nil),
+            (Double.nan, Double(bitPattern: 0xc000000000000000), nil, nil),
+            (Double.nan, Double(bitPattern: 0x8000000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double.nan, Double(bitPattern: 0x0), 0x3ff0000000000000, 0x3f800000),
+            (Double.nan, Double(bitPattern: 0x3fe0000000000000), nil, nil),
+            (Double.nan, Double(bitPattern: 0x4000000000000000), nil, nil),
+            (Double.nan, Double(bitPattern: 0x4008000000000000), nil, nil),
+            (Double.nan, Double(bitPattern: 0x7ff0000000000000), nil, nil),
+            (Double.nan, Double.nan, nil, nil),
+        ]
+        for (base, exponent, expectedDouble, expectedFloat) in cases {
+            let d = doubleFromBits(__kk_math_pow(doubleToBits(base), doubleToBits(exponent)))
+            let f = floatFromBits(__kk_math_pow_float(floatToBits(Float(base)), floatToBits(Float(exponent))))
+            if let expectedDouble {
+                #expect(d.bitPattern == expectedDouble, "base=\(base), exponent=\(exponent)")
+            } else {
+                #expect(d.isNaN, "base=\(base), exponent=\(exponent)")
+            }
+            if let expectedFloat {
+                #expect(f.bitPattern == expectedFloat, "base=\(base), exponent=\(exponent)")
+            } else {
+                #expect(f.isNaN, "base=\(base), exponent=\(exponent)")
+            }
+        }
+    }
+
     @Test func testRoundDouble() {
         // kotlin.math.round uses half-to-even (banker's rounding)
         #expect(doubleFromBits(__kk_math_round(doubleToBits(2.3))) == 2.0)
