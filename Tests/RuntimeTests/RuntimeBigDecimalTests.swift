@@ -452,6 +452,26 @@ struct RuntimeBigDecimalTests {
     }
 
     @Test
+    func testZeroBigDecimalScaleChangesDoNotNeedSignificantDigits() {
+        let cases: [(source: String, scale: Int, expected: String)] = [
+            ("0.00", 4, "0.0000"),
+            ("0E+12", 100_000, "0E-100000"),
+            ("-0.0", -3, "0E+3"),
+            ("0", Int(Int32.min), "0E+2147483648"),
+            ("0E-2147483647", Int(Int32.max), "0E-2147483647"),
+        ]
+        for row in cases {
+            for mode in 0...7 {
+                var thrown = 0
+                let value = __kk_bignum_setScale(makeBigDecimal(row.source), row.scale, mode, &thrown)
+                #expect(thrown == 0)
+                #expect(__kk_bignum_scale(value) == row.scale)
+                #expect(stringValue(__kk_bignum_toString(value)) == row.expected)
+            }
+        }
+    }
+
+    @Test
     func testBigDecimalNumberConversionsMatchJvmNarrowing() {
         func box(_ text: String) -> Int {
             var thrown = 0

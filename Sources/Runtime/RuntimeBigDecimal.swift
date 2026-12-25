@@ -780,6 +780,11 @@ private func runtimeSetBigDecimalScale(
     scale: Int,
     roundingMode: Int
 ) throws -> RuntimeBigDecimalParts {
+    // Zero has no significant digits to extend or discard, regardless of
+    // scale. Preserve its requested scale without allocating padding.
+    if value.digits == "0" {
+        return RuntimeBigDecimalParts(digits: "0", negative: false, scale: scale)
+    }
     if scale >= value.scale {
         return RuntimeBigDecimalParts(
             digits: value.digits + String(repeating: "0", count: scale - value.scale),
