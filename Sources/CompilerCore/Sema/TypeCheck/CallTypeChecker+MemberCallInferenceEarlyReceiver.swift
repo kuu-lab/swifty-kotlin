@@ -166,11 +166,26 @@ extension CallTypeChecker {
                 return true
             }
         }
+        let potentiallyNullableReceiver = if case .typeParam = request.sema.types.kind(of: receiverType) {
+            request.sema.types.canHoldNull(receiverType)
+        } else {
+            request.sema.types.nullability(of: receiverType) == .nullable
+        }
+        let directNullableReceiver = !request.safeCall && potentiallyNullableReceiver
         guard request.args.count != 1
                   || request.args.contains(where: { $0.label != nil || $0.isSpread })
-                  || !request.explicitTypeArgs.isEmpty
+                  || !request.explicitTypeArgs.isEmpty || directNullableReceiver
         else { return false }
-        let receiver = request.safeCall ? request.sema.types.makeNonNullable(receiverType) : receiverType
+        // Probe only declaration existence for the nullable receiver's
+        // non-null view. The subsequent ordinary call keeps the actual
+        // nullable receiver and decides extension applicability.
+        let receiver = if directNullableReceiver {
+            request.sema.types.makeNonNullable(nonNullReceiverBoundsForCall(receiverType, sema: request.sema))
+        } else if request.safeCall {
+            request.sema.types.makeNonNullable(receiverType)
+        } else {
+            receiverType
+        }
         let candidates = request.sema.symbols.lookupAll(
             fqName: request.knownNames.kotlinCollectionsPackage + [request.calleeName]
         ).compactMap { candidate -> FunctionSignature? in
@@ -184,7 +199,7 @@ extension CallTypeChecker {
             return signature
         }
         guard !candidates.isEmpty else { return false }
-        if !request.explicitTypeArgs.isEmpty {
+        if !request.explicitTypeArgs.isEmpty || directNullableReceiver {
             return true
         }
         return !candidates.contains { signature in
