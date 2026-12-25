@@ -1,4 +1,4 @@
-import Std.Data.HashSet
+import Std.Data.HashSet.Basic
 
 set_option warningAsError true
 

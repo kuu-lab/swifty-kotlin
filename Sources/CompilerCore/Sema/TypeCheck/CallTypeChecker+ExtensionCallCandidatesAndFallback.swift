@@ -146,7 +146,11 @@ extension CallTypeChecker {
         )
         if !requiresInfix, !arrayConversionSourceCandidates.isEmpty {
             scopeCandidates = arrayConversionSourceCandidates
-        } else if !requiresInfix, !primitiveArraySourceCandidates.isEmpty {
+        } else if !requiresInfix, !primitiveArraySourceCandidates.isEmpty,
+                  !(callShapeMatches.map { scopeCandidates.contains(where: $0) } ?? false)
+        {
+            // Keep a scoped candidate that already matches the ordinary call
+            // shape instead of replacing its tier with the registry.
             scopeCandidates = primitiveArraySourceCandidates
         }
         if scopeCandidates.isEmpty, !requiresScopedBitwiseExtension {
@@ -545,13 +549,6 @@ extension CallTypeChecker {
             )
             request.sema.bindings.bindExprType(request.id, type: request.sema.types.errorType)
             return request.sema.types.errorType
-        }
-        let hasLeadingLocaleArgument = request.calleeName == request.knownNames.format
-            && argTypes.first.map { isJavaUtilLocaleType($0, sema: request.sema, interner: request.interner) } == true
-        if hasLeadingLocaleArgument {
-            candidates.removeAll { candidate in
-                isSyntheticStringFormatCandidate(candidate, sema: request.sema, interner: request.interner)
-            }
         }
         guard !candidates.isEmpty else {
             return nil

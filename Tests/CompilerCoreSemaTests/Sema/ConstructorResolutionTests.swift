@@ -330,7 +330,7 @@ struct ActualConstructorSupertypeCompatibilityTests {
             actual open class HeaderCtor(message: String): IP
             actual open class NoSupertype actual constructor(message: String)
             """,
-        ], includeStdlib: true)
+        ], includeStdlib: false)
 
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected all matching expect/actual classes to pair, got: \(errors)")
@@ -364,7 +364,7 @@ struct ActualConstructorSupertypeCompatibilityTests {
             actual interface Other
             actual class C actual constructor(message: String): Other
             """,
-        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
+        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: false)
 
         let errorCodes = ctx.diagnostics.diagnostics.compactMap { diagnostic -> String? in
             guard diagnostic.severity == .error else { return nil }

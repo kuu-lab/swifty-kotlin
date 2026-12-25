@@ -1,8 +1,6 @@
 import ParserProofs.Callable
-import ParserProofs.Runtime.CallableReferenceInferenceContext
-import ParserProofs.CallableReferenceToReflection
+import ParserProofs.Runtime.CallableReferenceToRuntime
 import ParserProofs.Runtime.SemaLookupImportRuntime
-import ParserProofs.Runtime.CallableRuntime
 
 section
 

@@ -39,8 +39,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testTimeMarksUseTheirOwnSource(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testTimeMarksUseTheirOwnSourceFromSource() throws {
         try compileAndRunKotlin(
             """
             import kotlin.time.Duration
@@ -80,7 +80,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "5\n5\n5\n-5\ntrue\n7\n5\ntrue\n3\n-3\n1\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }

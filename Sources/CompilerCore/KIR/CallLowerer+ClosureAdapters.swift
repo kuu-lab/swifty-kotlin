@@ -332,6 +332,32 @@ extension CallLowerer {
         return [fnPtrExpr, envPtrExpr]
     }
 
+    /// BufferedReader's native callbacks use an explicit closure ABI.
+    /// Expand known raw callable metadata while it is still available.
+    /// Boxed and opaque values retain their normal runtime dispatch: the
+    /// reader bridge's invocation helper resolves such values itself.
+    func adaptBufferedReaderRuntimeCallback(
+        callee: InternedString,
+        sourceArgExprs: [ExprID],
+        arguments: inout [KIRExprID],
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) {
+        guard callee == interner.intern("__kk_buffered_reader_useLines")
+                || callee == interner.intern("__kk_buffered_reader_forEachLine"),
+              sourceArgExprs.count == 1, arguments.count == 2,
+              let info = driver.ctx.callableValueInfo(for: arguments[1]),
+              !info.isFunctionValueBox
+        else { return }
+        let callback = makeCollectionHOFExpandedArguments(
+            loweredArgID: arguments[1], argExprID: sourceArgExprs[0],
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
+        arguments = [arguments[0]] + callback
+    }
+
     private func makeClosureRawArgument(
         callableInfo: KIRCallableValueInfo?,
         sema: SemaModule,
@@ -1098,9 +1124,27 @@ extension CallLowerer {
         return (fnPtr, closureRaw)
     }
 
+    // KIR arguments are in parameter order, while source expressions retain
+    // evaluation order (including reversed named arguments).
+    func workerExecuteAfterOperationExpr(
+        sourceArgExprs: [ExprID],
+        callBinding: CallBinding?
+    ) -> ExprID? {
+        if let callBinding {
+            guard let index = callBinding.parameterMapping.first(where: { $0.value == 1 })?.key,
+                  sourceArgExprs.indices.contains(index)
+            else {
+                return nil
+            }
+            return sourceArgExprs[index]
+        }
+        return sourceArgExprs.last
+    }
+
     func appendClosureArgumentsIfNeeded(
         _ loweredArguments: [KIRExprID],
         originalArgs: [CallArgument],
+        callBinding: CallBinding? = nil,
         chosenCallee: SymbolID,
         sema: SemaModule,
         arena: KIRArena,
@@ -1157,6 +1201,28 @@ extension CallLowerer {
                 instructions: &instructions
             )
             return [loweredArguments[0], loweredArguments[1]] + producerArgs + jobArgs
+        }
+
+        // The bundled Worker.executeAfter validates its delay before calling
+        // the private external bridge. Both syntactic receiver forms must
+        // forward the operation as the four-slot runtime ABI
+        // (worker, delay, fnPtr, closureRaw), never a boxed function value.
+        if externalLinkName == "kk_worker_execute_after",
+           loweredArguments.count == 3,
+           originalArgs.count == 2 || originalArgs.count == 3,
+           let operation = workerExecuteAfterOperationExpr(
+               sourceArgExprs: originalArgs.map(\.expr), callBinding: callBinding
+           )
+        {
+            let operationArgs = makeClosureThunkExpandedArguments(
+                loweredArgID: loweredArguments[2],
+                argExprID: operation,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                instructions: &instructions
+            )
+            return Array(loweredArguments.prefix(2)) + operationArgs
         }
 
         guard loweredArguments.count == originalArgs.count else {

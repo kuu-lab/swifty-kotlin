@@ -18,7 +18,8 @@ extension CallTypeChecker {
            let staticMember = resolveClassNameMemberValue(
                ownerNominalSymbol: ownerSymbol,
                memberName: request.calleeName,
-               sema: request.sema
+               sema: request.sema,
+               isExplicitCall: request.ast.arena.isExplicitCall(request.id)
            ),
            !(receiverViaTypeAlias
                && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object),
@@ -170,6 +171,17 @@ extension CallTypeChecker {
                         ctx: request.sema
                     )
                     if let diagnostic = resolved.diagnostic {
+                        // An inapplicable static overload is not a competing
+                        // callable at this call site. Let the ordinary companion
+                        // tier resolve it, but only when that tier has a viable
+                        // direct member (or an ambiguity to report). Keep the
+                        // original static diagnostic otherwise.
+                        if companionMemberCanFollowInapplicableStaticMethod(
+                            diagnosticCode: diagnostic.code, owner: ownerSymbol,
+                            call: call, request: request
+                        ) {
+                            return nil
+                        }
                         request.ctx.sema.diagnostics.emit(diagnostic)
                         return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
                     }
@@ -618,7 +630,9 @@ extension CallTypeChecker {
                         )
                     }
                 }()
-                let (visibleNested, invisibleNested) = request.ctx.filterByVisibility(nestedCtorCandidates)
+                let (visibleNested, invisibleNested) = request.ctx.filterByVisibility(
+                    nestedCtorCandidates, usageRange: request.range
+                )
                 if visibleNested.isEmpty, let firstInvisible = invisibleNested.first {
                     if hasFactoryFunctionCandidates {
                         return nil
