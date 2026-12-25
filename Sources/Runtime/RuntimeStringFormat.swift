@@ -1130,16 +1130,17 @@ private func runtimeLocalizeFormattedNumber(
     let sign = String(characters.prefix { "-+ ".contains($0) })
     characters = characters.dropFirst(sign.count)
     let digits = String(characters.prefix(while: \.isNumber))
-    let remainder = String(characters.dropFirst(digits.count))
+    let digitCount = digits.count
+    let remainder = String(characters.dropFirst(digitCount))
         .replacingOccurrences(of: ".", with: decimalSeparator)
 
-    func grouped(_ digits: String) -> String {
+    func grouped() -> String {
         var result = ""
-        for (offset, digit) in digits.reversed().enumerated() {
-            if offset > 0, offset.isMultiple(of: 3) {
-                result = groupingSeparator + result
+        for (offset, digit) in digits.enumerated() {
+            if offset > 0, (digitCount - offset).isMultiple(of: 3) {
+                result += groupingSeparator
             }
-            result = String(digit) + result
+            result.append(digit)
         }
         return result
     }
@@ -1147,7 +1148,7 @@ private func runtimeLocalizeFormattedNumber(
     // `java.util.Formatter` groups the value digits first and zero-pads afterwards,
     // so the padding zeros themselves stay ungrouped.
     let value = runtimeParenthesizeNegativeValue(
-        sign + grouped(digits) + remainder,
+        sign + grouped() + remainder,
         specifier: specifier
     )
     return runtimeApplyNumericWidth(value, specifier: specifier)
