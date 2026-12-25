@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.reflect.KCallable
 import kotlin.reflect.KFunction
@@ -2061,7 +2062,24 @@ private fun caseTestFlowLatestCancelsPreviousSuspendingWork() = runBlocking {
     println(mappedSideEffects)
 }
 
+@Suppress("UNCHECKED_CAST")
+private fun caseFlowErasedNominalType() {
+    val value: Any = flowOf(1)
+    println(value is Flow<*>)
+    println((value as Flow<Int>) is Flow<*>)
+    val other: Any = "not a flow"
+    println(other is Flow<*>)
+    try {
+        other as Flow<Int>
+        println("bad cast")
+    } catch (e: ClassCastException) {
+        println("wrong type")
+    }
+}
+
 fun main() {
+    println("[flow_erased_nominal_type]")
+    caseFlowErasedNominalType()
     println("[flow_ownership_branch_async_capture]")
     caseCachedFlowOwnershipAcrossBranchCopiesAndAsyncCapture()
     println("[coroutines_flow_ksp499]")

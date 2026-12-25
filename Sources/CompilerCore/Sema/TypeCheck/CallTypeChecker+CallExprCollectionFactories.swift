@@ -563,6 +563,48 @@ extension CallTypeChecker {
                         )
                     }
                 }
+                // The expected type is a hint, not evidence that the
+                // factory actually produces it. Validate adopted results
+                // using ordinary overload resolution after the existing
+                // integer-literal contextualization (e.g. Set<Long>).
+                // A viable candidate alone is insufficient: its inferred
+                // return may still be Set<Int> rather than Set<String>.
+                if let expectedType, !args.isEmpty,
+                   sourceBackedFactory.type == sema.types.makeNonNullable(expectedType)
+                {
+                    let callArgs = zip(args, argTypes).map { argument, type in
+                        let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
+                        return CallArg(
+                            label: argument.label, isSpread: argument.isSpread,
+                            type: sema.bindings.exprType(for: argument.expr) ?? type,
+                            signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned,
+                            isTrailingLambda: argument.isTrailingLambda
+                        )
+                    }
+                    let factoryCandidates = candidates.filter { candidate in
+                        guard let symbol = ctx.cachedSymbol(candidate) else { return false }
+                        return isKotlinCollectionsFactorySymbol(symbol, named: calleeName)
+                    }
+                    guard let range = ctx.ast.arena.exprRange(id) else { return nil }
+                    let resolved = ctx.resolver.resolveCall(
+                        candidates: factoryCandidates,
+                        call: CallExpr(
+                            range: range, calleeName: calleeName, args: callArgs,
+                            explicitTypeArgs: explicitTypeArgs
+                        ),
+                        expectedType: expectedType, ctx: sema
+                    )
+                    guard let selected = resolved.chosenCallee,
+                          resolved.diagnostic == nil,
+                          let signature = sema.symbols.functionSignature(for: selected)
+                    else { return nil }
+                    let actualResult = sema.types.substituteTypeParameters(
+                        in: signature.returnType,
+                        substitution: resolved.substitutedTypeArguments,
+                        typeVarBySymbol: sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                    )
+                    guard sema.types.isSubtype(actualResult, expectedType) else { return nil }
+                }
                 sema.bindings.bindCall(
                     id,
                     binding: CallBinding(

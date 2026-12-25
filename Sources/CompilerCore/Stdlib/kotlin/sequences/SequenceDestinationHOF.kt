@@ -1,26 +1,5 @@
 package kotlin.sequences
 
-public fun <T, R, C : MutableCollection<R>> Sequence<T>.mapTo(
-    destination: C,
-    transform: (T) -> R
-): C {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) destination.add(transform(iterator.next()))
-    return destination
-}
-
-public fun <T, R : Any, C : MutableCollection<R>> Sequence<T>.mapNotNullTo(
-    destination: C,
-    transform: (T) -> R?
-): C {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        val item = transform(iterator.next())
-        if (item != null) destination.add(item)
-    }
-    return destination
-}
-
 public fun <T, R, C : MutableCollection<R>> Sequence<T>.mapIndexedTo(
     destination: C,
     transform: (Int, T) -> R

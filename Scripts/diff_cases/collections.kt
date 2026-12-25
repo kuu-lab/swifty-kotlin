@@ -1567,6 +1567,11 @@ private fun case_list_fold_right() {
     // foldRightIndexed
     val indexed = list.foldRightIndexed("") { idx, item, acc -> "[$idx:$item]$acc" }
     println(indexed)  // [0:1][1:2][2:3][3:4]
+
+    val widened: Number = list.foldRightIndexed<Int, Number>(initial = 0L, operation = { index, item, acc ->
+        if (index == 0) item else acc
+    })
+    println(widened)
 }
 
 private fun case_list_get_or_null() {
@@ -4576,6 +4581,34 @@ private fun caseDeclaredMapFilter() {
     println(sequenceOf(2, 7, 9).filter { it > 2 }.toList())
 }
 
+private fun lexicalIteratorChoice(values: Map<Int, String?>): Int {
+    fun Map<Int, String?>.iterator(): Iterator<Int> = listOf(size).iterator()
+    return values.iterator().next()
+}
+
+private fun caseDeclaredMapIterator() {
+    val input = linkedMapOf<Int, String?>(7 to "seven", 2 to null, 9 to "nine")
+    val view: Map<out Number, String?> = input
+    val iterator: Iterator<Map.Entry<Number, String?>> = view.iterator()
+    println(iterator.next().key)
+    var count = 0
+    for (entry in view) if (entry.value == null) count++
+    println(count)
+    val mutable: MutableIterator<MutableMap.MutableEntry<Int, String?>> = input.iterator()
+    println(mutable.next().setValue("changed"))
+    println(input.values.toList())
+    val missing: Map<out Number, String?>? = null
+    println(missing?.iterator())
+    println((1..3).reduce { a, b -> a + b })
+    println((1..3).reduceIndexed { index, acc, value -> acc + index * value })
+    val iterable: Iterable<Int> = 1..3
+    println(iterable.iterator().next())
+    println(iterable.reduce { acc, value -> acc + value })
+    println(iterable.reduceIndexed { index, acc, value -> acc + index * value })
+    println(lexicalIteratorChoice(input))
+    println(listOf(4, 5).iterator().next())
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -6889,6 +6922,23 @@ private fun caseDeclaredSetIterator() {
     }
 }
 
+private fun caseDeclaredMapFlatMap() {
+    val source: Map<out Number, String?> = linkedMapOf(7 to "seven", 2 to null)
+    val seen = mutableListOf<Number>()
+    val list: List<String?> = source.flatMap(transform = {
+        seen.add(it.key)
+        listOf(it.value)
+    })
+    val seq: List<String?> = source.flatMap(transform = { sequenceOf(it.value, "tail") })
+    val typed: (Map.Entry<Number, String?>) -> Sequence<Number> = { sequenceOf(it.key) }
+    println(list)
+    println(seq)
+    println(source.flatMap(typed))
+    println(seen)
+    val absent: Map<out Number, String?>? = null
+    println(absent?.flatMap { listOf(it.value) })
+}
+
 fun main() {
     println("[private_nested_contains_fold]")
     casePrivateNestedContainsInFold()
@@ -7534,6 +7584,8 @@ fun main() {
     caseDeclaredMapPutAll()
     println("[declared_map_filter]")
     caseDeclaredMapFilter()
+    println("[declared_map_iterator]")
+    caseDeclaredMapIterator()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")
@@ -8288,4 +8340,6 @@ private fun caseLLVMFirstNotNullControlFlow() {
 private fun caseLLVMCharSequenceAssociateAddress() {
     val associated = ("abca" as CharSequence).associate { ch -> ch to 1 }
     println(associated.size)
+    println("[declared_map_flat_map]")
+    caseDeclaredMapFlatMap()
 }

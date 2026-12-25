@@ -447,13 +447,6 @@ extension CallLowerer {
         else {
             return
         }
-        if unresolvedCharArrayConcatCallee(
-            memberName: calleeName, receiverType: receiverType, argumentCount: arguments.count,
-            sema: sema, interner: interner
-        ) != nil {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
         if sequenceMemberCompatibilityCallee(
             memberName: calleeName, receiverExpr: receiverExpr, receiverType: receiverType,
             sourceArgumentCount: sourceArgumentCount ?? arguments.count, sema: sema, interner: interner

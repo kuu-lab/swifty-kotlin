@@ -12,6 +12,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         case knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count,
              knownNames.sum, knownNames.average:
+            if checker.requiresDeclaredListCallbackShape(
+                named: calleeName, args: args, receiverType: receiverType, ctx: ctx
+            ) {
+                didReturnNil = true
+                return nil
+            }
             if args.isEmpty {
                 switch calleeName {
                 case knownNames.count: resultType = sema.types.intType
