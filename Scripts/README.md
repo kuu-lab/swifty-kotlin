@@ -50,7 +50,7 @@ Add an entry to `Scripts/lean_checks.tsv` (tab-separated `<scope>\t<filter>[\t<a
 ```tsv
 ffi	^CompilerCoreTests\.JVMReifiedClonesTests/	oracle=JVMInstructionLengthVectors.lean:KSWIFTK_JVM_INSTRUCTION_LENGTH_VECTORS_ORACLE
 ffi	^CompilerCoreKIRLoweringTests\.KIRVerifierTests/leanLabels	env=KSWIFTK_KIR_VERIFY=1
-ffi	^CompilerCoreFrontendTests\.ExampleLeanParityTests/
+ffi	^CompilerCoreFrontendTests\.ExampleParserContractTests/
 sema	^CompilerCoreSemaTests\.ExampleIntegrationTests/
 ```
 

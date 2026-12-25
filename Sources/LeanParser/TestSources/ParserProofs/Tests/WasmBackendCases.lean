@@ -1,5 +1,4 @@
-import ParserProofs.Runtime.WasmSymbolResolutionRuntime
-import ParserProofs.Runtime.WasmPrimitiveOps
+import ParserProofs.Runtime.WasmCallToSymbol
 import ParserProofs.Runtime.WasmSectionsRuntime
 import BackendProofs.WasmRuntimeShimPlanning
 import ParserProofs.Runtime.WasmLoweringRuntime

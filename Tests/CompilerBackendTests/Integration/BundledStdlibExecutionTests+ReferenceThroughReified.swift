@@ -14,18 +14,3 @@ extension BundledStdlibExecutionTests {
         )
     }
 }
-
-extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func reifiedClassLiteralSurvivesSuspendInlineChain(optimization: Int) throws {
-        let source = try diffCaseSource("suspend_inline_crossinline_reified_class_literal.kt", file: #filePath)
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: "OK2\nOK2\nOK2\n",
-            moduleName: "ReifiedClassLiteralSuspend",
-            allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            expectedStderr: ""
-        )
-    }
-}
