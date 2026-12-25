@@ -669,8 +669,7 @@ final class ExprTypeChecker {
             if subjectType != sema.types.errorType, targetType != sema.types.errorType {
                 let nullEscape = sema.types.nullability(of: subjectType) == .nullable
                     && sema.types.nullability(of: targetType) == .nullable
-                if !negated,
-                   !nullEscape,
+                if !nullEscape,
                    !isRangeRepresentationCompatible(
                        subjectExpr: exprID,
                        subjectType: subjectNonNull,
@@ -690,7 +689,7 @@ final class ExprTypeChecker {
                         ctx.sema.diagnostics.emit(Diagnostic(
                             severity: severity,
                             code: "KSWIFTK-SEMA-0415",
-                            message: "check for instance is always 'false'.",
+                            message: "check for instance is always '\(negated ? "true" : "false")'.",
                             primaryRange: range,
                             secondaryRanges: []
                         ))
