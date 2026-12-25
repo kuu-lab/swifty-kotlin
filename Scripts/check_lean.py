@@ -275,8 +275,22 @@ def generate_oracles(
 
 
 def verify_discovered_filters(
-    checks: list[LeanCheck], *, args: list[str], repo_root: Path, env: dict[str, str]
+    checks: list[LeanCheck], *, args: list[str], repo_root: Path, env: dict[str, str],
+    per_module: bool = False,
 ) -> bool:
+    # swiftbuild has per-target test products rather than a PackageTests
+    # bundle. List each selected product once, just as execution does below.
+    if per_module:
+        by_module: dict[str, list[LeanCheck]] = {}
+        for check in checks:
+            by_module.setdefault(check.module, []).append(check)
+        for module, module_checks in sorted(by_module.items()):
+            if not verify_discovered_filters(
+                module_checks, args=args, repo_root=repo_root,
+                env={**env, "SWIFT_TEST_PRODUCT": module},
+            ):
+                return False
+        return True
     # A combined filter can pass while an individual filter matches no tests.
     # Verify each original filter against the actual built test bundle.
     started = time.monotonic()
@@ -380,7 +394,9 @@ def main(argv: list[str] | None = None) -> int:
     if skip_build and not oracle_output and (
         verify_discovery or (scope == "ffi" and "KSWIFTK_CI_TEST_SOURCES_JSON" in env)
     ):
-        if not verify_discovered_filters(selected, args=args, repo_root=repo_root, env=env):
+        if not verify_discovered_filters(
+            selected, args=args, repo_root=repo_root, env=env, per_module=per_module
+        ):
             return 1
     needed_oracles = {fname for group in groups for fname, _ in group.oracles}
     if oracle_output or oracle_input:
