@@ -992,6 +992,41 @@ private interface CapturedReceiverCodec<T> { fun CapturedDecodeContext.decode():
 private fun <T> capturedReceiverCodec(decode: CapturedDecodeContext.() -> T?): CapturedReceiverCodec<T> = object : CapturedReceiverCodec<T> {
     override fun CapturedDecodeContext.decode(): T? = decode()
 }
+private fun unitReturnSingletonF() { }
+private fun unitReturnSingletonExplicit(): Unit = Unit
+private fun <T> unitReturnSingletonIdentity(value: T): T = value
+private fun unitReturnSingletonFoo(x: Any) = x.toString()
+
+private fun caseUnitReturnSingleton() {
+    val u = Unit
+    println(u == Unit)
+    println(unitReturnSingletonF() == Unit)
+    println(unitReturnSingletonF() === Unit)
+    println(run { } == Unit)
+    println(listOf(1).forEach { } == Unit)
+    println(run { 1; Unit } === Unit)
+    println(when (unitReturnSingletonF()) { Unit -> "w"; else -> "e" })
+    val x: Any = unitReturnSingletonF()
+    println(x is Unit)
+    println(x === Unit)
+    println(unitReturnSingletonExplicit() === Unit)
+    val block: () -> Unit = { }
+    println(block() === Unit)
+    println(unitReturnSingletonIdentity(unitReturnSingletonF()) === unitReturnSingletonIdentity(Unit))
+    println(kotlin.Unit === unitReturnSingletonF())
+    val nullable: Any? = unitReturnSingletonF()
+    println(nullable === Unit)
+    val absent: Any? = null
+    println(absent === Unit)
+    println(x == 0)
+    println(unitReturnSingletonF() != Unit)
+    println(unitReturnSingletonF() !== Unit)
+    println(Unit === x)
+    println(when (x) { Unit -> "boxed"; else -> "other" })
+    println(Unit.toString())
+    println(unitReturnSingletonFoo(Unit))
+}
+
 private fun caseCapturedReceiverDispatch() {
     val t: CapturedReceiverCodec<String> = capturedReceiverCodec({ y })
     val ctx = object : CapturedDecodeContext { override val y = "OK" }
@@ -1889,6 +1924,8 @@ fun main() {
     caseKuu3183BoundReference()
     println("[captured_receiver_dispatch]")
     caseCapturedReceiverDispatch()
+    println("[unit_return_singleton]")
+    caseUnitReturnSingleton()
     println("[private_member_extension_default]")
     casePrivateMemberExtensionDefault()
     println("[anonymous_object_enclosing_private]")
