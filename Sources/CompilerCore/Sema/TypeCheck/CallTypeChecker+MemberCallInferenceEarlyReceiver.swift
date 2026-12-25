@@ -115,13 +115,15 @@ extension CallTypeChecker {
 
     /// Early flatMap inference can infer a callback before it has selected a
     /// declaration. Never let that positional recovery invent a mapping for
-    /// a label that no applicable bundled declaration recognizes.
-    func hasUnmappableBundledFlatMapArgumentLabel(
+    /// an unknown label or substitute its inferred arguments for explicit
+    /// generic arguments that the ordinary solver must validate.
+    func requiresDeclaredFlatMapCallShape(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID
     ) -> Bool {
         guard request.calleeName == request.knownNames.flatMap,
-              request.args.count == 1, request.args[0].label != nil
+              request.args.count == 1,
+              request.args[0].label != nil || !request.explicitTypeArgs.isEmpty
         else { return false }
         let receiver = request.safeCall ? request.sema.types.makeNonNullable(receiverType) : receiverType
         let candidates = request.sema.symbols.lookupAll(
@@ -136,7 +138,11 @@ extension CallTypeChecker {
             else { return nil }
             return signature
         }
-        return !candidates.isEmpty && !candidates.contains { signature in
+        guard !candidates.isEmpty else { return false }
+        if !request.explicitTypeArgs.isEmpty {
+            return true
+        }
+        return !candidates.contains { signature in
             parameterMappingForCallArguments(request.args, in: signature, callRange: request.range, ctx: request.ctx) != nil
         }
     }

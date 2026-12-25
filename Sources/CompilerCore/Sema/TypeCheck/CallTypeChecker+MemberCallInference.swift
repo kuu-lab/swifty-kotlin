@@ -537,7 +537,7 @@ extension CallTypeChecker {
             }
         }
 
-        if hasUnmappableBundledFlatMapArgumentLabel(request, receiverType: receiverType) {
+        if requiresDeclaredFlatMapCallShape(request, receiverType: receiverType) {
             return inferRegularMemberCall(request, receiverType: receiverType, locals: &locals)
         }
 
