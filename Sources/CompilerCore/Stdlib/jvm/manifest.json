@@ -33,6 +33,7 @@
     "kotlin/collections/IterableReductions.kt",
     "kotlin/collections/ArrayRightReductions.kt",
     "kotlin/collections/Maps.kt",
+    "kotlin/collections/ArrayFlatMapTo.kt",
     "kotlin/ExperimentalStdlibApi.kt",
     "kotlin/OptIn.kt",
     "kotlin/OverloadResolutionByLambdaReturnType.kt",
@@ -1694,6 +1695,14 @@
       "virtualPath": "<kswiftk-jvm>/text-last-index.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayFlatMapTo.kt",
+      "virtualPath": "<kswiftk-jvm>/array-flat-map-to-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "declarations/CharSequenceToCollection.kt",

@@ -1761,6 +1761,69 @@ private fun caseReceiverOnlyArrayCopies() {
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
+private class ObjectArrayFlatMapDestination : ArrayList<Any?>() {
+    val trace = mutableListOf<String>()
+    override fun add(element: Any?): Boolean {
+        trace.add("add:$element")
+        return super.add(element)
+    }
+    override fun addAll(elements: Collection<Any?>): Boolean {
+        trace.add("bulk:$elements")
+        return super.addAll(elements)
+    }
+}
+
+private fun objectArrayFlatMapToIterator(value: String, trace: MutableList<String>, fail: Boolean): Iterable<String?> =
+    object : Iterable<String?> {
+        override fun iterator(): Iterator<String?> = object : Iterator<String?> {
+            private var i = 0
+            override fun hasNext() = i < 2
+            override fun next(): String? {
+                trace.add("pull:$value:$i")
+                if (fail && i == 1) throw IllegalStateException("stop")
+                return if (i++ == 0) value else null
+            }
+        }
+    }
+
+private fun escapeObjectArrayFlatMapTo(values: Array<Int>, destination: MutableList<Any?>): Int {
+    values.flatMapTo(destination) { x -> if (x > 0) return x; listOf(x) }
+    return -1
+}
+
+private fun caseObjectArrayFlatMapTo() {
+    for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null, "a", "b"))) {
+        val destination = ObjectArrayFlatMapDestination()
+        destination.add("seed")
+        destination.trace.clear()
+        val result = values.flatMapTo(destination = destination, transform = { x ->
+            destination.trace.add("outer:$x")
+            if (x == null) emptyList() else listOf(x, null)
+        })
+        println("${result === destination}:$destination:${destination.trace}")
+    }
+    val values = arrayOf("a", "b", "c")
+    val destination = ObjectArrayFlatMapDestination()
+    val result = values.flatMapTo(destination) { x ->
+        destination.trace.add("outer:$x")
+        if (x == "a") values[1] = "changed"
+        objectArrayFlatMapToIterator(x, destination.trace, false)
+    }
+    println("${result === destination}:$destination:${destination.trace}:${values.toList()}")
+    destination.clear()
+    destination.trace.clear()
+    try {
+        values.flatMapTo(destination) { x ->
+            destination.trace.add("outer:$x")
+            objectArrayFlatMapToIterator(x, destination.trace, x == "changed")
+        }
+    } catch (e: IllegalStateException) {
+        println("${e.message}:$destination:${destination.trace}")
+    }
+    val captured = mutableListOf<Any?>()
+    println("${escapeObjectArrayFlatMapTo(arrayOf(-1, 4, 8), captured)}:$captured")
+}
+
 private fun case_array_getter_references() {
     val bytes = ByteArray::indices
     val uints = UIntArray::indices
@@ -3647,6 +3710,8 @@ fun main() {
     case_list_transforms()
     println("[array_getter_references]")
     case_array_getter_references()
+    println("[object_array_flat_map_to]")
+    caseObjectArrayFlatMapTo()
     println("[receiver_only_array_copies]")
     caseReceiverOnlyArrayCopies()
     println("[list_unbound_property_reference]")
