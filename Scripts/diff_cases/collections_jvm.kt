@@ -1076,7 +1076,46 @@ private fun case_list_index_properties() {
     println("😀".indices.toList())
 }
 
+private class ListCopySizeObserved(private val values: List<String?>, private val mode: Int): Collection<String?> {
+    var trace = ""
+    private var sizeReads = 0
+    override val size: Int get() {
+        trace += "size;"
+        if (sizeReads++ == 0) return values.size
+        if (mode == 1) error("second size")
+        return values.size + 1
+    }
+    override fun isEmpty(): Boolean = values.isEmpty()
+    override fun contains(element: String?): Boolean = values.contains(element)
+    override fun containsAll(elements: Collection<String?>): Boolean = values.containsAll(elements)
+    override fun iterator(): Iterator<String?> {
+        trace += "iterator;"
+        val delegate = values.iterator()
+        return object: Iterator<String?> {
+            override fun hasNext(): Boolean {
+                trace += "has;"
+                return delegate.hasNext()
+            }
+            override fun next(): String? {
+                trace += "next;"
+                return delegate.next()
+            }
+        }
+    }
+}
+
 private fun case_iterable_list_copy_routes() {
+    for (mode in 0..1) {
+        val observed = ListCopySizeObserved(listOf(null), mode)
+        val source: Iterable<String?> = observed
+        try { println(source.toList()) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(observed.trace)
+        val empty = ListCopySizeObserved(emptyList(), mode)
+        val emptySource: Iterable<String?> = empty
+        println(emptySource.toList())
+        println(empty.trace)
+    }
     val values = mutableListOf("first", null, "last")
     val iterable: Iterable<String?> = values
     val collection: Collection<String?> = values
