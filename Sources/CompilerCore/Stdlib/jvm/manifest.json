@@ -23,6 +23,7 @@
     "kotlin/sequences/SequenceUnzip.kt",
     "kotlin/sequences/SequenceFilterDestinations.kt",
     "kotlin/collections/ArrayFilterPredicates.kt",
+    "kotlin/sequences/SequenceToCollection.kt",
     "kotlin/Function.kt",
     "kotlin/sequences/SequenceFlatMapDestinations.kt",
     "kotlin/sequences/SequenceComparatorExtrema.kt",
@@ -1206,6 +1207,13 @@
       "path": "kotlin/sequences/SequenceMinus.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-minus.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceToCollection.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-to-collection-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {

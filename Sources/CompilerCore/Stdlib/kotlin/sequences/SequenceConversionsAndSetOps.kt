@@ -235,12 +235,6 @@ public fun <T> Sequence<T>.toMutableList(): MutableList<T> {
     return result
 }
 
-@KsSymbolName("kk_sequence_toCollection")
-public fun <T, C : MutableCollection<in T>> Sequence<T>.toCollection(destination: C): C {
-    for (element in this) destination.add(element)
-    return destination
-}
-
 public fun <T> Sequence<T>.toSet(): Set<T> {
     val result = mutableSetOf<T>()
     for (element in this) result.add(element)
