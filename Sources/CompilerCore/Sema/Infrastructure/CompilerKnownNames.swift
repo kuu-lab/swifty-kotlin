@@ -603,7 +603,6 @@ package struct KnownCompilerNames {
     let mapIndexed: InternedString
     let mapNotNull: InternedString
     let filterNot: InternedString
-    let concatToString: InternedString
     let copyOf: InternedString
     let copyOfRange: InternedString
     let fill: InternedString
@@ -787,7 +786,6 @@ package struct KnownCompilerNames {
     let forEachBlock: InternedString
     let forEachLine: InternedString
     let useLines: InternedString
-    let arrayFallbackMemberNames: Set<InternedString>
     let workerExtensionMemberNames: Set<InternedString>
     let rangeTypeNames: Set<InternedString>
     let stdlibCollectionFactoryNames: Set<InternedString>
@@ -1051,11 +1049,16 @@ package struct KnownCompilerNames {
         // extension lookup; no importless migration candidate is needed.
         atomicMigrationReceiverFQNames = atomicScalarFactoryFQNames.subtracting([
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicBooleanName], // Ordinary members.
+            [java, util, javaConcurrent, javaAtomic, atomicBooleanName], // Ordinary Native members.
             [kotlin, kotlinConcurrent, atomicArrayName],
             // These scalar classes already declare their core members.
             // Their helper extensions must follow ordinary import scope.
+            [kotlin, kotlinConcurrent, atomicReferenceName], // Ordinary legacy members.
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicIntName],
+            [kotlin, kotlinConcurrent, atomicIntName], // Ordinary legacy numeric members.
+            [kotlin, kotlinConcurrent, atomicLongName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicLongName],
+            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicReferenceName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicArrayName],
         ])
 
@@ -1288,7 +1291,6 @@ package struct KnownCompilerNames {
         mapIndexed = interner.intern("mapIndexed")
         mapNotNull = interner.intern("mapNotNull")
         filterNot = interner.intern("filterNot")
-        concatToString = interner.intern("concatToString")
         copyOf = interner.intern("copyOf")
         copyOfRange = interner.intern("copyOfRange")
         fill = interner.intern("fill")
@@ -1472,7 +1474,6 @@ package struct KnownCompilerNames {
             "iterator",
             "foldRight",
             "foldIndexed",
-            "foldRightIndexed",
             "reduce",
             "reduceRight",
             "reduceRightIndexed",
@@ -1622,7 +1623,6 @@ package struct KnownCompilerNames {
             "reduceRightIndexed",
             "reduceRightIndexedOrNull",
             "foldIndexed",
-            "foldRightIndexed",
             "reduceIndexed",
             "reduceIndexedOrNull",
             "sortedBy",
@@ -1662,11 +1662,9 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         flowHOFNames = Set([
             "map",
-            "filter",
             "collect",
         ].map { interner.intern($0) })
         mapCollectionHOFNames = Set([
-            "flatMap",
             "contains",
             "maxBy",
             "minBy",
@@ -1932,7 +1930,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
             "map",
-            "filter",
             "take",
             "collect",
         ].map { interner.intern($0) })
@@ -1945,9 +1942,6 @@ package struct KnownCompilerNames {
         forEachBlock = interner.intern("forEachBlock")
         forEachLine = interner.intern("forEachLine")
         useLines = interner.intern("useLines")
-        arrayFallbackMemberNames = Set([
-            "concatToString",
-        ].map { interner.intern($0) })
         knownJvmPropertyNames = Set([
             "java",
             "javaObjectType",
@@ -2233,7 +2227,9 @@ package struct KnownCompilerNames {
     }
 
     func isMapLikeSymbol(_ symbol: SemanticSymbol) -> Bool {
-        symbol.name == map
+        // A namesake user class is not a Kotlin Map receiver. Keep the
+        // FQN-less compatibility shape used by other collection classifiers.
+        (symbol.fqName.isEmpty && symbol.name == map)
             || symbolMatches(symbol, fqName: kotlinCollectionsMapFQName)
             || isMutableMapSymbol(symbol)
     }

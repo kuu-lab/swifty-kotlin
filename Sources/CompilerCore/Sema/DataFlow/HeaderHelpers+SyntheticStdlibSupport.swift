@@ -451,7 +451,8 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
-        kotlinPkg: [InternedString]
+        kotlinPkg: [InternedString],
+        nativeSourceIndex: BundledDeclarationIndex
     ) {
         let nullableStringType = types.makeNullable(types.stringType)
 
@@ -476,22 +477,31 @@ extension DataFlowSemaPhase {
         )))
         symbols.setPropertyType(negativeArraySizeType, for: negativeArraySizeSymbol)
         symbols.insertFlags(.openType, for: negativeArraySizeSymbol)
-        registerSyntheticConstructor(
-            ownerSymbol: negativeArraySizeSymbol,
-            ownerType: negativeArraySizeType,
-            parameters: [],
-            externalLinkName: "kk_negative_array_size_exception_new",
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticConstructor(
-            ownerSymbol: negativeArraySizeSymbol,
-            ownerType: negativeArraySizeType,
-            parameters: [("message", nullableStringType)],
-            externalLinkName: "kk_negative_array_size_exception_new_message",
-            symbols: symbols,
-            interner: interner
-        )
+        // Keep the nominal anchor for checked allocation and the constructors
+        // for bare/older and non-Native inputs. Native source owns only the
+        // constructor shapes it actually declares.
+        let owner = kotlinPkg + [interner.intern("NegativeArraySizeException")]
+        let initializer = interner.intern("<init>")
+        if !nativeSourceIndex.contains(ownerFQName: owner, name: initializer, arity: 0) {
+            registerSyntheticConstructor(
+                ownerSymbol: negativeArraySizeSymbol,
+                ownerType: negativeArraySizeType,
+                parameters: [],
+                externalLinkName: "kk_negative_array_size_exception_new",
+                symbols: symbols,
+                interner: interner
+            )
+        }
+        if !nativeSourceIndex.contains(ownerFQName: owner, name: initializer, arity: 1) {
+            registerSyntheticConstructor(
+                ownerSymbol: negativeArraySizeSymbol,
+                ownerType: negativeArraySizeType,
+                parameters: [("message", nullableStringType)],
+                externalLinkName: "kk_negative_array_size_exception_new_message",
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
     }
 

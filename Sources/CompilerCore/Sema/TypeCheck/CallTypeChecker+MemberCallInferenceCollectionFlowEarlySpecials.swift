@@ -10,6 +10,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         let hasMutableListPredicateArgument = args.count == 1
             && (ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef ?? false)
             && (!sema.requiresResolvedLibraryCalls || args[0].label == nil)
+        if isMutableListReceiver, isMutableListPredicateName,
+           hasMutableListPredicateArgument, !safeCall,
+           hasDeclaredBundledExtensionForRecovery(locals: locals)
+        {
+            // Real predicate extensions own contextual typing, named labels,
+            // ordinary overload priority and the non-inline return boundary.
+            // Retain the bare/safe and element-collection compatibility paths.
+            didReturnNil = true
+            return nil
+        }
         let isJVMSequencedCollectionMember = driver.compilationContext?.options.emit.isJVM == true
             && (calleeName == knownNames.removeFirst || calleeName == knownNames.removeLast)
         if isMutableListReceiver,
@@ -33,6 +43,14 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
             switch calleeName {
             case knownNames.remove where args.count == 1 && args[0].label == knownNames.indexLabel:
+                // A declared index overload must undergo ordinary lexical
+                // selection, argument checking and deprecation diagnostics.
+                if hasDeclaredBundledExtensionForRecovery(
+                    locals: locals, requiredSingleParameterLabel: knownNames.indexLabel
+                ) {
+                    didReturnNil = true
+                    return nil
+                }
                 _ = driver.inferExpr(
                     args[0].expr,
                     ctx: ctx,
@@ -53,6 +71,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 resultType = elementType
             case knownNames.removeFirstOrNull where args.isEmpty,
                  knownNames.removeLastOrNull where args.isEmpty:
+                if !safeCall, hasDeclaredBundledExtensionForRecovery(locals: locals) {
+                    // A real source extension belongs to the ordinary lexical
+                    // declaration tier, including same-named user extensions.
+                    didReturnNil = true
+                    return nil
+                }
                 bound = bindBundledListSourceFunction(
                     typeArguments: mutableSourceArguments,
                     requireMutableListReceiver: true
@@ -83,6 +107,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 resultType = sema.types.booleanType
             case knownNames.reverse where args.isEmpty:
+                if !safeCall, hasDeclaredBundledExtensionForRecovery(locals: locals) {
+                    // A real source extension belongs to the ordinary lexical
+                    // declaration tier, including same-named user extensions.
+                    didReturnNil = true
+                    return nil
+                }
                 bound = bindBundledListSourceFunction(
                     typeArguments: mutableSourceArguments,
                     requireMutableListReceiver: true
@@ -140,6 +170,17 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 // The source overloads distinguish Iterable<R> from Array<R>.
                 // Let ordinary resolution apply the lifted argument constraint
                 // instead of binding a same-arity declaration by name.
+                didReturnNil = true
+                return nil
+            }
+            if !safeCall,
+               receiverClassifier.isArrayLikeType(nonNullOtherType),
+               hasDeclaredBundledExtensionForRecovery(locals: locals)
+            {
+                // An actual declaration resolver distinguishes Array<out R>
+                // from Iterable<R> and rejects primitive/nullable RHS shape,
+                // invalid labels, arity or transforms. Do not select the first
+                // same-arity source declaration using only the member name.
                 didReturnNil = true
                 return nil
             }
@@ -345,7 +386,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     /// Recovery is only needed where the bundled surface is absent. Use
     /// ordinary scoped candidate discovery for the actual receiver; the
     /// general resolver remains responsible for arguments and diagnostics.
-    private func hasDeclaredBundledExtensionForRecovery(locals: LocalBindings) -> Bool {
+    private func hasDeclaredBundledExtensionForRecovery(
+        locals: LocalBindings, requiredSingleParameterLabel: InternedString? = nil
+    ) -> Bool {
         guard ctx.builderInference == nil else { return false }
         if case .superRef = ast.arena.expr(receiverID) { return false }
         let lookupType = safeCall ? sema.types.makeNonNullable(receiverType) : receiverType
@@ -353,6 +396,14 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             guard sema.symbols.isSourceBackedSymbol(candidate),
                   !sema.symbols.isSyntheticStubSymbol(candidate)
             else { return false }
+            if let requiredSingleParameterLabel {
+                guard let signature = sema.symbols.functionSignature(for: candidate),
+                      signature.hasStableParameterNames,
+                      signature.parameterTypes.count == 1,
+                      let parameter = signature.valueParameterSymbols.first,
+                      sema.symbols.symbol(parameter)?.name == requiredSingleParameterLabel
+                else { return false }
+            }
             if sema.symbols.isImportedStdlibSymbol(candidate) { return true }
             guard let file = ctx.cachedSymbol(candidate)?.declSite?.start.file else { return false }
             return driver.sourceManager?.origin(of: file)?.isBundledStdlib == true

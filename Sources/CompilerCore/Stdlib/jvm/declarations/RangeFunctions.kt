@@ -46,3 +46,20 @@ external operator fun <T : Comparable<T>> T.rangeTo(that: T): ClosedRange<T>
 
 public infix fun Int.until(to: Int): IntRange =
     if (to == Int.MIN_VALUE) IntRange(1, 0) else IntRange(this, to - 1)
+
+external infix fun Byte.until(to: Byte): IntRange
+external infix fun Byte.until(to: Short): IntRange
+external infix fun Byte.until(to: Int): IntRange
+external infix fun Byte.until(to: Long): LongRange
+external infix fun Short.until(to: Byte): IntRange
+external infix fun Short.until(to: Short): IntRange
+external infix fun Short.until(to: Int): IntRange
+external infix fun Short.until(to: Long): LongRange
+external infix fun Int.until(to: Byte): IntRange
+external infix fun Int.until(to: Short): IntRange
+external infix fun Int.until(to: Long): LongRange
+external infix fun Long.until(to: Byte): LongRange
+external infix fun Long.until(to: Short): LongRange
+external infix fun Long.until(to: Int): LongRange
+external infix fun Long.until(to: Long): LongRange
+external infix fun Char.until(to: Char): CharRange
