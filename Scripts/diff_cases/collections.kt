@@ -2446,6 +2446,46 @@ private fun caseCodegenCollectionReduceIndexedOrNullUsesListRuntime() {
     println(multi)
 }
 
+private class ReduceRightDispatchProbe(private val count: Int, private val failure: Int) : AbstractList<Int>() {
+    var calls = ""
+    override val size: Int get() {
+        calls += "S"
+        return count
+    }
+    override fun isEmpty(): Boolean {
+        calls += "E"
+        return count == 0
+    }
+    override fun get(index: Int): Int {
+        calls += "G"
+        return index + 1
+    }
+    override fun listIterator(index: Int): ListIterator<Int> {
+        calls += "I"
+        if (failure == 1) throw IllegalStateException("backward iterator")
+        val inner = (if (count == 0) emptyList<Int>() else if (count == 1) listOf(1) else listOf(1, 2)).listIterator(index)
+        return object : ListIterator<Int> {
+            override fun hasPrevious(): Boolean {
+                calls += "H"
+                return inner.hasPrevious()
+            }
+            override fun previousIndex(): Int {
+                calls += "X"
+                if (failure == 2) throw IllegalStateException("previous index")
+                return inner.previousIndex()
+            }
+            override fun previous(): Int {
+                calls += "P"
+                if (failure == 3) throw IllegalStateException("previous")
+                return inner.previous()
+            }
+            override fun hasNext(): Boolean = inner.hasNext()
+            override fun next(): Int = inner.next()
+            override fun nextIndex(): Int = inner.nextIndex()
+        }
+    }
+}
+
 private fun case_list_reduce_indexed() {
     val list = listOf(1, 2, 3)
     val reduced = list.reduceIndexed { index, acc, value -> acc + index + value }
@@ -2456,6 +2496,28 @@ private fun case_list_reduce_indexed() {
     while (i < running.size) {
         println(running[i])
         i += 1
+    }
+
+    for (mode in 0..3) {
+        for (scenario in 0..5) {
+            val count = when (scenario) { 0, 3 -> 0; 1 -> 1; else -> 2 }
+            val probe = ReduceRightDispatchProbe(count, if (scenario < 3) 0 else scenario - 2)
+            val custom: List<Int> = probe
+            try {
+                val answer = when (mode) {
+                    0 -> custom.reduceRight { item, acc -> probe.calls += "C"; item + acc }
+                    1 -> custom.reduceRightIndexed { index, item, acc -> probe.calls += "C"; index + item + acc }
+                    2 -> custom.reduceRightOrNull { item, acc -> probe.calls += "C"; item + acc }
+                    else -> custom.reduceRightIndexedOrNull { index, item, acc -> probe.calls += "C"; index + item + acc }
+                }
+                println(answer)
+            } catch (e: UnsupportedOperationException) {
+                println(e.message)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
     }
 }
 

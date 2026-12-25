@@ -74,45 +74,43 @@ public inline fun <T> List<T>.reduceIndexedOrNull(operation: (Int, T, T) -> T): 
 }
 
 public inline fun <T> List<T>.reduceRight(operation: (T, T) -> T): T {
-    if (size == 0) throw UnsupportedOperationException("Empty list can't be reduced.")
-    var accumulator = this[size - 1]
-    var i = size - 2
-    while (i >= 0) {
-        accumulator = operation(this[i], accumulator)
-        i -= 1
+    val iterator = listIterator(size)
+    if (!iterator.hasPrevious()) throw UnsupportedOperationException("Empty list can't be reduced.")
+    var accumulator = iterator.previous()
+    while (iterator.hasPrevious()) {
+        accumulator = operation(iterator.previous(), accumulator)
     }
     return accumulator
 }
 
 public inline fun <T> List<T>.reduceRightIndexed(operation: (Int, T, T) -> T): T {
-    if (size == 0) throw UnsupportedOperationException("Empty list can't be reduced.")
-    var accumulator = this[size - 1]
-    var i = size - 2
-    while (i >= 0) {
-        accumulator = operation(i, this[i], accumulator)
-        i -= 1
+    val iterator = listIterator(size)
+    if (!iterator.hasPrevious()) throw UnsupportedOperationException("Empty list can't be reduced.")
+    var accumulator = iterator.previous()
+    while (iterator.hasPrevious()) {
+        val index = iterator.previousIndex()
+        accumulator = operation(index, iterator.previous(), accumulator)
     }
     return accumulator
 }
 
 public inline fun <T> List<T>.reduceRightOrNull(operation: (T, T) -> T): T? {
-    if (size == 0) return null
-    var accumulator = this[size - 1]
-    var i = size - 2
-    while (i >= 0) {
-        accumulator = operation(this[i], accumulator)
-        i -= 1
+    val iterator = listIterator(size)
+    if (!iterator.hasPrevious()) return null
+    var accumulator = iterator.previous()
+    while (iterator.hasPrevious()) {
+        accumulator = operation(iterator.previous(), accumulator)
     }
     return accumulator
 }
 
 public inline fun <T> List<T>.reduceRightIndexedOrNull(operation: (Int, T, T) -> T): T? {
-    if (size == 0) return null
-    var accumulator = this[size - 1]
-    var i = size - 2
-    while (i >= 0) {
-        accumulator = operation(i, this[i], accumulator)
-        i -= 1
+    val iterator = listIterator(size)
+    if (!iterator.hasPrevious()) return null
+    var accumulator = iterator.previous()
+    while (iterator.hasPrevious()) {
+        val index = iterator.previousIndex()
+        accumulator = operation(index, iterator.previous(), accumulator)
     }
     return accumulator
 }
