@@ -162,6 +162,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     let lambdaBodyType = inferredLambdaReturnType(
                         argExpr: args[0].expr, ast: ast, sema: sema
                     )
+                    if receiverClassifier.isConcreteListLikeType(receiverType),
+                       checker.flatMapTransformHasKnownIncompatibleReturn(
+                           lambdaArgExpr: args[0].expr, returnType: lambdaBodyType,
+                           ast: ast, sema: sema, interner: interner
+                       )
+                    {
+                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
+                        didReturnNil = true
+                        return nil
+                    }
                     let innerElementType = flatMapTransformElementType(
                         lambdaArgExpr: args[0].expr,
                         returnType: lambdaBodyType
