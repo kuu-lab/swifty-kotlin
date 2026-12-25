@@ -1,11 +1,134 @@
+// DIFF_EXPECT_STDERR_EMPTY
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.isDistantFuture
 import kotlin.time.isDistantPast
+import kotlin.time.measureTimedValue
+import kotlin.time.measureTime
 import kotlin.experimental.and as bitAnd
 import kotlin.experimental.or as bitOr
 import kotlin.experimental.xor as bitXor
 import kotlin.experimental.inv as bitInv
+import kotlin.time.Duration
+import kotlin.time.TestTimeSource
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+import kotlin.time.measureTime
+
+// Pinned JetBrains Kotlin testData plus the KUU-2337 minimal reproduction.
+private fun Long.prefixNotId() = this
+
+private fun String.prefixNotDrop2() = if (length >= 2) subSequence(2, length) else null
+
+private fun String.prefixNotAnyLength(): Any = length
+private fun prefixNotDoSimple(s: String?) = s?.length == 3
+
+private fun prefixNotDoLongReceiver(x: Long) = x?.prefixNotId() == 3L
+
+private fun prefixNotDoChain(s: String?) = s?.prefixNotDrop2()?.length == 1
+
+private fun prefixNotDoIf(s: String?) =
+
+if (s?.length == 1) "A" else "B"
+
+private fun prefixNotDoCmpWithAny(s: String?) =
+
+s?.prefixNotAnyLength() == 3
+
+private fun prefixNotDoIfNot(s: String?) =
+
+if (!(s?.length == 1)) "A" else "B"
+
+private fun prefixNotDoIfNotNot(s: String?) =
+
+if (!!(s?.length == 1)) "A" else "B"
+
+private fun prefixNotBox(): String = when {
+
+prefixNotDoSimple(null) -> "failed 1"
+
+prefixNotDoSimple("1") -> "failed 2"
+
+!prefixNotDoSimple("123") -> "failed 3"
+prefixNotDoLongReceiver(2L) -> "failed 4"
+
+!prefixNotDoLongReceiver(3L) -> "failed 5"
+
+prefixNotDoChain(null) -> "failed 6"
+
+prefixNotDoChain("1") -> "failed 7"
+
+!prefixNotDoChain("123") -> "failed 7"
+
+prefixNotDoIf("1") != "A" -> "failed 8"
+
+prefixNotDoIf("123") != "B" -> "failed 9"
+
+prefixNotDoIf(null) != "B" -> "failed 10"
+
+prefixNotDoCmpWithAny(null) -> "failed 11"
+
+prefixNotDoCmpWithAny("1") -> "failed 12"
+
+!prefixNotDoCmpWithAny("123") -> "failed 13"
+
+prefixNotDoIfNot("1") != "B" -> "failed 8"
+
+prefixNotDoIfNot("123") != "A" -> "failed 9"
+
+prefixNotDoIfNot(null) != "A" -> "failed 10"
+
+prefixNotDoIfNotNot("1") != "A" -> "failed 8"
+prefixNotDoIfNotNot("123") != "B" -> "failed 9"
+
+prefixNotDoIfNotNot(null) != "B" -> "failed 10"
+
+else -> "OK"
+
+}
+
+private fun prefixNotBoxMin(): String = if (!!true) "OK" else "FAIL"
+private fun prefixNotBoxNested(): String = if (!(!true)) "OK" else "FAIL"
+private fun prefixNotBoxSpaced(): String = if (! !true) "OK" else "FAIL"
+private fun prefixNotBoxSingle(): String = if (!false) "OK" else "FAIL"
+private fun prefixNotPostfixNullAssertion(value: String?): String = value!!
+
+private fun caseAdjacentPrefixNot() {
+    println(prefixNotBox())
+    println(prefixNotBoxMin())
+    println(prefixNotBoxNested())
+    println(prefixNotBoxSpaced())
+    println(prefixNotBoxSingle())
+    println(prefixNotPostfixNullAssertion("OK"))
+}
+
+// Pinned JetBrains Kotlin testData: compiler/testData/codegen/box/binaryOp/overflowLong.kt
+// commit: 679366a83f99851b42f64795f10ed803ff011c73
+private fun typedOverflowBox(): String {
+    val a: Long = 2147483647 + 1
+    if (a != -2147483648L) return "fail: in this case we should add to ints and than cast the result to long - overflow expected"
+
+    val l1 = Long.MAX_VALUE
+    val l2 = l1 + 1
+    if (l2 > l1) return "fail: Long.MAX_VALUE + 1 should overflow to negative."
+
+    val l3 = Long.MIN_VALUE
+    val l4 = l3 - 1
+    if (l4 < l3) return "fail: Long.MIN_VALUE - 1 should overflow to positive."
+
+    return "OK"
+}
+
+private fun typedOverflowValue(): Long = 2147483647 + 1
+
+private fun caseTypedLongOverflow() {
+    println(typedOverflowBox())
+    println(typedOverflowValue())
+    val direct: Long = 1
+    val typed: Long = 2147483647L + 1L
+    println(direct)
+    println(typed)
+}
 
 private fun caseBitwiseOperatorCallDerivedOperand() {
     val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
@@ -272,6 +395,35 @@ private fun caseBlockGetterIndependentType() {
     println(allDone as Any)
 }
 
+class CustomMark(var elapsed: Duration) : TimeMark {
+    override fun elapsedNow(): Duration = elapsed
+}
+
+private fun caseTimeMarksUseOwnSource() {
+    val source = TestTimeSource()
+    val start = source.markNow()
+    val erased: TimeMark = start
+    source += 5.milliseconds
+    println(start.elapsedNow().inWholeMilliseconds)
+    println(erased.elapsedNow().inWholeMilliseconds)
+    println((source.markNow() - start).inWholeMilliseconds)
+    val future = start + 10.milliseconds
+    println(future.elapsedNow().inWholeMilliseconds)
+    println(future.hasNotPassedNow())
+    println((erased - 2.milliseconds).elapsedNow().inWholeMilliseconds)
+    source += 10.milliseconds
+    println(future.elapsedNow().inWholeMilliseconds)
+    println(future.hasPassedNow())
+    val timeSource: TimeSource = source
+    println(timeSource.measureTime { source += 3.milliseconds }.inWholeMilliseconds)
+    val custom = CustomMark(5.milliseconds)
+    val mark: TimeMark = custom
+    val adjusted = (mark + 10.milliseconds) - 2.milliseconds
+    println(adjusted.elapsedNow().inWholeMilliseconds)
+    custom.elapsed = 9.milliseconds
+    println(adjusted.elapsedNow().inWholeMilliseconds)
+}
+
 private fun caseMeasureTimeMillisBlockBodyExecutes() {
     var executed = false
     val elapsed = kotlin.system.measureTimeMillis {
@@ -279,6 +431,32 @@ private fun caseMeasureTimeMillisBlockBodyExecutes() {
     }
     println(executed)
     println(elapsed >= 0)
+}
+
+fun measureTimeWork(): Int {
+    var sum = 0
+    for (i in 1..1000) {
+        sum += i
+    }
+    return sum
+}
+
+fun measureTimeNoop() {
+}
+
+fun caseMeasureTimeBundled() {
+    println(measureTime { measureTimeWork() }.inWholeNanoseconds >= 0L)
+    println(measureTime(::measureTimeNoop).inWholeNanoseconds >= 0L)
+
+    val timed = measureTimedValue { measureTimeWork() }
+    println(timed.value)
+    println(timed.duration.inWholeNanoseconds >= 0L)
+
+    try {
+        measureTime { throw RuntimeException("boom") }
+    } catch (e: RuntimeException) {
+        println(e.message)
+    }
 }
 
 private fun caseMeasureTimeMillisNestedCalls() {
@@ -478,18 +656,211 @@ private fun assignmentProbeBox(): String {
     return "OK"
 }
 
+// Explicit object receivers and bare assignments must share accessor backing fields.
+private var backingFieldReceiverCalls = 0
+
+private object BackingFieldValues {
+    var annotatedGetter: Int = 1
+        @JvmStatic get
+    var annotatedSetter: Int = 1
+        @JvmStatic set
+    @JvmStatic var annotatedProperty: Int = 1
+    var plain: Int = 1
+    var setterCalls = 0
+    var custom: Int = 1
+        set(value) {
+            setterCalls += 1
+            field = value + 1
+        }
+    var nullable: Int? = null
+        @JvmStatic get
+    var computed: Int = 1
+        get() = field + 1
+
+    fun writeGetter(value: Int) { annotatedGetter = value }
+}
+
+private fun backingFieldReceiver(): BackingFieldValues {
+    backingFieldReceiverCalls += 1
+    return BackingFieldValues
+}
+
+private fun caseObjectAccessorBackingFields() {
+    backingFieldReceiver().annotatedGetter = 2
+    println("getter=${backingFieldReceiver().annotatedGetter}:$backingFieldReceiverCalls")
+    backingFieldReceiver().annotatedSetter = 2
+    println("setter=${backingFieldReceiver().annotatedSetter}:$backingFieldReceiverCalls")
+    backingFieldReceiver().annotatedProperty = 2
+    println("property=${backingFieldReceiver().annotatedProperty}:$backingFieldReceiverCalls")
+    backingFieldReceiver().plain = 2
+    println("plain=${backingFieldReceiver().plain}:$backingFieldReceiverCalls")
+    backingFieldReceiver().custom = 2
+    println("custom=${backingFieldReceiver().custom}:${BackingFieldValues.setterCalls}:$backingFieldReceiverCalls")
+    backingFieldReceiver().nullable = 2
+    println("nullable=${backingFieldReceiver().nullable}:$backingFieldReceiverCalls")
+    backingFieldReceiver().nullable = null
+    println("nullableNull=${backingFieldReceiver().nullable == null}:$backingFieldReceiverCalls")
+    BackingFieldValues.writeGetter(3)
+    println("bare=${BackingFieldValues.annotatedGetter}:$backingFieldReceiverCalls")
+    backingFieldReceiver().annotatedGetter += 2
+    println("compoundGetter=${backingFieldReceiver().annotatedGetter}:$backingFieldReceiverCalls")
+    backingFieldReceiver().annotatedSetter += 2
+    println("compoundSetter=${backingFieldReceiver().annotatedSetter}:$backingFieldReceiverCalls")
+    backingFieldReceiver().plain += 2
+    println("compoundPlain=${backingFieldReceiver().plain}:$backingFieldReceiverCalls")
+    backingFieldReceiver().custom += 2
+    println("compoundCustom=${backingFieldReceiver().custom}:${BackingFieldValues.setterCalls}:$backingFieldReceiverCalls")
+    backingFieldReceiver().computed = 2
+    println("computed=${backingFieldReceiver().computed}:$backingFieldReceiverCalls")
+    backingFieldReceiver().computed += 2
+    println("compoundComputed=${backingFieldReceiver().computed}:$backingFieldReceiverCalls")
+}
+
+// KUU-2001: Inapplicable members must not hide operator get extensions.
+
+private data class IndexedGetPoint(val x: Int, val y: Int)
+private data class IndexedGetConcretePoint(val x: Int, val y: Int)
+private data class IndexedGetVertex<T>(val value: T)
+
+private operator fun <T> List<List<T>>.get(at: IndexedGetPoint): T = this[at.y][at.x]
+private operator fun List<List<Int>>.get(at: IndexedGetConcretePoint): Int = this[at.y][at.x]
+private fun <T> List<List<T>>.at(at: IndexedGetPoint): T = this[at.y][at.x]
+
+private class IndexedGetSlots {
+    operator fun get(index: Int): Int = index + 10
+}
+private operator fun IndexedGetSlots.get(index: Int): Int = index + 100
+private operator fun IndexedGetSlots.get(index: String): Int = index.length + 20
+private operator fun IndexedGetSlots.get(x: Int, y: Int): Int = x + y + 30
+
+private class IndexedGetLiteralSlots {
+    operator fun get(index: String): Long = 0L
+}
+private operator fun IndexedGetLiteralSlots.get(index: Long): Long = index + 40L
+
+private class IndexedGetNullableLiteralSlots {
+    operator fun get(index: String): Boolean = false
+}
+private operator fun IndexedGetNullableLiteralSlots.get(index: Long?): Boolean = index != null
+
+private fun <T> indexedLookup(vertices: Map<IndexedGetVertex<T>, Int>, key: IndexedGetVertex<T>?): Int? = vertices[key]
+
+private fun caseIndexedGetExtensionApplicability() {
+    val relations = mapOf('(' to ')')
+    val missing: Char? = null
+    val present: Char? = '('
+    println(relations[missing])
+    println(relations[present])
+    println(relations['('])
+    println(relations.get(missing))
+    val mutable = mutableMapOf('(' to ')')
+    println(mutable[missing])
+    println(mutable[present])
+    val vertices = mapOf(IndexedGetVertex(1) to 42)
+    println(indexedLookup(vertices, null))
+    println(indexedLookup(vertices, IndexedGetVertex(1)))
+    val grid = listOf(listOf(7))
+    println(2 + grid[IndexedGetPoint(0, 0)])
+    println(2 + grid.get(IndexedGetPoint(0, 0)))
+    println(2 + grid.at(IndexedGetPoint(0, 0)))
+    println(2 + grid[IndexedGetConcretePoint(0, 0)])
+    println(2 + grid.get(IndexedGetConcretePoint(0, 0)))
+    println(grid[0][0])
+    val slots = IndexedGetSlots()
+    println(slots[1])
+    println(slots["abc"])
+    println(slots[1, 2])
+    println(IndexedGetLiteralSlots()[1])
+    println(IndexedGetNullableLiteralSlots()[0])
+}
+
+// KUU-2075: Multi-index operators must call the selected overload.
+
+private operator fun Array<String>.get(a: Int, b: Int) = this[a + b]
+private operator fun Array<String>.set(a: Int, b: Int, value: String) { this[a + b] = value }
+private operator fun <T> List<T>.get(a: Int, b: Int): T = this[a + b]
+private operator fun <T> MutableList<T>.set(a: Int, b: Int, value: T) { this[a + b] = value }
+private operator fun IntArray.get(a: Int, b: Int): Int = this[a + b]
+private operator fun IntArray.set(a: Int, b: Int, value: Int) { this[a + b] = value }
+
+private fun caseMultiIndexGetSet() {
+    // Preserve the issue's exact Array-constructor reproducer.
+    val s = Array(1){""}; println(s[0,0])
+    val strings = arrayOf("a", "b", "c")
+    println(strings[1,1])
+    strings[0,1] = "B"
+    println(strings[1])
+    println(strings.get(0,1))
+    strings.set(1,1,"C")
+    println(strings[1,1])
+    val list = mutableListOf("d", "e", "f")
+    println(list[1,1])
+    list[0,1] = "E"
+    println(list[0,1])
+    val ints = intArrayOf(10,20,30)
+    println(ints[1,1])
+    ints[0,1] = 21
+    println(ints[0,1])
+}
+
 private fun caseObjectQualifiedCompoundAssignment() {
     println(assignmentProbeBox())
 }
 
+object GetterOnly {
+    var calls = ""
+    var value: Int = 1
+        get() { calls += "g"; return field }
+
+    fun incrementTwice(): Int {
+        value++
+        ++value
+        return value
+    }
+}
+
+class CompanionAccessors {
+    companion object {
+        var calls = ""
+        var value: Int = 1
+            get() { calls += "g"; return field }
+            set(newValue) { calls += "s"; field = newValue }
+
+        fun incrementTwice(): Int {
+            value++
+            ++value
+            return value
+        }
+    }
+}
+
+private fun caseObjectCompanionCustomAccessorIncDec() {
+    println(GetterOnly.incrementTwice())
+    println(GetterOnly.calls)
+    println(CompanionAccessors.incrementTwice())
+    println(CompanionAccessors.calls)
+}
+
 fun main() {
+    println("[object_companion_custom_accessor_incdec]")
+    caseObjectCompanionCustomAccessorIncDec()
     caseNonNullIdentityNullFold()
     println("[object_qualified_compound_assignment]")
     caseObjectQualifiedCompoundAssignment()
     println("[bitwise_operator_call_derived_operand]")
     caseBitwiseOperatorCallDerivedOperand()
+    println("[overflow_operator_regression]")
+    caseTypedLongOverflow()
+    println("[prefix_operator_regression]")
+    caseAdjacentPrefixNot()
     caseTypedBlockGetterIncrement()
     caseBlockGetterIndependentType()
+    println("[object_accessor_backing_field_assignment]")
+    caseObjectAccessorBackingFields()
+    println("[indexed_get_extension_applicability]")
+    caseIndexedGetExtensionApplicability()
+    println("[multi_index_get_set]")
+    caseMultiIndexGetSet()
     caseUnaryPlusLocalSnapshot()
     println("[measure_nano_time_nonnegative]")
     caseMeasureNanoTimeReturnsNonNegativeLong()
@@ -518,14 +889,20 @@ fun main() {
     caseIndexedMixedArithmetic()
     println("[MeasureTimeMillisBlockBodyExecutes]")
     caseMeasureTimeMillisBlockBodyExecutes()
+    println("[time_marks_use_own_source]")
+    caseTimeMarksUseOwnSource()
     println("[MeasureTimeMillisNestedCalls]")
     caseMeasureTimeMillisNestedCalls()
     println("[MeasureTimeMillisPropagatesExceptionFromBlock]")
     caseMeasureTimeMillisPropagatesExceptionFromBlock()
     println("[MeasureTimeMillisReturnsNonNegativeLong]")
     caseMeasureTimeMillisReturnsNonNegativeLong()
+    println("[measure_time_bundled]")
+    caseMeasureTimeBundled()
     println("[MeasureTimeMillisSideEffectsAreVisible]")
     caseMeasureTimeMillisSideEffectsAreVisible()
+    println("[indexed_postfix_tail_position]")
+    caseIndexedPostfixTailPosition()
 }
 
 private fun caseCombinedMillisNanoTimeCompatibility() {
@@ -618,6 +995,10 @@ private fun caseIndexedMixedArithmetic() {
     println("[local_initialized_from_variable_snapshots_value]")
     caseLocalInitializedFromVariableSnapshotsValue()
     println("[indexed_unsigned_and_byte] $quotient:${unsigned[0]}:$previousByte:${bytes[0]}")
+    println("[indexed_integer_array_width]")
+    caseIndexedIntegerArrayWidth()
+    println("[numeric_array_increment]")
+    caseNumericArrayIncrement()
     println("[increment_decrement_extension_operator_with_default_argument]")
     caseIncrementDecrementExtensionOperatorWithDefaultArgument()
     println("[increment_decrement_local_operator_capturing_default_argument]")
@@ -784,6 +1165,25 @@ private fun getIndex(): Int {
     return 0
 }
 
+private operator fun String.inc() = this + "i"
+private operator fun String.dec() = this + "d"
+
+private object IndexedPostfixTailA {
+    var x = "s"
+    operator fun get(vararg a: String): String { return x }
+    operator fun set(vararg a: String, value: String) { x = value }
+}
+
+private fun caseIndexedPostfixTailPosition() {
+    val increment = { IndexedPostfixTailA["m"]++ }
+    println(increment())
+    println(IndexedPostfixTailA.x)
+
+    val decrement = { IndexedPostfixTailA["n"]-- }
+    println(decrement())
+    println(IndexedPostfixTailA.x)
+}
+
 private fun caseIndexedPrefixAndPostfixEvaluateTargetAndVirtualOperatorOnce() {
     val values = arrayOf<Counter>(StepCounter(10))
     val old = getArray(values)[getIndex()]++
@@ -873,4 +1273,181 @@ private fun caseNonNullIdentityNullFold() {
     println(createIdentityNullFoldBox() != null)
     println(createIdentityNullFoldBox() == null)
     println(identityNullFoldCalls)
+}
+
+@OptIn(ExperimentalUnsignedTypes::class)
+private fun indexedIntegerArrayWidthBox(): String {
+    val ints = intArrayOf(Int.MAX_VALUE, Int.MIN_VALUE)
+    ints[0] += 1
+    ints[1] -= 1
+    if (ints[0] != Int.MIN_VALUE || ints[1] != Int.MAX_VALUE) {
+        return "IntArray wrap failed: ${ints[0]}, ${ints[1]}"
+    }
+
+    val uints = uintArrayOf(UInt.MAX_VALUE, 0u)
+    uints[0] += 1u
+    uints[1] -= 1u
+    if (uints[0] != 0u || uints[1] != UInt.MAX_VALUE) {
+        return "UIntArray wrap failed: ${uints[0]}, ${uints[1]}"
+    }
+
+    val bytes = byteArrayOf(127, -128)
+    bytes[0]++
+    bytes[1]--
+    if (bytes[0] != (-128).toByte() || bytes[1] != 127.toByte()) {
+        return "ByteArray wrap failed: ${bytes[0]}, ${bytes[1]}"
+    }
+
+    val shorts = shortArrayOf(32767, -32768)
+    shorts[0]++
+    shorts[1]--
+    if (shorts[0] != (-32768).toShort() || shorts[1] != 32767.toShort()) {
+        return "ShortArray wrap failed: ${shorts[0]}, ${shorts[1]}"
+    }
+
+    val ubytes = ubyteArrayOf(255u, 0u)
+    ubytes[0]++
+    ubytes[1]--
+    if (ubytes[0] != 0u.toUByte() || ubytes[1] != 255u.toUByte()) {
+        return "UByteArray wrap failed: ${ubytes[0]}, ${ubytes[1]}"
+    }
+
+    val ushorts = ushortArrayOf(65535u, 0u)
+    ushorts[0]++
+    ushorts[1]--
+    if (ushorts[0] != 0u.toUShort() || ushorts[1] != 65535u.toUShort()) {
+        return "UShortArray wrap failed: ${ushorts[0]}, ${ushorts[1]}"
+    }
+
+    val boxedInts = arrayOf<Int>(Int.MAX_VALUE)
+    boxedInts[0] += 1
+    if (boxedInts[0] != Int.MIN_VALUE) {
+        return "Array<Int> wrap failed: ${boxedInts[0]}"
+    }
+
+    val boxedBytes = arrayOf<Byte>(127)
+    boxedBytes[0]++
+    if (boxedBytes[0] != (-128).toByte()) {
+        return "Array<Byte> wrap failed: ${boxedBytes[0]}"
+    }
+
+    val byteList = mutableListOf<Byte>(127, -128)
+    byteList[0]++
+    byteList[1]--
+    if (byteList[0] != (-128).toByte() || byteList[1] != 127.toByte()) {
+        return "MutableList<Byte> wrap failed: ${byteList[0]}, ${byteList[1]}"
+    }
+
+    return "OK"
+}
+
+private fun caseIndexedIntegerArrayWidth() {
+    println(indexedIntegerArrayWidthBox())
+}
+
+private fun numericArrayIncrementBox(): String {
+    val aByte: Array<Byte> = arrayOf<Byte>(1)
+    val bByte: ByteArray = byteArrayOf(1)
+
+    val aShort: Array<Short> = arrayOf<Short>(1)
+    val bShort: ShortArray = shortArrayOf(1)
+
+    val aInt: Array<Int> = arrayOf<Int>(1)
+    val bInt: IntArray = intArrayOf(1)
+
+    val aLong: Array<Long> = arrayOf<Long>(1)
+    val bLong: LongArray = longArrayOf(1)
+
+    val aFloat: Array<Float> = arrayOf<Float>(1.0f)
+    val bFloat: FloatArray = floatArrayOf(1.0f)
+
+    val aDouble: Array<Double> = arrayOf<Double>(1.0)
+    val bDouble: DoubleArray = doubleArrayOf(1.0)
+
+    aByte[0]--
+    bByte[0]--
+    if (aByte[0] != bByte[0]) return "Failed post-decrement Byte: ${aByte[0]} != ${bByte[0]}"
+
+    aByte[0]++
+    bByte[0]++
+    if (aByte[0] != bByte[0]) return "Failed post-increment Byte: ${aByte[0]} != ${bByte[0]}"
+
+    aShort[0]--
+    bShort[0]--
+    if (aShort[0] != bShort[0]) return "Failed post-decrement Short: ${aShort[0]} != ${bShort[0]}"
+
+    aShort[0]++
+    bShort[0]++
+    if (aShort[0] != bShort[0]) return "Failed post-increment Short: ${aShort[0]} != ${bShort[0]}"
+
+    aInt[0]--
+    bInt[0]--
+    if (aInt[0] != bInt[0]) return "Failed post-decrement Int: ${aInt[0]} != ${bInt[0]}"
+
+    aInt[0]++
+    bInt[0]++
+    if (aInt[0] != bInt[0]) return "Failed post-increment Int: ${aInt[0]} != ${bInt[0]}"
+
+    aLong[0]--
+    bLong[0]--
+    if (aLong[0] != bLong[0]) return "Failed post-decrement Long: ${aLong[0]} != ${bLong[0]}"
+
+    aLong[0]++
+    bLong[0]++
+    if (aLong[0] != bLong[0]) return "Failed post-increment Long: ${aLong[0]} != ${bLong[0]}"
+
+    aFloat[0]++
+    bFloat[0]++
+    if (aFloat[0] != bFloat[0]) return "Failed post-increment Float: ${aFloat[0]} != ${bFloat[0]}"
+
+    aFloat[0]--
+    bFloat[0]--
+    if (aFloat[0] != bFloat[0]) return "Failed post-decrement Float: ${aFloat[0]} != ${bFloat[0]}"
+
+    aDouble[0]++
+    bDouble[0]++
+    if (aDouble[0] != bDouble[0]) return "Failed post-increment Double: ${aDouble[0]} != ${bDouble[0]}"
+
+    aDouble[0]--
+    bDouble[0]--
+    if (aDouble[0] != bDouble[0]) return "Failed post-decrement Double: ${aDouble[0]} != ${bDouble[0]}"
+
+    return "OK"
+}
+private fun byteArrayIncrementProducesTwo(): String {
+    val values = byteArrayOf(1)
+    values[0]++
+    return if (values[0] == 2.toByte()) "OK" else "FAIL"
+}
+
+private fun numericArrayIncrementValuesAreCorrect(): String {
+    val boxedShort = arrayOf<Short>(1)
+    val primitiveShort = shortArrayOf(1)
+    val boxedLong = arrayOf<Long>(1L)
+    val primitiveLong = longArrayOf(1L)
+    val boxedFloat = arrayOf<Float>(1.0f)
+    val primitiveFloat = floatArrayOf(1.0f)
+    val boxedDouble = arrayOf<Double>(1.0)
+    val primitiveDouble = doubleArrayOf(1.0)
+
+    boxedShort[0]++
+    primitiveShort[0]++
+    boxedLong[0]++
+    primitiveLong[0]++
+    boxedFloat[0]++
+    primitiveFloat[0]++
+    boxedDouble[0]++
+    primitiveDouble[0]++
+
+    if (boxedShort[0] != 2.toShort() || primitiveShort[0] != 2.toShort()) return "FAIL"
+    if (boxedLong[0] != 2L || primitiveLong[0] != 2L) return "FAIL"
+    if (boxedFloat[0] != 2.0f || primitiveFloat[0] != 2.0f) return "FAIL"
+    if (boxedDouble[0] != 2.0 || primitiveDouble[0] != 2.0) return "FAIL"
+    return "OK"
+}
+
+private fun caseNumericArrayIncrement() {
+    println(numericArrayIncrementBox())
+    println(byteArrayIncrementProducesTwo())
+    println(numericArrayIncrementValuesAreCorrect())
 }

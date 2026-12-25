@@ -1,5 +1,5 @@
 import ParserProofs.Runtime.JVMCallsContextRuntime
-import ParserProofs.JVMTypeCheckSelectionAndValidation
+import ParserProofs.JVMNominalTypeValidationPlans
 
 namespace ParserProofs.Tests.JVMContextScalarRouting
 
