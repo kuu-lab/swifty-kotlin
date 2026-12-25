@@ -1,4 +1,5 @@
 """Generate fixed-record bindings from Lean's elaborated function and field types."""
+from collections import Counter
 import hashlib
 import json
 import re
@@ -1305,6 +1306,22 @@ def generate(operations, out):
     (out / "Generated.swift").write_text("\n".join(swift) + "\n")
 
 
+def verify_described_operations(operations, directives_path):
+    expected = Counter()
+    for line in directives_path.read_text(encoding="utf-8").splitlines():
+        command, abi, function = line.split()
+        if command != "#describe":
+            raise ValueError(f"invalid describe directive: {line}")
+        expected[(abi, function)] += 1
+    if not expected:
+        raise ValueError("no expected Lean describe directives")
+    actual = Counter((operation["signature"]["abi"], operation["signature"]["function"])
+                     for operation in operations)
+    if actual != expected:
+        raise ValueError(f"Lean describe output does not match directives: "
+                         f"missing={dict(expected - actual)} unexpected={dict(actual - expected)}")
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "--enum-codes":
         generate_enum_codes(
@@ -1313,4 +1330,9 @@ if __name__ == "__main__":
             Path(sys.argv[10]), Path(sys.argv[11])
         )
     else:
-        generate([json.loads(line) for line in sys.stdin if line.strip()], Path(sys.argv[1]))
+        operations = [json.loads(line) for line in sys.stdin if line.strip()]
+        if len(sys.argv) == 4 and sys.argv[2] == "--expected-directives":
+            verify_described_operations(operations, Path(sys.argv[3]))
+        elif len(sys.argv) != 2:
+            raise ValueError("expected output directory and optional --expected-directives path")
+        generate(operations, Path(sys.argv[1]))
