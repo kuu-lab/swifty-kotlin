@@ -566,6 +566,7 @@ enum WasmRuntimeHelpers {
         "__kk_input_stream_reset": 1,
         "__kk_input_stream_mark_supported": 1,
         "__kk_input_stream_close_throwing": 1,
+        "kk_char_toDoubleOrNull": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_encodeToByteArray_range_flat": 3,
         "__kk_builder_list_new": 1,
@@ -2807,7 +2808,7 @@ enum WasmRuntimeHelpers {
         case "__kk_char_numeric_value":
             extraLocals = 5
             emitCharNumericValueBody(&code, ctx: ctx)
-        case "kk_char_toIntOrNull":
+        case "kk_char_toIntOrNull", "kk_char_toDoubleOrNull":
             // The radix helper also recognizes Latin letters; the nullable
             // base-ten conversion accepts only decimal digits 0...9.
             extraLocals = 1
@@ -2818,6 +2819,11 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.i64LtU)
             code.openIf(result: .i64)
             code.localGet(argumentCount)
+            if name == "kk_char_toDoubleOrNull" {
+                code.op(WasmOpcode.f64ConvertI64S)
+                code.op(WasmOpcode.i64ReinterpretF64)
+                emitHelperCall(&code, ctx: ctx, "__kk_wasm_box_double", 1)
+            }
             code.elseBranch()
             code.i64Const(L.nullSentinel)
             code.end()
