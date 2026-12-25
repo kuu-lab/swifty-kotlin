@@ -891,46 +891,26 @@ public func kk_map_has_default(_ mapRaw: Int) -> Int {
     }
     return map.defaultValueFnPtr == 0 ? 0 : 1
 }
-@_cdecl("__kk_map_withDefault")
-public func kk_map_withDefault(_ mapRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
-    guard let map = runtimeMapBox(from: mapRaw) else {
-        return registerRuntimeObject(RuntimeMapBox(
-            keys: [],
-            values: [],
-            defaultValueFnPtr: fnPtr,
-            defaultValueClosureRaw: closureRaw
-        ))
-    }
-    return registerRuntimeObject(RuntimeMapBox(
-        keys: map.keys,
-        values: map.values,
+private func runtimeMapBoxWithDefault(_ mapRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> RuntimeMapBox {
+    let map = runtimeMapBox(from: mapRaw)
+    return RuntimeMapBox(
+        keys: map?.keys ?? [],
+        values: map?.values ?? [],
         defaultValueFnPtr: fnPtr,
         defaultValueClosureRaw: closureRaw,
         backingMap: map
-    ))
+    )
+}
+
+@_cdecl("__kk_map_withDefault")
+public func kk_map_withDefault(_ mapRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
+    registerRuntimeObject(runtimeMapBoxWithDefault(mapRaw, fnPtr, closureRaw))
 }
 
 @_cdecl("__kk_mutable_map_withDefault")
 public func kk_mutable_map_withDefault(_ mapRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
-    guard let map = runtimeMapBox(from: mapRaw) else {
-        return registerRuntimeObject(
-            RuntimeMapBox(
-                keys: [],
-                values: [],
-                defaultValueFnPtr: fnPtr,
-                defaultValueClosureRaw: closureRaw
-            ),
-            typeID: mutableMapRuntimeTypeID
-        )
-    }
-    return registerRuntimeObject(
-        RuntimeMapBox(
-            keys: map.keys,
-            values: map.values,
-            defaultValueFnPtr: fnPtr,
-            defaultValueClosureRaw: closureRaw,
-            backingMap: map
-        ),
+    registerRuntimeObject(
+        runtimeMapBoxWithDefault(mapRaw, fnPtr, closureRaw),
         typeID: mutableMapRuntimeTypeID
     )
 }
