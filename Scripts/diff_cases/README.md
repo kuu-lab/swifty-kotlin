@@ -126,6 +126,9 @@ No option or classpath overrides and no `XFAIL` are allowed.
 
 ## Standalone exceptions
 
+The system_output_close.kt case irreversibly closes System.out; a shared
+executable would suppress every subsequent case. Keep this one process distinct.
+
 Keep a case standalone only when combining it would change the execution
 contract or the selected backends, or when a Swift test requires the original
 source as its exact compile input. Document the specific reason, keep the
