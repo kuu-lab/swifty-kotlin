@@ -61,37 +61,6 @@ extension DataFlowSemaPhase {
             )
         }
 
-        // NonCancellable is referenced bare (not via member access), so it
-        // resolves through the object-with-externalLinkName path in ExprLowerer.
-        let nonCancellableSymbol = ensureSyntheticObjectSymbol(
-            named: "NonCancellable",
-            in: coroutinesPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let nonCancellableType = types.make(.classType(ClassType(
-            classSymbol: nonCancellableSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(nonCancellableType, for: nonCancellableSymbol)
-        // KSP-1568: NonCancellable is now a bundled `object : AbstractCoroutineContextElement(Key)`
-        // (Stdlib/kotlinx/coroutines/NonCancellable.kt) implementing the
-        // degenerate always-active Job surface in source. The bundled decl is
-        // reused by ensureSyntheticObjectSymbol above and keeps the
-        // `kk_non_cancellable_instance` external link name so bare references
-        // still materialize the runtime job handle. Graft `Job` onto its
-        // supertypes so `val j: Job = NonCancellable` / Job-typed parameters
-        // conform, preferring the bundled AbstractCoroutineContextElement as
-        // the element supertype so the inherited `key` member keeps
-        // resolving.
-        let nonCancellableElementSupertype = symbols.lookup(
-            fqName: kotlinCoroutinesPkg + [interner.intern("AbstractCoroutineContextElement")]
-        ) ?? coroutineContextElementSymbol
-        symbols.setDirectSupertypes([nonCancellableElementSupertype, jobSymbol], for: nonCancellableSymbol)
-        types.setNominalDirectSupertypes([nonCancellableElementSupertype, jobSymbol], for: nonCancellableSymbol)
-        symbols.setExternalLinkName("kk_non_cancellable_instance", for: nonCancellableSymbol)
-
         let coroutineContextKeySymbol = ensureInterfaceSymbol(
             named: "Key",
             in: coroutineContextFQName,
@@ -450,25 +419,6 @@ extension DataFlowSemaPhase {
             "handleException", "kk_exception_handler_invoke", [(name: "context", type: kotlinCoroutineContextType), (name: "exception", type: throwableType)],
             ret: types.unitType
         )
-        if !bundledIndex.contains(
-            ownerFQName: coroutinesPkg,
-            name: interner.intern("handleCoroutineException"),
-            arity: 2
-        ) {
-            registerSyntheticCoroutineTopLevelFunction(
-                named: "handleCoroutineException",
-                packageFQName: coroutinesPkg,
-                parameters: [
-                    (name: "context", type: kotlinCoroutineContextType),
-                    (name: "exception", type: throwableType),
-                ],
-                returnType: types.unitType,
-                externalLinkName: "kk_handle_coroutine_exception",
-                symbols: symbols,
-                interner: interner
-            )
-        }
-
         context.coroutineExceptionHandlerSymbol = coroutineExceptionHandlerSymbol
         context.coroutineExceptionHandlerType = coroutineExceptionHandlerType
         context.flowBuilderLambdaType = flowBuilderLambdaType

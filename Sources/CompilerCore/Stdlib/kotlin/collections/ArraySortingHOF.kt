@@ -26,10 +26,6 @@ public fun <T> Array<out T>.sort() {
     (this as Array<Any?>).stableSortWith(naturalOrderUnchecked())
 }
 
-public fun <T : Comparable<T>> Array<out T>.sorted(): List<T> = sortedWith(naturalOrder<T>())
-
-public fun <T : Comparable<T>> Array<out T>.sortedDescending(): List<T> = sortedWith(reverseOrder<T>())
-
 public fun <T> Array<out T>.sortedWith(comparator: Comparator<in T>): List<T> {
     val result = this.toList().toMutableList()
     result.stableSortWith(comparator)
