@@ -293,6 +293,30 @@ struct RuntimeBigDecimalTests {
     }
 
     @Test
+    func testZeroBigDecimalAdditionAndSubtractionPreservePreferredScale() {
+        let cases: [(lhs: String, rhs: String, sum: String, difference: String, scale: Int)] = [
+            ("0", "-1E-100000", "-1E-100000", "1E-100000", 100_000),
+            ("-1E-100000", "0", "-1E-100000", "-1E-100000", 100_000),
+            ("0E+12", "0E-100000", "0E-100000", "0E-100000", 100_000),
+            ("0.00", "1.2", "1.20", "-1.20", 2),
+            ("1.2", "0.00", "1.20", "1.20", 2),
+        ]
+        for row in cases {
+            let lhs = makeBigDecimal(row.lhs)
+            let rhs = makeBigDecimal(row.rhs)
+            var thrown = 0
+            let sum = __kk_bignum_add(lhs, rhs, &thrown)
+            #expect(thrown == 0)
+            #expect(stringValue(__kk_bignum_toString(sum)) == row.sum)
+            #expect(__kk_bignum_scale(sum) == row.scale)
+            let difference = __kk_bignum_subtract(lhs, rhs, &thrown)
+            #expect(thrown == 0)
+            #expect(stringValue(__kk_bignum_toString(difference)) == row.difference)
+            #expect(__kk_bignum_scale(difference) == row.scale)
+        }
+    }
+
+    @Test
     func testBigDecimalExactAndRoundedDivision() {
         func box(_ text: String) -> Int {
             var thrown = 0

@@ -337,8 +337,14 @@ private func runtimeAddBigDecimals(
     var rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
     if subtract, rhs.digits != "0" { rhs.negative.toggle() }
     let resultScale = max(lhs.scale, rhs.scale)
-    lhs.digits += String(repeating: "0", count: resultScale - lhs.scale)
-    rhs.digits += String(repeating: "0", count: resultScale - rhs.scale)
+    // A zero magnitude is unchanged by decimal scale alignment; do not
+    // materialize padding that the arithmetic and formatter would discard.
+    if lhs.digits != "0" {
+        lhs.digits += String(repeating: "0", count: resultScale - lhs.scale)
+    }
+    if rhs.digits != "0" {
+        rhs.digits += String(repeating: "0", count: resultScale - rhs.scale)
+    }
 
     let resultDigits: String
     let resultNegative: Bool
