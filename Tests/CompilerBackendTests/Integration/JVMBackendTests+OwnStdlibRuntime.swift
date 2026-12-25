@@ -295,6 +295,54 @@ extension JVMBackendTests {
     }
 
     @Test
+    func officialKotlinConsumerCanSubclassReadOnlyAbstractCollection() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            class ReadOnly(private val values: List<Int>) : AbstractCollection<Int>() {
+                override val size: Int get() = values.size
+                override fun iterator(): Iterator<Int> = values.iterator()
+            }
+            fun main() {
+                val values = ReadOnly(listOf(1, 2, 3))
+                println(values)
+                println(values.containsAll(listOf(1,3)))
+                println(values.iterator().next())
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Readonly.kt"), atomically: true, encoding: .utf8)
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Readonly.kt", "-d", "readonly.jar"], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let cp = root.appendingPathComponent("readonly.jar").path + ":" + library.path
+            let execution = try java(["-cp", cp, "ReadonlyKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "[1, 2, 3]\ntrue\n1\n")
+            let raw = """
+            import java.util.*;
+            class Raw {
+             public static void main(String[] args) {
+              Collection c = new ReadOnly(Arrays.asList(1,2,3));
+              System.out.println(c);
+              System.out.println(Arrays.toString(c.toArray()));
+              for (Runnable r : Arrays.<Runnable>asList(() -> c.add("wrong"), () -> c.remove(2), () -> c.addAll(Arrays.asList(4)), () -> c.removeAll(Arrays.asList(1)), () -> c.retainAll(Arrays.asList(2)), () -> c.clear())) {
+               try { r.run(); System.out.println("bad"); } catch (UnsupportedOperationException e) { System.out.println("readonly"); }
+              }
+              System.out.println(c);
+             }
+            }
+            """
+            let rawFile = root.appendingPathComponent("Raw.java")
+            try raw.write(to: rawFile, atomically: true, encoding: .utf8)
+            let classes = root.appendingPathComponent("raw")
+            let compiled = try javac(["-cp", cp, "-d", classes.path, rawFile.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let rawRun = try java(["-cp", classes.path + ":" + cp, "Raw"])
+            #expect(rawRun.exitCode == 0, "\(rawRun.stderr)")
+            #expect(rawRun.stdout == "[1, 2, 3]\n[1, 2, 3]\nreadonly\nreadonly\nreadonly\nreadonly\nreadonly\nreadonly\n[1, 2, 3]\n")
+        }
+    }
+
+    @Test
     func ownStdlibMapAsSequenceCapturesOneLiveEntriesView() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
