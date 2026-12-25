@@ -773,20 +773,16 @@ extension CallLowerer {
             }).first
         }
 
-        var memberKind: Int64 = 0
-        var memberName = ""
-        var memberSignature = ""
+        var memberMetadata: (kind: Int64, name: String, signature: String)? = nil
         if let enclosingMember {
             if enclosingMember.kind == .constructor {
-                memberKind = 2
-                memberName = "<init>"
                 var parameterTypes = sema.symbols.functionSignature(for: enclosingMember.id)?.parameterTypes ?? []
                 let constructorOwner = sema.symbols.parentSymbol(for: enclosingMember.id)
                     .flatMap(sema.symbols.symbol)
                 if constructorOwner?.kind == .enumClass {
                     parameterTypes = [sema.types.stringType, sema.types.intType] + parameterTypes
                 }
-                memberSignature = javaMemberDescriptor(
+                let memberSignature = javaMemberDescriptor(
                     parameterTypes: parameterTypes,
                     returnType: sema.symbols.parentSymbol(for: enclosingMember.id)
                         .map { sema.types.make(.classType(ClassType(classSymbol: $0, args: [], nullability: .nonNull))) }
@@ -797,20 +793,21 @@ extension CallLowerer {
                         ?? "java.lang.Object",
                     sema: sema, interner: interner
                 )
+                memberMetadata = (2, "<init>", memberSignature)
             } else if let signature = sema.symbols.functionSignature(for: enclosingMember.id) {
-                memberKind = 1
-                memberName = interner.resolve(enclosingMember.name)
+                let memberName = interner.resolve(enclosingMember.name)
                 var parameterTypes = signature.contextParameterTypes
                 if let receiverType = signature.receiverType {
                     parameterTypes.append(receiverType)
                 }
                 parameterTypes.append(contentsOf: signature.parameterTypes)
-                memberSignature = javaMemberDescriptor(
+                let memberSignature = javaMemberDescriptor(
                     parameterTypes: parameterTypes,
                     returnType: signature.returnType,
                     returnName: javaReflectionTypeName(signature.returnType, sema: sema, interner: interner),
                     sema: sema, interner: interner
                 )
+                memberMetadata = (1, memberName, memberSignature)
             }
         }
 
@@ -828,10 +825,11 @@ extension CallLowerer {
 
         let enclosingClassExpr = stringExpression(enclosingClassName)
         let declaringClassExpr = stringExpression(declaringClassName)
+        let memberKind = memberMetadata?.kind ?? 0
         let memberKindExpr = arena.appendExpr(.intLiteral(memberKind), type: intType)
         instructions.append(.constValue(result: memberKindExpr, value: .intLiteral(memberKind)))
-        let memberNameExpr = stringExpression(memberKind == 0 ? nil : memberName)
-        let memberSignatureExpr = stringExpression(memberKind == 0 ? nil : memberSignature)
+        let memberNameExpr = stringExpression(memberMetadata?.name)
+        let memberSignatureExpr = stringExpression(memberMetadata?.signature)
         instructions.append(.call(
             callee: interner.intern("__kk_kclass_register_enclosing_metadata"),
             arguments: [
