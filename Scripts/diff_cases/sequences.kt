@@ -1717,12 +1717,23 @@ private fun caseShuffledDeferredFailure() {
     } catch (failure: IllegalStateException) {
         println("caught:${failure.message}:$reads")
     }
+    try {
+        println(iterator.hasNext())
+    } catch (failure: IllegalStateException) {
+        println("failed:${failure.message}:$reads")
+    }
     val other = sequenceOf(1, 2).shuffled(ShuffleThrowingRandom())
     println("random-created")
+    val otherIterator = other.iterator()
     try {
-        println(other.iterator().next())
+        println(otherIterator.next())
     } catch (failure: IllegalArgumentException) {
         println("caught:${failure.message}")
+    }
+    try {
+        println(otherIterator.hasNext())
+    } catch (failure: IllegalStateException) {
+        println("failed:${failure.message}")
     }
 }
 

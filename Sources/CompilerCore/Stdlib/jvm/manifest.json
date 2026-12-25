@@ -93,6 +93,7 @@
     "kotlin/collections/IterableShuffled.kt",
     "kotlin/collections/IterableRunningFolds.kt",
     "kotlin/collections/MapIteration/Maps.kt",
+    "kotlin/sequences/SequenceShuffled.kt",
     "kotlin/collections/MapForEach/Maps.kt",
     "kotlin/collections/MapObservation.kt",
     "kotlin/collections/IterableObservation.kt",
@@ -1207,6 +1208,13 @@
       "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt",
       "publicInlineFacadeReferences": true
+    },
+    {
+      "path": "kotlin/sequences/SequenceShuffled.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-shuffled-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "kotlin/sequences/SequenceViews.kt",
