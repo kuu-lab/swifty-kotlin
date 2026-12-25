@@ -37,8 +37,6 @@ if [[ "$tests_use_xctest" == true ]] && [[ "$(uname -s)" == "Darwin" ]] && ! xcr
     exit 1
 fi
 
-xctest_available="$tests_use_xctest"
-
 has_parallel_flag=false
 has_no_parallel_flag=false
 has_workers_flag=false
@@ -96,12 +94,10 @@ declare -a command=(swift test)
 # Keep fast-build flags consistent with build_swift_tests.sh so SwiftPM does
 # not invalidate the incremental cache or invoke XCTest on Swift-Testing-only
 # bundles.
+kswiftk_append_fast_build_flags command "$SCRIPT_DIR/.." "$tests_use_xctest"
 if [[ "$supports_parallel_flags" == true ]]; then
-    kswiftk_append_fast_build_flags command "$SCRIPT_DIR/.." build "$tests_use_xctest"
-    kswiftk_append_debug_info_flags command build "$@"
+    kswiftk_append_debug_info_flags command "$@"
     kswiftk_append_linux_linker_flags command build "$@"
-else
-    kswiftk_append_fast_build_flags command "$SCRIPT_DIR/.." list "$tests_use_xctest"
 fi
 
 # Select the same build system used by build_swift_tests.sh so per-test-target
@@ -200,7 +196,7 @@ if [[ "$supports_parallel_flags" == true ]]; then
         command+=(--parallel)
     fi
 
-    if [[ "$has_no_parallel_flag" == false && "$has_workers_flag" == false && "$xctest_available" == true ]]; then
+    if [[ "$has_no_parallel_flag" == false && "$has_workers_flag" == false && "$tests_use_xctest" == true ]]; then
         resolve_worker_count workers "$workers_override"
         if [[ -n "$workers" ]]; then
             command+=(--num-workers "$workers")
@@ -324,15 +320,12 @@ emit_failure_summary() {
 
     printf >&2 "\n${RED}${BOLD}── Test Failures (%d) ──────────────────────────────────────────${RESET}\n" "$count"
 
-    # Group by suite prefix (first component before '.' or '/'); suite_of_test
-    # keeps each test's suite in unique_failures order for reuse below.
+    # Group by suite prefix (first component before '.' or '/').
     local suite
     local -a suite_order=()
     local -A suite_entries=()
-    local -a suite_of_test=()
     for t in "${unique_failures[@]}"; do
         suite="${t%%[./]*}"
-        suite_of_test+=("$suite")
         if [[ -z "${suite_entries[$suite]:-}" ]]; then
             suite_order+=("$suite")
         fi
@@ -368,8 +361,8 @@ emit_failure_summary() {
             printf '## Swift Test Failures (%d)\n\n' "$count"
             printf '| Suite | Test |\n'
             printf '|-------|------|\n'
-            for i in "${!unique_failures[@]}"; do
-                printf '| `%s` | `%s` |\n' "${suite_of_test[$i]}" "${unique_failures[$i]}"
+            for t in "${unique_failures[@]}"; do
+                printf '| `%s` | `%s` |\n' "${t%%[./]*}" "$t"
             done
             printf '\n'
         } >> "$GITHUB_STEP_SUMMARY"

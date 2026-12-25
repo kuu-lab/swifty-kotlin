@@ -79,6 +79,12 @@ struct RuntimeABISectionBuilder: Sendable {
 
     static func parse(_ text: String, specName: String) -> [RuntimeABIParameter] {
         text.split(separator: " ").map { token in
+            // Untyped tokens are nonempty and contain no delimiter. Avoid
+            // constructing the inner split array on this common path.
+            if !token.utf8.contains(0x3A) {
+                let name = String(token)
+                return RuntimeABIParameter(name: name, type: name == "outThrown" ? .nullableIntptrPointer : .intptr)
+            }
             let parts = token.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
             let name = String(parts[0])
             guard !name.isEmpty else {

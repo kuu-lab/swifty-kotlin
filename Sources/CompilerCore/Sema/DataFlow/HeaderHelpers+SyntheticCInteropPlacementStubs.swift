@@ -1,4 +1,47 @@
 extension DataFlowSemaPhase {
+    /// The two free overloads share name, arity, and ABI but have different
+    /// parameter types. Wait for ordinary headers (or lazy library signatures)
+    /// rather than letting an early arity-only placeholder claim either one.
+    func registerMissingCInteropFreeFallbacks(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        let pkg = ["kotlinx", "cinterop"].map(interner.intern)
+        let ownerFQName = pkg + [interner.intern("NativeFreeablePlacement")]
+        guard let owner = symbols.lookupNominal(fqName: ownerFQName),
+              let pointer = symbols.lookupNominal(fqName: pkg + [interner.intern("CPointer")]),
+              let nativePtr = symbols.lookupNominal(fqName: pkg + [interner.intern("NativePtr")])
+        else { return }
+        let receiver = types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
+        let pointerType = types.make(.classType(ClassType(classSymbol: pointer, args: [.star], nullability: .nullable)))
+        let nativePtrType = types.make(.classType(ClassType(classSymbol: nativePtr, args: [], nullability: .nonNull)))
+        let freeFQName = ownerFQName + [interner.intern("free")]
+        let link = "kk_native_placement_free"
+        let existing = symbols.lookupAll(fqName: freeFQName)
+        for parameter in [pointerType, nativePtrType] {
+            if existing.contains(where: { id in
+                guard let signature = symbols.functionSignature(for: id),
+                      symbols.parentSymbol(for: id) == owner,
+                      symbols.externalLinkName(for: id) == link,
+                      signature.hasStableParameterNames,
+                      signature.valueParameterSymbols.count == 1,
+                      let parameterSymbol = signature.valueParameterSymbols.first,
+                      symbols.symbol(parameterSymbol)?.name == interner.intern("ptr")
+                else { return false }
+                return signature.receiverType == receiver && signature.parameterTypes == [parameter]
+                    && signature.returnType == types.unitType && signature.typeParameterSymbols.isEmpty
+                    && signature.contextReceiverTypes.isEmpty && signature.contextParameterTypes.isEmpty
+                    && !signature.isSuspend && !signature.canThrow
+                    && !signature.valueParameterHasDefaultValues.contains(true)
+                    && !signature.valueParameterIsVararg.contains(true)
+            }) { continue }
+            registerSyntheticNativeMemberFunction(
+                named: "free", ownerSymbol: owner, receiverType: receiver,
+                parameters: [(name: "ptr", type: parameter)], returnType: types.unitType,
+                externalLinkName: link, symbols: symbols, interner: interner
+            )
+        }
+    }
+
     func registerCInteropMemScopedStub(
         cinteropPkg: [InternedString],
         memScopeType: TypeID,
@@ -90,10 +133,8 @@ extension DataFlowSemaPhase {
         cinteropPkgSymbol: SymbolID?,
         cVariableType: TypeID,
         cPointerSymbol: SymbolID,
-        cPointerStarType: TypeID,
         nativePlacementSymbol: SymbolID,
         nativePlacementType: TypeID,
-        nativeFreeablePlacementSymbol: SymbolID,
         nativeFreeablePlacementType: TypeID,
         autofreeScopeSymbol: SymbolID,
         autofreeScopeType: TypeID,
@@ -203,27 +244,6 @@ extension DataFlowSemaPhase {
         // NOTE: upstream also declares `alloc(size: Long, align: Int)` on
         // NativePlacement returning COpaquePointer. Omitted here — the bridge
         // returns a NativePtr box, and `allocRaw` covers the raw path.
-
-        registerSyntheticNativeMemberFunction(
-            named: "free",
-            ownerSymbol: nativeFreeablePlacementSymbol,
-            receiverType: nativeFreeablePlacementType,
-            parameters: [(name: "ptr", type: types.makeNullable(cPointerStarType))],
-            returnType: types.unitType,
-            externalLinkName: "kk_native_placement_free",
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticNativeMemberFunction(
-            named: "free",
-            ownerSymbol: nativeFreeablePlacementSymbol,
-            receiverType: nativeFreeablePlacementType,
-            parameters: [(name: "ptr", type: nativePtrType)],
-            returnType: types.unitType,
-            externalLinkName: "kk_native_placement_free",
-            symbols: symbols,
-            interner: interner
-        )
 
         registerSyntheticNativeMemberFunction(
             named: "clear",

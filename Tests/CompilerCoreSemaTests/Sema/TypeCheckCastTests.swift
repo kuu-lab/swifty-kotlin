@@ -374,6 +374,41 @@ struct EqualitySmartCastTests {
     }
 
     @Test
+    func escapedBooleanNamesAreNotLiterals() throws {
+        for (name, condition) in [
+            ("true", "(x != null) == `true`"),
+            ("false", "(x != null) != `false`"),
+            ("true", "`true` == (x != null)"),
+            ("false", "`false` != (x != null)"),
+        ] {
+            let source = """
+            fun probe(x: String?, `\(name)`: Boolean): String {
+                if (\(condition)) return x
+                return ""
+            }
+            """
+            let ctx = try semaContext(from: source, expecting: [.error("KSWIFTK-SEMA-0469")], includeStdlib: false)
+            let diagnostic = try #require(ctx.errorDiagnostics.first)
+            let range = try #require(diagnostic.primaryRange)
+            #expect(ctx.sourceManager.lineColumn(of: range.start).line == 2)
+        }
+    }
+
+    @Test
+    func actualBooleanLiteralsStillNarrow() throws {
+        try expectClean("""
+        fun positive(x: String?, `true`: Boolean): String {
+            if ((x != null) == true) return x
+            return ""
+        }
+        fun negative(x: String?, `false`: Boolean): String {
+            if (false != (x != null)) return x
+            return ""
+        }
+        """)
+    }
+
+    @Test
     func unrelatedSidesDoNotNarrow() throws {
         let source = """
         open class Node

@@ -97,13 +97,6 @@ extension CallTypeChecker {
             return result
         }
 
-        if let result = tryInferNumericCompanionMemberCall(
-            request.id, receiverID: request.receiverID, calleeName: request.calleeName, args: request.args,
-            ctx: request.ctx, locals: &locals
-        ) {
-            return result
-        }
-
         return nil
     }
 

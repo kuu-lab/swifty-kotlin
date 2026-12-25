@@ -568,22 +568,8 @@ public fun <T> Sequence<T>.constrainOnce(): Sequence<T> {
 // A stateful but lazy sequence: buffer on the first traversal, then choose
 // one element at a time. Each iterator owns a new buffer, and the supplied
 // random instance is shared just as in Kotlin's ordinary Sequence API.
+@SinceKotlin("1.4")
 public fun <T> Sequence<T>.shuffled(): Sequence<T> = shuffled(Random.Default)
-
-public fun <T> Sequence<T>.shuffled(random: Random): Sequence<T> = sequence {
-    val buffer = this@shuffled.toMutableList()
-    while (buffer.isNotEmpty()) {
-        val index = if (random === Random.Default) Random.Default.nextInt(buffer.size) else random.nextInt(buffer.size)
-        val last = buffer.removeAt(buffer.size - 1)
-        if (index < buffer.size) {
-            val selected = buffer[index]
-            buffer[index] = last
-            yield(selected)
-        } else {
-            yield(last)
-        }
-    }
-}
 
 public fun <T> Sequence<T>?.orEmpty(): Sequence<T> = this ?: emptySequence()
 
