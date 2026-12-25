@@ -3083,6 +3083,53 @@ private class ExtraDefaultArgFooImpl : ExtraDefaultArgIFoo<ExtraDefaultArgIC> {
     override fun foo(x: ExtraDefaultArgIC, s: String): String = x.s + s
 }
 
+var secondaryScalarCalls = 0
+
+@JvmInline value class SecondaryScalarV(val x: Int) {
+    constructor(s: String) : this(s.length) { secondaryScalarCalls += 1 }
+}
+
+@JvmInline value class SecondaryScalarIC private constructor(val i: Int) {
+    constructor() : this(0) {}
+}
+
+@JvmInline value class SecondaryScalarW(val x: Int) {
+    constructor(a: Int, b: Int) : this(a + b)
+    constructor(a: Long, b: Int) : this(a.toInt(), b)
+}
+
+private fun caseValueClassSecondaryConstructorResults() {
+    // SecondaryScalarW exercises secondaries with more than one parameter, both
+    // called directly and through secondary-to-secondary delegation.
+    val matches = SecondaryScalarV("abc").x == 3 && secondaryScalarCalls == 1 && SecondaryScalarIC().i == 0 &&
+        SecondaryScalarW(1, 2).x == 3 && SecondaryScalarW(2L, 3).x == 5
+    // Divide by zero only when a value or constructor side effect is wrong.
+    val divisor = if (matches) 1 else 0
+    val probe = 1 / divisor
+}
+
+@JvmInline value class SecondaryCollectionIC<T>(val value: List<T>) {
+    constructor(value: T) : this(listOf(value))
+}
+
+@JvmInline value class SecondaryCollectionSC(val value: List<String>) {
+    constructor(value: String) : this(listOf(value, value + "!"))
+}
+
+@JvmInline value class SecondaryCollectionIA(val value: IntArray) {
+    constructor(value: Int) : this(intArrayOf(value, value + 1))
+}
+
+private fun caseValueClassSecondaryConstructorCollectionResults() {
+    val matches = SecondaryCollectionIC("abc").value.singleOrNull() == "abc" &&
+        SecondaryCollectionIC(listOf("x", "y")).value.size == 2 &&
+        SecondaryCollectionSC("s").value == listOf("s", "s!") &&
+        SecondaryCollectionIA(5).value.toList() == listOf(5, 6)
+    // Divide by zero only when a delegated value comes back wrong.
+    val divisor = if (matches) 1 else 0
+    val probe = 1 / divisor
+}
+
 private fun caseMigratedGenericValueClassDefaultArguments() {
     val concrete = ExtraDefaultArgFooImpl()
     val generic: ExtraDefaultArgIFoo<ExtraDefaultArgIC> = concrete
@@ -3209,6 +3256,10 @@ fun main() {
     caseMigratedGenericValueClassDefaultArguments()
     println("[value_class_generic_interface_default_arg_backings]")
     caseMigratedGenericValueClassDefaultArgumentBackings()
+    caseValueClassSecondaryConstructorResults()
+    println("[caseValueClassSecondaryConstructorResults] OK")
+    caseValueClassSecondaryConstructorCollectionResults()
+    println("[caseValueClassSecondaryConstructorCollectionResults] OK")
     println("[llvm_annotated_secondary_constructors]")
     caseLLVMAnnotatedSecondaryConstructors()
     println("[llvm_enum_constructor_delegation]")
