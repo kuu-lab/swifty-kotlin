@@ -796,6 +796,53 @@ private fun caseStringBuilderAndStringChunkWindowZip() {
     println(chars.zip("XYZ"))
     println(string.zip("XYZ") { left, right -> "$left$right" })
     println(chars.zip("XYZ") { left, right -> "$left$right" })
+    class ZipNextTraceText(var value: String) : CharSequence {
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (input in listOf("", "a", "abc", "\u0000\uD800\uDC00")) {
+        val receiver = ZipNextTraceText(input)
+        val plain = receiver.zipWithNext()
+        println(plain.map { "${it.first.code}:${it.second.code}" })
+        println("${plain === emptyList<Pair<Char, Char>>()}:${plain is MutableList<*>}:${receiver.events}")
+        receiver.events.clear()
+        val transformed = receiver.zipWithNext { a, b ->
+            receiver.events.add("callback:${a.code}:${b.code}")
+            a.code + b.code
+        }
+        println(transformed)
+        println("${transformed === emptyList<Int>()}:${transformed is MutableList<*>}:${receiver.events}")
+    }
+    for (replacement in listOf("abcz", "a")) {
+        val receiver = ZipNextTraceText("abc")
+        try {
+            println(receiver.zipWithNext { a, b ->
+                receiver.events.add("callback:${a.code}:${b.code}")
+                receiver.value = replacement
+                a.code
+            })
+        } catch (_: IndexOutOfBoundsException) { println("zipNext:index-error") }
+        println(receiver.events)
+    }
+    val zipNextFailure = ZipNextTraceText("ab")
+    try {
+        zipNextFailure.zipWithNext { a, b ->
+            zipNextFailure.events.add("callback:${a.code}:${b.code}")
+            error("zipNext:callback")
+        }
+    } catch (error: IllegalStateException) { println(error.message) }
+    println(zipNextFailure.events)
+    fun zipNextNonlocal(): String {
+        "ab".zipWithNext { _, _ -> return "zipNext:nonlocal" }
+        return "missed"
+    }
+    println(zipNextNonlocal())
     println(string.zipWithNext())
     println(chars.zipWithNext())
     println(string.zipWithNext { left, right -> "$left$right" })
