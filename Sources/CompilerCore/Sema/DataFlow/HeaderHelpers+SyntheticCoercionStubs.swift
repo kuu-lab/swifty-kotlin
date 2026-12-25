@@ -99,7 +99,12 @@ extension DataFlowSemaPhase {
                 coercions.fn("toULong", "kk_long_to_ulong", on: types.longType, ret: types.ulongType)
             }
 
-            coercions.fn("toFloat", "kk_double_to_float", on: types.doubleType, ret: types.floatType)
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Double")],
+                name: interner.intern("toFloat"), arity: 0
+            ) {
+                coercions.fn("toFloat", "kk_double_to_float", on: types.doubleType, ret: types.floatType)
+            }
 
             // Unsigned integer conversion functions (KUU-919). For
             // conversions without bundled declarations, an
