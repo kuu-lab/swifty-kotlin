@@ -86,12 +86,19 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     public static let objectLiteralSynthetic = objectLiteralType
     public static let anonymousFunction = SymbolFlags(rawValue: UInt64(1) << 32)
     public static let localDeclSynthetic = SymbolFlags(rawValue: UInt64(1) << 33)
+    static let importedCompiledKotlinBody = SymbolFlags(rawValue: UInt64(1) << 34)
+    static let importedWithoutKotlinBody = SymbolFlags(rawValue: UInt64(1) << 35)
+    /// Compiler-owned read operator on a source-free builtin array shell.
+    static let arrayReadIntrinsic = SymbolFlags(rawValue: UInt64(1) << 37)
     /// A language member with a compiler-owned signature, not a compatibility
     /// stub. It participates in ordinary implicit member lookup.
-    public static let compilerDefinedMember = SymbolFlags(rawValue: UInt64(1) << 34)
+    public static let compilerDefinedMember = SymbolFlags(rawValue: UInt64(1) << 38)
 }
 
 extension SymbolFlags {
+    /// An extension declaration whose synthetic shim is never a global short-name recovery candidate.
+    static let requiresLexicalExtensionScope = SymbolFlags(rawValue: UInt64(1) << 36)
+
     init(modifiers: Modifiers) {
         self.init(rawValue: 0)
         if modifiers.contains(.suspend) { insert(.suspendFunction) }

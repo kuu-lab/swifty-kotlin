@@ -52,6 +52,79 @@ struct LibMetadataSerializationTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func importedNominalNonNullBoundsAreChecked(compact: Bool) throws {
+        let producer = try semaContext(from: [
+            """
+            package bounds
+            import external.Marker
+            interface RequiresAny<T : Any>
+            interface AllowsNull<T : Any?>
+            interface RequiresMarker<T : Marker>
+            typealias BoundAlias<T> = RequiresAny<T>
+            """,
+            "package external; interface Marker"
+        ], includeStdlib: false)
+        let sema = try #require(producer.sema)
+        let encoder = MetadataEncoder()
+        let records = encoder.buildRecords(
+            symbols: sema.symbols, types: sema.types, moduleName: "Bounds",
+            interner: producer.interner, functionLinkNames: [:], includeSynthetic: false
+        )
+        let library = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: library) }
+        let version = compact ? 2 : 1
+        try """
+        { "formatVersion": \(version), "moduleName": "Bounds", "metadata": "metadata.bin" }
+        """.write(to: library.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        func writeMetadata(_ records: [MetadataRecord]) throws {
+            let metadata = compact ? encoder.serializeCompactIndexed(records) : Data(encoder.serialize(records).utf8)
+            try metadata.write(to: library.appendingPathComponent("metadata.bin"), options: .atomic)
+        }
+        try writeMetadata(records)
+
+        let valid = """
+        import bounds.*
+        import external.Marker
+        fun <T : Marker> genuineNominalBound(value: RequiresMarker<T>) {}
+        fun <T : Any> bounded(value: RequiresAny<T>) {}
+        fun <T> dnn(value: BoundAlias<T & Any>) {}
+        fun <T> nullable(value: AllowsNull<T>) {}
+        fun star(value: RequiresAny<*>) {}
+        """
+        try withTemporaryFile(contents: valid) { path in
+            let ctx = makeCompilationContext(inputs: [path], searchPaths: [library.path], includeStdlib: false)
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        }
+
+        let invalid = """
+        import bounds.*
+        fun <T> unbounded(value: RequiresAny<T>) {}
+        fun <T : Any?> nullableBound(value: BoundAlias<T>) {}
+        fun nullableConcrete(value: RequiresAny<String?>) {}
+        """
+        try withTemporaryFile(contents: invalid) { path in
+            let ctx = makeCompilationContext(inputs: [path], searchPaths: [library.path], includeStdlib: false)
+            try runSema(ctx)
+            #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-BOUND").count == 3)
+        }
+        // Recover a genuinely missing dependency permissively; its decoded
+        // fallback is not the explicitly encoded non-null bound on RequiresAny.
+        try writeMetadata(records.filter { $0.fqName != "external" && !$0.fqName.hasPrefix("external.") })
+        let missingDependency = """
+        import bounds.RequiresMarker
+        fun missing(value: RequiresMarker<String?>) {}
+        """
+        try withTemporaryFile(contents: missingDependency) { path in
+            let ctx = makeCompilationContext(inputs: [path], searchPaths: [library.path], includeStdlib: false)
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            #expect(ctx.diagnosticsWithCode("KSWIFTK-LIB-0004").count == 1)
+        }
+    }
+
     @Test func testIndexedMetadataRoundTripUsesByteOffsets() throws {
         let records = [
             MetadataRecord(

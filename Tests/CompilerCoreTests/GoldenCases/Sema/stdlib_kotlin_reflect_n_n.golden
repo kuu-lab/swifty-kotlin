@@ -27,14 +27,33 @@ symbol fq=golden.sema.acceptTypeParameter[kind=fun;params=kotlin.reflect.KTypePa
 symbol fq=golden.sema.acceptType[kind=fun;params=kotlin.reflect.KType;ret=kotlin.reflect.KClassifier?;names=[type];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.reflect.KType] ret=kotlin.reflect.KClassifier?
 symbol fq=golden.sema.acceptVariance.$7.variance[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
 symbol fq=golden.sema.acceptVariance[kind=fun;params=kotlin.reflect.KVariance;ret=kotlin.reflect.KVariance;names=[variance];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.reflect.KVariance] ret=kotlin.reflect.KVariance
+symbol fq=golden.sema.arguments.$8.type[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
+symbol fq=golden.sema.arguments[kind=fun;params=kotlin.reflect.KType;ret=kotlin.collections.List<kotlin.reflect.KTypeProjection>;names=[type];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.reflect.KType] ret=kotlin.collections.List<kotlin.reflect.KTypeProjection>
 symbol fq=golden.sema.main[kind=fun;params=;ret=Unit;origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[] ret=Unit
-symbol fq=golden.sema.readCallable.$8.callable[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
+symbol fq=golden.sema.markedNullable.$9.type[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
+symbol fq=golden.sema.markedNullable[kind=fun;params=kotlin.reflect.KType;ret=Boolean;names=[type];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.reflect.KType] ret=Boolean
+symbol fq=golden.sema.projectionComponent1.$10.projection[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
+symbol fq=golden.sema.projectionComponent1[kind=fun;params=kotlin.reflect.KTypeProjection;ret=kotlin.reflect.KVariance?;names=[projection];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.reflect.KTypeProjection] ret=kotlin.reflect.KVariance?
+symbol fq=golden.sema.projectionComponent2.$11.projection[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
+symbol fq=golden.sema.projectionComponent2[kind=fun;params=kotlin.reflect.KTypeProjection;ret=kotlin.reflect.KType?;names=[projection];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.reflect.KTypeProjection] ret=kotlin.reflect.KType?
+symbol fq=golden.sema.projectionCopy.$12.projection[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
+symbol fq=golden.sema.projectionCopy[kind=fun;params=kotlin.reflect.KTypeProjection;ret=kotlin.reflect.KTypeProjection;names=[projection];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.reflect.KTypeProjection] ret=kotlin.reflect.KTypeProjection
+symbol fq=golden.sema.projectionEquals.$13.other[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
+symbol fq=golden.sema.projectionEquals.$13.projection[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
+symbol fq=golden.sema.projectionEquals[kind=fun;params=kotlin.reflect.KTypeProjection,Any?;ret=Boolean;names=[projection,other];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.reflect.KTypeProjection,Any?] ret=Boolean
+symbol fq=golden.sema.projectionHashCode.$14.projection[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
+symbol fq=golden.sema.projectionHashCode[kind=fun;params=kotlin.reflect.KTypeProjection;ret=Int;names=[projection];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.reflect.KTypeProjection] ret=Int
+symbol fq=golden.sema.projectionToString.$15.projection[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
+symbol fq=golden.sema.projectionToString[kind=fun;params=kotlin.reflect.KTypeProjection;ret=String;names=[projection];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.reflect.KTypeProjection] ret=String
+symbol fq=golden.sema.projectionVariance.$16.projection[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
+symbol fq=golden.sema.projectionVariance[kind=fun;params=kotlin.reflect.KTypeProjection;ret=kotlin.reflect.KVariance?;names=[projection];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.reflect.KTypeProjection] ret=kotlin.reflect.KVariance?
+symbol fq=golden.sema.readCallable.$17.callable[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
 symbol fq=golden.sema.readCallable[kind=fun;params=kotlin.reflect.KCallable<*>;ret=String;names=[callable];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.reflect.KCallable<*>] ret=String
-symbol fq=golden.sema.readFunction.$9.function[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
+symbol fq=golden.sema.readFunction.$18.function[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
 symbol fq=golden.sema.readFunction[kind=fun;params=kotlin.reflect.KFunction<*>;ret=kotlin.reflect.KType;names=[function];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.reflect.KFunction<*>] ret=kotlin.reflect.KType
-symbol fq=golden.sema.readMutableProperty.$10.property[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
+symbol fq=golden.sema.readMutableProperty.$19.property[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
 symbol fq=golden.sema.readMutableProperty[kind=fun;params=kotlin.reflect.KMutableProperty<*>;ret=String;names=[property];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.reflect.KMutableProperty<*>] ret=String
-symbol fq=golden.sema.readProperty.$11.property[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
+symbol fq=golden.sema.readProperty.$20.property[kind=vparam;origin=fixture] kind=valueParameter vis=private flags=_
 symbol fq=golden.sema.readProperty[kind=fun;params=kotlin.reflect.KProperty<*>;ret=String;names=[property];origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[kotlin.reflect.KProperty<*>] ret=String
 file fstdlib_kotlin_reflect_n_n package=golden.sema
   decl golden.sema.Sample[kind=class;origin=fixture] class Sample sym=golden.sema.Sample[kind=class;origin=fixture]
@@ -52,13 +71,22 @@ file fstdlib_kotlin_reflect_n_n package=golden.sema
   decl golden.sema.acceptVariance[kind=fun;params=kotlin.reflect.KVariance;ret=kotlin.reflect.KVariance;names=[variance];origin=fixture] fun acceptVariance sym=golden.sema.acceptVariance[kind=fun;params=kotlin.reflect.KVariance;ret=kotlin.reflect.KVariance;names=[variance];origin=fixture]
   decl golden.sema.AssociatedKey[kind=anno;origin=fixture] class AssociatedKey sym=golden.sema.AssociatedKey[kind=anno;origin=fixture]
   decl golden.sema.main[kind=fun;params=;ret=Unit;origin=fixture] fun main sym=golden.sema.main[kind=fun;params=;ret=Unit;origin=fixture]
-expr e@21:52 name(callable) type=kotlin.reflect.KCallable<*> ref=golden.sema.readCallable.$8.callable[kind=vparam;origin=fixture]
+  decl golden.sema.arguments[kind=fun;params=kotlin.reflect.KType;ret=kotlin.collections.List<kotlin.reflect.KTypeProjection>;names=[type];origin=fixture] fun arguments sym=golden.sema.arguments[kind=fun;params=kotlin.reflect.KType;ret=kotlin.collections.List<kotlin.reflect.KTypeProjection>;names=[type];origin=fixture]
+  decl golden.sema.markedNullable[kind=fun;params=kotlin.reflect.KType;ret=Boolean;names=[type];origin=fixture] fun markedNullable sym=golden.sema.markedNullable[kind=fun;params=kotlin.reflect.KType;ret=Boolean;names=[type];origin=fixture]
+  decl golden.sema.projectionVariance[kind=fun;params=kotlin.reflect.KTypeProjection;ret=kotlin.reflect.KVariance?;names=[projection];origin=fixture] fun projectionVariance sym=golden.sema.projectionVariance[kind=fun;params=kotlin.reflect.KTypeProjection;ret=kotlin.reflect.KVariance?;names=[projection];origin=fixture]
+  decl golden.sema.projectionComponent1[kind=fun;params=kotlin.reflect.KTypeProjection;ret=kotlin.reflect.KVariance?;names=[projection];origin=fixture] fun projectionComponent1 sym=golden.sema.projectionComponent1[kind=fun;params=kotlin.reflect.KTypeProjection;ret=kotlin.reflect.KVariance?;names=[projection];origin=fixture]
+  decl golden.sema.projectionComponent2[kind=fun;params=kotlin.reflect.KTypeProjection;ret=kotlin.reflect.KType?;names=[projection];origin=fixture] fun projectionComponent2 sym=golden.sema.projectionComponent2[kind=fun;params=kotlin.reflect.KTypeProjection;ret=kotlin.reflect.KType?;names=[projection];origin=fixture]
+  decl golden.sema.projectionCopy[kind=fun;params=kotlin.reflect.KTypeProjection;ret=kotlin.reflect.KTypeProjection;names=[projection];origin=fixture] fun projectionCopy sym=golden.sema.projectionCopy[kind=fun;params=kotlin.reflect.KTypeProjection;ret=kotlin.reflect.KTypeProjection;names=[projection];origin=fixture]
+  decl golden.sema.projectionEquals[kind=fun;params=kotlin.reflect.KTypeProjection,Any?;ret=Boolean;names=[projection,other];origin=fixture] fun projectionEquals sym=golden.sema.projectionEquals[kind=fun;params=kotlin.reflect.KTypeProjection,Any?;ret=Boolean;names=[projection,other];origin=fixture]
+  decl golden.sema.projectionHashCode[kind=fun;params=kotlin.reflect.KTypeProjection;ret=Int;names=[projection];origin=fixture] fun projectionHashCode sym=golden.sema.projectionHashCode[kind=fun;params=kotlin.reflect.KTypeProjection;ret=Int;names=[projection];origin=fixture]
+  decl golden.sema.projectionToString[kind=fun;params=kotlin.reflect.KTypeProjection;ret=String;names=[projection];origin=fixture] fun projectionToString sym=golden.sema.projectionToString[kind=fun;params=kotlin.reflect.KTypeProjection;ret=String;names=[projection];origin=fixture]
+expr e@21:52 name(callable) type=kotlin.reflect.KCallable<*> ref=golden.sema.readCallable.$17.callable[kind=vparam;origin=fixture]
 expr e@21:52#1 memberCall recv=e@21:52 callee=name args=[] type=String ref=kotlin.reflect.KCallable.name[kind=prop;type=String]
-expr e@23:51 name(function) type=kotlin.reflect.KFunction<*> ref=golden.sema.readFunction.$9.function[kind=vparam;origin=fixture]
+expr e@23:51 name(function) type=kotlin.reflect.KFunction<*> ref=golden.sema.readFunction.$18.function[kind=vparam;origin=fixture]
 expr e@23:51#1 memberCall recv=e@23:51 callee=returnType args=[] type=kotlin.reflect.KType ref=kotlin.reflect.KCallable.returnType[kind=prop;type=kotlin.reflect.KType]
-expr e@25:52 name(property) type=kotlin.reflect.KProperty<*> ref=golden.sema.readProperty.$11.property[kind=vparam;origin=fixture]
+expr e@25:52 name(property) type=kotlin.reflect.KProperty<*> ref=golden.sema.readProperty.$20.property[kind=vparam;origin=fixture]
 expr e@25:52#1 memberCall recv=e@25:52 callee=name args=[] type=String ref=kotlin.reflect.KCallable.name[kind=prop;type=String]
-expr e@27:66 name(property) type=kotlin.reflect.KMutableProperty<*> ref=golden.sema.readMutableProperty.$10.property[kind=vparam;origin=fixture]
+expr e@27:66 name(property) type=kotlin.reflect.KMutableProperty<*> ref=golden.sema.readMutableProperty.$19.property[kind=vparam;origin=fixture]
 expr e@27:66#1 memberCall recv=e@27:66 callee=name args=[] type=String ref=kotlin.reflect.KCallable.name[kind=prop;type=String]
 expr e@29:77 name(element) type=kotlin.reflect.KAnnotatedElement ref=golden.sema.acceptAnnotatedElement.$0.element[kind=vparam;origin=fixture]
 expr e@31:62 name(classifier) type=kotlin.reflect.KClassifier ref=golden.sema.acceptClassifier.$2.classifier[kind=vparam;origin=fixture]
@@ -138,6 +166,25 @@ expr e@69:13 name(type) type=kotlin.reflect.KType ref=__local_3.type[kind=local;
 expr e@69:13#1 memberCall recv=e@69:13 callee=arguments args=[] type=kotlin.collections.List<out kotlin.reflect.KTypeProjection> ref=kotlin.reflect.KType.arguments[kind=prop;type=kotlin.collections.List<out kotlin.reflect.KTypeProjection>]
 expr e@69:13#2 memberCall recv=e@69:13#1 callee=size args=[] type=Int ref=kotlin.collections.List.size[kind=prop;type=Int]
 expr e@69:5 call callee=e@69:5#1 args=[_:e@69:13#2] type=Unit call=kotlin.io.println[kind=fun;params=Int;ret=Unit;names=[message]]
+expr e@72:53 name(type) type=kotlin.reflect.KType ref=golden.sema.arguments.$8.type[kind=vparam;origin=fixture]
+expr e@72:53#1 memberCall recv=e@72:53 callee=arguments args=[] type=kotlin.collections.List<out kotlin.reflect.KTypeProjection> ref=kotlin.reflect.KType.arguments[kind=prop;type=kotlin.collections.List<out kotlin.reflect.KTypeProjection>]
+expr e@74:44 name(type) type=kotlin.reflect.KType ref=golden.sema.markedNullable.$9.type[kind=vparam;origin=fixture]
+expr e@74:44#1 memberCall recv=e@74:44 callee=isMarkedNullable args=[] type=Boolean ref=kotlin.reflect.KType.isMarkedNullable[kind=prop;type=Boolean]
+expr e@76:67 name(projection) type=kotlin.reflect.KTypeProjection ref=golden.sema.projectionVariance.$16.projection[kind=vparam;origin=fixture]
+expr e@76:67#1 memberCall recv=e@76:67 callee=variance args=[] type=kotlin.reflect.KVariance? ref=kotlin.reflect.KTypeProjection.variance[kind=prop;type=kotlin.reflect.KVariance?]
+expr e@78:69 name(projection) type=kotlin.reflect.KTypeProjection ref=golden.sema.projectionComponent1.$10.projection[kind=vparam;origin=fixture]
+expr e@78:69#1 memberCall recv=e@78:69 callee=component1 args=[] type=kotlin.reflect.KVariance? call=kotlin.reflect.KTypeProjection.component1[kind=fun;recv=kotlin.reflect.KTypeProjection;params=;ret=kotlin.reflect.KVariance?]
+expr e@80:65 name(projection) type=kotlin.reflect.KTypeProjection ref=golden.sema.projectionComponent2.$11.projection[kind=vparam;origin=fixture]
+expr e@80:65#1 memberCall recv=e@80:65 callee=component2 args=[] type=kotlin.reflect.KType? call=kotlin.reflect.KTypeProjection.component2[kind=fun;recv=kotlin.reflect.KTypeProjection;params=;ret=kotlin.reflect.KType?]
+expr e@82:68 name(projection) type=kotlin.reflect.KTypeProjection ref=golden.sema.projectionCopy.$12.projection[kind=vparam;origin=fixture]
+expr e@82:68#1 memberCall recv=e@82:68 callee=copy args=[] type=kotlin.reflect.KTypeProjection call=kotlin.reflect.KTypeProjection.copy[kind=fun;recv=kotlin.reflect.KTypeProjection;params=kotlin.reflect.KVariance?,kotlin.reflect.KType?;ret=kotlin.reflect.KTypeProjection;defaults=[1,1];names=[variance,type]]
+expr e@84:75 name(projection) type=kotlin.reflect.KTypeProjection ref=golden.sema.projectionEquals.$13.projection[kind=vparam;origin=fixture]
+expr e@84:93 name(other) type=Any? ref=golden.sema.projectionEquals.$13.other[kind=vparam;origin=fixture]
+expr e@84:75#1 memberCall recv=e@84:75 callee=equals args=[_:e@84:93] type=Boolean call=kotlin.reflect.KTypeProjection.equals[kind=fun;recv=kotlin.reflect.KTypeProjection;params=Any?;ret=Boolean;names=[other]]
+expr e@86:60 name(projection) type=kotlin.reflect.KTypeProjection ref=golden.sema.projectionHashCode.$14.projection[kind=vparam;origin=fixture]
+expr e@86:60#1 memberCall recv=e@86:60 callee=hashCode args=[] type=Int call=kotlin.reflect.KTypeProjection.hashCode[kind=fun;recv=kotlin.reflect.KTypeProjection;params=;ret=Int]
+expr e@88:63 name(projection) type=kotlin.reflect.KTypeProjection ref=golden.sema.projectionToString.$15.projection[kind=vparam;origin=fixture]
+expr e@88:63#1 memberCall recv=e@88:63 callee=toString args=[] type=String call=kotlin.reflect.KTypeProjection.toString[kind=fun;recv=kotlin.reflect.KTypeProjection;params=;ret=String]
 expr e@45:8 name(ExperimentalAssociatedObjects) type=Any ref=kotlin.reflect.ExperimentalAssociatedObjects[kind=anno]
 expr e@45:8#1 callableRef recv=e@45:8 member=class type=KClass<kotlin.reflect.ExperimentalAssociatedObjects>
 expr e@45:2 call callee=e@45:2#1 args=[_:e@45:8#1] type=kotlin.OptIn call=kotlin.OptIn.<init>[kind=ctor;recv=kotlin.OptIn;params=*kotlin.reflect.KClass<out kotlin.Annotation>;ret=kotlin.OptIn;vararg=[1];names=[markerClass]]

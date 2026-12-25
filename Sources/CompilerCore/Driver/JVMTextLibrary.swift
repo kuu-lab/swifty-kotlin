@@ -7,6 +7,20 @@ struct JVMTextLibraryMethod {
     var adaptation: String? = nil
 }
 
+enum JVMRangeGetterABI {
+    static func portableResult(owner: String, property: String) -> JVMValueType? {
+        guard ["start", "endInclusive", "endExclusive"].contains(property) else { return nil }
+        let boxedType: String
+        switch owner {
+        case "kotlin/ranges/IntRange": boxedType = "java/lang/Integer"
+        case "kotlin/ranges/LongRange": boxedType = "java/lang/Long"
+        case "kotlin/ranges/CharRange": boxedType = "java/lang/Character"
+        default: return nil
+        }
+        return .reference(boxedType, nullable: false)
+    }
+}
+
 extension JVMProgramBuilder {
     func prepareTextLibrary() throws {
         func externalJvmName(for symbol: SymbolID) -> String? {
@@ -127,7 +141,7 @@ extension JVMProgramBuilder {
                     continue
                 }
                 let jvmName = owner.hasPrefix("java/util/") && ["size", "keys", "values"].contains(name) ? ["size": "size", "keys": "keySet", "values": "values"][name] ?? "get" + name.prefix(1).uppercased() + name.dropFirst() : ["java/lang/StringBuilder", "kotlin/text/MatchGroupCollection", "java/util/Collection"].contains(owner) && ["length", "size"].contains(name) ? name : "get" + name.prefix(1).uppercased() + name.dropFirst()
-                let result: JVMValueType = owner == "kotlin/ranges/IntRange" && ["start", "endInclusive"].contains(name) ? .reference("java/lang/Integer", nullable: false) : type
+                let result: JVMValueType = JVMRangeGetterABI.portableResult(owner: owner, property: name) ?? type
                 textLibraryProperties[symbol] = JVMForeignMethod(owner: owner, name: jvmName, descriptor: "()" + result.descriptor, parameters: [], result: result, isStatic: false, isInterface: interface, isAbstract: false)
             }
         }
@@ -294,10 +308,30 @@ extension JVMProgramBuilder {
                         if property.modifiers.contains(.const) {
                             textLibraryFields[symbol] = JVMField(owner: owner, name: name, type: try type(valueType), access: 0x19)
                         } else if let receiverSemantic = sema.symbols.extensionPropertyReceiverType(for: symbol) {
+                            if !property.isVar, property.contextReceivers.isEmpty,
+                               let getter = property.getter, property.modifiers.contains(.inline) || getter.isInline,
+                               getter.body != .unit, let accessor = sema.symbols.extensionPropertyGetterAccessor(for: symbol) {
+                                inlineDeclarations[accessor] = FunDecl(
+                                    range: getter.range, name: property.name, modifiers: property.modifiers,
+                                    annotations: property.annotations + getter.annotations, typeParams: property.typeParams,
+                                    receiverType: property.receiverType, contextReceivers: property.contextReceivers,
+                                    returnType: getter.returnType ?? property.type, body: getter.body, isInline: true
+                                )
+                            }
                             let receiverType = try type(receiverSemantic)
                             let resultType = try type(valueType)
                             let booleanIs = name.hasPrefix("is") && name.count > 2 && name.dropFirst(2).first!.isUppercase
-                            let getter = booleanIs ? name : "get" + name.prefix(1).uppercased() + name.dropFirst()
+                            let defaultGetter = booleanIs ? name : "get" + name.prefix(1).uppercased() + name.dropFirst()
+                            let accessor = sema.symbols.extensionPropertyGetterAccessor(for: symbol)
+                            let getter: String
+                            if let accessor, let explicit = externalJvmName(for: accessor) {
+                                getter = explicit
+                            } else if let accessor, inlineDeclarations[accessor] != nil,
+                                      receiverType.unsignedName != nil {
+                                getter = defaultGetter + "-" + JVMNameHash.suffix(valueClassMangleElement(receiverType))
+                            } else {
+                                getter = defaultGetter
+                            }
                             let parameters = [receiverType]
                             textLibraryProperties[symbol] = JVMForeignMethod(
                                 owner: owner,
@@ -412,6 +446,36 @@ extension JVMProgramBuilder {
                     default: return false
                     }
                 }, path: path)
+            }
+        }
+
+        // Trust the resolved annotation on catalog-supplied direct class
+        // members, rather than inferring inlining from the owner or filename.
+        // Existing special ABI mappings take precedence.
+        for file in ast.files where context.jvmStdlibDeclarationFiles.contains(file.fileID) {
+            for id in file.topLevelDecls {
+                guard case let .classDecl(declaration) = ast.arena.decl(id),
+                      let owner = sema.bindings.declSymbol(for: id)
+                else { continue }
+                for memberID in declaration.memberFunctions {
+                    guard case let .funDecl(function) = ast.arena.decl(memberID),
+                          function.isInline, function.receiverType == nil,
+                          let symbol = sema.bindings.declSymbol(for: memberID),
+                          inlineDeclarations[symbol] == nil, textLibraryMethods[symbol] == nil,
+                          methods[symbol] == nil, references[symbol] == nil,
+                          sema.symbols.annotations(for: symbol).contains(where: {
+                              $0.annotationFQName == KnownCompilerAnnotation.inlineOnly.qualifiedName
+                          })
+                    else { continue }
+                    if case .unit = function.body { continue }
+                    // Retain metadata for callable references, but emit the
+                    // body for calls rather than invoking the foreign method.
+                    try method(
+                        symbol, owner: className(owner), name: context.interner.resolve(function.name),
+                        declarations: function.valueParams
+                    )
+                    inlineDeclarations[symbol] = function
+                }
             }
         }
     }
@@ -536,6 +600,23 @@ extension JVMFunctionBuilder {
         ))
     }
 
+    func catalogInlineExtensionGetterBinding(_ id: ExprID) -> CallBinding? {
+        let sema = program.sema
+        let bindings = sema.bindings
+        if let binding = bindings.extensionPropertyGetterCalls[id],
+           program.inlineDeclarations[binding.chosenCallee] != nil {
+            return binding
+        }
+        // Bare property reads can carry only the selected property symbol.
+        // Use its exact getter when there is no substitution to recover.
+        guard case .nameRef = arena.expr(id), let property = bindings.identifierSymbol(for: id),
+              let accessor = sema.symbols.extensionPropertyGetterAccessor(for: property),
+              program.inlineDeclarations[accessor] != nil,
+              let signature = sema.symbols.functionSignature(for: accessor),
+              signature.typeParameterSymbols.isEmpty, signature.contextParameterTypes.isEmpty else { return nil }
+        return CallBinding(chosenCallee: accessor, substitutedTypeArguments: [], parameterMapping: [:])
+    }
+
     func textLibraryProperty(_ id: ExprID, receiver: ExprID? = nil) throws -> JVMValue? {
         let bindings = program.sema.bindings
         let call = bindings.callBinding(for: id)?.chosenCallee
@@ -548,6 +629,17 @@ extension JVMFunctionBuilder {
         }
         let symbol = bindings.identifierSymbol(for: id) ?? accessorProperty ?? call
         guard let symbol else { return nil }
+        if let getter = catalogInlineExtensionGetterBinding(id),
+           call == nil || call == getter.chosenCallee,
+           let result = try inlineBoundCall([], binding: getter, receiver: receiver, id: id) {
+            return result.value
+        }
+        if let accessor = program.sema.symbols.extensionPropertyGetterAccessor(for: symbol),
+           program.inlineDeclarations[accessor] != nil {
+            // The recorded getter identity is for callable-reference metadata,
+            // not an alternative external call when an inline body cannot be bound.
+            throw fail("Cannot bind JVM inline extension property getter.", id)
+        }
         let knownNames = KnownCompilerNames(interner: context.interner)
         if let fqName = program.sema.symbols.symbol(symbol)?.fqName,
            fqName.count == 5,
@@ -598,11 +690,9 @@ extension JVMFunctionBuilder {
         if program.textLibraryProperties[symbol] == nil,
            let property = program.sema.symbols.symbol(symbol),
            let site = property.declSite, context.sourceManager.path(of: site.start.file).hasPrefix("<kswiftk-jvm>/text"),
-           ["length", "lastIndex"].contains(context.interner.resolve(property.name)) {
+           context.interner.resolve(property.name) == "length" {
             let object = try receiver.map(requireValue) ?? instance(id)
-            let size = try textLength(object)
-            if context.interner.resolve(property.name) == "length" { return size }
-            let result = try value(.int); instructions.append(.binary(.subtract, size, try constant(.int(1), .int), result)); return result
+            return try textLength(object)
         }
         if let declaration = program.sema.bindings.declSymbols.first(where: { $0.value == symbol })?.key,
            case let .propertyDecl(property) = arena.decl(declaration), property.modifiers.contains(.const),

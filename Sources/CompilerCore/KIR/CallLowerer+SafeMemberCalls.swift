@@ -213,7 +213,7 @@ extension CallLowerer {
         // KClass handles are runtime boxes with no source itable, so member
         // calls reached through `?.` must use the same runtime registry
         // bridges as the non-safe-call path in `lowerMemberCallExpr`.
-        if CallLowerer.kclassMembers.contains(calleeStr),
+        if shouldLowerKClassReflectionMember(exprID, memberName: calleeStr, sema: sema, interner: interner),
            isKClassReceiverType(nonNullSafeReceiverType, sema: sema, interner: interner)
         {
             let callLabel = driver.ctx.makeLoopLabel()
@@ -275,51 +275,6 @@ extension CallLowerer {
             instructions.append(.copy(from: nonNullResult, to: nullableResult))
             instructions.append(.label(endLabel))
             return nullableResult
-        }
-
-        if sema.types.isSubtype(nonNullSafeReceiverType, sema.types.booleanType) {
-            let boolCallee: InternedString? = switch calleeStr {
-            case "not" where args.isEmpty:
-                interner.intern("kk_op_not")
-            case "and" where args.count == 1:
-                interner.intern("kk_bitwise_and")
-            case "or" where args.count == 1:
-                interner.intern("kk_bitwise_or")
-            case "xor" where args.count == 1:
-                interner.intern("kk_bitwise_xor")
-            default:
-                nil
-            }
-            if let boolCallee {
-                let nonNullLabel = driver.ctx.makeLoopLabel()
-                let endLabel = driver.ctx.makeLoopLabel()
-                instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
-                let nullableBooleanType = sema.types.makeNullable(sema.types.booleanType)
-                let nullValue = arena.appendExpr(.unit, type: nullableBooleanType)
-                instructions.append(.constValue(result: nullValue, value: .null))
-                let nullableResult = arena.appendTemporary(type: nullableBooleanType)
-                instructions.append(.copy(from: nullValue, to: nullableResult))
-                instructions.append(.jump(endLabel))
-                instructions.append(.label(nonNullLabel))
-                let nonNullReceiver = arena.appendTemporary(type: sema.types.booleanType)
-                instructions.append(.copy(from: loweredReceiverID, to: nonNullReceiver))
-                let nonNullResult = arena.appendTemporary(type: sema.types.booleanType)
-                let argumentIDs: [KIRExprID]
-                if args.isEmpty {
-                    argumentIDs = []
-                } else {
-                    argumentIDs = [
-                        driver.lowerExpr(
-                            args[0].expr,
-                            shared: shared, emit: &instructions
-                        ),
-                    ]
-                }
-                instructions.append(.call(callee: boolCallee, arguments: [nonNullReceiver] + argumentIDs, result: nonNullResult, canThrow: false))
-                instructions.append(.copy(from: nonNullResult, to: nullableResult))
-                instructions.append(.label(endLabel))
-                return nullableResult
-            }
         }
 
         let selectedNumericCallee = sema.bindings.callBinding(for: exprID)?.chosenCallee
@@ -455,56 +410,14 @@ extension CallLowerer {
         }
 
         if !selectsUserNumericExtension, args.count == 1 {
-            let intType = sema.types.make(.primitive(.int, .nonNull))
-            let longType = sema.types.make(.primitive(.long, .nonNull))
-            let uintType = sema.types.make(.primitive(.uint, .nonNull))
-            let ulongType = sema.types.make(.primitive(.ulong, .nonNull))
-            let ubyteType = sema.types.make(.primitive(.ubyte, .nonNull))
-            let ushortType = sema.types.make(.primitive(.ushort, .nonNull))
             let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
             let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
             if sema.types.isSigned(nonNullReceiverType) || sema.types.isUnsigned(nonNullReceiverType) {
                 let rawRhsType = sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
-                let nonNullRhsType = sema.types.makeNonNullable(rawRhsType)
-                let isShiftReceiver = nonNullReceiverType == intType || nonNullReceiverType == longType || nonNullReceiverType == uintType || nonNullReceiverType == ulongType
-                let isBitwiseReceiver = isShiftReceiver || nonNullReceiverType == ubyteType || nonNullReceiverType == ushortType
-                let isUnsignedReceiver = sema.types.isUnsigned(nonNullReceiverType)
-                let primitiveCallee: InternedString? = switch calleeStr {
-                case "plus":
-                    interner.intern("kk_op_add")
-                case "minus":
-                    interner.intern("kk_op_sub")
-                case "times":
-                    interner.intern("kk_op_mul")
-                case "div":
-                    // swiftlint:disable:next void_function_in_ternary
-                    isUnsignedReceiver ? interner.intern("kk_op_udiv") : interner.intern("kk_op_div")
-                case "floorDiv":
-                    // swiftlint:disable:next void_function_in_ternary
-                    isUnsignedReceiver ? interner.intern("kk_op_udiv") : interner.intern("kk_op_floor_div")
-                case "rem":
-                    // swiftlint:disable:next void_function_in_ternary
-                    isUnsignedReceiver ? interner.intern("kk_op_urem") : interner.intern("kk_op_mod")
-                case "mod":
-                    isUnsignedReceiver
-                        // swiftlint:disable:next void_function_in_ternary
-                        ? interner.intern("kk_op_urem")
-                        : interner.intern(nonNullReceiverType == longType || nonNullRhsType == longType ? "kk_op_lfloor_mod" : "kk_op_floor_mod")
-                case "and":
-                    isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_and") : nil
-                case "or":
-                    isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_or") : nil
-                case "xor":
-                    isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_xor") : nil
-                case "shl":
-                    isShiftReceiver && rawRhsType == intType ? interner.intern("kk_op_shl") : nil
-                case "shr":
-                    isShiftReceiver && rawRhsType == intType ? interner.intern("kk_op_shr") : nil
-                case "ushr":
-                    (nonNullReceiverType == intType || nonNullReceiverType == longType) && rawRhsType == intType ? interner.intern("kk_op_ushr") : nil
-                default:
-                    nil
-                }
+                let primitiveCallee = integralMemberOperatorCallee(
+                    calleeStr, receiverType: nonNullReceiverType, rawRhsType: rawRhsType,
+                    types: sema.types, interner: interner
+                )
                 if let primitiveCallee {
                     let nonNullLabel = driver.ctx.makeLoopLabel()
                     let endLabel = driver.ctx.makeLoopLabel()
@@ -705,7 +618,6 @@ extension CallLowerer {
             let ushortType = sema.types.ushortType
             let byteType = sema.types.byteType
             let shortType = sema.types.shortType
-            let charType = sema.types.charType
             let floatType = sema.types.make(.primitive(.float, .nonNull))
             let doubleType = sema.types.make(.primitive(.double, .nonNull))
             let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
@@ -714,100 +626,10 @@ extension CallLowerer {
                 ?? rawNonNullReceiverType
             let resultType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
             let nonNullResultType = sema.types.makeNonNullable(resultType)
-            let conversionCallee: InternedString? = switch (calleeStr, nonNullReceiverType, nonNullResultType) {
-            case ("toInt", uintType, intType): interner.intern("kk_uint_to_int")
-            case ("toInt", ulongType, intType): interner.intern("kk_ulong_to_int")
-            case ("toInt", ubyteType, intType): interner.intern("kk_ubyte_to_int")
-            case ("toInt", ushortType, intType): interner.intern("kk_ushort_to_int")
-            case ("toInt", doubleType, intType): interner.intern("__kk_double_to_int")
-            case ("toInt", floatType, intType): interner.intern("__kk_float_to_int")
-            case ("toInt", longType, intType): interner.intern("kk_long_to_int")
-            case ("toInt", byteType, intType): nil
-            case ("toInt", shortType, intType): nil
-            case ("toInt", intType, intType): nil
-            case ("toUInt", intType, uintType): interner.intern("kk_int_to_uint")
-            case ("toUInt", longType, uintType): interner.intern("kk_long_to_uint")
-            case ("toUInt", ubyteType, uintType): interner.intern("kk_ubyte_to_uint")
-            case ("toUInt", ushortType, uintType): interner.intern("kk_ushort_to_uint")
-            case ("toUInt", byteType, uintType): interner.intern("kk_int_to_uint")
-            case ("toUInt", shortType, uintType): interner.intern("kk_int_to_uint")
-            case ("toUInt", uintType, uintType): nil
-            // KSP-1533: ULong.toUInt() narrows 64 bits to 32 and must mask the
-            // high bits away (kk_ulong_to_uint has no dedicated symbol; reuse
-            // kk_long_to_uint, which already truncates via UInt32(truncatingIfNeeded:)
-            // on the same raw-register representation). Was wrongly treated as
-            case ("toUInt", ulongType, uintType): interner.intern("kk_long_to_uint")
-            case ("toLong", intType, longType): interner.intern("kk_int_to_long")
-            case ("toLong", uintType, longType): interner.intern("kk_uint_to_long")
-            case ("toLong", ubyteType, longType): interner.intern("kk_ubyte_to_long")
-            case ("toLong", ushortType, longType): interner.intern("kk_ushort_to_long")
-            case ("toLong", doubleType, longType): interner.intern("__kk_double_to_long")
-            case ("toLong", floatType, longType): interner.intern("__kk_float_to_long")
-            case ("toLong", byteType, longType): nil
-            case ("toLong", shortType, longType): nil
-            case ("toLong", longType, longType), ("toLong", ulongType, longType): nil
-            case ("toULong", intType, ulongType): interner.intern("kk_int_to_ulong")
-            case ("toULong", longType, ulongType): interner.intern("kk_long_to_ulong")
-            case ("toULong", ubyteType, ulongType): interner.intern("kk_ubyte_to_ulong")
-            case ("toULong", ushortType, ulongType): interner.intern("kk_ushort_to_ulong")
-            case ("toULong", byteType, ulongType): interner.intern("kk_int_to_ulong")
-            case ("toULong", shortType, ulongType): interner.intern("kk_int_to_ulong")
-            case ("toULong", uintType, ulongType): interner.intern("kk_uint_to_ulong")
-            case ("toULong", ulongType, ulongType): nil
-            case ("toFloat", intType, floatType): interner.intern("kk_int_to_float")
-            case ("toFloat", longType, floatType): interner.intern("kk_long_to_float")
-            case ("toFloat", doubleType, floatType): interner.intern("kk_double_to_float")
-            case ("toFloat", floatType, floatType): nil
-            case ("toFloat", uintType, floatType): interner.intern("kk_uint_to_float")
-            case ("toFloat", ulongType, floatType): interner.intern("kk_ulong_to_float")
-            case ("toFloat", byteType, floatType): interner.intern("kk_int_to_float")
-            case ("toFloat", shortType, floatType): interner.intern("kk_int_to_float")
-            case ("toFloat", ubyteType, floatType): interner.intern("kk_ubyte_to_float")
-            case ("toFloat", ushortType, floatType): interner.intern("kk_ushort_to_float")
-            case ("toDouble", longType, doubleType): interner.intern("kk_long_to_double")
-            case ("toDouble", floatType, doubleType): interner.intern("__kk_float_to_double_bits")
-            case ("toDouble", doubleType, doubleType): nil
-            case ("toDouble", uintType, doubleType): interner.intern("kk_uint_to_double")
-            case ("toDouble", ulongType, doubleType): interner.intern("kk_ulong_to_double")
-            case ("toDouble", byteType, doubleType): interner.intern("kk_int_to_double_bits")
-            case ("toDouble", shortType, doubleType): interner.intern("kk_int_to_double_bits")
-            case ("toDouble", ubyteType, doubleType): interner.intern("kk_ubyte_to_double")
-            case ("toDouble", ushortType, doubleType): interner.intern("kk_ushort_to_double")
-            case ("toByte", intType, byteType): interner.intern("kk_int_to_byte")
-            case ("toByte", longType, byteType): interner.intern("kk_long_to_byte")
-            case ("toByte", uintType, byteType): interner.intern("kk_uint_to_byte")
-            case ("toByte", ulongType, byteType): interner.intern("kk_ulong_to_byte")
-            case ("toByte", ubyteType, byteType): interner.intern("kk_ubyte_to_byte")
-            case ("toByte", ushortType, byteType): interner.intern("kk_ushort_to_byte")
-            case ("toByte", byteType, byteType): nil
-            case ("toByte", shortType, byteType): interner.intern("kk_int_to_byte")
-            case ("toShort", intType, shortType): interner.intern("kk_int_to_short")
-            case ("toShort", longType, shortType): interner.intern("kk_long_to_short")
-            case ("toShort", uintType, shortType): interner.intern("kk_uint_to_short")
-            case ("toShort", ulongType, shortType): interner.intern("kk_ulong_to_short")
-            case ("toShort", ubyteType, shortType): interner.intern("kk_ubyte_to_short")
-            case ("toShort", ushortType, shortType): interner.intern("kk_ushort_to_short")
-            case ("toShort", byteType, shortType): nil
-            case ("toShort", shortType, shortType): nil
-            case ("toUByte", intType, ubyteType): interner.intern("kk_int_to_ubyte")
-            case ("toUByte", longType, ubyteType): interner.intern("kk_long_to_ubyte")
-            case ("toUByte", uintType, ubyteType): interner.intern("kk_uint_to_ubyte")
-            case ("toUByte", ulongType, ubyteType): interner.intern("kk_ulong_to_ubyte")
-            case ("toUByte", ubyteType, ubyteType): nil
-            case ("toUByte", ushortType, ubyteType): interner.intern("kk_ushort_to_ubyte")
-            case ("toUByte", byteType, ubyteType): interner.intern("kk_byte_to_ubyte")
-            case ("toUByte", shortType, ubyteType): interner.intern("kk_short_to_ubyte")
-            case ("toUShort", intType, ushortType): interner.intern("kk_int_to_ushort")
-            case ("toUShort", byteType, ushortType): interner.intern("kk_int_to_ushort")
-            case ("toUShort", shortType, ushortType): interner.intern("kk_int_to_ushort")
-            case ("toUShort", longType, ushortType): interner.intern("kk_long_to_ushort")
-            case ("toUShort", uintType, ushortType): interner.intern("kk_uint_to_ushort")
-            case ("toUShort", ulongType, ushortType): interner.intern("kk_ulong_to_ushort")
-            case ("toUShort", ubyteType, ushortType): interner.intern("kk_ubyte_to_ushort")
-            case ("toUShort", ushortType, ushortType): nil
-            case ("toChar", charType, charType): nil
-            default: nil
-            }
+            let conversionCallee = primitiveMemberConversionCallee(
+                calleeStr, receiverType: nonNullReceiverType, resultType: nonNullResultType,
+                types: sema.types, interner: interner
+            )
             if let callee = conversionCallee {
                 let nonNullLabel = driver.ctx.makeLoopLabel()
                 let endLabel = driver.ctx.makeLoopLabel()
@@ -1102,6 +924,22 @@ extension CallLowerer {
         }
 
         if args.isEmpty,
+           let bridge = checkedCollectionSizeGetter(
+               sema.bindings.identifierSymbol(for: exprID)
+                   ?? sema.bindings.callBindings[exprID]?.chosenCallee,
+               receiverType: sema.bindings.exprTypes[receiverExpr],
+               sema: sema, interner: interner
+           )
+        {
+            emitThrowingCall(callee: bridge, arg: loweredReceiverID, result: memberResult, into: &instructions.instructions)
+            if memberResult != result {
+                instructions.append(.copy(from: memberResult, to: result))
+            }
+            instructions.append(.label(endLabel))
+            return result
+        }
+
+        if args.isEmpty,
            let propSym = sema.bindings.identifierSymbol(for: exprID),
            let extLink = sema.symbols.externalLinkName(for: propSym),
            !extLink.isEmpty,
@@ -1117,7 +955,9 @@ extension CallLowerer {
                 callee: interner.intern(extLink),
                 arguments: [loweredReceiverID],
                 result: memberResult,
-                canThrow: false
+                canThrow: declaredExternalPropertyGetterCanThrow(
+                    property: propSym, linkName: extLink, argumentCount: 1, sema: sema
+                )
             ))
             if memberResult != result {
                 instructions.append(.copy(from: memberResult, to: result))
@@ -1418,8 +1258,7 @@ extension CallLowerer {
             )
             // Matches emitMemberCallInstruction's computation exactly
             // (CallLowerer+MemberCallEmission.swift) — isCollectionHOFLambdaExpr
-            // is a narrow Sema-set flag (only a handful of HOF names opt in via
-            // markDeferredCollectionHOFLambdaIfNeeded), not a general "is this
+            // is a narrow Sema-set flag for collection HOFs, not a general "is this
             // syntactically a lambda" check. loweredMemberCalleeName's dispatch
             // key must be computed the same way here as in the regular
             // (non-safe) path, or it can resolve to a mismatched runtime entry
@@ -1549,8 +1388,9 @@ extension CallLowerer {
                     // declare the outThrown channel in their ABI; the virtual
                     // call must append it so the looked-up implementation's
                     // exception path stays intact.
-                    canThrow: (usesBoxedCollectionVirtualBridge || usesJavaIOStreamVirtualBridge)
-                        && needsThrownChannel(calleeName: virtualCalleeName, interner: interner),
+                    canThrow: isThrowingBootstrapCallableMember(chosen, sema: sema)
+                        || ((usesBoxedCollectionVirtualBridge || usesJavaIOStreamVirtualBridge)
+                            && needsThrownChannel(calleeName: virtualCalleeName, interner: interner)),
                     dispatch: dispatchKind
                 )
                 if let probeEndLabel = emitFloatingPointRangeMemberProbe(

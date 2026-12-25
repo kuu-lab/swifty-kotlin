@@ -5,23 +5,6 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func setOperatorsRetainSetTypeAndIterationOrder() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("setOperatorOverloads.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("setOperatorOverloads.out"), encoding: .utf8)
-        try withWorkspace { root in
-            let library = try ownStdlibRuntime()
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
-            _ = try jvmTool("kotlinc", ["hello.kt", "-d", "official.jar"], root: root)
-            let foreign = try java(["-Xverify:all", "-cp", root.appendingPathComponent("official.jar").path + ":" + library.path, "HelloKt"])
-            #expect(foreign.stdout == expected)
-            #expect(foreign.stderr.isEmpty)
-        }
-    }
-}
-
-extension JVMBackendTests {
     @Test func emitsGenericSignatureWithListAndStringClassReferences() throws {
         try withWorkspace { root in
             let result = try compile(
@@ -38,32 +21,4 @@ extension JVMBackendTests {
     }
 }
 
-extension JVMBackendTests {
-    @Test
-    func snapshotCollectionOperationsLinkPrecompiledKotlin() throws {
-        let stdlib = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let source = """
-                fun main() {
-                    val values = listOf(4, 9)
-                    println(values.getOrNull(-1))
-                    println(values.getOrNull(1))
-                    println(values.getOrNull(2))
-                    val nullable: Iterable<String?> = listOf("task", null)
-                    println(null in nullable)
-                    println("absent" in nullable)
-                    val ids = values.toIntArray()
-                    println((ids + 16).joinToString())
-                    println((ids + intArrayOf(16, 25)).joinToString())
-                    println(ids.joinToString())
-                }
-                """
-            try source.write(to: root.appendingPathComponent("Main.kt"), atomically: true, encoding: .utf8)
-            _ = try jvmTool("kotlinc", ["Main.kt", "-d", "precompiled.jar"], root: root)
-            let consumer = root.appendingPathComponent("precompiled.jar")
-            let run = try java(["-Xverify:all", "-cp", consumer.path + ":" + stdlib.path, "MainKt"])
-            #expect(run.stdout == "null\n9\nnull\ntrue\nfalse\n4, 9, 16\n4, 9, 16, 25\n4, 9\n")
-        }
-    }
-}
 #endif

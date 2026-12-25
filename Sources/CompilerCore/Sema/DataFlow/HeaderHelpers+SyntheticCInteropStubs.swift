@@ -386,7 +386,9 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
         symbols.setPropertyType(cEnumType, for: cEnumSymbol)
-        appendMetadataAnnotations(deprecatedCEnumAnnotations(), to: cEnumSymbol, symbols: symbols)
+        if !symbols.isSourceBackedSymbol(cEnumSymbol) {
+            appendMetadataAnnotations(deprecatedCEnumAnnotations(), to: cEnumSymbol, symbols: symbols)
+        }
 
 
         let cEnumVarType = types.make(.classType(ClassType(
@@ -593,7 +595,6 @@ extension DataFlowSemaPhase {
         registerCInteropPointerConversionStubs(
             cinteropPkg: cinteropPkg,
             cPointerSymbol: cPointerSymbol,
-            cPointedType: cPointedType,
             symbols: symbols,
             types: types,
             interner: interner

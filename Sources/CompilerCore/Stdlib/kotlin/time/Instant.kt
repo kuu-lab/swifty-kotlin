@@ -4,8 +4,7 @@ import kotlin.internal.KsSymbolName
 
 // Migration source: Sources/Runtime/RuntimeInstant.swift
 //   kk_instant_is_distant_past, kk_instant_is_distant_future,
-//   kk_instant_plus_duration, kk_instant_minus_duration, kk_instant_compare,
-//   kk_instant_until
+//   kk_instant_plus_duration, kk_instant_minus_duration
 //
 // The remaining synthetic bridge stubs are registered in
 // HeaderHelpers+SyntheticInstantStubs.swift.
@@ -49,14 +48,20 @@ public operator fun Instant.plus(duration: Duration): Instant =
 public operator fun Instant.minus(duration: Duration): Instant =
     this.__kk_instant_minus_duration(duration)
 
+@KsSymbolName("kk_instant_compare")
+private external fun Instant.__kk_instant_compare(other: Instant): Int
+
 public operator fun Instant.compareTo(other: Instant): Int =
     this.__kk_instant_compare(other)
+
+@KsSymbolName("kk_instant_until")
+private external fun Instant.__kk_instant_until(other: Instant): Long
 
 // Real kotlin.time.Instant has no until(); the duration between two instants
 // is obtained via this minus operator overload (t2 - t1), matching the real
 // stdlib's `operator fun minus(other: Instant): Duration`. __kk_instant_until
-// returns the nanosecond payload as a raw Long, wrapped in Duration(...) here
-// so every Duration value stays a boxed object (KUU-1093).
+// returns Duration's tagged Long payload, not an ordinary nanosecond count.
+// Reconstruct the Duration without rescaling or interpreting the low-bit tag.
 public operator fun Instant.minus(other: Instant): Duration =
     Duration(other.__kk_instant_until(this))
 

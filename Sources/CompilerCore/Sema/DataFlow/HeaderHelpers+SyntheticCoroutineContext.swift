@@ -100,29 +100,36 @@ extension DataFlowSemaPhase {
             visibility: .public
         )
         symbols.setParentSymbol(coroutineContextSymbol, for: coroutineContextKeySymbol)
-        let coroutineContextKeyTypeParamName = interner.intern("E")
-        let coroutineContextKeyTypeParamSymbol = symbols.define(
-            kind: .typeParameter,
-            name: coroutineContextKeyTypeParamName,
-            fqName: coroutineContextFQName + [interner.intern("Key"), interner.intern("$synthetic"), coroutineContextKeyTypeParamName],
-            declSite: nil,
-            visibility: .private,
-            flags: [.synthetic]
-        )
-        symbols.setParentSymbol(coroutineContextKeySymbol, for: coroutineContextKeyTypeParamSymbol)
-        types.setNominalTypeParameterSymbols([coroutineContextKeyTypeParamSymbol], for: coroutineContextKeySymbol)
-        types.setNominalTypeParameterVariances([.invariant], for: coroutineContextKeySymbol)
-        let coroutineContextKeyTypeParamType = types.make(.typeParam(TypeParamType(
-            symbol: coroutineContextKeyTypeParamSymbol,
-            nullability: .nonNull
-        )))
-        symbols.setTypeParameterUpperBounds([coroutineContextElementType], for: coroutineContextKeyTypeParamSymbol)
-        let coroutineContextKeyType = types.make(.classType(ClassType(
-            classSymbol: coroutineContextKeySymbol,
-            args: [.invariant(coroutineContextKeyTypeParamType)],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(coroutineContextKeyType, for: coroutineContextKeySymbol)
+        // Source headers install the generic parameter and its Element bound.
+        // Keep the shell for early references, but only define the parameter
+        // here when neither source nor imported metadata owns the interface.
+        if !bundledIndex.containsNominal(fqName: coroutineContextFQName + [interner.intern("Key")]),
+           !symbols.isSourceBackedSymbol(coroutineContextKeySymbol)
+        {
+            let coroutineContextKeyTypeParamName = interner.intern("E")
+            let coroutineContextKeyTypeParamSymbol = symbols.define(
+                kind: .typeParameter,
+                name: coroutineContextKeyTypeParamName,
+                fqName: coroutineContextFQName + [interner.intern("Key"), interner.intern("$synthetic"), coroutineContextKeyTypeParamName],
+                declSite: nil,
+                visibility: .private,
+                flags: [.synthetic]
+            )
+            symbols.setParentSymbol(coroutineContextKeySymbol, for: coroutineContextKeyTypeParamSymbol)
+            types.setNominalTypeParameterSymbols([coroutineContextKeyTypeParamSymbol], for: coroutineContextKeySymbol)
+            types.setNominalTypeParameterVariances([.invariant], for: coroutineContextKeySymbol)
+            let coroutineContextKeyTypeParamType = types.make(.typeParam(TypeParamType(
+                symbol: coroutineContextKeyTypeParamSymbol,
+                nullability: .nonNull
+            )))
+            symbols.setTypeParameterUpperBounds([coroutineContextElementType], for: coroutineContextKeyTypeParamSymbol)
+            let coroutineContextKeyType = types.make(.classType(ClassType(
+                classSymbol: coroutineContextKeySymbol,
+                args: [.invariant(coroutineContextKeyTypeParamType)],
+                nullability: .nonNull
+            )))
+            symbols.setPropertyType(coroutineContextKeyType, for: coroutineContextKeySymbol)
+        }
 
         let coroutineContextKeyTypeParamBound = coroutineContextElementType
 

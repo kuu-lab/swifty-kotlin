@@ -102,66 +102,65 @@ opaque avReadInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 opaque avWriteOutput (context : USize) (index value : UInt64) : IO Unit
 
-def avReadBytes (context : USize) (start count : Nat) : IO (Option AVBytes) := do
+private def readBytes (wordAt : Nat → Option UInt64) (start count : Nat) : Option AVBytes := do
   let mut bytes : Array UInt8 := #[]
-  let mut valid := true
   for offset in [0:count] do
-    let word := avReadInput context (start + offset).toUInt64
-    if word.toNat <= 255 then
-      bytes := bytes.push word.toUInt8
-    else
-      valid := false
-  if valid then
-    return some bytes.toList
-  return none
+    let some word := wordAt (start + offset) | return ← none
+    if word > 255 then return ← none
+    bytes := bytes.push word.toUInt8
+  return bytes.toList
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  tag : UInt8
+  indices : Array UInt64
 
 /-!
 Input words: `[requestPresent, candidateCount, (byteCount, candidateBytes...)..., requestBytes...]`.
-Output words: `[0]` for empty, `[1, index]` for selected, or
-`[2, installedIndices...]` for a missing request. Indices use input order.
+Tags: 0 for empty, 1 for selected, and 2 for missing request.
+Indices use input order. Invalid input is distinct from an empty selection.
 -/
-
-@[export kswiftk_lean_android_sdk_platform_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let failure : UInt64 := 18446744073709551615
-  let count := inputCount.toNat
-  if count < 2 then
-    return failure
-  let requestPresent := avReadInput context 0
-  let candidateCount := (avReadInput context 1).toNat
-  if requestPresent > 1 || candidateCount > count - 2 then
-    return failure
+private def plan (count : Nat) (wordAt : Nat → Option UInt64) : Option Result := do
+  let requestPresent ← wordAt 0
+  let candidateCount := (← wordAt 1).toNat
+  if requestPresent > 1 || candidateCount > count - 2 then return ← none
   let mut cursor := 2
   let mut versions : Array AVBytes := #[]
   for _ in [0:candidateCount] do
-    if cursor >= count then
-      return failure
-    let length := (avReadInput context cursor.toUInt64).toNat
+    let length := (← wordAt cursor).toNat
     cursor := cursor + 1
-    if length > count - cursor then
-      return failure
-    let some version ← avReadBytes context cursor length | return failure
+    if length > count - cursor then return ← none
+    let version ← readBytes wordAt cursor length
     versions := versions.push version
     cursor := cursor + length
   let mut requested := none
   if requestPresent == 1 then
-    let some version ← avReadBytes context cursor (count - cursor) | return failure
-    requested := some version
+    requested := some (← readBytes wordAt cursor (count - cursor))
   else if cursor != count then
-    return failure
+    return ← none
   match select versions.toList requested with
-  | .empty =>
-    avWriteOutput context 0 0
-    return 1
-  | .selected index =>
-    avWriteOutput context 0 1
-    avWriteOutput context 1 index.toUInt64
-    return 2
-  | .requestedMissing installed =>
-    avWriteOutput context 0 2
-    for (index, offset) in installed.zipIdx do
-      avWriteOutput context (offset + 1).toUInt64 index.toUInt64
-    return (installed.length + 1).toUInt64
+  | .empty => return ⟨true, 0, #[]⟩
+  | .selected index => return ⟨true, 1, #[index.toUInt64]⟩
+  | .requestedMissing installed => return ⟨true, 2, (installed.map Nat.toUInt64).toArray⟩
+
+-- @describe word ParserProofs.Runtime.AndroidSDKPlatformFFI.run
+def run (input : Input) : Result :=
+  (plan input.words.size fun index => input.words[index]?).getD ⟨false, 0, #[]⟩
+
+/-- The historical entry keeps its tag in the output buffer and its failure sentinel. -/
+@[export kswiftk_lean_android_sdk_platform_compute]
+def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  let count := inputCount.toNat
+  let some result := plan count (fun index =>
+    if index < count then some (avReadInput context index.toUInt64) else none)
+    | return 18446744073709551615
+  avWriteOutput context 0 (UInt64.ofNat result.tag.toNat)
+  for index in [:result.indices.size] do
+    avWriteOutput context (index + 1).toUInt64 (result.indices.getD index 0)
+  return (result.indices.size + 1).toUInt64
 
 end ParserProofs.Runtime.AndroidSDKPlatformFFI
 
@@ -275,29 +274,50 @@ private opaque readInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 private opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  indices : Array UInt64
+
 /-- Input contains length-prefixed name prefixes in Swift's stable name order.
     Each character is its ASCII value or zero. Output indexes that input name order. -/
-@[export kswiftk_lean_android_xml_attribute_order_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let failure : UInt64 := 18446744073709551615
-  let count := inputCount.toNat
+private def decodeNames (count : Nat) (wordAt : Nat → Option UInt64) : Option (List (List UInt8)) := do
   let mut cursor := 0
   let mut names := []
   while cursor < count do
-    let length := (readInput context cursor.toUInt64).toNat
+    let length := (← wordAt cursor).toNat
     cursor := cursor + 1
-    if length > count - cursor then return failure
+    if length > count - cursor then return ← none
     let mut name := []
     for _ in [:length] do
-      let word := readInput context cursor.toUInt64
-      if word > 127 then return failure
+      let word ← wordAt cursor
+      if word > 127 then return ← none
       name := word.toUInt8 :: name
       cursor := cursor + 1
     names := name.reverse :: names
-  let indices := orderedIndices names.reverse
-  for (index, position) in indices.zipIdx do
-    writeOutput context position.toUInt64 index.toUInt64
-  return indices.length.toUInt64
+  return names.reverse
+
+private def plan (count : Nat) (wordAt : Nat → Option UInt64) : Option (Array UInt64) :=
+  (decodeNames count wordAt).map fun names => ((orderedIndices names).map Nat.toUInt64).toArray
+
+-- @describe word ParserProofs.Runtime.AndroidXMLAttributeOrderFFI.run
+def run (input : Input) : Result :=
+  match plan input.words.size (fun index => input.words[index]?) with
+  | none => ⟨false, #[]⟩
+  | some indices => ⟨true, indices⟩
+
+/-- The historical entry writes just the indices, with UInt64.max on malformed input. -/
+@[export kswiftk_lean_android_xml_attribute_order_compute]
+def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  let count := inputCount.toNat
+  let some indices := plan count (fun index =>
+    if index < count then some (readInput context index.toUInt64) else none)
+    | return 18446744073709551615
+  for position in [:indices.size] do
+    writeOutput context position.toUInt64 (indices.getD position 0)
+  return indices.size.toUInt64
 
 end ParserProofs.Runtime.AndroidXMLAttributeOrderFFI
 

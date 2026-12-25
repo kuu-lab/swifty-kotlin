@@ -1,4 +1,4 @@
-import ParserProofs.PrimitiveUpperBound
+import ParserProofs.TypeConstraintBoundPlans
 
 open ParserProofs.PrimitiveUpperBound
 

@@ -7,14 +7,6 @@
 
 package kotlin.collections
 
-public fun <T> Array<out Array<out T>>.flatten(): List<T> {
-    val result = mutableListOf<T>()
-    for (element in this) {
-        result.addAll(element)
-    }
-    return result
-}
-
 // KUU-541: upstream kotlin-stdlib has no Array<out Iterable<T>>.flatten();
 // this overload is a deliberate superset so Array receivers with Iterable
 // elements (e.g. arrayOf(listOf(1, 2), listOf(3))) resolve the same way.

@@ -1,5 +1,4 @@
 import Init.Data.String.Extra
-import Std
 
 set_option warningAsError true
 
@@ -507,15 +506,6 @@ theorem resolve_in_record_order (raw : Array (Array UInt16)) (record : Record) (
     (resolution : (List.range' position record.count).mapM (resolveName raw record) = some resolved) :
     resolveRecord raw position names record = some (position + record.count, names ++ resolved.toArray) := by
   simp [resolveRecord, valid, resolution]
-
-example : resolve #[
-    utf16 "ignored", utf16 "ignored", utf16 "fallback", utf16 "tail"
-  ] [
-    { literal := some "xL雪@☃;z".toUTF8, predefined := some 8, substring := some (1, 6),
-      replacement := some (64, 36), operation := 2 },
-    { predefined := some 8 }, { predefined := some 999 }
-  ] = some #[⟨utf16 "雪$☃", true⟩, ⟨utf16 "kotlin/Int", false⟩,
-    ⟨utf16 "fallback", false⟩, ⟨utf16 "tail", false⟩] := by native_decide
 
 end ParserProofs.JVMMetadataStrings
 

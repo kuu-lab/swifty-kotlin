@@ -1,5 +1,6 @@
 package golden.sema
 
+import kotlin.enums.EnumEntries
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.text.Appendable
@@ -31,3 +32,12 @@ fun decodeCharSequenceRange(source: CharSequence): ByteArray = Base64.Default.de
 @OptIn(ExperimentalEncodingApi::class)
 fun decodeIntoCharSequenceRange(source: CharSequence, destination: ByteArray): Int =
     Base64.Default.decodeIntoByteArray(source, destination, 2, 1, 5)
+
+@OptIn(ExperimentalEncodingApi::class)
+fun defaultObject(): Base64.Default = Base64.Default
+
+@OptIn(ExperimentalEncodingApi::class)
+fun base64Type(): Base64 = Base64.Default
+
+@OptIn(ExperimentalEncodingApi::class)
+fun paddingEntries(): EnumEntries<Base64.PaddingOption> = Base64.PaddingOption.entries

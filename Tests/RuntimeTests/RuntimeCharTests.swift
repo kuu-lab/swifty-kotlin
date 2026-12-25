@@ -1,11 +1,21 @@
 #if canImport(Testing)
 import Testing
+import RuntimeABI
 @testable import Runtime
 
 @Suite
 struct RuntimeCharTests {
     // KSP-662: kotlin.text.CharConversions owns conversion logic; the runtime
     // retains only Unicode case-mapping and digitOf table lookup.
+
+    @Test(arguments: ["__kk_char_uppercase_code", "__kk_char_lowercase_code", "__kk_char_titlecase_code"])
+    func scalarCaseCodeABIIsNonthrowing(name: String) throws {
+        let spec = try #require(RuntimeABISpec.byName[name])
+        #expect(!spec.isThrowing)
+        #expect(spec.parameters == [RuntimeABIParameter(name: "code", type: .intptr)])
+        #expect(spec.returnType == .intptr)
+        #expect(!spec.returnsRawBoolean)
+    }
 
     @Test func charCaseConversionPreservesUnicodeMappings() {
         #expect(runtimeTestStringValue(__kk_char_uppercase_string(scalarValue(of: "ß"))) == "SS")

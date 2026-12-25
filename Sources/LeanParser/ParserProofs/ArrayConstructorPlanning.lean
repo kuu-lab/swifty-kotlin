@@ -176,7 +176,7 @@ structure Candidate where
 structure Request where
   userCandidates : List Candidate
   sourceCandidates : List Candidate
-  suppressMatchingCharArraySumOf : Bool
+  shadowedSignatureArity : Nat
   deriving BEq, DecidableEq, Repr
 
 def sameSignature (user source : Candidate) : Bool :=
@@ -190,11 +190,14 @@ def sameSignature (user source : Candidate) : Bool :=
     user.parameterTypes == source.parameterTypes &&
     user.labelMatches
 
+def signatureArityCanShadow (supplied formal : Nat) : Bool :=
+  supplied > 0 && supplied <= formal && (supplied > 1 || formal == 1)
+
 def isSuppressed (request : Request) (source : Candidate) : Bool :=
   request.userCandidates.any fun user =>
     user.symbol == source.symbol ||
-      (request.suppressMatchingCharArraySumOf &&
-        source.parameterTypes.size == 1 &&
+      (signatureArityCanShadow request.shadowedSignatureArity source.parameterTypes.size &&
+        source.labelMatches &&
         sameSignature user source)
 
 def collect (request : Request) : List UInt64 :=
@@ -219,31 +222,51 @@ private def baseUser : Candidate :=
 private def baseSource : Candidate :=
   { baseUser with symbol := 2 }
 
-private def singleRequest (user source : Candidate) (suppressMatchingCharArraySumOf : Bool) : Request :=
+private def singleRequest (user source : Candidate) (shadowedSignatureArity : Nat) : Request :=
   { userCandidates := [user]
     sourceCandidates := [source]
-    suppressMatchingCharArraySumOf := suppressMatchingCharArraySumOf }
+    shadowedSignatureArity := shadowedSignatureArity }
 
 theorem equal_char_array_sum_of_signature_suppresses_source :
-    collect (singleRequest baseUser baseSource true) = [1] := rfl
+    collect (singleRequest baseUser baseSource 1) = [1] := rfl
 
 theorem duplicate_symbol_is_suppressed_without_signature_matching :
-    collect (singleRequest baseUser baseUser false) = [1] := rfl
+    collect (singleRequest baseUser baseUser 0) = [1] := rfl
 
 theorem named_argument_mismatch_keeps_source :
-    collect (singleRequest { baseUser with labelMatches := false } baseSource true) = [1, 2] := rfl
+    collect (singleRequest { baseUser with labelMatches := false } baseSource 1) = [1, 2] := rfl
 
 theorem vararg_user_candidate_keeps_source :
-    collect (singleRequest { baseUser with hasVararg := true } baseSource true) = [1, 2] := rfl
+    collect (singleRequest { baseUser with hasVararg := true } baseSource 1) = [1, 2] := rfl
 
 theorem suspend_mismatch_keeps_source :
-    collect (singleRequest { baseUser with isSuspend := true } baseSource true) = [1, 2] := rfl
+    collect (singleRequest { baseUser with isSuspend := true } baseSource 1) = [1, 2] := rfl
 
 theorem receiver_type_mismatch_keeps_source :
-    collect (singleRequest { baseUser with receiverType := 11 } baseSource true) = [1, 2] := rfl
+    collect (singleRequest { baseUser with receiverType := 11 } baseSource 1) = [1, 2] := rfl
 
 theorem parameter_type_mismatch_keeps_source :
-    collect (singleRequest { baseUser with parameterTypes := #[21] } baseSource true) = [1, 2] := rfl
+    collect (singleRequest { baseUser with parameterTypes := #[21] } baseSource 1) = [1, 2] := rfl
+
+theorem exact_two_argument_shape_shadows_lower_tier :
+    collect (singleRequest { baseUser with parameterTypes := #[20, 30] }
+      { baseSource with parameterTypes := #[20, 30] } 2) = [1] := rfl
+
+theorem eligible_defaulted_parameter_shadows_lower_tier :
+    collect (singleRequest { baseUser with parameterTypes := #[20, 30, 40] }
+      { baseSource with parameterTypes := #[20, 30, 40] } 2) = [1] := rfl
+
+theorem required_omitted_parameter_does_not_shadow_lower_tier :
+    collect (singleRequest { baseUser with parameterTypes := #[20, 30, 40], labelMatches := false }
+      { baseSource with parameterTypes := #[20, 30, 40] } 2) = [1, 2] := rfl
+
+theorem different_full_signatures_do_not_shadow_lower_tier :
+    collect (singleRequest { baseUser with parameterTypes := #[20, 30] }
+      { baseSource with parameterTypes := #[20, 30, 40] } 2) = [1, 2] := rfl
+
+theorem different_omitted_types_do_not_shadow_lower_tier :
+    collect (singleRequest { baseUser with parameterTypes := #[20, 30, 41] }
+      { baseSource with parameterTypes := #[20, 30, 40] } 2) = [1, 2] := rfl
 
 end ParserProofs.ArraySourceBackedCandidates
 end

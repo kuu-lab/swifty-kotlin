@@ -3,7 +3,7 @@ Record-shaped coroutine launcher lambda verdict for the generated word
 binding. One row per call argument: the builder facts are repeated per row and
 the per-argument lambda shape decides whether that argument is marked.
 -/
-import ParserProofs.CoroutineLauncherLambda
+import ParserProofs.CoroutineLoweringPlans
 
 namespace ParserProofs.Runtime.CoroutineLauncherLambda
 

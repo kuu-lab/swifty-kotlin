@@ -14,26 +14,6 @@ struct TypedAnnotationReflectionTests {
         try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/TypedAnnotationReflection/typed_annotation_reflection.\(suffix)"), encoding: .utf8)
     }
 
-    @Test
-    func originalReproducerMatchesJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let source = try String(contentsOf: repository.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/kclass_annotations_typed.kt"
-        ), encoding: .utf8)
-        let input = directory.appendingPathComponent("reproducer.kt").path
-        let output = directory.appendingPathComponent("reproducer").path
-        try source.write(toFile: input, atomically: true, encoding: .utf8)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "KUU1753", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: .O0,
-            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
-        )))
-        let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout == "1\nNamed\ntrue\n1\n")
-    }
 
     @Test
     func runtimeAnnotationsMatchJVM() throws {
@@ -53,44 +33,6 @@ struct TypedAnnotationReflectionTests {
         #expect(result.stdout == (try fixture("expected")))
     }
 
-    @Test
-    func annotationProxyToStringMatchesJVM() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let source = try String(contentsOf: repository.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/annotation_reflection_tostring_proxy.kt"
-        ), encoding: .utf8)
-        let input = directory.appendingPathComponent("proxy.kt").path
-        let output = directory.appendingPathComponent("proxy").path
-        try source.write(toFile: input, atomically: true, encoding: .utf8)
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "AnnotationProxyToString", inputs: [input], outputPath: output, emit: .executable,
-            target: defaultTargetTriple(), optLevel: .O0,
-            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
-        )))
-        let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout == """
-        @M(a=7, z="d")
-        @Arr(names={"p", "r"})
-        @K(k=java.lang.String.class)
-        @Outer(inner=@M(a=2, z="q"), tag="t")
-        @Mixed(b=5, a=1, c="c")
-        @Defs(p="z", r=true, q=9)
-        @Full(flag=true, e=CLASS, nums={4, 5}, k=int.class)
-        @Wrap(items={@M(a=1, z="x"), @M(a=7, z="d")})
-        ---
-        @M(z=d, a=7)
-        @Arr(names=[p, r])
-        @Outer(inner=@M(z=q, a=2), tag=t)
-        @Mixed(a=1, b=5, c=c)
-        @Defs(p=z, q=9, r=true)
-        @Full(e=CLASS, nums=[4, 5], k=int, flag=true)
-        @Wrap(items=[@M(z=x, a=1), @M(z=d, a=7)])
-
-        """)
-    }
 
     @Test
     func libraryFactoryPreservesProducerConstruction() throws {

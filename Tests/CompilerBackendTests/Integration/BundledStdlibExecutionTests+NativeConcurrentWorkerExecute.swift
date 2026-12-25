@@ -15,8 +15,19 @@ extension BundledStdlibExecutionTests {
 
             fun main() {
                 val companion: Worker.Companion = Worker.Companion
+                val threadId: ULong = Worker.current.platformThreadId
+                println(threadId == Worker.current.platformThreadId)
                 println(Worker.Companion.current.id == Worker.current.id)
                 println(Worker.Companion.activeWorkers.size == Worker.activeWorkers.size)
+                val processed: Boolean = Worker.current.processQueue()
+                println(processed)
+                println(Worker.current.park(0, false))
+                try {
+                    Worker.current.park(-2, false)
+                    println("invalid-returned")
+                } catch (failure: IllegalArgumentException) {
+                    println("invalid-timeout")
+                }
                 val worker = Worker.Companion.start(name = "explicit-companion")
                 try {
                     val pointer = worker.asCPointer()
@@ -29,7 +40,7 @@ extension BundledStdlibExecutionTests {
                 }
             }
             """,
-            expectedOutput: "true\ntrue\nexplicit-companion\ntrue\ntrue\n",
+            expectedOutput: "true\ntrue\ntrue\nfalse\nfalse\ninvalid-timeout\nexplicit-companion\ntrue\ntrue\n",
             allowDefaultStdlibLibrary: useArtifact
         )
     }

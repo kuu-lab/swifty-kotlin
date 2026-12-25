@@ -6,6 +6,26 @@ import Testing
 
 @Suite
 struct FieldAnnotationStorageTests {
+    @Test
+    func acceptsExplicitStorageAndSetterOnlyFieldReferences() throws {
+        _ = try semaContext(
+            from: """
+            @Target(AnnotationTarget.FIELD) annotation class FieldMark
+
+            class Stored {
+                @field:FieldMark val explicit: Int
+                    field = 1
+                    get() = 2
+
+                @FieldMark var setterOnly: Int = 0
+                    get() = 1
+                    set(value) { field = value }
+            }
+            """,
+            includeStdlib: false
+        )
+    }
+
     // KUU-2071: keep the issue's reproducers directly usable by the Kotlin oracle.
     static let implicit = """
     @Target(AnnotationTarget.FIELD)

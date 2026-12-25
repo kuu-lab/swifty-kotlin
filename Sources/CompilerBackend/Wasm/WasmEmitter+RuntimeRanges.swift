@@ -40,6 +40,206 @@ extension WasmRuntimeHelpers {
         code.localGet(objectLocal)
     }
 
+    static func emitFloatingRangeConstructor(
+        _ code: inout WasmCode, ctx: WasmModuleContext,
+        argumentCount: Int, wide: Bool, exclusive: Bool
+    ) {
+        let objectLocal = argumentCount
+        let tag = wide
+            ? (exclusive ? L.openDoubleRangeTypeID : L.closedDoubleRangeTypeID)
+            : (exclusive ? L.openFloatRangeTypeID : L.closedFloatRangeTypeID)
+        code.i64Const(5)
+        code.i64Const(tag)
+        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+        code.localSet(objectLocal)
+        for (argument, offset) in [(0, Int64(16)), (1, Int64(24))] {
+            emitAddress(&code, baseLocal: objectLocal, byteOffset: offset)
+            emitFloatingRangeNumericOperand(&code, ctx: ctx, local: argument, wide: wide)
+            if !wide {
+                code.op(WasmOpcode.i32WrapI64)
+                code.op(WasmOpcode.i64ExtendI32U)
+            }
+            code.i64Store(offset: 0)
+        }
+        emitStoreAtConst(&code, baseLocal: objectLocal, byteOffset: 32, value: exclusive ? 1 : 0)
+        code.localGet(objectLocal)
+    }
+
+    /// A scalar, null sentinel, or unrecognized object must not have its
+    /// header or range slots blindly dereferenced by the interface probes.
+    private static func emitFloatingRangeTypeTag(_ code: inout WasmCode, ctx: WasmModuleContext, local: Int) {
+        code.localGet(local)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64GeU)
+        code.localGet(local)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64LtU)
+        code.op(WasmOpcode.i32And)
+        code.localGet(local)
+        code.i64Const(7)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32And)
+        code.openIf(result: .i64)
+        emitLoadAt(&code, baseLocal: local, byteOffset: L.typeIDOffset)
+        code.elseBranch()
+        code.i64Const(0)
+        code.end()
+    }
+
+    /// Native range bridges accept raw words as well as boxed Float/Double
+    /// values. Preserve the alternate boxed width conversion too; raw words
+    /// continue to use the standard Wasm numeric unboxing convention.
+    private static func emitFloatingRangeNumericOperand(
+        _ code: inout WasmCode, ctx: WasmModuleContext, local: Int, wide: Bool
+    ) {
+        emitFloatingRangeTypeTag(&code, ctx: ctx, local: local)
+        code.i64Const(stableNominalTypeID(wide ? "kotlin.Float" : "kotlin.Double"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        emitLoadAt(&code, baseLocal: local, byteOffset: 16)
+        if wide {
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(WasmOpcode.f32ReinterpretI32)
+            code.op(WasmOpcode.f64PromoteF32)
+            code.op(WasmOpcode.i64ReinterpretF64)
+        } else {
+            code.op(WasmOpcode.f64ReinterpretI64)
+            code.op(WasmOpcode.f32DemoteF64)
+            code.op(WasmOpcode.i32ReinterpretF32)
+            code.op(WasmOpcode.i64ExtendI32U)
+        }
+        code.elseBranch()
+        code.localGet(local)
+        emitHelperCall(&code, ctx: ctx, wide ? "__kk_wasm_unbox_double" : "__kk_wasm_unbox_float", 1)
+        code.end()
+    }
+
+    private static func emitFloatingRangeTagCheck(
+        _ code: inout WasmCode, tagLocal: Int, wide: Bool, closedOnly: Bool
+    ) {
+        code.localGet(tagLocal)
+        code.i64Const(wide ? L.closedDoubleRangeTypeID : L.closedFloatRangeTypeID)
+        code.op(WasmOpcode.i64Eq)
+        if !closedOnly {
+            code.localGet(tagLocal)
+            code.i64Const(wide ? L.openDoubleRangeTypeID : L.openFloatRangeTypeID)
+            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i32Or)
+        }
+    }
+
+    private static func emitFloatingRangeComparison(
+        _ code: inout WasmCode, wide: Bool, strict: Bool,
+        lhs: (inout WasmCode) -> Void, rhs: (inout WasmCode) -> Void
+    ) {
+        func emitOperand(_ code: inout WasmCode, _ operand: (inout WasmCode) -> Void) {
+            operand(&code)
+            if wide {
+                code.op(WasmOpcode.f64ReinterpretI64)
+            } else {
+                code.op(WasmOpcode.i32WrapI64)
+                code.op(WasmOpcode.f32ReinterpretI32)
+            }
+        }
+        emitOperand(&code, lhs)
+        emitOperand(&code, rhs)
+        code.op(wide ? (strict ? WasmOpcode.f64Lt : WasmOpcode.f64Le)
+                     : (strict ? WasmOpcode.f32Lt : WasmOpcode.f32Le))
+    }
+
+    static func emitFloatingRangeQuery(
+        _ code: inout WasmCode, ctx: WasmModuleContext, name: String, argumentCount: Int
+    ) {
+        let probe = name.hasSuffix("_or_null")
+        let endpoint = name == "__kk_floating_range_endpoint_or_null"
+        let tagLocal = argumentCount
+        let valueLocal = argumentCount + 1
+        emitFloatingRangeTypeTag(&code, ctx: ctx, local: 0)
+        code.localSet(tagLocal)
+
+        func emitQuery(_ code: inout WasmCode, wide: Bool) {
+            let loadStart: (inout WasmCode) -> Void = {
+                emitLoadAt(&$0, baseLocal: 0, byteOffset: 16)
+            }
+            let loadEnd: (inout WasmCode) -> Void = {
+                emitLoadAt(&$0, baseLocal: 0, byteOffset: 24)
+            }
+            if endpoint {
+                code.localGet(1)
+                code.op(WasmOpcode.i64Eqz)
+                code.openIf(result: .i64)
+                loadStart(&code)
+                code.elseBranch()
+                loadEnd(&code)
+                code.end()
+                emitHelperCall(&code, ctx: ctx, wide ? "__kk_wasm_box_double" : "__kk_wasm_box_float", 1)
+            } else if name.hasSuffix("_start") {
+                loadStart(&code)
+            } else if name.hasSuffix("_endInclusive") {
+                loadEnd(&code)
+            } else if name.contains("_contains") {
+                emitFloatingRangeNumericOperand(&code, ctx: ctx, local: 1, wide: wide)
+                code.localSet(valueLocal)
+                let loadValue: (inout WasmCode) -> Void = { $0.localGet(valueLocal) }
+                emitFloatingRangeComparison(&code, wide: wide, strict: false, lhs: loadStart, rhs: loadValue)
+                emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+                code.i64Truthy()
+                code.openIf(result: .i32)
+                emitFloatingRangeComparison(&code, wide: wide, strict: true, lhs: loadValue, rhs: loadEnd)
+                code.elseBranch()
+                emitFloatingRangeComparison(&code, wide: wide, strict: false, lhs: loadValue, rhs: loadEnd)
+                code.end()
+                code.op(WasmOpcode.i32And)
+                code.i64ExtendFromComparison()
+            } else if name.contains("_isEmpty") {
+                emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+                code.i64Truthy()
+                code.openIf(result: .i32)
+                emitFloatingRangeComparison(&code, wide: wide, strict: true, lhs: loadStart, rhs: loadEnd)
+                code.elseBranch()
+                emitFloatingRangeComparison(&code, wide: wide, strict: false, lhs: loadStart, rhs: loadEnd)
+                code.end()
+                // Negate the ordered comparison (rather than using > or >=)
+                // so any NaN endpoint correctly makes the range empty.
+                code.op(WasmOpcode.i32Eqz)
+                code.i64ExtendFromComparison()
+            } else {
+                emitFloatingRangeComparison(
+                    &code, wide: wide, strict: false,
+                    lhs: { emitFloatingRangeNumericOperand(&$0, ctx: ctx, local: 1, wide: wide) },
+                    rhs: { emitFloatingRangeNumericOperand(&$0, ctx: ctx, local: 2, wide: wide) }
+                )
+                code.i64ExtendFromComparison()
+            }
+        }
+
+        if probe {
+            emitFloatingRangeTagCheck(&code, tagLocal: tagLocal, wide: true, closedOnly: endpoint)
+            code.openIf(result: .i64)
+            emitQuery(&code, wide: true)
+            code.elseBranch()
+            emitFloatingRangeTagCheck(&code, tagLocal: tagLocal, wide: false, closedOnly: endpoint)
+            code.openIf(result: .i64)
+            emitQuery(&code, wide: false)
+            code.elseBranch()
+            code.i64Const(L.nullSentinel)
+            code.end()
+            code.end()
+        } else {
+            let wide = name.contains("double")
+            emitFloatingRangeTagCheck(&code, tagLocal: tagLocal, wide: wide, closedOnly: false)
+            code.op(WasmOpcode.i32Eqz)
+            code.openIf()
+            // Match the Native bridge's hard failure for a wrong runtime box.
+            code.op(WasmOpcode.unreachable)
+            code.end()
+            emitQuery(&code, wide: wide)
+        }
+    }
+
     static func emitRangeHasNextExpr(_ code: inout WasmCode, unsignedBounds: Bool) {
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.i64Const(0)

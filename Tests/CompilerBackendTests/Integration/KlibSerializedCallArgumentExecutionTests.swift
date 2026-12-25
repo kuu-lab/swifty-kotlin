@@ -3,10 +3,6 @@ import Foundation
 import Testing
 
 @Suite
-struct KUU4091PropertyAccessorParametersTests {
-}
-
-@Suite
 struct KlibCallArgumentExecutionTests {
     @Test(arguments: ["current", "kotlin-2.3.21"])
     func executesSerializedCalls(library: String) throws {

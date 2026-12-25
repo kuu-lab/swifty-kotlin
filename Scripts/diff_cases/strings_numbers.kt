@@ -137,10 +137,79 @@ private fun case_signed_unsigned_scalar_reinterpretation() {
     println(4294967296uL.toInt())
 }
 
+private fun case_uint_companion_and_type_boundary_values() {
+    val directMax: UInt = UInt.MAX_VALUE
+    val directMin: UInt = UInt.MIN_VALUE
+    val receiverMax: UInt = UInt.Companion.MAX_VALUE
+    val receiverMin: UInt = UInt.Companion.MIN_VALUE
+    println(directMax)
+    println(directMin)
+    println(receiverMax)
+    println(receiverMin)
+    println(UInt.MAX_VALUE + 1u)
+    println(UInt.MIN_VALUE - 1u)
+}
+
+private fun case_uint_add_subtract_multiply_wraps() {
+    println(UInt.MAX_VALUE + 1u)
+    println(0u - 1u)
+    println(UInt.MAX_VALUE * 2u)
+}
+
+private fun case_ulong_to_uint_truncation_and_control() {
+    println(ULong.MAX_VALUE.toUInt())
+    println(ULong.MAX_VALUE.toUInt() == UInt.MAX_VALUE)
+    println(4294967301uL.toUInt())
+    println(100uL.toUInt())
+}
+
 fun caseUnsignedNarrowingRegression(): String {
     val maximum = ULong.MAX_VALUE.toUInt()
     val wrapped = 4_294_967_301uL.toUInt()
     return "$maximum|${maximum == UInt.MAX_VALUE}|$wrapped"
+}
+
+@JvmInline private value class AnyMemberToken(val bits: Long) {
+    override fun toString(): String = "token"
+}
+
+private class AnyMemberCustom {
+    override fun toString(): String = "custom"
+    override fun hashCode(): Int = 123
+    override fun equals(other: Any?): Boolean = other is AnyMemberCustom
+}
+
+private fun anyMemberShowFloat(x: Float?): String = x.toString()
+private fun anyMemberShowDouble(x: Double?): String = x.toString()
+private fun anyMemberShowUnsigned(x: ULong?): String = x.toString()
+private fun anyMemberShowToken(x: AnyMemberToken?): String = x.toString()
+private fun anyMemberShowAny(x: Any?): String = x.toString()
+private fun anyMemberHashAny(x: Any?): Int = x.hashCode()
+private fun <T> anyMemberShowGeneric(x: T): String = x.toString()
+private fun <T : Any> anyMemberHashGeneric(x: T): Int = x.hashCode()
+private fun <T : Any> anyMemberEqualGeneric(x: T, other: Any?): Boolean = x.equals(other)
+
+private fun caseAnyMemberDispatchRepresentations() {
+    println(anyMemberShowFloat(null))
+    println(anyMemberShowDouble(null))
+    println(anyMemberShowUnsigned(null))
+    println(anyMemberShowFloat(-0.0f))
+    println(anyMemberShowDouble(-0.0))
+    println(anyMemberShowUnsigned(1UL shl 63))
+    println(anyMemberShowToken(null))
+    println(anyMemberShowAny(null))
+    println(anyMemberHashAny(null))
+    println(anyMemberShowToken(AnyMemberToken(Long.MIN_VALUE)))
+    val erased: Any = AnyMemberCustom()
+    println(anyMemberShowAny(erased))
+    println(anyMemberHashAny(erased))
+    println(erased.equals(AnyMemberCustom()))
+    println(anyMemberShowGeneric(12))
+    println(anyMemberHashGeneric(12))
+    println(anyMemberEqualGeneric(12, 12))
+    println(String::class.equals(String::class))
+    println(String::class.toString().contains("String"))
+    println("string".toString())
 }
 
 fun caseBoxedNumericSentinels(): String {
@@ -554,6 +623,8 @@ private fun case_string_contains() {
     val cs: CharSequence = s
     println(cs.contains("World"))
     println(cs.contains("world", true))
+
+    println("hello world".contains(""))
 }
 
 private fun case_string_conversions() {
@@ -1750,6 +1821,28 @@ private fun case_java_util_calendar_timezone_property() {
     println(utcCal.timeZone.id)
 }
 
+private fun case_ulong_decimal_formatting_high_bit() {
+    val big: ULong = 17663719463477156090uL
+    println(big.toString())
+    println(ULong.MAX_VALUE.toString())
+    // 2^63 shares its raw bit pattern with the compiler's null
+    // sentinel (Int.min); toString() must still render the real
+    // unsigned value rather than the literal string "null".
+    val boundary: ULong = 9223372036854775808uL
+    println(boundary.toString())
+}
+
+private fun case_ulong_string_templates_high_bit_and_nullable() {
+    val big: ULong = 17663719463477156090uL
+    println("value=$big")
+    println("concat=" + big)
+
+    val nullableBig: ULong? = big
+    println("nullable=$nullableBig")
+    val nullableNone: ULong? = null
+    println("isNull=$nullableNone")
+}
+
 // Preserves source regression unsigned_toString_radix.kt.
 fun case_codegen_unsigned_tostring_radix() {
     println(0u.toString(2))
@@ -1959,6 +2052,61 @@ private fun casePrimitiveComparisonMinMaxOfDoubleTwoArg() {
     println(minOf(a, b))
 }
 
+private fun caseOrderedComparisonUnsignedComparisonMaxOf() {
+    println(maxOf(1u, 4000000000u) == 4000000000u)
+    println(maxOf(1u, 3u, 4000000000u) == 4000000000u)
+}
+
+private fun caseOrderedComparisonUnsignedComparisonMinOf() {
+    println(minOf(1u, 4000000000u) == 1u)
+    println(minOf(1u, 3u, 4000000000u) == 1u)
+}
+
+private fun caseIntegralVarargMinMaxOfLongVararg() {
+    println(maxOf(5L, 2L, 8L, 1L))
+    println(minOf(5L, 2L, 8L, 1L))
+    val a = 100L
+    val b = 400L
+    val c = 200L
+    val d = 300L
+    println(maxOf(a, b, c, d, 50L))
+    println(minOf(a, b, c, d, 50L))
+}
+
+private fun caseIntegralVarargMinOfByteVararg() {
+    val a: Byte = 5
+    val b: Byte = 2
+    val c: Byte = 8
+    val d: Byte = 1
+    println(minOf(a, b, c, d))
+}
+
+private fun case_raw_string_simple_name_templates() {
+    val x = 5
+    println("""$x""")
+    println("""a$x b""")
+    println("""${x}""")
+}
+
+private fun case_int_conversion_float_byte_short() {
+    println(42.toFloat())
+    println(300.toByte())
+    println(32768.toShort())
+}
+
+private fun case_int_literal_min_max_top_level() {
+    println(maxOf(3, 7))
+    println(minOf(3, 7))
+}
+
+private fun <T> chooseGreaterComparableForNaN(a: T, b: T): T where T : Comparable<T> = if (a > b) a else b
+
+private fun case_comparable_nan_orders_after_finite() {
+    val nan = "NaN".toDouble()
+    println(chooseGreaterComparableForNaN(nan, 1.0))
+    println(chooseGreaterComparableForNaN(1.0, nan))
+}
+
 private fun <T : Double> squareGenericDouble(value: T) = value * value
 
 private fun <T : Double> scaleGenericDouble(value: T): Double = value * 1.0
@@ -1967,6 +2115,31 @@ private fun caseGenericDoubleUpperBoundArithmetic() {
     println("[generic_double_upper_bound_arithmetic]")
     println(squareGenericDouble(2.0))
     println(scaleGenericDouble(2.0))
+}
+
+private fun caseGenericStringEmptyBlankExtensions() {
+    var calls = 0
+    val empty = ""
+    val nonempty = "ok"
+    val absent: String? = null
+    val present: String? = ""
+    val space: CharSequence = " "
+    val occupied: CharSequence = "word"
+    val fromEmpty: Any = empty.ifEmpty { calls++; 41 }
+    val fromNonempty: Any = nonempty.ifEmpty { calls++; 42 }
+    val fromPresent: Any? = present?.ifEmpty { calls++; 43 }
+    val fromAbsent: Any? = absent?.ifEmpty { calls++; 44 }
+    val fromSpace: Any = space.ifBlank { calls++; 45 }
+    val fromOccupied: Any = occupied.ifBlank { calls++; 46 }
+    println(fromEmpty)
+    println(fromNonempty)
+    println(fromPresent)
+    println(fromAbsent)
+    println(fromSpace)
+    println(fromOccupied)
+    println(fromNonempty is String)
+    println(fromOccupied is String)
+    println(calls)
 }
 
 private fun Byte.addFloatForPrimitivePromotion(other: Float): Float = plus(other = other)
@@ -2000,6 +2173,8 @@ private fun case_implicit_numeric_subtraction_promotes_both_operands() {
 }
 
 fun main() {
+    println("[generic_string_empty_blank_extensions]")
+    caseGenericStringEmptyBlankExtensions()
     println("[edge_compiles_math_edge_cases]")
     caseEdgeCompilesMathEdgeCases()
     println("[edge_math_float_pure_kotlin_overloads]")
@@ -2034,12 +2209,33 @@ fun main() {
     println("[primitive_comparison_min_max_of_double_two_arg]")
     casePrimitiveComparisonMinMaxOfDoubleTwoArg()
 
+    println("[ordered_comparison_unsigned_comparison_max_of]")
+    caseOrderedComparisonUnsignedComparisonMaxOf()
+    println("[ordered_comparison_unsigned_comparison_min_of]")
+    caseOrderedComparisonUnsignedComparisonMinOf()
+    println("[integral_vararg_min_max_of_long_vararg]")
+    caseIntegralVarargMinMaxOfLongVararg()
+    println("[integral_vararg_min_of_byte_vararg]")
+    caseIntegralVarargMinOfByteVararg()
+
+    println("[raw_string_simple_name_templates]")
+    case_raw_string_simple_name_templates()
+    println("[int_conversion_float_byte_short]")
+    case_int_conversion_float_byte_short()
+    println("[int_literal_min_max_top_level]")
+    case_int_literal_min_max_top_level()
+    println("[comparable_nan_orders_after_finite]")
+    case_comparable_nan_orders_after_finite()
     caseGenericDoubleUpperBoundArithmetic()
     println("[java_util_locale_calendar_timezone]")
     case_java_util_locale_calendar_timezone()
     println("[java_util_calendar_timezone_property]")
     case_java_util_calendar_timezone_property()
 
+    println("[ulong_decimal_formatting_high_bit]")
+    case_ulong_decimal_formatting_high_bit()
+    println("[ulong_string_templates_high_bit_and_nullable]")
+    case_ulong_string_templates_high_bit_and_nullable()
     println("[unsigned_toString_radix]")
     case_codegen_unsigned_tostring_radix()
     println("[utf8_string_round_trip] ${caseUtf8StringRoundTrip()}")
@@ -2048,8 +2244,16 @@ fun main() {
     case_unsigned_scalar_narrowing_conversions()
     println("[signed_unsigned_scalar_reinterpretation]")
     case_signed_unsigned_scalar_reinterpretation()
+    println("[uint_companion_and_type_boundary_values]")
+    case_uint_companion_and_type_boundary_values()
+    println("[uint_add_subtract_multiply_wraps]")
+    case_uint_add_subtract_multiply_wraps()
+    println("[ulong_to_uint_truncation_and_control]")
+    case_ulong_to_uint_truncation_and_control()
     println("[unsigned_narrowing_regression] ${caseUnsignedNarrowingRegression()}")
     println("[boxed_numeric_sentinels] ${caseBoxedNumericSentinels()}")
+    println("[any_member_dispatch_representations]")
+    caseAnyMemberDispatchRepresentations()
 
     println("[integral_max_of_byte_three_arg]")
     caseIntegralMaxOfByteThreeArg()

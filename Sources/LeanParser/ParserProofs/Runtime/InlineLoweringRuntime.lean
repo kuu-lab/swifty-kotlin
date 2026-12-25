@@ -43,6 +43,13 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   writeOutput context 0 (decisionWord (decide input))
   return 1
 
+structure Result where
+  decision : UInt64
+
+-- @describe word ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI.run
+def run (input : Input) : Result :=
+  ⟨decisionWord (decide input)⟩
+
 end ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI
 
 /-
@@ -181,12 +188,12 @@ private def optional (word : UInt64) : Option UInt64 :=
 
 /- Input rows are [opcode, result, operand, thrown, parameterReturn].
    Missing fields use UInt64.max. Output rows are [expression, type]. -/
-private def decode (context : USize) (offset : UInt64) : Option Operation := do
-  let result := readInput context (offset + 1)
-  let operand := readInput context (offset + 2)
-  let thrown := optional (readInput context (offset + 3))
-  let parameterReturn := optional (readInput context (offset + 4))
-  match (readInput context offset).toNat with
+private def decode (read : UInt64 → UInt64) (offset : UInt64) : Option Operation := do
+  let result := read (offset + 1)
+  let operand := read (offset + 2)
+  let thrown := optional (read (offset + 3))
+  let parameterReturn := optional (read (offset + 4))
+  match (read offset).toNat with
   | 0 => return .constant (← optional result) parameterReturn
   | 1 => return .copy (← optional result) (← optional operand)
   | 2 => return .redefine (← optional result)
@@ -194,13 +201,18 @@ private def decode (context : USize) (offset : UInt64) : Option Operation := do
   | 4 => return .virtualCall (optional result) thrown
   | _ => none
 
+@[inline] private def analyze (read : UInt64 → UInt64) (count : Nat) : Option State := do
+  if count % 5 != 0 then none
+  else
+    let mut state : State := {}
+    for row in [:count / 5] do
+      let some operation := decode read (UInt64.ofNat (row * 5)) | return ← none
+      state := step state operation
+    return state
+
 @[export kswiftk_lean_inline_primitive_invoke_results_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  if inputCount % 5 != 0 then return absent
-  let mut state : State := {}
-  for row in [:inputCount.toNat / 5] do
-    let some operation := decode context (UInt64.ofNat (row * 5)) | return absent
-    state := step state operation
+  let some state := analyze (readInput context) inputCount.toNat | return absent
   let mut written : UInt64 := 0
   for (expression, fact) in state do
     if let .invokeResult type := fact then
@@ -208,6 +220,24 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
       writeOutput context (written + 1) type
       written := written + 2
   return written
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : UInt8
+  words : Array UInt64
+
+-- @describe word ParserProofs.Runtime.InlinePrimitiveInvokeResultsFFI.run
+def run (input : Input) : Result :=
+  match analyze (fun index => input.words.getD index.toNat absent) input.words.size with
+  | none => ⟨0, #[]⟩
+  | some state => Id.run do
+    let mut words := #[]
+    for (expression, fact) in state do
+      if let .invokeResult type := fact then
+        words := (words.push expression).push type
+    return ⟨1, words⟩
 
 end ParserProofs.Runtime.InlinePrimitiveInvokeResultsFFI
 

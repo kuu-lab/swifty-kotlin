@@ -1,9 +1,71 @@
 @testable import CompilerCore
+import Foundation
 @testable import CompilerTestSupport
 import Testing
 
 @Suite
 struct StdlibSemaSnapshotTests {
+    @Test
+    func timingEligibilityExplainsRejectionsWithoutBuildingSnapshot() {
+        let base = CompilerOptions(
+            moduleName: "SnapshotEligibility", inputs: ["Input.kt"], outputPath: "",
+            emit: .kirDump, target: .hostDefault(), includeStdlib: true,
+            allowDefaultStdlibLibrary: false
+        )
+        #expect(StdlibSemaSnapshot.eligibilityFailure(options: base) == nil)
+        var options = base
+        options.frontendFlags = ["time-phases"]
+        #expect(StdlibSemaSnapshot.eligibilityFailure(options: options) == "frontend-flags")
+        options = base
+        options.includeStdlib = false
+        #expect(StdlibSemaSnapshot.eligibilityFailure(options: options) == "stdlib-disabled")
+        options = base
+        options.stdlibOnly = true
+        #expect(StdlibSemaSnapshot.eligibilityFailure(options: options) == "stdlib-producer")
+        options = base
+        options.stdlibProfile = .minimal
+        #expect(StdlibSemaSnapshot.eligibilityFailure(options: options) == "profile")
+        options = base
+        options.emit = .executable
+        #expect(StdlibSemaSnapshot.eligibilityFailure(options: options) == "emit")
+        options = base
+        options.target = TargetTriple(arch: "wasm32", vendor: "unknown", os: "wasi", osVersion: nil)
+        #expect(StdlibSemaSnapshot.eligibilityFailure(options: options) == "target")
+        options = base
+        options.searchPaths = ["/virtual/library"]
+        #expect(StdlibSemaSnapshot.eligibilityFailure(options: options) == "library-search-paths")
+        options = base
+        options.incrementalCachePath = "/virtual/cache"
+        #expect(StdlibSemaSnapshot.eligibilityFailure(options: options) == "incremental-cache")
+        options = base
+        options.inputs = []
+        #expect(StdlibSemaSnapshot.eligibilityFailure(options: options) == "no-inputs")
+        options.inputs = ["__bundled_example.kt"]
+        #expect(StdlibSemaSnapshot.eligibilityFailure(options: options) == "bundled-inputs")
+    }
+
+    @Test
+    func timingDoesNotChangeOptionsOrInjectStdlibForBareContext() throws {
+        let timer = PhaseTimer()
+        timer.beginPhase("TestSema.context")
+        let input = "/virtual/Input.kt"
+        let context = makeCompilationContext(
+            inputs: [input], includeStdlib: false, reuseBundledStdlib: true, timing: timer
+        )
+        _ = context.sourceManager.addFile(path: input, contents: Data("fun value(): Int = 1".utf8))
+        timer.endPhase()
+        #expect(context.phaseTimer === timer)
+        #expect(context.options.frontendFlags.isEmpty)
+        #expect(context.stdlibSemaSnapshot == nil)
+        try runSema(context, timing: timer)
+        #expect(context.errorDiagnostics.isEmpty)
+        let records = timer.phaseRecords
+        #expect(records.map(\.name) == ["TestSema.context", "TestSema.frontend", "TestSema.sema"])
+        #expect(records[0].subRecords.contains { $0.name == "snapshot.ineligible.stdlib-disabled" })
+        #expect(records[1].subRecords.contains { $0.name == "BuildAST" })
+        #expect(records[2].subRecords.contains { $0.name == "TypeCheckSema" })
+    }
+
     @Test
     func sourceCompilationsReuseSnapshotWithIndependentSemaState() throws {
         let first = try compileHeaders(["""

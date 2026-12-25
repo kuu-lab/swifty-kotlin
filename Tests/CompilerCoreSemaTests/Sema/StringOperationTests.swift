@@ -225,6 +225,44 @@ struct StringPlusReceiverTests {
 }
 
 @Suite
+struct StringIndexSearchResolutionTests {
+    @Test(arguments: [
+        #"value.indexOf(42)"#,
+        #"value.lastIndexOf("x", true)"#,
+        #"value.lastIndexOf(bogus = "x")"#,
+        #"value.indexOf("x")"#,
+    ])
+    func sourceFreeSearchRequiresAnActualDeclaration(call: String) throws {
+        let ctx = try semaContext(
+            from: "fun probe(value: String): Int = \(call)",
+            expecting: [.anySeverity("KSWIFTK-SEMA-0024")],
+            includeStdlib: false
+        )
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
+    }
+
+    @Test
+    func sourceFreeSearchStillSelectsLexicalExtensions() throws {
+        let ctx = try semaContext(from: """
+        fun String.indexOf(marker: Int): Int = marker + 10
+        fun String.lastIndexOf(marker: Int): Int = marker + 20
+        fun probe(value: String): Int = value.indexOf(marker = 1) + value.lastIndexOf(marker = 2)
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let selected = Set(sema.bindings.callBindings.values.compactMap { binding -> String? in
+            guard let callee = sema.symbols.symbol(binding.chosenCallee),
+                  sema.symbols.sourceFileID(for: callee.id).map(ctx.sourceManager.origin(of:)) == .user
+            else {
+                return nil
+            }
+            return ctx.interner.resolve(callee.name)
+        })
+        #expect(selected == ["indexOf", "lastIndexOf"])
+    }
+}
+
+@Suite
 struct StringBuilderParityTests {
     @Test
     func searchComparableAndTypedNullOverloadsResolve() throws {
@@ -371,5 +409,18 @@ struct StringReplaceOverloadShapeTests {
         let errors = ctx.errorDiagnostics
         #expect(!errors.isEmpty, "Expected replace(Char, String) to be rejected")
         #expect(errors.count == 1, "Expected valid String/String and Char/Char controls to remain accepted: \(errors.map { "\($0.code): \($0.message)" })")
+    }
+}
+
+@Suite
+struct StringBlanknessResolutionTests {
+    @Test
+    func isNullOrBlankRequiresAVisibleDeclaration() throws {
+        _ = try semaContext(
+            from: "fun probe(value: String?) = value.isNullOrBlank()",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "isNullOrBlank")],
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
     }
 }

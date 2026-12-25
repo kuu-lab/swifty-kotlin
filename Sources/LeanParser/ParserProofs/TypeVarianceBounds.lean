@@ -512,11 +512,11 @@ set_option warningAsError true
 namespace ParserProofs.DestinationHOFBound
 
 /-- Destination-taking collection HOFs handled by the member-call fast path.
-    The order is part of the typed bridge contract with Swift. -/
+    Wire discriminators are defined separately in the runtime decoder. -/
 inductive Callee where
   | filterTo | filterNotTo | mapTo | flatMapTo | mapNotNullTo
   | mapIndexedTo | mapIndexedNotNullTo | flatMapIndexedTo
-  | associateTo | filterIndexedTo | mapKeysTo | mapValuesTo
+  | filterIndexedTo | mapKeysTo | mapValuesTo
   deriving DecidableEq
 
 /-- The nominal destination upper bound selected for a call. -/
@@ -547,7 +547,7 @@ structure Plan where
 
 def requiresMutableMap (callee : Callee) (isMapReceiver : Bool) : Bool :=
   match callee with
-  | .associateTo | .mapKeysTo | .mapValuesTo => true
+  | .mapKeysTo | .mapValuesTo => true
   | .filterTo | .filterNotTo => isMapReceiver
   | _ => false
 
@@ -586,8 +586,7 @@ def plan (callee : Callee) (isMapReceiver : Bool) (count : Nat)
     argumentPlanAt boundArity count 1 first second⟩
 
 theorem associative_bound_is_always_mutable_map (isMapReceiver : Bool) :
-    requiresMutableMap .associateTo isMapReceiver = true ∧
-      requiresMutableMap .mapKeysTo isMapReceiver = true ∧
+    requiresMutableMap .mapKeysTo isMapReceiver = true ∧
       requiresMutableMap .mapValuesTo isMapReceiver = true := by
   cases isMapReceiver <;> decide
 

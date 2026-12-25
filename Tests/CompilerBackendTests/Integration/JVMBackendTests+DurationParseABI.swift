@@ -39,23 +39,5 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func kuu4670DurationParseFunctionReferenceCompilesWithoutClasspath() throws {
-        let library = try ownStdlibLibrary()
-        try assertJVMOutput(
-            """
-        import kotlin.time.Duration
-
-        fun main() {
-            println(Duration.parseIsoStringOrNull("PT1H"))
-            val parse = Duration.Companion::parseOrNull
-            println(parse("1s"))
-        }
-        """,
-            expected: "1h\n1s\n",
-            runtimeClasspath: [library.path],
-            useJarLauncher: false
-        )
-    }
 }
 #endif

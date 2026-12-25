@@ -5,9 +5,10 @@ extension WasmRuntimeHelpers {
     static func emitPrintAnyBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
-        newline: Bool) {
+        newline: Bool,
+        stringificationTag: Int64) {
         code.localGet(0)
-        code.i64Const(1)
+        code.i64Const(stringificationTag)
         emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
         code.localSet(0)
         emitPrintBody(&code, ctx: ctx, newline: newline)

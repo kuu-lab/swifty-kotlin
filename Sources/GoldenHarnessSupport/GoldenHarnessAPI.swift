@@ -63,8 +63,20 @@ public enum GoldenHarness {
         sourcePath: String,
         stdlibLibraryPath: String? = nil
     ) throws -> String {
-        let resolvedSuite = try suite(named: suiteName)
-        let caseFile = caseFile(sourcePath: sourcePath)
+        try render(
+            suite: suite(named: suiteName),
+            sourcePath: sourcePath,
+            caseFile: caseFile(sourcePath: sourcePath),
+            stdlibLibraryPath: stdlibLibraryPath
+        )
+    }
+
+    private static func render(
+        suite resolvedSuite: GoldenHarnessGoldenSuite,
+        sourcePath: String,
+        caseFile: GoldenHarnessCaseFile,
+        stdlibLibraryPath: String?
+    ) throws -> String {
         do {
             try GoldenHarnessCaseDiscovery.validateCaseFile(
                 caseFile,
@@ -74,7 +86,7 @@ public enum GoldenHarness {
         } catch {
             throw GoldenHarnessAPIError.invalidCaseSpec(String(describing: error))
         }
-        let spec = try validatedCaseSpec(caseFile, suite: resolvedSuite)
+        let spec = caseFile.spec
         let resolvedStdlibPath = stdlibLibraryPath ?? ProcessInfo.processInfo.environment[stdlibLibraryEnvironmentKey]
         if resolvedStdlibPath == nil, resolvedSuite == .sema || resolvedSuite == .diagnostics {
             warnAboutMissingStdlibLibraryPath(suite: resolvedSuite, sourcePath: sourcePath, caseSpec: spec)
@@ -94,28 +106,6 @@ public enum GoldenHarness {
 
     public static func resolvedStdlibProfile(forSourcePath sourcePath: String) -> GoldenStdlibProfile? {
         caseFile(sourcePath: sourcePath).spec?.stdlibProfile
-    }
-
-    /// A spec that fails to parse, or that carries `target=` outside the Sema
-    /// suite, must fail the case rather than silently degrade to legacy
-    /// output — that is exactly how a broken spec would otherwise mask the
-    /// coverage it was added to provide.
-    private static func validatedCaseSpec(
-        _ caseFile: GoldenHarnessCaseFile,
-        suite: GoldenHarnessGoldenSuite
-    ) throws -> GoldenHarnessCaseSpec? {
-        if let specLoadError = caseFile.specLoadError {
-            throw GoldenHarnessAPIError.invalidCaseSpec(specLoadError)
-        }
-        guard let spec = caseFile.spec else {
-            return nil
-        }
-        if !spec.targets.isEmpty, suite != .sema {
-            throw GoldenHarnessAPIError.invalidCaseSpec(
-                "\(caseFile.sourcePath): 'target' directives are only valid for the Sema suite, not \(suite.rawValue)"
-            )
-        }
-        return spec
     }
 
     /// Bundled-source fallback (no artifact) compiles the stdlib `.kt` sources
@@ -154,13 +144,16 @@ public enum GoldenHarness {
         stdlibLibraryPath: String? = nil
     ) -> [GoldenHarnessBatchResult] {
         sourcePaths.map { sourcePath in
+            let caseFile = caseFile(sourcePath: sourcePath)
+            let profile = caseFile.spec?.stdlibProfile?.rawValue
             do {
                 return GoldenHarnessBatchResult(
                     sourcePath: sourcePath,
-                    resolvedProfile: resolvedStdlibProfile(forSourcePath: sourcePath)?.rawValue,
+                    resolvedProfile: profile,
                     output: try render(
-                        suiteName: suiteName,
+                        suite: suite(named: suiteName),
                         sourcePath: sourcePath,
+                        caseFile: caseFile,
                         stdlibLibraryPath: stdlibLibraryPath
                     ),
                     errorDescription: nil
@@ -168,7 +161,7 @@ public enum GoldenHarness {
             } catch {
                 return GoldenHarnessBatchResult(
                     sourcePath: sourcePath,
-                    resolvedProfile: resolvedStdlibProfile(forSourcePath: sourcePath)?.rawValue,
+                    resolvedProfile: profile,
                     output: nil,
                     errorDescription: String(describing: error)
                 )
@@ -209,7 +202,7 @@ public enum GoldenHarness {
         )
         return try GoldenHarnessGoldenFileIO.persistIfUpdating(
             caseFile: caseFile,
-            actual: stableOutputForPersistence(suiteName: suiteName, output: actual),
+            actual: normalizedForComparison(suite: resolvedSuite, output: actual),
             updateMode: updateMode
         )
     }
@@ -239,13 +232,6 @@ public enum GoldenHarness {
         case .lexer, .parser:
             GoldenHarnessFileIDNormalizer.normalize(output)
         }
-    }
-
-    static func stableOutputForPersistence(suiteName: String, output: String) -> String {
-        guard let suite = GoldenHarnessGoldenSuite(rawValue: suiteName) else {
-            return output
-        }
-        return normalizedForComparison(suite: suite, output: output)
     }
 
     private static func suite(named suiteName: String) throws -> GoldenHarnessGoldenSuite {

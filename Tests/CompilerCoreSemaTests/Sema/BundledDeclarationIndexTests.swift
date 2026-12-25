@@ -62,6 +62,35 @@ struct BundledDeclarationIndexTests {
     }
 
     @Test
+    func sourceExtensionQueryRejectsOtherMatchingDeclarationForms() throws {
+        let (ast, ctx) = try buildBundledAST("""
+            package demo
+
+            interface Receiver {
+                fun member()
+                fun shared()
+            }
+            class Owner {
+                fun Receiver.memberExtension() {}
+            }
+            val Receiver.extensionProperty: Int get() = 0
+            fun Receiver.shared() {}
+            fun Receiver.extensionFunction(value: Int) {}
+            """)
+        let index = BundledDeclarationIndex.build(ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner)
+        let owner = intern(["demo", "Receiver"], ctx.interner)
+
+        #expect(index.contains(owner: owner, name: ctx.interner.intern("member"), arity: 0))
+        #expect(index.contains(owner: owner, name: ctx.interner.intern("extensionProperty"), arity: 0))
+        #expect(index.containsSourceTopLevelFunctionExtension(ownerFQName: owner, name: ctx.interner.intern("shared"), arity: 0))
+        #expect(index.containsSourceTopLevelFunctionExtension(ownerFQName: owner, name: ctx.interner.intern("extensionFunction"), arity: 1))
+        #expect(!index.containsSourceTopLevelFunctionExtension(ownerFQName: owner, name: ctx.interner.intern("extensionFunction"), arity: 0))
+        for name in ["member", "memberExtension", "extensionProperty"] {
+            #expect(!index.containsSourceTopLevelFunctionExtension(ownerFQName: owner, name: ctx.interner.intern(name), arity: 0))
+        }
+    }
+
+    @Test
     func symbolTableBuildUsesInterfaceReceiverFQName() throws {
         let sourceManager = SourceManager()
         let fileID = sourceManager.addFile(path: "__bundled_interface.kt", contents: Data("".utf8), origin: .bundledStdlib)

@@ -10,7 +10,7 @@ struct FrontendPhasesTests {
 
     @Test
     func testLoadSourcesWithNoInputsEmitsDiagnosticAndThrows() {
-        let ctx = makeCompilationContext(inputs: [], includeStdlib: true)
+        let ctx = makeCompilationContext(inputs: [], includeStdlib: false)
         #expect(throws: (any Error).self, "LoadSourcesPhase should throw when no inputs") { try LoadSourcesPhase().run(ctx) }
         assertHasDiagnostic("KSWIFTK-SOURCE-0001", in: ctx)
     }
@@ -21,7 +21,7 @@ struct FrontendPhasesTests {
             .appendingPathComponent(UUID().uuidString)
             .appendingPathExtension("kt")
             .path
-        let ctx = makeCompilationContext(inputs: [missingPath], includeStdlib: true)
+        let ctx = makeCompilationContext(inputs: [missingPath], includeStdlib: false)
         #expect(throws: (any Error).self, "LoadSourcesPhase should throw for missing file") { try LoadSourcesPhase().run(ctx) }
         assertHasDiagnostic("KSWIFTK-SOURCE-0002", in: ctx)
     }
@@ -29,10 +29,10 @@ struct FrontendPhasesTests {
     @Test
     func testLoadSourcesWithValidFileSucceeds() throws {
         try withTemporaryFile(contents: "fun main() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             #expect(throws: Never.self) { try LoadSourcesPhase().run(ctx) }
             #expect(!(ctx.diagnostics.hasError), "No errors expected for valid input file")
-            #expect(!(ctx.sourceManager.fileIDs().isEmpty), "Source manager should have loaded the file")
+            #expect(ctx.sourceManager.fileID(forPath: path) != nil, "Source manager should have loaded the requested file")
         }
     }
 

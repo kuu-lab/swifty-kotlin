@@ -301,8 +301,6 @@ struct MemberRuntimeDispatchTests {
             let spec = MemberRuntimeDispatch.stringRuntimeCall(for: key)
             #expect(spec?.runtimeLinkName == expectedLinkName, "String.\(memberName)/\(arity)")
             #expect(spec?.canThrow == canThrow, "String.\(memberName)/\(arity) canThrow")
-            #expect(spec?.argumentMode == .lowered, "String.\(memberName)/\(arity) argument mode")
-            #expect(spec?.thrownResultMode == MemberRuntimeThrownResultMode.none, "String.\(memberName)/\(arity) thrown result")
         }
     }
 

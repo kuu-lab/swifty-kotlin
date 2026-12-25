@@ -611,7 +611,7 @@ struct BuildKIRCodegenRegressionTests {
         fun useCombine(a: Vec, b: Vec): Vec = a.combine(b)
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
+            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump, includeStdlib: true)
             try runToKIR(ctx)
 
             #expect(!(ctx.diagnostics.hasError), "Expected this-based member call program to compile without errors.")
@@ -887,7 +887,8 @@ struct BuildKIRCodegenRegressionTests {
                 inputs: [path],
                 moduleName: "ArrayThrownChannel",
                 emit: .executable,
-                outputPath: outputPath
+                outputPath: outputPath,
+                includeStdlib: true
             )
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)

@@ -1,4 +1,4 @@
-import ParserProofs.AnnotatedFunctionType
+import ParserProofs.TypeReferencePlans
 
 namespace ParserProofs.Tests.AnnotatedFunctionType
 

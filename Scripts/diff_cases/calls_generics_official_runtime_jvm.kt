@@ -134,8 +134,8 @@ inline fun <reified T> probe(seed: Any?): Probe = object: Probe {
     override fun array(n: Int): Array<out Any?> = arrayOfNulls<T>(n)
     override fun nested(): (Any?) -> Boolean = { it is T }
 }
-interface Box<T> { fun get(): T; fun matches(v: Any?): Boolean }
-inline fun <reified T> box(value: T): Box<T> = object: Box<T> {
+interface ReifiedBox<T> { fun get(): T; fun matches(v: Any?): Boolean }
+inline fun <reified T> box(value: T): ReifiedBox<T> = object: ReifiedBox<T> {
     override fun get(): T = value
     override fun matches(v: Any?): Boolean = v is T
 }
@@ -379,7 +379,136 @@ private fun caseCallableReferenceCallByAllowsInapplicableMemberExtensions() {
     observeGenericsOfficial(maybe?.callBy("safe"))
 }
 
+typealias Count = Int
+typealias Numbers<T> = List<T>
+var top: Count = 2
+class Box(var value: Count) { fun add(n: Count): Count = value + n }
+fun twice(n: Count): Count = n * 2
+private fun caseM11AliasesAndCallableReflection() {
+    println(Box::class.simpleName); println(Box::class.qualifiedName)
+    val b = Box(20); println(b::class.isInstance(b))
+    val f = ::twice; println(f.name); println(f(21)); println(f.call(3))
+    val bound = b::add; println(bound(4)); println(bound.parameters.size)
+    val p = Box::value; println(p.name); println(p.get(b)); p.set(b, 30)
+    val bp = b::value; println(bp.get()); bp.set(40); println(b.value)
+    val t = ::top; println(t.get()); t.set(5); println(top)
+    val ctor = ::Box; println(ctor(7).value)
+    val numbers: Numbers<Count> = listOf(1, 2); println(numbers.size)
+    println(Int::class.simpleName); println(Box::class.java.name)
+}
+
+@JvmInline value class Token(val n: Int)
+abstract class M11CallableBase { abstract fun echo(v: Token): Token }
+class Impl: M11CallableBase() { override fun echo(v: Token): Token = v }
+class Cold { companion object { init { println("INIT") } } }
+fun echo(v: Token): Token = v
+fun Token.many(p0: Int = 0, p1: Int = 1, p2: Int = 2, p3: Int = 3, p4: Int = 4, p5: Int = 5, p6: Int = 6, p7: Int = 7, p8: Int = 8, p9: Int = 9, p10: Int = 10, p11: Int = 11, p12: Int = 12, p13: Int = 13, p14: Int = 14, p15: Int = 15, p16: Int = 16, p17: Int = 17, p18: Int = 18, p19: Int = 19, p20: Int = 20, p21: Int = 21, p22: Int = 22, p23: Int = 23, p24: Int = 24, p25: Int = 25, p26: Int = 26, p27: Int = 27, p28: Int = 28, p29: Int = 29, p30: Int = 30, p31: Int = 31): Token = Token(n + p31)
+@JvmName("renamed") fun named(n: Int): Int = n + 1
+private fun caseM11LoweredCallableSignaturesAndClassInitialization() {
+    println(Cold::class.simpleName)
+    val f = ::echo; println(f(Token(3))); println(f.call(Token(4)))
+    val ctor = ::Token; println(ctor.name); println(ctor(5)); println(ctor.call(6))
+    val renamed = ::named; println(renamed(8)); println(renamed.name)
+    val base: M11CallableBase = Impl(); println(base.echo(Token(7))); println(Token(1).many())
+}
+
+private fun caseM16GenericCaptureLayoutAndNestedObjects() {
+    val a = m16Box(1); val b = m16Box("text"); println(a.get()); println(b.get())
+    val x = m16MutableBox(2); val y = m16MutableBox("before")
+    x.set(7); y.set("after"); println(x.get()); println(y.get()); println(x.matches(7)); println(y.matches(null))
+    val p = m16Nested<Int, String?>(); println(p.first(1)); println(p.second(null)); println(p.first("wrong"))
+    val inner = M16Outer(4).Inner()
+    val f: (Int) -> Int = inner::add; println(f(3))
+    println(m16MemberReference<Int, String>()("wrong")); println(m16MemberReference<String, String>()("yes")); println(m16MemberReference<String?, String?>()(null))
+    val e = 5.m16Self(); val g = "word".m16Self(); println(e.get()); println(g.get())
+}
+interface M16Box<T> { fun get(): T }
+inline fun <reified T> m16Box(value: T): M16Box<T> = object: M16Box<T> { override fun get(): T = value }
+interface M16Mutable<T> { fun get(): T; fun set(value: T); fun matches(v: Any?): Boolean }
+inline fun <reified T> m16MutableBox(value: T): M16Mutable<T> {
+    var current = value
+    return object: M16Mutable<T> {
+        override fun get(): T = current
+        override fun set(value: T) { current = value }
+        override fun matches(v: Any?): Boolean = v is T
+    }
+}
+interface M16Dual { fun first(v: Any?): Boolean; fun second(v: Any?): Boolean }
+inline fun <reified A, reified B> m16Nested(): M16Dual {
+    val outer = object: M16Dual {
+        override fun first(v: Any?): Boolean = v is A
+        override fun second(v: Any?): Boolean {
+            val inner = object { fun test(): Boolean = v is B }
+            return inner.test()
+        }
+    }
+    return outer
+}
+inline fun <reified A, reified B> m16MemberReference(): (B) -> Boolean {
+    val target = object { inline fun <reified C> matches(v: C): Boolean = v is A }
+    return target::matches
+}
+inline fun <reified T> T.m16Self(): M16Box<Any?> = object: M16Box<Any?> { override fun get(): Any? = this@m16Self }
+class M16Outer(val value: Int) {
+    inner class Inner { inline fun <reified T> add(n: T): Int = if (n is Int) value + n else 0 }
+}
+
+fun interface M16Action { fun run(value: String): String }
+inline fun <reified T> m16Cast(v: Any?): T = v as T
+inline fun <reified T> m16Identity(v: T): T = v
+inline fun <reified T> m16Label(sample: T, klass: kotlin.reflect.KClass<*> = T::class): String? = klass.simpleName
+inline fun <reified U> m16Factory(): (U) -> String? = ::m16Label
+interface M16Names { val eager: String; fun ref(): (Any?) -> Any? }
+inline fun <reified T> m16Names(): M16Names = object: M16Names {
+    override val eager = T::class.java.name
+    override fun ref(): (Any?) -> T = ::m16Cast
+}
+private fun caseM16SAMDefaultTokensAndReferenceEquality() {
+    val action: M16Action = M16Action(::m16Identity); println(action.run("sam"))
+    println(m16Factory<String>()("x")); println(m16Factory<Int>()(1))
+    val a: (String) -> String = ::m16Identity; val b: (Int) -> Int = ::m16Identity
+    println(a == b)
+    val n = m16Names<Array<Int>>(); println(n.eager)
+    println((n.ref()(arrayOf(1)) as Array<Int>)[0])
+}
+
+inline fun <reified T> m16RefIdentity(v: T): T = v
+inline fun <reified T> m16RefDefaulted(v: T, n: Int = 2): T = v
+inline fun <reified T> m16RefForward(): (Any?) -> T = ::cast
+inline fun <reified T> T.m16RefToken(): String = T::class.java.name
+class M16RefHolder(val n: Int) { inline fun <reified T> same(v: T): T = v }
+var m16RefEvaluations = 0
+fun m16RefOwner(): M16RefHolder { m16RefEvaluations++; return M16RefHolder(m16RefEvaluations) }
+private fun caseM16ReifiedReferencesSpecializeAndEscape() {
+    val text: (Any?) -> String = ::cast; println(text("yes"))
+    val number: (Int) -> Int = ::m16RefIdentity; println(number(21))
+    val nullable: (Any?) -> String? = ::cast; println(nullable(null))
+    val safe: (Any?) -> Int? = ::safe; println(safe("wrong")); println(safe(42))
+    val v: (Any?) -> V = ::cast; println(v(V(8)).value)
+    val a: (Any?) -> Array<String> = ::cast; println(a(arrayOf("item"))[0])
+    val member: (String) -> String = m16RefOwner()::same; println(member("bound")); println(m16RefEvaluations)
+    val unbound: (M16RefHolder, Int) -> Int = M16RefHolder::same; println(unbound(M16RefHolder(1), 7))
+    val ext: (String) -> String = String::m16RefToken; println(ext("value"))
+    val bound: () -> String = "value"::m16RefToken; println(bound())
+    val default: (String) -> String = ::m16RefDefaulted; println(default("default")); println(default is kotlin.reflect.KFunction<*>)
+    val unit: () -> Unit = "value"::m16RefToken; unit(); println(unit is kotlin.reflect.KFunction<*>)
+    println(m16RefForward<String>()("escaped")); println(m16RefForward<Int?>()(null))
+    try { text(null) } catch (e: NullPointerException) { println("null") }
+    try { text(1) } catch (e: ClassCastException) { println("cast") }
+    println((text as kotlin.reflect.KFunction<*>).name); println((text as kotlin.reflect.KFunction<*>).isInline)
+}
+
 fun main() {
+    println("[m16_reified_references_specialize_and_escape]")
+    caseM16ReifiedReferencesSpecializeAndEscape()
+    println("[m16_generic_capture_layout]")
+    caseM16GenericCaptureLayoutAndNestedObjects()
+    println("[m16_sam_default_tokens_and_reference_equality]")
+    caseM16SAMDefaultTokensAndReferenceEquality()
+    println("[m11_aliases_callable_reflection]")
+    caseM11AliasesAndCallableReflection()
+    println("[m11_callable_signatures_class_init]")
+    caseM11LoweredCallableSignaturesAndClassInitialization()
     println("[localFunctionCapturesKeepReceiversAndSharedCell]")
     officialGenericsResults.clear()
     caseLocalFunctionCapturesKeepReceiversAndSharedCell()
@@ -427,6 +556,10 @@ fun main() {
         "[Ljava.lang.Integer;", "[Ljava.lang.String;", "true", "true", "null", "cast",
         "9", "text", "false", "true"
     ))
+    println("[member_extension_properties_keep_both_receivers]")
+    caseOutputRegressionMemberExtensionProperties()
+    println("[result_map_preserves_unconstrained_lambda_result]")
+    caseOutputRegressionResultMapInference()
     println("[topLevelExtensionPropertiesReadAndWrite]")
     officialGenericsResults.clear()
     caseTopLevelExtensionPropertiesReadAndWrite()
@@ -465,4 +598,43 @@ fun main() {
     officialGenericsResults.clear()
     caseCallableReferenceCallByAllowsInapplicableMemberExtensions()
     check(officialGenericsResults == listOf("control:x", "custom:x", "custom:generic", "42", "42", "42", "map:0", "map:1", "member", "custom:named", "42", "reflect:7", "custom:safe"))
+}
+
+class OutputRegressionFormatter(private val prefix: String) {
+    private var stored = 0
+    private val String.label get() = prefix + this
+    private var String.total: Int
+        get() = prefix.length + length
+        set(value) { stored = value + length }
+    private val String.display get() = label + "=" + total
+
+    fun format(text: String?): String? = text?.display
+    fun update(text: String) {
+        text.total += 4
+        println(stored)
+    }
+}
+
+private fun caseOutputRegressionMemberExtensionProperties() {
+    val formatter = OutputRegressionFormatter("> ")
+    println(formatter.format("abc"))
+    println(formatter.format(null))
+    formatter.update("abc")
+}
+
+interface OutputRegressionOutcome { val message: String }
+class OutputRegressionValue(override val message: String) : OutputRegressionOutcome
+fun outputRegressionExecute() {}
+
+fun outputRegressionAnalyze(run: Boolean): OutputRegressionOutcome {
+    return if (run) {
+        runCatching { outputRegressionExecute() }
+            .map { OutputRegressionValue("success") }
+            .getOrElse { OutputRegressionValue("failure") }
+    } else OutputRegressionValue("skipped")
+}
+
+private fun caseOutputRegressionResultMapInference() {
+    println(outputRegressionAnalyze(true).message)
+    println(outputRegressionAnalyze(false).message)
 }

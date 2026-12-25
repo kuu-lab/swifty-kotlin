@@ -5,6 +5,32 @@ import Testing
 @Suite
 struct PrimitiveBitFunctionTypeTests {
 
+    @Test func floatingFromBitsUsesCompanionDeclarations() throws {
+        let ctx = try semaContext(from: """
+        fun single(bits: Int): Float = Float.fromBits(bits = bits)
+        fun double(bits: Long): Double = Double.Companion.fromBits(bits = bits)
+        fun legacy(bits: Int): Float = fromBits(bits = bits)
+        """, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let sourceFile = try #require(ctx.sourceManager.fileID(forPath: ctx.inputPath(0)))
+        let overloads = sema.bindings.callBindings.compactMap { expression, binding -> FunctionSignature? in
+            guard ast.arena.exprRange(expression)?.start.file == sourceFile,
+                  sema.symbols.symbol(binding.chosenCallee)?.fqName == ["kotlin", "fromBits"].map(ctx.interner.intern)
+            else { return nil }
+            return sema.symbols.functionSignature(for: binding.chosenCallee)
+        }
+        #expect(overloads.filter { $0.receiverType != nil }.count == 2)
+        #expect(overloads.filter { $0.receiverType == nil }.count == 1)
+    }
+
+    @Test func floatingFromBitsRejectsUnknownArgumentLabels() throws {
+        let ctx = try semaContext(from: """
+        fun invalid(): Float = Float.fromBits(wrong = 1065353216)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
+    }
+
     private static let sources: [String] = [
         """
         package sample0
@@ -100,6 +126,9 @@ struct PrimitiveBitFunctionTypeTests {
         let call = try #require(nameRefCallExprID(named: "xor", in: ast, interner: context.interner))
         let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
         #expect(sema.symbols.symbol(callee)?.fqName.map(context.interner.resolve) == ["kotlin", "Boolean", "xor"])
+        let flags = try #require(sema.symbols.symbol(callee)?.flags)
+        #expect(flags.contains(.compilerDefinedMember))
+        #expect(flags.intersection([.importedCompiledKotlinBody, .importedWithoutKotlinBody, .requiresLexicalExtensionScope]).isEmpty)
     }
 
     @Test
@@ -114,6 +143,49 @@ struct PrimitiveBitFunctionTypeTests {
         let declaration = try #require(sema.symbols.symbol(callee))
         #expect(declaration.fqName.map(context.interner.resolve) == ["kotlin", "Boolean", "not"])
         #expect(declaration.flags.contains(.operatorFunction))
+        #expect(declaration.flags.contains(.compilerDefinedMember))
+    }
+
+    @Test
+    func compilerDefinedBooleanRegistrationPreservesSourceDeclarationAndUpgradesArchiveStub() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let owner = ["kotlin", "Boolean"].map(interner.intern)
+        let name = interner.intern("xor")
+        let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
+        let range = SourceRange(start: location, end: location)
+        for sourceDeclared in [false, true] {
+            let symbols = SymbolTable()
+            let original = symbols.define(
+                kind: .function, name: name, fqName: owner + [name],
+                declSite: sourceDeclared ? range : nil,
+                visibility: .public, flags: sourceDeclared ? [] : [.synthetic, .infixFunction]
+            )
+            symbols.setFunctionSignature(
+                FunctionSignature(receiverType: types.booleanType, parameterTypes: [types.booleanType], returnType: types.booleanType),
+                for: original
+            )
+            symbols.setExternalLinkName("existing_xor", for: original)
+            let registered = registerSyntheticFunctionStub(
+                named: "xor", ownerFQName: owner, parentSymbol: nil,
+                receiverType: types.booleanType,
+                parameters: [(name: "other", type: types.booleanType, hasDefault: false, isVararg: false)],
+                returnType: types.booleanType, externalLinkName: "kk_bitwise_xor",
+                flags: [.synthetic, .infixFunction, .compilerDefinedMember],
+                matchReturnType: true, types: types, symbols: symbols, interner: interner
+            )
+            #expect(registered == original)
+            let flags = try #require(symbols.symbol(original)?.flags)
+            #expect(flags.contains(.compilerDefinedMember) == !sourceDeclared)
+            #expect(symbols.externalLinkName(for: original) == (sourceDeclared ? "existing_xor" : "kk_bitwise_xor"))
+        }
+    }
+
+    @Test
+    func compilerDefinedMemberFlagIsSeparateFromImportedCallableProvenance() {
+        let compilerMember = SymbolFlags.compilerDefinedMember
+        #expect(compilerMember.rawValue == UInt64(1) << 38)
+        #expect(compilerMember.intersection([.importedCompiledKotlinBody, .importedWithoutKotlinBody, .requiresLexicalExtensionScope]).isEmpty)
     }
 
     @Test(arguments: ["Int", "Long", "UInt", "ULong", "UByte", "UShort"])

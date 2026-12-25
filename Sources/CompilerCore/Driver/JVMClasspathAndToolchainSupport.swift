@@ -409,8 +409,22 @@ extension JVMPreparationPhase {
         guard let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) else { throw JVMFrontendError(message: "Missing JVM stdlib implementation directory.") }
         let platform = enumerator.compactMap { $0 as? URL }.filter { $0.pathExtension == "kt" }.sorted { $0.path < $1.path }
         guard !platform.isEmpty else { throw JVMFrontendError(message: "Empty JVM stdlib implementation profile.") }
-        let common = try JVMStdlibCatalog.manifest().commonSources.map { base.appendingPathComponent($0) }
-        for url in common + platform {
+        for relativePath in try JVMStdlibCatalog.manifest().commonSources {
+            let source = try JVMStdlibCatalog.read(relativePath, commonSource: true)
+            if relativePath.hasSuffix(BundledStdlibTemplate.fileSuffix) {
+                for output in try BundledStdlibTemplate.expand(source, at: relativePath) {
+                    let path = base.appendingPathComponent(output.relativePath + ".kt").path
+                    guard !ctx.sourceManager.containsFile(path: path) else {
+                        throw JVMFrontendError(message: "Duplicate JVM stdlib implementation path: " + output.relativePath)
+                    }
+                    _ = ctx.sourceManager.addFile(path: path, contents: output.contents, origin: .user)
+                }
+            } else {
+                let path = base.appendingPathComponent(relativePath).path
+                _ = ctx.sourceManager.addFile(path: path, contents: source, origin: .user)
+            }
+        }
+        for url in platform {
             let source = try Data(contentsOf: url)
             _ = ctx.sourceManager.addFile(path: url.path, contents: source, origin: .user)
         }

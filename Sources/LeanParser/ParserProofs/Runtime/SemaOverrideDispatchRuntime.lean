@@ -220,14 +220,6 @@ private def ImplementationSummary.add (summary : ImplementationSummary) (impleme
     else
       summary
 
-private def ImplementationSummary.merge (left right : ImplementationSummary) : ImplementationSummary :=
-  let withFirst := match right.first with
-    | some implementation => left.add implementation
-    | none => left
-  match right.second with
-  | some implementation => withFirst.add implementation
-  | none => withFirst
-
 private def ImplementationSummary.conflictsWith (summary : ImplementationSummary) (implementation : Nat) : Bool :=
   match summary.first with
   | none => false
@@ -237,64 +229,32 @@ private def ImplementationSummary.conflictsWith (summary : ImplementationSummary
       | some second => second != implementation
       | none => false)
 
-private def overrideImplementationMap (providers : List InterfaceProvider) :
-    Std.HashMap Nat ImplementationSummary := Id.run do
+-- The transport map is owner -> ancestors. Index an overriding
+-- implementation under each owner it overrides, not under its own owner.
+-- Keeping up to two distinct implementation IDs is enough to answer whether
+-- an ancestor provider has a different overriding implementation.
+private def overridingImplementationsByAncestor
+    (ancestors : Std.HashMap Nat (Std.HashSet Nat))
+    (providers : List InterfaceProvider) : Std.HashMap Nat ImplementationSummary := Id.run do
   let mut result : Std.HashMap Nat ImplementationSummary := {}
   for provider in providers do
     if provider.isOverride then
-      result := result.insert provider.ownerInterface
-        ((result.getD provider.ownerInterface {}).add provider.implementation)
-  return result
-
-private def inheritedImplementations (ancestors : Std.HashMap Nat (Std.HashSet Nat))
-    (overrideByOwner : Std.HashMap Nat ImplementationSummary) (owner : Nat) : ImplementationSummary := Id.run do
-  let mut result : ImplementationSummary := {}
-  for ancestor in ancestors.getD owner {} do
-    result := result.merge (overrideByOwner.getD ancestor {})
+      for ancestor in ancestors.getD provider.ownerInterface {} do
+        result := result.insert ancestor ((result.getD ancestor {}).add provider.implementation)
   return result
 
 private def fastUncoveredProviders (ancestors : Std.HashMap Nat (Std.HashSet Nat)) (covered : Nat → Bool)
-    (providers : List InterfaceProvider) : List InterfaceProvider := Id.run do
-  let overrideByOwner := overrideImplementationMap providers
-  let mut cache : Std.HashMap Nat ImplementationSummary := {}
-  let mut reversed : List InterfaceProvider := []
-  for candidate in providers do
-    if !covered candidate.ownerInterface then
-      let inherited ← match cache[candidate.ownerInterface]? with
-        | some summary => pure summary
-        | none => do
-          let summary := inheritedImplementations ancestors overrideByOwner candidate.ownerInterface
-          cache := cache.insert candidate.ownerInterface summary
-          pure summary
-      if !inherited.conflictsWith candidate.implementation then
-        reversed := candidate :: reversed
-  return reversed.reverse
+    (providers : List InterfaceProvider) : List InterfaceProvider :=
+  let overriding := overridingImplementationsByAncestor ancestors providers
+  providers.filter fun candidate =>
+    !covered candidate.ownerInterface &&
+      !(overriding.getD candidate.ownerInterface {}).conflictsWith candidate.implementation
 
-private def uniqueNatsInOrder (values : List Nat) : List Nat := Id.run do
-  let mut seen : Std.HashSet Nat := {}
-  let mut reversed := []
-  for value in values do
-    if !seen.contains value then
-      seen := seen.insert value
-      reversed := value :: reversed
-  return reversed.reverse
-
-private def fastClassify (superclassMembers : List Nat) (uncovered : List InterfaceProvider) :
-    Option Conflict :=
-  if !superclassMembers.isEmpty && uncovered.any (·.isConcrete) then
-    some (.superclass (superclassMembers ++ uncovered.map (·.implementation)))
-  else do
-    let depth ← (uncovered.map (·.depth)).min?
-    let nearest := uncovered.filter (·.depth == depth)
-    let branches := uniqueNatsInOrder (nearest.map (·.directInterface))
-    let implementations := uniqueNatsInOrder (nearest.map (·.implementation))
-    if nearest.any (·.isConcrete) && 1 < implementations.length && 1 < branches.length then
-      some (.interfaces (branches.mergeSort (· ≤ ·)))
-    else none
-
-private def fastDecide (ancestors : Std.HashMap Nat (Std.HashSet Nat)) (covered : Nat → Bool)
+-- Use the same classifier as the specification, whose @[csimp] theorem
+-- already selects the linear-time deduplication implementation.
+def fastDecide (ancestors : Std.HashMap Nat (Std.HashSet Nat)) (covered : Nat → Bool)
     (superclassMembers : List Nat) (providers : List InterfaceProvider) : Option Conflict :=
-  fastClassify superclassMembers (fastUncoveredProviders ancestors covered providers)
+  classify superclassMembers (fastUncoveredProviders ancestors covered providers)
 
 @[export kswiftk_lean_diamond_override_compute]
 def compute (context inputCount : USize) : IO Unit := do
@@ -388,7 +348,50 @@ def projection (ctx : USize) (id candidate : UInt32) (index : USize) : UInt64 :=
   readField ctx 5 id candidate index
 def kClassChild (ctx : USize) (id : UInt32) : UInt32 := (readField ctx 6 id 0 0).toUInt32
 
-mutual
+private theorem nextIndexDecreases (index count : USize) (inRange : index < count) :
+    count.toNat - (index + 1).toNat < count.toNat - index.toNat := by
+  have hi := USize.lt_iff_toNat_lt.mp inRange
+  have hc := USize.toNat_lt_size count
+  have nextWithin : index.toNat + 1 < USize.size := by omega
+  simp only [USize.toNat_add, USize.toNat_one]
+  change count.toNat - ((index.toNat + 1) % USize.size) < count.toNat - index.toNat
+  rw [Nat.mod_eq_of_lt nextWithin]
+  omega
+
+-- Argument rows have a finite count; only descent into child types is partial.
+@[specialize childMatches] private def functionListMatch
+    (childMatches : USize → Bool → UInt32 → UInt32 → Bool)
+    (ctx : USize) (wildcards : Bool) (lhs rhs group : UInt32)
+    (index count : USize) : Bool :=
+  if inRange : index < count then
+    childMatches ctx wildcards (functionChild ctx lhs group index)
+      (functionChild ctx rhs group index) &&
+      functionListMatch childMatches ctx wildcards lhs rhs group (index + 1) count
+  else true
+termination_by count.toNat - index.toNat
+decreasing_by exact nextIndexDecreases index count inRange
+
+@[inline] private def functionGroupMatch
+    (childMatches : USize → Bool → UInt32 → UInt32 → Bool)
+    (ctx : USize) (wildcards : Bool) (lhs rhs group : UInt32) : Bool :=
+  let count := functionCount ctx lhs group
+  count == functionCount ctx rhs group &&
+    functionListMatch childMatches ctx wildcards lhs rhs group 0 count
+
+@[specialize childMatches] private def nominalArgsMatch
+    (childMatches : USize → Bool → UInt32 → UInt32 → Bool)
+    (ctx : USize) (wildcards : Bool) (lhs rhs : UInt32)
+    (index count : USize) : Bool :=
+  if inRange : index < count then
+    let lhsArg := projection ctx lhs lhs index
+    let rhsArg := projection ctx rhs lhs index
+    projectionsMatch lhsArg rhsArg &&
+      (projectionTag lhsArg == 3 || childMatches ctx wildcards lhsArg.toUInt32 rhsArg.toUInt32) &&
+      nominalArgsMatch childMatches ctx wildcards lhs rhs (index + 1) count
+  else true
+termination_by count.toNat - index.toNat
+decreasing_by exact nextIndexDecreases index count inRange
+
 partial def typesMatch (ctx : USize) (wildcards : Bool) (lhs rhs : UInt32) : Bool :=
   if lhs == rhs then true
   else
@@ -405,39 +408,18 @@ partial def typesMatch (ctx : USize) (wildcards : Bool) (lhs rhs : UInt32) : Boo
         | 7 =>
           -- The upper shape bits encode suspend and receiver presence.
           (left >>> 10) == (right >>> 10) && nullableMatch left right &&
-            functionGroupMatch ctx wildcards lhs rhs 0 &&
+            functionGroupMatch typesMatch ctx wildcards lhs rhs 0 &&
             ((left &&& 2048) == 0 || typesMatch ctx wildcards (functionChild ctx lhs 1) (functionChild ctx rhs 1)) &&
-            functionGroupMatch ctx wildcards lhs rhs 2 &&
+            functionGroupMatch typesMatch ctx wildcards lhs rhs 2 &&
             typesMatch ctx wildcards (functionChild ctx lhs 3) (functionChild ctx rhs 3) &&
-            functionGroupMatch ctx wildcards lhs rhs 4
+            functionGroupMatch typesMatch ctx wildcards lhs rhs 4
         | 8 =>
           sameIdentity ctx lhs rhs && nullableMatch left right &&
             (let count := nominalCount ctx lhs
-             count == nominalCount ctx rhs && nominalArgsMatch ctx wildcards lhs rhs 0 count)
+             count == nominalCount ctx rhs && nominalArgsMatch typesMatch ctx wildcards lhs rhs 0 count)
         | 9 => nullableMatch left right &&
             typesMatch ctx wildcards (kClassChild ctx lhs) (kClassChild ctx rhs)
         | _ => false
-
-partial def functionGroupMatch (ctx : USize) (wildcards : Bool) (lhs rhs group : UInt32) : Bool :=
-  let count := functionCount ctx lhs group
-  count == functionCount ctx rhs group && functionListMatch ctx wildcards lhs rhs group 0 count
-
-partial def functionListMatch (ctx : USize) (wildcards : Bool)
-    (lhs rhs group : UInt32) (index count : USize) : Bool :=
-  index == count ||
-    (typesMatch ctx wildcards (functionChild ctx lhs group index) (functionChild ctx rhs group index) &&
-     functionListMatch ctx wildcards lhs rhs group (index + 1) count)
-
-partial def nominalArgsMatch (ctx : USize) (wildcards : Bool)
-    (lhs rhs : UInt32) (index count : USize) : Bool :=
-  if index == count then true
-  else
-    let lhsArg := projection ctx lhs lhs index
-    let rhsArg := projection ctx rhs lhs index
-    projectionsMatch lhsArg rhsArg &&
-      (projectionTag lhsArg == 3 || typesMatch ctx wildcards lhsArg.toUInt32 rhsArg.toUInt32) &&
-      nominalArgsMatch ctx wildcards lhs rhs (index + 1) count
-end
 
 @[export kswiftk_lean_method_identity_compute]
 def compute (context : USize) (wildcards : Bool) (lhs rhs : UInt32) : Bool :=

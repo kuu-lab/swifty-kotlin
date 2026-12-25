@@ -5,7 +5,7 @@ import kotlin.experimental.ExperimentalTypeInference
 // The empty-receiver message is "Empty array can't be reduced." (verified
 // against kotlinc), distinct from the List/Iterable wording.
 
-public fun <T, R> Array<T>.fold(initial: R, operation: (R, T) -> R): R {
+public fun <T, R> Array<out T>.fold(initial: R, operation: (R, T) -> R): R {
     var acc = initial
     var i = 0
     val sz = this.size
@@ -16,7 +16,7 @@ public fun <T, R> Array<T>.fold(initial: R, operation: (R, T) -> R): R {
     return acc
 }
 
-public fun <T, R> Array<T>.foldIndexed(initial: R, operation: (Int, R, T) -> R): R {
+public fun <T, R> Array<out T>.foldIndexed(initial: R, operation: (Int, R, T) -> R): R {
     var acc = initial
     var i = 0
     val sz = this.size
@@ -27,9 +27,9 @@ public fun <T, R> Array<T>.foldIndexed(initial: R, operation: (Int, R, T) -> R):
     return acc
 }
 
-public fun <T> Array<T>.reduce(operation: (T, T) -> T): T {
+public inline fun <S, T : S> Array<out T>.reduce(operation: (S, T) -> S): S {
     if (this.size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
-    var acc = this[0]
+    var acc: S = this[0]
     var i = 1
     val sz = this.size
     while (i < sz) {
@@ -39,9 +39,9 @@ public fun <T> Array<T>.reduce(operation: (T, T) -> T): T {
     return acc
 }
 
-public fun <T> Array<T>.reduceIndexed(operation: (Int, T, T) -> T): T {
+public inline fun <S, T : S> Array<out T>.reduceIndexed(operation: (Int, S, T) -> S): S {
     if (this.size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
-    var acc = this[0]
+    var acc: S = this[0]
     var i = 1
     val sz = this.size
     while (i < sz) {
@@ -51,9 +51,9 @@ public fun <T> Array<T>.reduceIndexed(operation: (Int, T, T) -> T): T {
     return acc
 }
 
-public fun <T> Array<T>.reduceOrNull(operation: (T, T) -> T): T? {
+public inline fun <S, T : S> Array<out T>.reduceOrNull(operation: (S, T) -> S): S? {
     if (this.size == 0) return null
-    var acc = this[0]
+    var acc: S = this[0]
     var i = 1
     val sz = this.size
     while (i < sz) {
@@ -63,9 +63,9 @@ public fun <T> Array<T>.reduceOrNull(operation: (T, T) -> T): T? {
     return acc
 }
 
-public fun <T> Array<T>.reduceIndexedOrNull(operation: (Int, T, T) -> T): T? {
+public inline fun <S, T : S> Array<out T>.reduceIndexedOrNull(operation: (Int, S, T) -> S): S? {
     if (this.size == 0) return null
-    var acc = this[0]
+    var acc: S = this[0]
     var i = 1
     val sz = this.size
     while (i < sz) {
@@ -200,6 +200,17 @@ public inline fun <S, T : S> Array<out T>.reduceRight(operation: (T, S) -> S): S
     var index = size - 2
     while (index >= 0) {
         accumulator = operation(this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
+public inline fun <S, T : S> Array<out T>.reduceRightIndexed(operation: (Int, T, S) -> S): S {
+    if (size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
+    var accumulator: S = this[size - 1]
+    var index = size - 2
+    while (index >= 0) {
+        accumulator = operation(index, this[index], accumulator)
         index--
     }
     return accumulator

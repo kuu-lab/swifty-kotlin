@@ -25,9 +25,8 @@ extension DataFlowSemaPhase {
         // The constructor and field live in bundled Kotlin source. A
         // synthetic constructor here has no body or runtime link name and
         // emits a reference to the undefined `AtomicNativePtr` symbol.
-        // Receiver operations are source-backed extensions in
-        // `Stdlib/kotlin/concurrent/atomics/AtomicNativePtr/`; synthetic member
-        // stubs would also emit unresolved bare-symbol calls.
+        // The receiver operations are members of the bundled Kotlin class;
+        // synthetic member stubs would emit unresolved bare-symbol calls.
     }
 }
 
@@ -108,53 +107,6 @@ extension DataFlowSemaPhase {
     }
 }
 
-/// Residual compiler/runtime support for kotlin.time.Clock (STDLIB-TIME-086).
-///
-/// `Clock` and the public `Clock.System.now()` API are source-backed. This
-/// residual file retains only the interface shell and the Companion anchor
-/// required by source loading. `Clock` is user-implementable, so `now()` must
-/// remain an interface member for virtual dispatch to work.
-///
-/// `Clock.System` is declared by the bundled source itself as
-/// `object System : Clock` in Stdlib/kotlin/time/Clock/Clock.kt, so it gets a
-/// real itable entry for `now()` and needs no synthetic anchor here.
-///
-/// kotlin.time.Instant itself is registered by
-/// HeaderHelpers+SyntheticInstantStubs.swift; this file only re-resolves the
-/// existing Instant symbol to use as the return type of Clock.now().
-extension DataFlowSemaPhase {
-    func registerSyntheticClockStubs(
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) {
-        let kotlinTimePkg = ensurePackage(
-            path: ["kotlin", "time"],
-            symbols: symbols,
-            interner: interner
-        )
-
-        _ = ensureClassSymbol(
-            named: "Instant",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
-
-        let clockSymbol = ensureInterfaceSymbol(
-            named: "Clock",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
-        _ = ensureSyntheticCompanionSymbol(
-            ownerSymbol: clockSymbol,
-            symbols: symbols,
-            interner: interner
-        )
-    }
-
-}
-
 extension DataFlowSemaPhase {
 
     func registerSyntheticPrimitiveCompanionAnchors(
@@ -189,30 +141,34 @@ extension DataFlowSemaPhase {
         kotlinPkg: [InternedString]
     ) {
         let booleanSymbol = ensureClassSymbol(named: "Boolean", in: kotlinPkg, symbols: symbols, interner: interner)
-        let operations: [(String, String, SymbolFlags, Bool)] = [
-            ("not", "kk_op_not", .operatorFunction, false),
-            ("and", "kk_bitwise_and", .infixFunction, true),
-            ("or", "kk_bitwise_or", .infixFunction, true),
-            ("xor", "kk_bitwise_xor", .infixFunction, true),
-        ]
-        for (name, externalLinkName, fixity, takesOperand) in operations {
-            registerSyntheticFunctionStub(
-                named: name,
-                ownerFQName: kotlinPkg + [interner.intern("Boolean")],
-                parentSymbol: booleanSymbol,
-                receiverType: types.booleanType,
-                parameters: takesOperand ? [(name: "other", type: types.booleanType, hasDefault: false, isVararg: false)] : [],
-                returnType: types.booleanType,
-                externalLinkName: externalLinkName,
-                flags: [.synthetic, fixity, .compilerDefinedMember],
-                matchReturnType: true,
-                requireSyntheticOrNoDeclSiteForExisting: true,
-                existingFlagsToInsert: [.compilerDefinedMember],
-                types: types,
-                symbols: symbols,
-                interner: interner
-            )
-        }
+        let context = SyntheticStubRegistrationContext(
+            ownerFQName: kotlinPkg + [interner.intern("Boolean")],
+            parentSymbol: booleanSymbol
+        )
+        let binaryOperations = [("and", "kk_bitwise_and"), ("or", "kk_bitwise_or"), ("xor", "kk_bitwise_xor")]
+        registerSyntheticFunctionStubs(
+            [SyntheticFunctionStubSpec(
+                name: "not",
+                externalLinkName: "kk_op_not",
+                receiverType: .boolean,
+                parameters: [],
+                returnType: .boolean,
+                flags: [.synthetic, .operatorFunction, .compilerDefinedMember]
+            )] + binaryOperations.map { name, externalLinkName in
+                SyntheticFunctionStubSpec(
+                    name: name,
+                    externalLinkName: externalLinkName,
+                    receiverType: .boolean,
+                    parameters: [SyntheticStubParameterSpec(name: "other", type: .boolean)],
+                    returnType: .boolean,
+                    flags: [.synthetic, .infixFunction, .compilerDefinedMember]
+                )
+            },
+            context: context,
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
     }
 
     func registerSyntheticCharArithmetic(
@@ -237,8 +193,6 @@ extension DataFlowSemaPhase {
                 externalLinkName: link,
                 flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
                 matchReturnType: true,
-                requireSyntheticOrNoDeclSiteForExisting: true,
-                existingFlagsToInsert: [.compilerDefinedMember],
                 types: types,
                 symbols: symbols,
                 interner: interner
@@ -275,8 +229,6 @@ extension DataFlowSemaPhase {
                         externalLinkName: result == types.doubleType ? doubleLink : result == types.floatType ? floatLink : integralLink,
                         flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
                         matchReturnType: true,
-                        requireSyntheticOrNoDeclSiteForExisting: true,
-                        existingFlagsToInsert: [.compilerDefinedMember],
                         types: types,
                         symbols: symbols,
                         interner: interner
@@ -316,8 +268,6 @@ extension DataFlowSemaPhase {
                     externalLinkName: link,
                     flags: takesOperand ? [.synthetic, .infixFunction, .compilerDefinedMember] : [.synthetic, .compilerDefinedMember],
                     matchReturnType: true,
-                    requireSyntheticOrNoDeclSiteForExisting: true,
-                    existingFlagsToInsert: [.compilerDefinedMember],
                     types: types,
                     symbols: symbols,
                     interner: interner
@@ -350,8 +300,6 @@ extension DataFlowSemaPhase {
                     externalLinkName: link,
                     flags: [.synthetic, .infixFunction, .compilerDefinedMember],
                     matchReturnType: true,
-                    requireSyntheticOrNoDeclSiteForExisting: true,
-                    existingFlagsToInsert: [.compilerDefinedMember],
                     types: types,
                     symbols: symbols,
                     interner: interner
@@ -1125,6 +1073,24 @@ extension DataFlowSemaPhase {
             )
         }
     }
+    func registerBootstrapStringComparison(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        guard let stringClass = types.stringClassSymbol,
+              let owner = symbols.symbol(stringClass)
+        else { return }
+        // Bootstrap Native/Wasm when no stdlib source or archive supplies
+        // this operator. JVM uses its own declarations and emit path.
+        registerSyntheticFunctionStub(
+            named: "compareTo", ownerFQName: owner.fqName, parentSymbol: stringClass,
+            receiverType: types.stringType,
+            parameters: [("other", types.stringType, false, false)],
+            returnType: types.intType, externalLinkName: "__kk_string_compareTo_member",
+            flags: [.synthetic, .operatorFunction],
+            types: types, symbols: symbols, interner: interner
+        )
+    }
+
     private func ensureKotlinTextPackage(
         symbols: SymbolTable,
         interner: StringInterner

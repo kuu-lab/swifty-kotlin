@@ -1,4 +1,4 @@
-import ParserProofs.StatementRanges
+import ParserProofs.StatementParsingPlans
 
 namespace ParserProofs.Tests
 

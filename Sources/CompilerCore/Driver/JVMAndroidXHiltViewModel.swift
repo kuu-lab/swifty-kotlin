@@ -4,11 +4,6 @@ extension JVMClasspathIndex {
     static let hiltFacade = "androidx/hilt/navigation/compose/HiltViewModelKt"
     static let viewModelFacade = "androidx/lifecycle/viewmodel/compose/ViewModelKt"
     static let localOwner = "androidx/lifecycle/viewmodel/compose/LocalViewModelStoreOwner"
-    static let storeOwner = "Landroidx/lifecycle/ViewModelStoreOwner;"
-    static let factory = "Landroidx/lifecycle/ViewModelProvider$Factory;"
-    static let model = "Landroidx/lifecycle/ViewModel;"
-    static let extras = "Landroidx/lifecycle/viewmodel/CreationExtras;"
-    static let composerType = "Landroidx/compose/runtime/Composer;"
 
     static func isReifiedHiltViewModel(owner: String, name: String, descriptor: String) -> Bool {
         LeanHiltViewModelPlanner.classifyReified(owner: owner, name: name, descriptor: descriptor) == .legacy

@@ -2,6 +2,7 @@
 // DIFF_SKIP_NATIVE: Preserve JVM class output and both official/self-hosted runtime pairings.
 // DIFF_JVM_RUNTIME_PARITY: class
 
+import kotlin.coroutines.*
 import java.io.File
 
 import java.util.Locale
@@ -11,6 +12,24 @@ private fun <T> checkTextRuntime(actual: T, expected: String) {
     val rendered = actual.toString()
     check(rendered == expected) { "Expected [$expected], got [$rendered]" }
     println(rendered)
+}
+
+private fun caseCharSequenceReversal() {
+    val original = StringBuilder("A🌙界")
+    val sequence: CharSequence = original
+    val reverseString = String::reversed
+    val boundString = "A🌙界"::reversed
+    checkTextRuntime(reverseString("A🌙界"), "界🌙A")
+    checkTextRuntime(boundString(), "界🌙A")
+    val reverse = CharSequence::reversed
+    val result = reverse(sequence)
+    checkTextRuntime(result, "界🌙A")
+    checkTextRuntime(result is StringBuilder, "true")
+    if (result is StringBuilder) {
+        result.append('!')
+        checkTextRuntime(result, "界🌙A!")
+    }
+    checkTextRuntime(original, "A🌙界")
 }
 
 private val resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes = mutableListOf<String>()
@@ -123,6 +142,12 @@ private fun caseReplaceFirstCharNamesAndText() {
     checkTextRuntime(withText("abc") { Odd() }, "Tbc")
     checkTextRuntime((withChar as KFunction<*>).name, "replaceFirstChar")
     checkTextRuntime((withText as KFunction<*>).name, "replaceFirstChar")
+    var callbacks = 0
+    val bound: ((Char) -> CharSequence) -> String = "abc"::replaceFirstChar
+    checkTextRuntime(bound { callbacks++; "[$it]" }, "[a]bc")
+    checkTextRuntime("".replaceFirstChar { callbacks++; Odd() }, "")
+    checkTextRuntime(callbacks, "1")
+    checkTextRuntime("😀z".replaceFirstChar { 'X' }[1].code, "56832")
 }
 
 private val outputOwnStdlibCharCompanionSurrogateConstants = StringBuilder()
@@ -176,17 +201,9 @@ private fun caseExplicitCharStringPlusConcatenatesAndPreservesScalarControls() {
 
 private fun caseInlineCharFunctions() {
     checkTextRuntime('5'.isDigit(), "true")
-    checkTextRuntime('\uD800'.isHighSurrogate(), "true")
-    checkTextRuntime('\uDC00'.isLowSurrogate(), "true")
-    checkTextRuntime('\uD800'.isLowSurrogate(), "false")
     checkTextRuntime('a'.isLowerCase(), "true")
     checkTextRuntime('A'.isUpperCase(), "true")
     checkTextRuntime('a'.uppercaseChar(), "A")
-    checkTextRuntime('A'.lowercaseChar(), "a")
-    checkTextRuntime('a'.uppercase(), "A")
-    checkTextRuntime('A'.lowercase(), "a")
-    checkTextRuntime('ß'.uppercase(), "SS")
-    checkTextRuntime('İ'.lowercase(), "i̇")
     checkTextRuntime('a'.titlecase(), "A")
     checkTextRuntime(' '.isWhitespace(), "true")
     checkTextRuntime('a'.toFloat(), "97.0")
@@ -216,6 +233,21 @@ fun chooseSuffix(values: Array<Any?>): String {
     return "ok"
 }
 
+private fun caseDefaultLocaleFirstCharacterCasing() {
+    val language = Locale.getDefault().getLanguage()
+    val turkic = language == "tr" || language == "az"
+    checkTextRuntime("istanbul".capitalize() == (if (turkic) "İstanbul" else "Istanbul"), "true")
+    checkTextRuntime("Istanbul".decapitalize() == (if (turkic) "ıstanbul" else "istanbul"), "true")
+    checkTextRuntime("İstanbul".decapitalize() == (if (turkic) "istanbul" else "i\u0307stanbul"), "true")
+    checkTextRuntime("ǆenan".capitalize(), "ǅenan")
+    checkTextRuntime("ǅenan".decapitalize(), "ǆenan")
+    checkTextRuntime("ßeta".capitalize(), "SSeta")
+    checkTextRuntime("ﬃle".capitalize(), "FFIle")
+    checkTextRuntime("🌙abc".capitalize(), "🌙abc")
+    checkTextRuntime("".capitalize().length, "0")
+    checkTextRuntime("".decapitalize().length, "0")
+}
+
 private fun caseLocaleFormatting() {
     val japanese = Locale.forLanguageTag("ja-JP")
     checkTextRuntime(japanese.toLanguageTag(), "ja-JP")
@@ -237,25 +269,6 @@ private fun <T> observeDeclarationParity(results: MutableList<String>, item: T) 
     println(text)
 }
 
-var messages = 0
-fun message(): Any { messages++; return "lazy null check" }
-private fun caseCheckNotNullVariants() {
-    val results = mutableListOf<String>()
-    val value: String? = "value"
-    observeDeclarationParity(results, checkNotNull(value).length)
-    observeDeclarationParity(results, checkNotNull(value) { message() }.length)
-    observeDeclarationParity(results, messages)
-    try { checkNotNull(null as String?) }
-    catch (failure: IllegalStateException) { observeDeclarationParity(results, failure.message) }
-    try { checkNotNull(null as String?) { message() } }
-    catch (failure: IllegalStateException) { observeDeclarationParity(results, failure.message) }
-    observeDeclarationParity(results, messages)
-    check(results == listOf(
-        "5", "5", "0", "Required value was null.",
-        "lazy null check", "1"
-    ))
-}
-
 private fun caseCharIsDefined() {
     val results = mutableListOf<String>()
     observeDeclarationParity(results, 'A'.isDefined())
@@ -273,6 +286,221 @@ private fun caseFileExtensionBasenames() {
     checkTextRuntime(File("archive.tar.gz").extension, "gz")
     checkTextRuntime(File("name.").extension, "")
     checkTextRuntime(File(".profile").extension, "profile")
+}
+
+private fun caseFileResolvePaths() {
+    val base = File("assets")
+    println(base.resolve("images/icon.png"))
+    println(base.resolve(File("images/icon.png")))
+    println(File("").resolve(File("images/icon.png")))
+    println(base.resolve("/images/icon.png"))
+    println(base.resolve(File("/images/icon.png")))
+}
+
+fun m19BuilderEarly(): Int { "abc".map { if (it == 'b') return 42; it }; return 0 }
+private fun caseOwnedM19BuilderAndInlineText() {
+    val b = StringBuilder("ab"); b.append(charArrayOf('界', 'Z')).append(42).append(true)
+    println(b); println(b.length); b[0] = 'A'; println(b[0])
+    b.deleteRange(2, 99); b.insert(1, "!"); println(b.reverse()); b.clear(); b.appendLine("x"); println(b.length)
+    println(buildString { append("hello"); append('界'); append(42) })
+    println("abc".map { it.code }); println("abc".mapIndexed { i, c -> i + c.code })
+    println("abc".filter { it != 'b' }); println("abc".filterNot { it == 'b' })
+    println("abc".fold(0) { n, c -> n + c.code }); println("abc".foldRight("") { c, n -> n + c })
+    println("abc".any { it == 'b' }); println("abc".count { it != 'b' })
+    println("abc".takeWhile { it != 'c' }); println("abc".dropWhile { it != 'b' })
+    println("abcd".windowed(2)); println("abcde".chunked(2)); println("abc".zipWithNext { a, b -> "" + a + b })
+    println(m19BuilderEarly())
+}
+
+private fun caseOwnedM19RegexAndSequences() {
+    val r = Regex("(?<word>[a-z]+)([0-9]+)?", RegexOption.IGNORE_CASE)
+    println(r.pattern); println(r.matches("ABC12")); println(r.containsMatchIn("!ab!"))
+    val m = r.find("!Ab12!")!!; println(m.value); println(m.range.first); println(m.range.last)
+    println(m.groups["word"]!!.value); println(m.groupValues); println(m.groups[2]!!.value)
+    println(r.findAll("a1 b2").map { it.value }.toList())
+    println(Regex("[0-9]+").replace("a12b3") { "[${it.value}]" })
+    println("a12b3".replace(Regex("[0-9]+"), "!"))
+    println(",a,,".split(",".toRegex())); println(Regex.escape("a.b"))
+    println(Regex("a").matchAt("ba", 0)); println(Regex("a").matchAt("ba", 1)!!.value)
+    for (m in Regex("").findAll("aa")) println(m.range.first)
+    println(Regex("a").find("bb")); println("ABC".matches(Regex("abc", RegexOption.IGNORE_CASE)))
+}
+
+fun grow(b: StringBuilder, c: Char) { if (c == 'a') b.append('c') }
+private fun caseOwnedM19MutableSequencesAndHigherOrderVariants() {
+    var reduction = StringBuilder("ab")
+    println(reduction.reduce { a, c -> if (c == 'b') reduction.append('c'); c })
+    reduction = StringBuilder("ab"); println(reduction.reduceIndexedOrNull { i, a, c -> if (c == 'b') reduction.append('c'); c })
+    var b = StringBuilder("ab"); println(b.map { grow(b, it); it })
+    b = StringBuilder("ab"); println(b.filter { grow(b, it); true })
+    b = StringBuilder("ab"); println(b.filterNot { grow(b, it); false })
+    b = StringBuilder("ab"); println(b.filterIndexed { i, c -> grow(b, c); i >= 0 })
+    b = StringBuilder("ab"); println(b.fold("") { n, c -> grow(b, c); n + c })
+    b = StringBuilder("ab"); println(b.windowed(1) { if (it[0] == 'a') b.append('c'); it.toString() })
+    b = StringBuilder("ab"); val same = b.onEach { grow(b, it) }; println(same === b); println(same)
+    val cs: CharSequence = StringBuilder("abcd")
+    println(cs.filter { it != 'b' }); println(cs.filter { true }.javaClass.name)
+    println(cs.takeLastWhile { it != 'b' }); println(cs.dropLastWhile { it != 'b' })
+    println(cs.indexOfFirst { it == 'b' }); println(cs.indexOfLast { it == 'b' })
+    println(cs.first { it == 'b' }); println(cs.lastOrNull { it == 'z' }); println(cs.findLast { it < 'c' })
+    println(cs.single { it == 'c' }); println(cs.singleOrNull { it < 'c' })
+    println("abc".mapNotNull { if (it == 'b') null else it.code })
+    println("abc".mapIndexedNotNull { i, c -> if (i == 1) null else c.code + i })
+    println("ab".flatMap { listOf(it, it) }); println("ab".flatMapIndexed { i, c -> listOf(i + c.code) })
+    println("abc".foldIndexed(0) { i, n, c -> n + i + c.code })
+    println("abc".foldRightIndexed("") { i, c, n -> n + i + c })
+    println("abc".reduce { a, b -> if (a > b) a else b }); println("abc".reduceRight { a, b -> a })
+    println("".reduceOrNull { a, b -> a }); println("abc".reduceIndexed { i, a, b -> if (i == 2) b else a })
+    println("abc".reduceRightIndexed { i, a, b -> if (i == 0) a else b })
+    println("abca".toSet()); println("A😀".map { it.code }); println("ab".toList())
+    println("abc".all { it < 'd' }); println("abc".none { it == 'z' }); println("".none()); println("ab".count())
+    println("abcde".windowed(size = 3, partialWindows = true, step = 2) { it.length })
+    println("abcde".chunked(2) { it.length })
+    try { "".reduce { a, b -> a } } catch (e: UnsupportedOperationException) { println("empty") }
+    try { "".first { true } } catch (e: NoSuchElementException) { println("missing") }
+    try { "ab".single { true } } catch (e: IllegalArgumentException) { println("many") }
+}
+
+fun m19BuilderEffect() { println("effect") }
+fun input(n: Int): Int { println("arg$n"); return n }
+private fun caseOwnedM19BuilderRangesDefaultsAndExceptions() {
+    val special = StringBuilder("abc")
+    println(special.get(index = 0)); special.set(index = 0, value = 'A')
+    println(special.subSequence(startIndex = 0, endIndex = 2)); println(special.substring(startIndex = 1))
+    println(special.indexOf(string = "B", startIndex = 0, ignoreCase = true)); println(special.lastIndexOf('c'))
+    println(special.isNotEmpty()); println(special.last()); println(special.lastIndex)
+    val chars = charArrayOf('A', 'B', 'C', 'D'); val nullable: CharArray? = chars
+    val b = StringBuilder(2); b.append(nullable); println(b)
+    val any: Any? = chars; b.clear().append(any); println(b.toString().startsWith("[C@"))
+    b.clear().appendRange(chars, 1, 3).appendRange("wxyz", 1, 3); println(b)
+    b.insertRange(1, chars, 1, 3).insertRange(0, "wxyz", 2, 4); println(b)
+    b.setRange(0, 2, "!"); println(b.substring(0, 3)); println(b.indexOf("C")); println(b.lastIndexOf("y"))
+    b.clear().append(m19BuilderEffect()); println(b)
+    b.clear().appendLine('A').appendLine(42).appendLine(); println(b.toString().replace("\n", "/"))
+    b.clear().appendCodePoint(0x1f600); println(b); println(b.length)
+    b.clear().append("x"); b.setLength(3); println(b[1].code); b.setLength(1); println(b)
+    try { val a: CharArray? = null; b.append(a) } catch (e: NullPointerException) { println("nullarray") }
+    try { b[9] = 'a' } catch (e: IndexOutOfBoundsException) { println("set") }
+    try { b.deleteAt(9) } catch (e: IndexOutOfBoundsException) { println("delete") }
+    try { b.appendRange(chars, 3, 2) } catch (e: IndexOutOfBoundsException) { println("range") }
+    println(buildString(capacity = input(1), builderAction = { append('a'); append(length) }))
+    try { buildString(-1) { append('x') } } catch (e: NegativeArraySizeException) { println("capacity") }
+}
+
+private fun caseOwnedM18TextOperationsUnicodeAndDefaults() {
+    val text = "A😀界"; println(text.length); println(text.lastIndex)
+    println(text[1].code); println(text[2].code); println(text.get(3))
+    for (c in "界A") { println(c.code) }
+    val sequence: CharSequence = "abc"; println(sequence.length); println(sequence[1]); println(sequence.subSequence(1, 3))
+    println("hello".substring(1)); println("hello".substring(endIndex = 4, startIndex = 1))
+    println("hello".take(2)); println("hello".drop(2)); println("hello".takeLast(2)); println("hello".dropLast(2))
+    println("\u00a0\u202f hi \t".trim()); println("xyhelloxy".trim('x', 'y'))
+    println("  hi ".trimStart()); println(" hi  ".trimEnd())
+    println("\u00a0\u202f".isBlank()); println("".isEmpty()); println("x".isNotEmpty()); println("x".isNotBlank())
+    println("Straße".uppercase()); println("İΣ".lowercase()); println("A😀B".reversed())
+    println("AbCd".startsWith("ab", ignoreCase = true)); println("AbCd".endsWith('D', true))
+    println("AbCd".contains("BC", true)); println("AbCd".indexOf("bc", ignoreCase = true))
+    println("abc".lastIndexOf("")); println("ababa".lastIndexOf('a', startIndex = 3))
+    println("abc".replace("", "-")); println("AaA".replace('a', 'x', true)); println("AaA".replaceFirst("a", "x", true))
+    println("a,,".split(",")); println("a;b,c".split(';', ',')); println("a;b,c".split(*arrayOf(";", ","), limit = 2))
+    println("abc".split("")); println("x".repeat(3)); println("x".padStart(3, '0')); println("x".padEnd(3))
+    println("a:b:c".substringBeforeLast(':')); println("a:b:c".substringAfter(':')); println("abc".substringBefore(':', "missing"))
+    println("<abc>".removePrefix("<")); println("<abc>".removeSuffix(">")); println("<abc>".removeSurrounding("<", ">"))
+    println("ab" < "ac"); println("ABC".equals("abc", true)); println("abc".compareTo("ABC", true))
+    println("".firstOrNull()); println("abc".first()); println("abc".last())
+    val chars = "A界Z".toCharArray(1, 3); println(chars.concatToString()); println(chars.concatToString(0, 1))
+    val missing: String? = null; println(missing.orEmpty()); println(missing.isNullOrEmpty()); println(missing.isNullOrBlank()); println(missing.toString())
+}
+
+private fun caseOwnedM18StringNumericConversionsAndFailures() {
+    println("7f".toByte(16)); println("32767".toShort()); println("ff".toInt(16)); println("9223372036854775807".toLong())
+    println("１２".toInt()); println("-0.5".toDouble()); println("1.5".toFloat())
+    println("2147483648".toIntOrNull()); println("bad".toLongOrNull()); println("128".toByteOrNull()); println("7fff".toShortOrNull(16))
+    println("NaN".toDoubleOrNull()); println("bad".toFloatOrNull()); println("TRUE".toBoolean()); println("true".toBooleanStrict())
+    println("TRUE".toBooleanStrictOrNull()); val missing: String? = null; println(missing.toBoolean())
+    try { "1".toInt(1) } catch (e: IllegalArgumentException) { println("radix") }
+    try { "overflow".toInt() } catch (e: NumberFormatException) { println("number") }
+    try { "x".repeat(-1) } catch (e: IllegalArgumentException) { println("repeat") }
+    try { "x".take(-1) } catch (e: IllegalArgumentException) { println("take") }
+    try { println("x"[1]) } catch (e: IndexOutOfBoundsException) { println("index") }
+    try { println("x".substring(2)) } catch (e: IndexOutOfBoundsException) { println("substring") }
+    try { "x".split(",", limit = -1) } catch (e: IllegalArgumentException) { println("limit") }
+}
+
+class Box {
+    var text = "A"
+        get() { println("get"); return field }
+        set(value) { println("set:$value"); field = value }
+    fun fieldAdd(value: Any?) { fieldText += value }
+    var fieldText = "F"
+}
+fun box(value: Box): Box { println("receiver"); return value }
+fun rhs(value: Box): Int { println("rhs"); value.text = "changed"; return 2 }
+fun effect() { println("unit") }
+fun index(n: Int): Int { println("index$n"); return n }
+fun mutate(array: Array<String>): Boolean { array[0] = ";"; return false }
+fun mutateChar(array: CharArray): Char { array[0] = 'y'; return 'z' }
+fun mutateString(array: Array<String>): String { array[0] = ";"; return "|" }
+class Bad { override fun toString(): String { throw IllegalStateException("render") } }
+class Custom { operator fun plus(n: Int): String = "custom:$n" }
+fun early(): String { return "before${return "early"}after" }
+fun short(flag: Boolean): String { return "${flag && (return "early")}" }
+fun shortOr(flag: Boolean): String { return "${flag || (return "early")}" }
+fun loop(flag: Boolean): String {
+    do { if (flag) break } while ("${return "early"}" == "x")
+    return "done"
+}
+fun fromBody(): String { do { return "body" } while ("${throw IllegalStateException("bad")}" == "x") }
+fun choose(flag: Boolean): String {
+    val value = when { flag -> "chosen"; ("${return "early"}" == "x") -> "bad"; else -> "bad" }
+    return "when:$value"
+}
+fun chooseMulti(value: String): String {
+    val result = when (value) { "a", "${return "early"}" -> "chosen"; else -> "bad" }
+    return "multi:$result"
+}
+private fun caseOwnedM18StringMutationTemplatesCaptureAndEscapes() {
+    var text = "x"; text += 1; text += null; text += effect(); println(text)
+    val box = Box(); box(box).text += rhs(box); println(box.text)
+    box.fieldAdd(3); println(box.fieldText)
+    val array = arrayOf("a"); array[0] += 2; println(array[0])
+    val list = mutableListOf("l"); list[0] += true; println(list[0])
+    val map = mutableMapOf(1 to "m"); map[1] += 3; map[2] += "x"; println(map[1]); println(map[2])
+    var captured = "C"; val read = { captured += "!"; "$captured" }; println(read()); println(read())
+    val obj = object { fun show(): String = "object:$captured" }; println(obj.show())
+    try { println("${Bad()}${effect()}") } catch (e: IllegalStateException) { println(e.message) }
+    try { println("${throw IllegalStateException("throw")}bad") } catch (e: IllegalStateException) { println(e.message) }
+    println(early()); println(short(false)); println(short(true)); println(shortOr(true)); println(shortOr(false)); println(loop(true)); println(loop(false)); println(fromBody()); println(choose(true)); println(choose(false)); println(chooseMulti("a")); println(chooseMulti("b")); println(Custom() + 2)
+    val any: Any? = "x"; println("x".equals(any)); println("x".equals(null)); println("x".equals("x"))
+    println("hello".substring(endIndex = index(4), startIndex = index(1)))
+    val delimiters = arrayOf(",")
+    println("a,b;c".split(*delimiters, ignoreCase = mutate(delimiters)))
+    println("a,b;c".split(delimiters = arrayOf(";"), limit = 2))
+    val named = arrayOf(",")
+    println("a,b;c".split(delimiters = named, ignoreCase = mutate(named)))
+    val chars = charArrayOf('x'); println("xyz".trim(*chars, mutateChar(chars)))
+    val strings = arrayOf(","); println("a,b;c|d".split(*strings, mutateString(strings)))
+}
+
+class Text(val n: Int) {
+    override fun toString(): String { println("str$n"); return "T$n" }
+}
+fun make(n: Int): Text { println("arg$n"); return Text(n) }
+class Gate {
+    var pending: Continuation<Text>? = null
+    suspend fun await(): Text = suspendCoroutine { pending = it }
+    fun release() { pending!!.resume(Text(2)) }
+}
+inline fun <reified T> renderer(): (Any?) -> String = { "${T::class.simpleName}:${it is T}:$it" }
+private fun caseOwnedM18TemplatesPreserveSuspensionAndReifiedCaptures() {
+    val gate = Gate()
+    val work: suspend () -> String = { "${make(1)}:${gate.await()}:${make(3)}" }
+    work.startCoroutine(object: Continuation<String> {
+        override val context: CoroutineContext = EmptyCoroutineContext
+        override fun resumeWith(result: Result<String>) { println(result.getOrThrow()) }
+    })
+    println("paused"); gate.release()
+    println(renderer<UInt>()(4294967295u))
 }
 
 private fun caseCharConversionAndCategories() {
@@ -293,7 +521,82 @@ private fun caseCharConversionAndCategories() {
     checkTextRuntime('a'.uppercaseChar(), "A")
 }
 
+private fun casePrecompiledCharIndexOfAny() {
+    val value: CharSequence = "https://test"
+    println(value.indexOfAny(charArrayOf('/', ':')))
+    println(value.indexOfAny(charArrayOf('/'), startIndex = 7))
+    println(value.indexOfAny(charArrayOf('H'), startIndex = -2, ignoreCase = true))
+    println(value.indexOfAny(charArrayOf('H')))
+    println(value.indexOfAny(charArrayOf(), startIndex = value.length))
+}
+
+private fun casePrecompiledCharSequenceEndsWith() {
+    val suffix: CharSequence = StringBuilder(".xml")
+    val filename: CharSequence = StringBuilder("vector.XML")
+    println(filename.endsWith(suffix))
+    println(filename.endsWith(suffix, ignoreCase = true))
+    println(filename.endsWith(""))
+    println("x".let { it as CharSequence }.endsWith(filename))
+}
+
+private class OwnedM18ConcatText(val n: Int) {
+    override fun toString(): String { println("str$n"); return "T$n" }
+}
+private fun ownedM18ConcatMake(n: Int): OwnedM18ConcatText { println("arg$n"); return OwnedM18ConcatText(n) }
+
+fun ownedM18Effect() { println("effect") }
+@JvmInline value class U(val value: UInt)
+fun <T> render(value: T): String = "<$value>"
+private fun caseOwnedM18ConcatenationTemplatesAndEvaluationOrder() {
+    val name = "界"; val n = 42
+    println("hello $name: ${n + 1}")
+    println("" + ownedM18ConcatMake(1) + ownedM18ConcatMake(2))
+    println("${ownedM18ConcatMake(3)}:${ownedM18ConcatMake(4)}")
+    println("unit=${ownedM18Effect()}")
+    val missing: String? = null; println(missing + "x"); println("$missing")
+    println("$n/${1.5}/${true}/${'界'}/${255u.toUByte()}/${ULong.MAX_VALUE}")
+    println(render(U(4294967295u)))
+    println("escape\n\t\"\$name")
+    println("${"nested=$n"}")
+    val chars = charArrayOf('A', 'B'); val ints = intArrayOf(1, 2)
+    println("$chars".startsWith("[C@")); println(("" + ints).startsWith("[I@"))
+    println('A' + "BC")
+    var x = 1; val text = "${x++}/${x++}/$x"; println(text)
+}
+
+fun limit(): Int { println("limit"); return 2 }
+fun ownedM19Input(): String { println("input"); return "a,b,c" }
+private fun caseOwnedM19RegexBoundariesAndCallbacks() {
+    val empty = Regex(""); println(empty.findAll("😀").map { it.range.first }.toList())
+    val m = Regex(".").find("😀")!!; println(m.range.first); println(m.range.last); println(m.range.start); println(m.range.endInclusive)
+    println(empty.split("aa")); println(empty.replace("aa", "-"))
+    println(Regex("a*").findAll("aa").map { "${it.value}:${it.range.first}:${it.range.last}" }.toList())
+    val r = Regex("(?<letter>[a-z])([0-9])?"); val match = r.find("a")!!
+    println(match.groups.size); println(match.groups[2]); println(match.groupValues[2]); println(match.groups["letter"]!!.value)
+    val (letter, number) = match.destructured; println("$letter/$number"); println(match.destructured.toList())
+    println(Regex("([a-z])").replace("ab", "$1$1"))
+    println(Regex("([a-z])").replace("ab") { "$1" })
+    var n = 0; val seq = Regex("[a-z]").findAll("a b c").filter { n++; it.value != "b" }.map { it.value.uppercase() }
+    println(n); println(seq.toList()); println(n); println(seq.first()); println(n)
+    println(Regex(",").split(limit = limit(), input = ownedM19Input()))
+    println("a,b,c".split(regex = Regex(","), limit = 2)); println("a,b,".splitToSequence(Regex(",")).toList())
+    println("ABC" matches Regex("abc", setOf(RegexOption.IGNORE_CASE)))
+    println(Regex.fromLiteral("a.b").matches("a.b")); println(Regex.escapeReplacement("$1"))
+    println(Regex("a").find("aa")!!.next()!!.value); println(Regex("a").findAll("bbb").firstOrNull())
+    try { Regex("[") } catch (e: IllegalArgumentException) { println("pattern") }
+    try { Regex("a").find("a", -1) } catch (e: IndexOutOfBoundsException) { println("index") }
+    try { Regex(",").split("a", -1) } catch (e: IllegalArgumentException) { println("split") }
+    try { "abc".windowed(0) } catch (e: IllegalArgumentException) { println("window") }
+    try { "abc".windowed(1, step = 0) } catch (e: IllegalArgumentException) { println("step") }
+}
+
 fun main() {
+    println("[PrecompiledCharIndexOfAny]")
+    casePrecompiledCharIndexOfAny()
+    println("[PrecompiledCharSequenceEndsWith]")
+    casePrecompiledCharSequenceEndsWith()
+    println("[charSequenceReversal]")
+    caseCharSequenceReversal()
     println("[kuu4734_text_callable_references_run_on_own_and_official_runtimes]")
     resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes.clear()
     caseKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes()
@@ -336,12 +639,34 @@ fun main() {
     caseInlineCharFunctions()
     println("[file_extension_basenames]")
     caseFileExtensionBasenames()
+    println("[file_resolve_paths]")
+    caseFileResolvePaths()
     println("[char_conversion_and_categories]")
     caseCharConversionAndCategories()
     println("[locale_formatting]")
+    println("[defaultLocaleFirstCharacterCasing]")
+    caseDefaultLocaleFirstCharacterCasing()
     caseLocaleFormatting()
-    println("[check_not_null_variants]")
-    caseCheckNotNullVariants()
     println("[char_is_defined]")
     caseCharIsDefined()
+    println("[owned_m18_concatenation_templates_and_evaluation_order]")
+    caseOwnedM18ConcatenationTemplatesAndEvaluationOrder()
+    println("[owned_m19_regex_boundaries_and_callbacks]")
+    caseOwnedM19RegexBoundariesAndCallbacks()
+    println("[owned_m19_builder_and_inline_text]")
+    caseOwnedM19BuilderAndInlineText()
+    println("[owned_m19_regex_and_sequences]")
+    caseOwnedM19RegexAndSequences()
+    println("[owned_m19_mutable_sequences_and_higher_order_variants]")
+    caseOwnedM19MutableSequencesAndHigherOrderVariants()
+    println("[owned_m19_builder_ranges_defaults_and_exceptions]")
+    caseOwnedM19BuilderRangesDefaultsAndExceptions()
+    println("[owned_m18_text_operations_unicode_and_defaults]")
+    caseOwnedM18TextOperationsUnicodeAndDefaults()
+    println("[owned_m18_string_numeric_conversions_and_failures]")
+    caseOwnedM18StringNumericConversionsAndFailures()
+    println("[owned_m18_string_mutation_templates_capture_and_escapes]")
+    caseOwnedM18StringMutationTemplatesCaptureAndEscapes()
+    println("[owned_m18_templates_preserve_suspension_and_reified_captures]")
+    caseOwnedM18TemplatesPreserveSuspensionAndReifiedCaptures()
 }

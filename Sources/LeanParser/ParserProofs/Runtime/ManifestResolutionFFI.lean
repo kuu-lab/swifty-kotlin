@@ -1,4 +1,4 @@
-import ParserProofs.ManifestResolution
+import ParserProofs.AndroidManifestPlans
 
 namespace ParserProofs.Runtime.ManifestResolutionFFI
 
@@ -10,49 +10,54 @@ opaque readInput (context : USize) (index : UInt64) : UInt64
 @[extern "kswiftk_lean_word_plan_write_output"]
 opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
-private def readWord (context : USize) (limit index : Nat) : IO UInt64 := do
+private def readWord (read : UInt64 → UInt64) (limit index : Nat) : Except String UInt64 := do
   if index >= limit then
-    throw (IO.userError "Incomplete manifest resolution input")
-  return readInput context index.toUInt64
+    throw "Incomplete manifest resolution input"
+  return read index.toUInt64
 
-private def readString (context : USize) (limit start : Nat) : IO (String × Nat) := do
-  let length := (← readWord context limit start).toNat
+private def readString (read : UInt64 → UInt64) (limit start : Nat) : Except String (String × Nat) := do
+  let length := (← readWord read limit start).toNat
   let endIndex := start + 1 + length
   if endIndex > limit then
-    throw (IO.userError "Incomplete manifest resolution string")
+    throw "Incomplete manifest resolution string"
   let mut bytes := ByteArray.empty
   for index in [start + 1:endIndex] do
-    let word := readInput context index.toUInt64
+    let word := read index.toUInt64
     if word > 255 then
-      throw (IO.userError "Invalid manifest resolution byte")
+      throw "Invalid manifest resolution byte"
     bytes := bytes.push word.toUInt8
   let some value := String.fromUTF8? bytes
-    | throw (IO.userError "Invalid manifest resolution UTF-8")
+    | throw "Invalid manifest resolution UTF-8"
   return (value, endIndex)
 
-private def readSubstitution (context : USize) (limit start : Nat) (applicationID : String) :
-    IO (String × Nat) := do
-  let count := (← readWord context limit start).toNat
+private def readSubstitution (read : UInt64 → UInt64) (limit start : Nat) (applicationID : String) :
+    Except String (String × Nat) := do
+  let count := (← readWord read limit start).toNat
   if count == 0 || count > limit - (start + 1) then
-    throw (IO.userError "Invalid manifest resolution piece count")
+    throw "Invalid manifest resolution piece count"
   let mut pieces := []
   let mut index := start + 1
   for _ in [:count] do
-    let (piece, next) ← readString context limit index
+    let (piece, next) ← readString read limit index
     pieces := piece :: pieces
     index := next
   return (substituteApplicationID applicationID pieces.reverse, index)
 
-private def readQualification (context : USize) (limit start : Nat) (packageName : String) :
-    IO (String × Nat) := do
-  let (element, attributeIndex) ← readString context limit start
-  let (attributeName, valueIndex) ← readString context limit attributeIndex
-  let (value, flagsIndex) ← readString context limit valueIndex
-  let leadingDot ← readWord context limit flagsIndex
-  let anyDot ← readWord context limit (flagsIndex + 1)
+private def readQualification (read : UInt64 → UInt64) (limit start : Nat) (packageName : String) :
+    Except String (String × Nat) := do
+  let (element, attributeIndex) ← readString read limit start
+  let (attributeName, valueIndex) ← readString read limit attributeIndex
+  let (value, flagsIndex) ← readString read limit valueIndex
+  let leadingDot ← readWord read limit flagsIndex
+  let anyDot ← readWord read limit (flagsIndex + 1)
   if leadingDot > 1 || anyDot > 1 then
-    throw (IO.userError "Invalid manifest resolution dot flags")
+    throw "Invalid manifest resolution dot flags"
   return (qualify packageName element attributeName value (leadingDot == 1) (anyDot == 1), flagsIndex + 2)
+
+private def liftResult (result : Except String α) : IO α :=
+  match result with
+  | .ok value => pure value
+  | .error message => throw (IO.userError message)
 
 /- Inputs start with [operation, rowCount, commonString]. Strings are byte count
    followed by UTF-8 bytes, one per word. Operation 0 uses the application ID
@@ -62,16 +67,17 @@ private def readQualification (context : USize) (limit start : Nat) (packageName
 @[export kswiftk_lean_manifest_resolution_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let limit := inputCount.toNat
-  let operation ← readWord context limit 0
-  let count := (← readWord context limit 1).toNat
-  let (commonString, start) ← readString context limit 2
+  let read := readInput context
+  let operation ← liftResult (readWord read limit 0)
+  let count := (← liftResult (readWord read limit 1)).toNat
+  let (commonString, start) ← liftResult (readString read limit 2)
   if operation > 1 || count > limit - start then
     throw (IO.userError "Invalid manifest resolution header")
   let readRow := if operation == 0 then readSubstitution else readQualification
   let mut inputIndex := start
   let mut outputIndex := 0
   for _ in [:count] do
-    let (value, next) ← readRow context limit inputIndex commonString
+    let (value, next) ← liftResult (readRow read limit inputIndex commonString)
     inputIndex := next
     let bytes := value.toUTF8
     writeOutput context outputIndex.toUInt64 bytes.size.toUInt64
@@ -82,5 +88,40 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   if inputIndex != limit then
     throw (IO.userError "Trailing manifest resolution input")
   return outputIndex.toUInt64
+
+structure ManifestResolutionInput where
+  words : Array UInt64
+
+structure ManifestResolutionResult where
+  valid : Bool
+  words : Array UInt64
+
+private def resolveWords (input : Array UInt64) : Except String (Array UInt64) := do
+  let read (index : UInt64) := input[index.toNat]?.getD 0
+  let limit := input.size
+  let operation ← readWord read limit 0
+  let count := (← readWord read limit 1).toNat
+  let (commonString, start) ← readString read limit 2
+  if operation > 1 || count > limit - start then
+    throw "Invalid manifest resolution header"
+  let readRow := if operation == 0 then readSubstitution else readQualification
+  let mut inputIndex := start
+  let mut output := #[]
+  for _ in [:count] do
+    let (value, next) ← readRow read limit inputIndex commonString
+    inputIndex := next
+    let bytes := value.toUTF8
+    output := output.push bytes.size.toUInt64
+    for byte in bytes do
+      output := output.push byte.toNat.toUInt64
+  if inputIndex != limit then
+    throw "Trailing manifest resolution input"
+  return output
+
+-- @describe word ParserProofs.Runtime.ManifestResolutionFFI.run
+def run (input : ManifestResolutionInput) : ManifestResolutionResult :=
+  match resolveWords input.words with
+  | .ok words => ⟨true, words⟩
+  | .error _ => ⟨false, #[]⟩
 
 end ParserProofs.Runtime.ManifestResolutionFFI

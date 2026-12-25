@@ -95,7 +95,7 @@ public fun CharSequence.toTypedArray(): Array<Char> {
 
 public fun <C : MutableCollection<in Char>> CharSequence.toCollection(destination: C): C {
     var index = 0
-    val length = __kk_string_struct_get_length(this)
+    val length = this.length
     while (index < length) {
         destination.add(this[index])
         index++

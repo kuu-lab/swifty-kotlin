@@ -363,6 +363,9 @@ extension CollectionLiteralConstructionLoweringPass {
     }
 
     if callee == lookup.shuffledName, arguments.count == 1 || arguments.count == 2 {
+        // Representation tracking must not replace a resolved source extension.
+        // It may be a user overload with a completely different return type.
+        if isSourceBacked(symbol: symbol, ctx: ctx) { return false }
         let receiverID = arguments[0]
         if state.sequenceExprIDs.contains(receiverID.rawValue) {
             let kkName = arguments.count == 2

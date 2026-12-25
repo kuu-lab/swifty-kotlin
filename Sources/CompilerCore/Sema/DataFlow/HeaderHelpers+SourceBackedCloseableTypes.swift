@@ -2,8 +2,30 @@ extension DataFlowSemaPhase {
     func initializeSourceBackedCloseableTypes(
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner
+        interner: StringInterner,
+        jvmSourceManager: SourceManager?
     ) {
+        let javaIOCloseableFQName = ["java", "io", "Closeable"].map(interner.intern)
+        let javaLangAutoCloseableFQName = ["java", "lang", "AutoCloseable"].map(interner.intern)
+        // The JVM often keeps a bootstrap Closeable interface for its I/O
+        // declarations. Preserve the JDK superinterface even when Kotlin's
+        // AutoCloseable is a typealias rather than a separate native owner.
+        if let jvmSourceManager,
+           let closeable = symbols.lookup(fqName: javaIOCloseableFQName),
+           symbols.symbol(closeable)?.flags.contains(.synthetic) == true,
+           let autoCloseable = symbols.lookup(fqName: javaLangAutoCloseableFQName),
+           let site = symbols.symbol(autoCloseable)?.declSite,
+           jvmSourceManager.origin(of: site.start.file) == .residualStdlib
+        {
+            var parents = symbols.directSupertypes(for: closeable)
+            if !parents.contains(autoCloseable) {
+                parents.append(autoCloseable)
+                parents.sort(by: { $0.rawValue < $1.rawValue })
+                symbols.setDirectSupertypes(parents, for: closeable)
+                types.setNominalDirectSupertypes(parents, for: closeable)
+            }
+        }
+
         let kotlinPackage = [interner.intern("kotlin")]
         let autoCloseableFQName = kotlinPackage + [interner.intern("AutoCloseable")]
         let ioCloseableFQName = kotlinPackage + [
@@ -39,20 +61,10 @@ extension DataFlowSemaPhase {
         }
         types.ioCloseableInterfaceSymbol = ioCloseableSymbol
 
-        let javaIOCloseableFQName = [
-            interner.intern("java"),
-            interner.intern("io"),
-            interner.intern("Closeable"),
-        ]
         guard let javaIOCloseableSymbol = symbols.lookup(fqName: javaIOCloseableFQName) else {
             return
         }
 
-        let javaLangAutoCloseableFQName = [
-            interner.intern("java"),
-            interner.intern("lang"),
-            interner.intern("AutoCloseable"),
-        ]
         if let javaLangAutoCloseableSymbol = symbols.lookup(fqName: javaLangAutoCloseableFQName) {
             var javaLangSupertypes = symbols.directSupertypes(for: javaLangAutoCloseableSymbol)
             if !javaLangSupertypes.contains(autoCloseableSymbol) {

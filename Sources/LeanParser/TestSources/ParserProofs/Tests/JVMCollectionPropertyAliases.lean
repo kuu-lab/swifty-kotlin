@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.JVMCollectionPropertyAliases
+import ParserProofs.Runtime.JVMCollectionDelegationRuntime
 
 namespace ParserProofs.Runtime.JVMCollectionPropertyAliases
 

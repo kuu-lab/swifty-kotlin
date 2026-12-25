@@ -1,4 +1,4 @@
-import ParserProofs.SuspendObjectEntries
+import ParserProofs.SuspendFunctionPlans
 
 namespace ParserProofs.Runtime.SuspendObjectEntryScan
 

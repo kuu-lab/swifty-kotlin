@@ -220,6 +220,7 @@ struct SemanticsAndUtilitiesRegressionTests {
                     @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
                     import kotlin.concurrent.atomics.AtomicNativePtr
+                    import kotlin.concurrent.atomics.fetchAndUpdate
                     import kotlinx.cinterop.NativePtr
 
                     fun touchAtomicNativePtr(initial: NativePtr, next: NativePtr): NativePtr {

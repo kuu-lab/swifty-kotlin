@@ -12,7 +12,7 @@ extension NativeEmitter {
         int64Type: LLVMCAPIBindings.LLVMTypeRef,
         typeLowering: LLVMTypeLowering?,
         outThrownPointerType: LLVMCAPIBindings.LLVMTypeRef,
-        internalFunctions: [SymbolID: NativeEmitter.LLVMFunction],
+        internalFunctions: NativeEmitter.InternalFunctionAccess,
         internalSignatures: [SymbolID: (parameters: [TypeID], returnType: TypeID)],
         internalFunctionsByLookupKey: [NativeEmitter.FunctionLookupKey: [KIRFunction]],
         globalVariables: [SymbolID: LLVMCAPIBindings.LLVMValueRef] = [:],
@@ -271,7 +271,8 @@ extension NativeEmitter.FunctionEmissionContext {
             module: llvmModule,
             typeLowering: typeLowering,
             entryBlock: entryBlock,
-            allocaBuilder: allocaBuilder
+            allocaBuilder: allocaBuilder,
+            internalFunctions: internalFunctions
         )
 
 

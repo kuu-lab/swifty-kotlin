@@ -2,7 +2,7 @@ package kotlin.jvm.internal
 import kotlin.reflect.*
 import kotlin.reflect.jvm.internal.*
 
-class ClassReference<T>(val jClass: java.lang.Class<T>): KClass<T> {
+class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
     private val metadata: RuntimeMetadata get() = RuntimeMetadata(jClass)
     private val flags: Int get() = metadata.root.number(1)
     override val simpleName: String? get() {
@@ -27,6 +27,23 @@ class ClassReference<T>(val jClass: java.lang.Class<T>): KClass<T> {
         val result = mutableListOf<KFunction<T>>()
         for (node in metadata.constructors()) result.add(RuntimeFunction(jClass, "<init>", metadata.signature(node, true), null, false) as KFunction<T>)
         return result
+    }
+    override val sealedSubclasses: List<KClass<out T>> get() {
+        val info = metadata
+        if (!info.isClass || (info.root.number(1) and 48) != 48) return emptyList()
+        val children = mutableListOf<KClass<out T>>()
+        // Kotlin class metadata records direct sealed children as qualified names.
+        for (index in info.root.packed(16)) {
+            val name = info.string(index)
+            if (name.isEmpty()) continue
+            try {
+                val child = loadMetadataType(name, jClass)
+                children.add(ClassReference(child as java.lang.Class<T>))
+            } catch (missing: java.lang.ClassNotFoundException) {
+                // A missing optional subclass is not a loaded KClass.
+            }
+        }
+        return children
     }
     override val nestedClasses: Collection<KClass<*>> get() {
         val result = mutableListOf<KClass<*>>()

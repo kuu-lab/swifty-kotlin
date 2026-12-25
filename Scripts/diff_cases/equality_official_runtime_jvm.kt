@@ -3,6 +3,7 @@
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
 import kotlin.coroutines.*
+import kotlin.contracts.contract
 
 private val officialEqualityResults = mutableListOf<String>()
 
@@ -261,7 +262,60 @@ private fun caseNullableCollectionAndMapIsNullOrEmptyGuardsMatchKotlinc() {
     observeEqualityOfficial(absentList.isNullOrEmpty())
 }
 
+private val outputEnumAndBooleanComparison = mutableListOf<String>()
+
+private fun observeEnumAndBooleanComparison(value: Any?) {
+    val text = value.toString()
+    outputEnumAndBooleanComparison.add(text)
+    println(text)
+}
+
+private fun checkEnumAndBooleanComparison(vararg expected: String) {
+    check(outputEnumAndBooleanComparison == expected.toList())
+}
+
+enum class ComparedEnum { A, B, C }
+private fun caseEnumAndBooleanRelationalOperators() {
+    outputEnumAndBooleanComparison.clear()
+    observeEnumAndBooleanComparison(ComparedEnum.A < ComparedEnum.B)
+    observeEnumAndBooleanComparison(ComparedEnum.B <= ComparedEnum.B)
+    observeEnumAndBooleanComparison(ComparedEnum.C > ComparedEnum.A)
+    observeEnumAndBooleanComparison(ComparedEnum.C >= ComparedEnum.C)
+    observeEnumAndBooleanComparison(ComparedEnum.A > ComparedEnum.B)
+    observeEnumAndBooleanComparison(ComparedEnum.C <= ComparedEnum.A)
+    observeEnumAndBooleanComparison(ComparedEnum.A.compareTo(ComparedEnum.C))
+    observeEnumAndBooleanComparison(true < false)
+    observeEnumAndBooleanComparison(false < true)
+    observeEnumAndBooleanComparison(true > false)
+    checkEnumAndBooleanComparison(
+        "true", "true", "true", "true", "false",
+        "false", "-2", "false", "true", "true"
+    )
+}
+
+@kotlin.contracts.ExperimentalContracts
+private fun contractMarkerFirst(): Int = 17
+@kotlin.contracts.ExperimentalExtendedContracts
+private fun contractMarkerSecond(): Int = 25
+
+@OptIn(kotlin.contracts.ExperimentalContracts::class)
+private fun String?.isContractMarkerAbsent(): Boolean {
+    contract { returns(false) implies (this@isContractMarkerAbsent != null) }
+    return this == null
+}
+
+@OptIn(kotlin.contracts.ExperimentalContracts::class, kotlin.contracts.ExperimentalExtendedContracts::class)
+private fun caseBundledExperimentalContractMarkers() {
+    println(contractMarkerFirst() + contractMarkerSecond())
+    val message: String? = "ordinary"
+    if (!message.isContractMarkerAbsent()) println(message.length)
+}
+
 fun main() {
+    println("[bundled_experimental_contract_markers]")
+    caseBundledExperimentalContractMarkers()
+    println("[enum_and_boolean_relational_operators]")
+    caseEnumAndBooleanRelationalOperators()
     println("[identityEqualityBoxesPrimitiveAgainstReferenceOperand]")
     officialEqualityResults.clear()
     caseIdentityEqualityBoxesPrimitiveAgainstReferenceOperand()

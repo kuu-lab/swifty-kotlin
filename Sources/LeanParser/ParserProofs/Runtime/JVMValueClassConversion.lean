@@ -1,4 +1,4 @@
-import ParserProofs.JVMValueClassConversion
+import ParserProofs.ValueClassConversionPlans
 
 namespace ParserProofs.Runtime.JVMValueClassConversion
 

@@ -373,7 +373,7 @@ struct ExecutableEntryPointSelectorTests {
     }
 }
 
-struct ErasedBridgeChecksLeanMigrationTests {
+struct KIRErasedBridgeChecksTests {
     private func typeParameter(
         _ name: String,
         sema: SemaModule,

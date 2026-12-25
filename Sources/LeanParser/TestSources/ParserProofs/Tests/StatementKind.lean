@@ -1,4 +1,4 @@
-import ParserProofs.StatementKind
+import ParserProofs.StatementParsingPlans
 
 namespace ParserProofs
 

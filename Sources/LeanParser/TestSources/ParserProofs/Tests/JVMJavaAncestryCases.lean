@@ -1,4 +1,4 @@
-import ParserProofs.JVMJavaAncestry
+import ParserProofs.JVMJavaNominalTypePlanning
 
 namespace ParserProofs.Tests.JVMJavaAncestryCases
 
