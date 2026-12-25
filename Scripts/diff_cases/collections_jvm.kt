@@ -1856,6 +1856,10 @@ private fun case_iterable_reversed_snapshot() {
     println(original.joinToString(","))
     println(emptyList<Int>().reversed().size)
     println(listOf("only").reversed().joinToString(","))
+    val iteratorOnly: Iterable<String?> = SearchInput(listOf("a", null, "b", "a"))
+    println(iteratorOnly.reversed())
+    println(iteratorOnly.toList())
+    println(SearchInput(listOf("a", "b", "c")).reversed())
 }
 
 private fun <T> reverseArrayTwice(values: Array<T>) {
@@ -3937,6 +3941,25 @@ private fun caseIterableMinusOverloads() {
     println(source - emptyArray<String?>())
     println(source - emptySequence<String?>())
     println(source.toList())
+
+    val original: Set<String?> = linkedSetOf("b", null, "a", "c")
+    val removedSet: Iterable<String?> = linkedSetOf(null, "b")
+    val removedList: Iterable<String?> = listOf(null, "b", null)
+    val removedIterable: Iterable<String?> = SearchInput(listOf(null, "b"))
+    println(original - removedSet)
+    println(original - removedList)
+    println(original - removedIterable)
+    println(original - emptySet<String?>())
+    println(original)
+
+    val trace = mutableListOf<String>()
+    val removals = sequenceOf("b", null, "b").map { trace.add("removal:$it"); it }
+    val observed: Iterable<String?> = Iterable {
+        trace.add("source")
+        listOf("b", null, "a", "b").iterator()
+    }
+    println(observed - removals)
+    println(trace)
 }
 
 private fun caseIterablePlusOverloads() {
