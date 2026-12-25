@@ -237,6 +237,23 @@ private func runtimeCalendarSetField(_ field: Int, value: Int, box: RuntimeCalen
     }
 }
 
+// Java Calendar's day-based additions preserve the intended local date and
+// wall time across offset transitions. For nonexistent wall dates (e.g. a
+// skipped civil day), keep the unadjusted target if offset correction would
+// leave the intended date, matching GregorianCalendar.add.
+private func runtimeCalendarAddWallTime(_ seconds: Double, box: RuntimeCalendarBox) {
+    guard seconds != 0 else { return }
+    let original = box.date
+    let timeZone = box.calendar.timeZone
+    let originalOffset = timeZone.secondsFromGMT(for: original)
+    let target = original.addingTimeInterval(seconds)
+    let correction = originalOffset - timeZone.secondsFromGMT(for: target)
+    let adjusted = target.addingTimeInterval(Double(correction))
+    let intendedDay = ((original.timeIntervalSince1970 + Double(originalOffset) + seconds) / 86_400).rounded(.down)
+    let adjustedDay = ((adjusted.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: adjusted))) / 86_400).rounded(.down)
+    box.date = intendedDay == adjustedDay ? adjusted : target
+}
+
 private func runtimeCalendarAddField(_ field: Int, amount: Int, box: RuntimeCalendarBox) {
     let component: Foundation.Calendar.Component
     switch field {
@@ -245,8 +262,14 @@ private func runtimeCalendarAddField(_ field: Int, amount: Int, box: RuntimeCale
     case 2: component = .month
     case 3: component = .weekOfYear
     case 4: component = .weekOfMonth
-    case 5, 6, 7, 8: component = .day
-    case 9, 10, 11: component = .hour
+    case 5, 6, 7: component = .day
+    case 8:
+        runtimeCalendarAddWallTime(Double(amount) * 604_800, box: box)
+        return
+    case 9:
+        runtimeCalendarAddWallTime(Double(amount) * 43_200, box: box)
+        return
+    case 10, 11: component = .hour
     case 12: component = .minute
     case 13: component = .second
     case 14: component = .nanosecond
