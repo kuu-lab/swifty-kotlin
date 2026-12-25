@@ -314,6 +314,7 @@ public final class CodegenPhase: CompilerPhase {
             phaseTimer: ctx.phaseTimer,
             parallelJobs: ctx.options.codegenWorkers,
             maxInstructionsPerObjectPartition: ctx.options.codegenPartitionInstructions,
+            profileLinuxLLVMProcessLock: ctx.options.frontendFlags.contains("time-llvm-lock"),
             session: session ?? LLVMBackendSession()
         )
     }
