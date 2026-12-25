@@ -177,6 +177,15 @@ extension CollectionLiteralLoweringSupport {
             sema: sema,
             interner: interner
         )
+        // The constructor rewrite already distinguishes the stdlib
+        // ArrayList from a user function/class with the same short name.
+        if lookup.mutableListConstructorNames.contains(callee),
+           !isStdlibArrayListConstructor(
+               symbol: symbol, callee: callee, lookup: lookup, sema: sema, interner: interner
+           )
+        {
+            return
+        }
         if lookup.mutableSetConstructorNames.contains(callee),
            !isStdlibCollectionConstructor(
                symbol: symbol, className: callee, result: result,
