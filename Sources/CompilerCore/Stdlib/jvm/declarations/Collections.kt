@@ -5,8 +5,6 @@ import java.util.stream.Stream
 import kotlin.internal.NonStableParameterNames
 
 public typealias RandomAccess = java.util.RandomAccess
-public typealias ArrayList<T> = java.util.ArrayList<T>
-public typealias HashSet<E> = java.util.HashSet<E>
 
 interface Iterator<out T> { operator fun hasNext(): Boolean; operator fun next(): T }
 interface Iterable<out E> {
@@ -104,6 +102,8 @@ interface MutableMap<K, V>: Map<K, V> {
     interface MutableEntry<K, V>: Map.Entry<K, V> {
         fun setValue(value: V): V
     }
+    override val keys: MutableSet<K>
+    override val values: MutableCollection<V>
     override val entries: MutableSet<MutableEntry<K, V>>
     fun put(key: K, value: V): V?
     fun putIfAbsent(key: K, value: V): V? {

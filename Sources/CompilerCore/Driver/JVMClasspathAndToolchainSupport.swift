@@ -282,11 +282,17 @@ extension JVMClasspathIndex {
             companion object {
                 external fun isRegularFile(path: Path, vararg options: LinkOption): Boolean
                 external fun notExists(path: Path, vararg options: LinkOption): Boolean
+                external fun exists(path: Path, vararg options: LinkOption): Boolean
+                external fun isDirectory(path: Path, vararg options: LinkOption): Boolean
+                external fun isSymbolicLink(path: Path): Boolean
             }
         }
         """, flags: 0x0011, methods: [
             try method(files, "isRegularFile", filePredicate, isStatic: true, isVarargs: true),
             try method(files, "notExists", filePredicate, isStatic: true, isVarargs: true),
+            try method(files, "exists", filePredicate, isStatic: true, isVarargs: true),
+            try method(files, "isDirectory", filePredicate, isStatic: true, isVarargs: true),
+            try method(files, "isSymbolicLink", "(Ljava/nio/file/Path;)Z", isStatic: true),
         ])
     }
 }

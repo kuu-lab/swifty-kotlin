@@ -855,7 +855,8 @@ final class ExprTypeChecker {
             driver.recordGenericCallConsumer(value, type: sema.types.nullableAnyType)
             if operandType != sema.types.errorType,
                let throwableType = driver.helpers.throwableType(sema: sema, interner: ctx.interner),
-               !sema.types.isSubtype(operandType, throwableType)
+               sema.types.nullability(of: operandType) == .nullable
+                   || !sema.types.isSubtype(operandType, throwableType)
             {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0414",
