@@ -25,6 +25,8 @@ import re
 import sys
 from collections import Counter, defaultdict
 
+from check_lean_native_decide import TOKEN as LEAN_TOKEN, QUOTED, BLOCK_DELIMITER
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, "Sources", "LeanParser")
 BUDGET = 1000
@@ -85,34 +87,43 @@ def split_dotted(name: str) -> list[str]:
 
 
 def strip_comments(text: str) -> str:
+    """Mask Lean comments/literals before scanning declaration and scope syntax."""
     out: list[str] = []
-    i = 0
-    n = len(text)
-    while i < n:
-        if text.startswith("--", i):
-            nl = text.find("\n", i)
-            if nl == -1:
-                break
-            out.append("\n")
-            i = nl + 1
-            continue
-        if text.startswith("/-", i):
+    pos = 0
+    while match := LEAN_TOKEN.search(text, pos):
+        out.append(text[pos:match.start()])
+        end = match.end()
+        if match[0] == "--":
+            newline = text.find("\n", end)
+            end = len(text) if newline < 0 else newline
+        elif match[0] == "/-":
             depth = 1
-            i += 2
-            while i < n and depth:
-                if text.startswith("/-", i):
-                    depth += 1
-                    i += 2
-                elif text.startswith("-/", i):
-                    depth -= 1
-                    i += 2
-                else:
-                    if text[i] == "\n":
-                        out.append("\n")
-                    i += 1
+            while depth:
+                marker = BLOCK_DELIMITER.search(text, end)
+                if marker is None:
+                    raise ScanError("unterminated Lean block comment")
+                end = marker.end()
+                depth += 1 if marker[0] == "/-" else -1
+        elif match["raw"]:
+            terminator = '"' + match["hashes"]
+            close = text.find(terminator, end)
+            if close < 0:
+                raise ScanError("unterminated Lean raw string")
+            end = close + len(terminator)
+        elif match["string"]:
+            close = QUOTED.match(text, end)
+            if close is None:
+                raise ScanError("unterminated Lean string")
+            end = close.end()
+        elif not match["char"]:
+            out.append(match[0])
+            pos = end
             continue
-        out.append(text[i])
-        i += 1
+        # Preserve token separation and newlines, including a comment with no
+        # adjacent whitespace (Lean treats it as a separator).
+        out.append("".join("\n" if char == "\n" else " " for char in text[match.start():end]))
+        pos = end
+    out.append(text[pos:])
     return "".join(out)
 
 
