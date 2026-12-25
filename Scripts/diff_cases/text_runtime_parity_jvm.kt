@@ -555,7 +555,20 @@ private fun caseCharSequenceZipWithNextPairs() {
     println(text.zipWithNext { a, c -> c.code - a.code })
 }
 
+private fun sharedISOControlProbe() {
+    var count = 0
+    var sum = 0
+    for (code in 0..65535) {
+        val actual = code.toChar().isISOControl()
+        val expected = code <= 0x1F || code in 0x7F..0x9F
+        check(actual == expected)
+        if (actual) { count++; sum += code }
+    }
+    println("$count:$sum")
+}
+
 private fun caseCharIsDefined() {
+    sharedISOControlProbe()
     val results = mutableListOf<String>()
     observeDeclarationParity(results, 'A'.isDefined())
     observeDeclarationParity(results, '\u0378'.isDefined())

@@ -95,6 +95,7 @@
     "kotlin/collections/MapObservation.kt",
     "kotlin/collections/IterableObservation.kt",
     "kotlin/collections/ArrayNaturalSortResults.kt",
+    "kotlin/text/CharISOControl.kt",
     "kotlin/collections/MapQuantifiers/Maps.kt",
     "kotlin/collections/MapFlatMap/Maps.kt",
     "kotlin/collections/ArrayMapIndexedNotNull.kt",
@@ -1824,6 +1825,7 @@
       "path": "kotlin/text/CharISOControl.kt",
       "virtualPath": "<kswiftk-jvm>/char-iso-control.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/text/CharsKt"
     },
     {
