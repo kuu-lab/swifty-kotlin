@@ -4685,7 +4685,55 @@ fun caseUnsignedArrayScalarCount() {
 }
 fun <T> unsignedArrayScalarCount(values: Collection<T>): Int = values.count()
 
+private class QuantifierObserved(private val values: List<Int?>, private val mode: Int): Collection<Int?> {
+    var trace = ""
+    override val size: Int get() = values.size
+    override fun isEmpty(): Boolean {
+        trace += "empty;"
+        if (mode == 1) return true
+        if (mode == 2) error("emptiness")
+        return values.isEmpty()
+    }
+    override fun contains(element: Int?): Boolean = values.contains(element)
+    override fun containsAll(elements: Collection<Int?>): Boolean = values.containsAll(elements)
+    override fun iterator(): Iterator<Int?> {
+        trace += "iterator;"
+        val delegate = values.iterator()
+        return object: Iterator<Int?> {
+            override fun hasNext(): Boolean {
+                trace += "has;"
+                return delegate.hasNext()
+            }
+            override fun next(): Int? {
+                trace += "next;"
+                return delegate.next()
+            }
+        }
+    }
+    fun predicate(value: Int?): Boolean {
+        trace += "p$value;"
+        return value == null
+    }
+}
+
 private fun caseIterableQuantifiers() {
+    for (mode in 0..2) {
+        val a: Iterable<Int?> = QuantifierObserved(listOf(1, null, 3), mode)
+        val observed = a as QuantifierObserved
+        try { println(a.any { observed.predicate(it) }) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(observed.trace)
+        val b: Iterable<Int?> = QuantifierObserved(listOf(1, null, 3), mode)
+        val observedAll = b as QuantifierObserved
+        try { println(b.all { observedAll.predicate(it) }) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(observedAll.trace)
+        val c: Iterable<Int?> = QuantifierObserved(emptyList(), mode)
+        val observedNone = c as QuantifierObserved
+        try { println(c.none { observedNone.predicate(it) }) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(observedNone.trace)
+    }
     val empty: Iterable<Int> = emptyList()
     val values: Iterable<Int?> = SearchInput(listOf(1, null, 3))
     println(empty.any())
