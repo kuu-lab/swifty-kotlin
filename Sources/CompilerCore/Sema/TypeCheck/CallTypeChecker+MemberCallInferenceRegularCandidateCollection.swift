@@ -136,11 +136,11 @@ extension CallTypeChecker {
             if let companionSymbol = classNameReceiverCompanionSymbol {
                 let companionTypeForExtensionLookup = request.sema.types.make(.classType(ClassType(classSymbol: companionSymbol, args: [], nullability: .nonNull)))
 
-                // A zero-argument explicit call is still an invocation, not
-                // a property read. Defer its direct companion property to
-                // callable applicability after collecting function candidates.
+                // Explicit calls are invocations, not property reads.
+                // Defer their direct companion property to callable
+                // applicability after collecting function candidates.
                 var explicitPropertyReceiver: TypeID?
-                if request.args.isEmpty {
+                if request.args.isEmpty || request.ast.arena.isExplicitCall(request.id) {
                     let directPropertyReceivers = [
                         classNameReceiverBlockSymbol.map { ($0, companionTypeForExtensionLookup) },
                         classNameReceiverSourceCompanionSymbol.map { symbol in
@@ -198,7 +198,7 @@ extension CallTypeChecker {
                         return ([], companionReceiverType, propType)
                     }
 
-                    if explicitPropertyReceiver == nil,
+                    if request.args.isEmpty, explicitPropertyReceiver == nil,
                        let sourceCompanion = classNameReceiverSourceCompanionSymbol,
                        sourceCompanion != classNameReceiverBlockSymbol
                     {
@@ -218,7 +218,7 @@ extension CallTypeChecker {
                             return ([], sourceCompanionType, extensionPropertyType)
                         }
                     }
-                    if explicitPropertyReceiver == nil,
+                    if request.args.isEmpty, explicitPropertyReceiver == nil,
                        let ownerReceiverType = companionExtensionReceiverType,
                        let extensionPropertyType = resolveExtensionPropertyGetter(
                            id: request.id,
