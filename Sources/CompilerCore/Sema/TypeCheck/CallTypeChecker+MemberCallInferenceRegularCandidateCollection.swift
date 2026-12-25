@@ -740,7 +740,10 @@ extension CallTypeChecker {
                     }
                     // Extension lookup follows the declaration's package, not
                     // the receiver used as its semantic parent after import.
-                    return primitiveProbePackages.contains(Array(declaration.fqName.dropLast()))
+                    // Primitive-array registry entries are also actual
+                    // extension declarations, not receiver members.
+                    return primitiveArraySourceCandidates.contains(candidate)
+                        || primitiveProbePackages.contains(Array(declaration.fqName.dropLast()))
                 }
                 // A deprecated HIDDEN member cannot shadow a visible extension.
                 // Keep it when no extension applies so a standalone use still
