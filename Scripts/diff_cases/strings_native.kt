@@ -4399,6 +4399,29 @@ private fun caseMigratedHexFormatBuilder() {
     println("ff".hexToLong())
     println("ff".hexToShort())
     println("ff".hexToUByte())
+    val lengthFormat = HexFormat {
+        number {
+            println("minLength default=" + minLength)
+            minLength = 4
+            for (length in intArrayOf(0, -1, Int.MIN_VALUE)) {
+                try {
+                    this.minLength = length
+                    println("minLength accepted=" + minLength)
+                } catch (failure: IllegalArgumentException) {
+                    println((failure.message ?: "") + "|previous=" + minLength)
+                }
+            }
+            minLength = 1
+            println("minLength valid=" + minLength)
+            // Observe the largest valid length without requesting its huge formatted string.
+            minLength = Int.MAX_VALUE
+            println("minLength valid=" + minLength)
+            minLength = 4
+            removeLeadingZeros = true
+        }
+    }
+    println("minLength finalized=" + lengthFormat.number.minLength)
+    println("minLength formatted=" + 255.toHexString(lengthFormat))
     println("ff".hexToUShort())
     println("ff".hexToUInt())
     println("ff".hexToULong())
