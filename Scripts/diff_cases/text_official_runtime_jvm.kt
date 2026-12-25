@@ -434,7 +434,32 @@ private fun caseStringAndCharSequenceRemoveAffixes() {
     println(probe.slices)
 }
 
+private class BackwardCharSearchObserved(private var value: String, private val mode: Int): CharSequence {
+    var trace = ""
+    override val length: Int get() {
+        trace += "L${value.length};"
+        return value.length
+    }
+    override fun get(index: Int): Char {
+        trace += "G$index;"
+        val ch = value[index]
+        if (mode == 1) value += "z"
+        if (mode == 2 && index == 1) error("read")
+        return ch
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.substring(startIndex, endIndex)
+}
+
 private fun caseLastIndexOfAnyResolvesOnExplicitCharSequenceReceiver() {
+    for (mode in 0..2) {
+        val observed = BackwardCharSearchObserved("abc", mode)
+        try { println(observed.lastIndexOfAny(charArrayOf('x', 'a'), 5, false)) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(observed.trace)
+    }
+    val emptyNeedles = BackwardCharSearchObserved("abc", 0)
+    println(emptyNeedles.lastIndexOfAny(charArrayOf(), 5, false))
+    println(emptyNeedles.trace)
     val text: CharSequence = "Kotlin"
     checkTextOfficial(text.lastIndexOfAny(charArrayOf('t', 'o'), 5, false), "2")
     checkTextOfficial(text.lastIndexOfAny(listOf("ot", "li"), 5, false), "3")
