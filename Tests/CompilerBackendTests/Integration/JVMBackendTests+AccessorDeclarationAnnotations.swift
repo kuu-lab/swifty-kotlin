@@ -80,6 +80,45 @@ extension JVMBackendTests {
     }
 
     @Test
+    func renamedAccessorsLinkFromSeparatelyCompiledKotlin() throws {
+        try withWorkspace { root in
+            let runtime = try m11Runtime()
+            let provider = """
+            package fixture
+            @get:JvmName("readValue")
+            @set:JvmName("writeValue")
+            var value: Int = 1
+            @get:JvmName("readDoubled")
+            val String.doubled: Int get() = length * 2
+            val ordinary: Int get() = 9
+            """
+            let compilation = try compile(provider, root: root, mode: .jvmJar, inputName: "Provider.kt", classpath: [runtime])
+            try #require(compilation.0 == 0, "\(compilation.1.map(\.message))")
+            _ = try jvmTool("kotlinc", ["Provider.kt", "-cp", runtime, "-d", "reference.jar"], root: root)
+            try """
+            import fixture.*
+            fun main() {
+                println(value)
+                value = 42
+                println(value)
+                println("abc".doubled)
+                println(ordinary)
+            }
+            """.write(to: root.appendingPathComponent("Consumer.kt"), atomically: true, encoding: .utf8)
+
+            for library in ["hello.jar", "reference.jar"] {
+                let providerJar = root.appendingPathComponent(library).path
+                let consumerJar = root.appendingPathComponent(library + ".consumer.jar").path
+                _ = try jvmTool("kotlinc", ["Consumer.kt", "-cp", providerJar + ":" + runtime, "-d", consumerJar], root: root)
+                let result = try java(["-cp", consumerJar + ":" + providerJar + ":" + runtime, "ConsumerKt"])
+                #expect(result.exitCode == 0)
+                #expect(result.stderr.isEmpty)
+                #expect(result.stdout == "1\n42\n6\n9\n")
+            }
+        }
+    }
+
+    @Test
     func accessorDeclarationAnnotationsUseAccessorTargetValidation() throws {
         try withWorkspace { root in
             let result = try compile("""

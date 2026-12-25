@@ -729,6 +729,11 @@ extension JVMProgramBuilder {
             if let symbol = propertySymbol {
                 // Keep an explicit accessor name through value-class lowering (which would hash it).
                 f.jvmName = try explicitAccessorJvmName(for: symbol, target: setter ? "set" : "get")
+                // Kotlin consumers also consult the binary annotation when selecting
+                // an explicitly renamed accessor, even with a metadata JVM signature.
+                if let name = f.jvmName {
+                    f.annotations.append(JVMAnnotation(descriptor: "Lkotlin/jvm/JvmName;", values: [("name", .constant(.string(name)))], visible: false))
+                }
                 f.isSynchronized = try annotationRecords(for: symbol).contains {
                     $0.annotationFQName == KnownCompilerAnnotation.jvmSynchronized.qualifiedName
                         && $0.useSiteTarget == (setter ? "set" : "get")
