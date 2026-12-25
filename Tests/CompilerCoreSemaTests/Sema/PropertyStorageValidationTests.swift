@@ -202,4 +202,24 @@ struct LateinitIsInitializedLeanTests {
         """, includeStdlib: false)
     }
 
+
+    @Test func rejectsAbstractLateinitButKeepsConcreteOverrides() throws {
+        let ctx = try semaContext(from: """
+        abstract class Bad { abstract lateinit var text: String }
+        interface BadI { lateinit var text: String }
+        abstract class BadJ : BadI { abstract override lateinit var text: String }
+        enum class BadE { A { override lateinit var text: String }; abstract lateinit var text: String }
+        """, expecting: [.error("KSWIFTK-SEMA-0418", atLeast: true)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-0418" }.count == 4)
+
+        _ = try semaContext(from: """
+        abstract class Base { abstract var text: String; lateinit var state: String }
+        class Good : Base() { override lateinit var text: String }
+        interface I { var text: String }
+        class J : I { override lateinit var text: String }
+        enum class GoodE { A { override lateinit var text: String }; abstract var text: String }
+        lateinit var top: String
+        fun local() { lateinit var text: String; text = "ok" }
+        """, includeStdlib: false)
+    }
 }
