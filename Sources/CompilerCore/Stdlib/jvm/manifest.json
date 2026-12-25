@@ -102,6 +102,7 @@
     "kotlin/sequences/SequenceGroupingBy.kt",
     "kotlin/sequences/SequenceRunningFolds.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt",
+    "kotlin/text/CharSequenceSurrogatePair.kt",
     "kotlin/collections/IterableAllEqual.kt",
     "kotlin/collections/MapPutAll/Maps.kt"
   ],
@@ -1679,6 +1680,13 @@
       "path": "kotlin/text/StringsCommonEdges.kt",
       "virtualPath": "<kswiftk-jvm>/strings-common-edges.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
+      "path": "kotlin/text/CharSequenceSurrogatePair.kt",
+      "virtualPath": "<kswiftk-jvm>/charsequence-surrogate-pair.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
