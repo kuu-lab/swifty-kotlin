@@ -291,8 +291,16 @@ extension CoroutineLoweringPass {
                     let loweredSuspendCallee: InternedString
                     var loweredSuspendArguments: [KIRExprID]
                     var loweredSuspendSymbol: SymbolID? = suspendCallInfo.symbol
-                    if suspendCallInfo.callee == suspendCoroutineUninterceptedOrReturnCallee ||
-                        suspendCallInfo.callee == interner.intern("<suspendCoroutineUninterceptedOrReturn>") {
+                    // A symbol-backed user suspend function can have the same
+                    // source spelling without using the intrinsic block ABI.
+                    let isIntrinsicMarker = suspendCallInfo.callee == interner.intern("<suspendCoroutineUninterceptedOrReturn>")
+                        || (suspendCallInfo.callee == suspendCoroutineUninterceptedOrReturnCallee
+                            && (suspendCallInfo.symbol == nil
+                                || suspendCallInfo.symbol.flatMap { sema?.symbols.symbol($0)?.fqName } == [
+                                    interner.intern("kotlin"), interner.intern("coroutines"),
+                                    interner.intern("intrinsics"), suspendCoroutineUninterceptedOrReturnCallee,
+                                ]))
+                    if isIntrinsicMarker {
                         guard let blockExpr = suspendCallInfo.arguments.first else {
                             lowered.append(instruction)
                             continue
