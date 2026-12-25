@@ -829,6 +829,52 @@ private fun case_string_hof_scalars() {
     println(text.any { it == 'c' })
     println(charSequence.all { it >= 'a' && it <= 'z' })
     println(text.none { it == 'z' })
+    class MutableNoneText(initial: String) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    fun observeNone(initial: String, mutate: String?, match: Int) {
+        val input = MutableNoneText(initial)
+        val visited = mutableListOf<Int>()
+        try {
+            println(input.none { c ->
+                visited.add(c.code)
+                if (visited.size == 1 && mutate != null) input.value = mutate
+                c.code == match
+            })
+        } catch (_: IndexOutOfBoundsException) {
+            println("index-error")
+        }
+        println(visited)
+        println(input.events)
+    }
+    observeNone("a", "ab", 'b'.code)
+    observeNone("abc", "a", 'z'.code)
+    observeNone("abc", "abcd", 'a'.code)
+    observeNone("😀", null, 56832)
+    observeNone("", null, 'a'.code)
+    fun escapeNone(input: MutableNoneText): Int {
+        input.none { if (it == 'b') return it.code; false }
+        return -1
+    }
+    val escaped = MutableNoneText("abc")
+    println(escapeNone(escaped))
+    println(escaped.events)
+    val throwing = MutableNoneText("abc")
+    try {
+        throwing.none { if (it == 'b') throw IllegalStateException("predicate"); false }
+        println("unexpected")
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+    println(throwing.events)
     println(text.indexOfFirst { it == 'c' })
     println(charSequence.indexOfLast { it == 'a' })
 }
