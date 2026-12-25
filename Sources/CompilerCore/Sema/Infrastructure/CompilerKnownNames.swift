@@ -841,7 +841,7 @@ package struct KnownCompilerNames {
     let mutableMapLikeFQNames: Set<[InternedString]>
     let mutableSetLikeFQNames: Set<[InternedString]>
     let reusableSyntheticSourceBackedFQNames: Set<[InternedString]>
-    private let coroutineContextLikeNames: Set<InternedString>
+    private let coroutineContextLikeFQNames: Set<[InternedString]>
 
     package init(interner: StringInterner) {
         self = interner.cachedCompilerNames {
@@ -1470,7 +1470,6 @@ package struct KnownCompilerNames {
             "indexOfLast",
             "count",
             "iterator",
-            "filterNotNullTo",
             "foldRight",
             "foldIndexed",
             "foldRightIndexed",
@@ -1532,7 +1531,6 @@ package struct KnownCompilerNames {
         // bundled declarations and their exact result types.
         mapMembers = Set([
             "iterator",
-            "filter",
         ].map { interner.intern($0) })
         collectionReturningMembers = Set([
             "asSequence",
@@ -1573,7 +1571,6 @@ package struct KnownCompilerNames {
             "retainAll",
         ].map { interner.intern($0) })
         destinationCollectionReturningMembers = Set([
-            "filterNotNullTo",
             "reduceTo",
             "toCollection",
         ].map { interner.intern($0) })
@@ -1640,7 +1637,6 @@ package struct KnownCompilerNames {
             "flatMapIndexedTo",
             "mapIndexedNotNullTo",
             "filterIndexedTo",
-            "filterNotNullTo",
             "mapKeysTo",
             "mapValuesTo",
             "sumOf",
@@ -2115,10 +2111,13 @@ package struct KnownCompilerNames {
         sealedSubclasses = interner.intern("sealedSubclasses")
         constructors = interner.intern("constructors")
         isInstance = interner.intern("isInstance")
-        coroutineContextLikeNames = Set([
-            "CoroutineContext", "CoroutineDispatcher", "CoroutineName",
-            "CoroutineExceptionHandler", "Job",
-        ].map(interner.intern))
+        coroutineContextLikeFQNames = [
+            kotlinCoroutinesCoroutineContextFQName,
+            kotlinxCoroutinesCoroutineDispatcherFQName,
+            kotlinxCoroutinesJobFQName,
+            ["kotlinx", "coroutines", "CoroutineName"].map(interner.intern),
+            ["kotlinx", "coroutines", "CoroutineExceptionHandler"].map(interner.intern),
+        ]
     }
 
 
@@ -2145,16 +2144,15 @@ package struct KnownCompilerNames {
     }
 
     func isSequenceSymbol(_ symbol: SemanticSymbol) -> Bool {
-        symbol.name == sequence || symbolMatches(symbol, fqName: kotlinSequenceFQName)
+        // A user nominal with this short name is not a Kotlin lazy sequence.
+        // Both bundled and bootstrap synthetic declarations use this FQN.
+        symbolMatches(symbol, fqName: kotlinSequenceFQName)
     }
 
-    /// The pre-existing context-composition compatibility route also accepts
-    /// names nested under either coroutine package. Preserve that scope while
-    /// classifying the symbol's interned name rather than its display text.
+    /// Only the known coroutine declarations own context composition.
+    /// A user type in a coroutine subpackage may have its own plus operator.
     func isCoroutineContextLikeSymbol(_ symbol: SemanticSymbol) -> Bool {
-        (symbol.fqName.starts(with: kotlinCoroutinesFQName)
-            || symbol.fqName.starts(with: kotlinxCoroutinesJobFQName.dropLast()))
-            && coroutineContextLikeNames.contains(symbol.name)
+        coroutineContextLikeFQNames.contains(symbol.fqName)
     }
 
     func isCoroutineHandleSymbol(_ symbol: SemanticSymbol) -> Bool {
@@ -2267,8 +2265,6 @@ package struct KnownCompilerNames {
 
     func isCollectionLikeSymbol(_ symbol: SemanticSymbol) -> Bool {
         isConcreteListLikeSymbol(symbol)
-            || symbol.name == collection
-            || symbol.name == mutableCollection
             || isSetLikeSymbol(symbol)
             || symbolMatches(symbol, fqName: kotlinCollectionsCollectionFQName)
             || symbolMatches(symbol, fqName: kotlinCollectionsMutableCollectionFQName)
@@ -2294,7 +2290,7 @@ package struct KnownCompilerNames {
         if isConcreteListLikeSymbol(symbol) {
             return .list
         }
-        if symbol.name == collection || symbolMatches(symbol, fqName: kotlinCollectionsCollectionFQName) {
+        if symbolMatches(symbol, fqName: kotlinCollectionsCollectionFQName) {
             return .collection
         }
         if isSequenceSymbol(symbol) {

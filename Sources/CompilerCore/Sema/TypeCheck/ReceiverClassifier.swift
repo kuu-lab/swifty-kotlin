@@ -132,7 +132,7 @@ struct ReceiverClassifier {
             interner.intern("collections"),
             interner.intern("Iterable"),
         ]
-        return symbol.name == interner.intern("Iterable") || symbol.fqName == iterableFQName
+        return symbol.fqName == iterableFQName
     }
 
     func isIterableLikeType(_ type: TypeID) -> Bool {
@@ -144,7 +144,7 @@ struct ReceiverClassifier {
                 interner.intern("collections"),
                 interner.intern("Iterable"),
             ]
-        if symbol.name == interner.intern("Iterable") || symbol.fqName == iterableFQName {
+        if symbol.fqName == iterableFQName {
             return true
         }
         let kotlinRangesFQName = [
@@ -174,7 +174,7 @@ struct ReceiverClassifier {
             interner.intern("collections"),
             interner.intern("Iterable"),
         ]
-        if symbol.name == interner.intern("Iterable") || symbol.fqName == iterableFQName {
+        if symbol.fqName == iterableFQName {
             return true
         }
         guard let iterableSymbol = sema.symbols.lookupNominal(fqName: iterableFQName) else {
@@ -298,14 +298,11 @@ struct ReceiverClassifier {
 
     func isMutableCollectionType(_ type: TypeID) -> Bool {
         for (classType, symbol) in classTypes(of: type) {
-            if (
-                symbol.name == interner.intern("MutableCollection")
-                    || symbol.fqName == [
-                        interner.intern("kotlin"),
-                        interner.intern("collections"),
-                        interner.intern("MutableCollection"),
-                    ]
-            ) && classType.args.count == 1 {
+            if symbol.fqName == [
+                interner.intern("kotlin"),
+                interner.intern("collections"),
+                interner.intern("MutableCollection"),
+            ], classType.args.count == 1 {
                 return true
             }
         }

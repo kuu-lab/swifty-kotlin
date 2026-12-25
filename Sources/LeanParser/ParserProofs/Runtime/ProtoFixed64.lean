@@ -1,4 +1,4 @@
-import ParserProofs.Proto
+import ParserProofs.BinaryWireEncoding
 
 namespace ParserProofs.Runtime.ProtoFixed64
 

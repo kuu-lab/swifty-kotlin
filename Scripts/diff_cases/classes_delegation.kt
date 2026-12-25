@@ -2531,6 +2531,54 @@ private fun caseGenericOverridePropertyBridge() {
     println(sized.size)
 }
 
+// KUU-2373: delegated interface member extensions keep dispatch and extension receivers.
+fun interface DelegatedMemberProbeBase {
+    fun String.print(): String
+}
+val String.DelegatedMemberProbeFoo: String
+    get() = this
+class DelegatedMemberProbeDerived(b: DelegatedMemberProbeBase) : DelegatedMemberProbeBase by b
+fun DelegatedMemberProbeBox(): String {
+    val a = DelegatedMemberProbeDerived(DelegatedMemberProbeBase(String::DelegatedMemberProbeFoo))
+    with(a) {
+        return "OK".print()
+    }
+}
+
+fun interface DelegatedMemberProbeMinimal { fun String.print(): String }
+class DelegatedMemberProbeMinimalImpl : DelegatedMemberProbeMinimal { override fun String.print() = this }
+class DelegatedMemberProbeMinimalDirect : DelegatedMemberProbeMinimal { override fun String.print() = "direct:${this}" }
+class DelegatedMemberProbeMinimalDelegate(delegate: DelegatedMemberProbeMinimal) : DelegatedMemberProbeMinimal by delegate
+
+interface DelegatedMemberProbeTypedParent<T> { fun T.decorate(): String }
+interface DelegatedMemberProbeMultiPrinter<T> : DelegatedMemberProbeTypedParent<T> {
+    fun Any.describe(): String
+    fun String.describe(): String
+    fun Int.describe(): String
+}
+class DelegatedMemberProbeMultiPrinterImpl : DelegatedMemberProbeMultiPrinter<String> {
+    override fun Any.describe() = "Any:${this}"
+    override fun String.describe() = "String:${this}"
+    override fun Int.describe() = "Int:${this}"
+    override fun String.decorate() = "Inherited:${this}"
+}
+class DelegatedMemberProbeGenericPrinterDelegate<T>(delegate: DelegatedMemberProbeMultiPrinter<T>) : DelegatedMemberProbeMultiPrinter<T> by delegate
+
+interface DelegatedMemberProbePlain { fun text(): String }
+class DelegatedMemberProbePlainImpl : DelegatedMemberProbePlain { override fun text() = "plain" }
+class DelegatedMemberProbePlainDelegate(delegate: DelegatedMemberProbePlain) : DelegatedMemberProbePlain by delegate
+
+private fun caseDelegatedInterfaceMemberExtensionReceivers() {
+    println(DelegatedMemberProbeBox())
+    println(with(DelegatedMemberProbeMinimalDelegate(DelegatedMemberProbeMinimalImpl())) { "OK".print() })
+    println(with(DelegatedMemberProbeMinimalImpl()) { "base".print() })
+    println(with(DelegatedMemberProbeMinimalDirect()) { "OK".print() })
+    println(with(DelegatedMemberProbeGenericPrinterDelegate(DelegatedMemberProbeMultiPrinterImpl())) { "OK".describe() })
+    println(with(DelegatedMemberProbeGenericPrinterDelegate(DelegatedMemberProbeMultiPrinterImpl())) { 42.describe() })
+    println(with(DelegatedMemberProbeGenericPrinterDelegate(DelegatedMemberProbeMultiPrinterImpl())) { "OK".decorate() })
+    println(DelegatedMemberProbePlainDelegate(DelegatedMemberProbePlainImpl()).text())
+}
+
 private interface MemberExtensionBridgeExtensionScope<T> { fun <R> R.append(value: T): String }
 private class MemberExtensionBridgeStringScope : MemberExtensionBridgeExtensionScope<String> {
     override fun <R> R.append(value: String): String = value
@@ -3001,7 +3049,55 @@ private fun caseSimpleAnonymousObjectDelegation() {
     println(o.greet())
 }
 
+open class Base {
+    final override fun toString(): String = "OK"
+    final override fun hashCode(): Int = 42
+    final override fun equals(other: Any?): Boolean = false
+}
+data class DataClass(val field: String) : Base()
+
+abstract class Root {
+    final override fun toString(): String = "ROOT"
+}
+abstract class Mid : Root()
+data class DeepChild(val field: String) : Mid()
+
+open class OpenBase {
+    override fun toString(): String = "open-base"
+}
+data class OpenChild(val field: String) : OpenBase()
+
+class Plain : Base()
+
+private fun caseInheritedToStringVirtualCall() {
+    val d = DataClass("x")
+    println(d.toString())
+    println(d.hashCode())
+    println(d.equals(d))
+    println(DeepChild("x").toString())
+    println(OpenChild("x").toString())
+    println(Plain().toString())
+}
+
+object K : Code("K")
+open class Code(val x: String) { override fun toString() = x }
+class O { companion object: Code("O") }
+class Sub(val y: String) : Code(y)
+fun inheritedVtableBox() = O.toString() + K.toString()
+private fun caseInheritedToStringVtableSlot() {
+    println(inheritedVtableBox())
+    println(K.toString())
+    println(Sub("S").toString())
+    println(Code("C").toString())
+    val c: Code = Sub("P")
+    println(c.toString())
+}
+
 fun main() {
+    println("[inherited_to_string_virtual_call]")
+    caseInheritedToStringVirtualCall()
+    println("[inherited_to_string_vtable_slot]")
+    caseInheritedToStringVtableSlot()
     println("[simple_anonymous_object_delegation]")
     caseSimpleAnonymousObjectDelegation()
     println("[value_class_generic_interface_default_arg]")
@@ -3157,6 +3253,8 @@ fun main() {
     println() // Delimit the original print-only observation.
     println("[member_extension_delegate_mutable_property_reference]")
     caseMemberExtensionDelegateMutablePropertyRef()
+    println("[delegated_interface_member_extension_receivers]")
+    caseDelegatedInterfaceMemberExtensionReceivers()
     println() // Delimit the original print-only observation.
     println("[edge_local_provide_delegate_string]")
     caseEdgeLocalProvideDelegateString()

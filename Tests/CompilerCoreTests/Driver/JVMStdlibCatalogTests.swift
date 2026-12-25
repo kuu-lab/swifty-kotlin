@@ -123,6 +123,30 @@ struct JVMStdlibCatalogTests {
     }
 
     @Test
+    func overloadReturnTypeAnnotationUsesTheSameBinaryRetentionSource() throws {
+        let path = "kotlin/OverloadResolutionByLambdaReturnType.kt"
+        let manifest = try JVMStdlibCatalog.manifest()
+        #expect(manifest.commonSources.filter { $0 == path }.count == 1)
+        let declaration = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/m20-inference-annotations.kt" })
+        #expect(declaration.path == path)
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        let source = String(decoding: try JVMStdlibCatalog.readDeclaration(declaration), as: UTF8.self)
+        #expect(source.contains("@kotlin.annotation.Retention(AnnotationRetention.BINARY)"))
+        #expect(source.contains("@kotlin.annotation.Target(AnnotationTarget.FUNCTION)"))
+        for stdlib in [false, true] {
+            let options = CompilerOptions(moduleName: "Catalog", inputs: stdlib ? [] : ["main.kt"], outputPath: "probe.jar", emit: .jvmJar, target: .hostDefault(), stdlibOnly: stdlib)
+            let context = CompilationContext(options: options, sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+            try JVMPreparationPhase().run(context)
+            #expect(!context.diagnostics.hasError)
+            let paths = context.sourceManager.fileIDs().map { context.sourceManager.path(of: $0) }
+            #expect(paths.filter { $0 == declaration.virtualPath }.count == (stdlib ? 0 : 1))
+            #expect(paths.filter { $0.hasSuffix("/Stdlib/" + path) }.count == (stdlib ? 1 : 0))
+            #expect(!paths.contains { $0.hasSuffix("/jvm/kotlin/OverloadResolutionByLambdaReturnType.kt") })
+        }
+    }
+
+    @Test
     func declarationsArePackagedSeparatelyFromCompiledBodies() throws {
         let manifest = try JVMStdlibCatalog.manifest()
         #expect(manifest.commonSources.contains("kotlin/Function.kt"))
