@@ -494,6 +494,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/text/StringToCharArrayDestination.kt",
+      "virtualPath": "<kswiftk-jvm>/string-to-char-array-destination.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "kotlin/text/StringsPadding.kt",
       "virtualPath": "<kswiftk-jvm>/string-padding.kt",
       "excludeFromStdlibBuild": true,

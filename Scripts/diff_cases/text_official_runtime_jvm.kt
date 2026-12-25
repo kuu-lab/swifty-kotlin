@@ -459,6 +459,27 @@ private fun caseJavaLangStringExposesJDKStaticAndInstanceMembers() {
     checkTextOfficial(kotlinString.length, "6")
 }
 
+private fun observeCopiedCharacters(a: CharArray) {
+    var i = 0
+    while (i < a.size) { print(a[i].code); print(','); i++ }
+    println()
+}
+private fun caseStringToCharArrayDestination() {
+    val a = charArrayOf('x','x','x','x','x')
+    val r = "a😀b".toCharArray(destination = a, destinationOffset = 1, startIndex = 1, endIndex = 3)
+    println(r === a); observeCopiedCharacters(a)
+    val b = charArrayOf('x','x','x')
+    println("ab".toCharArray(b) === b); observeCopiedCharacters(b)
+    val c = charArrayOf('x','x','x')
+    "z".toCharArray(c, destinationOffset = 2); observeCopiedCharacters(c)
+    val d = charArrayOf('x','x')
+    println("ab".toCharArray(d, 2, 2, 2) === d); observeCopiedCharacters(d)
+    try { "ab".toCharArray(d, startIndex = -1) } catch(e: IndexOutOfBoundsException) { println("source bounds") }; observeCopiedCharacters(d)
+    try { "ab".toCharArray(d, destinationOffset = 1) } catch(e: IndexOutOfBoundsException) { println("destination bounds") }; observeCopiedCharacters(d)
+    try { "ab".toCharArray(d, startIndex = 2, endIndex = 1) } catch(e: IndexOutOfBoundsException) { println("reversed") }; observeCopiedCharacters(d)
+    observeCopiedCharacters("abc".toCharArray()); observeCopiedCharacters("abc".toCharArray(1, 3))
+}
+
 private fun caseJvmCharSurrogatesAndCaseMapping() {
     println('\uD800'.isHighSurrogate())
     println('\uDC00'.isLowSurrogate())
@@ -923,6 +944,8 @@ fun main() {
     caseFindAnyOfAndFindLastAnyOfMatchKotlinRuntime()
     println("[javaLangStringExposesJDKStaticAndInstanceMembers]")
     caseJavaLangStringExposesJDKStaticAndInstanceMembers()
+    println("[string_to_char_array_destination]")
+    caseStringToCharArrayDestination()
     println("[check_not_null_variants]")
     caseCheckNotNullVariants()
     println("[utf8TextEncoding]")
