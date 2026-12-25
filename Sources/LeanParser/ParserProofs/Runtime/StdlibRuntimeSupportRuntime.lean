@@ -8,9 +8,21 @@ structure Verdict where
   unbox : Bool
   boxForCopy : Bool
 
--- @describe word ParserProofs.Runtime.BoxingDecision.run
-def run (input : ParserProofs.BoxInput) : Verdict :=
-  ⟨ParserProofs.needsUnboxing input, ParserProofs.needsBoxingForCopy input⟩
+structure Input where
+  sourceCategory : UInt64
+  sourcePrimitive : UInt64
+  targetIsPrimitiveNonNull : Bool
+  targetPrimitive : UInt64
+  targetIsPrimitiveNullable : Bool
+  targetIsNonNullStringStruct : Bool
+
+-- @describe scalar ParserProofs.Runtime.BoxingDecision.run
+def run (input : Input) : Verdict :=
+  let model : ParserProofs.BoxInput :=
+    ⟨input.sourceCategory.toNat, input.sourcePrimitive.toNat,
+      input.targetIsPrimitiveNonNull, input.targetPrimitive.toNat,
+      input.targetIsPrimitiveNullable, input.targetIsNonNullStringStruct⟩
+  ⟨ParserProofs.needsUnboxing model, ParserProofs.needsBoxingForCopy model⟩
 
 end ParserProofs.Runtime.BoxingDecision
 

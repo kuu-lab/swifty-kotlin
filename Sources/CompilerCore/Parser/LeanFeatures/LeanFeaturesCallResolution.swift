@@ -735,11 +735,13 @@ extension LeanParser {
         return result.accepted
     }
 
+    private static let extensionCallArgumentApplicabilityBinding = ExtensionCallArgumentApplicabilityScalar(resolve: resolveFeatureSymbol)
+
     static func extensionCallArgumentAction(
         facts: LeanExtensionCallArgumentFacts,
         stage: LeanExtensionCallOracleStage
     ) -> LeanExtensionCallArgumentAction {
-        guard let result = runWordBatch([facts.input(stage: stage)])?.first,
+        guard let result = extensionCallArgumentApplicabilityBinding?.call(facts.input(stage: stage)),
               let action = LeanExtensionCallArgumentAction(rawValue: result.action)
         else {
             preconditionFailure("Lean extension-call applicability returned an invalid action")
@@ -1615,17 +1617,24 @@ extension LeanParser {
         facts: LeanImplicitReceiverCompatFacts,
         stage: LeanImplicitReceiverCompatStage
     ) -> LeanImplicitReceiverCompatAction {
-        requireLeanResult(runWordBatch([facts.input(stage: stage)])?.first.flatMap {
+        requireLeanResult(implicitReceiverCompatScalarBinding?.call(facts.input(stage: stage)).flatMap {
             LeanImplicitReceiverCompatAction(rawValue: $0.action)
         })
     }
+
+    private static let unsafeImplicitReceiverCallBinding = UnsafeNullableImplicitReceiverCallScalar(resolve: resolveFeatureSymbol)
 
     static func unsafeImplicitReceiverCallAction(
         facts: LeanUnsafeImplicitReceiverCallFacts,
         stage: LeanUnsafeImplicitReceiverCallStage
     ) -> LeanUnsafeImplicitReceiverCallAction {
-        requireLeanResult(runWordBatch([facts.input(stage: stage)])?.first?.action)
+        requireLeanResult(unsafeImplicitReceiverCallBinding?.call(facts.input(stage: stage))?.action)
     }
+}
+
+extension LeanParser {
+    private static let implicitReceiverCompatScalarBinding =
+        ImplicitReceiverNullabilityCompatibilityScalar(resolve: resolveFeatureSymbol)
 }
 
 extension LeanParser {

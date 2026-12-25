@@ -155,19 +155,34 @@ enum CompactMetadataIndex {
     private struct SharedBytes: @unchecked Sendable {
         let raw: UnsafeRawBufferPointer
 
-        func record(at offset: Int, bodySize: UInt64, stringCount: UInt32) -> CompactMetadataRecordDecodeInput {
-            func word(_ index: Int) -> UInt64 {
-                CompactIndexScalarCodec.integer(
-                    UInt64.self, from: raw, at: offset + index * MemoryLayout<UInt64>.size
+        func records(in range: Range<Int>, tableStart: Int, bodySize: UInt64, stringCount: UInt32) -> [CompactMetadataRecordDecodeInput] {
+            var requests: [CompactIndexScalarDecodeInput] = []
+            requests.reserveCapacity(range.count * 10)
+            for index in range {
+                let start = tableStart + index * CompactMetadataIndex.entrySize
+                for wordOffset in stride(from: start, to: start + CompactMetadataIndex.entrySize, by: MemoryLayout<UInt64>.size) {
+                    requests.append(CompactIndexScalarDecodeInput(
+                        b0: raw[wordOffset], b1: raw[wordOffset + 1],
+                        b2: raw[wordOffset + 2], b3: raw[wordOffset + 3],
+                        b4: raw[wordOffset + 4], b5: raw[wordOffset + 5],
+                        b6: raw[wordOffset + 6], b7: raw[wordOffset + 7]
+                    ))
+                }
+            }
+            guard let decoded = LeanParser.runWordBatch(requests) else {
+                preconditionFailure("Lean compact index scalar decoder is unavailable")
+            }
+            return range.indices.map { index in
+                let start = (index - range.lowerBound) * 10
+                return CompactMetadataRecordDecodeInput(
+                    word0: decoded[start].bits, word1: decoded[start + 1].bits,
+                    word2: decoded[start + 2].bits, word3: decoded[start + 3].bits,
+                    word4: decoded[start + 4].bits, word5: decoded[start + 5].bits,
+                    word6: decoded[start + 6].bits, word7: decoded[start + 7].bits,
+                    word8: decoded[start + 8].bits, word9: decoded[start + 9].bits,
+                    bodySize: bodySize, stringCount: stringCount
                 )
             }
-            return CompactMetadataRecordDecodeInput(
-                word0: word(0), word1: word(1),
-                word2: word(2), word3: word(3), word4: word(4),
-                word5: word(5), word6: word(6),
-                word7: word(7), word8: word(8),
-                word9: word(9), bodySize: bodySize, stringCount: stringCount
-            )
         }
 
         func string(_ range: Range<Int>) -> String? {
@@ -231,12 +246,10 @@ enum CompactMetadataIndex {
                 chunk.reserveCapacity(range.count)
                 for start in stride(from: range.lowerBound, to: range.upperBound, by: recordBatchSize) {
                     let end = min(start + recordBatchSize, range.upperBound)
-                    let requests = (start ..< end).map { index in
-                        shared.record(
-                            at: tableStart + index * entrySize, bodySize: UInt64(bodySize),
-                            stringCount: UInt32(stringCount)
-                        )
-                    }
+                    let requests = shared.records(
+                        in: start ..< end, tableStart: tableStart,
+                        bodySize: UInt64(bodySize), stringCount: UInt32(stringCount)
+                    )
                     guard let rows = LeanParser.runWordBatch(requests) else { return nil }
                     for row in rows {
                         guard row.valid, !strings[Int(row.fqName)].isEmpty else { return nil }

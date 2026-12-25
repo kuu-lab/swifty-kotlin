@@ -1,6 +1,45 @@
 #if canImport(Testing)
+import Foundation
 import Testing
 @testable import Runtime
+
+// Reader.readText has one internal representation even when a buffered reader
+// delegates to a source-backed Reader producing UTF-16 code units.
+@Suite(.serialized, .runtimeIsolation(.gcOnly))
+struct RuntimeReaderTextEncodingTests {
+    private final class EncodedReader: RuntimeReaderCharSource {
+        let text: String
+
+        init(_ units: [UInt16]) {
+            text = runtimeKotlinStringFromUTF16CodeUnits(units)
+        }
+
+        func read() -> Int { -1 }
+        func readLine() -> String? { nil }
+        func readText() throws -> String { text }
+        func ready() -> Bool { true }
+        func close() {}
+    }
+
+    @Test
+    func readerReadTextPreservesInternalAndExternalStringRepresentations() {
+        let internalUnits: [UInt16] = [0xD800, 0x41, 0xDC00, 0xE800, 0xE000]
+        let internalReader = registerRuntimeObject(RuntimeBufferedReaderBox(reader: EncodedReader(internalUnits)))
+        var thrown = 0
+        let internalText = __kk_reader_readText(internalReader, &thrown)
+        #expect(thrown == 0)
+        #expect(runtimeStringUTF16CodeUnits(internalText) == internalUnits)
+
+        let external = "\u{E800}\u{E000}😀"
+        let externalReader = registerRuntimeObject(RuntimeBufferedReaderBox(data: Data(external.utf8)))
+        let externalText = __kk_reader_readText(externalReader, &thrown)
+        #expect(thrown == 0)
+        #expect(runtimeStringUTF16CodeUnits(externalText) == Array(external.utf16))
+        let end = __kk_reader_readText(externalReader, &thrown)
+        #expect(thrown == 0)
+        #expect(runtimeStringUTF16CodeUnits(end).isEmpty)
+    }
+}
 
 // `kotlin.text.StringBuilder` is a pure-Kotlin stdlib class; its behavior is
 // covered by executed Kotlin tests (BundledStdlibExecutionTests+StringBuilder*).
@@ -168,6 +207,44 @@ struct RuntimeStringSurrogateEncodingTests {
     }
 
     @Test
+    func readerLineResultsPreserveLogicalUTF16Units() {
+        final class EncodedLineReader: RuntimeReaderCharSource {
+            var lines: [String]
+            init(_ lines: [[UInt16]]) {
+                self.lines = lines.map(runtimeKotlinStringFromUTF16CodeUnits)
+            }
+            func read() -> Int { -1 }
+            func readLine() -> String? { lines.isEmpty ? nil : lines.removeFirst() }
+            func readText() throws -> String { "" }
+            func ready() -> Bool { !lines.isEmpty }
+            func close() { lines = [] }
+        }
+        let logical: [[UInt16]] = [[0xD800, 0x41, 0xDC00], [], [0xE800, 0xE000], [0xD83D, 0xDE00]]
+        func reader() -> Int {
+            registerRuntimeObject(RuntimeBufferedReaderBox(reader: EncodedLineReader(logical)))
+        }
+        let direct = reader()
+        for units in logical {
+            #expect(runtimeStringUTF16CodeUnits(__kk_buffered_reader_readLine(direct)) == units)
+        }
+        #expect(__kk_buffered_reader_readLine(direct) == runtimeNullSentinelInt)
+
+        let list = __kk_buffered_reader_readLines(reader())
+        #expect(runtimeListBox(from: list)?.elements.map(runtimeStringUTF16CodeUnits) == logical)
+        let iterator = __kk_buffered_reader_iterator(reader())
+        var thrown = 0
+        for units in logical {
+            #expect(runtimeBufferedLineIteratorHasNext(iterator) == 1)
+            let raw = runtimeBufferedLineIteratorNext(iterator, outThrown: &thrown)
+            #expect(thrown == 0)
+            #expect(raw.map(runtimeStringUTF16CodeUnits) == units)
+        }
+        #expect(runtimeBufferedLineIteratorHasNext(iterator) == 0)
+        _ = runtimeBufferedLineIteratorNext(iterator, outThrown: &thrown)
+        #expect(thrown != 0)
+    }
+
+    @Test
     func allUTF16UnitsRoundTripWithoutPrivateUseCollisions() {
         let units = (0 ... 0xFFFF).map(UInt16.init)
         #expect(KotlinStringSurrogateEncoding.utf16CodeUnits(
@@ -236,5 +313,34 @@ struct RuntimeStringSurrogateEncodingTests {
         let escape = KotlinStringSurrogateEncoding.encode("\u{E800}")
         #expect(runtimeKotlinStringUTF16CodeUnits(runtimeReplacingStringCodeUnits(source, old: escape, new: "y")) == [0xD800, 0xE000, 0x0079])
         #expect(runtimeKotlinStringUTF16CodeUnits(runtimeReplacingStringCodeUnits(source, old: "", new: "-")) == [0x2D, 0xD800, 0x2D, 0xE000, 0x2D, 0xE800, 0x2D])
+    }
+}
+
+// String.byteInputStream's flattened receiver uses the same JVM UTF-8
+// replacement convention as String.toByteArray.
+@Suite(.serialized, .runtimeIsolation(.gcOnly))
+struct RuntimeStringByteInputStreamEncodingTests {
+    @Test
+    func defaultCharsetReplacesOnlyUnpairedSurrogates() {
+        let cases: [([UInt16], [Int])] = [
+            ([0xD800], [0x3F]),
+            ([0xDC00], [0x3F]),
+            ([0xD800, 0x41, 0xDC00], [0x3F, 0x41, 0x3F]),
+            ([0xD83D, 0xDE00], [0xF0, 0x9F, 0x98, 0x80]),
+            ([0xE800, 0xE000], [0xEE, 0xA0, 0x80, 0xEE, 0x80, 0x80]),
+        ]
+        for (units, expected) in cases {
+            let raw = runtimeMakeStringRaw(runtimeKotlinStringFromUTF16CodeUnits(units))
+            var length = 0, byteCount = 0, hash = 0
+            let data = kk_string_to_flat(raw, &length, &byteCount, &hash)
+            let stream = __kk_string_byteInputStream_flat(data, length, byteCount, hash)
+            var thrown = 0
+            for byte in expected {
+                #expect(__kk_input_stream_read(stream, &thrown) == byte)
+                #expect(thrown == 0)
+            }
+            #expect(__kk_input_stream_read(stream, &thrown) == -1)
+            #expect(thrown == 0)
+        }
     }
 }

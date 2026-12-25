@@ -1386,12 +1386,17 @@ extension LeanParser {
 // MARK: - SnapshotLambdaSymbol
 
 extension LeanParser {
+    private static let snapshotLambdaSymbolEncodeScalarBinding =
+        SnapshotLambdaSymbolEncodeScalar(resolve: resolveFeatureSymbol)
+    private static let snapshotLambdaSymbolDecodeScalarBinding =
+        SnapshotLambdaSymbolDecodeScalar(resolve: resolveFeatureSymbol)
+
     private static func lambdaSymbolEncoding(owner: ExprID, slot: Int) -> SnapshotLambdaSymbolEncodeResult? {
         let input = SnapshotLambdaSymbolEncodeInput(
             ownerBits: UInt32(bitPattern: owner.rawValue),
             slotBits: UInt64(bitPattern: Int64(slot))
         )
-        return runWordBatch([input])?.first
+        return snapshotLambdaSymbolEncodeScalarBinding?.call(input)
     }
 
     static func encodeSnapshotLambdaSymbol(owner: ExprID, slot: Int) -> SymbolID? {
@@ -1408,7 +1413,7 @@ extension LeanParser {
 
     static func decodeSnapshotLambdaSymbol(_ symbol: SymbolID) -> (owner: ExprID, slot: Int)? {
         let input = SnapshotLambdaSymbolDecodeInput(symbolBits: UInt32(bitPattern: symbol.rawValue))
-        guard let result = runWordBatch([input])?.first, result.valid else { return nil }
+        guard let result = snapshotLambdaSymbolDecodeScalarBinding?.call(input), result.valid else { return nil }
         return (ExprID(rawValue: Int32(bitPattern: result.owner)), Int(result.slot))
     }
 }

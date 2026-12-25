@@ -206,9 +206,9 @@ struct CompactMetadataIndexTests {
         let stringOffset = try #require(data.range(of: Data("f1234".utf8)))
         invalidUTF8[stringOffset.lowerBound] = 0xFF
         #expect(IndexedMetadataFile(data: invalidUTF8) == nil)
-        // Flags in the first and last table chunks (most-significant byte so
-        // the reserved-bit check trips rather than setting boolean flags).
-        for entryIndex in [0, 4999] {
+        // Flags across the table and word-batch boundaries (most-significant
+        // byte so the reserved-bit check trips rather than setting booleans).
+        for entryIndex in [0, 1023, 1024, 1025, 2047, 2048, 4999] {
             var corrupt = data
             corrupt[table + entryIndex * CompactMetadataIndex.entrySize + 23] = 0xFF
             #expect(IndexedMetadataFile(data: corrupt) == nil)
