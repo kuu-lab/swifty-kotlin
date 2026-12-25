@@ -1128,8 +1128,7 @@ final class RuntimeWorkerBox: @unchecked Sendable {
         return box?.handle
     }
 
-    @discardableResult
-    func execute(_ work: @escaping @Sendable () -> Void) -> Bool {
+    private func enqueue(deadline: DispatchTime?, _ work: @escaping @Sendable () -> Void) -> Bool {
         lock.lock()
         guard !terminated else {
             lock.unlock()
@@ -1139,13 +1138,23 @@ final class RuntimeWorkerBox: @unchecked Sendable {
         lock.unlock()
 
         let handle = selfHandle
-        queue.async { [weak self] in
+        let task: @Sendable () -> Void = { [weak self] in
             RuntimeWorkerBox.runAsCurrentWorker(handle, work)
             self?.lock.lock()
             self?.pendingJobs -= 1
             self?.lock.unlock()
         }
+        if let deadline {
+            queue.asyncAfter(deadline: deadline, execute: task)
+        } else {
+            queue.async(execute: task)
+        }
         return true
+    }
+
+    @discardableResult
+    func execute(_ work: @escaping @Sendable () -> Void) -> Bool {
+        enqueue(deadline: nil, work)
     }
 
     func requestTermination(processScheduled: Bool) {
@@ -1186,22 +1195,7 @@ final class RuntimeWorkerBox: @unchecked Sendable {
 
     @discardableResult
     func executeAfter(deadline: DispatchTime, _ work: @escaping @Sendable () -> Void) -> Bool {
-        lock.lock()
-        guard !terminated else {
-            lock.unlock()
-            return false
-        }
-        pendingJobs += 1
-        lock.unlock()
-
-        let handle = selfHandle
-        queue.asyncAfter(deadline: deadline) { [weak self] in
-            RuntimeWorkerBox.runAsCurrentWorker(handle, work)
-            self?.lock.lock()
-            self?.pendingJobs -= 1
-            self?.lock.unlock()
-        }
-        return true
+        enqueue(deadline: deadline, work)
     }
 
     @discardableResult
