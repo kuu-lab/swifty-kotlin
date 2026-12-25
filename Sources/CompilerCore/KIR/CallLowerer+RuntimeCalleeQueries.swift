@@ -54,6 +54,12 @@ extension CallLowerer {
         "__kk_sorted_map_floor_key",
         "__kk_sorted_map_ceiling_key",
         "__kk_sorted_map_higher_key",
+        "__kk_sorted_set_first",
+        "__kk_sorted_set_last",
+        "__kk_sorted_map_first_key",
+        "__kk_sorted_map_last_key",
+        "__kk_sorted_map_first_entry",
+        "__kk_sorted_map_last_entry",
         "__kk_mutable_set_add",
         "__kk_mutable_collection_add_throwing",
         "__kk_mutable_collection_addAll_throwing",
@@ -73,6 +79,8 @@ extension CallLowerer {
         "kk_iterable_iterator",
         "__kk_collection_toList",
         "__kk_collection_toTypedArray",
+        "__kk_collection_toMutableList",
+        "__kk_collection_toArrayList",
         // KUU-1404: channel send/receive surface terminal status
         // (closed/cancelled) through the outThrown channel as Kotlin
         // exceptions (ClosedSendChannelException /

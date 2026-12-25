@@ -241,7 +241,6 @@ extension CallTypeChecker {
                 argTypes: argTypes,
                 isClassNameReceiver: isClassNameReceiver,
                 classNameReceiverNominalSymbol: classNameReceiverNominalSymbol,
-                isNullLiteralReceiver: isNullLiteralReceiver,
                 isFlowReceiver: isFlowReceiver,
                 flowElementType: flowElementType,
                 invisibleCandidates: invisible,

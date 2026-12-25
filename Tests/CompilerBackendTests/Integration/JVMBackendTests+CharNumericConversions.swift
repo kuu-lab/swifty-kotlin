@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+import Foundation
 import Testing
 
 extension JVMBackendTests {
@@ -102,6 +103,27 @@ extension JVMBackendTests {
             #expect(standaloneExecution.exitCode == 0, "\(standaloneExecution.stderr)")
             #expect(standaloneExecution.stdout == "0\n-10240\n55296\n0\n-10240\n55296\n")
             #expect(standaloneExecution.stderr.isEmpty)
+
+            // Compile the ordinary inline property contract without stock
+            // Kotlin metadata on the classpath (including const/annotation
+            // evaluation and its unbound property reference).
+            let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let codeSource = try String(contentsOf: fixtures.appendingPathComponent("charCodeContracts.kt"), encoding: .utf8)
+            let codeExpected = try String(contentsOf: fixtures.appendingPathComponent("charCodeContracts.out"), encoding: .utf8)
+            let codeApp = try m22Build(root: root, sources: [("Code.kt", codeSource)], name: "code-own.jar", mode: .jvmJar, classpath: [library.path])
+            try #require(codeApp.1 == 0, "\(codeApp.2.map(\.message))")
+            let codeRun = try java(["-Xverify:all", "-cp", codeApp.0.path + ":" + library.path, "CodeKt"])
+            #expect(codeRun.exitCode == 0, "\(codeRun.stderr)")
+            #expect(codeRun.stdout == codeExpected)
+            #expect(codeRun.stderr.isEmpty)
+            try codeSource.write(to: root.appendingPathComponent("Code.kt"), atomically: true, encoding: .utf8)
+            let official = root.appendingPathComponent("code-official.jar")
+            let compiled = try jvmTool("kotlinc", ["Code.kt", "-no-stdlib", "-no-reflect", "-classpath", library.path, "-d", official.path], root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let officialRun = try java(["-Xverify:all", "-cp", official.path + ":" + library.path, "CodeKt"])
+            #expect(officialRun.exitCode == 0, "\(officialRun.stderr)")
+            #expect(officialRun.stdout == codeExpected)
+            #expect(officialRun.stderr.isEmpty)
         }
     }
 }
