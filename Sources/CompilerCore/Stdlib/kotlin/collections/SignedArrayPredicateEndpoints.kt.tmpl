@@ -1,0 +1,46 @@
+//@ file SignedArrayPredicateEndpoints Byte Short Int Long Float Double Boolean Char
+//@ header
+@file:kotlin.jvm.JvmName("ArraysKt")
+
+package kotlin.collections
+
+//@ body
+public inline fun {{T}}Array.first(predicate: ({{T}}) -> @kotlin.jvm.JvmSuppressWildcards Boolean): {{T}} {
+    var i = 0
+    while (i < this.size) {
+        val element = this[i]
+        if (predicate(element)) return element
+        i++
+    }
+    throw NoSuchElementException("Array contains no element matching the predicate.")
+}
+
+public inline fun {{T}}Array.firstOrNull(predicate: ({{T}}) -> @kotlin.jvm.JvmSuppressWildcards Boolean): {{T}}? {
+    var i = 0
+    while (i < this.size) {
+        val element = this[i]
+        if (predicate(element)) return element
+        i++
+    }
+    return null
+}
+
+public inline fun {{T}}Array.last(predicate: ({{T}}) -> @kotlin.jvm.JvmSuppressWildcards Boolean): {{T}} {
+    var i = this.size - 1
+    while (i >= 0) {
+        val element = this[i]
+        if (predicate(element)) return element
+        i--
+    }
+    throw NoSuchElementException("Array contains no element matching the predicate.")
+}
+
+public inline fun {{T}}Array.lastOrNull(predicate: ({{T}}) -> @kotlin.jvm.JvmSuppressWildcards Boolean): {{T}}? {
+    var i = this.size - 1
+    while (i >= 0) {
+        val element = this[i]
+        if (predicate(element)) return element
+        i--
+    }
+    return null
+}

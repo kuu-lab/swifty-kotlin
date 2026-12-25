@@ -1,4 +1,4 @@
-import ParserProofs.TypeAliasConstructorBinding
+import SemaProofs.OverloadResolutionPlans
 
 namespace ParserProofs.Runtime.TypeAliasConstructorBinding
 

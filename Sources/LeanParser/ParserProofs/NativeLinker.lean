@@ -1,4 +1,4 @@
-import ParserProofs.LSPDiagnostics
+import ParserProofs.LSPProtocolPlans
 import Init.Omega
 import Init
 import Std.Data.HashSet.Lemmas

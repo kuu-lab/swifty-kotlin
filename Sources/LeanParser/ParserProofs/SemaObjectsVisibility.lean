@@ -1,6 +1,5 @@
 import Init.Data.List.Sort.Lemmas
 import ParserProofs.ObjectAccessorScan
-import Std.Data.HashSet
 import Std.Data.HashSet.Lemmas
 
 set_option warningAsError true
@@ -221,7 +220,7 @@ theorem matches_iff (candidate : CandidateHeader) (name : UInt32) :
       candidate.name = name ∧ candidate.isFunction = true ∧ candidate.isOperator = true := by
   simp [CandidateHeader.matches, and_assoc]
 
-private partial def matchingMember
+private def matchingMember
     (headerAt : UInt64 → IO (Option CandidateHeader))
     (arityAt ownerAt : UInt64 → IO UInt64)
     (owner name : UInt32) (arity index : UInt64) : IO Bool := do
@@ -229,24 +228,60 @@ private partial def matchingMember
   if header.matches name then
     if (← arityAt index) == arity then
       if (← ownerAt index) == owner.toUInt64 then return true
-  matchingMember headerAt arityAt ownerAt owner name arity (index + 1)
+  -- The host's candidate array always reports none at its first missing index.
+  -- Stop rather than wrap the machine index if a callback violates that contract.
+  if nextInRange : index < 0xffffffffffffffff then
+    matchingMember headerAt arityAt ownerAt owner name arity (index + 1)
+  else return false
+termination_by UInt64.size - index.toNat
+decreasing_by
+  have indexLt : index.toNat < 0xffffffffffffffff :=
+    UInt64.lt_iff_toNat_lt.mp nextInRange
+  have nextWithin : index.toNat + 1 < 2 ^ 64 := by omega
+  simp only [UInt64.toNat_add]
+  change 2 ^ 64 - ((index.toNat + 1) % 2 ^ 64) < 2 ^ 64 - index.toNat
+  rw [Nat.mod_eq_of_lt nextWithin]
+  omega
 
-private partial def walk
+-- A traversal can visit each UInt32 owner at most once.
+private theorem ownerSetSizeLe (owners : Std.HashSet UInt32) : owners.size ≤ UInt32.size := by
+  have distinct : owners.toList.Nodup := by
+    simpa [List.Nodup] using (Std.HashSet.distinct_toList (m := owners))
+  have represented : owners.toList ⊆ (List.range UInt32.size).map UInt32.ofNat := by
+    intro x _
+    exact List.mem_map.mpr ⟨x.toNat, List.mem_range.mpr x.toNat_lt_size, UInt32.ofNat_toNat (x := x)⟩
+  simpa using distinct.length_le_of_subset represented
+
+private def walk
     (parents : Array UInt32 → UInt32 → IO (Array UInt32))
     (memberHeader : UInt32 → UInt32 → UInt64 → IO (Option CandidateHeader))
     (memberArity memberOwner : UInt32 → UInt32 → UInt64 → IO UInt64)
     (name : UInt32) (arity : UInt64)
     (stack : Array UInt32) (visited : Std.HashSet UInt32) : IO Bool := do
-  let some current := stack.back? | return false
-  let rest := stack.pop
-  if visited.contains current then
-    return ← walk parents memberHeader memberArity memberOwner name arity rest visited
-  if ← matchingMember
-    (memberHeader current name) (memberArity current name) (memberOwner current name)
-    current name arity 0
-  then return true
-  let pending ← parents rest current
-  walk parents memberHeader memberArity memberOwner name arity pending (visited.insert current)
+  if _positive : 0 < stack.size then
+    let current := stack[stack.size - 1]'(by omega)
+    let rest := stack.pop
+    if _alreadyVisited : visited.contains current then
+      return ← walk parents memberHeader memberArity memberOwner name arity rest visited
+    if ← matchingMember
+      (memberHeader current name) (memberArity current name) (memberOwner current name)
+      current name arity 0
+    then return true
+    let pending ← parents rest current
+    walk parents memberHeader memberArity memberOwner name arity pending (visited.insert current)
+  else return false
+termination_by (UInt32.size - visited.size, stack.size)
+decreasing_by
+  · apply Prod.Lex.right
+    simp only [Array.size_pop]
+    omega
+  · apply Prod.Lex.left
+    have newOwner : current ∉ visited := by simpa using _alreadyVisited
+    have insertedSize : (visited.insert current).size = visited.size + 1 := by
+      simp [Std.HashSet.size_insert, newOwner]
+    have within := ownerSetSizeLe (visited.insert current)
+    rw [insertedSize] at within ⊢
+    omega
 
 def inheritsOperator
     (parents : Array UInt32 → UInt32 → IO (Array UInt32))

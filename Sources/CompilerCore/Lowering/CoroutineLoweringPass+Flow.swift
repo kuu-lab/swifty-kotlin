@@ -251,6 +251,33 @@ extension CoroutineLoweringPass {
             guard case let .function(function) = decl else {
                 continue
             }
+            // A function without callback seed arguments cannot contribute
+            // closure reachability. Avoid constructing and propagating its
+            // producer, symbol and container-write maps in that case.
+            var seedArguments: [KIRExprID] = []
+            for instruction in function.body {
+                let instructionSeedArguments: [KIRExprID]?
+                switch instruction {
+                case let .call(_, callee, arguments, _, _, _, _, _):
+                    instructionSeedArguments = flowEmitScopeCalleeNames.contains(callee) ? arguments : nil
+                case let .virtualCall(_, callee, _, arguments, _, _, _, _):
+                    instructionSeedArguments = flowEmitScopeCalleeNames.contains(callee) ? arguments : nil
+                default:
+                    instructionSeedArguments = nil
+                }
+                guard let arguments = instructionSeedArguments
+                else {
+                    continue
+                }
+                seedArguments.append(contentsOf: arguments)
+                for lambdaArg in arguments {
+                    flowScopeFunctionNames.insert(
+                        ctx.interner.intern("kk_lambda_\(lambdaArg.rawValue)")
+                    )
+                }
+            }
+            guard !seedArguments.isEmpty else { continue }
+
             var symbolByExprRaw: [Int32: SymbolID] = [:]
             for instruction in function.body {
                 if case let .constValue(result, .symbolRef(symbol)) = instruction {
@@ -292,68 +319,44 @@ extension CoroutineLoweringPass {
                     break
                 }
             }
-            var seedArguments: [KIRExprID] = []
-            for instruction in function.body {
-                let instructionSeedArguments: [KIRExprID]?
-                switch instruction {
-                case let .call(_, callee, arguments, _, _, _, _, _):
-                    instructionSeedArguments = flowEmitScopeCalleeNames.contains(callee) ? arguments : nil
-                case let .virtualCall(_, callee, _, arguments, _, _, _, _):
-                    instructionSeedArguments = flowEmitScopeCalleeNames.contains(callee) ? arguments : nil
-                default:
-                    instructionSeedArguments = nil
-                }
-                guard let arguments = instructionSeedArguments
-                else {
-                    continue
-                }
-                seedArguments.append(contentsOf: arguments)
-                for lambdaArg in arguments {
-                    flowScopeFunctionNames.insert(
-                        ctx.interner.intern("kk_lambda_\(lambdaArg.rawValue)")
-                    )
+            var exprRaws = Set(seedArguments.map(\.rawValue))
+            for (resultRaw, producer) in producerByResultRaw {
+                exprRaws.insert(resultRaw)
+                for input in inputExprs(of: producer) {
+                    exprRaws.insert(input.rawValue)
                 }
             }
-            if !seedArguments.isEmpty {
-                var exprRaws = Set(seedArguments.map(\.rawValue))
-                for (resultRaw, producer) in producerByResultRaw {
-                    exprRaws.insert(resultRaw)
-                    for input in inputExprs(of: producer) {
-                        exprRaws.insert(input.rawValue)
-                    }
+            for (targetRaw, writes) in writtenValuesByTargetRaw {
+                exprRaws.insert(targetRaw)
+                for write in writes {
+                    exprRaws.insert(write.rawValue)
                 }
-                for (targetRaw, writes) in writtenValuesByTargetRaw {
-                    exprRaws.insert(targetRaw)
-                    for write in writes {
-                        exprRaws.insert(write.rawValue)
-                    }
-                }
+            }
 
-                let orderedExprRaws = exprRaws.sorted()
-                var nodeIndexByRaw: [Int32: Int] = [:]
-                nodeIndexByRaw.reserveCapacity(orderedExprRaws.count)
-                for (index, raw) in orderedExprRaws.enumerated() {
-                    nodeIndexByRaw[raw] = index
-                }
-                let denseSeeds = seedArguments.compactMap { nodeIndexByRaw[$0.rawValue] }
-                let denseProducerInputs = orderedExprRaws.map { raw in
-                    producerByResultRaw[raw].map { producer in
-                        inputExprs(of: producer).compactMap { nodeIndexByRaw[$0.rawValue] }
-                    } ?? []
-                }
-                let denseContainerWrites = orderedExprRaws.map { raw in
-                    writtenValuesByTargetRaw[raw]?.compactMap { nodeIndexByRaw[$0.rawValue] } ?? []
-                }
-                let reachableNodes = requireLeanResult(LeanFlowArgumentClosurePlanner.reachableNodes(
-                    nodeCount: orderedExprRaws.count,
-                    seeds: denseSeeds,
-                    producerInputs: denseProducerInputs,
-                    containerWrites: denseContainerWrites
-                ))
-                for node in reachableNodes {
-                    if let symbol = symbolByExprRaw[orderedExprRaws[node]] {
-                        addFlowScopeSymbol(symbol)
-                    }
+            let orderedExprRaws = exprRaws.sorted()
+            var nodeIndexByRaw: [Int32: Int] = [:]
+            nodeIndexByRaw.reserveCapacity(orderedExprRaws.count)
+            for (index, raw) in orderedExprRaws.enumerated() {
+                nodeIndexByRaw[raw] = index
+            }
+            let denseSeeds = seedArguments.compactMap { nodeIndexByRaw[$0.rawValue] }
+            let denseProducerInputs = orderedExprRaws.map { raw in
+                producerByResultRaw[raw].map { producer in
+                    inputExprs(of: producer).compactMap { nodeIndexByRaw[$0.rawValue] }
+                } ?? []
+            }
+            let denseContainerWrites = orderedExprRaws.map { raw in
+                writtenValuesByTargetRaw[raw]?.compactMap { nodeIndexByRaw[$0.rawValue] } ?? []
+            }
+            let reachableNodes = requireLeanResult(LeanFlowArgumentClosurePlanner.reachableNodes(
+                nodeCount: orderedExprRaws.count,
+                seeds: denseSeeds,
+                producerInputs: denseProducerInputs,
+                containerWrites: denseContainerWrites
+            ))
+            for node in reachableNodes {
+                if let symbol = symbolByExprRaw[orderedExprRaws[node]] {
+                    addFlowScopeSymbol(symbol)
                 }
             }
         }

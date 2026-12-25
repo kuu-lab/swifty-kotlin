@@ -2,6 +2,7 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
+    // Cached-stdlib output is covered by casePairStringFirstProperty in calls_generics.kt.
     @Test
     func testKsSymbolNameOnBundledClassPropertyExecutesThroughGetterBridge() throws {
         try assertKotlinOutput(
@@ -14,36 +15,6 @@ extension BundledStdlibExecutionTests {
             moduleName: "KsSymbolNameProperty",
             expected: "left\n",
             allowDefaultStdlibLibrary: false
-        )
-    }
-
-    @Test
-    func testOptimizedKsSymbolNamePropertyUsesRuntimeBridgeABI() throws {
-        try assertKotlinOutput(
-            """
-            fun main() {
-                val pair = Pair("left", "right")
-                println(pair.first)
-            }
-            """,
-            moduleName: "OptimizedKsSymbolNameProperty",
-            expected: "left\n",
-            optLevel: .O2
-        )
-    }
-}
-
-extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func linkedListStringUsesPublicCollectionIdentity(optimization: Int) throws {
-        let source = try diffCaseSource("java_linkedlist_self_string.kt", file: #filePath)
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: "[]\n[null, tail, (this Collection)]\n[null, tail, (this Collection)]\n[null, tail, (this Collection)]\n[[value], other, (this Collection)]\n",
-            moduleName: "LinkedListSelfString",
-            allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            expectedStderr: ""
         )
     }
 }

@@ -1,4 +1,4 @@
-import ParserProofs.NamedTypeArgumentDiagnostics
+import SemaProofs.OverloadResolutionPlans
 
 namespace ParserProofs.Runtime.NamedTypeArgumentDiagnostics
 

@@ -1,5 +1,6 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
+import Foundation
 import Testing
 
 struct ZipIterableProjectionTests {
@@ -34,5 +35,96 @@ struct ZipIterableProjectionTests {
             let binding = try #require(sema.bindings.callBinding(for: id))
             #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
         }
+    }
+
+    @Test
+    func zipTransformWithoutADeclarationIsUnresolved() throws {
+        let ctx = try semaContext(from: """
+        fun zipWithoutStdlib(left: List<Int>, right: List<String>): List<Int> =
+            left.zip(right) { a, b -> a }
+        """, expecting: [.error("KSWIFTK-SEMA-0024")], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let ids = memberCallExprIDs(
+            named: "zip",
+            in: ast,
+            path: ctx.inputPath(),
+            ctx: ctx,
+            interner: ctx.interner
+        )
+        let id = try #require(ids.first)
+        #expect(ids.count == 1)
+        #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
+        #expect(sema.bindings.callBinding(for: id) == nil)
+    }
+}
+
+extension ZipIterableProjectionTests {
+    private func bundledZipContext(_ source: String) throws -> CompilationContext {
+        let ctx = makeContextFromSource(source, includeStdlib: false)
+        let declarations = """
+        package kotlin.collections
+        public external fun <T, R> Iterable<T>.zip(other: Iterable<R>): List<Pair<T, R>>
+        public external fun <T, R, V> Iterable<T>.zip(other: Iterable<R>, transform: (T, R) -> V): List<V>
+        public external fun <T, R> Iterable<T>.zip(other: Array<out R>): List<Pair<T, R>>
+        public external fun <T, R, V> Iterable<T>.zip(other: Array<out R>, transform: (T, R) -> V): List<V>
+        """
+        _ = ctx.sourceManager.addFile(
+            path: "__bundled_kotlin/collections/ZipProjectionFixture.kt",
+            contents: Data(declarations.utf8), origin: .bundledStdlib
+        )
+        try runSema(ctx)
+        return ctx
+    }
+
+    @Test func arrayRHSUsesDeclaredArrayParameter() throws {
+        let ctx = try bundledZipContext("""
+        fun pair(xs: List<Int>, ys: Array<String>): List<Pair<Int, String>> = xs.zip(ys)
+        fun typed(xs: List<Int>, ys: Array<String>, f: (Int, String) -> String): List<String> = xs.zip(ys, f)
+        fun contextual(xs: List<Int>, ys: Array<String>): List<String> = xs.zip(ys) { _, y -> y }
+        fun iterable(xs: List<Int>, ys: List<String>): List<Pair<Int, String>> = xs.zip(ys)
+        """)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let declarations = sema.bindings.callBindings.values.compactMap { binding -> [InternedString]? in
+            guard sema.symbols.isSourceBackedSymbol(binding.chosenCallee),
+                  let function = sema.symbols.symbol(binding.chosenCallee),
+                  function.fqName == ["kotlin", "collections", "zip"].map(ctx.interner.intern),
+                  let parameter = sema.symbols.functionSignature(for: binding.chosenCallee)?.parameterTypes.first
+            else { return nil }
+            return resolveClassTypeSymbol(parameter, sema: sema)?.symbol.fqName
+        }
+        #expect(declarations.filter { $0 == ["kotlin", "Array"].map(ctx.interner.intern) }.count == 3)
+        #expect(declarations.filter { $0 == ["kotlin", "collections", "Iterable"].map(ctx.interner.intern) }.count == 1)
+    }
+
+    @Test func arrayRHSRejectsIncompatibleArgumentsAndLabels() throws {
+        let ctx = try bundledZipContext("""
+        fun wrongType(xs: List<Int>, ys: Array<String>, f: (String, String) -> String) = xs.zip(ys, f)
+        fun wrongArity(xs: List<Int>, ys: Array<String>, f: (Int) -> String) = xs.zip(ys, f)
+        fun wrongLabel(xs: List<Int>, ys: Array<String>) = xs.zip(items = ys)
+        fun primitiveArray(xs: List<Int>, ys: IntArray) = xs.zip(ys)
+        fun nullableArray(xs: List<Int>, ys: Array<String>?) = xs.zip(ys)
+        fun tooMany(xs: List<Int>, ys: Array<String>, f: (Int, String) -> String) = xs.zip(ys, f, 1)
+        """)
+        #expect(ctx.errorDiagnostics.count == 6)
+    }
+
+    @Test func arrayRHSLexicalOverloadAndSafeReceiverRemainValid() throws {
+        let local = try bundledZipContext("""
+        package probe
+        fun List<Int>.zip(other: Array<String>, transform: (String, String) -> String): String = "local"
+        fun local(xs: List<Int>, ys: Array<String>, f: (String, String) -> String): String = xs.zip(ys, f)
+        """)
+        #expect(local.errorDiagnostics.isEmpty)
+        let sema = try #require(local.sema)
+        #expect(sema.bindings.callBindings.values.contains {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == ["probe", "zip"].map(local.interner.intern)
+        })
+        let safe = try bundledZipContext("""
+        fun safe(xs: List<Int>?, ys: Array<String>): List<Pair<Int, String>>? = xs?.zip(ys)
+        fun safeTransform(xs: List<Int>?, ys: Array<String>): List<String>? = xs?.zip(ys) { _, y -> y }
+        """)
+        #expect(safe.errorDiagnostics.isEmpty)
     }
 }

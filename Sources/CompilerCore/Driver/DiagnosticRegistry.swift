@@ -163,6 +163,7 @@ enum DiagnosticRegistry {
         "CANNOT_WEAKEN_ACCESS_PRIVILEGE": ["KSWIFTK-SEMA-0478"],
         "CANNOT_CHANGE_ACCESS_PRIVILEGE": ["KSWIFTK-SEMA-0479"],
         "TOO_MANY_ARGUMENTS": ["KSWIFTK-SEMA-ANNOTATION-ARGUMENT-ARITY"],
+        "ANONYMOUS_FUNCTION_PARAMETER_WITH_DEFAULT_VALUE": ["KSWIFTK-SEMA-ANONYMOUS-DEFAULT-VALUE"],
         "NO_VALUE_FOR_PARAMETER": [
             "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-ARITY", "KSWIFTK-SEMA-0480",
         ],
@@ -1230,6 +1231,12 @@ enum DiagnosticRegistry {
             summary: "Generated data class componentN() conflicts with a supertype member."
         ),
         DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-ANONYMOUS-DEFAULT-VALUE",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Anonymous functions cannot specify default values for their parameters."
+        ),
+        DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0443",
             pass: "SEMA",
             defaultSeverity: .error,
@@ -1613,6 +1620,12 @@ enum DiagnosticRegistry {
             pass: "LIB",
             defaultSeverity: .error,
             summary: "Import refers to a stdlib package excluded from the minimal profile."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-LIB-0037",
+            pass: "LIB",
+            defaultSeverity: .error,
+            summary: "Unsupported inline KIR artifact format."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-LIB-0032",

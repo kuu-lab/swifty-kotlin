@@ -111,6 +111,29 @@ struct RuntimePrimitiveArrayAsListTests {
         #expect(ulongs.elements == [-2])
     }
 
+    @Test func rawArrayViewFactoriesShareBackingLengthAndUpdates() throws {
+        let primitives: [(view: (Int) -> Int, unbox: (Int) -> Int)] = [
+            (kk_intArray_asList, kk_unbox_int),
+            (kk_longArray_asList, kk_unbox_long),
+            (kk_shortArray_asList, kk_unbox_int),
+            (kk_byteArray_asList, kk_unbox_int),
+            (kk_charArray_asList, kk_unbox_char_static),
+            (kk_booleanArray_asList, kk_unbox_bool_static),
+            (kk_uLongArray_asList, kk_unbox_ulong),
+        ]
+        for entry in primitives {
+            let array = RuntimeArrayBox(length: 2)
+            array.elements = [0, 0]
+            let view = try #require(runtimeListBox(from: entry.view(registerRuntimeObject(array))))
+            #expect(view.count == 2)
+            #expect(entry.unbox(view[0]) == 0)
+            array[0] = 1
+            #expect(entry.unbox(view[0]) == 1)
+            let empty = try #require(runtimeListBox(from: entry.view(kk_array_new(0))))
+            #expect(empty.count == 0)
+        }
+    }
+
     @Test func genericArrayViewPreservesReferences() throws {
         let string = registerRuntimeObject(RuntimeStringBox("value"))
         let other = registerRuntimeObject(RuntimeStringBox("other"))
@@ -125,5 +148,96 @@ struct RuntimePrimitiveArrayAsListTests {
         // element refs in forward order.
         #expect(RuntimeListBox(reversedViewOf: list).childRefs == [listRaw, string, other])
         #expect(RuntimeListBox(subListOf: list, fromIndex: 0, toIndex: 1).childRefs == [listRaw, string, other])
+    }
+    @Test func objectArrayViewSupportsReplacementButNotResizing() throws {
+        func rawString(_ value: String) -> Int { registerRuntimeObject(RuntimeStringBox(value)) }
+        func rawList(_ values: [Int]) -> Int { registerRuntimeObject(RuntimeListBox(elements: values)) }
+        func rejects(_ operation: (UnsafeMutablePointer<Int>) -> Int) {
+            var thrown = 0
+            _ = operation(&thrown)
+            #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.UnsupportedOperationException")
+        }
+        func noChange(_ operation: (UnsafeMutablePointer<Int>) -> Int) {
+            var thrown = 0
+            #expect(kk_unbox_bool(operation(&thrown)) == 0)
+            #expect(thrown == 0)
+        }
+        let a = rawString("a"), b = rawString("b"), x = rawString("x"), y = rawString("y")
+        let z = rawString("z")
+        let array = RuntimeArrayBox(length: 2)
+        array.elements = [a, b]
+        let raw = kk_array_asList(registerRuntimeObject(array))
+        let list = try #require(runtimeListBox(from: raw))
+        let mutableToken = nominalTypeToken(for: "kotlin.collections.MutableList")
+        #expect(kk_op_is(raw, mutableToken) == 1)
+        #expect(kk_op_is(raw, nominalTypeToken(for: "kotlin.collections.RandomAccess")) == 1)
+        #expect(kk_op_is(kk_intArray_asList(kk_array_new(0)), mutableToken) == 0)
+        var thrown = 0
+        #expect(kk_mutable_list_set(raw, 0, x, &thrown) == a)
+        #expect(thrown == 0)
+        #expect(array.elements == [x, b])
+        array[1] = y
+        #expect(list[1] == y)
+        let empty = rawList([]), present = rawList([x]), absent = rawList([z]), all = rawList([x, y])
+        rejects { kk_mutable_list_add(raw, z, $0) }
+        rejects { kk_mutable_collection_add_throwing(raw, z, $0) }
+        noChange { kk_mutable_list_addAll_checked(raw, empty, $0) }
+        rejects { kk_mutable_list_addAll_checked(raw, present, $0) }
+        rejects { kk_mutable_list_add_at(raw, 0, z, $0) }
+        rejects { kk_mutable_list_add_at(raw, 9, z, $0) }
+        _ = kk_mutable_list_addAll_at(raw, 9, empty, &thrown)
+        #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IndexOutOfBoundsException")
+        noChange { kk_mutable_list_remove_checked(raw, z, $0) }
+        rejects { kk_mutable_list_remove_checked(raw, x, $0) }
+        noChange { kk_mutable_list_removeAll_checked(raw, absent, $0) }
+        rejects { kk_mutable_list_removeAll_checked(raw, present, $0) }
+        noChange { kk_mutable_list_retainAll_checked(raw, all, $0) }
+        rejects { kk_mutable_list_retainAll_checked(raw, present, $0) }
+        rejects { kk_mutable_list_removeAt(raw, 0, $0) }
+        rejects { kk_mutable_list_removeAt(raw, 9, $0) }
+        rejects { kk_mutable_list_clear_checked(raw, $0) }
+        rejects { kk_mutable_list_removeFirst(raw, $0) }
+        rejects { kk_mutable_list_removeLast(raw, $0) }
+        let iterator = kk_mutable_list_listIterator(raw)
+        rejects { runtimeListIteratorRemove(iterator, $0) }
+        #expect(kk_list_iterator_next(iterator, &thrown) == x)
+        #expect(thrown == 0)
+        rejects { runtimeListIteratorRemove(iterator, $0) }
+        _ = runtimeListIteratorSet(iterator, a, &thrown)
+        #expect(thrown == 0)
+        #expect(array.elements == [a, y])
+        rejects { runtimeListIteratorAdd(iterator, z, $0) }
+        let sub = kk_list_subList(raw, 0, 1, &thrown)
+        #expect(thrown == 0)
+        rejects { kk_mutable_list_add(sub, z, $0) }
+        _ = kk_mutable_list_set(sub, 0, x, &thrown)
+        #expect(thrown == 0)
+        let reversed = kk_mutable_list_as_reversed(raw)
+        rejects { kk_mutable_list_add(reversed, z, $0) }
+        for view in [sub, reversed] {
+            _ = kk_mutable_list_removeAt(view, 9, &thrown)
+            #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IndexOutOfBoundsException")
+            _ = kk_mutable_list_add_at(view, 9, z, &thrown)
+            #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IndexOutOfBoundsException")
+            let viewIterator = kk_mutable_list_listIterator(view)
+            _ = runtimeListIteratorRemove(viewIterator, &thrown)
+            #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalStateException")
+            rejects { runtimeListIteratorAdd(viewIterator, z, $0) }
+            rejects { kk_mutable_list_clear_checked(view, $0) }
+        }
+        _ = kk_mutable_list_set(reversed, 0, b, &thrown)
+        #expect(thrown == 0)
+        #expect(array.elements == [x, b])
+        // Legacy callers without a thrown slot must never corrupt the backing array.
+        _ = kk_mutable_list_clear(raw)
+        #expect(kk_mutable_list_removeFirstOrNull(raw) == runtimeNullSentinelInt)
+        #expect(kk_mutable_list_removeLastOrNull(raw) == runtimeNullSentinelInt)
+        #expect(array.elements == [x, b])
+        #expect(list.count == 2)
+        let emptyArray = kk_array_asList(kk_array_new(0))
+        _ = kk_mutable_list_clear_checked(emptyArray, &thrown)
+        #expect(thrown == 0)
+        rejects { kk_mutable_list_add(emptyArray, z, $0) }
+        noChange { kk_mutable_list_remove_checked(emptyArray, z, $0) }
     }
 }

@@ -3,19 +3,15 @@ import Foundation
 @testable import Runtime
 import Testing
 
-// MARK: - Fine-grained lock sets for test isolation
+// MARK: - Process-wide isolation with per-suite reset policies
 
-enum RuntimeLockSet: Sendable {
-    case none
+enum RuntimeResetScope: Sendable {
+    case noReset
     case gcOnly
     case metadataOnly
-    case flowOnly
-    case threadLocalOnly
-    case delegateOnly
     case gcAndMetadata
     case gcAndFlow
     case gcAndThreadLocal
-    case gcAndDelegate
     case all
 }
 
@@ -23,14 +19,14 @@ enum RuntimeLockSet: Sendable {
 /// tests that mutate global runtime state serialize and reset state around each
 /// test case.
 struct RuntimeIsolationTrait: SuiteTrait, TestTrait, TestScoping {
-    let lockSet: RuntimeLockSet
+    let resetScope: RuntimeResetScope
     private let resetAdditionalState: @Sendable () -> Void
 
     init(
-        _ lockSet: RuntimeLockSet = .all,
+        _ resetScope: RuntimeResetScope = .all,
         resetAdditionalState: @escaping @Sendable () -> Void = {}
     ) {
-        self.lockSet = lockSet
+        self.resetScope = resetScope
         self.resetAdditionalState = resetAdditionalState
     }
 
@@ -48,12 +44,9 @@ struct RuntimeIsolationTrait: SuiteTrait, TestTrait, TestScoping {
             return
         }
 
-        let acquiredSemaphores = try await acquireSemaphores(
-            for: lockSet,
-            testName: test.name
-        )
-        guard await resetRuntimeState(for: lockSet, additional: resetAdditionalState) else {
-            releaseSemaphores(acquiredSemaphores)
+        try await runtimeGate.acquire(testName: test.name)
+        defer { runtimeGate.release() }
+        guard await resetRuntimeState(for: resetScope, additional: resetAdditionalState) else {
             throw RuntimeIsolationResetTimeoutError(testName: test.name)
         }
 
@@ -64,29 +57,42 @@ struct RuntimeIsolationTrait: SuiteTrait, TestTrait, TestScoping {
         } catch {
             testResult = .failure(error)
         }
-        if !(await resetRuntimeState(for: lockSet, additional: resetAdditionalState)) {
+        if !(await resetRuntimeState(for: resetScope, additional: resetAdditionalState)) {
             Issue.record("Runtime reset did not reach a quiescent state after \(test.name)")
         }
-        releaseSemaphores(acquiredSemaphores)
         try testResult.get()
     }
 }
 
 extension SuiteTrait where Self == RuntimeIsolationTrait {
     static func runtimeIsolation(
-        _ lockSet: RuntimeLockSet = .all,
+        _ resetScope: RuntimeResetScope = .all,
         resetAdditionalState: @escaping @Sendable () -> Void = {}
     ) -> RuntimeIsolationTrait {
-        RuntimeIsolationTrait(lockSet, resetAdditionalState: resetAdditionalState)
+        RuntimeIsolationTrait(resetScope, resetAdditionalState: resetAdditionalState)
     }
 }
 
-// Per-state semaphores for fine-grained test isolation.
-private let gcSemaphore = DispatchSemaphore(value: 1)
-private let metadataSemaphore = DispatchSemaphore(value: 1)
-private let flowSemaphore = DispatchSemaphore(value: 1)
-private let threadLocalSemaphore = DispatchSemaphore(value: 1)
-private let delegateSemaphore = DispatchSemaphore(value: 1)
+/// Tests formerly in the separate parallel product can share the runtime
+/// with each other, but never with a suite that resets process-global state.
+struct RuntimeParallelUseTrait: SuiteTrait, TestTrait, TestScoping {
+    var isRecursive: Bool { true }
+    func provideScope(
+        for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void
+    ) async throws {
+        guard testCase != nil else { try await function(); return }
+        try await runtimeGate.acquire(.shared, testName: test.name)
+        defer { runtimeGate.release(.shared) }
+        try await function()
+    }
+}
+
+extension SuiteTrait where Self == RuntimeParallelUseTrait {
+    static var runtimeParallelUse: RuntimeParallelUseTrait { .init() }
+}
+
+// Every mutating suite shares this gate; reset policies select cleanup, not locks.
+private let runtimeGate = RuntimeIsolationGate()
 
 private struct RuntimeIsolationLockTimeoutError: Error, CustomStringConvertible {
     let testName: String
@@ -106,8 +112,8 @@ private struct RuntimeIsolationResetTimeoutError: Error, CustomStringConvertible
 
 /// Safety timeout for acquiring a process-wide runtime isolation lock.
 ///
-/// These `value: 1` semaphores serialize every Swift Testing case that mutates
-/// global runtime state, so they are heavily contended within
+/// This gate serializes Swift Testing cases that mutate
+/// global runtime state, so it is heavily contended within
 /// a single test process. On a CPU-starved host (e.g. a parallel `swift build`
 /// running alongside `swift test`) a legitimately-queued waiter can block far
 /// longer than a few seconds while the current holder is starved of CPU. The
@@ -121,140 +127,91 @@ let runtimeIsolationLockWaitTimeout: DispatchTimeInterval = {
     return .seconds(120)
 }()
 
-func runtimeIsolationSemaphores(for lockSet: RuntimeLockSet) -> [DispatchSemaphore] {
-    switch lockSet {
-    case .none:
-        return []
-    case .gcOnly:
-        return [gcSemaphore]
-    case .metadataOnly:
-        return [metadataSemaphore]
-    case .flowOnly:
-        return [flowSemaphore]
-    case .threadLocalOnly:
-        return [threadLocalSemaphore]
-    case .delegateOnly:
-        return [delegateSemaphore]
-    case .gcAndMetadata:
-        return [gcSemaphore, metadataSemaphore]
-    case .gcAndFlow:
-        return [gcSemaphore, flowSemaphore]
-    case .gcAndThreadLocal:
-        return [gcSemaphore, threadLocalSemaphore]
-    case .gcAndDelegate:
-        return [gcSemaphore, delegateSemaphore]
-    case .all:
-        return [gcSemaphore, metadataSemaphore, flowSemaphore, threadLocalSemaphore, delegateSemaphore]
-    }
-}
-
-func runtimeIsolationResetFunctions(for lockSet: RuntimeLockSet) -> [() -> Bool] {
-    switch lockSet {
-    case .none:
+func runtimeIsolationResetFunctions(for resetScope: RuntimeResetScope) -> [() -> Bool] {
+    switch resetScope {
+    case .noReset:
         return []
     case .gcOnly:
         return [kk_runtime_reset_gc]
     case .metadataOnly:
         return [{ kk_runtime_reset_metadata(); return true }]
-    case .flowOnly:
-        return [{ kk_runtime_reset_flow(); return true }]
-    case .threadLocalOnly:
-        return [{ kk_runtime_reset_thread_local(); return true }]
-    case .delegateOnly:
-        return [{ kk_runtime_reset_delegate(); return true }]
     case .gcAndMetadata:
         return [kk_runtime_reset_gc, { kk_runtime_reset_metadata(); return true }]
     case .gcAndFlow:
         return [kk_runtime_reset_gc, { kk_runtime_reset_flow(); return true }]
     case .gcAndThreadLocal:
         return [kk_runtime_reset_gc, { kk_runtime_reset_thread_local(); return true }]
-    case .gcAndDelegate:
-        return [kk_runtime_reset_gc, { kk_runtime_reset_delegate(); return true }]
     case .all:
         return [runtimeTryForceReset]
     }
 }
 
-private func acquireSemaphores(
-    for lockSet: RuntimeLockSet,
-    testName: String
-) async throws -> [DispatchSemaphore] {
-    try await acquireSemaphores(
-        runtimeIsolationSemaphores(for: lockSet),
-        testName: testName
-    )
-}
+/// Block at most one dispatch worker, never a Swift cooperative worker.
+/// The gate is not reentrant: apply one access trait to a test, never nested
+/// read/write traits. Unguarded legacy suites are outside this contract.
+private final class RuntimeIsolationGate: @unchecked Sendable {
+    enum Access: Sendable { case exclusive, shared }
+    // Only the serial wait lane admits holders. Readers release from arbitrary
+    // executors, so protect the reader count across admission and release.
+    private let readerLock = NSLock()
+    private var readers = 0
+    private let semaphore = DispatchSemaphore(value: 1)
+    private let waitLane = DispatchQueue(label: "RuntimeTestIsolation.wait", qos: .userInitiated)
 
-// Do not enqueue every blocked waiter onto a global concurrent pool. Each
-// lock has one serial wait lane, so at most one worker per lock is blocked.
-// A holder can still schedule its reset (and tests can schedule work) on the
-// global pool while other isolation cases are queued.
-private let runtimeWaitLanes: [ObjectIdentifier: DispatchQueue] = Dictionary(uniqueKeysWithValues:
-    [gcSemaphore, metadataSemaphore, flowSemaphore, threadLocalSemaphore, delegateSemaphore]
-        .enumerated().map { index, semaphore in
-            (ObjectIdentifier(semaphore), DispatchQueue(label: "RuntimeTestIsolation.wait.\(index)", qos: .userInitiated))
-        }
-)
-private let testSemaphoreWaitLane = DispatchQueue(label: "RuntimeTestIsolation.wait.test", qos: .userInitiated)
+    // Called on the dedicated wait lane, not the cooperative executor.
+    private let willWait: @Sendable () -> Void
+    init(willWait: @escaping @Sendable () -> Void = {}) { self.willWait = willWait }
 
-private func acquireSemaphores(
-    _ semaphores: [DispatchSemaphore],
-    testName: String,
-    timeout: DispatchTimeInterval = runtimeIsolationLockWaitTimeout,
-    testWaitLane: DispatchQueue? = nil
-) async throws -> [DispatchSemaphore] {
-    var acquired: [DispatchSemaphore] = []
-    for semaphore in semaphores {
-        let lane = testWaitLane ?? runtimeWaitLanes[ObjectIdentifier(semaphore)] ?? testSemaphoreWaitLane
-        // Count time queued on the lane as part of the existing wait timeout.
+    func acquire(_ access: Access = .exclusive, testName: String, timeout: DispatchTimeInterval = runtimeIsolationLockWaitTimeout) async throws {
+        try Task.checkCancellation()
         let deadline = DispatchTime.now() + timeout
-        let succeeded = await withCheckedContinuation { continuation in
-            lane.async {
-                continuation.resume(returning: DispatchTime.now() < deadline
-                    && semaphore.wait(timeout: deadline) == .success)
+        let acquired = await withCheckedContinuation { continuation in
+            waitLane.async { [self] in
+                willWait()
+                continuation.resume(returning: admit(access, before: deadline))
             }
         }
-        guard succeeded else {
-            releaseSemaphores(acquired)
+        guard acquired else {
+            try Task.checkCancellation() // Cancellation takes precedence over timeout.
             throw RuntimeIsolationLockTimeoutError(testName: testName)
         }
-        acquired.append(semaphore)
-    }
-    return acquired
-}
-
-private func acquireSemaphoresBlocking(
-    _ semaphores: [DispatchSemaphore],
-    testName: String,
-    timeout: DispatchTimeInterval = runtimeIsolationLockWaitTimeout
-) throws -> [DispatchSemaphore] {
-    var acquiredSemaphores: [DispatchSemaphore] = []
-
-    for semaphore in semaphores {
-        let waitResult = semaphore.wait(timeout: .now() + timeout)
-        guard waitResult == .success else {
-            releaseSemaphores(acquiredSemaphores)
-            throw RuntimeIsolationLockTimeoutError(testName: testName)
+        // Cancellation while waiting must neither run the body nor strand the token.
+        if Task.isCancelled {
+            release(access)
+            throw CancellationError()
         }
-        acquiredSemaphores.append(semaphore)
     }
 
-    return acquiredSemaphores
-}
+    private func admit(_ access: Access, before deadline: DispatchTime) -> Bool {
+        guard DispatchTime.now() < deadline else { return false }
+        if access == .shared, readerLock.withLock({ () -> Bool in
+            guard readers > 0 else { return false }
+            readers += 1
+            return true
+        }) { return true }
 
-private func releaseSemaphores(_ semaphores: [DispatchSemaphore]) {
-    for semaphore in semaphores.reversed() {
-        semaphore.signal()
+        // No reader can jump a queued writer: admission is FIFO on waitLane.
+        guard semaphore.wait(timeout: deadline) == .success else { return false }
+        if access == .shared { readerLock.withLock { readers = 1 } }
+        return true
+    }
+
+    func release(_ access: Access = .exclusive) {
+        if access == .exclusive {
+            semaphore.signal()
+        } else if readerLock.withLock({ readers -= 1; return readers == 0 }) {
+            semaphore.signal()
+        }
     }
 }
 
 private func resetRuntimeState(
-    for lockSet: RuntimeLockSet,
+    for resetScope: RuntimeResetScope,
     additional: @escaping @Sendable () -> Void
 ) async -> Bool {
     await withCheckedContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async {
-            let resets = runtimeIsolationResetFunctions(for: lockSet)
+            let resets = runtimeIsolationResetFunctions(for: resetScope)
             guard !resets.isEmpty else {
                 additional()
                 continuation.resume(returning: true)
@@ -277,217 +234,173 @@ private func resetRuntimeState(
     }
 }
 
-@Test
-func runtimeIsolationSemaphoreWaitRunsOffCooperativePool() async throws {
-    let semaphore = DispatchSemaphore(value: 0)
-    DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.05) {
-        semaphore.signal()
-    }
-
-    let acquired = try await acquireSemaphores(
-        [semaphore],
-        testName: "runtimeIsolationSemaphoreWaitRunsOffCooperativePool"
-    )
-    #expect(acquired.count == 1)
-    releaseSemaphores(acquired)
-}
-
-@Test
-func runtimeIsolationAsyncWaitersCannotBlockGlobalUnblockWork() async throws {
-    let held = DispatchSemaphore(value: 0)
-    let lane = DispatchQueue(label: "RuntimeTestIsolation.stress", qos: .userInitiated)
-    try await withThrowingTaskGroup(of: Void.self) { group in
-        for _ in 0 ..< 512 {
-            group.addTask {
-                let acquired = try await acquireSemaphores(
-                    [held], testName: "async-wait-lane-stress", timeout: .seconds(3), testWaitLane: lane
-                )
-                releaseSemaphores(acquired)
+@Suite
+struct RuntimeIsolationGateTests {
+    @Test
+    func readersOverlapButExcludeResetsInBothDirections() async throws {
+        let gate = RuntimeIsolationGate()
+        try await gate.acquire(.shared, testName: "reader 1")
+        try await gate.acquire(.shared, testName: "reader 2")
+        for _ in 0 ..< 2 {
+            await #expect(throws: RuntimeIsolationLockTimeoutError.self) {
+                try await gate.acquire(testName: "reset", timeout: .milliseconds(25))
             }
+            gate.release(.shared)
         }
-        try await Task.sleep(for: .milliseconds(100))
-        DispatchQueue.global(qos: .userInitiated).async {
-            held.signal()
+        try await gate.acquire(testName: "reset after last reader")
+        await #expect(throws: RuntimeIsolationLockTimeoutError.self) {
+            try await gate.acquire(.shared, testName: "reader during reset", timeout: .milliseconds(25))
         }
-        try await group.waitForAll()
-    }
-}
-
-@Test
-func runtimeIsolationAsyncTimeoutReleasesPreviouslyAcquiredLocks() async {
-    let available = DispatchSemaphore(value: 1)
-    let held = DispatchSemaphore(value: 0)
-    let lane = DispatchQueue(label: "RuntimeTestIsolation.timeout", qos: .userInitiated)
-    do {
-        let acquired = try await acquireSemaphores(
-            [available, held], testName: "async-wait-lane-timeout", timeout: .milliseconds(50), testWaitLane: lane
-        )
-        releaseSemaphores(acquired)
-        Issue.record("Expected the second lock to time out")
-    } catch let error as RuntimeIsolationLockTimeoutError {
-        #expect(error.testName == "async-wait-lane-timeout")
-    } catch {
-        Issue.record("Unexpected error: \(error)")
-    }
-    let remaining = (try? acquireSemaphoresBlocking(
-        [available], testName: "async-wait-lane-postcondition", timeout: .nanoseconds(0)
-    )) ?? []
-    #expect(remaining.count == 1)
-    releaseSemaphores(remaining)
-}
-
-/// Thread-safe observer of the maximum number of holders inside a critical
-/// section, used to assert mutual exclusion under contention.
-private final class RuntimeIsolationConcurrencyProbe: @unchecked Sendable {
-    private let lock = NSLock()
-    private var current = 0
-    private var observedMax = 0
-
-    func enter() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        current += 1
-        observedMax = max(observedMax, current)
-        return current
+        gate.release()
+        try await gate.acquire(.shared, testName: "reader after reset")
+        gate.release(.shared)
     }
 
-    func leave() {
-        lock.lock()
-        defer { lock.unlock() }
-        current -= 1
+    @Test
+    func queuedWriterCannotBeOvertakenByLaterReaders() async throws {
+        let (events, signal) = AsyncStream<Void>.makeStream()
+        defer { signal.finish() }
+        var entry = events.makeAsyncIterator()
+        let gate = RuntimeIsolationGate { signal.yield(()) }
+        try await gate.acquire(.shared, testName: "initial reader")
+        _ = await entry.next()
+        let writer = Task { try await gate.acquire(testName: "queued writer", timeout: .seconds(2)) }
+        _ = await entry.next() // Writer is at the front of the admission lane.
+        let laterReader = Task {
+            try await gate.acquire(.shared, testName: "later reader", timeout: .milliseconds(150))
+            gate.release(.shared)
+        }
+        gate.release(.shared)
+        try await writer.value
+        await #expect(throws: RuntimeIsolationLockTimeoutError.self) { try await laterReader.value }
+        gate.release()
     }
 
-    var maxObserved: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return observedMax
-    }
-}
-
-// MARK: - Isolation-lock robustness regression tests
-
-/// A lock that stays held (never signaled) must surface a timeout by *throwing*,
-/// not by aborting the process. Regression for the flaky
-/// `RuntimeTestIsolationSupport` crash where a 30s contention timeout escalated
-/// to a fatal `preconditionFailure` (SIGILL) that killed every in-flight test.
-@Test
-func runtimeIsolationLockAcquisitionTimesOutWithoutCrashing() throws {
-    let heldForever = DispatchSemaphore(value: 0)
-    #expect(throws: RuntimeIsolationLockTimeoutError.self) {
-        _ = try acquireSemaphoresBlocking(
-            [heldForever],
-            testName: "timeout-regression",
-            timeout: .milliseconds(50)
-        )
-    }
-}
-
-/// `RuntimeTestIsolationLease` must degrade to a *recorded issue* (non-fatal) on
-/// a lock timeout, leaving the lease empty, instead of crashing the test binary.
-@Test
-func runtimeIsolationLeaseTimeoutIsNonFatal() {
-    let heldForever = DispatchSemaphore(value: 0)
-    var lease: RuntimeTestIsolationLease?
-    withKnownIssue("isolation lock intentionally times out") {
-        lease = RuntimeTestIsolationLease(
-            semaphores: [heldForever],
-            testName: "lease-timeout-regression",
-            timeout: .milliseconds(50)
-        )
-    }
-    #expect(lease?.isHoldingLocks == false)
-    lease?.release()
-}
-
-/// Many contenders on a single-token lock must serialize (never overlap) and all
-/// complete, proving acquire/release stays balanced with no leaked token.
-@Test
-func runtimeIsolationLockSerializesConcurrentContenders() async {
-    let mutex = DispatchSemaphore(value: 1)
-    let probe = RuntimeIsolationConcurrencyProbe()
-
-    await withTaskGroup(of: Void.self) { group in
-        for _ in 0..<32 {
-            group.addTask {
-                guard let acquired = try? acquireSemaphoresBlocking(
-                    [mutex],
-                    testName: "serialize-regression",
-                    timeout: .seconds(30)
-                ) else {
-                    Issue.record("unexpected isolation lock timeout")
-                    return
+    @Test
+    func runtimeIsolationAsyncWaitersCannotBlockGlobalUnblockWork() async throws {
+        let gate = RuntimeIsolationGate()
+        try await gate.acquire(testName: "initial holder")
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0 ..< 512 {
+                group.addTask {
+                    try await gate.acquire(testName: "async-wait-lane-stress", timeout: .seconds(3))
+                    gate.release()
                 }
-                #expect(probe.enter() == 1)
-                probe.leave()
-                releaseSemaphores(acquired)
+            }
+            try await Task.sleep(for: .milliseconds(100))
+            DispatchQueue.global().async { gate.release() }
+            try await group.waitForAll()
+        }
+    }
+
+    @Test
+    func runtimeIsolationTimeoutDoesNotReleaseAnotherHolderOrLeakToken() async throws {
+        let gate = RuntimeIsolationGate()
+        try await gate.acquire(testName: "holder")
+        for _ in 0 ..< 2 {
+            await #expect(throws: RuntimeIsolationLockTimeoutError.self) {
+                try await gate.acquire(testName: "expired waiter", timeout: .milliseconds(25))
             }
         }
+        gate.release()
+        try await gate.acquire(testName: "next holder", timeout: .seconds(1))
+        gate.release()
     }
 
-    #expect(probe.maxObserved == 1)
-    // The single token is back (balanced release, no leak).
-    let reacquired = (try? acquireSemaphoresBlocking(
-        [mutex],
-        testName: "serialize-regression-postcondition",
-        timeout: .nanoseconds(0)
-    )) ?? []
-    #expect(reacquired.count == 1)
-    releaseSemaphores(reacquired)
-}
-
-/// Scoped hold on the process-wide runtime isolation locks, for tests that
-/// mutate global runtime state or observe file-global callback state.
-final class RuntimeTestIsolationLease {
-    private var acquiredSemaphores: [DispatchSemaphore] = []
-
-    convenience init(lockSet: RuntimeLockSet) {
-        self.init(
-            semaphores: runtimeIsolationSemaphores(for: lockSet),
-            testName: "RuntimeTestIsolationLease(\(lockSet))",
-            timeout: runtimeIsolationLockWaitTimeout
-        )
+    @Test
+    func runtimeIsolationCancelledWaiterLeavesGateUsable() async throws {
+        let (events, signal) = AsyncStream<Void>.makeStream()
+        defer { signal.finish() }
+        var entry = events.makeAsyncIterator()
+        let gate = RuntimeIsolationGate { signal.yield(()) }
+        try await gate.acquire(testName: "holder")
+        _ = await entry.next() // Drain the holder's entry.
+        let waiter = Task {
+            try await gate.acquire(testName: "cancelled", timeout: .seconds(2))
+            gate.release()
+        }
+        _ = await entry.next() // Past initial cancellation check, on wait lane; holder still owns token.
+        waiter.cancel()
+        gate.release()
+        await #expect(throws: CancellationError.self) { try await waiter.value }
+        try await gate.acquire(testName: "next holder", timeout: .seconds(1))
+        gate.release()
     }
 
-    /// Designated initializer with injectable semaphores/timeout so the timeout
-    /// path can be exercised deterministically by regression tests.
-    init(
-        semaphores: [DispatchSemaphore],
-        testName: String,
-        timeout: DispatchTimeInterval
-    ) {
-        do {
-            acquiredSemaphores = try acquireSemaphoresBlocking(
-                semaphores,
-                testName: testName,
-                timeout: timeout
-            )
-        } catch {
-            // A timeout here is virtually always CPU starvation on the host, not
-            // a real deadlock. Record a non-fatal issue instead of crashing: a
-            // preconditionFailure aborts the entire test process with SIGILL,
-            // taking down every other in-flight test and losing all results.
-            Issue.record("Runtime test isolation lock timed out: \(error)")
-            acquiredSemaphores = []
+    /// Thread-safe observer of the maximum number of holders inside a critical
+    /// section, used to assert mutual exclusion under contention.
+    private final class RuntimeIsolationConcurrencyProbe: @unchecked Sendable {
+        private let lock = NSLock()
+        private var current = 0
+        private var observedMax = 0
+
+        func enter() -> Int {
+            lock.lock()
+            defer { lock.unlock() }
+            current += 1
+            observedMax = max(observedMax, current)
+            return current
+        }
+
+        func leave() {
+            lock.lock()
+            defer { lock.unlock() }
+            current -= 1
+        }
+
+        var maxObserved: Int {
+            lock.lock()
+            defer { lock.unlock() }
+            return observedMax
         }
     }
 
-    /// Whether the lease successfully acquired its locks (false after a timeout).
-    var isHoldingLocks: Bool { !acquiredSemaphores.isEmpty }
+    // MARK: - Isolation-lock robustness regression tests
 
-    func release() {
-        for semaphore in acquiredSemaphores.reversed() {
-            semaphore.signal()
+    /// Many contenders on a single-token lock must serialize (never overlap) and all
+    /// complete, proving acquire/release stays balanced with no leaked token.
+    @Test
+    func runtimeIsolationLockSerializesConcurrentContenders() async {
+        let gate = RuntimeIsolationGate()
+        let probe = RuntimeIsolationConcurrencyProbe()
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0 ..< 32 {
+                group.addTask {
+                    do {
+                        try await gate.acquire(testName: "serialize-regression")
+                        defer { gate.release() }
+                        #expect(probe.enter() == 1)
+                        await Task.yield()
+                        probe.leave()
+                    } catch { Issue.record("Unexpected isolation error: \(error)") }
+                }
+            }
         }
-        acquiredSemaphores = []
+        #expect(probe.maxObserved == 1)
     }
 
-    deinit {
-        release()
+    @Test
+    func queuedCancellationWinsOverTimeoutWithoutUnlockingHolder() async throws {
+        let (events, signal) = AsyncStream<Void>.makeStream()
+        defer { signal.finish() }
+        var entry = events.makeAsyncIterator()
+        let gate = RuntimeIsolationGate { signal.yield(()) }
+        try await gate.acquire(testName: "holder")
+        defer { gate.release() }
+        _ = await entry.next()
+        let waiter = Task {
+            try await gate.acquire(testName: "cancelled and expired", timeout: .milliseconds(100))
+        }
+        _ = await entry.next()
+        waiter.cancel()
+        await #expect(throws: CancellationError.self) { try await waiter.value }
+        await #expect(throws: RuntimeIsolationLockTimeoutError.self) {
+            try await gate.acquire(testName: "still held", timeout: .milliseconds(25))
+        }
     }
+
 }
 
-/// Monotonic counters make launch/cancel assertions immune to stale signals
-/// from prior tests while still supporting C-callable global entry points.
 final class RuntimeCoroutineTestState: @unchecked Sendable {
     private let condition = NSCondition()
     private var launchEventCount = 0

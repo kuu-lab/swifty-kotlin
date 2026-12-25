@@ -76,49 +76,6 @@ extension CallTypeChecker {
         )
     }
 
-    func inferFirstNotNullTransformArgument(
-        _ argumentExpr: ExprID,
-        parameterTypes: [TypeID],
-        expectedCallResultType: TypeID?,
-        fallbackReturnType: TypeID,
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) {
-        let sema = ctx.sema
-        var expectedCandidate: TypeID?
-        if let expectedCallResultType {
-            let seeded = sema.types.makeNullable(sema.types.makeNonNullable(expectedCallResultType))
-            if seeded != sema.types.anyType,
-               seeded != sema.types.nullableAnyType,
-               seeded != fallbackReturnType
-            {
-                expectedCandidate = seeded
-            }
-        }
-        let candidates = LeanMemberTransformInference.firstNotNullCandidates(
-            expectedUseful: expectedCandidate != nil
-        ).map { candidate -> (type: TypeID, isFallback: Bool) in
-            switch candidate {
-            case .firstNotNullNullableExpected:
-                guard let expectedCandidate else {
-                    preconditionFailure("Lean selected an unavailable nullable expected candidate")
-                }
-                return (expectedCandidate, false)
-            case .firstNotNullFallback:
-                return (fallbackReturnType, true)
-            case .flatMapSequenceNonNull, .flatMapIterableNonNull, .flatMapAny:
-                preconditionFailure("Lean returned a flatMap candidate for firstNotNull")
-            }
-        }
-        inferTransformArgument(
-            argumentExpr,
-            parameterTypes: parameterTypes,
-            candidates: candidates,
-            ctx: ctx,
-            locals: &locals
-        )
-    }
-
     private func inferTransformArgument(
         _ argumentExpr: ExprID,
         parameterTypes: [TypeID],
@@ -156,111 +113,41 @@ extension CallTypeChecker {
         }
     }
 
+    /// Early flatMap inference can infer a callback before it has selected a
+    /// declaration. Never let that positional recovery invent a mapping for
+    /// a label that no applicable bundled declaration recognizes.
+    func hasUnmappableBundledFlatMapArgumentLabel(
+        _ request: MemberCallInferenceRequest,
+        receiverType: TypeID
+    ) -> Bool {
+        guard request.calleeName == request.knownNames.flatMap,
+              request.args.count == 1, request.args[0].label != nil
+        else { return false }
+        let receiver = request.safeCall ? request.sema.types.makeNonNullable(receiverType) : receiverType
+        let candidates = request.sema.symbols.lookupAll(
+            fqName: request.knownNames.kotlinCollectionsPackage + [request.calleeName]
+        ).compactMap { candidate -> FunctionSignature? in
+            guard request.sema.symbols.isSourceBackedSymbol(candidate),
+                  let signature = request.sema.symbols.functionSignature(for: candidate),
+                  let declaredReceiver = signature.receiverType,
+                  extensionSyntheticFallbackReceiverMatches(
+                      callSiteReceiver: receiver, declaredReceiver: declaredReceiver, sema: request.sema
+                  )
+            else { return nil }
+            return signature
+        }
+        return !candidates.isEmpty && !candidates.contains { signature in
+            parameterMappingForCallArguments(request.args, in: signature, callRange: request.range, ctx: request.ctx) != nil
+        }
+    }
+
     func tryInferMemberCallEarlyReceiverSpecials(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
         locals: inout LocalBindings
     ) -> TypeID? {
         let flatMapMemberName = request.interner.resolve(request.calleeName)
-        if (flatMapMemberName == "flatMap" || flatMapMemberName == "flatMapIndexed"),
-           request.args.count == 1,
-           isSequenceLikeType(receiverType, sema: request.sema, interner: request.interner)
-        {
-            let receiverElementType: TypeID = if case let .classType(classType) = request.sema.types.kind(
-                of: request.sema.types.makeNonNullable(receiverType)
-            ), let firstArg = classType.args.first {
-                switch firstArg {
-                case let .invariant(type), let .in(type), let .out(type):
-                    type
-                case .star:
-                    request.sema.types.anyType
-                }
-            } else {
-                request.sema.types.anyType
-            }
-            let lambdaParameterTypes: [TypeID] = flatMapMemberName == "flatMapIndexed"
-                ? [request.sema.types.intType, receiverElementType]
-                : [receiverElementType]
-            if let lambdaExpr = request.ast.arena.expr(request.args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)
-            }
-            inferFlatMapTransformArgument(
-                request.args[0].expr,
-                parameterTypes: lambdaParameterTypes,
-                expectedCallResultType: request.expectedType,
-                ctx: request.ctx,
-                locals: &locals
-            )
-            let lambdaBodyType = inferredLambdaReturnType(
-                argExpr: request.args[0].expr,
-                ast: request.ast,
-                sema: request.sema
-            )
-            let flattenedElementType = flatMapTransformElementType(
-                lambdaArgExpr: request.args[0].expr,
-                returnType: lambdaBodyType,
-                ast: request.ast,
-                sema: request.sema,
-                interner: request.interner
-            )
-            if let sourceCallee = sourceBackedSequenceFlatMapOverload(
-                named: flatMapMemberName,
-                lambdaBodyType: lambdaBodyType,
-                sema: request.sema,
-                interner: request.interner
-            ) {
-                request.sema.bindings.bindCall(
-                    request.id,
-                    binding: CallBinding(
-                        chosenCallee: sourceCallee,
-                        substitutedTypeArguments: [receiverElementType, flattenedElementType],
-                        parameterMapping: [0: 0]
-                    )
-                )
-                request.sema.bindings.bindCallableTarget(request.id, target: .symbol(sourceCallee))
-                if let lambdaExpr = request.ast.arena.expr(request.args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    request.sema.bindings.unmarkCollectionHOFLambdaExpr(request.args[0].expr)
-                }
-            } else if let owner = driver.helpers.nominalSymbol(
-                of: request.sema.types.makeNonNullable(receiverType),
-                types: request.sema.types
-            ),
-                let ownerSymbol = request.sema.symbols.symbol(owner)
-            {
-                let memberFQName = ownerSymbol.fqName + [request.calleeName]
-                if let fallbackCallee = request.sema.symbols.lookupAll(fqName: memberFQName).first(where: { candidate in
-                    guard let symbol = request.sema.symbols.symbol(candidate),
-                          symbol.kind == .function,
-                          request.sema.symbols.parentSymbol(for: candidate) == owner,
-                          let signature = request.sema.symbols.functionSignature(for: candidate)
-                    else {
-                        return false
-                    }
-                    return signature.parameterTypes.count == 1
-                }) {
-                    request.sema.bindings.bindCall(
-                        request.id,
-                        binding: CallBinding(
-                            chosenCallee: fallbackCallee,
-                            substitutedTypeArguments: [],
-                            parameterMapping: [0: 0]
-                        )
-                    )
-                    request.sema.bindings.bindCallableTarget(request.id, target: .symbol(fallbackCallee))
-                }
-            }
-            request.sema.bindings.markCollectionExpr(request.id)
-            let resultType = makeSyntheticSequenceType(
-                symbols: request.sema.symbols,
-                types: request.sema.types,
-                interner: request.interner,
-                elementType: flattenedElementType
-            )
-            let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
-        }
-        if (flatMapMemberName == "flatMap" || flatMapMemberName == "flatMapIndexed"),
+        if flatMapMemberName == "flatMap",
            request.args.count == 1,
            !isSequenceLikeType(receiverType, sema: request.sema, interner: request.interner)
         {
@@ -295,9 +182,7 @@ extension CallTypeChecker {
                 } else {
                     request.sema.types.anyType
                 }
-                let lambdaParameterTypes: [TypeID] = flatMapMemberName == "flatMapIndexed"
-                    ? [request.sema.types.intType, receiverElementType]
-                    : [receiverElementType]
+                let lambdaParameterTypes = [receiverElementType]
                 if let lambdaExpr = request.ast.arena.expr(request.args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                     request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)
                 }
@@ -323,6 +208,10 @@ extension CallTypeChecker {
                 let claimCall = if receiverIsListLike {
                     transformIsFlattenable
                         && !classifier.isConcreteListLikeType(lambdaBodyType)
+                        && !flatMapTransformHasKnownIncompatibleReturn(
+                            lambdaArgExpr: request.args[0].expr, returnType: lambdaBodyType,
+                            ast: request.ast, sema: request.sema, interner: request.interner
+                        )
                 } else {
                     transformIsFlattenable
                 }
@@ -375,21 +264,9 @@ extension CallTypeChecker {
                 }
             }
         }
-        if let boundContinuationCall = tryContinuationSyntheticMemberCall(
-            request.id,
-            calleeName: request.calleeName,
-            receiverType: receiverType,
-            args: request.args,
-            range: request.range,
-            ctx: request.ctx,
-            locals: &locals
-        ) {
-            return boundContinuationCall
-        }
-
         if let result = tryInferKClassReceiverMemberCall(
             request.id, receiverType: receiverType, calleeName: request.calleeName, args: request.args,
-            explicitTypeArgs: request.explicitTypeArgs, range: request.range, ctx: request.ctx,
+            range: request.range, ctx: request.ctx,
             expectedType: request.expectedType, locals: &locals
         ) {
             return result
@@ -405,7 +282,8 @@ extension CallTypeChecker {
            let staticMember = resolveClassNameMemberValue(
                ownerNominalSymbol: ownerSymbol,
                memberName: request.calleeName,
-               sema: request.sema
+               sema: request.sema,
+               isExplicitCall: request.ast.arena.isExplicitCall(request.id)
            ),
            !(request.ast.arena.isExplicitCall(request.id)
                && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object)
@@ -432,50 +310,15 @@ extension CallTypeChecker {
         return nil
     }
 
-    private func sourceBackedSequenceFlatMapOverload(
-        named memberName: String,
-        lambdaBodyType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> SymbolID? {
-        sourceBackedFlatMapOverload(
-            named: memberName,
-            family: .sequence,
-            lambdaBodyType: lambdaBodyType,
-            sema: sema,
-            interner: interner
-        )
-    }
-
     private func sourceBackedIterableFlatMapOverload(
         named memberName: String,
         lambdaBodyType: TypeID,
         sema: SemaModule,
         interner: StringInterner
     ) -> SymbolID? {
-        sourceBackedFlatMapOverload(
-            named: memberName,
-            family: .iterable,
-            lambdaBodyType: lambdaBodyType,
-            sema: sema,
-            interner: interner
-        )
-    }
-
-    private func sourceBackedFlatMapOverload(
-        named memberName: String,
-        family: LeanSourceBackedFlatMapOverloadPlanner.Family,
-        lambdaBodyType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> SymbolID? {
-        let namespace = switch family {
-        case .sequence: "sequences"
-        case .iterable: "collections"
-        }
         let fqName = [
             interner.intern("kotlin"),
-            interner.intern(namespace),
+            interner.intern("collections"),
             interner.intern(memberName),
         ]
         let iterableFQName = [
@@ -515,10 +358,49 @@ extension CallTypeChecker {
             )
         }
         return LeanSourceBackedFlatMapOverloadPlanner.select(
-            family: family,
             lambdaReturnsSequence: classifier.isSequenceLikeType(lambdaBodyType),
             candidates: candidates
         )
+    }
+
+    /// A concrete transform result cannot be treated as Iterable or Sequence
+    /// just to make the fast path bind. Unknown/deferred results still use
+    /// existing inference; an incompatible concrete result needs ordinary
+    /// overload resolution (including applicable user extensions).
+    func flatMapTransformHasKnownIncompatibleReturn(
+        lambdaArgExpr: ExprID,
+        returnType: TypeID,
+        ast: ASTModule,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> Bool {
+        switch sema.types.kind(of: sema.types.makeNonNullable(returnType)) {
+        case .classType:
+            guard let (_, symbol) = resolveClassTypeSymbol(returnType, sema: sema),
+                  !symbol.fqName.isEmpty else { return false }
+        case .primitive, .stringStruct:
+            break
+        default:
+            return false
+        }
+        let classifier = receiverClassifier(sema: sema, interner: interner)
+        if classifier.isIterableSubtypeType(returnType)
+            || classifier.isSequenceSubtypeType(returnType)
+            || MemberRuntimeDispatch.rangeReceiverKind(
+                for: returnType, sema: sema, interner: interner
+            ) != nil
+        {
+            return false
+        }
+        // Bare discrete ranges can retain their scalar inference type;
+        // floating-point ranges are not iterable.
+        if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(lambdaArgExpr),
+           sema.bindings.isRangeExpr(bodyExpr),
+           !sema.bindings.isFloatingPointRangeExpr(bodyExpr)
+        {
+            return false
+        }
+        return true
     }
 
     private func flatMapTransformIsFlattenable(

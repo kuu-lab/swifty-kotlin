@@ -1,4 +1,4 @@
-import ParserProofs.ImplicitItUsage
+import ParserProofs.FrontendExpressionsClosures
 
 /-!
 Record-shaped implicit-`it` graph scan for the generated typed word binding.

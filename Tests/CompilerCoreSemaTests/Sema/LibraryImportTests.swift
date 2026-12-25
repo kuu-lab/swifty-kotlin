@@ -87,6 +87,29 @@ struct LibraryInlineImportLabelTests {
         return (resultFunction, diagnostics)
     }
 
+    @Test(arguments: ["", "version=1\n", "version=2\n"])
+    func testLegacyInlineArtifactVersionsRetainBody(header: String) throws {
+        let (function, diagnostics) = try parseInlineArtifact(
+            content: header + "params=0\nbody:\nreturnUnit\n"
+        )
+        #expect(diagnostics.diagnostics.isEmpty)
+        #expect(function?.body == [.returnUnit])
+    }
+
+    @Test
+    func testFutureInlineArtifactVersionRaisesCompilationError() throws {
+        // A future format can reuse old op spellings with different physical
+        // conventions. Even an otherwise readable body must not be imported.
+        let (function, diagnostics) = try parseInlineArtifact(
+            content: "version=3\nparams=0\nbody:\nreturnUnit\n"
+        )
+        #expect(function == nil)
+        #expect(diagnostics.hasError)
+        #expect(diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-LIB-0037" && $0.message.contains("version '3'")
+        })
+    }
+
     @Test
     func testCleanupContinuationsSurviveParsingAndMaterialization() throws {
         let artifact = """
