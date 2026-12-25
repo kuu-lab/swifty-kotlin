@@ -248,6 +248,16 @@ private fun caseDefaultLocaleFirstCharacterCasing() {
     checkTextRuntime("".decapitalize().length, "0")
 }
 
+private fun caseExplicitLocaleCasing() {
+    val tr = Locale.forLanguageTag("tr")
+    val lt = Locale.forLanguageTag("lt")
+    println("i".uppercase(locale = tr)); println("I".lowercase(locale = tr)); println("İ".lowercase(Locale.ROOT))
+    println("I\u0301".lowercase(lt)); println("ﬀß".uppercase(Locale.ROOT))
+    println('i'.uppercase(locale = tr)); println('I'.lowercase(locale = tr)); println('İ'.lowercase(Locale.ROOT)); println('ß'.uppercase(Locale.ROOT)); println('ﬀ'.uppercase(Locale.ROOT)); println('A'.lowercase(lt))
+    println("i".uppercase()); println("I".lowercase()); println('i'.uppercase()); println('I'.lowercase())
+    println("i".uppercase(Locale.ROOT)); println('I'.lowercase(Locale.ROOT))
+}
+
 private fun caseLocaleFormatting() {
     val japanese = Locale.forLanguageTag("ja-JP")
     checkTextRuntime(japanese.toLanguageTag(), "ja-JP")
@@ -648,6 +658,8 @@ fun main() {
     println("[defaultLocaleFirstCharacterCasing]")
     caseDefaultLocaleFirstCharacterCasing()
     caseLocaleFormatting()
+    println("[explicit_locale_casing]")
+    caseExplicitLocaleCasing()
     println("[char_is_defined]")
     caseCharIsDefined()
     println("[owned_m18_concatenation_templates_and_evaluation_order]")
