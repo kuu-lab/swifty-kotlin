@@ -3,6 +3,10 @@ import kotlin.sequences.indexOf as sequenceIndexOf
 import kotlin.random.Random
 import kotlin.sequences.lastIndexOf
 import kotlin.sequences.lastIndexOf as sequenceLastIndexOf
+import kotlin.sequences.flatMap
+import kotlin.sequences.flatMap as expandSequence
+import kotlin.sequences.flatMapIndexed
+import kotlin.sequences.flatMapIndexed as expandSequenceIndexed
 
 private fun case_stdlib_kotlin_collections_Sequence_n() {
     val source = sequenceOf("first" to 1, "second" to 2, "first" to 3)
@@ -138,6 +142,29 @@ private fun caseSequenceFlatMapLazy() {
     println(result)
     // flatMap of first input (1) produces [1, 10]; take(2) gets them → edgeSequenceFlatMapLazyCounter == 1
     println(edgeSequenceFlatMapLazyCounter)
+
+    val source = sequenceOf(1, 2)
+    val trace = mutableListOf<String>()
+    val iterable = source.expandSequence(transform = { value ->
+        trace.add("iterable:$value")
+        listOf(value, value + 10)
+    })
+    val indexed = source.expandSequenceIndexed(transform = { index, value ->
+        trace.add("indexed:$index")
+        sequenceOf(value + index)
+    })
+    println(trace)
+    println(iterable.toList())
+    println(indexed.toList())
+    println(trace)
+    try {
+        println(source.flatMapIndexed { index, value ->
+            if (index == 1) throw IllegalStateException("indexed")
+            listOf(value)
+        }.toList())
+    } catch (failure: IllegalStateException) {
+        println(failure.message)
+    }
 }
 
 private fun caseGenerateSequenceDouble() {
@@ -2779,7 +2806,24 @@ private fun caseFixtureSequencesTerminalAndCollectionOperations() {
     fixtureSequencePlusMinusChooseCollectionAndElementOverloads()
 }
 
+private fun caseSharedSequenceReifiedFilter() {
+    val values: List<Any?> = listOf("a", 1, null, "b", 2L, true)
+    println(values.asSequence().filterIsInstance<String>().toList())
+    println(values.asSequence().filterIsInstance<Number>().toList())
+    println(values.asSequence().filterIsInstance<String?>().toList())
+    println(emptySequence<Any>().filterIsInstance<String>().toList())
+    val track = mutableListOf<Any?>()
+    val filtered = values.asSequence().map { value -> track.add(value); value }.filterIsInstance<String>()
+    println(track)
+    println(filtered.take(1).toList())
+    println(track)
+    println(filtered.toList())
+    println(track)
+}
+
 fun main() {
+    println("[shared_sequence_reified_filter]")
+    caseSharedSequenceReifiedFilter()
     println("[checked_sequence_materializers]")
     caseCheckedSequenceMaterializers()
     println("[sequences_terminal_and_collection_operations]")

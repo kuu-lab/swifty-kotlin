@@ -1,4 +1,4 @@
-import ParserProofs.QualifiedClassifierPlans
+import SemaProofs.QualifiedClassifierPlans
 import ParserProofs.Runtime.InheritedNestedClassifiers
 import ParserProofs.SemaLookupImport
 
