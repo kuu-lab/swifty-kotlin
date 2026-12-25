@@ -21,6 +21,21 @@ private fun caseStringComparisonThroughAlias() {
     println("prefix".compareText("pre"))
     println("a".compareTo("b"))
     println("a" < "b")
+    val pairs = listOf(
+        "\uD801\uDC00" to "\uD801\uDC28",
+        "\uD801\uDCB0" to "\uD801\uDCD8",
+        "x\uD801\uDC00z" to "X\uD801\uDC28Z",
+        "\uD801\uDC28" to "\uD801\uDC00",
+        "\uD801" to "\uD801\uDC28",
+        "\uD801\uDC00" to "A",
+        "İ" to "i",
+        "ß" to "SS",
+        "abc" to "AB",
+        "" to "abc"
+    )
+    for ((left, right) in pairs) {
+        println("${left.compareText(right, ignoreCase = true)}:${left.compareText(right, ignoreCase = false)}")
+    }
 }
 
 private var m18TextOfficialOutput = ""

@@ -294,6 +294,13 @@
     "kind": "virtual"
   },
   {
+    "symbol": "__jvmCompareToIgnoreCase",
+    "owner": "java/lang/String",
+    "name": "compareToIgnoreCase",
+    "descriptor": "(Ljava/lang/String;)I",
+    "kind": "virtual"
+  },
+  {
     "symbol": "__jvmParseByte",
     "owner": "java/lang/Byte",
     "name": "parseByte",
