@@ -124,5 +124,5 @@ public fun CharRange.sum(): Int {
 }
 
 @KsSymbolName("__kk_range_reversed")
-public external fun CharRange.reversed(): CharRange
+public external fun CharRange.reversed(): CharProgression
 

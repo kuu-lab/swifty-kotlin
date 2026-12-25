@@ -109,6 +109,50 @@ struct ImportedStdlibIndexMergeTests {
         #expect(PrecomputedBundledMemberIndex(data: Data("invalid".utf8), interner: interner) == nil)
     }
 
+    @Test
+    func precomputedMemberIndexUsesExactUTF8WireOrder() throws {
+        let interner = StringInterner()
+        // The two Unicode spellings compare equal as Swift Strings but must be
+        // distinct byte-ordered Kotlin identifier components.
+        let ordered: [([String], String, Int)] = [
+            ([], "z", 0),
+            (["a"], "e\u{301}", 1),
+            (["a"], "e\u{301}", 2),
+            (["a"], "é", 1),
+            (["a", "b"], "a", 0),
+            (["e\u{301}"], "a", 0),
+            (["é"], "a", 0),
+        ]
+        let keys = Set(ordered.reversed().map { owner, name, arity in
+            BundledMemberKey(ownerFQName: owner.map(interner.intern), name: interner.intern(name), arity: arity)
+        })
+        var expected = Data("KKMI".utf8)
+        func append(_ value: UInt32) {
+            var littleEndian = value.littleEndian
+            withUnsafeBytes(of: &littleEndian) { expected.append(contentsOf: $0) }
+        }
+        func appendName(_ value: String) {
+            append(UInt32(value.utf8.count))
+            expected.append(contentsOf: value.utf8)
+        }
+        append(1)
+        append(UInt32(ordered.count))
+        for (owner, name, arity) in ordered {
+            append(UInt32(owner.count))
+            for component in owner { appendName(component) }
+            appendName(name)
+            append(UInt32(arity))
+        }
+        let actual = PrecomputedBundledMemberIndex.encode(keys: keys, interner: interner)
+        #expect(actual == expected)
+        let decoded = try #require(PrecomputedBundledMemberIndex(data: actual, interner: interner))
+        for key in keys {
+            #expect(decoded.contains(owner: key.ownerFQName, name: key.name, arity: key.arity))
+            #expect(decoded.contains(owner: key.ownerFQName, name: key.name))
+        }
+        #expect(!decoded.contains(owner: [interner.intern("a")], name: interner.intern("é"), arity: 2))
+    }
+
     @Test(arguments: [false, true])
     func constructorKeysPreserveArityAndDeferIndexedSignatures(indexed: Bool) throws {
         let libDir = FileManager.default.temporaryDirectory

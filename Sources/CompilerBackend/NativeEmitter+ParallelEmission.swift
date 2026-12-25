@@ -190,7 +190,6 @@ extension NativeEmitter {
             definitionsUsedOnlyByOtherObjects: true
         )
         ensureImportedGlobalReferences(
-            module: module,
             llvmModule: llvmModule,
             int64Type: int64Type,
             emitDefinitions: true,
@@ -250,7 +249,6 @@ extension NativeEmitter {
                 emitDefinitions: false
             )
             ensureImportedGlobalReferences(
-                module: module,
                 llvmModule: llvmModule,
                 int64Type: int64Type,
                 emitDefinitions: false,

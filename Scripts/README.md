@@ -12,12 +12,21 @@
 | `swift_build.sh` | – | Thin `swift build` wrapper matching `swift_test.sh` flags |
 | `shard_swift_tests.sh` | ✓ | Split one slow test target across CI jobs (`--mode dynamic` per-test / `--mode static` per-suite) |
 | `diff_kotlinc.sh` | ✓ | Compare `kswiftc` E2E behavior with the real `kotlinc` oracle over compact domain suites |
-| `test_all.sh` | ✓ | Run every `Scripts/test_*.sh` regression test and summarize; new `test_*.sh` files are picked up automatically |
+| `test_all.sh` | ✓ | Run every `Scripts/test_*.sh` regression test and summarize; new `test_*.sh` files are picked up automatically; optional bounded workers via `KSWIFTK_SCRIPT_TEST_JOBS` |
 | `merge_lean_domains.py` | – | Plan Lean module consolidation by domain; manual maintenance only |
 | `validate_runtime_abi_links.sh` | – | Shorthand for the `RuntimeABIExternalLinkValidationTests` filter |
 | `validate_jvm_stdlib.py` | – | Check Kotlin class/member references in repository-built JVM stdlib and consumer JARs; see [JVM stdlib](../docs/jvm-stdlib.md) |
 | `lib/common.sh` | (sourced) | Shared Swift script helpers: worker detection, compiler-cache flags, Testing plugin paths |
 | `lib/scriptkit.py` | (imported) | Shared Python helpers (`sha256_*`, `write_json`, `run_process` with process-group timeout kill); consumers add `sys.path.insert(0, str(Path(__file__).resolve().parents[N]))` for the `Scripts/` dir, then `from lib.scriptkit import ...` |
+
+## Script regression concurrency
+
+`bash Scripts/test_all.sh` runs scripts serially by default, streaming their
+output. To use bounded parallel batches for independently isolated regression
+scripts, run `KSWIFTK_SCRIPT_TEST_JOBS=4 bash Scripts/test_all.sh`. Parallel
+output is buffered per script and printed in discovery order, and every failure
+still contributes to the final summary and nonzero exit status. CI keeps the
+serial default until measured runner capacity justifies changing it.
 
 ## Manual Lean domain consolidation
 
@@ -64,6 +73,19 @@ succeed even when one of its constituent filters matches no test.
 
 - Tune XCTest and Swift Testing workers (including Golden): `SWIFT_TEST_WORKERS=4 bash Scripts/swift_test.sh`
 - Tune build jobs: `SWIFT_TEST_BUILD_JOBS=4 bash Scripts/swift_test.sh`
+- Cap WMO frontend threads separately from build jobs (explicit native SwiftPM only):
+  `SWIFT_BUILD_SYSTEM=native SWIFT_FRONTEND_THREADS=2 SWIFT_TEST_BUILD_JOBS=4 bash Scripts/swift_test.sh`
+
+`SWIFT_FRONTEND_THREADS` is an optional positive integer, supported by
+`swift_build.sh`, `build_swift_tests.sh` and normal `swift_test.sh` invocations.
+Set the same value for builds and tests (including `--skip-build`) so compiler
+flags stay identical. Explicit `-Xswiftc -num-threads -Xswiftc N` takes
+precedence. Native SwiftPM's `-j` alone does not limit a WMO frontend's
+thread pool; this does not cap process-wide CPU use or test workers.
+The swiftbuild engine can override user-supplied `-num-threads`, so the
+wrapper rejects the opt-in unless native is explicitly selected. It never
+changes build systems automatically. No compiler flags are added by default,
+and discovery/listing invocations are unchanged.
 - Disable parallel mode: `bash Scripts/swift_test.sh --no-parallel`
 
 `SWIFT_TEST_WORKERS` must be a positive integer. Explicit Swift Testing
@@ -231,6 +253,13 @@ toolchain, or relevant build settings change. Nightly provides the artifact
 paired with its compiler in the same verified archive.
 `DIFF_KSWIFTC_FLAGS`, `DIFF_COMPILE_TIMEOUT`, and `DIFF_RUN_TIMEOUT` configure
 candidate flags and process timeouts.
+For repeated local Native runs with spare memory/CPU, set
+`DIFF_PARALLEL_NATIVE_COMPILE=1` to overlap the independent official and
+candidate compiles for each ordinary execution case. Both compilers still run
+once with their original timeout and flags, and program execution/comparison
+remains sequential. The default is 0 (sequential); compile-fail, JVM and Wasm
+lanes remain sequential to preserve their existing contracts. No results are
+cached or reused across compiler invocations.
 
 ## CI test sharding
 

@@ -548,6 +548,64 @@ private fun caseOwnedM10MemberExtensionDelegationAndNamedFactories() {
     computed = 3; println(computed)
 }
 
+var creations = 0
+interface Measure { fun add(other: Meter): Meter }
+@JvmInline value class Meter(val value: Int): Measure {
+    init { creations += 1 }
+    override fun add(other: Meter): Meter = Meter(value + other.value)
+    fun step(n: Int = 1): Meter = Meter(value + n)
+}
+class OwnedMeterBox(val meter: Meter)
+fun twice(m: Meter = Meter(5)): Meter = Meter(m.value * 2)
+fun meterIdentity(m: Meter?): Meter? = m
+fun <T> same(value: T): T = value
+private fun caseOwnedM11ValueClassesBoxingDispatchAndDefaults() {
+    val m = Meter(20)
+    val boxed: Any = m
+    println(creations); println(boxed); println(creations)
+    val list = listOf(m); println(list[0].value); println(same(m).value)
+    println(twice(m)); println(twice()); println(m.step()); println(m.step(3))
+    val target: Measure = m
+    println(target.add(Meter(2))); println(OwnedMeterBox(m).meter.value)
+    println(meterIdentity(null)); println(meterIdentity(m)); println(m == Meter(20)); println(m.hashCode())
+    val capture = { m.value }; println(capture())
+    val holder = object { fun read(): Int = m.value }; println(holder.read())
+}
+
+@JvmInline value class Text(val value: String)
+@JvmInline value class OptionalText(val value: String?)
+@JvmInline value class Wide(val value: Long)
+@JvmInline value class Real(val value: Double)
+fun text(v: Text?): Text? = v
+fun optionalText(v: OptionalText?): OptionalText? = v
+fun wide(v: Wide): Wide = Wide(v.value + 1L)
+fun real(v: Real): Real = v
+private fun caseOwnedM11ReferenceAndWideValueClasses() {
+    println(text(null)); println(text(Text("hello")))
+    println(optionalText(null)); println(optionalText(OptionalText(null)))
+    println(wide(Wide(9000000000L))); println(real(Real(2.5)))
+    val nan = Real(0.0 / 0.0)
+    println(nan == Real(0.0 / 0.0)); println(Real(0.0) == Real(-0.0))
+    println(Text::class.isValue); println(Wide::class.simpleName)
+}
+
+@JvmInline value class Numbers(val value: IntArray)
+@JvmInline value class Optional(val value: IntArray?)
+@JvmInline value class Items<T>(val value: Array<T>)
+fun echo(v: Numbers): Numbers = v
+fun optionalNumbers(v: Numbers?): Numbers? = v
+private fun caseOwnedM13ArrayValueClasses() {
+    val raw = intArrayOf(1, 2)
+    val first = Numbers(raw); val second = Numbers(raw)
+    println(echo(first)); println(first == second); println(first == Numbers(intArrayOf(1, 2)))
+    println(first.hashCode()); println(optionalNumbers(null)); println(optionalNumbers(first))
+    raw[0] = 3; println(first); println(first.hashCode())
+    val none = Optional(null); println(none); println(none.hashCode()); println(none == Optional(null))
+    val items = Items(arrayOf("a", "b")); val values: Array<String> = items.value
+    println(items); println(values[1]); println(items.hashCode())
+    val read = { first.value[0] }; println(read())
+}
+
 fun main() {
     println("[annotated_function_parameters]")
     caseAnnotatedFunctionParameters()
@@ -601,4 +659,10 @@ fun main() {
     caseOwnedM10GenericClassDelegationAndPropertyOperators()
     println("[owned_m10_member_extension_delegation_and_named_factories]")
     caseOwnedM10MemberExtensionDelegationAndNamedFactories()
+    println("[owned_m11_value_classes_boxing_dispatch_and_defaults]")
+    caseOwnedM11ValueClassesBoxingDispatchAndDefaults()
+    println("[owned_m11_reference_and_wide_value_classes]")
+    caseOwnedM11ReferenceAndWideValueClasses()
+    println("[owned_m13_array_value_classes]")
+    caseOwnedM13ArrayValueClasses()
 }
