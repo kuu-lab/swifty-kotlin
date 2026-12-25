@@ -540,6 +540,7 @@ enum WasmRuntimeHelpers {
         "kk_string_compareTo_flat": 2,
         "__kk_string_encodeToByteArray_range_flat": 3,
         "__kk_builder_list_new": 1,
+        "__kk_string_encodeToByteArray_charset_flat": 2,
         "__kk_string_compareTo_member": 2,
         "__kk_string_intern": 1,
         "__kk_bytearray_decodeToString_range_throw": 4,
@@ -956,7 +957,10 @@ enum WasmRuntimeHelpers {
             emitConcatFlatBody(&code, ctx: ctx)
         case "__kk_string_encodeToByteArray_range_flat":
             extraLocals = 12
-            emitStringEncodeUTF8RangeBody(&code, ctx: ctx)
+            emitStringEncodeUTF16SpanBody(&code, ctx: ctx)
+        case "__kk_string_encodeToByteArray_charset_flat":
+            extraLocals = 14
+            emitStringEncodeUTF16SpanBody(&code, ctx: ctx, explicitCharset: true)
         case "__kk_string_equals_flat":
             extraLocals = 4
             emitStringEqualsFlatBody(&code, ctx: ctx)
