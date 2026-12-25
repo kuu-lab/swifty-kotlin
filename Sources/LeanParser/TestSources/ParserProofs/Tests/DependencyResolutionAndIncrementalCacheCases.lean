@@ -272,16 +272,14 @@ namespace ParserProofs.Tests.IncrementalBuildKey
 
 open ParserProofs.Runtime.IncrementalBuildKey
 
-private def ascii (s : String) : List UInt8 := s.toUTF8.data.toList
-
 -- Four NUL-terminated field records from the original ordering guard.
 -- Only records with marker 1 participate, ordered by their byte payload.
 #guard (run ⟨⟨#[1, 122, 0, 2, 97, 0, 1, 98, 0, 1, 97, 0]⟩, 4, 0, false, false, false⟩).words ==
   #[0, 3, 0, 3, 2, 0]
 
 example :
-    (selectedFlags [ascii "time-phases", ascii "opt-in=A", ascii "jobs=4",
-      ascii "jobs", [], ascii "opt-in=A"]).map Prod.snd = [1, 3, 4, 5] := by decide
+    (selectedFlags [CLIArguments.asciiBytes "time-phases", CLIArguments.asciiBytes "opt-in=A", CLIArguments.asciiBytes "jobs=4",
+      CLIArguments.asciiBytes "jobs", [], CLIArguments.asciiBytes "opt-in=A"]).map Prod.snd = [1, 3, 4, 5] := by decide
 
 end ParserProofs.Tests.IncrementalBuildKey
 
