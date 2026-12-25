@@ -461,6 +461,9 @@ public func kk_native_placement_free(_ scope: Int, _ pointerHandle: Int) -> Int 
         address = opaque.address
     } else if let varBox = resolveCInteropVarBox(from: pointerHandle) {
         address = varBox.address
+    } else if let nativePtr = resolveCInteropNativePtrBox(from: pointerHandle) {
+        // allocRaw returns this box rather than a typed CPointer or CVariable.
+        address = nativePtr.address
     } else {
         return 0
     }
