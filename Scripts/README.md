@@ -253,6 +253,13 @@ toolchain, or relevant build settings change. Nightly provides the artifact
 paired with its compiler in the same verified archive.
 `DIFF_KSWIFTC_FLAGS`, `DIFF_COMPILE_TIMEOUT`, and `DIFF_RUN_TIMEOUT` configure
 candidate flags and process timeouts.
+For repeated local Native runs with spare memory/CPU, set
+`DIFF_PARALLEL_NATIVE_COMPILE=1` to overlap the independent official and
+candidate compiles for each ordinary execution case. Both compilers still run
+once with their original timeout and flags, and program execution/comparison
+remains sequential. The default is 0 (sequential); compile-fail, JVM and Wasm
+lanes remain sequential to preserve their existing contracts. No results are
+cached or reused across compiler invocations.
 
 ## CI test sharding
 
