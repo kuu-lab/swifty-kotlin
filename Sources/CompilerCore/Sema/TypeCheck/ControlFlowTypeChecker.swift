@@ -1044,27 +1044,35 @@ final class ControlFlowTypeChecker {
                     return false
                 }
             }
-            if expectedType == nil, elseType == sema.types.errorType,
-               thenType != sema.types.errorType, thenType != sema.types.nothingType,
-               retriableBranchExpr(elseExpr)
-            {
+            func retryFailedBranch(
+                _ branchExpr: ExprID,
+                type: inout TypeID,
+                branchLocals: inout LocalBindings,
+                branchCtx: TypeInferenceContext,
+                flowState: DataFlowState,
+                siblingType: TypeID
+            ) {
+                guard expectedType == nil, type == sema.types.errorType,
+                      siblingType != sema.types.errorType, siblingType != sema.types.nothingType,
+                      retriableBranchExpr(branchExpr)
+                else { return }
                 var removedDiagnostics: [Diagnostic] = []
-                if let elseRange = ast.arena.exprRange(elseExpr) {
-                    removedDiagnostics = ctx.sema.diagnostics.removeErrorDiagnostics(containedIn: elseRange)
+                if let branchRange = ast.arena.exprRange(branchExpr) {
+                    removedDiagnostics = ctx.sema.diagnostics.removeErrorDiagnostics(containedIn: branchRange)
                 }
                 let retryCheckpoint = ctx.sema.diagnostics.checkpoint()
                 var retryLocals = locals
-                driver.exprChecker.applyFlowStateToLocals(branch.falseState, locals: &retryLocals, sema: sema)
+                driver.exprChecker.applyFlowStateToLocals(flowState, locals: &retryLocals, sema: sema)
                 let retried = driver.inferExpr(
-                    elseExpr,
-                    ctx: elseCtx,
+                    branchExpr,
+                    ctx: branchCtx,
                     locals: &retryLocals,
-                    expectedType: thenType,
+                    expectedType: siblingType,
                     isStatementContext: isStatementContext
                 )
                 if retried != sema.types.errorType {
-                    elseType = retried
-                    elseLocals = retryLocals
+                    type = retried
+                    branchLocals = retryLocals
                 } else {
                     ctx.sema.diagnostics.rollback(to: retryCheckpoint)
                     for diagnostic in removedDiagnostics {
@@ -1072,34 +1080,14 @@ final class ControlFlowTypeChecker {
                     }
                 }
             }
-            if expectedType == nil, thenType == sema.types.errorType,
-               elseType != sema.types.errorType, elseType != sema.types.nothingType,
-               retriableBranchExpr(thenExpr)
-            {
-                var removedDiagnostics: [Diagnostic] = []
-                if let thenRange = ast.arena.exprRange(thenExpr) {
-                    removedDiagnostics = ctx.sema.diagnostics.removeErrorDiagnostics(containedIn: thenRange)
-                }
-                let retryCheckpoint = ctx.sema.diagnostics.checkpoint()
-                var retryLocals = locals
-                driver.exprChecker.applyFlowStateToLocals(branch.trueState, locals: &retryLocals, sema: sema)
-                let retried = driver.inferExpr(
-                    thenExpr,
-                    ctx: thenCtx,
-                    locals: &retryLocals,
-                    expectedType: elseType,
-                    isStatementContext: isStatementContext
-                )
-                if retried != sema.types.errorType {
-                    thenType = retried
-                    thenLocals = retryLocals
-                } else {
-                    ctx.sema.diagnostics.rollback(to: retryCheckpoint)
-                    for diagnostic in removedDiagnostics {
-                        ctx.sema.diagnostics.emit(diagnostic)
-                    }
-                }
-            }
+            retryFailedBranch(
+                elseExpr, type: &elseType, branchLocals: &elseLocals,
+                branchCtx: elseCtx, flowState: branch.falseState, siblingType: thenType
+            )
+            retryFailedBranch(
+                thenExpr, type: &thenType, branchLocals: &thenLocals,
+                branchCtx: thenCtx, flowState: branch.trueState, siblingType: elseType
+            )
             if let companionType = driver.helpers.retypeBranchClassObjectValue(
                 thenExpr, currentType: thenType, ast: ast, sema: sema
             ) {
