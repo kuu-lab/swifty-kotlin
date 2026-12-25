@@ -192,6 +192,42 @@ struct LateinitIsInitializedLeanTests {
         """, includeStdlib: false)
     }
 
+    @Test func rejectsCustomLateinitAccessorsButKeepsVisibilityOnlySetters() throws {
+        _ = try semaContext(from: """
+        lateinit var top: String
+            get() = "x"
+            set(value) {}
+        class Read {
+            lateinit var x: String
+                get() = "x"
+        }
+        class Write {
+            lateinit var x: String
+                set(value) { field = value }
+        }
+        class Both {
+            lateinit var x: String
+                get() = "x"
+                set(value) {}
+        }
+        """, expecting: [
+            .error("KSWIFTK-SEMA-LATEINIT", containing: "custom getter or setter", count: 4),
+        ], includeStdlib: false)
+
+        _ = try semaContext(from: """
+        lateinit var top: String
+        class Plain {
+            lateinit var x: String
+                private set
+            fun assign(input: String) { x = input }
+        }
+        open class Protected {
+            lateinit var x: String
+                protected set
+        }
+        """, includeStdlib: false)
+    }
+
     @Test func defersUnboundReferencesToOrdinaryExtensionLookup() throws {
         _ = try semaContext(from: """
         import kotlin.reflect.KProperty1
