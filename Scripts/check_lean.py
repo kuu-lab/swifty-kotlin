@@ -267,6 +267,8 @@ def generate_oracles(
             text=True,
             check=True,
         )
+        if not proc.stdout.strip():
+            raise ValueError(f"missing or empty Lean oracle: {formal_file}")
         out_path.write_text(proc.stdout, encoding="utf-8")
         outputs[formal_file] = out_path
     return outputs
@@ -412,7 +414,7 @@ def main(argv: list[str] | None = None) -> int:
                 if (directory / "commit").read_text(encoding="utf-8").strip() != head:
                     raise ValueError("Lean oracle artifact does not match checkout HEAD")
                 for path in oracle_paths.values():
-                    if not path.is_file() or path.stat().st_size == 0:
+                    if not path.is_file() or not path.read_text(encoding="utf-8").strip():
                         raise ValueError(f"missing or empty Lean oracle: {path}")
             except (OSError, ValueError) as exc:
                 print(f"error: {exc}", file=sys.stderr)
