@@ -163,52 +163,6 @@ extension DataFlowSemaPhase {
         )
     }
 
-    func registerCInteropPointerConversionStubs(
-        cinteropPkg: [InternedString],
-        cPointerSymbol: SymbolID,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let unwrapHolderFunctionName = interner.intern("unwrapKotlinObjectHolder")
-        let unwrapHolderFunctionFQName = cinteropPkg + [unwrapHolderFunctionName]
-        let unwrapHolderTypeParameterName = interner.intern("T")
-        let unwrapHolderTypeParameterFQName = unwrapHolderFunctionFQName + [unwrapHolderTypeParameterName]
-        let unwrapHolderTypeParameterSymbol: SymbolID = if let existing = symbols.lookup(
-            fqName: unwrapHolderTypeParameterFQName
-        ) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: unwrapHolderTypeParameterName,
-                fqName: unwrapHolderTypeParameterFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic, .reifiedTypeParameter]
-            )
-        }
-        symbols.insertFlags([.synthetic, .reifiedTypeParameter], for: unwrapHolderTypeParameterSymbol)
-        symbols.setTypeParameterUpperBounds([types.anyType], for: unwrapHolderTypeParameterSymbol)
-        _ = types.make(.typeParam(TypeParamType(
-            symbol: unwrapHolderTypeParameterSymbol,
-            nullability: .nonNull
-        )))
-        _ = if let cOpaquePointerSymbol = symbols.lookup(fqName: cinteropPkg + [interner.intern("COpaquePointer")]) {
-            types.make(.classType(ClassType(
-                classSymbol: cOpaquePointerSymbol,
-                args: [],
-                nullability: .nullable
-            )))
-        } else {
-            types.make(.classType(ClassType(
-                classSymbol: cPointerSymbol,
-                args: [.star],
-                nullability: .nullable
-            )))
-        }
-    }
-
     func registerCInteropCPointerMembers(
         cinteropPkg: [InternedString],
         cPointerSymbol: SymbolID,
