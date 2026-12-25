@@ -38,6 +38,9 @@ func runtimeStringsEqual(_ lhs: String, _ rhs: String) -> Bool {
     KotlinStringSurrogateEncoding.UTF16CodeUnits(lhs).elementsEqual(KotlinStringSurrogateEncoding.UTF16CodeUnits(rhs))
 }
 
+/// Returns the Kotlin marker-encoded string unchanged: regex matching decodes
+/// surrogate markers itself so isolated surrogates reach ICU as real UTF-16
+/// code units instead of being repaired to U+FFFD up front (KUU-4319).
 func runtimeStringFromRaw(_ raw: Int) -> String? {
     if raw == runtimeNullSentinelInt {
         return nil
