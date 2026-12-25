@@ -1,5 +1,5 @@
 import ParserProofs.JVMToJvm
-import ParserProofs.Runtime.JVMToJvm
+import ParserProofs.Runtime.JVMClassfileAndCodegenRuntime
 import ParserProofs.Runtime.JVMAnnotationToTailrec
 
 section
