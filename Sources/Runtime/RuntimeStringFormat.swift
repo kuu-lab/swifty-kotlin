@@ -1100,10 +1100,10 @@ private func runtimeFormatCharacterValue(_ value: RuntimeValue) -> String {
 }
 
 private func runtimeApplyStringWidth(_ value: String, specifier: RuntimeFormatSpecifier) -> String {
-    guard let width = specifier.width, runtimeKotlinStringUTF16Length(value) < width else {
-        return value
-    }
-    let padding = String(repeating: " ", count: width - runtimeKotlinStringUTF16Length(value))
+    guard let width = specifier.width else { return value }
+    let length = runtimeKotlinStringUTF16Length(value)
+    guard length < width else { return value }
+    let padding = String(repeating: " ", count: width - length)
     if specifier.flags.contains("-") {
         return value + padding
     }
@@ -1164,10 +1164,10 @@ private func runtimeParenthesizeNegativeValue(
 }
 
 private func runtimeApplyNumericWidth(_ value: String, specifier: RuntimeFormatSpecifier) -> String {
-    guard let width = specifier.width, runtimeKotlinStringUTF16Length(value) < width else {
-        return value
-    }
-    let paddingCount = width - runtimeKotlinStringUTF16Length(value)
+    guard let width = specifier.width else { return value }
+    let length = runtimeKotlinStringUTF16Length(value)
+    guard length < width else { return value }
+    let paddingCount = width - length
     if specifier.flags.contains("-") {
         return value + String(repeating: " ", count: paddingCount)
     }
