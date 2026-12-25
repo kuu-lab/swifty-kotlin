@@ -298,6 +298,29 @@ private fun caseFileResolvePaths() {
 }
 
 fun m19BuilderEarly(): Int { "abc".map { if (it == 'b') return 42; it }; return 0 }
+private class MinimumObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequenceComparatorMinimumBounds() {
+    val cmp = Comparator<Char> { x, y -> x.code - y.code }
+    val o = MinimumObserved("cbba"); var calls = 0
+    println(o.minWith(comparator = Comparator { a, b -> calls++; a.code - b.code })); println("${o.lengths}:${o.reads}:$calls")
+    val p = MinimumObserved("cbba"); println(p.minWithOrNull(cmp)); println("${p.lengths}:${p.reads}")
+    val empty = MinimumObserved(""); try { empty.minWith(cmp) } catch (e: NoSuchElementException) { println(e.message) }
+    println("${empty.lengths}:${empty.reads}")
+    val empty2 = MinimumObserved(""); println(empty2.minWithOrNull(cmp)); println("${empty2.lengths}:${empty2.reads}")
+    val one = MinimumObserved("x"); println(one.minWith(Comparator { _, _ -> error("single") })); println("${one.lengths}:${one.reads}")
+    val b = StringBuilder("cbd"); println(b.minWith(Comparator { a, c -> if (c == 'b') b.append('a'); a.code - c.code })); println(b)
+    val c = StringBuilder("cbd"); println(c.minWithOrNull(Comparator { a, x -> if (x == 'b') c.append('a'); a.code - x.code })); println(c)
+    val text: CharSequence = "cba"; println(text.minWith(Comparator { _, _ -> 0 }))
+    val broad: Comparator<Any> = Comparator { a, b -> a.toString().compareTo(b.toString()) }; println(text.minWithOrNull(broad))
+}
+
 private fun caseOwnedM19BuilderAndInlineText() {
     val b = StringBuilder("ab"); b.append(charArrayOf('界', 'Z')).append(42).append(true)
     println(b); println(b.length); b[0] = 'A'; println(b[0])
@@ -656,6 +679,8 @@ fun main() {
     caseOwnedM19RegexBoundariesAndCallbacks()
     println("[owned_m19_builder_and_inline_text]")
     caseOwnedM19BuilderAndInlineText()
+    println("[charsequence_comparator_minimum_bounds]")
+    caseCharSequenceComparatorMinimumBounds()
     println("[owned_m19_regex_and_sequences]")
     caseOwnedM19RegexAndSequences()
     println("[owned_m19_mutable_sequences_and_higher_order_variants]")
