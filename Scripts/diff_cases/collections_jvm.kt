@@ -1319,7 +1319,41 @@ private fun caseDeclaredMapFirstNotNullJvm() {
     println(mapFirstNotNullNonLocal(linkedMapOf(1 to null, 2 to "two")))
 }
 
+private fun mapFilterNotExit(values: Map<Int, String?>): Int {
+    values.filterNot { if (it.key > 1) return it.key; false }
+    return -1
+}
+
+private fun caseDeclaredMapFilterNotJvm() {
+    val values = linkedMapOf(3 to "three", 1 to null, 2 to "two", 4 to null)
+    val source: Map<out Number, String?> = values
+    val trace = mutableListOf<Number>()
+    val predicate: (Map.Entry<Number, String?>) -> Boolean = {
+        trace.add(it.key)
+        it.value != null
+    }
+    val selected: Map<Number, String?> = source.filterNot(predicate = predicate)
+    println("$selected:$trace")
+    println(selected.javaClass.name)
+    values[1] = "updated"
+    println("$selected:$source")
+    val empty = emptyMap<Int, String>().filterNot { error("unexpected") }
+    println("${empty.isEmpty()}:${empty.javaClass.name}")
+    val none = source.filterNot { true }
+    println("${none.isEmpty()}:${none.javaClass.name}")
+    val all = source.filterNot { false }
+    println("$all:${all !== source}")
+    trace.clear()
+    try {
+        source.filterNot { trace.add(it.key); if (it.key == 2) error("stop") else false }
+    } catch (failure: IllegalStateException) {
+        println("${failure.message}:$trace")
+    }
+    println(mapFilterNotExit(linkedMapOf(1 to null, 2 to "two", 3 to "three")))
+}
+
 private fun caseDeclaredMapCountJvm() {
+    caseDeclaredMapFilterNotJvm()
     val input: Map<out Number, String?> = linkedMapOf(7 to "seven", 2 to null, 9 to "nine")
     val filter: (Map.Entry<Number, String?>) -> Boolean = { it.value == null }
     println(input.count())
