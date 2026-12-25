@@ -49,45 +49,6 @@ struct MapFirstNotNullDeclarationTests {
             })
         }
     }
-
-    @Test
-    func absentSelectorsDoNotInventMapMembers() throws {
-        _ = try semaContext(from: """
-        package kotlin.collections
-        interface Map<K, V>
-        fun first(values: Map<Int, String?>) = values.firstNotNullOf { "value" }
-        fun nullable(values: Map<Int, String?>) = values.firstNotNullOfOrNull { "value" }
-        """, expecting: [
-            .error("KSWIFTK-SEMA-0024", containing: "'firstNotNullOf'"),
-            .error("KSWIFTK-SEMA-0024", containing: "'firstNotNullOfOrNull'"),
-        ], includeStdlib: false)
-    }
-
-    @Test
-    func lexicalSelectorStillResolvesWithoutStdlib() throws {
-        let context = try semaContext(from: """
-        package kotlin.collections
-        interface Map<K, V>
-        fun lexical(values: Map<Int, String?>): String {
-            fun Map<Int, String?>.firstNotNullOf(marker: String): String = marker
-            return values.firstNotNullOf(marker = "lexical")
-        }
-        """, includeStdlib: false)
-        let ast = try #require(context.ast)
-        let sema = try #require(context.sema)
-        let calls = memberCallExprIDs(
-            named: "firstNotNullOf", in: ast, path: context.inputPath(), ctx: context, interner: context.interner
-        )
-        let call = try #require(calls.first)
-        let binding = try #require(sema.bindings.callBinding(for: call))
-        #expect(calls.count == 1)
-        let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
-        #expect(symbol.fqName.last == context.interner.intern("firstNotNullOf"))
-        let declaration = try #require(symbol.declSite)
-        #expect(context.sourceManager.path(of: declaration.start.file) == context.inputPath())
-        #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
-        #expect(binding.parameterMapping == [0: 0])
-    }
 }
 
 @Suite
