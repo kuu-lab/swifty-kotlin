@@ -320,10 +320,6 @@ private func runtimeParseFloat(_ trimmed: String) -> Float? {
     return Float(runtimeDroppingFloatingTypeSuffix(trimmed))
 }
 
-private func runtimeFloatBitsToInt(_ f: Float) -> Int {
-    Int(bitPattern: UInt(f.bitPattern))
-}
-
 public func __kk_string_toLong(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
     return runtimeThrowingBridge(outThrown) {
@@ -385,7 +381,7 @@ public func __kk_string_toFloat(_ strRaw: Int, _ outThrown: UnsafeMutablePointer
                 message: "For input string: \"\(trimmed)\""
             ))
         }
-        return runtimeFloatBitsToInt(parsed)
+        return kk_float_to_bits(parsed)
     }
 }
 
@@ -402,7 +398,7 @@ public func __kk_string_toFloatOrNull(_ strRaw: Int) -> Int {
     }
     // Float? slots hold box-or-sentinel: -0.0f collides with the sentinel
     // under the f32 null comparison (KUU-854).
-    return kk_box_float(runtimeFloatBitsToInt(parsed))
+    return kk_box_float(kk_float_to_bits(parsed))
 }
 
 public func __kk_string_toShort(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
@@ -635,7 +631,7 @@ public func __kk_bignum_toFloat(_ numRaw: Int) -> Int {
     guard let value = Float(source) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid BigDecimal numeric representation")
     }
-    return runtimeFloatBitsToInt(value)
+    return kk_float_to_bits(value)
 }
 
 @_cdecl("__kk_bignum_toLong")
