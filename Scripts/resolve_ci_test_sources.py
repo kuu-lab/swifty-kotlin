@@ -188,6 +188,13 @@ def scan(source: str) -> SwiftSource:
             depth = max(0, depth - 1)
         elif (name := tokens[i + 1]).isidentifier():
             if token in TYPE_DECLARATIONS and (token != "class" or name not in ("func", "var", "let")):
+                # A plain, top-level, empty extension has no members or
+                # conformance. Do not make a sibling test extension required
+                # just because a removed test left an empty block behind.
+                # Qualified/conformance/where clauses and conditional or helper
+                # declarations have additional tokens and remain conservative.
+                if token == "extension" and depth == 0 and tokens[i + 2:i + 4] == ["{", "}"]:
+                    continue
                 # Include qualified/namespace-nested suite names conservatively.
                 suites.add(name)
                 if token != "extension":
