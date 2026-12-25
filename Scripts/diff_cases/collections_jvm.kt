@@ -1073,6 +1073,47 @@ private fun case_list_join_to_string() {
 }
 
 // Minimal regression for source-backed joinToString defaults through a safe call.
+private fun <T> iterableDistinctTrace(values: Array<T>, trace: MutableList<String>): Iterable<T> =
+    object : Iterable<T> {
+        override fun iterator(): Iterator<T> {
+            trace.add("iterator")
+            return object : Iterator<T> {
+                private var index = 0
+                override fun hasNext(): Boolean { trace.add("has:$index"); return index < values.size }
+                override fun next(): T { trace.add("pull:$index"); return values[index++] }
+            }
+        }
+    }
+
+@OptIn(ExperimentalStdlibApi::class)
+private fun escapeIterableDistinctBy(values: Iterable<Int>): Int {
+    values.allDistinctBy { x -> if (x > 0) return x; x }
+    return -1
+}
+
+@OptIn(ExperimentalStdlibApi::class)
+private fun caseIterableDistinctQuantifiers() {
+    for (values in listOf(
+        emptyArray<Any?>(), arrayOf<Any?>(null), arrayOf<Any?>(null, null),
+        arrayOf<Any?>("a", null, "b"), arrayOf<Any?>("a", "b", "a", "c"),
+        arrayOf<Any?>(Double.NaN, Double.NaN), arrayOf<Any?>(-0.0, 0.0)
+    )) {
+        val trace = mutableListOf<String>()
+        println("${iterableDistinctTrace(values, trace).allDistinct()}:$trace")
+    }
+    for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>("a", null, "bb"), arrayOf<String?>("a", "b", "cc"))) {
+        val trace = mutableListOf<String>()
+        println("${iterableDistinctTrace(values, trace).allDistinctBy(selector = { x -> trace.add("select:$x"); x?.length })}:$trace")
+    }
+    val values = arrayOf("a", "bb", "ccc")
+    val trace = mutableListOf<String>()
+    println("${iterableDistinctTrace(values, trace).allDistinctBy { x -> trace.add("select:$x"); if (x == "a") values[1] = "changed"; x.length }}:$trace:${values.toList()}")
+    trace.clear()
+    try { iterableDistinctTrace(values, trace).allDistinctBy { x -> trace.add("select:$x"); if (x == "changed") throw IllegalStateException("stop"); x.length } }
+    catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    println(escapeIterableDistinctBy(listOf(-1, 4, 8)))
+}
+
 private fun case_list_ksp429_safe_join_defaults() {
     val values: List<String>? = listOf("one", "two")
     println(values?.joinToString(","))
@@ -3363,6 +3404,8 @@ fun main() {
     case_list_join_to_string()
     println("[list_ksp429_safe_join_defaults]")
     case_list_ksp429_safe_join_defaults()
+    println("[iterable_distinct_quantifiers]")
+    caseIterableDistinctQuantifiers()
     println("[projected_map_nullable_mapping]")
     case_projected_map_nullable_mapping()
     println("[list_map_not_null]")
