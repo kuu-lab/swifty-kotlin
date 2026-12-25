@@ -724,6 +724,37 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibAnnotationClassUsesActualAnnotationDeclaration() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            @Retention(AnnotationRetention.RUNTIME)
+            annotation class Mark(val label: String)
+            @Mark("reflected") class Example
+            fun <T : Annotation> actual(value: T): kotlin.reflect.KClass<out T> = value.annotationClass
+            fun main() {
+                val direct = Mark("direct")
+                val reflected = Example::class.java.getAnnotation(Mark::class.java)!!
+                println(actual(direct) == Mark::class)
+                println(actual(reflected) == Mark::class)
+                println(reflected.annotationClass.java.name)
+                println(reflected.label)
+                println((reflected as Annotation).annotationClass == Mark::class)
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Probe.kt", "-d", "own.jar"], root: root)
+            _ = try jvmTool("kotlinc", ["Probe.kt", "-cp", m11Runtime(), "-d", "stock.jar"], root: root)
+            for consumer in ["own.jar", "stock.jar"] {
+                let result = try java(["-cp", root.appendingPathComponent(consumer).path + ":" + library.path, "ProbeKt"])
+                #expect(result.exitCode == 0)
+                #expect(result.stderr.isEmpty)
+                #expect(result.stdout == "true\ntrue\nMark\nreflected\ntrue\n")
+            }
+        }
+    }
+
+    @Test
     func ownStdlibMapCollectionDestinationsPreserveJavaABI() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
