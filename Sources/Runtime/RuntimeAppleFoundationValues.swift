@@ -142,10 +142,6 @@ private func runtimeFoundationPlistToKotlin(_ object: Any?) -> Int {
     return runtimeNullSentinelInt
 }
 
-private func runtimeFoundationStringListRaw(_ strings: [String]) -> Int {
-    runtimeMakeListRaw(strings.map(runtimeMakeStringRaw))
-}
-
 private func runtimeFoundationMapRaw(_ dictionary: [String: Any]?) -> Int {
     guard let dictionary else { return runtimeNullSentinelInt }
     var keys: [Int] = []
@@ -1180,13 +1176,10 @@ public func __kk_foundation_defaults_register_defaults(_ handle: Int, _ domain: 
 public func __kk_foundation_defaults_volatile_domain_names(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard runtimeFoundationUserDefaults(handle) != nil else {
+        guard let defaults = runtimeFoundationUserDefaults(handle) else {
             try throwFoundationFailure("Invalid NSUserDefaults")
         }
-        // volatileDomainNames/persistentDomainNames are API_DEPRECATED and
-        // unavailable to Swift on modern macOS; there is no supported way to
-        // enumerate domains, so report an empty list like an empty suite.
-        return runtimeMakeListRaw([])
+        return runtimeMakeStringListRaw(defaults.volatileDomainNames)
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
         #endif
@@ -1200,6 +1193,8 @@ public func __kk_foundation_defaults_persistent_domain_names(_ handle: Int, _ ou
         guard runtimeFoundationUserDefaults(handle) != nil else {
             try throwFoundationFailure("Invalid NSUserDefaults")
         }
+        // Unlike volatileDomainNames, persistentDomainNames is unavailable
+        // to Swift on macOS; retain the existing empty compatibility result.
         return runtimeMakeListRaw([])
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
@@ -1251,7 +1246,7 @@ public func __kk_foundation_uuid_string(_ handle: Int, _ outThrown: UnsafeMutabl
 public func __kk_foundation_thread_callstack(_ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        return runtimeFoundationStringListRaw(Thread.callStackSymbols)
+        return runtimeMakeStringListRaw(Thread.callStackSymbols)
         #else
         return runtimeMakeListRaw([])
         #endif

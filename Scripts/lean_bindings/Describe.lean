@@ -66,7 +66,10 @@ private def describeRecord (name : Name) : MetaM Json := do
   let some info := getStructureInfo? (← getEnv) name
     | throwError "{name} must be a record"
   let fields ← info.fieldNames.mapM fun field => do
-    let type := (← getConstInfo (name ++ field)).type.getForallBody
+    -- Peel only the projection's record receiver. Further binders belong to
+    -- the field itself (e.g. a callback), not to the projection.
+    let .forallE _ _ type _ := (← getConstInfo (name ++ field)).type
+      | throwError "expected a record projection for {field}"
     let typeJson ← describeFieldType true true field type
     return Json.arr #[toJson field.toString, typeJson]
   if fields.isEmpty then throwError "empty record {name}"
