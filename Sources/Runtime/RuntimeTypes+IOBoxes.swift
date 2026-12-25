@@ -1055,22 +1055,7 @@ final class RuntimeKotlinReaderCharSource: RuntimeReaderCharSource, RuntimeChild
             rawValue: bufferRaw,
             typeID: runtimeStableNominalTypeID(fqName: "kotlin.CharArray")
         )
-        let entry = kk_vtable_lookup(readerRaw, RuntimeIoStreamVTableSlot.readerReadChars)
-        guard let fnPtr = UnsafeRawPointer(bitPattern: entry) else {
-            reachedEOF = true
-            return
-        }
-        let readRange = unsafeBitCast(
-            fnPtr,
-            to: (@convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-        )
-        var failure = 0
-        let count = readRange(readerRaw, bufferRaw, 0, buffer.count, &failure)
-        if failure != 0 {
-            thrown = failure
-            reachedEOF = true
-            return
-        }
+        let count = readRangeInto(bufferRaw: bufferRaw, offset: 0, length: buffer.count, outThrown: nil)
         if count <= 0 {
             reachedEOF = true
             return
