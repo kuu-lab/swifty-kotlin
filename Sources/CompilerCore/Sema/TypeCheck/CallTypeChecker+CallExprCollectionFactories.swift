@@ -109,6 +109,15 @@ extension CallTypeChecker {
                 }
             }
 
+            // A generic expected type supplies element hints; it does not
+            // change the factory declaration's nominal return type.
+            func canAdoptExpectedFactoryType(_ expected: TypeID) -> Bool {
+                guard let produced = producedFactoryReturnType(elements: typeArgs(from: expected)) else {
+                    return false
+                }
+                return sema.types.isSubtype(produced, expected)
+            }
+
             func expectedTypeProvidesConcreteElementTypes(arity: Int) -> Bool {
                 guard let expected = expectedCollectionType(withArity: arity),
                       case let .classType(expectedClass) = sema.types.kind(of: expected)
@@ -214,7 +223,9 @@ extension CallTypeChecker {
                 let expectedType = expectedCollectionType(withArity: 1)
                 if let expectedType, explicitTypeArgs.isEmpty {
                     let isImmutable = name == knownNames.emptyListFn || name == knownNames.listOf || name == knownNames.listOfNotNull
-                    if isImmutable && !isMutableCollection(expectedType) {
+                    if isImmutable && !isMutableCollection(expectedType),
+                       canAdoptExpectedFactoryType(expectedType)
+                    {
                         return (expectedType, typeArgs(from: expectedType))
                     }
                 }
@@ -387,7 +398,9 @@ extension CallTypeChecker {
                 let expectedType = expectedCollectionType(withArity: 2)
                 if let expectedType, explicitTypeArgs.isEmpty {
                     let isImmutable = name == knownNames.emptyMap || name == knownNames.mapOf
-                    if !(isImmutable && isMutableCollection(expectedType)) {
+                    if !(isImmutable && isMutableCollection(expectedType)),
+                       canAdoptExpectedFactoryType(expectedType)
+                    {
                         return (expectedType, typeArgs(from: expectedType))
                     }
                 }
@@ -472,8 +485,13 @@ extension CallTypeChecker {
             case knownNames.emptyListFn, knownNames.listOf, knownNames.listOfNotNull, knownNames.mutableListOf, knownNames.arrayListOf,
                  knownNames.emptySet, knownNames.setOf, knownNames.setOfNotNull, knownNames.mutableSetOf, knownNames.hashSetOf, knownNames.linkedSetOf:
                 1
-            case knownNames.emptyMap, knownNames.mapOf, knownNames.mutableMapOf, knownNames.hashMapOf, knownNames.linkedMapOf:
+            case knownNames.emptyMap, knownNames.mapOf:
                 2
+            case knownNames.mutableMapOf, knownNames.hashMapOf, knownNames.linkedMapOf:
+                // With inputs and no expected-type inference to rescue, use
+                // the actual Pair constraints and declared factory result.
+                // A nominal HashMap result must not be inferred as MutableMap.
+                args.isEmpty || expectedType != nil ? 2 : nil
             default:
                 nil
             }
@@ -549,6 +567,48 @@ extension CallTypeChecker {
                             expectedType: elementType
                         )
                     }
+                }
+                // The expected type is a hint, not evidence that the
+                // factory actually produces it. Validate adopted results
+                // using ordinary overload resolution after the existing
+                // integer-literal contextualization (e.g. Set<Long>).
+                // A viable candidate alone is insufficient: its inferred
+                // return may still be Set<Int> rather than Set<String>.
+                if let expectedType, !args.isEmpty,
+                   sourceBackedFactory.type == sema.types.makeNonNullable(expectedType)
+                {
+                    let callArgs = zip(args, argTypes).map { argument, type in
+                        let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
+                        return CallArg(
+                            label: argument.label, isSpread: argument.isSpread,
+                            type: sema.bindings.exprType(for: argument.expr) ?? type,
+                            signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned,
+                            isTrailingLambda: argument.isTrailingLambda
+                        )
+                    }
+                    let factoryCandidates = candidates.filter { candidate in
+                        guard let symbol = ctx.cachedSymbol(candidate) else { return false }
+                        return isKotlinCollectionsFactorySymbol(symbol, named: calleeName)
+                    }
+                    guard let range = ctx.ast.arena.exprRange(id) else { return nil }
+                    let resolved = ctx.resolver.resolveCall(
+                        candidates: factoryCandidates,
+                        call: CallExpr(
+                            range: range, calleeName: calleeName, args: callArgs,
+                            explicitTypeArgs: explicitTypeArgs
+                        ),
+                        expectedType: expectedType, ctx: sema
+                    )
+                    guard let selected = resolved.chosenCallee,
+                          resolved.diagnostic == nil,
+                          let signature = sema.symbols.functionSignature(for: selected)
+                    else { return nil }
+                    let actualResult = sema.types.substituteTypeParameters(
+                        in: signature.returnType,
+                        substitution: resolved.substitutedTypeArguments,
+                        typeVarBySymbol: sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                    )
+                    guard sema.types.isSubtype(actualResult, expectedType) else { return nil }
                 }
                 sema.bindings.bindCall(
                     id,

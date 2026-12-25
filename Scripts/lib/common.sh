@@ -98,7 +98,14 @@ kswiftk_append_fast_build_flags() {
     local repo_root="$2"
     local mode="${3:-build}"
     [[ "${KSWIFTK_CI_FAST_BUILD:-}" == "1" ]] || return 0
-    if ! kswiftk_tests_use_xctest "$repo_root"; then
+    # swift_test.sh already discovers XCTest availability for worker flags.
+    # Reuse that result within this invocation, never across source changes.
+    local uses_xctest="${4:-}"
+    if [[ -z "$uses_xctest" ]]; then
+        uses_xctest=false
+        kswiftk_tests_use_xctest "$repo_root" && uses_xctest=true
+    fi
+    if [[ "$uses_xctest" == false ]]; then
         __flags_array+=(--disable-xctest)
     fi
 }
@@ -211,6 +218,49 @@ kswiftk_append_build_system_flag() {
     if [[ -n "${SWIFT_BUILD_SYSTEM:-}" ]]; then
         __flags_array+=(--build-system "$SWIFT_BUILD_SYSTEM")
     fi
+}
+
+# SwiftPM -j limits driver jobs, not the WMO frontend's -num-threads.
+# Native SwiftPM places explicit -Xswiftc flags after its automatic thread
+# count; swiftbuild can append a higher automatic count after those flags.
+# Require explicit native selection rather than silently switching engines.
+# The array contains already-appended flags; trailing args will be appended
+# later by swift_build.sh/swift_test.sh, so examine actual command order.
+kswiftk_append_frontend_thread_flags() {
+    local -n __flags_array="$1"
+    shift
+    local threads="${SWIFT_FRONTEND_THREADS:-}"
+    [[ -n "$threads" ]] || return 0
+    if ! [[ "$threads" =~ ^[1-9][0-9]*$ ]]; then
+        echo "error: SWIFT_FRONTEND_THREADS must be a positive integer" >&2
+        return 1
+    fi
+
+    local backend="" previous="" arg
+    local explicit_threads=false
+    for arg in "${__flags_array[@]}" "$@"; do
+        [[ "$arg" != -- ]] || break
+        if [[ "$previous" == --build-system ]]; then
+            backend="$arg"
+        elif [[ "$previous" == -Xswiftc ]]; then
+            case "$arg" in
+                -num-threads|-num-threads=*) explicit_threads=true ;;
+            esac
+        else
+            case "$arg" in
+                --build-system=*) backend="${arg#--build-system=}" ;;
+                -Xswiftc=-num-threads|-Xswiftc=-num-threads=*) explicit_threads=true ;;
+            esac
+        fi
+        previous="$arg"
+    done
+
+    if [[ "$backend" != native ]]; then
+        echo "error: SWIFT_FRONTEND_THREADS requires explicit native SwiftPM (SWIFT_BUILD_SYSTEM=native or --build-system native); swiftbuild may override -num-threads" >&2
+        return 1
+    fi
+    [[ "$explicit_threads" == false ]] || return 0
+    __flags_array+=(-Xswiftc -num-threads -Xswiftc "$threads")
 }
 
 # On CLT-only macOS toolchains, libTestingMacros.dylib lives in the nested
