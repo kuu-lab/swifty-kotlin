@@ -3464,7 +3464,61 @@ private fun escapeIterableIndexedReduction(nullable: Boolean): Int {
     return -1
 }
 
+private class LastIndexElement(val label: String, private val trace: MutableList<String>) {
+    override fun equals(other: Any?): Boolean {
+        trace.add("element:$label")
+        return false
+    }
+    override fun hashCode(): Int = label.hashCode()
+}
+private class LastIndexNeedle(private val trace: MutableList<String>) {
+    override fun equals(other: Any?): Boolean {
+        val label = if (other is LastIndexElement) other.label else "other"
+        trace.add("needle:$label")
+        return label == "a"
+    }
+    override fun hashCode(): Int = 0
+}
+
+private fun caseIterableLastIndex() {
+    val list: Iterable<String?> = listOf("a", null, "a", "b")
+    val onlyIterator: Iterable<String?> = object: Iterable<String?> {
+        override fun iterator(): Iterator<String?> = list.iterator()
+    }
+    for (input in listOf(list, onlyIterator)) {
+        println(input.lastIndexOf(element = "a"))
+        println(input.lastIndexOf(null))
+        println(input.lastIndexOf("missing"))
+    }
+    val empty: Iterable<Int> = object: Iterable<Int> {
+        override fun iterator(): Iterator<Int> = emptyList<Int>().iterator()
+    }
+    println(empty.lastIndexOf(1))
+    val trace = mutableListOf<String>()
+    val customList: Iterable<Int> = object: AbstractList<Int>() {
+        override val size: Int get() = error("size")
+        override fun get(index: Int): Int = error("get")
+        override fun iterator(): Iterator<Int> = error("iterator")
+        override fun lastIndexOf(element: Int): Int {
+            trace.add("list:$element")
+            return 17
+        }
+    }
+    println("${customList.lastIndexOf(2)}:$trace")
+    trace.clear()
+    val values: Iterable<Any?> = object: Iterable<Any?> {
+        override fun iterator(): Iterator<Any?> {
+            trace.add("iterator")
+            return listOf(LastIndexElement("a", trace), LastIndexElement("b", trace), null, LastIndexElement("a", trace)).iterator()
+        }
+    }
+    println("${values.lastIndexOf(LastIndexNeedle(trace))}:$trace")
+    trace.clear()
+    println("${values.lastIndexOf(null)}:$trace")
+}
+
 private fun caseIterableSearch() {
+    caseIterableLastIndex()
     val list: List<String?> = listOf("b", null, "a", "b")
     val fromList: Iterable<String?> = list
     val fromIterator: Iterable<String?> = SearchInput(list)
