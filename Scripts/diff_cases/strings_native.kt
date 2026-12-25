@@ -892,6 +892,64 @@ private fun case_string_chunked_windowed_transform() {
     val shortChars: CharSequence = "hello"
     println(shortChars.windowed(2) { it.length })
     println(shortChars.windowed(3, 2) { it.length })
+    class WindowSlice(val content: String, private val events: MutableList<String>, private val failRender: Boolean) : CharSequence {
+        override val length: Int
+            get() = content.length
+        override fun get(index: Int): Char = content[index]
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = content.subSequence(startIndex, endIndex)
+        override fun toString(): String {
+            events.add("render:$content")
+            if (failRender) error("window:render")
+            return content
+        }
+    }
+    class WindowText(private val content: String, private val failRender: Boolean) : CharSequence {
+        val events = mutableListOf<String>()
+        val slices = mutableListOf<WindowSlice>()
+        override val length: Int
+            get() { events.add("length:${content.length}"); return content.length }
+        override fun get(index: Int): Char = error("unexpected indexed read")
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+            events.add("slice:$startIndex:$endIndex")
+            val slice = WindowSlice(content.substring(startIndex, endIndex), events, failRender)
+            slices.add(slice)
+            return slice
+        }
+    }
+    for ((size, step, partial) in listOf(Triple(2, 1, false), Triple(3, 2, true), Triple(9, 1, true), Triple(9, 2, false))) {
+        for (failRender in listOf(false, true)) {
+            val receiver = WindowText("abcd", failRender)
+            try {
+                val result = receiver.windowed(size, step, partial) { slice ->
+                    receiver.events.add("callback:${slice is WindowSlice}:${slice === receiver.slices.last()}")
+                    slice
+                }
+                println(result.map { it.length })
+                println(result.mapIndexed { index, slice -> slice === receiver.slices[index] })
+            } catch (error: IllegalStateException) { println(error.message) }
+            println(receiver.events)
+        }
+    }
+    val failure = WindowText("abcd", false)
+    try {
+        failure.windowed(2, 1, true) { slice ->
+            failure.events.add("callback:${slice is WindowSlice}")
+            error("window:callback")
+        }
+    } catch (error: IllegalStateException) { println(error.message) }
+    println(failure.events)
+    for (failRender in listOf(false, true)) {
+        val receiver = WindowText("abcd", failRender)
+        try { println(receiver.windowed(2, 2, true)) }
+        catch (error: IllegalStateException) { println(error.message) }
+        println(receiver.events)
+    }
+    for ((size, step) in listOf(0 to 0, 0 to 1, 1 to -1, -2 to -2)) {
+        val receiver = WindowText("abcd", false)
+        try { receiver.windowed(size, step, true) { error("unexpected callback") } }
+        catch (error: IllegalArgumentException) { println(error.message) }
+        println(receiver.events)
+    }
 }
 
 private fun dumpStringEdgeFixtureLines(prefix: String, values: List<String>) {
