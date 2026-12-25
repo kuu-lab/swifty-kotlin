@@ -514,6 +514,7 @@ enum WasmRuntimeHelpers {
         "__kk_system_exitProcess": 1,
         "__kk_string_codePointCount_from": 2,
         "__kk_string_codePointCount_range": 3,
+        "__kk_string_toIntOrNull": 1,
         "kk_native_byteArray_getByteAt": 2,
         "kk_native_byteArray_setByteAt": 3,
         "kk_native_byteArray_getShortAt": 2,
@@ -3132,10 +3133,15 @@ enum WasmRuntimeHelpers {
             extraLocals = 6
             emitStringParseIntBody(&code, ctx: ctx, wide: true, orNull: false,
                                    argumentCount: argumentCount)
-        case "__kk_wasm_string_to_int_or_null", "__kk_string_toIntOrNull_flat":
+        case "__kk_string_toIntOrNull", "__kk_wasm_string_to_int_or_null", "__kk_string_toIntOrNull_flat":
             extraLocals = 6
-            emitStringParseIntBody(&code, ctx: ctx, wide: false, orNull: true,
-                                   argumentCount: argumentCount)
+            if argumentCount == 1 {
+                emitStringParseIntOrNull32Body(&code, ctx: ctx)
+            } else {
+                guard name != "__kk_string_toIntOrNull" else { return nil }
+                emitStringParseIntBody(&code, ctx: ctx, wide: false, orNull: true,
+                                       argumentCount: argumentCount)
+            }
         case "__kk_wasm_string_to_long_or_null",
              "__kk_string_toLongOrNull_flat":
             extraLocals = 6
