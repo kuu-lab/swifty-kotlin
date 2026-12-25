@@ -1,9 +1,92 @@
-#if canImport(Testing)
-import Foundation
 @testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
+import Foundation
 
+struct EnumStringConversionSelectionTests {
+    @Test
+    func overridesSelectTheFirstAvailableTarget() throws {
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        let toString = interner.intern("toString")
+        let className = interner.intern("Example")
+        let classID = symbols.define(
+            kind: .enumClass, name: className, fqName: [className], declSite: nil, visibility: .public
+        )
+        let classSymbol = try #require(symbols.symbol(classID))
+        let baseID = symbols.define(
+            kind: .function, name: toString,
+            fqName: [interner.intern("kotlin"), interner.intern("Enum"), toString],
+            declSite: nil, visibility: .public
+        )
+        let baseMember = try #require(symbols.symbol(baseID))
+
+        func select() -> SymbolID? {
+            enumToStringOverrideHelper(for: classSymbol, symbols: symbols, interner: interner)?.symbol
+        }
+
+        func addDispatchHelper(for member: SemanticSymbol) -> SymbolID {
+            let name = NameMangler.enumEntryDispatchHelperName(for: member, interner: interner)
+            return symbols.define(
+                kind: .function, name: name, fqName: [className, name],
+                declSite: nil, visibility: .public, flags: .synthetic
+            )
+        }
+
+        #expect(select() == nil)
+        let baseDispatch = addDispatchHelper(for: baseMember)
+        #expect(select() == baseDispatch)
+
+        let directOverride = symbols.define(
+            kind: .function, name: toString, fqName: [className, toString],
+            declSite: nil, visibility: .public
+        )
+        symbols.setParentSymbol(classID, for: directOverride)
+        #expect(select() == directOverride)
+
+        let classDispatch = addDispatchHelper(for: try #require(symbols.symbol(directOverride)))
+        #expect(select() == classDispatch)
+    }
+}
+
+@Suite("Enum entry constructor initialization lowering")
+struct EnumEntryConstructorInitializationLoweringTests {
+    @Test
+    func loweringUsesLeanPlanForWideNamedDefaultsAndEarlierReferences() throws {
+        var parameters = (0 ..< 63).map { index in
+            switch index {
+            case 1: "val p1: Int = next()"
+            default: "val p\(index): Int = \(index)"
+            }
+        }
+        parameters.append("vararg val items: Int")
+        parameters.append("val linked: Int = p1")
+        let source = """
+        fun next(): Int = 1
+        enum class E(\(parameters.joined(separator: ", "))) {
+            A(p62 = next(), p0 = next())
+        }
+        """
+
+        let ctx = try loweringContext(from: source, includeStdlib: false)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Unexpected diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))"
+        )
+        let module = try #require(ctx.kir)
+        let nextSymbol = ctx.interner.intern("next")
+        let ensureInit = try #require(findAllKIRFunctions(in: module).first {
+            ctx.interner.resolve($0.name) == "$enumEnsureInit$"
+        })
+        let nextCalls = ensureInit.body.filter { instruction in
+            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+            return callee == nextSymbol
+        }
+        #expect(nextCalls.count == 3)
+    }
+}
+
+#if canImport(Testing)
 @Suite
 struct EnumConstructorPropertyCallTests {
     private struct EnumFixture {
