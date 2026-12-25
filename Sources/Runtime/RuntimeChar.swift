@@ -149,6 +149,7 @@ public func __kk_char_titlecase_code(_ code: Int) -> Int {
 
 @_cdecl("__kk_char_uppercase_locale")
 public func __kk_char_uppercase_locale(_ code: Int, _ localeRaw: Int) -> Int {
+    if let surrogate = charRuntimeIdentityStringForSurrogate(code) { return surrogate }
     guard let scalar = runtimeUnicodeScalar(code) else {
         return runtimeMakeUTF8StringRaw("\u{FFFD}")
     }
@@ -160,6 +161,7 @@ public func __kk_char_uppercase_locale(_ code: Int, _ localeRaw: Int) -> Int {
 
 @_cdecl("__kk_char_lowercase_locale")
 public func __kk_char_lowercase_locale(_ code: Int, _ localeRaw: Int) -> Int {
+    if let surrogate = charRuntimeIdentityStringForSurrogate(code) { return surrogate }
     guard let scalar = runtimeUnicodeScalar(code) else {
         return runtimeMakeUTF8StringRaw("\u{FFFD}")
     }
