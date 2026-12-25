@@ -5,6 +5,132 @@ import Testing
 
 @Suite
 struct LegacyAtomicValueSourceTests {
+
+    @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact])
+    func legacyNumericAtomicsUseOrdinaryMembersAndExplicitAliases(mode: NativeStdlibOwnershipMode) throws {
+        let ctx = try mode.context(for: """
+            import kotlin.concurrent.AtomicInt
+            import kotlin.concurrent.AtomicLong
+            import kotlin.concurrent.compareAndExchange as aliasCAX
+            import kotlin.concurrent.get as aliasGet
+            import kotlin.concurrent.set as aliasSet
+            import kotlin.concurrent.getAndSet as aliasSwap
+            import kotlin.concurrent.incrementAndGet as aliasInc
+            import kotlin.concurrent.decrementAndGet as aliasDec
+            import kotlin.concurrent.addAndGet as aliasAddNew
+            import kotlin.concurrent.fetchAndAdd as aliasAddOld
+            import kotlin.concurrent.fetchAndIncrement as aliasIncOld
+            import kotlin.concurrent.fetchAndDecrement as aliasDecOld
+            import kotlin.concurrent.compareAndSet as aliasCAS
+            import kotlin.concurrent.getAndUpdate as aliasUpdateOld
+            import kotlin.concurrent.updateAndGet as aliasUpdateNew
+            import kotlin.concurrent.fetchAndUpdate as aliasFetchUpdate
+            fun ints(a: AtomicInt) {
+                a.compareAndExchange(expectedValue = 1, newValue = 1)
+                a.get()
+                a.set(value = 1)
+                a.getAndSet(newValue = 1)
+                a.incrementAndGet()
+                a.decrementAndGet()
+                a.addAndGet(delta = 1)
+                a.fetchAndAdd(delta = 1)
+                a.fetchAndIncrement()
+                a.fetchAndDecrement()
+                a.compareAndSet(expectedValue = 1, newValue = 1)
+                a.getAndUpdate(transform = { it + 1 })
+                a.updateAndGet(transform = { it + 1 })
+                a.fetchAndUpdate(transform = { it + 1 })
+                a.aliasCAX(expectedValue = 1, newValue = 1)
+                a.aliasGet()
+                a.aliasSet(value = 1)
+                a.aliasSwap(newValue = 1)
+                a.aliasInc()
+                a.aliasDec()
+                a.aliasAddNew(delta = 1)
+                a.aliasAddOld(delta = 1)
+                a.aliasIncOld()
+                a.aliasDecOld()
+                a.aliasCAS(expectedValue = 1, newValue = 1)
+                a.aliasUpdateOld(transform = { it + 1 })
+                a.aliasUpdateNew(transform = { it + 1 })
+                a.aliasFetchUpdate(transform = { it + 1 })
+            }
+            fun longs(a: AtomicLong) {
+                a.compareAndExchange(expectedValue = 1L, newValue = 1L)
+                a.get()
+                a.set(value = 1L)
+                a.getAndSet(newValue = 1L)
+                a.incrementAndGet()
+                a.decrementAndGet()
+                a.addAndGet(delta = 1L)
+                a.fetchAndAdd(delta = 1L)
+                a.fetchAndIncrement()
+                a.fetchAndDecrement()
+                a.compareAndSet(expectedValue = 1L, newValue = 1L)
+                a.getAndUpdate(transform = { it + 1L })
+                a.updateAndGet(transform = { it + 1L })
+                a.fetchAndUpdate(transform = { it + 1L })
+                a.aliasCAX(expectedValue = 1L, newValue = 1L)
+                a.aliasGet()
+                a.aliasSet(value = 1L)
+                a.aliasSwap(newValue = 1L)
+                a.aliasInc()
+                a.aliasDec()
+                a.aliasAddNew(delta = 1L)
+                a.aliasAddOld(delta = 1L)
+                a.aliasIncOld()
+                a.aliasDecOld()
+                a.aliasCAS(expectedValue = 1L, newValue = 1L)
+                a.aliasUpdateOld(transform = { it + 1L })
+                a.aliasUpdateNew(transform = { it + 1L })
+                a.aliasFetchUpdate(transform = { it + 1L })
+            }
+            """)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let package = ["kotlin", "concurrent"].map(ctx.interner.intern)
+        let names = KnownCompilerNames(interner: ctx.interner)
+        var owners: Set<SymbolID> = []
+        for kind in ["AtomicInt", "AtomicLong"] {
+            let fqName = package + [ctx.interner.intern(kind)]
+            owners.insert(try #require(sema.symbols.lookupNominal(fqName: fqName)))
+            #expect(names.atomicScalarFactoryFQNames.contains(fqName))
+            #expect(!names.atomicMigrationReceiverFQNames.contains(fqName))
+        }
+        for (name, alias) in [
+            ("compareAndExchange", "aliasCAX"),
+            ("get", "aliasGet"),
+            ("set", "aliasSet"),
+            ("getAndSet", "aliasSwap"),
+            ("incrementAndGet", "aliasInc"),
+            ("decrementAndGet", "aliasDec"),
+            ("addAndGet", "aliasAddNew"),
+            ("fetchAndAdd", "aliasAddOld"),
+            ("fetchAndIncrement", "aliasIncOld"),
+            ("fetchAndDecrement", "aliasDecOld"),
+            ("compareAndSet", "aliasCAS"),
+            ("getAndUpdate", "aliasUpdateOld"),
+            ("updateAndGet", "aliasUpdateNew"),
+            ("fetchAndUpdate", "aliasFetchUpdate"),
+        ] {
+            for spelling in [name, alias] {
+                let calls = memberCallExprIDs(named: spelling, in: ast, interner: ctx.interner)
+                    .filter { isUserSourceExpr($0, in: ctx) }
+                #expect(calls.count == 2)
+                for call in calls {
+                    let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+                    #expect(mode.matchesOrigin(of: chosen, in: ctx))
+                    if spelling == name {
+                        let owner = try #require(sema.symbols.parentSymbol(for: chosen))
+                        #expect(owners.contains(owner))
+                    } else {
+                        #expect(sema.symbols.symbol(chosen)?.fqName == package + [ctx.interner.intern(name)])
+                    }
+                }
+            }
+        }
+    }
+
     enum StdlibMode: CaseIterable {
         case none
         case source
