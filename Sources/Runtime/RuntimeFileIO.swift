@@ -309,6 +309,11 @@ public func __kk_file_readText(
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_file_readText received invalid File handle")
         }
         do {
+            if charsetTag == CharsetTag.utf8.rawValue {
+                let bytes = try Data(contentsOf: URL(fileURLWithPath: file.path))
+                let content = String(validating: bytes, as: UTF8.self) ?? runtimeDecodeJavaCharsetUTF8(Array(bytes))
+                return runtimeMakeUTF8StringRaw(content)
+            }
             let content = try String(contentsOfFile: file.path, encoding: outputStreamEncoding(for: charsetTag))
             return runtimeMakeUTF8StringRaw(content)
         } catch {

@@ -328,7 +328,7 @@ public func __kk_byteArray_toKString(
 // JDK Charset UTF-8 replacement consumes a well-formed three-byte surrogate
 // encoding as one malformed sequence. Swift String(decoding:) replaces its
 // individual bytes, so the explicit java Charset boundary needs this decoder.
-private func runtimeDecodeJavaCharsetUTF8(_ bytes: [UInt8]) -> String {
+func runtimeDecodeJavaCharsetUTF8(_ bytes: [UInt8]) -> String {
     var units: [UInt16] = []
     var index = 0
     func continuation(_ byte: UInt8) -> Bool { byte & 0xc0 == 0x80 }
