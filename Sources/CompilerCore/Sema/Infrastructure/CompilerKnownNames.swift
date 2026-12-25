@@ -1053,6 +1053,8 @@ package struct KnownCompilerNames {
             [java, util, javaConcurrent, javaAtomic, atomicLongName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicBooleanName], // Ordinary members.
             [java, util, javaConcurrent, javaAtomic, atomicBooleanName], // Ordinary Native members.
+            [java, util, javaConcurrent, javaAtomic, interner.intern("AtomicIntegerArray")], // Ordinary checked Native members.
+            [java, util, javaConcurrent, javaAtomic, interner.intern("AtomicLongArray")],
             [kotlin, kotlinConcurrent, atomicArrayName],
             [kotlin, kotlinConcurrent, atomicIntArrayName], // Ordinary legacy members.
             [kotlin, kotlinConcurrent, atomicLongArrayName],
