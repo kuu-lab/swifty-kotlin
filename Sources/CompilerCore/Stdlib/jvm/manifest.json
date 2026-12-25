@@ -31,6 +31,7 @@
     "kotlin/collections/UnsignedArrayNullableEndpoints.kt.tmpl",
     "kotlin/collections/ArrayFloatingRequiredExtrema.kt",
     "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
+    "kotlin/collections/ArrayRangeSnapshots.kt",
     "kotlin/collections/SignedArrayFoldIndexed.kt.tmpl",
     "kotlin/collections/ArrayForwardReductions.kt",
     "kotlin/sequences/SequenceReductions.kt",
@@ -1982,6 +1983,13 @@
       "virtualPath": "<kswiftk-jvm>/sequence-scalar-extrema.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayRangeSnapshots.kt",
+      "virtualPath": "<kswiftk-jvm>/array-range-snapshots-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "declarations/ArraySequenceFunctions.kt",
