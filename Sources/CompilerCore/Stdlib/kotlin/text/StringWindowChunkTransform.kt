@@ -186,7 +186,7 @@ public fun <R> CharSequence.windowedSequence(
     }
 }
 
-public fun CharSequence.zip(other: CharSequence): List<Pair<Char, Char>> {
+public infix fun CharSequence.zip(other: CharSequence): List<Pair<Char, Char>> {
     val sourceLength = this.length
     val otherLength = other.length
     val result = mutableListOf<Pair<Char, Char>>()
@@ -198,7 +198,7 @@ public fun CharSequence.zip(other: CharSequence): List<Pair<Char, Char>> {
     return result
 }
 
-public fun <R> CharSequence.zip(
+public inline fun <R> CharSequence.zip(
     other: CharSequence,
     transform: (Char, Char) -> R
 ): List<R> {
