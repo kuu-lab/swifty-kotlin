@@ -4,6 +4,24 @@ import Testing
 
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeExperimentalTimeTests {
+    @Test func boxedTimeMarkReaderPreservesExactReadings() {
+        for reading in [Int.min, -1, 0, 1, Int.max] {
+            let mark = __kk_time_mark_from_reading_nanos(reading)
+            #expect(__kk_time_mark_reading_nanos(mark) == reading)
+        }
+
+        let lower = __kk_time_mark_now_reading_nanos()
+        let generic = __kk_time_mark_reading_nanos(kk_time_source_mark_now(0))
+        let monotonic = __kk_time_mark_reading_nanos(kk_time_source_monotonic_mark_now(0))
+        let upper = __kk_time_mark_now_reading_nanos()
+        #expect(lower <= generic && generic <= monotonic && monotonic <= upper)
+
+        let posixLower = kk_clock_gettime_monotonic_ns()
+        let posix = __kk_time_mark_reading_nanos(kk_clock_monotonic_mark_now())
+        let posixUpper = kk_clock_gettime_monotonic_ns()
+        #expect(posixLower <= posix && posix <= posixUpper)
+    }
+
     @Test func shiftedMarkReportsFutureAndPast() {
         let mark = kk_time_source_monotonic_mark_now(0)
         let future = timeMarkPlusDuration(mark, durationFromMilliseconds(50))

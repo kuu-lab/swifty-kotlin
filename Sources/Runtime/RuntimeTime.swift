@@ -121,90 +121,11 @@ public func __kk_time_source_monotonic_mark_now(_ receiver: Int) -> Int {
     __kk_time_source_mark_now(receiver)
 }
 
-private let valueTimeMarkRuntimeTypeID: Int64 = runtimeStableNominalTypeID(fqName: "kotlin.time.TimeSource.Monotonic.ValueTimeMark")
-private let abstractLongTimeMarkRuntimeTypeID: Int64 = runtimeStableNominalTypeID(fqName: "kotlin.time.AbstractLongTimeMark")
-private let abstractDoubleTimeMarkRuntimeTypeID: Int64 = runtimeStableNominalTypeID(fqName: "kotlin.time.AbstractDoubleTimeMark")
-
-private func runtimeTimeSourceUnitScale(_ ordinal: Int) -> Int64 {
-    switch ordinal {
-    case 0: return 1
-    case 1: return 1_000
-    case 2: return 1_000_000
-    case 3: return 1_000_000_000
-    case 4: return 60_000_000_000
-    case 5: return 3_600_000_000_000
-    case 6: return 86_400_000_000_000
-    default: return 1
-    }
-}
-
-private func runtimeTimeSaturatingMultiply(_ lhs: Int64, _ rhs: Int64) -> Int64 {
-    let (result, overflow) = lhs.multipliedReportingOverflow(by: rhs)
-    if overflow {
-        return (lhs < 0) == (rhs < 0) ? Int64.max : Int64.min
-    }
-    return result
-}
-
-private func runtimeAbstractLongTimeMarkReadingNanos(_ markRaw: Int) -> Int? {
-    guard let mark = runtimeArrayBox(from: markRaw), mark.count >= 5,
-          let source = runtimeArrayBox(from: mark[3]) else {
-        return nil
-    }
-    let unit = kk_unbox_int(source[2])
-    let scale = runtimeTimeSourceUnitScale(unit)
-    let startedAt = Int64(mark[2])
-    let offset = Int64(kk_duration_inWholeNanoseconds(mark[4]))
-    return Int(runtimeSaturatingAdd(runtimeTimeSaturatingMultiply(startedAt, scale), offset))
-}
-
-private func runtimeAbstractDoubleTimeMarkReadingNanos(_ markRaw: Int) -> Int? {
-    guard let mark = runtimeArrayBox(from: markRaw), mark.count >= 5,
-          let source = runtimeArrayBox(from: mark[3]) else {
-        return nil
-    }
-    let unit = kk_unbox_int(source[2])
-    let scale = Double(runtimeTimeSourceUnitScale(unit))
-    let value = Double(bitPattern: UInt64(bitPattern: Int64(mark[2])))
-    let scaled = value * scale
-    let startedAtNanos: Int64
-    if value.isNaN {
-        startedAtNanos = 0
-    } else if !scaled.isFinite || scaled >= Double(Int64.max) {
-        startedAtNanos = scaled.sign == .minus ? Int64.min : Int64.max
-    } else if scaled <= Double(Int64.min) {
-        startedAtNanos = Int64.min
-    } else {
-        startedAtNanos = Int64(scaled.rounded())
-    }
-    let offset = Int64(kk_duration_inWholeNanoseconds(mark[4]))
-    return Int(runtimeSaturatingAdd(startedAtNanos, offset))
-}
-
 public func __kk_time_mark_reading_nanos(_ markRaw: Int) -> Int {
-    if let mark = runtimeTimeMarkBox(from: markRaw) {
-        return Int(mark.uptimeNanoseconds)
-    }
-    guard let box = runtimeArrayBox(from: markRaw),
-          box.count > 0
-    else {
+    guard let mark = runtimeTimeMarkBox(from: markRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_time_mark_reading_nanos received invalid TimeMark handle")
     }
-    // ValueTimeMark is a boxed value class (RuntimeObjectBox) whose single
-    // property 'reading' is stored at field offset 2 after the header words.
-    if box.count == 3,
-       runtimeObjectTypeID(rawValue: markRaw) == valueTimeMarkRuntimeTypeID {
-        return box[2]
-    }
-    if runtimeObjectTypeID(rawValue: markRaw) == abstractLongTimeMarkRuntimeTypeID,
-       let reading = runtimeAbstractLongTimeMarkReadingNanos(markRaw) {
-        return reading
-    }
-    if runtimeObjectTypeID(rawValue: markRaw) == abstractDoubleTimeMarkRuntimeTypeID,
-       let reading = runtimeAbstractDoubleTimeMarkReadingNanos(markRaw) {
-        return reading
-    }
-    return box[box.count - 1]
+    return Int(mark.uptimeNanoseconds)
 }
 
 @_cdecl("__kk_time_mark_now_reading_nanos")
