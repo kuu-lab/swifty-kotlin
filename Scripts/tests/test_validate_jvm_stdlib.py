@@ -41,6 +41,51 @@ public class Parent extends RuntimeException {
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("0 unresolved references", result.stdout)
 
+    def test_type_use_annotations_require_their_runtime_classes(self):
+        visible = self.root / "Visible.java"
+        invisible = self.root / "Invisible.java"
+        visible.write_text("""package kotlin.probe;
+import java.lang.annotation.*;
+@Target({ElementType.TYPE_USE, ElementType.TYPE_PARAMETER})
+@Retention(RetentionPolicy.RUNTIME)
+public @interface Visible {}""")
+        invisible.write_text("""package kotlin.probe;
+import java.lang.annotation.*;
+@Target(ElementType.TYPE_USE)
+@Retention(RetentionPolicy.CLASS)
+public @interface Invisible {}""")
+        type_consumer = self.root / "TypeConsumer.java"
+        type_consumer.write_text("""import kotlin.probe.Visible;
+import kotlin.probe.Invisible;
+import java.util.List;
+public class TypeConsumer<@Visible T extends @Visible Number> extends @Visible Object {
+    public List<@Visible String> value;
+    public @Visible String method(@Visible TypeConsumer<T> this, @Visible String p)
+        throws @Visible RuntimeException { return p; }
+    private <U> U identity(U x) { return x; }
+    public Object local(Object x) {
+        @Invisible String y = (@Invisible String)x;
+        try {
+            if (x instanceof @Invisible String) return new @Invisible String(y);
+            return this.<@Invisible String>identity(y);
+        } catch (@Invisible RuntimeException ex) { return null; }
+    }
+}""")
+        self.compile(visible, invisible, type_consumer)
+        self.assertEqual(self.audit().returncode, 0)
+        for name in ("Visible", "Invisible"):
+            artifact = self.root / "kotlin/probe" / (name + ".class")
+            original = artifact.read_bytes()
+            artifact.unlink()
+            try:
+                result = self.audit()
+            finally:
+                artifact.write_bytes(original)
+            with self.subTest(annotation=name):
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("missing class kotlin/probe/" + name, result.stderr)
+        self.assertEqual(self.audit().returncode, 0)
+
     def test_missing_member_is_not_supplied_by_external_superclass(self):
         consumer = self.root / "Consumer.class"
         data = consumer.read_bytes()
