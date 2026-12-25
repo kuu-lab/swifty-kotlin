@@ -159,6 +159,18 @@ extension CallLowerer {
     ) -> InternedString? {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         let knownNames = KnownCompilerNames(interner: interner)
+        // The runtime table implements stdlib Set contracts, not a source
+        // extension selected by overload resolution in a user scope.
+        if let chosenCallee,
+           let declaration = sema.symbols.symbol(chosenCallee),
+           declaration.kind == .function,
+           sema.symbols.isSourceBackedSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+           sema.symbols.functionSignature(for: chosenCallee)?.receiverType != nil,
+           !declaration.fqName.starts(with: knownNames.kotlinCollectionsPackage)
+        {
+            return nil
+        }
         if isSourceBackedHashSetType(nonNullReceiverType, sema: sema, interner: interner) {
             switch memberName {
             case knownNames.equals:
@@ -963,43 +975,5 @@ extension CallLowerer {
         default:
             return nil
         }
-    }
-
-    /// Preserve the historical receiver-only bridge when no call binding
-    /// exists, including a binding recovered from a callable target.
-    func emitUnresolvedCollectionIsNullOrEmpty(
-        memberName: InternedString,
-        sourceArgumentCount: Int,
-        binding: CallBinding?,
-        receiverExpr: ExprID,
-        receiver: KIRExprID,
-        result: KIRExprID,
-        sema: SemaModule,
-        interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) -> Bool {
-        guard sourceArgumentCount == 0,
-              memberName == interner.intern("isNullOrEmpty"),
-              binding == nil,
-              let (_, symbol) = resolveClassTypeSymbol(
-                  sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
-                  sema: sema
-              )
-        else { return false }
-
-        let knownNames = KnownCompilerNames(interner: interner)
-        let runtimeName: String
-        switch collectionKindWithSupertypes(of: symbol, sema: sema, knownNames: knownNames) {
-        case .map?: runtimeName = "__kk_map_is_empty"
-        case .set?: runtimeName = "__kk_set_is_empty"
-        case .array?: runtimeName = "kk_array_is_empty"
-        case .list?: runtimeName = "kk_list_is_empty"
-        case .collection?: runtimeName = "__kk_collection_isEmpty"
-        case .sequence?, nil: return false
-        }
-        instructions.append(.call(
-            callee: interner.intern(runtimeName), arguments: [receiver], result: result, canThrow: false
-        ))
-        return true
     }
 }
