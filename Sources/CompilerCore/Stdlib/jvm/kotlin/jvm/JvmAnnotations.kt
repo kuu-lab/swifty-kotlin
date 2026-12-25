@@ -38,3 +38,8 @@ public annotation class JvmWildcard
 @Target(AnnotationTarget.FILE)
 @Retention(AnnotationRetention.SOURCE)
 internal annotation class JvmPackageName(val name: String)
+
+@kotlin.annotation.Target(kotlin.annotation.AnnotationTarget.FILE)
+@kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.SOURCE)
+@kotlin.annotation.MustBeDocumented
+public annotation class JvmMultifileClass
