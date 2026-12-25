@@ -514,29 +514,57 @@ extension CoroutineLoweringPass {
         )
     }
 
+    // Resolve the callee after both temporaries, preserving the dispatcher interning order.
+    private func rewriteZeroArgLauncher(
+        runtimeCallee: @autoclosure () -> InternedString,
+        loweredTarget: LoweredSuspendFunction,
+        leading: KIRExprID? = nil,
+        trailing: KIRExprID? = nil,
+        canThrow: @autoclosure () -> Bool,
+        call: CallRewriteInput,
+        using rewrite: SuspendRewriteContext
+    ) -> [KIRInstruction] {
+        let entryPointExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType)
+        let entryFunctionID = rewrite.module.arena.appendTemporary(type: rewrite.intType)
+        let callee = runtimeCallee()
+        let arguments: [KIRExprID]
+        switch (leading, trailing) {
+        case let (leading?, trailing?):
+            arguments = [leading, entryPointExpr, entryFunctionID, trailing]
+        case let (leading?, nil):
+            arguments = [leading, entryPointExpr, entryFunctionID]
+        case let (nil, trailing?):
+            arguments = [entryPointExpr, entryFunctionID, trailing]
+        case (nil, nil):
+            arguments = [entryPointExpr, entryFunctionID]
+        }
+
+        return [
+            .constValue(result: entryPointExpr, value: .symbolRef(loweredTarget.symbol)),
+            .constValue(result: entryFunctionID, value: .intLiteral(Int64(loweredTarget.symbol.rawValue))),
+            .call(
+                callee: callee,
+                arguments: arguments,
+                result: call.result,
+                canThrow: canThrow(),
+                thrownResult: call.thrownResult
+            ),
+        ]
+    }
+
     func rewriteZeroArgDispatcherLauncherCall(
         dispatcherExpr: KIRExprID,
         loweredTarget: LoweredSuspendFunction,
         call: CallRewriteInput,
         using rewrite: SuspendRewriteContext
     ) -> [KIRInstruction] {
-        let entryPointExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
+        return rewriteZeroArgLauncher(
+            runtimeCallee: rewrite.ctx.interner.intern("kk_kxmini_launch_with_dispatcher"),
+            loweredTarget: loweredTarget,
+            trailing: dispatcherExpr,
+            canThrow: call.canThrow,
+            call: call, using: rewrite
         )
-        let entryFunctionID = rewrite.module.arena.appendTemporary(type: rewrite.intType
-        )
-        let runtimeCallee = rewrite.ctx.interner.intern("kk_kxmini_launch_with_dispatcher")
-
-        return [
-            .constValue(result: entryPointExpr, value: .symbolRef(loweredTarget.symbol)),
-            .constValue(result: entryFunctionID, value: .intLiteral(Int64(loweredTarget.symbol.rawValue))),
-            .call(
-                callee: runtimeCallee,
-                arguments: [entryPointExpr, entryFunctionID, dispatcherExpr],
-                result: call.result,
-                canThrow: call.canThrow,
-                thrownResult: call.thrownResult
-            ),
-        ]
     }
 
     func rewriteArgBearingDispatcherLauncherCall(
@@ -819,22 +847,13 @@ extension CoroutineLoweringPass {
         call: CallRewriteInput,
         using rewrite: SuspendRewriteContext
     ) -> [KIRInstruction] {
-        let entryPointExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
+        return rewriteZeroArgLauncher(
+            runtimeCallee: rewrite.coroutineScopeLaunchCallee,
+            loweredTarget: loweredTarget,
+            leading: scopeExpr,
+            canThrow: call.canThrow,
+            call: call, using: rewrite
         )
-        let entryFunctionID = rewrite.module.arena.appendTemporary(type: rewrite.intType
-        )
-
-        return [
-            .constValue(result: entryPointExpr, value: .symbolRef(loweredTarget.symbol)),
-            .constValue(result: entryFunctionID, value: .intLiteral(Int64(loweredTarget.symbol.rawValue))),
-            .call(
-                callee: rewrite.coroutineScopeLaunchCallee,
-                arguments: [scopeExpr, entryPointExpr, entryFunctionID],
-                result: call.result,
-                canThrow: call.canThrow,
-                thrownResult: call.thrownResult
-            ),
-        ]
     }
 
     func rewriteZeroArgLauncherCall(
@@ -843,25 +862,13 @@ extension CoroutineLoweringPass {
         call: CallRewriteInput,
         using rewrite: SuspendRewriteContext
     ) -> [KIRInstruction] {
-        let structuredBlockingRuntimes: Set<InternedString> = [
-            rewrite.ctx.interner.intern("kk_kxmini_run_blocking"),
-        ]
-        let entryPointExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
+        let structuredBlockingRuntime = rewrite.ctx.interner.intern("kk_kxmini_run_blocking")
+        return rewriteZeroArgLauncher(
+            runtimeCallee: runtimeLauncherCallee,
+            loweredTarget: loweredTarget,
+            canThrow: call.canThrow || runtimeLauncherCallee == structuredBlockingRuntime,
+            call: call, using: rewrite
         )
-        let entryFunctionID = rewrite.module.arena.appendTemporary(type: rewrite.intType
-        )
-
-        return [
-            .constValue(result: entryPointExpr, value: .symbolRef(loweredTarget.symbol)),
-            .constValue(result: entryFunctionID, value: .intLiteral(Int64(loweredTarget.symbol.rawValue))),
-            .call(
-                callee: runtimeLauncherCallee,
-                arguments: [entryPointExpr, entryFunctionID],
-                result: call.result,
-                canThrow: call.canThrow || structuredBlockingRuntimes.contains(runtimeLauncherCallee),
-                thrownResult: call.thrownResult
-            ),
-        ]
     }
 
     func rewriteArgBearingLauncherCall(
