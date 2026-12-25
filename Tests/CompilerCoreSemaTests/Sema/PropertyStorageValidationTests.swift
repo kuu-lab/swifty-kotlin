@@ -180,6 +180,35 @@ struct LateinitIsInitializedLeanTests {
         )
     }
 
+    @Test func rejectsDirectLateinitValueClassPropertiesWithoutRejectingReferenceOrGenericStorage() throws {
+        let marker = """
+        package kotlin.jvm
+        annotation class JvmInline
+        """
+        _ = try semaContext(from: [marker, """
+        import kotlin.jvm.JvmInline
+        @JvmInline value class Word(val value: Int)
+        @JvmInline value class Label(val value: String)
+        lateinit var top: Word
+        class Owner { lateinit var item: Label }
+        typealias Alias = Word
+        class Aliased { lateinit var item: Alias }
+        lateinit var nullable: Word?
+        """], expecting: [
+            .error("KSWIFTK-SEMA-LATEINIT", containing: "property types that are value classes", count: 4),
+            .error("KSWIFTK-SEMA-LATEINIT", containing: "property type must be non-null"),
+        ], includeStdlib: false)
+        _ = try semaContext(from: [marker, """
+        import kotlin.jvm.JvmInline
+        @JvmInline value class Word(val value: Int)
+        class Box(val value: Word)
+        lateinit var top: Box
+        class Owner<T: Any> { lateinit var item: T }
+        class Normal { lateinit var item: String }
+        class Generic<T: Word> { lateinit var item: T }
+        """], includeStdlib: false)
+    }
+
     @Test func preservesOrdinaryMemberResolution() throws {
         _ = try semaContext(from: """
         class Status {
