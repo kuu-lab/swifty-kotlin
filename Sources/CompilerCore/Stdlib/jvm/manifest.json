@@ -1680,6 +1680,12 @@
       "runtimeFacade": "kotlin/text/CharsKt"
     },
     {
+      "path": "kotlin/text/CharISOControl.kt",
+      "virtualPath": "<kswiftk-jvm>/char-iso-control.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/CharsKt"
+    },
+    {
       "path": "kotlin/text/CharsDigits.kt",
       "virtualPath": "<kswiftk-jvm>/char-digit-functions.kt",
       "excludeFromStdlibBuild": true,

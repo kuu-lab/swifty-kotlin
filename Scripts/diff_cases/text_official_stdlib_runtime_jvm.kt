@@ -285,7 +285,20 @@ private fun caseCharSequenceFlatMapWithoutReflect() {
     println("".flatMap { listOf(it) })
 }
 
+private fun caseCharISOControlBoundaries() {
+    var count = 0
+    for (code in 0..65535) {
+        if (code.toChar().isISOControl()) {
+            println(code)
+            count++
+        }
+    }
+    println(count)
+}
+
 fun main() {
+    println("[char_iso_control_boundaries]")
+    caseCharISOControlBoundaries()
     println("[text_set_materialization_without_reflect]")
     caseTextSetMaterializationWithoutReflect()
     println("[char_sequence_sorted_set]")
