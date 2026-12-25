@@ -209,6 +209,11 @@ inputs into executable suites.
   builder inference and a distinct producer/consumer library test that splits
   its top-level declarations from its main; retain this standalone source so
   the import aliases and module boundary remain isolated.
+- `kt4152_top_level_property_increment.kt` and
+  `top_level_property_custom_setter_incdec.kt` preserve the exact top-level
+  custom setters and independent process state, including their conflicting
+  `box()` entry helpers. The same files remain the Swift source-stdlib inputs;
+  the native differential lane covers only the precompiled artifact execution.
 - `class_delegation_bound_overloads.kt` is the exact shared compile input for
   the source-stdlib and split producer/consumer delegation tests. Keep this
   source standalone so the producer declarations can be compiled separately

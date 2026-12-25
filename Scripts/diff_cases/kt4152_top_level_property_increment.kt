@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 
 public var inc: Int = 0;
 

@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 
 var readCount = 0
 var writeCount = 0
