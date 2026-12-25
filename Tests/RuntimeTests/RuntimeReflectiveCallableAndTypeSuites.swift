@@ -395,6 +395,25 @@ struct RuntimeReflectionTypeMetadataTests {
         #expect(extractString(from: kk_any_to_string(klass, 0)) == "class sample.Sample")
     }
 
+    @Test func callableRegistrationRecognizesAllNominalFamilies() {
+        let names = [
+            "KCallable", "KFunction", "KConstructor", "KProperty", "KMutableProperty",
+            "KProperty0", "KProperty1", "KProperty2", "KMutableProperty0", "KMutableProperty1",
+            "KMutableProperty2",
+        ] + (0...22).flatMap { ["KFunction\($0)", "KSuspendFunction\($0)"] }
+        let ids = names.map { runtimeStableNominalTypeID(fqName: "kotlin.reflect.\($0)") }
+        #expect(Set(ids).count == 57)
+        for id in ids {
+            // Registration coverage only: these synthetic objects are never invoked as callables.
+            let raw = registerRuntimeObject(RuntimeObjectBox(length: 0, classID: id), typeID: id)
+            #expect(runtimeRegisteredInterfaceSlot(objectRaw: raw, interfaceTypeID: kCallableRuntimeTypeID) == 0)
+        }
+        for id in [kClassRuntimeTypeID, kTypeRuntimeTypeID, kParameterRuntimeTypeID] {
+            let raw = registerRuntimeObject(RuntimeObjectBox(length: 0, classID: id), typeID: id)
+            #expect(runtimeRegisteredInterfaceSlot(objectRaw: raw, interfaceTypeID: kCallableRuntimeTypeID) == nil)
+        }
+    }
+
     @Test func reflectionBoxesCarryNominalHierarchyAndSharedNameDispatch() {
         registerReflectionRuntimeTypeMetadata()
 
