@@ -509,7 +509,7 @@ public extension RuntimeABISpec {
         bridgeSynchronizedSpec,
         exceptionABI.nt("__kk_assertions_enabled"),
         exceptionABI.nt("kk_assertions_set_enabled", "enabled"),
-        exceptionABI.th("kk_dispatch_error"),
+        exceptionABI.nt("kk_dispatch_error"),
         exceptionABI.nt("__kk_throwable_message", "throwableRaw"),
         exceptionABI.nt("__kk_throwable_setMessage", "throwableRaw messageRaw"),
         exceptionABI.nt("__kk_throwable_cause", "throwableRaw"),
