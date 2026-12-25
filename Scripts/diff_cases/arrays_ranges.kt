@@ -5599,6 +5599,37 @@ private fun unsignedArrayDropWhileNonLocal(): String {
     return "missed"
 }
 
+private class SignedRangeCountingRandom: Random() {
+    var calls=0
+    override fun nextBits(bitCount: Int): Int { calls++; return 0 }
+}
+private class SignedRangeFailingRandom(val invalid: Boolean): Random() {
+    override fun nextBits(bitCount: Int): Int {
+        if(invalid) throw IllegalArgumentException("invalid random")
+        throw IllegalStateException("random")
+    }
+}
+private fun caseSignedRangeRandomOrNullCallbacksAndBounds() {
+    for (seed in listOf(0, 42, -17)) {
+        for (range in listOf(1..100, -50..50, 0..255, -1..0, Int.MIN_VALUE..Int.MAX_VALUE, (Int.MAX_VALUE-3)..Int.MAX_VALUE, Int.MIN_VALUE..(Int.MIN_VALUE+3), Int.MIN_VALUE..Int.MIN_VALUE, 1..0)) {
+            val r = Random(seed); println(range.randomOrNull(r)); println(r.nextInt())
+        }
+        for (range in listOf(1L..100L, -50L..50L, 0L..255L, -1L..0L, Long.MIN_VALUE..Long.MAX_VALUE, (Long.MAX_VALUE-3L)..Long.MAX_VALUE, Long.MIN_VALUE..(Long.MIN_VALUE+3L), Long.MIN_VALUE..Long.MIN_VALUE, 1L..0L)) {
+            val r = Random(seed); println(range.randomOrNull(r)); println(r.nextInt())
+        }
+        for (range in listOf('a'..'z', Char.MIN_VALUE..Char.MAX_VALUE, '\uFFFC'..'\uFFFF', 'a'..'a', 'z'..'a')) {
+            val r = Random(seed); println(range.randomOrNull(r)?.code); println(r.nextInt())
+        }
+    }
+    val r = SignedRangeCountingRandom()
+    println((1..100).randomOrNull(r));println((1L..100L).randomOrNull(r));println(('a'..'z').randomOrNull(r));println(r.calls)
+    for (invalid in listOf(false,true)) {
+        for (block in listOf<() -> Any?>({ (1..100).randomOrNull(SignedRangeFailingRandom(invalid)) }, { (1L..100L).randomOrNull(SignedRangeFailingRandom(invalid)) }, { ('a'..'z').randomOrNull(SignedRangeFailingRandom(invalid)) })) {
+            try { block(); println("accepted") } catch(e: IllegalStateException) { println(e.message) } catch(e: IllegalArgumentException) { println(e.message) }
+        }
+    }
+}
+
 private fun caseEdgeRangeRandomOrNullAndEmptyExceptions() {
     val r = Random(42)
     println((1..0).randomOrNull() == null)
@@ -6460,6 +6491,8 @@ fun main() {
     caseEdgeRangeRandomEdgeCases()
     println("[edge_range_random_or_null_and_empty_exceptions]")
     caseEdgeRangeRandomOrNullAndEmptyExceptions()
+    println("[signed_range_random_or_null_callbacks_and_bounds]")
+    caseSignedRangeRandomOrNullCallbacksAndBounds()
 
     println("[long_array_sequence_preserves_wide_elements]")
     caseLongArraySequencePreservesWideElements()
