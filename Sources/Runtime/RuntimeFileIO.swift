@@ -922,7 +922,9 @@ public func __kk_string_byteInputStream_flat(
 }
 
 private func runtimeStringByteInputStream(_ source: String) -> Int {
-    let bytes = KotlinStringSurrogateEncoding.unicodeString(source).utf8.map { UInt8($0) }
+    // Match the UTF-8 encoder used by String.toByteArray(): unpaired UTF-16
+    // surrogates become '?' rather than the Unicode replacement character.
+    let bytes = KotlinStringSurrogateEncoding.printableString(source).utf8.map { UInt8($0) }
     return runtimeRegisterIoStream(RuntimeInputStreamBox(data: Data(bytes), closeIsNoOp: true), fqName: "java.io.ByteArrayInputStream", input: true)
 }
 

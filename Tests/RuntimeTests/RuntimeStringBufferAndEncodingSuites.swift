@@ -238,3 +238,32 @@ struct RuntimeStringSurrogateEncodingTests {
         #expect(runtimeKotlinStringUTF16CodeUnits(runtimeReplacingStringCodeUnits(source, old: "", new: "-")) == [0x2D, 0xD800, 0x2D, 0xE000, 0x2D, 0xE800, 0x2D])
     }
 }
+
+// String.byteInputStream's flattened receiver uses the same JVM UTF-8
+// replacement convention as String.toByteArray.
+@Suite(.serialized, .runtimeIsolation(.gcOnly))
+struct RuntimeStringByteInputStreamEncodingTests {
+    @Test
+    func defaultCharsetReplacesOnlyUnpairedSurrogates() {
+        let cases: [([UInt16], [Int])] = [
+            ([0xD800], [0x3F]),
+            ([0xDC00], [0x3F]),
+            ([0xD800, 0x41, 0xDC00], [0x3F, 0x41, 0x3F]),
+            ([0xD83D, 0xDE00], [0xF0, 0x9F, 0x98, 0x80]),
+            ([0xE800, 0xE000], [0xEE, 0xA0, 0x80, 0xEE, 0x80, 0x80]),
+        ]
+        for (units, expected) in cases {
+            let raw = runtimeMakeStringRaw(runtimeKotlinStringFromUTF16CodeUnits(units))
+            var length = 0, byteCount = 0, hash = 0
+            let data = kk_string_to_flat(raw, &length, &byteCount, &hash)
+            let stream = __kk_string_byteInputStream_flat(data, length, byteCount, hash)
+            var thrown = 0
+            for byte in expected {
+                #expect(__kk_input_stream_read(stream, &thrown) == byte)
+                #expect(thrown == 0)
+            }
+            #expect(__kk_input_stream_read(stream, &thrown) == -1)
+            #expect(thrown == 0)
+        }
+    }
+}
