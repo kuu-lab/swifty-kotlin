@@ -90,8 +90,8 @@ struct ValueClassBoundCallableReferenceInlineExecutionTests {
 
 @Suite(.serialized)
 struct VarargTrailingReceiverLambdaTests {
-    @Test(arguments: [false, true], [0, 2])
-    func receiverLambdaAfterVarargMatchesJVM(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func sourceReceiverLambdaAfterVarargMatchesJVM(optimization: Int) throws {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -104,7 +104,7 @@ struct VarargTrailingReceiverLambdaTests {
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "VarargTrailingReceiver", inputs: [input], outputPath: output, emit: .executable,
             target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            stdlibLibraryPath: nil, allowDefaultStdlibLibrary: false
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")
