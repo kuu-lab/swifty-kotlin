@@ -12,10 +12,12 @@ import sys
 import tempfile
 import time
 
+from lean_bindings.RuntimeModules import parse_header_imports
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MANIFEST = REPO_ROOT / "Scripts" / "lean_checks.tsv"
 MODULE_RE = re.compile(r"^\^([A-Za-z_][A-Za-z0-9_]*)\\\.")
-ORACLE_IMPORT_RE = re.compile(r"^import\s+(ParserProofs\.\S+)", re.MULTILINE)
+LOCAL_ORACLE_MODULE_ROOTS = {"ParserProofs", "BackendProofs", "SemaProofs", "KIRProofs"}
 
 
 @dataclass(frozen=True)
@@ -33,6 +35,13 @@ class CheckGroup:
     filters: tuple[str, ...]
     oracles: tuple[tuple[str, str], ...]
     env: tuple[tuple[str, str], ...]
+
+
+def oracle_relative_path(formal_file: str) -> Path:
+    path = Path(formal_file)
+    if path.is_absolute() or ".." in path.parts or path.suffix != ".lean":
+        raise ValueError(f"invalid relative Lean oracle path: {formal_file!r}")
+    return path.with_suffix(".json")
 
 
 def parse_manifest(path: Path = DEFAULT_MANIFEST) -> list[LeanCheck]:
@@ -53,8 +62,15 @@ def parse_manifest(path: Path = DEFAULT_MANIFEST) -> list[LeanCheck]:
         if not match:
             raise ValueError(f"{path}:{lineno}: unable to determine test module from filter: {test_filter}")
         module = match.group(1)
+        # Dry runs and the Nightly grouped runner must reject malformed rows,
+        # rather than silently relying on a later combined-filter invocation.
+        try:
+            re.compile(test_filter)
+        except re.error as exc:
+            raise ValueError(f"{path}:{lineno}: invalid test filter: {exc}") from exc
         oracles: list[tuple[str, str]] = []
         env_pairs: list[tuple[str, str]] = []
+        bindings: dict[str, tuple[str, str]] = {}
         for attr in parts[2:]:
             attr = attr.strip()
             if not attr:
@@ -64,15 +80,24 @@ def parse_manifest(path: Path = DEFAULT_MANIFEST) -> list[LeanCheck]:
                 if ":" not in spec:
                     raise ValueError(f"{path}:{lineno}: invalid oracle spec {attr!r}")
                 formal_file, env_var = spec.split(":", 1)
+                try:
+                    oracle_relative_path(formal_file)
+                except ValueError as exc:
+                    raise ValueError(f"{path}:{lineno}: {exc}") from exc
                 oracles.append((formal_file, env_var))
+                key, binding = env_var, ("oracle", formal_file)
             elif attr.startswith("env="):
                 spec = attr[len("env="):]
                 if "=" not in spec:
                     raise ValueError(f"{path}:{lineno}: invalid env spec {attr!r}")
                 key, value = spec.split("=", 1)
                 env_pairs.append((key, value))
+                binding = ("env", value)
             else:
                 raise ValueError(f"{path}:{lineno}: unknown attribute {attr!r}")
+            previous = bindings.setdefault(key, binding)
+            if previous != binding:
+                raise ValueError(f"{path}:{lineno}: conflicting assignments for environment variable {key!r}")
         checks.append(
             LeanCheck(
                 scope=scope,
@@ -222,8 +247,8 @@ def generate_oracles(
     if formal_dir.is_dir():
         import_sources = (formal_dir / fname for fname in sorted(formal_files)) if selected_imports_only else sorted(formal_dir.glob("*.lean"))
         for lean_file in import_sources:
-            for mod in ORACLE_IMPORT_RE.findall(lean_file.read_text(encoding="utf-8")):
-                if mod not in seen_mods:
+            for mod in parse_header_imports(str(lean_file)):
+                if mod.split(".", 1)[0] in LOCAL_ORACLE_MODULE_ROOTS and mod not in seen_mods:
                     seen_mods.add(mod)
                     oracle_modules.append(mod)
 
@@ -232,7 +257,8 @@ def generate_oracles(
 
     outputs: dict[str, Path] = {}
     for formal_file in sorted(formal_files):
-        out_path = work_dir / f"{Path(formal_file).stem}.json"
+        out_path = work_dir / oracle_relative_path(formal_file)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
         proc = subprocess.run(
             [lake_bin, "env", lean_bin, "--run", f"../../Tests/Formal/{formal_file}"],
             cwd=lean_parser_dir,
@@ -250,7 +276,8 @@ def verify_discovered_filters(
     checks: list[LeanCheck], *, args: list[str], repo_root: Path, env: dict[str, str]
 ) -> bool:
     # A combined filter can pass while an individual filter matches no tests.
-    # Verify each original filter against the actual pruned test bundle.
+    # Verify each original filter against the actual built test bundle.
+    started = time.monotonic()
     proc = subprocess.run(
         ["bash", "Scripts/swift_test.sh", *args, "--list-tests"],
         cwd=repo_root,
@@ -259,6 +286,8 @@ def verify_discovered_filters(
         stdout=subprocess.PIPE,
         check=False,
     )
+    elapsed = time.monotonic() - started
+    print(f"check_lean: discovery elapsed={elapsed:.2f}s", file=sys.stderr)
     if proc.returncode:
         return False
     tests = proc.stdout.splitlines()
@@ -268,7 +297,7 @@ def verify_discovered_filters(
         if not any(pattern.search(test) for test in tests):
             missing.append(check.test_filter)
     if missing:
-        print("error: PR test bundle does not cover these Lean FFI filters:", file=sys.stderr)
+        print("error: built test bundle does not cover these Lean regression filters:", file=sys.stderr)
         for test_filter in missing:
             print(f"  {test_filter}", file=sys.stderr)
         return False
@@ -323,12 +352,20 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     skip_build = "--skip-build" in args
-    if scope == "ffi" and skip_build and "KSWIFTK_CI_TEST_SOURCES_JSON" in env:
+    oracle_output = env.get("LEAN_CHECK_WRITE_ORACLES")
+    oracle_input = env.get("LEAN_CHECK_READ_ORACLES")
+    verify_discovery = env.get("LEAN_CHECK_VERIFY_DISCOVERY") == "1"
+    if verify_discovery and not skip_build:
+        print("error: LEAN_CHECK_VERIFY_DISCOVERY requires --skip-build", file=sys.stderr)
+        return 2
+    # A full Nightly bundle can hide an absent manifest row just as the
+    # pruned PR FFI bundle can. Oracle-only generation has no Swift consumer.
+    if skip_build and not oracle_output and (
+        verify_discovery or (scope == "ffi" and "KSWIFTK_CI_TEST_SOURCES_JSON" in env)
+    ):
         if not verify_discovered_filters(selected, args=args, repo_root=repo_root, env=env):
             return 1
     needed_oracles = {fname for group in groups for fname, _ in group.oracles}
-    oracle_output = env.get("LEAN_CHECK_WRITE_ORACLES")
-    oracle_input = env.get("LEAN_CHECK_READ_ORACLES")
     if oracle_output or oracle_input:
         if not skip_build or (oracle_output and oracle_input):
             print("error: oracle artifact mode requires --skip-build and exactly one direction", file=sys.stderr)
@@ -355,7 +392,7 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory(prefix="kswiftk-lean-tests.") as tmp:
         if oracle_input:
             directory = Path(oracle_input).resolve()
-            oracle_paths = {fname: directory / f"{Path(fname).stem}.json" for fname in needed_oracles}
+            oracle_paths = {fname: directory / oracle_relative_path(fname) for fname in needed_oracles}
             try:
                 if (directory / "commit").read_text(encoding="utf-8").strip() != head:
                     raise ValueError("Lean oracle artifact does not match checkout HEAD")

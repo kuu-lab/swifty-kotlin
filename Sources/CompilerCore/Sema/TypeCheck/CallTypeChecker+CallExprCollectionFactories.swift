@@ -17,7 +17,7 @@ extension CallTypeChecker {
         let knownNames = KnownCompilerNames(interner: interner)
 
         func sourceBackedCollectionFactoryType(
-            name: String,
+            name: InternedString,
             arity: Int
         ) -> (type: TypeID, typeArgs: [TypeID])? {
             func typeArgs(from type: TypeID) -> [TypeID] {
@@ -49,57 +49,57 @@ extension CallTypeChecker {
                 guard let first = elements.first else { return nil }
                 let second = elements.count > 1 ? elements[1] : elements[0]
                 switch name {
-                case "emptyList", "listOf", "listOfNotNull":
+                case knownNames.emptyListFn, knownNames.listOf, knownNames.listOfNotNull:
                     return makeSyntheticListType(
                         symbols: sema.symbols, types: sema.types,
                         interner: interner, elementType: first
                     )
-                case "mutableListOf":
+                case knownNames.mutableListOf:
                     return makeSyntheticMutableListType(
                         symbols: sema.symbols, types: sema.types,
                         interner: interner, elementType: first
                     )
-                case "arrayListOf":
+                case knownNames.arrayListOf:
                     return makeSyntheticListConstructorType(
                         name: "ArrayList", symbols: sema.symbols, types: sema.types,
                         interner: interner, elementType: first
                     )
-                case "emptySet", "setOf", "setOfNotNull":
+                case knownNames.emptySet, knownNames.setOf, knownNames.setOfNotNull:
                     return makeSyntheticSetType(
                         symbols: sema.symbols, types: sema.types,
                         interner: interner, elementType: first
                     )
-                case "mutableSetOf":
+                case knownNames.mutableSetOf:
                     return makeSyntheticMutableSetType(
                         symbols: sema.symbols, types: sema.types,
                         interner: interner, elementType: first
                     )
-                case "hashSetOf":
+                case knownNames.hashSetOf:
                     return makeSyntheticHashSetType(
                         symbols: sema.symbols, types: sema.types,
                         interner: interner, elementType: first
                     )
-                case "linkedSetOf":
+                case knownNames.linkedSetOf:
                     return makeSyntheticLinkedHashSetType(
                         symbols: sema.symbols, types: sema.types,
                         interner: interner, elementType: first
                     )
-                case "emptyMap", "mapOf":
+                case knownNames.emptyMap, knownNames.mapOf:
                     return makeSyntheticMapType(
                         symbols: sema.symbols, types: sema.types,
                         interner: interner, keyType: first, valueType: second
                     )
-                case "mutableMapOf":
+                case knownNames.mutableMapOf:
                     return makeSyntheticMutableMapType(
                         symbols: sema.symbols, types: sema.types,
                         interner: interner, keyType: first, valueType: second
                     )
-                case "hashMapOf":
+                case knownNames.hashMapOf:
                     return makeSourceBackedHashMapType(
                         symbols: sema.symbols, types: sema.types,
                         interner: interner, keyType: first, valueType: second
                     )
-                case "linkedMapOf":
+                case knownNames.linkedMapOf:
                     return makeSourceBackedLinkedHashMapType(
                         symbols: sema.symbols, types: sema.types,
                         interner: interner, keyType: first, valueType: second
@@ -107,6 +107,15 @@ extension CallTypeChecker {
                 default:
                     return nil
                 }
+            }
+
+            // A generic expected type supplies element hints; it does not
+            // change the factory declaration's nominal return type.
+            func canAdoptExpectedFactoryType(_ expected: TypeID) -> Bool {
+                guard let produced = producedFactoryReturnType(elements: typeArgs(from: expected)) else {
+                    return false
+                }
+                return sema.types.isSubtype(produced, expected)
             }
 
             func expectedTypeProvidesConcreteElementTypes(arity: Int) -> Bool {
@@ -202,23 +211,25 @@ extension CallTypeChecker {
                 }
                 let symName = interner.resolve(symbol.name)
                 return symName.hasPrefix("Mutable")
-                    || symName == "ArrayList"
-                    || symName == "HashSet"
-                    || symName == "LinkedHashSet"
-                    || symName == "HashMap"
-                    || symName == "LinkedHashMap"
+                    || symbol.name == knownNames.arrayList
+                    || symbol.name == knownNames.hashSet
+                    || symbol.name == knownNames.linkedHashSet
+                    || symbol.name == knownNames.hashMap
+                    || symbol.name == knownNames.linkedHashMap
             }
 
             switch name {
-            case "emptyList", "listOf", "listOfNotNull", "mutableListOf", "arrayListOf":
+            case knownNames.emptyListFn, knownNames.listOf, knownNames.listOfNotNull, knownNames.mutableListOf, knownNames.arrayListOf:
                 let expectedType = expectedCollectionType(withArity: 1)
                 if let expectedType, explicitTypeArgs.isEmpty {
-                    let isImmutable = name == "emptyList" || name == "listOf" || name == "listOfNotNull"
-                    if isImmutable && !isMutableCollection(expectedType) {
+                    let isImmutable = name == knownNames.emptyListFn || name == knownNames.listOf || name == knownNames.listOfNotNull
+                    if isImmutable && !isMutableCollection(expectedType),
+                       canAdoptExpectedFactoryType(expectedType)
+                    {
                         return (expectedType, typeArgs(from: expectedType))
                     }
                 }
-                let elementTypes = name == "listOfNotNull"
+                let elementTypes = name == knownNames.listOfNotNull
                     ? zip(args, argTypes).compactMap { argument, type -> TypeID? in
                         let elementType = argument.isSpread
                             ? driver.helpers.arrayElementType(for: type, sema: sema, interner: interner)
@@ -243,10 +254,10 @@ extension CallTypeChecker {
                     guard !argument.isSpread else { return nil }
                     let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
                     guard literal.signed == nil, literal.unsigned == nil else { return nil }
-                    if name == "listOfNotNull", type == sema.types.nullableNothingType {
+                    if name == knownNames.listOfNotNull, type == sema.types.nullableNothingType {
                         return nil
                     }
-                    return name == "listOfNotNull" ? sema.types.makeNonNullable(type) : type
+                    return name == knownNames.listOfNotNull ? sema.types.makeNonNullable(type) : type
                 }
                 let contextualIntegerType = explicitElementType
                     ?? (nonLiteralElementTypes.isEmpty ? nil : sema.types.lub(nonLiteralElementTypes))
@@ -265,7 +276,7 @@ extension CallTypeChecker {
                     : fallbackElementType
 
                 func collectionType(elementType: TypeID) -> TypeID {
-                    if name == "arrayListOf" {
+                    if name == knownNames.arrayListOf {
                         makeSyntheticListConstructorType(
                             name: "ArrayList",
                             symbols: sema.symbols,
@@ -273,7 +284,7 @@ extension CallTypeChecker {
                             interner: interner,
                             elementType: elementType
                         )
-                    } else if name == "mutableListOf" {
+                    } else if name == knownNames.mutableListOf {
                         makeSyntheticMutableListType(
                             symbols: sema.symbols,
                             types: sema.types,
@@ -305,24 +316,24 @@ extension CallTypeChecker {
                 }
                 return (resultType, [elementType])
 
-            case "emptySet", "setOf", "setOfNotNull", "mutableSetOf", "hashSetOf", "linkedSetOf":
+            case knownNames.emptySet, knownNames.setOf, knownNames.setOfNotNull, knownNames.mutableSetOf, knownNames.hashSetOf, knownNames.linkedSetOf:
                 let expectedType = expectedCollectionType(withArity: 1)
                 func collectionType(elementType: TypeID) -> TypeID {
-                    if name == "linkedSetOf" {
+                    if name == knownNames.linkedSetOf {
                         makeSyntheticLinkedHashSetType(
                             symbols: sema.symbols,
                             types: sema.types,
                             interner: interner,
                             elementType: elementType
                         )
-                    } else if name == "hashSetOf" {
+                    } else if name == knownNames.hashSetOf {
                         makeSyntheticHashSetType(
                             symbols: sema.symbols,
                             types: sema.types,
                             interner: interner,
                             elementType: elementType
                         )
-                    } else if name == "mutableSetOf" {
+                    } else if name == knownNames.mutableSetOf {
                         makeSyntheticMutableSetType(
                             symbols: sema.symbols,
                             types: sema.types,
@@ -346,7 +357,7 @@ extension CallTypeChecker {
                         return (expectedType, typeArgs(from: expectedType))
                     }
                 }
-                let elementTypes = name == "setOfNotNull"
+                let elementTypes = name == knownNames.setOfNotNull
                     ? argTypes.compactMap { type -> TypeID? in
                         type == sema.types.nullableNothingType ? nil : sema.types.makeNonNullable(type)
                     }
@@ -361,10 +372,10 @@ extension CallTypeChecker {
                     guard !argument.isSpread else { return nil }
                     let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
                     guard literal.signed == nil, literal.unsigned == nil else { return nil }
-                    if name == "setOfNotNull", type == sema.types.nullableNothingType {
+                    if name == knownNames.setOfNotNull, type == sema.types.nullableNothingType {
                         return nil
                     }
-                    return name == "setOfNotNull" ? sema.types.makeNonNullable(type) : type
+                    return name == knownNames.setOfNotNull ? sema.types.makeNonNullable(type) : type
                 }
                 let contextualIntegerType = explicitElementType
                     ?? (nonLiteralElementTypes.isEmpty ? nil : sema.types.lub(nonLiteralElementTypes))
@@ -383,11 +394,13 @@ extension CallTypeChecker {
                 let elementType = explicitElementType ?? inferredElementType
                 return (collectionType(elementType: elementType), [elementType])
 
-            case "emptyMap", "mapOf", "mutableMapOf", "hashMapOf", "linkedMapOf":
+            case knownNames.emptyMap, knownNames.mapOf, knownNames.mutableMapOf, knownNames.hashMapOf, knownNames.linkedMapOf:
                 let expectedType = expectedCollectionType(withArity: 2)
                 if let expectedType, explicitTypeArgs.isEmpty {
-                    let isImmutable = name == "emptyMap" || name == "mapOf"
-                    if !(isImmutable && isMutableCollection(expectedType)) {
+                    let isImmutable = name == knownNames.emptyMap || name == knownNames.mapOf
+                    if !(isImmutable && isMutableCollection(expectedType)),
+                       canAdoptExpectedFactoryType(expectedType)
+                    {
                         return (expectedType, typeArgs(from: expectedType))
                     }
                 }
@@ -405,7 +418,7 @@ extension CallTypeChecker {
                     ?? inferred?.valueType
                     ?? sema.types.nothingType
                 let resultType: TypeID
-                if name == "mapOf" || name == "emptyMap" {
+                if name == knownNames.mapOf || name == knownNames.emptyMap {
                     resultType = makeSyntheticMapType(
                         symbols: sema.symbols,
                         types: sema.types,
@@ -413,7 +426,7 @@ extension CallTypeChecker {
                         keyType: keyType,
                         valueType: valueType
                     )
-                } else if name == "linkedMapOf" {
+                } else if name == knownNames.linkedMapOf {
                     resultType = makeSourceBackedLinkedHashMapType(
                         symbols: sema.symbols,
                         types: sema.types,
@@ -468,11 +481,11 @@ extension CallTypeChecker {
 
         if let calleeName {
             let resolvedName = interner.resolve(calleeName)
-            let factoryTypeArity: Int? = switch resolvedName {
-            case "emptyList", "listOf", "listOfNotNull", "mutableListOf", "arrayListOf",
-                 "emptySet", "setOf", "setOfNotNull", "mutableSetOf", "hashSetOf", "linkedSetOf":
+            let factoryTypeArity: Int? = switch calleeName {
+            case knownNames.emptyListFn, knownNames.listOf, knownNames.listOfNotNull, knownNames.mutableListOf, knownNames.arrayListOf,
+                 knownNames.emptySet, knownNames.setOf, knownNames.setOfNotNull, knownNames.mutableSetOf, knownNames.hashSetOf, knownNames.linkedSetOf:
                 1
-            case "emptyMap", "mapOf", "mutableMapOf", "hashMapOf", "linkedMapOf":
+            case knownNames.emptyMap, knownNames.mapOf, knownNames.mutableMapOf, knownNames.hashMapOf, knownNames.linkedMapOf:
                 2
             default:
                 nil
@@ -483,7 +496,7 @@ extension CallTypeChecker {
             // mapOf also needs regular resolution to select its fixed/vararg
             // overloads for non-empty calls.
             // JVM factories retain their declared overload, vararg, and type constraints.
-            if !sema.requiresResolvedLibraryCalls, !(resolvedName == "listOf" && !args.isEmpty), !(resolvedName == "mapOf" && !args.isEmpty),
+            if !sema.requiresResolvedLibraryCalls, !(calleeName == knownNames.listOf && !args.isEmpty), !(calleeName == knownNames.mapOf && !args.isEmpty),
                let factoryTypeArity,
                !hasNonStdlibCollectionFactoryShadow(calleeName, locals: locals, ctx: ctx),
                let chosen = candidates.first(where: { candidate in
@@ -492,14 +505,14 @@ extension CallTypeChecker {
                    else {
                        return false
                    }
-                   if resolvedName == "listOfNotNull" {
+                   if calleeName == knownNames.listOfNotNull {
                        let isVararg = sema.symbols.functionSignature(for: candidate)?
                            .valueParameterIsVararg.first ?? false
                        return isVararg == (args.count != 1 || args.contains(where: \.isSpread))
                    }
                    return args.isEmpty || (sema.symbols.functionSignature(for: candidate)?.parameterTypes.isEmpty == false)
                }),
-               let sourceBackedFactory = sourceBackedCollectionFactoryType(name: resolvedName, arity: factoryTypeArity)
+               let sourceBackedFactory = sourceBackedCollectionFactoryType(name: calleeName, arity: factoryTypeArity)
             {
                 // A superclass hint can contextualize listOf(1) as List<String>.
                 // Check actual inputs before the fast path adopts that type;
@@ -531,9 +544,9 @@ extension CallTypeChecker {
                 // the literal against that element type it stays Int, the
                 // lowering boxes it with kk_box_int, and a later Long unbox
                 // reads the wrong box.
-                if ["emptyList", "listOf", "listOfNotNull", "mutableListOf", "arrayListOf",
-                    "emptySet", "setOf", "setOfNotNull", "mutableSetOf", "hashSetOf", "linkedSetOf"]
-                    .contains(resolvedName),
+                if [knownNames.emptyListFn, knownNames.listOf, knownNames.listOfNotNull, knownNames.mutableListOf, knownNames.arrayListOf,
+                    knownNames.emptySet, knownNames.setOf, knownNames.setOfNotNull, knownNames.mutableSetOf, knownNames.hashSetOf, knownNames.linkedSetOf]
+                    .contains(calleeName),
                    let elementType = sourceBackedFactory.typeArgs.first
                 {
                     var contextualizedLocals = locals
@@ -550,6 +563,48 @@ extension CallTypeChecker {
                         )
                     }
                 }
+                // The expected type is a hint, not evidence that the
+                // factory actually produces it. Validate adopted results
+                // using ordinary overload resolution after the existing
+                // integer-literal contextualization (e.g. Set<Long>).
+                // A viable candidate alone is insufficient: its inferred
+                // return may still be Set<Int> rather than Set<String>.
+                if let expectedType, !args.isEmpty,
+                   sourceBackedFactory.type == sema.types.makeNonNullable(expectedType)
+                {
+                    let callArgs = zip(args, argTypes).map { argument, type in
+                        let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
+                        return CallArg(
+                            label: argument.label, isSpread: argument.isSpread,
+                            type: sema.bindings.exprType(for: argument.expr) ?? type,
+                            signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned,
+                            isTrailingLambda: argument.isTrailingLambda
+                        )
+                    }
+                    let factoryCandidates = candidates.filter { candidate in
+                        guard let symbol = ctx.cachedSymbol(candidate) else { return false }
+                        return isKotlinCollectionsFactorySymbol(symbol, named: calleeName)
+                    }
+                    guard let range = ctx.ast.arena.exprRange(id) else { return nil }
+                    let resolved = ctx.resolver.resolveCall(
+                        candidates: factoryCandidates,
+                        call: CallExpr(
+                            range: range, calleeName: calleeName, args: callArgs,
+                            explicitTypeArgs: explicitTypeArgs
+                        ),
+                        expectedType: expectedType, ctx: sema
+                    )
+                    guard let selected = resolved.chosenCallee,
+                          resolved.diagnostic == nil,
+                          let signature = sema.symbols.functionSignature(for: selected)
+                    else { return nil }
+                    let actualResult = sema.types.substituteTypeParameters(
+                        in: signature.returnType,
+                        substitution: resolved.substitutedTypeArguments,
+                        typeVarBySymbol: sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                    )
+                    guard sema.types.isSubtype(actualResult, expectedType) else { return nil }
+                }
                 sema.bindings.bindCall(
                     id,
                     binding: CallBinding(
@@ -564,7 +619,7 @@ extension CallTypeChecker {
                 return sourceBackedFactory.type
             }
 
-            guard ["ArrayList", "HashSet", "LinkedHashSet", "HashMap", "LinkedHashMap"].contains(resolvedName) else {
+            guard [knownNames.arrayList, knownNames.hashSet, knownNames.linkedHashSet, knownNames.hashMap, knownNames.linkedHashMap].contains(calleeName) else {
                 return nil
             }
             let collectionFQName = [knownNames.kotlin, knownNames.collections, calleeName]
@@ -635,12 +690,12 @@ extension CallTypeChecker {
             }
             let constructorElementType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
                 ?? expectedCollectionArgs.first
-                ?? (["HashSet", "LinkedHashSet"].contains(resolvedName) ? argTypes.first.flatMap { argumentType in
+                ?? ([knownNames.hashSet, knownNames.linkedHashSet].contains(calleeName) ? argTypes.first.flatMap { argumentType in
                     guard case let .classType(argumentClassType) = sema.types.kind(
                         of: sema.types.makeNonNullable(argumentType)
                     ) else { return nil }
                     let elementArgument: TypeArg?
-                    if resolvedName == "LinkedHashSet" {
+                    if calleeName == knownNames.linkedHashSet {
                         guard argTypes.count == 1,
                               let collection = sema.symbols.lookup(fqName: [
                                 knownNames.kotlin, knownNames.collections, interner.intern("Collection")
@@ -658,8 +713,8 @@ extension CallTypeChecker {
                     }
                 } : nil)
                 ?? sema.types.anyType
-            switch resolvedName {
-            case "ArrayList":
+            switch calleeName {
+            case knownNames.arrayList:
                 let arrayListElementType: TypeID = if let explicit = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) {
                     explicit
                 } else if let expected = expectedCollectionArgs.first {
@@ -686,7 +741,7 @@ extension CallTypeChecker {
                 sema.bindings.markCollectionExpr(id)
                 sema.bindings.bindExprType(id, type: resultType)
                 return resultType
-            case "HashSet":
+            case knownNames.hashSet:
                 let resultType = makeSyntheticHashSetType(
                     symbols: sema.symbols,
                     types: sema.types,
@@ -696,7 +751,7 @@ extension CallTypeChecker {
                 sema.bindings.markCollectionExpr(id)
                 sema.bindings.bindExprType(id, type: resultType)
                 return resultType
-            case "LinkedHashSet":
+            case knownNames.linkedHashSet:
                 let resultType = makeSyntheticLinkedHashSetType(
                     symbols: sema.symbols,
                     types: sema.types,
@@ -706,7 +761,7 @@ extension CallTypeChecker {
                 sema.bindings.markCollectionExpr(id)
                 sema.bindings.bindExprType(id, type: resultType)
                 return resultType
-            case "HashMap", "LinkedHashMap":
+            case knownNames.hashMap, knownNames.linkedHashMap:
                 let inferredMapTypes = inferMapTypeArgumentsFromConstructorArgument(from: argTypes, ctx: ctx)
                 let keyType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
                     ?? expectedCollectionArgs.first
@@ -716,7 +771,7 @@ extension CallTypeChecker {
                     ?? expectedCollectionArgs.dropFirst().first
                     ?? inferredMapTypes?.valueType
                     ?? sema.types.anyType
-                let resultType = resolvedName == "HashMap"
+                let resultType = calleeName == knownNames.hashMap
                     ? makeSourceBackedHashMapType(
                         symbols: sema.symbols,
                         types: sema.types,

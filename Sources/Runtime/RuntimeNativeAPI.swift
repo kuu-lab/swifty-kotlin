@@ -1073,8 +1073,9 @@ func runtimeForgetFrozenObject(_ raw: Int) {
 }
 
 @discardableResult
-@_cdecl("kk_freeze_object")
-public func kk_freeze_object(_ objectRaw: Int) -> Int {
+// Legacy freeze-registry test support only. Public Native freeze() is a
+// deprecated source-level identity; no compiler-generated C call uses this.
+func runtimeFreezeObject(_ objectRaw: Int) -> Int {
     runtimeFrozenSet.freezeRecursive(objectRaw)
     return objectRaw
 }

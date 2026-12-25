@@ -82,6 +82,8 @@ if [[ "${KSWIFTK_CI_FAST_BUILD:-}" == "1" ]]; then
     echo "build_swift_tests.sh: enabling fast build flags." >&2
     kswiftk_append_fast_build_flags swift_build_args "$SCRIPT_DIR/.." build
 fi
+kswiftk_append_debug_info_flags swift_build_args build "$@"
+kswiftk_append_linux_linker_flags swift_build_args build "$@"
 
 # Make sure any selected build system is applied to every invocation.
 kswiftk_append_build_system_flag swift_build_args
@@ -97,6 +99,7 @@ kswiftk_setup_compile_cache_env
 # by any later `swift test --skip-build` invocation so the incremental cache is
 # not invalidated.
 kswiftk_append_compile_cache_flags swift_build_args
+kswiftk_append_frontend_thread_flags swift_build_args
 
 if [[ "$build_default_products" == "1" ]]; then
     echo "build_swift_tests.sh: building default products." >&2

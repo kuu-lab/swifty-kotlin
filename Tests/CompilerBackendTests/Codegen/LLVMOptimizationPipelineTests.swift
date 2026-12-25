@@ -19,20 +19,28 @@ struct LLVMOptimizationPipelineTests {
         """
         let unoptimized = try compileIR(source, level: .O0)
         let optimized = try compileIR(source, level: level)
-        let hasUnoptimizedStackSlots = functionBody("answer", in: unoptimized).contains { $0.contains("alloca ") }
-        // The per-frame stack-overflow guard's marker slot (KUU-1384, #7897)
-        // escapes via ptrtoint by design, so it can never be promoted. Other
-        // functions in the module (bundled stdlib) keep escaping GC root slots.
-        let remainingStackSlots = functionBody("answer", in: optimized).filter { line in
-            line.contains("alloca ") && !line.contains("%soe_marker")
+        let unoptimizedBody = functionBody("answer", in: unoptimized)
+        let optimizedBody = functionBody("answer", in: optimized)
+        // The per-frame stack-overflow guard's marker escapes via ptrtoint by design.
+        func temporaryStackSlots(_ body: [Substring]) -> [Substring] {
+            body.filter { $0.contains("alloca ") && !$0.contains("%soe_marker") }
         }
-        let hasOptimizedStackSlots = !remainingStackSlots.isEmpty
-        #expect(hasUnoptimizedStackSlots, "The probe must exercise stack-slot promotion.")
-        #expect(!hasOptimizedStackSlots, "The new pass manager must eliminate temporary stack slots: \(remainingStackSlots)")
-        let foldsArithmetic = optimized.contains("ret i64 42")
-            || optimized.contains("@kk_unbox_int(i64 42)")
-            || optimized.contains("phi i64 [ 42,")
+        #expect(!temporaryStackSlots(unoptimizedBody).isEmpty, "The probe must exercise stack-slot promotion.")
+        let remainingStackSlots = temporaryStackSlots(optimizedBody)
+        #expect(remainingStackSlots.isEmpty, "The new pass manager must eliminate temporary stack slots: \(remainingStackSlots)")
+
+        // LLVM may merge the normal return with the exceptional return in a phi.
+        // Require the constant to reach this function's return, not just appear
+        // somewhere in the module or as an argument to a particular helper.
+        let instructions = optimizedBody.map { $0.trimmingCharacters(in: .whitespaces) }
+        let returns = instructions.filter { $0.hasPrefix("ret i64 ") }
+        let foldsArithmetic = returns.contains("ret i64 42") || instructions.contains { line in
+            guard let phi = line.range(of: " = phi i64 "),
+                  line[phi.upperBound...].contains("[ 42,") else { return false }
+            return returns.contains("ret i64 \(line[..<phi.lowerBound])")
+        }
         #expect(foldsArithmetic)
+        #expect(!instructions.contains { $0.contains(" = add ") })
         let hasDataLayout = optimized.contains("target datalayout =")
         #expect(hasDataLayout)
     }

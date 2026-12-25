@@ -293,6 +293,20 @@ extension ExprTypeChecker {
         locals: LocalBindings,
         ctx: TypeInferenceContext
     ) -> [SymbolID] {
+        collectLocalOperatorExtensionCandidates(
+            names: names, receiverType: receiverType, call: call, locals: locals, ctx: ctx,
+            requiredModifier: .operatorFunction
+        )
+    }
+
+    func collectLocalOperatorExtensionCandidates(
+        names: [InternedString],
+        receiverType: TypeID,
+        call: CallExpr? = nil,
+        locals: LocalBindings,
+        ctx: TypeInferenceContext,
+        requiredModifier: SymbolFlags
+    ) -> [SymbolID] {
         let sema = ctx.sema
         var signatures: [Int: FunctionSignature] = [:]
         var declaredReceivers: [Int: TypeID] = [:]
@@ -314,7 +328,7 @@ extension ExprTypeChecker {
             case .isLocalFunction:
                 return symbol?.flags.contains(.localFunction) == true
             case .isOperatorFunction:
-                return symbol?.flags.contains(.operatorFunction) == true
+                return symbol?.flags.contains(requiredModifier) == true
             case .hasSignature:
                 guard let symbolID,
                       let signature = sema.symbols.functionSignature(for: symbolID)

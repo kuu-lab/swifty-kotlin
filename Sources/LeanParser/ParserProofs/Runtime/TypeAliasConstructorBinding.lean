@@ -1,4 +1,4 @@
-import ParserProofs.TypeAliasConstructorBinding
+import ParserProofs.TypeArgumentBindingPlans
 
 namespace ParserProofs.Runtime.TypeAliasConstructorBinding
 

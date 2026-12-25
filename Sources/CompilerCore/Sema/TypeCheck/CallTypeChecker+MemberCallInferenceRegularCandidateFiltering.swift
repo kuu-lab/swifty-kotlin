@@ -57,7 +57,6 @@ extension CallTypeChecker {
         isNullLiteralReceiver: Bool,
         isFlowReceiver: Bool,
         flowElementType: TypeID,
-        hasLeadingLocaleArgument: Bool,
         isSuperCall: Bool,
         supertypeSymbols: Set<SymbolID>,
         locals: inout LocalBindings
@@ -217,22 +216,6 @@ extension CallTypeChecker {
                 interner: request.interner
             )
         }
-        if request.calleeName == request.knownNames.take {
-            candidates = preferListTakeCandidates(
-                candidates,
-                receiverType: lookupReceiverType,
-                sema: request.sema,
-                interner: request.interner
-            )
-        }
-        if request.calleeName == request.knownNames.unzip {
-            candidates = preferListUnzipCandidates(
-                candidates,
-                receiverType: lookupReceiverType,
-                sema: request.sema,
-                interner: request.interner
-            )
-        }
         if isNullLiteralReceiver,
            request.args.isEmpty,
            request.calleeName == request.knownNames.isNullOrEmpty,
@@ -249,60 +232,6 @@ extension CallTypeChecker {
             request.sema.bindings.bindExprType(request.id, type: request.sema.types.errorType)
             return (candidates, request.sema.types.errorType)
         }
-        if hasLeadingLocaleArgument {
-            candidates.removeAll { candidate in
-                isSyntheticStringFormatCandidate(candidate, sema: request.sema, interner: request.interner)
-            }
-        }
-        if request.calleeName == request.knownNames.trimMargin {
-            let receiverTypeForCheck = request.safeCall
-                ? request.sema.types.makeNonNullable(lookupReceiverType)
-                : lookupReceiverType
-            if request.sema.types.isSubtype(receiverTypeForCheck, request.sema.types.stringType) {
-                if !request.explicitTypeArgs.isEmpty {
-                    request.ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0002",
-                        "No viable overload found for call.",
-                        range: request.range
-                    )
-                    request.sema.bindings.bindExprType(request.id, type: request.sema.types.errorType)
-                    return (candidates, request.sema.types.errorType)
-                }
-                let trimMarginFQName = request.knownNames.kotlinTextPackage + [request.calleeName]
-                let chosen = request.sema.symbols.lookupAll(fqName: trimMarginFQName).first(where: { symbolID in
-                    guard let signature = request.sema.symbols.functionSignature(for: symbolID),
-                          signature.receiverType == request.sema.types.stringType
-                    else {
-                        return false
-                    }
-                    switch request.args.count {
-                    case 0:
-                        return signature.parameterTypes.isEmpty
-                    case 1:
-                        return signature.parameterTypes.count == 1
-                            && request.sema.types.isSubtype(request.sema.types.makeNonNullable(argTypes[0]), signature.parameterTypes[0])
-                    default:
-                        return false
-                    }
-                })
-                if let chosen {
-                    let returnType = bindCallAndResolveReturnType(
-                        request.id,
-                        chosen: chosen,
-                        resolved: ResolvedCall(
-                            chosenCallee: chosen,
-                            substitutedTypeArguments: [:],
-                            parameterMapping: request.args.isEmpty ? [:] : [0: 0],
-                            diagnostic: nil
-                        ),
-                        sema: request.sema
-                    )
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(returnType) : returnType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return (candidates, finalType)
-                }
-            }
-        }
         if candidates.isEmpty {
             return (candidates, inferRegularMemberCallWithoutCandidates(
                 request,
@@ -312,10 +241,8 @@ extension CallTypeChecker {
                 argTypes: argTypes,
                 isClassNameReceiver: isClassNameReceiver,
                 classNameReceiverNominalSymbol: classNameReceiverNominalSymbol,
-                isNullLiteralReceiver: isNullLiteralReceiver,
                 isFlowReceiver: isFlowReceiver,
                 flowElementType: flowElementType,
-                hasLeadingLocaleArgument: hasLeadingLocaleArgument,
                 invisibleCandidates: invisible,
                 isSuperCall: isSuperCall,
                 locals: &locals

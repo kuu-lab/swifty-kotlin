@@ -126,6 +126,19 @@ extension CallLowerer {
             return nil
         }
 
+        if let scopedResult = lowerMemScopedCallExpr(
+            exprID,
+            args: args,
+            ast: ast,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        ) {
+            return scopedResult
+        }
+
         switch sema.bindings.stdlibSpecialCallKind(for: exprID) {
         case .enumValues:
             if let result = lowerEnumValuesCallExpr(
@@ -153,10 +166,21 @@ extension CallLowerer {
             break
         }
 
+        if let enumValue = lowerEnumValueOfCallExpr(
+            exprID,
+            args: args,
+            ast: ast,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        ) {
+            return enumValue
+        }
+
         if let typeOfResult = lowerTypeOfCallExpr(
             exprID,
-            calleeExpr: exprID,
-            ast: ast,
             sema: sema,
             arena: arena,
             interner: interner,

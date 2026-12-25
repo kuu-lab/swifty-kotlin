@@ -1,4 +1,5 @@
 #if canImport(Testing)
+@testable import CompilerBackend
 @testable import TestStdlibCache
 import Dispatch
 import Foundation
@@ -37,6 +38,36 @@ private final class LockedBox<Value>: @unchecked Sendable {
 
 @Suite
 struct TestStdlibCacheContentAddressingTests {
+    @Test
+    func testStdlibEnvironmentIgnoresCIAndShardingNoise() {
+        let base: [String: String] = [
+            "KSWIFTK_KIR_VERIFY": "1",
+            "KSWIFTK_LLVM_DYLIB": "/opt/llvm/lib/libLLVM.so",
+            "LD_LIBRARY_PATH": "/opt/llvm/lib",
+            "GITHUB_JOB": "build-debug-tests",
+            "RUNNER_NAME": "runner-a",
+            "KSWIFTK_GOLDEN_SHARD_INDEX": "0",
+        ]
+        let nextJob: [String: String] = [
+            "KSWIFTK_KIR_VERIFY": "1",
+            "KSWIFTK_LLVM_DYLIB": "/opt/llvm/lib/libLLVM.so",
+            "LD_LIBRARY_PATH": "/opt/llvm/lib",
+            "GITHUB_JOB": "verify-core",
+            "RUNNER_NAME": "runner-b",
+            "KSWIFTK_GOLDEN_SHARD_INDEX": "7",
+        ]
+        #expect(
+            TestStdlibCompilerIdentity.environmentFingerprint(base)
+                == TestStdlibCompilerIdentity.environmentFingerprint(nextJob)
+        )
+        var changedCompilerFlag = nextJob
+        changedCompilerFlag["KSWIFTK_KIR_VERIFY"] = "0"
+        #expect(
+            TestStdlibCompilerIdentity.environmentFingerprint(base)
+                != TestStdlibCompilerIdentity.environmentFingerprint(changedCompilerFlag)
+        )
+    }
+
     private func withTempBuildDirectory(_ body: (URL) throws -> Void) throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("TestStdlibCacheContentAddressingTests-\(UUID().uuidString)")
@@ -49,6 +80,44 @@ struct TestStdlibCacheContentAddressingTests {
         try FileManager.default.createDirectory(atPath: artifactPath, withIntermediateDirectories: true)
         try marker.write(toFile: artifactPath + "/marker.txt", atomically: true, encoding: .utf8)
         return artifactPath
+    }
+
+    @Test
+    func configuredRootReusesExactIdentityAcrossDifferentWorkingDirectories() throws {
+        try withTempBuildDirectory { root in
+            let first = root.appendingPathComponent("first", isDirectory: true)
+            let second = root.appendingPathComponent("second", isDirectory: true)
+            let shared = root.appendingPathComponent("shared", isDirectory: true)
+            let environment = ["KSWIFTK_STDLIB_CACHE_DIR": shared.path]
+            #expect(TestStdlibCache.cacheDirectory(currentDirectoryPath: first.path, environment: [:]) == first.appendingPathComponent(".build", isDirectory: true))
+            #expect(TestStdlibCache.cacheDirectory(currentDirectoryPath: first.path, environment: ["KSWIFTK_STDLIB_CACHE_DIR": ""]) == first.appendingPathComponent(".build", isDirectory: true))
+            #expect(TestStdlibCache.cacheDirectory(currentDirectoryPath: first.path, environment: ["KSWIFTK_STDLIB_CACHE_DIR": "../shared"]) == shared)
+            let key = try TestStdlibCache.contentKey(manifestHash: "same-sources", compilerFingerprint: "same-loaded-image")
+            var builds = 0
+
+            func resolve(_ workingDirectory: URL, _ environment: [String: String], _ contentKey: String) throws -> String {
+                let directory = TestStdlibCache.cacheDirectory(currentDirectoryPath: workingDirectory.path, environment: environment)
+                return try TestStdlibCache.resolveOrBuildArtifact(buildDirectory: directory, contentKey: contentKey) {
+                    builds += 1
+                    return try fakeBuild(outputBase: $0, marker: "build-\(builds)")
+                }
+            }
+
+            #expect(try resolve(first, [:], key) != resolve(second, [:], key))
+            #expect(builds == 2)
+
+            let sharedArtifact = try resolve(first, environment, key)
+            #expect(try resolve(second, environment, key) == sharedArtifact)
+            #expect(builds == 3)
+            #expect(try String(contentsOfFile: sharedArtifact + "/marker.txt", encoding: .utf8) == "build-3")
+
+            let changedSource = try TestStdlibCache.contentKey(manifestHash: "changed-sources", compilerFingerprint: "same-loaded-image")
+            let changedCompiler = try TestStdlibCache.contentKey(manifestHash: "same-sources", compilerFingerprint: "changed-loaded-image")
+            #expect(try resolve(second, environment, changedSource) != sharedArtifact)
+            #expect(try resolve(second, environment, changedCompiler) != sharedArtifact)
+            #expect(builds == 5)
+            #expect(try String(contentsOfFile: sharedArtifact + "/marker.txt", encoding: .utf8) == "build-3")
+        }
     }
 
     @Test

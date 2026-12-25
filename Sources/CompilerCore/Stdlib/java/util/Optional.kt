@@ -7,7 +7,9 @@ import java.util.function.Predicate
 import java.util.function.Supplier
 import java.util.stream.Stream
 
-public class Optional<T : Any> private constructor(
+// Like the JDK declaration, the reference type parameter itself has no
+// non-null bound. A present value still cannot be null.
+public class Optional<T> private constructor(
     private val value: T?,
 ) {
     public fun get(): T = value ?: throw NoSuchElementException("No value present")
@@ -32,7 +34,7 @@ public class Optional<T : Any> private constructor(
 
     public fun filter(predicate: Predicate<T>): Optional<T> {
         val present = value ?: return this
-        return if (predicate.test(present)) this else empty()
+        return if (predicate.test(present)) this else emptyForType()
     }
 
     public fun <U : Any> map(mapper: Function<T, U>): Optional<U> {
@@ -73,8 +75,13 @@ public class Optional<T : Any> private constructor(
     public companion object {
         private val emptyValue: Optional<Any> = Optional(null)
 
+        // An empty Optional contains no T; the singleton is valid even for
+        // an unconstrained stream element type. Keep the public factories'
+        // existing non-null type-argument contracts.
         @Suppress("UNCHECKED_CAST")
-        public fun <T : Any> empty(): Optional<T> = emptyValue as Optional<T>
+        internal fun <T> emptyForType(): Optional<T> = emptyValue as Optional<T>
+
+        public fun <T : Any> empty(): Optional<T> = emptyForType()
 
         public fun <T : Any> of(value: T): Optional<T> = Optional(value)
 

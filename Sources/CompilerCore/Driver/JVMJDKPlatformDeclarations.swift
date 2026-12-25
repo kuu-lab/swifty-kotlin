@@ -87,6 +87,14 @@ extension JVMClasspathIndex {
         }
         arraysSource += "\n                }\n            }\n"
         let declarations: [(String, String, UInt16, String?, [JVMForeignMethod])] = [
+            ("java/lang/Object", """
+            package java.lang
+            open class Object {
+                external fun getClass(): java.lang.Class<*>
+            }
+            """, 0x0001, nil, [
+                method("java/lang/Object", "getClass", [], .reference("java/lang/Class", nullable: false)),
+            ]),
             ("java/lang/String", """
             package java.lang
             class String(value: kotlin.String) {
@@ -108,6 +116,8 @@ extension JVMClasspathIndex {
                     external fun format(format: kotlin.String, vararg args: Any?): String
                     external fun format(locale: java.util.Locale, format: kotlin.String, vararg args: Any?): String
                 }
+                external fun toUpperCase(locale: java.util.Locale): kotlin.String
+                external fun toLowerCase(locale: java.util.Locale): kotlin.String
                 external fun getBytes(charset: java.nio.charset.Charset): ByteArray
                 external fun getChars(srcBegin: Int, srcEnd: Int, dst: CharArray, dstBegin: Int)
                 external fun contentEquals(other: kotlin.CharSequence): Boolean
@@ -131,6 +141,8 @@ extension JVMClasspathIndex {
                 method("java/lang/String", "copyValueOf", [.reference("[C", nullable: false), .int, .int], .reference("java/lang/String", nullable: false), staticMember: true),
                 method("java/lang/String", "format", [.string, .reference("[Ljava/lang/Object;", nullable: false)], .reference("java/lang/String", nullable: false), staticMember: true, varargs: true),
                 method("java/lang/String", "format", [.reference("java/util/Locale", nullable: false), .string, .reference("[Ljava/lang/Object;", nullable: false)], .reference("java/lang/String", nullable: false), staticMember: true, varargs: true),
+                method("java/lang/String", "toUpperCase", [.reference("java/util/Locale", nullable: false)], .string),
+                method("java/lang/String", "toLowerCase", [.reference("java/util/Locale", nullable: false)], .string),
                 method("java/lang/String", "getBytes", [.reference("java/nio/charset/Charset", nullable: false)], .reference("[B", nullable: false)),
                 method("java/lang/String", "getChars", [.int, .int, .reference("[C", nullable: false), .int], .unit),
                 method("java/lang/String", "contentEquals", [.reference("java/lang/CharSequence", nullable: false)], .boolean),
@@ -313,6 +325,7 @@ extension JVMClasspathIndex {
                 override fun containsValue(value: V): Boolean = false
                 override fun isEmpty(): Boolean = false
                 override fun put(key: K, value: V): V? = null
+                override fun putAll(from: kotlin.collections.Map<out K, V>) {}
                 override operator fun set(key: K, value: V) {}
                 override fun remove(key: K): V? = null
                 override fun clear() {}
@@ -320,6 +333,7 @@ extension JVMClasspathIndex {
             """, 0x0001, "java/lang/Object", [
                 method("java/util/HashMap", "<init>", [], .reference("java/util/HashMap", nullable: false)),
                 method("java/util/HashMap", "put", [object, object], object),
+                method("java/util/HashMap", "putAll", [.reference("java/util/Map", nullable: false)], .unit),
             ]),
             ("java/util/LinkedHashMap", """
             package java.util
@@ -334,6 +348,7 @@ extension JVMClasspathIndex {
                 override fun containsValue(value: V): Boolean = false
                 override fun isEmpty(): Boolean = false
                 override fun put(key: K, value: V): V? = null
+                override fun putAll(from: kotlin.collections.Map<out K, V>) {}
                 override operator fun set(key: K, value: V) {}
                 override fun remove(key: K): V? = null
                 override fun clear() {}
@@ -341,6 +356,7 @@ extension JVMClasspathIndex {
             """, 0x0001, "java/util/HashMap", [
                 method("java/util/LinkedHashMap", "<init>", [], .reference("java/util/LinkedHashMap", nullable: false)),
                 method("java/util/LinkedHashMap", "put", [object, object], object),
+                method("java/util/LinkedHashMap", "putAll", [.reference("java/util/Map", nullable: false)], .unit),
             ]),
             ("java/util/LinkedHashSet", """
             package java.util
@@ -482,6 +498,7 @@ extension JVMClasspathIndex {
                 override fun containsValue(value: V): Boolean = false
                 override fun isEmpty(): Boolean = false
                 override fun put(key: K, value: V): V? = null
+                override fun putAll(from: kotlin.collections.Map<out K, V>) {}
                 override operator fun set(key: K, value: V) {}
                 override fun remove(key: K): V? = null
                 override fun clear() {}
@@ -490,6 +507,7 @@ extension JVMClasspathIndex {
                 method("java/util/TreeMap", "<init>", [], .reference("java/util/TreeMap", nullable: false)),
                 method("java/util/TreeMap", "<init>", [.reference("java/util/Comparator", nullable: true)], .reference("java/util/TreeMap", nullable: false)),
                 method("java/util/TreeMap", "put", [object, object], object),
+                method("java/util/TreeMap", "putAll", [.reference("java/util/Map", nullable: false)], .unit),
                 method("java/util/TreeMap", "subMap", [object, object], .reference("java/util/SortedMap", nullable: false)),
             ]),
             ("java/util/TreeSet", """
@@ -521,6 +539,7 @@ extension JVMClasspathIndex {
                 method("java/util/TreeSet", "comparator", [], .reference("java/util/Comparator", nullable: true)),
                 method("java/util/TreeSet", "first", [], object),
                 method("java/util/TreeSet", "last", [], object),
+                method("java/util/TreeSet", "add", [object], .boolean),
                 method("java/util/TreeSet", "headSet", [object], .reference("java/util/SortedSet", nullable: false)),
                 method("java/util/TreeSet", "tailSet", [object], .reference("java/util/SortedSet", nullable: false)),
                 method("java/util/TreeSet", "subSet", [object, object], .reference("java/util/SortedSet", nullable: false)),
@@ -581,10 +600,12 @@ extension JVMClasspathIndex {
             ("java/io/InputStreamReader", """
             package java.io
             open class InputStreamReader(input: InputStream, charset: java.nio.charset.Charset): Reader() {
+                override external fun close()
                 override fun read(buffer: CharArray, offset: Int, length: Int): Int = 0
             }
             """, 0x0001, "java/io/Reader", [
                 method("java/io/InputStreamReader", "<init>", [.reference("java/io/InputStream", nullable: false), .reference("java/nio/charset/Charset", nullable: false)], .reference("java/io/InputStreamReader", nullable: false)),
+                method("java/io/InputStreamReader", "close", [], .unit),
                 method("java/io/InputStreamReader", "read", [.reference("[C", nullable: false), .int, .int], .int),
             ]),
             ("java/nio/charset/Charset", """
@@ -750,7 +771,7 @@ extension JVMClasspathIndex {
                 name: "java/util/ArrayList",
                 flags: 0x0001,
                 superclass: "java/util/AbstractList",
-                interfaces: ["java/util/List"],
+                interfaces: ["java/util/List", "java/util/RandomAccess"],
                 methods: [method("java/util/ArrayList", "<init>", [], .reference("java/util/ArrayList", nullable: false))]
             )
             sourceClasses[file] = info
@@ -789,6 +810,10 @@ extension JVMClasspathIndex {
                     method("java/util/AbstractList", "isEmpty", [], .boolean),
                     method("java/util/AbstractList", "contains", [object], .boolean),
                     method("java/util/AbstractList", "get", [.int], object),
+                    method("java/util/AbstractList", "set", [.int, object], object),
+                    method("java/util/AbstractList", "add", [.int, object], .unit),
+                    method("java/util/AbstractList", "iterator", [], iterator),
+                    method("java/util/AbstractList", "clear", [], .unit),
                     method("java/util/AbstractList", "listIterator", [], listIterator),
                     method("java/util/AbstractList", "listIterator", [.int], listIterator),
                 ]),
@@ -825,17 +850,6 @@ extension JVMClasspathIndex {
             }
         }
 
-        // The bundled `kotlin.Comparator` declaration erases to the JDK
-        // interface (`builtinName` maps it to java/util/Comparator) and is
-        // never lowered into a classfile. Binding its source file to the
-        // platform import profile registers `compare` as an imported method
-        // like other JDK-backed declarations, which SAM conversion and member
-        // calls rely on.
-        let comparatorPath = "<kswiftk-jvm>/comparator.kt"
-        if let file = ctx.sourceManager.fileIDs().first(where: { ctx.sourceManager.path(of: $0) == comparatorPath }),
-           let info = classes["java/util/Comparator"] {
-            sourceClasses[file] = info
-        }
     }
 
     func bindJDKFileMembers(in ctx: CompilationContext, sema: SemaModule) throws {

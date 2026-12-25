@@ -840,21 +840,54 @@ extension ExprTypeChecker {
                 }
                 return true
             }
-            func applicableExtensionReferenceCandidates() -> [SymbolID] {
+            func lookupExtensionReferenceCandidates(matching predicate: (SymbolID) -> Bool) -> [SymbolID] {
                 let localExtensionCandidates = ctx.scope.lookup(member, matching: { symbolID in
                     ctx.cachedSymbol(symbolID)?.flags.contains(.localFunction) == true
-                        && isApplicableExtensionReferenceCandidate(symbolID)
+                        && predicate(symbolID)
                 })
                 if !localExtensionCandidates.isEmpty {
                     return localExtensionCandidates
                 }
                 if let local = locals[member],
                    ctx.cachedSymbol(local.symbol)?.flags.contains(.localFunction) == true,
-                   isApplicableExtensionReferenceCandidate(local.symbol)
+                   predicate(local.symbol)
                 {
                     return [local.symbol]
                 }
-                return ctx.scope.lookup(member, matching: isApplicableExtensionReferenceCandidate)
+                return ctx.scope.lookup(member, matching: predicate)
+            }
+            func applicableExtensionReferenceCandidates() -> [SymbolID] {
+                let nearest = lookupExtensionReferenceCandidates(matching: isApplicableExtensionReferenceCandidate)
+                // An overload tier is applicable only if one of its candidates
+                // also fits the expected callable reference type.
+                guard let expectedFunctionType, !nearest.isEmpty,
+                      ctx.callableReferenceInferenceParameters.isEmpty
+                else { return nearest }
+                func hasUninferredReturn(_ symbol: SymbolID) -> Bool {
+                    driver.inferredReturnFunctions[symbol] != nil
+                        && !driver.checkedInferredReturnFunctions.contains(symbol)
+                }
+                guard !nearest.contains(where: hasUninferredReturn) else { return nearest }
+                func matchesExpectedType(_ symbol: SymbolID) -> Bool {
+                    guard isApplicableExtensionReferenceCandidate(symbol),
+                          !hasUninferredReturn(symbol),
+                          let signature = sema.symbols.functionSignature(for: symbol)
+                    else { return false }
+                    return driver.helpers.contextualCallableReferenceBinding(
+                        for: signature,
+                        targetSymbol: symbol,
+                        bindReceiver: unboundClassType == nil,
+                        boundReceiver: unboundClassType == nil ? (symbol, nonNullReceiver) : nil,
+                        unboundReceiverType: unboundClassType,
+                        expectedFunctionType: expectedFunctionType,
+                        interner: interner,
+                        availableContextReceiverTypes: availableContextReceiverTypes,
+                        sema: sema
+                    ) != nil
+                }
+                guard !nearest.contains(where: matchesExpectedType) else { return nearest }
+                let contextual = lookupExtensionReferenceCandidates(matching: matchesExpectedType)
+                return contextual.isEmpty ? nearest : contextual
             }
             if !memberCandidates.isEmpty {
                 candidates = memberCandidates
@@ -1838,6 +1871,35 @@ extension ExprTypeChecker {
         {
             boundReceiverType = resolvedReceiverType
         }
+        // The qualifier supplies the receiver even without an expected
+        // function type. Rank equally shaped extension candidates on that
+        // receiver before asking the unconstrained selector for a singleton.
+        if expectedType == nil, !hasExplicitMemberCandidates,
+           !isConstructorReference, !isImplicitlyBoundMember,
+           companionCallableReferenceReceiverType == nil, propertyReferenceCandidate == nil,
+           receiver != nil, candidates.count > 1,
+           let qualifiedReceiver = unboundCallableReceiverType ?? boundReceiverType,
+           let first = candidates.first,
+           let firstSignature = sema.symbols.functionSignature(for: first),
+           candidates.allSatisfy({ candidate in
+               guard driver.helpers.declaresExtensionReceiver(candidate, sema: sema, interner: interner),
+                     let signature = sema.symbols.functionSignature(for: candidate),
+                     let declaredReceiver = signature.receiverType,
+                     declaredReceiver == sema.types.makeNonNullable(declaredReceiver)
+               else { return false }
+               return signature.typeParameterSymbols.isEmpty
+                   && signature.contextReceiverTypes.isEmpty
+                   && signature.contextParameterTypes.isEmpty
+                   && signature.parameterTypes == firstSignature.parameterTypes
+                   && signature.isSuspend == firstSignature.isSuspend
+                   && signature.valueParameterIsVararg == firstSignature.valueParameterIsVararg
+                   && signature.valueParameterHasDefaultValues == firstSignature.valueParameterHasDefaultValues
+           })
+        {
+            candidates = driver.callChecker.preferMostSpecificMemberReceiverCandidates(
+                candidates, receiverType: qualifiedReceiver, sema: sema, interner: interner
+            )
+        }
         if candidates.count == 1 {
             driver.inferFunctionReturnTypesIfNeeded(for: candidates)
         } else if let expectedFunctionType,
@@ -2656,12 +2718,13 @@ extension ExprTypeChecker {
             return nil
         }
         let op: BinaryOp
-        switch interner.resolve(member) {
-        case "plus": op = .add
-        case "times": op = .multiply
-        case "and": op = .bitwiseAnd
-        case "or": op = .bitwiseOr
-        case "xor": op = .bitwiseXor
+        let knownNames = KnownCompilerNames(interner: interner)
+        switch member {
+        case knownNames.plus: op = .add
+        case knownNames.times: op = .multiply
+        case knownNames.and: op = .bitwiseAnd
+        case knownNames.or: op = .bitwiseOr
+        case knownNames.xor: op = .bitwiseXor
         default: return nil
         }
         let requiresExpectedType: Bool
@@ -3051,12 +3114,7 @@ extension ExprTypeChecker {
         else {
             return false
         }
-        switch interner.resolve(symbol.name) {
-        case "KProperty0", "KMutableProperty0", "KProperty1", "KMutableProperty1":
-            return true
-        default:
-            return false
-        }
+        return KnownCompilerNames(interner: interner).isConcreteKPropertyReferenceName(symbol.name)
     }
 
     private func isConcreteKFunctionReferenceShape(

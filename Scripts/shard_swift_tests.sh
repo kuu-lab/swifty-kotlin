@@ -14,6 +14,7 @@ Usage:
       [--continue-on-failure] --shard-index N --shard-count N [-- swift_test.sh-args...]
 
   shard_swift_tests.sh --mode static --tests-dir <path> --target-prefix <Module> \
+      [--exclude-subdirectory <name>] [--require-matches] \
       --shard-index N --shard-count N [-- swift_test.sh-args...]
 
 Splits a full-swift-tests matrix entry into --shard-count interleaved shards
@@ -42,6 +43,7 @@ Options:
   --list-exclude <regex>    (dynamic) optional regex removed from the matched
                              test list before sharding
   --tests-dir <path>        (static) directory to grep test sources from
+  --exclude-subdirectory <name>  (static) prune one direct subdirectory of --tests-dir
   --target-prefix <name>    (static) module prefix for the --filter regex;
                              (dynamic) optional swiftbuild test product
   --shard-index <n>         0-based shard index (default: 0)
@@ -49,7 +51,7 @@ Options:
                              sharding; the full matched set still runs
                              through this shard, chunked into --filter
                              batches to stay under exec() argument limits)
-  --require-matches         (dynamic) fail if the filter or this shard selects no test IDs
+  --require-matches         fail if this shard selects no tests or suites
   --continue-on-failure     Run all chunks after ordinary failures; retain first nonzero exit
   -h, --help                Show this help
 
@@ -62,6 +64,7 @@ mode=""
 list_filter=""
 list_exclude=""
 tests_dir=""
+exclude_subdirectory=""
 target_prefix=""
 shard_index=0
 shard_count=1
@@ -79,6 +82,8 @@ while [[ $# -gt 0 ]]; do
             list_exclude="$2"; shift 2 ;;
         --tests-dir)
             tests_dir="$2"; shift 2 ;;
+        --exclude-subdirectory)
+            exclude_subdirectory="$2"; shift 2 ;;
         --target-prefix)
             target_prefix="$2"; shift 2 ;;
         --shard-index)
@@ -170,13 +175,20 @@ append_filter_chunks() {
 
 case "$mode" in
     dynamic)
+        if [[ -n "$exclude_subdirectory" ]]; then
+            echo "shard_swift_tests.sh: --exclude-subdirectory requires --mode static." >&2
+            exit 1
+        fi
         [[ -n "$list_filter" ]] || { echo "shard_swift_tests.sh: --list-filter is required for --mode dynamic" >&2; exit 1; }
         ;;
     static)
         [[ -n "$tests_dir" && -n "$target_prefix" ]] || { echo "shard_swift_tests.sh: --tests-dir and --target-prefix are required for --mode static" >&2; exit 1; }
-        if (( require_matches )); then
-            echo "shard_swift_tests.sh: --require-matches requires --mode dynamic." >&2
-            exit 1
+        tests_dir="${tests_dir%/}"
+        if [[ -n "$exclude_subdirectory" ]]; then
+            if [[ ! "$exclude_subdirectory" =~ ^[A-Za-z0-9_-]+$ || ! -d "$tests_dir/$exclude_subdirectory" ]]; then
+                echo "shard_swift_tests.sh: expected direct subdirectory '$tests_dir/$exclude_subdirectory' to prune." >&2
+                exit 1
+            fi
         fi
         ;;
     *)
@@ -203,8 +215,6 @@ kswiftk_setup_compile_cache_env
 # Select the same build system used by build_swift_tests.sh.
 build_system_arg=()
 kswiftk_append_build_system_flag build_system_arg
-fast_build_list_args=()
-kswiftk_append_fast_build_flags fast_build_list_args "$SCRIPT_DIR/.." list
 
 # swiftbuild creates per-test-target products, so both `swift test list` and
 # `swift test` need to be told which product to load.
@@ -221,6 +231,8 @@ fi
 # Mode: dynamic — shard at the individual-test level via `swift test list`.
 # ---------------------------------------------------------------------------
 if [[ "$mode" == "dynamic" ]]; then
+    fast_build_list_args=()
+    kswiftk_append_fast_build_flags fast_build_list_args "$SCRIPT_DIR/.." list
     echo "shard_swift_tests.sh: listing tests matching '$list_filter'..." >&2
     if [[ -n "$list_exclude" ]]; then
         echo "shard_swift_tests.sh: excluding tests matching '$list_exclude'." >&2
@@ -319,8 +331,13 @@ fi
 # Mode: static — shard at the suite/class level via source grepping.
 # ---------------------------------------------------------------------------
 echo "shard_swift_tests.sh: extracting suite/class names from '$tests_dir'..." >&2
-mapfile -t all_type_records < <(
-    find "$tests_dir" -name '*.swift' -print0 \
+find_exclusion=()
+if [[ -n "$exclude_subdirectory" ]]; then
+    find_exclusion=(-path "$tests_dir/$exclude_subdirectory" -prune -o)
+fi
+declare -a all_type_records=()
+if ! type_records="$(
+    find "$tests_dir" "${find_exclusion[@]}" -name '*.swift' -print0 \
         | xargs -0 awk '
             function emit_decl(line, decl, parts, count) {
                 if (match(line, /(^|[[:space:]])((final|private|fileprivate|internal|public|open)[[:space:]]+)*(struct|class)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
@@ -413,16 +430,38 @@ mapfile -t all_type_records < <(
             }
 
             END {
+                # xargs can run multiple awk batches. Emit local weights
+                # even for extension-only batches and mark actual suites.
+                for (name in weights) {
+                    printf "%s\t%d\t%d\n", name, weights[name], (name in candidates)
+                }
                 for (name in candidates) {
-                    # Keep every suite visible to the sharder, including
-                    # suites whose source declaration has no explicit test
-                    # marker in the scanned file.
+                    if (!(name in weights)) {
+                        printf "%s\t0\t1\n", name
+                    }
+                }
+            }
+        ' \
+        | awk -F '\t' '
+            {
+                weights[$1] += $2
+                if ($3 == 1) candidates[$1] = 1
+            }
+            END {
+                # Add the original one-unit floor once per suite, globally.
+                for (name in candidates) {
                     printf "%s\t%d\n", name, weights[name] + 1
                 }
             }
         ' \
         | sort -t $'\t' -k1,1
-)
+)"; then
+    echo "shard_swift_tests.sh: static suite discovery failed." >&2
+    exit 1
+fi
+if [[ -n "$type_records" ]]; then
+    mapfile -t all_type_records <<< "$type_records"
+fi
 
 declare -A type_weights=()
 total_weight=0
@@ -437,7 +476,7 @@ echo "shard_swift_tests.sh: found $total candidate suite/class names with estima
 
 declare -a own_types=()
 if (( total > 0 )); then
-    mapfile -t own_types < <(
+    if ! assigned_types="$(
         printf '%s\n' "${all_type_records[@]}" \
             | sort -t $'\t' -k2,2nr -k1,1 \
             | awk -F '\t' -v requested_index="$shard_index" -v shard_total="$shard_count" '
@@ -460,7 +499,13 @@ if (( total > 0 )); then
                 }
             ' \
             | sort
-    )
+    )"; then
+        echo "shard_swift_tests.sh: static suite assignment failed." >&2
+        exit 1
+    fi
+    if [[ -n "$assigned_types" ]]; then
+        mapfile -t own_types <<< "$assigned_types"
+    fi
 fi
 
 own_weight=0
@@ -469,6 +514,11 @@ for type in "${own_types[@]}"; do
 done
 
 echo "shard_swift_tests.sh: shard $shard_index/$shard_count owns ${#own_types[@]} of $total suite/class names (estimated test weight $own_weight/$total_weight)." >&2
+
+if (( require_matches && ${#own_types[@]} == 0 )); then
+    echo "shard_swift_tests.sh: required static shard $shard_index has no suites." >&2
+    exit 1
+fi
 
 catch_all=0
 if (( shard_index == shard_count - 1 && total == 0 )); then

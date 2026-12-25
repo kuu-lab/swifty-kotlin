@@ -205,8 +205,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
     @discardableResult
     func bindBundledListBinarySearchSource() -> Bool {
-        let calleeStr = interner.resolve(calleeName)
-        guard calleeStr == "binarySearch" || calleeStr == "binarySearchBy" else { return false }
+        guard calleeName == knownNames.binarySearch else { return false }
         guard (!isSequenceReceiver || isListFactoryReceiver),
               receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver
         else {
@@ -256,18 +255,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
               ((allowCollectionReceiver && isCollectionReceiver)
                 || (allowNominalIterableReceiver
                     ? (isIterableReceiver || !isCollectionReceiver)
-                    : (isCollectionReceiver || (isIterableReceiver && (calleeStr == "drop"
-                    || calleeStr == "dropWhile"
-                    || calleeStr == "runningReduce"
-                    || calleeStr == "runningReduceIndexed"
-                    || calleeStr == "groupByTo"
-                    || calleeStr == "associate"
-                    || calleeStr == "associateBy"
-                    || calleeStr == "associateWith"
-                    || calleeStr == "associateTo"
-                    || calleeStr == "associateByTo"
-                    || calleeStr == "associateWithTo"
-                    || isIterableFilterFamilyHOF))))
+                    : (isCollectionReceiver || (isIterableReceiver && isIterableFilterFamilyHOF)))
                 || (allowConcreteForEachReceiver
                     && ((isListReceiver && !isEnumEntriesReceiver) || isSetReceiver)))
         else {
@@ -652,61 +640,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         return extracted
     }
 
-    @discardableResult
-    func bindBundledAsSequenceSourceIfAvailable(typeArguments: [TypeID], locals: inout LocalBindings) -> Bool {
-        // Sequence.asSequence() is an identity conversion. The bundled
-        // Iterable.asSequence() implementation is only valid for an
-        // Iterable receiver; binding it to Sequence produces an empty
-        // result because Sequence is not an Iterable in Kotlin.
-        guard !isSequenceReceiver,
-              (isCollectionReceiver || isIterableReceiver),
-              !isArrayReceiver,
-              args.isEmpty else {
-            return false
-        }
-        guard calleeName == knownNames.asSequence else {
-            return false
-        }
-        if isMapReceiver, bindBundledMapSourceFunction(locals: &locals) {
-            return true
-        }
-        let sourcePackages: [[InternedString]] = [
-            [interner.intern("kotlin"), interner.intern("sequences")],
-            [interner.intern("kotlin"), interner.intern("collections")],
-        ]
-        for packageFQName in sourcePackages {
-            if let chosenCallee = sema.symbols.lookupAll(fqName: packageFQName + [calleeName]).first(where: { candidate in
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.count == args.count,
-                      let signatureReceiver = signature.receiverType
-                else {
-                    return false
-                }
-                let signatureIsSequence = receiverClassifier.isSequenceLikeType(signatureReceiver)
-                if isSequenceReceiver {
-                    return signatureIsSequence
-                }
-                if signatureIsSequence {
-                    return false
-                }
-                return receiverClassifier.isIterableLikeType(signatureReceiver)
-                    || receiverClassifier.isCollectionLikeType(signatureReceiver)
-            }) {
-                sema.bindings.bindCall(id, binding: CallBinding(
-                    chosenCallee: chosenCallee,
-                    substitutedTypeArguments: typeArguments,
-                    parameterMapping: [:]
-                ))
-                sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
-                return true
-            }
-        }
-        return false
-    }
-
     func typeIDFromTypeArg(_ typeArg: TypeArg) -> TypeID {
         switch typeArg {
         case let .invariant(type), let .out(type), let .in(type):
@@ -1004,83 +937,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         ))
         sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
         return true
-    }
-
-    /// KSP-1011: Bind `map.iterator()` straight to the bundled
-    /// `Map<out K, V>.__kspMapIterator()` source declaration. That
-    /// declaration is deliberately *not* named `iterator`: a second
-    /// source-backed function named `iterator` in `kotlin.collections`
-    /// widens the by-simple-name candidate pool that the generic
-    /// `Iterable<T>.iterator()` call inside bundled HOFs (`reduce`,
-    /// `reduceIndexed`, ...) resolves against, and that lookup does not
-    /// filter candidates by nominal receiver compatibility — it matched
-    /// this Map-only function for every Iterable receiver, including
-    /// ranges, and crashed at runtime. Keeping the call-site name
-    /// (`iterator`) but the target name mangled avoids widening that
-    /// pool while still binding the correct implementation here.
-    func bindBundledMapIteratorSourceFunction() -> TypeID? {
-        guard isMapReceiver,
-              !isSequenceReceiver,
-              !receiverClassifier.isMutableMapType(receiverType),
-              calleeStr == "iterator",
-              args.isEmpty
-        else {
-            return nil
-        }
-        let sourceFQName = [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("__kspMapIterator"),
-        ]
-        let receiverForLookup = sema.types.makeNonNullable(receiverType)
-        guard let (actualReceiverClassType, _) = resolveClassTypeSymbol(receiverForLookup, sema: sema),
-              actualReceiverClassType.args.count >= 2
-        else {
-            return nil
-        }
-        let actualClassSymbol = actualReceiverClassType.classSymbol
-        guard let chosenCallee = sema.symbols.lookupAll(fqName: sourceFQName).first(where: { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.parameterTypes.isEmpty,
-                  let signatureReceiver = signature.receiverType,
-                  let (sigClassType, sigSymbol) = resolveClassTypeSymbol(signatureReceiver, sema: sema)
-            else {
-                return false
-            }
-            return knownNames.isMapLikeSymbol(sigSymbol)
-                && sema.types.isNominalSubtypeSymbol(actualClassSymbol, of: sigClassType.classSymbol)
-        }),
-              let signature = sema.symbols.functionSignature(for: chosenCallee)
-        else {
-            return nil
-        }
-
-        let typeArguments = actualReceiverClassType.args.prefix(2).map(typeIDFromTypeArg)
-        guard typeArguments.count == signature.typeParameterSymbols.count else {
-            return nil
-        }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: typeArguments,
-            parameterMapping: [:]
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
-
-        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-        var substitution: [TypeVarID: TypeID] = [:]
-        for (symbol, type) in zip(signature.typeParameterSymbols, typeArguments) {
-            if let typeVar = typeVarBySymbol[symbol] {
-                substitution[typeVar] = type
-            }
-        }
-        return sema.types.substituteTypeParameters(
-            in: signature.returnType,
-            substitution: substitution,
-            typeVarBySymbol: typeVarBySymbol
-        )
     }
 
     @discardableResult

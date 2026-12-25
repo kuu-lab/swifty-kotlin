@@ -127,4 +127,37 @@ extension WasmCodegenTests {
         #expect(run?.status == 0, "Node stderr: \(run?.stderr ?? "")")
         #expect(run?.stdout == "1\n0\n0\n1\n1\n0\n1\n0\n0\n1\n0\n1\n0\n1\n1\n0\n1\n0\n1\n0\n0\n1\n1\n1\n0\n1\n1\n1\n0\n0\n0\n1\n1\n1\n0\n1\n1\n0\n1\n1\n0\n")
     }
+
+    @Test
+    func arrayOfNullsUsesErasedNullWithoutChangingZeroElements() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let mainSymbol = SymbolID(rawValue: 1)
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        var body: [KIRInstruction] = []
+        func call(_ name: String, _ arguments: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: arguments, result: result, canThrow: false))
+            return result
+        }
+        func readAndPrint(_ array: KIRExprID, _ index: Int64) {
+            let value = call("kk_array_get", [array, int(index)])
+            let text = call("kk_any_to_string", [value, int(1)])
+            body.append(println(interner.intern("__kk_println_raw"), text))
+        }
+
+        let empty = call("kk_array_of_nulls", [int(2)])
+        readAndPrint(empty, 0)
+        _ = call("kk_array_set", [empty, int(0), int(0)])
+        readAndPrint(empty, 0)
+        readAndPrint(empty, 1)
+        body.append(.returnUnit)
+        let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
+        let declID = arena.appendDecl(.function(main))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
+        let run = try #require(try runUnderNode(emit(module, entry: mainSymbol)))
+        #expect(run.status == 0, "Node stderr: \(run.stderr)")
+        #expect(run.stdout == "null\n0\nnull\n")
+    }
+
 }

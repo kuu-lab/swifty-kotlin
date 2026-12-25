@@ -26,7 +26,7 @@ Output words layout:
 Malformed input yields `valid = 0`, which the host treats as a bridge
 failure rather than trusting a truncated tier.
 -/
-import ParserProofs.InheritedNestedClassifiers
+import SemaProofs.QualifiedClassifierPlans
 
 namespace ParserProofs.Runtime.InheritedNestedClassifiers
 

@@ -12,7 +12,11 @@ import sys
 
 sys.path.insert(0, "Scripts")
 from check_lean import LeanCheck, parse_manifest, select_checks, verify_discovered_filters
-from resolve_ci_test_sources import ENV_KEY, REPO_ROOT, matches_method, matches_suite, method_pattern, package_targets, resolve, scan
+from resolve_ci_test_sources import (
+    ENV_KEY, REPO_ROOT, RUNTIME_ABI_CHECKS, SourceScanCache, matches_method, matches_suite,
+    method_pattern, package_targets, requires_runtime_abi_parity, resolve,
+    runtime_abi_parity_for_comparison, scan,
+)
 
 registered = [check for check in parse_manifest() if check.scope == "ffi"]
 checks = select_checks(registered, scope="ffi")
@@ -20,6 +24,56 @@ assert checks, "no FFI filters registered"
 targets = package_targets(REPO_ROOT)
 selection = json.loads(subprocess.check_output(["python3", "Scripts/resolve_ci_test_sources.py"]))
 assert set(selection) == {check.module for check in checks}
+# The Lean FFI scope stays unchanged. Runtime ABI parity is an additional
+# selected target in the same package build, only on relevant comparisons.
+abi_selection = json.loads(subprocess.check_output([
+    "python3", "Scripts/resolve_ci_test_sources.py", "--runtime-abi-parity",
+]))
+abi_sources = abi_selection.pop("RuntimeTests")
+assert abi_selection == selection
+assert {"ABIMismatchRuntimeExportParityTests.swift", "ABIMismatchTests.swift"} <= set(abi_sources)
+assert abi_sources == resolve(REPO_ROOT, targets, RUNTIME_ABI_CHECKS)["RuntimeTests"]
+assert len(abi_sources) < len(list((REPO_ROOT / "Tests/RuntimeTests").rglob("*.swift")))
+# Every source in the extra bundle is itself a comparison trigger.
+assert all(requires_runtime_abi_parity([f"Tests/RuntimeTests/{source}"]) for source in abi_sources)
+for path in (
+    "Sources/RuntimeABI/RuntimeABISpec.swift", "Sources/Runtime/RuntimeBoxing.swift",
+    "Sources/RuntimeCAtomics/RuntimeCAtomics.c", "Sources/CSQLite/module.modulemap",
+    "Tests/RuntimeTests/ABIMismatchRuntimeExportParityTests.swift",
+    "Package.swift", ".github/workflows/ci.yml", "Scripts/resolve_ci_test_sources.py",
+):
+    assert requires_runtime_abi_parity([path]), path
+assert not requires_runtime_abi_parity([])
+assert not requires_runtime_abi_parity(["Sources/CompilerCore/Sema/Phase.swift", "Tests/RuntimeTests/RuntimeArrayTests.swift"])
+with TemporaryDirectory() as temp:
+    root = Path(temp)
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+    git("init", "-q")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "CI fixture")
+    git("config", "commit.gpgsign", "false")
+    (root / "README.md").write_text("base")
+    git("add", "."); git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    assert not runtime_abi_parity_for_comparison(root, base)
+    (root / "README.md").write_text("unrelated")
+    git("add", "."); git("commit", "-qm", "unrelated")
+    unrelated = git("rev-parse", "HEAD")
+    assert not runtime_abi_parity_for_comparison(root, base)
+    abi_file = root / "Sources/RuntimeABI/Fixture.swift"
+    abi_file.parent.mkdir(parents=True)
+    abi_file.write_text("let value = 1")
+    git("add", "."); git("commit", "-qm", "ABI change")
+    assert runtime_abi_parity_for_comparison(root, unrelated)
+    # Deletions and renames out of the ABI directory must also trigger.
+    abi_base = git("rev-parse", "HEAD")
+    git("mv", str(abi_file.relative_to(root)), "Fixture.swift")
+    git("commit", "-qm", "rename ABI file")
+    assert runtime_abi_parity_for_comparison(root, abi_base)
+    assert runtime_abi_parity_for_comparison(root, "")
+    assert runtime_abi_parity_for_comparison(root, "0" * 40)
+    assert runtime_abi_parity_for_comparison(root, "1" * 40)
 for target in targets:
     if target["type"] != "test" or target["name"] not in selection:
         continue
@@ -61,6 +115,12 @@ assert {target["name"]: target["sources"] for target in filtered["targets"]
 assert all(any(target["name"] == name for target in filtered["targets"])
            for name in ("Runtime", "CompilerCore", "CompilerBackend", "KSwiftKCLI", "KSwiftLSPCLI", "LSPServer"))
 assert any(product["name"] == "KotlinRuntime" for product in filtered["products"])
+# Confirm Package.swift consumes the expanded selection without dropping the
+# FFI target or widening RuntimeTests to the full nightly suite.
+expanded_env = {**env, ENV_KEY: json.dumps({**selection, "RuntimeTests": abi_sources})}
+expanded = json.loads(subprocess.check_output(["swift", "package", "dump-package"], env=expanded_env))
+assert {target["name"]: target["sources"] for target in expanded["targets"]
+        if target["type"] == "test"} == {**selection, "RuntimeTests": abi_sources}
 
 assert matches_suite(r"^ExampleTests\.V[^/]+Tests/", "VersionTests")
 assert not matches_suite(r"^ExampleTests\.V[^/]+Tests/", "OtherTests")
@@ -142,6 +202,45 @@ with TemporaryDirectory() as temp:
     assert selection_for(r"^ExampleTests\.FooTests/missing") == whole_suite
     assert selection_for(r"^ExampleTests\.(FooTests|BarTests)/") == whole_suite
     assert selection_for(r"^ExampleTests\.FooTests/works", r"^ExampleTests\.FooTests/") == whole_suite
+
+# Reusing scans never reuses path selection or relies on mtime/size.
+with TemporaryDirectory() as temp:
+    root = Path(temp)
+    path = root / "Tests/ExampleTests"
+    path.mkdir(parents=True)
+    targets = [{"type": "test", "name": "ExampleTests", "exclude": []}]
+    first = LeanCheck("ffi", r"^ExampleTests\.FooTests/work", "ExampleTests")
+    second = LeanCheck("ffi", r"^ExampleTests\.FooTests/more", "ExampleTests")
+    primary = path / "Primary.swift"
+    primary.write_text("struct FooTests { @Test func works() {} }", encoding="utf-8")
+    extension = path / "Extension.swift"
+    extension.write_text("extension FooTests { @Test func more() {} }", encoding="utf-8")
+    cache = SourceScanCache(maxsize=8)
+    assert resolve(root, targets, [first], source_cache=cache) == resolve(root, targets, [first])
+    assert cache.cache_info().misses == 2
+    assert resolve(root, targets, [second], source_cache=cache) == resolve(root, targets, [second])
+    assert cache.cache_info().hits == 2
+    # Change a method while keeping the same byte length and mtime.
+    old = extension.stat()
+    extension.write_text("extension FooTests { @Test func work() {} }", encoding="utf-8")
+    os.utime(extension, ns=(old.st_atime_ns, old.st_mtime_ns))
+    assert extension.stat().st_size == old.st_size
+    assert resolve(root, targets, [first], source_cache=cache) == resolve(root, targets, [first]) == {
+        "ExampleTests": ["Extension.swift", "Primary.swift"],
+    }
+    assert cache.cache_info().misses == 3
+    extension.rename(path / "Renamed.swift")
+    assert resolve(root, targets, [second], source_cache=cache) == resolve(root, targets, [second])
+    (path / "Renamed.swift").unlink()
+    assert resolve(root, targets, [first], source_cache=cache) == resolve(root, targets, [first])
+    assert cache.cache_info().misses == 3
+    # Cache entries cannot freeze discovery of a new helper or its dependents.
+    primary.write_text("struct FooTests { @Test func works() { helper() } }", encoding="utf-8")
+    (path / "Helper.swift").write_text("struct SharedTests { @Test func other() {} }\nfunc helper() {}", encoding="utf-8")
+    assert resolve(root, targets, [first], source_cache=cache) == {
+        "ExampleTests": ["Helper.swift", "Primary.swift"],
+    }
+    assert cache.cache_info().misses == 5
 
 print(f"Selected paths and targets verified for {len(registered)} FFI entries ({len(checks)} unique filters)")
 PY

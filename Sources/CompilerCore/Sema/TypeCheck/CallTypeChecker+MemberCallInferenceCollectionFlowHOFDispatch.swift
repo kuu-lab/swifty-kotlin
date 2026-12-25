@@ -61,37 +61,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 resultType = sema.types.anyType
             }
 
-            let didBindListFilterSource = knownNames.sourceBackedListFilterNames.contains(calleeName) && args.count == 1
-                ? bindBundledListSourceFunction(typeArguments: [collectionElementType])
-                : false
-            if didBindListFilterSource {
-                // The lambda argument was speculatively marked (above) as a
-                // native collection HOF lambda expecting the (closureObj, it)
-                // two-argument ABI. It is actually being passed to a bundled
-                // Kotlin-source declaration as an ordinary boxed callable
-                // value, so undo that so LambdaLowerer materializes it via
-                // kk_function_create_N instead. Otherwise multi-capture
-                // lambdas crash: the callee never packs captures into a
-                // closure object (appendClosureArgumentsIfNeeded only runs
-                // for calls with an externalLinkName), so the lambda's own
-                // (closureObj, it) parameters read out-of-bounds.
-                sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-            }
-
-            let didBindIterableFilterSource = knownNames.sourceBackedListFilterNames.contains(calleeName)
-                && args.count == 1
-                && !didBindListFilterSource
-                && isIterableReceiver
-                && !isSetReceiver
-                && bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-            if didBindIterableFilterSource,
-               let lambdaExpr = ast.arena.expr(args[0].expr),
-               lambdaExpr.isLambdaOrCallableRef
-            {
-                sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-            }
-
-            if ["foldRight", "foldIndexed", "foldRightIndexed", "scan", "runningFold", "runningFoldIndexed", "scanIndexed"].contains(calleeStr), args.count == 2 {
+            if ["foldRight", "foldIndexed"].contains(calleeStr), args.count == 2 {
                 let initialType = foldAccumulatorType ?? sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
                 if bindBundledListSourceFunction(typeArguments: [collectionElementType, initialType]) {
                     if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
@@ -138,34 +108,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     }
                 }
             }
-            if sema.bindings.callBindings[id] == nil,
-               !isSequenceReceiver,
-               isCollectionReceiver,
-               ["requireNoNulls"].contains(calleeStr)
-            {
-                let iterableSourceTypeArguments = calleeStr == "requireNoNulls"
-                    ? [sema.types.makeNonNullable(collectionElementType)]
-                    : [collectionElementType]
-                let didBindSource: Bool
-                if calleeStr == "requireNoNulls" {
-                    didBindSource = bindBundledListSourceFunction(
-                        typeArguments: iterableSourceTypeArguments
-                    ) || bindBundledIterableSourceFunction(
-                        typeArguments: iterableSourceTypeArguments
-                    )
-                } else {
-                    didBindSource = bindBundledIterableSourceFunction(
-                        typeArguments: iterableSourceTypeArguments
-                    )
-                }
-                if didBindSource {
-                    for argument in args
-                    where ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(argument.expr)
-                    }
-                }
-            }
-
             // Set-specific source declarations must be selected before the
             // generic Iterable overloads below. Set is also a Collection, so
             // binding Iterable.filter first would make the result depend on
@@ -242,7 +184,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
             let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
             if isSyntheticSequenceReceiver,
-               ["map", "filter", "flatMap", "flatMapIndexed", "sortedBy", "sortedByDescending", "takeWhile", "dropWhile", "onEach", "onEachIndexed", "distinctBy"].contains(calleeStr)
+               ["map", "filter", "flatMap", "flatMapIndexed", "sortedBy", "sortedByDescending", "onEach", "distinctBy"].contains(calleeStr)
             {
                 sema.bindings.markCollectionExpr(id)
             }
