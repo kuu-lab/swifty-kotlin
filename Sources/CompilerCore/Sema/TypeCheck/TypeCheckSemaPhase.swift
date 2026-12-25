@@ -387,14 +387,14 @@ final class TypeCheckSemaPhase: CompilerPhase {
             guard sourceManager.origin(of: range.start.file) == .user,
                   !sema.jvmClasspathStubFiles.contains(range.start.file),
                   let signature = sema.symbols.functionSignature(for: symbol),
-                  let expected = Self.operatorResultTypeViolation(
+                  let violation = Self.operatorResultTypeViolation(
                       name: interner.resolve(name), returnType: signature.returnType,
-                      types: sema.types
+                      receiverType: signature.receiverType, types: sema.types
                   )
             else { return }
             diagnostics.error(
                 "KSWIFTK-SEMA-OPERATOR-RESULT-TYPE",
-                "'operator' modifier is not applicable to function: must return '\(expected)'.",
+                "'operator' modifier is not applicable to function: \(violation).",
                 range: range
             )
         }
@@ -423,6 +423,7 @@ final class TypeCheckSemaPhase: CompilerPhase {
     static func operatorResultTypeViolation(
         name: String,
         returnType: TypeID,
+        receiverType: TypeID?,
         types: TypeSystem
     ) -> String? {
         guard returnType != types.errorType,
@@ -433,8 +434,12 @@ final class TypeCheckSemaPhase: CompilerPhase {
         case .boolean: expected = (types.booleanType, "Boolean")
         case .int: expected = (types.intType, "Int")
         case .unit: expected = (types.unitType, "Unit")
+        case .receiverSupertype:
+            guard let receiverType, receiverType != types.errorType else { return nil }
+            return types.isSubtype(returnType, receiverType)
+                ? nil : "receiver must be a supertype of the return type"
         }
-        return returnType == expected.0 ? nil : expected.1
+        return returnType == expected.0 ? nil : "must return '\(expected.1)'"
     }
 
     private func validateInlineParameterUsages(

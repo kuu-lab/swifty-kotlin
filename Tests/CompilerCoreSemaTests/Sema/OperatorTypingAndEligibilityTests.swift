@@ -4,6 +4,24 @@ import Testing
 
 #if canImport(Testing)
 struct OperatorEligibilityTests {
+    @Test func incrementOperatorResultsUseTheDeclaredReceiverSubtype() throws {
+        _ = try semaContext(from: """
+        class Bad { operator fun inc(): Int = 1 }; class BadDec { operator fun dec(): Unit {} }
+        open class Parent { open operator fun inc(): Parent = this }; class Child: Parent() { operator override fun inc(): Parent = this }
+        class E; operator fun E.dec(): String = ""; operator fun E.inc(): E? = null
+        fun <T: Any> fail(input: T) { operator fun T.inc(): Any = this }; class MemberExtension { operator fun Int.dec(): String = "" }
+        class BadDefaulted { operator fun inc(x: Int = 0): Int = x }
+        """, expecting: [.error("KSWIFTK-SEMA-OPERATOR-RESULT-TYPE", containing: "receiver must be a supertype of the return type", count: 8)], includeStdlib: false)
+        _ = try semaContext(from: """
+        open class Parent { operator fun inc(): Child = Child() }; class Child: Parent()
+        class A { operator fun dec(): A = this }; class B { operator fun inc(): Nothing { while (true) {} } }
+        class E; operator fun E?.inc(): E? = this; operator fun E?.dec(): E = E()
+        fun <T: Any> same(input: T) { operator fun T.inc(): T = this }; open class P { open operator fun inc(): P = this }
+        class Implicit: P() { override fun inc(): P = this }; class MemberExtension { operator fun String.inc(): String = this }
+        class Defaulted { operator fun inc(x: Int = 0): Defaulted = this }
+        """, includeStdlib: false)
+    }
+
     @Test func explicitOperatorsRequireTheirConventionResultTypes() throws {
         let ctx = try semaContext(from: """
         class Bad {
