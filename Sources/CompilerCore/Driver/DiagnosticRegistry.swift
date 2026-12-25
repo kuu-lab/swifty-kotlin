@@ -159,6 +159,7 @@ enum DiagnosticRegistry {
             "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-TYPE", "KSWIFTK-SEMA-0473",
         ],
         "GETTER_VISIBILITY_DIFFERS_FROM_PROPERTY_VISIBILITY": ["KSWIFTK-SEMA-0476"],
+        "DEFAULT_VALUE_NOT_ALLOWED_IN_OVERRIDE": ["KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS"],
         "SETTER_VISIBILITY_INCONSISTENT_WITH_PROPERTY_VISIBILITY": ["KSWIFTK-SEMA-0477"],
         "CANNOT_WEAKEN_ACCESS_PRIVILEGE": ["KSWIFTK-SEMA-0478"],
         "CANNOT_CHANGE_ACCESS_PRIVILEGE": ["KSWIFTK-SEMA-0479"],
@@ -882,6 +883,12 @@ enum DiagnosticRegistry {
             defaultSeverity: .error,
             summary: "Missing 'override' keyword on overriding member.",
             codeActions: [DiagnosticCodeAction(title: "Add 'override' keyword")]
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "An overriding function is not allowed to specify default values for its parameters."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-OVERRIDE-NOTHING",
