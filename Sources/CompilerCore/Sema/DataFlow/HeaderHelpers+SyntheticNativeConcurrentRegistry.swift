@@ -144,6 +144,11 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
+        // The ordinary annotation owns constructor and metadata when supplied.
+        // Keep the bootstrap only for genuine no-stdlib worker consumers.
+        guard !BundledSyntheticStubRegistration.bundledIndex.containsNominal(
+            fqName: packageFQName + [interner.intern("ObsoleteWorkersApi")]
+        ) else { return }
         let obsoleteWorkersApiSymbol = ensureAnnotationClassSymbol(
             named: "ObsoleteWorkersApi",
             in: packageFQName,
@@ -512,13 +517,16 @@ extension DataFlowSemaPhase {
             to: workerSymbol,
             symbols: symbols
         )
-        registerNativeConcurrentWorkerConstructor(
-            ownerSymbol: workerSymbol,
-            ownerType: workerType,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
+        let bundledIndex = BundledSyntheticStubRegistration.bundledIndex
+        if !bundledIndex.contains(ownerFQName: workerFQName, name: interner.intern("<init>"), arity: 1) {
+            registerNativeConcurrentWorkerConstructor(
+                ownerSymbol: workerSymbol,
+                ownerType: workerType,
+                symbols: symbols,
+                types: types,
+                interner: interner
+            )
+        }
 
         let companionName = interner.intern("Companion")
         let companionFQName = workerFQName + [companionName]
@@ -544,14 +552,16 @@ extension DataFlowSemaPhase {
         )))
         symbols.setPropertyType(companionType, for: companionSymbol)
 
-        registerNativeConcurrentReadOnlyProperty(
-            ownerSymbol: workerSymbol,
-            name: "isTerminated",
-            propertyType: types.booleanType,
-            getterLinkName: "kk_worker_is_terminated",
-            symbols: symbols,
-            interner: interner
-        )
+        if !bundledIndex.contains(ownerFQName: workerFQName, name: interner.intern("isTerminated"), arity: 0) {
+            registerNativeConcurrentReadOnlyProperty(
+                ownerSymbol: workerSymbol,
+                name: "isTerminated",
+                propertyType: types.booleanType,
+                getterLinkName: "kk_worker_is_terminated",
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
     }
 
@@ -699,18 +709,22 @@ extension DataFlowSemaPhase {
 
         // The runtime creates handles with kk_future_new(); this constructor
         // wraps an existing handle and therefore has no runtime link.
-        registerNativeConcurrentConstructor(
-            ownerSymbol: futureSymbol,
-            ownerType: futureType,
-            visibility: .internal,
-            annotations: [MetadataAnnotationRecord(annotationFQName: "kotlin.PublishedApi")],
-            parameters: [(name: "id", type: types.intType)],
-            defaultValues: [false],
-            typeParameterSymbols: [typeParamSymbol],
-            classTypeParameterCount: 1,
-            symbols: symbols,
-            interner: interner
-        )
+        if !BundledSyntheticStubRegistration.bundledIndex.contains(
+            ownerFQName: futureFQName, name: interner.intern("<init>"), arity: 1
+        ) {
+            registerNativeConcurrentConstructor(
+                ownerSymbol: futureSymbol,
+                ownerType: futureType,
+                visibility: .internal,
+                annotations: [MetadataAnnotationRecord(annotationFQName: "kotlin.PublishedApi")],
+                parameters: [(name: "id", type: types.intType)],
+                defaultValues: [false],
+                typeParameterSymbols: [typeParamSymbol],
+                classTypeParameterCount: 1,
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
     }
 }

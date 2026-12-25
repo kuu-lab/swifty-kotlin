@@ -44,13 +44,16 @@ public fun IntProgression.toList(): List<Int> {
 
 @KsSymbolName("__kk_range_count")
 public fun IntProgression.count(): Int {
-    return if (step > 0) {
-        if (first > last) 0 else (last - first) / step + 1
+    // A signed Int progression can span all 32 bits even when its
+    // cardinality fits in Int. Widen before subtracting or dividing.
+    val count = if (step > 0) {
+        if (first > last) 0L else (last.toLong() - first.toLong()) / step.toLong() + 1L
     } else if (step < 0) {
-        if (first < last) 0 else (first - last) / (-step) + 1
+        if (first < last) 0L else (first.toLong() - last.toLong()) / (-step.toLong()) + 1L
     } else {
-        0
+        0L
     }
+    return count.toInt()
 }
 
 @KsSymbolName("__kk_range_sum")
