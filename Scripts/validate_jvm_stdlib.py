@@ -109,7 +109,14 @@ def read_class(data):
         for _ in range(r.u2()):
             attribute = utf8(r.u2())
             end = r.u4() + r.offset
-            if attribute == "Signature":
+            if attribute == "Record":
+                # Record components can have annotations/signatures that
+                # are not copied to the synthesized field or accessor.
+                for _ in range(r.u2()):
+                    r.u2()  # component name
+                    descriptors.add(utf8(r.u2()))
+                    attributes()
+            elif attribute == "Signature":
                 descriptors.add(utf8(r.u2()))
             elif attribute in ("RuntimeVisibleAnnotations", "RuntimeInvisibleAnnotations"):
                 for _ in range(r.u2()):

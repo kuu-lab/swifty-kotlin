@@ -51,6 +51,29 @@ public class Parent extends RuntimeException {
         self.assertIn("kotlin/probe/Parent.missing()I", result.stderr)
         self.assertNotIn("nonexistent/Ghost", result.stderr)
 
+    def test_record_component_annotations_require_their_runtime_classes(self):
+        marker = self.root / "ComponentMarker.java"
+        marker.write_text("""package kotlin.probe;
+import java.lang.annotation.*;
+@Target(ElementType.RECORD_COMPONENT)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface ComponentMarker {}""")
+        record = self.root / "RecordConsumer.java"
+        record.write_text("""import kotlin.probe.ComponentMarker;
+public record RecordConsumer(@ComponentMarker String value) {}""")
+        self.compile(marker, record)
+        self.assertEqual(self.audit().returncode, 0)
+        artifact = self.root / "kotlin/probe/ComponentMarker.class"
+        original = artifact.read_bytes()
+        artifact.unlink()
+        try:
+            result = self.audit()
+        finally:
+            artifact.write_bytes(original)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("missing class kotlin/probe/ComponentMarker", result.stderr)
+        self.assertEqual(self.audit().returncode, 0)
+
     def test_constructors_are_not_inherited(self):
         self.parent.write_text('package kotlin.probe; public class Parent extends RuntimeException { public Parent() {} public static int present() { return 1; } }')
         self.compile(self.parent)
