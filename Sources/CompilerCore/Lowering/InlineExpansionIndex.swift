@@ -83,10 +83,6 @@ final class InlineExpansionIndex {
         self.arena = module.arena
     }
 
-    func origin(of symbol: SymbolID) -> Origin? {
-        origins[symbol]
-    }
-
     func isBodyless(_ symbol: SymbolID) -> Bool {
         bodylessInlineSymbols.contains(symbol)
     }
