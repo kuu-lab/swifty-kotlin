@@ -1,5 +1,5 @@
 import ParserProofs.Runtime.LeanBatch
-import ParserProofs.SemaExpectActual
+import SemaProofs.SemaExpectActual
 
 set_option warningAsError true
 
