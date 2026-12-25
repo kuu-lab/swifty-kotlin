@@ -59,6 +59,14 @@ func runtimeBigDecimalParts(_ source: String) throws -> RuntimeBigDecimalParts {
 }
 
 private func runtimeNormalizeMagnitude(_ digits: String) -> String {
+    let bytes = digits.utf8
+    let firstNonzero = bytes.firstIndex(where: { $0 != 48 }) ?? bytes.endIndex
+    if firstNonzero == bytes.endIndex { return "0" }
+    if let index = firstNonzero.samePosition(in: digits) {
+        return index == digits.startIndex ? digits : String(digits[index...])
+    }
+    // The legacy parser can accept a grapheme beginning with a zero byte.
+    // Preserve Character-based normalization when that byte isn't a boundary.
     let trimmed = digits.drop(while: { $0 == "0" })
     return trimmed.isEmpty ? "0" : String(trimmed)
 }
