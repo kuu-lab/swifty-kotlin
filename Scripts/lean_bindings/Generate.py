@@ -648,6 +648,28 @@ LEGACY_WORD_PLAN_EXPORTS.update({
 })
 
 
+def lean_decode_inputs(fields, word_at, decode_enums, indent):
+    lines, assigns, offset = [], [], 0
+    for field_idx, (field, typ) in enumerate(fields):
+        prelude, value = lean_word_decode_field(
+            field_idx, typ, lambda delta, b=offset: word_at(b + delta), decode_enums, indent
+        )
+        lines.extend(prelude)
+        assigns.append(f"{lean_ident(field)} := {value}")
+        offset += field_word_width(typ)
+    return lines, assigns
+
+
+def lean_encode_outputs(fields, index_at, encode_enums, indent):
+    lines, offset = [], 0
+    for field, typ in fields:
+        lines.extend(lean_word_encode_field(
+            field, typ, lambda delta, b=offset: index_at(b + delta), encode_enums, indent
+        ))
+        offset += field_word_width(typ)
+    return lines, offset
+
+
 def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enums):
     """Single-row word operation whose first input field is a variable-length
     sequence (ByteArray, Array UInt64 or List Nat).
@@ -685,19 +707,11 @@ def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enu
             f"  if size.toNat != 2 + packedWords + {fixed_in_words} then return 0xffffffffffffffff"] + [line[2:] for line in decode]
 
     field_assigns = [f"{lean_ident(byte_field)} := " + ("values" if byte_type == "List Nat" else "byteArray")]
-    offset = 0
-    for field_idx, (field, typ) in enumerate(fixed):
-        base_off = offset
-        prelude, value = lean_word_decode_field(
-            field_idx,
-            typ,
-            lambda delta, b=base_off: f"(readWord ctx (2 + packedWords + {b + delta}).toUInt64)",
-            decode_enums,
-            "  ",
-        )
-        lean.extend(prelude)
-        field_assigns.append(f"{lean_ident(field)} := {value}")
-        offset += field_word_width(typ)
+    prelude, fixed_assigns = lean_decode_inputs(
+        fixed, lambda offset: f"(readWord ctx (2 + packedWords + {offset}).toUInt64)", decode_enums, "  "
+    )
+    lean.extend(prelude)
+    field_assigns.extend(fixed_assigns)
 
     lean.append(f"  let result := {function} {{")
     lean.extend(f"    {assign}" for assign in field_assigns)
@@ -707,17 +721,10 @@ def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enu
         if sum(array_out) != 1 or not array_out[-1]:
             raise ValueError(f"Array UInt64 output must be the only array output and come last in {function}")
     fixed_out = outputs[:-1] if any(array_out) else outputs
-    out_offset = 0
-    for field, typ in fixed_out:
-        base_off = out_offset
-        lean.extend(lean_word_encode_field(
-            field,
-            typ,
-            lambda delta, b=base_off: f"({b + delta} : UInt64)",
-            encode_enums,
-            "  ",
-        ))
-        out_offset += field_word_width(typ)
+    encoded, out_offset = lean_encode_outputs(
+        fixed_out, lambda offset: f"({offset} : UInt64)", encode_enums, "  "
+    )
+    lean.extend(encoded)
     if any(array_out):
         afield = lean_ident(outputs[-1][0])
         lean.append(f"  let outCount := result.{afield}.size")
@@ -751,34 +758,17 @@ def lean_fixed_variable_operation(function, inputs, outputs, key, decode_enums, 
     lean = [f"@[export kswiftk_typed_op_{key}]",
             f"def op_{key} (ctx : USize) (size : UInt64) : IO UInt64 := do",
             f"  if size.toNat != 1 + {in_words} then return 0xffffffffffffffff"]
-    field_assigns = []
-    offset = 0
-    for field_idx, (field, typ) in enumerate(inputs):
-        base_off = offset
-        prelude, value = lean_word_decode_field(
-            field_idx,
-            typ,
-            lambda delta, b=base_off: f"(readWord ctx (1 + {b + delta}).toUInt64)",
-            decode_enums,
-            "  ",
-        )
-        lean.extend(prelude)
-        field_assigns.append(f"{lean_ident(field)} := {value}")
-        offset += field_word_width(typ)
+    prelude, field_assigns = lean_decode_inputs(
+        inputs, lambda offset: f"(readWord ctx (1 + {offset}).toUInt64)", decode_enums, "  "
+    )
+    lean.extend(prelude)
     lean.append(f"  let result := {function} {{")
     lean.extend(f"    {assign}" for assign in field_assigns)
     lean.append("  }")
-    out_offset = 0
-    for field, typ in fixed_out:
-        base_off = out_offset
-        lean.extend(lean_word_encode_field(
-            field,
-            typ,
-            lambda delta, b=base_off: f"({b + delta} : UInt64)",
-            encode_enums,
-            "  ",
-        ))
-        out_offset += field_word_width(typ)
+    encoded, out_offset = lean_encode_outputs(
+        fixed_out, lambda offset: f"({offset} : UInt64)", encode_enums, "  "
+    )
+    lean.extend(encoded)
     afield = lean_ident(outputs[-1][0])
     lean.append(f"  let outCount := result.{afield}.size")
     lean.append("  for j in [0:outCount] do")
@@ -803,34 +793,17 @@ def lean_operation(function, inputs, outputs, key, decode_enums, encode_enums):
             f"def op_{key} (ctx : USize) (size : UInt64) : IO UInt64 := do",
             f"  if (size.toNat - 1) % {ni} != 0 then return 0xffffffffffffffff",
             f"  let count := (size.toNat - 1) / {ni}", "  for i in [0:count] do"]
-    field_assigns = []
-    offset = 0
-    for field_idx, (field, typ) in enumerate(inputs):
-        base_off = offset
-        prelude, value = lean_word_decode_field(
-            field_idx,
-            typ,
-            lambda delta, b=base_off: f"(readWord ctx (1 + i * {ni} + {b + delta}).toUInt64)",
-            decode_enums,
-            "    ",
-        )
-        lean.extend(prelude)
-        field_assigns.append(f"{lean_ident(field)} := {value}")
-        offset += field_word_width(typ)
+    prelude, field_assigns = lean_decode_inputs(
+        inputs, lambda offset: f"(readWord ctx (1 + i * {ni} + {offset}).toUInt64)", decode_enums, "    "
+    )
+    lean.extend(prelude)
     lean.append(f"    let result := {function} {{")
     lean.extend(f"      {assign}" for assign in field_assigns)
     lean.append("    }")
-    out_offset = 0
-    for field, typ in outputs:
-        base_off = out_offset
-        lean.extend(lean_word_encode_field(
-            field,
-            typ,
-            lambda delta, b=base_off: f"(i * {no} + {b + delta}).toUInt64",
-            encode_enums,
-            "    ",
-        ))
-        out_offset += field_word_width(typ)
+    encoded, _ = lean_encode_outputs(
+        outputs, lambda offset: f"(i * {no} + {offset}).toUInt64", encode_enums, "    "
+    )
+    lean.extend(encoded)
     lean.append(f"  return (count * {no}).toUInt64")
 
     return lean
@@ -992,6 +965,15 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.CallsInPlacePromotionFFI.run"] = 
 )
 
 
+def swift_records(name, inputs, outputs):
+    swift = []
+    for suffix, fields in (("Input", inputs), ("Result", outputs)):
+        swift.append(f"struct {name}{suffix}: Equatable {{")
+        swift.extend(f"    let {swift_ident(field)}: {swift_type_name(typ)}" for field, typ in fields)
+        swift.append("}")
+    return swift
+
+
 def swift_scan_operation(name, inputs, outputs, key):
     fixed = inputs[1:]
     fixed_in_words = sum(field_word_width(typ) for _, typ in fixed)
@@ -1000,12 +982,7 @@ def swift_scan_operation(name, inputs, outputs, key):
     fixed_out = outputs[:-1] if has_array else outputs
     fixed_out_words = sum(field_word_width(typ) for _, typ in fixed_out)
     output_width = fixed_out_words + (1 if has_array else 0)
-    swift = []
-    for suffix, fields in [("Input", inputs), ("Result", outputs)]:
-        swift.append(f"struct {name}{suffix}: Equatable {{")
-        for field, typ in fields:
-            swift.append(f"    let {swift_ident(field)}: {swift_type_name(typ)}")
-        swift.append("}")
+    swift = swift_records(name, inputs, outputs)
     if key is None:
         return swift
     wordlist = inputs[0][1] != "ByteArray"
@@ -1048,12 +1025,7 @@ def swift_fixed_variable_operation(name, inputs, outputs, key):
     fixed_out = outputs[:-1]
     fixed_out_words = sum(field_word_width(typ) for _, typ in fixed_out)
     output_width = fixed_out_words + 1
-    swift = []
-    for suffix, fields in [("Input", inputs), ("Result", outputs)]:
-        swift.append(f"struct {name}{suffix}: Equatable {{")
-        for field, typ in fields:
-            swift.append(f"    let {swift_ident(field)}: {swift_type_name(typ)}")
-        swift.append("}")
+    swift = swift_records(name, inputs, outputs)
     if key is None:
         return swift
     swift += [f"extension {name}Input: LeanScanRequest {{",
@@ -1092,12 +1064,7 @@ def swift_operation(name, inputs, outputs, key):
         return swift_fixed_variable_operation(name, inputs, outputs, key)
     ni = sum(field_word_width(typ) for _, typ in inputs)
     no = sum(field_word_width(typ) for _, typ in outputs)
-    swift = []
-    for suffix, fields in [("Input", inputs), ("Result", outputs)]:
-        swift.append(f"struct {name}{suffix}: Equatable {{")
-        for field, typ in fields:
-            swift.append(f"    let {swift_ident(field)}: {swift_type_name(typ)}")
-        swift.append("}")
+    swift = swift_records(name, inputs, outputs)
     if key is None:
         return swift
     swift += [f"extension {name}Input: LeanWordRequest {{",
