@@ -84,6 +84,43 @@ struct ConstructorFunctionConflictLeanTests {
 #if canImport(Testing)
 @Suite
 struct CallableConflictResolutionTests {
+    @Test func namedLocalFunctionsRequireDistinctValueParameterNames() throws {
+        let source = """
+        fun bad(): Int {
+            fun repeated(x: Int, x: Int): Int = x
+            return 1
+        }
+        fun badPairs(): Int {
+            fun duplicate(a: Int, b: Int, a: Int, b: Int): Int = a
+            return 1
+        }
+        fun escaped(): Int {
+            fun duplicate(`_`: Int, `_`: Int): Int = 1
+            return 1
+        }
+        fun different(x: Int): Int {
+            fun local(x: Int, y: Int): Int = x + y
+            return local(x, 1)
+        }
+        fun separate(): Int {
+            fun first(x: Int): Int = x
+            fun second(x: Int): Int = x
+            return first(1) + second(2)
+        }
+        @Suppress("REDECLARATION")
+        fun quiet(): Int {
+            fun repeated(x: Int, x: Int): Int = x
+            return 1
+        }
+        val anonymousIgnored = fun(_: Int, _: Int): Int = 1
+        """
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-TYPE-0002", severity: .error)
+        let ranges = Set(diagnostics.compactMap(\.primaryRange))
+        #expect(ranges.count == 3)
+        #expect(ctx.errorDiagnostics.allSatisfy { $0.code == "KSWIFTK-TYPE-0002" })
+    }
+
     private static let sourceConflict = ExpectedDiagnostic.error(
         "KSWIFTK-SEMA-0001", containing: "Conflicting overloads: callable declarations have the same signature"
     )
