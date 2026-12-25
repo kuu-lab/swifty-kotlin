@@ -15,6 +15,14 @@ export MOCK_JAR="$tmp/mock.jar"
 cat > "$tmp/tools/bin/kotlinc" <<'MOCK'
 #!/usr/bin/env bash
 set -eu
+if [[ -n "${MOCK_OVERLAP_DIR:-}" ]]; then
+  : > "$MOCK_OVERLAP_DIR/reference"
+  for ((i = 0; i < 100; i++)); do
+    [[ -f "$MOCK_OVERLAP_DIR/candidate" ]] && break
+    sleep 0.02
+  done
+  [[ -f "$MOCK_OVERLAP_DIR/candidate" ]] || exit 91
+fi
 if [[ "${MOCK_REF_COMPILE_EXIT:-0}" -ne 0 ]]; then exit "$MOCK_REF_COMPILE_EXIT"; fi
 while [[ $# -gt 0 ]]; do
   if [[ "$1" == -d ]]; then cp "$MOCK_JAR" "$2"; exit 0; fi
@@ -25,6 +33,14 @@ MOCK
 cat > "$tmp/tools/bin/kswiftc" <<'MOCK'
 #!/usr/bin/env bash
 set -eu
+if [[ -n "${MOCK_OVERLAP_DIR:-}" ]]; then
+  : > "$MOCK_OVERLAP_DIR/candidate"
+  for ((i = 0; i < 100; i++)); do
+    [[ -f "$MOCK_OVERLAP_DIR/reference" ]] && break
+    sleep 0.02
+  done
+  [[ -f "$MOCK_OVERLAP_DIR/reference" ]] || exit 92
+fi
 if [[ "${MOCK_CANDIDATE_COMPILE_EXIT:-0}" -ne 0 ]]; then exit "$MOCK_CANDIDATE_COMPILE_EXIT"; fi
 mode=native
 while [[ $# -gt 0 ]]; do
@@ -127,3 +143,13 @@ check 'wasm empty selection skips artifact preparation' 1 'No cases selected for
 check 'jvm empty selection ignores invalid unused artifact' 1 'No cases selected for DIFF_BACKEND=jvm' "$tmp/success.kt" DIFF_BACKEND=jvm DIFF_JVM_STDLIB_JAR="$tmp/nonexistent"
 check 'native empty selection never starts a producer' 1 'No cases selected for DIFF_BACKEND=native' "$tmp/jvm_only.kt" DIFF_STDLIB_LIBRARY= MOCK_CANDIDATE_COMPILE_EXIT=91
 check 'wasm empty selection never starts a producer' 1 'No cases selected for DIFF_BACKEND=wasm' "$tmp/success.kt" DIFF_BACKEND=wasm DIFF_WASM_STDLIB= MOCK_CANDIDATE_COMPILE_EXIT=91
+
+# Require both compiler processes to overlap; check exit/status preservation.
+mkdir "$tmp/overlap"
+check 'parallel Native compiles overlap' 0 "PASS $tmp/success.kt" "$tmp/success.kt" DIFF_PARALLEL_NATIVE_COMPILE=1 MOCK_OVERLAP_DIR="$tmp/overlap" MOCK_REF_STDOUT=ok MOCK_CANDIDATE_STDOUT=ok
+check 'parallel Native reference compile failure' 1 'compile kotlinc=2 kswiftc=0' "$tmp/success.kt" DIFF_PARALLEL_NATIVE_COMPILE=1 MOCK_REF_COMPILE_EXIT=2
+check 'parallel Native candidate compile failure' 1 'compile kotlinc=0 kswiftc=3' "$tmp/success.kt" DIFF_PARALLEL_NATIVE_COMPILE=1 MOCK_CANDIDATE_COMPILE_EXIT=3
+check 'parallel Native intentional exit' 0 "PASS $tmp/intentional.kt" "$tmp/intentional.kt" DIFF_PARALLEL_NATIVE_COMPILE=1 MOCK_REF_EXIT=23 MOCK_CANDIDATE_EXIT=23
+check 'parallel Native XFAIL remains stdout-only' 0 "XFAIL $tmp/xfail.kt" "$tmp/xfail.kt" DIFF_PARALLEL_NATIVE_COMPILE=1 MOCK_REF_STDOUT=old MOCK_CANDIDATE_STDOUT=new
+check 'parallel option does not alter compile-fail rejection' 0 "PASS $tmp/compile_fail/invalid.kt" "$tmp/compile_fail/invalid.kt" DIFF_PARALLEL_NATIVE_COMPILE=1 MOCK_REF_COMPILE_EXIT=1 MOCK_CANDIDATE_COMPILE_EXIT=1
+check 'invalid parallel compile setting rejected' 1 'Invalid DIFF_PARALLEL_NATIVE_COMPILE' "$tmp/success.kt" DIFF_PARALLEL_NATIVE_COMPILE=2
