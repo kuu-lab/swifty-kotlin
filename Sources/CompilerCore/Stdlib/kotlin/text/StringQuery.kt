@@ -92,9 +92,6 @@ public inline fun CharSequence.last(predicate: (Char) -> Boolean): Char {
     throw NoSuchElementException("Char sequence contains no character matching the predicate.")
 }
 
-public val CharSequence.lastIndex: Int
-    get() = this.length - 1
-
 public fun CharSequence.lastOrNull(): Char? {
     return if (isEmpty()) null else this[length - 1]
 }

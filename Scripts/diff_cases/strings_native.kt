@@ -2241,6 +2241,12 @@ private fun caseCharSequenceLengthAcrossImplementations() {
     println(StringBuilder("xyz").dispatchProbeLengthExtension())
     println(dispatchProbeLength(DispatchProbeCharSequence("custom")))
     println(DispatchProbeCharSequence("custom").dispatchProbeLengthExtension())
+    val empty: CharSequence = ""; println(empty.lastIndex)
+    val builder = StringBuilder("xy"); val selected: CharSequence = builder
+    println(selected.lastIndex); builder.append('z'); println(selected.lastIndex)
+    val counted = MigratedIfEmptyCountingCharSequence("abc")
+    val getter = CharSequence::lastIndex
+    println(getter.get(counted)); println(counted.lengthReads); println(counted.getCalls)
 }
 
 private fun dispatchProbeGetAt(value: CharSequence, index: Int): Char = value[index]

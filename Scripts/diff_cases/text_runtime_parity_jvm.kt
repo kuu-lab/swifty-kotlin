@@ -724,6 +724,11 @@ private fun caseCharSequenceFilterDestinations() {
 
 private fun caseOwnedM18TextOperationsUnicodeAndDefaults() {
     val text = "A😀界"; println(text.length); println(text.lastIndex)
+    val empty: CharSequence = ""; println(empty.lastIndex)
+    val counted = FilterSource(StringBuilder("xy")); val selected: CharSequence = counted
+    println(selected.lastIndex); counted.buffer.append('z'); println(selected.lastIndex)
+    val getter = CharSequence::lastIndex
+    println(getter.get(counted)); println(counted.lengths); println(counted.reads)
     println(text[1].code); println(text[2].code); println(text.get(3))
     for (c in "界A") { println(c.code) }
     val sequence: CharSequence = "abc"; println(sequence.length); println(sequence[1]); println(sequence.subSequence(1, 3))
