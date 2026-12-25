@@ -320,3 +320,119 @@ private enum BigDecimalZeroArtifact {
         )
     }
 }
+
+extension StdlibArtifactRegressionTests {
+    @Test
+    func testBigIntegerEqualityAcrossStdlibSurfaces() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let artifactPath = try Self.buildStdlibArtifact()
+
+        for caseName in ["big_integer_value_equality"] {
+            let caseBase = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/\(caseName)")
+            let expected = try String(contentsOf: caseBase.appendingPathExtension("expected"), encoding: .utf8)
+            for (_, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
+                try assertKotlinExecutableOutput(
+                    inputPath: caseBase.appendingPathExtension("kt").path,
+                    moduleName: "BigIntegerEquality",
+                    expected: expected,
+                    expectEmptyStderr: true,
+                    optLevel: OptimizationLevel.O0,
+                    stdlibLibraryPath: libraryPath,
+                    allowDefaultStdlibLibrary: false,
+                    requireNoDiagnosticErrors: true
+                )
+            }
+        }
+    }
+
+    @Test
+    func testBigIntegerZeroAcrossStdlibSurfaces() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
+        let artifactPath = try BigIntegerZeroArtifact.path.get()
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        for (fixture, expected) in [
+            ("big_integer_zero", "0\n0\n"),
+            ("big_integer_zero_controls", "0\n0\n0\n0\n0\n0\n1\n1\n-6\n408\n0\n"),
+        ] {
+            let source = try String(
+                contentsOf: repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/\(fixture).kt"),
+                encoding: .utf8
+            )
+            try withTemporaryFile(contents: source) { inputPath in
+                let outputBase = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(UUID().uuidString).path
+                defer { try? FileManager.default.removeItem(atPath: outputBase) }
+                let ctx = bigIntegerZeroContext(
+                    inputPath: inputPath, outputPath: outputBase,
+                    artifactPath: artifactPath, optLevel: optLevel
+                )
+                try runToKIR(ctx)
+                try assertNoDiagnosticErrors(ctx)
+                try LoweringPhase().run(ctx)
+                try CodegenPhase().run(ctx)
+                try LinkPhase().run(ctx)
+                let result = try CommandRunner.run(executable: outputBase, arguments: [])
+                #expect(result.exitCode == 0)
+                #expect(result.stderr.isEmpty)
+                #expect(result.stdout == expected, "\(fixture), artifact=\(true), \(optLevel)")
+            }
+        }
+    }
+
+    @Test
+    func testBigIntegerZeroRejectsReassignment() throws {
+        let artifactPath = try BigIntegerZeroArtifact.path.get()
+        let source = """
+        package consumer
+        import java.math.BigInteger
+        fun main() { BigInteger.ZERO = BigInteger.ONE }
+        """
+        try withTemporaryFile(contents: source) { inputPath in
+            let ctx = bigIntegerZeroContext(
+                inputPath: inputPath, outputPath: nil,
+                artifactPath: artifactPath, optLevel: .O0
+            )
+            do {
+                try runSema(ctx)
+            } catch {
+            }
+            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            #expect(errors.map(\.code) == ["KSWIFTK-SEMA-0014"])
+            #expect(errors.first?.message == "Val cannot be reassigned.")
+        }
+    }
+}
+
+private func bigIntegerZeroContext(
+    inputPath: String,
+    outputPath: String?,
+    artifactPath: String?,
+    optLevel: OptimizationLevel
+) -> CompilationContext {
+    CompilationContext(
+        options: CompilerOptions(
+            moduleName: "KUU2011BigIntegerZero",
+            inputs: [inputPath],
+            outputPath: outputPath ?? FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString).path,
+            emit: .executable, target: TargetTriple.hostDefault(), optLevel: optLevel,
+            includeStdlib: artifactPath == nil,
+            stdlibLibraryPath: artifactPath, allowDefaultStdlibLibrary: false
+        ),
+        sourceManager: SourceManager(), diagnostics: DiagnosticEngine(),
+        interner: StringInterner()
+    )
+}
+
+private enum BigIntegerZeroArtifact {
+    static let path: Result<String, Error> = Result {
+        let outputBase = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString).path
+        return try StdlibArtifactBuilder.build(
+            outputBase: outputBase,
+            target: TargetTriple.hostDefault()
+        )
+    }
+}
