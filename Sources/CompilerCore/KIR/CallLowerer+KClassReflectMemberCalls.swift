@@ -510,14 +510,12 @@ extension CallLowerer {
         }
 
         func descriptor(parameterTypes: [TypeID], returnType: TypeID) -> String {
-            let parameterTokens = parameterTypes.map { type in
-                let token = RuntimeTypeCheckToken.encode(type: type, sema: sema, interner: interner)
-                    & ~RuntimeTypeCheckToken.nullableFlag
-                return String(token)
-            }
-            let returnToken = RuntimeTypeCheckToken.encode(type: returnType, sema: sema, interner: interner)
-                & ~RuntimeTypeCheckToken.nullableFlag
-            return "\(parameterTokens.joined(separator: ","))|\(returnToken)|\(javaTypeName(returnType))"
+            javaMemberDescriptor(
+                parameterTypes: parameterTypes,
+                returnType: returnType,
+                returnName: javaTypeName(returnType),
+                sema: sema, interner: interner
+            )
         }
 
         func register(name: String, signature: String, flags: Int64 = 0) {
@@ -660,6 +658,22 @@ extension CallLowerer {
         }
     }
 
+    private func javaMemberDescriptor(
+        parameterTypes: [TypeID],
+        returnType: @autoclosure () -> TypeID,
+        returnName: @autoclosure () -> String,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> String {
+        let parameterTokens = parameterTypes.map { type in
+            String(RuntimeTypeCheckToken.encode(type: type, sema: sema, interner: interner)
+                & ~RuntimeTypeCheckToken.nullableFlag)
+        }
+        let returnToken = RuntimeTypeCheckToken.encode(type: returnType(), sema: sema, interner: interner)
+            & ~RuntimeTypeCheckToken.nullableFlag
+        return "\(parameterTokens.joined(separator: ","))|\(returnToken)|\(returnName())"
+    }
+
     func emitClassEnclosingMetadataRegistration(
         for classSymbol: SymbolID,
         typeTokenExpr: KIRExprID,
@@ -772,20 +786,17 @@ extension CallLowerer {
                 if constructorOwner?.kind == .enumClass {
                     parameterTypes = [sema.types.stringType, sema.types.intType] + parameterTypes
                 }
-                let parameterTokens = parameterTypes.map { type in
-                    String(RuntimeTypeCheckToken.encode(type: type, sema: sema, interner: interner)
-                        & ~RuntimeTypeCheckToken.nullableFlag)
-                }
-                let ownerType = sema.symbols.parentSymbol(for: enclosingMember.id)
-                    .map { sema.types.make(.classType(ClassType(classSymbol: $0, args: [], nullability: .nonNull))) }
-                    ?? sema.types.anyType
-                let returnToken = RuntimeTypeCheckToken.encode(type: ownerType, sema: sema, interner: interner)
-                    & ~RuntimeTypeCheckToken.nullableFlag
-                let returnName = sema.symbols.parentSymbol(for: enclosingMember.id)
-                    .flatMap { sema.symbols.symbol($0)?.fqName.map(interner.resolve).joined(separator: ".") }
-                    ?? enclosingClassName
-                    ?? "java.lang.Object"
-                memberSignature = "\(parameterTokens.joined(separator: ","))|\(returnToken)|\(returnName)"
+                memberSignature = javaMemberDescriptor(
+                    parameterTypes: parameterTypes,
+                    returnType: sema.symbols.parentSymbol(for: enclosingMember.id)
+                        .map { sema.types.make(.classType(ClassType(classSymbol: $0, args: [], nullability: .nonNull))) }
+                        ?? sema.types.anyType,
+                    returnName: sema.symbols.parentSymbol(for: enclosingMember.id)
+                        .flatMap { sema.symbols.symbol($0)?.fqName.map(interner.resolve).joined(separator: ".") }
+                        ?? enclosingClassName
+                        ?? "java.lang.Object",
+                    sema: sema, interner: interner
+                )
             } else if let signature = sema.symbols.functionSignature(for: enclosingMember.id) {
                 memberKind = 1
                 memberName = interner.resolve(enclosingMember.name)
@@ -794,16 +805,12 @@ extension CallLowerer {
                     parameterTypes.append(receiverType)
                 }
                 parameterTypes.append(contentsOf: signature.parameterTypes)
-                let parameterTokens = parameterTypes.map { type in
-                    String(RuntimeTypeCheckToken.encode(type: type, sema: sema, interner: interner)
-                        & ~RuntimeTypeCheckToken.nullableFlag)
-                }
-                let returnToken = RuntimeTypeCheckToken.encode(
-                    type: signature.returnType,
-                    sema: sema,
-                    interner: interner
-                ) & ~RuntimeTypeCheckToken.nullableFlag
-                memberSignature = "\(parameterTokens.joined(separator: ","))|\(returnToken)|\(javaReflectionTypeName(signature.returnType, sema: sema, interner: interner))"
+                memberSignature = javaMemberDescriptor(
+                    parameterTypes: parameterTypes,
+                    returnType: signature.returnType,
+                    returnName: javaReflectionTypeName(signature.returnType, sema: sema, interner: interner),
+                    sema: sema, interner: interner
+                )
             }
         }
 
