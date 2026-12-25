@@ -5787,6 +5787,21 @@ private fun caseCollectionMemberRewriteRanges() {
     println(unsignedNonEmpty.isEmpty())
     println(unsignedEmpty.count())
     println(unsignedNonEmpty.count())
+
+    // Wide signed endpoints with a sparse progression: every count is
+    // small enough for Int, but endpoint subtraction may exceed Int.MAX_VALUE.
+    println(IntProgression.fromClosedRange(Int.MIN_VALUE, Int.MAX_VALUE, Int.MAX_VALUE).count())
+    println(IntProgression.fromClosedRange(Int.MAX_VALUE, Int.MIN_VALUE, -Int.MAX_VALUE).count())
+    println(IntProgression.fromClosedRange(Int.MIN_VALUE, Int.MAX_VALUE, 1073741824).count())
+    println(IntProgression.fromClosedRange(Int.MAX_VALUE, Int.MIN_VALUE, -1073741824).count())
+    println(IntProgression.fromClosedRange(Int.MIN_VALUE, 0, Int.MAX_VALUE).count())
+    println(IntProgression.fromClosedRange(0, Int.MIN_VALUE, -Int.MAX_VALUE).count())
+    println(IntProgression.fromClosedRange(Int.MIN_VALUE, Int.MAX_VALUE, 2147483646).count())
+    println(IntProgression.fromClosedRange(Int.MAX_VALUE, Int.MIN_VALUE, -2147483646).count())
+    println(IntProgression.fromClosedRange(1, 7, 2).count())
+    println(IntProgression.fromClosedRange(7, 1, -2).count())
+    println(IntProgression.fromClosedRange(5, 1, 2).count())
+    println(IntProgression.fromClosedRange(Int.MIN_VALUE, Int.MIN_VALUE, 1).count())
 }
 
 fun compareUInts(a: UInt, b: UInt) = a compareTo b

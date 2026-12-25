@@ -497,7 +497,7 @@ extension LocalDeclTypeChecker {
     private func isStarProjectedArrayReceiver(_ receiverType: TypeID, sema: SemaModule, interner: StringInterner) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
         guard let (classType, symbol) = resolveClassTypeSymbol(receiverType, sema: sema),
-              symbol.name == knownNames.array,
+              symbol.fqName == knownNames.kotlinArrayFQName,
               let firstArg = classType.args.first,
               case .star = firstArg
         else {
