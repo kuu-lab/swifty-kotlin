@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 protocol RuntimeReaderInputStream: AnyObject {
     func readByte() -> Int
@@ -20,6 +21,7 @@ protocol RuntimeReaderCharSource: AnyObject {
     /// code unit (matching a Kotlin Char / `Reader.read()`).
     func read() -> Int
     func readLine() -> String?
+    /// Returns the runtime's lossless UTF-16 String representation.
     func readText() throws -> String
     func ready() -> Bool
     func close()
@@ -134,7 +136,7 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
                 pendingData.removeAll(keepingCapacity: false)
             }
         }
-        return String(decoding: data, as: UTF8.self)
+        return KotlinStringSurrogateEncoding.encode(String(decoding: data, as: UTF8.self))
     }
 
     func read() -> Int {
