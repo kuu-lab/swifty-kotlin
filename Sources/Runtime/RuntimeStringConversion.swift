@@ -565,17 +565,13 @@ private func runtimeBigDecimalIntegerBits(_ source: String) -> UInt64 {
     let value = parseBigDecimalParts(source)
     guard !value.digits.isEmpty, value.pointExponent > 0 else { return 0 }
 
-    let digits = Array(value.digits.utf8)
-    let integerDigitCount = value.pointExponent
-    let retainedDigitCount = min(integerDigitCount, digits.count)
+    let digits = value.digits.utf8.prefix(value.pointExponent)
     var bits: UInt64 = 0
-    if retainedDigitCount > 0 {
-        for index in 0 ..< retainedDigitCount {
-            bits = bits &* 10 &+ UInt64(digits[index] - UInt8(ascii: "0"))
-        }
+    for digit in digits {
+        bits = bits &* 10 &+ UInt64(digit - UInt8(ascii: "0"))
     }
 
-    let appendedZeroCount = integerDigitCount - retainedDigitCount
+    let appendedZeroCount = value.pointExponent - digits.count
     if appendedZeroCount >= 64 {
         bits = 0
     } else if appendedZeroCount > 0 {
