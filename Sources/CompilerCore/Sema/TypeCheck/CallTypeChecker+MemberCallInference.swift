@@ -537,6 +537,10 @@ extension CallTypeChecker {
             }
         }
 
+        if hasUnmappableBundledFlatMapArgumentLabel(request, receiverType: receiverType) {
+            return inferRegularMemberCall(request, receiverType: receiverType, locals: &locals)
+        }
+
         if let result = tryInferMemberCallEarlyReceiverSpecials(
             request,
             receiverType: receiverType,

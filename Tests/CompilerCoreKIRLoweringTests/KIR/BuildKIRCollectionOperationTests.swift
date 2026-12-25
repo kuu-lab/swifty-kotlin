@@ -445,4 +445,79 @@ extension BuildKIRRegressionTests {
     }
 }
 
+
+extension BuildKIRRegressionTests {
+    @Test func testBuildKIRKeepsCustomRangeToCallInIntRangeForLoop() throws {
+        let ranges = """
+        package kotlin.ranges
+
+        class IntRange(val first: Int, val last: Int) {
+            operator fun iterator(): RangeIterator = RangeIterator()
+        }
+
+        class RangeIterator {
+            operator fun hasNext(): Boolean = false
+            operator fun next(): Int = 0
+        }
+        """
+        let source = """
+        import kotlin.ranges.IntRange
+
+        operator fun Int.rangeTo(end: String): IntRange = IntRange(3, 5)
+
+        fun iterate(start: Int, end: String) {
+            for (item in start..end) {}
+        }
+        """
+        let ctx = try kirContext(from: [ranges, source], includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "iterate", in: module, interner: ctx.interner)
+        let rangeToCalls = kirCalls(in: body).filter { $0.callee == ctx.interner.intern("rangeTo") }
+        #expect(rangeToCalls.count == 1)
+        let rangeTo = try #require(rangeToCalls.first)
+        let range = try #require(rangeTo.result)
+        let boundReads = kirCalls(in: body).filter { call in
+            call.index > rangeTo.index && call.arguments == [range] && call.result != nil
+        }
+        #expect(boundReads.count == 2)
+        #expect(Set(boundReads.compactMap(\.result)).count == 2)
+    }
+}
+
+extension BuildKIRRegressionTests {
+    @Test func testIndexedBuiltinCompoundOperationsEmitPlannedCalls() throws {
+        let ctx = try kirContext(from: """
+        class Slots {
+            operator fun get(index: Int): Double = 2.5
+            operator fun set(index: Int, value: Double) {}
+        }
+
+        fun custom(slots: Slots, value: Float) {
+            slots[0] *= value
+        }
+
+        fun mixedArray(doubles: DoubleArray, floats: Array<Float>, int: Int, long: Long) {
+            doubles[0] += int
+            floats[0] *= long
+            doubles[0]++
+        }
+
+        fun arrayOps(unsigned: UIntArray, bytes: ByteArray) {
+            unsigned[0] /= 2u
+            unsigned[0] %= 3u
+            bytes[0]++
+        }
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let custom = try findKIRFunctionBody(named: "custom", in: module, interner: ctx.interner)
+        let customCallees = extractCallees(from: custom, interner: ctx.interner)
+        let getter = try #require(customCallees.firstIndex(of: "get"))
+        let setter = try #require(customCallees.firstIndex(of: "set"))
+        #expect(getter < setter)
+        #expect(customCallees.count(where: { $0 == "get" }) == 1)
+        #expect(customCallees.count(where: { $0 == "set" }) == 1)
+        _ = try findKIRFunctionBody(named: "mixedArray", in: module, interner: ctx.interner)
+        _ = try findKIRFunctionBody(named: "arrayOps", in: module, interner: ctx.interner)
+    }
+}
 #endif

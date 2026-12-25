@@ -109,5 +109,53 @@ extension JVMBackendTests {
             #expect(javaConsumer.stderr.isEmpty)
         }
     }
+
+
+    @Test
+    func stringByteConstructorsUseUtf8InsteadOfTheJvmDefaultCharset() throws {
+        try withWorkspace { root in
+            let source = """
+            fun main() {
+                println(java.nio.charset.Charset.defaultCharset().name())
+
+                val bytes = byteArrayOf(0x41, 0xc3.toByte(), 0xa9.toByte(), 0x5a)
+                val all = String(bytes)
+                val slice = String(bytes = bytes, offset = 1, length = 2)
+                val bad = String(byteArrayOf(0xc3.toByte(), 0x28), 0, 2)
+                println(all.map { it.code }.joinToString(","))
+                println(slice.map { it.code }.joinToString(","))
+                println(bad.map { it.code }.joinToString(","))
+                println(String(bytes, 1, 2, Charsets.ISO_8859_1).map { it.code }.joinToString(","))
+                val whole: (ByteArray) -> String = ::String
+                val range: (ByteArray, Int, Int) -> String = ::String
+                println(whole(bytes).map { it.code }.joinToString(","))
+                println(range(bytes, 1, 2).map { it.code }.joinToString(","))
+            }
+            """
+            let official = try m11Runtime()
+            let own = try ownStdlibLibrary().path
+            try source.write(to: root.appendingPathComponent("hello.kt"), atomically: true, encoding: .utf8)
+            let reference = try jvmTool("kotlinc", ["hello.kt", "-cp", official, "-d", "reference.jar"], root: root)
+            try #require(reference.exitCode == 0, "\(reference.stderr)")
+            let vmOptions = ["-Dfile.encoding=ISO-8859-1"]
+            let expected = try java(vmOptions + ["-cp", root.appendingPathComponent("reference.jar").path + ":" + official, "HelloKt"])
+            try #require(expected.exitCode == 0, "\(expected.stderr)")
+            #expect(expected.stderr.isEmpty)
+            // Ensure this test actually exercises a non-UTF-8 JVM default.
+            try #require(expected.stdout.hasPrefix("ISO-8859-1\n"))
+
+            for (name, runtime) in [("official", official), ("own", own)] {
+                let (candidate, exit, diagnostics) = try m22Build(
+                    root: root, sources: [("hello.kt", source)], name: name + ".jar", mode: .jvmJar,
+                    classpath: runtime.components(separatedBy: ":")
+                )
+                try #require(exit == 0, "\(diagnostics.map(\.message))")
+                let result = try java(vmOptions + ["-cp", candidate.path + ":" + runtime, "HelloKt"])
+                #expect(result.exitCode == 0, "\(result.stderr)")
+                #expect(result.stdout == expected.stdout)
+                #expect(result.stderr.isEmpty)
+            }
+        }
+    }
 }
 #endif
