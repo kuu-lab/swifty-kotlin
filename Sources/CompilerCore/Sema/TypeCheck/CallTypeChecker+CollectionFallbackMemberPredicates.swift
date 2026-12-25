@@ -1,6 +1,32 @@
 import RuntimeABI
 
 extension CallTypeChecker {
+    /// Source-backed List callbacks need ordinary applicability checks for
+    /// non-lambda arguments and unusual arities. Keep lambda contextual
+    /// inference and the stdlib-free compatibility path separate.
+    func requiresDeclaredListCallbackShape(
+        named name: InternedString,
+        args: [CallArgument],
+        receiverType: TypeID,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        let interner = ctx.interner
+        let names = KnownCompilerNames(interner: interner)
+        guard name == names.count || name == names.forEach,
+              ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
+        else { return false }
+        if name == names.count, args.isEmpty { return false }
+        if args.count == 1,
+           ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == true
+        {
+            return false
+        }
+        return sema.symbols.lookupAll(fqName: [
+            interner.intern("kotlin"), interner.intern("collections"), name,
+        ]).contains { sema.symbols.isSourceBackedSymbol($0) }
+    }
+
     func stdlibSurfaceOwnerKindsForCollectionFallback(
         isIterableReceiver: Bool,
         isListReceiver: Bool,
@@ -138,9 +164,6 @@ extension CallTypeChecker {
                         && (isAddAllArrayArgument || isAddAllSequenceArgument || isAddAllIterableArgument)
                 )
         }
-        if memberName == knownNames.putAll {
-            return isMutableMapReceiver
-        }
         if memberName == knownNames.requireNoNulls {
             return !isMapReceiver && (isNominalIterableReceiver || isListReceiver || isSetReceiver || isSequenceReceiver)
         }
@@ -255,7 +278,7 @@ extension CallTypeChecker {
              knownNames.maxWith, knownNames.maxWithOrNull,
              knownNames.minWith, knownNames.minWithOrNull:
             return argCount == 1
-        case knownNames.toCollection, knownNames.filterNotNullTo:
+        case knownNames.toCollection:
             return argCount == 1
         case knownNames.reduceTo:
             return argCount == 2
@@ -283,7 +306,7 @@ extension CallTypeChecker {
             return isMutableMapReceiver && argCount == 1
         case knownNames.minus:
             return (isListReceiver || isSetReceiver) && argCount == 1
-        case knownNames.foldRight, knownNames.foldIndexed, knownNames.foldRightIndexed:
+        case knownNames.foldRight, knownNames.foldIndexed:
             return argCount == 2
         case knownNames.reduceRight, knownNames.reduceRightIndexed, knownNames.reduceRightIndexedOrNull, knownNames.reduceRightOrNull, knownNames.reduceIndexed:
             return argCount == 1

@@ -49,6 +49,22 @@ extension JVMBackendTests {
             #expect(execution.exitCode == 0)
             #expect(execution.stdout == "2.0\n2.0\n2\n2\n2\n2\nb\ntrue\nnull\nnull\n2\nOK\n2.0\n2.0\n2\n2.0\n")
             #expect(execution.stderr.isEmpty)
+
+            let numberFixture = "numberCoreMetadata.kt"
+            let numberFixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let numberSource = try String(contentsOf: numberFixtures.appendingPathComponent(numberFixture), encoding: .utf8)
+            let numberExpected = try String(contentsOf: numberFixtures.appendingPathComponent("numberCoreMetadata.out"), encoding: .utf8)
+            try numberSource.write(to: root.appendingPathComponent(numberFixture), atomically: true, encoding: .utf8)
+            let numberLibrary = try ownStdlibLibrary().path
+            let numberJar = root.appendingPathComponent("number-core.jar").path
+            let numberCompilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", numberLibrary, numberFixture, "-d", numberJar], root: root)
+            try #require(numberCompilation.exitCode == 0, "\(numberCompilation.stderr)")
+            let numberRun = try java(["-Xverify:all", "-cp", numberJar + ":" + numberLibrary, "NumberCoreMetadataKt"])
+            #expect(numberRun.exitCode == 0, "\(numberRun.stderr)")
+            #expect(numberRun.stderr.isEmpty)
+            #expect(numberRun.stdout == numberExpected)
             let consumer = """
             public class Consumer {
                 public static void main(String[] args) throws Exception {

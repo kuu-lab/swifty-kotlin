@@ -317,15 +317,6 @@ extension CallTypeChecker {
             }
         }
 
-        // Nominal CharSequence receivers use their normal members and visible
-        // extensions. Keep the prior structural String route separate.
-        if request.sema.types.makeNonNullable(lookupReceiverType) == request.sema.types.stringType,
-           let boundType = tryBindStringSliceFallback(
-            request, receiverType: lookupReceiverType, argTypes: argTypes, existingCandidates: allCandidates
-        ) {
-            return boundType
-        }
-
         let hasReceiverMember = driver.helpers.collectMemberFunctionCandidates(
             named: request.calleeName, receiverType: memberLookupType, sema: request.sema, interner: request.interner
         ).contains {

@@ -1,7 +1,7 @@
 /-
 Record-shaped routing and ABI plan for JVM property delegate calls.
 -/
-import ParserProofs.JVMMemberCallRoutingPlans
+import ParserProofs.JVMMemberInteropPlans
 
 namespace ParserProofs.Runtime.JVMDelegateCallRouting
 

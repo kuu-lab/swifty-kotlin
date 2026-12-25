@@ -2,10 +2,22 @@
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFTransformCases(locals: inout LocalBindings) -> TypeID? {
+        // Sequence overloads must be resolved from their declarations.
+        // Keep Collection/Iterable fallback behavior until their own migration.
+        if isSequenceReceiver, calleeName == knownNames.flatMap || calleeName == knownNames.flatMapIndexed {
+            didReturnNil = true
+            return nil
+        }
         switch calleeName {
         case knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count,
              knownNames.sum, knownNames.average:
+            if checker.requiresDeclaredListCallbackShape(
+                named: calleeName, args: args, receiverType: receiverType, ctx: ctx
+            ) {
+                didReturnNil = true
+                return nil
+            }
             if args.isEmpty {
                 switch calleeName {
                 case knownNames.count: resultType = sema.types.intType
