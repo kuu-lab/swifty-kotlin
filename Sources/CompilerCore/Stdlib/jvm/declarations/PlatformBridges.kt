@@ -200,10 +200,6 @@ fun __jvmExecutableSynthetic(method: Any): Boolean = false
 fun __jvmConstructorInvoke(constructor: Any, arguments: Array<Any?>): Any = null!!
 fun __jvmSetAccessible(element: Any, accessible: Boolean): Unit {}
 fun __jvmInvocationCause(exception: Any): Throwable? = null
-fun __jvmFieldName(field: Any): String = null!!
-fun __jvmFieldGet(field: Any, receiver: Any?): Any? = null
-fun __jvmFieldSet(field: Any, receiver: Any?, value: Any?): Unit {}
-fun __jvmFieldModifiers(field: Any): Int = 0
 fun __jvmRepeatableContainer(annotation: Any): Any = null!!
 fun __jvmAnnotationType(annotation: Annotation): Any = null!!
 fun __jvmComponentType(type: Any): Any = null!!

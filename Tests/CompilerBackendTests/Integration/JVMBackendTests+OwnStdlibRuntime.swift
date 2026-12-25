@@ -676,6 +676,75 @@ extension JVMBackendTests {
         }
     }
 
+    @Test
+    func ownStdlibOrdinaryJavaFieldsPreserveReflectionAndDebugMetadata() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            import kotlin.reflect.*
+            import kotlin.reflect.full.*
+            object Singleton
+            class Container { companion object }
+            class Sample(@JvmField val count: Int)
+            object StaticOwner { @JvmField val number = 17 }
+            const val TOP = 42
+            class Delegated {
+                val hidden by lazy { 91 }
+                fun property() = this::hidden
+            }
+            fun main() {
+                println(Singleton::class.objectInstance === Singleton)
+                println(Container.Companion::class.objectInstance === Container.Companion)
+                println(Sample::class.members.first { it.name == "count" }.call(Sample(7)))
+                println(StaticOwner::class.members.first { it.name == "number" }.call())
+                println(::TOP.call())
+                try {
+                    Delegated().property().getDelegate()
+                    println("unexpected")
+                } catch (e: Exception) {
+                    println(e::class.simpleName)
+                }
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["Probe.kt", "-cp", m11Runtime(), "-d", "stock.jar"], root: root)
+            let linked = try java(["-cp", root.appendingPathComponent("stock.jar").path + ":" + library.path, "ProbeKt"])
+            #expect(linked.exitCode == 0)
+            #expect(linked.stderr.isEmpty)
+            #expect(linked.stdout == "true\ntrue\n7\n17\n42\nIllegalPropertyDelegateAccessException\n")
+            // Own-only annotation transport for static @JvmField is a separate
+            // existing gap; exercise the other field paths without that input.
+            let ownSource = source.components(separatedBy: "\n").filter {
+                !$0.contains("StaticOwner::class.members")
+            }.joined(separator: "\n")
+            try ownSource.write(to: root.appendingPathComponent("OwnProbe.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "OwnProbe.kt", "-d", "own.jar"], root: root)
+            let own = try java(["-cp", root.appendingPathComponent("own.jar").path + ":" + library.path, "OwnProbeKt"])
+            #expect(own.exitCode == 0)
+            #expect(own.stderr.isEmpty)
+            #expect(own.stdout == "true\ntrue\n7\n42\nIllegalPropertyDelegateAccessException\n")
+
+            try """
+            @kotlin.coroutines.jvm.internal.DebugMetadata(c="Example", f="Example.kt", l={11,22}, m="run", n={}, s={}, i={})
+            public class DebugFrame extends kotlin.coroutines.jvm.internal.BaseContinuationImpl {
+                private int label = 2;
+                public DebugFrame() { super(null); }
+                @Override public kotlin.coroutines.CoroutineContext getContext() { return kotlin.coroutines.EmptyCoroutineContext.INSTANCE; }
+                @Override public Object invokeSuspend(Object value) { return value; }
+                public static void main(String[] args) {
+                    StackTraceElement row = new DebugFrame().getStackTraceElement();
+                    System.out.println(row.getClassName() + ":" + row.getMethodName() + ":" + row.getFileName() + ":" + row.getLineNumber());
+                }
+            }
+            """.write(to: root.appendingPathComponent("DebugFrame.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["-cp", m11Runtime(), "DebugFrame.java"], root: root)
+            let debug = try java(["-cp", root.path + ":" + library.path, "DebugFrame"])
+            #expect(debug.exitCode == 0)
+            #expect(debug.stderr.isEmpty)
+            #expect(debug.stdout == "Example:run:Example.kt:22\n")
+        }
+    }
+
     @Test(arguments: Self.separatelyNamedOwnStdlibCases + Self.ownStdlibCases)
     func officialKotlinRuntimeRegression(name: String) throws {
         let library = try JVMOwnStdlibCache.shared.library()
