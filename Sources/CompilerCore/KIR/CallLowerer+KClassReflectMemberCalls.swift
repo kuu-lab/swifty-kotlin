@@ -540,12 +540,16 @@ extension CallLowerer {
             ))
         }
 
+        func javaMethodVisibilityFlags(for child: SemanticSymbol) -> Int64 {
+            child.visibility == .public || child.visibility == .internal ? 2 : 0
+        }
+
         for childID in sema.symbols.declaredChildren(of: owner.id) {
             guard let child = sema.symbols.symbol(childID) else { continue }
             switch child.kind {
             case .function:
                 guard let signature = sema.symbols.functionSignature(for: childID) else { continue }
-                let visibilityFlags: Int64 = child.visibility == .public || child.visibility == .internal ? 2 : 0
+                let visibilityFlags = javaMethodVisibilityFlags(for: child)
                 register(
                     name: interner.resolve(child.name),
                     signature: descriptor(parameterTypes: signature.parameterTypes, returnType: signature.returnType),
@@ -553,7 +557,7 @@ extension CallLowerer {
                 )
             case .property:
                 guard let propertyType = sema.symbols.propertyType(for: childID) else { continue }
-                let visibilityFlags: Int64 = child.visibility == .public || child.visibility == .internal ? 2 : 0
+                let visibilityFlags = javaMethodVisibilityFlags(for: child)
                 let propertyName = interner.resolve(child.name)
                 let getterName: String
                 if propertyName.hasPrefix("is"),
