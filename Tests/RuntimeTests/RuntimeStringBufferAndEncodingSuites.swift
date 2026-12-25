@@ -132,6 +132,31 @@ import RuntimeABI
 @testable import Runtime
 import Testing
 
+@Suite(.serialized, .runtimeIsolation(.gcOnly))
+struct RuntimeStringWriterEncodingTests {
+    @Test
+    func stringWriterPreservesLogicalUtf16UnitsAcrossWrites() {
+        let writer = __kk_string_writer_new_default()
+        let pieces: [[UInt16]] = [
+            [0xD800],
+            [0x41, 0xDC00, 0xE800, 0xE000],
+            [0xD83D],
+            [0xDE00, 0xDFFF],
+        ]
+        var expected: [UInt16] = []
+        var thrown = 0
+        for units in pieces {
+            let text = runtimeMakeStringRaw(runtimeKotlinStringFromUTF16CodeUnits(units))
+            _ = __kk_buffered_writer_write(writer, text, &thrown)
+            #expect(thrown == 0)
+            expected.append(contentsOf: units)
+            let result = __kk_string_writer_to_string(writer)
+            #expect(runtimeStringUTF16CodeUnits(result) == expected)
+            #expect(kk_char_sequence_length(result) == expected.count)
+        }
+    }
+}
+
 @Suite(.serialized)
 struct RuntimeStringSurrogateEncodingTests {
     @Test
