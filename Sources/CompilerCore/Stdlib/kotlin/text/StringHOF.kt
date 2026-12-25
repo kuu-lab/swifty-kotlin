@@ -451,10 +451,6 @@ public inline fun CharSequence.firstOrNull(predicate: (Char) -> Boolean): Char? 
     return null
 }
 
-public fun CharSequence.any(): Boolean {
-    return !isEmpty()
-}
-
 @SinceKotlin("1.3")
 @kotlin.internal.InlineOnly
 public inline fun CharSequence.random(): Char {
@@ -499,10 +495,6 @@ public fun CharSequence.all(predicate: (Char) -> Boolean): Boolean {
         i++
     }
     return true
-}
-
-public fun CharSequence.none(): Boolean {
-    return isEmpty()
 }
 
 public inline fun CharSequence.none(predicate: (Char) -> Boolean): Boolean {
