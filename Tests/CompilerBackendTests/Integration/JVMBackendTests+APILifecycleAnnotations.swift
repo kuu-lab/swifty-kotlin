@@ -164,4 +164,53 @@ extension JVMBackendTests {
         }
     }
 }
+
+extension JVMBackendTests {
+    @Test
+    func sinceKotlinAnnotationsEmitLikeKotlinStdlib() throws {
+        let mode: EmitMode = .jvmClass
+        let source = """
+        @SinceKotlin("1.5")
+        @DeprecatedSinceKotlin(warningSince = "1.6", errorSince = "1.8")
+        fun main() { println("ok") }
+        """
+        try withWorkspace { root in
+            let result = try compile(source, root: root, mode: .jvmClass)
+            #expect(result.0 == 0, "\(result.1.map(\.message))")
+            let app = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let inspection = try javap(["-v", "-p", "-classpath", app.path, "HelloKt"])
+            #expect(inspection.exitCode == 0, "\(inspection.stderr)")
+            let invisible = inspection.stdout.components(separatedBy: "RuntimeInvisibleAnnotations:")
+            #expect(invisible.count > 1, "\(inspection.stdout)")
+            #expect(invisible[1].contains("kotlin.SinceKotlin("), "\(inspection.stdout)")
+            #expect(invisible[1].contains("version=\"1.5\""), "\(inspection.stdout)")
+            let visible = inspection.stdout.components(separatedBy: "RuntimeVisibleAnnotations:")
+            #expect(visible.count > 1, "\(inspection.stdout)")
+            #expect(visible.contains { $0.contains("kotlin.DeprecatedSinceKotlin(") && $0.contains("warningSince=\"1.6\"") && $0.contains("errorSince=\"1.8\"") }, "\(inspection.stdout)")
+        }
+    }
+
+    @Test
+    func wasExperimentalRejectsUserUsageLikeKotlinc() throws {
+        let source = """
+        annotation class Marker
+        @WasExperimental(markerClass = [Marker::class])
+        fun main() { println("ok") }
+        """
+        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-0044", messageContains: "internal", severity: .error, expectedExitCode: 1, outputShouldBeAbsent: true, mode: .jvmClass)
+    }
+
+    @Test
+    func sinceKotlinDeclarationsAreInjectedForConsumers() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let paths = manifest.declarations.map(\.path)
+        #expect(paths.contains("kotlin/SinceKotlin.kt"))
+        #expect(paths.contains("kotlin/DeprecatedSinceKotlin.kt"))
+        #expect(paths.contains("kotlin/WasExperimental.kt"))
+        for path in ["kotlin/SinceKotlin.kt", "kotlin/DeprecatedSinceKotlin.kt", "kotlin/WasExperimental.kt"] {
+            let data = try JVMStdlibCatalog.read(path)
+            #expect(String(decoding: data, as: UTF8.self).hasPrefix("package kotlin"))
+        }
+    }
+}
 #endif
