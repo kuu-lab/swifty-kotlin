@@ -1384,25 +1384,45 @@ struct DeclarationPositionValidator {
         name == "of" || operatorConvention(name) != nil
     }
 
-    private static func operatorConvention(_ name: String) -> LeanBindings.Runtime.OperatorEligibility.Convention? {
+    static func operatorRequiresAnyEqualsOverride(_ name: String) -> Bool {
+        operatorConvention(name)?.eligibility == .equals
+    }
+
+    enum OperatorResultRequirement {
+        case boolean
+        case int
+        case unit
+        case receiverSupertype
+    }
+
+    static func operatorResultRequirement(_ name: String) -> OperatorResultRequirement? {
+        operatorConvention(name)?.result
+    }
+
+    private static func operatorConvention(
+        _ name: String
+    ) -> (eligibility: LeanBindings.Runtime.OperatorEligibility.Convention, result: OperatorResultRequirement?)? {
         switch name {
-        case "get": .indexedGet
-        case "set": .indexedSet
-        case "getValue": .getValue
-        case "setValue": .setValue
-        case "provideDelegate": .provideDelegate
-        case "invoke": .invoke
-        case "inc": .increment
-        case "dec": .decrement
-        case "equals": .equals
-        case "iterator", "next", "hasNext", "unaryPlus", "unaryMinus", "not", "inv":
-            .unary
-        case "contains", "rangeTo", "rangeUntil", "compareTo",
-             "plus", "minus", "times", "div", "rem",
-             "plusAssign", "minusAssign", "timesAssign", "divAssign", "remAssign":
-            .binary
+        case "get": (.indexedGet, nil)
+        case "set": (.indexedSet, nil)
+        case "getValue": (.getValue, nil)
+        case "setValue": (.setValue, nil)
+        case "provideDelegate": (.provideDelegate, nil)
+        case "invoke": (.invoke, nil)
+        case "inc": (.increment, .receiverSupertype)
+        case "dec": (.decrement, .receiverSupertype)
+        case "equals": (.equals, nil)
+        case "hasNext": (.unary, .boolean)
+        case "iterator", "next", "unaryPlus", "unaryMinus", "not", "inv":
+            (.unary, nil)
+        case "contains": (.binary, .boolean)
+        case "compareTo": (.binary, .int)
+        case "plusAssign", "minusAssign", "timesAssign", "divAssign", "remAssign":
+            (.binary, .unit)
+        case "rangeTo", "rangeUntil", "plus", "minus", "times", "div", "rem":
+            (.binary, nil)
         default:
-            isLegalComponentName(name) ? .unary : nil
+            isLegalComponentName(name) ? (.unary, nil) : nil
         }
     }
 
@@ -1425,7 +1445,7 @@ struct DeclarationPositionValidator {
             return nil
         }
         let input = OperatorEligibilityInput(
-            convention: convention,
+            convention: convention.eligibility,
             isMember: isMember,
             isExtension: isExtension,
             isSuspend: isSuspend,

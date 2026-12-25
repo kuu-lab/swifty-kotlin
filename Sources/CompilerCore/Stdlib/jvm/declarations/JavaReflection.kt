@@ -4,6 +4,8 @@ class Class<T> : java.lang.reflect.Type {
     val simpleName: kotlin.String get() = ""
     val isAnnotation: Boolean get() = false
     val enumConstants: Array<T>? get() = null
+    external fun isArray(): Boolean
+    external fun isInterface(): Boolean
     fun isInstance(value: Any?): Boolean = false
     fun isAssignableFrom(type: Class<*>): Boolean = false
     fun getDeclaredField(name: kotlin.String): java.lang.reflect.Field = null!!

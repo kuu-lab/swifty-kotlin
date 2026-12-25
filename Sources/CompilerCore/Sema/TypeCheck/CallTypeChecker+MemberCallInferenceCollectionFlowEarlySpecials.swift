@@ -173,6 +173,17 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
+            if !safeCall,
+               receiverClassifier.isArrayLikeType(nonNullOtherType),
+               hasDeclaredBundledExtensionForRecovery(locals: locals)
+            {
+                // An actual declaration resolver distinguishes Array<out R>
+                // from Iterable<R> and rejects primitive/nullable RHS shape,
+                // invalid labels, arity or transforms. Do not select the first
+                // same-arity source declaration using only the member name.
+                didReturnNil = true
+                return nil
+            }
             let otherMatchesBundledShape = nonNullOtherType == sema.types.anyType
                 || checker.typeContainsErrorType(nonNullOtherType, sema: sema)
                 || driver.helpers.allNominalSymbols(
@@ -316,6 +327,20 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferGenericOnEachSpecial(locals: inout LocalBindings) -> TypeID? {
         if isSourceBackedGenericOnEach {
             guard args.count == 1 else {
+                didReturnNil = true
+                return nil
+            }
+            // A named callback value has a fixed function type. For a real
+            // Set source declaration, ordinary resolution must check its
+            // parameter/return constraints and lexical overloads instead of
+            // assigning a contextual type and unconditionally binding by name.
+            if isSetReceiver, !safeCall,
+               case .nameRef = ast.arena.expr(args[0].expr),
+               resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema)?.symbol.fqName
+                    == knownNames.kotlinCollectionsSetFQName,
+               let declaration = bundledGenericOnEachSourceFunction(typeArgumentCount: 2),
+               !sema.symbols.isSyntheticStubSymbol(declaration)
+            {
                 didReturnNil = true
                 return nil
             }

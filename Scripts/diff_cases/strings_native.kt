@@ -188,6 +188,23 @@ private fun caseCodegenCharDirectionalityNames() {
 
 private fun caseCodegenCharDirectionalityArabic() {
     println('\u0627'.directionality)
+    // Every supported class, Unicode 15 unassigned/surrogate cases, and
+    // all four isolate directions rejected by Kotlin's directionality enum.
+    val codes = intArrayOf(
+        0x0378, 0x0041, 0x05BE, 0x0608, 0x0030, 0x002B, 0x0023, 0x0600,
+        0x002C, 0x0300, 0x0000, 0x000A, 0x0009, 0x000C, 0x0021, 0x202A,
+        0x202D, 0x202B, 0x202E, 0x202C, 0x2066, 0x2067, 0x2068, 0x2069,
+        0x05B0, 0x06F5, 0x200E, 0x2060, 0xD800, 0xDFFF, 0xE000, 0xFFFF
+    )
+    for (code in codes) {
+        try {
+            val entry = code.toChar().directionality
+            println("$code:${entry.name}:${entry.ordinal}:${entry === CharDirectionality.entries[entry.ordinal]}")
+        } catch (e: IllegalArgumentException) {
+            println("$code:${e.message}")
+        }
+    }
+    println('A'.directionality::class == CharDirectionality::class)
 }
 
 private fun case_char_is_java_identifier_part_typical_values() {
@@ -4492,6 +4509,35 @@ private fun caseMigratedHexFormatBuilder() {
     println(255.toHexString(HexFormat { number.removeLeadingZeros = true }))
 }
 
+private fun caseHexFormatDescriptions() {
+    val format = HexFormat.Default
+    println(format.upperCase)
+    println(format.bytes.byteSeparator)
+    println(format.number.minLength)
+    println(format.toString())
+    val custom = HexFormat {
+        upperCase = true
+        bytes {
+            bytesPerLine = 8
+            bytesPerGroup = 2
+            groupSeparator = "a\nb\rc"
+            byteSeparator = ":"
+            bytePrefix = "["
+            byteSuffix = "]"
+        }
+        number {
+            prefix = "0x"
+            suffix = "h"
+            removeLeadingZeros = true
+            minLength = 4
+        }
+    }
+    // Keep embedded newline/CR characters observable despite runner CR normalization.
+    println(custom.toString().replace("\r", "<CR>"))
+    println(custom.bytes.toString().replace("\r", "<CR>"))
+    println(custom.number.toString())
+}
+
 private class MigratedIfEmptyCountingCharSequence(private val value: String) : CharSequence {
     var lengthReads: Int = 0
     var getCalls: Int = 0
@@ -4581,6 +4627,8 @@ fun main() {
     caseMigratedCharSequenceIfEmptyOnlyReadsLength()
     println("[migrated_hex_format_builder]")
     caseMigratedHexFormatBuilder()
+    println("[hex_format_descriptions]")
+    caseHexFormatDescriptions()
 
     println("[bundled_bit_count]")
     caseBitCountFunctionsExecuteThroughBundledKotlin()
