@@ -227,30 +227,6 @@ public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: 
 }
 
 
-public inline fun <S, T : S> Sequence<T>.reduceIndexed(operation: (index: Int, acc: S, T) -> S): S {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) throw UnsupportedOperationException("Empty sequence can't be reduced.")
-    var index = 1
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
-}
-
-public inline fun <S, T : S> Sequence<T>.reduceIndexedOrNull(operation: (index: Int, acc: S, T) -> S): S? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var index = 1
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
-}
-
 @KsSymbolName("kk_sequence_to_list")
 public fun <T> Sequence<T>.toList(): List<T> {
     val result = mutableListOf<T>()
@@ -566,15 +542,6 @@ public fun <T> Sequence<T>.minus(predicate: (T) -> Boolean): Sequence<T> {
     }
 }
 
-public fun <T> Sequence<T>.ifEmpty(defaultValue: () -> Sequence<T>): Sequence<T> = sequence {
-    val iterator = this@ifEmpty.iterator()
-    if (iterator.hasNext()) {
-        yieldAll(iterator)
-    } else {
-        yieldAll(defaultValue())
-    }
-}
-
 // These checks use the iterator directly: materializing the sequence reads
 // past the first decisive element, including for the zero-argument checks.
 public fun <T> Sequence<T>.any(): Boolean = this.iterator().hasNext()
@@ -726,68 +693,4 @@ public inline fun <T> Sequence<T>.sumOf(selector: (T) -> ULong): ULong {
     var sum = 0uL
     for (element in this) sum += selector(element)
     return sum
-}
-
-// KUU-1413: These averages mirror the Iterable counterparts in Iterables.kt —
-// Double accumulation and NaN for empty input — while iterating lazily instead
-// of materializing. Sequence<Int>.average() lives in SequenceAggregateHOF.kt
-// (kotlin.collections) alongside the Int sum decl.
-private fun checkSequenceAverageCountOverflow(count: Int): Int {
-    if (count < 0) throw ArithmeticException("Count overflow has happened.")
-    return count
-}
-
-public fun Sequence<Byte>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        checkSequenceAverageCountOverflow(count)
-    }
-    return if (count == 0) Double.NaN else sum / count
-}
-
-public fun Sequence<Short>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        checkSequenceAverageCountOverflow(count)
-    }
-    return if (count == 0) Double.NaN else sum / count
-}
-
-public fun Sequence<Long>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        checkSequenceAverageCountOverflow(count)
-    }
-    return if (count == 0) Double.NaN else sum / count
-}
-
-public fun Sequence<Float>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        checkSequenceAverageCountOverflow(count)
-    }
-    return if (count == 0) Double.NaN else sum / count
-}
-
-public fun Sequence<Double>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        checkSequenceAverageCountOverflow(count)
-    }
-    return if (count == 0) Double.NaN else sum / count
 }
