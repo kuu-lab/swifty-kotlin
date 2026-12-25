@@ -41,6 +41,36 @@ private fun observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(valu
 
 fun applyTextReferenceAsUnit(f: (String) -> Unit) { f("x") }
 
+private class ValueObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun valuesEscape(src: CharSequence): Int {
+    src.maxOfWith(Comparator<Int> { a, b -> a - b }) { if (it == 'b') return 42 else it.code }
+    return -1
+}
+private fun caseCharSequenceComparatorValues() {
+    val cmp = Comparator<Int> { a, b -> a - b }
+    val empty: CharSequence = ""
+    try { println(empty.minOfWith<Int>(cmp) { error("empty") }) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(empty.maxOfWith<Int>(cmp) { error("empty") }) } catch (e: NoSuchElementException) { println(e.message) }
+    println(empty.minOfWithOrNull<Int>(cmp) { error("empty") }); println(empty.maxOfWithOrNull<Int>(cmp) { error("empty") })
+    val one: CharSequence = "q"; var calls = 0; println(one.minOfWith(cmp) { calls++; it.code }); println(calls)
+    val text: CharSequence = "zabbA"; println(text.maxOfWith(cmp) { -it.code }); println(text.minOfWith(cmp) { -it.code })
+    val equal = Comparator<String> { _, _ -> 0 }; println(text.minOfWithOrNull(equal) { it.toString() }); println(text.maxOfWithOrNull(equal) { it.toString() })
+    val o = ValueObserved("cbba"); println(o.minOfWith(comparator = cmp, selector = { it.code })); println("${o.lengths}:${o.reads}")
+    val p = ValueObserved("cbba"); println(p.maxOfWithOrNull(cmp) { it.code }); println("${p.lengths}:${p.reads}")
+    val b = StringBuilder("cbd"); println(b.minOfWith(cmp) { if (it == 'b') b.append('a'); it.code }); println(b)
+    val nulls = Comparator<String?> { a, b -> if (a == b) 0 else if (a == null) -1 else if (b == null) 1 else a.compareTo(b) }
+    println(text.minOfWith(nulls) { if (it == 'b') null else it.toString() })
+    println(text.maxOfWithOrNull(nulls) { if (it == 'b') null else it.toString() })
+    println(valuesEscape("ab")); println(valuesEscape("ac"))
+}
+
 private fun caseKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes() {
     val f = String::trimIndent
     observeKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(listOf("  a", "  b").map(f))
@@ -84,7 +114,50 @@ private fun observeStringExtensionFormatDoesNotCaptureUserDeclaration(value: Any
 }
 
 fun String.format(vararg args: Any?): String = "local:" + this + ":" + args.size
+private class SelectedObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequenceSelectedExtrema() {
+    val empty: CharSequence = ""; println(empty.minOfOrNull<Int> { error("empty") }); println(empty.maxOfOrNull<Int> { error("empty") })
+    try { empty.minOf<Int> { error("empty") } } catch (e: NoSuchElementException) { println(e.message) }
+    try { empty.maxOf<Int> { error("empty") } } catch (e: NoSuchElementException) { println(e.message) }
+    val text: CharSequence = "abc"; println(text.minOf { it.code }); println(text.maxOf { it.code })
+    println(text.minOfOrNull { it.toString() }); println(text.maxOfOrNull { it.toString() })
+    println(text.minOf { if (it == 'b') Double.NaN else it.code.toDouble() })
+    println(text.maxOf { if (it == 'b') Double.NaN else it.code.toDouble() })
+    println(text.minOfOrNull { if (it == 'b') Float.NaN else it.code.toFloat() })
+    println(text.maxOfOrNull { if (it == 'b') Float.NaN else it.code.toFloat() })
+    println(text.minOf { it.code.toFloat() }); println(text.maxOf { it.code.toFloat() })
+    println(text.minOfOrNull { it.code.toDouble() }); println(text.maxOfOrNull { it.code.toDouble() })
+    val zero: CharSequence = "ab"
+    println(1.0 / zero.minOf { if (it == 'a') 0.0 else -0.0 })
+    println(1.0 / zero.maxOf { if (it == 'a') -0.0 else 0.0 })
+    println(1f / zero.minOfOrNull { if (it == 'a') 0f else -0f }!!)
+    println(1f / zero.maxOfOrNull { if (it == 'a') -0f else 0f }!!)
+    val o = SelectedObserved("cbba"); println(o.minOf { it.code }); println("${o.lengths}:${o.reads}")
+    val b = StringBuilder("cbd"); println(b.minOf { if (it == 'b') b.append('a'); it.code }); println(b)
+}
+
 private fun caseStringExtensionFormatDoesNotCaptureUserDeclaration() { observeStringExtensionFormatDoesNotCaptureUserDeclaration("value".format(1, 2)) }
+
+private fun caseStringBuilderAndBufferConstructorSnapshots() {
+    val builder = StringBuilder("ab")
+    val fromBuilder = String(stringBuilder = builder)
+    builder.append("c")
+    println(fromBuilder)
+    println(builder.toString())
+
+    val buffer = java.lang.StringBuffer("de")
+    val fromBuffer = String(stringBuffer = buffer)
+    buffer.append("f")
+    println(fromBuffer)
+    println(buffer.toString())
+}
 
 private fun caseRangedTextEncoding() {
     checkTextRuntime("abc".encodeToByteArray(1, 3, false).toList(), "[98, 99]")
@@ -298,6 +371,29 @@ private fun caseFileResolvePaths() {
 }
 
 fun m19BuilderEarly(): Int { "abc".map { if (it == 'b') return 42; it }; return 0 }
+private class MinimumObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequenceComparatorMinimumBounds() {
+    val cmp = Comparator<Char> { x, y -> x.code - y.code }
+    val o = MinimumObserved("cbba"); var calls = 0
+    println(o.minWith(comparator = Comparator { a, b -> calls++; a.code - b.code })); println("${o.lengths}:${o.reads}:$calls")
+    val p = MinimumObserved("cbba"); println(p.minWithOrNull(cmp)); println("${p.lengths}:${p.reads}")
+    val empty = MinimumObserved(""); try { empty.minWith(cmp) } catch (e: NoSuchElementException) { println(e.message) }
+    println("${empty.lengths}:${empty.reads}")
+    val empty2 = MinimumObserved(""); println(empty2.minWithOrNull(cmp)); println("${empty2.lengths}:${empty2.reads}")
+    val one = MinimumObserved("x"); println(one.minWith(Comparator { _, _ -> error("single") })); println("${one.lengths}:${one.reads}")
+    val b = StringBuilder("cbd"); println(b.minWith(Comparator { a, c -> if (c == 'b') b.append('a'); a.code - c.code })); println(b)
+    val c = StringBuilder("cbd"); println(c.minWithOrNull(Comparator { a, x -> if (x == 'b') c.append('a'); a.code - x.code })); println(c)
+    val text: CharSequence = "cba"; println(text.minWith(Comparator { _, _ -> 0 }))
+    val broad: Comparator<Any> = Comparator { a, b -> a.toString().compareTo(b.toString()) }; println(text.minWithOrNull(broad))
+}
+
 private fun caseOwnedM19BuilderAndInlineText() {
     val b = StringBuilder("ab"); b.append(charArrayOf('界', 'Z')).append(42).append(true)
     println(b); println(b.length); b[0] = 'A'; println(b[0])
@@ -521,6 +617,34 @@ private fun caseCharConversionAndCategories() {
     checkTextRuntime('a'.uppercaseChar(), "A")
 }
 
+private class SelectorObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun selectorEscape(src: CharSequence): Int {
+    src.maxBy { if (it == 'b') return 42 else it.code }
+    return -1
+}
+private fun caseCharSequenceSelectorExtrema() {
+    val empty: CharSequence = ""
+    try { println(empty.minBy<Int> { error("empty") }) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(empty.maxBy<Int> { error("empty") }) } catch (e: NoSuchElementException) { println(e.message) }
+    println(empty.minByOrNull<Int> { error("empty") }); println(empty.maxByOrNull<Int> { error("empty") })
+    val one: CharSequence = "q"; println(one.minBy<Int> { error("single") }); println(one.maxByOrNull<Int> { error("single") })
+    val text: CharSequence = "zabbA"; println(text.minBy { -it.code }); println(text.maxBy { -it.code })
+    println(text.minByOrNull { 0 }); println(text.maxByOrNull { 0 })
+    val o = SelectorObserved("cbba"); var calls = 0
+    println(o.minBy(selector = { calls++; it.code })); println("${o.lengths}:${o.reads}:$calls")
+    val p = SelectorObserved("cbba"); println(p.maxByOrNull { it.code }); println("${p.lengths}:${p.reads}")
+    val b = StringBuilder("cbd"); println(b.minBy { if (it == 'b') b.append('a'); it.code }); println(b)
+    println(selectorEscape("ab")); println(selectorEscape("ac"))
+    println(text.minBy { it.toString() }); println(text.maxBy { it.toString() })
+}
+
 private fun casePrecompiledCharIndexOfAny() {
     val value: CharSequence = "https://test"
     println(value.indexOfAny(charArrayOf('/', ':')))
@@ -590,10 +714,36 @@ private fun caseOwnedM19RegexBoundariesAndCallbacks() {
     try { "abc".windowed(1, step = 0) } catch (e: IllegalArgumentException) { println("step") }
 }
 
+private fun caseStringRangeReplacement() {
+    val s = "hello"
+    val r = StringBuilder("XY")
+    val a: String = s.replaceRange(startIndex = 1, endIndex = 3, replacement = r)
+    val b: String = s.replaceRange(1..2, r)
+    val c: String = s.removeRange(startIndex = 1, endIndex = 3)
+    val d: String = s.removeRange(1..2)
+    println(a); println(b); println(c); println(d)
+    val cs: CharSequence = StringBuilder("hello")
+    val e = cs.replaceRange(1, 3, r)
+    val f = cs.replaceRange(1..2, r)
+    val g = cs.removeRange(1, 3)
+    val h = cs.removeRange(1..2)
+    println("$e:${e is StringBuilder}"); println("$f:${f is StringBuilder}")
+    println("$g:${g is StringBuilder}"); println("$h:${h is StringBuilder}")
+    println(cs.removeRange(2, 2)); println(cs.replaceRange(2..1, "Z"))
+    println("a😀b".replaceRange(1, 3, "X")); println("a😀b".removeRange(1..2))
+    try { println(s.replaceRange(3, 1, r)) } catch(e: IndexOutOfBoundsException) { println(e.message) }
+    try { println(s.removeRange(3, 1)) } catch(e: IndexOutOfBoundsException) { println(e.message) }
+    try { println(s.replaceRange(-1, 0, r)) } catch(e: IndexOutOfBoundsException) { println("bad replace") }
+    try { println(s.removeRange(0, 10)) } catch(e: NegativeArraySizeException) { println("bad remove capacity") }
+    println(s.removeRange(9, 9))
+}
+
 fun main() {
     caseByteArrayDecodeToStringUtf8()
     println("[PrecompiledCharIndexOfAny]")
     casePrecompiledCharIndexOfAny()
+    println("[charsequence_selector_extrema]")
+    caseCharSequenceSelectorExtrema()
     println("[PrecompiledCharSequenceEndsWith]")
     casePrecompiledCharSequenceEndsWith()
     println("[charSequenceReversal]")
@@ -601,6 +751,8 @@ fun main() {
     println("[kuu4734_text_callable_references_run_on_own_and_official_runtimes]")
     resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes.clear()
     caseKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes()
+    println("[charsequence_comparator_values]")
+    caseCharSequenceComparatorValues()
     check(resultsKuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes == listOf(
         "[a, b]", "[A, B]", "[a, b]", "[cba]", "[true, false]",
         "[false, true]", "[[a, b]]", "[null]", "[1]", "[98, 99]",
@@ -611,11 +763,15 @@ fun main() {
     println("[string_extension_format_does_not_capture_user_declaration]")
     resultsStringExtensionFormatDoesNotCaptureUserDeclaration.clear()
     caseStringExtensionFormatDoesNotCaptureUserDeclaration()
+    println("[charsequence_selected_extrema]")
+    caseCharSequenceSelectedExtrema()
     check(resultsStringExtensionFormatDoesNotCaptureUserDeclaration == listOf(
         "local:value:2"
     ))
     println("[ranged_text_encoding]")
     caseRangedTextEncoding()
+    println("[string_builder_and_buffer_constructor_snapshots]")
+    caseStringBuilderAndBufferConstructorSnapshots()
     println("[nullable_and_inline_text_references]")
     caseNullableAndInlineTextReferences()
     println("[replace_first_char_names_and_text]")
@@ -642,6 +798,8 @@ fun main() {
     caseFileExtensionBasenames()
     println("[file_resolve_paths]")
     caseFileResolvePaths()
+    println("[string_range_replacement]")
+    caseStringRangeReplacement()
     println("[char_conversion_and_categories]")
     caseCharConversionAndCategories()
     println("[locale_formatting]")
@@ -656,6 +814,8 @@ fun main() {
     caseOwnedM19RegexBoundariesAndCallbacks()
     println("[owned_m19_builder_and_inline_text]")
     caseOwnedM19BuilderAndInlineText()
+    println("[charsequence_comparator_minimum_bounds]")
+    caseCharSequenceComparatorMinimumBounds()
     println("[owned_m19_regex_and_sequences]")
     caseOwnedM19RegexAndSequences()
     println("[owned_m19_mutable_sequences_and_higher_order_variants]")

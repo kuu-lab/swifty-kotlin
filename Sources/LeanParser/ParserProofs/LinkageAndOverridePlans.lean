@@ -1,4 +1,4 @@
-import Std.Data.HashSet
+import Std.Data.HashSet.Basic
 import Init.Omega
 import ParserProofs.NominalLayoutOrder
 

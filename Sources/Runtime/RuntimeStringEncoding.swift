@@ -115,11 +115,17 @@ func runtimeCharsetEncodedBytes(_ source: String, tag: CharsetTag) -> [Int] {
         var bytes = tag == .utf16 ? [0xfe, 0xff] : []
         for value in scalars {
             let value = value ?? 0xfffd
-            let encoded: [UInt32] = value < 0x10000
-                ? [value] : [0xd800 + ((value - 0x10000) >> 10), 0xdc00 + ((value - 0x10000) & 0x3ff)]
-            for unit in encoded {
-                let pair = [Int(unit >> 8), Int(unit & 0xff)]
-                bytes.append(contentsOf: tag == .utf16le ? Array(pair.reversed()) : pair)
+            func appendUnit(_ unit: UInt32) {
+                let high = Int(unit >> 8)
+                let low = Int(unit & 0xff)
+                bytes.append(tag == .utf16le ? low : high)
+                bytes.append(tag == .utf16le ? high : low)
+            }
+            if value < 0x10000 {
+                appendUnit(value)
+            } else {
+                appendUnit(0xd800 + ((value - 0x10000) >> 10))
+                appendUnit(0xdc00 + ((value - 0x10000) & 0x3ff))
             }
         }
         return bytes

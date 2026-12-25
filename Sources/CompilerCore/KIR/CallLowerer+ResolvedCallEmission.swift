@@ -968,6 +968,10 @@ extension CallLowerer {
         if sourceCalleeName == knownNames.withContext
             || sourceCalleeName == knownNames.withTimeout
             || sourceCalleeName == knownNames.withTimeoutOrNull,
+           chosen.map({ symbol in
+               sema.symbols.symbol(symbol)?.fqName
+                   == [interner.intern("kotlinx"), interner.intern("coroutines"), sourceCalleeName]
+           }) ?? true,
            finalArgIDs.count >= 2,
            let callableInfo = driver.ctx.callableValueInfo(for: finalArgIDs[1]),
            !callableInfo.captureArguments.isEmpty

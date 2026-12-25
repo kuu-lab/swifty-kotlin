@@ -1,0 +1,206 @@
+#if canImport(Testing)
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+@Suite(.serialized)
+struct DelegateHandleStorageContractTests {
+    @Test
+    func memberAndGlobalAccessorsUseTheSelectedKIRStorageRoute() throws {
+        let context = try kirContext(from: """
+        class Delegate {
+            var current: Int = 0
+            operator fun getValue(thisRef: Any?, property: Any?): Int = current
+            operator fun setValue(thisRef: Any?, property: Any?, value: Int) { current = value }
+        }
+        var topLevelValue: Int by Delegate()
+        class Holder { var memberValue: Int by Delegate() }
+        object Singleton { var objectValue: Int by Delegate() }
+        """, includeStdlib: false)
+        let sema = try #require(context.sema)
+        let module = try #require(context.kir)
+        let arena = module.arena
+
+        func property(_ path: [String]) throws -> SymbolID {
+            try #require(sema.symbols.lookup(fqName: path.map(context.interner.intern)))
+        }
+
+        func accessor(_ property: SymbolID, getter: Bool) throws -> KIRFunction {
+            let symbol = getter
+                ? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property)
+                : SyntheticSymbolScheme.propertySetterAccessorSymbol(for: property)
+            let function = arena.declarations.compactMap { declaration -> KIRFunction? in
+                guard case let .function(function) = declaration else { return nil }
+                return function.symbol == symbol ? function : nil
+            }.first
+            return try #require(function)
+        }
+
+        func hasGlobalLoad(_ storage: SymbolID, in function: KIRFunction) -> Bool {
+            function.body.contains { instruction in
+                guard case let .loadGlobal(_, symbol) = instruction else { return false }
+                return symbol == storage
+            }
+        }
+
+        func calls(_ name: String, in function: KIRFunction) -> Bool {
+            extractCallees(from: function.body, interner: context.interner).contains(name)
+        }
+
+        let topLevelProperty = try property(["topLevelValue"])
+        let topLevelStorage = try #require(sema.symbols.delegateStorageSymbol(for: topLevelProperty))
+        let topLevelGetter = try accessor(topLevelProperty, getter: true)
+        let topLevelSetter = try accessor(topLevelProperty, getter: false)
+        #expect(hasGlobalLoad(topLevelStorage, in: topLevelGetter))
+        #expect(hasGlobalLoad(topLevelStorage, in: topLevelSetter))
+
+        let objectProperty = try property(["Singleton", "objectValue"])
+        let objectStorage = try #require(sema.symbols.delegateStorageSymbol(for: objectProperty))
+        let objectGetter = try accessor(objectProperty, getter: true)
+        let objectSetter = try accessor(objectProperty, getter: false)
+        #expect(hasGlobalLoad(objectStorage, in: objectGetter))
+        #expect(hasGlobalLoad(objectStorage, in: objectSetter))
+
+        let owner = try property(["Holder"])
+        let memberProperty = try property(["Holder", "memberValue"])
+        let memberStorage = try #require(sema.symbols.delegateStorageSymbol(for: memberProperty))
+        let fieldOffset = try #require(sema.symbols.nominalLayout(for: owner)?.fieldOffsets[memberStorage])
+        for (function, operatorName) in [
+            (try accessor(memberProperty, getter: true), "getValue"),
+            (try accessor(memberProperty, getter: false), "setValue"),
+        ] {
+            #expect(calls(operatorName, in: function))
+            #expect(!hasGlobalLoad(memberStorage, in: function))
+            let fieldLoad = function.body.compactMap { instruction -> [KIRExprID]? in
+                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                      context.interner.resolve(callee) == "kk_array_get_inbounds"
+                else { return nil }
+                return arguments
+            }.first
+            let arguments = try #require(fieldLoad)
+            #expect(arguments.count == 2)
+            let receiver = try #require(arguments.first)
+            let receiverSymbol = function.body.compactMap { instruction -> SymbolID? in
+                guard case let .constValue(result, .symbolRef(symbol)) = instruction,
+                      result == receiver
+                else { return nil }
+                return symbol
+            }.first
+            #expect(receiverSymbol.map { symbol in function.params.contains { $0.symbol == symbol } } == true)
+            let offsetExpression = try #require(arguments.last)
+            let encodedOffset = function.body.compactMap { instruction -> Int64? in
+                guard case let .constValue(result, .intLiteral(value)) = instruction,
+                      result == offsetExpression
+                else { return nil }
+                return value
+            }.first
+            #expect(encodedOffset == Int64(fieldOffset))
+            #expect(!calls("getDelegate", in: function))
+        }
+    }
+}
+#endif
+
+#if canImport(Testing)
+@testable import CompilerCore
+import Testing
+@testable import CompilerTestSupport
+
+@Suite
+struct LazyDelegateLockTests {
+    @Test
+    func selectsRightmostEligibleArgumentEvenWithoutAType() {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let arena = ASTArena()
+        let ast = ASTModule(files: [], arena: arena, declarationCount: 0, tokenCount: 0)
+        let range = makeRange()
+        let modeName = interner.intern("LazyThreadSafetyMode")
+        let modeSymbol = symbols.define(
+            kind: .enumClass, name: modeName, fqName: [interner.intern("kotlin"), modeName],
+            declSite: nil, visibility: .public
+        )
+        let modeType = types.make(.classType(ClassType(classSymbol: modeSymbol)))
+        let callee = arena.appendExpr(.nameRef(interner.intern("lazy"), range))
+        let mode = arena.appendExpr(.nameRef(interner.intern("mode"), range))
+        let lock = arena.appendExpr(.nameRef(interner.intern("lock"), range))
+        let untyped = arena.appendExpr(.nameRef(interner.intern("untyped"), range))
+        let initializer = arena.appendExpr(.nameRef(interner.intern("initialize"), range))
+        sema.bindings.bindExprType(mode, type: modeType)
+        sema.bindings.bindExprType(lock, type: types.anyType)
+
+        func select(_ args: [ExprID]) -> ExprID? {
+            let call = arena.appendExpr(.call(
+                callee: callee, typeArgs: [], args: args.map { CallArgument(expr: $0) }, range: range
+            ))
+            return LazyThreadSafetyModeLowering.lockExpression(from: call, ast: ast, sema: sema, interner: interner)
+        }
+
+        #expect(LazyThreadSafetyModeLowering.lockExpression(from: nil, ast: ast, sema: sema, interner: interner) == nil)
+        #expect(LazyThreadSafetyModeLowering.lockExpression(from: callee, ast: ast, sema: sema, interner: interner) == nil)
+        #expect(select([]) == nil)
+        #expect(select([initializer]) == nil)
+        #expect(select([mode, mode, initializer]) == nil)
+        #expect(select([untyped, lock, mode, initializer]) == lock)
+        #expect(select([lock, untyped, mode, initializer]) == untyped)
+        #expect(select(Array(repeating: mode, count: 8) + [untyped, mode, initializer]) == untyped)
+    }
+
+    @Test
+    func passesLockToTopLevelAndMemberDelegateConstructors() throws {
+        let source = """
+        fun topLock(): Any = "top"
+        fun memberLock(): Any = "member"
+        val topWithLock: Int by lazy(topLock(), { 1 })
+        val topWithMode: Int by lazy(LazyThreadSafetyMode.NONE, { 2 })
+        class Holder {
+            val memberWithLock: Int by lazy(memberLock(), { 3 })
+            val memberWithMode: Int by lazy(LazyThreadSafetyMode.NONE, { 4 })
+        }
+        fun main() {}
+        """
+        let lazyDeclarations = """
+        package kotlin
+        enum class LazyThreadSafetyMode { SYNCHRONIZED, PUBLICATION, NONE }
+        interface Lazy<out T> {
+            operator fun getValue(thisRef: Any?, property: Any?): T
+        }
+        class LazyImpl<T>(
+            private val initializer: () -> T, mode: LazyThreadSafetyMode, lock: Any?,
+            initialValue: Any?, initialComputed: Boolean
+        ) : Lazy<T> {
+            override operator fun getValue(thisRef: Any?, property: Any?): T = initializer()
+        }
+        fun <T> lazy(lock: Any?, initializer: () -> T): Lazy<T> =
+            LazyImpl(initializer, LazyThreadSafetyMode.SYNCHRONIZED, lock, null, false)
+        fun <T> lazy(mode: LazyThreadSafetyMode, initializer: () -> T): Lazy<T> =
+            LazyImpl(initializer, mode, null, null, false)
+        """
+        let ctx = try kirContext(from: [source, lazyDeclarations], includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let lazyConstructors = sema.symbols.lookupAll(fqName: ["kotlin", "LazyImpl", "<init>"].map(interner.intern))
+        let topBody = try findKIRFunctionBody(named: "main", in: module, interner: interner)
+        let memberConstructorName = ["Holder", "<init>"].map(interner.intern)
+        let memberBody = try #require(findAllKIRFunctions(in: module).first {
+            sema.symbols.symbol($0.symbol)?.fqName == memberConstructorName
+        }).body
+
+        for (body, producer) in [(topBody, "topLock"), (memberBody, "memberLock")] {
+            let lock = try #require(body.compactMap { instruction -> KIRExprID? in
+                guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
+                      interner.resolve(callee) == producer else { return nil }
+                return result
+            }.first)
+            let lockArguments = body.compactMap { instruction -> KIRExprID? in
+                guard case let .call(symbol?, _, arguments, _, _, _, _, _) = instruction,
+                      lazyConstructors.contains(symbol), arguments.count == 6 else { return nil }
+                return arguments[3]
+            }
+            try #require(lockArguments.count == 2)
+            #expect(lockArguments[0] == lock)
+            #expect(module.arena.expr(lockArguments[1]) == .null)
+        }
+    }
+}
+#endif

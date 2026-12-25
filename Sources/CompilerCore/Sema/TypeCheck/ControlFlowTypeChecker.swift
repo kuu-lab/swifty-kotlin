@@ -1656,11 +1656,22 @@ final class ControlFlowTypeChecker {
             return sema.types.errorType
         case .resolved:
             if let throwableType = driver.helpers.throwableType(sema: sema, interner: ctx.interner),
-               !sema.types.isSubtype(resolved, throwableType)
+               sema.types.nullability(of: resolved) == .nullable
+                   || !sema.types.isSubtype(resolved, throwableType)
             {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0413",
                     "throwable type mismatch: actual type is '\(sema.types.displayName(of: resolved, symbols: sema.symbols, interner: ctx.interner))'.",
+                    range: range
+                )
+            }
+            if case let .typeParam(parameter) = sema.types.kind(of: resolved),
+               let symbol = sema.symbols.symbol(parameter.symbol),
+               !symbol.flags.contains(.reifiedTypeParameter)
+            {
+                sema.diagnostics.error(
+                    "KSWIFTK-SEMA-REIFIED",
+                    "Non-reified type parameters cannot be used by catch parameters.",
                     range: range
                 )
             }
