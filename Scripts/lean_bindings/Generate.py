@@ -994,6 +994,11 @@ def swift_scan_operation(name, inputs, outputs, key):
                   "        words.append(Self.key)",
                   f"        words.append(UInt64(self.{first_field}.count))",
                   f"        words.append(contentsOf: self.{first_field})"]
+    elif name in {"SourceLineStarts", "CompactMetadataStrings"}:
+        # These operations transport whole source files or metadata tables.
+        # Leave other (often short Sema) request encoders unchanged.
+        binding = "var" if fixed else "let"
+        encode = [f"        {binding} words = Self.encodeByteInvocationWords(self.{first_field}, fixedWordCount: {fixed_in_words})"]
     else:
         encode = [f"        var words: [UInt64] = [Self.key, UInt64(self.{first_field}.count)]",
                   "        var index = 0",
