@@ -43,28 +43,15 @@ open ParserProofs.GeneratedEnumCodes
 
 /-- Symbol kind codes, mirroring the `SymbolKind` declaration order on the
 Swift transport side. -/
-def kindPackage : Nat := symbolKindPackage
 def kindClass : Nat := symbolKindClass
-def kindInterface : Nat := symbolKindInterface
 def kindObject : Nat := symbolKindObject
 def kindEnumClass : Nat := symbolKindEnumClass
 def kindAnnotationClass : Nat := symbolKindAnnotationClass
-def kindTypeAlias : Nat := symbolKindTypeAlias
-def kindFunction : Nat := symbolKindFunction
-def kindConstructor : Nat := symbolKindConstructor
-def kindProperty : Nat := symbolKindProperty
-def kindField : Nat := symbolKindField
-def kindBackingField : Nat := symbolKindBackingField
-def kindTypeParameter : Nat := symbolKindTypeParameter
-def kindValueParameter : Nat := symbolKindValueParameter
-def kindLocal : Nat := symbolKindLocal
-def kindLabel : Nat := symbolKindLabel
 
 /-- Visibility codes, mirroring the raw values of the Swift `Visibility`
 enum. -/
 def visibilityPublic : Nat := swiftVisibilityPublic
 def visibilityPrivate : Nat := swiftVisibilityPrivate
-def visibilityInternal : Nat := swiftVisibilityInternal
 def visibilityProtected : Nat := swiftVisibilityProtected
 
 /-- One nested classifier candidate as seen at the owner's fqName lookup.
@@ -349,11 +336,6 @@ theorem eligibleCandidate_typeKind {owner : Nat} {candidate : ClassifierCandidat
     (eligible : eligibleCandidate owner candidate = true) :
     isTypeKind candidate.kind = true := by
   grind [eligibleCandidate]
-
-theorem accessibleCandidate_of_protected {candidate : ClassifierCandidate}
-    (visibility : candidate.visibility = visibilityProtected) :
-    accessibleCandidate candidate = true := by
-  simp [accessibleCandidate, visibility]
 
 theorem scanTier_preserves_visited_membership (owners : List OwnerFacts) (visited nextOwners found : List Nat)
     (symbol : Nat) (inside : symbol ∈ visited) :

@@ -269,12 +269,7 @@ def pairAccepted : ProjectionKind → ProjectionKind → ProjectionOracle → Bo
 def projectionSubtype (lhs rhs : ProjectionKind) (oracle : ProjectionOracle) : Bool :=
   match rhs with
   | .star => lhs != .invalid
-  | .invalid => false
-  | _ =>
-      match lhs with
-      | .star => false
-      | .invalid => false
-      | l => pairAccepted l rhs oracle
+  | _ => pairAccepted lhs rhs oracle
 
 /-- A star target admits any valid source. -/
 theorem star_target_admits (oracle : ProjectionOracle) :
@@ -334,12 +329,8 @@ inductive Nullability where
 /-- The nullability subtyping relation, mirroring
     `TypeSystem.nullabilitySubtype`. -/
 def nullabilitySubtype : Nullability → Nullability → Bool
-  | lhs, rhs =>
-      if lhs == rhs then true
-      else if lhs == .nonNull && rhs == .nullable then true
-      else if lhs == .platformType then true
-      else if rhs == .platformType then true
-      else false
+  | .nullable, .nonNull => false
+  | _, _ => true
 
 /-- Reflexivity: every nullability is its own subtype. -/
 theorem nullabilitySubtype_refl (n : Nullability) :
