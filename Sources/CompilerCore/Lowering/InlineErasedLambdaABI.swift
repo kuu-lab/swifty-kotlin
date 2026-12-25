@@ -35,12 +35,11 @@ enum InlineErasedLambdaABI {
                 || isErasedInvokeResult else { continue }
             let targetType = types.make(.primitive(primitive, .nonNull))
             let unboxed = module.arena.appendTemporary(type: targetType)
-            body.append(.call(
+            emitNonThrowingCall(
                 callee: ABILoweringPass.primitiveUnboxingCallee(for: primitive, interner: ctx.interner),
-                arguments: [argument],
-                result: unboxed,
-                canThrow: false
-            ))
+                arg: argument,
+                result: unboxed, into: &body
+            )
             normalized[index] = unboxed
         }
         return normalized
@@ -131,12 +130,11 @@ enum InlineErasedLambdaABI {
                 continue
             }
             let boxedArg = module.arena.appendTemporary(type: types.anyType)
-            body.append(.call(
+            emitNonThrowingCall(
                 callee: ABILoweringPass.primitiveBoxingCallee(for: primitive, interner: ctx.interner),
-                arguments: [loweredArguments[index]],
-                result: boxedArg,
-                canThrow: false
-            ))
+                arg: loweredArguments[index],
+                result: boxedArg, into: &body
+            )
             boxed[index] = boxedArg
         }
         return boxed
@@ -322,15 +320,14 @@ enum InlineErasedLambdaABI {
                )
             {
                 let bound = module.arena.appendTemporary(type: parameterType)
-                body.append(.call(
+                emitNonThrowingCall(
                     callee: ABILoweringPass.primitiveBoxingCallee(
                         for: sentinelColliding,
                         interner: ctx.interner
                     ),
-                    arguments: [arguments[index]],
-                    result: bound,
-                    canThrow: false
-                ))
+                    arg: arguments[index],
+                    result: bound, into: &body
+                )
                 normalized[index] = bound
                 continue
             }
@@ -354,12 +351,11 @@ enum InlineErasedLambdaABI {
                 continue
             }
             let unboxed = module.arena.appendTemporary(type: parameterType)
-            body.append(.call(
+            emitNonThrowingCall(
                 callee: ABILoweringPass.primitiveUnboxingCallee(for: primitive, interner: ctx.interner),
-                arguments: [arguments[index]],
-                result: unboxed,
-                canThrow: false
-            ))
+                arg: arguments[index],
+                result: unboxed, into: &body
+            )
             normalized[index] = unboxed
         }
         return normalized
@@ -465,12 +461,11 @@ enum InlineErasedLambdaABI {
             return boxed
         }
         let boxed = module.arena.appendTemporary(type: types.anyType)
-        body.append(.call(
+        emitNonThrowingCall(
             callee: ctx.interner.intern("kk_string_from_flat"),
-            arguments: [argument],
-            result: boxed,
-            canThrow: false
-        ))
+            arg: argument,
+            result: boxed, into: &body
+        )
         return boxed
     }
 
@@ -529,12 +524,11 @@ enum InlineErasedLambdaABI {
             switch types.kind(of: argType) {
             case let .primitive(primitive, .nonNull):
                 let boxedResult = module.arena.appendTemporary(type: types.anyType)
-                body.append(.call(
+                emitNonThrowingCall(
                     callee: ABILoweringPass.primitiveBoxingCallee(for: primitive, interner: ctx.interner),
-                    arguments: [arguments[index]],
-                    result: boxedResult,
-                    canThrow: false
-                ))
+                    arg: arguments[index],
+                    result: boxedResult, into: &body
+                )
                 boxed[index] = boxedResult
             case let .stringStruct(nullability):
                 // String arguments arrive as flat aggregates, but an erased
@@ -550,12 +544,11 @@ enum InlineErasedLambdaABI {
                     continue
                 }
                 let boxedResult = module.arena.appendTemporary(type: types.anyType)
-                body.append(.call(
+                emitNonThrowingCall(
                     callee: ctx.interner.intern("kk_string_from_flat"),
-                    arguments: [arguments[index]],
-                    result: boxedResult,
-                    canThrow: false
-                ))
+                    arg: arguments[index],
+                    result: boxedResult, into: &body
+                )
                 boxed[index] = boxedResult
             default:
                 continue
@@ -589,12 +582,11 @@ enum InlineErasedLambdaABI {
            isErasedType(returnedType, ctx: ctx)
         {
             let unboxed = module.arena.appendTemporary(type: resultType)
-            body.append(.call(
+            emitNonThrowingCall(
                 callee: ctx.interner.intern("kk_string_to_flat"),
-                arguments: [returnedExpr],
-                result: unboxed,
-                canThrow: false
-            ))
+                arg: returnedExpr,
+                result: unboxed, into: &body
+            )
             return unboxed
         }
 
@@ -604,12 +596,11 @@ enum InlineErasedLambdaABI {
             return returnedExpr
         }
         let unboxed = module.arena.appendTemporary(type: resultType)
-        body.append(.call(
+        emitNonThrowingCall(
             callee: ABILoweringPass.primitiveUnboxingCallee(for: primitive, interner: ctx.interner),
-            arguments: [returnedExpr],
-            result: unboxed,
-            canThrow: false
-        ))
+            arg: returnedExpr,
+            result: unboxed, into: &body
+        )
         return unboxed
     }
 }
