@@ -1557,6 +1557,129 @@ private fun caseMigratedScopePriorityAny() { println(MigratedScopePriorityAnyH()
 fun interface MigratedScopePrioritySamAction { fun run() }
 class MigratedScopePrioritySamH
 val MigratedScopePrioritySamH.apply: (MigratedScopePrioritySamAction) -> Int get() = { 42 }
+fun <T> perform(action: () -> T): T = action()
+fun <T> identityUnitCallback(value: T): T = value
+
+private fun caseGenericUnitCallbackCoercion() {
+    var number = 0
+    val block: () -> Unit = { perform { number++ } }
+    block()
+    println("count=$number")
+    val integer: Int = perform { 42 }
+    println("value=$integer")
+    val plain: () -> Unit = { 123 }
+    println(plain() == Unit)
+    try {
+        val invalid: Any = identityUnitCallback<Any>(42)
+        println(invalid as Unit)
+    } catch (e: ClassCastException) {
+        println("wrong type")
+    }
+}
+
+fun interface NominalSamAction { fun run(): String }
+fun interface Other { fun run(): String }
+fun interface CallableAction : () -> String
+fun interface SuspendedAction { suspend fun run(): String }
+fun interface SuspendedCallableAction : suspend () -> String
+
+fun target(): String = "ok"
+suspend fun suspendTarget(): String = "ok"
+fun action(f: NominalSamAction): Any = f
+fun other(f: Other): Any = f
+fun callable(f: CallableAction): Any = f
+fun suspended(f: SuspendedAction): Any = f
+fun suspendedCallable(f: SuspendedCallableAction): Any = f
+
+private fun caseNominalSamCallableReferenceTypes() {
+    val sam = action(::target)
+    val same = action(::target)
+    val different = other(::target)
+    val raw: Any = ::target
+    val directLambda: Any = { "ok" }
+    val lambdaSam = action { "ok" }
+    val functionSam = callable(::target)
+    println(sam is Function0<*>)
+    println(sam is NominalSamAction)
+    println(sam is Other)
+    println(raw is Function0<*>)
+    println(raw is NominalSamAction)
+    println(directLambda is Function0<*>)
+    println(lambdaSam is Function0<*>)
+    println(lambdaSam is NominalSamAction)
+    println(functionSam is Function0<*>)
+    println(functionSam is CallableAction)
+    println(sam == same)
+    println(sam.hashCode() == same.hashCode())
+    println(sam == different)
+    println(sam == raw)
+    val suspendSam = suspended(::suspendTarget)
+    val suspendFunctionSam = suspendedCallable(::suspendTarget)
+    val suspendRef: Any = ::suspendTarget
+    println(suspendSam is Function1<*, *>)
+    println(suspendSam is SuspendedAction)
+    println(suspendFunctionSam is Function1<*, *>)
+    println(suspendFunctionSam is SuspendedCallableAction)
+    println(suspendRef is Function1<*, *>)
+}
+
+// KUU-3190: receiver arguments on fun-interface SAM methods must reach the wrapper implementation.
+fun interface SamWithReceiverAndArgument {
+    fun Int.accept(value: String): String
+}
+
+val samWithReceiverAndArgument = SamWithReceiverAndArgument { value: String -> "OK" }
+
+fun argumentReceiverResult(): String = with(samWithReceiverAndArgument) {
+    1.accept("")
+}
+
+fun interface DelegatedReceiver {
+    fun String.print(): String
+}
+
+class DelegatedReceiverAdapter(base: DelegatedReceiver) : DelegatedReceiver by base
+
+fun delegatedReceiverResult(): String = with(DelegatedReceiverAdapter(DelegatedReceiver { this })) {
+    "OK".print()
+}
+
+fun interface ReceiverWithExtensionProperty {
+    fun Int.accept(): String
+}
+
+val Int.acceptance: String
+    get() = "OK"
+
+val receiverWithExtensionProperty = ReceiverWithExtensionProperty { acceptance }
+
+fun extensionPropertyReceiverResult(): String = with(receiverWithExtensionProperty) {
+    1.accept()
+}
+
+fun interface ReceiverFunction {
+    fun String.foo(): String
+}
+
+val receiverFunction = ReceiverFunction { this }
+
+fun useReceiverFunction(value: String, function: ReceiverFunction): String = with(function) {
+    value.foo()
+}
+
+fun receiverFunctionResult(): String {
+    val first = with(receiverFunction) { "OK".foo() }
+    if (first != "OK") return "failed 1"
+    return useReceiverFunction("O") { this + "K" }
+}
+
+private fun caseSamReceiverDispatch() {
+    println(argumentReceiverResult())
+    println(delegatedReceiverResult())
+    println(extensionPropertyReceiverResult())
+    println(receiverFunctionResult())
+}
+
 private fun caseMigratedScopePrioritySam() { println(MigratedScopePrioritySamH().apply {}) }
 
 class MigratedScopePriorityNominalFunctionH
@@ -1976,6 +2099,12 @@ fun main() {
     caseMigratedScopePriorityAny()
     println("[scopePriority_sam]")
     caseMigratedScopePrioritySam()
+    println("[generic_callback_unit_coercion]")
+    caseGenericUnitCallbackCoercion()
+    println("[sam_callable_ref_function_type]")
+    caseNominalSamCallableReferenceTypes()
+    println("[fun_interface_receiver_dispatch]")
+    caseSamReceiverDispatch()
     println("[scopePriority_nominalFunction]")
     caseMigratedScopePriorityNominalFunction()
     println("[scopePriority_functionSupertype]")
