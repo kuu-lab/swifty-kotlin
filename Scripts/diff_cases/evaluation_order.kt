@@ -13,6 +13,121 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlin.time.measureTime
 
+// Pinned JetBrains Kotlin testData plus the KUU-2337 minimal reproduction.
+private fun Long.prefixNotId() = this
+
+private fun String.prefixNotDrop2() = if (length >= 2) subSequence(2, length) else null
+
+private fun String.prefixNotAnyLength(): Any = length
+private fun prefixNotDoSimple(s: String?) = s?.length == 3
+
+private fun prefixNotDoLongReceiver(x: Long) = x?.prefixNotId() == 3L
+
+private fun prefixNotDoChain(s: String?) = s?.prefixNotDrop2()?.length == 1
+
+private fun prefixNotDoIf(s: String?) =
+
+if (s?.length == 1) "A" else "B"
+
+private fun prefixNotDoCmpWithAny(s: String?) =
+
+s?.prefixNotAnyLength() == 3
+
+private fun prefixNotDoIfNot(s: String?) =
+
+if (!(s?.length == 1)) "A" else "B"
+
+private fun prefixNotDoIfNotNot(s: String?) =
+
+if (!!(s?.length == 1)) "A" else "B"
+
+private fun prefixNotBox(): String = when {
+
+prefixNotDoSimple(null) -> "failed 1"
+
+prefixNotDoSimple("1") -> "failed 2"
+
+!prefixNotDoSimple("123") -> "failed 3"
+prefixNotDoLongReceiver(2L) -> "failed 4"
+
+!prefixNotDoLongReceiver(3L) -> "failed 5"
+
+prefixNotDoChain(null) -> "failed 6"
+
+prefixNotDoChain("1") -> "failed 7"
+
+!prefixNotDoChain("123") -> "failed 7"
+
+prefixNotDoIf("1") != "A" -> "failed 8"
+
+prefixNotDoIf("123") != "B" -> "failed 9"
+
+prefixNotDoIf(null) != "B" -> "failed 10"
+
+prefixNotDoCmpWithAny(null) -> "failed 11"
+
+prefixNotDoCmpWithAny("1") -> "failed 12"
+
+!prefixNotDoCmpWithAny("123") -> "failed 13"
+
+prefixNotDoIfNot("1") != "B" -> "failed 8"
+
+prefixNotDoIfNot("123") != "A" -> "failed 9"
+
+prefixNotDoIfNot(null) != "A" -> "failed 10"
+
+prefixNotDoIfNotNot("1") != "A" -> "failed 8"
+prefixNotDoIfNotNot("123") != "B" -> "failed 9"
+
+prefixNotDoIfNotNot(null) != "B" -> "failed 10"
+
+else -> "OK"
+
+}
+
+private fun prefixNotBoxMin(): String = if (!!true) "OK" else "FAIL"
+private fun prefixNotBoxNested(): String = if (!(!true)) "OK" else "FAIL"
+private fun prefixNotBoxSpaced(): String = if (! !true) "OK" else "FAIL"
+private fun prefixNotBoxSingle(): String = if (!false) "OK" else "FAIL"
+private fun prefixNotPostfixNullAssertion(value: String?): String = value!!
+
+private fun caseAdjacentPrefixNot() {
+    println(prefixNotBox())
+    println(prefixNotBoxMin())
+    println(prefixNotBoxNested())
+    println(prefixNotBoxSpaced())
+    println(prefixNotBoxSingle())
+    println(prefixNotPostfixNullAssertion("OK"))
+}
+
+// Pinned JetBrains Kotlin testData: compiler/testData/codegen/box/binaryOp/overflowLong.kt
+// commit: 679366a83f99851b42f64795f10ed803ff011c73
+private fun typedOverflowBox(): String {
+    val a: Long = 2147483647 + 1
+    if (a != -2147483648L) return "fail: in this case we should add to ints and than cast the result to long - overflow expected"
+
+    val l1 = Long.MAX_VALUE
+    val l2 = l1 + 1
+    if (l2 > l1) return "fail: Long.MAX_VALUE + 1 should overflow to negative."
+
+    val l3 = Long.MIN_VALUE
+    val l4 = l3 - 1
+    if (l4 < l3) return "fail: Long.MIN_VALUE - 1 should overflow to positive."
+
+    return "OK"
+}
+
+private fun typedOverflowValue(): Long = 2147483647 + 1
+
+private fun caseTypedLongOverflow() {
+    println(typedOverflowBox())
+    println(typedOverflowValue())
+    val direct: Long = 1
+    val typed: Long = 2147483647L + 1L
+    println(direct)
+    println(typed)
+}
+
 private fun caseBitwiseOperatorCallDerivedOperand() {
     val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
     val value = alphabet.indexOf('Z') // 25, only knowable at runtime
@@ -559,6 +674,10 @@ fun main() {
     caseObjectQualifiedCompoundAssignment()
     println("[bitwise_operator_call_derived_operand]")
     caseBitwiseOperatorCallDerivedOperand()
+    println("[overflow_operator_regression]")
+    caseTypedLongOverflow()
+    println("[prefix_operator_regression]")
+    caseAdjacentPrefixNot()
     caseTypedBlockGetterIncrement()
     caseBlockGetterIndependentType()
     caseUnaryPlusLocalSnapshot()
