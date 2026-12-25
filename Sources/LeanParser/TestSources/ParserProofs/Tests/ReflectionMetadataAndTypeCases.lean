@@ -3,6 +3,7 @@ import ParserProofs.ReflectionTypePlanning
 import ParserProofs.Runtime.CompactMetadataWireRuntime
 import ParserProofs.Runtime.ReflectionMetadataRuntime
 import ParserProofs.Runtime.TypeDisplay
+import ParserProofs.Runtime.TypeSignatureEncodingFFI
 import ParserProofs.TypeSignatureEncoding
 import Std.Tactic.BVDecide
 
@@ -241,6 +242,33 @@ theorem tableEnd (input : ParserProofs.CompactMetadataIndex.Input)
   (ParserProofs.CompactMetadataIndex.scan_success_properties input result success).1.symm
 
 end ParserProofs.Tests.CompactMetadataRecord
+
+end
+
+section
+
+/-! ## Type signature unprefixed packing -/
+
+namespace ParserProofs.Tests.TypeSignaturePacking
+
+open ParserProofs.Runtime.TypeSignatureEncode
+
+private def encodedName (name : String) : Array UInt64 :=
+  #[0,6,0,0,1,name.utf8ByteSize.toUInt64] ++ name.toUTF8.data.map (·.toUInt64)
+
+private def exactWord := run ⟨encodedName "abcdef"⟩
+private def partialWord := run ⟨encodedName "abcdefg"⟩
+private def unicode := run ⟨encodedName "日本語"⟩
+private def malformed := run ⟨#[0,6,0,0,1,1,256]⟩
+
+#guard exactWord.valid && exactWord.byteCount == 8 && exactWord.packedBytes == #[0x3B6665646362614C]
+#guard partialWord.valid && partialWord.byteCount == 9 && partialWord.packedBytes == #[0x676665646362614C, 0x3B]
+#guard unicode.valid && unicode.byteCount == 11 && unicode.packedBytes == #[0xE8AC9CE6A597E64C, 0x3B9EAA]
+#guard !malformed.valid && malformed.byteCount == 0 && malformed.packedBytes.isEmpty
+#guard !(run ⟨#[0,6,0,0,1,1,255]⟩).valid
+#guard !(run ⟨#[]⟩).valid
+
+end ParserProofs.Tests.TypeSignaturePacking
 
 end
 
