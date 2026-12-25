@@ -935,7 +935,7 @@ extension DataFlowSemaPhase {
                     return match
                 }
                 guard let decl = ast.arena.decl(match) else { break }
-                candidates = nestedNominalDecls(of: decl)
+                candidates = decl.nestedNominalDecls
             }
         }
         return nil
@@ -949,19 +949,6 @@ extension DataFlowSemaPhase {
         case let .enumEntryDecl(enumEntryDecl): enumEntryDecl.name
         case let .typeAliasDecl(typeAliasDecl): typeAliasDecl.name
         case .funDecl, .propertyDecl: nil
-        }
-    }
-
-    private func nestedNominalDecls(of decl: Decl) -> [DeclID] {
-        switch decl {
-        case let .classDecl(classDecl):
-            classDecl.nestedClasses + classDecl.nestedObjects + (classDecl.companionObject.map { [$0] } ?? [])
-        case let .interfaceDecl(interfaceDecl):
-            interfaceDecl.nestedClasses + interfaceDecl.nestedObjects + (interfaceDecl.companionObject.map { [$0] } ?? [])
-        case let .objectDecl(objectDecl):
-            objectDecl.nestedClasses + objectDecl.nestedObjects
-        default:
-            []
         }
     }
 

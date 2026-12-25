@@ -247,34 +247,18 @@ extension KIRLoweringDriver {
             // whole declaration tree rather than top-level classes only.
             func synthesizeIfNeeded(declID: DeclID) {
                 guard let decl = ast.arena.decl(declID) else { return }
-                var deeper: [DeclID] = []
-                switch decl {
-                case let .classDecl(classDecl):
-                    if let symbol = sema.bindings.declSymbols[declID],
-                       neededOwnerIDs.contains(symbol.rawValue)
-                    {
-                        helperDeclIDs.append(contentsOf: synthesizeEnumConstructorPropertyHelperFunctions(
-                            classDecl: classDecl,
-                            ownerSymbol: symbol,
-                            shared: shared,
-                            compilationCtx: compilationCtx
-                        ))
-                    }
-                    deeper = classDecl.nestedClasses + classDecl.nestedObjects
-                    if let companionDeclID = classDecl.companionObject {
-                        deeper.append(companionDeclID)
-                    }
-                case let .objectDecl(objectDecl):
-                    deeper = objectDecl.nestedClasses + objectDecl.nestedObjects
-                case let .interfaceDecl(interfaceDecl):
-                    deeper = interfaceDecl.nestedClasses + interfaceDecl.nestedObjects
-                    if let companionDeclID = interfaceDecl.companionObject {
-                        deeper.append(companionDeclID)
-                    }
-                default:
-                    break
+                if case let .classDecl(classDecl) = decl,
+                   let symbol = sema.bindings.declSymbols[declID],
+                   neededOwnerIDs.contains(symbol.rawValue)
+                {
+                    helperDeclIDs.append(contentsOf: synthesizeEnumConstructorPropertyHelperFunctions(
+                        classDecl: classDecl,
+                        ownerSymbol: symbol,
+                        shared: shared,
+                        compilationCtx: compilationCtx
+                    ))
                 }
-                for nestedDeclID in deeper {
+                for nestedDeclID in decl.nestedNominalDecls {
                     synthesizeIfNeeded(declID: nestedDeclID)
                 }
             }
@@ -302,43 +286,29 @@ extension KIRLoweringDriver {
 
         func walk(_ declID: DeclID) {
             guard let decl = ast.arena.decl(declID) else { return }
-            switch decl {
-            case let .objectDecl(objectDecl):
+            if case .objectDecl = decl {
                 markObject(declID)
-                for nestedID in objectDecl.nestedClasses + objectDecl.nestedObjects {
-                    walk(nestedID)
-                }
+            }
+            var nestedIDs = decl.nestedNominalDecls
+            switch decl {
             case let .classDecl(classDecl):
-                var nestedIDs = classDecl.nestedClasses + classDecl.nestedObjects
-                if let companionID = classDecl.companionObject {
-                    nestedIDs.append(companionID)
-                }
                 if let companionBlockID = classDecl.companionBlockObject {
                     nestedIDs.append(companionBlockID)
                 }
                 for entry in classDecl.enumEntries {
                     nestedIDs.append(contentsOf: entry.nestedClasses)
                 }
-                for nestedID in nestedIDs {
-                    walk(nestedID)
-                }
             case let .interfaceDecl(interfaceDecl):
-                var nestedIDs = interfaceDecl.nestedClasses + interfaceDecl.nestedObjects
-                if let companionID = interfaceDecl.companionObject {
-                    nestedIDs.append(companionID)
-                }
                 if let companionBlockID = interfaceDecl.companionBlockObject {
                     nestedIDs.append(companionBlockID)
                 }
-                for nestedID in nestedIDs {
-                    walk(nestedID)
-                }
             case let .enumEntryDecl(entry):
-                for nestedID in entry.nestedClasses {
-                    walk(nestedID)
-                }
+                nestedIDs.append(contentsOf: entry.nestedClasses)
             default:
                 break
+            }
+            for nestedID in nestedIDs {
+                walk(nestedID)
             }
         }
 
