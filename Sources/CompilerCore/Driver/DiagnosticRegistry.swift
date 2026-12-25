@@ -175,6 +175,7 @@ enum DiagnosticRegistry {
         ],
         "DATA_CLASS_COPY_VISIBILITY": ["KSWIFTK-SEMA-DATA-COPY-VISIBILITY"],
         "USELESS_VARARG_ON_PARAMETER": ["KSWIFTK-SEMA-USELESS-ANONYMOUS-VARARG"],
+        "ILLEGAL_INLINE_PARAMETER_MODIFIER": ["KSWIFTK-SEMA-ILLEGAL-INLINE-PARAMETER-MODIFIER"],
         "NOT_YET_SUPPORTED_LOCAL_INLINE_FUNCTION": ["KSWIFTK-SEMA-0400"],
     ]
 
@@ -1326,6 +1327,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "An inline parameter cannot be inlined in a context where non-local returns are not allowed."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-ILLEGAL-INLINE-PARAMETER-MODIFIER",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Modifier is only allowed for function parameters of an inline function."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0451",
