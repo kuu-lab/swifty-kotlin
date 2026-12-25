@@ -4581,6 +4581,34 @@ private fun caseDeclaredMapFilter() {
     println(sequenceOf(2, 7, 9).filter { it > 2 }.toList())
 }
 
+private fun lexicalIteratorChoice(values: Map<Int, String?>): Int {
+    fun Map<Int, String?>.iterator(): Iterator<Int> = listOf(size).iterator()
+    return values.iterator().next()
+}
+
+private fun caseDeclaredMapIterator() {
+    val input = linkedMapOf<Int, String?>(7 to "seven", 2 to null, 9 to "nine")
+    val view: Map<out Number, String?> = input
+    val iterator: Iterator<Map.Entry<Number, String?>> = view.iterator()
+    println(iterator.next().key)
+    var count = 0
+    for (entry in view) if (entry.value == null) count++
+    println(count)
+    val mutable: MutableIterator<MutableMap.MutableEntry<Int, String?>> = input.iterator()
+    println(mutable.next().setValue("changed"))
+    println(input.values.toList())
+    val missing: Map<out Number, String?>? = null
+    println(missing?.iterator())
+    println((1..3).reduce { a, b -> a + b })
+    println((1..3).reduceIndexed { index, acc, value -> acc + index * value })
+    val iterable: Iterable<Int> = 1..3
+    println(iterable.iterator().next())
+    println(iterable.reduce { acc, value -> acc + value })
+    println(iterable.reduceIndexed { index, acc, value -> acc + index * value })
+    println(lexicalIteratorChoice(input))
+    println(listOf(4, 5).iterator().next())
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -7556,6 +7584,8 @@ fun main() {
     caseDeclaredMapPutAll()
     println("[declared_map_filter]")
     caseDeclaredMapFilter()
+    println("[declared_map_iterator]")
+    caseDeclaredMapIterator()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")

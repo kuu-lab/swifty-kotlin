@@ -53,6 +53,7 @@
     "kotlin/collections/ArraySingle.kt",
     "kotlin/random/Random.kt",
     "kotlin/collections/IterableShuffled.kt",
+    "kotlin/collections/MapIteration/Maps.kt",
     "kotlin/collections/MapForEach/Maps.kt",
     "kotlin/collections/MapObservation.kt",
     "kotlin/collections/IterableObservation.kt",
@@ -2083,6 +2084,13 @@
       "virtualPath": "<kswiftk-jvm>/set-builders.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/SetsKt"
+    },
+    {
+      "path": "kotlin/collections/MapIteration/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-iteration.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
     },
     {
       "path": "declarations/MapBuilders.kt",

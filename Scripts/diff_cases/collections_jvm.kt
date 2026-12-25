@@ -112,6 +112,18 @@ private fun case_iterable_require_no_nulls() {
     println("emptyIdentity=" + ((empty.requireNoNulls() as Any) === empty))
 }
 
+private fun caseDeclaredMapIteratorJvm() {
+    val input = linkedMapOf<Int, String?>(7 to "seven", 2 to null)
+    val readOnly: Map<out Number, String?> = input
+    val iterator: Iterator<Map.Entry<Number, String?>> = readOnly.iterator()
+    println(iterator.next().key)
+    val mutable: MutableIterator<MutableMap.MutableEntry<Int, String?>> = input.iterator()
+    println(mutable.next().setValue("updated"))
+    println(readOnly.values.toList())
+    val optional: Map<out Number, String?>? = null
+    println(optional?.iterator())
+}
+
 private fun caseSetBackedInterfaceDispatch(): String {
     val collection: Collection<Int> = setOf(1, 2, 3)
     var sum = 0
@@ -3247,6 +3259,8 @@ fun main() {
     println("[iterable_require_no_nulls]")
     case_iterable_require_no_nulls()
     println("[set_backed_interface_dispatch] ${caseSetBackedInterfaceDispatch()}")
+    println("[jvm_declared_map_iterator]")
+    caseDeclaredMapIteratorJvm()
     println("[primitive_map_boxing] ${casePrimitiveMapBoxing()}")
     println("[jvm_declared_mutable_map_put_all_member] ${caseDeclaredMutableMapPutAllMember()}")
     println("[declared_map_entry_map]")
