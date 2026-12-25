@@ -186,7 +186,7 @@ final class FlowLoweringPass: LoweringPass {
                     }
                     loweredBody.append(instruction)
 
-                case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
+                case let .call(symbol, callee, arguments, result, _, thrownResult, _, _):
                     if let result, isFlowClassResultType(result) {
                         flowExprIDs.insert(result.rawValue)
                         activeFlowExpr = result
@@ -400,18 +400,9 @@ final class FlowLoweringPass: LoweringPass {
                         }
                     }
 
-                    loweredBody.append(.call(
-                        symbol: symbol,
-                        callee: callee,
-                        arguments: arguments,
-                        result: result,
-                        canThrow: canThrow,
-                        thrownResult: thrownResult,
-                        isSuperCall: isSuperCall,
-                        qualifiedSuperType: qualifiedSuperType
-                    ))
+                    loweredBody.append(instruction)
 
-                case let .virtualCall(symbol, callee, receiver, arguments, result, canThrow, thrownResult, dispatch):
+                case let .virtualCall(symbol, callee, receiver, arguments, result, _, thrownResult, _):
                     if isFlowClassResultType(receiver) {
                         flowExprIDs.insert(receiver.rawValue)
                     }
@@ -430,16 +421,7 @@ final class FlowLoweringPass: LoweringPass {
                             flowHandleExpr = appendIntConstant(0)
                             valueExpr = arguments[0]
                         } else {
-                            loweredBody.append(.virtualCall(
-                                symbol: symbol,
-                                callee: callee,
-                                receiver: receiver,
-                                arguments: arguments,
-                                result: result,
-                                canThrow: canThrow,
-                                thrownResult: thrownResult,
-                                dispatch: dispatch
-                            ))
+                            loweredBody.append(instruction)
                             continue
                         }
                         let tag = appendIntConstant(RuntimeFlowTag.emit.rawValue)
@@ -564,16 +546,7 @@ final class FlowLoweringPass: LoweringPass {
                         }
                     }
 
-                    loweredBody.append(.virtualCall(
-                        symbol: symbol,
-                        callee: callee,
-                        receiver: receiver,
-                        arguments: arguments,
-                        result: result,
-                        canThrow: canThrow,
-                        thrownResult: thrownResult,
-                        dispatch: dispatch
-                    ))
+                    loweredBody.append(instruction)
 
                 default:
                     loweredBody.append(instruction)
