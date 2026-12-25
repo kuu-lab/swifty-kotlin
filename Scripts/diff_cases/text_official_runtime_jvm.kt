@@ -542,6 +542,40 @@ private fun caseDeclaredCharSequenceLastIndex() {
     println("[char_sequence_last_index_local] " + "abc".lastIndex())
 }
 
+private class SliceIndices(val values: List<Int>): Iterable<Int> {
+    var reads = 0
+    override fun iterator(): Iterator<Int> { reads++; return values.iterator() }
+}
+private class SliceTarget(val value: String): CharSequence {
+    var slices = 0
+    var reads = 0
+    override val length: Int get() = value.length
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+        slices++
+        val result = StringBuilder(); var i = startIndex
+        while(i < endIndex) { result.append(value[i]); i++ }
+        return result.toString()
+    }
+    override fun toString(): String = "not-content"
+}
+private fun caseTextIndexedSlice() {
+    val target: CharSequence = StringBuilder("abcd")
+    val a = target.slice(indices = listOf(3, 0, 2, 3)); println(a); println(a is StringBuilder)
+    if(a is StringBuilder) println(a.capacity())
+    val b = target.slice(emptyList<Int>()); println(b.length); println(b is String)
+    val indices = SliceIndices(listOf(2,0,2)); val c = target.slice(indices); println(c); println(indices.reads); println(c is StringBuilder)
+    if(c is StringBuilder) println(c.capacity())
+    val emptyIndices = SliceIndices(emptyList<Int>()); val d = target.slice(emptyIndices); println(d.length); println(d is StringBuilder); println(emptyIndices.reads)
+    val e: String = "abcd".slice(listOf(2,0,2)); println(e)
+    val f = SliceTarget("abcd"); println(f.slice(1..2)); println("${f.slices}:${f.reads}"); println(f.slice(5..4).length); println("${f.slices}:${f.reads}")
+    println(f.slice(listOf(1,1,0))); println("${f.slices}:${f.reads}")
+    val emoji: CharSequence = "😀"; println(emoji.slice(0..0)[0].code); println(emoji.slice(listOf(1))[0].code)
+    try { target.slice(0..4) } catch(x: IndexOutOfBoundsException) { println("range bounds") }
+    try { target.slice(listOf(-1)) } catch(x: IndexOutOfBoundsException) { println("index bounds") }
+    println("abcd".slice(1..2))
+}
+
 private fun caseCharSequenceRangeSlices() {
     val receiver: CharSequence = StringBuilder("abcdef")
     val missing: CharSequence? = null
@@ -651,6 +685,8 @@ fun main() {
     caseDeclaredCharSequenceLastIndex()
     println("[char_sequence_range_slices]")
     caseCharSequenceRangeSlices()
+    println("[text_indexed_slice]")
+    caseTextIndexedSlice()
     println("[templateTryPreservesPrefixAndEvaluationOrder]")
     caseTemplateTryPreservesPrefixAndEvaluationOrder()
     println("[stringComparisonThroughAlias]")

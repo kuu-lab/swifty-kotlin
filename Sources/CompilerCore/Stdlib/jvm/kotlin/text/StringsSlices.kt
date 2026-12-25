@@ -23,15 +23,25 @@ public fun String.dropLast(n: Int): String {
     return __jvmSubstring(this, 0, if (n < this.length) this.length - n else 0)
 }
 
+public fun CharSequence.slice(indices: IntRange): CharSequence {
+    if (indices.isEmpty()) return ""
+    return subSequence(indices.first, indices.last + 1)
+}
+
+@kotlin.internal.InlineOnly
+public inline fun String.slice(indices: Iterable<Int>): String = (this as CharSequence).slice(indices).toString()
+
 public fun String.slice(indices: IntRange): String {
     if (indices.isEmpty()) return ""
     return __jvmSubstring(this, indices.start, indices.endInclusive + 1)
 }
 public fun String.substring(range: IntRange): String = __jvmSubstring(this, range.start, range.endInclusive + 1)
 public fun CharSequence.slice(indices: Iterable<Int>): CharSequence {
-    val result = StringBuilder()
+    val size = if (indices is Collection<Int>) indices.size else 10
+    if (size == 0) return ""
+    val result = StringBuilder(size)
     for (index in indices) {
         result.append(this[index])
     }
-    return result.toString()
+    return result
 }
