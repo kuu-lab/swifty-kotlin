@@ -1,4 +1,4 @@
-import ParserProofs.JVMClasspathAndNominalTypes
+import ParserProofs.JVMNominalTypeValidationPlans
 
 namespace ParserProofs.Runtime.JVMJavaAncestry
 
