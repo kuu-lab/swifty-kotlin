@@ -347,6 +347,15 @@ work outside the driver's phase timer. CPU and peak RSS use the child resource
 usage (RSS normalized to bytes on macOS/Linux); peak RSS is the maximum
 process RSS, not a sum of simultaneously live process RSS.
 
+For timed Native stdlib producer runs, `timing_valid` additionally records
+whether the complete top-level phase table and total pass the same strict
+parser used by the matched comparator. A header alone
+(`phase_summary_present`) does not make the measurement successful. Invalid
+timing retains the original child exit status, process metrics and error
+receipt, but does not establish a successful timed producer. For untimed
+runs or shorter KIR fixture smoke runs, `timing_valid` is null (the full
+Native producer phase-table check is not applicable).
+
 Compare repeated successful runs on the same host/runner and same revision,
 compiler build, resource hashes, target/profile, optimization, cache condition
 and jobs. Report wall/user/system CPU and peak RSS alongside phase timings.

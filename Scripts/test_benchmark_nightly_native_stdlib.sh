@@ -38,6 +38,9 @@ output.mkdir()
 (output / "manifest.json").write_text("{}")
 if "time-phases" in args:
     print("===== Phase Timing Summary =====", file=sys.stderr)
+    for phase in ["LoadSources", "Lex", "Parse", "BuildAST", "Sema", "BuildKIR", "Lowerings", "Codegen", "Link"]:
+        print(f"{phase}   100.00   11.1%", file=sys.stderr)
+    print("TOTAL   900.00   100.0%", file=sys.stderr)
 print("mock release compiler output")
 PY
 chmod +x "$release/kswiftc"

@@ -12,6 +12,9 @@ import subprocess
 import sys
 import time
 
+sys.dont_write_bytecode = True
+from compare_native_codegen_benchmarks import read_phases
+
 
 def file_identity(path):
     digest = hashlib.sha256()
@@ -266,6 +269,18 @@ def run(args):
         if stderr_path.exists():
             with stderr_path.open("rb") as log:
                 receipt["phase_summary_present"] = any(b"===== Phase Timing Summary =====" in line for line in log)
+        # A header is only a presence signal, not evidence of a complete
+        # Native producer measurement. Use the same top-level phase and
+        # total validator as the existing matched benchmark comparator.
+        # KIR fixture smoke runs deliberately have a shorter phase plan.
+        receipt["timing_valid"] = None
+        if args.fixture is None and not args.no_phase_timing:
+            try:
+                read_phases(stderr_path)
+                receipt["timing_valid"] = True
+            except (ValueError, OSError) as error:
+                receipt["timing_valid"] = False
+                receipt["timing_validation_error"] = str(error)
         output_file = artifact if args.fixture else artifact / "manifest.json"
         receipt["artifact_present"] = output_file.is_file()
         receipt["artifact_nonempty"] = receipt["artifact_present"] and output_file.stat().st_size > 0
@@ -274,6 +289,7 @@ def run(args):
         receipt["success"] = (
             returncode == 0 and receipt["artifact_nonempty"]
             and (args.no_phase_timing or receipt["phase_summary_present"])
+            and (args.fixture is not None or args.no_phase_timing or receipt["timing_valid"] is True)
         )
         # Recheck declared inputs after a successful child. Parallel builds
         # may replace resources or executables during the measured run.
