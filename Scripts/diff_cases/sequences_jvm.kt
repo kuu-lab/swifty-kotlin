@@ -1,5 +1,44 @@
 // DIFF_JVM
 
+private class TrackedTraversalIterator(val values: List<Int>, val failingIndex: Int = -1) : Iterator<Int> {
+    var index = 0
+    var checks = 0
+    var reads = 0
+    override fun hasNext(): Boolean { checks++; return index < values.size }
+    override fun next(): Int {
+        reads++
+        val current = index++
+        if (current == failingIndex) error("next")
+        return values[current]
+    }
+}
+private fun iteratorTraversalEscape(source: Iterator<Int>, result: MutableList<Int>): Int {
+    source.forEach { if (it == 2) return 42 else result.add(it) }
+    return -1
+}
+private fun caseIteratorTraversalOrdinary() {
+    val source = TrackedTraversalIterator(listOf(1, 2, 3))
+    println(source.iterator() === source)
+    val result = mutableListOf<Int>()
+    source.forEach { result.add(it) }
+    println(result); println("${source.checks}:${source.reads}")
+    val empty = TrackedTraversalIterator(emptyList())
+    empty.forEach { error("empty") }; println("${empty.checks}:${empty.reads}")
+    val failing = TrackedTraversalIterator(listOf(1, 2, 3), 1)
+    val partial = mutableListOf<Int>()
+    try { failing.forEach { partial.add(it) } } catch (e: IllegalStateException) { println(e.message) }
+    println(partial); println("${failing.checks}:${failing.reads}"); println(failing.next())
+    val callback = TrackedTraversalIterator(listOf(1, 2, 3))
+    try { callback.forEach { if (it == 2) error("callback") } } catch (e: IllegalStateException) { println(e.message) }
+    println("${callback.checks}:${callback.reads}"); println(callback.next())
+    val escaped = TrackedTraversalIterator(listOf(1, 2, 3))
+    val prefix = mutableListOf<Int>()
+    println(iteratorTraversalEscape(escaped, prefix)); println(prefix)
+    println("${escaped.checks}:${escaped.reads}"); println(escaped.next())
+    val nullable: Iterator<String?> = listOf("a", null).iterator()
+    nullable.forEach { println(it) }
+}
+
 private fun case_sequence_builder_lexical_scope() {
     println(sequence { for (value in 0 until 3) yield(value) }.count())
     println(sequence<Int> { for (value in 0 until 3) yield(value) }.count())
@@ -1135,6 +1174,8 @@ fun main() {
     case_sequence_views_laziness_and_once()
     println("[sequence_builder_lexical_scope]")
     case_sequence_builder_lexical_scope()
+    println("[iterator_traversal_ordinary]")
+    caseIteratorTraversalOrdinary()
     println("[sequence_lazy_windows]")
     case_sequence_lazy_windows()
     println("[sequence_chunked_windowed_invalid_size]")
