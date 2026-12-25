@@ -272,25 +272,22 @@ final class InlineExpansionIndex {
         interner: StringInterner,
         externalLinkName: (SymbolID) -> String?
     ) -> Bool {
-        var hasKnownSymbol = false
-        var knownSymbolIsBodyless = false
-        var declaredNameExists = false
-        var declaredNameMatches = false
-        var externalNameMatches = false
-        if let callSymbol {
-            hasKnownSymbol = true
-            knownSymbolIsBodyless = bodylessInlineSymbols.contains(callSymbol)
-            if knownSymbolIsBodyless {
-                let declaredName = allFunctionsBySymbol[callSymbol]?.name
-                    ?? inlineFunctionsBySymbol[callSymbol]?.name
-                    ?? importedStore.descriptors[callSymbol]?.name
-                declaredNameExists = declaredName != nil
-                declaredNameMatches = callee == declaredName
-                if declaredName != nil, !declaredNameMatches,
-                   let linkName = externalLinkName(callSymbol) {
-                    externalNameMatches = interner.intern(linkName) == callee
-                }
-            }
+        let hasKnownSymbol = callSymbol != nil
+        let knownSymbolIsBodyless = callSymbol.map { bodylessInlineSymbols.contains($0) } ?? false
+        let declaredName: InternedString? = if let callSymbol, knownSymbolIsBodyless {
+            allFunctionsBySymbol[callSymbol]?.name
+                ?? inlineFunctionsBySymbol[callSymbol]?.name
+                ?? importedStore.descriptors[callSymbol]?.name
+        } else {
+            nil
+        }
+        let declaredNameExists = declaredName != nil
+        let declaredNameMatches = callee == declaredName
+        let externalNameMatches: Bool = if let callSymbol, declaredNameExists, !declaredNameMatches,
+                                           let linkName = externalLinkName(callSymbol) {
+            interner.intern(linkName) == callee
+        } else {
+            false
         }
         let candidates = inlineFunctionsByName[callee] ?? []
         return requireLeanResult(LeanParser.inlineMandatoryExpansion(
