@@ -108,8 +108,8 @@ func runtimeAnyToStringOverrideRaw(_ raw: Int, outThrown: UnsafeMutablePointer<I
     return result
 }
 
-func runtimeAnyToStringOverride(_ raw: Int) -> UnsafeMutableRawPointer? {
-    guard let result = runtimeAnyToStringOverrideRaw(raw) else {
+func runtimeAnyToStringOverride(_ raw: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> UnsafeMutableRawPointer? {
+    guard let result = runtimeAnyToStringOverrideRaw(raw, outThrown: outThrown) else {
         return nil
     }
     if result == runtimeNullSentinelInt {
@@ -118,8 +118,8 @@ func runtimeAnyToStringOverride(_ raw: Int) -> UnsafeMutableRawPointer? {
     return UnsafeMutableRawPointer(bitPattern: result)
 }
 
-func runtimeAnyToStringOverrideText(_ raw: Int) -> String? {
-    guard let result = runtimeAnyToStringOverrideRaw(raw) else {
+func runtimeAnyToStringOverrideText(_ raw: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> String? {
+    guard let result = runtimeAnyToStringOverrideRaw(raw, outThrown: outThrown) else {
         return nil
     }
     if result == runtimeNullSentinelInt {
@@ -292,7 +292,7 @@ private func runtimeStoredValueHash(_ value: RuntimeValue) -> Int {
     kk_any_hashCode(value.legacyRawValue, Int(value.anyFallbackTag))
 }
 
-private func runtimeAnyHashCode(_ value: Int, _ tag: Int32) -> Int {
+private func runtimeAnyHashCode(_ value: Int, _ tag: Int32, outThrown: UnsafeMutablePointer<Int>?) -> Int {
     if value == runtimeNullSentinelInt {
         return 0
     }
@@ -458,7 +458,7 @@ private func runtimeAnyHashCode(_ value: Int, _ tag: Int32) -> Int {
         // hashed collections already honor it via runtimeElementKeyHash, and
         // Any.hashCode() must agree with them (KUU-1093 — e.g. boxed Duration,
         // whose member hashCode is rawValue.hashCode(), not a structural fold).
-        if let overridden = runtimeObjectHashCodeOverride(value) {
+        if let overridden = runtimeObjectHashCodeOverride(value, outThrown: outThrown) {
             return overridden
         }
         if runtimeIsDataClass(classID: objBox.classID) {
@@ -596,11 +596,15 @@ private func runtimeAnyKind(_ value: Int, _ tag: Int32) -> Int32 {
 
 @_cdecl("kk_any_hashCode")
 public func kk_any_hashCode(_ value: Int, _ tag: Int) -> Int {
+    runtimeAnyHashCodeWord(value, tag, outThrown: nil)
+}
+
+func runtimeAnyHashCodeWord(_ value: Int, _ tag: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
     let tag32 = Int32(truncatingIfNeeded: tag)
     if tag32 == 14 {
         return Int(Int32(truncatingIfNeeded: runtimeCanonicalSignedInt(kk_unbox_int_static(value))))
     }
-    return Int(Int32(truncatingIfNeeded: runtimeAnyHashCode(value, tag32)))
+    return Int(Int32(truncatingIfNeeded: runtimeAnyHashCode(value, tag32, outThrown: outThrown)))
 }
 
 func runtimeValueHash(_ value: Int) -> Int {

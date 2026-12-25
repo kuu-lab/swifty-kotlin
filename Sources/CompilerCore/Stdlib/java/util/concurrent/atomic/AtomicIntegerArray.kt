@@ -97,6 +97,22 @@ public class AtomicIntegerArray {
 
     public fun getAndDecrement(index: Int): Int = fetchAndDecrementAt(index)
 
+    public fun fetchAndAddAt(index: Int, delta: Int): Int {
+        checkIndex(index)
+        return __kk_fetchAndAdd(index, delta)
+    }
+
+    public fun addAndFetchAt(index: Int, delta: Int): Int =
+        fetchAndAddAt(index, delta) + delta
+
+    public fun fetchAndIncrementAt(index: Int): Int = fetchAndAddAt(index, 1)
+
+    public fun incrementAndFetchAt(index: Int): Int = addAndFetchAt(index, 1)
+
+    public fun fetchAndDecrementAt(index: Int): Int = fetchAndAddAt(index, -1)
+
+    public fun decrementAndFetchAt(index: Int): Int = addAndFetchAt(index, -1)
+
     public fun getAndUpdate(index: Int, transform: (Int) -> Int): Int {
         while (true) {
             val old = loadAt(index)
