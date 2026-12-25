@@ -215,6 +215,7 @@ struct AtomicBooleanOrdinaryLookupTests {
                 flag.compareAndExchange(expect = true, update = false)
                 flag.set(value = true)
                 flag.getAndSet(newValue = false)
+                flag.toString()
                 return flag.get() == flag.value && !flag.load()
             }
             """.utf8))
@@ -297,6 +298,16 @@ struct AtomicBooleanOrdinaryLookupTests {
         let probe = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
         for name in ["kk_atomic_bool_create", "__kk_atomic_bool_load", "__kk_atomic_bool_exchange", "__kk_atomic_bool_compareAndExchange"] {
             #expect(extractCallees(from: probe, interner: ctx.interner).contains(name))
+        }
+        if hasBundledSource {
+            let ast = try #require(ctx.ast)
+            let call = try #require(memberCallExprIDs(named: "toString", in: ast, interner: ctx.interner)
+                .first { isUserSourceExpr($0, in: ctx) })
+            let member = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.parentSymbol(for: member) == owner)
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+            #expect(!sema.symbols.isSyntheticStubSymbol(member))
+            #expect(sema.symbols.functionSignature(for: member)?.returnType == sema.types.stringType)
         }
     }
 }
