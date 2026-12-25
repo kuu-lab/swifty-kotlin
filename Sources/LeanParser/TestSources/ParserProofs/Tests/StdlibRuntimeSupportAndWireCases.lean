@@ -1,7 +1,7 @@
 import ParserProofs.Runtime.CoroutineGCRuntime
 import ParserProofs.Runtime.DescriptionTransport
 import ParserProofs.Runtime.FlowArgumentToCollect
-import ParserProofs.Runtime.ImplicitItUsage
+import ParserProofs.Runtime.ImplicitItAndLambdaSnapshotRuntime
 import ParserProofs.Runtime.StdlibRuntimeSupportRuntime
 import ParserProofs.StdlibRuntimeSupport
 
