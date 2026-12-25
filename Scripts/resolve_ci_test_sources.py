@@ -332,10 +332,19 @@ def resolve(
         target = target_by_name[module]
         target_path = root / (target.get("path") or f"Tests/{module}")
         excluded = [target_path / p for p in target["exclude"]]
+        excluded += [target_path / resource["path"] for resource in target.get("resources", [])]
+        declared_sources = target.get("sources")
+        locations = [target_path] if declared_sources is None else [
+            target_path / p for p in declared_sources
+        ]
+        files = set()
+        for location in locations:
+            files.update(location.rglob("*.swift") if location.is_dir() else [location])
         sources = {}
         scan_source = source_cache.scan if source_cache is not None else scan
-        for path in sorted(target_path.rglob("*.swift")):
-            if path.is_file() and not any(p == path or p in path.parents for p in excluded):
+        for path in sorted(files):
+            if (path.suffix == ".swift" and path.is_file()
+                    and not any(p == path or p in path.parents for p in excluded)):
                 sources[path] = scan_source(path.read_text(encoding="utf-8"))
         selected = {path for path, src in sources.items() if not src.has_test}
         suites = defaultdict(set)

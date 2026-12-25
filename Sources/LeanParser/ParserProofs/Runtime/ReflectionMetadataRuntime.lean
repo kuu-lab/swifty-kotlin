@@ -1,7 +1,7 @@
 import ParserProofs.GeneratedEnumCodes
 import ParserProofs.ReflectionMetadata
-import Std.Data.HashMap
-import Std.Data.HashSet
+import Std.Data.HashMap.Basic
+import Std.Data.HashSet.Basic
 import Batteries.Data.List.Basic
 
 namespace ParserProofs.Runtime.CompactIndexScalarDecode
