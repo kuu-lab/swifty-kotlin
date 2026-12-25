@@ -144,6 +144,11 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
+        // The ordinary annotation owns constructor and metadata when supplied.
+        // Keep the bootstrap only for genuine no-stdlib worker consumers.
+        guard !BundledSyntheticStubRegistration.bundledIndex.containsNominal(
+            fqName: packageFQName + [interner.intern("ObsoleteWorkersApi")]
+        ) else { return }
         let obsoleteWorkersApiSymbol = ensureAnnotationClassSymbol(
             named: "ObsoleteWorkersApi",
             in: packageFQName,

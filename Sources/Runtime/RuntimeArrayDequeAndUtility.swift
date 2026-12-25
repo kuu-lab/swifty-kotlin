@@ -339,8 +339,9 @@ public func __kk_array_contentDeepEquals(_ arrayRaw: Int, _ otherRaw: Int) -> In
 private func runtimeArrayBoxDeepToString(
     raw: Int,
     box: RuntimeArrayBox,
-    visited: inout Set<Int>
-) -> String {
+    visited: inout Set<Int>,
+    checked: Bool
+) throws -> String {
     guard visited.insert(raw).inserted else {
         return "[...]"
     }
@@ -355,17 +356,21 @@ private func runtimeArrayBoxDeepToString(
             .map { runtimePrimitiveArrayElementToString($0, kind: kind) }
             .joined(separator: ", ") + "]"
     }
-    let rendered = box.elements
-        .map { runtimeValueDeepToString($0, visited: &visited) }
+    let rendered = try box.elements
+        .map { try runtimeValueDeepToString($0, visited: &visited, checked: checked) }
         .joined(separator: ", ")
     return "[\(rendered)]"
 }
 
-private func runtimeValueDeepToString(_ raw: Int, visited: inout Set<Int>) -> String {
+private func runtimeValueDeepToString(_ raw: Int, visited: inout Set<Int>, checked: Bool) throws -> String {
     if let array = runtimePlainArrayBox(from: raw) {
-        return runtimeArrayBoxDeepToString(raw: raw, box: array, visited: &visited)
+        return try runtimeArrayBoxDeepToString(raw: raw, box: array, visited: &visited, checked: checked)
     }
-    return runtimeElementToString(raw)
+    guard checked else { return runtimeElementToString(raw) }
+    var thrown = 0
+    let rendered = runtimeElementToString(raw, outThrown: &thrown)
+    if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+    return rendered
 }
 
 private func runtimeArrayStringPointer(_ value: String) -> UnsafeMutableRawPointer {
@@ -373,12 +378,19 @@ private func runtimeArrayStringPointer(_ value: String) -> UnsafeMutableRawPoint
 }
 
 @_cdecl("__kk_array_contentDeepToString")
-public func __kk_array_contentDeepToString(_ arrayRaw: Int) -> UnsafeMutableRawPointer {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return runtimeArrayStringPointer("null")
+public func __kk_array_contentDeepToString(
+    _ arrayRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> UnsafeMutableRawPointer {
+    let rendered: String? = runtimeThrowingBridge(outThrown, defaultOnFailure: nil) {
+        guard let array = runtimeArrayBox(from: arrayRaw) else {
+            return "null"
+        }
+        var visited: Set<Int> = []
+        return try runtimeArrayBoxDeepToString(
+            raw: arrayRaw, box: array, visited: &visited, checked: outThrown != nil
+        )
     }
-    var visited: Set<Int> = []
-    return runtimeArrayStringPointer(runtimeArrayBoxDeepToString(raw: arrayRaw, box: array, visited: &visited))
+    return runtimeArrayStringPointer(rendered ?? "")
 }
 
 /// JVM `AnnotationInvocationHandler.memberValueToString`: String/Char are

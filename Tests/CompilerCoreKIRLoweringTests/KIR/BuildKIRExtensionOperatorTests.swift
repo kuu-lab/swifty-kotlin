@@ -491,5 +491,40 @@ extension BuildKIRRegressionTests {
         })
         #expect(!extractCallees(from: body, interner: ctx.interner).contains(runtimeCallee(.stringConcatFlat)))
     }
+
+    @Test func testCoroutineContextLookalikeUsesOwnMembersAndOperator() throws {
+        let source = """
+        package kotlinx.coroutines.demo
+
+        class CoroutineContext(val label: String) {
+            fun cancel(): String = "custom:" + label
+            operator fun plus(other: CoroutineContext): CoroutineContext =
+                CoroutineContext(label + other.label)
+        }
+        fun ordinary(context: CoroutineContext): String = context.cancel()
+        fun safe(context: CoroutineContext?): String? = context?.cancel()
+        fun combine(left: CoroutineContext, right: CoroutineContext): CoroutineContext = left + right
+        fun actual(left: kotlin.coroutines.CoroutineContext,
+                   right: kotlin.coroutines.CoroutineContext): kotlin.coroutines.CoroutineContext =
+            left + right
+        """
+        // The real bundled declaration must coexist with the user lookalike.
+        let ctx = try kirContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        let interner = ctx.interner
+        let owner = ["kotlinx", "coroutines", "demo", "CoroutineContext"].map(interner.intern)
+        let cancel = try #require(sema.symbols.lookup(fqName: owner + [interner.intern("cancel")]))
+        let plus = try #require(sema.symbols.lookup(fqName: owner + [interner.intern("plus")]))
+        for (name, selected) in [("ordinary", cancel), ("safe", cancel), ("combine", plus)] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: interner)
+            #expect(body.contains { instruction in
+                guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
+                return symbol == selected
+            }, "\(name) must call the user's selected declaration")
+        }
+    }
+
 }
 #endif

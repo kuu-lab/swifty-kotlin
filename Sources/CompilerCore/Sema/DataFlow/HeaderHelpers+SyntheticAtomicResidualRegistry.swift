@@ -37,6 +37,7 @@ extension DataFlowSemaPhase {
             includeGetAndAddAlias: true,
             includeDecrementAndGetAlias: true,
             includeAddAndGetAlias: true,
+            compareAndSetLinkName: "kk_atomic_int_compareAndSet",
             symbols: symbols,
             interner: interner,
             types: types
@@ -58,6 +59,7 @@ extension DataFlowSemaPhase {
             includeGetAndAddAlias: true,
             includeDecrementAndGetAlias: true,
             includeAddAndGetAlias: true,
+            compareAndSetLinkName: "kk_atomic_long_compareAndSet",
             symbols: symbols,
             interner: interner,
             types: types
@@ -117,21 +119,6 @@ extension DataFlowSemaPhase {
             types: types
         )
 
-        let memoryOrderSymbol = ensureAtomicMemoryOrderEnum(
-            in: atomicsPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let memoryOrderType = types.make(.classType(ClassType(
-            classSymbol: memoryOrderSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        setAtomicEnumEntryTypes(
-            enumSymbol: memoryOrderSymbol,
-            enumType: memoryOrderType,
-            symbols: symbols
-        )
         registerAtomicScalarFamily(
             packageFQName: atomicsPkg,
             className: "AtomicInt",
