@@ -321,11 +321,8 @@ final class InlineLoweringPass: LoweringPass {
                                 into: &loweredBody
                             )
                             loweredBody.append(.copy(from: finalExpr, to: result))
-                        } else if let unitType = unitType {
-                            let unitExpr = module.arena.appendExpr(.unit, type: unitType)
-                            loweredBody.append(.copy(from: unitExpr, to: result))
                         } else {
-                            let unitExpr = module.arena.appendExpr(.unit, type: nil)
+                            let unitExpr = module.arena.appendExpr(.unit, type: unitType)
                             loweredBody.append(.copy(from: unitExpr, to: result))
                         }
                     }
@@ -465,15 +462,13 @@ final class InlineLoweringPass: LoweringPass {
                     case .resumeNonLocalReturn:
                         loweredBody.append(expandedInstruction)
                         afterTerminator = true
-                    case .label:
-                        loweredBody.append(expandedInstruction)
                     case .returnValue, .returnUnit:
                         if let exitLabel {
                             loweredBody.append(.jump(exitLabel))
                         }
                         afterTerminator = true
-                    case .returnIfEqual:
-                        if let exitLabel, case let .returnIfEqual(lhs, rhs) = expandedInstruction {
+                    case let .returnIfEqual(lhs, rhs):
+                        if let exitLabel {
                             loweredBody.append(.jumpIfEqual(lhs: lhs, rhs: rhs, target: exitLabel))
                         }
                     default:
