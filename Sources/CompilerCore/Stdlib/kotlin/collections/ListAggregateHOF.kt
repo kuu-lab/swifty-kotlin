@@ -22,20 +22,23 @@ public inline fun <T, R> List<T>.foldIndexed(initial: R, operation: (Int, R, T) 
 
 public inline fun <T, R> List<T>.foldRight(initial: R, operation: (T, R) -> R): R {
     var accumulator = initial
-    var i = size - 1
-    while (i >= 0) {
-        accumulator = operation(this[i], accumulator)
-        i -= 1
+    if (!isEmpty()) {
+        val iterator = listIterator(size)
+        while (iterator.hasPrevious()) {
+            accumulator = operation(iterator.previous(), accumulator)
+        }
     }
     return accumulator
 }
 
 public inline fun <T, R> List<T>.foldRightIndexed(initial: R, operation: (Int, T, R) -> R): R {
     var accumulator = initial
-    var i = size - 1
-    while (i >= 0) {
-        accumulator = operation(i, this[i], accumulator)
-        i -= 1
+    if (!isEmpty()) {
+        val iterator = listIterator(size)
+        while (iterator.hasPrevious()) {
+            val index = iterator.previousIndex()
+            accumulator = operation(index, iterator.previous(), accumulator)
+        }
     }
     return accumulator
 }
