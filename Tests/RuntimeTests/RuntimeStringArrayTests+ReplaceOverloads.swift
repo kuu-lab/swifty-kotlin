@@ -378,6 +378,37 @@ extension RuntimeStringArrayTests {
         #expect(flatStringReturnValue("%.2f", intArg: null, using: __kk_string_format_flat) == "nu")
     }
 
+    @Test
+    func testStringFormatUnknownConversionReportsFirstLogicalUTF16Unit() {
+        let args = makeRuntimeArray([rawFromRuntimeString("abc")])
+        let suffixes: [[UInt16]] = [
+            [0x00E9, 0x0301], [0x03A9, 0x0301], [0xD83D, 0xDE00],
+            [0xD83C, 0xDDEF, 0xD83C, 0xDDF5],
+            [0xD83D, 0xDC69, 0x200D, 0x2764, 0xFE0F, 0x200D, 0xD83D, 0xDC69],
+            [0xD800], [0xDC00], [0xE800], [0xE000],
+            [0xE800, 0xE000], [0xE000, 0x0301], [0xD801, 0xDC00],
+            [0xD800, 0x41], [0xDC00, 0x0301], [0xE800, 0x0301],
+            [0x71], [0x31], [],
+        ]
+        for suffix in suffixes {
+            let template = runtimeKotlinStringFromUTF16CodeUnits([0x25] + suffix)
+            let expected = Array("Conversion = '".utf16) + [suffix.first ?? 0x25] + [0x27]
+            for localized in [false, true] {
+                var thrown = 0
+                if localized {
+                    _ = flatStringReturnValue(template, leadingIntArg: runtimeNullSentinelInt,
+                        trailingIntArg: args, using: __kk_string_format_locale_flat, outThrown: &thrown)
+                } else {
+                    _ = flatStringReturnValue(template, intArg: args, using: __kk_string_format_flat, outThrown: &thrown)
+                }
+                #expect(throwableBox(from: thrown)?.exceptionFQName == "java.util.UnknownFormatConversionException")
+                if thrown != 0 {
+                    #expect(runtimeStringUTF16CodeUnits(__kk_throwable_message(thrown)) == expected)
+                }
+            }
+        }
+    }
+
     /// KUU-4146: java.util.Formatter only accepts Byte/Short/Integer/Long for
     /// %d/%o/%x (and Byte/Short/Integer for %c). UByte/UShort/UInt share
     /// RuntimeIntBox with the signed types and used to slip through as
