@@ -335,6 +335,21 @@ def main(argv: list[str] | None = None) -> int:
 
     modules_raw = env.get("LEAN_CHECK_MODULES", "")
     modules = {m.strip() for m in modules_raw.split(",") if m.strip()} if modules_raw else None
+    if modules_raw and not modules:
+        print("error: LEAN_CHECK_MODULES must contain at least one module", file=sys.stderr)
+        return 2
+    if modules is not None:
+        unknown_modules = modules - {check.module for check in checks}
+        if unknown_modules:
+            print(f"error: unknown Lean check modules: {', '.join(sorted(unknown_modules))}", file=sys.stderr)
+            return 2
+    if not any((scope == "all" or check.scope == scope)
+               and (modules is None or check.module in modules)
+               for check in checks):
+        print(f"error: no Lean regression checks selected for scope {scope}", file=sys.stderr)
+        return 2
+    # An actual shard may be empty; unlike an empty scope/module selection,
+    # that is intentional when more shards than checks are configured.
     selected = select_checks(checks, scope=scope, modules=modules, shard=shard)
     per_module = use_swiftbuild_product(env)
     groups = group_checks(selected, per_module=per_module)
