@@ -444,6 +444,8 @@ extension CallLowerer {
 
         if let chosenCallee {
             if sema.symbols.isSourceBackedSymbol(chosenCallee),
+               let declaration = sema.symbols.symbol(chosenCallee),
+               declaration.fqName == Array(knownNames.kotlinNativeConcurrentWorkerFQName.dropLast()) + [fallback],
                let signature = sema.symbols.functionSignature(for: chosenCallee),
                let receiverType = signature.receiverType,
                let (_, receiverSymbol) = resolveClassTypeSymbol(
