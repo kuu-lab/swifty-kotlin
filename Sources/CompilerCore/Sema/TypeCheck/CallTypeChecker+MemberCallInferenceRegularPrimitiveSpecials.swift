@@ -180,10 +180,6 @@ extension CallTypeChecker {
             case request.knownNames.plus:
                 let resultType: TypeID? = if !isNumericReceiver {
                     nil
-                } else if receiverForCheck == charType && rawRhsType == intType {
-                    charType
-                } else if receiverForCheck == charType && isNonNullNothingOperand {
-                    charType
                 } else if receiverForCheck == charType && request.sema.types.isString(rawRhsType) {
                     driver.exprChecker.collectScopedOperatorExtensionCandidates(
                         names: [request.calleeName], receiverType: receiverForCheck, argumentType: rawRhsType, ctx: request.ctx
@@ -215,11 +211,7 @@ extension CallTypeChecker {
             case request.knownNames.minus:
                 let resultType: TypeID? = if !isNumericReceiver {
                     nil
-                } else if receiverForCheck == charType && rawRhsType == charType {
-                    intType
-                } else if receiverForCheck == charType && rawRhsType == intType {
-                    charType
-                } else if rejectsArithmeticOperand(rawRhsType) {
+                } else if receiverForCheck == charType || rejectsArithmeticOperand(rawRhsType) {
                     nil
                 } else if isUnsignedInteger(receiverForCheck) {
                     unsignedOperandResultType(rawRhsType)

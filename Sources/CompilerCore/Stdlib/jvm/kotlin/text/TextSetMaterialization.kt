@@ -3,6 +3,8 @@ package kotlin.text
 
 import java.util.LinkedHashSet
 
+public fun CharSequence.toSortedSet(): java.util.SortedSet<Char> = toCollection(java.util.TreeSet<Char>())
+
 inline fun CharSequence.toSet(): Set<Char> {
     return when (length) {
         0 -> emptySet()
