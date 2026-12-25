@@ -1318,6 +1318,16 @@ private func runtimeRenderDateTime(
     conversion: Character,
     locale: Locale
 ) -> String {
+    // Epoch and fractional-second fields do not depend on the calendar,
+    // time zone or localized date symbols.
+    switch conversion {
+    case "Q": return String(instant.epochMilliseconds)
+    case "s": return String(instant.epochMilliseconds / 1000)
+    case "L": return pad(Int(instant.nanoOfSecond) / 1_000_000, 3)
+    case "N": return pad(Int(instant.nanoOfSecond), 9)
+    default: break
+    }
+
     let date = Date(timeIntervalSince1970: TimeInterval(instant.epochMilliseconds) / 1000.0)
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = .current
@@ -1364,10 +1374,6 @@ private func runtimeRenderDateTime(
             return pad(minute, 2)
         case "S":
             return pad(second, 2)
-        case "L":
-            return pad(Int(instant.nanoOfSecond) / 1_000_000, 3)
-        case "N":
-            return pad(Int(instant.nanoOfSecond), 9)
         case "p":
             return symbol("a").lowercased(with: locale)
         case "z":
@@ -1377,10 +1383,6 @@ private func runtimeRenderDateTime(
             return sign + pad((absolute / 3600) * 100 + (absolute % 3600) / 60, 4)
         case "Z":
             return calendar.timeZone.abbreviation(for: date) ?? symbol("z")
-        case "s":
-            return String(instant.epochMilliseconds / 1000)
-        case "Q":
-            return String(instant.epochMilliseconds)
         case "B":
             return symbol("MMMM")
         case "b", "h":
