@@ -382,6 +382,20 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.maxWith, knownNames.minWith, knownNames.maxWithOrNull, knownNames.minWithOrNull:
+            // A non-lambda comparator or unusual arity needs actual overload
+            // applicability, not the collection element result shortcut.
+            // Keep contextual SAM-lambda inference and bootstrap compatibility.
+            if receiverClassifier.isConcreteListLikeType(receiverType),
+               (args.count != 1 || ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true),
+               sema.symbols.lookupAll(fqName: [
+                   interner.intern("kotlin"), interner.intern("collections"), calleeName,
+               ]).contains(where: {
+                   sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
+               })
+            {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 let failedType = (calleeName == knownNames.maxWithOrNull || calleeName == knownNames.minWithOrNull)
                     ? sema.types.makeNullable(sema.types.errorType)
