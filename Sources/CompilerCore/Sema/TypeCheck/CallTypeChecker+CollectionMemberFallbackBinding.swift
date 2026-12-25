@@ -254,7 +254,6 @@ extension CallTypeChecker {
         let admitIterableReceiver = admitNominalIterableReceiver
             && receiverClassification.isIterableReceiver
         guard !isClassNameReceiver,
-              !(isArrayReceiver && isSupportedArrayMember(calleeName, knownNames: knownNames)),
               isCollectionReceiver
                 || isSequenceReceiver
                 // Array factories intentionally stay out of the generic
@@ -846,46 +845,6 @@ extension CallTypeChecker {
         let knownNames = KnownCompilerNames(interner: interner)
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
         let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
-        if memberName == knownNames.putAll,
-           argCount == 1,
-           receiverClassifier.isMutableMapType(receiverType),
-           let firstArgExpr = argExprs.first,
-           let firstArgType = sema.bindings.exprTypes[firstArgExpr],
-           !receiverClassifier.isMapLikeCollectionType(firstArgType)
-        {
-            let isArrayArgument = receiverClassifier.isArrayLikeReceiver(receiverID: firstArgExpr)
-            let isSequenceArgument = receiverClassifier.isSequenceLikeType(firstArgType)
-            if let chosen = sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [memberName]).first(where: { candidate in
-                   guard let symbol = sema.symbols.symbol(candidate),
-                         symbol.kind == .function,
-                         (!symbol.flags.contains(.synthetic) || sema.symbols.isSourceBackedSymbol(candidate)),
-                         let signature = sema.symbols.functionSignature(for: candidate),
-                         signature.parameterTypes.count == 1,
-                         let receiver = signature.receiverType,
-                         let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: sema.types),
-                         let receiverInfo = sema.symbols.symbol(receiverSymbol),
-                         let parameterSymbol = driver.helpers.nominalSymbol(
-                             of: signature.parameterTypes[0], types: sema.types
-                         ),
-                         let parameterInfo = sema.symbols.symbol(parameterSymbol)
-                   else {
-                       return false
-                   }
-                   guard receiverInfo.fqName == knownNames.kotlinCollectionsMutableMapFQName else {
-                       return false
-                   }
-                   if isArrayArgument {
-                       return parameterInfo.fqName == knownNames.kotlinArrayFQName
-                   }
-                   if isSequenceArgument {
-                       return parameterInfo.fqName == knownNames.kotlinSequenceFQName
-                   }
-                   return parameterInfo.fqName == knownNames.kotlinCollectionsIterableFQName
-               })
-            {
-                return chosen
-            }
-        }
         let roots = driver.helpers.allNominalSymbols(
             of: sema.types.makeNonNullable(receiverType),
             types: sema.types,
