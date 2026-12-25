@@ -213,6 +213,10 @@ inputs into executable suites.
   the source-stdlib and split producer/consumer delegation tests. Keep this
   source standalone so the producer declarations can be compiled separately
   from its main; the native differential lane covers the artifact execution.
+- `array_explicit_set.kt` retains its package and file-scoped competing operator
+  overloads for the cached Native lane. Source and fresh-artifact/KIR Swift
+  tests consume the same shared code with its leading differential stderr directive;
+  do not fold these extensions into unrelated indexed mutation cases.
 - `ast_incdec_evaluation_order.kt` is also consumed as a no-stdlib Swift test
   input. `callable_reflection_parameters.kt` is an exact-source Swift execution fixture.
 - `nested_object_generic_return_matrix.kt` and
