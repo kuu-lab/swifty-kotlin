@@ -123,25 +123,14 @@ final class CollectionLiteralLookupTables {
     var kkListIteratorPreviousIndexName: InternedString { listLookup.kkListIteratorPreviousIndexName }
     var kkCollectionToArrayListName: InternedString { listLookup.kkCollectionToArrayListName }
     var kkCollectionToCollectionName: InternedString { listLookup.kkCollectionToCollectionName }
-    var kkListGroupByName: InternedString { listLookup.kkListGroupByName }
-    var kkListGroupByTransformName: InternedString { listLookup.kkListGroupByTransformName }
-    var kkListAssociateByName: InternedString { listLookup.kkListAssociateByName }
-    var kkListAssociateByTransformName: InternedString { listLookup.kkListAssociateByTransformName }
-    var kkListAssociateWithName: InternedString { listLookup.kkListAssociateWithName }
-    var kkListAssociateName: InternedString { listLookup.kkListAssociateName }
-    var kkListAssociateByToName: InternedString { listLookup.kkListAssociateByToName }
-    var kkListAssociateWithToName: InternedString { listLookup.kkListAssociateWithToName }
-    var kkListGroupByToName: InternedString { listLookup.kkListGroupByToName }
     var kkListZipBridgeName: InternedString { listLookup.kkListZipBridgeName }
     var kkListZipTransformBridgeName: InternedString { listLookup.kkListZipTransformBridgeName }
     var kkListZipWithNextBridgeName: InternedString { listLookup.kkListZipWithNextBridgeName }
     var kkListZipWithNextTransformBridgeName: InternedString { listLookup.kkListZipWithNextTransformBridgeName }
-    var kkListUnzipName: InternedString { listLookup.kkListUnzipName }
     var kkListChunkedBridgeName: InternedString { listLookup.kkListChunkedBridgeName }
     var kkListChunkedTransformBridgeName: InternedString { listLookup.kkListChunkedTransformBridgeName }
     var kkListWindowedBridgeName: InternedString { listLookup.kkListWindowedBridgeName }
     var kkListWindowedTransformBridgeName: InternedString { listLookup.kkListWindowedTransformBridgeName }
-    var kkListPartitionName: InternedString { listLookup.kkListPartitionName }
     var listIteratorMemberName: InternedString { listLookup.listIteratorMemberName }
     var hasPreviousName: InternedString { listLookup.hasPreviousName }
     var previousName: InternedString { listLookup.previousName }
