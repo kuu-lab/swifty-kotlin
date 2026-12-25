@@ -14,6 +14,26 @@ private let reverseIntCompare: @convention(c) (Int, Int, Int, UnsafeMutablePoint
     return kk_box_int(lhs < rhs ? 1 : -1)
 }
 
+private let checkedBoundCompare: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+    receiver, lhs, rhs, outThrown in
+    let exception = kk_array_get(receiver, 0, nil)
+    if exception != 0 {
+        outThrown?.pointee = exception
+        return kk_box_int(0)
+    }
+    outThrown?.pointee = 0
+    return kk_box_int(lhs == rhs ? 0 : (lhs < rhs ? -1 : 1))
+}
+
+private func makeCheckedBoundComparator() -> Int {
+    let object = kk_object_new(1, 0)
+    _ = kk_array_set(object, 0, 0, nil)
+    runtimeRegisterObjectType(rawValue: object, classID: comparatorInterfaceTypeID)
+    _ = kk_object_register_itable_iface(object, Int(comparatorInterfaceTypeID), 0)
+    _ = kk_object_register_itable_method(object, 0, 0, unsafeBitCast(checkedBoundCompare, to: Int.self))
+    return object
+}
+
 private func makeReverseComparator() -> Int {
     let object = kk_object_new(0, 0)
     runtimeRegisterObjectType(rawValue: object, classID: comparatorInterfaceTypeID)
@@ -93,6 +113,97 @@ struct RuntimeSortedCollectionTests {
         #expect(kk_sorted_set_higher(set, 5) == 7)
         #expect(kk_sorted_set_lower(set, 1) == runtimeNullSentinelInt)
         #expect(kk_sorted_set_higher(set, 7) == runtimeNullSentinelInt)
+    }
+
+    @Test
+    func checkedNavigationBoundsPropagateComparatorForRootAndViews() {
+        let comparator = makeCheckedBoundComparator()
+        let set = makeTreeSet([1, 3, 5], comparatorRaw: comparator)
+        let map = makeTreeMap([(1, 10), (3, 30), (5, 50)], comparatorRaw: comparator)
+        var thrown = 123
+        let setView = kk_sorted_set_descending(kk_sorted_set_sub_set(set, 1, 5, &thrown))
+        #expect(thrown == 0)
+        let mapRange = kk_sorted_map_sub_map(map, 1, 5, &thrown)
+        #expect(thrown == 0)
+        let mapView = kk_sorted_map_descending(mapRange)
+        let mapKeys = kk_sorted_map_descending_key_set(mapRange)
+        #expect(kk_sorted_set_lower(set, 3, &thrown) == 1)
+        #expect(kk_sorted_map_higher_key(map, 3, &thrown) == 5)
+        #expect(kk_sorted_set_higher(setView, 3, &thrown) == 1)
+        #expect(kk_sorted_map_lower_key(mapView, 3, &thrown) == runtimeNullSentinelInt)
+        #expect(kk_sorted_set_floor(mapKeys, 3, &thrown) == 3)
+        #expect(thrown == 0)
+        let exception = kk_illegal_state_exception_new()
+        _ = kk_array_set(comparator, 0, exception, nil)
+        for raw in [set, setView, mapKeys] {
+            #expect(kk_sorted_set_lower(raw, 3, &thrown) == runtimeNullSentinelInt)
+            #expect(thrown == exception)
+            #expect(kk_sorted_set_floor(raw, 3, &thrown) == runtimeNullSentinelInt)
+            #expect(thrown == exception)
+            #expect(kk_sorted_set_ceiling(raw, 3, &thrown) == runtimeNullSentinelInt)
+            #expect(thrown == exception)
+            #expect(kk_sorted_set_higher(raw, 3, &thrown) == runtimeNullSentinelInt)
+            #expect(thrown == exception)
+        }
+        for raw in [map, mapView] {
+            #expect(kk_sorted_map_lower_key(raw, 3, &thrown) == runtimeNullSentinelInt)
+            #expect(thrown == exception)
+            #expect(kk_sorted_map_floor_key(raw, 3, &thrown) == runtimeNullSentinelInt)
+            #expect(thrown == exception)
+            #expect(kk_sorted_map_ceiling_key(raw, 3, &thrown) == runtimeNullSentinelInt)
+            #expect(thrown == exception)
+            #expect(kk_sorted_map_higher_key(raw, 3, &thrown) == runtimeNullSentinelInt)
+            #expect(thrown == exception)
+        }
+    }
+
+    @Test
+    func checkedReadOnlyEndpointsDoNotCompareRootsAndPropagateViewFailures() {
+        let comparator = makeCheckedBoundComparator()
+        let set = makeTreeSet([1, 3, 5], comparatorRaw: comparator)
+        let map = makeTreeMap([(1, 10), (3, 30), (5, 50)], comparatorRaw: comparator)
+        var thrown = 123
+        let setRange = kk_sorted_set_sub_set(set, 1, 5, &thrown)
+        #expect(thrown == 0)
+        let mapRange = kk_sorted_map_sub_map(map, 1, 5, &thrown)
+        #expect(thrown == 0)
+        let descending = kk_sorted_map_descending(map)
+        let descendingSet = kk_sorted_set_descending(set)
+        let exception = kk_illegal_state_exception_new()
+        _ = kk_array_set(comparator, 0, exception, nil)
+        for (raw, first, last) in [(map, 1, 5), (descending, 5, 1)] {
+            let firstEntry = kk_sorted_map_first_entry(raw, &thrown)
+            #expect(thrown == 0)
+            #expect(kk_pair_first(firstEntry) == first)
+            #expect(kk_pair_second(firstEntry) == first * 10)
+            let lastEntry = kk_sorted_map_last_entry(raw, &thrown)
+            #expect(thrown == 0)
+            #expect(kk_pair_first(lastEntry) == last)
+            #expect(kk_pair_second(lastEntry) == last * 10)
+            #expect(kk_sorted_map_first_key(raw, &thrown) == first)
+            #expect(thrown == 0)
+            #expect(kk_sorted_map_last_key(raw, &thrown) == last)
+            #expect(thrown == 0)
+        }
+        for (raw, first, last) in [(set, 1, 5), (descendingSet, 5, 1)] {
+            #expect(kk_sorted_set_first(raw, &thrown) == first)
+            #expect(thrown == 0)
+            #expect(kk_sorted_set_last(raw, &thrown) == last)
+            #expect(thrown == 0)
+        }
+        for call in [kk_sorted_map_first_entry, kk_sorted_map_last_entry, kk_sorted_map_first_key, kk_sorted_map_last_key] {
+            #expect(call(mapRange, &thrown) == runtimeNullSentinelInt)
+            #expect(thrown == exception)
+        }
+        for call in [kk_sorted_set_first, kk_sorted_set_last] {
+            #expect(call(setRange, &thrown) == runtimeNullSentinelInt)
+            #expect(thrown == exception)
+        }
+        let emptyMap = kk_tree_map_new(comparator)
+        #expect(kk_sorted_map_first_entry(emptyMap, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == 0)
+        #expect(kk_sorted_map_last_entry(emptyMap, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == 0)
     }
 
     @Test
