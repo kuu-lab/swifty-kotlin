@@ -241,7 +241,9 @@ extension CollectionLiteralLoweringSupport {
                     || callee == lookup.kkTreeSetNewCollectionName
                     || callee == lookup.kkTreeSetNewSortedSetName {
             state.setExprIDs.insert(result.rawValue)
-        } else if lookup.mapFactoryNames.contains(callee) || mutableMapConstructorName != nil
+        } else if (lookup.mapFactoryNames.contains(callee)
+                    && isStdlibCollectionFactory(symbol: symbol, lookup: lookup, sema: sema))
+                    || mutableMapConstructorName != nil
                     || callee == lookup.kkMapOfName
                     || callee == lookup.treeMapName
                     || callee == lookup.sortedMapOfName
