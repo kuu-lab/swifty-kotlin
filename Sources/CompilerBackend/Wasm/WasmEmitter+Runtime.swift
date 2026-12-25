@@ -93,7 +93,7 @@ enum WasmRuntimeHelpers {
         "kk_op_safe_cast",
         "kk_array_tag_type",
         "__kk_string_literal_from_utf8",
-        "__kk_string_copy_into_chararray", "__kk_chararray_range_to_string", "kk_chararray_concatToString",
+        "__kk_string_copy_into_chararray", "__kk_chararray_range_to_string", "__kk_chararray_concatToString",
         "__kk_println_raw",
         "__kk_print_raw",
         "__kk_printStderr",
@@ -345,6 +345,7 @@ enum WasmRuntimeHelpers {
         "__kk_ulong_range_next",
         "__kk_range_to_list",
         "__kk_range_count",
+        "__kk_range_endExclusive",
         "__kk_range_isEmpty",
         "__kk_range_sum",
         "__kk_range_reversed",
@@ -510,10 +511,18 @@ enum WasmRuntimeHelpers {
     ]
 
     private static let fixedArityHelpers = [
+        "__kk_string_codePointCount": 1,
+        "__kk_string_codePointCount_from": 2,
+        "__kk_string_codePointCount_range": 3,
+        "kk_primitive_identity": 1,
         "kk_char_toDouble": 1,
+        "__kk_char_numeric_value": 1,
         "kk_string_compareTo_flat": 2,
+        "__kk_string_encodeToByteArray_range_flat": 3,
         "__kk_string_compareTo_member": 2,
+        "__kk_string_intern": 1,
         "kk_char_toIntOrNull": 1,
+        "__kk_singleton_list_of": 1,
     ]
 
     static func isEmittedHelperName(_ name: String) -> Bool {
@@ -792,7 +801,7 @@ enum WasmRuntimeHelpers {
         case "__kk_chararray_range_to_string":
             extraLocals = 8
             emitCharArrayRangeToStringBody(&code, ctx: ctx)
-        case "kk_chararray_concatToString":
+        case "__kk_chararray_concatToString":
             extraLocals = 0
             code.localGet(0)
             code.op(WasmOpcode.i64Eqz)
@@ -811,6 +820,10 @@ enum WasmRuntimeHelpers {
         case "__kk_string_literal_from_utf8":
             extraLocals = 1
             emitStringLiteralBody(&code, ctx: ctx)
+        case "__kk_string_intern":
+            extraLocals = 8
+            let pool = ctx.module.addGlobal(initialValue: 0, name: "$__kk_string_intern_pool")
+            emitStringInternBody(&code, ctx: ctx, poolGlobal: pool)
         case "__kk_println_raw":
             guard ctx.isWASI else { return nil }
             ctx.module.addDataSegment(offset: L.newlineAddress, bytes: [0x0A])
@@ -851,6 +864,9 @@ enum WasmRuntimeHelpers {
         case "__kk_string_concat_flat":
             extraLocals = 9
             emitConcatFlatBody(&code, ctx: ctx)
+        case "__kk_string_encodeToByteArray_range_flat":
+            extraLocals = 12
+            emitStringEncodeUTF8RangeBody(&code, ctx: ctx)
         case "__kk_string_equals_flat":
             extraLocals = 4
             emitStringEqualsFlatBody(&code, ctx: ctx)
@@ -866,6 +882,21 @@ enum WasmRuntimeHelpers {
                 arrayLocal: 0, countLocal: 1, objectLocal: argumentCount
             )
             code.localGet(argumentCount)
+        case "__kk_singleton_list_of":
+            // Preserve the element's erased carrier (including null) and
+            // reuse the ordinary read-only List representation.
+            extraLocals = 1
+            code.i64Const(1)
+            emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+            code.localSet(1)
+            code.localGet(1)
+            code.i64Const(0)
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "kk_array_set", 3)
+            code.op(WasmOpcode.drop)
+            code.localGet(1)
+            code.i64Const(1)
+            emitHelperCall(&code, ctx: ctx, "__kk_list_of", 2)
         case "__kk_emptyList":
             extraLocals = 2
             code.i64Const(0)
@@ -2046,6 +2077,9 @@ enum WasmRuntimeHelpers {
         case "__kk_range_count":
             extraLocals = 0
             emitRangeCountBody(&code)
+        case "__kk_range_endExclusive":
+            extraLocals = 2
+            emitRangeEndExclusiveBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_range_isEmpty":
             extraLocals = 0
             emitRangeIsEmptyBody(&code)
@@ -2261,6 +2295,12 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.i32WrapI64)
             code.op(WasmOpcode.f64ConvertI32S)
             code.op(WasmOpcode.i64ReinterpretF64)
+        case "kk_primitive_identity":
+            // Native ABI is a raw Int identity. Preserve the complete
+            // carrier bits, including signed/unsigned and floating payloads,
+            // for callable-reference adapters that still use this bridge.
+            extraLocals = 0
+            code.localGet(0)
         case "kk_char_toDouble":
             // Native bridge converts the raw UTF-16 code unit to Double.
             // Keep the i64 bit-pattern ABI rather than returning an integer.
@@ -2416,6 +2456,10 @@ enum WasmRuntimeHelpers {
         case "$__kk_wasm_console_printable_string":
             extraLocals = 8
             emitConsolePrintableStringBody(&code, ctx: ctx)
+        case "__kk_string_codePointCount", "__kk_string_codePointCount_from",
+             "__kk_string_codePointCount_range":
+            extraLocals = 9
+            emitStringCodePointCountBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "$__kk_wasm_string_utf16_step":
             extraLocals = 4
             emitStringUTF16StepBody(&code, ctx: ctx)
@@ -2492,6 +2536,9 @@ enum WasmRuntimeHelpers {
         case "__kk_char_digit_value":
             extraLocals = 0
             emitCharDigitValueBody(&code)
+        case "__kk_char_numeric_value":
+            extraLocals = 5
+            emitCharNumericValueBody(&code, ctx: ctx)
         case "kk_char_toIntOrNull":
             // The radix helper also recognizes Latin letters; the nullable
             // base-ten conversion accepts only decimal digits 0...9.

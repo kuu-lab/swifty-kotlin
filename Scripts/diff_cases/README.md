@@ -53,8 +53,10 @@ JAR with official Kotlin's compile classpath. Both artifacts execute on the
 repository runtime only, using the original package-qualified `HelloKt` entry
 point. Preserve each existing adjacent `.out` byte-for-byte as the fixed oracle;
 never generate a replacement. The `m22-own-stock-only` mode is reserved for an
-existing external-only fixture such as `sequenceIteratorConsumption` and must
-not compile or launch a new candidate. Neither mode permits compiler option or
+existing external-only fixture `sequence_iterator_consumption_jvm.kt`, moved
+from `sequenceIteratorConsumption` with its unchanged fixed oracle. Its source
+Iterator implementation is outside the candidate's current collection
+declaration surface; do not compile or launch a new candidate. Neither mode permits compiler option or
 classpath overrides, runtime fallback, or `XFAIL`.
 
 Suites migrated from Swift's `runRuntimeParity` can opt in with
@@ -156,6 +158,10 @@ inputs into executable suites.
 - `data_objects_package_jvm.kt` uses the original package demo and adjacent
   M22 oracle, because the data-object hash output depends on its fully
   qualified class name. A default-package domain would change the contract.
+- `anonymous_object_java_names_jvm.kt` preserves the generated Java binary
+  name `HelloKt$main$o$1` and empty simple name. Moving the object into a
+  domain helper changes its enclosing method and therefore the observed name;
+  retain the isolated class-only `hello.kt` producer and launcher.
 - `char_property_dispatch_standalone_class_jvm.kt` keeps the Char property-value
   invocation and implicit receiver tests isolated from the user-declared
   Char.code() and zero-argument Int.invoke() extensions in the language suite.
@@ -177,6 +183,16 @@ inputs into executable suites.
   duplicating the original program or changing its isolated declarations.
 - `annotation_instances.kt` retains `package annotationmethods` because
   annotation rendering includes those fully qualified names.
+- `inferred_mutable_callable_references_jvm.kt` and
+  `reflection_parameter_names_jvm.kt` preserve the original distinct owned
+  JVM class/stock-producer fixtures and their fixed outputs. Both declare
+  Counter and have differing mutable-reference vs reflection contracts.
+- `produce_inapplicable_scope_extension.kt` and
+  `produce_same_arity_wrong_type.kt` each retain their own top-level
+  `CoroutineScope.produce` overload and imported fallback candidate set.
+  Joining them or another coroutine suite changes the lexical lookup scope,
+  which is the behavior under test. The separate source-only nearer user
+  overload regression remains in Swift.
 - `sequence_aliased_calls.kt` tests import alias resolution; aliasing
   `first` and `firstOrNull` would hide their ordinary implicit imports in a
   shared source file.
@@ -188,3 +204,9 @@ inputs into executable suites.
   value-class carrier and constructor cases with observed generated simple
   names (Box, Text, V, Wide). Keep the official-only declaration route and
   separate observed names rather than silently changing expected output.
+
+- `inherited_generic_default_reference_adapters_jvm.kt` and
+  `inherited_only_generic_default_reference_adapters_jvm.kt` keep distinct
+  owned JVM class/stock-producer fixtures and their fixed adjacent outputs.
+  Both declare Api/IntBase/IntLeaf, with explicit overrides versus inherited
+  implementations respectively; do not merge their conflicting declarations.

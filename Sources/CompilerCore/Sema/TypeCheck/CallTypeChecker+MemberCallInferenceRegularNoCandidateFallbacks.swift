@@ -431,58 +431,6 @@ extension CallTypeChecker {
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
             }
         }
-        do {
-            let receiverTypeForCheck = request.safeCall
-                ? request.sema.types.makeNonNullable(lookupReceiverType)
-                : lookupReceiverType
-            let isSupportedHexReceiver =
-                (request.calleeStr == "toHexString" && (receiverTypeForCheck == request.sema.types.intType || receiverTypeForCheck == request.sema.types.longType))
-                    || (request.calleeStr == "hexToInt" && receiverTypeForCheck == request.sema.types.stringType)
-                    || (request.calleeStr == "hexToShort" && receiverTypeForCheck == request.sema.types.stringType)
-                    || (request.calleeStr == "hexToUByte" && receiverTypeForCheck == request.sema.types.stringType)
-                    || (request.calleeStr == "hexToUShort" && receiverTypeForCheck == request.sema.types.stringType)
-                    || (request.calleeStr == "hexToUByteArray" && receiverTypeForCheck == request.sema.types.stringType)
-                    || (request.calleeStr == "hexToUInt" && receiverTypeForCheck == request.sema.types.stringType)
-                    || (request.calleeStr == "hexToULong" && receiverTypeForCheck == request.sema.types.stringType)
-            if isSupportedHexReceiver, request.args.count <= 1 {
-                let kotlinTextPkg: [InternedString] = [request.interner.intern("kotlin"), request.interner.intern("text")]
-                let functionFQName = kotlinTextPkg + [request.calleeName]
-                let hexFormatFQName = kotlinTextPkg + [request.interner.intern("HexFormat")]
-                let hexFormatType: TypeID? = {
-                    guard let hexFormatSymbol = request.sema.symbols.lookup(fqName: hexFormatFQName) else { return nil }
-                    return request.sema.types.make(.classType(ClassType(classSymbol: hexFormatSymbol, args: [], nullability: .nonNull)))
-                }()
-                if let chosen = request.sema.symbols.lookupAll(fqName: functionFQName).first(where: { candidate in
-                    guard let signature = request.sema.symbols.functionSignature(for: candidate),
-                          signature.receiverType == receiverTypeForCheck,
-                          request.args.count <= signature.parameterTypes.count
-                    else { return false }
-                    if request.args.count < signature.parameterTypes.count,
-                       !signature.valueParameterHasDefaultValues.dropFirst(request.args.count).allSatisfy({ $0 }) {
-                        return false
-                    }
-                    return request.args.isEmpty || signature.parameterTypes.first == hexFormatType
-                }) {
-                    if request.args.count == 1, let hexFormatType {
-                        _ = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: hexFormatType)
-                    }
-                    driver.helpers.checkOptIn(for: chosen, ctx: request.ctx, range: request.range, diagnostics: request.ctx.sema.diagnostics)
-                    let returnType = bindCallAndResolveReturnType(
-                        request.id,
-                        chosen: chosen,
-                        resolved: ResolvedCall(
-                            chosenCallee: chosen,
-                            substitutedTypeArguments: [:],
-                            parameterMapping: request.args.count == 1 ? [0: 0] : [:],
-                            diagnostic: nil
-                        ),
-                        sema: request.sema
-                    )
-                    request.sema.bindings.bindExprType(request.id, type: request.safeCall ? request.sema.types.makeNullable(returnType) : returnType)
-                    return request.safeCall ? request.sema.types.makeNullable(returnType) : returnType
-                }
-            }
-        }
         if request.args.isEmpty {
             if !isNullLiteralReceiver,
                request.calleeStr == "isNullOrEmpty",

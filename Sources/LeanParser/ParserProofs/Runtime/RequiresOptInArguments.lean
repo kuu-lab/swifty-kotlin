@@ -1,4 +1,4 @@
-import ParserProofs.AnnotationDiagnosticPolicyPlans
+import ParserProofs.AnnotationApplicationAndPolicy
 
 namespace ParserProofs.Runtime.RequiresOptInArguments
 
