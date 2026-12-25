@@ -133,7 +133,7 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
     override val isFun: Boolean get() = (flags and 16384) != 0
     override val isValue: Boolean get() = (flags and 8192) != 0
     override fun isInstance(value: Any?): Boolean {
-        if (!__jvmClassIsPrimitive(jClass)) return __jvmClassInstance(jClass, value)
+        if (!__jvmClassIsPrimitive(jClass)) return jClass.isInstance(value)
         return when (__jvmClassName(jClass)) {
             "int" -> value is Int
             "long" -> value is Long

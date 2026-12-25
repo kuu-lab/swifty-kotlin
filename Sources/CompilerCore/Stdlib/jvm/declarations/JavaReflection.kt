@@ -14,7 +14,7 @@ class Class<T> : java.lang.reflect.Type {
     external fun getGenericSuperclass(): java.lang.reflect.Type?
     external fun getInterfaces(): Array<Class<*>>
     external fun getGenericInterfaces(): Array<java.lang.reflect.Type>
-    fun isInstance(value: Any?): Boolean = false
+    external fun isInstance(value: Any?): Boolean
     fun isAssignableFrom(type: Class<*>): Boolean = false
     fun getDeclaredField(name: kotlin.String): java.lang.reflect.Field = null!!
     fun <A: Annotation> getAnnotation(annotationClass: Class<A>): A? = null

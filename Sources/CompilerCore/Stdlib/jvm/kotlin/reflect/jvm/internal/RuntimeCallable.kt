@@ -120,14 +120,14 @@ internal fun javaRuntimeType(type: Any): KType {
     return RuntimeClassType(type, false, listOf(KTypeProjection.covariant(javaRuntimeType(component))))
 }
 private fun isJavaReflectionType(type: Any, name: String): Boolean =
-    __jvmClassInstance(__jvmLoadClass(name, false, null), type)
+    (__jvmLoadClass(name, false, null) as java.lang.Class<*>).isInstance(type)
 private fun javaRuntimeProjection(type: Any): KTypeProjection {
     if (isJavaReflectionType(type, "java.lang.reflect.WildcardType")) {
         val lower = __jvmWildcardLowerBounds(type)
         if (lower.isNotEmpty()) return KTypeProjection.contravariant(javaRuntimeType(lower[0]))
         val upper = __jvmWildcardUpperBounds(type)
         if (upper.isEmpty() || upper.size == 1 &&
-            __jvmClassInstance(__jvmLoadClass("java.lang.Class", false, null), upper[0]) &&
+            (__jvmLoadClass("java.lang.Class", false, null) as java.lang.Class<*>).isInstance(upper[0]) &&
             __jvmClassName(upper[0]) == "java.lang.Object"
         ) return KTypeProjection.STAR
         return KTypeProjection.covariant(javaRuntimeType(upper[0]))
@@ -158,7 +158,7 @@ internal class RuntimeParameter(private val key: RuntimeCallable, override val i
     override fun hashCode(): Int = key.hashCode() * 31 + index
 }
 internal fun adaptArgument(value: Any?, target: Any): Any? {
-    if (value == null || __jvmClassInstance(target, value)) return value
+    if (value == null || (target as java.lang.Class<*>).isInstance(value)) return value
     for (method in (__jvmClassOf(value) as java.lang.Class<*>).getDeclaredMethods()) {
         if (__jvmMethodName(method) == "unbox-impl") return __jvmMethodInvoke(method, value, arrayOf<Any?>())
     }
@@ -178,7 +178,7 @@ internal fun boxResult(value: Any?, metadata: RuntimeMetadata, type: Proto): Any
     if (name == "kotlin/Unit" && type.number(3) == 0) return Unit
     val klass = loadMetadataType(name, metadata.owner)
     if ((RuntimeMetadata(klass).root.number(1) and 8192) == 0 || value == null && type.number(3) != 0) return value
-    if (value != null && __jvmClassInstance(klass, value)) return value
+    if (value != null && (klass as java.lang.Class<*>).isInstance(value)) return value
     for (method in (klass as java.lang.Class<*>).getDeclaredMethods()) if (__jvmMethodName(method) == "box-impl") return invokeMethod(method, null, arrayOf(value))
     return value
 }

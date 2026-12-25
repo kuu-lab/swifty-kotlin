@@ -1078,13 +1078,6 @@
     "kind": "virtual"
   },
   {
-    "symbol": "__jvmClassInstance",
-    "owner": "java/lang/Class",
-    "name": "isInstance",
-    "descriptor": "(Ljava/lang/Object;)Z",
-    "kind": "virtual"
-  },
-  {
     "symbol": "__jvmLoadClass",
     "owner": "java/lang/Class",
     "name": "forName",

@@ -491,6 +491,50 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibOrdinaryClassInstanceRetainsBoxedAndValueClassSemantics() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            """
+            import kotlin.reflect.*
+            interface Face
+            open class Parent
+            class Child : Parent(), Face
+            class Other
+            @JvmInline value class Token(val value: Int)
+            class Reader { fun twice(token:Token) = Token(token.value * 2) }
+            fun verifyValueClass() {
+                val member = Reader::class.members.first { it.name == "twice" }
+                println(member.call(Reader(), Token(3)))
+                println(Token::class.isInstance(Token(9)))
+                println(Token::class.isInstance(9))
+            }
+
+            fun main() {
+                val child: Any = Child()
+                println(Parent::class.isInstance(child))
+                println(Face::class.isInstance(child))
+                println(Other::class.isInstance(child))
+                println(Child::class.isInstance(null))
+                println(Int::class.isInstance(3))
+                println(Int::class.isInstance(3L))
+                println(Boolean::class.isInstance(true))
+                println(Array<String>::class.isInstance(arrayOf("x")))
+                println(Array<String>::class.isInstance(arrayOf(3)))
+                println(IntArray::class.isInstance(intArrayOf(3)))
+                println(IntArray::class.isInstance(arrayOf(3)))
+                println(Any::class.isInstance(null))
+                verifyValueClass()
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ProbeKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "true\ntrue\nfalse\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\nfalse\nToken(value=6)\ntrue\nfalse\n")
+        }
+    }
+
+    @Test
     func ownStdlibDeclaredMemberArraysPreserveOverloadAndFieldIdentity() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
