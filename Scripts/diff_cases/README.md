@@ -25,6 +25,10 @@ both `kotlinc` and `kswiftc` return their compilation-error status (1). Timeouts
 signal terminations, tool-launch failures and other exit codes are failures,
 not expected source rejections. Diagnostic text and locations are not compared.
 
+`collection_views.kt` groups Native collection copies versus live views, reversal,
+subList mutation and view type/exception contracts. Keep these together rather
+than creating individual view-regression files.
+
 Run the native lane or one suite:
 
 ```bash
