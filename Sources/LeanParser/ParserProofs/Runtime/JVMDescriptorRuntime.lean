@@ -1,5 +1,61 @@
 import ParserProofs.MethodDescriptor
 
+set_option warningAsError true
+
+section
+
+/- Original module: JVMLoweredConstructor. -/
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+namespace ParserProofs.Runtime.JVMLoweredConstructor
+
+structure JVMLoweredConstructorInput where
+  flagsAndDescriptor : ByteArray
+  parameterCount : UInt64
+  resolvedParameterCount : UInt64
+
+structure JVMLoweredConstructorResult where
+  eligible : Bool
+  descriptorPrefix : UInt64
+  stripMarker : Bool
+  defaults : Array UInt64
+
+-- @describe word ParserProofs.Runtime.JVMLoweredConstructor.run
+def run (input : JVMLoweredConstructorInput) : JVMLoweredConstructorResult :=
+  let bytes := input.flagsAndDescriptor
+  let flags := bytes.extract 0 input.parameterCount.toNat
+  let descriptor := bytes.extract input.parameterCount.toNat bytes.size
+  match ParserProofs.JVMLoweredConstructor.plan descriptor flags input.resolvedParameterCount.toNat with
+  | some plan => ⟨true, plan.descriptorPrefix.toUInt64, plan.stripMarker, plan.defaults.map UInt8.toUInt64⟩
+  | none => ⟨false, 0, false, #[]⟩
+
+end ParserProofs.Runtime.JVMLoweredConstructor
+end
+
+section
+namespace ParserProofs.Runtime.JVMLoweredConstructorVisibility
+
+structure VisibilityInput where
+  flags : UInt32
+
+structure VisibilityResult where
+  isProtected : Option Bool
+
+-- @describe scalar ParserProofs.Runtime.JVMLoweredConstructorVisibility.run
+def run (input : VisibilityInput) : VisibilityResult :=
+  ⟨JVMLoweredConstructor.visibility input.flags⟩
+
+end ParserProofs.Runtime.JVMLoweredConstructorVisibility
+end
+
+end
+
+section
+
+/- Original module: JVMMetadataAnnotationClassID. -/
+
 namespace ParserProofs.Runtime.JVMMetadataAnnotationClassID
 
 open ParserProofs.MethodDescriptor
@@ -45,7 +101,7 @@ private def arrayStatus (use : UInt8) (dimensions : Nat) : UInt8 :=
   else if use == 1 then 3
   else 0
 
--- @describe word
+-- @describe word ParserProofs.Runtime.JVMMetadataAnnotationClassID.run
 def run (input : ScanInput) : ScanResult := Id.run do
   let size := input.descriptorSize
   if input.use > 2 || (input.bytes.size != size && input.bytes.size != size * 2) then
@@ -88,3 +144,5 @@ theorem primitiveName_nonempty (p : Primitive) :
   cases p <;> rfl
 
 end ParserProofs.Runtime.JVMMetadataAnnotationClassID
+
+end
