@@ -294,6 +294,33 @@ private fun case_list_access_basic() {
     }
 }
 
+private class NativeJoinMarkedText(val label: String) : CharSequence {
+    override val length: Int get() = label.length
+    override fun get(index: Int): Char = label[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = label.subSequence(startIndex, endIndex)
+    override fun toString(): String = "converted:$label"
+}
+
+private class NativeJoinObservedAppendable : Appendable {
+    val events = mutableListOf<String>()
+    override fun append(value: CharSequence?): Appendable {
+        events.add(when (value) {
+            null -> "null"
+            is NativeJoinMarkedText -> "marked:${value.label}"
+            else -> "sequence:$value"
+        })
+        return this
+    }
+    override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable {
+        events.add("range:$value:$startIndex:$endIndex")
+        return this
+    }
+    override fun append(value: Char): Appendable {
+        events.add("char:$value")
+        return this
+    }
+}
+
 private fun caseMigratedIterableJoinToAppendsToStringBuilder() {
     val values: Collection<Int> = listOf(1, 2, 3)
     val first = StringBuilder("seed:")
@@ -307,6 +334,31 @@ private fun caseMigratedIterableJoinToAppendsToStringBuilder() {
     val third = StringBuilder()
     setOf("x", "y").joinTo(third, ";", "[", "]")
     println(third.toString())
+    val mixed: List<Any?> = listOf(null, "null", 'x', 42, NativeJoinMarkedText("element"))
+    val separator = NativeJoinMarkedText("sep")
+    val prefix = NativeJoinMarkedText("prefix")
+    val postfix = NativeJoinMarkedText("postfix")
+    val truncated = NativeJoinMarkedText("truncated")
+    val observed = NativeJoinObservedAppendable()
+    println(mixed.joinTo(observed, separator, prefix, postfix) === observed)
+    println(observed.events)
+    val limited = NativeJoinObservedAppendable()
+    println(mixed.asSequence().joinTo(limited, separator, prefix, postfix, 1, truncated) === limited)
+    println(limited.events)
+    val zero = NativeJoinObservedAppendable()
+    mixed.joinTo(zero, separator, prefix, postfix, 0, truncated)
+    println(zero.events)
+    val transformed = NativeJoinObservedAppendable()
+    mixed.joinTo(transformed, separator, prefix, postfix, 2, truncated) {
+        NativeJoinMarkedText(if (it == null) "replacement" else "value")
+    }
+    println(transformed.events)
+    val sequenceTransform = NativeJoinObservedAppendable()
+    mixed.asSequence().joinTo(sequenceTransform, separator, prefix, postfix, 0, truncated) { error("unexpected transform") }
+    println(sequenceTransform.events)
+    val empty = NativeJoinObservedAppendable()
+    emptyList<Any?>().joinTo(empty, separator, prefix, postfix)
+    println(empty.events)
 }
 
 private class AbstractEmptyDiffCollection : AbstractCollection<String?>() {

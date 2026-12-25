@@ -991,7 +991,7 @@ internal fun <T, A : Appendable> appendJoinToAppendablePlain(
     limit: Int,
     truncated: CharSequence
 ): A {
-    buffer.append(prefix.toString())
+    buffer.append(prefix)
     var count = 0
     var hasMore = false
     while (iterator.hasNext()) {
@@ -1000,15 +1000,19 @@ internal fun <T, A : Appendable> appendJoinToAppendablePlain(
             hasMore = true
             break
         }
-        if (count > 0) buffer.append(separator.toString())
-        buffer.append(element.toString())
+        if (count > 0) buffer.append(separator)
+        when {
+            element is CharSequence? -> buffer.append(element)
+            element is Char -> buffer.append(element)
+            else -> buffer.append(element.toString())
+        }
         count++
     }
     if (hasMore) {
-        if (count > 0) buffer.append(separator.toString())
-        buffer.append(truncated.toString())
+        if (count > 0) buffer.append(separator)
+        buffer.append(truncated)
     }
-    buffer.append(postfix.toString())
+    buffer.append(postfix)
     return buffer
 }
 
@@ -1022,7 +1026,7 @@ internal fun <T, A : Appendable> appendJoinToAppendableTransform(
     truncated: CharSequence,
     transform: (T) -> CharSequence
 ): A {
-    buffer.append(prefix.toString())
+    buffer.append(prefix)
     var count = 0
     var hasMore = false
     while (iterator.hasNext()) {
@@ -1031,15 +1035,15 @@ internal fun <T, A : Appendable> appendJoinToAppendableTransform(
             hasMore = true
             break
         }
-        if (count > 0) buffer.append(separator.toString())
-        buffer.append(transform(element).toString())
+        if (count > 0) buffer.append(separator)
+        buffer.append(transform(element))
         count++
     }
     if (hasMore) {
-        if (count > 0) buffer.append(separator.toString())
-        buffer.append(truncated.toString())
+        if (count > 0) buffer.append(separator)
+        buffer.append(truncated)
     }
-    buffer.append(postfix.toString())
+    buffer.append(postfix)
     return buffer
 }
 
