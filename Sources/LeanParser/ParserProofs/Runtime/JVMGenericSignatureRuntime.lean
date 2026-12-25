@@ -1,5 +1,11 @@
 import ParserProofs.JVMGenericSignaturePlans
 
+set_option warningAsError true
+
+section
+
+/- Original module: JVMValueGenericSignature. -/
+
 namespace ParserProofs.Runtime.JVMValueGenericSignature
 
 open ParserProofs.JVMValueGenericSignature
@@ -57,7 +63,7 @@ private def decodeAndAdapt (words : List UInt64) : Option Bytes := do
   let (owner, []) ← carrier rest | none
   adapt signature logicalParameters logicalResult physicalParameters physicalResult receiverOffset.toNat owner
 
--- @describe word
+-- @describe word ParserProofs.Runtime.JVMValueGenericSignature.run
 def run (input : ScanInput) : ScanResult :=
   match decodeAndAdapt input.values.toList with
   | none => ⟨false, 0, #[]⟩
@@ -66,3 +72,36 @@ def run (input : ScanInput) : ScanResult :=
     ⟨true, count, if count <= input.outputLimit.toNat then (bytes.map UInt8.toUInt64).toArray else #[]⟩
 
 end ParserProofs.Runtime.JVMValueGenericSignature
+
+end
+
+section
+
+/- Original module: SignatureVariance. -/
+
+namespace ParserProofs.Runtime.SignatureVariance
+
+structure SignatureVarianceInput where
+  kind : ParserProofs.ArgKind
+  declVariance : ParserProofs.Variance
+  parameterPosition : Bool
+  suppressed : Bool
+  argumentFinal : Bool
+  forcedWildcard : Bool
+
+structure SignatureVarianceResult where
+  sigPrefix : ParserProofs.SigPrefix
+
+-- @describe scalar ParserProofs.Runtime.SignatureVariance.run
+def run (input : SignatureVarianceInput) : SignatureVarianceResult :=
+  ⟨ParserProofs.variancePrefix
+    input.kind
+    input.declVariance
+    input.parameterPosition
+    input.suppressed
+    input.argumentFinal
+    input.forcedWildcard⟩
+
+end ParserProofs.Runtime.SignatureVariance
+
+end
