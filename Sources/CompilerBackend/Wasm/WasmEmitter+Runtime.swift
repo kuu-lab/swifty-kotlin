@@ -371,7 +371,6 @@ enum WasmRuntimeHelpers {
         "__kk_function_set_enclosing_class",
         "kk_iterable_iterator", "__kk_collection_size", "__kk_collection_size_checked",
         "kk_string_from_flat", "kk_string_to_flat",
-        "kk_char_code",
         "kk_op_notnull", "kk_op_notnull_msg", "kk_op_elvis",
         // Floating-point boxes and sentinel-colliding Long/ULong boxes carry
         // nominal type IDs; other primitive boxes keep the raw i64 ABI.
@@ -434,7 +433,7 @@ enum WasmRuntimeHelpers {
         "__kk_char_titlecase_string",
         "__kk_char_uppercase_code", "__kk_char_lowercase_code",
         "__kk_char_titlecase_code",
-        "kk_char_code", "__kk_char_digit_value",
+        "__kk_char_digit_value",
         "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase",
         "__kk_wasm_compare_values",
         "__kk_wasm_invoke_comparator",
@@ -536,6 +535,7 @@ enum WasmRuntimeHelpers {
         "kk_primitive_identity": 1,
         "kk_list_to_string": 1,
         "kk_char_toDouble": 1,
+        "kk_char_code": 1,
         "__kk_char_numeric_value": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_encodeToByteArray_range_flat": 3,
@@ -2668,9 +2668,6 @@ enum WasmRuntimeHelpers {
             extraLocals = 6
             emitStringCapitalizeBody(&code, ctx: ctx, argumentCount: argumentCount,
                                      upper: name == "__kk_wasm_string_capitalize")
-        case "kk_char_code":
-            extraLocals = 0
-            code.localGet(0)
         case "__kk_char_digit_value":
             extraLocals = 0
             emitCharDigitValueBody(&code)
