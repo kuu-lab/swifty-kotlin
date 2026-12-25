@@ -773,6 +773,25 @@ extension CallLowerer {
         return nil
     }
 
+    /// Compatibility for explicitly unbound, one-argument concrete
+    /// collection reductions. Keep the former early route's receiver scope;
+    /// the ordinary emitter owns argument and exception ABI adaptation.
+    func unboundConcreteCollectionReduceRightOrNullCallee(
+        memberName: InternedString,
+        receiverType: TypeID,
+        sourceArgumentCount: Int,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> InternedString? {
+        let nonNullType = sema.types.makeNonNullable(receiverType)
+        guard memberName == KnownCompilerNames(interner: interner).reduceRightOrNull,
+              sourceArgumentCount == 1,
+              isConcreteCollectionLikeType(nonNullType, sema: sema, interner: interner),
+              !isSequenceLikeType(nonNullType, sema: sema, interner: interner)
+        else { return nil }
+        return interner.intern("kk_sequence_reduceRightOrNull")
+    }
+
     func unresolvedCollectionMemberCallee(
         memberName: InternedString,
         receiverType: TypeID,

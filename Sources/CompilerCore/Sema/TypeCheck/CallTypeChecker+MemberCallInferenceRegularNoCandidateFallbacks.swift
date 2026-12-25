@@ -538,7 +538,7 @@ extension CallTypeChecker {
             if request.knownNames.flowChainMemberNames.contains(request.calleeName) {
                 let acceptsArity = request.args.count == 1
                 if acceptsArity,
-                   request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.collect
+                   request.calleeName == knownNames.mapMember || request.calleeName == knownNames.collect
                 {
                     let expectsLambdaTypeConstraint = switch request.ast.arena.expr(request.args[0].expr) {
                     case .callableRef:
@@ -546,9 +546,7 @@ extension CallTypeChecker {
                     default:
                         true
                     }
-                    let lambdaReturnType: TypeID = if request.calleeName == knownNames.filter {
-                        request.sema.types.booleanType
-                    } else if request.calleeName == knownNames.collect {
+                    let lambdaReturnType: TypeID = if request.calleeName == knownNames.collect {
                         request.sema.types.unitType
                     } else {
                         request.sema.types.anyType
@@ -567,7 +565,7 @@ extension CallTypeChecker {
                 }
 
                 if acceptsArity {
-                    if request.calleeName == knownNames.mapMember || request.calleeName == knownNames.filter || request.calleeName == knownNames.take
+                    if request.calleeName == knownNames.mapMember || request.calleeName == knownNames.take
                     {
                         request.sema.bindings.markFlowExpr(request.id)
                         let resultElementType: TypeID

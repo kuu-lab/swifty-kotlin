@@ -283,29 +283,9 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> SymbolID? {
-        sourceBackedFlatMapOverload(
-            named: memberName,
-            family: .iterable,
-            lambdaBodyType: lambdaBodyType,
-            sema: sema,
-            interner: interner
-        )
-    }
-
-    private func sourceBackedFlatMapOverload(
-        named memberName: String,
-        family: LeanSourceBackedFlatMapOverloadPlanner.Family,
-        lambdaBodyType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> SymbolID? {
-        let namespace = switch family {
-        case .sequence: "sequences"
-        case .iterable: "collections"
-        }
         let fqName = [
             interner.intern("kotlin"),
-            interner.intern(namespace),
+            interner.intern("collections"),
             interner.intern(memberName),
         ]
         let iterableFQName = [
@@ -345,7 +325,6 @@ extension CallTypeChecker {
             )
         }
         return LeanSourceBackedFlatMapOverloadPlanner.select(
-            family: family,
             lambdaReturnsSequence: classifier.isSequenceLikeType(lambdaBodyType),
             candidates: candidates
         )

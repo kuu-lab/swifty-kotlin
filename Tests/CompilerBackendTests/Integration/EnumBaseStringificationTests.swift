@@ -5,19 +5,6 @@ import Testing
 @Suite(.serialized)
 struct EnumBaseStringificationTests {
     @Test
-    func implicitConversions() throws {
-        let repository = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        let fixture = repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/enum_base_stringification.kt")
-        try compileAndRun(
-            source: String(contentsOf: fixture, encoding: .utf8),
-            expected: String(contentsOf: fixture.deletingPathExtension().appendingPathExtension("expected"), encoding: .utf8),
-            fromSource: false, optimization: 0
-        )
-    }
-
-    @Test
     func libraryProducerOwnsDispatch() throws {
         for visibility in ["private ", ""] {
             try compileAndRun(

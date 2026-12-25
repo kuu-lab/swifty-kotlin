@@ -1472,7 +1472,6 @@ package struct KnownCompilerNames {
             "iterator",
             "foldRight",
             "foldIndexed",
-            "foldRightIndexed",
             "reduce",
             "reduceRight",
             "reduceRightIndexed",
@@ -1623,7 +1622,6 @@ package struct KnownCompilerNames {
             "reduceRightIndexed",
             "reduceRightIndexedOrNull",
             "foldIndexed",
-            "foldRightIndexed",
             "reduceIndexed",
             "reduceIndexedOrNull",
             "sortedBy",
@@ -1663,7 +1661,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         flowHOFNames = Set([
             "map",
-            "filter",
             "collect",
         ].map { interner.intern($0) })
         mapCollectionHOFNames = Set([
@@ -1932,11 +1929,9 @@ package struct KnownCompilerNames {
             "filter",
             "collect",
             "first",
-            "flatMapMerge",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
             "map",
-            "filter",
             "take",
             "collect",
         ].map { interner.intern($0) })
@@ -2268,8 +2263,6 @@ package struct KnownCompilerNames {
 
     func isCollectionLikeSymbol(_ symbol: SemanticSymbol) -> Bool {
         isConcreteListLikeSymbol(symbol)
-            || symbol.name == collection
-            || symbol.name == mutableCollection
             || isSetLikeSymbol(symbol)
             || symbolMatches(symbol, fqName: kotlinCollectionsCollectionFQName)
             || symbolMatches(symbol, fqName: kotlinCollectionsMutableCollectionFQName)
@@ -2295,7 +2288,7 @@ package struct KnownCompilerNames {
         if isConcreteListLikeSymbol(symbol) {
             return .list
         }
-        if symbol.name == collection || symbolMatches(symbol, fqName: kotlinCollectionsCollectionFQName) {
+        if symbolMatches(symbol, fqName: kotlinCollectionsCollectionFQName) {
             return .collection
         }
         if isSequenceSymbol(symbol) {
