@@ -1431,6 +1431,56 @@ private fun case_list_partition() {
     println(small)
 }
 
+private open class ArrayGenericExtremaBase(val score: Int, val label: String?, private val trace: MutableList<String>) : Comparable<ArrayGenericExtremaBase> {
+    var update: (() -> Unit)? = null
+    override fun compareTo(other: ArrayGenericExtremaBase): Int {
+        trace.add("$label:${other.label}")
+        val action = update
+        if (action != null) { update = null; action() }
+        if (other.label == "stop") throw IllegalStateException("stop")
+        return score.compareTo(other.score)
+    }
+    override fun toString(): String = label ?: "null"
+}
+private class ArrayGenericExtremaKey(score: Int, label: String?, trace: MutableList<String>) : ArrayGenericExtremaBase(score, label, trace)
+
+private fun chooseGenericExtrema(maximum: Boolean, values: Array<out ArrayGenericExtremaKey>): ArrayGenericExtremaKey =
+    if (maximum) values.max<ArrayGenericExtremaKey>() else values.min<ArrayGenericExtremaKey>()
+
+private fun escapeGenericArrayMaxBy(values: Array<Int>): Int {
+    values.maxBy { x -> if (x > 0) return x; x }
+    return -1
+}
+
+private fun caseArrayGenericExtrema() {
+    for (maximum in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        for (values in listOf(
+            emptyArray<ArrayGenericExtremaKey>(), arrayOf(ArrayGenericExtremaKey(1, "one", trace)),
+            arrayOf(ArrayGenericExtremaKey(2, "a", trace), ArrayGenericExtremaKey(1, "b", trace), ArrayGenericExtremaKey(1, "c", trace), ArrayGenericExtremaKey(2, "d", trace))
+        )) {
+            trace.clear()
+            try { println("${chooseGenericExtrema(maximum, values)}:$trace") }
+            catch (e: NoSuchElementException) { println("empty:${e.message}:$trace") }
+        }
+        trace.clear()
+        val values = arrayOf(ArrayGenericExtremaKey(2, "a", trace), ArrayGenericExtremaKey(if (maximum) 1 else 3, "b", trace), ArrayGenericExtremaKey(2, "c", trace))
+        values[0].update = { values[2] = ArrayGenericExtremaKey(if (maximum) 7 else -7, "changed", trace) }
+        println("${chooseGenericExtrema(maximum, values)}:$trace:${values.toList()}")
+        trace.clear()
+        try {
+            chooseGenericExtrema(maximum, arrayOf(ArrayGenericExtremaKey(2, "a", trace), ArrayGenericExtremaKey(1, "stop", trace), ArrayGenericExtremaKey(4, "b", trace)))
+        } catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    }
+    for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>("a", "bb", "cc", "d"))) {
+        val trace = mutableListOf<String>()
+        try {
+            println("${values.maxBy<String?, ArrayGenericExtremaKey>(selector = { x -> trace.add("select:$x"); ArrayGenericExtremaKey(x?.length ?: 0, x, trace) })}:$trace")
+        } catch (e: NoSuchElementException) { println("empty:${e.message}:$trace") }
+    }
+    println(escapeGenericArrayMaxBy(arrayOf(-1, 4, 8)))
+}
+
 private fun case_list_plus_minus() {
     val list = listOf(1, 2, 3)
     println(list + 4)
@@ -4165,6 +4215,8 @@ fun main() {
     caseDeclaredMapFirstNotNullJvm()
     println("[list_plus_minus]")
     case_list_plus_minus()
+    println("[array_generic_extrema]")
+    caseArrayGenericExtrema()
     println("[iterable_sorted_with_comparator]")
     case_iterable_sorted_with_comparator()
     println("[list_sort_by_nullable_stable_keys]")
