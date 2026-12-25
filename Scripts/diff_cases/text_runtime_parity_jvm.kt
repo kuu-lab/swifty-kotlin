@@ -269,6 +269,27 @@ private fun <T> observeDeclarationParity(results: MutableList<String>, item: T) 
     println(text)
 }
 
+private class ZipObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequenceZipWithNextPairs() {
+    val empty: CharSequence = ""; println(empty.zipWithNext())
+    val single: CharSequence = "a"; println(single.zipWithNext())
+    val text: CharSequence = "abbc"; println(text.zipWithNext())
+    val pairs: List<Pair<Char, Char>> = text.zipWithNext()
+    println(pairs.first().first); println(pairs.last().second)
+    val b = StringBuilder("abc"); val snapshot = b.zipWithNext(); b.setCharAt(0, 'z')
+    println(snapshot); println(b.zipWithNext())
+    val observed = ZipObserved("abcd"); println(observed.zipWithNext()); println("${observed.lengths}:${observed.reads}")
+    val unicode: CharSequence = "😀Z"; println(unicode.zipWithNext().map { it.first.code to it.second.code })
+    println(text.zipWithNext { a, c -> c.code - a.code })
+}
+
 private fun caseCharIsDefined() {
     val results = mutableListOf<String>()
     observeDeclarationParity(results, 'A'.isDefined())
@@ -592,6 +613,8 @@ private fun caseOwnedM19RegexBoundariesAndCallbacks() {
 
 fun main() {
     caseByteArrayDecodeToStringUtf8()
+    println("[charsequence_zip_with_next_pairs]")
+    caseCharSequenceZipWithNextPairs()
     println("[PrecompiledCharIndexOfAny]")
     casePrecompiledCharIndexOfAny()
     println("[PrecompiledCharSequenceEndsWith]")
