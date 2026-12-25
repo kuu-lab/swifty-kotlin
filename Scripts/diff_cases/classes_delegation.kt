@@ -2,6 +2,7 @@
 import ConstructorMark as constructor
 import kotlin.properties.Delegates
 import kotlin.reflect.KProperty
+import kotlin.reflect.KFunction
 
 // KUU-3404: constructor arguments must run before the class companion initializer.
 val logger = StringBuilder()
@@ -2435,6 +2436,55 @@ value class IC<T: Int>(val i: T)
 
 fun <T: IC<Int>> take(t: T) = t.i
 
+enum class EnumTextE { A; override fun toString(): String = "display" }
+fun enumTextExposed(): Enum<*> = EnumTextE.A
+
+var enumTextCalls = 0
+enum class EnumTextStateful {
+    A { override fun toString(): String { enumTextCalls += 1; return "entry-$enumTextCalls" } },
+    B;
+    override fun toString(): String { enumTextCalls += 1; return "base-$enumTextCalls" }
+}
+enum class EnumTextPlain { A }
+fun enumTextStateful(): Enum<*> = EnumTextStateful.A
+fun enumTextConcrete(): EnumTextStateful = EnumTextStateful.A
+fun enumTextRender(value: Enum<*>): String = value.toString()
+fun <T : Enum<T>> enumTextImplicit(value: T): String = "$value"
+data class Wrapper(val value: Enum<*>)
+fun <T> enumTextErasedLambda(f: () -> T) { val value: Any? = f(); println(value) }
+inline fun <reified T : Enum<T>> enumTextFactory(): () -> Array<T> = { enumValues<T>() }
+
+fun caseEnumBaseStringification() {
+    println(enumTextExposed())
+    println(enumTextRender(enumTextExposed()))
+    val display: Any = enumTextExposed()
+    println(display)
+    val value = enumTextStateful()
+    println(enumTextCalls)
+    println(value)
+    println("$value")
+    println("prefix:" + value)
+    print(value)
+    println()
+    println(enumTextImplicit(EnumTextStateful.B))
+    println(Wrapper(value))
+    val nullable: Enum<*>? = value
+    println(nullable)
+    println("$nullable")
+    val absent: Enum<*>? = null
+    println(absent)
+    println("$absent")
+    println(EnumTextPlain.A as Enum<*>)
+    enumTextErasedLambda { EnumTextStateful.A }
+    val entries = enumTextFactory<EnumTextStateful>()()
+    println(enumTextCalls)
+    println(entries.toList())
+    val function: KFunction<EnumTextStateful> = ::enumTextConcrete
+    val reflected = function.call()
+    println(enumTextCalls)
+    println(reflected as Any)
+}
+
 private enum class EnumAnyBoxDirection { NORTH, SOUTH, EAST, WEST }
 
 private fun caseCodegenEnumWidenedToAnyAnswersTypeChecks() {
@@ -3440,6 +3490,8 @@ fun main() {
     caseVarargPropertyUsesStableEntryStorage()
     println("[defaults_beyond_the_call_a_b_i_mask_remain_evaluated]")
     caseDefaultsBeyondTheCallABIMaskRemainEvaluated()
+    println("[enum_base_stringification]")
+    caseEnumBaseStringification()
     println("[parameter_plan_supports_wide_named_defaults_and_earlier_references]")
     caseParameterPlanSupportsWideNamedDefaultsAndEarlierReferences()
     println("[secondary_constructor_only_enum_retains_body_initialization]")
