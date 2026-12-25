@@ -229,7 +229,12 @@ official_jvm_runtime() {
 only_jvm_launcher_notes() {
   local stderr name prefix note consumed
   local notes=()
-  stderr="$(cat "$1"; printf '.')"
+  # The sentinel preserves trailing newlines; do not let it mask a failed
+  # read and turn an unreadable stderr stream into an empty one.
+  if ! stderr="$(cat "$1" && printf '.')"; then
+    echo "error: could not read JVM runtime stderr: $1" >&2
+    return 1
+  fi
   stderr="${stderr%.}"
   for name in JDK_JAVA_OPTIONS JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_AOT_VM_OPTIONS; do
     if [[ ${!name+x} ]]; then
