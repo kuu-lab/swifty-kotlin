@@ -112,6 +112,18 @@ if [[ ${1:-} == --verify ]]; then
     exit 0
 fi
 
+# xargs -P 0 requests unbounded workers, not zero workers. Reject an
+# invalid explicit limit before generating artifacts or invoking the toolchain.
+case "${1:-}" in
+    --generate-enum-codes|--generate-bindings|--print-compile-config-key) ;;
+    *)
+        if [[ -n "${LEAN_BUILD_JOBS:-}" && ! "$LEAN_BUILD_JOBS" =~ ^[1-9][0-9]*$ ]]; then
+            echo 'error: LEAN_BUILD_JOBS must be a positive integer' >&2
+            exit 2
+        fi
+        ;;
+esac
+
 c_compiler=${CC:-}
 if [[ $(uname -s) == Darwin ]]; then
     sdk_root=${SDKROOT:-}
@@ -317,10 +329,10 @@ done < "$bridge_paths_file"
 
 c_jobs=${LEAN_BUILD_JOBS:-}
 if [[ -z "$c_jobs" ]]; then
-    if command -v nproc >/dev/null 2>&1; then
-        c_jobs=$(nproc)
-    elif command -v sysctl >/dev/null 2>&1; then
-        c_jobs=$(sysctl -n hw.logicalcpu 2>/dev/null || echo 4)
+    if command -v nproc >/dev/null 2>&1 && c_jobs=$(nproc) && [[ "$c_jobs" =~ ^[1-9][0-9]*$ ]]; then
+        :
+    elif command -v sysctl >/dev/null 2>&1 && c_jobs=$(sysctl -n hw.logicalcpu 2>/dev/null) && [[ "$c_jobs" =~ ^[1-9][0-9]*$ ]]; then
+        :
     else
         c_jobs=4
     fi
