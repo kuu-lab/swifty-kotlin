@@ -1,4 +1,4 @@
-import ParserProofs.LSPDiagnostics
+import ParserProofs.LSPProtocolPlans
 import ParserProofs.Runtime.DiagnosticOrder
 
 section
