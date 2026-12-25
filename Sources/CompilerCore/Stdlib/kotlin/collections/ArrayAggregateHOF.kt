@@ -16,65 +16,6 @@ public fun <T, R> Array<out T>.fold(initial: R, operation: (R, T) -> R): R {
     return acc
 }
 
-public fun <T, R> Array<out T>.foldIndexed(initial: R, operation: (Int, R, T) -> R): R {
-    var acc = initial
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        acc = operation(i, acc, this[i])
-        i++
-    }
-    return acc
-}
-
-public inline fun <S, T : S> Array<out T>.reduce(operation: (S, T) -> S): S {
-    if (this.size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
-    var acc: S = this[0]
-    var i = 1
-    val sz = this.size
-    while (i < sz) {
-        acc = operation(acc, this[i])
-        i++
-    }
-    return acc
-}
-
-public inline fun <S, T : S> Array<out T>.reduceIndexed(operation: (Int, S, T) -> S): S {
-    if (this.size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
-    var acc: S = this[0]
-    var i = 1
-    val sz = this.size
-    while (i < sz) {
-        acc = operation(i, acc, this[i])
-        i++
-    }
-    return acc
-}
-
-public inline fun <S, T : S> Array<out T>.reduceOrNull(operation: (S, T) -> S): S? {
-    if (this.size == 0) return null
-    var acc: S = this[0]
-    var i = 1
-    val sz = this.size
-    while (i < sz) {
-        acc = operation(acc, this[i])
-        i++
-    }
-    return acc
-}
-
-public inline fun <S, T : S> Array<out T>.reduceIndexedOrNull(operation: (Int, S, T) -> S): S? {
-    if (this.size == 0) return null
-    var acc: S = this[0]
-    var i = 1
-    val sz = this.size
-    while (i < sz) {
-        acc = operation(i, acc, this[i])
-        i++
-    }
-    return acc
-}
-
 @SinceKotlin("1.4")
 @OptIn(ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
@@ -182,34 +123,6 @@ public inline fun <T, R : Comparable<R>> Array<out T>.maxBy(selector: (T) -> R):
         index++
     }
     return bestElem
-}
-
-public inline fun <S, T : S> Array<out T>.runningReduce(operation: (S, T) -> S): List<S> {
-    if (size == 0) return emptyList()
-    val result = mutableListOf<S>()
-    var accumulator: S = this[0]
-    result.add(accumulator)
-    var index = 1
-    while (index < size) {
-        accumulator = operation(accumulator, this[index])
-        result.add(accumulator)
-        index++
-    }
-    return result
-}
-
-public inline fun <S, T : S> Array<out T>.runningReduceIndexed(operation: (Int, S, T) -> S): List<S> {
-    if (size == 0) return emptyList()
-    val result = mutableListOf<S>()
-    var accumulator: S = this[0]
-    result.add(accumulator)
-    var index = 1
-    while (index < size) {
-        accumulator = operation(index, accumulator, this[index])
-        result.add(accumulator)
-        index++
-    }
-    return result
 }
 
 public fun Array<out Double>.minOrNull(): Double? {
