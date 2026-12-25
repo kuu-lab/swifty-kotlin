@@ -494,7 +494,7 @@ extension JVMBackendTests {
     func ownStdlibOrdinaryClassLoaderPreservesIsolatedMetadataAndProxy() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            """
+            try """
             package isolated
             import kotlin.reflect.*
             @Retention(AnnotationRetention.RUNTIME)
@@ -519,7 +519,7 @@ extension JVMBackendTests {
                 println(result == Payload::class)
             }
             """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
-            """
+            try """
             import java.net.URLClassLoader;
             import java.nio.file.Path;
             public final class LoadProbe {
@@ -545,7 +545,7 @@ extension JVMBackendTests {
     func ownStdlibOrdinaryClassComponentTypePreservesAnnotationClassArrays() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            """
+            try """
             import kotlin.reflect.*
             annotation class Types(val classes: Array<KClass<*>>)
             fun main() {
@@ -570,7 +570,7 @@ extension JVMBackendTests {
     func ownStdlibOrdinaryClassInstanceRetainsBoxedAndValueClassSemantics() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            """
+            try """
             import kotlin.reflect.*
             interface Face
             open class Parent
@@ -614,7 +614,7 @@ extension JVMBackendTests {
     func ownStdlibDeclaredMemberArraysPreserveOverloadAndFieldIdentity() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            """
+            try """
             import kotlin.reflect.*
             import kotlin.reflect.full.*
             object Singleton
@@ -649,7 +649,7 @@ extension JVMBackendTests {
     func ownStdlibOrdinaryClassAnnotationAndNestedClasses() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            """
+            try """
             import kotlin.reflect.full.*
             annotation class Mark(val name: String = "default", val amount: Int = 7)
             class Outer {
