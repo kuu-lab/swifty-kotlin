@@ -11,6 +11,10 @@ print `[case_name]` before their output. `kotlinc` is the reference: the runner
 compares compilation, process exit code, and stdout. Catch expected exceptions
 in Kotlin and print the exception class as part of the case result.
 
+Keep Java Stream cases together in `java_streams.kt`; other Java API
+interop remains in `java_interop.kt`. Do not create separate per-regression
+stream files.
+
 Runtime cases must exit zero on both implementations as well as match stdout.
 For a test whose purpose is to exit deliberately, use `// DIFF_EXPECT_EXIT: N`
 in the first eight lines; both implementations must exit with that exact
