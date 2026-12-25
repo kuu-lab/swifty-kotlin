@@ -1,6 +1,6 @@
 # kotlinc E2E suites
 
-Prefer the 24 existing shared domain suites for new and migrated cases. Keep interacting behavior together
+Prefer existing shared domain suites for new and migrated cases. Keep interacting behavior together
 in `fun caseXxx()` functions and call them from `main()`. Single-result cases
 print one `[case_name] <result>` line. Retained multi-observation bug cases
 print `[case_name]` before their output. `kotlinc` is the reference: the runner
@@ -22,6 +22,8 @@ Run the native lane or one suite:
 
 ```bash
 bash Scripts/diff_kotlinc.sh Scripts/diff_cases
+# One scalar atomics domain (Int/Long/Boolean/Reference), not one file per case.
+bash Scripts/diff_kotlinc.sh Scripts/diff_cases/atomics.kt
 bash Scripts/diff_kotlinc.sh Scripts/diff_cases/calls_generics.kt
 ```
 
