@@ -1506,6 +1506,68 @@ class Shadow<T> {
     val <T> Box<T>.shadowed: () -> T get() = { identity<T>(value) }
     fun use(box: Box<String>): String = box.shadowed()
 }
+
+class TextBuffer : Appendable {
+    private var contents = ""
+
+    override fun append(value: Char): Appendable {
+        contents += value.toString()
+        return this
+    }
+
+    override fun append(value: CharSequence?): Appendable {
+        contents += value ?: "null"
+        return this
+    }
+
+    override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable {
+        val text = value?.toString() ?: "null"
+        contents += text.substring(startIndex, endIndex)
+        return this
+    }
+
+    override fun toString(): String = contents
+}
+
+fun <A : Appendable> appendThroughInterface(buffer: A) {
+    buffer.append("interface")
+}
+
+private fun caseStaticStdlibGenericInterfaceDispatch() {
+    println(emptyList<Int>().toTypedArray().size)
+    println(listOf(1).map { it + 1 }.toTypedArray()[0])
+    println(arrayOf(3, 1, 4, 2).maxBy { -it })
+
+    val target = mutableMapOf<Int, Int>()
+    target[0] = 1
+    println(target[0])
+
+    val buffer = TextBuffer()
+    appendThroughInterface(buffer)
+    println(buffer.toString())
+}
+
+private fun caseInlineAssociatePrimitivePairBoxing() {
+    println('a' to 'b')
+    println(true to false)
+    println(1.0f to 2.0f)
+    println(1.0 to 2.0)
+    println("ab".associate { it to 1 })
+    println(charArrayOf('a').associate { it.toString() to it })
+    println(booleanArrayOf(true).associate { it.toString() to it })
+    println(floatArrayOf(1.0f).associate { it.toString() to it })
+    val doubles: List<Double?> = listOf(null, -0.0, 1.5)
+    println(doubles.map { it to 1 })
+    val chars: List<Char?> = listOf(null, 'a')
+    println(chars.map { it to 1 })
+    val bytes = byteArrayOf(7).associate { it.toString() to it }
+    println(bytes)
+    println(bytes["7"] is Byte)
+    val shorts = shortArrayOf(9).associate { it.toString() to it }
+    println(shorts)
+    println(shorts["9"] is Short)
+}
+
 private fun caseMigratedGenericExtensionCallback() {
     val text = Box("typed")
     println(text.read())
@@ -2132,6 +2194,10 @@ fun main() {
 
     println("[migrated_generic_extension_callback]")
     caseMigratedGenericExtensionCallback()
+    println("[static_stdlib_generic_interface_dispatch]")
+    caseStaticStdlibGenericInterfaceDispatch()
+    println("[inline_associate_primitive_pair_boxing]")
+    caseInlineAssociatePrimitivePairBoxing()
 
     println("[nominalOperator_generic]")
     caseMigratedNominalOperatorGeneric()
