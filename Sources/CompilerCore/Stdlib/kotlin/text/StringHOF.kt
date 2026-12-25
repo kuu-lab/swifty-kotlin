@@ -507,8 +507,7 @@ public fun CharSequence.none(): Boolean {
 
 public inline fun CharSequence.none(predicate: (Char) -> Boolean): Boolean {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         if (predicate(this[i])) return false
         i++
     }
