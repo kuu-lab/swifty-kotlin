@@ -264,12 +264,6 @@ public fun <T> Sequence<T>.toHashSet(): MutableSet<T> = toMutableSet()
 public fun <T : Comparable<T>> Sequence<T>.toSortedSet(): java.util.SortedSet<T> =
     java.util.TreeSet(toMutableList())
 
-public fun <T> Sequence<T>.toSortedSet(comparator: Comparator<in T>): java.util.SortedSet<T> {
-    val result = java.util.TreeSet<T>(comparator)
-    for (element in this) result.add(element)
-    return result
-}
-
 public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> {
     val source = this
     return object : Sequence<T> {

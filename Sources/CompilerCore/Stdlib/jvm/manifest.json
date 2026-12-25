@@ -61,6 +61,7 @@
     "kotlin/collections/IterableGroupDestinations.kt",
     "kotlin/collections/ArrayEmptyQuantifiers.kt",
     "kotlin/collections/MapCount/Maps.kt",
+    "kotlin/sequences/SequenceSortedSetComparator.kt",
     "kotlin/collections/IterableSortedSet.kt",
     "kotlin/collections/IterableIndexedRunningFolds.kt",
     "kotlin/collections/MapFirstNotNull/Maps.kt",
@@ -2215,6 +2216,13 @@
       "path": "declarations/SequenceElementOperators.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-element-operators.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceSortedSetComparator.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-sorted-set-comparator-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
