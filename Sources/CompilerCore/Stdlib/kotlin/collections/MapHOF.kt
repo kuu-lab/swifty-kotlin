@@ -85,32 +85,6 @@ public inline fun <K, V> Map<K, V>.filterNot(predicate: (Map.Entry<K, V>) -> Boo
     return result as Map<K, V>
 }
 
-@IgnorableReturnValue
-public inline fun <K, V, M : MutableMap<in K, in V>> Map<out K, V>.filterTo(
-    destination: M,
-    predicate: (Map.Entry<K, V>) -> Boolean
-): M {
-    for (entry in this.entries) {
-        if (predicate(entry)) {
-            destination.put(entry.key, entry.value)
-        }
-    }
-    return destination
-}
-
-@IgnorableReturnValue
-public inline fun <K, V, M : MutableMap<in K, in V>> Map<out K, V>.filterNotTo(
-    destination: M,
-    predicate: (Map.Entry<K, V>) -> Boolean
-): M {
-    for (entry in this.entries) {
-        if (!predicate(entry)) {
-            destination.put(entry.key, entry.value)
-        }
-    }
-    return destination
-}
-
 @Suppress("UNCHECKED_CAST")
 public inline fun <K, V> Map<out K, V>.filterKeys(predicate: (K) -> Boolean): Map<K, V> {
     val result = mutableMapOf<K, V>()
@@ -352,44 +326,6 @@ public inline fun <K, V> Map<out K, V>.maxWithOrNull(
         if (comparator.compare(maxEntry, entry) < 0) maxEntry = entry
     }
     return maxEntry
-}
-
-public inline fun <K, V, R : Comparable<R>> Map<K, V>.maxByOrNull(
-    selector: (Map.Entry<K, V>) -> R
-): Map.Entry<K, V>? {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) return null
-    var maxEntry = iterator.next()
-    if (!iterator.hasNext()) return maxEntry
-    var maxValue = selector(maxEntry)
-    while (iterator.hasNext()) {
-        val entry = iterator.next()
-        val value = selector(entry)
-        if (maxValue < value) {
-            maxEntry = entry
-            maxValue = value
-        }
-    }
-    return maxEntry
-}
-
-public inline fun <K, V, R : Comparable<R>> Map<K, V>.minByOrNull(
-    selector: (Map.Entry<K, V>) -> R
-): Map.Entry<K, V>? {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) return null
-    var minEntry = iterator.next()
-    if (!iterator.hasNext()) return minEntry
-    var minValue = selector(minEntry)
-    while (iterator.hasNext()) {
-        val entry = iterator.next()
-        val value = selector(entry)
-        if (minValue > value) {
-            minEntry = entry
-            minValue = value
-        }
-    }
-    return minEntry
 }
 
 @SinceKotlin("1.4")

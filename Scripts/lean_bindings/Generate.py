@@ -1,4 +1,5 @@
 """Generate fixed-record bindings from Lean's elaborated function and field types."""
+from collections import Counter
 import hashlib
 import json
 import re
@@ -55,7 +56,51 @@ LEGACY_WORD_PLAN_EXPORTS = {
 }
 
 
+def mask_swift_comments(source):
+    """Remove comments from enum discovery without treating string text as comments."""
+    token = re.compile(r'//|/\*|(?P<hashes>\#*)(?P<quote>"""|")')
+    block = re.compile(r'/\*|\*/')
+    parts = []
+    pos = 0
+    while match := token.search(source, pos):
+        parts.append(source[pos:match.start()])
+        end = match.end()
+        if match[0] == "//":
+            newline = source.find("\n", end)
+            end = len(source) if newline < 0 else newline
+        elif match[0] == "/*":
+            depth = 1
+            while depth:
+                marker = block.search(source, end)
+                if marker is None:
+                    raise ValueError("unterminated Swift block comment")
+                end = marker.end()
+                depth += 1 if marker[0] == "/*" else -1
+        else:
+            hashes = match["hashes"]
+            terminator = match["quote"] + hashes
+            escape = "\\" + hashes
+            # Skip escaped characters before deciding whether a quote closes
+            # the string (also for raw strings and multiline literals).
+            while end < len(source):
+                if source.startswith(escape, end):
+                    end += len(escape) + 1
+                elif source.startswith(terminator, end):
+                    end += len(terminator)
+                    break
+                else:
+                    end += 1
+            parts.append(source[match.start():end])
+            pos = end
+            continue
+        parts.append("".join("\n" if char == "\n" else " " for char in source[match.start():end]))
+        pos = end
+    parts.append(source[pos:])
+    return "".join(parts)
+
+
 def parse_swift_enum_cases(source, name, max_value=255):
+    source = mask_swift_comments(source)
     declaration = re.search(rf"\benum\s+{re.escape(name)}\b[^\{{]*\{{", source)
     if declaration is None:
         raise ValueError(f"missing Swift enum {name}")
@@ -76,7 +121,7 @@ def parse_swift_enum_cases(source, name, max_value=255):
     case_lines = []
     depth = 0
     for line in body.splitlines():
-        code = line.split("//", 1)[0]
+        code = line
         if depth == 0 and re.match(r"\s*case\b", code):
             case_lines.append(code)
         for character in code:
@@ -105,6 +150,7 @@ def parse_swift_enum_cases(source, name, max_value=255):
 
 
 def parse_swift_enum_case_names(source, name):
+    source = mask_swift_comments(source)
     declaration = re.search(rf"\benum\s+{re.escape(name)}\b[^\{{]*\{{", source)
     if declaration is None:
         raise ValueError(f"missing Swift enum {name}")
@@ -125,7 +171,7 @@ def parse_swift_enum_case_names(source, name):
     case_lines = []
     depth = 0
     for line in body.splitlines():
-        code = line.split("//", 1)[0]
+        code = line
         if depth == 0 and re.match(r"\s*case\b", code):
             case_lines.append(code.strip()[len("case"):])
         for character in code:
@@ -603,6 +649,28 @@ LEGACY_WORD_PLAN_EXPORTS.update({
 })
 
 
+def lean_decode_inputs(fields, word_at, decode_enums, indent):
+    lines, assigns, offset = [], [], 0
+    for field_idx, (field, typ) in enumerate(fields):
+        prelude, value = lean_word_decode_field(
+            field_idx, typ, lambda delta, b=offset: word_at(b + delta), decode_enums, indent
+        )
+        lines.extend(prelude)
+        assigns.append(f"{lean_ident(field)} := {value}")
+        offset += field_word_width(typ)
+    return lines, assigns
+
+
+def lean_encode_outputs(fields, index_at, encode_enums, indent):
+    lines, offset = [], 0
+    for field, typ in fields:
+        lines.extend(lean_word_encode_field(
+            field, typ, lambda delta, b=offset: index_at(b + delta), encode_enums, indent
+        ))
+        offset += field_word_width(typ)
+    return lines, offset
+
+
 def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enums):
     """Single-row word operation whose first input field is a variable-length
     sequence (ByteArray, Array UInt64 or List Nat).
@@ -640,19 +708,11 @@ def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enu
             f"  if size.toNat != 2 + packedWords + {fixed_in_words} then return 0xffffffffffffffff"] + [line[2:] for line in decode]
 
     field_assigns = [f"{lean_ident(byte_field)} := " + ("values" if byte_type == "List Nat" else "byteArray")]
-    offset = 0
-    for field_idx, (field, typ) in enumerate(fixed):
-        base_off = offset
-        prelude, value = lean_word_decode_field(
-            field_idx,
-            typ,
-            lambda delta, b=base_off: f"(readWord ctx (2 + packedWords + {b + delta}).toUInt64)",
-            decode_enums,
-            "  ",
-        )
-        lean.extend(prelude)
-        field_assigns.append(f"{lean_ident(field)} := {value}")
-        offset += field_word_width(typ)
+    prelude, fixed_assigns = lean_decode_inputs(
+        fixed, lambda offset: f"(readWord ctx (2 + packedWords + {offset}).toUInt64)", decode_enums, "  "
+    )
+    lean.extend(prelude)
+    field_assigns.extend(fixed_assigns)
 
     lean.append(f"  let result := {function} {{")
     lean.extend(f"    {assign}" for assign in field_assigns)
@@ -662,17 +722,10 @@ def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enu
         if sum(array_out) != 1 or not array_out[-1]:
             raise ValueError(f"Array UInt64 output must be the only array output and come last in {function}")
     fixed_out = outputs[:-1] if any(array_out) else outputs
-    out_offset = 0
-    for field, typ in fixed_out:
-        base_off = out_offset
-        lean.extend(lean_word_encode_field(
-            field,
-            typ,
-            lambda delta, b=base_off: f"({b + delta} : UInt64)",
-            encode_enums,
-            "  ",
-        ))
-        out_offset += field_word_width(typ)
+    encoded, out_offset = lean_encode_outputs(
+        fixed_out, lambda offset: f"({offset} : UInt64)", encode_enums, "  "
+    )
+    lean.extend(encoded)
     if any(array_out):
         afield = lean_ident(outputs[-1][0])
         lean.append(f"  let outCount := result.{afield}.size")
@@ -706,34 +759,17 @@ def lean_fixed_variable_operation(function, inputs, outputs, key, decode_enums, 
     lean = [f"@[export kswiftk_typed_op_{key}]",
             f"def op_{key} (ctx : USize) (size : UInt64) : IO UInt64 := do",
             f"  if size.toNat != 1 + {in_words} then return 0xffffffffffffffff"]
-    field_assigns = []
-    offset = 0
-    for field_idx, (field, typ) in enumerate(inputs):
-        base_off = offset
-        prelude, value = lean_word_decode_field(
-            field_idx,
-            typ,
-            lambda delta, b=base_off: f"(readWord ctx (1 + {b + delta}).toUInt64)",
-            decode_enums,
-            "  ",
-        )
-        lean.extend(prelude)
-        field_assigns.append(f"{lean_ident(field)} := {value}")
-        offset += field_word_width(typ)
+    prelude, field_assigns = lean_decode_inputs(
+        inputs, lambda offset: f"(readWord ctx (1 + {offset}).toUInt64)", decode_enums, "  "
+    )
+    lean.extend(prelude)
     lean.append(f"  let result := {function} {{")
     lean.extend(f"    {assign}" for assign in field_assigns)
     lean.append("  }")
-    out_offset = 0
-    for field, typ in fixed_out:
-        base_off = out_offset
-        lean.extend(lean_word_encode_field(
-            field,
-            typ,
-            lambda delta, b=base_off: f"({b + delta} : UInt64)",
-            encode_enums,
-            "  ",
-        ))
-        out_offset += field_word_width(typ)
+    encoded, out_offset = lean_encode_outputs(
+        fixed_out, lambda offset: f"({offset} : UInt64)", encode_enums, "  "
+    )
+    lean.extend(encoded)
     afield = lean_ident(outputs[-1][0])
     lean.append(f"  let outCount := result.{afield}.size")
     lean.append("  for j in [0:outCount] do")
@@ -758,34 +794,17 @@ def lean_operation(function, inputs, outputs, key, decode_enums, encode_enums):
             f"def op_{key} (ctx : USize) (size : UInt64) : IO UInt64 := do",
             f"  if (size.toNat - 1) % {ni} != 0 then return 0xffffffffffffffff",
             f"  let count := (size.toNat - 1) / {ni}", "  for i in [0:count] do"]
-    field_assigns = []
-    offset = 0
-    for field_idx, (field, typ) in enumerate(inputs):
-        base_off = offset
-        prelude, value = lean_word_decode_field(
-            field_idx,
-            typ,
-            lambda delta, b=base_off: f"(readWord ctx (1 + i * {ni} + {b + delta}).toUInt64)",
-            decode_enums,
-            "    ",
-        )
-        lean.extend(prelude)
-        field_assigns.append(f"{lean_ident(field)} := {value}")
-        offset += field_word_width(typ)
+    prelude, field_assigns = lean_decode_inputs(
+        inputs, lambda offset: f"(readWord ctx (1 + i * {ni} + {offset}).toUInt64)", decode_enums, "    "
+    )
+    lean.extend(prelude)
     lean.append(f"    let result := {function} {{")
     lean.extend(f"      {assign}" for assign in field_assigns)
     lean.append("    }")
-    out_offset = 0
-    for field, typ in outputs:
-        base_off = out_offset
-        lean.extend(lean_word_encode_field(
-            field,
-            typ,
-            lambda delta, b=base_off: f"(i * {no} + {b + delta}).toUInt64",
-            encode_enums,
-            "    ",
-        ))
-        out_offset += field_word_width(typ)
+    encoded, _ = lean_encode_outputs(
+        outputs, lambda offset: f"(i * {no} + {offset}).toUInt64", encode_enums, "    "
+    )
+    lean.extend(encoded)
     lean.append(f"  return (count * {no}).toUInt64")
 
     return lean
@@ -947,6 +966,15 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.CallsInPlacePromotionFFI.run"] = 
 )
 
 
+def swift_records(name, inputs, outputs):
+    swift = []
+    for suffix, fields in (("Input", inputs), ("Result", outputs)):
+        swift.append(f"struct {name}{suffix}: Equatable {{")
+        swift.extend(f"    let {swift_ident(field)}: {swift_type_name(typ)}" for field, typ in fields)
+        swift.append("}")
+    return swift
+
+
 def swift_scan_operation(name, inputs, outputs, key):
     fixed = inputs[1:]
     fixed_in_words = sum(field_word_width(typ) for _, typ in fixed)
@@ -955,12 +983,7 @@ def swift_scan_operation(name, inputs, outputs, key):
     fixed_out = outputs[:-1] if has_array else outputs
     fixed_out_words = sum(field_word_width(typ) for _, typ in fixed_out)
     output_width = fixed_out_words + (1 if has_array else 0)
-    swift = []
-    for suffix, fields in [("Input", inputs), ("Result", outputs)]:
-        swift.append(f"struct {name}{suffix}: Equatable {{")
-        for field, typ in fields:
-            swift.append(f"    let {swift_ident(field)}: {swift_type_name(typ)}")
-        swift.append("}")
+    swift = swift_records(name, inputs, outputs)
     if key is None:
         return swift
     wordlist = inputs[0][1] != "ByteArray"
@@ -971,6 +994,11 @@ def swift_scan_operation(name, inputs, outputs, key):
                   "        words.append(Self.key)",
                   f"        words.append(UInt64(self.{first_field}.count))",
                   f"        words.append(contentsOf: self.{first_field})"]
+    elif name in {"SourceLineStarts", "CompactMetadataStrings"}:
+        # These operations transport whole source files or metadata tables.
+        # Leave other (often short Sema) request encoders unchanged.
+        binding = "var" if fixed else "let"
+        encode = [f"        {binding} words = Self.encodeByteInvocationWords(self.{first_field}, fixedWordCount: {fixed_in_words})"]
     else:
         encode = [f"        var words: [UInt64] = [Self.key, UInt64(self.{first_field}.count)]",
                   "        var index = 0",
@@ -1003,12 +1031,7 @@ def swift_fixed_variable_operation(name, inputs, outputs, key):
     fixed_out = outputs[:-1]
     fixed_out_words = sum(field_word_width(typ) for _, typ in fixed_out)
     output_width = fixed_out_words + 1
-    swift = []
-    for suffix, fields in [("Input", inputs), ("Result", outputs)]:
-        swift.append(f"struct {name}{suffix}: Equatable {{")
-        for field, typ in fields:
-            swift.append(f"    let {swift_ident(field)}: {swift_type_name(typ)}")
-        swift.append("}")
+    swift = swift_records(name, inputs, outputs)
     if key is None:
         return swift
     swift += [f"extension {name}Input: LeanScanRequest {{",
@@ -1047,12 +1070,7 @@ def swift_operation(name, inputs, outputs, key):
         return swift_fixed_variable_operation(name, inputs, outputs, key)
     ni = sum(field_word_width(typ) for _, typ in inputs)
     no = sum(field_word_width(typ) for _, typ in outputs)
-    swift = []
-    for suffix, fields in [("Input", inputs), ("Result", outputs)]:
-        swift.append(f"struct {name}{suffix}: Equatable {{")
-        for field, typ in fields:
-            swift.append(f"    let {swift_ident(field)}: {swift_type_name(typ)}")
-        swift.append("}")
+    swift = swift_records(name, inputs, outputs)
     if key is None:
         return swift
     swift += [f"extension {name}Input: LeanWordRequest {{",
@@ -1092,6 +1110,64 @@ LEGACY_NULLARY_WORD_PLAN_EXPORTS = {
         "kswiftk_lean_deflate_back_reference_tables_compute",
     ),
 }
+
+# A shipped array/scalar entry borrows a native Int buffer, whose length is
+# the UInt8 count field plus one. Preserve that exact direct ABI on the hot
+# path instead of allocating a framed word request on every Huffman symbol.
+LEGACY_NAT_ARRAY_SCALAR_EXPORTS = {
+    "ParserProofs.Runtime.DeflateHuffmanDecodeFFI.run": (
+        "kswiftk_lean_parser_deflate_huffman_decode",
+        "kswiftk_lean_deflate_huffman_decode_compute",
+        "maxLength",
+        (("counts", "List Nat"), ("word", "UInt64"), ("available", "UInt8"), ("maxLength", "UInt8")),
+        (("encoded", "UInt64"),),
+    ),
+}
+
+
+def legacy_nat_array_scalar_export(function, inputs, outputs):
+    entry, compute, length_field, original_inputs, original_outputs = LEGACY_NAT_ARRAY_SCALAR_EXPORTS[function]
+    if (tuple(map(tuple, inputs)) != original_inputs or tuple(map(tuple, outputs)) != original_outputs):
+        raise ValueError(f"legacy native-int array/scalar export shape changed: {function}")
+    array_field = inputs[0][0]
+    scalar_fields = inputs[1:]
+    c_params = [f"const intptr_t *{array_field}"] + [f"uint{typ[4:]}_t {field}" for field, typ in scalar_fields]
+    c_args = ", ".join(field for field, _ in scalar_fields)
+    c = [
+        "",
+        f"uint64_t {entry}({', '.join(c_params)}) {{",
+        "    if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;",
+        f"    size_t count = (size_t){length_field} + 1;",
+        "    lean_object *values = lean_alloc_array(count, count);",
+        "    for (size_t i = 0; i < count; ++i) {",
+        f"        lean_array_set_core(values, i, lean_usize_to_nat((size_t){array_field}[i]));",
+        "    }",
+        f"    return {compute}(values, {c_args});",
+        "}",
+    ]
+    name = function.split(".")[-2]
+    output = swift_ident(outputs[0][0])
+    swift_fields = [f"{swift_ident(array_field)}: [Int]"] + [f"{swift_ident(field)}: {typ}" for field, typ in scalar_fields]
+    swift_types = ["UnsafePointer<Int>"] + [typ for _, typ in scalar_fields]
+    swift_args = ", ".join(swift_ident(field) for field, _ in scalar_fields)
+    swift = [
+        f"struct {name}Direct: Sendable {{",
+        f"    private typealias Entry = @convention(c) ({', '.join(swift_types)}) -> UInt64",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        f"    func call({', '.join(swift_fields)}) -> {name}Result? {{",
+        f"        guard {swift_ident(array_field)}.count > Int({swift_ident(length_field)}) else {{ return nil }}",
+        f"        let raw = {swift_ident(array_field)}.withUnsafeBufferPointer {{ entry($0.baseAddress!, {swift_args}) }}",
+        "        guard raw != .max else { return nil }",
+        f"        return {name}Result({output}: raw)",
+        "    }",
+        "}",
+    ]
+    return c, swift
+
 
 DISPATCH_SHARDS = 8
 
@@ -1189,6 +1265,12 @@ def generate(operations, out):
         else:
             raise ValueError(f"unknown ABI {op['abi']}")
         swift.extend(swift_operation(function.split(".")[-2], inputs, outputs, key))
+        if function in LEGACY_NAT_ARRAY_SCALAR_EXPORTS:
+            if op["abi"] != "word":
+                raise ValueError("legacy native-int array/scalar export requires word ABI")
+            legacy_c, direct_swift = legacy_nat_array_scalar_export(function, inputs, outputs)
+            c_legacy_exports.extend(legacy_c)
+            swift.extend(direct_swift)
 
     for shard in range(DISPATCH_SHARDS):
         lean = ["import " + mod for mod in shard_imports[shard]]
@@ -1229,6 +1311,22 @@ def generate(operations, out):
     (out / "Generated.swift").write_text("\n".join(swift) + "\n")
 
 
+def verify_described_operations(operations, directives_path):
+    expected = Counter()
+    for line in directives_path.read_text(encoding="utf-8").splitlines():
+        command, abi, function = line.split()
+        if command != "#describe":
+            raise ValueError(f"invalid describe directive: {line}")
+        expected[(abi, function)] += 1
+    if not expected:
+        raise ValueError("no expected Lean describe directives")
+    actual = Counter((operation["signature"]["abi"], operation["signature"]["function"])
+                     for operation in operations)
+    if actual != expected:
+        raise ValueError(f"Lean describe output does not match directives: "
+                         f"missing={dict(expected - actual)} unexpected={dict(actual - expected)}")
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "--enum-codes":
         generate_enum_codes(
@@ -1237,4 +1335,9 @@ if __name__ == "__main__":
             Path(sys.argv[10]), Path(sys.argv[11])
         )
     else:
-        generate([json.loads(line) for line in sys.stdin if line.strip()], Path(sys.argv[1]))
+        operations = [json.loads(line) for line in sys.stdin if line.strip()]
+        if len(sys.argv) == 4 and sys.argv[2] == "--expected-directives":
+            verify_described_operations(operations, Path(sys.argv[3]))
+        elif len(sys.argv) != 2:
+            raise ValueError("expected output directory and optional --expected-directives path")
+        generate(operations, Path(sys.argv[1]))
