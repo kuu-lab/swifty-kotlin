@@ -364,6 +364,34 @@ private fun case_sequence_generator_unbounded() {
     }
 }
 
+private class TraceConcatSequence(private val label: String, private val values: List<Int>, private val trace: MutableList<String>) : Sequence<Int> {
+    override fun iterator(): Iterator<Int> {
+        trace.add("$label:iterator")
+        return object : Iterator<Int> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                trace.add("$label:has:$index")
+                return index < values.size
+            }
+            override fun next(): Int {
+                trace.add("$label:next:$index")
+                if (index >= values.size) throw NoSuchElementException()
+                return values[index++]
+            }
+        }
+    }
+}
+
+private fun traceConcatCursor(sequence: Sequence<Int>, trace: MutableList<String>) {
+    val cursor = sequence.iterator()
+    println(trace)
+    println("${cursor.hasNext()}:${cursor.hasNext()}:$trace")
+    println("${cursor.next()}:$trace")
+    println("${cursor.next()}:$trace")
+    println("${cursor.hasNext()}:${cursor.hasNext()}:$trace")
+    try { cursor.next() } catch (e: NoSuchElementException) { println("exhausted:$trace") }
+}
+
 private fun case_sequence_concat_join() {
     val trace = mutableListOf<String>()
     val left = sequenceOf("a", "b").onEach { trace.add("L$it") }
@@ -380,6 +408,21 @@ private fun case_sequence_concat_join() {
     println((sequenceOf("x") + "y").toList())
     println(both.joinToString(separator = "/", prefix = "{", postfix = "}", limit = 2, truncated = "END") { it.uppercase() })
     println(emptySequence<String>().joinToString(prefix = "<", postfix = ">"))
+    val cursorTrace = mutableListOf<String>()
+    val observedLeft = TraceConcatSequence("L", listOf(1), cursorTrace)
+    val observedRight = TraceConcatSequence("R", listOf(2), cursorTrace)
+    traceConcatCursor(observedLeft + observedRight, cursorTrace)
+    cursorTrace.clear()
+    val emptyChild = TraceConcatSequence("E", emptyList(), cursorTrace)
+    traceConcatCursor(sequenceOf(emptyChild, observedLeft, observedRight).flatten(), cursorTrace)
+    cursorTrace.clear()
+    val once = observedLeft.constrainOnce()
+    val composed = once + observedRight
+    val unused = composed.iterator()
+    println(unused.hasNext())
+    val another = try { composed.iterator(); "created" } catch (e: IllegalStateException) { "claimed" }
+    println(another)
+    println(cursorTrace)
 }
 
 private fun case_sequence_join_to_string() {
