@@ -1186,63 +1186,37 @@ extension DataFlowSemaPhase {
         usageRange: SourceRange? = nil,
         allowsTypeParameterArgumentsInTypeBounds: Bool = false
     ) -> [TypeArg] {
+        func resolveArgument(_ innerRef: TypeRefID) -> TypeID {
+            return resolveTypeRef(
+                innerRef,
+                ast: ast,
+                symbols: symbols,
+                types: types,
+                interner: interner,
+                sourceManager: sourceManager,
+                localTypeParameters: localTypeParameters,
+                relativeOwnerFQName: relativeOwnerFQName,
+                currentPackageFQName: currentPackageFQName,
+                imports: imports,
+                diagnostics: diagnostics,
+                recursionDepth: recursionDepth + 1,
+                usageRange: usageRange,
+                allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds
+            ) ?? types.errorType
+        }
+
         var result: [TypeArg] = []
         result.reserveCapacity(argRefs.count)
         for argRef in argRefs {
             switch argRef {
             case let .invariant(innerRef):
-                let resolved = resolveTypeRef(
-                    innerRef,
-                    ast: ast,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner,
-                    sourceManager: sourceManager,
-                    localTypeParameters: localTypeParameters,
-                    relativeOwnerFQName: relativeOwnerFQName,
-                    currentPackageFQName: currentPackageFQName,
-                    imports: imports,
-                    diagnostics: diagnostics,
-                    recursionDepth: recursionDepth + 1,
-                    usageRange: usageRange,
-                    allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds
-                ) ?? types.errorType
+                let resolved = resolveArgument(innerRef)
                 result.append(.invariant(resolved))
             case let .out(innerRef):
-                let resolved = resolveTypeRef(
-                    innerRef,
-                    ast: ast,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner,
-                    sourceManager: sourceManager,
-                    localTypeParameters: localTypeParameters,
-                    relativeOwnerFQName: relativeOwnerFQName,
-                    currentPackageFQName: currentPackageFQName,
-                    imports: imports,
-                    diagnostics: diagnostics,
-                    recursionDepth: recursionDepth + 1,
-                    usageRange: usageRange,
-                    allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds
-                ) ?? types.errorType
+                let resolved = resolveArgument(innerRef)
                 result.append(.out(resolved))
             case let .in(innerRef):
-                let resolved = resolveTypeRef(
-                    innerRef,
-                    ast: ast,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner,
-                    sourceManager: sourceManager,
-                    localTypeParameters: localTypeParameters,
-                    relativeOwnerFQName: relativeOwnerFQName,
-                    currentPackageFQName: currentPackageFQName,
-                    imports: imports,
-                    diagnostics: diagnostics,
-                    recursionDepth: recursionDepth + 1,
-                    usageRange: usageRange,
-                    allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds
-                ) ?? types.errorType
+                let resolved = resolveArgument(innerRef)
                 result.append(.in(resolved))
             case .star:
                 result.append(.star)
