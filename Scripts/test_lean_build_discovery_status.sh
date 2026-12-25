@@ -71,10 +71,19 @@ PY
 cat > "$tools/Generate.py" <<'PY'
 from pathlib import Path
 import sys
-out = Path(sys.argv[-1])
-if "--enum-codes" in sys.argv:
+if sys.argv[1] == "--enum-codes":
+    out = Path(sys.argv[-1])
     names = ["GeneratedEnumCodes.lean", "GeneratedEnumCodes.swift"]
 else:
+    out = Path(sys.argv[1])
+    if len(sys.argv) == 4:
+        directives = Path(sys.argv[3])
+        if (sys.argv[2] != "--expected-directives"
+                or directives != out / "describe-directives.txt"
+                or not directives.is_file()):
+            raise SystemExit("unexpected generator directive contract")
+    elif len(sys.argv) != 2:
+        raise SystemExit("unexpected generator arguments")
     names = ["Generated.swift", "Scalar.swift", "TypedDispatch.c", "TypedScalar.c", "TypedScalar.lean"]
     names += [f"TypedDispatch{i}.lean" for i in range(8)]
 for name in names:
