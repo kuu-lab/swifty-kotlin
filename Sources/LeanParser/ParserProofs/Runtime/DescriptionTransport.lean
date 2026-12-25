@@ -48,6 +48,19 @@ def readOptionalString (bytes : ByteArray) (pos : Nat) : Option (Option String �
     some (some text, next)
   | some _ => none
 
+/-- Read exactly `count` values in order, preserving the final state.
+A failing item stops the read without attempting subsequent items. -/
+@[specialize] private def readManyLoop (item : σ → Option (α × σ)) :
+    Nat → σ → List α → Option (List α × σ)
+  | 0, state, reversed => some (reversed.reverse, state)
+  | count + 1, state, reversed => do
+    let (value, next) ← item state
+    readManyLoop item count next (value :: reversed)
+
+@[inline] def readMany (item : σ → Option (α × σ)) (count : Nat) (state : σ) :
+    Option (List α × σ) :=
+  readManyLoop item count state []
+
 private def readStringsLoop (bytes : ByteArray) (pos : Nat) :
     Nat → Array String → Option (List String × Nat)
   | 0, acc => some (acc.toList, pos)
