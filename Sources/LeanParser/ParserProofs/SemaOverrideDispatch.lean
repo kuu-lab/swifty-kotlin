@@ -124,12 +124,6 @@ inductive AMResult where
   | success (mapping : List (Nat × Nat))
   deriving Repr, DecidableEq
 
-private def mem (n : Nat) : List Nat → Bool
-  | [] => false
-  | x :: xs => x == n || mem n xs
-
-private def listMem (n : Nat) (l : List Nat) : Bool := mem n l
-
 def amCallableValueOrder (parameterCount mappingCount : Nat) (targets : Array Nat) :
     Option (Array Nat) := do
   guard (parameterCount > 0 && parameterCount == targets.size && parameterCount == mappingCount)

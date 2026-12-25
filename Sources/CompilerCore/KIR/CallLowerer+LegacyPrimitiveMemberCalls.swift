@@ -120,7 +120,6 @@ extension CallLowerer {
             && (sema.bindings.isRangeExpr(receiverExpr)
                 || ControlFlowTypeChecker.isRangeExpression(receiverExpr, ast: ast))
         if !isSourceArithmeticExtension, !selectsUserNumericExtension, args.count == 1,
-           !hasOrdinaryPrimitiveMemberSelection(chosenCalleeForArgumentAdaptation, sema: sema, interner: interner),
            !isRangePlusMinusReceiver,
            shouldLowerPrimitiveInv(receiverExpr: receiverExpr, sema: sema, nullableReceiverAllowed: requireNonNullableReceiverForConstFold),
            isNumericPrimitiveOperand(args[0].expr, sema: sema)
@@ -140,61 +139,7 @@ extension CallLowerer {
         return nil
     }
 
-    func lowerLegacyIntLongToStringCall(
-        receiverExpr: ExprID,
-        calleeName: InternedString,
-        args: [CallArgument],
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        loweredReceiverID: KIRExprID,
-        result: KIRExprID,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        if calleeName == interner.intern("toString"),
-           args.isEmpty
-        {
-            let intType = sema.types.make(.primitive(.int, .nonNull))
-            let longType = sema.types.make(.primitive(.long, .nonNull))
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            if nonNullReceiverType == intType || nonNullReceiverType == longType {
-                let stringReceiverID: KIRExprID
-                if nonNullReceiverType == longType {
-                    // kk_any_to_string treats the raw null sentinel as null.
-                    // Long.MIN_VALUE has the same representation, so box a
-                    // Long receiver before generic stringification; the
-                    // non-null variant preserves the value at that boundary.
-                    stringReceiverID = boxValueForAnySlot(
-                        loweredReceiverID,
-                        sourceType: receiverType,
-                        types: sema.types,
-                        symbols: sema.symbols,
-                        interner: interner,
-                        arena: arena,
-                        resultType: sema.types.anyType,
-                        requireNonNull: sema.types.nullability(of: receiverType) == .nonNull,
-                        sema: sema,
-                        into: &instructions
-                    )
-                } else {
-                    stringReceiverID = loweredReceiverID
-                }
-                let tagID = arena.appendExpr(.intLiteral(1), type: intType)
-                instructions.append(.constValue(result: tagID, value: .intLiteral(1)))
-                instructions.append(.call(
-                    callee: interner.intern("kk_any_to_string"),
-                    arguments: [stringReceiverID, tagID],
-                    result: result,
-                    canThrow: false
-                ))
-                return result
-            }
-        }
-        return nil
-    }
-
-    func lowerLegacyPrimitiveConversionCall(
+    func lowerPrimitiveMemberConversionCall(
         _ exprID: ExprID,
         receiverExpr: ExprID,
         calleeNameStr: String,
@@ -206,84 +151,31 @@ extension CallLowerer {
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        if args.isEmpty {
-            let intType = sema.types.make(.primitive(.int, .nonNull))
-            let longType = sema.types.make(.primitive(.long, .nonNull))
-            let uintType = sema.types.make(.primitive(.uint, .nonNull))
-            let ulongType = sema.types.make(.primitive(.ulong, .nonNull))
-            let ubyteType = sema.types.make(.primitive(.ubyte, .nonNull))
-            let ushortType = sema.types.make(.primitive(.ushort, .nonNull))
-            let byteType = sema.types.byteType
-            let shortType = sema.types.shortType
-            let charType = sema.types.charType
-            let floatType = sema.types.make(.primitive(.float, .nonNull))
-            let doubleType = sema.types.make(.primitive(.double, .nonNull))
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let rawNonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            let nonNullReceiverType = smartcastNarrowedPrimitiveType(of: rawNonNullReceiverType, sema: sema)
-                ?? rawNonNullReceiverType
-            let resultType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
-            let nonNullResultType = sema.types.makeNonNullable(resultType)
-            // The lowered receiver can still carry its erased/boxed
-            // representation (an `Any` slot holds e.g. a RuntimeCharBox
-            // after `x is Char`) while the bound type names a non-null
-            // primitive. Materialize the raw value so conversion callees —
-            // and the identity `.copy` below, which ABI lowering would
-            // otherwise map to the *result* type's unboxer — consume the
-            // primitive payload, not the box handle.
-            let conversionReceiverID = materializePrimitiveValue(
-                loweredReceiverID, toType: nonNullReceiverType, sema: sema,
-                arena: arena, instructions: &instructions
-            ) ?? loweredReceiverID
-            let calleeStr = calleeNameStr
-            let conversionCallee = primitiveMemberConversionCallee(
-                calleeStr, receiverType: nonNullReceiverType, resultType: nonNullResultType,
-                types: sema.types, interner: interner
-            )
-            if let callee = conversionCallee {
-                instructions.append(.call(callee: callee, arguments: [conversionReceiverID], result: result, canThrow: false))
-                return result
-            }
-            let isRepresentationPreservingConversion =
-                (calleeStr == "toLong" && nonNullReceiverType == ulongType && nonNullResultType == longType)
-                    || (calleeStr == "toULong" && nonNullReceiverType == longType && nonNullResultType == ulongType)
-                    || (calleeStr == "toInt" && nonNullReceiverType == charType && nonNullResultType == intType)
-                    || (calleeStr == "toInt" && (nonNullReceiverType == byteType || nonNullReceiverType == shortType) && nonNullResultType == intType)
-                    || (calleeStr == "toLong" && (nonNullReceiverType == byteType || nonNullReceiverType == shortType) && nonNullResultType == longType)
-                    || (calleeStr == "toShort" && nonNullReceiverType == byteType && nonNullResultType == shortType)
-            if ["toInt", "toUInt", "toLong", "toULong", "toFloat", "toDouble", "toByte", "toShort", "toUByte", "toUShort", "toChar"].contains(calleeStr),
-               nonNullReceiverType == nonNullResultType || isRepresentationPreservingConversion,
-               nonNullReceiverType == intType || nonNullReceiverType == longType
-               || nonNullReceiverType == uintType || nonNullReceiverType == ulongType
-               || nonNullReceiverType == ubyteType || nonNullReceiverType == ushortType
-               || nonNullReceiverType == byteType || nonNullReceiverType == shortType
-               || nonNullReceiverType == floatType || nonNullReceiverType == doubleType
-               || nonNullReceiverType == charType
-            {
-                instructions.append(.copy(from: conversionReceiverID, to: result))
-                return result
-            }
-        }
-        return nil
-    }
+        guard args.isEmpty else { return nil }
+        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
+        let rawNonNullReceiverType = sema.types.makeNonNullable(receiverType)
+        let nonNullReceiverType = smartcastNarrowedPrimitiveType(of: rawNonNullReceiverType, sema: sema)
+            ?? rawNonNullReceiverType
+        let resultType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
+        let nonNullResultType = sema.types.makeNonNullable(resultType)
+        guard let plan = primitiveMemberConversionPlan(
+            calleeNameStr, receiverType: nonNullReceiverType, resultType: nonNullResultType,
+            types: sema.types, interner: interner
+        ) else { return nil }
 
-    // A declared primitive member and an applicable source overload both
-    // own their selected ABI; the legacy operator table is not an overload resolver.
-    func hasOrdinaryPrimitiveMemberSelection(
-        _ selected: SymbolID?,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> Bool {
-        guard let selected, let symbol = sema.symbols.symbol(selected) else { return false }
-        if symbol.flags.contains(.compilerDefinedMember) { return true }
-        guard sema.symbols.isSourceBackedSymbol(selected), !sema.symbols.isSyntheticStubSymbol(selected),
-              let receiver = sema.symbols.functionSignature(for: selected)?.receiverType,
-              case let .primitive(primitive, _) = sema.types.kind(of: receiver)
-        else { return false }
-        let memberFQName = [interner.intern("kotlin"), interner.intern(primitive.kotlinName), symbol.name]
-        return sema.symbols.lookupAll(fqName: memberFQName).contains {
-            sema.symbols.symbol($0)?.flags.contains(.compilerDefinedMember) == true
+        // Materialize the receiver's primitive payload rather than unboxing
+        // its erased box using the conversion's result type.
+        let conversionReceiverID = materializePrimitiveValue(
+            loweredReceiverID, toType: nonNullReceiverType, sema: sema,
+            arena: arena, instructions: &instructions
+        ) ?? loweredReceiverID
+        switch plan {
+        case let .runtime(callee):
+            instructions.append(.call(callee: callee, arguments: [conversionReceiverID], result: result, canThrow: false))
+        case .identity, .representationPreserving:
+            instructions.append(.copy(from: conversionReceiverID, to: result))
         }
+        return result
     }
 
     func selectsUserNumericExtension(

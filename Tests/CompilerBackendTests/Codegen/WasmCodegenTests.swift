@@ -1508,6 +1508,90 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func reversedRangesPreserveNominalProgressionFamilyAndUnsignedIteration() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        var declarations: [KIRDeclID] = []
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
+        }
+        let families = ["int","long","char","uint","ulong"]
+        let rangeNames = ["__kk_op_rangeTo","__kk_long_rangeTo","__kk_char_rangeTo","__kk_uint_rangeTo","__kk_ulong_rangeTo"]
+        for (kind,family) in families.enumerated() {
+            for progression in [false,true] {
+                let arity=progression ? 3:2
+                let params=(0..<arity).map{KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
+                let args=params.map{arena.appendExpr(.symbolRef($0.symbol))}
+                var body:[KIRInstruction]=zip(args,params).map{.constValue(result:$0.0,value:.symbolRef($0.1.symbol))}
+                let range=call(progression ? "__kk_"+family+"_progression_fromClosedRange":rangeNames[kind],args,&body)
+                let reversed=call("__kk_range_reversed",[range],&body)
+                body.append(.returnValue(reversed))
+                function(Int32(kind*2+(progression ? 2:1)),"reverse"+String(kind*2+(progression ? 1:0)),params,body)
+            }
+        }
+        for (idx,name) in ["__kk_range_first","__kk_range_last","__kk_range_step","kk_object_type_id","kk_iterable_iterator","kk_iterator_hasNext","kk_iterator_next"].enumerated() {
+            let p=KIRParameter(symbol:SymbolID(rawValue:100),type:type), arg=arena.appendExpr(.symbolRef(p.symbol))
+            var body:[KIRInstruction]=[.constValue(result:arg,value:.symbolRef(p.symbol))]
+            let result=call(name,[arg],&body)
+            body.append(.returnValue(result));function(Int32(idx+20),"query"+String(idx),[p],body)
+        }
+        let params=(0..<2).map{KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
+        let args=params.map{arena.appendExpr(.symbolRef($0.symbol))}
+        var body:[KIRInstruction]=zip(args,params).map{.constValue(result:$0.0,value:.symbolRef($0.1.symbol))}
+        let result=call("kk_op_is",args,&body)
+        body.append(.returnValue(result));function(30,"isType",params,body)
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from 'node:fs';
+        const cases = [[0, "1", "4", "1", "4", "1", "-1", "IntProgression", []], [0, "4", "1", "1", "1", "4", "-1", "IntProgression", []], [1, "1", "5", "2", "5", "1", "-2", "IntProgression", []], [1, "5", "1", "-2", "1", "5", "2", "IntProgression", []], [1, "5", "1", "2", "1", "5", "-2", "IntProgression", []], [2, "1", "4", "1", "4", "1", "-1", "LongProgression", []], [2, "4", "1", "1", "1", "4", "-1", "LongProgression", []], [3, "1", "5", "2", "5", "1", "-2", "LongProgression", []], [3, "5", "1", "-2", "1", "5", "2", "LongProgression", []], [3, "5", "1", "2", "1", "5", "-2", "LongProgression", []], [4, "1", "4", "1", "4", "1", "-1", "CharProgression", []], [4, "4", "1", "1", "1", "4", "-1", "CharProgression", []], [5, "1", "5", "2", "5", "1", "-2", "CharProgression", []], [5, "5", "1", "-2", "1", "5", "2", "CharProgression", []], [5, "5", "1", "2", "1", "5", "-2", "CharProgression", []], [6, "1", "4", "1", "4", "1", "-1", "UIntProgression", ["4", "3", "2", "1"]], [6, "4", "1", "1", "1", "4", "-1", "UIntProgression", []], [6, "4294967292", "4294967294", "1", "4294967294", "4294967292", "-1", "UIntProgression", ["4294967294", "4294967293", "4294967292"]], [7, "1", "5", "2", "5", "1", "-2", "UIntProgression", ["5", "3", "1"]], [7, "5", "1", "-2", "1", "5", "2", "UIntProgression", ["1", "3", "5"]], [7, "5", "1", "2", "1", "5", "-2", "UIntProgression", []], [7, "4294967292", "4294967294", "2", "4294967294", "4294967292", "-2", "UIntProgression", ["4294967294", "4294967292"]], [8, "1", "4", "1", "4", "1", "-1", "ULongProgression", ["4", "3", "2", "1"]], [8, "4", "1", "1", "1", "4", "-1", "ULongProgression", []], [8, "-4", "-2", "1", "-2", "-4", "-1", "ULongProgression", ["-2", "-3", "-4"]], [9, "1", "5", "2", "5", "1", "-2", "ULongProgression", ["5", "3", "1"]], [9, "5", "1", "-2", "1", "5", "2", "ULongProgression", ["1", "3", "5"]], [9, "5", "1", "2", "1", "5", "-2", "ULongProgression", []], [9, "-4", "-2", "2", "-2", "-4", "-2", "ULongProgression", ["-2", "-4"]]];
+        const module=await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        function nominal(name) {
+            let h=14695981039346656037n;
+            for(const c of new TextEncoder().encode("kotlin.ranges."+name))h=BigInt.asUintN(64,(h^BigInt(c))*1099511628211n);
+            return (h & ((1n<<55n)-1n)) || 1n;
+        }
+        let fieldFailures=0, typeFailures=0, iterableFailures=0, iterableCount=0;
+        for (const [kind,f,l,s,first,last,step,name,wanted] of cases) {
+            const e=(await WebAssembly.instantiate(module)).exports;
+            const args=[BigInt(f),BigInt(l)];
+            if(kind%2)args.push(BigInt(s));
+            const obj=e["reverse"+kind](...args);
+            const fields=[e.query0(obj),e.query1(obj),e.query2(obj)].map(String);
+            if(fields.join("|")!==[first,last,step].join("|")){++fieldFailures;console.log("field",kind,args.map(String),fields,[first,last,step]);}
+            const tag=nominal(name), type=e.query3(obj);
+            // Test the real nominal is helper as well as the exact allocated tag.
+            const wrong=name==="IntProgression"?"LongProgression":"IntProgression";
+            const yes=e.isType(obj,(tag<<9n)|6n), no=e.isType(obj,(nominal(wrong)<<9n)|6n);
+            if(type!==tag||yes!==1n||no!==0n){++typeFailures;console.log("type",kind,name,String(type),String(yes),String(no));}
+            if(kind>=6) {
+                ++iterableCount; const got=[];
+                try {
+                    const it=e.query4(obj);
+                    for(let n=0;n<16&&e.query5(it)!==0n;n++)got.push(String(e.query6(it)));
+                    if(got.join(",")!==wanted.join(",")){++iterableFailures;console.log("iter",kind,got,wanted);}
+                } catch(err){++iterableFailures;console.log("iter",kind,String(err));}
+            }
+        }
+        console.log(cases.length+" cases, fields "+fieldFailures+", nominal "+typeFailures+", iterable "+iterableFailures+"/"+iterableCount);
+        assert.deepEqual([fieldFailures,typeFailures,iterableFailures],[0,0,0]);
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "29 cases, fields 0, nominal 0, iterable 0/14\n")
+    }
+
+    @Test
     func runsArrayIntrinsicsUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -1554,6 +1638,95 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func signedProgressionStepReportsRejectedValue() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        let lastError = SymbolID(rawValue: 80)
+        var declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
+        func stableTypeID(_ fqName: String) -> Int64 {
+            let hash = StableFNV1a64.digest(fqName)
+            let payload = Int64(bitPattern: hash) & ((Int64(1) << 55) - 1)
+            return payload == 0 ? 1 : payload
+        }
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction],
+                  thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
+        }
+        let methods=["__kk_op_step","__kk_op_step","__kk_char_range_step","__kk_uint_step","__kk_ulong_step"]
+        let creators=["__kk_op_rangeTo","__kk_long_rangeTo","__kk_char_rangeTo","__kk_uint_rangeTo","__kk_ulong_rangeTo"]
+        let params=(0..<3).map{KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
+        for idx in methods.indices {
+            let args=params.map{arena.appendExpr(.symbolRef($0.symbol))}
+            var body:[KIRInstruction]=zip(args,params).map{.constValue(result:$0.0,value:.symbolRef($0.1.symbol))}
+            let range=call(creators[idx],Array(args.prefix(2)),&body)
+            body.append(.storeGlobal(value:int(0),symbol:lastError))
+            let thrown=arena.appendExpr(.unit)
+            // Inspect the Wasm raw helper exception even for the
+            // unsigned ABI controls; source-level require is separate.
+            let result=call(methods[idx],[range,args[2]],&body,thrown:thrown)
+            body.append(.storeGlobal(value:thrown,symbol:lastError))
+            body.append(.returnValue(result));function(Int32(idx+1),"step"+String(idx),params,body)
+        }
+        let error=arena.appendExpr(.unit)
+        function(20,"lastError",[],[.loadGlobal(result:error,symbol:lastError),.returnValue(error)])
+        function(21,"argumentErrorType",[],[.returnValue(int(stableTypeID("kotlin.IllegalArgumentException")))])
+        for (idx,name) in ["__kk_range_first","__kk_range_last","__kk_range_step","__kk_throwable_message","kk_object_type_id"].enumerated() {
+            let p=params[0], arg=arena.appendExpr(.symbolRef(p.symbol))
+            var body:[KIRInstruction]=[.constValue(result:arg,value:.symbolRef(p.symbol))]
+            let result=call(name,[arg],&body)
+            body.append(.returnValue(result));function(Int32(idx+22),"query"+String(idx),[p],body)
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from 'node:fs';
+        const cases = [[0, "1", "9", "0", ["IllegalArgumentException", "Step must be positive, was: 0."]], [0, "1", "9", "-1", ["IllegalArgumentException", "Step must be positive, was: -1."]], [0, "1", "9", "-17", ["IllegalArgumentException", "Step must be positive, was: -17."]], [0, "1", "9", "-2147483648", ["IllegalArgumentException", "Step must be positive, was: -2147483648."]], [0, "1", "9", "1", ["1", "9", "1"]], [0, "1", "9", "2", ["1", "9", "2"]], [0, "1", "9", "3", ["1", "7", "3"]], [1, "1", "9", "0", ["IllegalArgumentException", "Step must be positive, was: 0."]], [1, "1", "9", "-1", ["IllegalArgumentException", "Step must be positive, was: -1."]], [1, "1", "9", "-17", ["IllegalArgumentException", "Step must be positive, was: -17."]], [1, "1", "9", "-2147483648", ["IllegalArgumentException", "Step must be positive, was: -2147483648."]], [1, "1", "9", "1", ["1", "9", "1"]], [1, "1", "9", "2", ["1", "9", "2"]], [1, "1", "9", "3", ["1", "7", "3"]], [1, "1", "9", "-9223372036854775808", ["IllegalArgumentException", "Step must be positive, was: -9223372036854775808."]], [1, "1", "9", "-9223372036854775807", ["IllegalArgumentException", "Step must be positive, was: -9223372036854775807."]], [1, "1", "9", "-4294967313", ["IllegalArgumentException", "Step must be positive, was: -4294967313."]], [2, "1", "9", "0", ["IllegalArgumentException", "Step must be positive, was: 0."]], [2, "1", "9", "-1", ["IllegalArgumentException", "Step must be positive, was: -1."]], [2, "1", "9", "-17", ["IllegalArgumentException", "Step must be positive, was: -17."]], [2, "1", "9", "-2147483648", ["IllegalArgumentException", "Step must be positive, was: -2147483648."]], [2, "1", "9", "1", ["1", "9", "1"]], [2, "1", "9", "2", ["1", "9", "2"]], [2, "1", "9", "3", ["1", "7", "3"]], [3, "1", "9", "0", ["IllegalArgumentException", "Step must be positive, was: 0."]], [3, "1", "9", "-1", ["IllegalArgumentException", "Step must be positive, was: -1."]], [3, "1", "9", "-17", ["IllegalArgumentException", "Step must be positive, was: -17."]], [3, "1", "9", "-2147483648", ["IllegalArgumentException", "Step must be positive, was: -2147483648."]], [3, "1", "9", "1", ["1", "9", "1"]], [3, "1", "9", "2", ["1", "9", "2"]], [3, "1", "9", "3", ["1", "7", "3"]], [4, "1", "9", "0", ["IllegalArgumentException", "Step must be positive, was: 0."]], [4, "1", "9", "-1", ["IllegalArgumentException", "Step must be positive, was: -1."]], [4, "1", "9", "-17", ["IllegalArgumentException", "Step must be positive, was: -17."]], [4, "1", "9", "-2147483648", ["IllegalArgumentException", "Step must be positive, was: -2147483648."]], [4, "1", "9", "1", ["1", "9", "1"]], [4, "1", "9", "2", ["1", "9", "2"]], [4, "1", "9", "3", ["1", "7", "3"]], [4, "1", "9", "-9223372036854775808", ["IllegalArgumentException", "Step must be positive, was: -9223372036854775808."]], [4, "1", "9", "-9223372036854775807", ["IllegalArgumentException", "Step must be positive, was: -9223372036854775807."]], [4, "1", "9", "-4294967313", ["IllegalArgumentException", "Step must be positive, was: -4294967313."]]];
+        const module=await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        function read(e,p) {
+            const v=new DataView(e.memory.buffer), ptr=Number(p);
+            const data=Number(v.getBigInt64(ptr,true)), len=Number(v.getBigInt64(ptr+16,true));
+            return new TextDecoder("utf-8",{fatal:true}).decode(new Uint8Array(e.memory.buffer,data,len));
+        }
+        let failures=0, mismatchedType=0, positives=0;
+        for(const [kind,f,l,s,expected] of cases) {
+            const e=(await WebAssembly.instantiate(module)).exports;
+            const result=e["step"+kind](BigInt(f),BigInt(l),BigInt(s));
+            const err=e.lastError();
+            let actual;
+            if(expected[0]==="IllegalArgumentException") {
+                if(err===0n){actual=["NO ERROR"];}
+                else {
+                    const type=e.query4(err);
+                    if(type!==e.argumentErrorType())++mismatchedType;
+                    actual=[type===e.argumentErrorType()?"IllegalArgumentException":"WRONG TYPE",read(e,e.query3(err))];
+                }
+            } else {
+                ++positives;
+                actual=err!==0n?["UNEXPECTED ERROR"]:[e.query0(result),e.query1(result),e.query2(result)].map(String);
+            }
+            if(actual.join("|")!==expected.join("|")) {++failures;console.log(kind,s,actual,expected);}
+        }
+        console.log(cases.length+" cases, "+failures+" mismatches, "+mismatchedType+" wrong types, "+positives+" valid controls");
+        assert.deepEqual([failures,mismatchedType],[0,0]);
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "41 cases, 0 mismatches, 0 wrong types, 15 valid controls\n")
+    }
+
+    @Test
     func reportsUncaughtExceptionOnStderrUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -1577,6 +1750,88 @@ struct WasmCodegenTests {
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 70)
         #expect(run?.stderr.contains("Uncaught Kotlin exception: kotlin.Exception: kaboom") == true)
+    }
+
+    @Test
+    func signedRangeUntilMinimumIsCanonicalEmpty() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        var declarations: [KIRDeclID] = []
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
+        }
+        let params = (0..<2).map {KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
+        for (idx,name) in ["__kk_op_rangeUntil","__kk_long_rangeUntil","__kk_char_rangeUntil"].enumerated() {
+            let args=params.map {arena.appendExpr(.symbolRef($0.symbol))}
+            var body:[KIRInstruction]=zip(args,params).map {.constValue(result:$0.0,value:.symbolRef($0.1.symbol))}
+            let result=call(name,args,&body)
+            body.append(.returnValue(result));function(Int32(idx+1),"until"+String(idx),params,body)
+        }
+        for (idx,name) in ["__kk_range_first","__kk_range_last","__kk_range_step","__kk_range_isEmpty"].enumerated() {
+            let p=params[0], arg=arena.appendExpr(.symbolRef(p.symbol))
+            var body:[KIRInstruction]=[.constValue(result:arg,value:.symbolRef(p.symbol))]
+            let result=call(name,[arg],&body)
+            body.append(.returnValue(result));function(Int32(idx+4),"query"+String(idx),[p],body)
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        // Official Kotlin 2.4.20 until and rangeUntil: first, last, step, isEmpty.
+        const cases = [
+            [0, "-2147483648", "-2147483648", "1", "0", "1", 1],
+            [0, "-2147483647", "-2147483648", "1", "0", "1", 1],
+            [0, "2147483647", "-2147483648", "1", "0", "1", 1],
+            [0, "-2147483648", "-2147483647", "-2147483648", "-2147483648", "1", 0],
+            [0, "-2147483647", "-2147483647", "-2147483647", "-2147483648", "1", 1],
+            [0, "-2147483648", "-2147483646", "-2147483648", "-2147483647", "1", 0],
+            [0, "5", "10", "5", "9", "1", 0],
+            [0, "10", "5", "10", "4", "1", 1],
+            [0, "2147483647", "2147483647", "2147483647", "2147483646", "1", 1],
+            [0, "2147483646", "2147483647", "2147483646", "2147483646", "1", 0],
+            [1, "-9223372036854775808", "-9223372036854775808", "1", "0", "1", 1],
+            [1, "-9223372036854775807", "-9223372036854775808", "1", "0", "1", 1],
+            [1, "9223372036854775807", "-9223372036854775808", "1", "0", "1", 1],
+            [1, "-9223372036854775808", "-9223372036854775807", "-9223372036854775808", "-9223372036854775808", "1", 0],
+            [1, "-9223372036854775807", "-9223372036854775807", "-9223372036854775807", "-9223372036854775808", "1", 1],
+            [1, "-9223372036854775808", "-9223372036854775806", "-9223372036854775808", "-9223372036854775807", "1", 0],
+            [1, "5", "10", "5", "9", "1", 0],
+            [1, "10", "5", "10", "4", "1", 1],
+            [1, "9223372036854775807", "9223372036854775807", "9223372036854775807", "9223372036854775806", "1", 1],
+            [1, "9223372036854775806", "9223372036854775807", "9223372036854775806", "9223372036854775806", "1", 0],
+            [2, "0", "0", "1", "0", "1", 1],
+            [2, "1", "0", "1", "0", "1", 1],
+            [2, "65535", "0", "1", "0", "1", 1],
+            [2, "0", "1", "0", "0", "1", 0],
+            [2, "1", "1", "1", "0", "1", 1],
+            [2, "0", "2", "0", "1", "1", 0],
+            [2, "5", "10", "5", "9", "1", 0],
+            [2, "10", "5", "10", "4", "1", 1],
+            [2, "65535", "65535", "65535", "65534", "1", 1],
+            [2, "65534", "65535", "65534", "65534", "1", 0]
+        ];
+        for (const [kind,f,l,...expected] of cases) {
+            const e=(await WebAssembly.instantiate(module)).exports;
+            const obj=e["until"+kind](BigInt(f),BigInt(l));
+            const actual=expected.map((_,i)=>String(e["query"+i](obj)));
+            assert.deepEqual(actual,expected.map(String));
+        }
+        console.log(cases.length+" signed rangeUntil cases");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "30 signed rangeUntil cases\n")
     }
 
     @Test
@@ -1650,6 +1905,104 @@ struct WasmCodegenTests {
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
         #expect(run?.stdout == "3\n2\n1\n2\n3\n")
+    }
+
+    @Test
+    func signedWideProgressionMembershipUsesUnsignedDistance() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        var declarations: [KIRDeclID] = []
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
+        }
+        let parameters = (0..<4).map { KIRParameter(symbol: SymbolID(rawValue: Int32(100 + $0)), type: type) }
+        let args = parameters.map { arena.appendExpr(.symbolRef($0.symbol)) }
+        var body: [KIRInstruction] = zip(args, parameters).map {
+            .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
+        }
+        let range = call("__kk_long_progression_fromClosedRange", Array(args.prefix(3)), &body)
+        let result = call("__kk_range_contains", [range,args[3]], &body)
+        body.append(.returnValue(result))
+        function(1, "contains", parameters, body)
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        // Official Kotlin 2.4.20 sparse LongProgression membership.
+        const cases = [
+            ["-9223372036854775808", "9223372036854775807", "9223372036854775807", "-9223372036854775808", 1],
+            ["-9223372036854775808", "9223372036854775807", "9223372036854775807", "-9223372036854775807", 0],
+            ["-9223372036854775808", "9223372036854775807", "9223372036854775807", "-1", 1],
+            ["-9223372036854775808", "9223372036854775807", "9223372036854775807", "0", 0],
+            ["-9223372036854775808", "9223372036854775807", "9223372036854775807", "1", 0],
+            ["-9223372036854775808", "9223372036854775807", "9223372036854775807", "9223372036854775806", 1],
+            ["-9223372036854775808", "9223372036854775807", "9223372036854775807", "9223372036854775807", 0],
+            ["9223372036854775807", "-9223372036854775808", "-9223372036854775807", "9223372036854775807", 1],
+            ["9223372036854775807", "-9223372036854775808", "-9223372036854775807", "9223372036854775806", 0],
+            ["9223372036854775807", "-9223372036854775808", "-9223372036854775807", "0", 1],
+            ["9223372036854775807", "-9223372036854775808", "-9223372036854775807", "-1", 0],
+            ["9223372036854775807", "-9223372036854775808", "-9223372036854775807", "-2", 0],
+            ["9223372036854775807", "-9223372036854775808", "-9223372036854775807", "-9223372036854775807", 1],
+            ["9223372036854775807", "-9223372036854775808", "-9223372036854775807", "-9223372036854775808", 0],
+            ["-9223372036854775808", "9223372036854775807", "9223372036854775806", "-9223372036854775808", 1],
+            ["-9223372036854775808", "9223372036854775807", "9223372036854775806", "-2", 1],
+            ["-9223372036854775808", "9223372036854775807", "9223372036854775806", "-1", 0],
+            ["-9223372036854775808", "9223372036854775807", "9223372036854775806", "0", 0],
+            ["-9223372036854775808", "9223372036854775807", "9223372036854775806", "2", 0],
+            ["-9223372036854775808", "9223372036854775807", "9223372036854775806", "9223372036854775804", 1],
+            ["-9223372036854775808", "9223372036854775807", "9223372036854775806", "9223372036854775807", 0],
+            ["9223372036854775807", "-9223372036854775808", "-9223372036854775806", "9223372036854775807", 1],
+            ["9223372036854775807", "-9223372036854775808", "-9223372036854775806", "1", 1],
+            ["9223372036854775807", "-9223372036854775808", "-9223372036854775806", "0", 0],
+            ["9223372036854775807", "-9223372036854775808", "-9223372036854775806", "-1", 0],
+            ["9223372036854775807", "-9223372036854775808", "-9223372036854775806", "-3", 0],
+            ["9223372036854775807", "-9223372036854775808", "-9223372036854775806", "-9223372036854775804", 0],
+            ["9223372036854775807", "-9223372036854775808", "-9223372036854775806", "-9223372036854775808", 0],
+            ["-9223372036854775808", "9223372036854775807", "4611686018427387904", "-9223372036854775808", 1],
+            ["-9223372036854775808", "9223372036854775807", "4611686018427387904", "-4611686018427387904", 1],
+            ["-9223372036854775808", "9223372036854775807", "4611686018427387904", "0", 1],
+            ["-9223372036854775808", "9223372036854775807", "4611686018427387904", "4611686018427387904", 1],
+            ["-9223372036854775808", "9223372036854775807", "4611686018427387904", "9223372036854775807", 0],
+            ["9223372036854775807", "-9223372036854775808", "-4611686018427387904", "9223372036854775807", 1],
+            ["9223372036854775807", "-9223372036854775808", "-4611686018427387904", "4611686018427387903", 1],
+            ["9223372036854775807", "-9223372036854775808", "-4611686018427387904", "-1", 1],
+            ["9223372036854775807", "-9223372036854775808", "-4611686018427387904", "-4611686018427387905", 1],
+            ["9223372036854775807", "-9223372036854775808", "-4611686018427387904", "-9223372036854775808", 0],
+            ["1", "9", "2", "0", 0],
+            ["1", "9", "2", "1", 1],
+            ["1", "9", "2", "2", 0],
+            ["1", "9", "2", "9", 1],
+            ["1", "9", "2", "10", 0],
+            ["9", "1", "-2", "0", 0],
+            ["9", "1", "-2", "1", 1],
+            ["9", "1", "-2", "2", 0],
+            ["9", "1", "-2", "9", 1],
+            ["9", "1", "-2", "10", 0],
+            ["2", "1", "1", "1", 0],
+            ["2", "1", "1", "2", 0],
+            ["1", "2", "-1", "1", 0],
+            ["1", "2", "-1", "2", 0]
+        ];
+        for (const [f,l,s,v,expected] of cases) {
+            const e=(await WebAssembly.instantiate(module)).exports;
+            assert.equal(e.contains(BigInt(f),BigInt(l),BigInt(s),BigInt(v)), BigInt(expected));
+        }
+        console.log(cases.length+" signed range memberships");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "52 signed range memberships\n")
     }
 
     @Test
@@ -1778,6 +2131,70 @@ struct WasmCodegenTests {
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
         #expect(run?.stdout == "2\n9\n1\n7\n2\n9\n3\n1\n0\n")
+    }
+
+    @Test
+    func signedRangeMaterializationStopsBeforeTerminalWrap() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        var declarations: [KIRDeclID] = []
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(
+                symbol: SymbolID(rawValue: id), name: name, params: params, body: body
+            ))))
+        }
+        let parameters = (0..<3).map { KIRParameter(symbol: SymbolID(rawValue: Int32(100 + $0)), type: type) }
+        for (index, name) in ["__kk_range_sum", "__kk_range_to_list"].enumerated() {
+            let arguments = parameters.map { arena.appendExpr(.symbolRef($0.symbol)) }
+            var body: [KIRInstruction] = zip(arguments, parameters).map {
+                .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
+            }
+            let range = call("__kk_long_progression_fromClosedRange", arguments, &body)
+            let result = call(name, [range], &body)
+            body.append(.returnValue(result))
+            function(Int32(index + 1), index == 0 ? "sum" : "list", parameters, body)
+        }
+        for (index, name) in ["__kk_list_size", "__kk_list_get"].enumerated() {
+            let params = Array(parameters.prefix(index + 1))
+            let args = params.map { arena.appendExpr(.symbolRef($0.symbol)) }
+            var body: [KIRInstruction] = zip(args, params).map {
+                .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
+            }
+            let result = call(name, args, &body)
+            body.append(.returnValue(result))
+            function(Int32(index + 3), index == 0 ? "size" : "get", params, body)
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        // Official Kotlin 2.4.20 LongProgression sum and toList observations.
+        const cases = [["1","3","1","6",["1","2","3"]],["3","1","-1","6",["3","2","1"]],["1","5","2","9",["1","3","5"]],["2","5","2","6",["2","4"]],["2","1","1","0",[]],["1","2","-1","0",[]],["9223372036854775807","9223372036854775807","1","9223372036854775807",["9223372036854775807"]],["9223372036854775805","9223372036854775807","1","9223372036854775802",["9223372036854775805","9223372036854775806","9223372036854775807"]],["9223372036854775803","9223372036854775807","2","9223372036854775799",["9223372036854775803","9223372036854775805","9223372036854775807"]],["9223372036854775804","9223372036854775807","2","-6",["9223372036854775804","9223372036854775806"]],["-9223372036854775808","-9223372036854775808","-1","-9223372036854775808",["-9223372036854775808"]],["-9223372036854775806","-9223372036854775808","-1","-9223372036854775805",["-9223372036854775806","-9223372036854775807","-9223372036854775808"]],["-9223372036854775804","-9223372036854775808","-2","-9223372036854775802",["-9223372036854775804","-9223372036854775806","-9223372036854775808"]],["-9223372036854775805","-9223372036854775808","-2","4",["-9223372036854775805","-9223372036854775807"]],["-9223372036854775808","-9223372036854775808","1","-9223372036854775808",["-9223372036854775808"]],["9223372036854775807","9223372036854775807","-1","9223372036854775807",["9223372036854775807"]],["9223372036854775806","9223372036854775806","9223372036854775807","9223372036854775806",["9223372036854775806"]],["-9223372036854775807","-9223372036854775807","-9223372036854775807","-9223372036854775807",["-9223372036854775807"]]];
+        for (const [f,l,s,expectedSum,expectedItems] of cases) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            assert.equal(e.sum(BigInt(f),BigInt(l),BigInt(s)),BigInt(expectedSum));
+            const result=e.list(BigInt(f),BigInt(l),BigInt(s));
+            assert.equal(e.size(result),BigInt(expectedItems.length));
+            for(let i=0;i<expectedItems.length;++i)
+                assert.equal(e.get(result,BigInt(i)),BigInt(expectedItems[i]));
+        }
+        console.log(cases.length*2+" signed range cases");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "36 signed range cases\n")
     }
 
     @Test
@@ -1918,6 +2335,51 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func signedRangeCountUsesUnsignedDistance() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        var declarations: [KIRDeclID] = []
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
+        }
+        let parameters = (0..<3).map { KIRParameter(symbol: SymbolID(rawValue: Int32(100 + $0)), type: type) }
+        let args = parameters.map { arena.appendExpr(.symbolRef($0.symbol)) }
+        var body: [KIRInstruction] = zip(args, parameters).map {
+            .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
+        }
+        let range = call("__kk_long_progression_fromClosedRange", args, &body)
+        let result = call("__kk_range_count", [range], &body)
+        body.append(.returnValue(result))
+        function(1, "count", parameters, body)
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        // Official Kotlin 2.4.20 LongProgression.count(), all counts representable as Int.
+        const cases = [["1", "3", "1", 3], ["3", "1", "-1", 3], ["1", "5", "2", 3], ["2", "5", "2", 2], ["2", "1", "1", 0], ["1", "2", "-1", 0], ["-9223372036854775808", "9223372036854775807", "9223372036854775807", 3], ["9223372036854775807", "-9223372036854775808", "-9223372036854775807", 3], ["-9223372036854775808", "0", "9223372036854775807", 2], ["0", "-9223372036854775808", "-9223372036854775807", 2], ["-9223372036854775808", "9223372036854775807", "4611686018427387904", 4], ["9223372036854775807", "-9223372036854775808", "-4611686018427387904", 4], ["-9223372036854775808", "-9223372036854775808", "1", 1], ["9223372036854775807", "9223372036854775807", "-1", 1], ["-9223372036854775807", "9223372036854775807", "9223372036854775807", 3], ["9223372036854775807", "-9223372036854775807", "-9223372036854775807", 3]];
+        for (const [f,l,s,expected] of cases) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            assert.equal(e.count(BigInt(f),BigInt(l),BigInt(s)), BigInt(expected));
+        }
+        console.log(cases.length+" signed range counts");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "16 signed range counts\n")
+    }
+
+    @Test
     func runsCollectionHOFIntrinsicsUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -2026,6 +2488,164 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func rendersSignedProgressionDirectionAndMagnitude() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        var declarations: [KIRDeclID] = []
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
+        }
+        let families = ["int","long","char"]
+        let rangeNames = ["__kk_op_rangeTo","__kk_long_rangeTo","__kk_char_rangeTo"]
+        for (kind,family) in families.enumerated() {
+            for progression in [false,true] {
+                let arity=progression ? 3:2
+                let params=(0..<arity).map{KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
+                let args=params.map{arena.appendExpr(.symbolRef($0.symbol))}
+                var body:[KIRInstruction]=zip(args,params).map{.constValue(result:$0.0,value:.symbolRef($0.1.symbol))}
+                let range=call(progression ? "__kk_"+family+"_progression_fromClosedRange":rangeNames[kind],args,&body)
+                body.append(.returnValue(range))
+                function(Int32(kind*2+(progression ? 2:1)),"create"+String(kind*2+(progression ? 1:0)),params,body)
+            }
+        }
+        let p=KIRParameter(symbol:SymbolID(rawValue:100),type:type), arg=arena.appendExpr(.symbolRef(p.symbol))
+        for (idx,name) in ["__kk_wasm_range_to_string","kk_any_to_string"].enumerated() {
+            var body:[KIRInstruction]=[.constValue(result:arg,value:.symbolRef(p.symbol))]
+            let result=call(name,idx==0 ? [arg]:[arg,int(1)],&body)
+            body.append(.returnValue(result));function(Int32(idx+20),"render"+String(idx),[p],body)
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from 'node:fs';
+        const cases = [[0, "1", "5", "1", "1..5"], [0, "5", "1", "1", "5..1"], [0, "-5", "-1", "1", "-5..-1"], [1, "1", "5", "2", "1..5 step 2"], [1, "5", "1", "-2", "5 downTo 1 step 2"], [1, "5", "1", "2", "5..1 step 2"], [1, "1", "5", "-2", "1 downTo 5 step 2"], [1, "2", "2", "-1", "2 downTo 2 step 1"], [1, "-1", "-5", "-2", "-1 downTo -5 step 2"], [1, "-5", "-1", "2", "-5..-1 step 2"], [2, "1", "5", "1", "1..5"], [2, "5", "1", "1", "5..1"], [2, "-5", "-1", "1", "-5..-1"], [3, "1", "5", "2", "1..5 step 2"], [3, "5", "1", "-2", "5 downTo 1 step 2"], [3, "5", "1", "2", "5..1 step 2"], [3, "1", "5", "-2", "1 downTo 5 step 2"], [3, "2", "2", "-1", "2 downTo 2 step 1"], [3, "-1", "-5", "-2", "-1 downTo -5 step 2"], [3, "-5", "-1", "2", "-5..-1 step 2"], [3, "-4294967300", "-4294967304", "-2", "-4294967300 downTo -4294967304 step 2"], [4, "65", "70", "1", "A..F"], [4, "70", "65", "1", "F..A"], [4, "233", "233", "1", "é..é"], [5, "65", "69", "2", "A..E step 2"], [5, "69", "65", "-2", "E downTo A step 2"], [5, "69", "65", "2", "E..A step 2"], [5, "65", "69", "-2", "A downTo E step 2"], [5, "233", "233", "-1", "é downTo é step 1"], [5, "70", "65", "-1", "F downTo A step 1"]];
+        const module=await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        function read(e,p) {
+            const v=new DataView(e.memory.buffer), ptr=Number(p);
+            const data=Number(v.getBigInt64(ptr,true)), len=Number(v.getBigInt64(ptr+16,true));
+            return new TextDecoder("utf-8",{fatal:true}).decode(new Uint8Array(e.memory.buffer,data,len));
+        }
+        let failures=0;
+        for(const [kind,f,l,s,expected] of cases) {
+            const e=(await WebAssembly.instantiate(module)).exports;
+            const args=[BigInt(f),BigInt(l)];
+            if(kind%2)args.push(BigInt(s));
+            const obj=e["create"+kind](...args);
+            for(let route=0;route<2;++route) {
+                const actual=read(e,e["render"+route](obj));
+                if(actual!==expected){++failures;console.log(kind,f,l,s,route,actual,expected);}
+            }
+        }
+        console.log(cases.length*2+" cases, "+failures+" mismatches");
+        assert.equal(failures,0);
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "60 cases, 0 mismatches\n")
+    }
+
+    @Test
+    func decimalLongParsingPreservesSignedBoundaries() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        let lastError = SymbolID(rawValue: 80)
+        var declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(
+                symbol: SymbolID(rawValue: id), name: name, params: params, body: body
+            ))))
+        }
+        let names = [
+            "__kk_wasm_string_to_int", "__kk_string_toInt_flat",
+            "__kk_wasm_string_to_int_or_null", "__kk_string_toIntOrNull_flat",
+            "__kk_wasm_string_to_long", "__kk_string_toLong_flat",
+            "__kk_wasm_string_to_long_or_null", "__kk_string_toLongOrNull_flat",
+        ]
+        let parameter = KIRParameter(symbol: SymbolID(rawValue: 100), type: type)
+        for (index, name) in names.enumerated() {
+            let input = arena.appendExpr(.symbolRef(parameter.symbol))
+            let result = arena.appendExpr(.unit), thrown = arena.appendExpr(.unit)
+            let body: [KIRInstruction] = [
+                .constValue(result: input, value: .symbolRef(parameter.symbol)),
+                .storeGlobal(value: int(0), symbol: lastError),
+                .call(callee: interner.intern(name), arguments: [input],
+                      result: result, canThrow: true, thrownResult: thrown),
+                .storeGlobal(value: thrown, symbol: lastError),
+                .returnValue(result),
+            ]
+            function(Int32(index + 1), "parse\(index)", [parameter], body)
+        }
+        let inputs = ["0", "+0", "-0", "1", "-1", "+1", "2147483647", "-2147483648", "2147483648", "-2147483649", "9223372036854775799", "9223372036854775800", "9223372036854775801", "9223372036854775806", "9223372036854775807", "+9223372036854775807", "-9223372036854775807", "-9223372036854775808", "9223372036854775808", "-9223372036854775809", "-9223372036854775810", "9999999999999999999999999", "0009223372036854775807", "-0009223372036854775808", "+00042", "", "-", "+", " 1", "1 ", "12x", "--1", "0x10", "922337203685477581", "-922337203685477581"]
+        for (index, text) in inputs.enumerated() {
+            let literal = KIRExprKind.stringLiteral(interner.intern(text))
+            let value = arena.appendExpr(literal)
+            function(Int32(index + 20), "input\(index)", [], [
+                .constValue(result: value, value: literal), .returnValue(value),
+            ])
+        }
+        let error = arena.appendExpr(.unit)
+        function(81, "lastError", [], [.loadGlobal(result: error, symbol: lastError), .returnValue(error)])
+        function(82, "numberErrorType", [], [
+            .returnValue(int(WasmRuntimeHelpers.stableNominalTypeID("kotlin.NumberFormatException"))),
+        ])
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        const e = (await WebAssembly.instantiate(module)).exports;
+        // Official Kotlin 2.4.20 decimal Int/Long parser results.
+        const expected = [["0","0"],["0","0"],["0","0"],["1","1"],["-1","-1"],["1","1"],["2147483647","2147483647"],["-2147483648","-2147483648"],[null,"2147483648"],[null,"-2147483649"],[null,"9223372036854775799"],[null,"9223372036854775800"],[null,"9223372036854775801"],[null,"9223372036854775806"],[null,"9223372036854775807"],[null,"9223372036854775807"],[null,"-9223372036854775807"],[null,"-9223372036854775808"],[null,null],[null,null],[null,null],[null,null],[null,"9223372036854775807"],[null,"-9223372036854775808"],["42","42"],[null,null],[null,null],[null,null],[null,null],[null,null],[null,null],[null,null],[null,null],[null,"922337203685477581"],[null,"-922337203685477581"]];
+        let tested = 0;
+        for (let i = 0; i < expected.length; ++i) {
+            const input = e["input"+i]();
+            for (let mode = 0; mode < 8; ++mode) {
+                const numeric = expected[i][mode >= 4 ? 1 : 0];
+                const nullable = mode % 4 >= 2;
+                // Long.MIN_VALUE collides with this backend's nullable raw ABI
+                // null sentinel; do not pin that separate representation bug.
+                if (mode >= 6 && numeric === "-9223372036854775808") continue;
+                const value = e["parse"+mode](input), error=e.lastError();
+                if (numeric !== null) {
+                    assert.equal(value,BigInt(numeric),"value "+i+" mode "+mode);
+                    assert.equal(error,0n);
+                } else if (nullable) {
+                    assert.equal(value,-9223372036854775808n);
+                    assert.equal(error,0n);
+                } else {
+                    assert.equal(value,0n);
+                    assert.notEqual(error,0n);
+                    const v = new DataView(e.memory.buffer);
+                    assert.equal(v.getBigInt64(Number(error)-16,true),e.numberErrorType());
+                }
+                ++tested;
+            }
+        }
+        console.log(tested + " decimal ABI cases");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "276 decimal ABI cases\n")
+    }
+
+    @Test
     func runsFloatingPointIntrinsicsUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -2118,6 +2738,93 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func repeatPreservesSignedCountErrorsAndEmptySource() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        let lastError = SymbolID(rawValue: 30)
+        var declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction],
+                  thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(
+                symbol: SymbolID(rawValue: id), name: name, params: params, body: body
+            ))))
+        }
+        let parameter = KIRParameter(symbol: SymbolID(rawValue: 100), type: type)
+        for (index, text) in ["", "ab", "é😀"].enumerated() {
+            let count = arena.appendExpr(.symbolRef(parameter.symbol))
+            let input = arena.appendExpr(.stringLiteral(interner.intern(text)))
+            var body: [KIRInstruction] = [
+                .constValue(result: count, value: .symbolRef(parameter.symbol)),
+                .constValue(result: input, value: .stringLiteral(interner.intern(text))),
+                .storeGlobal(value: int(0), symbol: lastError),
+            ]
+            let thrown = arena.appendExpr(.unit)
+            let result = call("__kk_wasm_string_repeat", [input, count], &body, thrown: thrown)
+            body.append(.storeGlobal(value: thrown, symbol: lastError))
+            body.append(.returnValue(result))
+            function(Int32(index + 1), "probe\(index)", [parameter], body)
+        }
+        let error = arena.appendExpr(.unit)
+        function(5, "lastError", [], [.loadGlobal(result: error, symbol: lastError), .returnValue(error)])
+        let err = arena.appendExpr(.symbolRef(parameter.symbol))
+        var body: [KIRInstruction] = [.constValue(result: err, value: .symbolRef(parameter.symbol))]
+        let message = call("__kk_throwable_message", [err], &body)
+        body.append(.returnValue(message))
+        function(6, "message", [parameter], body)
+        function(7, "argumentErrorType", [], [
+            .returnValue(int(WasmRuntimeHelpers.stableNominalTypeID("kotlin.IllegalArgumentException"))),
+        ])
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        function text(e, p) {
+            const v = new DataView(e.memory.buffer), ptr = Number(p);
+            const data = Number(v.getBigInt64(ptr, true)), length = Number(v.getBigInt64(ptr + 16, true));
+            return new TextDecoder().decode(new Uint8Array(e.memory.buffer, data, length));
+        }
+        let tested = 0;
+        for (const i of [0,1,2]) for (const count of [-1n,-17n,-2147483648n]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            assert.equal(e["probe" + i](count), 0n);
+            assert.notEqual(e.lastError(), 0n);
+            const view = new DataView(e.memory.buffer);
+            assert.equal(view.getBigInt64(Number(e.lastError()) - 16, true), e.argumentErrorType());
+            assert.equal(text(e,e.message(e.lastError())), "Count 'n' must be non-negative, but was " + count + ".");
+            ++tested;
+        }
+        for (const [i,count,expected] of [
+            [0,0n,""],[0,1n,""],[0,2147483647n,""],
+            [1,0n,""],[1,1n,"ab"],[1,3n,"ababab"],
+            [2,0n,""],[2,1n,"é😀"],[2,2n,"é😀é😀"],
+        ]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const result = e["probe" + i](count);
+            assert.equal(e.lastError(), 0n);
+            assert.equal(text(e,result), expected);
+            ++tested;
+        }
+        console.log(tested + " repeat cases");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "18 repeat cases\n")
+    }
+
+    @Test
     func runsStringHelpersUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -2186,6 +2893,107 @@ struct WasmCodegenTests {
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
         #expect(run?.stdout == "HELLO\nhello\nHello\nababab\npad\n2\n3\n1\n1\n1\nHeLLo\nHeLlo\nHeLLo\ncba\n1\n3\nSIOOB\n")
+    }
+
+    @Test
+    func stringPaddingUsesUtf16LengthAndRejectsNegativeTargets() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        let lastError = SymbolID(rawValue: 80)
+        var declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction],
+                  thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(
+                symbol: SymbolID(rawValue: id), name: name, params: params, body: body
+            ))))
+        }
+        for (index, text) in ["ab", "é😀", " \t é😀 \t ", "", "é"].enumerated() {
+            let literal = KIRExprKind.stringLiteral(interner.intern(text))
+            let value = arena.appendExpr(literal)
+            var body: [KIRInstruction] = [.constValue(result: value, value: literal)]
+            // A byte-sliced string can have a legacy header length in bytes.
+            let input = index == 2 ? call("__kk_wasm_string_trim", [value], &body) : value
+            body.append(.returnValue(input))
+            function(Int32(index + 1), "input\(index)", [], body)
+        }
+        let parameters = (0..<3).map { KIRParameter(symbol: SymbolID(rawValue: Int32(100 + $0)), type: type) }
+        for (index, name) in ["__kk_wasm_string_pad_start", "__kk_wasm_string_pad_end"].enumerated() {
+            let arguments = parameters.map { arena.appendExpr(.symbolRef($0.symbol)) }
+            var body: [KIRInstruction] = zip(arguments, parameters).map {
+                .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
+            }
+            body.append(.storeGlobal(value: int(0), symbol: lastError))
+            let thrown = arena.appendExpr(.unit)
+            let result = call(name, arguments, &body, thrown: thrown)
+            body.append(.storeGlobal(value: thrown, symbol: lastError))
+            body.append(.returnValue(result))
+            function(Int32(index + 10), "pad\(index)", parameters, body)
+        }
+        let error = arena.appendExpr(.unit)
+        function(20, "lastError", [], [.loadGlobal(result: error, symbol: lastError), .returnValue(error)])
+        function(21, "argumentErrorType", [], [
+            .returnValue(int(WasmRuntimeHelpers.stableNominalTypeID("kotlin.IllegalArgumentException"))),
+        ])
+        for (i, name) in ["__kk_throwable_message", "kk_string_length"].enumerated() {
+            let parameter = parameters[0]
+            let value = arena.appendExpr(.symbolRef(parameter.symbol))
+            var body: [KIRInstruction] = [.constValue(result: value, value: .symbolRef(parameter.symbol))]
+            let result = call(name, [value], &body)
+            body.append(.returnValue(result))
+            function(Int32(i + 22), i == 0 ? "message" : "length", [parameter], body)
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        const e = (await WebAssembly.instantiate(module)).exports;
+        function units(p) {
+            const v = new DataView(e.memory.buffer), ptr = Number(p);
+            const data = Number(v.getBigInt64(ptr,true)), length = Number(v.getBigInt64(ptr+16,true));
+            const bytes = new Uint8Array(e.memory.buffer,data,length), result = [];
+            for(let i=0;i<length;){
+                let cp=bytes[i],width=1;
+                if(cp>=0xF0){width=4;cp&=7;} else if(cp>=0xE0){width=3;cp&=15;} else if(cp>=0xC0){width=2;cp&=31;}
+                for(let j=1;j<width;++j)cp=(cp<<6)|(bytes[i+j]&63);
+                if(cp>0xFFFF){cp-=0x10000;result.push(0xD800+(cp>>10),0xDC00+(cp&1023));}else result.push(cp);
+                i+=width;
+            }
+            return result;
+        }
+        const expected = [[0,0,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[0,0,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[0,0,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[0,0,0,120,[97,98],true],[0,0,2,120,[97,98],true],[0,0,3,120,[120,97,98],false],[0,0,4,120,[120,120,97,98],false],[0,0,5,35486,[35486,35486,35486,97,98],false],[0,0,5,55296,[55296,55296,55296,97,98],false],[0,1,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[0,1,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[0,1,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[0,1,0,120,[97,98],true],[0,1,2,120,[97,98],true],[0,1,3,120,[97,98,120],false],[0,1,4,120,[97,98,120,120],false],[0,1,5,35486,[97,98,35486,35486,35486],false],[0,1,5,55296,[97,98,55296,55296,55296],false],[1,0,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[1,0,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[1,0,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[1,0,0,120,[233,55357,56832],true],[1,0,2,120,[233,55357,56832],true],[1,0,3,120,[233,55357,56832],true],[1,0,4,120,[120,233,55357,56832],false],[1,0,5,35486,[35486,35486,233,55357,56832],false],[1,0,5,55296,[55296,55296,233,55357,56832],false],[1,1,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[1,1,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[1,1,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[1,1,0,120,[233,55357,56832],true],[1,1,2,120,[233,55357,56832],true],[1,1,3,120,[233,55357,56832],true],[1,1,4,120,[233,55357,56832,120],false],[1,1,5,35486,[233,55357,56832,35486,35486],false],[1,1,5,55296,[233,55357,56832,55296,55296],false],[2,0,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[2,0,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[2,0,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[2,0,0,120,[233,55357,56832],true],[2,0,2,120,[233,55357,56832],true],[2,0,3,120,[233,55357,56832],true],[2,0,4,120,[120,233,55357,56832],false],[2,0,5,35486,[35486,35486,233,55357,56832],false],[2,0,5,55296,[55296,55296,233,55357,56832],false],[2,1,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[2,1,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[2,1,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[2,1,0,120,[233,55357,56832],true],[2,1,2,120,[233,55357,56832],true],[2,1,3,120,[233,55357,56832],true],[2,1,4,120,[233,55357,56832,120],false],[2,1,5,35486,[233,55357,56832,35486,35486],false],[2,1,5,55296,[233,55357,56832,55296,55296],false],[3,0,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[3,0,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[3,0,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[3,0,0,120,[],true],[3,0,2,120,[120,120],false],[3,0,3,120,[120,120,120],false],[3,0,4,120,[120,120,120,120],false],[3,0,5,35486,[35486,35486,35486,35486,35486],false],[3,0,5,55296,[55296,55296,55296,55296,55296],false],[3,1,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[3,1,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[3,1,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[3,1,0,120,[],true],[3,1,2,120,[120,120],false],[3,1,3,120,[120,120,120],false],[3,1,4,120,[120,120,120,120],false],[3,1,5,35486,[35486,35486,35486,35486,35486],false],[3,1,5,55296,[55296,55296,55296,55296,55296],false],[4,0,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[4,0,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[4,0,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[4,0,0,120,[233],true],[4,0,2,120,[120,233],false],[4,0,3,120,[120,120,233],false],[4,0,4,120,[120,120,120,233],false],[4,0,5,35486,[35486,35486,35486,35486,233],false],[4,0,5,55296,[55296,55296,55296,55296,233],false],[4,1,-1,120,"IllegalArgumentException","Desired length -1 is less than zero."],[4,1,-17,120,"IllegalArgumentException","Desired length -17 is less than zero."],[4,1,-2147483648,120,"IllegalArgumentException","Desired length -2147483648 is less than zero."],[4,1,0,120,[233],true],[4,1,2,120,[233,120],false],[4,1,3,120,[233,120,120],false],[4,1,4,120,[233,120,120,120],false],[4,1,5,35486,[233,35486,35486,35486,35486],false],[4,1,5,55296,[233,55296,55296,55296,55296],false]];
+        for (const [i, mode, length, pad, text, identity] of expected) {
+            const input = e["input"+i]();
+            const result = e["pad"+mode](input, BigInt(length), BigInt(pad));
+            if (length < 0) {
+                const error=e.lastError(), v=new DataView(e.memory.buffer);
+                assert.equal(result,0n);assert.notEqual(error,0n);
+                assert.equal(v.getBigInt64(Number(error)-16,true),e.argumentErrorType());
+                assert.equal(String.fromCharCode(...units(e.message(error))),identity);
+            } else {
+                assert.equal(e.lastError(),0n);
+                assert.deepEqual(units(result),text);
+                assert.equal(e.length(result),BigInt(text.length));
+                assert.equal(result===input,identity);
+            }
+        }
+        console.log(expected.length+" pad cases");
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "90 pad cases\n")
     }
 
     @Test
@@ -2327,6 +3135,193 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func emptyStringSplitProducesUTF16FieldsAndBoundaryEmpties() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        let interner = StringInterner()
+        var declarations: [KIRDeclID] = []
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
+        }
+        let params = (0..<2).map { KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type) }
+        for (idx, method) in ["__kk_string_split","__kk_wasm_string_split","__kk_list_get","__kk_string_concat_flat"].enumerated() {
+            let args=params.map {arena.appendExpr(.symbolRef($0.symbol))}
+            var body:[KIRInstruction]=zip(args,params).map {.constValue(result:$0.0,value:.symbolRef($0.1.symbol))}
+            let result=call(method,args,&body)
+            body.append(.returnValue(result));function(Int32(idx+1),"binary"+String(idx),params,body)
+        }
+        for (idx, method) in ["__kk_list_size","__kk_wasm_char_to_string"].enumerated() {
+            let arg=arena.appendExpr(.symbolRef(params[0].symbol))
+            var body:[KIRInstruction]=[.constValue(result:arg,value:.symbolRef(params[0].symbol))]
+            let result=call(method,[arg],&body)
+            body.append(.returnValue(result));function(Int32(idx+6),"unary"+String(idx),[params[0]],body)
+        }
+        let value=arena.appendExpr(.stringLiteral(interner.intern("")))
+        function(10,"empty",[],[.constValue(result:value,value:.stringLiteral(interner.intern(""))),.returnValue(value)])
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        // Official Kotlin 2.4.20, UTF-16 code units for each split field.
+        const cases = [[[], [], [[], []]], [[65], [], [[], [65], []]], [[65, 66, 67], [], [[], [65], [66], [67], []]], [[0], [], [[], [0], []]], [[233], [], [[], [233], []]], [[160, 12288], [], [[], [160], [12288], []]], [[55357, 56832], [], [[], [55357], [56832], []]], [[55296], [], [[], [55296], []]], [[57343], [], [[], [57343], []]], [[55296, 65, 57343], [], [[], [55296], [65], [57343], []]], [[65, 233, 55357, 56832, 66], [], [[], [65], [233], [55357], [56832], [66], []]], [[55296, 55296, 56320, 56320], [], [[], [55296], [55296], [56320], [56320], []]], [[97, 44, 98], [44], [[97], [98]]], [[44, 97, 44], [44], [[], [97], []]], [[44, 44], [44], [[], [], []]], [[], [44], [[]]], [[97, 98], [44], [[97, 98]]], [[233, 97, 233], [233], [[], [97], []]], [[55357, 56832, 97, 55357, 56832], [55357, 56832], [[], [97], []]], [[0, 65, 0], [0], [[], [65], []]]];
+        const module = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        function make(e, units) {
+            let v=e.empty();
+            for(const c of units) v=e.binary3(v,e.unary1(BigInt(c)));
+            return v;
+        }
+        function read(e, ptr) {
+            const v=new DataView(e.memory.buffer), p=Number(ptr);
+            const data=Number(v.getBigInt64(p,true)), len=Number(v.getBigInt64(p+16,true));
+            const b=new Uint8Array(e.memory.buffer,data,len), units=[];
+            for(let i=0;i<len;) {
+                let cp=b[i++], width=1;
+                if(cp>=0xF0){width=4;cp&=7;}
+                else if(cp>=0xE0){width=3;cp&=15;}
+                else if(cp>=0xC0){width=2;cp&=31;}
+                else if(cp>=0x80) throw Error("invalid leading byte");
+                for(let j=1;j<width;++j){if(i>=len||(b[i]&0xC0)!==0x80)throw Error("invalid continuation");cp=(cp<<6)|(b[i++]&63);}
+                if(cp>0xFFFF){cp-=0x10000;units.push(0xD800+(cp>>10),0xDC00+(cp&1023));}
+                else units.push(cp);
+            }
+            return units;
+        }
+        let failures=0;
+        for(const [source,delimiter,expected] of cases){
+            for(let m=0;m<2;++m){
+                const e=(await WebAssembly.instantiate(module)).exports;
+                const result=e["binary"+m](make(e,source),make(e,delimiter));
+                try {
+                    const fields=[];
+                    for(let i=0n;i<e.unary0(result);++i)fields.push(read(e,e.binary2(result,i)));
+                    assert.deepEqual(fields,expected);
+                } catch(err){++failures;console.log(JSON.stringify([source,delimiter,m,String(err)]));}
+            }
+        }
+        console.log(cases.length*2+" cases, "+failures+" mismatches");
+        assert.equal(failures,0);
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "40 cases, 0 mismatches\n")
+    }
+
+    @Test
+    func throwableRenderingDistinguishesNullRepresentationsFromEmptyMessage() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let mainSymbol = SymbolID(rawValue: 1)
+        var body: [KIRInstruction] = []
+        func int(_ value: Int64) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.constValue(result: result, value: .intLiteral(value)))
+            return result
+        }
+        func text(_ value: String) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.constValue(result: result, value: .stringLiteral(interner.intern(value))))
+            return result
+        }
+        func call(_ name: String, _ args: [KIRExprID]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+
+        for (factory, noArgFactory, message) in [
+            ("__kk_throwable_new", "__kk_throwable_new", "é🙂"),
+            ("kk_negative_array_size_exception_new_message", "kk_negative_array_size_exception_new", "-1"),
+            ("__kk_illegal_state_exception_new_message", "__kk_illegal_state_exception_new", "boom"),
+        ] {
+            let messages = [int(0), int(Int64.min), text(""), text(message)]
+            let absent = call(noArgFactory, factory == noArgFactory ? [messages[0]] : [])
+            let values = [absent] + messages.dropFirst().map { call(factory, [$0]) }
+            for value in values {
+                let rendered = call("__kk_throwable_toString", [value])
+                body.append(println(interner.intern("__kk_println_raw"), rendered))
+            }
+        }
+        body.append(.returnUnit)
+        let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
+        let decl = arena.appendDecl(.function(main))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena)
+        let diagnostics = DiagnosticEngine()
+        let wasm = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: mainSymbol,
+            target: .wasmWASI, diagnostics: diagnostics
+        )
+        #expect(!diagnostics.hasError)
+        try #require(wasm.stubbedCallees.isEmpty)
+        let run = try runUnderNode(wasm.bytes)
+        #expect(run?.status == 0)
+        let expected = [("Throwable", "é🙂"), ("NegativeArraySizeException", "-1"), ("IllegalStateException", "boom")].flatMap { name, message in
+            let qualifiedName = "kotlin." + name
+            return [qualifiedName, qualifiedName, qualifiedName + ": ", qualifiedName + ": " + message]
+        }.joined(separator: "\n") + "\n"
+        #expect(run?.stdout == expected)
+    }
+
+    @Test
+    func intProgressionSumReturnsWrappedSignedInt() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        var declarations: [KIRDeclID] = []
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction]) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result, canThrow: false))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
+        }
+        let names=["__kk_op_rangeTo","__kk_int_progression_fromClosedRange","__kk_long_rangeTo","__kk_long_progression_fromClosedRange","__kk_char_rangeTo","__kk_char_progression_fromClosedRange"]
+        for (idx,name) in names.enumerated() {
+            let params=(0..<(idx%2==0 ? 2:3)).map{KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
+            let args=params.map{arena.appendExpr(.symbolRef($0.symbol))}
+            var body:[KIRInstruction]=zip(args,params).map{.constValue(result:$0.0,value:.symbolRef($0.1.symbol))}
+            let range=call(name,args,&body)
+            let result=call("__kk_range_sum",[range],&body)
+            body.append(.returnValue(result));function(Int32(idx+1),"sum"+String(idx),params,body)
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from 'node:fs';
+        const cases = [[0, "1", "4", "1", "10"], [0, "4", "1", "1", "0"], [0, "2147483645", "2147483647", "1", "2147483642"], [0, "-2147483648", "-2147483646", "1", "-2147483645"], [0, "2147483646", "2147483647", "1", "-3"], [0, "-2147483648", "-2147483647", "1", "1"], [0, "-3", "3", "1", "0"], [0, "1073741824", "1073741825", "1", "-2147483647"], [1, "2147483643", "2147483647", "2", "2147483639"], [1, "2147483647", "2147483643", "-2", "2147483639"], [1, "-2147483648", "-2147483644", "2", "-2147483642"], [1, "-2147483644", "-2147483648", "-2", "-2147483642"], [1, "5", "1", "2", "0"], [1, "1", "5", "-2", "0"], [1, "1", "9", "2", "25"], [1, "-9", "-1", "2", "-25"], [1, "2147483647", "2147483647", "1", "2147483647"], [1, "-2147483648", "-2147483648", "-1", "-2147483648"], [2, "1", "4", "1", "10"], [2, "4", "1", "1", "0"], [2, "2147483645", "2147483647", "1", "6442450938"], [2, "-2147483648", "-2147483646", "1", "-6442450941"], [2, "9223372036854775802", "9223372036854775804", "1", "9223372036854775793"], [2, "-9223372036854775804", "-9223372036854775802", "1", "-9223372036854775793"], [3, "2147483643", "2147483647", "2", "6442450935"], [3, "2147483647", "2147483643", "-2", "6442450935"], [3, "1", "9", "2", "25"], [3, "-9", "-1", "2", "-25"], [3, "9223372036854775800", "9223372036854775804", "2", "9223372036854775790"], [3, "-9223372036854775802", "-9223372036854775804", "-2", "10"], [4, "0", "3", "1", "6"], [4, "65533", "65535", "1", "196602"], [4, "4", "1", "1", "0"], [5, "65531", "65535", "2", "196599"], [5, "65535", "65531", "-2", "196599"], [5, "1", "9", "2", "25"], [5, "4", "1", "2", "0"]];
+        const module=await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        let failures=0, controls=0;
+        for(const [kind,f,l,s,expected] of cases) {
+            const e=(await WebAssembly.instantiate(module)).exports;
+            const args=[BigInt(f),BigInt(l)];
+            if(kind%2)args.push(BigInt(s));
+            const actual=e["sum"+kind](...args);
+            if(kind>=2)++controls;
+            if(actual!==BigInt(expected)){++failures;console.log(kind,f,l,s,String(actual),expected);}
+        }
+        console.log(cases.length+" cases, "+failures+" mismatches, "+controls+" Long/Char controls");
+        assert.equal(failures,0);
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "37 cases, 0 mismatches, 19 Long/Char controls\n")
+    }
+
+    @Test
     func runsListViewAndConcurrentModificationChecksUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -2421,6 +3416,90 @@ struct WasmCodegenTests {
                 + "1\n2\n"
                 + "kotlin.ConcurrentModificationException\n"
                 + "3\n")
+    }
+
+    @Test
+    func rangeEndExclusiveChecksElementMaximumAndThrows() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        let lastError = SymbolID(rawValue: 80)
+        var declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
+        func stableTypeID(_ fqName: String) -> Int64 {
+            let hash = StableFNV1a64.digest(fqName)
+            let payload = Int64(bitPattern: hash) & ((Int64(1) << 55) - 1)
+            return payload == 0 ? 1 : payload
+        }
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction],
+                  thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
+        }
+        let creators=["__kk_op_rangeTo","__kk_long_rangeTo","__kk_char_rangeTo","__kk_uint_rangeTo","__kk_ulong_rangeTo"]
+        let params=(0..<2).map{KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
+        for idx in creators.indices {
+            let args=params.map{arena.appendExpr(.symbolRef($0.symbol))}
+            var body:[KIRInstruction]=zip(args,params).map{.constValue(result:$0.0,value:.symbolRef($0.1.symbol))}
+            let range=call(creators[idx],args,&body)
+            body.append(.storeGlobal(value:int(0),symbol:lastError))
+            let thrown=arena.appendExpr(.unit)
+            let result=call("__kk_range_endExclusive",[range],&body,thrown:thrown)
+            body.append(.storeGlobal(value:thrown,symbol:lastError))
+            body.append(.returnValue(result));function(Int32(idx+1),"exclusive"+String(idx),params,body)
+        }
+        let error=arena.appendExpr(.unit)
+        function(20,"lastError",[],[.loadGlobal(result:error,symbol:lastError),.returnValue(error)])
+        function(21,"stateErrorType",[],[.returnValue(int(stableTypeID("kotlin.IllegalStateException")))])
+        for (idx,name) in ["__kk_throwable_message","kk_object_type_id"].enumerated() {
+            let p=params[0], arg=arena.appendExpr(.symbolRef(p.symbol))
+            var body:[KIRInstruction]=[.constValue(result:arg,value:.symbolRef(p.symbol))]
+            let result=call(name,[arg],&body)
+            body.append(.returnValue(result));function(Int32(idx+22),"query"+String(idx),[p],body)
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from 'node:fs';
+        const cases = [[0, "1", "5", ["6"]], [0, "5", "1", ["2"]], [0, "-2147483648", "-2147483648", ["-2147483647"]], [0, "2147483645", "2147483646", ["2147483647"]], [0, "2147483646", "2147483647", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [0, "2147483647", "2147483647", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [1, "1", "5", ["6"]], [1, "5", "1", ["2"]], [1, "-9223372036854775808", "-9223372036854775808", ["-9223372036854775807"]], [1, "9223372036854775805", "9223372036854775806", ["9223372036854775807"]], [1, "9223372036854775806", "9223372036854775807", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [1, "9223372036854775807", "9223372036854775807", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [2, "1", "5", ["6"]], [2, "5", "1", ["2"]], [2, "0", "0", ["1"]], [2, "65533", "65534", ["65535"]], [2, "65534", "65535", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [2, "65535", "65535", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [3, "1", "5", ["6"]], [3, "5", "1", ["2"]], [3, "0", "0", ["1"]], [3, "4294967293", "4294967294", ["4294967295"]], [3, "4294967294", "4294967295", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [3, "4294967295", "4294967295", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [4, "1", "5", ["6"]], [4, "5", "1", ["2"]], [4, "0", "0", ["1"]], [4, "-3", "-2", ["-1"]], [4, "-2", "-1", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]], [4, "-1", "-1", ["IllegalStateException", "Cannot return the exclusive upper bound of a range that includes MAX_VALUE."]]];
+        const module=await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        function read(e,p) {
+            const v=new DataView(e.memory.buffer), ptr=Number(p);
+            const data=Number(v.getBigInt64(ptr,true)), len=Number(v.getBigInt64(ptr+16,true));
+            return new TextDecoder("utf-8",{fatal:true}).decode(new Uint8Array(e.memory.buffer,data,len));
+        }
+        let failures=0, expectedThrows=0, actualThrows=0;
+        for(const [kind,f,l,expected] of cases) {
+            const e=(await WebAssembly.instantiate(module)).exports;
+            const result=e["exclusive"+kind](BigInt(f),BigInt(l));
+            const err=e.lastError();
+            let actual;
+            if(expected[0]==="IllegalStateException") {
+                ++expectedThrows;
+                if(err===0n)actual=["NO ERROR",String(result)];
+                else {
+                    ++actualThrows;
+                    const type=e.query1(err);
+                    actual=[type===e.stateErrorType()?"IllegalStateException":"WRONG TYPE",read(e,e.query0(err))];
+                }
+            } else actual=err!==0n?["UNEXPECTED ERROR"]:[String(result)];
+            if(actual.join("|")!==expected.join("|")) {++failures;console.log(kind,f,l,actual,expected);}
+        }
+        console.log(cases.length+" cases, "+failures+" mismatches, "+actualThrows+"/"+expectedThrows+" expected exceptions");
+        assert.equal(failures,0);assert.equal(actualThrows,expectedThrows);
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "30 cases, 0 mismatches, 10/10 expected exceptions\n")
     }
 
     @Test
@@ -2671,6 +3750,119 @@ struct WasmCodegenTests {
             "called once", "shown", "1", "throw called once", "", "1",
             "null", "null", "plain", "-42", "true", "3.5", "after catch", "1", "",
         ].joined(separator: "\n"))
+    }
+
+    @Test
+    func wasmCodePointCountCountsOnlyPairsInsideCheckedUTF16Span() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        let lastError = SymbolID(rawValue: 80)
+        var declarations = [arena.appendDecl(.global(KIRGlobal(symbol: lastError, type: type)))]
+        func stableTypeID(_ fqName: String) -> Int64 {
+            let hash = StableFNV1a64.digest(fqName)
+            let payload = Int64(bitPattern: hash) & ((Int64(1) << 55) - 1)
+            return payload == 0 ? 1 : payload
+        }
+        func int(_ value: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(value)) }
+        func call(_ name: String, _ args: [KIRExprID], _ body: inout [KIRInstruction],
+                  thrown: KIRExprID? = nil) -> KIRExprID {
+            let result = arena.appendExpr(.unit)
+            body.append(.call(callee: interner.intern(name), arguments: args, result: result,
+                              canThrow: thrown != nil, thrownResult: thrown))
+            return result
+        }
+        func function(_ id: Int32, _ name: String, _ params: [KIRParameter], _ body: [KIRInstruction]) {
+            declarations.append(arena.appendDecl(.function(makeFunction(symbol: SymbolID(rawValue: id), name: name, params: params, body: body))))
+        }
+        let methods=["__kk_string_codePointCount","__kk_string_codePointCount_from","__kk_string_codePointCount_range"]
+        for idx in methods.indices {
+            let params=(0..<(idx+1)).map{KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
+            let args=params.map{arena.appendExpr(.symbolRef($0.symbol))}
+            var body:[KIRInstruction]=zip(args,params).map{.constValue(result:$0.0,value:.symbolRef($0.1.symbol))}
+            body.append(.storeGlobal(value:int(0),symbol:lastError))
+            let thrown=arena.appendExpr(.unit)
+            let result=call(methods[idx],args,&body,thrown:thrown)
+            body.append(.storeGlobal(value:thrown,symbol:lastError))
+            body.append(.returnValue(result));function(Int32(idx+1),"count"+String(idx),params,body)
+        }
+        let error=arena.appendExpr(.unit)
+        function(20,"lastError",[],[.loadGlobal(result:error,symbol:lastError),.returnValue(error)])
+        function(21,"indexErrorType",[],[.returnValue(int(stableTypeID("kotlin.IndexOutOfBoundsException")))])
+        let unary=KIRParameter(symbol:SymbolID(rawValue:100),type:type)
+        for (idx,name) in ["__kk_throwable_message","kk_object_type_id","__kk_wasm_char_to_string"].enumerated() {
+            let arg=arena.appendExpr(.symbolRef(unary.symbol))
+            var body:[KIRInstruction]=[.constValue(result:arg,value:.symbolRef(unary.symbol))]
+            let result=call(name,[arg],&body)
+            body.append(.returnValue(result));function(Int32(idx+22),"query"+String(idx),[unary],body)
+        }
+        let binary=(0..<2).map{KIRParameter(symbol:SymbolID(rawValue:Int32(100+$0)),type:type)}
+        let args=binary.map{arena.appendExpr(.symbolRef($0.symbol))}
+        var appendBody:[KIRInstruction]=zip(args,binary).map{.constValue(result:$0.0,value:.symbolRef($0.1.symbol))}
+        let concat=call("__kk_string_concat_flat",args,&appendBody);appendBody.append(.returnValue(concat))
+        function(26,"concat",binary,appendBody)
+        let literal=KIRExprKind.stringLiteral(interner.intern(""))
+        let value=arena.appendExpr(literal)
+        function(27,"empty",[],[.constValue(result:value,value:literal),.returnValue(value)])
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from "node:assert/strict";
+        import fs from 'node:fs';
+        const texts = [[], [65, 66, 67], [233, 0, 12288], [55357, 56832], [65, 55357, 56832, 66], [55296], [57343], [55296, 65, 57343], [55296, 55296, 56320, 56320], [55357, 56832, 55357, 56832, 233]];
+        // Stock Kotlin 2.4.20 Java String codePointCount: every valid UTF-16
+        // subspan and representative invalid bounds. Native message detail
+        // is checked separately for the project's checked ABI.
+        const cases = [
+            [0, 0, 0, 0, "0"], [0, 1, 0, 0, "0"], [0, 2, 0, 0, "0"], [0, 1, -1, 0, "IndexOutOfBoundsException"], [0, 1, 1, 0, "IndexOutOfBoundsException"], [0, 2, -1, 0, "IndexOutOfBoundsException"], [0, 2, 0, 1, "IndexOutOfBoundsException"], [0, 2, 1, 0, "IndexOutOfBoundsException"], [0, 2, -2147483648, 2147483647, "IndexOutOfBoundsException"],
+            [1, 0, 0, 3, "3"], [1, 1, 0, 3, "3"], [1, 1, 1, 3, "2"], [1, 1, 2, 3, "1"], [1, 1, 3, 3, "0"], [1, 2, 0, 0, "0"], [1, 2, 0, 1, "1"], [1, 2, 0, 2, "2"], [1, 2, 0, 3, "3"], [1, 2, 1, 1, "0"], [1, 2, 1, 2, "1"], [1, 2, 1, 3, "2"], [1, 2, 2, 2, "0"], [1, 2, 2, 3, "1"], [1, 2, 3, 3, "0"], [1, 1, -1, 3, "IndexOutOfBoundsException"], [1, 1, 4, 3, "IndexOutOfBoundsException"], [1, 2, -1, 0, "IndexOutOfBoundsException"], [1, 2, 0, 4, "IndexOutOfBoundsException"], [1, 2, 1, 0, "IndexOutOfBoundsException"], [1, 2, -2147483648, 2147483647, "IndexOutOfBoundsException"],
+            [2, 0, 0, 3, "3"], [2, 1, 0, 3, "3"], [2, 1, 1, 3, "2"], [2, 1, 2, 3, "1"], [2, 1, 3, 3, "0"], [2, 2, 0, 0, "0"], [2, 2, 0, 1, "1"], [2, 2, 0, 2, "2"], [2, 2, 0, 3, "3"], [2, 2, 1, 1, "0"], [2, 2, 1, 2, "1"], [2, 2, 1, 3, "2"], [2, 2, 2, 2, "0"], [2, 2, 2, 3, "1"], [2, 2, 3, 3, "0"], [2, 1, -1, 3, "IndexOutOfBoundsException"], [2, 1, 4, 3, "IndexOutOfBoundsException"], [2, 2, -1, 0, "IndexOutOfBoundsException"], [2, 2, 0, 4, "IndexOutOfBoundsException"], [2, 2, 1, 0, "IndexOutOfBoundsException"], [2, 2, -2147483648, 2147483647, "IndexOutOfBoundsException"],
+            [3, 0, 0, 2, "1"], [3, 1, 0, 2, "1"], [3, 1, 1, 2, "1"], [3, 1, 2, 2, "0"], [3, 2, 0, 0, "0"], [3, 2, 0, 1, "1"], [3, 2, 0, 2, "1"], [3, 2, 1, 1, "0"], [3, 2, 1, 2, "1"], [3, 2, 2, 2, "0"], [3, 1, -1, 2, "IndexOutOfBoundsException"], [3, 1, 3, 2, "IndexOutOfBoundsException"], [3, 2, -1, 0, "IndexOutOfBoundsException"], [3, 2, 0, 3, "IndexOutOfBoundsException"], [3, 2, 1, 0, "IndexOutOfBoundsException"], [3, 2, -2147483648, 2147483647, "IndexOutOfBoundsException"],
+            [4, 0, 0, 4, "3"], [4, 1, 0, 4, "3"], [4, 1, 1, 4, "2"], [4, 1, 2, 4, "2"], [4, 1, 3, 4, "1"], [4, 1, 4, 4, "0"], [4, 2, 0, 0, "0"], [4, 2, 0, 1, "1"], [4, 2, 0, 2, "2"], [4, 2, 0, 3, "2"], [4, 2, 0, 4, "3"], [4, 2, 1, 1, "0"], [4, 2, 1, 2, "1"], [4, 2, 1, 3, "1"], [4, 2, 1, 4, "2"], [4, 2, 2, 2, "0"], [4, 2, 2, 3, "1"], [4, 2, 2, 4, "2"], [4, 2, 3, 3, "0"], [4, 2, 3, 4, "1"], [4, 2, 4, 4, "0"], [4, 1, -1, 4, "IndexOutOfBoundsException"], [4, 1, 5, 4, "IndexOutOfBoundsException"], [4, 2, -1, 0, "IndexOutOfBoundsException"], [4, 2, 0, 5, "IndexOutOfBoundsException"], [4, 2, 1, 0, "IndexOutOfBoundsException"], [4, 2, -2147483648, 2147483647, "IndexOutOfBoundsException"],
+            [5, 0, 0, 1, "1"], [5, 1, 0, 1, "1"], [5, 1, 1, 1, "0"], [5, 2, 0, 0, "0"], [5, 2, 0, 1, "1"], [5, 2, 1, 1, "0"], [5, 1, -1, 1, "IndexOutOfBoundsException"], [5, 1, 2, 1, "IndexOutOfBoundsException"], [5, 2, -1, 0, "IndexOutOfBoundsException"], [5, 2, 0, 2, "IndexOutOfBoundsException"], [5, 2, 1, 0, "IndexOutOfBoundsException"], [5, 2, -2147483648, 2147483647, "IndexOutOfBoundsException"],
+            [6, 0, 0, 1, "1"], [6, 1, 0, 1, "1"], [6, 1, 1, 1, "0"], [6, 2, 0, 0, "0"], [6, 2, 0, 1, "1"], [6, 2, 1, 1, "0"], [6, 1, -1, 1, "IndexOutOfBoundsException"], [6, 1, 2, 1, "IndexOutOfBoundsException"], [6, 2, -1, 0, "IndexOutOfBoundsException"], [6, 2, 0, 2, "IndexOutOfBoundsException"], [6, 2, 1, 0, "IndexOutOfBoundsException"], [6, 2, -2147483648, 2147483647, "IndexOutOfBoundsException"],
+            [7, 0, 0, 3, "3"], [7, 1, 0, 3, "3"], [7, 1, 1, 3, "2"], [7, 1, 2, 3, "1"], [7, 1, 3, 3, "0"], [7, 2, 0, 0, "0"], [7, 2, 0, 1, "1"], [7, 2, 0, 2, "2"], [7, 2, 0, 3, "3"], [7, 2, 1, 1, "0"], [7, 2, 1, 2, "1"], [7, 2, 1, 3, "2"], [7, 2, 2, 2, "0"], [7, 2, 2, 3, "1"], [7, 2, 3, 3, "0"], [7, 1, -1, 3, "IndexOutOfBoundsException"], [7, 1, 4, 3, "IndexOutOfBoundsException"], [7, 2, -1, 0, "IndexOutOfBoundsException"], [7, 2, 0, 4, "IndexOutOfBoundsException"], [7, 2, 1, 0, "IndexOutOfBoundsException"], [7, 2, -2147483648, 2147483647, "IndexOutOfBoundsException"],
+            [8, 0, 0, 4, "3"], [8, 1, 0, 4, "3"], [8, 1, 1, 4, "2"], [8, 1, 2, 4, "2"], [8, 1, 3, 4, "1"], [8, 1, 4, 4, "0"], [8, 2, 0, 0, "0"], [8, 2, 0, 1, "1"], [8, 2, 0, 2, "2"], [8, 2, 0, 3, "2"], [8, 2, 0, 4, "3"], [8, 2, 1, 1, "0"], [8, 2, 1, 2, "1"], [8, 2, 1, 3, "1"], [8, 2, 1, 4, "2"], [8, 2, 2, 2, "0"], [8, 2, 2, 3, "1"], [8, 2, 2, 4, "2"], [8, 2, 3, 3, "0"], [8, 2, 3, 4, "1"], [8, 2, 4, 4, "0"], [8, 1, -1, 4, "IndexOutOfBoundsException"], [8, 1, 5, 4, "IndexOutOfBoundsException"], [8, 2, -1, 0, "IndexOutOfBoundsException"], [8, 2, 0, 5, "IndexOutOfBoundsException"], [8, 2, 1, 0, "IndexOutOfBoundsException"], [8, 2, -2147483648, 2147483647, "IndexOutOfBoundsException"],
+            [9, 0, 0, 5, "3"], [9, 1, 0, 5, "3"], [9, 1, 1, 5, "3"], [9, 1, 2, 5, "2"], [9, 1, 3, 5, "2"], [9, 1, 4, 5, "1"], [9, 1, 5, 5, "0"], [9, 2, 0, 0, "0"], [9, 2, 0, 1, "1"], [9, 2, 0, 2, "1"], [9, 2, 0, 3, "2"], [9, 2, 0, 4, "2"], [9, 2, 0, 5, "3"], [9, 2, 1, 1, "0"], [9, 2, 1, 2, "1"], [9, 2, 1, 3, "2"], [9, 2, 1, 4, "2"], [9, 2, 1, 5, "3"], [9, 2, 2, 2, "0"], [9, 2, 2, 3, "1"], [9, 2, 2, 4, "1"], [9, 2, 2, 5, "2"], [9, 2, 3, 3, "0"], [9, 2, 3, 4, "1"], [9, 2, 3, 5, "2"], [9, 2, 4, 4, "0"], [9, 2, 4, 5, "1"], [9, 2, 5, 5, "0"], [9, 1, -1, 5, "IndexOutOfBoundsException"], [9, 1, 6, 5, "IndexOutOfBoundsException"], [9, 2, -1, 0, "IndexOutOfBoundsException"], [9, 2, 0, 6, "IndexOutOfBoundsException"], [9, 2, 1, 0, "IndexOutOfBoundsException"], [9, 2, -2147483648, 2147483647, "IndexOutOfBoundsException"]
+        ];
+        const module=await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        function make(e, units) {
+            let v=e.empty();
+            for(const c of units)v=e.concat(v,e.query2(BigInt(c)));
+            return v;
+        }
+        function read(e,p) {
+            const v=new DataView(e.memory.buffer), ptr=Number(p);
+            const data=Number(v.getBigInt64(ptr,true)), len=Number(v.getBigInt64(ptr+16,true));
+            return new TextDecoder("utf-8",{fatal:true}).decode(new Uint8Array(e.memory.buffer,data,len));
+        }
+        let failures=0, errors=0, actualErrors=0;
+        for(const [t,mode,start,end,expected] of cases) {
+            const e=(await WebAssembly.instantiate(module)).exports;
+            const input=make(e,texts[t]), args=[input];
+            if(mode>=1)args.push(BigInt(start));
+            if(mode>=2)args.push(BigInt(end));
+            const result=e["count"+mode](...args);
+            const err=e.lastError();
+            if(expected==="IndexOutOfBoundsException") {
+                ++errors;
+                if(err===0n){++failures;console.log(t,mode,start,end,"no exception");}
+                else {
+                    ++actualErrors;
+                    const nativeMessage="startIndex="+start+", endIndex="+end+", length="+texts[t].length;
+                    if(e.query1(err)!==e.indexErrorType()||read(e,e.query0(err))!==nativeMessage){++failures;console.log(t,mode,start,end,"bad type/message",read(e,e.query0(err)),nativeMessage);}
+                }
+            } else if(err!==0n||result!==BigInt(expected)){++failures;console.log(t,mode,start,end,String(result),expected);}
+        }
+        console.log(cases.length+" cases, "+failures+" mismatches, "+actualErrors+"/"+errors+" expected bounds exceptions");
+        assert.equal(failures,0);assert.equal(actualErrors,errors);
+        """)
+        let output = try #require(run)
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        #expect(output.stdout == "200 cases, 0 mismatches, 60/60 expected bounds exceptions\n")
     }
 
     @Test

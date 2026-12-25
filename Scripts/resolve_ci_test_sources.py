@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Select whole Swift files for the PR Lean FFI test bundle."""
+"""Select whole Swift files for PR Lean FFI and optional Runtime ABI checks."""
 
 from __future__ import annotations
 
+import argparse
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -15,6 +17,50 @@ import sys
 from check_lean import DEFAULT_MANIFEST, MODULE_RE, REPO_ROOT, LeanCheck, parse_manifest, select_checks
 
 ENV_KEY = "KSWIFTK_CI_TEST_SOURCES_JSON"
+# Keep Runtime ABI parity separate from the Lean FFI manifest. Both checks
+# share the same selected SwiftPM bundle and production objects.
+RUNTIME_ABI_CHECKS = [
+    LeanCheck("runtime-abi", r"^RuntimeTests\.ABIMismatchRuntimeExportParityTests/", "RuntimeTests"),
+    LeanCheck("runtime-abi", r"^RuntimeTests\.ABIMismatchTests/", "RuntimeTests"),
+]
+RUNTIME_ABI_CI_PATHS = {
+    "Package.swift", "Package.resolved", ".github/workflows/ci.yml",
+    "Scripts/resolve_ci_test_sources.py", "Scripts/test_resolve_ci_test_sources.sh",
+    "Scripts/build_swift_tests.sh", "Scripts/swift_test.sh", "Scripts/lib/common.sh",
+    "Tests/RuntimeTests/RuntimeStringHOFTests.swift",
+    "Tests/RuntimeTests/RuntimeTestValueHelpers.swift",
+    "Tests/RuntimeTests/RuntimeThrowableBoxTestHelpers.swift",
+}
+
+
+def requires_runtime_abi_parity(paths: list[str]) -> bool:
+    return any(
+        path in RUNTIME_ABI_CI_PATHS
+        or path.startswith(("Sources/RuntimeABI/", "Sources/Runtime/",
+                            "Sources/RuntimeCAtomics/", "Sources/CSQLite/",
+                            "Tests/RuntimeTests/ABIMismatch"))
+        for path in paths
+    )
+
+
+def runtime_abi_parity_for_comparison(root: Path, base: str) -> bool:
+    """Fail closed on missing/invalid comparison; do not silently omit parity."""
+    if not re.fullmatch(r"[0-9a-f]{40}", base) or base == "0" * 40:
+        print("PR CI: comparison base unavailable; include Runtime ABI parity", file=sys.stderr)
+        return True
+    try:
+        changed = subprocess.check_output(
+            ["git", "diff", "--name-only", "-z", "--no-renames", base, "HEAD", "--"],
+            cwd=root,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        print("PR CI: comparison failed; include Runtime ABI parity", file=sys.stderr)
+        return True
+    return requires_runtime_abi_parity([
+        os.fsdecode(path) for path in changed.split(b"\0") if path
+    ])
+
+
 TOKEN = re.compile(r'//[^\n]*|/\*|#*"""|#*"|#+/|@Test\b|\x60?[A-Za-z_]\w*\x60?|[{}:,\S]')
 COMMENT_TOKEN = re.compile(r"/\*|\*/")
 IDENTIFIER = re.compile(r"\b[A-Za-z_]\w*")
@@ -205,7 +251,8 @@ def scan(source: str) -> SwiftSource:
     )
 
 
-def matches_suite(test_filter: str, suite: str) -> bool:
+def suite_matcher(test_filter: str):
+    """Compile the suite predicate once for all candidates of one filter."""
     prefix = MODULE_RE.match(test_filter)
     if prefix is None:
         raise ValueError(f"Cannot extract module from {test_filter!r}")
@@ -213,9 +260,30 @@ def matches_suite(test_filter: str, suite: str) -> bool:
     suffix = test_filter[prefix.end():]
     parts = SUITE_PREFIX.match(suffix)
     pattern = re.compile(parts.group())
-    if suffix[parts.end():].startswith("/"):
-        return pattern.fullmatch(suite) is not None
-    return pattern.match(suite) is not None
+    return pattern.fullmatch if suffix[parts.end():].startswith("/") else pattern.match
+
+
+def matches_suite(test_filter: str, suite: str) -> bool:
+    return suite_matcher(test_filter)(suite) is not None
+
+
+class SourceScanCache:
+    """Bounded, opt-in cache for an in-process series of snapshot checks.
+
+    Keys are the complete decoded source, not paths or timestamps. Every
+    resolve still reads each current file and reruns selection/dependency
+    closure; only the pure source scan is reused. Instances are independent
+    and never persisted across invocations.
+    """
+
+    def __init__(self, maxsize: int = 1024):
+        self._scan = lru_cache(maxsize=maxsize)(scan)
+
+    def scan(self, source: str) -> SwiftSource:
+        return self._scan(source)
+
+    def cache_info(self):
+        return self._scan.cache_info()
 
 
 def method_pattern(test_filter: str) -> re.Pattern[str] | None:
@@ -247,7 +315,10 @@ def matches_method(test_filter: str, suite: str, method: str) -> bool:
     return pattern is None or pattern.match(method) is not None
 
 
-def resolve(root: Path, targets: list[dict], checks: list[LeanCheck]) -> dict[str, list[str]]:
+def resolve(
+    root: Path, targets: list[dict], checks: list[LeanCheck], *,
+    source_cache: SourceScanCache | None = None,
+) -> dict[str, list[str]]:
     filters_by_target = defaultdict(list)
     for check in checks:
         filters_by_target[check.module].append(check.test_filter)
@@ -261,10 +332,20 @@ def resolve(root: Path, targets: list[dict], checks: list[LeanCheck]) -> dict[st
         target = target_by_name[module]
         target_path = root / (target.get("path") or f"Tests/{module}")
         excluded = [target_path / p for p in target["exclude"]]
+        excluded += [target_path / resource["path"] for resource in target.get("resources", [])]
+        declared_sources = target.get("sources")
+        locations = [target_path] if declared_sources is None else [
+            target_path / p for p in declared_sources
+        ]
+        files = set()
+        for location in locations:
+            files.update(location.rglob("*.swift") if location.is_dir() else [location])
         sources = {}
-        for path in sorted(target_path.rglob("*.swift")):
-            if path.is_file() and not any(p == path or p in path.parents for p in excluded):
-                sources[path] = scan(path.read_text(encoding="utf-8"))
+        scan_source = source_cache.scan if source_cache is not None else scan
+        for path in sorted(files):
+            if (path.suffix == ".swift" and path.is_file()
+                    and not any(p == path or p in path.parents for p in excluded)):
+                sources[path] = scan_source(path.read_text(encoding="utf-8"))
         selected = {path for path, src in sources.items() if not src.has_test}
         suites = defaultdict(set)
         for path, src in sources.items():
@@ -272,7 +353,10 @@ def resolve(root: Path, targets: list[dict], checks: list[LeanCheck]) -> dict[st
                 suites[name].add(path)
         pruned_extensions: set[tuple[str, Path]] = set()
         for test_filter in filters:
-            matches = [name for name in suites if matches_suite(test_filter, name)]
+            # No suite candidates means the same "no suite matches" error
+            # as before; otherwise parse/compile the fixed filter just once.
+            match_suite = suite_matcher(test_filter) if suites else None
+            matches = [name for name in suites if match_suite(name) is not None]
             if not matches:
                 raise ValueError(f"No Swift suite matches FFI filter {test_filter!r} in {target_path}")
             pattern = method_pattern(test_filter)
@@ -338,10 +422,18 @@ def package_targets(root: Path) -> list[dict]:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--comparison-base", help="git base SHA for path-triggered Runtime ABI parity")
+    parser.add_argument("--runtime-abi-parity", action="store_true", help="include Runtime ABI parity unconditionally")
+    args = parser.parse_args()
     try:
         checks = select_checks(parse_manifest(DEFAULT_MANIFEST), scope="ffi")
         if not checks:
             raise ValueError("No Lean FFI filters in Scripts/lean_checks.tsv")
+        if args.runtime_abi_parity or (
+            args.comparison_base is not None and runtime_abi_parity_for_comparison(REPO_ROOT, args.comparison_base)
+        ):
+            checks = [*checks, *RUNTIME_ABI_CHECKS]
         result = resolve(REPO_ROOT, package_targets(REPO_ROOT), checks)
     except (OSError, ValueError, re.error, subprocess.CalledProcessError) as exc:
         print(f"error: {exc}", file=sys.stderr)

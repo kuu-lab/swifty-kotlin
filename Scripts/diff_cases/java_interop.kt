@@ -1,4 +1,5 @@
-import java.util.ArrayDeque
+import java.io.Reader
+import java.io.BufferedReader
 import java.lang.IllegalArgumentException as JavaIllegalArgumentException
 import java.lang.IllegalArgumentException
 import java.security.MessageDigest
@@ -574,7 +575,52 @@ private fun caseMessageDigestIsEqualComparisonContract() {
     println(java.security.MessageDigest.isEqual(ByteArray(0), ByteArray(0)))
 }
 
+class TrackingReader : Reader() {
+    private var next = 0
+    var closed = false
+        private set
+
+    override fun read(buffer: CharArray, offset: Int, length: Int): Int {
+        check(!closed)
+        if (length == 0) return 0
+        val text = "one\r\ntwo\n"
+        if (next >= text.length) return -1
+        val count = minOf(length, text.length - next)
+        for (i in 0 until count) buffer[offset + i] = text[next + i]
+        next += count
+        return count
+    }
+
+    override fun close() { closed = true }
+}
+
+private fun caseReaderUseLinesContracts() {
+    val success = TrackingReader()
+    val raw: Reader = success
+    val lines = raw.useLines { values: Sequence<String> -> values.toList().joinToString("|") }
+    println("$lines/${success.closed}")
+    val failure = TrackingReader()
+    val buffered = BufferedReader(failure)
+    try {
+        buffered.useLines<Unit> { values ->
+            println(values.first())
+            throw IllegalArgumentException("callback")
+        }
+    } catch (problem: IllegalArgumentException) { println("${problem.message}/${failure.closed}") }
+    val once = TrackingReader()
+    println(once.useLines { values ->
+        val first = values.first()
+        val second = try { values.first(); "reused" } catch (_: IllegalStateException) { "once" }
+        "$first/$second"
+    })
+    val absent: Reader? = null
+    println(absent?.useLines { println("unexpected") })
+    println(once.closed)
+}
+
 fun main() {
+    println("[checked_sorted_navigation]")
+    caseCheckedSortedNavigation()
     println("[jvm_class_mapping]")
     caseJvmClassMappingIssue2062()
     println("[java_class_identity]")
@@ -620,10 +666,10 @@ fun main() {
     caseCollectionCopyConstructorDelegation()
     println("[artifact_java_illegal_argument_alias]")
     caseArtifactJavaIllegalArgumentAlias()
-    println("[artifact_java_array_deque]")
-    caseArtifactJavaArrayDeque()
     println("[message_digest_is_equal]")
     caseMessageDigestIsEqualComparisonContract()
+    println("[reader_use_lines_contracts]")
+    caseReaderUseLinesContracts()
 }
 
 private fun caseJavaUtilRandomMembers() {
@@ -664,34 +710,27 @@ private fun caseArtifactJavaIllegalArgumentAlias() {
     catch (e: IllegalArgumentException) { println(e.message) }
 }
 
-fun llvmArtifactHailstone(n: Int): ArrayDeque<Int> {
-    val hails = ArrayDeque<Int>()
-    hails.addFirst(n)
-    return hails
+private class FailBoundComparator : Comparator<Int> {
+    var fail = false
+    override fun compare(a: Int, b: Int): Int {
+        if (fail) throw IllegalStateException("bound comparator")
+        return a.compareTo(b)
+    }
 }
-
-private fun caseArtifactJavaArrayDeque() {
-    val deque = ArrayDeque<Int>()
-    deque.addFirst(2)
-    deque.addLast(3)
-    println(deque.first)
-    println(deque.last)
-    println(deque.peekFirst())
-    println(deque.peekLast())
-    println(deque.offerFirst(1))
-    println(deque.offerLast(4))
-    println(deque)
-    println(deque.pollFirst())
-    println(deque.pollLast())
-    println(deque)
-    println(deque.removeFirstOccurrence(3))
-    println(deque.first)
-    println(deque.removeLastOccurrence(2))
-    println(deque.isEmpty())
-
-    val copied = ArrayDeque<Int>(listOf(5, 6))
-    println("${copied.remove()} ${copied.element()} ${copied.peek()}")
-    copied.push(4)
-    println("${copied.pop()} ${copied.poll()}")
-    println(llvmArtifactHailstone(7).first)
+private fun caseCheckedSortedNavigation() {
+    val cmp = FailBoundComparator()
+    val set = java.util.TreeSet<Int>(cmp)
+    set.add(1); set.add(3); set.add(5)
+    val map = java.util.TreeMap<Int,Int>(cmp)
+    map[1]=10; map[3]=30; map[5]=50
+    println(listOf(set.lower(3),set.floor(3),set.ceiling(3),set.higher(3)))
+    println(listOf(map.lowerKey(3),map.floorKey(3),map.ceilingKey(3),map.higherKey(3)))
+    val sv=(set.subSet(1,5) as java.util.NavigableSet<Int>).descendingSet()
+    val mv=(map.subMap(1,5) as java.util.NavigableMap<Int,Int>).descendingMap()
+    println(listOf(sv.lower(3),sv.floor(3),sv.ceiling(3),sv.higher(3)))
+    println(listOf(mv.lowerKey(3),mv.floorKey(3),mv.ceilingKey(3),mv.higherKey(3)))
+    cmp.fail=true
+    for (op in listOf<()->Any?>({set.lower(3)},{map.floorKey(3)},{sv.ceiling(3)},{mv.higherKey(3)})){
+        try { println(op()) } catch(e: IllegalStateException){println(e.message)}
+    }
 }

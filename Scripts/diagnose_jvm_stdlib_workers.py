@@ -2,6 +2,7 @@
 """Compare ordinary untimed JVM stdlib producers on one release compiler."""
 
 import argparse
+from collections import deque
 import json
 import os
 from pathlib import Path
@@ -72,6 +73,51 @@ def trial(compiler, validator, output, jobs, env, producer_timeout=300, validato
     return result
 
 
+def failure_excerpt(path, limit=8, width=500):
+    """Prefer diagnostic records to a warning-heavy log tail; keep output bounded."""
+    errors = deque(maxlen=limit)
+    tail = deque(maxlen=limit)
+    pattern = re.compile(r"\b(?:fatal error|error(?: KSWIFTK-[A-Z0-9-]+)?):|\bFAIL(?:ED)?(?:[: ])|^Traceback", re.IGNORECASE)
+    try:
+        with path.open(encoding="utf-8", errors="replace") as stream:
+            for line in stream:
+                line = line.strip()
+                if not line:
+                    continue
+                # Keep control characters out of the workflow console.
+                line = "".join(char if char.isprintable() else " " for char in line)
+                abbreviated = line[:width] + ("…" if len(line) > width else "")
+                tail.append(abbreviated)
+                if pattern.search(line):
+                    errors.append(abbreviated)
+    except OSError as error:
+        return [f"log unavailable: {error}"]
+    return list(errors or tail)
+
+
+def print_trial_failure(result, output):
+    """Expose the failing stage without discarding its full artifact logs."""
+    producer = result["producer"]
+    if not passed(producer):
+        stage, record = "producer", producer
+    elif not result["artifact_present"]:
+        print("  producer exited successfully but emitted no stdlib jar", flush=True)
+        return
+    else:
+        stage, record = "validator", result["validator"]
+    if record is None:
+        print(f"  {stage} was not executed", flush=True)
+        return
+    print(f"  {stage} failure: exit={record['exit_code']}, "
+          f"timed_out={record['timed_out']}", flush=True)
+    if "launch_error" in record:
+        print(f"  {stage} launch error: {record['launch_error']}", flush=True)
+    for channel in ("stderr", "stdout"):
+        path = output / record[channel]
+        for line in failure_excerpt(path):
+            print(f"  {stage} {channel}: {line}", flush=True)
+
+
 def run(compiler, validator, output, provenance, env, producer_timeout=300):
     output.mkdir(parents=False, exist_ok=False)
     receipt = {"schema": 1, "provenance": provenance, "trials": [], "success": False}
@@ -83,6 +129,8 @@ def run(compiler, validator, output, provenance, env, producer_timeout=300):
         print(f"JVM stdlib jobs={jobs}: producer exit={result['producer']['exit_code']}, "
               f"timed_out={result['producer']['timed_out']}, validated={result['success']}", flush=True)
         (output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+        if not result["success"]:
+            print_trial_failure(result, output / f"jobs{jobs}")
     receipt["success"] = all(result["success"] for result in receipt["trials"])
     (output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
     return 0 if receipt["success"] else 1

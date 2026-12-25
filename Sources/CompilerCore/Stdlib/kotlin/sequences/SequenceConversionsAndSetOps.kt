@@ -83,17 +83,6 @@ public inline fun <T, R> Sequence<T>.fold(initial: R, operation: (acc: R, T) -> 
     return accumulator
 }
 
-public inline fun <T, R> Sequence<T>.foldIndexed(initial: R, operation: (index: Int, acc: R, T) -> R): R {
-    var index = 0
-    var accumulator = initial
-    for (element in this) {
-        if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        accumulator = operation(index, accumulator, element)
-        index += 1
-    }
-    return accumulator
-}
-
 // KSP-1357: single()/singleOrNull() stop after the second element instead of
 // materializing the sequence.
 public fun <T> Sequence<T>.single(): T {
@@ -237,52 +226,6 @@ public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: 
     return lastIndex
 }
 
-
-// KSP-1355: The accumulator may widen to a supertype of the element type
-// (`<S, T : S>`), matching the Iterable declarations.
-public inline fun <S, T : S> Sequence<T>.reduce(operation: (acc: S, T) -> S): S {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) throw UnsupportedOperationException("Empty sequence can't be reduced.")
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(accumulator, iterator.next())
-    }
-    return accumulator
-}
-
-public inline fun <S, T : S> Sequence<T>.reduceIndexed(operation: (index: Int, acc: S, T) -> S): S {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) throw UnsupportedOperationException("Empty sequence can't be reduced.")
-    var index = 1
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
-}
-
-public inline fun <S, T : S> Sequence<T>.reduceOrNull(operation: (acc: S, T) -> S): S? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(accumulator, iterator.next())
-    }
-    return accumulator
-}
-
-public inline fun <S, T : S> Sequence<T>.reduceIndexedOrNull(operation: (index: Int, acc: S, T) -> S): S? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var index = 1
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
-}
 
 @KsSymbolName("kk_sequence_to_list")
 public fun <T> Sequence<T>.toList(): List<T> {
@@ -599,15 +542,6 @@ public fun <T> Sequence<T>.minus(predicate: (T) -> Boolean): Sequence<T> {
     }
 }
 
-public fun <T> Sequence<T>.ifEmpty(defaultValue: () -> Sequence<T>): Sequence<T> = sequence {
-    val iterator = this@ifEmpty.iterator()
-    if (iterator.hasNext()) {
-        yieldAll(iterator)
-    } else {
-        yieldAll(defaultValue())
-    }
-}
-
 // These checks use the iterator directly: materializing the sequence reads
 // past the first decisive element, including for the zero-argument checks.
 public fun <T> Sequence<T>.any(): Boolean = this.iterator().hasNext()
@@ -672,14 +606,6 @@ public fun <T> Sequence<T>.shuffled(random: Random): Sequence<T> = sequence {
 }
 
 public fun <T> Sequence<T>?.orEmpty(): Sequence<T> = this ?: emptySequence()
-
-public inline fun <T, K> Sequence<T>.groupingBy(crossinline keySelector: (T) -> K): Grouping<T, K> {
-    val source = this
-    return object : Grouping<T, K> {
-        override fun sourceIterator(): Iterator<T> = source.iterator()
-        override fun keyOf(element: T): K = keySelector(element)
-    }
-}
 
 // KSP-1359: The sibling Int and Double sumOf overloads already live in
 // SequenceAggregateHOF.kt (kotlin.collections), and Sequence<Int>.sum() lives
@@ -767,68 +693,4 @@ public inline fun <T> Sequence<T>.sumOf(selector: (T) -> ULong): ULong {
     var sum = 0uL
     for (element in this) sum += selector(element)
     return sum
-}
-
-// KUU-1413: These averages mirror the Iterable counterparts in Iterables.kt —
-// Double accumulation and NaN for empty input — while iterating lazily instead
-// of materializing. Sequence<Int>.average() lives in SequenceAggregateHOF.kt
-// (kotlin.collections) alongside the Int sum decl.
-private fun checkSequenceAverageCountOverflow(count: Int): Int {
-    if (count < 0) throw ArithmeticException("Count overflow has happened.")
-    return count
-}
-
-public fun Sequence<Byte>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        checkSequenceAverageCountOverflow(count)
-    }
-    return if (count == 0) Double.NaN else sum / count
-}
-
-public fun Sequence<Short>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        checkSequenceAverageCountOverflow(count)
-    }
-    return if (count == 0) Double.NaN else sum / count
-}
-
-public fun Sequence<Long>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        checkSequenceAverageCountOverflow(count)
-    }
-    return if (count == 0) Double.NaN else sum / count
-}
-
-public fun Sequence<Float>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        checkSequenceAverageCountOverflow(count)
-    }
-    return if (count == 0) Double.NaN else sum / count
-}
-
-public fun Sequence<Double>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        checkSequenceAverageCountOverflow(count)
-    }
-    return if (count == 0) Double.NaN else sum / count
 }

@@ -1,5 +1,5 @@
 import ParserProofs.ReflectionMetadata
-import ParserProofs.Runtime.CompactMetadataRecordDecodeToEncode
+import ParserProofs.Runtime.CompactMetadataWireRuntime
 import Std.Tactic.BVDecide
 import ParserProofs.Runtime.ReflectionMetadataRuntime
 import ParserProofs.ReflectionTypePlanning
