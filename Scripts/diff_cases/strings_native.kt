@@ -4492,6 +4492,35 @@ private fun caseMigratedHexFormatBuilder() {
     println(255.toHexString(HexFormat { number.removeLeadingZeros = true }))
 }
 
+private fun caseHexFormatDescriptions() {
+    val format = HexFormat.Default
+    println(format.upperCase)
+    println(format.bytes.byteSeparator)
+    println(format.number.minLength)
+    println(format.toString())
+    val custom = HexFormat {
+        upperCase = true
+        bytes {
+            bytesPerLine = 8
+            bytesPerGroup = 2
+            groupSeparator = "a\nb\rc"
+            byteSeparator = ":"
+            bytePrefix = "["
+            byteSuffix = "]"
+        }
+        number {
+            prefix = "0x"
+            suffix = "h"
+            removeLeadingZeros = true
+            minLength = 4
+        }
+    }
+    // Keep embedded newline/CR characters observable despite runner CR normalization.
+    println(custom.toString().replace("\r", "<CR>"))
+    println(custom.bytes.toString().replace("\r", "<CR>"))
+    println(custom.number.toString())
+}
+
 private class MigratedIfEmptyCountingCharSequence(private val value: String) : CharSequence {
     var lengthReads: Int = 0
     var getCalls: Int = 0
@@ -4581,6 +4610,8 @@ fun main() {
     caseMigratedCharSequenceIfEmptyOnlyReadsLength()
     println("[migrated_hex_format_builder]")
     caseMigratedHexFormatBuilder()
+    println("[hex_format_descriptions]")
+    caseHexFormatDescriptions()
 
     println("[bundled_bit_count]")
     caseBitCountFunctionsExecuteThroughBundledKotlin()

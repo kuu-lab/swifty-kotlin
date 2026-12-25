@@ -110,8 +110,6 @@ public fun Array<out Double>.minOrNull(): Double? {
     return result
 }
 
-public fun Array<out Double>.min(): Double = minOrNull() ?: throw NoSuchElementException()
-
 public fun Array<out Double>.maxOrNull(): Double? {
     if (size == 0) return null
     var result = this[0]
@@ -122,8 +120,6 @@ public fun Array<out Double>.maxOrNull(): Double? {
     }
     return result
 }
-
-public fun Array<out Double>.max(): Double = maxOrNull() ?: throw NoSuchElementException()
 
 public fun Array<out Float>.minOrNull(): Float? {
     if (size == 0) return null
@@ -136,8 +132,6 @@ public fun Array<out Float>.minOrNull(): Float? {
     return result
 }
 
-public fun Array<out Float>.min(): Float = minOrNull() ?: throw NoSuchElementException()
-
 public fun Array<out Float>.maxOrNull(): Float? {
     if (size == 0) return null
     var result = this[0]
@@ -148,5 +142,3 @@ public fun Array<out Float>.maxOrNull(): Float? {
     }
     return result
 }
-
-public fun Array<out Float>.max(): Float = maxOrNull() ?: throw NoSuchElementException()

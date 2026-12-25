@@ -17,13 +17,3 @@ public fun <T : Comparable<T>> Array<out T>.isSorted(): Boolean =
 @SinceKotlin("2.4")
 public fun <T : Comparable<T>> Array<out T>.isSortedDescending(): Boolean =
     isSortedWith(reverseOrder<T>())
-
-@SinceKotlin("2.4")
-public fun <T> Array<out T>.isSortedWith(comparator: Comparator<in T>): Boolean {
-    var index = 1
-    while (index < size) {
-        if (comparator.compare(this[index - 1], this[index]) > 0) return false
-        index += 1
-    }
-    return true
-}
