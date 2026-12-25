@@ -480,7 +480,7 @@ public func __kk_buffered_reader_readLine(_ readerRaw: Int) -> Int {
     guard let line = reader.readLine() else {
         return runtimeNullSentinelInt
     }
-    return runtimeMakeUTF8StringRaw(line)
+    return runtimeMakeStringRaw(line)
 }
 
 @_cdecl("__kk_buffered_reader_readLines")
@@ -489,7 +489,7 @@ public func __kk_buffered_reader_readLines(_ readerRaw: Int) -> Int {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_buffered_reader_readLines received invalid BufferedReader handle")
     }
     let lines = reader.readLines()
-    return registerRuntimeObject(RuntimeListBox(elements: lines.map { runtimeMakeUTF8StringRaw($0) }))
+    return registerRuntimeObject(RuntimeListBox(elements: lines.map { runtimeMakeStringRaw($0) }))
 }
 
 @_cdecl("__kk_buffered_reader_close")
@@ -566,7 +566,7 @@ func runtimeBufferedLineIteratorNext(
         )
         return 0
     }
-    return runtimeMakeUTF8StringRaw(line)
+    return runtimeMakeStringRaw(line)
 }
 
 @_cdecl("__kk_buffered_reader_iterator")
@@ -586,7 +586,7 @@ public func __kk_buffered_reader_useLines(_ readerRaw: Int, _ fnPtr: Int, _ clos
         let linesSequence = RuntimeSequenceBox(
             steps: [
                 .pullSource {
-                    reader.readLine().map(runtimeMakeUTF8StringRaw)
+                    reader.readLine().map(runtimeMakeStringRaw)
                 },
             ],
             constrainOnceState: RuntimeSequenceConstrainOnceState()
@@ -619,7 +619,7 @@ public func __kk_buffered_reader_forEachLine(
             )
         }
         while let line = reader.readLine() {
-            let lineRaw = runtimeMakeUTF8StringRaw(line)
+            let lineRaw = runtimeMakeStringRaw(line)
             var thrown = 0
             _ = runtimeInvokeCollectionLambda1(fnPtr: fnPtr, closureRaw: closureRaw, value: lineRaw, outThrown: &thrown)
             if thrown != 0 {
@@ -637,7 +637,7 @@ public func __kk_reader_readText(_ readerRaw: Int, _ outThrown: UnsafeMutablePoi
         guard let reader = runtimeReaderCharSource(from: readerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_reader_readText received invalid Reader handle")
         }
-        return runtimeMakeUTF8StringRaw(try reader.readText())
+        return runtimeMakeStringRaw(try reader.readText())
     }
 }
 
@@ -771,7 +771,9 @@ public func __kk_string_writer_to_string(_ writerRaw: Int) -> Int {
     guard let writer = runtimeStringWriterBox(from: writerRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_string_writer_to_string received invalid StringWriter handle")
     }
-    return runtimeMakeUTF8StringRaw(writer.stringValue())
+    // stringValue already uses the runtime's lossless UTF-16 representation.
+    // The UTF-8 constructor would encode its surrogate escapes a second time.
+    return runtimeMakeStringRaw(writer.stringValue())
 }
 
 @_cdecl("__kk_buffered_writer_write")
@@ -920,7 +922,9 @@ public func __kk_string_byteInputStream_flat(
 }
 
 private func runtimeStringByteInputStream(_ source: String) -> Int {
-    let bytes = KotlinStringSurrogateEncoding.unicodeString(source).utf8.map { UInt8($0) }
+    // Match the UTF-8 encoder used by String.toByteArray(): unpaired UTF-16
+    // surrogates become '?' rather than the Unicode replacement character.
+    let bytes = KotlinStringSurrogateEncoding.printableString(source).utf8.map { UInt8($0) }
     return runtimeRegisterIoStream(RuntimeInputStreamBox(data: Data(bytes), closeIsNoOp: true), fqName: "java.io.ByteArrayInputStream", input: true)
 }
 

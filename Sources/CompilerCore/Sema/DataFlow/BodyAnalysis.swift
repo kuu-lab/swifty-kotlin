@@ -12,23 +12,33 @@ extension DataFlowSemaPhase {
         guard let decl = ast.arena.decl(declID) else { return }
         switch decl {
         case let .funDecl(funDecl):
-            var seenNames: Set<InternedString> = []
-            for valueParam in funDecl.valueParams {
-                if seenNames.contains(valueParam.name) {
-                    diagnostics.error(
-                        "KSWIFTK-TYPE-0002",
-                        "Duplicate function parameter name.",
-                        range: funDecl.range
-                    )
-                }
-                seenNames.insert(valueParam.name)
-            }
+            Self.validateDistinctNamedFunctionValueParameters(
+                funDecl.valueParams, range: funDecl.range, diagnostics: diagnostics
+            )
 
         case .propertyDecl:
             break
 
         case .classDecl, .interfaceDecl, .objectDecl, .typeAliasDecl, .enumEntryDecl:
             break
+        }
+    }
+
+    static func validateDistinctNamedFunctionValueParameters(
+        _ valueParams: [ValueParamDecl],
+        range: SourceRange,
+        diagnostics: DiagnosticEngine
+    ) {
+        var seenNames: Set<InternedString> = []
+        for valueParam in valueParams {
+            if seenNames.contains(valueParam.name) {
+                diagnostics.error(
+                    "KSWIFTK-TYPE-0002",
+                    "Duplicate function parameter name.",
+                    range: range
+                )
+            }
+            seenNames.insert(valueParam.name)
         }
     }
 
