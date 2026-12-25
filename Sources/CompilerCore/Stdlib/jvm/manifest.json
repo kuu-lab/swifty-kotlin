@@ -107,6 +107,7 @@
     "kotlin/collections/ArrayMapIndexedNotNull.kt",
     "kotlin/collections/ArrayIterableSlice.kt",
     "kotlin/time/DurationEncoding.kt",
+    "kotlin/time/DurationParsing.kt",
     "kotlin/collections/ArrayAllEqual.kt",
     "kotlin/sequences/SequenceIfEmpty.kt",
     "kotlin/time/DurationUnit.kt",
