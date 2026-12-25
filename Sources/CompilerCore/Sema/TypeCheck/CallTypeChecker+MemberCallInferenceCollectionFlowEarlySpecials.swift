@@ -330,6 +330,20 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
+            // A named callback value has a fixed function type. For a real
+            // Set source declaration, ordinary resolution must check its
+            // parameter/return constraints and lexical overloads instead of
+            // assigning a contextual type and unconditionally binding by name.
+            if isSetReceiver, !safeCall,
+               case .nameRef = ast.arena.expr(args[0].expr),
+               resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema)?.symbol.fqName
+                    == knownNames.kotlinCollectionsSetFQName,
+               let declaration = bundledGenericOnEachSourceFunction(typeArgumentCount: 2),
+               !sema.symbols.isSyntheticStubSymbol(declaration)
+            {
+                didReturnNil = true
+                return nil
+            }
             let collectionElementType = resolvedCollectionElementType(
                 receiverID: receiverID,
                 receiverType: receiverType,

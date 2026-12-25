@@ -1,4 +1,4 @@
-import ParserProofs.Parcel
+import ParserProofs.CompilerPluginSelectionPlans
 
 set_option warningAsError true
 

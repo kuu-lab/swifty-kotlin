@@ -1562,6 +1562,9 @@ enum WasmRuntimeHelpers {
         case "kk_typeof":
             extraLocals = 2
             emitKTypeOfBody(&code, ctx: ctx)
+        case "__kk_ktypeprojection_create_checked":
+            extraLocals = 4
+            emitKTypeProjectionCheckedCreateBody(&code, ctx: ctx)
         case "__kk_ktype_create":
             extraLocals = 1
             emitKTypeCreateBody(&code, ctx: ctx)

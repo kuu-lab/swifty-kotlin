@@ -25,6 +25,8 @@ import re
 import sys
 from collections import Counter, defaultdict
 
+from check_lean_native_decide import TOKEN as LEAN_TOKEN, QUOTED, BLOCK_DELIMITER
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, "Sources", "LeanParser")
 BUDGET = 1000
@@ -35,6 +37,7 @@ COMMENT = (
 
 sys.path.insert(0, os.path.join(ROOT, "Scripts", "lean_bindings"))
 import RuntimeModules  # noqa: E402
+from check_lean_native_decide import code_tokens  # noqa: E402
 
 IMPORT_RE = re.compile(r"^import\s+([A-Za-z_][A-Za-z0-9_.]*)\s*$")
 TOKEN_RE = re.compile(r"[A-Z]+(?![a-z])|[A-Z][a-z]+|[0-9]+")
@@ -45,9 +48,10 @@ DECL_RE = re.compile(
 )
 NS_RE = re.compile(r"^namespace\s+(\S+)\s*$")
 END_RE = re.compile(r"^end(?:\s+(\S+))?\s*$")
-SECTION_RE = re.compile(r"^section(?:\s+\S+)?\s*$")
+SECTION_RE = re.compile(r"^section(?:\s+(\S+))?\s*$")
 MUTUAL_RE = re.compile(r"^mutual\s*$")
-DESCRIBE_RE = re.compile(r"^-- @describe (word|scalar)(?:\s+(\S+))?\s*$", re.M)
+# The directive is a single comment line; \s would also consume a following end.
+DESCRIBE_RE = re.compile(r"^-- @describe (word|scalar)(?:[ \t]+(\S+))?[ \t]*$", re.M)
 INIT_RE = re.compile(r"initialize_leanParserProofs_ParserProofs_Runtime_([A-Za-z][A-Za-z0-9]*)")
 IDENT_RE = re.compile(r"[A-Za-z][A-Za-z0-9]*")
 
@@ -84,34 +88,43 @@ def split_dotted(name: str) -> list[str]:
 
 
 def strip_comments(text: str) -> str:
+    """Mask Lean comments/literals before scanning declaration and scope syntax."""
     out: list[str] = []
-    i = 0
-    n = len(text)
-    while i < n:
-        if text.startswith("--", i):
-            nl = text.find("\n", i)
-            if nl == -1:
-                break
-            out.append("\n")
-            i = nl + 1
-            continue
-        if text.startswith("/-", i):
+    pos = 0
+    while match := LEAN_TOKEN.search(text, pos):
+        out.append(text[pos:match.start()])
+        end = match.end()
+        if match[0] == "--":
+            newline = text.find("\n", end)
+            end = len(text) if newline < 0 else newline
+        elif match[0] == "/-":
             depth = 1
-            i += 2
-            while i < n and depth:
-                if text.startswith("/-", i):
-                    depth += 1
-                    i += 2
-                elif text.startswith("-/", i):
-                    depth -= 1
-                    i += 2
-                else:
-                    if text[i] == "\n":
-                        out.append("\n")
-                    i += 1
+            while depth:
+                marker = BLOCK_DELIMITER.search(text, end)
+                if marker is None:
+                    raise ScanError("unterminated Lean block comment")
+                end = marker.end()
+                depth += 1 if marker[0] == "/-" else -1
+        elif match["raw"]:
+            terminator = '"' + match["hashes"]
+            close = text.find(terminator, end)
+            if close < 0:
+                raise ScanError("unterminated Lean raw string")
+            end = close + len(terminator)
+        elif match["string"]:
+            close = QUOTED.match(text, end)
+            if close is None:
+                raise ScanError("unterminated Lean string")
+            end = close.end()
+        elif not match["char"]:
+            out.append(match[0])
+            pos = end
             continue
-        out.append(text[i])
-        i += 1
+        # Preserve token separation and newlines, including a comment with no
+        # adjacent whitespace (Lean treats it as a separator).
+        out.append("".join("\n" if char == "\n" else " " for char in text[match.start():end]))
+        pos = end
+    out.append(text[pos:])
     return "".join(out)
 
 
@@ -125,8 +138,8 @@ def scan_decls(text: str) -> set[tuple[tuple[str, ...], str]] | None:
             if MUTUAL_RE.match(raw):
                 stack.append(("mut", None))
                 continue
-            if SECTION_RE.match(raw):
-                stack.append(("sec", None))
+            if section := SECTION_RE.match(raw):
+                stack.append(("sec", section.group(1)))
                 continue
             ns = NS_RE.match(raw)
             if ns:
@@ -136,6 +149,10 @@ def scan_decls(text: str) -> set[tuple[tuple[str, ...], str]] | None:
             end = END_RE.match(raw)
             if end:
                 if end.group(1):
+                    # A named section's scope is not a declaration namespace.
+                    if stack and stack[-1] == ("sec", end.group(1)):
+                        stack.pop()
+                        continue
                     parts = split_dotted(end.group(1))
                     tail = stack[-len(parts) :]
                     if len(tail) != len(parts) or any(
@@ -155,6 +172,11 @@ def scan_decls(text: str) -> set[tuple[tuple[str, ...], str]] | None:
             ns_name = tuple(part for kind, part in stack if kind == "ns" and part)
             found.add((ns_name, name))
     except ScanError:
+        return None
+    # Lean permits namespaces and sections to remain open at module EOF.
+    # Their implicit close will not happen when another source is appended
+    # inside a merged module, so leave these sources in separate files.
+    if stack:
         return None
     return found
 
@@ -207,21 +229,48 @@ def read_text(path: str) -> str:
         return handle.read()
 
 
+def header_lines(text: str) -> tuple[dict[int, str], set[int]]:
+    """Recognize active header lines, not identical text inside comments/literals."""
+    first_token: dict[int, str] = {}
+    for token, line in code_tokens(text):
+        first_token.setdefault(line, token)
+    imports = {}
+    settings = set()
+    lines = text.splitlines()
+    for index, line in enumerate(lines, 1):
+        if first_token.get(index) == "import" and (match := IMPORT_RE.match(line)):
+            imports[index] = match.group(1)
+        elif first_token.get(index) == "set_option" and line.strip() == "set_option warningAsError true":
+            settings.add(index)
+    # Remove the tool's canonical generated header comment only before the
+    # first body token, never if an identical line is part of a string value.
+    first_body = min((line for line in first_token if line not in imports and line not in settings),
+                     default=len(lines) + 1)
+    comments = set()
+    for index, line in enumerate(lines, 1):
+        if line != COMMENT:
+            continue
+        next_line = index + 1
+        while next_line <= len(lines) and not lines[next_line - 1].strip():
+            next_line += 1
+        # Already-merged sections can contain nested canonical comments; the
+        # next real section command distinguishes them from literal content.
+        if index < first_body or (next_line <= len(lines)
+                and lines[next_line - 1] == "section"
+                and first_token.get(next_line) == "section"):
+            comments.add(index)
+    return imports, settings | comments
+
+
 def import_mods(text: str) -> list[str]:
-    return [match.group(1) for line in text.splitlines() if (match := IMPORT_RE.match(line))]
+    imports, _ = header_lines(text)
+    return list(imports.values())
 
 
 def body_without_header(text: str) -> str:
-    kept = []
-    for line in text.splitlines():
-        if IMPORT_RE.match(line):
-            continue
-        if line.strip() == "set_option warningAsError true":
-            continue
-        if line == COMMENT:
-            continue
-        kept.append(line)
-    return "\n".join(kept).strip("\n")
+    imports, settings = header_lines(text)
+    return "\n".join(line for index, line in enumerate(text.splitlines(), 1)
+                     if index not in imports and index not in settings).strip("\n")
 
 
 def body_is_wrapped_sections(body: str) -> bool:
@@ -627,16 +676,9 @@ def payload(text: str, stem: str, runtime: bool) -> Counter[str]:
     if runtime:
         text = explicit_describe(text, stem)
     counts: Counter[str] = Counter()
-    for line in text.splitlines():
-        if not line.strip():
-            continue
-        if IMPORT_RE.match(line):
-            continue
-        if line.strip() == "set_option warningAsError true":
-            continue
-        if line == COMMENT:
-            continue
-        counts[line] += 1
+    for line in body_without_header(text).splitlines():
+        if line.strip():
+            counts[line] += 1
     return counts
 
 
@@ -754,12 +796,13 @@ def rewrite_imports(text: str, module_map: dict[str, str], self_module: str | No
     lines = []
     seen: set[str] = set()
     newline = text.endswith("\n")
-    for line in text.splitlines():
-        match = IMPORT_RE.match(line)
-        if not match:
+    imports, _ = header_lines(text)
+    for index, line in enumerate(text.splitlines(), 1):
+        if index not in imports:
             lines.append(line)
             continue
-        mapped = module_map.get(match.group(1), match.group(1))
+        module = imports[index]
+        mapped = module_map.get(module, module)
         if mapped == self_module or mapped in seen:
             continue
         seen.add(mapped)

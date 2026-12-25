@@ -159,6 +159,18 @@ extension CallLowerer {
     ) -> InternedString? {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         let knownNames = KnownCompilerNames(interner: interner)
+        // The runtime table implements stdlib Set contracts, not a source
+        // extension selected by overload resolution in a user scope.
+        if let chosenCallee,
+           let declaration = sema.symbols.symbol(chosenCallee),
+           declaration.kind == .function,
+           sema.symbols.isSourceBackedSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+           sema.symbols.functionSignature(for: chosenCallee)?.receiverType != nil,
+           !declaration.fqName.starts(with: knownNames.kotlinCollectionsPackage)
+        {
+            return nil
+        }
         if isSourceBackedHashSetType(nonNullReceiverType, sema: sema, interner: interner) {
             switch memberName {
             case knownNames.equals:

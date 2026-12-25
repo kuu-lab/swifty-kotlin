@@ -199,8 +199,12 @@ extension JVMClasspathIndex {
             ]),
             ("java/lang/StackTraceElement", """
             package java.lang
-            class StackTraceElement private constructor()
-            """, 0x0011, "java/lang/Object", []),
+            class StackTraceElement {
+                constructor(declaringClass: kotlin.String, methodName: kotlin.String, fileName: kotlin.String?, lineNumber: Int)
+            }
+            """, 0x0011, "java/lang/Object", [
+                method("java/lang/StackTraceElement", "<init>", [.string, .string, .reference("java/lang/String", nullable: true), .int], .reference("java/lang/StackTraceElement", nullable: false)),
+            ]),
             ("java/io/File", """
             package java.io
             class File {

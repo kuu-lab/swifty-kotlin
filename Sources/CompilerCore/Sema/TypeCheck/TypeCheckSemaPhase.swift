@@ -121,6 +121,10 @@ final class TypeCheckSemaPhase: CompilerPhase {
             )
             let (inlineLambdaArguments, inlineAnonymousFunctionArguments, suspendLambdaArguments) =
                 collectInlineLambdaArguments(ast: ast, sema: sema)
+            validateOperatorResultTypes(
+                ast: ast, sema: sema, diagnostics: ctx.diagnostics,
+                interner: ctx.interner, sourceManager: ctx.sourceManager
+            )
             validateTailrecFunctions(
                 ast: ast,
                 sema: sema,
@@ -371,6 +375,70 @@ final class TypeCheckSemaPhase: CompilerPhase {
             }
             diagnostics.error(code, message, range: ast.arena.exprRange(exprID))
         }
+    }
+
+    /// Check the final inferred or declared result of explicit source
+    /// operators. An inherited operator modifier is not itself a source
+    /// operator declaration (a valid override may narrow to Nothing).
+    private func validateOperatorResultTypes(
+        ast: ASTModule,
+        sema: SemaModule,
+        diagnostics: DiagnosticEngine,
+        interner: StringInterner,
+        sourceManager: SourceManager
+    ) {
+        func check(_ name: InternedString, symbol: SymbolID, range: SourceRange) {
+            guard sourceManager.origin(of: range.start.file) == .user,
+                  !sema.jvmClasspathStubFiles.contains(range.start.file),
+                  let signature = sema.symbols.functionSignature(for: symbol),
+                  let expected = Self.operatorResultTypeViolation(
+                      name: interner.resolve(name), returnType: signature.returnType,
+                      types: sema.types
+                  )
+            else { return }
+            diagnostics.error(
+                "KSWIFTK-SEMA-OPERATOR-RESULT-TYPE",
+                "'operator' modifier is not applicable to function: must return '\(expected)'.",
+                range: range
+            )
+        }
+
+        let declaredOperators = ast.activeDeclarationIDs.compactMap { id -> DeclID? in
+            guard !sema.unreachableTopLevelFunctionDecls.contains(id),
+                  case let .funDecl(function) = ast.arena.decl(id),
+                  function.modifiers.contains(.operator)
+            else { return nil }
+            return id
+        }.sorted { $0.rawValue < $1.rawValue }
+        for id in declaredOperators {
+            guard case let .funDecl(function) = ast.arena.decl(id),
+                  let symbol = sema.bindings.declSymbols[id]
+            else { continue }
+            check(function.name, symbol: symbol, range: function.range)
+        }
+        for id in ast.arena.explicitLocalOperatorFunctionIDs() {
+            guard case let .localFunDecl(name, _, _, _, _, _, range, _, _) = ast.arena.expr(id),
+                  let symbol = sema.bindings.identifierSymbol(for: id)
+            else { continue }
+            check(name, symbol: symbol, range: range)
+        }
+    }
+
+    static func operatorResultTypeViolation(
+        name: String,
+        returnType: TypeID,
+        types: TypeSystem
+    ) -> String? {
+        guard returnType != types.errorType,
+              let requirement = DeclarationPositionValidator.operatorResultRequirement(name)
+        else { return nil }
+        let expected: (TypeID, String)
+        switch requirement {
+        case .boolean: expected = (types.booleanType, "Boolean")
+        case .int: expected = (types.intType, "Int")
+        case .unit: expected = (types.unitType, "Unit")
+        }
+        return returnType == expected.0 ? nil : expected.1
     }
 
     /// Validate the final property type after prechecking and all accessor/body inference.

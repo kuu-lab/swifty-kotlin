@@ -37,6 +37,17 @@ final class JVMMethodEmitter {
     init(function: JVMFunction, owner: String, pool: JVMConstantPool) {
         self.function = function; self.owner = owner; self.pool = pool
     }
+    // InlineOnly is a Kotlin source-visibility contract, not a private Kotlin declaration.
+    // Keep JVMFunction's logical visibility for metadata; hide only the real implementation method.
+    // Synthetic helpers may be referenced from externally inlined bytecode and must remain accessible.
+    private func physicalAccess(_ access: UInt16) -> UInt16 {
+        guard function.isInline, !function.isSynthetic, !function.isMetadataHidden,
+              !function.isConstructor, !function.isAbstract, access & 0x1000 == 0,
+              function.annotations.contains(where: { $0.descriptor == "Lkotlin/internal/InlineOnly;" })
+        else { return access }
+        return access & ~UInt16(0x0007) | 0x0012
+    }
+
     private func sanitizeVarargs(_ access: UInt16) -> UInt16 {
         // Lowerings can append physical parameters (for example, a suspend
         // Continuation), so only the final emitted signature may keep ACC_VARARGS.
@@ -185,7 +196,7 @@ final class JVMMethodEmitter {
         let frames = try stackMaps(codeSize: code.count)
         return JVMMethodCode(
             name: try pool.utf8(function.reference.name), descriptor: try pool.utf8(function.reference.descriptor),
-            access: sanitizeVarargs((function.access ?? (function.isPrivate ? 0x000A : 0x0009)) | (function.typeParameters.contains(where: \.isReified) || function.isHiddenByDeprecation ? 0x1000 : 0) | (function.isSynchronized ? 0x0020 : 0)), code: code, stack: UInt16(maxStack),
+            access: sanitizeVarargs(physicalAccess(function.access ?? (function.isPrivate ? 0x000A : 0x0009)) | (function.typeParameters.contains(where: \.isReified) || function.isHiddenByDeprecation ? 0x1000 : 0) | (function.isSynchronized ? 0x0020 : 0)), code: code, stack: UInt16(maxStack),
             locals: UInt16(function.locals.last.map { $0.slot + $0.type.width } ?? 0), frames: frames,
             exceptions: try { () throws -> [(UInt16, UInt16, UInt16, UInt16)] in
                 let planned = LeanExceptionGuardPlanner.planTable(function.handlers.map {

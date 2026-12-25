@@ -1634,6 +1634,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "kotlin/text/StringsRangeReplacement.kt",
+      "virtualPath": "<kswiftk-jvm>/strings-range-replacement.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "kotlin/text/StringsRemoveAffixes.kt",
       "virtualPath": "<kswiftk-jvm>/remove-text-affixes.kt",
       "excludeFromStdlibBuild": true,
@@ -1651,6 +1657,12 @@
       "onlyForStdlibBuild": true
     },
     {
+      "path": "kotlin/text/StringsCommonEdges.kt",
+      "virtualPath": "<kswiftk-jvm>/strings-common-edges.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "kotlin/text/CharacterBoundaries.kt",
       "virtualPath": "<kswiftk-jvm>/character-boundaries.kt",
       "excludeFromStdlibBuild": true,
@@ -1664,6 +1676,12 @@
     {
       "path": "declarations/CharFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/char-runtime-functions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/CharsKt"
+    },
+    {
+      "path": "kotlin/text/CharISOControl.kt",
+      "virtualPath": "<kswiftk-jvm>/char-iso-control.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/CharsKt"
     },
@@ -1930,6 +1948,12 @@
       "virtualPath": "<kswiftk-jvm>/sequence-shared-filter-not-null.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/text/CharSequenceIterator.kt",
+      "virtualPath": "<kswiftk-jvm>/char-sequence-iterator.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
       "path": "declarations/CharIterator.kt",
