@@ -390,21 +390,6 @@ extension CallLowerer {
             return true
         }()
 
-        if let lowered = lowerLegacyReduceRightOrNullFallback(
-            receiverExpr: receiverExpr,
-            calleeNameStr: calleeNameStr,
-            args: args,
-            sema: sema,
-            interner: interner,
-            chosenBase64Callee: chosenBase64Callee,
-            loweredReceiverID: loweredReceiverID,
-            normalizedArgIDs: normalizedArgIDs,
-            result: result,
-            instructions: &instructions
-        ) {
-            return lowered
-        }
-
         if let storedObjectProperty = tryLowerObjectLiteralStoredPropertyRead(
             exprID,
             loweredReceiverID: loweredReceiverID,
@@ -632,8 +617,20 @@ extension CallLowerer {
                 sema: sema,
                 interner: interner
             ) != nil
-        let emissionBinding = usesSequenceCompatibility ? nil : callBinding
-        let isSuperCall = !usesSequenceCompatibility && sema.bindings.isSuperCallExpr(exprID)
+        // The bootstrap concrete reduction route has no authoritative Sema
+        // binding. Keep the previous unbound eligibility, but use normal
+        // receiver placement, callable ABI adaptation and call emission.
+        let unboundReductionCallee = chosenBase64Callee == nil
+            ? unboundConcreteCollectionReduceRightOrNullCallee(
+                memberName: calleeName,
+                receiverType: sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
+                sourceArgumentCount: args.count,
+                sema: sema,
+                interner: interner
+            ) : nil
+        let usesCompatibility = usesSequenceCompatibility || unboundReductionCallee != nil
+        let emissionBinding = usesCompatibility ? nil : callBinding
+        let isSuperCall = !usesCompatibility && sema.bindings.isSuperCallExpr(exprID)
 
         var qualifiedSuperType: SymbolID?
         if isSuperCall,
@@ -693,7 +690,8 @@ extension CallLowerer {
             sourceArgExprs: args.map(\.expr),
             sourceArgLabels: args.map(\.label),
             callExprID: exprID,
-            ast: ast
+            ast: ast,
+            unboundCompatibilityCallee: unboundReductionCallee
         )
         return result
     }
