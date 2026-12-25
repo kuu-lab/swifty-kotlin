@@ -39,8 +39,8 @@ enum JVMBuiltins {
             for (name, type) in parameters { var a = Proto(); a.int(2, index(name)); a.data(3, type); p.data(6, a.bytes) }
             return p.bytes
         }
-        func property(_ name: String, _ type: Data) -> Data {
-            var p = Proto(); p.int(11, 550); p.int(2, index(name)); p.data(3, type); p.int(7, 38); return p.bytes
+        func property(_ name: String, _ type: Data, flags: Int = 550, getterFlags: Int = 38) -> Data {
+            var p = Proto(); p.int(11, flags); p.int(2, index(name)); p.data(3, type); p.int(7, getterFlags); return p.bytes
         }
         func declaration(_ name: String, flags: Int = 6, parameters: [(String, Int)] = [], supertypes: [Data] = [], functions: [Data] = [], properties: [Data] = [], constructor: [(String, Data)]? = nil, secondaryConstructors: [[(String, Data)]] = [], nestedClasses: [String] = []) {
             var p = Proto(); p.int(1, flags); p.int(3, qualified(name))
@@ -86,7 +86,13 @@ enum JVMBuiltins {
         root.declaration("kotlin/Any", flags: 22, functions: [root.function("equals", boolean, [("other", root.type("kotlin/Any", nullable: true))], flags: 278), root.function("hashCode", int, flags: 22), root.function("toString", root.type("kotlin/String"), flags: 22)], constructor: [])
         root.declaration("kotlin/Nothing", supertypes: [any])
         root.declaration("kotlin/Annotation", flags: 102, supertypes: [any])
-        root.declaration("kotlin/Throwable", flags: 22, supertypes: [any], properties: [root.property("message", root.type("kotlin/String", nullable: true)), root.property("cause", root.type("kotlin/Throwable", nullable: true))])
+        let throwableMessage = root.type("kotlin/String", nullable: true)
+        let throwableCause = root.type("kotlin/Throwable", nullable: true)
+        root.declaration("kotlin/Throwable", flags: 22, supertypes: [any],
+                         properties: [root.property("message", throwableMessage, flags: 534, getterFlags: 22),
+                                      root.property("cause", throwableCause, flags: 534, getterFlags: 22)],
+                         constructor: [("message", throwableMessage), ("cause", throwableCause)],
+                         secondaryConstructors: [[("message", throwableMessage)], [("cause", throwableCause)], []])
         root.declaration("kotlin/Unit", flags: 326, supertypes: [any])
         root.declaration("kotlin/Comparable", flags: 102, parameters: [("T", 0)], supertypes: [any], functions: [root.function("compareTo", int, [("other", root.parameterType(0))], flags: 294)])
         let conversions = ["Byte", "Short", "Int", "Long", "Float", "Double"]
