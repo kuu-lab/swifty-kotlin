@@ -264,6 +264,10 @@ func runtimeSplitStringLimit(
     ignoreCase: Bool,
     limit: Int
 ) -> [String] {
+    // A single output field never examines the delimiter. The plain
+    // representation is already the exact UTF-16 round trip; keep the
+    // original path for the codec's U+E800 escape sequences.
+    if limit == 1, !source.utf16.contains(0xE800) { return [source] }
     if delimiter.isEmpty {
         return runtimeSplitStringOnEmptyDelimiter(source, limit: limit)
     }
