@@ -195,7 +195,6 @@ sema	^CompilerCoreKIRLoweringTests\.LambdaCaptureEligibilityTests/
 sema	^CompilerCoreKIRLoweringTests\.LambdaClosureCapturePrefixTests/
 sema	^CompilerCoreKIRLoweringTests\.LazyDelegateLockTests/
 sema	^CompilerCoreKIRLoweringTests\.ListGroupingRewriteKIRTests/
-sema	^CompilerCoreKIRLoweringTests\.ListGroupingRewritePlannerTests/
 sema	^CompilerCoreKIRLoweringTests\.LocalFunctionCaptureExpansionTests
 sema	^CompilerCoreKIRLoweringTests\.LoweringABIAndPropertyRegressionTests/testListViewChecks
 sema	^CompilerCoreKIRLoweringTests\.LoweringPassRegressionTests/dataClassArrayMemberPlanSelectsExactOverloadAndAnnotationRoute

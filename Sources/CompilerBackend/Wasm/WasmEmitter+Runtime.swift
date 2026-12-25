@@ -93,7 +93,7 @@ enum WasmRuntimeHelpers {
         "kk_op_safe_cast",
         "kk_array_tag_type",
         "__kk_string_literal_from_utf8",
-        "__kk_string_copy_into_chararray", "__kk_chararray_range_to_string", "kk_chararray_concatToString",
+        "__kk_string_copy_into_chararray", "__kk_chararray_range_to_string", "__kk_chararray_concatToString",
         "__kk_println_raw",
         "__kk_print_raw",
         "__kk_printStderr",
@@ -345,6 +345,7 @@ enum WasmRuntimeHelpers {
         "__kk_ulong_range_next",
         "__kk_range_to_list",
         "__kk_range_count",
+        "__kk_range_endExclusive",
         "__kk_range_isEmpty",
         "__kk_range_sum",
         "__kk_range_reversed",
@@ -510,24 +511,43 @@ enum WasmRuntimeHelpers {
     ]
 
     private static let fixedArityHelpers = [
+        "__kk_string_codePointCount": 1,
+        "__kk_string_codePointCount_from": 2,
+        "__kk_string_codePointCount_range": 3,
+        "kk_primitive_identity": 1,
+        "kk_list_to_string": 1,
         "kk_char_toDouble": 1,
+        "__kk_char_numeric_value": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_encodeToByteArray_range_flat": 3,
+        "__kk_builder_list_new": 1,
         "__kk_string_encodeToByteArray_charset_flat": 2,
         "__kk_string_compareTo_member": 2,
+        "__kk_string_intern": 1,
         "kk_char_toIntOrNull": 1,
+        "__kk_debugging_is_thread_state_runnable": 0,
+        "__kk_debugging_force_checked_shutdown_get": 0,
+        "__kk_debugging_force_checked_shutdown_set": 1,
+        "__kk_singleton_list_of": 1,
+        "__kk_assertions_enabled": 0,
+        "kk_assertions_set_enabled": 1,
     ]
 
     static func isEmittedHelperName(_ name: String) -> Bool {
         fixedArityHelpers[name] != nil
             || functionCalleeNames.contains(name) || wasiClockBridgeArities[name] != nil
             || name == wasiRandomSeedBridge || name == wasiCloseBridge || name == wasiReadBridge || name == wasiWriteBridge
+            || channelResultHelperArities[name] != nil
             || instantAccessorOffsets[name] != nil
+            || ktypeParameterNameGetters.contains(name)
             || throwableHelperKind(for: name) != nil
     }
 
     static func isEmittedHelperName(_ name: String, argumentCount: Int) -> Bool {
+        if let arity = channelResultHelperArities[name] { return argumentCount == arity }
         if let arity = fixedArityHelpers[name] { return argumentCount == arity }
+        if ktypeParameterNameGetters.contains(name) { return argumentCount == 1 }
+        if name == "__kk_ktypeparameter_set_upper_bounds" { return argumentCount == 2 }
         return isEmittedHelperName(name)
     }
 
@@ -794,7 +814,7 @@ enum WasmRuntimeHelpers {
         case "__kk_chararray_range_to_string":
             extraLocals = 8
             emitCharArrayRangeToStringBody(&code, ctx: ctx)
-        case "kk_chararray_concatToString":
+        case "__kk_chararray_concatToString":
             extraLocals = 0
             code.localGet(0)
             code.op(WasmOpcode.i64Eqz)
@@ -813,6 +833,10 @@ enum WasmRuntimeHelpers {
         case "__kk_string_literal_from_utf8":
             extraLocals = 1
             emitStringLiteralBody(&code, ctx: ctx)
+        case "__kk_string_intern":
+            extraLocals = 8
+            let pool = ctx.module.addGlobal(initialValue: 0, name: "$__kk_string_intern_pool")
+            emitStringInternBody(&code, ctx: ctx, poolGlobal: pool)
         case "__kk_println_raw":
             guard ctx.isWASI else { return nil }
             ctx.module.addDataSegment(offset: L.newlineAddress, bytes: [0x0A])
@@ -874,6 +898,21 @@ enum WasmRuntimeHelpers {
                 arrayLocal: 0, countLocal: 1, objectLocal: argumentCount
             )
             code.localGet(argumentCount)
+        case "__kk_singleton_list_of":
+            // Preserve the element's erased carrier (including null) and
+            // reuse the ordinary read-only List representation.
+            extraLocals = 1
+            code.i64Const(1)
+            emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
+            code.localSet(1)
+            code.localGet(1)
+            code.i64Const(0)
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "kk_array_set", 3)
+            code.op(WasmOpcode.drop)
+            code.localGet(1)
+            code.i64Const(1)
+            emitHelperCall(&code, ctx: ctx, "__kk_list_of", 2)
         case "__kk_emptyList":
             extraLocals = 2
             code.i64Const(0)
@@ -885,6 +924,34 @@ enum WasmRuntimeHelpers {
                 arrayLocal: 0, countLocal: nil, objectLocal: 1
             )
             code.localGet(1)
+        case "__kk_builder_list_new":
+            extraLocals = 2
+            // The Native bridge clamps negative internal capacity hints to
+            // zero. The public buildList overload validates its capacity.
+            code.localGet(0)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LtS)
+            code.openIf(result: .i64)
+            code.i64Const(0)
+            code.elseBranch()
+            code.localGet(0)
+            code.end()
+            // Preflight the requested storage using the checked allocation
+            // path. The raw builder ABI is nonthrowing, so a failed allocation
+            // must trap instead of returning a zero handle or using bad storage.
+            emitHelperCall(&code, ctx: ctx, "kk_array_of_nulls", 1)
+            code.localTee(1)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            code.op(WasmOpcode.unreachable)
+            code.end()
+            // The builder is not an ArrayList. It uses the ordinary List
+            // carrier with writable storage until __kk_builder_list_freeze.
+            emitListBoxBody(
+                &code, ctx: ctx, typeID: L.listTypeID, readOnly: false,
+                arrayLocal: 1, countLocal: nil, objectLocal: 2
+            )
+            code.localGet(2)
         case "__kk_builder_list_freeze", "__kk_array_list_is_read_only":
             extraLocals = 0
             emitListFreezeOrReadOnlyBody(&code, ctx: ctx, freeze: name == "__kk_builder_list_freeze")
@@ -1499,6 +1566,9 @@ enum WasmRuntimeHelpers {
         case "kk_typeof":
             extraLocals = 2
             emitKTypeOfBody(&code, ctx: ctx)
+        case "__kk_ktypeprojection_create_checked":
+            extraLocals = 4
+            emitKTypeProjectionCheckedCreateBody(&code, ctx: ctx)
         case "__kk_ktype_create":
             extraLocals = 1
             emitKTypeCreateBody(&code, ctx: ctx)
@@ -1511,10 +1581,10 @@ enum WasmRuntimeHelpers {
         case "__kk_ktypeparameter_create":
             extraLocals = 2
             emitKTypeParameterCreateBody(&code, ctx: ctx)
-        case "__kk_ktypeparameter_set_upper_bounds":
+        case _ where ktypeParameterNameGetters.contains(name) || name == "__kk_ktypeparameter_set_upper_bounds":
+            guard argumentCount == (name == "__kk_ktypeparameter_set_upper_bounds" ? 2 : 1) else { return nil }
             extraLocals = 0
-            emitStoreAt(&code, baseLocal: 0, byteOffset: 48, valueLocal: 1)
-            code.i64Const(0)
+            emitKTypeParameterNameOrBoundsBody(&code, ctx: ctx, name: name)
         case "__kk_ktype_with_nullability":
             extraLocals = 2
             emitKTypeWithNullabilityBody(&code, ctx: ctx)
@@ -1732,6 +1802,14 @@ enum WasmRuntimeHelpers {
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
             emitHelperCall(&code, ctx: ctx, "kk_function_invoke_0", 1)
             code.localSet(argumentCount)
+            // Failed initializers are retried on the next read. Preserve the
+            // thrown channel and leave both cache fields unchanged.
+            code.globalGet(ctx.thrownGlobal)
+            code.i64Truthy()
+            code.openIf()
+            code.i64Const(0)
+            code.op(WasmOpcode.return)
+            code.end()
             emitStoreAt(&code, baseLocal: 0, byteOffset: 40, valueLocal: argumentCount)
             emitStoreAtConst(&code, baseLocal: 0, byteOffset: 48, value: 1)
             code.end()
@@ -1785,6 +1863,14 @@ enum WasmRuntimeHelpers {
             code.elseBranch()
             code.i64Const(L.nullSentinel)
             code.end()
+        case "__kk_channel_result_create":
+            guard argumentCount == 3 else { return nil }
+            extraLocals = 1
+            emitChannelResultCreateBody(&code, ctx: ctx)
+        case _ where channelResultHelperArities[name] != nil:
+            guard argumentCount == 1 else { return nil }
+            extraLocals = 0
+            emitChannelResultQueryBody(&code, ctx: ctx, name: name)
         case "kk_runtime_result_get_or_throw":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
@@ -2046,6 +2132,9 @@ enum WasmRuntimeHelpers {
         case "__kk_range_count":
             extraLocals = 0
             emitRangeCountBody(&code)
+        case "__kk_range_endExclusive":
+            extraLocals = 2
+            emitRangeEndExclusiveBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_range_isEmpty":
             extraLocals = 0
             emitRangeIsEmptyBody(&code)
@@ -2261,6 +2350,12 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.i32WrapI64)
             code.op(WasmOpcode.f64ConvertI32S)
             code.op(WasmOpcode.i64ReinterpretF64)
+        case "kk_primitive_identity":
+            // Native ABI is a raw Int identity. Preserve the complete
+            // carrier bits, including signed/unsigned and floating payloads,
+            // for callable-reference adapters that still use this bridge.
+            extraLocals = 0
+            code.localGet(0)
         case "kk_char_toDouble":
             // Native bridge converts the raw UTF-16 code unit to Double.
             // Keep the i64 bit-pattern ABI rather than returning an integer.
@@ -2416,6 +2511,10 @@ enum WasmRuntimeHelpers {
         case "$__kk_wasm_console_printable_string":
             extraLocals = 8
             emitConsolePrintableStringBody(&code, ctx: ctx)
+        case "__kk_string_codePointCount", "__kk_string_codePointCount_from",
+             "__kk_string_codePointCount_range":
+            extraLocals = 9
+            emitStringCodePointCountBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "$__kk_wasm_string_utf16_step":
             extraLocals = 4
             emitStringUTF16StepBody(&code, ctx: ctx)
@@ -2485,13 +2584,16 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_string_capitalize", "__kk_wasm_string_decapitalize":
             extraLocals = 6
             emitStringCapitalizeBody(&code, ctx: ctx, argumentCount: argumentCount,
-                                     upper: name.hasSuffix("capitalize"))
+                                     upper: name == "__kk_wasm_string_capitalize")
         case "kk_char_code":
             extraLocals = 0
             code.localGet(0)
         case "__kk_char_digit_value":
             extraLocals = 0
             emitCharDigitValueBody(&code)
+        case "__kk_char_numeric_value":
+            extraLocals = 5
+            emitCharNumericValueBody(&code, ctx: ctx)
         case "kk_char_toIntOrNull":
             // The radix helper also recognizes Latin letters; the nullable
             // base-ten conversion accepts only decimal digits 0...9.
@@ -2509,17 +2611,18 @@ enum WasmRuntimeHelpers {
         case "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase":
             extraLocals = 0
             emitUnicodeCharPropertyBody(&code, ctx: ctx, name: name)
-        case "__kk_wasm_char_upper", "__kk_wasm_char_lower",
-             "__kk_char_uppercase_code", "__kk_char_lowercase_code",
-             "__kk_char_titlecase_code":
+        case "__kk_wasm_char_upper", "__kk_char_uppercase_code", "__kk_char_titlecase_code":
             extraLocals = 0
-            emitCharCaseBody(&code, upper: !name.contains("lowercase"))
-        case "__kk_wasm_char_upper_str", "__kk_wasm_char_lower_str",
-             "__kk_char_uppercase_string", "__kk_char_lowercase_string",
-             "__kk_char_titlecase_string":
+            emitCharCaseBody(&code, upper: true)
+        case "__kk_wasm_char_lower", "__kk_char_lowercase_code":
+            extraLocals = 0
+            emitCharCaseBody(&code, upper: false)
+        case "__kk_wasm_char_upper_str", "__kk_char_uppercase_string", "__kk_char_titlecase_string":
             extraLocals = 5
-            emitCharToStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount,
-                                     upper: !name.contains("lowercase"))
+            emitCharToStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount, upper: true)
+        case "__kk_wasm_char_lower_str", "__kk_char_lowercase_string":
+            extraLocals = 5
+            emitCharToStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount, upper: false)
         case "__kk_wasm_string_is_empty", "__kk_wasm_string_is_not_empty":
             extraLocals = 3
             emitStringIsEmptyOrBlankBody(&code, ctx: ctx, blank: false,
@@ -2751,6 +2854,22 @@ enum WasmRuntimeHelpers {
                 newline: name == "__kk_println_any" || name == "__kk_wasm_println_int",
                 stringificationTag: name.hasSuffix("_int") ? 14 : 1
             )
+        case "__kk_debugging_is_thread_state_runnable":
+            // A running Wasm invocation is runnable; Native's bridge also
+            // returns true. This is not a host thread/GC suspension query.
+            extraLocals = 0
+            code.i64Const(1)
+        case "__kk_debugging_force_checked_shutdown_get":
+            extraLocals = 0
+            code.globalGet(ctx.forceCheckedShutdownGlobal)
+        case "__kk_debugging_force_checked_shutdown_set":
+            extraLocals = 0
+            code.localGet(0)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64Ne)
+            code.i64ExtendFromComparison()
+            code.globalSet(ctx.forceCheckedShutdownGlobal)
+            code.i64Const(0)
         case "__kk_wasm_noop":
             extraLocals = 0
             code.i64Const(0)
@@ -2759,7 +2878,7 @@ enum WasmRuntimeHelpers {
             ctx.module.addDataSegment(offset: L.newlineAddress, bytes: [0x0A])
             extraLocals = 0
             emitPrintlnEmptyBody(&code, ctx: ctx)
-        case "__kk_wasm_list_to_string":
+        case "kk_list_to_string", "__kk_wasm_list_to_string":
             extraLocals = 6
             emitCollectionToStringBody(&code, ctx: ctx, mode: .list,
                                        argumentCount: argumentCount)
@@ -2858,6 +2977,17 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_join_to_string_full":
             extraLocals = 10
             emitJoinToStringFullBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_assertions_enabled":
+            extraLocals = 0
+            code.globalGet(ctx.assertionsEnabledGlobal)
+        case "kk_assertions_set_enabled":
+            extraLocals = 0
+            code.localGet(0)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64Ne)
+            code.i64ExtendFromComparison()
+            code.globalSet(ctx.assertionsEnabledGlobal)
+            code.i64Const(0)
         case "__kk_wasm_error", "__kk_wasm_todo":
             extraLocals = 0
             emitErrorTodoBody(&code, ctx: ctx, todo: name == "__kk_wasm_todo",

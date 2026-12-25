@@ -20,6 +20,11 @@ internal external fun __kkCoroutineScopeNewWithContext(context: CoroutineContext
 @KsSymbolName("kk_coroutine_current_context")
 internal external fun __kkCurrentCoroutineContext(): CoroutineContext
 
+// Keep the ambient runtime job/scope cancellation check used by the internal
+// Flow and Select loops. It is not the public receiver-based ensureActive API.
+@KsSymbolName("kk_ensure_active")
+internal external fun __kkEnsureActive()
+
 @DelicateCoroutinesApi
 public object GlobalScope : CoroutineScope {
     override val coroutineContext: CoroutineContext

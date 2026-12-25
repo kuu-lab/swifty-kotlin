@@ -829,6 +829,119 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Or)
     }
 
+    /// Count Unicode code points in a checked UTF-16 code-unit span.
+    /// A surrogate pair counts as one only if both units lie in the span.
+    static func emitStringCodePointCountBody(
+        _ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int
+    ) {
+        let length = argumentCount, start = length + 1, end = length + 2
+        let index = length + 3, cursor = length + 4, record = length + 5
+        let unit = length + 6, previousHigh = length + 7, count = length + 8
+        // Like Native, this bridge accepts a String carrier, not an
+        // arbitrary CharSequence object with a different storage layout.
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.stringTypeID)
+        code.op(WasmOpcode.i64Ne)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        code.localGet(0)
+        code.i64Const(-1)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
+        code.localSet(length)
+        if argumentCount >= 2 { code.localGet(1) } else { code.i64Const(0) }
+        code.localSet(start)
+        code.localGet(argumentCount >= 3 ? 2 : length)
+        code.localSet(end)
+        code.localGet(start)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.localGet(start)
+        code.localGet(end)
+        code.op(WasmOpcode.i64GtS)
+        code.op(WasmOpcode.i32Or)
+        code.localGet(end)
+        code.localGet(length)
+        code.op(WasmOpcode.i64GtS)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        for (offset, text) in [(start, "startIndex="), (end, ", endIndex="), (length, ", length=")] {
+            emitLiteralString(&code, ctx: ctx, text)
+            if offset != start {
+                emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+            }
+            code.localGet(offset)
+            code.i64Const(14) // raw signed Int diagnostic
+            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        }
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_index_out_of_bounds_exception_new_message")
+        code.end()
+        code.localGet(start)
+        code.localSet(index)
+        code.localGet(0)
+        code.localGet(start)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
+        code.localSet(cursor)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(index)
+        code.localGet(end)
+        code.op(WasmOpcode.i64GeS)
+        code.brIf(1)
+        code.localGet(0)
+        code.localGet(cursor)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_step", 2)
+        code.localTee(record)
+        code.i64Const(-1)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        code.localGet(record)
+        code.i64Const(0xFFFF)
+        code.op(WasmOpcode.i64And)
+        code.localSet(unit)
+        code.localGet(previousHigh)
+        code.i64Truthy()
+        code.localGet(unit)
+        code.i64Const(0xDC00)
+        code.op(WasmOpcode.i64GeU)
+        code.op(WasmOpcode.i32And)
+        code.localGet(unit)
+        code.i64Const(0xDFFF)
+        code.op(WasmOpcode.i64LeU)
+        code.op(WasmOpcode.i32And)
+        code.op(WasmOpcode.i32Eqz)
+        code.openIf()
+        code.localGet(count)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(count)
+        code.end()
+        code.localGet(unit)
+        code.i64Const(0xD800)
+        code.op(WasmOpcode.i64GeU)
+        code.localGet(unit)
+        code.i64Const(0xDBFF)
+        code.op(WasmOpcode.i64LeU)
+        code.op(WasmOpcode.i32And)
+        code.i64ExtendFromComparison()
+        code.localSet(previousHigh)
+        code.localGet(record)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64ShrU)
+        code.localSet(cursor)
+        code.localGet(index)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(index)
+        code.br(0)
+        code.end()
+        code.end()
+        code.localGet(count)
+    }
+
     /// Kotlin String.compareTo returns the first differing UTF-16 unit's
     /// difference, or the length difference when one string is a prefix.
     /// The private sorting helper has a separate three-way result contract.
@@ -3152,6 +3265,95 @@ extension WasmRuntimeHelpers {
         code.elseBranch()
         emitSearch(&code, nonASCIICharDigits[...])
         code.end()
+    }
+
+    // Native uses the host's UnicodeScalar.Properties.numericValue. Keep
+    // that same data source for Wasm, including fractions, historic scripts
+    // and supplementary scalars; decimal/radix classification stays separate.
+    // Sparse records {UInt32 scalar, Int32 result}, sorted by scalar.
+    private static let unicodeCharNumericData: [UInt8] = {
+        var records: [UInt8] = []
+        func appendWord(_ word: UInt32) {
+            for shift in [0, 8, 16, 24] {
+                records.append(UInt8(truncatingIfNeeded: word >> shift))
+            }
+        }
+        for raw in 0...0x10FFFF {
+            guard let scalar = UnicodeScalar(raw), let value = scalar.properties.numericValue else {
+                continue
+            }
+            let result: Int32
+            if value.isFinite, value >= 0, value == value.rounded(), value <= Double(Int32.max) {
+                result = Int32(value)
+            } else {
+                result = -2
+            }
+            appendWord(UInt32(raw))
+            appendWord(UInt32(bitPattern: result))
+        }
+        return records
+    }()
+
+    static func emitCharNumericValueBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let offset = ctx.dataOffset(for: unicodeCharNumericData)
+        let low = 1, high = 2, mid = 3, address = 4, scalar = 5
+        code.localGet(0)
+        code.i64Const(0x10FFFF)
+        code.op(WasmOpcode.i64GtU)
+        code.openIf()
+        code.i64Const(-1)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.i64Const(Int64(unicodeCharNumericData.count / 8))
+        code.localSet(high)
+        // Half-open binary search over the compact static table.
+        code.openBlock()
+        code.openLoop()
+        code.localGet(low)
+        code.localGet(high)
+        code.op(WasmOpcode.i64GeU)
+        code.brIf(1)
+        code.localGet(low)
+        code.localGet(high)
+        code.op(WasmOpcode.i64Add)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64ShrU)
+        code.localTee(mid)
+        code.i64Const(8)
+        code.op(WasmOpcode.i64Mul)
+        code.i64Const(offset)
+        code.op(WasmOpcode.i64Add)
+        code.localTee(address)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Load(offset: 0)
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.localSet(scalar)
+        code.localGet(0)
+        code.localGet(scalar)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.localGet(address)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Load(offset: 4)
+        code.op(WasmOpcode.i64ExtendI32S)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(0)
+        code.localGet(scalar)
+        code.op(WasmOpcode.i64LtU)
+        code.openIf()
+        code.localGet(mid)
+        code.localSet(high)
+        code.elseBranch()
+        code.localGet(mid)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(low)
+        code.end()
+        code.br(0)
+        code.end()
+        code.end()
+        code.i64Const(-1)
     }
 
     static func emitCharCaseBody(_ code: inout WasmCode, upper: Bool) {

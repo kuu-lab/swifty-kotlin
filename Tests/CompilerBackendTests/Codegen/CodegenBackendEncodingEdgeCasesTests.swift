@@ -83,19 +83,19 @@ struct CodegenBackendEncodingEdgeCasesTests {
                 HexFormat(
                     upperCase = false,
                     bytes = BytesHexFormat(
-                    bytesPerLine = 2147483647,
-                    bytesPerGroup = 2147483647,
-                    groupSeparator = "  ",
-                    byteSeparator = "",
-                    bytePrefix = "",
-                    byteSuffix = ""
-                ),
+                        bytesPerLine = 2147483647,
+                        bytesPerGroup = 2147483647,
+                        groupSeparator = "  ",
+                        byteSeparator = "",
+                        bytePrefix = "",
+                        byteSuffix = ""
+                    ),
                     number = NumberHexFormat(
-                    prefix = "",
-                    suffix = "",
-                    removeLeadingZeros = false,
-                    minLength = 1
-                )
+                        prefix = "",
+                        suffix = "",
+                        removeLeadingZeros = false,
+                        minLength = 1
+                    )
                 )
                 """
                 + "\n"
