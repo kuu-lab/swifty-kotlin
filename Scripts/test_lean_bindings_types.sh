@@ -92,6 +92,34 @@ for inputs, outputs, input_base, output_base in (
     if outputs[-1][1] == "Array UInt64":
         assert "writeWord ctx (3 + j).toUInt64" in body
 
+# Bulk array output is scan-specific even for the same function name.
+bulk_name = "ParserProofs.Runtime.DeflateHuffman.run"
+bulk_scan = "\n".join(Generate.lean_scan_operation(
+    bulk_name, [["words", "Array UInt64"]], [["cells", "Array UInt64"]], 1, {}, {}
+))
+bulk_fixed = "\n".join(Generate.lean_fixed_variable_operation(
+    bulk_name, [["count", "UInt64"]], [["cells", "Array UInt64"]], 1, {}, {}
+))
+assert "writeWords ctx 0 result.cells" in bulk_scan
+assert "writeWords ctx" not in bulk_fixed
+assert "writeWord ctx (0 + j).toUInt64" in bulk_fixed
+assert "return ((0 + outCount) : Nat).toUInt64" in bulk_scan and "return ((0 + outCount) : Nat).toUInt64" in bulk_fixed
+
+# A scalar operation's Swift records do not need a word transport wrapper.
+record_only = Generate.swift_operation("ScalarOnly", [["flag", "Bool"]], [["mode", enum_a]], None)
+assert record_only == Generate.swift_records("ScalarOnly", [["flag", "Bool"]], [["mode", enum_a]])
+assert not any("LeanWordRequest" in line or "LeanScanRequest" in line for line in record_only)
+for operation, args in (
+    (Generate.lean_scan_operation, [["bytes", "ByteArray"]]),
+    (Generate.lean_fixed_variable_operation, [["count", "UInt64"]]),
+):
+    try:
+        operation("Demo.bad", args, [["array", "Array UInt64"], ["tail", "UInt64"]], 1, {}, {})
+    except ValueError as error:
+        assert str(error) == "Array UInt64 output must be the only array output and come last in Demo.bad"
+    else:
+        raise AssertionError("accepted non-trailing array output")
+
 # Reordering enum cases must change both word key and scalar symbol.
 enum_a_reordered = {"kind": "enum", "name": "ParserProofs.Demo.Mode", "cases": ["default", "in", "class"]}
 op1 = ops[0]["signature"]
