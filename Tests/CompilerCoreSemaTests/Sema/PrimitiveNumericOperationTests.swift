@@ -74,6 +74,23 @@ struct PrimitiveBitFunctionTypeTests {
         }
     }
 
+    @Test(arguments: [
+        ("Byte", "Short", "Int"), ("Short", "Float", "Float"), ("Int", "Long", "Long"),
+        ("Long", "Float", "Float"), ("Float", "Double", "Double"), ("Double", "Byte", "Double"),
+    ])
+    func signedAdditionSelectsAPromotedPrimitiveMember(receiver: String, operand: String, result: String) throws {
+        let context = try semaContext(from: """
+        fun \(receiver).probe(rhs: \(operand)): \(result) = plus(other = rhs)
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: "plus", in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let symbol = try #require(sema.symbols.symbol(callee))
+        #expect(symbol.fqName.map(context.interner.resolve) == ["kotlin", receiver, "plus"])
+        #expect(symbol.flags.contains(.operatorFunction))
+    }
+
     @Test
     func testLongBitFunctionsAndCompoundAssignmentsTypeCheck() throws {
         try withTemporaryFiles(contents: Self.sources) { paths in

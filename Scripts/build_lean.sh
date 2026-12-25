@@ -112,6 +112,18 @@ if [[ ${1:-} == --verify ]]; then
     exit 0
 fi
 
+# xargs -P 0 requests unbounded workers, not zero workers. Reject an
+# invalid explicit limit before generating artifacts or invoking the toolchain.
+case "${1:-}" in
+    --generate-enum-codes|--generate-bindings|--print-compile-config-key) ;;
+    *)
+        if [[ -n "${LEAN_BUILD_JOBS:-}" && ! "$LEAN_BUILD_JOBS" =~ ^[1-9][0-9]*$ ]]; then
+            echo 'error: LEAN_BUILD_JOBS must be a positive integer' >&2
+            exit 2
+        fi
+        ;;
+esac
+
 c_compiler=${CC:-}
 if [[ $(uname -s) == Darwin ]]; then
     sdk_root=${SDKROOT:-}
@@ -239,7 +251,8 @@ generate_bindings() {
         printf '%s\n' "${describes[@]}" | LC_ALL=C sort -k3,3
     } > "$schema_source"
     (cd "$source_dir" && "$lean_prefix/bin/lake" env "$lean_prefix/bin/lean" "$schema_source") > "$build_dir/schema.jsonl"
-    python3 -B "$binding_tools/Generate.py" "$build_dir" < "$build_dir/schema.jsonl"
+    python3 -B "$binding_tools/Generate.py" "$build_dir" \
+        --expected-directives "$build_dir/describe-directives.txt" < "$build_dir/schema.jsonl"
     cat "$build_dir/GeneratedEnumCodes.swift" "$build_dir/Generated.swift" "$build_dir/Scalar.swift" > "$build_dir/GeneratedLeanBindings.swift"
 }
 binding_output() {
@@ -317,10 +330,10 @@ done < "$bridge_paths_file"
 
 c_jobs=${LEAN_BUILD_JOBS:-}
 if [[ -z "$c_jobs" ]]; then
-    if command -v nproc >/dev/null 2>&1; then
-        c_jobs=$(nproc)
-    elif command -v sysctl >/dev/null 2>&1; then
-        c_jobs=$(sysctl -n hw.logicalcpu 2>/dev/null || echo 4)
+    if command -v nproc >/dev/null 2>&1 && c_jobs=$(nproc) && [[ "$c_jobs" =~ ^[1-9][0-9]*$ ]]; then
+        :
+    elif command -v sysctl >/dev/null 2>&1 && c_jobs=$(sysctl -n hw.logicalcpu 2>/dev/null) && [[ "$c_jobs" =~ ^[1-9][0-9]*$ ]]; then
+        :
     else
         c_jobs=4
     fi

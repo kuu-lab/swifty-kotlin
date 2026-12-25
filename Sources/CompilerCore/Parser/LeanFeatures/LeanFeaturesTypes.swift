@@ -194,6 +194,38 @@ extension LeanParser {
         }
     }
 
+    // A terminal root has five possible input shapes. Populate the immutable
+    // table through the same Lean graph search rather than reproduce its
+    // mapped/captured rule in Swift. Nonterminal searches retain their original
+    // graph transport and never consult the table.
+    private static let typeVariableTerminalDecisions: [Bool]? = {
+        let root = TypeID(rawValue: 0)
+        let nodes: [TypeVariableNode] = (0 ..< 4).map { bits in
+            .parameter(isMapped: bits & 1 != 0, isCaptured: bits & 2 != 0)
+        } + [.children([])]
+        var decisions: [Bool] = []
+        for node in nodes {
+            guard let matches = containsTypeVariable(root: root, loadNode: { _ in node }) else { return nil }
+            decisions.append(matches)
+        }
+        return decisions
+    }()
+
+    static func containsTerminalTypeVariable(root: TypeID, node: TypeVariableNode) -> Bool? {
+        let index: Int
+        switch node {
+        case let .parameter(isMapped, isCaptured):
+            index = (isMapped ? 1 : 0) | (isCaptured ? 2 : 0)
+        case let .children(children):
+            precondition(children.isEmpty, "Expected a terminal type variable node")
+            index = 4
+        }
+        if let decisions = typeVariableTerminalDecisions { return decisions[index] }
+        // If initialization failed, retain the original search and its failure
+        // semantics instead of permanently memoizing an unavailable binding.
+        return containsTypeVariable(root: root, loadNode: { _ in node })
+    }
+
     static func containsTypeVariable(
         root: TypeID,
         loadNode: @escaping (TypeID) -> TypeVariableNode
