@@ -126,6 +126,10 @@ existing backend markers, and merge the case into its domain once the separate
 contract is no longer needed. Do not fold the ten independent compile-reject
 inputs into executable suites.
 
+- `property_reference_delegate_operator_scope.kt` keeps the original file-wide
+  competing `Any.getValue` / `Any.setValue` extensions isolated. Adding them to
+  `classes_delegation.kt` shadows unrelated property-reference delegates and
+  changes their return-type resolution, even on stock Kotlin.
 - `reified_captured_collection_checks_jvm.kt` and
   `array_constructor_reified_contracts_jvm.kt` retain original source and
   output files (only JVM diff markers added), because Swift ABI/official-runtime
