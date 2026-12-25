@@ -80,6 +80,13 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
+        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
+        if isSequenceLikeType(nonNullReceiverType, sema: sema, interner: interner),
+           memberName == interner.intern("flatMap") || memberName == interner.intern("flatMapIndexed") {
+            // No unresolved static Sequence fallback; preserve the selected declaration.
+            // Iterable compatibility is intentionally unchanged.
+            return nil
+        }
         func useIterableFallback(_ nonNullType: TypeID) -> Bool {
             (sema.bindings.isCollectionExpr(receiverExpr)
                 || isIterableOrCollectionInterfaceType(nonNullType, sema: sema, interner: interner))
@@ -764,6 +771,25 @@ extension CallLowerer {
             queue.append(contentsOf: sema.symbols.directSupertypes(for: currentID))
         }
         return nil
+    }
+
+    /// Compatibility for explicitly unbound, one-argument concrete
+    /// collection reductions. Keep the former early route's receiver scope;
+    /// the ordinary emitter owns argument and exception ABI adaptation.
+    func unboundConcreteCollectionReduceRightOrNullCallee(
+        memberName: InternedString,
+        receiverType: TypeID,
+        sourceArgumentCount: Int,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> InternedString? {
+        let nonNullType = sema.types.makeNonNullable(receiverType)
+        guard memberName == KnownCompilerNames(interner: interner).reduceRightOrNull,
+              sourceArgumentCount == 1,
+              isConcreteCollectionLikeType(nonNullType, sema: sema, interner: interner),
+              !isSequenceLikeType(nonNullType, sema: sema, interner: interner)
+        else { return nil }
+        return interner.intern("kk_sequence_reduceRightOrNull")
     }
 
     func unresolvedCollectionMemberCallee(
