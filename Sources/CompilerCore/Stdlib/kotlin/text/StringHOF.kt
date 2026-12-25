@@ -113,7 +113,7 @@ public fun CharSequence.replaceRange(
 public fun CharSequence.replaceRange(range: IntRange, replacement: CharSequence): CharSequence =
     replaceRange(range.start, range.endInclusive + 1, replacement)
 
-public fun String.filter(predicate: (Char) -> Boolean): String {
+public inline fun String.filter(predicate: (Char) -> Boolean): String {
     val sb = StringBuilder()
     var i = 0
     val sz = length
@@ -125,7 +125,7 @@ public fun String.filter(predicate: (Char) -> Boolean): String {
     return sb.toString()
 }
 
-public fun String.filterNot(predicate: (Char) -> Boolean): String {
+public inline fun String.filterNot(predicate: (Char) -> Boolean): String {
     val sb = StringBuilder()
     var i = 0
     val sz = length
