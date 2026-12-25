@@ -2817,6 +2817,16 @@ private fun caseIterableAllEqual() {
     println(firstPositiveIterableEquality(SearchInput(listOf(-1, 4, 8))))
 }
 
+private class SingleObservedList(private val values: List<String?>) : AbstractList<String?>() {
+    val events = mutableListOf<String>()
+    override val size: Int
+        get() { events.add("size"); return values.size }
+    override fun get(index: Int): String? {
+        events.add("get:$index")
+        return values[index]
+    }
+}
+
 private fun caseCollectionCardinality() {
     val single: List<String?> = listOf("one")
     val singleNull: List<String?> = listOf(null)
@@ -2841,6 +2851,23 @@ private fun caseCollectionCardinality() {
     for (source in manyValues) {
         println(source.singleOrNull())
         try { println(source.single()) } catch (_: IllegalArgumentException) { println("multiple") }
+    }
+    for (values in listOf(emptyList<String?>(), listOf(null), listOf("a", "b"))) {
+        val observed = SingleObservedList(values)
+        try { println("list:${observed.single()}:${observed.events}") }
+        catch (e: NoSuchElementException) { println("${e.message}:${observed.events}") }
+        catch (e: IllegalArgumentException) { println("${e.message}:${observed.events}") }
+        observed.events.clear()
+        val source: Iterable<String?> = observed
+        try { println("iterable:${source.single()}:${observed.events}") }
+        catch (e: NoSuchElementException) { println("${e.message}:${observed.events}") }
+        catch (e: IllegalArgumentException) { println("${e.message}:${observed.events}") }
+        observed.events.clear()
+        println("nullable:${source.singleOrNull()}:${observed.events}")
+        val different: Iterable<String?> = Iterable { values.iterator() }
+        try { println("iterator:${different.single()}") }
+        catch (e: NoSuchElementException) { println(e.message) }
+        catch (e: IllegalArgumentException) { println(e.message) }
     }
 }
 
