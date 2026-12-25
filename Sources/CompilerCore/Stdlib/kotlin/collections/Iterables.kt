@@ -398,11 +398,6 @@ public inline fun <T> Iterable<T>.first(predicate: (T) -> Boolean): T {
     throw NoSuchElementException("Collection contains no element matching the predicate.")
 }
 
-public fun <T> Iterable<T>.firstOrNull(): T? {
-    for (element in this) return element
-    return null
-}
-
 public inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
     for (element in this) {
         if (predicate(element)) return element
@@ -521,12 +516,6 @@ public fun <@kotlin.internal.OnlyInputTypes T> Iterable<T>.lastIndexOf(element: 
         index++
     }
     return lastIndex
-}
-
-public fun <T> Iterable<T>.lastOrNull(): T? {
-    var last: T? = null
-    for (element in this) last = element
-    return last
 }
 
 public inline fun <T> Iterable<T>.lastOrNull(predicate: (T) -> Boolean): T? {
