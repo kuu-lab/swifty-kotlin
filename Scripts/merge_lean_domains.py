@@ -705,9 +705,13 @@ def check_plan(sources: list[Source], bins: list[Bin], module_map: dict[str, str
             if len(text.splitlines()) > BUDGET:
                 raise SystemExit(f"{bin.rel} is {len(text.splitlines())} lines")
             after.update(payload(text, bin.name, bin.layer == "runtime"))
-            extra_section += len(bin.files)
-            extra_end += len(bin.files)
             for source in bin.files:
+                body = body_without_header(source.text)
+                if source.layer == "runtime":
+                    body = explicit_describe(body, source.stem)
+                if not body_is_wrapped_sections(body):
+                    extra_section += 1
+                    extra_end += 1
                 if describe_names(source.text, source.stem) != describe_names(
                     explicit_describe(source.text, source.stem), source.stem
                 ):
