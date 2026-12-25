@@ -85,32 +85,6 @@ public inline fun <K, V> Map<K, V>.filterNot(predicate: (Map.Entry<K, V>) -> Boo
     return result as Map<K, V>
 }
 
-@IgnorableReturnValue
-public inline fun <K, V, M : MutableMap<in K, in V>> Map<out K, V>.filterTo(
-    destination: M,
-    predicate: (Map.Entry<K, V>) -> Boolean
-): M {
-    for (entry in this.entries) {
-        if (predicate(entry)) {
-            destination.put(entry.key, entry.value)
-        }
-    }
-    return destination
-}
-
-@IgnorableReturnValue
-public inline fun <K, V, M : MutableMap<in K, in V>> Map<out K, V>.filterNotTo(
-    destination: M,
-    predicate: (Map.Entry<K, V>) -> Boolean
-): M {
-    for (entry in this.entries) {
-        if (!predicate(entry)) {
-            destination.put(entry.key, entry.value)
-        }
-    }
-    return destination
-}
-
 @Suppress("UNCHECKED_CAST")
 public inline fun <K, V> Map<out K, V>.filterKeys(predicate: (K) -> Boolean): Map<K, V> {
     val result = mutableMapOf<K, V>()

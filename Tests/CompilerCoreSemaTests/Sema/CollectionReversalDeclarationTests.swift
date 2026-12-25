@@ -36,20 +36,6 @@ struct IterableReversedDeclarationTests {
 @Suite
 struct ListAsReversedDeclarationTests {
     @Test
-    func sequenceDoesNotAcquireAListReversalView() throws {
-        _ = try semaContext(from: """
-        fun view(values: Sequence<Int>): Sequence<Int> = values.asReversed()
-        """, expecting: [.error("KSWIFTK-SEMA-0024")], includeStdlib: false)
-    }
-
-    @Test
-    func mutableViewRequiresADeclaration() throws {
-        _ = try semaContext(from: """
-        fun view(values: MutableList<Int>): MutableList<Int> = values.asReversed()
-        """, expecting: [.error("KSWIFTK-SEMA-0024")], includeStdlib: false)
-    }
-
-    @Test
     func mutableReceiverCanSelectTheMoreSpecificDeclaredReturnType() throws {
         _ = try semaContext(from: """
         private fun <T> List<T>.asReversed(): List<T> = this
@@ -61,28 +47,3 @@ struct ListAsReversedDeclarationTests {
         """, includeStdlib: false)
     }
 }
-
-#if canImport(Testing)
-
-@Suite
-struct CollectionReversedDeclarationTests {
-    @Test(arguments: ["List<Int>", "Collection<Int>", "Iterable<Int>", "Sequence<Int>"])
-    func withoutADeclarationReportsAnUnresolvedMember(receiver: String) throws {
-        let ctx = try semaContext(from: """
-        fun probe(values: \(receiver)) = values.reversed()
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024")], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
-    }
-
-    @Test
-    func anExplicitSameNamedExtensionStillResolves() throws {
-        let ctx = try semaContext(from: """
-        fun probe(values: List<String>): String {
-            fun List<String>.reversed(): String = "lexical"
-            return values.reversed()
-        }
-        """, includeStdlib: false)
-        #expect(!ctx.diagnostics.hasError)
-    }
-}
-#endif

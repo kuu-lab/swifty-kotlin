@@ -282,6 +282,21 @@ extension OverloadResolver {
         typeSystem: TypeSystem
     ) -> Bool {
         guard !typeVarBySymbol.isEmpty else { return false }
+        // Only terminal roots bypass the callback graph walk. The decision is
+        // still obtained from Lean; compound types retain the existing search.
+        switch typeSystem.kind(of: type) {
+        case let .typeParam(parameter):
+            return requireLeanResult(LeanParser.containsTerminalTypeVariable(
+                root: type, node: .parameter(
+                    isMapped: typeVarBySymbol[parameter.symbol] != nil,
+                    isCaptured: parameter.capture != nil
+                )
+            ))
+        case .intersection, .classType, .kClassType, .functionType:
+            break
+        default:
+            return requireLeanResult(LeanParser.containsTerminalTypeVariable(root: type, node: .children([])))
+        }
         return requireLeanResult(LeanParser.containsTypeVariable(root: type) { type in
             switch typeSystem.kind(of: type) {
             case let .typeParam(parameter):
