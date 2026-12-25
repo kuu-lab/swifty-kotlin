@@ -9,6 +9,7 @@
     "kotlin/collections/ArrayGetOrNull/Arrays.kt.tmpl",
     "kotlin/collections/IterableFilterNotNullTo.kt",
     "kotlin/collections/ArraySliceArrayCollection.kt",
+    "kotlin/collections/CollectionNullableEnds.kt",
     "kotlin/collections/ArraySortedSet.kt",
     "kotlin/Pair/Pair.kt",
     "kotlin/collections/ArraySelectorExtrema.kt",
@@ -984,6 +985,7 @@
       "path": "kotlin/collections/CollectionNullableEnds.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collection-nullable-ends.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {

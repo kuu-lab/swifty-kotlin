@@ -20,11 +20,6 @@ public inline fun <T> List<T>.first(predicate: (T) -> Boolean): T {
     throw NoSuchElementException("Collection contains no element matching the predicate.")
 }
 
-public fun <T> List<T>.firstOrNull(): T? {
-    if (size == 0) return null
-    return this[0]
-}
-
 public inline fun <T> List<T>.firstOrNull(predicate: (T) -> Boolean): T? {
     var i = 0
     val sz = size
@@ -60,11 +55,6 @@ public inline fun <T> List<T>.last(predicate: (T) -> Boolean): T {
         i--
     }
     throw NoSuchElementException("List contains no element matching the predicate.")
-}
-
-public fun <T> List<T>.lastOrNull(): T? {
-    if (size == 0) return null
-    return this[size - 1]
 }
 
 public fun <T> List<T>.lastOrNull(predicate: (T) -> Boolean): T? {

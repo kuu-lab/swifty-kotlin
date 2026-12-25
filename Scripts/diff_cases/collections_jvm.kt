@@ -4159,7 +4159,50 @@ private fun caseIterableFlatDestinations() {
     println("escape=$escaped:$escape")
 }
 
+private class SharedNullableEndsList(private val values: List<String?>) : AbstractList<String?>() {
+    val trace = StringBuilder()
+    override val size: Int get() { trace.append("S;"); return values.size }
+    override fun isEmpty(): Boolean { trace.append("E;"); return values.isEmpty() }
+    override fun get(index: Int): String? { trace.append("G$index;"); return values[index] }
+    override fun iterator(): Iterator<String?> { trace.append("I;"); return values.iterator() }
+}
+
+private class SharedNullableEndsIterable(private val values: List<String?>) : Iterable<String?> {
+    val trace = StringBuilder()
+    private var used = false
+    override fun iterator(): Iterator<String?> {
+        if (used) throw IllegalStateException("second")
+        used = true
+        trace.append("I;")
+        val delegate = values.iterator()
+        return object : Iterator<String?> {
+            override fun hasNext(): Boolean { trace.append("H;"); return delegate.hasNext() }
+            override fun next(): String? { trace.append("N;"); return delegate.next() }
+        }
+    }
+}
+
+private fun sharedNullableEndsProbe() {
+    for (values in listOf(emptyList<String?>(), listOf(null), listOf("a", null, "b"))) {
+        val list = SharedNullableEndsList(values)
+        val typed: List<String?> = list
+        println("${typed.firstOrNull()}:${list.trace}")
+        list.trace.clear()
+        println("${typed.lastOrNull()}:${list.trace}")
+        val erased: Iterable<String?> = list
+        list.trace.clear()
+        println("${erased.firstOrNull()}:${list.trace}")
+        list.trace.clear()
+        println("${erased.lastOrNull()}:${list.trace}")
+        val first = SharedNullableEndsIterable(values)
+        println("${first.firstOrNull()}:${first.trace}")
+        val last = SharedNullableEndsIterable(values)
+        println("${last.lastOrNull()}:${last.trace}")
+    }
+}
+
 private fun caseCollectionNullableEnds() {
+    sharedNullableEndsProbe()
     val list: List<String?> = listOf(null, "middle", "last")
     val asIterable: Iterable<String?> = list
     val onlyIterator: Iterable<String?> = SearchInput(list)
