@@ -31,6 +31,10 @@ extension ControlFlowTypeChecker {
                     || !layout.mutableFlags.isEmpty)
         } ?? false
 
+        if !usesNameBasedDestructuring {
+            diagnoseDuplicateDestructuringBindings(names, range: range, ctx: declCtx)
+        }
+
         for (index, name) in names.enumerated() {
             let entryMutable = layout.flatMap { layout in
                 layout.mutableFlags.indices.contains(index) ? layout.mutableFlags[index] : nil
@@ -179,6 +183,10 @@ extension ControlFlowTypeChecker {
                 || layout?.properties.contains { $0 != nil } == true
                 || layout?.mutableFlags.isEmpty == false)
 
+        if !usesNameBasedDestructuring {
+            diagnoseDuplicateDestructuringBindings(names, range: range, ctx: ctx)
+        }
+
         var bodyLocals = locals
 
         func bindEntry(_ name: InternedString?, index: Int, componentType: TypeID, sourceName: String) {
@@ -311,6 +319,26 @@ extension ControlFlowTypeChecker {
         )
         sema.bindings.bindExprType(id, type: sema.types.unitType)
         return sema.types.unitType
+    }
+
+    /// A missing name is an ignored positional entry, not a binding. An
+    /// escaped underscore is an ordinary interned name and can conflict.
+    private func diagnoseDuplicateDestructuringBindings(
+        _ names: [InternedString?],
+        range: SourceRange,
+        ctx: TypeInferenceContext
+    ) {
+        var seen: Set<InternedString> = []
+        var reported: Set<InternedString> = []
+        for name in names.compactMap({ $0 }) {
+            if !seen.insert(name).inserted, reported.insert(name).inserted {
+                ctx.sema.diagnostics.error(
+                    "KSWIFTK-SEMA-DESTRUCTURING-REDECLARATION",
+                    "Conflicting destructuring declarations: '\(ctx.interner.resolve(name))'.",
+                    range: range
+                )
+            }
+        }
     }
 
     private func inferNameBasedForDestructuringProperty(
