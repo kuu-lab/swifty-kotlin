@@ -187,14 +187,20 @@ extension CollectionLiteralLoweringSupport {
         if lookup.mutableMapConstructorNames.contains(callee), mutableMapConstructorName == nil {
             return
         }
-        if lookup.listFactoryNames.contains(callee) || lookup.mutableListConstructorNames.contains(callee)
+        // Only the same canonical factory declarations accepted by the
+        // construction rewrite can seed runtime collection provenance.
+        if (lookup.listFactoryNames.contains(callee)
+            && isStdlibCollectionFactory(symbol: symbol, lookup: lookup, sema: sema))
+            || lookup.mutableListConstructorNames.contains(callee)
             || callee == lookup.kkListOfName
             || callee == lookup.kkArrayListOfName
             || callee == lookup.kkStringSplitName
             || callee == lookup.kkArrayToListName
         {
             state.listExprIDs.insert(result.rawValue)
-        } else if lookup.setFactoryNames.contains(callee) || lookup.mutableSetConstructorNames.contains(callee)
+        } else if (lookup.setFactoryNames.contains(callee)
+                    && isStdlibCollectionFactory(symbol: symbol, lookup: lookup, sema: sema))
+                    || lookup.mutableSetConstructorNames.contains(callee)
                     || callee == lookup.kkSetOfName
                     || callee == lookup.kkLinkedHashSetOfName
                     || callee == lookup.kkSetOfNotNullName
