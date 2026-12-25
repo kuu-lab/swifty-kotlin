@@ -1,4 +1,4 @@
-import ParserProofs.AndroidManifestPlans
+import ParserProofs.ArchivePackagingPlans
 
 namespace ParserProofs.Runtime.ManifestResolutionFFI
 

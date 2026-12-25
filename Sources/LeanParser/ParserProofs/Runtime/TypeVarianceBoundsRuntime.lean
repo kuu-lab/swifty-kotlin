@@ -1,6 +1,6 @@
-import ParserProofs.TypeVarianceBounds
+import SemaProofs.TypeVarianceBounds
 import ParserProofs.Runtime.LeanBatch
-import Std.Data.HashSet
+import Std.Data.HashSet.Basic
 
 set_option warningAsError true
 
@@ -154,40 +154,42 @@ namespace ParserProofs.Runtime.LiftedTypeArgumentSubstitutionFFI
 
 open LiftedTypeArgumentSubstitution
 
-private def readVariables (context : USize) (stop : Nat) : IO (List (Option UInt32)) := do
-  let mut cells := []
-  for index in [1:stop] do
-    let cell ← LeanBatch.read context index.toUSize
-    if cell == UInt64.ofNat (UInt64.size - 1) then
-      cells := none :: cells
-    else if cell.toNat < UInt32.size then
-      cells := some cell.toUInt32 :: cells
-    else
-      throw (IO.userError "Invalid lifted type argument substitution variable")
-  return cells.reverse
+private def decodeVariable (cell : UInt64) : Option (Option UInt32) :=
+  if cell == UInt64.ofNat (UInt64.size - 1) then some none
+  else if cell.toNat < UInt32.size then some (some cell.toUInt32)
+  else none
 
-private def decodeArgument (cell : UInt64) : IO Argument :=
+private def decodeArgument (cell : UInt64) : Option Argument :=
   match (cell >>> 32).toNat with
-  | 0 => pure (.invariant cell.toUInt32)
-  | 1 => pure (.out cell.toUInt32)
-  | 2 => pure (.«in» cell.toUInt32)
-  | 3 => pure .star
-  | _ => throw (IO.userError "Invalid lifted type argument projection")
+  | 0 => some (.invariant cell.toUInt32)
+  | 1 => some (.out cell.toUInt32)
+  | 2 => some (.«in» cell.toUInt32)
+  | 3 => some .star
+  | _ => none
 
-@[export kswiftk_lean_lifted_type_argument_substitution_compute]
-def compute (context inputCount : USize) : IO Unit := do
-  let variableCount := (← LeanBatch.read context 0).toNat
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  pairs : Array UInt64
+
+private def plan (words : Array UInt64) : Option (Array UInt64) := do
+  let variableCount := (← words[0]?).toNat
   let argumentStart := 1 + variableCount
-  if argumentStart > inputCount.toNat then
-    throw (IO.userError "Truncated lifted type argument substitution variables")
-  let variables ← readVariables context argumentStart
-  let mut arguments := []
-  for index in [argumentStart:inputCount.toNat] do
-    let argument ← decodeArgument (← LeanBatch.read context index.toUSize)
-    arguments := argument :: arguments
-  for (typeVar, type) in substitutions variables arguments.reverse do
-    LeanBatch.append context typeVar.toUInt64
-    LeanBatch.append context type.toUInt64
+  guard (argumentStart ≤ words.size)
+  let variables ← (words.extract 1 argumentStart).toList.mapM decodeVariable
+  let arguments ← (words.extract argumentStart words.size).toList.mapM decodeArgument
+  let mut output := #[]
+  for (typeVar, type) in substitutions variables arguments do
+    output := output.push typeVar.toUInt64 |>.push type.toUInt64
+  return output
+
+-- @describe word ParserProofs.Runtime.LiftedTypeArgumentSubstitutionFFI.run
+def run (input : Input) : Result :=
+  match plan input.words with
+  | none => ⟨false, #[]⟩
+  | some pairs => ⟨true, pairs⟩
 
 end ParserProofs.Runtime.LiftedTypeArgumentSubstitutionFFI
 

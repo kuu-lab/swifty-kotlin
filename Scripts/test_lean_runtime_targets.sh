@@ -20,6 +20,12 @@ if ! grep -qx 'BackendProofs\.WasmExportSelection' "$modules_out"; then
   echo "FAIL: separated backend model must remain reachable from ParserRuntime" >&2
   exit 1
 fi
+for model in SemaProofs.TypeConstraintBoundPlans KIRProofs.FinallyInstructionPlan; do
+  if ! grep -Fxq "$model" "$modules_out"; then
+    echo "FAIL: separated $model must remain runtime-reachable" >&2
+    exit 1
+  fi
+done
 if ! grep -q '^ParserProofs\.Runtime\.' "$modules_out"; then
   echo "FAIL: ParserProofs.Runtime.* modules must be included in ParserRuntime modules" >&2
   exit 1
@@ -51,6 +57,8 @@ mkdir -p \
   "$fake_repo/Sources/CompilerCore/Driver" \
   "$fake_repo/Sources/LeanParser/ParserProofs/Runtime" \
   "$fake_repo/Sources/LeanParser/BackendProofs" \
+  "$fake_repo/Sources/LeanParser/SemaProofs" \
+  "$fake_repo/Sources/LeanParser/KIRProofs" \
   "$fake_repo/Sources/LeanParser/TestSources/ParserProofs/Tests" \
   "$fake_repo/Sources/LeanParser/Bridge"
 
@@ -79,7 +87,9 @@ printf '/* header */\n' > "$fake_repo/Sources/LeanParser/BridgeSupport.h"
 printf 'def sharedVal : Nat := 1\n' > "$fake_repo/Sources/LeanParser/ParserProofs/Shared.lean"
 printf 'def mdVal : Nat := 2\n' > "$fake_repo/Sources/LeanParser/ParserProofs/MethodDescriptor.lean"
 printf 'def backendVal : Nat := 3\n' > "$fake_repo/Sources/LeanParser/BackendProofs/SharedBackend.lean"
-printf '/- leading comment -/\n-- line comment\nimport ParserProofs.Shared\nimport BackendProofs.SharedBackend\ndef runVal : Nat := sharedVal + backendVal\n' \
+printf 'def semaVal : Nat := 5\n' > "$fake_repo/Sources/LeanParser/SemaProofs/SharedSema.lean"
+printf 'def kirVal : Nat := 7\n' > "$fake_repo/Sources/LeanParser/KIRProofs/SharedKIR.lean"
+printf '/- leading comment -/\n-- line comment\nimport ParserProofs.Shared\nimport BackendProofs.SharedBackend\nimport SemaProofs.SharedSema\nimport KIRProofs.SharedKIR\ndef runVal : Nat := sharedVal + backendVal + semaVal + kirVal\n' \
   > "$fake_repo/Sources/LeanParser/ParserProofs/Runtime/Run.lean"
 printf 'import ParserProofs.Shared\ntheorem t : sharedVal = 1 := rfl\n' \
   > "$fake_repo/Sources/LeanParser/ParserProofs/ProofOnly.lean"
@@ -95,6 +105,18 @@ if [[ "$fp_base" == "$fp_after_backend" ]]; then
   exit 1
 fi
 printf 'def backendVal : Nat := 3\n' > "$fake_repo/Sources/LeanParser/BackendProofs/SharedBackend.lean"
+
+for domain_model in SemaProofs/SharedSema KIRProofs/SharedKIR; do
+  file="$fake_repo/Sources/LeanParser/$domain_model.lean"
+  cp "$file" "$file.original"
+  printf '\n-- source identity witness\n' >> "$file"
+  fp_after_domain="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
+  if [[ "$fp_base" == "$fp_after_domain" ]]; then
+    echo "FAIL: editing runtime-reachable $domain_model must change the fingerprint" >&2
+    exit 1
+  fi
+  mv "$file.original" "$file"
+done
 
 printf 'enum LeanParser { static func bridgeOnly() {} }\n' \
   > "$fake_repo/Sources/CompilerCore/Parser/LeanParser.swift"
@@ -149,6 +171,40 @@ if ! python3 -B "$fake_repo/Scripts/lean_bindings/RuntimeModules.py" --source-di
   echo "FAIL: RuntimeModules.py must follow runtime imports into Batteries" >&2
   exit 1
 fi
+# IR lists must be all-or-nothing for both local and package modules.
+runtime_source="$fake_repo/Sources/LeanParser"
+runtime_modules="$fake_repo/Scripts/lean_bindings/RuntimeModules.py"
+check_missing_ir() {
+  if python3 -B "$runtime_modules" --source-dir "$runtime_source" --format ir \
+      > "$TMP_DIR/ir-list" 2> "$TMP_DIR/ir-error"; then
+    echo "FAIL: RuntimeModules.py must reject missing $1 IR" >&2
+    exit 1
+  fi
+  if [[ -s "$TMP_DIR/ir-list" ]] || ! grep -Fq 'Missing Lean IR' "$TMP_DIR/ir-error"; then
+    echo "FAIL: missing $1 IR must not emit a partial IR list" >&2
+    exit 1
+  fi
+}
+check_missing_ir local
+python3 -B "$runtime_modules" --source-dir "$runtime_source" --format paths > "$TMP_DIR/local-lean-paths"
+while IFS= read -r source; do
+  ir="$runtime_source/.lake/build/ir/${source#"$runtime_source/"}"
+  ir="${ir%.lean}.c"
+  mkdir -p "$(dirname "$ir")"
+  touch "$ir"
+  printf '%s\n' "$ir"
+done < "$TMP_DIR/local-lean-paths" > "$TMP_DIR/expected-ir"
+check_missing_ir package
+package_ir="$runtime_source/.lake/packages/batteries/.lake/build/ir/Batteries/Data/List/Basic.c"
+mkdir -p "$(dirname "$package_ir")"
+touch "$package_ir"
+printf '%s\n' "$package_ir" >> "$TMP_DIR/expected-ir"
+python3 -B "$runtime_modules" --source-dir "$runtime_source" --format ir > "$TMP_DIR/ir-list"
+if ! cmp -s "$TMP_DIR/expected-ir" "$TMP_DIR/ir-list"; then
+  echo "FAIL: complete IR list must preserve all paths in order" >&2
+  exit 1
+fi
+rm -rf "$runtime_source/.lake"
 rm -f "$fake_repo/Sources/LeanParser/ParserProofs/Runtime/UsesBatteries.lean"
 
 printf 'import ParserProofs.Shared\ntheorem viaMathlib : sharedVal = 1 := rfl\n' \
@@ -185,6 +241,12 @@ if command -v lake >/dev/null 2>&1; then
     echo "FAIL: ParserRuntime must emit IR for transitively imported BackendProofs model" >&2
     exit 1
   fi
+  for domain_model in SemaProofs/SharedSema KIRProofs/SharedKIR; do
+    if [[ ! -f "$fake_repo/Sources/LeanParser/.lake/build/ir/$domain_model.c" ]]; then
+      echo "FAIL: ParserRuntime must emit IR for imported $domain_model" >&2
+      exit 1
+    fi
+  done
   if [[ ! -f "$fake_repo/Sources/LeanParser/.lake/build/ir/ParserProofs/Shared.c" ]]; then
     echo "FAIL: lake build ParserRuntime must emit IR for imported ParserProofs.Shared" >&2
     exit 1

@@ -2,6 +2,7 @@ package kotlin.collections
 
 import kotlin.sequences.indexOf as sequenceIndexOf
 import kotlin.comparisons.minOf as comparisonMinOf
+import kotlin.sequences.groupByTo as sequenceGroupByTo
 
 // Float/Double maxOf uses these existing shared numeric helpers directly, the
 // shared with Iterables.kt, so NaN and signed-zero behavior stays identical
@@ -253,28 +254,6 @@ public fun <T> Sequence<T>.maxWith(comparator: Comparator<in T>): T {
     return best
 }
 
-public fun <T> Sequence<T>.minWithOrNull(comparator: Comparator<in T>): T? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var best = iterator.next()
-    while (iterator.hasNext()) {
-        val elem = iterator.next()
-        if (comparator.compare(best, elem) > 0) best = elem
-    }
-    return best
-}
-
-public fun <T> Sequence<T>.maxWithOrNull(comparator: Comparator<in T>): T? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var best = iterator.next()
-    while (iterator.hasNext()) {
-        val elem = iterator.next()
-        if (comparator.compare(best, elem) < 0) best = elem
-    }
-    return best
-}
-
 // KSP-1353/KSP-1354: maxOf delegates pairwise comparisons to
 // kk_max_double/kk_max_float directly, the same way Iterables.kt's own
 // maxOf(Double|Float) does; minOf goes through the comparisonMinOf import
@@ -454,44 +433,21 @@ public fun <T> Sequence<T>.sumOf(selector: (T) -> Double): Double {
     return sum
 }
 
+// Compatibility for callers that explicitly imported the old package.
+@kotlin.internal.LowPriorityInOverloadResolution
 @IgnorableReturnValue
 public inline fun <T, K, M : MutableMap<in K, MutableList<T>>> Sequence<T>.groupByTo(
     destination: M,
     keySelector: (T) -> K
-): M {
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<T>()
-            bucket.add(element)
-            destination[key] = bucket
-        } else {
-            existing.add(element)
-        }
-    }
-    return destination
-}
+): M = this.sequenceGroupByTo(destination, keySelector)
 
+@kotlin.internal.LowPriorityInOverloadResolution
 @IgnorableReturnValue
 public inline fun <T, K, V, M : MutableMap<in K, MutableList<V>>> Sequence<T>.groupByTo(
     destination: M,
     keySelector: (T) -> K,
     valueTransform: (T) -> V
-): M {
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<V>()
-            bucket.add(valueTransform(element))
-            destination[key] = bucket
-        } else {
-            existing.add(valueTransform(element))
-        }
-    }
-    return destination
-}
+): M = this.sequenceGroupByTo(destination, keySelector, valueTransform)
 
 public fun <T> Sequence<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, List<T>> {
     val matched = mutableListOf<T>()
@@ -725,18 +681,4 @@ public fun Sequence<Int>.sum(): Int {
         i += 1
     }
     return sum
-}
-
-// KUU-1413: accumulate in Double like the Iterable counterpart (and the other
-// Sequence averages in SequenceConversionsAndSetOps.kt) so large Int inputs do
-// not overflow the running sum before the division.
-public fun Sequence<Int>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        if (count < 0) throw ArithmeticException("Count overflow has happened.")
-    }
-    return if (count == 0) Double.NaN else sum / count
 }
