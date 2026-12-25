@@ -230,7 +230,8 @@ generate_bindings() {
         printf '%s\n' "${describes[@]}" | LC_ALL=C sort -k3,3
     } > "$schema_source"
     (cd "$source_dir" && "$lean_prefix/bin/lake" env "$lean_prefix/bin/lean" "$schema_source") > "$build_dir/schema.jsonl"
-    python3 -B "$binding_tools/Generate.py" "$build_dir" < "$build_dir/schema.jsonl"
+    python3 -B "$binding_tools/Generate.py" "$build_dir" \
+        --expected-directives "$build_dir/describe-directives.txt" < "$build_dir/schema.jsonl"
     cat "$build_dir/GeneratedEnumCodes.swift" "$build_dir/Generated.swift" "$build_dir/Scalar.swift" > "$build_dir/GeneratedLeanBindings.swift"
 }
 binding_output() {
