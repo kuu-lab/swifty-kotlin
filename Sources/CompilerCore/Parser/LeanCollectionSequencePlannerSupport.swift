@@ -275,18 +275,6 @@ public enum LeanSequencePlusMinusRewritePlanner {
 }
 
 enum LeanSourceBackedFlatMapOverloadPlanner {
-    enum Family {
-        case sequence
-        case iterable
-
-        var word: UInt64 {
-            switch self {
-            case .sequence: 0
-            case .iterable: 1
-            }
-        }
-    }
-
     struct Candidate {
         let symbol: SymbolID
         let isFunction: Bool
@@ -300,11 +288,11 @@ enum LeanSourceBackedFlatMapOverloadPlanner {
     }
 
     static func select(
-        family: Family,
         lambdaReturnsSequence: Bool,
         candidates: [Candidate]
     ) -> SymbolID? {
-        var input: [UInt64] = [family.word, lambdaReturnsSequence ? 1 : 0, UInt64(candidates.count)]
+        // Preserve the Iterable discriminator and existing word layout.
+        var input: [UInt64] = [1, lambdaReturnsSequence ? 1 : 0, UInt64(candidates.count)]
         input.reserveCapacity(3 + candidates.count * 8)
         for candidate in candidates {
             input.append(candidate.isFunction ? 1 : 0)

@@ -647,7 +647,57 @@ private fun caseOfficialPathFactoriesAndQueries() {
     ))
 }
 
+private fun caseCommonStringEdges() {
+    println("alpha".commonPrefixWith("ALPINE", ignoreCase = true))
+    println("alpha".commonSuffixWith("SOPHA", ignoreCase = true))
+    println("x😀".commonPrefixWith("x😁").length)
+    println("a🈀".commonSuffixWith("b😀").length)
+    println("ab😀".commonPrefixWith("ab😀c"))
+    println("😀ab".commonSuffixWith("c😀ab"))
+    println("".commonPrefixWith("hello").length)
+    println("".commonSuffixWith("hello").length)
+    val s: CharSequence = StringBuilder("AbCd")
+    val t: CharSequence = StringBuilder("aBCx")
+    println(s.commonPrefixWith(t, ignoreCase = true))
+    println(s.commonSuffixWith(StringBuilder("xCD"), true))
+    println(s.commonPrefixWith(t))
+    println("\uD800".commonPrefixWith("\uD800").length)
+    println("\uDC00".commonSuffixWith("\uDC00").length)
+    println("İx".commonPrefixWith("ix", true))
+}
+
+private class ObservedCommonStringEdges(val value: String): CharSequence {
+    var lengthReads = 0
+    var gets = 0
+    var slices = 0
+    override val length: Int get() { lengthReads++; return value.length }
+    override fun get(index: Int): Char { gets++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence { slices++; val result = StringBuilder(); var i = startIndex; while (i < endIndex) { result.append(value[i]); i++ }; return result.toString() }
+    override fun toString(): String = value
+}
+private fun caseObservedCommonStringEdges() {
+    val p = ObservedCommonStringEdges("x😀A")
+    val q = ObservedCommonStringEdges("x😁B")
+    println(p.commonPrefixWith(q))
+    println("${p.lengthReads}:${p.gets}:${p.slices}:${q.lengthReads}:${q.gets}:${q.slices}")
+    val a = ObservedCommonStringEdges("A😀x")
+    val b = ObservedCommonStringEdges("B😁x")
+    println(a.commonSuffixWith(b))
+    println("${a.lengthReads}:${a.gets}:${a.slices}:${b.lengthReads}:${b.gets}:${b.slices}")
+    val empty = ObservedCommonStringEdges("")
+    val one = ObservedCommonStringEdges("x")
+    println(empty.commonPrefixWith(one))
+    println("${empty.lengthReads}:${empty.gets}:${empty.slices}:${one.lengthReads}:${one.gets}:${one.slices}")
+    println("😀".hasSurrogatePairAt(0))
+    println("😀".hasSurrogatePairAt(1))
+    println("😀".hasSurrogatePairAt(-1))
+    println("x".hasSurrogatePairAt(0))
+}
+
 fun main() {
+    println("[common_string_edges]")
+    caseCommonStringEdges()
+    caseObservedCommonStringEdges()
     caseDeclaredCharSequenceLastIndex()
     println("[char_sequence_range_slices]")
     caseCharSequenceRangeSlices()
