@@ -1,4 +1,4 @@
-import ParserProofs.ContractImplicationPlan
+import SemaProofs.FlowFactPlans
 
 namespace ParserProofs.Runtime.ContractImplicationPlan
 

@@ -155,7 +155,7 @@ internal class RepositoryMapBuilder<K, V>(capacity: Int): java.util.AbstractMap<
     override fun set(key: K, value: V) { put(key, value) }
     override fun remove(key: K): V? { state.checkMutable(); val size = source.size; val previous = source.remove(key); if (source.size != size) state.modification++; return previous }
     override fun clear() { state.checkMutable(); source.clear(); state.modification++ }
-    fun putAll(values: Map<K, V>) { state.checkMutable(); val size = source.size; __jvmMapPutAll(source, values); if (source.size != size) state.modification++ }
+    override fun putAll(from: Map<out K, V>) { state.checkMutable(); val size = source.size; __jvmMapPutAll(source, from); if (source.size != size) state.modification++ }
     override val keys: Set<K> get() = RepositoryBuilderSet(state, source.keys)
     override val values: Collection<V> get() = RepositoryBuilderCollection(state, source.values)
     override fun keySet(): Set<K> = keys

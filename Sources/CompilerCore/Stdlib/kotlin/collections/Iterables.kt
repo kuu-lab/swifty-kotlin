@@ -75,36 +75,11 @@ public fun <T> Iterable<T>.toMutableList(): MutableList<T> {
     return result
 }
 
-public fun <T, R> Iterable<Pair<T, R>>.unzip(): Pair<List<T>, List<R>> {
-    val first = mutableListOf<T>()
-    val second = mutableListOf<R>()
-    val iterator = iterator()
-    while (iterator.hasNext()) {
-        val pair = iterator.next()
-        first.add(pair.first)
-        second.add(pair.second)
-    }
-    return Pair(first, second)
-}
-
 public fun <T> Iterable<T>.shuffled(): List<T> {
     val result = this.toMutableList()
     var i = result.size - 1
     while (i > 0) {
         val j = Random.nextInt(i + 1)
-        val temporary = result[i]
-        result[i] = result[j]
-        result[j] = temporary
-        i -= 1
-    }
-    return result
-}
-
-public fun <T> Iterable<T>.shuffled(random: Random): List<T> {
-    val result = this.toMutableList()
-    var i = result.size - 1
-    while (i > 0) {
-        val j = random.nextInt(i + 1)
         val temporary = result[i]
         result[i] = result[j]
         result[j] = temporary
@@ -123,24 +98,6 @@ public fun <T> Iterable<T>.toHashSet(): HashSet<T> {
     val result = HashSet<T>()
     for (element in this) result.add(element)
     return result
-}
-
-public fun <T : Comparable<T>> Iterable<T>.toSortedSet(): java.util.SortedSet<T> {
-    val result = java.util.TreeSet<T>()
-    for (element in this) result.add(element)
-    return result
-}
-
-public fun <T> Iterable<T>.toSortedSet(comparator: Comparator<in T>): java.util.SortedSet<T> {
-    val result = java.util.TreeSet<T>(comparator)
-    for (element in this) result.add(element)
-    return result
-}
-
-@IgnorableReturnValue
-public fun <T, C : MutableCollection<in T>> Iterable<T>.toCollection(destination: C): C {
-    for (element in this) destination.add(element)
-    return destination
 }
 
 @Suppress("UNCHECKED_CAST")
@@ -458,8 +415,6 @@ public fun <T> Iterable<T>.toSet(): Set<T> {
     return result as Set<T>
 }
 
-public fun <T> Collection<T>.isNotEmpty(): Boolean = !isEmpty()
-
 public fun <T> Iterable<T>.first(): T {
     for (element in this) return element
     throw NoSuchElementException("Collection is empty.")
@@ -680,18 +635,6 @@ public inline fun <T, R> Iterable<T>.mapIndexed(transform: (Int, T) -> R): List<
     return result
 }
 
-public inline fun <T, R : Any> Iterable<T>.mapIndexedNotNull(transform: (Int, T) -> R?): List<R> {
-    val result = mutableListOf<R>()
-    var index = 0
-    for (element in this) {
-        if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        val transformed = transform(index, element)
-        if (transformed != null) result.add(transformed)
-        index += 1
-    }
-    return result
-}
-
 @IgnorableReturnValue
 public inline fun <T, R : Any, C : MutableCollection<in R>> Iterable<T>.mapIndexedNotNullTo(
     destination: C,
@@ -776,18 +719,6 @@ public inline fun <T> Iterable<T>.filterIndexed(predicate: (Int, T) -> Boolean):
     return result
 }
 
-public inline fun <T, C : MutableCollection<in T>> Iterable<T>.filterIndexedTo(
-    destination: C,
-    predicate: (Int, T) -> Boolean
-): C {
-    var index = 0
-    for (element in this) {
-        if (predicate(index, element)) destination.add(element)
-        index++
-    }
-    return destination
-}
-
 public inline fun <reified R> Iterable<*>.filterIsInstance(): List<R> {
     val destination = mutableListOf<R>()
     for (element in this) {
@@ -830,26 +761,6 @@ public fun <C : MutableCollection<in T>, T : Any> Iterable<T?>.filterNotNullTo(
     return destination
 }
 
-public inline fun <T, C : MutableCollection<in T>> Iterable<T>.filterNotTo(
-    destination: C,
-    predicate: (T) -> Boolean
-): C {
-    for (element in this) {
-        if (!predicate(element)) destination.add(element)
-    }
-    return destination
-}
-
-public inline fun <T, C : MutableCollection<in T>> Iterable<T>.filterTo(
-    destination: C,
-    predicate: (T) -> Boolean
-): C {
-    for (element in this) {
-        if (predicate(element)) destination.add(element)
-    }
-    return destination
-}
-
 public inline fun <T> Iterable<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, List<T>> {
     val first = ArrayList<T>()
     val second = ArrayList<T>()
@@ -886,16 +797,6 @@ public inline fun <T> Iterable<T>.takeWhile(predicate: (T) -> Boolean): List<T> 
     return result
 }
 
-public inline fun <S, T : S> Iterable<T>.reduce(operation: (acc: S, T) -> S): S {
-    val iterator = iterator()
-    if (!iterator.hasNext()) throw UnsupportedOperationException("Empty collection can't be reduced.")
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(accumulator, iterator.next())
-    }
-    return accumulator
-}
-
 public inline fun <S, T : S> Iterable<T>.reduceIndexed(operation: (index: Int, acc: S, T) -> S): S {
     val iterator = iterator()
     if (!iterator.hasNext()) throw UnsupportedOperationException("Empty collection can't be reduced.")
@@ -904,16 +805,6 @@ public inline fun <S, T : S> Iterable<T>.reduceIndexed(operation: (index: Int, a
     while (iterator.hasNext()) {
         accumulator = operation(index, accumulator, iterator.next())
         index += 1
-    }
-    return accumulator
-}
-
-public inline fun <S, T : S> Iterable<T>.reduceOrNull(operation: (acc: S, T) -> S): S? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(accumulator, iterator.next())
     }
     return accumulator
 }
@@ -1091,26 +982,6 @@ public inline fun <T, R : Any> Iterable<T>.firstNotNullOf(transform: (T) -> R?):
         if (result != null) return result
     }
     throw NoSuchElementException("No element of the collection was transformed to a non-null value.")
-}
-
-@Suppress("UNCHECKED_CAST")
-public fun <T : Any> Iterable<T?>.requireNoNulls(): Iterable<T> {
-    for (element in this) {
-        if (element == null) {
-            throw IllegalArgumentException("null element found in $this.")
-        }
-    }
-    return this as Iterable<T>
-}
-
-@Suppress("UNCHECKED_CAST")
-public fun <T : Any> List<T?>.requireNoNulls(): List<T> {
-    for (element in this) {
-        if (element == null) {
-            throw IllegalArgumentException("null element found in $this.")
-        }
-    }
-    return this as List<T>
 }
 
 // Kotlin 2.3.10 models joinTo's transform as a nullable function with a null
@@ -1532,46 +1403,9 @@ public fun <T : Comparable<T>> Iterable<T>.minOrNull(): T? {
     return minValue
 }
 
-@SinceKotlin("1.7")
-@kotlin.jvm.JvmName("minWithOrThrow")
-@Suppress("CONFLICTING_OVERLOADS")
-public fun <T> Iterable<T>.minWith(comparator: Comparator<in T>): T {
-    val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    var minValue = iterator.next()
-    while (iterator.hasNext()) {
-        val value = iterator.next()
-        if (comparator.compare(minValue, value) > 0) minValue = value
-    }
-    return minValue
-}
-
-@SinceKotlin("1.4")
-public fun <T> Iterable<T>.minWithOrNull(comparator: Comparator<in T>): T? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var minValue = iterator.next()
-    while (iterator.hasNext()) {
-        val value = iterator.next()
-        if (comparator.compare(minValue, value) > 0) minValue = value
-    }
-    return minValue
-}
-
 public inline fun <T, R> Iterable<T>.fold(initial: R, operation: (acc: R, T) -> R): R {
     var accumulator = initial
     for (element in this) accumulator = operation(accumulator, element)
-    return accumulator
-}
-
-public inline fun <T, R> Iterable<T>.foldIndexed(initial: R, operation: (index: Int, acc: R, T) -> R): R {
-    var index = 0
-    var accumulator = initial
-    for (element in this) {
-        if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        accumulator = operation(index, accumulator, element)
-        index += 1
-    }
     return accumulator
 }
 
@@ -1807,32 +1641,6 @@ public fun <T : Comparable<T>> Iterable<T>.maxOrNull(): T? {
     while (iterator.hasNext()) {
         val e = iterator.next()
         if (max < e) max = e
-    }
-    return max
-}
-
-@SinceKotlin("1.7")
-@kotlin.jvm.JvmName("maxWithOrThrow")
-@Suppress("CONFLICTING_OVERLOADS")
-public fun <T> Iterable<T>.maxWith(comparator: Comparator<in T>): T {
-    val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    var max = iterator.next()
-    while (iterator.hasNext()) {
-        val e = iterator.next()
-        if (comparator.compare(max, e) < 0) max = e
-    }
-    return max
-}
-
-@SinceKotlin("1.4")
-public fun <T> Iterable<T>.maxWithOrNull(comparator: Comparator<in T>): T? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var max = iterator.next()
-    while (iterator.hasNext()) {
-        val e = iterator.next()
-        if (comparator.compare(max, e) < 0) max = e
     }
     return max
 }

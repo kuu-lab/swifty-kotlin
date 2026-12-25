@@ -506,3 +506,47 @@ def HeaderPlan.encode (plan : HeaderPlan) (start : Nat) : Nat :=
     (if plan.hasTerminator then 2 else 0) + (if plan.pathStart > start then 1 else 0)
 
 end TypeArguments.FFI
+
+namespace ParserProofs.Runtime.ParserBeforeNewline
+
+structure Input where
+  kind : UInt8
+
+structure Result where
+  continues : Bool
+
+-- @describe scalar ParserProofs.Runtime.ParserBeforeNewline.run
+def run (input : Input) : Result :=
+  ⟨TypeArguments.FFI.continuesBeforeNewlineFrom input.kind⟩
+
+end ParserProofs.Runtime.ParserBeforeNewline
+
+namespace ParserProofs.Runtime.ParserSplitOnNewline
+
+structure Input where
+  kind : UInt8
+
+structure Result where
+  splits : Bool
+
+-- @describe scalar ParserProofs.Runtime.ParserSplitOnNewline.run
+def run (input : Input) : Result :=
+  ⟨TypeArguments.FFI.shouldSplitOnNewlineFrom input.kind⟩
+
+end ParserProofs.Runtime.ParserSplitOnNewline
+
+namespace ParserProofs.Runtime.ParserStatementStop
+
+structure Input where
+  kind : UInt8
+  inBlock : UInt8
+  newline : UInt8
+
+structure Result where
+  stops : Bool
+
+-- @describe scalar ParserProofs.Runtime.ParserStatementStop.run
+def run (input : Input) : Result :=
+  ⟨TypeArguments.FFI.shouldStopStatementFrom input.kind input.inBlock input.newline⟩
+
+end ParserProofs.Runtime.ParserStatementStop

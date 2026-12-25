@@ -116,12 +116,10 @@ namespace ParserProofs.CollectionHOFRewritePlan
 
 def operationZip : UInt8 := 1
 def operationZipWithNext : UInt8 := 2
-def operationUnzip : UInt8 := 3
 
 def rewriteNone : UInt8 := 0
 def rewriteZip : UInt8 := 1
 def rewriteZipTransform : UInt8 := 2
-def rewriteUnzip : UInt8 := 3
 def rewriteZipWithNext : UInt8 := 4
 def rewriteZipWithNextTransform : UInt8 := 5
 
@@ -156,7 +154,6 @@ def rewriteCode (input : Input) : UInt8 :=
   | 2, 1 => rewriteZipWithNext
   | 2, 2 => rewriteZipWithNextTransform
   | 2, 3 => rewriteZipWithNextTransform
-  | 3, 1 => rewriteUnzip
   | _, _ => rewriteNone
 
 def isTransformRewrite (code : UInt8) : Bool :=
@@ -219,9 +216,9 @@ theorem zip_transform_uses_supplied_environment :
     result.environmentArgumentIndex = 3 ∧ result.resultActions = 0 := by
   decide
 
-theorem unzip_copies_without_list_tracking :
-    let result := run ⟨operationUnzip, 1, 1, 0, 1, 0, 0⟩
-    result.rewriteCode = rewriteUnzip ∧ result.resultActions = 4 := by
+theorem retired_operation_code_keeps_original_call :
+    run ⟨3, 1, 1, 0, 1, 1, 1⟩ =
+      ⟨rewriteNone, noArgument, noArgument, noArgument, 0, 0, 0⟩ := by
   decide
 
 theorem zip_with_next_transform_tracks_and_forwards_exceptions :

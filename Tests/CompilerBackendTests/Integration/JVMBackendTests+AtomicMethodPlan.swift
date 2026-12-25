@@ -120,6 +120,8 @@ extension JVMBackendTests {
             #expect(bytecode.stdout.contains(owner + "AtomicIntegerArray.set:(II)V"))
             #expect(bytecode.stdout.contains(owner + "AtomicIntegerArray.compareAndSet:(III)Z"))
             #expect(bytecode.stdout.contains(owner + "AtomicLongArray.addAndGet:(IJ)J"))
+            #expect(bytecode.stdout.contains(owner + "AtomicLongArray.\"<init>\":(I)V"))
+            #expect(!bytecode.stdout.contains("kk_atomic_long_array_create"))
             #expect(bytecode.stdout.contains(owner + "AtomicLongArray.compareAndExchange:(IJJ)J") == (target != .java8))
 
             let execution = try java(["-cp", classes, "HelloKt"])

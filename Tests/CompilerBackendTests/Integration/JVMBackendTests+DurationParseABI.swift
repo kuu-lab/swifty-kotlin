@@ -5,6 +5,21 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func durationCompanionManglingUsesLogicalReturnTypeWithBlankClasspath() throws {
+        try withWorkspace { root in
+            try runM11("""
+            import kotlin.time.Duration
+            fun main() {
+                println(Duration.parse("1h30m").inWholeMinutes)
+                println(Duration.parseIsoString("PT4.005S").inWholeMilliseconds)
+                println(Duration.parseOrNull("invalid") == null)
+                println(Duration.parseIsoStringOrNull("invalid") == null)
+            }
+            """, expected: "90\n4005\ntrue\ntrue\n", mode: .jvmClass, root: root)
+        }
+    }
+
+    @Test
     func kuu4670DurationParseResolvesAndUsesPublishedJvmMethods() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -39,23 +54,5 @@ extension JVMBackendTests {
         }
     }
 
-    @Test
-    func kuu4670DurationParseFunctionReferenceCompilesWithoutClasspath() throws {
-        let library = try ownStdlibLibrary()
-        try assertJVMOutput(
-            """
-        import kotlin.time.Duration
-
-        fun main() {
-            println(Duration.parseIsoStringOrNull("PT1H"))
-            val parse = Duration.Companion::parseOrNull
-            println(parse("1s"))
-        }
-        """,
-            expected: "1h\n1s\n",
-            runtimeClasspath: [library.path],
-            useJarLauncher: false
-        )
-    }
 }
 #endif

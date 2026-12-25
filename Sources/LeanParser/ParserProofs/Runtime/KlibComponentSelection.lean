@@ -1,4 +1,4 @@
-import ParserProofs.KlibComponentSelection
+import ParserProofs.KlibIr
 
 namespace ParserProofs.Runtime.KlibComponentSelection
 

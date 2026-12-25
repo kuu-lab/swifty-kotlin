@@ -1,39 +1,15 @@
 extension CallLowerer {
     func lowerTypeOfCallExpr(
         _ exprID: ExprID,
-        calleeExpr: ExprID,
-        ast: ASTModule,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        guard sema.bindings.stdlibSpecialCallKind(for: exprID) == .typeOf else {
-            return nil
-        }
-
-        let knownNames = KnownCompilerNames(interner: interner)
-        guard let callee = ast.arena.expr(calleeExpr) else {
-            return nil
-        }
-        switch callee {
-        case let .nameRef(name, _):
-            guard name == knownNames.typeOf else { return nil }
-        case let .memberCall(_, member, _, _, _):
-            guard member == knownNames.typeOf else { return nil }
-        default:
-            return nil
-        }
-
-        let callBinding = sema.bindings.callBindings[exprID]
-        let typeArg: TypeID
-        if let binding = callBinding,
-           !binding.substitutedTypeArguments.isEmpty
-        {
-            typeArg = binding.substitutedTypeArguments[0]
-        } else {
-            typeArg = sema.types.anyType
-        }
+        guard let binding = sema.bindings.callBindings[exprID],
+              sema.wellKnownSymbols.reflectIntrinsic(for: binding.chosenCallee) == .typeOf,
+              let typeArg = binding.substitutedTypeArguments.first
+        else { return nil }
 
         let resultType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
         let lowered = driver.lowerKTypeExpr(

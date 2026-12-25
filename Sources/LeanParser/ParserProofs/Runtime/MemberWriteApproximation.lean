@@ -1,4 +1,4 @@
-import ParserProofs.MemberWriteApproximation
+import SemaProofs.TypeVarianceBounds
 
 namespace ParserProofs.Runtime.MemberWriteApproximation
 

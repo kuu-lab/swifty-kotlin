@@ -1,4 +1,4 @@
-import ParserProofs.QualifiedTypePathPlanning
+import SemaProofs.QualifiedClassifierPlans
 
 namespace ParserProofs.Runtime.TypeQualifierCallPath
 

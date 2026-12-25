@@ -294,5 +294,5 @@ public func kk_instant_until(_ fromRaw: Int, _ toRaw: Int) -> Int {
     }
     let secDiff = saturatingAdd(toBox.epochSeconds, -fromBox.epochSeconds)
     let nanoDiff = Int64(toBox.nanoOfSecond) - Int64(fromBox.nanoOfSecond)
-    return kk_duration_plus(kk_duration_toDuration_long(Int(secDiff), 3), kk_duration_toDuration_long(Int(nanoDiff), 0))
+    return runtimeDurationAddingFiniteOffset(kk_duration_toDuration_long(Int(secDiff), 3), kk_duration_toDuration_long(Int(nanoDiff), 0))
 }

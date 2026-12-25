@@ -1,4 +1,4 @@
-import ParserProofs.JVMJavaToKotlinClassMap
+import ParserProofs.JVMClasspathAndNominalTypes
 import Batteries.Data.List.Basic
 
 /-

@@ -26,15 +26,21 @@ final class LockedIndexedResults<Element>: @unchecked Sendable {
     }
 }
 
-private func collectPerFileResultsInParallel<Result: Sendable>(
-    fileIDs: [FileID],
+func collectPerFileResultsInParallel<Result: Sendable>(
+    fileIDs: [FileID], jobs: Int,
     task: @escaping @Sendable (FileID) -> Result
 ) -> [(FileID, Result)] {
     let count = fileIDs.count
     guard count > 0 else { return [] }
+    let workers = min(max(jobs, 1), count)
+    if workers == 1 {
+        return fileIDs.map { ($0, task($0)) }.sorted(by: { $0.0.rawValue < $1.0.rawValue })
+    }
     let results = LockedIndexedResults<Result>(count: count)
-    DispatchQueue.concurrentPerform(iterations: count) { index in
-        results.store(task(fileIDs[index]), at: index)
+    DispatchQueue.concurrentPerform(iterations: workers) { worker in
+        for index in stride(from: worker, to: count, by: workers) {
+            results.store(task(fileIDs[index]), at: index)
+        }
     }
     let orderedResults = results.orderedResults()
     return zip(fileIDs, orderedResults).sorted(by: { $0.0.rawValue < $1.0.rawValue })
@@ -85,13 +91,13 @@ private func remapTokens(
 }
 
 private func collectPerFileResultsWithBundledStdlibTiming<Result: Sendable>(
-    fileIDs: [FileID],
+    fileIDs: [FileID], jobs: Int,
     sourceManager: SourceManager,
     phaseTimer: PhaseTimer?,
     task: @escaping @Sendable (FileID) -> Result
 ) -> [(FileID, Result)] {
     guard let phaseTimer else {
-        return collectPerFileResultsInParallel(fileIDs: fileIDs, task: task)
+        return collectPerFileResultsInParallel(fileIDs: fileIDs, jobs: jobs, task: task)
     }
 
     var bundledFileIDs: [FileID] = []
@@ -104,15 +110,15 @@ private func collectPerFileResultsWithBundledStdlibTiming<Result: Sendable>(
         }
     }
     guard !bundledFileIDs.isEmpty else {
-        return collectPerFileResultsInParallel(fileIDs: fileIDs, task: task)
+        return collectPerFileResultsInParallel(fileIDs: fileIDs, jobs: jobs, task: task)
     }
 
     let startTime = DispatchTime.now().uptimeNanoseconds
-    let bundledResults = collectPerFileResultsInParallel(fileIDs: bundledFileIDs, task: task)
+    let bundledResults = collectPerFileResultsInParallel(fileIDs: bundledFileIDs, jobs: jobs, task: task)
     let endTime = DispatchTime.now().uptimeNanoseconds
     phaseTimer.recordSubPhase("bundled-stdlib", startTime: startTime, endTime: endTime)
 
-    let otherResults = collectPerFileResultsInParallel(fileIDs: otherFileIDs, task: task)
+    let otherResults = collectPerFileResultsInParallel(fileIDs: otherFileIDs, jobs: jobs, task: task)
     return (bundledResults + otherResults).sorted(by: { $0.0.rawValue < $1.0.rawValue })
 }
 
@@ -245,7 +251,7 @@ public final class LexPhase: CompilerPhase {
         // Each lexer uses a private interner so worker scheduling cannot assign
         // process-visible IDs. Merge into the shared interner below in file order.
         let lexedByFile = collectPerFileResultsWithBundledStdlibTiming(
-            fileIDs: fileIDs,
+            fileIDs: fileIDs, jobs: ctx.frontendJobs,
             sourceManager: sourceManager,
             phaseTimer: ctx.phaseTimer
         ) { fileID in
@@ -299,7 +305,7 @@ public final class ParsePhase: CompilerPhase {
         let tokensByFile = Dictionary(uniqueKeysWithValues: ctx.tokensByFile.map { ($0.0, $0.1) })
         let fileIDs = tokensByFile.keys.sorted(by: { $0.rawValue < $1.rawValue })
         let parsedByFile = collectPerFileResultsWithBundledStdlibTiming(
-            fileIDs: fileIDs,
+            fileIDs: fileIDs, jobs: ctx.frontendJobs,
             sourceManager: ctx.sourceManager,
             phaseTimer: ctx.phaseTimer
         ) { fileID in

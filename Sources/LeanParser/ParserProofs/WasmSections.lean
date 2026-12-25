@@ -1,4 +1,4 @@
-import ParserProofs.LEB128
+import ParserProofs.BinaryWireEncoding
 
 set_option warningAsError true
 
@@ -63,6 +63,28 @@ private def bodyBytes (body : Option ByteArray) : List UInt8 :=
 
 private def segmentBytes (segment : Int × ByteArray) : List UInt8 :=
   [0, 0x41] ++ lebBytes (encodeSigned segment.1) ++ [0x0B] ++ frame (bytes segment.2)
+
+-- Transport only framing bytes across the ABI. The existing contiguous
+-- payload needs no copy into or out of Lean.
+def sectionPrefix (count : Nat) : List UInt8 :=
+  lebBytes (encodeUnsigned count)
+
+def bodyPrefix : Option Nat → List UInt8
+  | none => frame (bodyBytes none)
+  | some length => lebBytes (encodeUnsigned length)
+
+def segmentPrefix (offset : Int) (length : Nat) : List UInt8 :=
+  [0, 0x41] ++ lebBytes (encodeSigned offset) ++ [0x0B] ++ lebBytes (encodeUnsigned length)
+
+theorem bodyPrefix_present (payload : ByteArray) :
+    bodyPrefix (some payload.size) ++ bytes payload = frame (bodyBytes (some payload)) := by
+  simp [bodyPrefix, frame, bodyBytes, byteLength]
+
+theorem bodyPrefix_missing : bodyPrefix none = frame (bodyBytes none) := rfl
+
+theorem segmentPrefix_payload (segment : Int × ByteArray) :
+    segmentPrefix segment.1 segment.2.size ++ bytes segment.2 = segmentBytes segment := by
+  simp [segmentPrefix, segmentBytes, frame, byteLength, List.append_assoc]
 
 private theorem bytes_appendFrame (out payload : ByteArray) :
     bytes (appendFrame out payload) = bytes out ++ frame (bytes payload) := by

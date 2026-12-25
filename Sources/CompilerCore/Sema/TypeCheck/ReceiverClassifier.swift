@@ -28,6 +28,7 @@ struct ReceiverClassifier {
         let isListFactoryReceiver = ast.map {
             isListCollectionFactoryReceiver(receiverID: receiverID, ast: $0)
         } ?? false
+        let isArrayReceiver = isArrayLikeType(receiverType)
         let isCollectionType = isCollectionLikeType(receiverType)
         let isMapReceiver = isMapLikeCollectionType(receiverType)
         // KSP-435: a receiver whose *static* type is `Iterable<T>` (e.g. a
@@ -42,15 +43,18 @@ struct ReceiverClassifier {
         // plain `Iterable` members (`requireNoNulls`, `last`, ...) to the
         // Sequence bridges instead of the bundled Kotlin `kotlin.collections`
         // source.
+        // Reference varargs carry a collection marker, but their static Array
+        // type rules out both Collection and Sequence dispatch.
         let isSyntheticSequenceReceiver = isCollectionExpr
+            && !isArrayReceiver
             && !isCollectionType
             && !isMapReceiver
             && !isListFactoryReceiver
             && !isIterableLikeType(receiverType)
         return ReceiverClassification(
-            isArrayReceiver: isArrayLikeType(receiverType),
+            isArrayReceiver: isArrayReceiver,
             isIterableReceiver: isIterableLikeType(receiverType) && !isCollectionType,
-            isCollectionReceiver: isCollectionExpr || isCollectionType,
+            isCollectionReceiver: !isArrayReceiver && (isCollectionExpr || isCollectionType),
             isSequenceReceiver: isSequenceLikeType(receiverType) || isSyntheticSequenceReceiver,
             isMapReceiver: isMapReceiver,
             isSetReceiver: isSetLikeCollectionType(receiverType),
@@ -128,7 +132,7 @@ struct ReceiverClassifier {
             interner.intern("collections"),
             interner.intern("Iterable"),
         ]
-        return symbol.name == interner.intern("Iterable") || symbol.fqName == iterableFQName
+        return symbol.fqName == iterableFQName
     }
 
     func isIterableLikeType(_ type: TypeID) -> Bool {
@@ -140,7 +144,7 @@ struct ReceiverClassifier {
                 interner.intern("collections"),
                 interner.intern("Iterable"),
             ]
-        if symbol.name == interner.intern("Iterable") || symbol.fqName == iterableFQName {
+        if symbol.fqName == iterableFQName {
             return true
         }
         let kotlinRangesFQName = [
@@ -170,7 +174,7 @@ struct ReceiverClassifier {
             interner.intern("collections"),
             interner.intern("Iterable"),
         ]
-        if symbol.name == interner.intern("Iterable") || symbol.fqName == iterableFQName {
+        if symbol.fqName == iterableFQName {
             return true
         }
         guard let iterableSymbol = sema.symbols.lookupNominal(fqName: iterableFQName) else {
@@ -294,14 +298,11 @@ struct ReceiverClassifier {
 
     func isMutableCollectionType(_ type: TypeID) -> Bool {
         for (classType, symbol) in classTypes(of: type) {
-            if (
-                symbol.name == interner.intern("MutableCollection")
-                    || symbol.fqName == [
-                        interner.intern("kotlin"),
-                        interner.intern("collections"),
-                        interner.intern("MutableCollection"),
-                    ]
-            ) && classType.args.count == 1 {
+            if symbol.fqName == [
+                interner.intern("kotlin"),
+                interner.intern("collections"),
+                interner.intern("MutableCollection"),
+            ], classType.args.count == 1 {
                 return true
             }
         }

@@ -1,0 +1,150 @@
+import ParserProofs.LSPProtocolPlans
+import ParserProofs.Runtime.LSPCodeActionRequestRange
+import ParserProofs.Runtime.LSPCodeActionSourceRoute
+import ParserProofs.Runtime.LSPHoverMarkdown
+import ParserProofs.Runtime.LSPDiagnosticsRuntime
+
+section
+namespace ParserProofs.Tests.JSONRPCFrameExamples
+
+open ParserProofs.JSONRPCFrame
+
+example :
+    framePlan (ByteInput.ofArray "Content-Length: 2\r\n\r\n{}".toUTF8) 100 100 =
+      consumeFramePlan 21 2 23 := by
+  decide
+
+example :
+    framePlan (ByteInput.ofArray "Content-Length: -1\r\n\r\n{}".toUTF8) 100 100 =
+      dropHeaderPlan 22 := by
+  decide
+
+example :
+    framePlan (ByteInput.ofArray "Content-Length: 3\r\n\r\n{}".toUTF8) 100 100 =
+      needBodyPlan 24 21 3 := by
+  decide
+
+example :
+    parseContentLength
+      (ByteInput.ofArray "Content-Length:\nContent-Length: 2".toUTF8) 33 = .value 2 := by
+  decide
+
+example :
+    parseContentLength
+      (ByteInput.ofArray "Content-Length: no\nContent-Length: 2".toUTF8) 36 = .invalid := by
+  decide
+
+example :
+    parseContentLength
+      (ByteInput.ofArray "Content-Length\u2003:\u00a02\u3000".toUTF8) 24 = .value 2 := by
+  decide
+
+end ParserProofs.Tests.JSONRPCFrameExamples
+
+end
+
+section
+namespace ParserProofs.Tests
+
+open ParserProofs
+
+def mk (cls fm ir gws s e : Nat) : LSPEditToken := ⟨cls, fm, ir, gws, s, e⟩
+
+-- override: first in-range fun start.
+example : overrideInsertion [mk 1 1 1 0 10 13] = some 10 := by decide
+
+-- override: skips tokens outside the range.
+example : overrideInsertion [mk 1 1 0 0 10 13, mk 2 1 1 0 20 23] = some 20 := by decide
+
+-- override: skips other-file tokens.
+example : overrideInsertion [mk 1 0 1 0 10 13, mk 3 1 1 0 30 33] = some 30 := by decide
+
+-- override: other token kinds don't match.
+example : overrideInsertion [mk 0 1 1 0 10 13] = none := by decide
+
+-- override: val matches.
+example : overrideInsertion [mk 2 1 1 0 5 8] = some 5 := by decide
+
+-- override: no tokens → none.
+example : overrideInsertion ([] : List LSPEditToken) = none := by decide
+
+-- const removal with whitespace gap extends to var start.
+example : constRemoval [mk 4 1 1 1 10 15, mk 3 1 0 0 17 20] = some (10, 17) := by decide
+
+-- const removal with non-whitespace gap ends at const end.
+example : constRemoval [mk 4 1 1 0 10 15, mk 3 1 0 0 17 20] = some (10, 15) := by decide
+
+-- const without a following var → none.
+example : constRemoval [mk 4 1 1 1 10 15, mk 0 1 0 0 17 20] = none := by decide
+
+-- const as last token → none.
+example : constRemoval [mk 4 1 1 1 10 15] = none := by decide
+
+-- const outside the diagnostic range is skipped.
+example : constRemoval [mk 4 1 0 1 1 6, mk 0 1 1 0 7 8, mk 4 1 1 1 10 15, mk 3 1 0 0 17 20] = some (10, 17) := by decide
+
+-- var in a different file rejects the removal.
+example : constRemoval [mk 4 1 1 1 10 15, mk 3 0 0 0 17 20] = none := by decide
+
+end ParserProofs.Tests
+
+end
+
+section
+
+/- Original module: LSPCodeActionsAndHover (shared edit-token examples retained above). -/
+
+namespace ParserProofs.Tests.LSPCodeActionRequestRange
+
+open ParserProofs.Runtime.LSPCodeActionRequestRange
+
+private def zero : UInt64 := 0x8000000000000000
+
+example : (run ⟨zero, zero, zero + 2, zero, zero + 2, zero⟩).accepted = true := by decide
+example : (run ⟨zero + 2, zero, zero + 2, zero, zero + 2, zero⟩).accepted = true := by decide
+example : (run ⟨zero, zero - 1, zero + 2, zero, zero + 2, zero⟩).accepted = false := by decide
+example : (run ⟨zero, zero, zero + 1, zero - 1, zero + 2, zero⟩).accepted = false := by decide
+example : (run ⟨zero, zero + 1, zero, zero, zero + 2, zero⟩).accepted = false := by decide
+example : (run ⟨zero, zero, zero + 2, zero + 1, zero + 2, zero⟩).accepted = false := by decide
+
+end ParserProofs.Tests.LSPCodeActionRequestRange
+
+namespace ParserProofs.Tests.LSPCodeActionSourceRoute
+
+open ParserProofs.Runtime.LSPCodeActionSourceRoute
+
+example : select true "KSWIFTK-SEMA-OVERRIDE" = .explicitEdits := by decide
+example : select true "unknown" = .explicitEdits := by decide
+example : select false "KSWIFTK-SEMA-OVERRIDE" = .insertOverride := by decide
+example : select false "KSWIFTK-SEMA-0080" = .removeConst := by decide
+example : select false "KSWIFTK-SEMA-00800" = .none := by decide
+
+end ParserProofs.Tests.LSPCodeActionSourceRoute
+
+namespace ParserProofs.Tests.LSPHoverMarkdown
+
+open ParserProofs.Runtime.LSPHoverMarkdown
+
+example : render none (some "property") none = none := by decide
+example : render none none (some "Int") = some "```kotlin\nInt\n```" := by decide
+example : render (some "名前") (some "property") (some "String") =
+    some "```kotlin\n名前: String\n```\n\nproperty" := by decide
+example : render (some "f") none none = some "```kotlin\nf\n```" := by decide
+example : (run ⟨ByteArray.mk #[255], some 1, none, none⟩).present =
+    false := by decide
+
+example : (run ⟨"unused".toUTF8, some 1, none, none⟩).present = false := by decide
+
+end ParserProofs.Tests.LSPHoverMarkdown
+
+namespace ParserProofs.Tests.LSPReferenceSymbol
+
+open ParserProofs.Runtime.LSPReferenceSymbol
+
+example (identifier call callableTarget callableValue : UInt8) :
+    (run ⟨identifier, call, callableTarget, callableValue⟩).source =
+      compute identifier call callableTarget callableValue := rfl
+
+end ParserProofs.Tests.LSPReferenceSymbol
+
+end

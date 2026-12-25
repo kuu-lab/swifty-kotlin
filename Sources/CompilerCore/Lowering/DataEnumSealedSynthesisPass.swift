@@ -897,26 +897,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
     }
 
     private func enumEntrySymbols(owner: SemanticSymbol, symbols: SymbolTable) -> [SemanticSymbol] {
-        let fieldOffsets = symbols.nominalLayout(for: owner.id)?.fieldOffsets ?? [:]
-        return symbols.children(of: owner.id)
-            .compactMap { symbols.symbol($0) }
-            .filter { symbols.enumOwnerSymbol(for: $0) == owner.id }
-            .sorted(by: {
-                let lhsDeclOffset = $0.declSite?.start.offset
-                let rhsDeclOffset = $1.declSite?.start.offset
-                if let lhsDeclOffset, let rhsDeclOffset, lhsDeclOffset != rhsDeclOffset {
-                    return lhsDeclOffset < rhsDeclOffset
-                }
-                if (lhsDeclOffset == nil) != (rhsDeclOffset == nil) {
-                    return lhsDeclOffset != nil
-                }
-                let lhsFieldOffset = fieldOffsets[$0.id] ?? Int.max
-                let rhsFieldOffset = fieldOffsets[$1.id] ?? Int.max
-                if lhsFieldOffset != rhsFieldOffset {
-                    return lhsFieldOffset < rhsFieldOffset
-                }
-                return $0.id.rawValue < $1.id.rawValue
-            })
+        symbols.orderedEnumEntrySymbols(owner: owner.id)
     }
 
     private func appendSyntheticCountFunctionIfNeeded(

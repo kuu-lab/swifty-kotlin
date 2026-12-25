@@ -1,4 +1,4 @@
-import ParserProofs.LocalFunctionFlowFacts
+import SemaProofs.FlowFactPlans
 
 namespace ParserProofs.Runtime.LocalFunctionFlowFacts
 

@@ -1,4 +1,4 @@
-import ParserProofs.AnnotationFactoryStages
+import ParserProofs.AnnotationApplicationAndPolicy
 
 namespace ParserProofs.Runtime.AnnotationFactoryStages
 

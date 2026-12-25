@@ -1,0 +1,66 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+@Suite
+struct RangeMembershipOverloadResolutionTests {
+    @Test
+    func contextualizesUnsignedLiteralsForTheNominalMemberWithoutDiscardingCrossWidthOverloads() throws {
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class ULongRange {
+                operator fun contains(value: ULong): Boolean = true
+            }
+            operator fun ULongRange.contains(value: UInt): Boolean = false
+            """,
+            """
+            private fun ULongRange.contains(marker: UInt): Boolean = true
+            fun lexical(): Boolean = (1UL..4UL).contains(marker = 7u)
+            fun literal(): Boolean = (1UL..4UL).contains(value = 3u)
+            fun safe(range: ULongRange?): Boolean? = range?.contains(value = 3u)
+            fun typed(range: ULongRange, value: UInt): Boolean = range.contains(value = value)
+            """,
+        ])
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let name = ctx.interner.intern("contains")
+        var parameterTypes: [TypeID] = []
+        var parameterNames: [String] = []
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            switch expression {
+            case let .memberCall(_, callee, _, _, _), let .safeMemberCall(_, callee, _, _, _):
+                guard callee == name else { continue }
+            default:
+                continue
+            }
+            let id = ExprID(rawValue: Int32(index))
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            let parameterType = try #require(signature.parameterTypes.first)
+            #expect(binding.parameterMapping == [0: 0])
+            parameterTypes.append(parameterType)
+            let parameterSymbol = try #require(signature.valueParameterSymbols.first)
+            let parameter = try #require(sema.symbols.symbol(parameterSymbol))
+            parameterNames.append(ctx.interner.resolve(parameter.name))
+        }
+        #expect(parameterTypes.filter { $0 == sema.types.ulongType }.count == 2)
+        #expect(parameterTypes.filter { $0 == sema.types.uintType }.count == 2)
+        #expect(parameterNames.filter { $0 == "marker" }.count == 1)
+    }
+
+    @Test
+    func rejectsAnUnknownUnsignedMembershipLabel() throws {
+        _ = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class ULongRange {
+                operator fun contains(value: ULong): Boolean = true
+            }
+            """,
+            """
+            fun unknown(): Boolean = (1UL..4UL).contains(missing = 3u)
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0002")])
+    }
+}

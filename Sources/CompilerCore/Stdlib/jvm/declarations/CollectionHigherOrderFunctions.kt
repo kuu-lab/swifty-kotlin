@@ -31,6 +31,16 @@ inline fun <T> Iterable<T>.none(predicate: (T) -> Boolean): Boolean {
 inline fun <T, K> Iterable<T>.groupBy(keySelector: (T) -> K): Map<K, List<T>> { val result = mutableMapOf<K, MutableList<T>>(); for (item in this) { val key = keySelector(item); val list = result[key]; if (list == null) { val created = mutableListOf<T>(); result[key] = created; created.add(item) } else list.add(item) }; return result }
 inline fun <T, K, V> Iterable<T>.groupBy(keySelector: (T) -> K, valueTransform: (T) -> V): Map<K, List<V>> { val result = mutableMapOf<K, MutableList<V>>(); for (item in this) { val key = keySelector(item); var list = result[key]; if (list == null) { list = mutableListOf<V>(); result[key] = list }; list.add(valueTransform(item)) }; return result }
 inline fun <T, K, V> Iterable<T>.associate(transform: (T) -> Pair<K, V>): Map<K, V> { val result = mutableMapOf<K, V>(); for (item in this) { val pair = transform(item); result[pair.first] = pair.second }; return result }
+inline fun <T, K, V, M : MutableMap<in K, in V>> Iterable<T>.associateTo(
+    destination: M,
+    transform: (T) -> Pair<K, V>
+): M {
+    for (item in this) {
+        val pair = transform(item)
+        destination[pair.first] = pair.second
+    }
+    return destination
+}
 inline fun <T, K> Iterable<T>.associateBy(keySelector: (T) -> K): Map<K, T> { val result = mutableMapOf<K, T>(); for (item in this) result[keySelector(item)] = item; return result }
 inline fun <T, K, V> Iterable<T>.associateBy(keySelector: (T) -> K, valueTransform: (T) -> V): Map<K, V> { val result = mutableMapOf<K, V>(); for (item in this) { val key = keySelector(item); result[key] = valueTransform(item) }; return result }
 inline fun <T, V> Iterable<T>.associateWith(valueSelector: (T) -> V): Map<T, V> { val result = mutableMapOf<T, V>(); for (item in this) result[item] = valueSelector(item); return result }
@@ -125,12 +135,6 @@ inline fun <R> kotlin.IntArray.map(transform: (Int) -> R): List<R> { val result 
 inline fun kotlin.IntArray.filter(predicate: (Int) -> Boolean): List<Int> { val result = mutableListOf<Int>(); for (item in this) if (predicate(item)) result.add(item); return result }
 inline fun kotlin.IntArray.forEach(action: (Int) -> Unit): Unit { for (item in this) action(item) }
 inline fun <R> kotlin.IntArray.fold(initial: R, operation: (R, Int) -> R): R { var result = initial; for (item in this) result = operation(result, item); return result }
-inline fun <R> kotlin.IntArray.foldIndexed(initial: R, operation: (index: Int, acc: R, Int) -> R): R {
-    var index = 0
-    var accumulator = initial
-    for (element in this) accumulator = operation(index++, accumulator, element)
-    return accumulator
-}
 inline fun <K> kotlin.LongArray.groupBy(keySelector: (Long) -> K): Map<K, List<Long>> { val result = mutableMapOf<K, MutableList<Long>>(); for (item in this) { val key = keySelector(item); val list = result[key]; if (list == null) { val created = mutableListOf<Long>(); result[key] = created; created.add(item) } else list.add(item) }; return result }
 inline fun <K, V> kotlin.LongArray.groupBy(keySelector: (Long) -> K, valueTransform: (Long) -> V): Map<K, List<V>> { val result = mutableMapOf<K, MutableList<V>>(); for (item in this) { val key = keySelector(item); var list = result[key]; if (list == null) { list = mutableListOf<V>(); result[key] = list }; list.add(valueTransform(item)) }; return result }
 inline fun <K, V> kotlin.LongArray.associate(transform: (Long) -> Pair<K, V>): Map<K, V> { val result = mutableMapOf<K, V>(); for (item in this) { val pair = transform(item); result[pair.first] = pair.second }; return result }

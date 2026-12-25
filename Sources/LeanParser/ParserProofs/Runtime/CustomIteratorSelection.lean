@@ -1,4 +1,4 @@
-import ParserProofs.CustomIteratorSelection
+import ParserProofs.IterationResolutionPlans
 
 namespace ParserProofs.Runtime.CustomIteratorSelection
 

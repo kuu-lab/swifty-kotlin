@@ -1,4 +1,4 @@
-import ParserProofs.KlibCallArguments
+import ParserProofs.KlibIr
 
 namespace ParserProofs.Runtime.KlibCallArgumentPlan
 

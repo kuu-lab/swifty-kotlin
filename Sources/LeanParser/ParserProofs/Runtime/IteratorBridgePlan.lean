@@ -1,4 +1,4 @@
-import ParserProofs.IteratorBridgePlan
+import ParserProofs.IterationResolutionPlans
 
 namespace ParserProofs.Runtime.IteratorBridgePlan
 

@@ -1,0 +1,138 @@
+import Foundation
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+@Suite
+struct MapEntriesSourceOwnershipTests {
+    @Test(arguments: [false, true])
+    func nominalEntriesUsesDeclaredCheckedRuntimeRoute(withSourceLink: Bool) throws {
+        let source = """
+        fun readMapEntries(map: Map<String, Int>): Set<Map.Entry<String, Int>> = map.entries
+        fun readSafeMapEntries(map: Map<String, Int>?): Set<Map.Entry<String, Int>>? = map?.entries
+        fun Map<String, Int>.readImplicitMapEntries(): Set<Map.Entry<String, Int>> = entries
+        fun readMutableMapEntries(map: MutableMap<String, Int>): MutableSet<MutableMap.MutableEntry<String, Int>> = map.entries
+        fun readSafeMutableMapEntries(map: MutableMap<String, Int>?): MutableSet<MutableMap.MutableEntry<String, Int>>? = map?.entries
+        fun MutableMap<String, Int>.readImplicitMutableMapEntries(): MutableSet<MutableMap.MutableEntry<String, Int>> = entries
+        class UserEntries(val entries: Int)
+        fun readUserEntries(user: UserEntries): Int = user.entries
+        fun readMapEntriesReference(map: Map<String, Int>): Set<Map.Entry<String, Int>> {
+            val getter: () -> Set<Map.Entry<String, Int>> = map::entries
+            return getter()
+        }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path])
+            let sourcePath = "__bundled_kotlin/collections/Map/Map.kt"
+            let mutableSourcePath = "__bundled_kotlin/collections/MutableMap.kt"
+            let sources = try BundledStdlib.collectBundledStdlibSources()
+            let names = [
+                "__bundled_kotlin/internal/Annotations.kt",
+                "__bundled_kotlin/UnsafeVariance.kt",
+                "__bundled_kotlin/collections/Collection.kt",
+                "__bundled_kotlin/collections/Set.kt",
+                "__bundled_kotlin/collections/MutableSet.kt",
+                "__bundled_kotlin/collections/MutableCollection.kt",
+                "__bundled_kotlin/collections/MutableIterable.kt",
+                "__bundled_kotlin/collections/MutableIterator.kt",
+                sourcePath,
+                mutableSourcePath,
+            ]
+            for name in names {
+                let source = try #require(sources.first { $0.path == name })
+                let contents: Data
+                if (name == sourcePath || name == mutableSourcePath), !withSourceLink {
+                    let original = String(decoding: source.contents, as: UTF8.self)
+                    let old = original.replacingOccurrences(of: "@KsSymbolName(\"__kk_map_entries_checked\")", with: "")
+                    #expect(original != old)
+                    contents = Data(old.utf8)
+                } else {
+                    contents = source.contents
+                }
+                _ = ctx.sourceManager.addFile(path: source.path, contents: contents, origin: .bundledStdlib)
+            }
+
+            // The unrelated MutableMap JS view needs only its nominal import
+            // surface here. Keep this targeted getter test stdlib-build free.
+            let jsAnnotations = """
+            package kotlin.js
+            annotation class ExperimentalJsCollectionsApi
+            annotation class ExperimentalJsExport
+            """
+            let jsView = """
+            package kotlin.js.collections
+            class JsMap<K, V>
+            class JsSet<E>
+            fun <K, V> createJsMapViewFrom(map: MutableMap<K, V>): JsMap<K, V> = JsMap()
+            fun <E> createJsSetViewFrom(set: MutableSet<E>): JsSet<E> = JsSet()
+            """
+            _ = ctx.sourceManager.addFile(
+                path: "__bundled_kotlin/js/TestAnnotations.kt",
+                contents: Data(jsAnnotations.utf8), origin: .bundledStdlib
+            )
+            _ = ctx.sourceManager.addFile(
+                path: "__bundled_kotlin/js/collections/TestJsMapView.kt",
+                contents: Data(jsView.utf8), origin: .bundledStdlib
+            )
+            try runToLowering(ctx)
+            #expect(!ctx.diagnostics.hasError, "(ctx.diagnostics.diagnostics)")
+            #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
+            let sema = try #require(ctx.sema)
+            let owner = ["kotlin", "collections", "Map"].map(ctx.interner.intern)
+            let name = ctx.interner.intern("entries")
+            let ast = try #require(ctx.ast)
+            let index = BundledDeclarationIndex.build(ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner)
+            #expect(index.containsSourceLinkedInterfaceProperty(owner: owner, name: name, link: "__kk_map_entries_checked") == withSourceLink)
+            #expect(!index.containsSourceLinkedInterfaceProperty(owner: owner, name: name, link: "__kk_map_keys"))
+            let properties = sema.symbols.lookupAll(fqName: owner + [name]).filter {
+                sema.symbols.symbol($0)?.kind == .property
+            }
+            #expect(properties.count == 1)
+            let property = try #require(properties.first)
+            let symbol = try #require(sema.symbols.symbol(property))
+            #expect(symbol.declSite.map { ctx.sourceManager.path(of: $0.start.file) } == sourcePath)
+            let link = withSourceLink ? "__kk_map_entries_checked" : "__kk_map_entries"
+            #expect(sema.symbols.externalLinkName(for: property) == link)
+            let mutableOwner = ["kotlin", "collections", "MutableMap"].map(ctx.interner.intern)
+            #expect(index.containsSourceLinkedInterfaceProperty(owner: mutableOwner, name: name, link: "__kk_map_entries_checked") == withSourceLink)
+            let mutableProperties = sema.symbols.lookupAll(fqName: mutableOwner + [name]).filter {
+                sema.symbols.symbol($0)?.kind == .property
+            }
+            #expect(mutableProperties.count == 1)
+            let mutableProperty = try #require(mutableProperties.first)
+            #expect(sema.symbols.externalLinkName(for: mutableProperty) == link)
+
+            let kir = try #require(ctx.kir)
+            let functions = kir.arena.declarations.compactMap { decl -> KIRFunction? in
+                guard case let .function(function) = decl else { return nil }
+                return function
+            }
+            // Keep legacy direct/safe reads compatible. A fresh source-linked
+            // declaration also selects the checked getter on a bare read.
+            let readers = ["readMapEntries", "readSafeMapEntries", "readMutableMapEntries", "readSafeMutableMapEntries"]
+                + (withSourceLink ? ["readImplicitMapEntries", "readImplicitMutableMapEntries"] : [])
+            for readerName in readers {
+                let reader = try #require(functions.first { ctx.interner.resolve($0.name) == readerName })
+                #expect(reader.body.contains { inst in
+                    guard case let .call(_, callee, args, _, canThrow, _, _, _) = inst else { return false }
+                    return ctx.interner.resolve(callee) == link && args.count == 1 && canThrow == withSourceLink
+                }, "selected declared getter in \(readerName)")
+            }
+            if withSourceLink {
+                let wrapper = try #require(functions.first {
+                    ctx.interner.resolve($0.name).hasPrefix("kk_lambda_property_getter_")
+                })
+                #expect(wrapper.body.contains { inst in
+                    guard case let .call(symbol, _, _, _, canThrow, _, _, _) = inst,
+                          let symbol else { return false }
+                    return canThrow && sema.symbols.functionSignature(for: symbol)?.canThrow == true
+                })
+            }
+            let userReader = try #require(functions.first { ctx.interner.resolve($0.name) == "readUserEntries" })
+            #expect(!userReader.body.contains { inst in
+                guard case let .call(_, callee, _, _, _, _, _, _) = inst else { return false }
+                return ctx.interner.resolve(callee) == link
+            })
+        }
+    }
+}

@@ -10,7 +10,7 @@ struct FrontendPhasesTests {
 
     @Test
     func testLoadSourcesWithNoInputsEmitsDiagnosticAndThrows() {
-        let ctx = makeCompilationContext(inputs: [], includeStdlib: true)
+        let ctx = makeCompilationContext(inputs: [], includeStdlib: false)
         #expect(throws: (any Error).self, "LoadSourcesPhase should throw when no inputs") { try LoadSourcesPhase().run(ctx) }
         assertHasDiagnostic("KSWIFTK-SOURCE-0001", in: ctx)
     }
@@ -21,7 +21,7 @@ struct FrontendPhasesTests {
             .appendingPathComponent(UUID().uuidString)
             .appendingPathExtension("kt")
             .path
-        let ctx = makeCompilationContext(inputs: [missingPath], includeStdlib: true)
+        let ctx = makeCompilationContext(inputs: [missingPath], includeStdlib: false)
         #expect(throws: (any Error).self, "LoadSourcesPhase should throw for missing file") { try LoadSourcesPhase().run(ctx) }
         assertHasDiagnostic("KSWIFTK-SOURCE-0002", in: ctx)
     }
@@ -29,10 +29,10 @@ struct FrontendPhasesTests {
     @Test
     func testLoadSourcesWithValidFileSucceeds() throws {
         try withTemporaryFile(contents: "fun main() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             #expect(throws: Never.self) { try LoadSourcesPhase().run(ctx) }
             #expect(!(ctx.diagnostics.hasError), "No errors expected for valid input file")
-            #expect(!(ctx.sourceManager.fileIDs().isEmpty), "Source manager should have loaded the file")
+            #expect(ctx.sourceManager.fileID(forPath: path) != nil, "Source manager should have loaded the requested file")
         }
     }
 
@@ -62,12 +62,14 @@ struct FrontendPhasesTests {
     @Test
     func testLoadSourcesSkipsDuplicatePaths() throws {
         try withTemporaryFile(contents: "fun main() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path, path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path, path], includeStdlib: false)
             #expect(throws: Never.self) { try LoadSourcesPhase().run(ctx) }
             // File should be loaded only once — verify by loading a single file and comparing
-            let singleCtx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let singleCtx = makeCompilationContext(inputs: [path], includeStdlib: false)
             #expect(throws: Never.self) { try LoadSourcesPhase().run(singleCtx) }
-            #expect(ctx.sourceManager.fileIDs().count == singleCtx.sourceManager.fileIDs().count, "Duplicate paths should be loaded only once (+ bundled stdlib)")
+            #expect(ctx.sourceManager.fileIDs().count == singleCtx.sourceManager.fileIDs().count, "Duplicate paths should be loaded only once")
+            #expect(ctx.sourceManager.fileIDs().count == 1)
+            #expect(ctx.sourceManager.fileID(forPath: path) != nil)
         }
     }
 
@@ -296,7 +298,7 @@ struct FrontendPhasesTests {
             val result = add(1, 2)
         }
         """
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         #expect(throws: Never.self) { try runFrontend(ctx) }
         #expect(ctx.ast != nil, "Full frontend pipeline should produce an ASTModule")
         #expect(!(ctx.diagnostics.hasError), "Valid Kotlin source should not produce errors")

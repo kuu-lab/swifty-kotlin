@@ -1,6 +1,6 @@
 package kotlin.collections
 
-public inline fun <T, R> Array<T>.map(transform: (T) -> R): List<R> {
+public inline fun <T, R> Array<out T>.map(transform: (T) -> R): List<R> {
     val result = mutableListOf<R>()
     var i = 0
     val sz = this.size
@@ -11,7 +11,7 @@ public inline fun <T, R> Array<T>.map(transform: (T) -> R): List<R> {
     return result
 }
 
-public fun <T, R> Array<T>.mapIndexed(transform: (Int, T) -> R): List<R> {
+public fun <T, R> Array<out T>.mapIndexed(transform: (Int, T) -> R): List<R> {
     val result = mutableListOf<R>()
     var i = 0
     val sz = this.size
@@ -22,19 +22,7 @@ public fun <T, R> Array<T>.mapIndexed(transform: (Int, T) -> R): List<R> {
     return result
 }
 
-public inline fun <T, R : Any> Array<out T>.mapIndexedNotNull(transform: (Int, T) -> R?): List<R> {
-    val result = mutableListOf<R>()
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        val mapped = transform(i, this[i])
-        if (mapped != null) result.add(mapped)
-        i++
-    }
-    return result
-}
-
-public fun <T, R : Any> Array<T>.mapNotNull(transform: (T) -> R?): List<R> {
+public fun <T, R : Any> Array<out T>.mapNotNull(transform: (T) -> R?): List<R> {
     val result = mutableListOf<R>()
     var i = 0
     val sz = this.size
@@ -46,7 +34,7 @@ public fun <T, R : Any> Array<T>.mapNotNull(transform: (T) -> R?): List<R> {
     return result
 }
 
-public fun <T, R> Array<T>.flatMap(transform: (T) -> Iterable<R>): List<R> {
+public fun <T, R> Array<out T>.flatMap(transform: (T) -> Iterable<R>): List<R> {
     val result = mutableListOf<R>()
     var i = 0
     val sz = this.size
@@ -58,7 +46,7 @@ public fun <T, R> Array<T>.flatMap(transform: (T) -> Iterable<R>): List<R> {
     return result
 }
 
-public inline fun <T> Array<T>.forEach(action: (T) -> Unit) {
+public inline fun <T> Array<out T>.forEach(action: (T) -> Unit) {
     var i = 0
     val sz = this.size
     while (i < sz) {
@@ -93,7 +81,7 @@ public fun <T> Array<T>.joinTo(
     transform: (T) -> Any
 ): StringBuilder = this.asList().joinTo(buffer, separator, prefix, postfix, limit, truncated) { transform(it).toString() }
 
-public fun <T> Array<T>.joinToString(
+public fun <T> Array<out T>.joinToString(
     separator: CharSequence = ", ",
     prefix: CharSequence = "",
     postfix: CharSequence = "",
@@ -101,7 +89,7 @@ public fun <T> Array<T>.joinToString(
     truncated: CharSequence = "..."
 ): String = this.asList().joinToString(separator, prefix, postfix, limit, truncated)
 
-public fun <T> Array<T>.joinToString(
+public fun <T> Array<out T>.joinToString(
     separator: CharSequence = ", ",
     prefix: CharSequence = "",
     postfix: CharSequence = "",
@@ -110,4 +98,8 @@ public fun <T> Array<T>.joinToString(
     transform: (T) -> Any
 ): String = this.asList().joinToString(separator, prefix, postfix, limit, truncated) { transform(it).toString() }
 
-public fun <T> Array<T>.asSequence(): Sequence<T> = this.toList().asSequence()
+public fun <T> Array<out T>.asSequence(): Sequence<T> {
+    if (this.size == 0) return emptySequence<T>()
+    val source = this
+    return Sequence { source.iterator() }
+}
