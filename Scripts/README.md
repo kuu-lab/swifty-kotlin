@@ -342,6 +342,24 @@ A failed compile retains its entry and exit status in the receipt; a zero exit
 without an artifact (or without phase timing when requested) is not reported
 as a successful measurement.
 
+A successful Native producer receipt also records `artifact_tree_identity`:
+a versioned SHA-256 snapshot of all regular file contents and relative
+file/directory names inside the generated `.kklib`, calculated after the child
+timing interval. It retains the existing manifest-only `artifact_identity`
+for the timing comparator. Symlink/special-file artifacts cannot produce a
+successful full-tree snapshot. To check whether the artifact next to an
+existing receipt still matches that snapshot:
+
+```bash
+python3 Scripts/verify_native_stdlib_artifact.py "$SCRATCH/native-j8-serial-codegen/receipt.json"
+```
+
+Legacy manifest-only receipts are not full-tree evidence. A matching snapshot
+does not prove manifest schema validity, external link inputs, actual loader
+identity, or product parity. `product_validation: not-run` precisely
+distinguishes the measurement from independent source/fresh artifact O0/O2
+consumer validation.
+
 For a small instrumentation check without building the stdlib, use the same
 explicit-jobs arguments with `--fixture path/to/small.kt`; this emits KIR without stdlib and
 enables the stdlib-build prohibition. To compare against the existing packaged
