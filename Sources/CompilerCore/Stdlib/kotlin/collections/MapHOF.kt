@@ -38,16 +38,6 @@ public inline fun <K, V, R> Map<out K, V>.map(transform: (Map.Entry<K, V>) -> R)
     return result
 }
 
-public inline fun <K, V, R> Map<K, V>.flatMap(transform: (Map.Entry<K, V>) -> Iterable<R>): List<R> {
-    val result = mutableListOf<R>()
-    for (entry in this.entries) {
-        for (element in transform(entry)) {
-            result.add(element)
-        }
-    }
-    return result
-}
-
 @IgnorableReturnValue
 public inline fun <K, V, R, C : MutableCollection<in R>> Map<out K, V>.flatMapTo(
     destination: C,
@@ -157,15 +147,8 @@ public inline fun <K, V, R> Map<out K, V>.mapValues(transform: (Map.Entry<K, V>)
     return result as Map<K, R>
 }
 
-/**
- * KSP-1011: named `__kspMapIterator` rather than `iterator` so this
- * declaration never enters the global by-simple-name candidate pool that
- * the generic `Iterable<T>.iterator()` call inside bundled source HOFs
- * (e.g. `reduce`, `reduceIndexed`) resolves against — a second source-backed
- * `iterator` there caused that call to bind here for every receiver,
- * including ranges. Sema binds `map.iterator()` straight to this symbol.
- */
-public inline fun <K, V> Map<out K, V>.__kspMapIterator(): Iterator<Map.Entry<K, V>> = this.entries.iterator()
+// Retain explicit calls to the historical spelling; ordinary Kotlin resolves iterator().
+public inline fun <K, V> Map<out K, V>.__kspMapIterator(): Iterator<Map.Entry<K, V>> = this.iterator()
 
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("maxByOrThrow")
@@ -369,44 +352,6 @@ public inline fun <K, V> Map<out K, V>.maxWithOrNull(
         if (comparator.compare(maxEntry, entry) < 0) maxEntry = entry
     }
     return maxEntry
-}
-
-public inline fun <K, V, R : Comparable<R>> Map<K, V>.maxByOrNull(
-    selector: (Map.Entry<K, V>) -> R
-): Map.Entry<K, V>? {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) return null
-    var maxEntry = iterator.next()
-    if (!iterator.hasNext()) return maxEntry
-    var maxValue = selector(maxEntry)
-    while (iterator.hasNext()) {
-        val entry = iterator.next()
-        val value = selector(entry)
-        if (maxValue < value) {
-            maxEntry = entry
-            maxValue = value
-        }
-    }
-    return maxEntry
-}
-
-public inline fun <K, V, R : Comparable<R>> Map<K, V>.minByOrNull(
-    selector: (Map.Entry<K, V>) -> R
-): Map.Entry<K, V>? {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) return null
-    var minEntry = iterator.next()
-    if (!iterator.hasNext()) return minEntry
-    var minValue = selector(minEntry)
-    while (iterator.hasNext()) {
-        val entry = iterator.next()
-        val value = selector(entry)
-        if (minValue > value) {
-            minEntry = entry
-            minValue = value
-        }
-    }
-    return minEntry
 }
 
 @SinceKotlin("1.4")

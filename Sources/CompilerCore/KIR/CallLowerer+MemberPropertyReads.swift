@@ -1555,6 +1555,13 @@ extension CallLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
         guard args.isEmpty else { return nil }
+        if let selected = sema.bindings.callBindings[exprID]?.chosenCallee,
+           sema.symbols.symbol(selected)?.kind == .function,
+           sema.symbols.isSourceBackedSymbol(selected),
+           !sema.symbols.isSyntheticStubSymbol(selected)
+        {
+            return nil
+        }
         let calleeStr = interner.resolve(calleeName)
         guard calleeStr == "name" || calleeStr == "ordinal" else { return nil }
         let resultType = resultTypeOverride ?? sema.bindings.exprTypes[exprID]

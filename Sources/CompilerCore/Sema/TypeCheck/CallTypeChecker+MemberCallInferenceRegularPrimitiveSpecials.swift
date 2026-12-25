@@ -180,30 +180,12 @@ extension CallTypeChecker {
             case request.knownNames.plus:
                 let resultType: TypeID? = if !isNumericReceiver {
                     nil
-                } else if receiverForCheck == charType && rawRhsType == intType {
-                    charType
-                } else if receiverForCheck == charType && isNonNullNothingOperand {
-                    charType
                 } else if receiverForCheck == charType && request.sema.types.isString(rawRhsType) {
                     driver.exprChecker.collectScopedOperatorExtensionCandidates(
                         names: [request.calleeName], receiverType: receiverForCheck, argumentType: rawRhsType, ctx: request.ctx
                     ).isEmpty ? request.sema.types.stringType : nil
-                } else if rejectsArithmeticOperand(rawRhsType) {
-                    nil
                 } else if isUnsignedInteger(receiverForCheck) {
                     unsignedOperandResultType(rawRhsType)
-                } else if isUnsignedInteger(rawRhsType) {
-                    nil
-                } else if receiverForCheck == doubleType || rawRhsType == doubleType {
-                    doubleType
-                } else if receiverForCheck == floatType || rawRhsType == floatType {
-                    floatType
-                } else if receiverForCheck == longType || rawRhsType == longType {
-                    longType
-                } else if (receiverForCheck == intType || receiverForCheck == byteType || receiverForCheck == shortType)
-                    && (rawRhsType == intType || rawRhsType == byteType || rawRhsType == shortType)
-                {
-                    intType
                 } else {
                     nil
                 }
@@ -215,11 +197,7 @@ extension CallTypeChecker {
             case request.knownNames.minus:
                 let resultType: TypeID? = if !isNumericReceiver {
                     nil
-                } else if receiverForCheck == charType && rawRhsType == charType {
-                    intType
-                } else if receiverForCheck == charType && rawRhsType == intType {
-                    charType
-                } else if rejectsArithmeticOperand(rawRhsType) {
+                } else if receiverForCheck == charType || rejectsArithmeticOperand(rawRhsType) {
                     nil
                 } else if isUnsignedInteger(receiverForCheck) {
                     unsignedOperandResultType(rawRhsType)

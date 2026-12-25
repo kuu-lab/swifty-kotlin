@@ -1,4 +1,5 @@
 @testable import Runtime
+import Dispatch
 import Testing
 
 @Suite(.runtimeIsolation(.all))
@@ -109,5 +110,72 @@ struct RuntimeCInteropAliasTests {
         }
         #expect(kk_op_is(otherPointed, intVar) == 1)
         #expect(kk_op_is(otherPointed, byteVarOf) == 0)
+    }
+
+    @Test
+    func nativeHeapFreesAcrossAccessorCallsAndPreservesBorrowedIdentity() throws {
+        let first = kk_native_heap_get()
+        let second = kk_native_heap_get()
+        let box = try #require(resolveCInteropNativeHeapBox(from: first))
+        #expect(first == second)
+        #expect(kk_op_is(first, nominalTypeToken(for: "kotlinx.cinterop.NativeFreeablePlacement")) == 1)
+        let value = kk_arena_alloc_var(first, nominalTypeToken(for: "kotlinx.cinterop.IntVar"))
+        let address = try #require(resolveCInteropVarBox(from: value)).address
+        defer {
+            _ = box.freeNow(address)
+            _ = runtimeReleaseObject(value)
+        }
+        _ = kk_native_placement_free(second, value)
+        // The second accessor must have removed the first allocation; a
+        // duplicate free must not release the already-freed address.
+        #expect(!box.freeNow(address))
+        _ = kk_native_placement_free(second, value)
+        let array = kk_arena_alloc_array(first, kk_box_long(2), nominalTypeToken(for: "kotlinx.cinterop.IntVar"))
+        let arrayAddress = try #require(resolveCPointerBox(from: array)).address
+        defer {
+            _ = box.freeNow(arrayAddress)
+            _ = runtimeReleaseObject(array)
+        }
+        _ = kk_native_placement_free(second, array)
+        #expect(!box.freeNow(arrayAddress))
+        _ = kk_native_placement_free(second, array)
+        #expect(!runtimeReleaseObject(first))
+
+        kk_gc_collect()
+        #expect(kk_native_heap_get() == first)
+        #expect(resolveCInteropNativeHeapBox(from: first) === box)
+        kk_runtime_reset_metadata()
+        #expect(kk_native_heap_get() == first)
+        #expect(kk_op_is(first, nominalTypeToken(for: "kotlinx.cinterop.NativeFreeablePlacement")) == 1)
+        #expect(kk_runtime_reset_gc())
+        #expect(kk_native_heap_get() == first)
+        #expect(resolveCInteropNativeHeapBox(from: first) === box)
+    }
+
+    @Test
+    func nativeHeapConcurrentAccessAndFreeShareOneRegistry() throws {
+        let singleton = kk_native_heap_get()
+        let box = try #require(resolveCInteropNativeHeapBox(from: singleton))
+        DispatchQueue.concurrentPerform(iterations: 16) { _ in
+            let owner = kk_native_heap_get()
+            let disposer = kk_native_heap_get()
+            #expect(owner == singleton)
+            #expect(disposer == singleton)
+            let value = kk_arena_alloc_array(owner, kk_box_long(2), nominalTypeToken(for: "kotlinx.cinterop.IntVar"))
+            guard let address = resolveCPointerBox(from: value)?.address else {
+                Issue.record("nativeHeap allocation must return a CPointer")
+                return
+            }
+            let original = resolveCInteropNativeHeapBox(from: owner)
+            let disposingBox = resolveCInteropNativeHeapBox(from: disposer)
+            #expect(original === box)
+            #expect(disposingBox === box)
+            // Exercise freeNow once per address, since another concurrent
+            // allocation may reuse a freed address immediately.
+            let freed = disposingBox?.freeNow(address) == true
+            #expect(freed)
+            if !freed { _ = original?.freeNow(address) }
+            _ = runtimeReleaseObject(value)
+        }
     }
 }

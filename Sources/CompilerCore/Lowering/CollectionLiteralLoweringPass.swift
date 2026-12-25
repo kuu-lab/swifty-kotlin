@@ -15,10 +15,12 @@ extension CollectionLiteralConstructionLoweringPass {
         // stub for `kotlin.io.Reader.useLines` (resolved against `BufferedReader`).
         // STDLIB-IO-FN-017: covers `__kk_buffered_reader_forEachLine`, the synthetic
         // stub for `kotlin.io.Reader.forEachLine` (resolved against `BufferedReader`).
-        // When the KIR callee is already rewritten via externalLinkName,
-        // the lambda argument must be supplemented with closureRaw (0)
-        // so the runtime receives (receiverRaw, fnPtr, closureRaw, outThrown).
-        if callee == lookup.kkBufferedReaderUseLinesName
+        // Known raw callbacks are already expanded by member lowering.
+        // For a single opaque function value the runtime resolves the boxed
+        // callback itself, with a zero environment placeholder. Never append
+        // another slot to an already expanded pair.
+        if arguments.count == 2,
+           callee == lookup.kkBufferedReaderUseLinesName
             || callee == lookup.kkBufferedReaderForEachLineName
         {
             let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)

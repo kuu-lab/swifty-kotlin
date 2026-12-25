@@ -23,9 +23,8 @@ public enum RuntimeABIExterns {
 
     public static let allExterns = RuntimeABISpec.allFunctions.map(ExternDecl.init(spec:))
 
-    private static let externsByName: [String: ExternDecl] = Dictionary(
-        uniqueKeysWithValues: allExterns.map { ($0.name, $0) }
-    )
+    // Derive the cached extern lookup from the canonical, uniqueness-checked index.
+    private static let externsByName = RuntimeABISpec.byName.mapValues(ExternDecl.init(spec:))
 
     public static func externDecl(named name: String) -> ExternDecl? {
         externsByName[name]
@@ -302,7 +301,7 @@ public extension RuntimeABISpec {
         abiReflectionFunctions.nt("__kk_kfunction_get_parameters", "handle"),
         abiReflectionFunctions.nt("__kk_kfunction_get_value_parameters", "handle"),
         abiReflectionFunctions.nt("__kk_kfunction_get_type", "handle"),
-        abiReflectionFunctions.th("__kk_kconstructor_create", "nameRaw arity returnTypeRaw fnPtr isPrimary visibilityRaw declaringClassRaw"),
+        abiReflectionFunctions.nt("__kk_kconstructor_create", "nameRaw arity returnTypeRaw fnPtr isPrimary visibilityRaw declaringClassRaw"),
         abiReflectionFunctions.nt("__kk_kconstructor_set_parameter_type", "constructorRaw index typeToken"),
         abiReflectionFunctions.nt("__kk_kconstructor_set_jvm_visibility", "constructorRaw visibilityOrdinal"),
     ]
@@ -414,9 +413,6 @@ extension StdlibSurfaceSpec {
 
 extension StdlibSurfaceSpec {
     static let sequenceHOFMembers: [StdlibSurfaceSpec] = [
-        sequence("filter", 1, "kk_sequence_filter", returnStrategy: .sequence, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),
-        sequence("flatMap", 1, "kk_sequence_flatMap", returnStrategy: .sequence, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .any)),
-        sequence("flatMapIndexed", 1, "kk_sequence_flatMapIndexed", returnStrategy: .sequence, lambdaExpectation: .indexedReceiverElement(argumentIndex: 0, returnStrategy: .any)),
         sequence("plus", 1, "kk_sequence_plus", returnStrategy: .sequence, lambdaExpectation: .none),
         sequence("plusElement", 1, "kk_sequence_plus_element", returnStrategy: .sequence, lambdaExpectation: .none),
         sequence("contains", 1, "kk_sequence_contains", returnStrategy: .boolean, lambdaExpectation: .none),
@@ -432,7 +428,6 @@ extension StdlibSurfaceSpec {
         sequence("maxOrNull", 0, "kk_sequence_maxOrNull", returnStrategy: .nullableAny, lambdaExpectation: .none),
         sequence("minOrNull", 0, "kk_sequence_minOrNull", returnStrategy: .nullableAny, lambdaExpectation: .none),
         sequence("none", 0, "kk_sequence_none", returnStrategy: .boolean, lambdaExpectation: .none),
-        sequence("none", 1, "kk_sequence_none", returnStrategy: .boolean, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),
         sequence("first", 0, "kk_sequence_first", returnStrategy: .receiverElement, lambdaExpectation: .none),
         sequence("firstOrNull", 0, "kk_sequence_firstOrNull", returnStrategy: .nullableReceiverElement, lambdaExpectation: .none),
         sequence("indexOfLast", 1, "kk_sequence_indexOfLast", returnStrategy: .int, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),

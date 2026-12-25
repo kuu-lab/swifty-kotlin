@@ -157,6 +157,30 @@ struct RuntimeEncodeDecodeTests {
     }
 
     @Test
+    func defaultUTF8EncodingUsesJDKReplacementForIsolatedSurrogates() {
+        let source = runtimeKotlinStringFromUTF16CodeUnits([0xD800, 65, 0xD83D, 0xDE00, 0xDC00])
+        let expected = [63, 65, -16, -97, -104, -128, 63]
+        withFlatString(source) { data, length, byteCount, hash in
+            // Default whole and source-backed range APIs must agree with
+            // explicit UTF-8 charset handling, not insert three-byte U+FFFD.
+            #expect(extractListElements(__kk_string_toByteArray_flat(data, length, byteCount, hash)) == expected)
+            #expect(extractListElements(__kk_string_encodeToByteArray_flat(data, length, byteCount, hash)) == expected)
+            #expect(extractListElements(__kk_string_encodeToByteArray_charset_flat(
+                data, length, byteCount, hash, __kk_charset_utf_8()
+            )) == expected)
+            let cases: [(Int, Int, [Int])] = [
+                (0, length, expected), (2, 3, [63]), (3, 4, [63]),
+                (2, 4, [-16, -97, -104, -128]), (1, 2, [65]), (3, 3, []),
+            ]
+            for (start, end, bytes) in cases {
+                let result = __kk_string_encodeToByteArray_range_flat(data, length, byteCount, hash, start, end)
+                #expect(runtimeArrayBox(from: result) != nil)
+                #expect(extractListElements(result) == bytes)
+            }
+        }
+    }
+
+    @Test
     func testFlatStringEncodeToByteArrayRuntimeAPIsUseFlattenedStringFields() {
         withFlatString("H\u{00E9}") { data, length, byteCount, hash in
             let expected = [72, -61, -87]
@@ -369,6 +393,32 @@ struct RuntimeEncodeDecodeTests {
         var thrown = 0
         let byteArray = makeArrayRaw([0x61, Int(Int8(bitPattern: 0xE9)), 0x62])
         _ = __kk_byteArray_toKString(byteArray, 0, 3, 1, &thrown)
+        try expectMalformedInputException(thrown)
+    }
+
+    @Test
+    func defaultDecoderMatchesJDKMalformedSurrogatePrefixesAndKeepsCInteropPolicy() throws {
+        let array = makeArrayRaw([0xED, Int(Int8(bitPattern: 0xA0)), Int(Int8(bitPattern: 0x80))])
+        var thrown = 0
+        let result = __kk_bytearray_decodeToString_range_throw(array, 0, 3, 0, &thrown)
+        #expect(thrown == 0)
+        #expect(extractSwiftString(result) == "\u{FFFD}")
+        #expect(extractSwiftString(__kk_bytearray_decodeToString(array)) == "\u{FFFD}")
+        for length in [1, 2, 3] {
+            thrown = 0
+            let strict = __kk_bytearray_decodeToString_range_throw(array, 0, length, 1, &thrown)
+            let error = try #require(runtimeThrowableBox(from: thrown))
+            #expect(runtimeThrowableBoxHasExactType(error, RuntimeMalformedInputExceptionBox.self))
+            #expect(error.message == "Input length = \(length)")
+            #expect(extractSwiftString(strict) == "")
+        }
+        // Kotlin/Native CInterop keeps Swift maximal-subpart replacement,
+        // including its existing strict malformed-input diagnostic.
+        thrown = 0
+        let cinterop = __kk_byteArray_toKString(array, 0, 3, 0, &thrown)
+        #expect(thrown == 0)
+        #expect(extractSwiftString(cinterop) == "\u{FFFD}\u{FFFD}\u{FFFD}")
+        _ = __kk_byteArray_toKString(array, 0, 3, 1, &thrown)
         try expectMalformedInputException(thrown)
     }
 

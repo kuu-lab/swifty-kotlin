@@ -6,6 +6,53 @@ import Testing
 @Suite
 struct GenericFunctionValueOverloadResolutionTests {
     @Test
+    func annotatedGenericSelectorKeepsViableWiderReceiverUntilLambdaRefinement() throws {
+        let ctx = try semaContext(from: """
+            open class Base
+            class Child: Base()
+            class Box<T>(val value:T)
+            class Bag<T>(val value:T)
+            @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+            @OverloadResolutionByLambdaReturnType
+            fun <R> Base.choose(value: (Int)->Box<R>): R = value(1).value
+            fun <R> Child.choose(value: (Int)->Bag<R>): R = value(1).value
+            fun check(x: Child): String = x.choose { Box("ok") }
+            fun control(x: Child): Int = x.choose { Bag(2) }
+            fun named(x: Child): String = x.choose(value = { Box("named") })
+            fun safe(x: Child?): String? = x?.choose { Box("safe") }
+            fun typed(x: Child, value: (Int) -> Box<String>): String = x.choose(value)
+
+            @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+            @OverloadResolutionByLambdaReturnType
+            fun <R> Base.same(value: (Int)->Box<R>): String = "base"
+            fun <R> Child.same(value: (Int)->Box<R>): Int = 2
+            fun sameControl(x: Child): Int = x.same { Box("ok") }
+            """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let expr = ExprID(rawValue: Int32(index))
+            switch ast.arena.expr(expr) {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                let spelling = ctx.interner.resolve(name)
+                return spelling == "choose" || spelling == "same" ? expr : nil
+            default:
+                return nil
+            }
+        }
+        let owners = try calls.map { expr in
+            let binding = try #require(sema.bindings.callBinding(for: expr))
+            let receiver = try #require(sema.symbols.functionSignature(for: binding.chosenCallee)?.receiverType)
+            guard case let .classType(owner) = sema.types.kind(of: receiver) else {
+                Issue.record("Expected the selected extension receiver to be nominal")
+                return ""
+            }
+            return ctx.interner.resolve(try #require(sema.symbols.symbol(owner.classSymbol)?.name))
+        }
+        #expect(owners == ["Base", "Child", "Base", "Base", "Base", "Child"])
+    }
+
+    @Test
     func functionTypeOverloadWinsWhenGenericValueOverloadInfersFunctionType() throws {
         let source = """
         fun <C : Any> choose(value: C): String = "value"

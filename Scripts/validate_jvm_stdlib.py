@@ -23,6 +23,7 @@ class ClassInfo:
     fields: set[tuple[str, str]]
     classes: set[str]
     members: list[tuple[int, str, str, str]]
+    noninherited_interface_methods: set[tuple[str, str]]
 
 
 class Reader:
@@ -47,6 +48,16 @@ class Reader:
         return struct.unpack(">I", self.take(4))[0]
 
 
+def decode_constant_utf8(data):
+    # CONSTANT_Utf8 uses Java modified UTF-8: NUL is encoded as C0 80
+    # and supplementary characters as pairs of encoded UTF-16 surrogates.
+    # Preserve isolated surrogate code units in string/metadata constants.
+    if data.isascii():
+        return data.decode("ascii")
+    text = data.replace(b"\xc0\x80", b"\x00").decode("utf-8", errors="surrogatepass")
+    return text.encode("utf-16-le", errors="surrogatepass").decode("utf-16-le", errors="surrogatepass")
+
+
 def read_class(data):
     r = Reader(data)
     if r.u4() != 0xCAFEBABE:
@@ -57,8 +68,7 @@ def read_class(data):
     while index < len(pool):
         tag = r.u1()
         if tag == 1:
-            # Names/descriptors are ASCII; metadata may use modified UTF-8.
-            pool[index] = (tag, r.take(r.u2()).decode("utf-8", errors="replace"))
+            pool[index] = (tag, decode_constant_utf8(r.take(r.u2())))
         elif tag in (3, 4):
             r.take(4)
         elif tag in (5, 6):
@@ -105,11 +115,38 @@ def read_class(data):
         else:
             raise ValueError(f"Invalid annotation element tag {tag}")
 
+    def type_annotation():
+        # JVMS type_annotation target_info has a target-dependent width.
+        # After target_info and type_path, the ordinary annotation layout
+        # carries the descriptor and element values.
+        target = r.u1()
+        if target in (0x00, 0x01, 0x16):
+            r.take(1)
+        elif target in (0x10, 0x11, 0x12, 0x17, 0x42, 0x43, 0x44, 0x45, 0x46):
+            r.take(2)
+        elif target in (0x13, 0x14, 0x15):
+            pass
+        elif target in (0x40, 0x41):
+            r.take(6 * r.u2())
+        elif 0x47 <= target <= 0x4b:
+            r.take(3)
+        else:
+            raise ValueError(f"Invalid type annotation target {target:#x}")
+        r.take(2 * r.u1())
+        annotation()
+
     def attributes():
         for _ in range(r.u2()):
             attribute = utf8(r.u2())
             end = r.u4() + r.offset
-            if attribute == "Signature":
+            if attribute == "Record":
+                # Record components can have annotations/signatures that
+                # are not copied to the synthesized field or accessor.
+                for _ in range(r.u2()):
+                    r.u2()  # component name
+                    descriptors.add(utf8(r.u2()))
+                    attributes()
+            elif attribute == "Signature":
                 descriptors.add(utf8(r.u2()))
             elif attribute in ("RuntimeVisibleAnnotations", "RuntimeInvisibleAnnotations"):
                 for _ in range(r.u2()):
@@ -120,29 +157,45 @@ def read_class(data):
                         annotation()
             elif attribute == "AnnotationDefault":
                 element_value()
+            elif attribute in ("RuntimeVisibleTypeAnnotations", "RuntimeInvisibleTypeAnnotations"):
+                for _ in range(r.u2()):
+                    type_annotation()
+            elif attribute == "Code":
+                r.take(4)  # max_stack, max_locals
+                r.take(r.u4())
+                r.take(8 * r.u2())  # exception table
+                attributes()  # includes code-local type annotations
             if r.offset > end:
                 raise ValueError("Invalid attribute size")
             r.take(end - r.offset)
 
-    r.u2()
+    is_interface = bool(r.u2() & 0x0200)  # ACC_INTERFACE
     name = classname(r.u2())
     superclass = r.u2()
     parents = ([classname(superclass)] if superclass else [])
     parents += [classname(r.u2()) for _ in range(r.u2())]
 
-    def declarations():
+    noninherited = set()
+
+    def declarations(interface_methods=False):
         result = set()
         for _ in range(r.u2()):
-            r.u2()
+            flags = r.u2()
             member_name, descriptor = utf8(r.u2()), utf8(r.u2())
             result.add((member_name, descriptor))
+            # Static and private interface methods are not inherited by
+            # implementing classes or subinterfaces.
+            if interface_methods and flags & (0x0008 | 0x0002):
+                noninherited.add((member_name, descriptor))
             descriptors.add(descriptor)
             attributes()
         return result
 
     fields = declarations()
-    methods = declarations()
+    methods = declarations(is_interface)
     attributes()
+    if r.offset != len(data):
+        raise ValueError(f"Trailing data after class file {name}")
     references = set()
     members = []
     for entry in pool:
@@ -163,7 +216,7 @@ def read_class(data):
             members.append((entry[0], classname(entry[1]), utf8(pair[1]), utf8(pair[2])))
     for descriptor in descriptors:
         references.update(re.findall(r"L(kotlin/[^;<>()\[\s]+)(?=[;<])", descriptor))
-    return ClassInfo(name, parents, methods, fields, references, members)
+    return ClassInfo(name, parents, methods, fields, references, members, noninherited)
 
 
 def classes_in(path):
@@ -179,8 +232,15 @@ def main():
     parser.add_argument("artifacts", nargs="+", type=Path, help="Own stdlib JAR and optional generated/consumer JARs or class directories")
     args = parser.parse_args()
     classes = {}
-    for path in args.artifacts:
-        for info in classes_in(path):
+    for index, path in enumerate(args.artifacts):
+        artifact_classes = classes_in(path)
+        if not artifact_classes:
+            print(f"error: no classes found in JVM artifact {path}", file=sys.stderr)
+            return 1
+        if index == 0 and not any(info.name.startswith("kotlin/") for info in artifact_classes):
+            print(f"error: no Kotlin runtime classes in own stdlib artifact {path}", file=sys.stderr)
+            return 1
+        for info in artifact_classes:
             # Match Java classpath precedence.
             classes.setdefault(info.name, info)
     @lru_cache(maxsize=None)
@@ -193,11 +253,14 @@ def main():
         if result.returncode:
             return None
         methods, fields, parents = set(), set(), []
+        noninherited = set()
+        is_interface = False
         previous = ""
         for line in result.stdout.splitlines():
             line = line.strip()
             if line.endswith("{"):
                 header = line
+                is_interface = bool(re.search(r"\binterface\b", header))
                 while re.search(r"<[^<>]*>", header):
                     header = re.sub(r"<[^<>]*>", "", header)
                 for clause in re.findall(r"(?:extends|implements) (.*?)(?= implements |\{|$)", header):
@@ -209,15 +272,17 @@ def main():
                     if name == owner.replace("/", "."):
                         name = "<init>"
                     methods.add((name, descriptor))
+                    if is_interface and {"static", "private"}.intersection(previous.split()):
+                        noninherited.add((name, descriptor))
                 else:
                     fields.add((previous.rstrip(";").split()[-1], descriptor))
             if line and not line.startswith("descriptor:"):
                 previous = line
         if not parents and owner != "java/lang/Object":
             parents.append("java/lang/Object")
-        return ClassInfo(owner, parents, methods, fields, set(), [])
+        return ClassInfo(owner, parents, methods, fields, set(), [], noninherited)
 
-    def contains(owner, name, descriptor, field=False, seen=None):
+    def contains(owner, name, descriptor, field=False, seen=None, inherited=False):
         seen = set() if seen is None else seen
         if owner in seen:
             return False
@@ -226,10 +291,11 @@ def main():
         if info is None:
             return False
         if (name, descriptor) in (info.fields if field else info.methods):
-            return True
+            if field or not inherited or (name, descriptor) not in info.noninherited_interface_methods:
+                return True
         if name == "<init>":
             return False
-        return any(contains(parent, name, descriptor, field, seen) for parent in info.parents)
+        return any(contains(parent, name, descriptor, field, seen, inherited=True) for parent in info.parents)
 
     failures = set()
     references = 0

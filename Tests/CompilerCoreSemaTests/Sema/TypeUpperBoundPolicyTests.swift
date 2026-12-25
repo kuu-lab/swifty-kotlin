@@ -1,0 +1,206 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+@Suite
+struct ConflictingClassUpperBoundsTests {
+    @Test
+    func repeatedResolvedClassifiersAreDiagnosedBeforeCanonicalBoundDeduplication() throws {
+        let ctx = try semaContext(from: """
+        interface A
+        interface B
+        interface G<T>
+        typealias AliasA = A
+        fun <T> repeated(x: T): T where T: A, T: A = x
+        fun <T> nullable(x: T): T where T: A, T: A? = x
+        fun <T> alias(x: T): T where T: AliasA, T: A = x
+        fun <T> arguments(x: T): T where T: G<Int>, T: G<String> = x
+        fun <T> primitive(x: T): T where T: Int, T: Int? = x
+        class RepeatedClass<T> where T: A, T: A
+        interface RepeatedInterface<T> where T: A, T: A
+        fun local(): Int {
+            fun <T> repeat(x: T): T where T: A, T: A = x
+            return 1
+        }
+        val <T> T.prop: T where T: A, T: A get() = this
+        fun <T> distinct(x: T): T where T: A, T: B = x
+        @Suppress("REPEATED_BOUND")
+        fun <T> quiet(x: T): T where T: A, T: A = x
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-REPEATED-BOUND", severity: .error).count == 9)
+    }
+
+
+    @Test
+    func reportsTheFirstIncomparablePairInDeclarationOrder() throws {
+        let ctx = try semaContext(
+            from: """
+            interface Marker
+            open class Base
+            class Derived : Base()
+            class Unrelated
+            class Later
+
+            fun <T> validate(value: T): T
+                where T : Base, T : Marker, T : Derived, T : Unrelated, T : Later = value
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0305", containing: "'Base' and 'Unrelated'")],
+            includeStdlib: false
+        )
+
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0305", severity: .error).count == 1)
+    }
+}
+
+@Suite
+struct PrimitiveUpperBoundTests {
+    @Test
+    func declaredBoundsFollowCyclesAndDeduplicatePrimitiveResults() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let first = SymbolID(rawValue: 100)
+        let second = SymbolID(rawValue: 101)
+        let a = types.make(.typeParam(TypeParamType(symbol: first)))
+        let b = types.make(.typeParam(TypeParamType(symbol: second)))
+        symbols.setTypeParameterUpperBounds([b, types.doubleType], for: first)
+        symbols.setTypeParameterUpperBounds([a, types.doubleType], for: second)
+
+        #expect(resolvePrimitiveArithmeticUpperBound(of: a, types: types, symbols: symbols) == types.doubleType)
+        #expect(resolvePrimitiveValueUpperBound(of: a, types: types, symbols: symbols) == types.doubleType)
+
+        symbols.setTypeParameterUpperBounds([a, types.floatType], for: second)
+        #expect(resolvePrimitiveArithmeticUpperBound(of: a, types: types, symbols: symbols) == nil)
+        #expect(resolvePrimitiveValueUpperBound(of: a, types: types, symbols: symbols) == nil)
+    }
+
+    @Test
+    func ambiguousIntersectionStillVisitsRemainingParametersBeforeItsSibling() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let symbol = SymbolID(rawValue: 100)
+        let parameter = types.make(.typeParam(TypeParamType(symbol: symbol)))
+        symbols.setTypeParameterUpperBounds([types.floatType], for: symbol)
+
+        let ambiguous = types.make(.intersection([types.longType, types.intType, parameter]))
+        let parent = types.make(.intersection([ambiguous, parameter, types.doubleType]))
+        #expect(resolvePrimitiveArithmeticUpperBound(of: parent, types: types, symbols: symbols) == types.doubleType)
+        #expect(resolvePrimitiveValueUpperBound(of: parent, types: types, symbols: symbols) == types.doubleType)
+    }
+
+    @Test
+    func captureUsesItsOwnUpperBoundAndPropagatesNullabilityByMode() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let symbol = SymbolID(rawValue: 100)
+        let parameter = types.make(.typeParam(TypeParamType(symbol: symbol)))
+        symbols.setTypeParameterUpperBounds([types.intType], for: symbol)
+        let capture = types.makeCapturedType(parameter: symbol, lower: types.nothingType, upper: types.doubleType)
+        let root = types.make(.intersection([parameter, capture]))
+        #expect(resolvePrimitiveArithmeticUpperBound(of: root, types: types, symbols: symbols) == nil)
+        #expect(resolvePrimitiveValueUpperBound(of: root, types: types, symbols: symbols) == nil)
+
+        let nullableCapture = types.makeNullable(capture)
+        #expect(resolvePrimitiveArithmeticUpperBound(of: nullableCapture, types: types, symbols: symbols) == nil)
+        #expect(resolvePrimitiveValueUpperBound(of: nullableCapture, types: types, symbols: symbols) == types.makeNullable(types.doubleType))
+
+        let definite = types.make(.intersection([nullableCapture, types.anyType]))
+        #expect(resolvePrimitiveArithmeticUpperBound(of: definite, types: types, symbols: symbols) == types.doubleType)
+        #expect(resolvePrimitiveValueUpperBound(of: definite, types: types, symbols: symbols) == types.doubleType)
+    }
+
+    @Test
+    func platformBoundsAndDefinitelyNonNullNormalizeAtTheCorrectLevel() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let symbol = SymbolID(rawValue: 100)
+        let platformDouble = types.make(.primitive(.double, .platformType))
+        let platformParameter = types.make(.typeParam(TypeParamType(symbol: symbol, nullability: .platformType)))
+        symbols.setTypeParameterUpperBounds([platformDouble], for: symbol)
+        #expect(resolvePrimitiveArithmeticUpperBound(of: platformParameter, types: types, symbols: symbols) == nil)
+        #expect(resolvePrimitiveValueUpperBound(of: platformParameter, types: types, symbols: symbols) == platformDouble)
+
+        let noMarker = types.make(.intersection([platformParameter, types.nullableAnyType]))
+        #expect(resolvePrimitiveArithmeticUpperBound(of: noMarker, types: types, symbols: symbols) == nil)
+        #expect(resolvePrimitiveValueUpperBound(of: noMarker, types: types, symbols: symbols) == platformDouble)
+
+        let conflicting = types.make(.intersection([platformParameter, types.doubleType]))
+        #expect(resolvePrimitiveArithmeticUpperBound(of: conflicting, types: types, symbols: symbols) == types.doubleType)
+        #expect(resolvePrimitiveValueUpperBound(of: conflicting, types: types, symbols: symbols) == nil)
+
+        let definite = types.make(.intersection([conflicting, types.anyType]))
+        #expect(resolvePrimitiveArithmeticUpperBound(of: definite, types: types, symbols: symbols) == types.doubleType)
+        #expect(resolvePrimitiveValueUpperBound(of: definite, types: types, symbols: symbols) == types.doubleType)
+    }
+}
+
+@Suite
+struct CapturedUpperBoundApproximationTests {
+    @Test func composesPositionsAcrossTypeKinds() {
+        let types = TypeSystem()
+        let symbol = SymbolID(rawValue: 0)
+        let parameter = types.make(.typeParam(TypeParamType(symbol: symbol)))
+        let unrelated = types.anyType
+
+        func function(
+            context: [TypeID] = [], receiver: TypeID? = nil, params: [TypeID] = [], result: TypeID
+        ) -> TypeID {
+            types.make(.functionType(FunctionType(
+                contextReceivers: context, receiver: receiver, params: params, returnType: result
+            )))
+        }
+
+        let input = function(params: [parameter], result: unrelated)
+        let result = function(result: parameter)
+        let doubleInput = function(params: [input], result: unrelated)
+        let contextInput = function(context: [parameter], result: unrelated)
+        let receiverInput = function(receiver: parameter, result: unrelated)
+        let kClass = types.make(.kClassType(KClassType(argument: parameter)))
+        let intersection = types.make(.intersection([result, doubleInput]))
+        let mixedIntersection = types.make(.intersection([result, input]))
+
+        for type in [parameter, result, doubleInput, intersection] {
+            #expect(types.canApproximateCapturedUpperBound(in: type, parameter: symbol))
+            #expect(!types.canApproximateCapturedUpperBound(in: type, parameter: symbol, position: .in))
+        }
+        for type in [input, contextInput, receiverInput] {
+            #expect(!types.canApproximateCapturedUpperBound(in: type, parameter: symbol))
+            #expect(types.canApproximateCapturedUpperBound(in: type, parameter: symbol, position: .in))
+        }
+        for type in [parameter, input, result, kClass] {
+            #expect(!types.canApproximateCapturedUpperBound(in: type, parameter: symbol, position: .invariant))
+        }
+        #expect(!types.canApproximateCapturedUpperBound(in: kClass, parameter: symbol))
+        #expect(!types.canApproximateCapturedUpperBound(in: mixedIntersection, parameter: symbol))
+    }
+
+    @Test func invalidProjectionOnlyBlocksItsContainingType() {
+        let types = TypeSystem()
+        let symbol = SymbolID(rawValue: 0)
+        let nominal = SymbolID(rawValue: 1)
+        types.setNominalTypeParameterVariances([.out, .out], for: nominal)
+
+        let parameter = types.make(.typeParam(TypeParamType(symbol: symbol)))
+        let other = types.make(.typeParam(TypeParamType(symbol: SymbolID(rawValue: 2))))
+        let captured = types.make(.typeParam(TypeParamType(
+            symbol: symbol,
+            capture: CapturedTypeBounds(identity: 0, lower: types.nothingType, upper: parameter)
+        )))
+        func nominalType(_ first: TypeArg, _ second: TypeArg) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: nominal, args: [first, second])))
+        }
+
+        let invalidWithoutParameter = nominalType(.in(other), .star)
+        let valid = nominalType(.invariant(parameter), .star)
+        let invalidBesideParameter = nominalType(.in(other), .invariant(parameter))
+        let invalidContainsParameter = nominalType(.in(parameter), .star)
+        let nestedInvalidWithoutParameter = nominalType(.invariant(invalidWithoutParameter), .out(parameter))
+        let capturedBesideInvalid = nominalType(.in(other), .invariant(captured))
+
+        for type in [valid, invalidWithoutParameter, nestedInvalidWithoutParameter, capturedBesideInvalid] {
+            #expect(types.canApproximateCapturedUpperBound(in: type, parameter: symbol))
+        }
+        for type in [invalidBesideParameter, invalidContainsParameter] {
+            #expect(!types.canApproximateCapturedUpperBound(in: type, parameter: symbol))
+        }
+    }
+}

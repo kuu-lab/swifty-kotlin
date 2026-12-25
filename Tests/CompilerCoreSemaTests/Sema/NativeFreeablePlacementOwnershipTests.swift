@@ -156,7 +156,10 @@ struct NativeFreeablePlacementOwnershipTests {
         let caller = """
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
         import kotlinx.cinterop.*
+        import kotlinx.cinterop.nativeHeap as aliasHeap
 
+        fun heap(): NativeFreeablePlacement = nativeHeap
+        fun heapAlias(): NativeFreeablePlacement = aliasHeap
         fun asPlacement(scope: NativeFreeablePlacement): NativePlacement = scope
         fun releaseNative(scope: NativeFreeablePlacement, value: NativePtr) = scope.free(ptr = value)
         fun releasePointer(scope: NativeFreeablePlacement, value: CPointer<IntVar>?) = scope.free(ptr = value)
@@ -183,6 +186,29 @@ struct NativeFreeablePlacementOwnershipTests {
         let placement = try #require(interfaces.first)
         #expect(sema.symbols.isSourceBackedSymbol(placement) == hasBundledSource)
         #expect(sema.types.isNominalSubtypeSymbol(placement, of: parent))
+        let heapName = ctx.interner.intern("nativeHeap")
+        let properties = sema.symbols.lookupAll(fqName: pkg + [heapName])
+            .filter { sema.symbols.symbol($0)?.kind == .property }
+        let heap = try #require(properties.count == 1 ? properties.first : nil)
+        #expect(sema.symbols.isSourceBackedSymbol(heap) == hasBundledSource)
+        #expect(sema.symbols.isSyntheticStubSymbol(heap) == !hasBundledSource)
+        #expect(sema.symbols.propertyType(for: heap) == sema.types.make(.classType(ClassType(
+            classSymbol: placement, args: [], nullability: .nonNull
+        ))))
+        #expect(sema.bundledIndex.contains(ownerFQName: pkg, name: heapName, arity: 0) == hasBundledSource)
+        #expect(sema.symbols.externalLinkName(for: heap) == (hasBundledSource ? nil : "kk_native_heap_get"))
+        let ast = try #require(ctx.ast)
+        for spelling in ["nativeHeap", "aliasHeap"] {
+            let expressions = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+                let expr = ExprID(rawValue: Int32(index))
+                guard case let .nameRef(name, _) = ast.arena.expr(expr),
+                      name == ctx.interner.intern(spelling), isUserSourceExpr(expr, in: ctx)
+                else { return nil }
+                return expr
+            }
+            let expr = try #require(expressions.count == 1 ? expressions.first : nil)
+            #expect(sema.bindings.identifierSymbols[expr] == heap)
+        }
         let free = ctx.interner.intern("free")
         let chosen = Set(sema.bindings.callBindings.values.compactMap { binding in
             sema.symbols.symbol(binding.chosenCallee)?.name == free ? binding.chosenCallee : nil
@@ -214,6 +240,43 @@ struct NativeFreeablePlacementOwnershipTests {
                 guard case let .call(callee?, _, arguments, _, _, _, _, _) = instruction else { return false }
                 return chosen.contains(callee) && arguments.count == 2
             })
+        }
+    }
+
+    @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact])
+    func nativeHeapKeepsOneOrdinaryPropertyAndAlias(mode: NativeStdlibOwnershipMode) throws {
+        let ctx = try mode.context(for: """
+            import kotlinx.cinterop.NativeFreeablePlacement
+            import kotlinx.cinterop.nativeHeap
+            import kotlinx.cinterop.nativeHeap as aliasHeap
+            fun acquire(): NativeFreeablePlacement = nativeHeap
+            fun acquireAlias(): NativeFreeablePlacement = aliasHeap
+            """)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let pkg = ["kotlinx", "cinterop"].map(ctx.interner.intern)
+        let heapName = ctx.interner.intern("nativeHeap")
+        let properties = sema.symbols.lookupAll(fqName: pkg + [heapName])
+            .filter { sema.symbols.symbol($0)?.kind == .property }
+        let heap = try #require(properties.count == 1 ? properties.first : nil)
+        #expect(mode.matchesOrigin(of: heap, in: ctx))
+        #expect(sema.bundledIndex.contains(ownerFQName: pkg, name: heapName, arity: 0))
+        let placement = try #require(sema.symbols.lookupNominal(
+            fqName: pkg + [ctx.interner.intern("NativeFreeablePlacement")]
+        ))
+        #expect(sema.symbols.propertyType(for: heap) == sema.types.make(.classType(ClassType(
+            classSymbol: placement, args: [], nullability: .nonNull
+        ))))
+        for spelling in ["nativeHeap", "aliasHeap"] {
+            let expressions = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+                let expr = ExprID(rawValue: Int32(index))
+                guard case let .nameRef(name, _) = ast.arena.expr(expr),
+                      name == ctx.interner.intern(spelling), isUserSourceExpr(expr, in: ctx)
+                else { return nil }
+                return expr
+            }
+            let expr = try #require(expressions.count == 1 ? expressions.first : nil)
+            #expect(sema.bindings.identifierSymbols[expr] == heap)
         }
     }
 }
