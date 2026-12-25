@@ -89,7 +89,7 @@ enum JVMBuiltins {
         root.declaration("kotlin/Unit", flags: 326, supertypes: [any])
         root.declaration("kotlin/Comparable", flags: 102, parameters: [("T", 0)], supertypes: [any], functions: [root.function("compareTo", int, [("other", root.parameterType(0))], flags: 294)])
         let conversions = ["Byte", "Short", "Int", "Long", "Float", "Double"]
-        root.declaration("kotlin/Number", flags: 38, supertypes: [any], functions: conversions.map { root.function("to" + $0, root.type("kotlin/" + $0)) })
+        root.declaration("kotlin/Number", flags: 38, supertypes: [any], functions: conversions.map { root.function("to" + $0, root.type("kotlin/" + $0)) }, constructor: [])
         for name in ["Byte", "Short", "Int", "Long", "Float", "Double", "Char", "Boolean"] {
             let own = root.type("kotlin/" + name)
             var functions: [Data] = []
