@@ -169,33 +169,11 @@ public inline fun <T, R> List<T>.runningFoldIndexed(initial: R, operation: (Int,
     return result
 }
 
-public inline fun <S, T : S> List<T>.runningReduce(operation: (S, T) -> S): List<S> {
-    if (size == 0) return emptyList()
-    val result = mutableListOf<S>()
-    var accumulator: S = this[0]
-    result.add(accumulator)
-    var i = 1
-    while (i < size) {
-        accumulator = operation(accumulator, this[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result
-}
+public inline fun <S, T : S> List<T>.runningReduce(operation: (S, T) -> S): List<S> =
+    (this as Iterable<T>).runningReduce(operation)
 
-public inline fun <S, T : S> List<T>.runningReduceIndexed(operation: (Int, S, T) -> S): List<S> {
-    if (size == 0) return emptyList()
-    val result = mutableListOf<S>()
-    var accumulator: S = this[0]
-    result.add(accumulator)
-    var i = 1
-    while (i < size) {
-        accumulator = operation(i, accumulator, this[i])
-        result.add(accumulator)
-        i += 1
-    }
-    return result
-}
+public inline fun <S, T : S> List<T>.runningReduceIndexed(operation: (Int, S, T) -> S): List<S> =
+    (this as Iterable<T>).runningReduceIndexed(operation)
 
 public fun <T> List<T>.sumOf(selector: (T) -> Int): Int {
     var sum = 0
