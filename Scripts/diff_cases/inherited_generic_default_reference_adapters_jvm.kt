@@ -1,3 +1,7 @@
+// DIFF_JVM
+// DIFF_SKIP_NATIVE: Preserve the original owned JVM class/runtime producer contracts.
+// DIFF_JVM_RUNTIME_PARITY: m22-own-class
+
 interface Api<T> { fun number(input: T, suffix: String = "!"): String }
 open class IntBase { open fun number(input: Int, suffix: String): String = "$input$suffix" }
 // Declared overrides isolate adapter boxing from inherited bridge generation.

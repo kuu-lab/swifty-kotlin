@@ -1,5 +1,5 @@
 import ParserProofs.KlibBinary
-import ParserProofs.Proto
+import ParserProofs.BinaryWireEncoding
 
 set_option warningAsError true
 

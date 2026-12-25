@@ -1,3 +1,7 @@
+// DIFF_JVM
+// DIFF_SKIP_NATIVE: Preserve the original owned JVM class/runtime producer contracts.
+// DIFF_JVM_RUNTIME_PARITY: m22-own-class
+
 fun zero(): Int = 42
 fun add(value: Int): Int = value + 1
 fun subtract(value: Int): Int = value - 1

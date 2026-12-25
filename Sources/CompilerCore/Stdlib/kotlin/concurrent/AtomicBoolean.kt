@@ -29,6 +29,33 @@ public class AtomicBoolean {
 
     public fun getAndSet(newValue: Boolean): Boolean = exchange(newValue)
 
+    public fun compareAndSet(expectedValue: Boolean, newValue: Boolean): Boolean =
+        compareAndExchange(expectedValue, newValue) == expectedValue
+
+    public fun getAndUpdate(transform: (Boolean) -> Boolean): Boolean {
+        while (true) {
+            val old = load()
+            val newValue = transform(old)
+            if (compareAndExchange(old, newValue) == old) return old
+        }
+    }
+
+    public fun updateAndGet(transform: (Boolean) -> Boolean): Boolean {
+        while (true) {
+            val old = load()
+            val newValue = transform(old)
+            if (compareAndExchange(old, newValue) == old) return newValue
+        }
+    }
+
+    public fun fetchAndUpdate(transform: (Boolean) -> Boolean): Boolean {
+        while (true) {
+            val old = load()
+            val newValue = transform(old)
+            if (compareAndExchange(old, newValue) == old) return old
+        }
+    }
+
     public var value: Boolean
         get() = load()
         set(value) {

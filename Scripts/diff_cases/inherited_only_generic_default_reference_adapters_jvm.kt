@@ -1,3 +1,7 @@
+// DIFF_JVM
+// DIFF_SKIP_NATIVE: Preserve the original owned JVM class/runtime producer contracts.
+// DIFF_JVM_RUNTIME_PARITY: m22-own-class
+
 interface Api<T> { fun number(input: T, suffix: String = "!"): String }
 open class IntBase { fun number(input: Int, suffix: String): String = "$input$suffix" }
 class IntLeaf: IntBase(), Api<Int>

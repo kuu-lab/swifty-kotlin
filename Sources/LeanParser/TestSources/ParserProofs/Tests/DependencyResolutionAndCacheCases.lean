@@ -1,6 +1,6 @@
 import ParserProofs.Runtime.MavenRuntime
 import ParserProofs.Maven
-import ParserProofs.KlibLinkage
+import ParserProofs.LinkageAndOverridePlans
 import ParserProofs.ArtifactCacheLifecyclePlans
 
 section

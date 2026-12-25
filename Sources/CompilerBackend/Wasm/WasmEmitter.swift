@@ -104,6 +104,7 @@ final class WasmModuleContext {
     private(set) var dataCursor: Int64 = WasmLayout.dataStart
     private(set) var dataPlacementError: WasmStaticDataLayoutError?
     var stringOffsetByLiteral: [InternedString: Int64] = [:]
+    var stringHandleGlobalByLiteral: [InternedString: Int] = [:]
     var unicodeCharPropertiesOffset: Int64?
 
     var stubbedCallees: [String] = []
