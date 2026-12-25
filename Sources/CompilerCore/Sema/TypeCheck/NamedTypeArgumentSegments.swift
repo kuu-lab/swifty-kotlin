@@ -117,27 +117,22 @@ enum NamedTypeArgumentSegments {
             return []
         }
 
-        if path.count <= targetFQName.count,
-           Array(targetFQName.suffix(path.count)) == path
-        {
+        func isTargetSuffix(_ candidate: [InternedString]) -> Bool {
+            candidate.count <= targetFQName.count
+                && targetFQName.suffix(candidate.count).elementsEqual(candidate)
+        }
+
+        func matchesAlias() -> Bool {
+            guard let first = path.first,
+                  let alias = imports.first(where: { !$0.isWildcard && $0.alias == first })
+            else { return false }
+            return isTargetSuffix(alias.path + Array(path.dropFirst()))
+        }
+
+        if isTargetSuffix(path) || matchesAlias() {
             let offset = targetFQName.count - path.count
             return path.indices.map { index in
                 Array(targetFQName.prefix(offset + index + 1))
-            }
-        }
-
-        if let first = path.first,
-           let alias = imports.first(where: { !$0.isWildcard && $0.alias == first })
-        {
-            let expandedPath = alias.path + Array(path.dropFirst())
-            if expandedPath.count <= targetFQName.count,
-               Array(targetFQName.suffix(expandedPath.count)) == expandedPath
-            {
-                let offset = targetFQName.count - expandedPath.count
-                return path.indices.map { index in
-                    let expandedIndex = alias.path.count - 1 + index
-                    return Array(targetFQName.prefix(offset + expandedIndex + 1))
-                }
             }
         }
 
