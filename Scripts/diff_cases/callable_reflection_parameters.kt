@@ -253,6 +253,32 @@ interface Generic<T>
 interface Refined : Generic<String>
 enum class Choice : Generic<String> { One }
 annotation class Marker
+private open class VirtualBoundReferenceParent {
+    open fun describe(value: Int): String = "parent-" + value.toString()
+}
+private open class VirtualBoundReferenceMiddle : VirtualBoundReferenceParent() {
+    override fun describe(value: Int): String = "middle-" + value.toString()
+}
+private class VirtualBoundReferenceLeaf : VirtualBoundReferenceMiddle()
+
+private enum class VirtualBoundReferencePhase {
+    READY { override fun describe(value: Int): String = "ready-" + value.toString() },
+    DONE { override fun describe(value: Int): String = "done-" + value.toString() };
+    abstract fun describe(value: Int): String
+}
+
+private fun caseVirtualBoundCallableReferenceDispatch() {
+    val receiver: VirtualBoundReferenceParent = VirtualBoundReferenceLeaf()
+    val inherited: (Int) -> String = receiver::describe
+    val enumOverride: (Int) -> String = VirtualBoundReferencePhase.READY::describe
+    val values = mutableListOf<Int>()
+    val add: (Int) -> Boolean = values::add
+    println(inherited(4))
+    println(enumOverride(5))
+    println(add(7))
+    println(values[0])
+}
+
 open class Parent<T>
 class WithParent : Parent<String>(), Refined
 class WithInterface : Generic<String>
@@ -618,6 +644,8 @@ fun main() {
     println("[kclass_explicit_equality]")
     caseKClassExplicitEquality()
     caseCallByToTypedArray()
+    println("[virtual_bound_callable_reference_dispatch]")
+    caseVirtualBoundCallableReferenceDispatch()
     caseKClassSupertypesAndCallableFlags()
     val extension = String::decorate
     for (parameter in extension.parameters) {
