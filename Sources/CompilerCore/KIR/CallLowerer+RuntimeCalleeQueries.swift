@@ -79,6 +79,8 @@ extension CallLowerer {
         "kk_iterable_iterator",
         "__kk_collection_toList",
         "__kk_collection_toTypedArray",
+        "__kk_collection_toMutableList",
+        "__kk_collection_toArrayList",
         // KUU-1404: channel send/receive surface terminal status
         // (closed/cancelled) through the outThrown channel as Kotlin
         // exceptions (ClosedSendChannelException /
