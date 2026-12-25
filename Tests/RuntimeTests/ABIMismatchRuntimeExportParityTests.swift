@@ -7,8 +7,6 @@ import Testing
 
 @Suite
 struct ABIMismatchRuntimeExportParityTests {
-    private typealias Symbol = RuntimeABISpecTestSymbol
-
     @Test
     func testOutputStreamAdapterFactoriesDoNotInvokeDownstreamIO() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
@@ -47,16 +45,6 @@ struct ABIMismatchRuntimeExportParityTests {
             let specHasThrownResult = spec.parameters.contains(where: \.isThrownResult)
             #expect(specHasThrownResult)
         }
-    }
-
-    /// The String/Regex/Locale ABI surface is governed by the branch's flat-only
-    /// contract, so it is reconciled by the dedicated flat-string tests rather than
-    /// the cross-section export/spec parity checks here.
-    private func isFlatOnlyExcludedABIName(_ name: String) -> Bool {
-        Symbol.matchesFamily(.string, namespace: .runtime, name: name)
-            || Symbol.matchesFamily(.string, namespace: .bridge, name: name)
-            || Symbol.matchesFamily(.regex, namespace: .runtime, name: name)
-            || Symbol.matchesFamily(.locale, namespace: .runtime, name: name)
     }
 
     @Test
@@ -128,12 +116,9 @@ struct ABIMismatchRuntimeExportParityTests {
     func testRuntimeExportsHaveMatchingRuntimeABISpecEntries() throws {
         let exported = try runtimeExportedABIs()
         let specNames = Set(RuntimeABISpec.allFunctions.map { $0.name })
-        let missing = exported.map { $0.name }
-            .filter {
-                !isFlatOnlyExcludedABIName($0)
-                    && !specNames.contains($0)
-            }
-            .sorted()
+        let exportedNames = Set(exported.map { $0.name })
+        #expect(exportedNames.count == exported.count, "Runtime export names must be unique across source files")
+        let missing = exportedNames.subtracting(specNames).sorted()
 
         #expect(
             missing.isEmpty,
@@ -180,8 +165,8 @@ struct ABIMismatchRuntimeExportParityTests {
     func testRuntimeExportSignaturesMatchRuntimeABISpec() throws {
         let specsByName = Dictionary(uniqueKeysWithValues: RuntimeABISpec.allFunctions.map { ($0.name, $0) })
         for exported in try runtimeExportedABIs() {
-            guard !isFlatOnlyExcludedABIName(exported.name) else { continue }
-            // Generic functions cannot have their parameter types validated against C ABI types
+            // Generic Swift signatures cannot satisfy this C ABI registry.
+            #expect(exported.returnType != "generic", "Runtime export '\(exported.name)' from \(exported.source) has no concrete C ABI signature")
             guard exported.returnType != "generic" else { continue }
             let spec = try #require(
                 specsByName[exported.name],
@@ -739,35 +724,20 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
-    func testSpecOnlyRuntimeABINamesAreExplicitlyAllowed() throws {
+    func testRuntimeABISpecEntriesHaveMatchingRuntimeExports() throws {
         let exportedNames = Set(try runtimeExportedABIs().map { $0.name })
         let specNames = Set(RuntimeABISpec.allFunctions.map { $0.name })
         // The deprecated Native freeze() is a Kotlin identity. The runtime
         // registry is exercised through Swift-only test support, not a C export.
         #expect(!exportedNames.contains("kk_freeze_object"))
         #expect(!specNames.contains("kk_freeze_object"))
-        let unexpected = Set(specNames.filter { !isFlatOnlyExcludedABIName($0) })
-            .subtracting(exportedNames)
-            .subtracting(try allowedSpecOnlyRuntimeABINames())
-            .sorted()
+        #expect(specNames.count == RuntimeABISpec.allFunctions.count, "RuntimeABISpec names must be unique")
+        let unexpected = specNames.subtracting(exportedNames).sorted()
 
         #expect(
             unexpected.isEmpty,
-            "RuntimeABISpec entries without Runtime exports must be allowlisted: \(unexpected.joined(separator: ", "))"
+            "RuntimeABISpec entries without Runtime exports: \(unexpected.joined(separator: ", "))"
         )
-    }
-
-    private func allowedSpecOnlyRuntimeABINames() throws -> Set<String> {
-        let canonicalSpecs: [RuntimeABIFunctionSpec] = [
-            RuntimeABISpec.charSequenceLengthSpec,
-            // KSP-426: source-backed in ListSortingHOF.kt / ListExtremaHOF.kt;
-            // retained only in RuntimeABISpec and test-only compatibility shims.
-            RuntimeABISpec.listSortedBySpec,
-            // KSP-445: Sequence reduce-indexed compatibility specs.
-            RuntimeABISpec.sequenceReduceIndexedSpec,
-            RuntimeABISpec.sequenceReduceIndexedOrNullSpec,
-        ]
-        return Set(try canonicalSpecs.map { try $0.requireRegistration().name })
     }
 
     private struct RuntimeExportedABI {
