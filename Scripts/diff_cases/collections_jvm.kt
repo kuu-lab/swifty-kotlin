@@ -4176,6 +4176,48 @@ private fun caseDeclaredMapFlatMapJvm() {
     println(input.flatMap(transform = { sequenceOf(it.value, "tail") }))
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
+fun caseUnsignedArrayOrdinaryIterable() {
+    val a = ubyteArrayOf(0u, 255u)
+    val b = ushortArrayOf(0u, 65535u)
+    val c = uintArrayOf(0u, 4294967295u)
+    val d = ulongArrayOf(0uL, 18446744073709551615uL)
+    println(a.toList())
+    println(b.toList())
+    println(c.toList())
+    println(d.toList())
+    println(a.asSequence().toList())
+    println(b.asSequence().toList())
+    println(c.asSequence().toList())
+    println(d.asSequence().toList())
+    println(a.joinToString())
+    println(b.joinToString())
+    println(c.joinToString())
+    println(d.joinToString())
+    val snapshot = c.toList()
+    val sequence = c.asSequence()
+    c[0] = 3u
+    println(snapshot)
+    println(sequence.toList())
+    c[0] = 4u
+    println(sequence.toList())
+    val missing: UIntArray? = null
+    val present: UIntArray? = uintArrayOf(7u, 8u)
+    println(missing?.toList())
+    println(present?.toList())
+    println(missing?.asSequence()?.toList())
+    println(present?.asSequence()?.toList())
+    println(missing?.joinToString())
+    println(present?.joinToString(separator = "|", prefix = "[", postfix = "]") { "u$it" })
+    println(ulongArrayOf().toList())
+    println(ubyteArrayOf(255u).asSequence().toList())
+    println(ushortArrayOf().joinToString(prefix = "<", postfix = ">"))
+    println(c.joinToString(separator = ",", limit = 1, truncated = "..."))
+    println(genericUnsignedIterableList(a))
+    println(genericUnsignedIterableList(d))
+}
+fun <T> genericUnsignedIterableList(values: Iterable<T>): List<T> = values.toList()
+
 fun main() {
     println("[iterable_indexed_reductions]")
     caseIterableIndexedReductions()
@@ -4495,6 +4537,8 @@ fun main() {
     caseUnsignedArrayScalarCount()
     println("[unsigned_array_collection_emptiness]")
     caseUnsignedArrayCollectionEmptiness()
+    println("[unsigned_array_ordinary_iterable]")
+    caseUnsignedArrayOrdinaryIterable()
     println("[object_array_natural_sort_results]")
     caseObjectArrayNaturalSortResults()
     println("[list_zip]")
