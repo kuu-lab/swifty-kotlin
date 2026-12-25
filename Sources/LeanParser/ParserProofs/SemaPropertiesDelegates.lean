@@ -406,27 +406,6 @@ def eligible (candidate : Candidate) : Bool :=
       candidate.ownerKind == .interface ||
       candidate.ownerKind == .enumClass)
 
-/-- UTF-8/Unicode-scalar lexicographic order transported as one scalar per word. -/
-def scalarLexLess : List Nat → List Nat → Bool
-  | [], [] => false
-  | [], _ :: _ => true
-  | _ :: _, [] => false
-  | leftHead :: leftTail, rightHead :: rightTail =>
-    if leftHead < rightHead then
-      true
-    else if leftHead == rightHead then
-      scalarLexLess leftTail rightTail
-    else
-      false
-
-/-- Names are the primary ordering key. Symbol IDs only order the otherwise
-    impossible same-name tie so malformed input still has one deterministic plan. -/
-def precedes (left right : Candidate) : Bool :=
-  if left.orderingKey == right.orderingKey then
-    left.symbol < right.symbol
-  else
-    scalarLexLess left.orderingKey right.orderingKey
-
 def uniqueBySymbol (candidates : List Candidate) : List Candidate :=
   (candidates.foldl (fun selected candidate =>
     if selected.any fun existing => existing.symbol == candidate.symbol then
@@ -473,13 +452,12 @@ private def uniqueBySymbolFast (candidates : List Candidate) : List Candidate :=
   symm
   exact uniqueBySymbolFastGo_eq candidates [] {} (by simp)
 
-/-- Reflexive form of `precedes` for the merge sort. Duplicate symbols are
-    removed before sorting, so the equal-key symbol tie is total there. -/
+/-- Names order companions first, then symbol IDs break equal-name ties. -/
 def precedesOrEqual (left right : Candidate) : Bool :=
   if left.orderingKey == right.orderingKey then
     left.symbol <= right.symbol
   else
-    scalarLexLess left.orderingKey right.orderingKey
+    List.lex left.orderingKey right.orderingKey
 
 def sortByOrderingKey (candidates : List Candidate) : List Candidate :=
   candidates.mergeSort precedesOrEqual

@@ -1240,7 +1240,13 @@ extension CallLowerer {
                 // compatibility ABI as well as the receiver classification.
                 // Its coroutine arity includes the receiver inserted above.
                 resolvedViaGeneralCollectionFallback = !isUnresolvedCoroutineHandleMember
-                resolvedCalleeName = loweredMemberCalleeName(
+                resolvedCalleeName = concreteListSortedByCompatibilityCallee(
+                    memberName: effectiveCalleeName,
+                    receiverType: nonNullSafeReceiverType,
+                    sourceArgExprs: args.map(\.expr),
+                    chosenCallee: nil,
+                    sema: sema, interner: interner
+                ) ?? loweredMemberCalleeName(
                     chosenCallee: nil,
                     fallback: effectiveCalleeName,
                     receiverExpr: receiverExpr,
@@ -1265,7 +1271,7 @@ extension CallLowerer {
                     arguments: &finalArguments
                 )
             }
-            let usesReductionRuntime = adaptReduceRightOrNullRuntimeArguments(
+            let usesSingleCallbackRuntime = adaptSingleCallbackCollectionRuntimeArguments(
                 callee: resolvedCalleeName, sourceArgExprs: args.map(\.expr),
                 arguments: &finalArguments, sema: sema, arena: arena,
                 interner: interner, instructions: &instructions.instructions
@@ -1374,7 +1380,7 @@ extension CallLowerer {
                     callee: resolvedCalleeName,
                     arguments: finalArguments,
                     result: memberResult,
-                    canThrow: usesReductionRuntime,
+                    canThrow: usesSingleCallbackRuntime,
                     isSuperCall: isSuperCall
                 ))
             }
