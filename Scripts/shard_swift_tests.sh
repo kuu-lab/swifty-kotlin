@@ -242,8 +242,8 @@ if [[ "$mode" == "dynamic" ]]; then
     test_list=""
     if ! test_list="$(
         swift test list --skip-build "${fast_build_list_args[@]}" "${list_product_arg[@]}" "${build_system_arg[@]}" \
-            | awk -v filter="$list_filter" -v exclude="$list_exclude" \
-                '$0 ~ filter && (exclude == "" || $0 !~ exclude) { print }' \
+            | SHARD_LIST_FILTER="$list_filter" SHARD_LIST_EXCLUDE="$list_exclude" awk \
+                '$0 ~ ENVIRON["SHARD_LIST_FILTER"] && (ENVIRON["SHARD_LIST_EXCLUDE"] == "" || $0 !~ ENVIRON["SHARD_LIST_EXCLUDE"]) { print }' \
             | sort
     )"; then
         echo "shard_swift_tests.sh: test discovery failed." >&2
