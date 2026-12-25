@@ -90,10 +90,17 @@ jvm_uses_only_official_runtime() {
 # Every strict profile shares the same header contract. Reject malformed
 # metadata before resolving dependencies or building an unused stdlib.
 validate_jvm_runtime_parity_marker() {
-  local file="$1" count mode
-  count="$(grep -Ec '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file" || true)"
+  local file="$1" count mode status=0
+  count="$(grep -Ec '^[[:space:]]*//[[:space:]]*DIFF_JVM_RUNTIME_PARITY:' "$file")" || status=$?
+  if (( status > 1 )); then
+    echo "FAIL $file (could not read JVM runtime parity marker)" >&2
+    return 1
+  fi
   [[ "$count" != 0 ]] || return 0
-  mode="$(jvm_runtime_parity_mode "$file")"
+  if ! mode="$(jvm_runtime_parity_mode "$file")"; then
+    echo "FAIL $file (could not read JVM runtime parity marker)" >&2
+    return 1
+  fi
   if [[ "$count" != 1 || -z "$mode" ]]; then
     echo "FAIL $file (expected one nonempty DIFF_JVM_RUNTIME_PARITY marker in the first eight lines)" >&2
     return 1
@@ -104,7 +111,12 @@ validate_jvm_runtime_parity_marker() {
       *) echo "FAIL $file (invalid JVM runtime parity emit mode: $mode)" >&2; return 1 ;;
     esac
   fi
-  if grep -Eq '^[[:space:]]*//[[:space:]]*XFAIL:' "$file"; then
+  status=0
+  grep -Eq '^[[:space:]]*//[[:space:]]*XFAIL:' "$file" || status=$?
+  if (( status > 1 )); then
+    echo "FAIL $file (could not read XFAIL marker)" >&2
+    return 1
+  elif (( status == 0 )); then
     echo "FAIL $file (strict JVM runtime parity cannot use XFAIL)" >&2
     return 1
   fi
@@ -609,10 +621,16 @@ run_case() {
   local ref_jar="$dir/reference.jar" candidate_out="$dir/candidate"
   local classpath_args=()
   local xfail_reason
-  xfail_reason="$(sed -n '1,8{s#^[[:space:]]*//[[:space:]]*XFAIL:[[:space:]]*##p;}' "$file" | head -n 1)"
+  if ! xfail_reason="$(sed -n '1,8{s#^[[:space:]]*//[[:space:]]*XFAIL:[[:space:]]*##p;}' "$file" | head -n 1)"; then
+    echo "FAIL $file (could not read XFAIL marker)"
+    return 1
+  fi
   local expected_exit=0 exit_header
   local exit_header_pattern='^[[:space:]]*//[[:space:]]*DIFF_EXPECT_EXIT:[[:space:]]*([1-9][0-9]{0,2})[[:space:]]*$'
-  exit_header="$(sed -En '1,8{/^[[:space:]]*\/\/[[:space:]]*DIFF_EXPECT_EXIT([[:space:]:]|$)/p;}' "$file")"
+  if ! exit_header="$(sed -En '1,8{/^[[:space:]]*\/\/[[:space:]]*DIFF_EXPECT_EXIT([[:space:]:]|$)/p;}' "$file")"; then
+    echo "FAIL $file (could not read DIFF_EXPECT_EXIT marker)"
+    return 1
+  fi
   if [[ -n "$exit_header" ]]; then
     if [[ "$exit_header" =~ $exit_header_pattern ]] && [[ ${BASH_REMATCH[1]} -le 123 ]]; then
       expected_exit="${BASH_REMATCH[1]}"
@@ -626,8 +644,12 @@ run_case() {
       return 1
     fi
   fi
-  local expect_stderr_empty=0 stderr_header
-  stderr_header="$(grep -nE '^[[:space:]]*//[[:space:]]*DIFF_EXPECT_STDERR_EMPTY([[:space:]:]|$)' "$file" || true)"
+  local expect_stderr_empty=0 stderr_header stderr_status=0
+  stderr_header="$(grep -nE '^[[:space:]]*//[[:space:]]*DIFF_EXPECT_STDERR_EMPTY([[:space:]:]|$)' "$file")" || stderr_status=$?
+  if (( stderr_status > 1 )); then
+    echo "FAIL $file (could not read DIFF_EXPECT_STDERR_EMPTY marker)"
+    return 1
+  fi
   if [[ -n "$stderr_header" ]]; then
     if [[ ! "$stderr_header" =~ ^[1-8]:[[:space:]]*//[[:space:]]*DIFF_EXPECT_STDERR_EMPTY[[:space:]]*$ ]]; then
       echo "FAIL $file (expected one DIFF_EXPECT_STDERR_EMPTY header in the first eight lines)"
@@ -641,7 +663,10 @@ run_case() {
     expect_stderr_empty=1
   fi
   local parity_mode=""
-  if [[ "$DIFF_BACKEND" == jvm ]]; then parity_mode="$(jvm_runtime_parity_mode "$file")"; fi
+  if [[ "$DIFF_BACKEND" == jvm ]] && ! parity_mode="$(jvm_runtime_parity_mode "$file")"; then
+    echo "FAIL $file (could not read JVM runtime parity marker)"
+    return 1
+  fi
   if [[ -n "$parity_mode" ]]; then
     if [[ "$parity_mode" == official-class-with-embedded-reference ]]; then
       run_jvm_embedded_reference_parity "$file" "$dir"
