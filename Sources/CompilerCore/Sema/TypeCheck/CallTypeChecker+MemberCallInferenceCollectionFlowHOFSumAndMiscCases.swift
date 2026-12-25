@@ -1,6 +1,23 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
+    private func requiresDeclaredListSelectorAggregateShape() -> Bool {
+        guard receiverClassifier.isConcreteListLikeType(receiverType) else { return false }
+        // sumOf has return-type overloads needing existing selector inference.
+        // For sumBy/sumByDouble the declared selector signature suffices for
+        // non-lambda values. All three must resolve unusual arity normally.
+        if args.count == 1,
+           calleeName == knownNames.sumOf || ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == true
+        {
+            return false
+        }
+        return sema.symbols.lookupAll(fqName: [
+            interner.intern("kotlin"), interner.intern("collections"), calleeName,
+        ]).contains {
+            sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
+        }
+    }
+
     func inferCollectionHOFSumAndMiscCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeName {
         case knownNames.zipWithNext:
@@ -102,6 +119,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.sumOf, knownNames.sumBy:
+            if requiresDeclaredListSelectorAggregateShape() {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
@@ -248,6 +269,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.sumByDouble:
+            if requiresDeclaredListSelectorAggregateShape() {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
