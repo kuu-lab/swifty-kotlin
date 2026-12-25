@@ -355,9 +355,8 @@ public fun <T> Iterable<T>.last(): T {
     return last as T
 }
 
-private fun checkAverageCountOverflow(count: Int): Int {
+private fun checkAverageCountOverflow(count: Int) {
     if (count < 0) throw ArithmeticException("Count overflow has happened.")
-    return count
 }
 
 @kotlin.jvm.JvmName("averageOfByte")
