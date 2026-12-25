@@ -295,34 +295,6 @@ public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapIndexed
     return destination
 }
 
-@IgnorableReturnValue
-public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapTo(
-    destination: C,
-    transform: (T) -> Iterable<R>
-): C {
-    for (element in this) {
-        val nestedIterator = transform(element).iterator()
-        while (nestedIterator.hasNext()) destination.add(nestedIterator.next())
-    }
-    return destination
-}
-
-@SinceKotlin("1.4")
-@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
-@OverloadResolutionByLambdaReturnType
-@kotlin.jvm.JvmName("flatMapSequenceTo")
-@IgnorableReturnValue
-public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapTo(
-    destination: C,
-    transform: (T) -> Sequence<R>
-): C {
-    for (element in this) {
-        val nestedIterator = transform(element).iterator()
-        while (nestedIterator.hasNext()) destination.add(nestedIterator.next())
-    }
-    return destination
-}
-
 @Suppress("UNCHECKED_CAST")
 public fun <K, V> Iterable<Pair<K, V>>.toMap(): Map<K, V> {
     val result = mutableMapOf<K, V>()

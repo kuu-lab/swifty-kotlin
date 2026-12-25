@@ -3494,6 +3494,36 @@ private fun caseIterableSearch() {
     println(list.indexOf("b"))
 }
 
+private fun escapeIterableFlatDestination(values: Iterable<Int>, destination: MutableList<Int>): Int {
+    val elements: Iterable<Int> = listOf(-1)
+    values.flatMapTo(destination) { if (it > 0) return it; elements }
+    return -1
+}
+
+private fun caseIterableFlatDestinations() {
+    val values: Iterable<Int> = listOf(2, 0, 3)
+    val destination = mutableListOf<Any>("seed")
+    var trace = ""
+    val flatten: (Int) -> Iterable<Int> = { x -> trace += "$x;"; if (x == 0) emptyList() else listOf(x, -x) }
+    val flattened = values.flatMapTo(destination, flatten)
+    println("iterable=$destination:${flattened === destination}:$trace")
+    val unique = linkedSetOf<Any>("seed")
+    trace = ""
+    val sequenceTransform: (Int) -> Sequence<Int> = { x ->
+        trace += "start:$x;"
+        Sequence { trace += "iterator:$x;"; if (x == 0) emptyList<Int>().iterator() else listOf(x, x).iterator() }
+    }
+    val sequence = values.flatMapTo(unique, sequenceTransform)
+    println("sequence=$unique:${sequence === unique}:$trace")
+    val empty: Iterable<Int> = emptyList()
+    println("empty=${empty.flatMapTo(destination, flatten) === destination}:$destination")
+    println("inferredIterable=${values.flatMapTo(mutableListOf<Int>()) { listOf(it) }}")
+    println("inferredSequence=${values.flatMapTo(mutableListOf<Int>()) { sequenceOf(it) }}")
+    val escape = mutableListOf<Int>()
+    val escaped = escapeIterableFlatDestination(listOf(-1, 2, 4), escape)
+    println("escape=$escaped:$escape")
+}
+
 private fun caseCollectionNullableEnds() {
     val list: List<String?> = listOf(null, "middle", "last")
     val asIterable: Iterable<String?> = list
@@ -4246,6 +4276,8 @@ fun main() {
     caseIterableIndexedReductions()
     println("[iterable_search]")
     caseIterableSearch()
+    println("[iterable_flat_destinations]")
+    caseIterableFlatDestinations()
     println("[collection_nullable_ends]")
     caseCollectionNullableEnds()
     println("[iterable_group_destinations]")
