@@ -2217,7 +2217,7 @@
       "commonSource": true
     },
     {
-      "path": "declarations/IteratorIdentity.kt",
+      "path": "kotlin/collections/IteratorTraversal.kt",
       "virtualPath": "<kswiftk-jvm>/iterator-identity.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
