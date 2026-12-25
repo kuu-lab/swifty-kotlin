@@ -849,6 +849,45 @@ fun CaptureOracle3buildFoo(bar: CaptureOracle3Bar.() -> Unit): CaptureOracle3Foo
     return LocalFoo()
 }
 
+fun <T> regexResultIdentity(value: T): T = value
+
+private fun caseRegexMatchResultErasure() {
+    val regex = Regex("a")
+    val match = regex.find("aba")!!
+    val erased: Any = match
+    println(erased is MatchResult)
+    println(erased is Regex)
+    println((erased as MatchResult).value)
+    println(regexResultIdentity(match).next()!!.value)
+    println(sequenceOf(match).first().value)
+    println(regex.findAll("aba").map { it.value }.toList())
+    println(regex.matchEntire("a")!!.value)
+}
+
+// KUU-3742: a reified class literal in a lambda must use its captured token.
+private class OK2
+
+private inline fun invokeInline(block: () -> String): String = block()
+private inline fun invokeCross(crossinline block: () -> String): String = block()
+
+private inline fun <reified T : Any> direct(): String = T::class.simpleName!!
+private inline fun <reified T : Any> plain(): String = invokeInline { T::class.simpleName!! }
+private inline fun <reified T : Any> crossed(): String = invokeCross { T::class.simpleName!! }
+private inline fun <reified T : Any> crossedCheck(value: Any): String =
+    invokeCross { if (value is T) "yes" else "no" }
+private inline fun <T> captured(value: T): String = invokeCross { "$value" }
+
+private fun caseReifiedClassLiteralLambdaCapture() {
+    println("direct:" + direct<OK2>())
+    println("plain:" + plain<OK2>())
+    println("cross:" + crossed<OK2>())
+    println("cross-literal:" + invokeCross { OK2::class.simpleName!! })
+    println("cross-const:" + invokeCross { "OK" })
+    println("captured:" + captured("hello"))
+    println("cross-check-yes:" + crossedCheck<OK2>(OK2()))
+    println("cross-check-no:" + crossedCheck<OK2>("no"))
+}
+
 private fun casePortableLocalNominalExtensionLambdaCapture() {
     println(CaptureOracle3buildFoo({ println("invoked") }).run(CaptureOracle3Bar()))
 }
@@ -2095,6 +2134,10 @@ fun main() {
     casePortableObjectLiteralCapturedExtensionFunctionParameter()
     println("[portable_local_nominal_extension_lambda_capture]")
     casePortableLocalNominalExtensionLambdaCapture()
+    println("[regex_match_result_erased_type]")
+    caseRegexMatchResultErasure()
+    println("[reified_class_literal_captured_lambda]")
+    caseReifiedClassLiteralLambdaCapture()
     println("[portable_object_literal_bare_read_outer_mutable_property]")
     casePortableObjectLiteralBareReadOuterMutableProperty()
     println("[portable_object_literal_bare_write_only_outer_mutable_property]")
