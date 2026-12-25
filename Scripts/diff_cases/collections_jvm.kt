@@ -4111,6 +4111,32 @@ fun caseUnsignedArrayScalarCount() {
 }
 fun <T> unsignedArrayScalarCount(values: Collection<T>): Int = values.count()
 
+private fun caseIterableQuantifiers() {
+    val empty: Iterable<Int> = emptyList()
+    val values: Iterable<Int?> = SearchInput(listOf(1, null, 3))
+    println(empty.any())
+    println(empty.none())
+    println(values.any())
+    println(values.none())
+    var count = 0
+    println(values.any { count++; it == null })
+    println(count)
+    count = 0
+    println(values.all { count++; it != null })
+    println(count)
+    count = 0
+    println(values.none { count++; it == null })
+    println(count)
+    println(empty.all { false })
+    println(empty.none { true })
+    println(caseIterableQuantifierNonlocal(values))
+}
+
+private fun caseIterableQuantifierNonlocal(values: Iterable<Int?>): String {
+    values.any { if (it == null) return "nonlocal"; false }
+    return "not returned"
+}
+
 @OptIn(ExperimentalUnsignedTypes::class)
 fun caseUnsignedArrayCollectionEmptiness() {
     println(ubyteArrayOf(0u).isNotEmpty())
@@ -4198,6 +4224,8 @@ fun main() {
     caseIterableSortedSetOverloads()
     println("[iterable_plus_overloads]")
     caseIterablePlusOverloads()
+    println("[iterable_quantifiers]")
+    caseIterableQuantifiers()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[array_sorted_with]")
