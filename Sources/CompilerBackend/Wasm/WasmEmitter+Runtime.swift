@@ -533,6 +533,17 @@ enum WasmRuntimeHelpers {
         "kk_native_byteArray_getCharAt": 2,
         "kk_native_byteArray_setCharAt": 3,
         "kk_primitive_identity": 1,
+        "__kk_bytearray_output_stream_new_default": 0,
+        "__kk_bytearray_output_stream_new": 1,
+        "__kk_bytearray_output_stream_to_byte_array": 1,
+        "__kk_bytearray_output_stream_reset": 1,
+        "__kk_bytearray_output_stream_size": 1,
+        "__kk_output_stream_write_byte": 2,
+        "__kk_output_stream_write_bytes": 2,
+        "__kk_output_stream_write_range": 4,
+        "__kk_output_stream_flush": 1,
+        "__kk_output_stream_close_throwing": 1,
+        "$__kk_wasm_byte_output_reserve": 2,
         "kk_list_to_string": 1,
         "kk_char_toDouble": 1,
         "kk_char_code": 1,
@@ -616,6 +627,34 @@ enum WasmRuntimeHelpers {
             code.globalSet(cached)
             code.end()
             code.localGet(0)
+        case "__kk_bytearray_output_stream_new_default":
+            extraLocals = 2
+            emitByteOutputNewBody(&code, ctx: ctx, defaultCapacity: true)
+        case "__kk_bytearray_output_stream_new":
+            extraLocals = 2
+            emitByteOutputNewBody(&code, ctx: ctx, defaultCapacity: false)
+        case "__kk_bytearray_output_stream_to_byte_array":
+            extraLocals = 2
+            emitByteOutputSnapshotBody(&code, ctx: ctx)
+        case "__kk_bytearray_output_stream_size", "__kk_bytearray_output_stream_reset":
+            extraLocals = 0
+            emitByteOutputSizeOrResetBody(&code, ctx: ctx, reset: name == "__kk_bytearray_output_stream_reset")
+        case "__kk_output_stream_write_byte":
+            extraLocals = 2
+            emitByteOutputWriteByteBody(&code, ctx: ctx)
+        case "__kk_output_stream_write_bytes":
+            extraLocals = 0
+            emitByteOutputWriteBytesBody(&code, ctx: ctx)
+        case "__kk_output_stream_write_range":
+            extraLocals = 3
+            emitByteOutputWriteRangeBody(&code, ctx: ctx)
+        case "__kk_output_stream_flush", "__kk_output_stream_close_throwing":
+            extraLocals = 0
+            emitByteOutputGuard(&code, ctx: ctx)
+            code.i64Const(0)
+        case "$__kk_wasm_byte_output_reserve":
+            extraLocals = 4
+            emitByteOutputReserveBody(&code, ctx: ctx)
         case "kk_array_new", "kk_array_new_checked":
             extraLocals = 2
             emitArrayNewBody(&code, ctx: ctx)

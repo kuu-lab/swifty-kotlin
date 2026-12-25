@@ -75,7 +75,10 @@ public func __kk_output_stream_write_range(
                 return 0
             }
             guard offset >= 0, count >= 0, offset <= size - count else {
-                outThrown?.pointee = runtimeAllocateIndexOutOfBoundsException(message: "offset/count out of bounds")
+                let message = output.byteArraySink != nil && array != nil
+                    ? "Range [\(offset), \(offset) + \(count)) out of bounds for length \(size)"
+                    : "offset/count out of bounds"
+                outThrown?.pointee = runtimeAllocateIndexOutOfBoundsException(message: message)
                 return 0
             }
             let values = (offset ..< offset + count).map { array?[$0] ?? kk_unbox_int(list?[$0] ?? 0) }

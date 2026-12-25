@@ -226,8 +226,10 @@ struct RuntimeIoInteropStreamTests {
         #expect(try values(__kk_bytearray_output_stream_to_byte_array(sink)) == [8, 3, -1])
         _ = __kk_output_stream_write_range(sink, original, -1, 1, &thrown)
         #expect(thrown != 0 && __kk_bytearray_output_stream_size(sink) == 3)
+        #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Range [-1, -1 + 1) out of bounds for length 3")
         thrown = 0
         #expect(__kk_bytearray_output_stream_new(-1, &thrown) == 0 && thrown != 0)
+        #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Negative initial size: -1")
     }
 
     @Test func explicitCharsetsFollowObservedJDKEmptySurrogateAndMalformedGrouping() throws {
