@@ -338,6 +338,65 @@ public func kk_list_bridge_zip_transform(
     return returnedResult
 }
 
+private func runtimeListWindows(_ elements: [Int], size: Int, step: Int, partial: Bool) -> Int {
+    var windows: [Int] = []
+    var i = 0
+    while i < elements.count {
+        let end = i + min(size, elements.count - i)
+        if !partial && end - i < size { break }
+        let window = Array(elements[i ..< end])
+        windows.append(registerRuntimeObject(RuntimeListBox(elements: window)))
+        let (nextStart, overflow) = i.addingReportingOverflow(step)
+        if overflow { break }
+        i = nextStart
+    }
+    return registerRuntimeObject(RuntimeListBox(elements: windows))
+}
+
+private func runtimeTransformListWindows(
+    _ elements: [Int], listRaw: Int, size: Int, step: Int, partial: Bool,
+    reserveChunks: Bool, fnPtr: Int, closureRaw: Int, outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    kk_gc_shadow_push()
+    var returnedResult = 0
+    var returnedThrown = 0
+    defer { runtimePopNativeGCShadowFrame(returnedResult, returnedThrown) }
+    kk_gc_shadow_set(0, listRaw)
+    kk_gc_shadow_set(1, fnPtr)
+    kk_gc_shadow_set(2, closureRaw)
+    var result: [Int] = []
+    if reserveChunks {
+        let estimatedChunks = elements.count / size + (elements.count % size == 0 ? 0 : 1)
+        result.reserveCapacity(estimatedChunks)
+    }
+    var i = 0
+    while i < elements.count {
+        let end = i + min(size, elements.count - i)
+        if !partial && end - i < size { break }
+        let window = Array(elements[i ..< end])
+        let windowList = registerRuntimeObject(RuntimeListBox(elements: window))
+        kk_gc_shadow_set(3, windowList)
+        var thrown = 0
+        let transformed = runtimeInvokeCollectionLambda1MaybeWrapped(
+            fnPtr: fnPtr,
+            closureRaw: closureRaw,
+            value: windowList,
+            outThrown: &thrown
+        )
+        if thrown != 0 {
+            returnedThrown = thrown
+            return handleCollectionLambdaThrow(thrown, outThrown)
+        }
+        kk_gc_shadow_set(4 + result.count, transformed)
+        result.append(transformed)
+        let (nextStart, overflow) = i.addingReportingOverflow(step)
+        if overflow { break }
+        i = nextStart
+    }
+    returnedResult = registerRuntimeObject(RuntimeListBox(elements: result))
+    return returnedResult
+}
+
 @_cdecl("__kk_list_chunked")
 public func kk_list_bridge_chunked(_ listRaw: Int, _ size: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     guard let elements = runtimeCollectionOrArrayElements(from: listRaw) else {
@@ -349,15 +408,7 @@ public func kk_list_bridge_chunked(_ listRaw: Int, _ size: Int, _ outThrown: Uns
                 message: "size \(size) must be greater than zero."
             ))
         }
-        var chunks: [Int] = []
-        var i = 0
-        while i < elements.count {
-            let end = i + min(size, elements.count - i)
-            let chunk = Array(elements[i ..< end])
-            chunks.append(registerRuntimeObject(RuntimeListBox(elements: chunk)))
-            i = end
-        }
-        return registerRuntimeObject(RuntimeListBox(elements: chunks))
+        return runtimeListWindows(elements, size: size, step: size, partial: true)
     }
 }
 
@@ -372,34 +423,10 @@ public func kk_list_bridge_chunked_transform(_ listRaw: Int, _ size: Int, _ fnPt
                 message: "size \(size) must be greater than zero."
             ))
         }
-        kk_gc_shadow_push()
-        var returnedResult = 0
-        var returnedThrown = 0
-        defer { runtimePopNativeGCShadowFrame(returnedResult, returnedThrown) }
-        kk_gc_shadow_set(0, listRaw)
-        kk_gc_shadow_set(1, fnPtr)
-        kk_gc_shadow_set(2, closureRaw)
-        let estimatedChunks = elements.count / size + (elements.count % size == 0 ? 0 : 1)
-        var result: [Int] = []
-        result.reserveCapacity(estimatedChunks)
-        var i = 0
-        while i < elements.count {
-            let end = i + min(size, elements.count - i)
-            let chunk = Array(elements[i ..< end])
-            let chunkList = registerRuntimeObject(RuntimeListBox(elements: chunk))
-            kk_gc_shadow_set(3, chunkList)
-            var thrown = 0
-            let transformed = runtimeInvokeCollectionLambda1MaybeWrapped(fnPtr: fnPtr, closureRaw: closureRaw, value: chunkList, outThrown: &thrown)
-            if thrown != 0 {
-                returnedThrown = thrown
-                return handleCollectionLambdaThrow(thrown, outThrown)
-            }
-            kk_gc_shadow_set(4 + result.count, transformed)
-            result.append(transformed)
-            i = end
-        }
-        returnedResult = registerRuntimeObject(RuntimeListBox(elements: result))
-        return returnedResult
+        return runtimeTransformListWindows(
+            elements, listRaw: listRaw, size: size, step: size, partial: true,
+            reserveChunks: true, fnPtr: fnPtr, closureRaw: closureRaw, outThrown: outThrown
+        )
     }
 }
 
@@ -434,19 +461,7 @@ public func kk_list_bridge_windowed(
     guard let elements = runtimeCollectionOrArrayElements(from: listRaw) else {
         invalidContainerPanic(#function, "collection")
     }
-    let partial = partialWindows != 0
-    var windows: [Int] = []
-    var i = 0
-    while i < elements.count {
-        let end = i + min(size, elements.count - i)
-        if !partial && end - i < size { break }
-        let window = Array(elements[i ..< end])
-        windows.append(registerRuntimeObject(RuntimeListBox(elements: window)))
-        let (nextStart, overflow) = i.addingReportingOverflow(step)
-        if overflow { break }
-        i = nextStart
-    }
-    return registerRuntimeObject(RuntimeListBox(elements: windows))
+    return runtimeListWindows(elements, size: size, step: step, partial: partialWindows != 0)
 }
 
 @_cdecl("__kk_list_windowed_transform")
@@ -465,41 +480,10 @@ public func kk_list_bridge_windowed_transform(
     guard let elements = runtimeCollectionOrArrayElements(from: listRaw) else {
         invalidContainerPanic(#function, "collection")
     }
-    kk_gc_shadow_push()
-    var returnedResult = 0
-    var returnedThrown = 0
-    defer { runtimePopNativeGCShadowFrame(returnedResult, returnedThrown) }
-    kk_gc_shadow_set(0, listRaw)
-    kk_gc_shadow_set(1, fnPtr)
-    kk_gc_shadow_set(2, closureRaw)
-    let partial = partialWindows != 0
-    var result: [Int] = []
-    var i = 0
-    while i < elements.count {
-        let end = i + min(size, elements.count - i)
-        if !partial && end - i < size { break }
-        let window = Array(elements[i ..< end])
-        let windowList = registerRuntimeObject(RuntimeListBox(elements: window))
-        kk_gc_shadow_set(3, windowList)
-        var thrown = 0
-        let transformed = runtimeInvokeCollectionLambda1MaybeWrapped(
-            fnPtr: fnPtr,
-            closureRaw: closureRaw,
-            value: windowList,
-            outThrown: &thrown
-        )
-        if thrown != 0 {
-            returnedThrown = thrown
-            return handleCollectionLambdaThrow(thrown, outThrown)
-        }
-        kk_gc_shadow_set(4 + result.count, transformed)
-        result.append(transformed)
-        let (nextStart, overflow) = i.addingReportingOverflow(step)
-        if overflow { break }
-        i = nextStart
-    }
-    returnedResult = registerRuntimeObject(RuntimeListBox(elements: result))
-    return returnedResult
+    return runtimeTransformListWindows(
+        elements, listRaw: listRaw, size: size, step: step, partial: partialWindows != 0,
+        reserveChunks: false, fnPtr: fnPtr, closureRaw: closureRaw, outThrown: outThrown
+    )
 }
 
 @_cdecl("__kk_list_zipWithNext")
