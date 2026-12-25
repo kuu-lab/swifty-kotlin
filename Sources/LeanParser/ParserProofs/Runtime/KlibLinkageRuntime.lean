@@ -1,4 +1,4 @@
-import ParserProofs.KlibLinkage
+import ParserProofs.LinkageAndOverridePlans
 import ParserProofs.Runtime.LeanBatch
 
 set_option warningAsError true
