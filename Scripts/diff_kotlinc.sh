@@ -67,12 +67,21 @@ if [[ ${#CASES[@]} -eq 0 ]]; then echo "No .kt files found: $TARGET" >&2; exit 1
 backend_case() {
   local file="$1"
   if [[ "$file" == */compile_fail/*.kt && "$DIFF_BACKEND" != native ]]; then return 1; fi
+  local status=0 marker
   if [[ "$DIFF_BACKEND" == native ]]; then
-    ! grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_SKIP_NATIVE([[:space:]:]|$)' "$file"
+    grep -Eq '^[[:space:]]*//[[:space:]]*DIFF_SKIP_NATIVE([[:space:]:]|$)' "$file" || status=$?
   else
-    local marker
     marker="$(printf '%s' "$DIFF_BACKEND" | tr '[:lower:]' '[:upper:]')"
-    grep -Eq "^[[:space:]]*//[[:space:]]*DIFF_${marker}([[:space:]:]|$)" "$file"
+    grep -Eq "^[[:space:]]*//[[:space:]]*DIFF_${marker}([[:space:]:]|$)" "$file" || status=$?
+  fi
+  if (( status > 1 )); then
+    echo "FAIL $file (could not scan backend case marker)" >&2
+    return 2
+  fi
+  if [[ "$DIFF_BACKEND" == native ]]; then
+    [[ "$status" == 1 ]]
+  else
+    [[ "$status" == 0 ]]
   fi
 }
 
@@ -116,7 +125,10 @@ selected=0
 requires_coroutines=0
 requires_jvm_stdlib=0
 for file in "${CASES[@]}"; do
-  if ! backend_case "$file"; then continue; fi
+  if backend_case "$file"; then :; else
+    [[ $? -eq 1 ]] || exit 1
+    continue
+  fi
   selected=$((selected + 1))
   if [[ "$DIFF_BACKEND" == jvm ]]; then
     validate_jvm_runtime_parity_marker "$file" || exit 1
@@ -761,7 +773,12 @@ run_case() {
 
 total=0 failed=0 skipped=0 xfailed=0
 for file in "${CASES[@]}"; do
-  if ! backend_case "$file"; then echo "SKIP $file (DIFF_BACKEND=$DIFF_BACKEND)"; skipped=$((skipped + 1)); continue; fi
+  if backend_case "$file"; then :; else
+    [[ $? -eq 1 ]] || exit 1
+    echo "SKIP $file (DIFF_BACKEND=$DIFF_BACKEND)"
+    skipped=$((skipped + 1))
+    continue
+  fi
   total=$((total + 1))
   run_case "$file" "$total" || failed=$((failed + 1))
 done
