@@ -41,6 +41,7 @@ if [[ -n "${MOCK_OVERLAP_DIR:-}" ]]; then
   done
   [[ -f "$MOCK_OVERLAP_DIR/reference" ]] || exit 92
 fi
+printf '%s' "${MOCK_CANDIDATE_COMPILE_STDERR:-}" >&2
 if [[ "${MOCK_CANDIDATE_COMPILE_EXIT:-0}" -ne 0 ]]; then exit "$MOCK_CANDIDATE_COMPILE_EXIT"; fi
 mode=native
 while [[ $# -gt 0 ]]; do
@@ -83,12 +84,13 @@ exit "${MOCK_REF_EXIT:-0}"
 MOCK
 cat > "$tmp/node" <<'MOCK'
 #!/usr/bin/env bash
+if [[ -n "${MOCK_CANDIDATE_RUNTIME_TRACE:-}" ]]; then : > "$MOCK_CANDIDATE_RUNTIME_TRACE"; fi
 printf '%s' "${MOCK_CANDIDATE_STDOUT:-}"
 printf '%s' "${MOCK_CANDIDATE_STDERR:-}" >&2
 exit "${MOCK_CANDIDATE_EXIT:-0}"
 MOCK
 chmod +x "$tmp/tools/bin/kotlinc" "$tmp/tools/bin/kswiftc" "$tmp/java" "$tmp/node"
-export KOTLINC="$tmp/tools/bin/kotlinc" KSWIFTC="$tmp/tools/bin/kswiftc" JAVA_BIN="$tmp/java" NODE_BIN="$tmp/node"
+export KOTLINC="$tmp/tools/bin/kotlinc" KSWIFTC="$tmp/tools/bin/kswiftc" JAVA_BIN="$tmp/java" NODE_BIN="$tmp/node" WASMTIME_BIN="$tmp/node"
 export DIFF_BACKEND=native DIFF_ENGINE=node DIFF_STDLIB_LIBRARY="$tmp/stdlib" DIFF_WASM_STDLIB="$tmp/stdlib" DIFF_JVM_STDLIB_JAR="$tmp/mock.jar"
 unset KOTLINC_CLASSPATH
 
@@ -114,6 +116,7 @@ printf '// XFAIL: known stdout mismatch\n// DIFF_EXPECT_EXIT: 23\n' > "$tmp/inva
 printf '// DIFF_EXPECT_EXIT: 23\n' > "$tmp/compile_fail/invalid_status.kt"
 printf '// DIFF_JVM\n' > "$tmp/jvm.kt"
 printf '// DIFF_WASM\n' > "$tmp/wasm.kt"
+printf '// DIFF_WASM\n// XFAIL: known stdout mismatch\n' > "$tmp/wasm_xfail.kt"
 printf '// DIFF_WASM\n// DIFF_EXPECT_EXIT: 23\n' > "$tmp/wasm_intentional.kt"
 printf '// DIFF_JVM\n// DIFF_JVM_RUNTIME_PARITY: class\n' > "$tmp/jvm_parity.kt"
 printf '// DIFF_JVM\n// DIFF_JVM_RUNTIME_PARITY: class\n// DIFF_EXPECT_EXIT: 23\n' > "$tmp/invalid_jvm_parity.kt"
@@ -146,6 +149,40 @@ check 'stderr marker incompatible with strict JVM parity' 1 'DIFF_EXPECT_STDERR_
 check 'ordinary JVM marker accepts empty stderr' 0 "PASS $tmp/jvm_stderr.kt" "$tmp/jvm_stderr.kt" DIFF_BACKEND=jvm
 check 'ordinary JVM marker rejects candidate stderr' 1 'expected empty runtime stderr' "$tmp/jvm_stderr.kt" DIFF_BACKEND=jvm MOCK_CANDIDATE_STDERR=own
 check 'ordinary WASM marker accepts empty stderr' 0 "PASS $tmp/wasm_stderr.kt" "$tmp/wasm_stderr.kt" DIFF_BACKEND=wasm
+
+# Candidate compiler diagnostics are separate from both programs' stderr.
+# KSwiftK's actual text renderer prints a bare diagnostic code; JSON output
+# places that same code in a dedicated field.
+wasm_stub='warning KSWIFTK-WASM-0001: 1 runtime callee(s) have no wasm implementation yet and were stubbed to return 0: kk_missing'
+wasm_stub_legacy='warning [KSWIFTK-WASM-0001] 1 runtime callee(s) have no wasm implementation yet and were stubbed to return 0: kk_missing'
+wasm_stub_json=$'{\n  "severity": 2,\n  "severityLabel": "warning",\n  "code": "KSWIFTK-WASM-0001",\n  "source": "kswiftk"\n}'
+benign_warning='warning KSWIFTK-WASM-0002: unrelated codegen note mentioning KSWIFTK-WASM-0001'
+check 'ordinary WASM accepts benign compiler warning' 0 "PASS $tmp/wasm_stderr.kt" "$tmp/wasm_stderr.kt" DIFF_BACKEND=wasm MOCK_CANDIDATE_COMPILE_STDERR="$benign_warning"
+check 'WASM matching stdout cannot hide a zero stub' 1 'WASM emitted zero-return stub diagnostic' "$tmp/wasm.kt" DIFF_BACKEND=wasm MOCK_REF_STDOUT=ok MOCK_CANDIDATE_STDOUT=ok MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub" MOCK_CANDIDATE_RUNTIME_TRACE="$tmp/stub-ran"
+[[ ! -e "$tmp/stub-ran" ]]
+check 'WASM empty runtime stderr marker cannot hide a compiler stub' 1 'WASM emitted zero-return stub diagnostic' "$tmp/wasm_stderr.kt" DIFF_BACKEND=wasm MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub"
+check 'WASM legacy diagnostic formatting cannot hide a stub' 1 'WASM emitted zero-return stub diagnostic' "$tmp/wasm.kt" DIFF_BACKEND=wasm MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub_legacy"
+check 'WASM JSON diagnostics cannot hide a stub' 1 'WASM emitted zero-return stub diagnostic' "$tmp/wasm.kt" DIFF_BACKEND=wasm DIFF_KSWIFTC_FLAGS='-Xdiagnostics json' MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub_json"
+check 'WASM stub rejection also applies to Wasmtime' 1 'WASM emitted zero-return stub diagnostic' "$tmp/wasm.kt" DIFF_BACKEND=wasm DIFF_ENGINE=wasmtime MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub"
+check 'WASM Wasmtime supported case still passes' 0 "PASS $tmp/wasm.kt" "$tmp/wasm.kt" DIFF_BACKEND=wasm DIFF_ENGINE=wasmtime
+check 'WASM XFAIL cannot excuse a zero stub' 1 'WASM emitted zero-return stub diagnostic' "$tmp/wasm_xfail.kt" DIFF_BACKEND=wasm MOCK_REF_STDOUT=old MOCK_CANDIDATE_STDOUT=new MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub"
+grep -F 'Summary: total=1 failed=1 passed=0 xfailed=0' "$tmp/output"
+check 'WASM unrelated XFAIL remains stdout-only' 0 "XFAIL $tmp/wasm_xfail.kt" "$tmp/wasm_xfail.kt" DIFF_BACKEND=wasm MOCK_REF_STDOUT=old MOCK_CANDIDATE_STDOUT=new MOCK_CANDIDATE_COMPILE_STDERR="$benign_warning"
+check 'WASM genuine compile failure retains compiler exit' 1 'compile kotlinc=0 kswiftc=3' "$tmp/wasm.kt" DIFF_BACKEND=wasm MOCK_CANDIDATE_COMPILE_EXIT=3 MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub"
+check 'native compiler warning policy remains unchanged' 0 "PASS $tmp/success.kt" "$tmp/success.kt" MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub"
+check 'JVM compiler warning policy remains unchanged' 0 "PASS $tmp/jvm.kt" "$tmp/jvm.kt" DIFF_BACKEND=jvm MOCK_CANDIDATE_COMPILE_STDERR="$wasm_stub"
+
+# A diagnostic-log read failure is not proof that there was no warning.
+mkdir "$tmp/grep-bin"
+export REAL_GREP="$(command -v grep)"
+cat > "$tmp/grep-bin/grep" <<'GREP'
+#!/usr/bin/env bash
+if [[ "$*" == *candidate-compile.err* && "$*" == *KSWIFTK-WASM-0001* ]]; then exit 2; fi
+exec "$REAL_GREP" "$@"
+GREP
+chmod +x "$tmp/grep-bin/grep"
+check 'WASM stub-log read failure fails closed' 1 'could not scan WASM compiler diagnostics' "$tmp/wasm.kt" DIFF_BACKEND=wasm PATH="$tmp/grep-bin:$PATH" MOCK_CANDIDATE_RUNTIME_TRACE="$tmp/read-failure-ran"
+[[ ! -e "$tmp/read-failure-ran" ]]
 check 'ordinary WASM marker rejects candidate stderr' 1 'expected empty runtime stderr' "$tmp/wasm_stderr.kt" DIFF_BACKEND=wasm MOCK_CANDIDATE_STDERR=own
 
 check 'matching successful exit' 0 "PASS $tmp/success.kt" "$tmp/success.kt" MOCK_REF_STDOUT=ok MOCK_CANDIDATE_STDOUT=ok
