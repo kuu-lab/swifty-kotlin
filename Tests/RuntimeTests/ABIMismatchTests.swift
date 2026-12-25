@@ -81,6 +81,13 @@ struct ABIMismatchTests {
 
     private typealias Symbol = RuntimeABISpecTestSymbol
 
+    // The canonical inventory is immutable. Build its header once for all
+    // checks, and use whole declaration lines rather than substring matches.
+    private static let generatedHeader = RuntimeABISpec.generateCHeader()
+    private static let generatedHeaderLines = Set(
+        generatedHeader.split(separator: "\n").map { String($0).trimmingCharacters(in: .whitespaces) }
+    )
+
     private func requireSpec(_ canonical: RuntimeABIFunctionSpec) throws -> RuntimeABIFunctionSpec {
         try canonical.requireRegistration()
     }
@@ -135,7 +142,7 @@ struct ABIMismatchTests {
             let extern = try #require(RuntimeABIExterns.externDecl(named: spec.name))
             #expect(extern.parameterTypes == spec.parameterTypeStrings)
             #expect(
-                RuntimeABISpec.generateCHeader().contains(spec.cDeclaration),
+                Self.generatedHeaderLines.contains(spec.cDeclaration),
                 "Generated C header must expose the throwing collection mutation ABI for \(spec.name)"
             )
         }
@@ -173,7 +180,7 @@ struct ABIMismatchTests {
             let extern = try #require(RuntimeABIExterns.externDecl(named: spec.name))
             #expect(extern.parameterTypes == spec.parameterTypeStrings)
             #expect(
-                RuntimeABISpec.generateCHeader().contains(spec.cDeclaration),
+                Self.generatedHeaderLines.contains(spec.cDeclaration),
                 "Generated C header must expose the throwing list bounds ABI for \(spec.name)"
             )
         }
@@ -1088,7 +1095,7 @@ struct ABIMismatchTests {
 
     @Test
     func generatedHeaderContainsGuard() {
-        let header = RuntimeABISpec.generateCHeader()
+        let header = Self.generatedHeader
         #expect(header.contains("#ifndef KK_RUNTIME_ABI_H"))
         #expect(header.contains("#define KK_RUNTIME_ABI_H"))
         #expect(header.contains("#endif"))
@@ -1096,12 +1103,7 @@ struct ABIMismatchTests {
 
     @Test
     func generatedHeaderContainsAllFunctions() {
-        let header = RuntimeABISpec.generateCHeader()
-        let headerLines = Set(
-            header
-                .split(separator: "\n")
-                .map { String($0).trimmingCharacters(in: .whitespaces) }
-        )
+        let headerLines = Self.generatedHeaderLines
         for spec in RuntimeABISpec.allFunctions {
             #expect(
                 headerLines.contains(spec.cDeclaration),
@@ -1112,7 +1114,7 @@ struct ABIMismatchTests {
 
     @Test
     func generatedHeaderContainsSpecVersion() {
-        let header = RuntimeABISpec.generateCHeader()
+        let header = Self.generatedHeader
         #expect(header.contains(RuntimeABISpec.specVersion))
     }
 

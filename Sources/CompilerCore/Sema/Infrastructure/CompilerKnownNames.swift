@@ -603,7 +603,6 @@ package struct KnownCompilerNames {
     let mapIndexed: InternedString
     let mapNotNull: InternedString
     let filterNot: InternedString
-    let concatToString: InternedString
     let copyOf: InternedString
     let copyOfRange: InternedString
     let fill: InternedString
@@ -787,7 +786,6 @@ package struct KnownCompilerNames {
     let forEachBlock: InternedString
     let forEachLine: InternedString
     let useLines: InternedString
-    let arrayFallbackMemberNames: Set<InternedString>
     let workerExtensionMemberNames: Set<InternedString>
     let rangeTypeNames: Set<InternedString>
     let stdlibCollectionFactoryNames: Set<InternedString>
@@ -1288,7 +1286,6 @@ package struct KnownCompilerNames {
         mapIndexed = interner.intern("mapIndexed")
         mapNotNull = interner.intern("mapNotNull")
         filterNot = interner.intern("filterNot")
-        concatToString = interner.intern("concatToString")
         copyOf = interner.intern("copyOf")
         copyOfRange = interner.intern("copyOfRange")
         fill = interner.intern("fill")
@@ -1472,7 +1469,6 @@ package struct KnownCompilerNames {
             "iterator",
             "foldRight",
             "foldIndexed",
-            "foldRightIndexed",
             "reduce",
             "reduceRight",
             "reduceRightIndexed",
@@ -1623,7 +1619,6 @@ package struct KnownCompilerNames {
             "reduceRightIndexed",
             "reduceRightIndexedOrNull",
             "foldIndexed",
-            "foldRightIndexed",
             "reduceIndexed",
             "reduceIndexedOrNull",
             "sortedBy",
@@ -1663,7 +1658,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         flowHOFNames = Set([
             "map",
-            "filter",
             "collect",
         ].map { interner.intern($0) })
         mapCollectionHOFNames = Set([
@@ -1932,11 +1926,9 @@ package struct KnownCompilerNames {
             "filter",
             "collect",
             "first",
-            "flatMapMerge",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
             "map",
-            "filter",
             "take",
             "collect",
         ].map { interner.intern($0) })
@@ -1949,9 +1941,6 @@ package struct KnownCompilerNames {
         forEachBlock = interner.intern("forEachBlock")
         forEachLine = interner.intern("forEachLine")
         useLines = interner.intern("useLines")
-        arrayFallbackMemberNames = Set([
-            "concatToString",
-        ].map { interner.intern($0) })
         knownJvmPropertyNames = Set([
             "java",
             "javaObjectType",
@@ -2147,7 +2136,9 @@ package struct KnownCompilerNames {
     }
 
     func isSequenceSymbol(_ symbol: SemanticSymbol) -> Bool {
-        symbol.name == sequence || symbolMatches(symbol, fqName: kotlinSequenceFQName)
+        // A user nominal with this short name is not a Kotlin lazy sequence.
+        // Both bundled and bootstrap synthetic declarations use this FQN.
+        symbolMatches(symbol, fqName: kotlinSequenceFQName)
     }
 
     /// Only the known coroutine declarations own context composition.
@@ -2266,8 +2257,6 @@ package struct KnownCompilerNames {
 
     func isCollectionLikeSymbol(_ symbol: SemanticSymbol) -> Bool {
         isConcreteListLikeSymbol(symbol)
-            || symbol.name == collection
-            || symbol.name == mutableCollection
             || isSetLikeSymbol(symbol)
             || symbolMatches(symbol, fqName: kotlinCollectionsCollectionFQName)
             || symbolMatches(symbol, fqName: kotlinCollectionsMutableCollectionFQName)
@@ -2293,7 +2282,7 @@ package struct KnownCompilerNames {
         if isConcreteListLikeSymbol(symbol) {
             return .list
         }
-        if symbol.name == collection || symbolMatches(symbol, fqName: kotlinCollectionsCollectionFQName) {
+        if symbolMatches(symbol, fqName: kotlinCollectionsCollectionFQName) {
             return .collection
         }
         if isSequenceSymbol(symbol) {
