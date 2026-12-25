@@ -436,7 +436,11 @@ extension JVMClasspathIndex {
             ]),
             ("java/lang/Void", """
             package java.lang
-            class Void private constructor()
+            class Void private constructor() {
+                companion object {
+                    val TYPE: java.lang.Class<Void> get() = null!!
+                }
+            }
             """, 0x0011, "java/lang/Object", []),
             ("java/lang/reflect/Field", """
             package java.lang.reflect
@@ -655,6 +659,9 @@ extension JVMClasspathIndex {
             }
             if name == "java/lang/String" {
                 info.fields = [JVMForeignField(name: "CASE_INSENSITIVE_ORDER", descriptor: "Ljava/util/Comparator;", access: 0x0019)]
+            }
+            if name == "java/lang/Void" {
+                info.fields = [JVMForeignField(name: "TYPE", descriptor: "Ljava/lang/Class;", access: 0x0019)]
             }
             if name == "java/util/Locale" {
                 info.fields = ["ROOT", "US", "JAPAN", "JAPANESE", "ENGLISH"].map { JVMForeignField(name: $0, descriptor: "Ljava/util/Locale;", access: 0x0019) }

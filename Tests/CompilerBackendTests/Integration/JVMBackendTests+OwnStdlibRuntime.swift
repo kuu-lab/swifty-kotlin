@@ -293,6 +293,32 @@ extension JVMBackendTests {
              println(type.java.kotlin == type)
              println(Int::class.java.name)
              println(Int::class.java.kotlin == Int::class)
+             fun reportPrimitive(type: Class<*>) {
+                 val mapped = type.kotlin.javaPrimitiveType
+                 println(type.name + ":" + mapped?.name + ":" + (mapped === type))
+             }
+             reportPrimitive(Boolean::class.java)
+             reportPrimitive(Byte::class.java)
+             reportPrimitive(Char::class.java)
+             reportPrimitive(Short::class.java)
+             reportPrimitive(Int::class.java)
+             reportPrimitive(Long::class.java)
+             reportPrimitive(Float::class.java)
+             reportPrimitive(Double::class.java)
+             reportPrimitive(java.lang.Void.TYPE)
+             reportPrimitive(Class.forName("java.lang.Boolean"))
+             reportPrimitive(Class.forName("java.lang.Byte"))
+             reportPrimitive(Class.forName("java.lang.Character"))
+             reportPrimitive(Class.forName("java.lang.Short"))
+             reportPrimitive(Class.forName("java.lang.Integer"))
+             reportPrimitive(Class.forName("java.lang.Long"))
+             reportPrimitive(Class.forName("java.lang.Float"))
+             reportPrimitive(Class.forName("java.lang.Double"))
+             reportPrimitive(Class.forName("java.lang.Void"))
+             reportPrimitive(Class.forName("java.lang.String"))
+             reportPrimitive(Class.forName("java.lang.Object"))
+             reportPrimitive(Class.forName("[I"))
+             reportPrimitive(Class.forName("[Ljava.lang.String;"))
             }
             """
             try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
@@ -300,7 +326,7 @@ extension JVMBackendTests {
             try #require(compilation.exitCode == 0, "\(compilation.stderr)")
             let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
             #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == "int\njava.lang.Integer\njava.lang.String\n[Ljava.lang.String;\n[I\njava.lang.Integer\njava.lang.String\ntrue\nint\ntrue\n")
+            #expect(execution.stdout == "int\njava.lang.Integer\njava.lang.String\n[Ljava.lang.String;\n[I\njava.lang.Integer\njava.lang.String\ntrue\nint\ntrue\nboolean:boolean:true\nbyte:byte:true\nchar:char:true\nshort:short:true\nint:int:true\nlong:long:true\nfloat:float:true\ndouble:double:true\nvoid:void:true\njava.lang.Boolean:boolean:false\njava.lang.Byte:byte:false\njava.lang.Character:char:false\njava.lang.Short:short:false\njava.lang.Integer:int:false\njava.lang.Long:long:false\njava.lang.Float:float:false\njava.lang.Double:double:false\njava.lang.Void:void:false\njava.lang.String:null:false\njava.lang.Object:null:false\n[I:null:false\n[Ljava.lang.String;:null:false\n")
             #expect(execution.stderr.isEmpty)
         }
     }
