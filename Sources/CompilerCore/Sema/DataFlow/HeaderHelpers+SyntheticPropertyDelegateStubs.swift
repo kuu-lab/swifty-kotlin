@@ -997,19 +997,6 @@ extension DataFlowSemaPhase {
             classSymbol: kTypeSymbol, args: [], nullability: .nonNull
         )))
 
-        // KType properties and KTypeProjection members are declared by the bundled sources.
-        // Registering legacy properties here leaves runtime links on those source symbols.
-        _ = ensureClassSymbol(
-            named: "KTypeProjection", in: kotlinReflectPkg, symbols: symbols, interner: interner
-        )
-
-        registerSyntheticKVarianceStub(
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            kotlinReflectPkg: kotlinReflectPkg
-        )
-
         let typeOfName = interner.intern("typeOf")
         let typeOfReflectFQName = kotlinReflectPkg + [typeOfName]
         if !bundledIndex.contains(ownerFQName: kotlinReflectPkg, name: typeOfName, arity: 0),
@@ -1159,59 +1146,6 @@ extension DataFlowSemaPhase {
         symbols.setExternalLinkName(externalLinkName, for: propertySymbol)
     }
 
-
-    private func registerSyntheticKVarianceStub(
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner,
-        kotlinReflectPkg: [InternedString]
-    ) {
-        let enumName = interner.intern("KVariance")
-        let enumFQName = kotlinReflectPkg + [enumName]
-        let enumSymbol: SymbolID
-        if let existing = symbols.lookup(fqName: enumFQName) {
-            enumSymbol = existing
-        } else {
-            enumSymbol = symbols.define(
-                kind: .enumClass,
-                name: enumName,
-                fqName: enumFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            if let pkgSymbol = symbols.lookup(fqName: kotlinReflectPkg), pkgSymbol != .invalid {
-                symbols.setParentSymbol(pkgSymbol, for: enumSymbol)
-            }
-        }
-
-        let enumType = types.make(.classType(ClassType(
-            classSymbol: enumSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        if !symbols.isSourceBackedSymbol(enumSymbol) {
-            for entry in ["INVARIANT", "IN", "OUT"] {
-                let entryName = interner.intern(entry)
-                let entryFQName = enumFQName + [entryName]
-                let entrySymbol: SymbolID
-                if let existing = symbols.lookup(fqName: entryFQName) {
-                    entrySymbol = existing
-                } else {
-                    entrySymbol = symbols.define(
-                        kind: .field,
-                        name: entryName,
-                        fqName: entryFQName,
-                        declSite: nil,
-                        visibility: .public,
-                        flags: [.synthetic]
-                    )
-                    symbols.setParentSymbol(enumSymbol, for: entrySymbol)
-                }
-                symbols.setPropertyType(enumType, for: entrySymbol)
-            }
-        }
-    }
 
     func patchKFunctionParametersType(
         symbols: SymbolTable,

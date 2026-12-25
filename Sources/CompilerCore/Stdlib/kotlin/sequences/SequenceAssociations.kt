@@ -66,16 +66,6 @@ public inline fun <K, V> Sequence<K>.associateWith(valueSelector: (K) -> V): Map
     return result as Map<K, V>
 }
 
-@SinceKotlin("1.3")
-@IgnorableReturnValue
-public inline fun <K, V, M : MutableMap<in K, in V>> Sequence<K>.associateWithTo(
-    destination: M,
-    valueSelector: (K) -> V
-): M {
-    for (element in this) destination.put(element, valueSelector(element))
-    return destination
-}
-
 @IgnorableReturnValue
 public inline fun <T, K, M : MutableMap<in K, MutableList<T>>> Sequence<T>.groupByTo(
     destination: M,
