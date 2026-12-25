@@ -6,6 +6,14 @@ extension CallTypeChecker {
         request: MemberCallInferenceRequest,
         lookupReceiverType: TypeID
     ) {
+        // These List calls deliberately use ordinary source applicability.
+        // Retain Iterable.forEach so function-valued arguments can select it.
+        if requiresDeclaredListCallbackShape(
+            named: request.calleeName, args: request.args,
+            receiverType: lookupReceiverType, ctx: request.ctx
+        ) {
+            return
+        }
         let receiverClassification = ReceiverClassifier(sema: request.sema, interner: request.interner).classify(
             receiverID: request.receiverID,
             receiverType: lookupReceiverType,
@@ -100,6 +108,21 @@ extension CallTypeChecker {
             && request.ast.arena.isExplicitCall(request.id)
             && request.sema.types.nullability(of: receiverType) == .nullable
             && nullableAnyMember != .other
+        // A zero-argument call can bind a declaration with omitted defaults
+        // or an empty vararg. Use the ordinary argument mapper instead of
+        // treating only zero-parameter declarations as applicable.
+        func nullableExtensionAcceptsCall(_ candidate: SymbolID) -> Bool {
+            guard let signature = request.sema.symbols.functionSignature(for: candidate),
+                  let declaredReceiver = signature.receiverType,
+                  request.sema.types.nullability(of: declaredReceiver) == .nullable
+            else {
+                return false
+            }
+            return request.sema.types.isSubtype(receiverType, declaredReceiver)
+                && extensionCandidateMatchesCallShape(
+                    candidate, request: request, argumentTypes: argTypes, receiverType: lookupReceiverType
+                )
+        }
         let applicableNullableExtensionCandidates: [SymbolID] = nullableAnyFallbackShape
             ? collectExtensionCallCandidates(
                 named: request.calleeName,
@@ -115,29 +138,11 @@ extension CallTypeChecker {
                         $0, request: request, argumentTypes: argTypes, receiverType: lookupReceiverType
                     )
                 }
-            ).filter { candidate in
-                guard let signature = request.sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.isEmpty,
-                      let declaredReceiver = signature.receiverType,
-                      request.sema.types.nullability(of: declaredReceiver) == .nullable
-                else {
-                    return false
-                }
-                return request.sema.types.isSubtype(receiverType, declaredReceiver)
-            }
+            ).filter(nullableExtensionAcceptsCall)
             : []
         let hasApplicableNullableExtension = nullableAnyFallbackShape
             && (!applicableNullableExtensionCandidates.isEmpty
-                || visible.contains(where: { candidate in
-                    guard let signature = request.sema.symbols.functionSignature(for: candidate),
-                          signature.parameterTypes.isEmpty,
-                          let declaredReceiver = signature.receiverType,
-                          request.sema.types.nullability(of: declaredReceiver) == .nullable
-                    else {
-                        return false
-                    }
-                    return request.sema.types.isSubtype(receiverType, declaredReceiver)
-                }))
+                || visible.contains(where: nullableExtensionAcceptsCall))
         if let resultType = NullableAnyExtensionFallbackPolicy.resultType(
             isClassNameReceiver: isClassNameReceiver,
             safeCall: request.safeCall,

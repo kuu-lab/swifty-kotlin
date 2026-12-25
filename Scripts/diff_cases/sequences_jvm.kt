@@ -1,5 +1,44 @@
 // DIFF_JVM
 
+private class TrackedTraversalIterator(val values: List<Int>, val failingIndex: Int = -1) : Iterator<Int> {
+    var index = 0
+    var checks = 0
+    var reads = 0
+    override fun hasNext(): Boolean { checks++; return index < values.size }
+    override fun next(): Int {
+        reads++
+        val current = index++
+        if (current == failingIndex) error("next")
+        return values[current]
+    }
+}
+private fun iteratorTraversalEscape(source: Iterator<Int>, result: MutableList<Int>): Int {
+    source.forEach { if (it == 2) return 42 else result.add(it) }
+    return -1
+}
+private fun caseIteratorTraversalOrdinary() {
+    val source = TrackedTraversalIterator(listOf(1, 2, 3))
+    println(source.iterator() === source)
+    val result = mutableListOf<Int>()
+    source.forEach { result.add(it) }
+    println(result); println("${source.checks}:${source.reads}")
+    val empty = TrackedTraversalIterator(emptyList())
+    empty.forEach { error("empty") }; println("${empty.checks}:${empty.reads}")
+    val failing = TrackedTraversalIterator(listOf(1, 2, 3), 1)
+    val partial = mutableListOf<Int>()
+    try { failing.forEach { partial.add(it) } } catch (e: IllegalStateException) { println(e.message) }
+    println(partial); println("${failing.checks}:${failing.reads}"); println(failing.next())
+    val callback = TrackedTraversalIterator(listOf(1, 2, 3))
+    try { callback.forEach { if (it == 2) error("callback") } } catch (e: IllegalStateException) { println(e.message) }
+    println("${callback.checks}:${callback.reads}"); println(callback.next())
+    val escaped = TrackedTraversalIterator(listOf(1, 2, 3))
+    val prefix = mutableListOf<Int>()
+    println(iteratorTraversalEscape(escaped, prefix)); println(prefix)
+    println("${escaped.checks}:${escaped.reads}"); println(escaped.next())
+    val nullable: Iterator<String?> = listOf("a", null).iterator()
+    nullable.forEach { println(it) }
+}
+
 private fun case_sequence_builder_lexical_scope() {
     println(sequence { for (value in 0 until 3) yield(value) }.count())
     println(sequence<Int> { for (value in 0 until 3) yield(value) }.count())
@@ -364,6 +403,34 @@ private fun case_sequence_generator_unbounded() {
     }
 }
 
+private class TraceConcatSequence(private val label: String, private val values: List<Int>, private val trace: MutableList<String>) : Sequence<Int> {
+    override fun iterator(): Iterator<Int> {
+        trace.add("$label:iterator")
+        return object : Iterator<Int> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                trace.add("$label:has:$index")
+                return index < values.size
+            }
+            override fun next(): Int {
+                trace.add("$label:next:$index")
+                if (index >= values.size) throw NoSuchElementException()
+                return values[index++]
+            }
+        }
+    }
+}
+
+private fun traceConcatCursor(sequence: Sequence<Int>, trace: MutableList<String>) {
+    val cursor = sequence.iterator()
+    println(trace)
+    println("${cursor.hasNext()}:${cursor.hasNext()}:$trace")
+    println("${cursor.next()}:$trace")
+    println("${cursor.next()}:$trace")
+    println("${cursor.hasNext()}:${cursor.hasNext()}:$trace")
+    try { cursor.next() } catch (e: NoSuchElementException) { println("exhausted:$trace") }
+}
+
 private fun case_sequence_concat_join() {
     val trace = mutableListOf<String>()
     val left = sequenceOf("a", "b").onEach { trace.add("L$it") }
@@ -380,6 +447,21 @@ private fun case_sequence_concat_join() {
     println((sequenceOf("x") + "y").toList())
     println(both.joinToString(separator = "/", prefix = "{", postfix = "}", limit = 2, truncated = "END") { it.uppercase() })
     println(emptySequence<String>().joinToString(prefix = "<", postfix = ">"))
+    val cursorTrace = mutableListOf<String>()
+    val observedLeft = TraceConcatSequence("L", listOf(1), cursorTrace)
+    val observedRight = TraceConcatSequence("R", listOf(2), cursorTrace)
+    traceConcatCursor(observedLeft + observedRight, cursorTrace)
+    cursorTrace.clear()
+    val emptyChild = TraceConcatSequence("E", emptyList(), cursorTrace)
+    traceConcatCursor(sequenceOf(emptyChild, observedLeft, observedRight).flatten(), cursorTrace)
+    cursorTrace.clear()
+    val once = observedLeft.constrainOnce()
+    val composed = once + observedRight
+    val unused = composed.iterator()
+    println(unused.hasNext())
+    val another = try { composed.iterator(); "created" } catch (e: IllegalStateException) { "claimed" }
+    println(another)
+    println(cursorTrace)
 }
 
 private fun case_sequence_join_to_string() {
@@ -622,6 +704,70 @@ private fun case_sequence_natural_sort() {
     println(emptySequence<Int>().sorted().toList())
 }
 
+private open class SequenceSortedSelectorBase(val score: Int) : Comparable<SequenceSortedSelectorBase> {
+    override fun compareTo(other: SequenceSortedSelectorBase): Int = score.compareTo(other.score)
+}
+private class SequenceSortedSelectorKey(score: Int) : SequenceSortedSelectorBase(score)
+
+private fun sortedSelectorTrace(values: Array<String?>, trace: MutableList<String>): Sequence<String?> =
+    object : Sequence<String?> {
+        override fun iterator(): Iterator<String?> {
+            trace.add("iterator")
+            return object : Iterator<String?> {
+                private var index = 0
+                override fun hasNext(): Boolean { trace.add("has:$index"); return index < values.size }
+                override fun next(): String? { trace.add("pull:$index"); return values[index++] }
+            }
+        }
+    }
+
+private inline fun chooseSequenceSortedSelector(descending: Boolean, values: Sequence<String?>, selector: (String?) -> SequenceSortedSelectorKey?): Boolean =
+    if (descending) values.isSortedByDescending<String?, SequenceSortedSelectorKey>(selector = selector)
+    else values.isSortedBy<String?, SequenceSortedSelectorKey>(selector = selector)
+
+private fun escapeSequenceSortedBy(values: Sequence<Int>): Int {
+    values.isSortedBy { x -> if (x > 0) return x; x }
+    return -1
+}
+private fun escapeSequenceSortedByDescending(values: Sequence<Int>): Int {
+    values.isSortedByDescending { x -> if (x > 0) return x; x }
+    return -1
+}
+
+private fun caseSequenceSortedSelectors() {
+    for (descending in listOf(false, true)) {
+        for (values in listOf(
+            emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>(null, "a", "bb", "cc"),
+            arrayOf<String?>("bb", "a", null), arrayOf<String?>("a", "bbb", "bb", "cccc")
+        )) {
+            val trace = mutableListOf<String>()
+            val result = chooseSequenceSortedSelector(descending, sortedSelectorTrace(values, trace)) { x -> trace.add("select:$x"); x?.let { SequenceSortedSelectorKey(it.length) } }
+            println("$result:$trace")
+        }
+        val values = arrayOf<String?>(if (descending) "aaaa" else "a", "bb", "ccc")
+        val trace = mutableListOf<String>()
+        val result = chooseSequenceSortedSelector(descending, sortedSelectorTrace(values, trace)) { x ->
+            trace.add("select:$x")
+            values[1] = "changed"
+            x?.let { SequenceSortedSelectorKey(it.length) }
+        }
+        println("$result:$trace:${values.toList()}")
+        trace.clear()
+        val failing = arrayOf<String?>("a", "stop", "c")
+        try {
+            chooseSequenceSortedSelector(descending, sortedSelectorTrace(failing, trace)) { x ->
+                trace.add("select:$x")
+                if (x == "stop") throw IllegalStateException("stop")
+                x?.let { SequenceSortedSelectorKey(it.length) }
+            }
+        } catch (e: IllegalStateException) {
+            println("${e.message}:$trace")
+        }
+    }
+    val values = sequenceOf(-1, 4, 8)
+    println("${escapeSequenceSortedBy(values)}:${escapeSequenceSortedByDescending(values)}")
+}
+
 private fun case_sequence_sorted_by_descending() {
     println(sequenceOf("cc", "a", "bbb").sortedByDescending { it.length }.toList())
     println(sequenceOf(1, 2, 3).sortedByDescending {
@@ -678,6 +824,54 @@ private fun case_sequence_selector_extrema() {
 
 private class NullableExtremaKey(val label: String, val rank: Int) {
     override fun toString(): String = label
+}
+
+private fun sequenceComparatorExtremaTrace(values: Array<String?>, trace: MutableList<String>): Sequence<String?> =
+    Sequence {
+        trace.add("iterator")
+        object : Iterator<String?> {
+            private var index = 0
+            override fun hasNext(): Boolean { trace.add("has:$index"); return index < values.size }
+            override fun next(): String? { trace.add("pull:$index"); return values[index++] }
+        }
+    }
+
+private fun chooseSequenceComparatorExtrema(maximum: Boolean, values: Sequence<String?>, comparator: Comparator<CharSequence?>): String? =
+    if (maximum) values.maxWith(comparator = comparator) else values.minWith(comparator = comparator)
+
+private fun caseSequenceComparatorExtrema() {
+    for (maximum in listOf(false, true)) {
+        for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>("a", "bb", "cc", "d"), arrayOf<String?>(null, "bb", "a"))) {
+            val trace = mutableListOf<String>()
+            try {
+                val result = chooseSequenceComparatorExtrema(maximum, sequenceComparatorExtremaTrace(values, trace), Comparator { x, y ->
+                    trace.add("compare:$x:$y")
+                    (x?.length ?: 0).compareTo(y?.length ?: 0)
+                })
+                println("$result:$trace")
+            } catch (e: NoSuchElementException) {
+                println("empty:${e.message}:$trace")
+            }
+        }
+        val values = arrayOf<String?>("a", "bb", "c")
+        val trace = mutableListOf<String>()
+        val result = chooseSequenceComparatorExtrema(maximum, sequenceComparatorExtremaTrace(values, trace), Comparator { x, y ->
+            trace.add("compare:$x:$y")
+            values[2] = "changed"
+            (x?.length ?: 0).compareTo(y?.length ?: 0)
+        })
+        println("$result:$trace:${values.toList()}")
+        trace.clear()
+        try {
+            chooseSequenceComparatorExtrema(maximum, sequenceComparatorExtremaTrace(values, trace), Comparator { x, y ->
+                trace.add("compare:$x:$y")
+                if (y == "changed") throw IllegalStateException("stop")
+                (x?.length ?: 0).compareTo(y?.length ?: 0)
+            })
+        } catch (e: IllegalStateException) {
+            println("${e.message}:$trace")
+        }
+    }
 }
 
 private fun caseSequenceComparatorNullableExtrema() {
@@ -903,6 +1097,67 @@ private fun escapeSequenceFilterDestination(values: Sequence<Int>, destination: 
     return -1
 }
 
+private fun tracedSequenceMapDestination(values: Array<String?>, trace: MutableList<String>): Sequence<String?> =
+    Sequence {
+        trace.add("iterator")
+        object : Iterator<String?> {
+            private var i = 0
+            override fun hasNext(): Boolean {
+                trace.add("has:$i")
+                return i < values.size
+            }
+            override fun next(): String? {
+                trace.add("pull:$i")
+                return values[i++]
+            }
+        }
+    }
+
+private fun escapeSequenceMapTo(values: Sequence<Int>, destination: MutableCollection<Any?>): Int {
+    values.mapTo(destination) { x -> if (x > 0) return x; x }
+    return -1
+}
+
+private fun escapeSequenceMapNotNullTo(values: Sequence<Int>, destination: MutableCollection<Any?>): Int {
+    values.mapNotNullTo(destination) { x -> if (x > 0) return x; x }
+    return -1
+}
+
+private fun caseSequenceMapDestinations() {
+    for (skip in listOf(false, true)) {
+        for (values in listOf(emptyArray<String?>(), arrayOf<String?>("a", null, "bb"))) {
+            val destination = mutableListOf<Any?>("seed")
+            val trace = mutableListOf<String>()
+            val transform: (String?) -> Int? = { x -> trace.add("map:$x"); x?.length }
+            val input = tracedSequenceMapDestination(values, trace)
+            val result = if (skip) input.mapNotNullTo(destination = destination, transform = transform)
+                else input.mapTo(destination = destination, transform = transform)
+            println("${result === destination}:$destination:$trace")
+        }
+    }
+    for (skip in listOf(false, true)) {
+        val values = arrayOf<String?>("a", "b", "c")
+        val destination = mutableListOf<Any?>()
+        val trace = mutableListOf<String>()
+        val transform: (String?) -> Int? = { x ->
+            trace.add("map:$x")
+            if (x == "a") values[1] = "changed"
+            if (x == "changed") throw IllegalStateException("stop")
+            x?.length
+        }
+        val input = tracedSequenceMapDestination(values, trace)
+        try {
+            if (skip) input.mapNotNullTo(destination, transform) else input.mapTo(destination, transform)
+        } catch (e: IllegalStateException) {
+            println("${e.message}:$destination:$trace:${values.toList()}")
+        }
+    }
+    val destination = mutableListOf<Any?>()
+    println("${escapeSequenceMapTo(sequenceOf(-1, 4, 8), destination)}:$destination")
+    destination.clear()
+    println("${escapeSequenceMapNotNullTo(sequenceOf(-1, 4, 8), destination)}:$destination")
+}
+
 private fun caseSequenceFilterDestinations() {
     val source = listOf(3, null, 2, 3)
     var trace = ""
@@ -944,6 +1199,56 @@ private fun case_sequence_windowed() {
 //   inner:2
 //   2
 //   stop early
+private open class SequenceNaturalSortedBase(val score: Int, val label: String, private val trace: MutableList<String>) : Comparable<SequenceNaturalSortedBase> {
+    override fun compareTo(other: SequenceNaturalSortedBase): Int {
+        trace.add("compare:$label:${other.label}")
+        if (label == "stop" || other.label == "stop") throw IllegalStateException("stop")
+        return score.compareTo(other.score)
+    }
+}
+private class SequenceNaturalSortedKey(score: Int, label: String, trace: MutableList<String>) : SequenceNaturalSortedBase(score, label, trace)
+
+private fun <T> sequenceNaturalSortedTrace(values: Array<T>, trace: MutableList<String>): Sequence<T> =
+    object : Sequence<T> {
+        override fun iterator(): Iterator<T> {
+            trace.add("iterator")
+            return object : Iterator<T> {
+                private var index = 0
+                override fun hasNext(): Boolean { trace.add("has:$index"); return index < values.size }
+                override fun next(): T { trace.add("pull:$index"); return values[index++] }
+            }
+        }
+    }
+
+private fun chooseSequenceNaturalSorted(descending: Boolean, values: Sequence<SequenceNaturalSortedKey>): Boolean =
+    if (descending) values.isSortedDescending<SequenceNaturalSortedKey>() else values.isSorted<SequenceNaturalSortedKey>()
+
+private fun caseSequenceNaturalSorted() {
+    for (descending in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        for (values in listOf(
+            emptyArray<SequenceNaturalSortedKey>(), arrayOf(SequenceNaturalSortedKey(1, "a", trace)),
+            arrayOf(SequenceNaturalSortedKey(1, "a", trace), SequenceNaturalSortedKey(2, "b", trace), SequenceNaturalSortedKey(2, "c", trace)),
+            arrayOf(SequenceNaturalSortedKey(3, "a", trace), SequenceNaturalSortedKey(2, "b", trace), SequenceNaturalSortedKey(1, "c", trace))
+        )) {
+            trace.clear()
+            println("${chooseSequenceNaturalSorted(descending, sequenceNaturalSortedTrace(values, trace))}:$trace")
+        }
+        trace.clear()
+        try {
+            chooseSequenceNaturalSorted(descending, sequenceNaturalSortedTrace(arrayOf(SequenceNaturalSortedKey(1, "a", trace), SequenceNaturalSortedKey(2, "stop", trace), SequenceNaturalSortedKey(3, "c", trace)), trace))
+        } catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    }
+    for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>(null, "a", "bb"), arrayOf<String?>("bb", "a", "ccc"))) {
+        val trace = mutableListOf<String>()
+        val comparator: Comparator<String?> = Comparator { x, y ->
+            trace.add("compare:$x:$y")
+            (x?.length ?: 0).compareTo(y?.length ?: 0)
+        }
+        println("${sequenceNaturalSortedTrace(values, trace).isSortedWith(comparator = comparator)}:$trace")
+    }
+}
+
 private fun case_sequence_observation() {
     val calls = mutableListOf<String>()
     val values = sequenceOf("a", "b")
@@ -1017,6 +1322,35 @@ private class CountingSequence(private val values: List<String>) : Sequence<Stri
 private fun rejectSecond(sequence: Sequence<String>): String {
     return try { sequence.iterator(); "unexpected" } catch (_: IllegalStateException) { "rejected" }
 }
+@OptIn(ExperimentalStdlibApi::class)
+private fun firstPositiveSequenceEquality(values: Sequence<Int>): Int {
+    values.allEqualBy { if (it > 0) return it; it }
+    return -1
+}
+
+@OptIn(ExperimentalStdlibApi::class)
+private fun caseSequenceAllEqual() {
+    println(emptySequence<String>().allEqual())
+    println(sequenceOf<String?>(null).allEqual())
+    println(sequenceOf<String?>(null, null).allEqual())
+    println(sequenceOf<String?>(null, "x").allEqual())
+    println(sequenceOf(Double.NaN, Double.NaN).allEqual())
+    println(sequenceOf(0.0, -0.0).allEqual())
+    println(emptySequence<String>().allEqualBy { error("unexpected") })
+    println(sequenceOf<String?>(null).allEqualBy { error("unexpected") })
+    val source = CountingSequence(listOf("a", "a", "cc", "d"))
+    val trace = mutableListOf<String>()
+    println(source.allEqualBy { trace.add(it); it.length })
+    println(trace)
+    println(source.iteratorCalls)
+    println(source.nextCalls)
+    println(sequenceOf("a", "b").allEqualBy { null })
+    val mutable = mutableListOf(1, 2)
+    println(mutable.asSequence().allEqualBy { if (it == 1) mutable[1] = 1; it })
+    println(mutable)
+    println(firstPositiveSequenceEquality(sequenceOf(-1, 4, 8)))
+}
+
 private fun case_sequence_views_laziness_and_once() {
     val source = CountingSequence(listOf("a", "b"))
     val iterable = source.asIterable()
@@ -1122,7 +1456,17 @@ private fun case_sequence_identity_view() {
     println(iteratorSequence.toList())
 }
 
+private inline fun <reified R> sharedSequenceReifiedSelect(source: Sequence<*>): Sequence<R> = source.filterIsInstance<R>()
+private fun caseSharedSequenceNestedReifiedFilter() {
+    val source: List<Any?> = listOf(listOf(1), "x", null, setOf(2), listOf("y"))
+    println(sharedSequenceReifiedSelect<List<*>>(source.asSequence()).toList())
+    println(sharedSequenceReifiedSelect<List<*>?>(source.asSequence()).toList())
+    println(sharedSequenceReifiedSelect<Set<*>>(source.asSequence()).toList())
+}
+
 fun main() {
+    println("[shared_sequence_nested_reified_filter]")
+    caseSharedSequenceNestedReifiedFilter()
     println("[sequence_identity_view]")
     case_sequence_identity_view()
     println("[sequence_scalar_terminals]")
@@ -1135,6 +1479,8 @@ fun main() {
     case_sequence_views_laziness_and_once()
     println("[sequence_builder_lexical_scope]")
     case_sequence_builder_lexical_scope()
+    println("[iterator_traversal_ordinary]")
+    caseIteratorTraversalOrdinary()
     println("[sequence_lazy_windows]")
     case_sequence_lazy_windows()
     println("[sequence_chunked_windowed_invalid_size]")
@@ -1189,10 +1535,14 @@ fun main() {
     case_sequence_natural_sort()
     println("[sequence_sorted_by_descending]")
     case_sequence_sorted_by_descending()
+    println("[sequence_sorted_selectors]")
+    caseSequenceSortedSelectors()
     println("[sequence_selector_extrema]")
     case_sequence_selector_extrema()
     println("[sequence_comparator_nullable_extrema]")
     caseSequenceComparatorNullableExtrema()
+    println("[sequence_comparator_extrema]")
+    caseSequenceComparatorExtrema()
     println("[sequence_sorted_descending]")
     case_sequence_sorted_descending()
     println("[sequence_sum]")
@@ -1223,12 +1573,18 @@ fun main() {
     case_sequence_toset()
     println("[sequence_filter_destinations]")
     caseSequenceFilterDestinations()
+    println("[sequence_map_destinations]")
+    caseSequenceMapDestinations()
     println("[sequence_windowed]")
     case_sequence_windowed()
     println("[sequence_observation]")
     case_sequence_observation()
+    println("[sequence_natural_sorted]")
+    caseSequenceNaturalSorted()
     println("[sequence_yieldall_lazy_order]")
     case_sequence_yieldall_lazy_order()
+    println("[sequence_all_equal]")
+    caseSequenceAllEqual()
     println("[sequence_zipwithnext]")
     case_sequence_zipwithnext()
 }

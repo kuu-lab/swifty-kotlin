@@ -195,6 +195,9 @@ extension CallTypeChecker {
                 return nil
             }
         }
+        if requiresDeclaredSequenceReductionValue(named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
+            return nil
+        }
         // List.reduce must keep normal overload applicability and the distinct
         // S/T callback types; this fallback only models an erased accumulator.
         if calleeName == knownNames.reduce,
@@ -213,6 +216,11 @@ extension CallTypeChecker {
             else {
                 return nil
             }
+        }
+        if requiresDeclaredListCallbackShape(
+            named: calleeName, args: args, receiverType: receiverType, ctx: ctx
+        ) {
+            return nil
         }
         let receiverClassification = receiverClassifier.classify(receiverID: receiverID)
         if prefersDeclaredSort(

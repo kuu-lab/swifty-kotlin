@@ -192,45 +192,6 @@ public inline fun <T, K, V> Iterable<T>.groupBy(
     return result as Map<K, List<V>>
 }
 
-@IgnorableReturnValue
-public inline fun <T, K, M : MutableMap<in K, MutableList<T>>> Iterable<T>.groupByTo(
-    destination: M,
-    keySelector: (T) -> K
-): M {
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<T>()
-            bucket.add(element)
-            destination[key] = bucket
-        } else {
-            existing.add(element)
-        }
-    }
-    return destination
-}
-
-@IgnorableReturnValue
-public inline fun <T, K, V, M : MutableMap<in K, MutableList<V>>> Iterable<T>.groupByTo(
-    destination: M,
-    keySelector: (T) -> K,
-    valueTransform: (T) -> V
-): M {
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<V>()
-            bucket.add(valueTransform(element))
-            destination[key] = bucket
-        } else {
-            existing.add(valueTransform(element))
-        }
-    }
-    return destination
-}
-
 // KSP-974: Keep the Iterable and Sequence inner-result overloads distinct so
 // lambda-return-type overload resolution selects the same public API as the
 // Kotlin stdlib.
@@ -329,34 +290,6 @@ public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapIndexed
         if (currentIndex < 0) throw ArithmeticException("Index overflow has happened.")
         index += 1
         val nestedIterator = transform(currentIndex, element).iterator()
-        while (nestedIterator.hasNext()) destination.add(nestedIterator.next())
-    }
-    return destination
-}
-
-@IgnorableReturnValue
-public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapTo(
-    destination: C,
-    transform: (T) -> Iterable<R>
-): C {
-    for (element in this) {
-        val nestedIterator = transform(element).iterator()
-        while (nestedIterator.hasNext()) destination.add(nestedIterator.next())
-    }
-    return destination
-}
-
-@SinceKotlin("1.4")
-@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
-@OverloadResolutionByLambdaReturnType
-@kotlin.jvm.JvmName("flatMapSequenceTo")
-@IgnorableReturnValue
-public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapTo(
-    destination: C,
-    transform: (T) -> Sequence<R>
-): C {
-    for (element in this) {
-        val nestedIterator = transform(element).iterator()
         while (nestedIterator.hasNext()) destination.add(nestedIterator.next())
     }
     return destination
@@ -680,16 +613,6 @@ public inline fun <T> Iterable<T>.findLast(predicate: (T) -> Boolean): T? {
     return last
 }
 
-public inline fun <T> Iterable<T>.filterIndexed(predicate: (Int, T) -> Boolean): List<T> {
-    val result = mutableListOf<T>()
-    var index = 0
-    for (element in this) {
-        if (predicate(index, element)) result.add(element)
-        index++
-    }
-    return result
-}
-
 public inline fun <reified R> Iterable<*>.filterIsInstance(): List<R> {
     val destination = mutableListOf<R>()
     for (element in this) {
@@ -757,30 +680,6 @@ public inline fun <T> Iterable<T>.takeWhile(predicate: (T) -> Boolean): List<T> 
         result.add(element)
     }
     return result
-}
-
-public inline fun <S, T : S> Iterable<T>.reduceIndexed(operation: (index: Int, acc: S, T) -> S): S {
-    val iterator = iterator()
-    if (!iterator.hasNext()) throw UnsupportedOperationException("Empty collection can't be reduced.")
-    var accumulator: S = iterator.next()
-    var index = 1
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
-}
-
-public inline fun <S, T : S> Iterable<T>.reduceIndexedOrNull(operation: (index: Int, acc: S, T) -> S): S? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var accumulator: S = iterator.next()
-    var index = 1
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
 }
 
 public fun <T> Iterable<T>.single(): T {

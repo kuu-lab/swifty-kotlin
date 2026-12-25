@@ -2,44 +2,6 @@ import RuntimeABI
 
 extension CallLowerer {
 
-    func lowerLegacySingleArgListMemberCall(
-        receiverExpr: ExprID,
-        calleeNameStr: String,
-        args: [CallArgument],
-        sema: SemaModule,
-        interner: StringInterner,
-        chosenBase64Callee: SymbolID?,
-        loweredReceiverID: KIRExprID,
-        normalizedArgIDs: [KIRExprID],
-        result: KIRExprID,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        guard args.count == 1 else { return nil }
-        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        if isConcreteListLikeType(nonNullReceiverType, sema: sema, interner: interner) {
-            let isSourceBackedListCall = chosenBase64Callee.map {
-                sema.symbols.symbol($0)?.kind == .function && sema.symbols.isSourceBackedSymbol($0)
-            } ?? false
-            if !isSourceBackedListCall {
-            let calleeStr = calleeNameStr
-            let primitiveSelectorKind = collectionSelectorPrimitiveCompareKind(of: args.first?.expr, sema: sema)
-            let runtimeCallee: String? = switch calleeStr {
-            case "sortedBy":
-                primitiveSelectorKind == nil ? "kk_list_sortedBy" : nil
-            default:
-                nil
-            }
-            if let runtimeCallee {
-                let callArguments = [loweredReceiverID] + normalizedArgIDs
-                instructions.append(.call(callee: interner.intern(runtimeCallee), arguments: callArguments, result: result, canThrow: true))
-                return result
-            }
-            }
-        }
-        return nil
-    }
-
     func lowerLegacyListWindowChunkCall(
         receiverExpr: ExprID,
         calleeNameStr: String,

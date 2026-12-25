@@ -184,22 +184,8 @@ extension CallTypeChecker {
                     driver.exprChecker.collectScopedOperatorExtensionCandidates(
                         names: [request.calleeName], receiverType: receiverForCheck, argumentType: rawRhsType, ctx: request.ctx
                     ).isEmpty ? request.sema.types.stringType : nil
-                } else if rejectsArithmeticOperand(rawRhsType) {
-                    nil
                 } else if isUnsignedInteger(receiverForCheck) {
                     unsignedOperandResultType(rawRhsType)
-                } else if isUnsignedInteger(rawRhsType) {
-                    nil
-                } else if receiverForCheck == doubleType || rawRhsType == doubleType {
-                    doubleType
-                } else if receiverForCheck == floatType || rawRhsType == floatType {
-                    floatType
-                } else if receiverForCheck == longType || rawRhsType == longType {
-                    longType
-                } else if (receiverForCheck == intType || receiverForCheck == byteType || receiverForCheck == shortType)
-                    && (rawRhsType == intType || rawRhsType == byteType || rawRhsType == shortType)
-                {
-                    intType
                 } else {
                     nil
                 }
@@ -358,7 +344,12 @@ extension CallTypeChecker {
             anyFallbackReceiverType == request.sema.types.anyType || anyFallbackReceiverType == request.sema.types.nullableAnyType
         }
 
-        if request.calleeName == request.knownNames.hashCode, request.args.isEmpty, allowsAnyFallback {
+        // Direct nullable calls may select a visible nullable extension.
+        // Keep non-null member and safe-call compatibility, but let the
+        // ordinary extension resolver handle nullable direct applicability.
+        if request.calleeName == request.knownNames.hashCode, request.args.isEmpty, allowsAnyFallback,
+           request.safeCall || request.sema.types.nullability(of: lookupReceiverType) != .nullable
+        {
             let finalType = request.safeCall ? request.sema.types.makeNullable(request.sema.types.intType) : request.sema.types.intType
             request.sema.bindings.bindExprType(request.id, type: finalType)
             return finalType
