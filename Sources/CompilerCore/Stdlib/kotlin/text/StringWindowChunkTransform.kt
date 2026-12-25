@@ -141,7 +141,7 @@ public fun <R> CharSequence.windowed(
     while (index < length) {
         val end = clampedCharSequenceWindowEnd(index, length, size)
         if (end - index == size || partialWindows) {
-            result.add(transform(charSequenceWindow(this, index, end)))
+            result.add(transform(this.subSequence(index, end)))
         }
         index = clampedCharSequenceWindowEnd(index, length, step)
     }
