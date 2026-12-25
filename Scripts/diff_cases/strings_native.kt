@@ -4234,7 +4234,20 @@ private fun caseCharCodePropertyAndSameNamedExtension() {
 
 private fun classifyISOControl(c: Char): Boolean = c.isISOControl()
 
+private fun sharedISOControlProbe() {
+    var count = 0
+    var sum = 0
+    for (code in 0..65535) {
+        val actual = code.toChar().isISOControl()
+        val expected = code <= 0x1F || code in 0x7F..0x9F
+        check(actual == expected)
+        if (actual) { count++; sum += code }
+    }
+    println("$count:$sum")
+}
+
 private fun caseCharISOControlBoundaries() {
+    sharedISOControlProbe()
     println(classifyISOControl('\u0000'))
     println(classifyISOControl('\u001f'))
     println(classifyISOControl(' '))
