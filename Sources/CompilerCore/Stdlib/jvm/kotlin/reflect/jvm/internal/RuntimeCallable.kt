@@ -10,10 +10,17 @@ internal class RuntimeType(private val metadata: RuntimeMetadata, private val ty
         if (type.has(6)) {
             return ClassReference(loadMetadataType(metadata.string(type.number(6)), metadata.owner) as java.lang.Class<Any>)
         }
-        if (type.has(7)) {
-            val id = type.number(7)
-            val node = parameters.firstOrNull { it.number(1) == id }
-                ?: if (metadata.isClass) metadata.root.children(5).firstOrNull { it.number(1) == id } else null
+        if (type.has(7) || type.has(9)) {
+            // Own metadata can use parameter IDs; official Kotlin also
+            // encodes references by type_parameter_name. Respect the nearest
+            // callable parameter scope before falling back to the class.
+            fun matches(parameter: Proto): Boolean = if (type.has(7)) {
+                parameter.number(1) == type.number(7)
+            } else {
+                metadata.string(parameter.number(2)) == metadata.string(type.number(9))
+            }
+            val node = parameters.firstOrNull { matches(it) }
+                ?: if (metadata.isClass) metadata.root.children(5).firstOrNull { matches(it) } else null
             if (node != null) return RuntimeTypeParameter(metadata, node)
         }
         return null
@@ -43,6 +50,11 @@ internal class RuntimeType(private val metadata: RuntimeMetadata, private val ty
 internal class RuntimeTypeParameter(private val metadata: RuntimeMetadata, private val node: Proto): KTypeParameter {
     override val name: String get() = metadata.string(node.number(2))
     override val isReified: Boolean get() = node.number(3) != 0
+    override val variance: KVariance get() = when (node.number(4, 2)) {
+        0 -> KVariance.IN
+        1 -> KVariance.OUT
+        else -> KVariance.INVARIANT
+    }
     override val upperBounds: List<KType> get() {
         val result = mutableListOf<KType>()
         for (bound in node.children(5)) result.add(RuntimeType(metadata, bound))
@@ -146,6 +158,7 @@ private class RuntimeJavaType(private val type: Any): KType {
 }
 private class RuntimeJavaTypeParameter(private val type: Any): KTypeParameter {
     private val variable: java.lang.reflect.TypeVariable<*> get() = type as java.lang.reflect.TypeVariable<*>
+    override val variance: KVariance get() = KVariance.INVARIANT
     override val name: String get() = variable.getName()
     override val isReified: Boolean get() = false
     override val upperBounds: List<KType> get() = variable.getBounds().map { javaRuntimeType(it) }

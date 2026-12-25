@@ -1136,6 +1136,45 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibTypeParameterVariancePreservesMetadataScopes() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            import kotlin.reflect.*
+            open class Cov<out T>
+            open class Contra<in T>
+            open class Plain<T>
+            class Out<out T> : Cov<T>()
+            class In<in T> : Contra<T>()
+            class Invariant<T> : Plain<T>()
+            class Shadow<out T> {
+                fun <T> echo(value: T): T = value
+            }
+            fun report(type: KClass<*>) {
+                val parameter = type.supertypes[0].arguments[0].type!!.classifier as KTypeParameter
+                println(parameter.name + ":" + parameter.variance + ":" + parameter.isReified)
+            }
+            fun main() {
+                report(Out::class)
+                report(In::class)
+                report(Invariant::class)
+                report(java.util.ArrayList::class)
+                val f = Shadow::class.members.first { it.name == "echo" }
+                val p = f.returnType.classifier as KTypeParameter
+                println(p.variance)
+                println(p == f.typeParameters[0])
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Variance.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Variance.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "VarianceKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "T:OUT:false\nT:IN:false\nT:INVARIANT:false\nE:INVARIANT:false\nINVARIANT\ntrue\n")
+        }
+    }
+
+    @Test
     func ownStdlibMapOrEmptyRetainsLegacyJavaCompatibility() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
