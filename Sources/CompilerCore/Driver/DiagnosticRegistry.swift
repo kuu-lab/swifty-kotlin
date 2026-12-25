@@ -143,6 +143,7 @@ enum DiagnosticRegistry {
         "UNCHECKED_IS": ["KSWIFTK-SEMA-ERASED-TYPE"],
         "CANNOT_CHECK_FOR_ERASED": ["KSWIFTK-SEMA-ERASED-TYPE"],
         "ANNOTATION_TARGET": ["KSWIFTK-SEMA-ANNOTATION-TARGET"],
+        "INAPPLICABLE_OPERATOR_MODIFIER": ["KSWIFTK-SEMA-OPERATOR-RESULT-TYPE"],
         "NON_REPEATABLE_ANNOTATION": ["KSWIFTK-SEMA-ANNOTATION-NOT-REPEATABLE"],
         "ANNOTATION_ARGUMENT_MUST_BE_CONST": ["KSWIFTK-SEMA-ANNOTATION-ARGUMENT-CONST"],
         // kotlinc K2 position-specific type-mismatch names (verified against
@@ -1204,6 +1205,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "An interface cannot extend a class."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-OPERATOR-RESULT-TYPE",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Operator modifier is not applicable to a function with this return type."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0439",
