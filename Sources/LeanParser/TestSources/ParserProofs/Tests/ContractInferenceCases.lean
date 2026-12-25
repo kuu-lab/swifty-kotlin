@@ -1,5 +1,5 @@
 import ParserProofs.Runtime.SemaObjectsVisibilityRuntime
-import ParserProofs.Runtime.ContractImplicationPlan
+import ParserProofs.Runtime.FlowFactRuntime
 
 section
 
