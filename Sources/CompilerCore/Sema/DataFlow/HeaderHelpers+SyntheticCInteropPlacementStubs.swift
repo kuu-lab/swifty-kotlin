@@ -95,8 +95,6 @@ extension DataFlowSemaPhase {
         nativePlacementType: TypeID,
         nativeFreeablePlacementSymbol: SymbolID,
         nativeFreeablePlacementType: TypeID,
-        deferScopeSymbol: SymbolID,
-        deferScopeType: TypeID,
         autofreeScopeSymbol: SymbolID,
         autofreeScopeType: TypeID,
         arenaSymbol: SymbolID,
@@ -182,19 +180,26 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
         }
-        registerSyntheticNativeMemberFunction(
-            named: "allocRaw",
-            ownerSymbol: nativePlacementSymbol,
-            receiverType: nativePlacementType,
-            parameters: [
-                (name: "size", type: types.longType),
-                (name: "align", type: types.intType),
-            ],
-            returnType: nativePtrType,
-            externalLinkName: "kk_arena_alloc_raw",
-            symbols: symbols,
-            interner: interner
-        )
+        // Source NativePlacement owns the unique arity-two raw member.
+        // Preserve only the declaration-free bootstrap for allocRaw.
+        if !BundledSyntheticStubRegistration.bundledIndex.contains(
+            ownerFQName: cinteropPkg + [interner.intern("NativePlacement")],
+            name: interner.intern("allocRaw"), arity: 2
+        ) {
+            registerSyntheticNativeMemberFunction(
+                named: "allocRaw",
+                ownerSymbol: nativePlacementSymbol,
+                receiverType: nativePlacementType,
+                parameters: [
+                    (name: "size", type: types.longType),
+                    (name: "align", type: types.intType),
+                ],
+                returnType: nativePtrType,
+                externalLinkName: "kk_arena_alloc_raw",
+                symbols: symbols,
+                interner: interner
+            )
+        }
         // NOTE: upstream also declares `alloc(size: Long, align: Int)` on
         // NativePlacement returning COpaquePointer. Omitted here — the bridge
         // returns a NativePtr box, and `allocRaw` covers the raw path.
@@ -231,45 +236,34 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let deferBlockType = types.make(.functionType(FunctionType(
-            params: [],
-            returnType: types.unitType,
-            isSuspend: false,
-            nullability: .nonNull
-        )))
-        registerSyntheticNativeMemberFunction(
-            named: "defer",
-            ownerSymbol: deferScopeSymbol,
-            receiverType: deferScopeType,
-            parameters: [(name: "block", type: deferBlockType)],
-            returnType: types.unitType,
-            externalLinkName: "kk_defer_scope_defer",
-            symbols: symbols,
-            interner: interner
-        )
-
-        registerNativeConcurrentConstructor(
-            ownerSymbol: arenaSymbol,
-            ownerType: arenaType,
-            externalLinkName: "kk_arena_new",
-            parameters: [],
-            defaultValues: [],
-            symbols: symbols,
-            interner: interner
-        )
-        registerNativeConcurrentConstructor(
-            ownerSymbol: memScopeSymbol,
-            ownerType: memScopeType,
-            externalLinkName: "kk_memscope_new",
-            parameters: [],
-            defaultValues: [],
-            symbols: symbols,
-            interner: interner
-        )
+        let constructorIndex = BundledSyntheticStubRegistration.bundledIndex
+        for (owner, ownerType, name, link) in [
+            (arenaSymbol, arenaType, "Arena", "kk_arena_new"),
+            (memScopeSymbol, memScopeType, "MemScope", "kk_memscope_new"),
+        ] {
+            let fqn = cinteropPkg + [interner.intern(name)]
+            // A real source class with its zero-argument constructor owns the
+            // ABI. Older/bare consumers still need the opaque handle anchor.
+            // Imported constructors are already deduplicated by signature.
+            if constructorIndex.containsNominal(fqName: fqn),
+               constructorIndex.contains(ownerFQName: fqn, name: interner.intern("<init>"), arity: 0) {
+                continue
+            }
+            registerNativeConcurrentConstructor(
+                ownerSymbol: owner, ownerType: ownerType, externalLinkName: link,
+                parameters: [], defaultValues: [], symbols: symbols, interner: interner
+            )
+        }
 
         let nativeHeapPropertyName = interner.intern("nativeHeap")
         let nativeHeapPropertyFQName = cinteropPkg + [nativeHeapPropertyName]
-        if !symbols.lookupAll(fqName: nativeHeapPropertyFQName).contains(where: { symbols.symbol($0)?.kind == .property }) {
+        let bundledIndex = BundledSyntheticStubRegistration.bundledIndex
+        // The ordinary top-level property uses the package/name/arity-zero key
+        // in both source and imported metadata. Keep the bare bridge only
+        // when no bundled declaration or previously imported property exists.
+        if !bundledIndex.contains(ownerFQName: cinteropPkg, name: nativeHeapPropertyName, arity: 0),
+           !symbols.lookupAll(fqName: nativeHeapPropertyFQName).contains(where: { symbols.symbol($0)?.kind == .property })
+        {
             let nativeHeapPropertySymbol = symbols.define(
                 kind: .property,
                 name: nativeHeapPropertyName,
@@ -284,5 +278,40 @@ extension DataFlowSemaPhase {
             symbols.setPropertyType(nativeFreeablePlacementType, for: nativeHeapPropertySymbol)
             symbols.setExternalLinkName("kk_native_heap_get", for: nativeHeapPropertySymbol)
         }
+    }
+
+    /// The opaque runtime scope's ordinary final member is source-linked.
+    /// Only install the old fallback when no exact declaration/ABI exists.
+    func registerMissingCInteropDeferFallback(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        let ownerFQName = ["kotlinx", "cinterop", "DeferScope"].map(interner.intern)
+        guard let owner = symbols.lookupNominal(fqName: ownerFQName) else { return }
+        let receiver = types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
+        let blockType = types.make(.functionType(FunctionType(
+            params: [], returnType: types.unitType, isSuspend: false, nullability: .nonNull
+        )))
+        let link = "kk_defer_scope_defer"
+        guard !symbols.lookupAll(fqName: ownerFQName + [interner.intern("defer")]).contains(where: { id in
+            guard let signature = symbols.functionSignature(for: id),
+                  symbols.parentSymbol(for: id) == owner,
+                  symbols.externalLinkName(for: id) == link,
+                  signature.hasStableParameterNames,
+                  signature.valueParameterSymbols.count == 1,
+                  let parameter = signature.valueParameterSymbols.first,
+                  symbols.symbol(parameter)?.name == interner.intern("block")
+            else { return false }
+            return signature.receiverType == receiver && signature.parameterTypes == [blockType]
+                && signature.returnType == types.unitType && signature.typeParameterSymbols.isEmpty
+                && signature.contextReceiverTypes.isEmpty && signature.contextParameterTypes.isEmpty
+                && !signature.isSuspend && !signature.canThrow
+                && !signature.valueParameterHasDefaultValues.contains(true)
+                && !signature.valueParameterIsVararg.contains(true)
+        }) else { return }
+        registerSyntheticNativeMemberFunction(
+            named: "defer", ownerSymbol: owner, receiverType: receiver,
+            parameters: [(name: "block", type: blockType)], returnType: types.unitType,
+            externalLinkName: link, symbols: symbols, interner: interner
+        )
     }
 }

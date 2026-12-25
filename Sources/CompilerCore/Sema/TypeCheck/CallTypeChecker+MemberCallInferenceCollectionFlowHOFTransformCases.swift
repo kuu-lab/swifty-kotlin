@@ -8,6 +8,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             didReturnNil = true
             return nil
         }
+        if calleeName == knownNames.flatMap,
+           checker.requiresDeclaredListFlatMapShape(args: args, receiverType: receiverType, ctx: ctx)
+        {
+            didReturnNil = true
+            return nil
+        }
         switch calleeName {
         case knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count,
@@ -146,6 +152,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
                 }
 
+                }
+
+                if calleeName == knownNames.flatMap,
+                   checker.requiresDeclaredListFlatMapShape(args: args, receiverType: receiverType, ctx: ctx)
+                {
+                    didReturnNil = true
+                    return nil
                 switch calleeName {
                 case knownNames.forEach:
                     resultType = sema.types.unitType
@@ -162,6 +175,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     let lambdaBodyType = inferredLambdaReturnType(
                         argExpr: args[0].expr, ast: ast, sema: sema
                     )
+                    if receiverClassifier.isConcreteListLikeType(receiverType),
+                       checker.flatMapTransformHasKnownIncompatibleReturn(
+                           lambdaArgExpr: args[0].expr, returnType: lambdaBodyType,
+                           ast: ast, sema: sema, interner: interner
+                       )
+                    {
+                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
+                        didReturnNil = true
+                        return nil
+                    }
                     let innerElementType = flatMapTransformElementType(
                         lambdaArgExpr: args[0].expr,
                         returnType: lambdaBodyType

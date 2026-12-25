@@ -4,6 +4,40 @@ import Testing
 
 #if canImport(Testing)
 struct OperatorEligibilityTests {
+    @Test func explicitOperatorsRequireTheirConventionResultTypes() throws {
+        let ctx = try semaContext(from: """
+        class Bad {
+            operator fun contains(x: Int): Int = 1
+            operator fun compareTo(x: Bad): String = ""
+            operator fun hasNext(): Boolean? = null
+            operator fun plusAssign(x: Int): Int = 1
+        }
+        class N
+        operator fun N.contains(x: Int): Boolean? = null
+        operator fun N.compareTo(x: N) = ""
+        fun local(n: N) {
+            operator fun N.contains(x: String): Int = 1
+        }
+        fun never(): Nothing = never()
+        class Bottom { operator fun contains(x: Int): Nothing = never() }
+        class Generic { operator fun <T: Boolean> contains(x: T): T = x }
+        typealias Bool = Boolean
+        typealias Num = Int
+        class Good {
+            operator fun contains(x: Int): Bool = true
+            operator fun compareTo(x: Good): Num = 0
+            operator fun hasNext() = true
+            operator fun plusAssign(x: Int): Unit {}
+            operator fun set(i: Int, x: Int): Int = x
+        }
+        interface Contract { operator fun contains(x: Int): Boolean }
+        class Inherited : Contract { override fun contains(x: Int): Nothing = never() }
+        @Suppress("INAPPLICABLE_OPERATOR_MODIFIER")
+        class Quiet { operator fun contains(x: Int): Int = 1 }
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-OPERATOR-RESULT-TYPE", severity: .error).count == 9)
+    }
+
     private func param(defaulted: Bool = false, variadic: Bool = false) -> ValueParamDecl {
         ValueParamDecl(
             name: InternedString(rawValue: 0),
@@ -27,6 +61,36 @@ struct OperatorEligibilityTests {
             isSuspend: suspended,
             valueParams: params
         )
+    }
+
+    @Test func typedEqualsOperatorsFollowAnyOverrideIdentity() throws {
+        _ = try semaContext(from: """
+        class Wrong { operator fun equals(other: Wrong): Boolean = true }
+        class NonNull { operator fun equals(other: Any): Boolean = true }
+        class MemberExtensions { operator fun String.equals(other: Any?): Boolean = true }
+        open class Parent { open fun equals(other: Parent): Boolean = false }
+        class Child: Parent() { operator override fun equals(other: Parent): Boolean = true }
+        interface InterfaceWrong { operator fun equals(other: InterfaceWrong): Boolean }
+        enum class EnumWrong { A; operator fun equals(other: EnumWrong): Boolean = false }
+        """, expecting: [
+            .error("KSWIFTK-SEMA-OPERATOR-EQUALS-OVERRIDE", containing: "must override 'equals()' in Any", count: 6),
+        ], includeStdlib: false)
+        _ = try semaContext(from: """
+        typealias Alias = Any?
+        class Regular {
+            operator override fun equals(other: Alias): Boolean = true
+            override fun hashCode(): Int = 0
+        }
+        open class Parent { override fun equals(other: Any?): Boolean = false }
+        class Child: Parent() { operator override fun equals(other: Any?): Boolean = true }
+        class Overload { fun equals(other: Overload): Boolean = true }
+        class Bottom { operator override fun equals(other: Any?): Nothing { while (true) {} } }
+        interface Face { operator override fun equals(other: Any?): Boolean }
+        class Suppressed {
+            @Suppress("INAPPLICABLE_OPERATOR_MODIFIER")
+            operator fun equals(other: Suppressed): Boolean = true
+        }
+        """, includeStdlib: false)
     }
 
     @Test func receiverChecksPrecedeParameterRules() {
