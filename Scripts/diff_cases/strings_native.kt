@@ -1245,6 +1245,26 @@ private fun case_string_split() {
     println("abc".splitToSequence("").toList())
     println("abc".split("", limit = 2))
     println("abc".split("", ignoreCase = true))
+    fun observeSplitLimit(label: String, action: () -> Any?) {
+        try {
+            println("$label accepted=" + action())
+        } catch (failure: IllegalArgumentException) {
+            println("$label:" + failure.message)
+        } catch (failure: Throwable) {
+            println("$label unexpected=" + failure.message)
+        }
+    }
+    val chars: CharSequence = StringBuilder("a,b,c")
+    observeSplitLimit("fixed") { "a,b,c".split(",", limit = -1) }
+    observeSplitLimit("fixed-ignore-case") { "aXbxc".split("x", ignoreCase = true, limit = -2) }
+    observeSplitLimit("fixed-empty") { "abc".split("", limit = Int.MIN_VALUE) }
+    observeSplitLimit("char") { "a,b,c".split(',', limit = -1) }
+    observeSplitLimit("multi-string") { "a,b;c".split(",", ";", limit = -2) }
+    observeSplitLimit("char-sequence") { chars.split(",", limit = -1) }
+    observeSplitLimit("char-sequence-char") { chars.split(',', limit = -2) }
+    // Negative lazy-sequence limits are rejected at creation, not iteration.
+    observeSplitLimit("sequence") { "a,b,c".splitToSequence(",", limit = -1); "created" }
+    observeSplitLimit("char-sequence-sequence") { chars.splitToSequence(',', limit = -2); "created" }
 }
 
 private fun trimMarginLexical(s: String): String {
