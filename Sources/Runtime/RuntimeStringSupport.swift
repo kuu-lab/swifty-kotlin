@@ -40,6 +40,12 @@ final class RuntimeBase64EncodingOutputStreamSink: RuntimeOutputStreamSink {
     }
 
     func flush() throws {
+        // Flushing the downstream must not terminate a partial Base64 group.
+        // It can still be completed by subsequent writes.
+        try downstream.flush()
+    }
+
+    private func finishPending() throws {
         if !pending.isEmpty {
             var encoded: [UInt8] = []
             let b0 = pending[0]
@@ -57,11 +63,15 @@ final class RuntimeBase64EncodingOutputStreamSink: RuntimeOutputStreamSink {
             pending = []
             try downstream.write(Data(encoded))
         }
-        try downstream.flush()
     }
 
     func close() {
-        try? flush()
+        // Only close finalizes padding. Preserve the existing close path's
+        // failure handling and downstream close ordering.
+        do {
+            try finishPending()
+            try flush()
+        } catch {}
         downstream.close()
     }
 }
