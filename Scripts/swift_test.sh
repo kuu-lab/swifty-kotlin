@@ -131,7 +131,7 @@ if [[ -n "$test_product" && "$has_test_product" == false ]]; then
 fi
 
 # Enable swiftbuild's integrated compilation cache if requested.
-kswiftk_setup_compile_cache_env
+kswiftk_setup_compile_cache_env "${command[@]}" "$@"
 
 # Append compilation-caching flags if enabled so `swift test --skip-build`
 # uses the same -Xswiftc flags as the preceding build_swift_tests.sh call.
