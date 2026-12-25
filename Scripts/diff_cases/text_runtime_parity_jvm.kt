@@ -286,6 +286,31 @@ private fun observeOwnStdlibCharCompanionSurrogateConstants(value: Any?) {
     println(text)
 }
 
+private class SumObserved(val source: StringBuilder): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return source.length }
+    override fun get(index: Int): Char { reads++; return source[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+}
+private fun sumEscape(src: CharSequence): Int {
+    src.sumOf { if (it == 'b') return 42 else it.code }
+    return -1
+}
+private fun caseCharSequenceSumOf() {
+    val empty: CharSequence = ""
+    val a: (Char) -> Int = { error("empty") }; val b: (Char) -> Long = { error("empty") }
+    val c: (Char) -> Double = { error("empty") }; val d: (Char) -> UInt = { error("empty") }; val e: (Char) -> ULong = { error("empty") }
+    println(empty.sumOf(a)); println(empty.sumOf(b)); println(empty.sumOf(c)); println(empty.sumOf(d)); println(empty.sumOf(e))
+    val text: CharSequence = "abc"
+    println(text.sumOf { it.code }); println(text.sumOf { it.code.toLong() }); println(text.sumOf { it.code.toDouble()/2 })
+    println(text.sumOf { if (it == 'a') 1u else 2u }); println(text.sumOf { if (it == 'a') 1uL else 2uL })
+    println(text.sumOf { _: Char -> Int.MAX_VALUE }); println(text.sumOf { _: Char -> 4294967295u }); println(text.sumOf { _: Char -> 18446744073709551615uL })
+    println(text.sumOf { if (it == 'b') Double.NaN else 1.0 })
+    val o = SumObserved(StringBuilder("abc")); println(o.sumOf { if (it == 'b') o.source.append('z'); it.code }); println("${o.lengths}:${o.reads}")
+    println(sumEscape("ab")); println(sumEscape("ac"))
+}
+
 private fun caseOwnStdlibCharCompanionSurrogateConstants() {
     observeOwnStdlibCharCompanionSurrogateConstants(Char.MAX_HIGH_SURROGATE.code)
     observeOwnStdlibCharCompanionSurrogateConstants(Char.MAX_LOW_SURROGATE.code)
@@ -1086,6 +1111,8 @@ fun main() {
     println("[own_stdlib_char_companion_surrogate_constants]")
     outputOwnStdlibCharCompanionSurrogateConstants.setLength(0)
     caseOwnStdlibCharCompanionSurrogateConstants()
+    println("[charsequence_sum_of]")
+    caseCharSequenceSumOf()
     check(outputOwnStdlibCharCompanionSurrogateConstants.toString() == listOf(
         "56319", "57343", "57343", "65535", "55296",
         "56320", "55296", "0", "16", "2",

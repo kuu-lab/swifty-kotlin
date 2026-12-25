@@ -2,6 +2,57 @@
 
 package kotlin.text
 
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.jvm.JvmName("sumOfDouble")
+@kotlin.internal.InlineOnly
+public inline fun CharSequence.sumOf(selector: (Char) -> Double): Double {
+    var sum = 0.0
+    for (element in this) sum += selector(element)
+    return sum
+}
+
+@SinceKotlin("1.4")
+@kotlin.jvm.JvmName("sumOfInt")
+@kotlin.internal.InlineOnly
+public inline fun CharSequence.sumOf(selector: (Char) -> Int): Int {
+    var sum = 0
+    for (element in this) sum += selector(element)
+    return sum
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.jvm.JvmName("sumOfLong")
+@kotlin.internal.InlineOnly
+public inline fun CharSequence.sumOf(selector: (Char) -> Long): Long {
+    var sum = 0L
+    for (element in this) sum += selector(element)
+    return sum
+}
+
+@SinceKotlin("1.5")
+@kotlin.jvm.JvmName("sumOfUInt")
+@kotlin.internal.InlineOnly
+public inline fun CharSequence.sumOf(selector: (Char) -> UInt): UInt {
+    var sum = 0u
+    for (element in this) sum += selector(element)
+    return sum
+}
+
+@SinceKotlin("1.5")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.jvm.JvmName("sumOfULong")
+@kotlin.internal.InlineOnly
+public inline fun CharSequence.sumOf(selector: (Char) -> ULong): ULong {
+    var sum = 0uL
+    for (element in this) sum += selector(element)
+    return sum
+}
+
 inline fun <R> CharSequence.fold(initial: R, operation: (R, Char) -> R): R { var accumulator = initial; var i = 0; for (c in this) { accumulator = operation(accumulator, c); i++ }; return accumulator }
 inline fun <R> CharSequence.foldIndexed(initial: R, operation: (Int, R, Char) -> R): R { var accumulator = initial; var i = 0; for (c in this) { accumulator = operation(i, accumulator, c); i++ }; return accumulator }
 inline fun <R> CharSequence.foldRight(initial: R, operation: (Char, R) -> R): R { var accumulator = initial; var i = this.length - 1; while (i >= 0) { accumulator = operation(this[i], accumulator); i-- }; return accumulator }
