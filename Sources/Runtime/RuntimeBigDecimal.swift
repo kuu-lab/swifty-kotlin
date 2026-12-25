@@ -74,13 +74,16 @@ private func runtimeCompareMagnitudes(_ lhs: String, _ rhs: String) -> Int {
 }
 
 private func runtimeAddMagnitudes(_ lhs: String, _ rhs: String) -> String {
-    let left = Array(lhs.utf8.reversed())
-    let right = Array(rhs.utf8.reversed())
+    var left = lhs.utf8.reversed().makeIterator()
+    var right = rhs.utf8.reversed().makeIterator()
     var result: [UInt8] = []
     var carry = 0
-    for index in 0 ..< max(left.count, right.count) {
-        let a = index < left.count ? Int(left[index] - 48) : 0
-        let b = index < right.count ? Int(right[index] - 48) : 0
+    while true {
+        let leftByte = left.next()
+        let rightByte = right.next()
+        guard leftByte != nil || rightByte != nil else { break }
+        let a = leftByte.map { Int($0 - 48) } ?? 0
+        let b = rightByte.map { Int($0 - 48) } ?? 0
         let sum = a + b + carry
         result.append(UInt8(sum % 10) + 48)
         carry = sum / 10
@@ -91,13 +94,13 @@ private func runtimeAddMagnitudes(_ lhs: String, _ rhs: String) -> String {
 
 /// Subtract rhs from lhs. The caller must ensure lhs >= rhs.
 private func runtimeSubtractMagnitudes(_ lhs: String, _ rhs: String) -> String {
-    let left = Array(lhs.utf8.reversed())
-    let right = Array(rhs.utf8.reversed())
+    var left = lhs.utf8.reversed().makeIterator()
+    var right = rhs.utf8.reversed().makeIterator()
     var result: [UInt8] = []
     var borrow = 0
-    for index in left.indices {
-        var digit = Int(left[index] - 48) - borrow
-        let subtrahend = index < right.count ? Int(right[index] - 48) : 0
+    while let leftByte = left.next() {
+        var digit = Int(leftByte - 48) - borrow
+        let subtrahend = right.next().map { Int($0 - 48) } ?? 0
         if digit < subtrahend {
             digit += 10
             borrow = 1
