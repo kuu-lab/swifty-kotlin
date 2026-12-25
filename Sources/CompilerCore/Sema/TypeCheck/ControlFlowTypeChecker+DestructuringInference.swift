@@ -429,28 +429,64 @@ extension ControlFlowTypeChecker {
         let sema = ctx.sema
         let nonNullReceiver = sema.types.makeNonNullable(receiverType)
 
-        return LeanParser.selectComponentOperatorExtension(
-            scoped: ctx.filterByVisibility(ctx.cachedScopeLookup(componentName)).visible,
-            fallback: { sema.symbols.lookupByShortName(componentName) },
-            facts: { candidate in
-                let symbol = ctx.cachedSymbol(candidate)
-                let isFunction = symbol?.kind == .function
-                let isOperator = symbol?.flags.contains(.operatorFunction) == true
-                let receiverMatches: Bool
-                if isFunction, isOperator,
-                   let declaredReceiver = sema.symbols.functionSignature(for: candidate)?.receiverType
-                {
-                    receiverMatches = self.driver.callChecker.extensionSyntheticFallbackReceiverMatches(
-                        callSiteReceiver: nonNullReceiver,
-                        declaredReceiver: declaredReceiver,
-                        sema: sema
-                    )
-                } else {
-                    receiverMatches = false
-                }
-                return (isFunction, isOperator, receiverMatches)
+        let facts: (SymbolID) -> LeanParser.ComponentExtensionFacts = { candidate in
+            let symbol = ctx.cachedSymbol(candidate)
+            let isFunction = symbol?.kind == .function
+            let isOperator = symbol?.flags.contains(.operatorFunction) == true
+            let receiverMatches: Bool
+            if isFunction, isOperator,
+               let declaredReceiver = sema.symbols.functionSignature(for: candidate)?.receiverType
+            {
+                receiverMatches = self.driver.callChecker.extensionSyntheticFallbackReceiverMatches(
+                    callSiteReceiver: nonNullReceiver,
+                    declaredReceiver: declaredReceiver,
+                    sema: sema
+                )
+            } else {
+                receiverMatches = false
             }
+            return (isFunction, isOperator, receiverMatches)
+        }
+        // Use the ordinary applicable-value scope tower. It promotes
+        // explicit imports over same-package declarations and walks outward
+        // only when the nearer tier has no applicable visible candidate.
+        // A physical scope-chain merge would lose that import ordering.
+        let scoped = ctx.valueScopeLookup(componentName, matching: { candidate in
+            let candidateFacts = facts(candidate)
+            guard candidateFacts.isFunction, candidateFacts.isOperator, candidateFacts.receiverMatches,
+                  let symbol = ctx.cachedSymbol(candidate),
+                  !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+            else { return false }
+            return ctx.visibilityChecker.isAccessible(
+                symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+            )
+        }).matches
+        if let lexical = LeanParser.selectComponentOperatorExtension(
+            scoped: scoped, fallback: { [] }, facts: facts
+        ) {
+            return lexical
+        }
+        return LeanParser.selectComponentOperatorExtension(
+            scoped: [],
+            fallback: { self.componentOperatorBootstrapCandidates(named: componentName, ctx: ctx) },
+            facts: facts
         )
+    }
+
+    /// Package/default-import scopes intentionally omit runtime-only
+    /// synthetic operator extensions. Preserve their legacy bootstrap
+    /// recovery, including runtime stubs imported from a stdlib artifact,
+    /// but never bypass lexical imports for a real declaration.
+    private func componentOperatorBootstrapCandidates(
+        named componentName: InternedString,
+        ctx: TypeInferenceContext
+    ) -> [SymbolID] {
+        let symbols = ctx.sema.symbols
+        let stubs = symbols.lookupByShortName(componentName).filter { candidate in
+            symbols.isSyntheticStubSymbol(candidate)
+                && (!symbols.isSourceBackedSymbol(candidate) || symbols.isImportedStdlibSymbol(candidate))
+        }
+        return ctx.filterByVisibility(stubs).visible
     }
 
     private func effectiveUpperBound(for symbol: SymbolID, sema: SemaModule) -> TypeID {
