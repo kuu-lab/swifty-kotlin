@@ -18,7 +18,11 @@ build_jobs_override="${SWIFT_TEST_BUILD_JOBS:-}"
 # the repo is fully migrated to Swift Testing (the flag stays unsupported
 # without XCTest).
 tests_use_xctest=false
-kswiftk_tests_use_xctest "$SCRIPT_DIR/.." && tests_use_xctest=true
+if kswiftk_tests_use_xctest "$SCRIPT_DIR/.."; then
+    tests_use_xctest=true
+elif (( $? != 1 )); then
+    exit 2
+fi
 
 if [[ "$tests_use_xctest" == true ]] && [[ "$(uname -s)" == "Darwin" ]] && ! xcrun --find xctest >/dev/null 2>&1; then
     {
