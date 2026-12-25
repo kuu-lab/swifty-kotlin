@@ -575,6 +575,11 @@
       "excludeFromStdlibBuild": false
     },
     {
+      "path": "kotlin/text/TypeAliases.kt",
+      "virtualPath": "<kswiftk-jvm>/appendable-typealias.kt",
+      "excludeFromStdlibBuild": true
+    },
+    {
       "path": "declarations/Regex.kt",
       "virtualPath": "<kswiftk-jvm>/m19-regex.kt",
       "excludeFromStdlibBuild": true

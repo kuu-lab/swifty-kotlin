@@ -171,6 +171,47 @@ extension JVMBackendTests {
     }
 
     @Test
+    func officialKotlinConsumerUsesTheRealAppendableAlias() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            private class Buffer : Appendable {
+                val data = StringBuilder()
+                override fun append(value: Char): Appendable {
+                    data.append(value)
+                    return this
+                }
+                override fun append(value: CharSequence?): Appendable {
+                    data.append(value)
+                    return this
+                }
+                override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable {
+                    data.append(value, startIndex, endIndex)
+                    return this
+                }
+            }
+            fun main() {
+                val buffer = Buffer()
+                val alias: Appendable = buffer
+                println(alias.append("a").append('b') === buffer)
+                println(buffer.data)
+                val text: Appendable = StringBuilder()
+                text.append('x')
+                text.append("abc", 1, 3)
+                println(text)
+            }
+            """
+            try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "true\nab\nxbc\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func officialKotlinConsumerUsesOwnedMapEntryBuiltins() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
