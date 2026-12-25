@@ -384,29 +384,72 @@ def run (input : ScanInput) : ScanResult :=
 
 end ParserProofs.Runtime.KClassAncestorRegistration
 
-namespace ParserProofs.Runtime.KClassSupertypes
+namespace ParserProofs.Runtime.KClassSupertypesJoin
 
 open ParserProofs.KClassSupertypes
 open ParserProofs.GeneratedEnumCodes
 
-@[export kswiftk_lean_kclass_supertypes_joined]
-def run (kindTag : UInt8) (strings : Array String) (classFlags : ByteArray) : String := Id.run do
-  let kind := if kindTag.toNat == symbolKindEnumClass then Kind.enumClass
-    else if kindTag.toNat == symbolKindAnnotationClass then Kind.annotationClass
-    else if kindTag.toNat == symbolKindInterface then Kind.interface
-    else Kind.other
-  let mut entries := #[]
-  for i in [:classFlags.size] do
-    let start := 2 + i * 3
-    entries := entries.push {
-      display := strings[start]!
-      key := strings[start + 1]!
-      enumPrefixCandidate := strings[start + 2]!
-      isClass := classFlags[i]! != 0
-    }
-  return joined kind strings[0]! strings[1]! entries.toList
+structure Input where
+  bytes : ByteArray
+  kindTag : UInt8
+  entryCount : UInt64
 
-end ParserProofs.Runtime.KClassSupertypes
+structure Result where
+  valid : Bool
+  byteCount : UInt64
+  packedBytes : Array UInt64
+
+private def readText (bytes : ByteArray) (start : Nat) : Option (String × Nat) := do
+  if start + 8 > bytes.size then return ← none
+  let mut length : UInt64 := 0
+  for i in [:8] do
+    length := length ||| (bytes[start + i]!.toUInt64 <<< UInt64.ofNat (8 * i))
+  let stop := start + 8 + length.toNat
+  if stop > bytes.size then return ← none
+  let text ← String.fromUTF8? (bytes.extract (start + 8) stop)
+  return (text, stop)
+
+private def decode (input : Input) : Option String := do
+  let kind := if input.kindTag.toNat == symbolKindEnumClass then Kind.enumClass
+    else if input.kindTag.toNat == symbolKindAnnotationClass then Kind.annotationClass
+    else if input.kindTag.toNat == symbolKindInterface then Kind.interface
+    else Kind.other
+  let (qualified, next) ← readText input.bytes 0
+  let (simple, next) ← readText input.bytes next
+  if input.entryCount.toNat > (input.bytes.size - next) / 25 then return ← none
+  let mut offset := next
+  let mut entries := #[]
+  for _ in [:input.entryCount.toNat] do
+    let (display, next) ← readText input.bytes offset
+    let (key, next) ← readText input.bytes next
+    let (prefixText, next) ← readText input.bytes next
+    let flag ← input.bytes[next]?
+    entries := entries.push {
+      display := display
+      key := key
+      enumPrefixCandidate := prefixText
+      isClass := flag != 0
+    }
+    offset := next + 1
+  if offset != input.bytes.size then return ← none
+  return joined kind qualified simple entries.toList
+
+-- @describe word ParserProofs.Runtime.KClassSupertypesJoin.run
+def run (input : Input) : Result := Id.run do
+  let some text := decode input | return ⟨false, 0, #[]⟩
+  let bytes := text.toUTF8
+  let mut words := #[]
+  let mut word : UInt64 := 0
+  for i in [:bytes.size] do
+    word := word ||| (bytes[i]!.toUInt64 <<< UInt64.ofNat (8 * (i % 8)))
+    if i % 8 == 7 then
+      words := words.push word
+      word := 0
+  if bytes.size % 8 != 0 then
+    words := words.push word
+  return ⟨true, bytes.size.toUInt64, words⟩
+
+end ParserProofs.Runtime.KClassSupertypesJoin
 
 /-
 Record-shaped Kotlin metadata UTF-16 chunk decoder for the generated scan binding.

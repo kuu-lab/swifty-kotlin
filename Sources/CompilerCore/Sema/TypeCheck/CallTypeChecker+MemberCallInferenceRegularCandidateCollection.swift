@@ -91,6 +91,7 @@ extension CallTypeChecker {
         declaredRangeCandidates: [SymbolID]?,
         isSourceBackedProgressionExtremum: Bool,
         isLongRangeLiteralContainsCall: Bool,
+        ulongRangeLiteralMember: SymbolID?,
         callableReferenceFunctionType: TypeID?,
         locals: LocalBindings,
         typeAliasConstructor: inout TypeAliasConstructorContext?
@@ -513,6 +514,22 @@ extension CallTypeChecker {
                     }
                     return parameter.name == label
                 }
+            } else if request.calleeName == request.knownNames.contains,
+                      let rangeSourceMemberLookupType,
+                      rangeReceiverKind == .ulongRange,
+                      ulongRangeLiteralMember == nil
+            {
+                collectScopedRangeUserExtensionCandidates(
+                    named: request.calleeName,
+                    receiverType: rangeSourceMemberLookupType,
+                    ctx: request.ctx,
+                    sema: request.sema,
+                    interner: request.interner
+                ).filter {
+                    extensionCandidateMatchesCallShape(
+                        $0, request: request, argumentTypes: argTypes, receiverType: rangeSourceMemberLookupType
+                    )
+                }
             } else {
                 []
             }
@@ -590,7 +607,11 @@ extension CallTypeChecker {
             let workerMemberCandidates = collectWorkerMemberCandidates(
                 named: request.calleeName, receiverType: memberLookupType, sema: request.sema, interner: request.interner
             )
-            if !workerMemberCandidates.isEmpty {
+            // The argument is already contextualized as ULong. Consider the
+            // actual receiver member before the package's narrower extensions.
+            if let ulongRangeLiteralMember {
+                standardMemberCandidates = [ulongRangeLiteralMember]
+            } else if !workerMemberCandidates.isEmpty {
                 standardMemberCandidates = workerMemberCandidates
             } else if !arrayConversionSourceCandidates.isEmpty {
                 standardMemberCandidates = arrayConversionSourceCandidates

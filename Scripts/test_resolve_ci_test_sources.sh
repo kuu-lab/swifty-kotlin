@@ -13,7 +13,7 @@ import sys
 sys.path.insert(0, "Scripts")
 from check_lean import LeanCheck, parse_manifest, select_checks, verify_discovered_filters
 from resolve_ci_test_sources import (
-    ENV_KEY, REPO_ROOT, RUNTIME_ABI_CHECKS, matches_method, matches_suite,
+    ENV_KEY, REPO_ROOT, RUNTIME_ABI_CHECKS, SourceScanCache, matches_method, matches_suite,
     method_pattern, package_targets, requires_runtime_abi_parity, resolve,
     runtime_abi_parity_for_comparison, scan,
 )
@@ -202,6 +202,45 @@ with TemporaryDirectory() as temp:
     assert selection_for(r"^ExampleTests\.FooTests/missing") == whole_suite
     assert selection_for(r"^ExampleTests\.(FooTests|BarTests)/") == whole_suite
     assert selection_for(r"^ExampleTests\.FooTests/works", r"^ExampleTests\.FooTests/") == whole_suite
+
+# Reusing scans never reuses path selection or relies on mtime/size.
+with TemporaryDirectory() as temp:
+    root = Path(temp)
+    path = root / "Tests/ExampleTests"
+    path.mkdir(parents=True)
+    targets = [{"type": "test", "name": "ExampleTests", "exclude": []}]
+    first = LeanCheck("ffi", r"^ExampleTests\.FooTests/work", "ExampleTests")
+    second = LeanCheck("ffi", r"^ExampleTests\.FooTests/more", "ExampleTests")
+    primary = path / "Primary.swift"
+    primary.write_text("struct FooTests { @Test func works() {} }", encoding="utf-8")
+    extension = path / "Extension.swift"
+    extension.write_text("extension FooTests { @Test func more() {} }", encoding="utf-8")
+    cache = SourceScanCache(maxsize=8)
+    assert resolve(root, targets, [first], source_cache=cache) == resolve(root, targets, [first])
+    assert cache.cache_info().misses == 2
+    assert resolve(root, targets, [second], source_cache=cache) == resolve(root, targets, [second])
+    assert cache.cache_info().hits == 2
+    # Change a method while keeping the same byte length and mtime.
+    old = extension.stat()
+    extension.write_text("extension FooTests { @Test func work() {} }", encoding="utf-8")
+    os.utime(extension, ns=(old.st_atime_ns, old.st_mtime_ns))
+    assert extension.stat().st_size == old.st_size
+    assert resolve(root, targets, [first], source_cache=cache) == resolve(root, targets, [first]) == {
+        "ExampleTests": ["Extension.swift", "Primary.swift"],
+    }
+    assert cache.cache_info().misses == 3
+    extension.rename(path / "Renamed.swift")
+    assert resolve(root, targets, [second], source_cache=cache) == resolve(root, targets, [second])
+    (path / "Renamed.swift").unlink()
+    assert resolve(root, targets, [first], source_cache=cache) == resolve(root, targets, [first])
+    assert cache.cache_info().misses == 3
+    # Cache entries cannot freeze discovery of a new helper or its dependents.
+    primary.write_text("struct FooTests { @Test func works() { helper() } }", encoding="utf-8")
+    (path / "Helper.swift").write_text("struct SharedTests { @Test func other() {} }\nfunc helper() {}", encoding="utf-8")
+    assert resolve(root, targets, [first], source_cache=cache) == {
+        "ExampleTests": ["Helper.swift", "Primary.swift"],
+    }
+    assert cache.cache_info().misses == 5
 
 print(f"Selected paths and targets verified for {len(registered)} FFI entries ({len(checks)} unique filters)")
 PY

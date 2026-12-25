@@ -402,6 +402,10 @@ private def predefinedStrings : Array (Array UInt16) :=
     "collections/Iterator", "collections/MutableIterator", "collections/ListIterator", "collections/MutableListIterator"
   ].map fun name => utf16 ("kotlin/" ++ name)
 
+-- Used to size the generated transport's variable output from the same table.
+def predefinedStringMaxUnits : Nat :=
+  predefinedStrings.foldl (fun maximum units => max maximum units.size) 0
+
 structure Record where
   count : Nat := 1
   literal : Option ByteArray := none
