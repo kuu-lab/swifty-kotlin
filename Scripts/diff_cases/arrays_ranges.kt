@@ -6213,6 +6213,19 @@ private fun caseMigratedComparableCoercion() {
     println(Float.NaN.coerceIn(1.0f..10.0f).isNaN())
     println(catchesIllegalArgument { 9.9f.coerceIn(1.0f..Float.NaN) })
     println(catchesIllegalArgument { 9.9f.coerceIn(10.0f..1.0f) })
+    println((-2).coerceIn(0, 9))
+    println(12L.coerceIn(0L..9L))
+    println(9.9.coerceAtMost(4.0))
+    println((-2f).coerceAtLeast(0f))
+    println(12.toByte().coerceIn(0.toByte(), 9.toByte()))
+    println((-2).toShort().coerceAtLeast(0.toShort()))
+    println(255u.toUByte().coerceAtMost(9u.toUByte()))
+    println(65535u.toUShort().coerceIn(0u.toUShort(), 9u.toUShort()))
+    println(UInt.MAX_VALUE.coerceIn(0u..9u))
+    println(ULong.MAX_VALUE.coerceIn(0uL..9uL))
+    println(Double.NaN.coerceIn(0.0, 9.0).isNaN())
+    println(catchesIllegalArgument { 3.coerceIn(9, 0) })
+    println(catchesIllegalArgument { 3u.coerceIn(9u..0u) })
 }
 
 private fun caseFixtureStdlibKsp848FloatarrayConstructor() {
