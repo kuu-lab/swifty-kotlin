@@ -1,4 +1,5 @@
 import kotlin.reflect.full.findAnnotation as lookupFindAnnotationCase
+import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.KClassifier
 import kotlin.reflect.KTypeParameter
 import kotlin.reflect.*
@@ -252,6 +253,63 @@ private fun caseClassMemberVisibilityAndReturnTypes() {
 interface Generic<T>
 interface Refined : Generic<String>
 enum class Choice : Generic<String> { One }
+// STDLIB-REFLECT-065: Annotation Reflection
+// Tests annotation metadata access via KClass reflection APIs.
+
+@Target(AnnotationTarget.CLASS)
+@Retention(AnnotationRetention.RUNTIME)
+annotation class MyAnnotation(val value: String = "default")
+
+@Target(AnnotationTarget.CLASS)
+@Retention(AnnotationRetention.RUNTIME)
+annotation class AnotherAnnotation
+
+@MyAnnotation("hello")
+@AnotherAnnotation
+class AnnotatedClass
+
+class UnannotatedClass
+
+private fun caseOriginalAnnotationReflection() {
+    val klass = AnnotatedClass::class
+    val annotations = klass.annotations
+    println("annotation count: ${annotations.size}")
+
+    val found = klass.findAnnotation<MyAnnotation>()
+    if (found != null) {
+        println("found MyAnnotation")
+    } else {
+        println("MyAnnotation not found")
+    }
+
+    val notFound = klass.findAnnotation<AnotherAnnotation>()
+    if (notFound != null) {
+        println("found AnotherAnnotation")
+    } else {
+        println("AnotherAnnotation not found")
+    }
+
+    val unannotated = UnannotatedClass::class
+    println("unannotated count: ${unannotated.annotations.size}")
+}
+
+// STDLIB-REFL-172: metadata API baseline
+
+annotation class Meta(val label: String)
+
+@Meta("demo")
+data class User(val name: String, val age: Int)
+
+private fun caseOriginalMetadataAPI() {
+    val klass = User::class
+    println(klass.qualifiedName ?: "<unknown>")
+    println(klass.isData)
+    println(klass.constructors.size)
+    println(klass.annotations.size)
+    val annotation = klass.findAnnotation<Meta>()
+    println(annotation != null)
+}
+
 annotation class Marker
 private open class VirtualBoundReferenceParent {
     open fun describe(value: Int): String = "parent-" + value.toString()
@@ -694,6 +752,10 @@ fun main() {
     caseFindAnnotationAliasAndAnnotatedElement()
     println("[caseJavaDeclaredMethodsMetadata]")
     caseJavaDeclaredMethodsMetadata()
+    println("[annotation_reflection]")
+    caseOriginalAnnotationReflection()
+    println("[metadata_api]")
+    caseOriginalMetadataAPI()
     println("[caseJavaDeclaredMethodOverloads]")
     caseJavaDeclaredMethodOverloads()
 }
