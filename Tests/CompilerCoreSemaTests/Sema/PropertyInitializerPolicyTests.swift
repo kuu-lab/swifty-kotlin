@@ -33,6 +33,48 @@ struct PropertyInitializationLeanTests {
 @Suite
 struct InferredPropertyPrecheckLeanTests {
 
+
+    @Test func inferredNonNullNothingPropertiesRequireAnExplicitType() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.KProperty
+        fun bottom(): Nothing = null!!
+        fun stop(e: Throwable): Nothing = throw e
+        val top = bottom()
+        var topVar = bottom()
+        val topGetter get() = bottom()
+        private val privateTop = bottom()
+        class C(e: Throwable) {
+          val member = stop(e)
+          var memberVar = stop(e)
+          val computed get() = bottom()
+          private val hidden = stop(e)
+        }
+        val String.extension get() = bottom()
+        fun anonymous(e: Throwable) = object { val item = stop(e) }
+        class D { operator fun getValue(thisRef: Any?, prop: KProperty<*>): Nothing = bottom() }
+        val delegated by D()
+        fun localClass() { class Local { val item = bottom() } }
+        """, expecting: [.error("KSWIFTK-SEMA-IMPLICIT-NOTHING-PROPERTY", atLeast: true)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-IMPLICIT-NOTHING-PROPERTY" }.count == 12)
+    }
+
+    @Test func allowsExplicitNullableLocalAndOverriddenNothingProperties() throws {
+        _ = try semaContext(from: """
+        fun stop(e: Throwable): Nothing = throw e
+        interface I { val x: String }
+        class C(private val e: Throwable): I { override val x get() = stop(e) }
+        val explicit: Nothing get() = null!!
+        val nullable = null
+        fun local(e: Throwable) { val a = stop(e) }
+        """, includeStdlib: false)
+        _ = try semaContext(from: """
+        @file:Suppress("IMPLICIT_NOTHING_PROPERTY_TYPE")
+        fun bottom(): Nothing = null!!
+        val top = bottom()
+        class C { val member get() = bottom() }
+        """, includeStdlib: false)
+    }
+
     @Test(arguments: [true, false])
     func preservesInferredTypesAcrossFileOrders(consumerFirst: Bool) throws {
         let consumer = """
