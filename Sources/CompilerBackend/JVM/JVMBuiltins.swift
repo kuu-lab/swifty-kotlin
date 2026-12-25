@@ -203,10 +203,17 @@ enum JVMBuiltins {
             let companionName = try companion(name)
             root.declaration("kotlin/" + name, supertypes: parents, functions: functions,
                              nestedClasses: companionName.map { [$0] } ?? [], companion: companionName)
-            root.declaration("kotlin/" + name + "Array", supertypes: [any], functions: [
+            var arrayFunctions = [
                 root.function("get", own, [("index", int)], flags: 262),
                 root.function("set", root.type("kotlin/Unit"), [("index", int), ("value", own)], flags: 262),
-            ], properties: [root.property("size", int)], constructor: [("size", int)])
+            ]
+            // Only these specialized iterator classes and physical array
+            // iterator targets are present in the bundled JVM implementation.
+            if ["Char", "Int", "Long"].contains(name) {
+                arrayFunctions.append(root.function("iterator", root.type("kotlin/collections/" + name + "Iterator"), flags: 262))
+            }
+            root.declaration("kotlin/" + name + "Array", supertypes: [any], functions: arrayFunctions,
+                             properties: [root.property("size", int)], constructor: [("size", int)])
         }
         root.declaration("kotlin/CharSequence", flags: 102, supertypes: [any], functions: [root.function("get", root.type("kotlin/Char"), [("index", int)], flags: 294)], properties: [root.property("length", int)])
         let stringCompanion = try companion("String")
