@@ -824,6 +824,31 @@ private fun caseIterableIdentityView() {
     println(arr.asIterable().toList())
 }
 
+private fun caseBoxedFloatingRequiredExtrema() {
+    val doubles = listOf(
+        arrayOf(3.0, -2.0, 7.0), arrayOf(-0.0, +0.0), arrayOf(+0.0, -0.0),
+        arrayOf(1.0, Double.NaN, 2.0),
+        arrayOf(Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY), arrayOf(4.0)
+    )
+    for (row in doubles) {
+        val projected: Array<out Double> = row
+        println("${projected.min()}:${projected.max()}")
+    }
+    val floats = listOf(
+        arrayOf(3f, -2f, 7f), arrayOf(-0.0f, +0.0f), arrayOf(+0.0f, -0.0f),
+        arrayOf(1f, Float.NaN, 2f),
+        arrayOf(Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY), arrayOf(4f)
+    )
+    for (row in floats) {
+        val projected: Array<out Float> = row
+        println("${projected.min()}:${projected.max()}")
+    }
+    try { emptyArray<Double>().min() } catch (e: NoSuchElementException) { println("empty-min-double:${e.message}") }
+    try { emptyArray<Double>().max() } catch (e: NoSuchElementException) { println("empty-max-double:${e.message}") }
+    try { emptyArray<Float>().min() } catch (e: NoSuchElementException) { println("empty-min-float:${e.message}") }
+    try { emptyArray<Float>().max() } catch (e: NoSuchElementException) { println("empty-max-float:${e.message}") }
+}
+
 private fun caseIterableComparatorExtremaJvm() {
     val values = java.util.ArrayList<String>()
     values.add("first")
@@ -4161,6 +4186,8 @@ fun main() {
     case_list_get_add_index_messages()
     println("[list_index_properties]")
     case_list_index_properties()
+    println("[boxed_floating_required_extrema]")
+    caseBoxedFloatingRequiredExtrema()
     println("[jvm_iterable_comparator_extrema]")
     caseIterableComparatorExtremaJvm()
     println("[iterable_list_copy_routes]")

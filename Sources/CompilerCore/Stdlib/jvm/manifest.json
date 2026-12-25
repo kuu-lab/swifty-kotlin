@@ -26,6 +26,7 @@
     "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
     "kotlin/collections/ArrayPredicateQuantifiers.kt",
     "kotlin/collections/UnsignedArrayNullableEndpoints.kt.tmpl",
+    "kotlin/collections/ArrayFloatingRequiredExtrema.kt",
     "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
     "kotlin/collections/SignedArrayFoldIndexed.kt.tmpl",
     "kotlin/collections/ArrayForwardReductions.kt",
@@ -1386,6 +1387,13 @@
     {
       "path": "kotlin/collections/ArraySetAlgebra.kt",
       "virtualPath": "<kswiftk-jvm>/array-set-algebra-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayFloatingRequiredExtrema.kt",
+      "virtualPath": "<kswiftk-jvm>/array-floating-required-extrema-common.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
