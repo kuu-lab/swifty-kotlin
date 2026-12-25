@@ -15,6 +15,11 @@ inline fun CharSequence.toList(): List<Char> {
     }
 }
 
+@SinceKotlin("1.2")
+fun CharSequence.zipWithNext(): List<Pair<Char, Char>> {
+    return zipWithNext { a, b -> Pair(a, b) }
+}
+
 inline fun <R> CharSequence.zipWithNext(transform: (Char, Char) -> R): List<R> {
     val size = length - 1
     if (size < 1) return emptyList()
@@ -26,3 +31,5 @@ inline fun <R> CharSequence.zipWithNext(transform: (Char, Char) -> R): List<R> {
     }
     return result
 }
+
+public fun CharSequence.toMutableList(): MutableList<Char> = toCollection(ArrayList<Char>(length))
