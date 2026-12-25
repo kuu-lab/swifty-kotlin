@@ -381,3 +381,59 @@ struct SafeCoroutineOrdinaryFallbackTests {
         #expect(callees.contains("cancel"))
     }
 }
+
+@Suite
+struct CoroutineSymbolPropagationOrderTests {
+    @Test
+    func reverseOrderEdgesAndAmbiguityReachTheSameFixedPoint() {
+        let interner = StringInterner()
+        let marker = interner.intern("callableRefTag")
+        let create = interner.intern("kk_function_create_0")
+        let suspendCreate = interner.intern("kk_suspend_function_create")
+        let functionPointer = interner.intern("kk_function_value_fn_ptr")
+        let unrelated = interner.intern("ordinaryFunction")
+        let first = SymbolID(rawValue: 101)
+        let second = SymbolID(rawValue: 102)
+        func expr(_ raw: Int32) -> KIRExprID { KIRExprID(rawValue: raw) }
+
+        let body: [KIRInstruction] = [
+            // Consumer-before-producer chains need multiple ordered rounds.
+            .call(callee: functionPointer, arguments: [expr(4)], result: expr(5), canThrow: false),
+            .copy(from: expr(3), to: expr(4)),
+            .call(callee: create, arguments: [expr(2)], result: expr(3), canThrow: false),
+            .copy(from: expr(1), to: expr(2)),
+            // A conflicting pair must invalidate the previously propagated
+            // destination and every downstream alias.
+            .copy(from: expr(8), to: expr(9)),
+            .call(callee: marker, arguments: [expr(1)], result: expr(8), canThrow: false),
+            .call(callee: suspendCreate, arguments: [expr(6)], result: expr(8), canThrow: false),
+            .copy(from: expr(10), to: expr(11)),
+            // Non-bridges or malformed calls do not contribute edges.
+            .call(callee: unrelated, arguments: [expr(1)], result: expr(12), canThrow: false),
+            .call(callee: create, arguments: [], result: expr(13), canThrow: false),
+            .call(callee: marker, arguments: [expr(1)], result: nil, canThrow: false),
+            .constValue(result: expr(1), value: .symbolRef(first)),
+            .constValue(result: expr(6), value: .symbolRef(second)),
+            .constValue(result: expr(9), value: .symbolRef(first)),
+            .constValue(result: expr(10), value: .symbolRef(first)),
+            .constValue(result: expr(10), value: .symbolRef(second)),
+            .constValue(result: expr(11), value: .symbolRef(first)),
+        ]
+        func function(_ body: [KIRInstruction]) -> KIRFunction {
+            KIRFunction(
+                symbol: SymbolID(rawValue: 100), name: interner.intern("probe"), params: [],
+                returnType: .invalid, body: body, isSuspend: false, isInline: false
+            )
+        }
+        let pass = CoroutineLoweringPass()
+        let resolved = pass.propagatedSymbolReferences(
+            for: function(body), interner: interner, callableRefTagFunctionCallee: marker
+        )
+        #expect(resolved == [1: first, 2: first, 3: first, 4: first, 5: first, 6: second])
+        let seedless = pass.propagatedSymbolReferences(
+            for: function(Array(body.prefix(5))), interner: interner,
+            callableRefTagFunctionCallee: marker
+        )
+        #expect(seedless.isEmpty)
+    }
+}

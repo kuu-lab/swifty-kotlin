@@ -316,6 +316,9 @@ package struct BundledDeclarationIndex: Sendable {
                 continue
             }
             guard contains(key) else { continue }
+            if Self.isDistinctLinkedInterfaceOverload(symbol, symbols: symbols, sourceManager: sourceManager) {
+                continue
+            }
             if Self.isCompilerDefinedPrimitiveMemberWithBundledExtension(
                 symbol,
                 key: key,
@@ -614,6 +617,46 @@ package struct BundledDeclarationIndex: Sendable {
                 return false
             }
             return true
+        }
+    }
+
+    // A partial bundled interface can own one concrete overload while an older
+    // library/bare fallback supplies another. Name and arity alone cannot make
+    // these two distinct signatures duplicates, even when they share an ABI.
+    private static func isDistinctLinkedInterfaceOverload(
+        _ symbol: SemanticSymbol,
+        symbols: SymbolTable,
+        sourceManager: SourceManager?
+    ) -> Bool {
+        guard symbol.kind == .function, symbol.declSite == nil,
+              let owner = symbols.parentSymbol(for: symbol.id),
+              symbols.symbol(owner)?.kind == .interface,
+              let fallback = symbols.functionSignature(for: symbol.id),
+              fallback.typeParameterSymbols.isEmpty, fallback.contextReceiverTypes.isEmpty,
+              fallback.contextParameterTypes.isEmpty,
+              let link = symbols.externalLinkName(for: symbol.id), !link.isEmpty
+        else { return false }
+
+        let ordinary = symbols.lookupAll(fqName: symbol.fqName).filter { id in
+            guard id != symbol.id, let candidate = symbols.symbol(id), candidate.kind == .function,
+                  !symbols.isSyntheticStubSymbol(id), symbols.parentSymbol(for: id) == owner
+            else { return false }
+            return symbols.isImportedStdlibSymbol(id)
+                || (candidate.declSite.map { sourceManager?.origin(of: $0.start.file)?.isBundledStdlib == true } ?? false)
+        }
+        return !ordinary.isEmpty && ordinary.allSatisfy { id in
+            guard let signature = symbols.functionSignature(for: id),
+                  symbols.externalLinkName(for: id) == link
+            else { return false }
+            return signature.receiverType == fallback.receiverType
+                && signature.returnType == fallback.returnType
+                && signature.parameterTypes.count == fallback.parameterTypes.count
+                && signature.parameterTypes != fallback.parameterTypes
+                && signature.typeParameterSymbols.isEmpty
+                && signature.contextReceiverTypes.isEmpty && signature.contextParameterTypes.isEmpty
+                && signature.isSuspend == fallback.isSuspend && signature.canThrow == fallback.canThrow
+                && signature.valueParameterHasDefaultValues == fallback.valueParameterHasDefaultValues
+                && signature.valueParameterIsVararg == fallback.valueParameterIsVararg
         }
     }
 

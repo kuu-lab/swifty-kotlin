@@ -111,6 +111,7 @@ enum DiagnosticRegistry {
         "UPPER_BOUND_VIOLATED_IN_TYPE_OPERATOR_OR_PARAMETER_BOUNDS_ERROR": ["KSWIFTK-SEMA-BOUND"],
         "IMPLICIT_NOTHING_RETURN_TYPE": ["KSWIFTK-SEMA-IMPLICIT-NOTHING-RETURN"],
         "UNCHECKED_CAST": ["KSWIFTK-SEMA-UNCHECKED-CAST"],
+        "IMPLICIT_NOTHING_PROPERTY_TYPE": ["KSWIFTK-SEMA-IMPLICIT-NOTHING-PROPERTY"],
         // kotlinc reports every non-exhaustive `when` error as NO_ELSE_IN_WHEN:
         // sealed subjects name the missing branches (KSWIFTK-SEMA-0071) while
         // enum/Boolean/subject-less and other closed-domain subjects take the
@@ -884,6 +885,12 @@ enum DiagnosticRegistry {
             defaultSeverity: .error,
             summary: "Cannot override final member.",
             codeActions: [DiagnosticCodeAction(title: "Remove 'final' modifier from base declaration")]
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-IMPLICIT-NOTHING-PROPERTY",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Property type 'Nothing' needs to be specified explicitly."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-INFER",

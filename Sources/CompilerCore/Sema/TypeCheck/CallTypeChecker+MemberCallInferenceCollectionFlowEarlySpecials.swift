@@ -200,29 +200,19 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             if !otherMatchesBundledShape {
                 return nil
             }
-            if args.count >= 2 {
+            if args.count >= 2, ast.arena.expr(args[1].expr)?.isLambdaOrCallableRef != true {
                 let transformExpr = args[1].expr
-                let transformIsFunctionLiteral = ast.arena.expr(transformExpr)?.isLambdaOrCallableRef ?? false
-                let boundTransformType = sema.bindings.exprTypes[transformExpr]
-                    ?? (transformIsFunctionLiteral
-                        ? nil
-                        : driver.inferExpr(transformExpr, ctx: ctx, locals: &locals))
-                let transformMatchesBundledShape: Bool
-                if transformIsFunctionLiteral {
-                    transformMatchesBundledShape = true
-                } else if let boundTransformType {
-                    let nonNullTransform = sema.types.makeNonNullable(boundTransformType)
-                    if case .functionType = sema.types.kind(of: nonNullTransform) {
-                        transformMatchesBundledShape = true
-                    } else {
-                        transformMatchesBundledShape = nonNullTransform == sema.types.anyType
-                            || checker.typeContainsErrorType(nonNullTransform, sema: sema)
-                    }
-                } else {
-                    transformMatchesBundledShape = true
-                }
-                if !transformMatchesBundledShape {
-                    return nil
+                let nonNullTransform = sema.types.makeNonNullable(
+                    sema.bindings.exprTypes[transformExpr]
+                        ?? driver.inferExpr(transformExpr, ctx: ctx, locals: &locals)
+                )
+                switch sema.types.kind(of: nonNullTransform) {
+                case .functionType:
+                    break
+                default:
+                    guard nonNullTransform == sema.types.anyType
+                        || checker.typeContainsErrorType(nonNullTransform, sema: sema)
+                    else { return nil }
                 }
             }
             let otherElementType = checker.collectionArgumentElementType(otherType, sema: sema, interner: interner)

@@ -1547,6 +1547,27 @@ private fun caseEdgeSequenceWindowedTransformEdgeCases() {
         window.joinToString("|")
     }
     println(labels.toList())
+
+    for (step in listOf(1, 3, 5)) {
+        for (partial in listOf(false, true)) {
+            val source = sequenceOf(1, 2, 3, 4, 5)
+            println(source.windowed(3, step, partial).toList())
+            println(source.windowed(3, step, partial) { it.joinToString(":") }.toList())
+        }
+    }
+    val empty = emptySequence<Int>()
+    println(empty.windowed(2, 1, true).toList())
+    println(empty.windowed(2, 1, true) { it.size }.toList())
+    val replay = sequenceOf(1, 2, 3).windowed(2, 1, true)
+    println(replay.toList())
+    println(replay.toList())
+    val cursor = sequenceOf(1).windowed(2, 1, true) { it.size }.iterator()
+    println(cursor.hasNext())
+    println(cursor.hasNext())
+    println(cursor.next())
+    println(cursor.hasNext())
+    try { cursor.next(); println("next: accepted") }
+    catch (e: NoSuchElementException) { println("next: exhausted") }
 }
 
 private fun caseEdgeSequenceChunkedEdgeCases() {
@@ -1696,12 +1717,23 @@ private fun caseShuffledDeferredFailure() {
     } catch (failure: IllegalStateException) {
         println("caught:${failure.message}:$reads")
     }
+    try {
+        println(iterator.hasNext())
+    } catch (failure: IllegalStateException) {
+        println("failed:${failure.message}:$reads")
+    }
     val other = sequenceOf(1, 2).shuffled(ShuffleThrowingRandom())
     println("random-created")
+    val otherIterator = other.iterator()
     try {
-        println(other.iterator().next())
+        println(otherIterator.next())
     } catch (failure: IllegalArgumentException) {
         println("caught:${failure.message}")
+    }
+    try {
+        println(otherIterator.hasNext())
+    } catch (failure: IllegalStateException) {
+        println("failed:${failure.message}")
     }
 }
 

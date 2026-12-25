@@ -203,4 +203,71 @@ struct LazyDelegateLockTests {
         }
     }
 }
+
+@Suite
+struct ClassDelegationStorageContractTests {
+    @Test(arguments: [false, true])
+    func methodAndPropertyForwardersLoadTheSameDelegateStorage(isEnum: Bool) throws {
+        let owner = isEnum ? "enum class Choice : Payload by Impl { ZULU, ALPHA }" : "class Choice : Payload by Impl"
+        let ctx = try kirContext(from: """
+        interface Payload {
+            fun payload(): Int
+            var value: Int
+        }
+        object Impl : Payload {
+            override fun payload(): Int = 7
+            override var value: Int = 3
+        }
+        \(owner)
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        let choice = try #require(ctx.symbol("Choice"))
+        let payload = try #require(ctx.symbol("Payload"))
+        let field = try #require(sema.symbols.classDelegationField(forClass: choice, interface: payload))
+        let methods = sema.symbols.classDelegationForwardingMethodSymbols(forClass: choice)
+        let properties = sema.symbols.classDelegationForwardingPropertySymbols(forClass: choice)
+        try #require(methods.count == 1)
+        try #require(properties.count == 1)
+        let property = try #require(properties.first)
+        let symbols = methods + [
+            SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property),
+            SyntheticSymbolScheme.propertySetterAccessorSymbol(for: property),
+        ]
+        let functions = findAllKIRFunctions(in: module)
+        let expectedCallee: InternedString
+        if isEnum {
+            let fieldName = try #require(sema.symbols.symbol(field)?.name)
+            expectedCallee = EnumPropertyHelperNames.placeholder(
+                prefix: EnumPropertyHelperNames.getterPrefix,
+                ownerSymbol: choice, propertyName: fieldName, interner: ctx.interner
+            )
+        } else {
+            expectedCallee = KIRRuntimeFunction.arrayGet.name(in: ctx.interner)
+        }
+        for symbol in symbols {
+            let function = try #require(functions.first { $0.symbol == symbol })
+            let loads = kirCalls(in: function.body).filter { $0.callee == expectedCallee }
+            try #require(loads.count == 1)
+            let load = try #require(loads.first)
+            let result = try #require(load.result)
+            let receiver = try #require(load.arguments.first)
+            let receiverSymbol = try #require(function.params.first?.symbol)
+            #expect(function.body[..<load.index].contains(.constValue(result: receiver, value: .symbolRef(receiverSymbol))))
+            #expect(load.canThrow == !isEnum)
+            if isEnum {
+                #expect(load.arguments == [receiver])
+            } else {
+                try #require(load.arguments.count == 2)
+                let offset = sema.symbols.nominalLayout(for: choice)?.fieldOffsets[field] ?? 0
+                try #require(load.index > 0)
+                #expect(function.body[load.index - 1] == .constValue(result: load.arguments[1], value: .intLiteral(Int64(offset))))
+            }
+            let typeQueries = kirCalls(to: .objectTypeID, in: function.body, interner: ctx.interner)
+            #expect(typeQueries.count == 1)
+            #expect(typeQueries.first?.arguments == [result])
+            #expect(typeQueries.first.map { $0.index > load.index } == true)
+        }
+    }
+}
 #endif

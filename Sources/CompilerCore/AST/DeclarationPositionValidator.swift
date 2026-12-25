@@ -1390,6 +1390,7 @@ struct DeclarationPositionValidator {
         case boolean
         case int
         case unit
+        case receiverSupertype
     }
 
     static func operatorResultRequirement(_ name: String) -> OperatorResultRequirement? {
@@ -1406,8 +1407,8 @@ struct DeclarationPositionValidator {
         case "setValue": (.setValue, nil)
         case "provideDelegate": (.provideDelegate, nil)
         case "invoke": (.invoke, nil)
-        case "inc": (.increment, nil)
-        case "dec": (.decrement, nil)
+        case "inc": (.increment, .receiverSupertype)
+        case "dec": (.decrement, .receiverSupertype)
         case "equals": (.equals, nil)
         case "hasNext": (.unary, .boolean)
         case "iterator", "next", "unaryPlus", "unaryMinus", "not", "inv":

@@ -435,6 +435,16 @@ final class DeclTypeChecker {
                 range: property.range
             )
         }
+        // Visibility-only (default) accessors have no body and remain valid.
+        if property.getter.map({ $0.body != .unit }) == true
+            || property.setter.map({ $0.body != .unit }) == true
+        {
+            diagnostics.error(
+                "KSWIFTK-SEMA-LATEINIT",
+                "'lateinit' modifier is not allowed on properties with a custom getter or setter.",
+                range: property.range
+            )
+        }
         if property.initializer != nil {
             diagnostics.error(
                 "KSWIFTK-SEMA-LATEINIT",
