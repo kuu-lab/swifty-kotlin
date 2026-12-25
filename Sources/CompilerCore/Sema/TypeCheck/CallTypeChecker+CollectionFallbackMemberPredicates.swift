@@ -317,7 +317,9 @@ extension CallTypeChecker {
         case knownNames.count:
             return argCount == 0 || argCount == 1
         default:
-            return true
+            // A cataloged Sequence fallback cannot borrow an unregistered arity.
+            // Real overloads with other signatures use normal resolution.
+            return !isSequenceReceiver || surfaceSpecs.isEmpty
         }
     }
 
