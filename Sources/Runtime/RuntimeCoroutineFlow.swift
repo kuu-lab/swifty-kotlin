@@ -2065,6 +2065,12 @@ public func __kk_flow_stopped() -> Int {
 /// insertion on every access.
 private let runtimeFlowStopSentinel: Int = __kk_flow_stopped()
 
+private func runtimeFlowRecordEmission(_ context: RuntimeFlowCollectContext, value: Int, timestamp: UInt64) -> Int? {
+    context.emittedValues.append(value)
+    context.emittedEvents.append(RuntimeFlowEvent(value: value, timestamp: timestamp))
+    return context.emitHandler?(value)
+}
+
 @_cdecl("kk_flow_emit")
 public func kk_flow_emit(_ flowHandle: Int, _ value: Int, _ tag: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
     return runtimeThrowingBridge(outThrown) {
@@ -2076,10 +2082,7 @@ public func kk_flow_emit(_ flowHandle: Int, _ value: Int, _ tag: Int, _ outThrow
             }
             if let context, !context.cancelled {
                 let timestamp = DispatchTime.now().uptimeNanoseconds - context.startedAt
-                context.emittedValues.append(value)
-                context.emittedEvents.append(RuntimeFlowEvent(value: value, timestamp: timestamp))
-                if let emitHandler = context.emitHandler {
-                    let result = emitHandler(value)
+                if let result = runtimeFlowRecordEmission(context, value: value, timestamp: timestamp) {
                     outThrown?.pointee = context.rootedFailure()
                     return result
                 }
@@ -2106,11 +2109,7 @@ public func __kk_flow_emit_with_timestamp(_ flowHandle: Int, _ value: Int, _ tag
     if tag == RuntimeFlowTag.emit.rawValue {
         let context = runtimeFlowCurrentEmitContext()
         if let context, !context.cancelled {
-            context.emittedValues.append(value)
-            context.emittedEvents.append(RuntimeFlowEvent(value: value, timestamp: timestamp))
-            if let emitHandler = context.emitHandler {
-                return emitHandler(value)
-            }
+            return runtimeFlowRecordEmission(context, value: value, timestamp: timestamp) ?? value
         }
         return value
     }

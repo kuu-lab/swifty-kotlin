@@ -35,48 +35,58 @@ extension DataFlowSemaPhase {
         types.setNominalTypeParameterSymbols([pinnedTypeParameterSymbol], for: pinnedSymbol)
         types.setNominalTypeParameterVariances([.invariant], for: pinnedSymbol)
 
+        let bundledIndex = BundledSyntheticStubRegistration.bundledIndex
         let pinName = interner.intern("pin")
-        let pinFQName = cinteropPkg + [pinName]
         let pinTypeParameterName = interner.intern("T")
-        let pinTypeParameterFQName = pinFQName + [pinTypeParameterName]
-        let pinTypeParameterSymbol: SymbolID = if let existing = symbols.lookup(fqName: pinTypeParameterFQName) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: pinTypeParameterName,
-                fqName: pinTypeParameterFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
+        // A source generic receiver is indexed as its local type parameter;
+        // imported metadata has no nominal receiver owner and uses the package.
+        let sourceOwnsPin = bundledIndex.containsSourceTopLevelFunctionExtension(
+            ownerFQName: cinteropPkg + [pinTypeParameterName], name: pinName, arity: 0
+        )
+        let artifactOwnsPin = bundledIndex.contains(
+            ownerFQName: cinteropPkg, name: pinName, arity: 0
+        )
+        if !sourceOwnsPin, !artifactOwnsPin {
+            let pinFQName = cinteropPkg + [pinName]
+            let pinTypeParameterFQName = pinFQName + [pinTypeParameterName]
+            let pinTypeParameterSymbol: SymbolID = if let existing = symbols.lookup(fqName: pinTypeParameterFQName) {
+                existing
+            } else {
+                symbols.define(
+                    kind: .typeParameter,
+                    name: pinTypeParameterName,
+                    fqName: pinTypeParameterFQName,
+                    declSite: nil,
+                    visibility: .private,
+                    flags: [.synthetic]
+                )
+            }
+            symbols.setTypeParameterUpperBounds([types.anyType], for: pinTypeParameterSymbol)
+            let pinTypeParameterType = types.make(.typeParam(TypeParamType(
+                symbol: pinTypeParameterSymbol,
+                nullability: .nonNull
+            )))
+            let pinReturnType = types.make(.classType(ClassType(
+                classSymbol: pinnedSymbol,
+                args: [.invariant(pinTypeParameterType)],
+                nullability: .nonNull
+            )))
+            registerSyntheticNativeTopLevelFunction(
+                named: "pin",
+                packageFQName: cinteropPkg,
+                receiverType: pinTypeParameterType,
+                parameters: [],
+                returnType: pinReturnType,
+                typeParameterSymbols: [pinTypeParameterSymbol],
+                typeParameterUpperBoundsList: [[types.anyType]],
+                externalLinkName: "kk_pin_object",
+                flags: [.synthetic, .inlineFunction],
+                symbols: symbols,
+                interner: interner
             )
         }
-        symbols.setTypeParameterUpperBounds([types.anyType], for: pinTypeParameterSymbol)
-        let pinTypeParameterType = types.make(.typeParam(TypeParamType(
-            symbol: pinTypeParameterSymbol,
-            nullability: .nonNull
-        )))
-        let pinReturnType = types.make(.classType(ClassType(
-            classSymbol: pinnedSymbol,
-            args: [.invariant(pinTypeParameterType)],
-            nullability: .nonNull
-        )))
-        registerSyntheticNativeTopLevelFunction(
-            named: "pin",
-            packageFQName: cinteropPkg,
-            receiverType: pinTypeParameterType,
-            parameters: [],
-            returnType: pinReturnType,
-            typeParameterSymbols: [pinTypeParameterSymbol],
-            typeParameterUpperBoundsList: [[types.anyType]],
-            externalLinkName: "kk_pin_object",
-            flags: [.synthetic, .inlineFunction],
-            symbols: symbols,
-            interner: interner
-        )
         // The ordinary Pinned members own their runtime links when present.
         // Keep the exact bare/partial-source fallback for each absent member.
-        let bundledIndex = BundledSyntheticStubRegistration.bundledIndex
         if !bundledIndex.contains(ownerFQName: pinnedFQName, name: interner.intern("get"), arity: 0) {
             registerSyntheticNativeMemberFunction(
                 named: "get",
