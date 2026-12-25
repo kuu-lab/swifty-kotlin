@@ -1,24 +1,10 @@
 package kotlin.collections
 
-public inline fun <T, R> List<T>.fold(initial: R, operation: (R, T) -> R): R {
-    var accumulator = initial
-    var i = 0
-    while (i < size) {
-        accumulator = operation(accumulator, this[i])
-        i += 1
-    }
-    return accumulator
-}
+public inline fun <T, R> List<T>.fold(initial: R, operation: (R, T) -> R): R =
+    (this as Iterable<T>).fold(initial, operation)
 
-public inline fun <T, R> List<T>.foldIndexed(initial: R, operation: (Int, R, T) -> R): R {
-    var accumulator = initial
-    var i = 0
-    while (i < size) {
-        accumulator = operation(i, accumulator, this[i])
-        i += 1
-    }
-    return accumulator
-}
+public inline fun <T, R> List<T>.foldIndexed(initial: R, operation: (Int, R, T) -> R): R =
+    (this as Iterable<T>).foldIndexed(initial, operation)
 
 public inline fun <T, R> List<T>.foldRight(initial: R, operation: (T, R) -> R): R {
     var accumulator = initial
