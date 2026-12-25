@@ -1248,6 +1248,24 @@ private fun caseThenComparingBinaryLambda() {
     println(tied.thenComparator { a, b -> b - a }.compare(1, 3))
     println(tied.thenComparing(descending).compare(1, 3))
     println(natural.thenComparing(descending).compare(1, 3))
+    val trace = mutableListOf<String>()
+    val extreme: (Int, Int) -> Int = { a, b ->
+        trace.add("$a:$b")
+        if (a < b) Int.MIN_VALUE else if (a > b) Int.MAX_VALUE else 0
+    }
+    val descendingTie = tied.thenDescending(extreme)
+    println(descendingTie.compare(1, 3))
+    println(descendingTie.compare(3, 1))
+    println(descendingTie.compare(2, 2))
+    println(trace)
+    val primary = natural.thenDescending(extreme)
+    println(primary.compare(1, 3))
+    println(trace)
+    println(primary.compare(2, 2))
+    println(trace)
+    val descendingSAM = tied.thenDescending(Comparator<Int> { a, b -> extreme(a, b) })
+    println(descendingSAM.compare(3, 1))
+    println(trace)
 }
 
 // returned Comparator SAMs must preserve selector environments and data class arguments.
