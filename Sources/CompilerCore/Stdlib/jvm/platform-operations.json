@@ -735,13 +735,6 @@
     "kind": "virtual"
   },
   {
-    "symbol": "__jvmClassIsInterface",
-    "owner": "java/lang/Class",
-    "name": "isInterface",
-    "descriptor": "()Z",
-    "kind": "virtual"
-  },
-  {
     "symbol": "__jvmParameterizedTypeRawType",
     "owner": "java/lang/reflect/ParameterizedType",
     "name": "getRawType",
@@ -1130,13 +1123,6 @@
     "symbol": "__jvmClassIsPrimitive",
     "owner": "java/lang/Class",
     "name": "isPrimitive",
-    "descriptor": "()Z",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmClassIsArray",
-    "owner": "java/lang/Class",
-    "name": "isArray",
     "descriptor": "()Z",
     "kind": "virtual"
   },

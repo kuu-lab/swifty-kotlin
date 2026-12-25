@@ -687,6 +687,19 @@ extension JVMClasspathIndex {
             sourceClasses[file] = info
             classes[name] = info
         }
+        let className = "java/lang/Class"
+        let classPredicates = ["isArray", "isInterface"].map { method(className, $0, [], .boolean) }
+        if var info = classes[className] {
+            for predicate in classPredicates where !info.methods.contains(where: {
+                $0.name == predicate.name && $0.descriptor == predicate.descriptor
+            }) {
+                info.methods.append(predicate)
+            }
+            classes[className] = info
+        } else {
+            classes[className] = JVMClassInfo(name: className, flags: 0x0011, superclass: "java/lang/Object",
+                interfaces: [], methods: classPredicates)
+        }
         let randomName = "java/util/Random"
         if classes[randomName] == nil {
             let randomType = JVMValueType.reference(randomName, nullable: false)

@@ -256,7 +256,7 @@ internal fun expandAnnotations(annotations: Array<Annotation>): List<Annotation>
         for (method in __jvmDeclaredMethods(type)) {
             if (__jvmMethodName(method) != "value") continue
             val returnType = __jvmMethodReturn(method)
-            if (!__jvmClassIsArray(returnType)) continue
+            if (!(returnType as java.lang.Class<*>).isArray()) continue
             val component = __jvmComponentType(returnType)
             if (!__jvmClassIsAnnotation(component)) continue
             val repeatable = __jvmClassAnnotation(component, repeatableType)

@@ -98,7 +98,7 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
             }
             if (!hasSerializable) result.add(javaRuntimeType(__jvmLoadClass("java.io.Serializable", false, null)))
         }
-        if (__jvmClassIsInterface(reflectionClass) && result.none { it.classifier == ClassReference(__jvmLoadClass("java.lang.Object", false, null) as java.lang.Class<Any>) }) {
+        if ((reflectionClass as java.lang.Class<*>).isInterface() && result.none { it.classifier == ClassReference(__jvmLoadClass("java.lang.Object", false, null) as java.lang.Class<Any>) }) {
             result.add(javaRuntimeType(__jvmLoadClass("java.lang.Object", false, null)))
         }
         if (isPrimitive && (primitiveName == "char" || primitiveName == "boolean")) {
