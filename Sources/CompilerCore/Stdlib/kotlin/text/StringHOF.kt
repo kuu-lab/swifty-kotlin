@@ -527,26 +527,9 @@ public inline fun CharSequence.count(predicate: (Char) -> Boolean): Int {
     return count
 }
 
-public fun CharSequence.find(predicate: (Char) -> Boolean): Char? {
-    var i = 0
-    val sz = this.length
-    while (i < sz) {
-        val c = this[i]
-        if (predicate(c)) return c
-        i++
-    }
-    return null
-}
+public inline fun CharSequence.find(predicate: (Char) -> Boolean): Char? = firstOrNull(predicate)
 
-public fun CharSequence.findLast(predicate: (Char) -> Boolean): Char? {
-    var i = this.length - 1
-    while (i >= 0) {
-        val c = this[i]
-        if (predicate(c)) return c
-        i--
-    }
-    return null
-}
+public inline fun CharSequence.findLast(predicate: (Char) -> Boolean): Char? = lastOrNull(predicate)
 
 public inline fun <S : CharSequence> S.onEach(action: (Char) -> Unit): S {
     var i = 0
