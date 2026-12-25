@@ -1213,6 +1213,25 @@ private fun caseNumberTypedLocalVarReassignment() {
     println(n)
 }
 
+private class JavaLangObjectCastMonitor
+
+private fun javaLangObjectCastBox(): String {
+    val obj = JavaLangObjectCastMonitor() as java.lang.Object
+    return "OK"
+}
+
+private fun javaLangObjectCastAnyControl(): String {
+    val obj = JavaLangObjectCastMonitor() as Any
+    return "OK"
+}
+
+private fun caseJavaLangObjectAndAnyCasts() {
+    print(javaLangObjectCastBox())
+    print("\n")
+    print(javaLangObjectCastAnyControl())
+    print("\n")
+}
+
 private fun caseSmartcastAnyLocalCharCompoundAssignments() {
     var v: Any = 'C'
     if (v is Char) {
@@ -1965,6 +1984,8 @@ fun main() {
     println("[smartcast_capture] ${caseSmartCastCapture()}")
     println("[smartcast_any_local_char_compound_assignments]")
     caseSmartcastAnyLocalCharCompoundAssignments()
+    println("[java_lang_object_and_any_casts]")
+    caseJavaLangObjectAndAnyCasts()
     println("[codegen_compiles_scope_functions]")
     caseCodegenCompilesScopeFunctions()
     println("[receiver_scope_function_body_passes_implicit_receiver]")
