@@ -16,6 +16,36 @@ struct RuntimeFileIOTests {
         #expect(readString(textRaw) == "alpha\nbeta")
     }
 
+    @Test func testReadTextUtf8UsesJvmReplacementGroupingAndPreservesBom() throws {
+        let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+        let fileRaw = runtimeTestFileHandle(fileURL.path)
+        let cases: [([UInt8], [UInt16])] = [
+            ([], []),
+            ([65, 10, 66], [65, 10, 66]),
+            ([0xef, 0xbb, 0xbf, 65], [0xfeff, 65]),
+            ([0xed, 0xa0, 0x80, 65], [0xfffd, 65]),
+            ([0xe2, 0x82, 65], [0xfffd, 65]),
+            ([0xf0, 0x9f, 0x92], [0xfffd]),
+            ([0xe0, 0x80, 0x80], [0xfffd, 0xfffd, 0xfffd]),
+            ([0xc0, 0xaf], [0xfffd, 0xfffd]),
+            ([0x80, 0xff], [0xfffd, 0xfffd]),
+            ([0xee, 0xa0, 0x80, 0xee, 0x80, 0x80, 0xf0, 0x9f, 0x98, 0x80],
+             [0xe800, 0xe000, 0xd83d, 0xde00]),
+        ]
+        for (bytes, expected) in cases {
+            try Data(bytes).write(to: fileURL)
+            var thrown = 0
+            let textRaw = __kk_file_readText(fileRaw, __kk_charset_utf_8(), &thrown)
+            #expect(thrown == 0, "bytes=\(bytes)")
+            #expect(runtimeStringUTF16CodeUnits(textRaw) == expected, "bytes=\(bytes)")
+        }
+        try FileManager.default.removeItem(at: fileURL)
+        var thrown = 0
+        _ = __kk_file_readText(fileRaw, __kk_charset_utf_8(), &thrown)
+        #expect(thrown != 0)
+    }
+
     @Test func testReadTextUsesSpecifiedCharset() throws {
         let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try Data([0x63, 0x61, 0x66, 0xe9]).write(to: fileURL)
