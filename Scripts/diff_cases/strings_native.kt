@@ -3732,6 +3732,14 @@ private fun caseEdgeRegexKuu770UsesKotlinCompatibleSignatures() {
     println(regex.matchAt("abcb", 1)?.value)
     println(regex.matchesAt("abcb", 1))
     println(regex.replace("abcb") { it.value as CharSequence })
+    val input: CharSequence = StringBuilder("abcb")
+    val replay = regex.findAll(input, 2)
+    println(replay.map { it.range.first }.toList())
+    println(replay.map { it.range.first }.toList())
+    println(regex.findAll(input, 4).count())
+    println(Regex("").findAll(input, 2).map { it.range.first }.toList())
+    println(regex.replace(input, "X"))
+    println(regex.replaceFirst(input, "X"))
 }
 
 private fun caseEdgeCompilesRegexRuntimeEdgeCases() {
