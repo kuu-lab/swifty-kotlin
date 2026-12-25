@@ -429,6 +429,17 @@ struct ABIMismatchRuntimeExportParityTests {
     }
 
     @Test
+    func testSchedulerClockUsesWordABI() throws {
+        for name in [RuntimeABISpec.testScopeCurrentTimeSpec, RuntimeABISpec.testSchedulerCurrentTimeSpec] {
+            let spec = try name.requireRegistration()
+            #expect(spec.returnType == .intptr)
+            #expect(spec.parameters.map(\.type) == [.intptr])
+        }
+        let advance = try RuntimeABISpec.testSchedulerAdvanceTimeBySpec.requireRegistration()
+        #expect(advance.parameters.map(\.type) == [.intptr, .intptr])
+    }
+
+    @Test
     func testKConstructorRegistrationIsNonthrowingButInvocationRetainsThrownChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         let registration = try #require(RuntimeABISpec.byName["__kk_kconstructor_create"])
@@ -445,17 +456,6 @@ struct ABIMismatchRuntimeExportParityTests {
             #expect(hasThrownResult)
             #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
         }
-    }
-
-    @Test
-    func testSchedulerClockUsesWordABI() throws {
-        for name in [RuntimeABISpec.testScopeCurrentTimeSpec, RuntimeABISpec.testSchedulerCurrentTimeSpec] {
-            let spec = try name.requireRegistration()
-            #expect(spec.returnType == .intptr)
-            #expect(spec.parameters.map(\.type) == [.intptr])
-        }
-        let advance = try RuntimeABISpec.testSchedulerAdvanceTimeBySpec.requireRegistration()
-        #expect(advance.parameters.map(\.type) == [.intptr, .intptr])
     }
 
     @Test
