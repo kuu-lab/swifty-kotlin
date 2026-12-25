@@ -124,11 +124,27 @@ func runtimeCharsetEncodedBytes(_ source: String, tag: CharsetTag) -> [Int] {
         }
         return bytes
     case .utf32, .utf32be, .utf32le:
-        return scalars.flatMap { value -> [Int] in
+        var bytes: [Int] = []
+        bytes.reserveCapacity(scalars.count * 4)
+        for value in scalars {
             let value = value ?? 0xfffd
-            let bytes = [Int(value >> 24), Int((value >> 16) & 0xff), Int((value >> 8) & 0xff), Int(value & 0xff)]
-            return tag == .utf32le ? Array(bytes.reversed()) : bytes
+            let b0 = Int(value >> 24)
+            let b1 = Int((value >> 16) & 0xff)
+            let b2 = Int((value >> 8) & 0xff)
+            let b3 = Int(value & 0xff)
+            if tag == .utf32le {
+                bytes.append(b3)
+                bytes.append(b2)
+                bytes.append(b1)
+                bytes.append(b0)
+            } else {
+                bytes.append(b0)
+                bytes.append(b1)
+                bytes.append(b2)
+                bytes.append(b3)
+            }
         }
+        return bytes
     }
 }
 
