@@ -752,19 +752,10 @@ public fun CharSequence.reduceRightOrNull(operation: (Char, acc: Char) -> Char):
     return accumulator
 }
 
-public fun CharSequence.reduceRightIndexed(operation: (index: Int, Char, acc: Char) -> Char): Char {
-    var i = this.length - 1
-    if (i < 0) throw UnsupportedOperationException("Empty char sequence can't be reduced.")
-    var accumulator = this[i]
-    i--
-    while (i >= 0) {
-        accumulator = operation(i, this[i], accumulator)
-        i--
-    }
-    return accumulator
-}
+public inline fun CharSequence.reduceRightIndexed(operation: (index: Int, Char, acc: Char) -> Char): Char =
+    reduceRightIndexedOrNull(operation) ?: throw UnsupportedOperationException("Empty char sequence can't be reduced.")
 
-public fun CharSequence.reduceRightIndexedOrNull(operation: (index: Int, Char, acc: Char) -> Char): Char? {
+public inline fun CharSequence.reduceRightIndexedOrNull(operation: (index: Int, Char, acc: Char) -> Char): Char? {
     var i = this.length - 1
     if (i < 0) return null
     var accumulator = this[i]
