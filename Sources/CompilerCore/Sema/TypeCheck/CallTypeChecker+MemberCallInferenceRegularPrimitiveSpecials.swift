@@ -344,7 +344,12 @@ extension CallTypeChecker {
             anyFallbackReceiverType == request.sema.types.anyType || anyFallbackReceiverType == request.sema.types.nullableAnyType
         }
 
-        if request.calleeName == request.knownNames.hashCode, request.args.isEmpty, allowsAnyFallback {
+        // Direct nullable calls may select a visible nullable extension.
+        // Keep non-null member and safe-call compatibility, but let the
+        // ordinary extension resolver handle nullable direct applicability.
+        if request.calleeName == request.knownNames.hashCode, request.args.isEmpty, allowsAnyFallback,
+           request.safeCall || request.sema.types.nullability(of: lookupReceiverType) != .nullable
+        {
             let finalType = request.safeCall ? request.sema.types.makeNullable(request.sema.types.intType) : request.sema.types.intType
             request.sema.bindings.bindExprType(request.id, type: finalType)
             return finalType
