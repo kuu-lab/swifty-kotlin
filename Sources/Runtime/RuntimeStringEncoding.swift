@@ -83,35 +83,39 @@ public func __kk_charset_name(_ charsetTag: Int) -> Int {
 }
 
 func runtimeCharsetEncodedBytes(_ source: String, tag: CharsetTag) -> [Int] {
-    let units = runtimeKotlinStringUTF16CodeUnits(source)
-    guard !units.isEmpty else { return [] }
-    var scalars: [UInt32?] = []
-    var index = 0
-    while index < units.count {
-        let first = UInt32(units[index])
-        index += 1
-        if (0xd800...0xdbff).contains(first) {
-            if index < units.count, (0xdc00...0xdfff).contains(UInt32(units[index])) {
-                let second = UInt32(units[index])
-                index += 1
-                scalars.append(0x10000 + ((first - 0xd800) << 10) + second - 0xdc00)
+    // UTF-8 already has the shared JVM replacement encoder used by the
+    // default whole-string and range encoding paths. Other charsets still
+    // use the same scalar projection, computed only when needed.
+    func projectedScalars() -> [UInt32?] {
+        let units = runtimeKotlinStringUTF16CodeUnits(source)
+        var scalars: [UInt32?] = []
+        var index = 0
+        while index < units.count {
+            let first = UInt32(units[index])
+            index += 1
+            if (0xd800...0xdbff).contains(first) {
+                if index < units.count, (0xdc00...0xdfff).contains(UInt32(units[index])) {
+                    let second = UInt32(units[index])
+                    index += 1
+                    scalars.append(0x10000 + ((first - 0xd800) << 10) + second - 0xdc00)
+                } else {
+                    scalars.append(nil)
+                }
             } else {
-                scalars.append(nil)
+                scalars.append((0xdc00...0xdfff).contains(first) ? nil : first)
             }
-        } else {
-            scalars.append((0xdc00...0xdfff).contains(first) ? nil : first)
         }
+        return scalars
     }
     switch tag {
     case .utf8:
-        return scalars.flatMap { value -> [Int] in
-            guard let value, let scalar = Unicode.Scalar(value) else { return [63] }
-            return String(scalar).utf8.map(Int.init)
-        }
+        return KotlinStringSurrogateEncoding.printableString(source).utf8.map(Int.init)
     case .iso8859_1, .usASCII:
         let maximum: UInt32 = tag == .iso8859_1 ? 0xff : 0x7f
-        return scalars.map { value in value.map { $0 <= maximum ? Int($0) : 63 } ?? 63 }
+        return projectedScalars().map { value in value.map { $0 <= maximum ? Int($0) : 63 } ?? 63 }
     case .utf16, .utf16be, .utf16le:
+        let scalars = projectedScalars()
+        guard !scalars.isEmpty else { return [] }
         var bytes = tag == .utf16 ? [0xfe, 0xff] : []
         for value in scalars {
             let value = value ?? 0xfffd
@@ -130,7 +134,7 @@ func runtimeCharsetEncodedBytes(_ source: String, tag: CharsetTag) -> [Int] {
         }
         return bytes
     case .utf32, .utf32be, .utf32le:
-        return scalars.flatMap { value -> [Int] in
+        return projectedScalars().flatMap { value -> [Int] in
             let value = value ?? 0xfffd
             let bytes = [Int(value >> 24), Int((value >> 16) & 0xff), Int((value >> 8) & 0xff), Int(value & 0xff)]
             return tag == .utf32le ? Array(bytes.reversed()) : bytes
