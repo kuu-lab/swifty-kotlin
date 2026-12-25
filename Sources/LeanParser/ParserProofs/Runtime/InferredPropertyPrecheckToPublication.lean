@@ -1,4 +1,4 @@
-import ParserProofs.DeclarationTypePublicationPlans
+import SemaProofs.DeclarationTypePublicationPlans
 
 set_option warningAsError true
 
