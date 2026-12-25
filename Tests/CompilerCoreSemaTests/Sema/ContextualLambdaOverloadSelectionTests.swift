@@ -1,8 +1,115 @@
-#if canImport(Testing)
 @testable import CompilerCore
 @testable import CompilerTestSupport
 import Testing
 
+struct OrdinarySAMLambdaPriorityTests {
+    @Test
+    func directFunctionOverloadWinsOverSamAdaptation() throws {
+        _ = try semaContext(from: """
+        fun interface Action { fun call(value: Int): Int }
+        fun pick(body: Action): String = "sam"
+        fun pick(body: (Int) -> Int): Int = body(1)
+        fun check(): Int = pick { it + 1 }
+        """, includeStdlib: false)
+    }
+
+    @Test
+    func directExtensionOverloadWinsOverSamAdaptation() throws {
+        _ = try semaContext(from: """
+        fun interface Action { fun call(value: Int): Int }
+        class Receiver
+        fun Receiver.pick(body: Action): String = "sam"
+        fun Receiver.pick(body: (Int) -> Int): Int = body(1)
+        fun Receiver.checkImplicit(): Int = pick { it + 1 }
+        fun checkExplicit(receiver: Receiver): Int = receiver.pick { it + 1 }
+        """, includeStdlib: false)
+    }
+}
+
+extension OrdinarySAMLambdaPriorityTests {
+    @Test
+    func applicableMemberWithSamWinsOverDirectExtension() throws {
+        _ = try semaContext(from: """
+        fun interface Action { fun call(value: Int): Int }
+        class Receiver {
+            fun pick(body: Action): String = "member"
+            fun checkImplicit(): String = pick { it + 1 }
+        }
+        fun Receiver.pick(body: (Int) -> Int): Int = body(1)
+        fun checkExplicit(receiver: Receiver): String = receiver.pick { it + 1 }
+        """, includeStdlib: false)
+    }
+}
+
+@Suite
+struct BoundedExtensionLambdaResolutionTests {
+    @Test
+    func selectsNarrowerImportedExtensionWithInputOnlyLambda() throws {
+        let context = try semaContext(from: ["""
+        package extensionapi
+
+        interface Parent
+        interface Child : Parent
+        class Concrete : Child
+
+        @JvmName("renderParent")
+        fun <T : Parent?, R> T.render(block: (T) -> R): String = "parent"
+
+        @JvmName("renderChild")
+        fun <T : Child?, R> T.render(block: (T) -> R): String = "child"
+        """, """
+        package client
+
+        import extensionapi.Concrete
+        import extensionapi.Parent
+        import extensionapi.render
+
+        fun direct(value: Concrete): String = value.render { it }
+        fun nullable(value: Concrete?): String = value.render { it }
+        fun explicit(value: Concrete): String = value.render<Concrete, Concrete> { it }
+        fun broad(value: Parent): String = value.render { it }
+        """], includeStdlib: false)
+        let sema = try #require(context.sema)
+        let interner = context.interner
+        let rendered = sema.bindings.callBindings.values.compactMap { binding -> SymbolID? in
+            guard sema.symbols.symbol(binding.chosenCallee)?.name == interner.intern("render") else { return nil }
+            return binding.chosenCallee
+        }
+        #expect(rendered.count == 4)
+        var counts: [String: Int] = [:]
+        for selected in rendered {
+            let signature = try #require(sema.symbols.functionSignature(for: selected))
+            let parameter = try #require(signature.typeParameterSymbols.first)
+            let bound = try #require(sema.symbols.typeParameterUpperBounds(for: parameter).first)
+            guard case let .classType(receiver) = sema.types.kind(of: bound) else {
+                Issue.record("Expected a nominal upper bound")
+                continue
+            }
+            let symbol = try #require(sema.symbols.symbol(receiver.classSymbol))
+            counts[interner.resolve(symbol.name), default: 0] += 1
+        }
+        #expect(counts == ["Child": 3, "Parent": 1])
+    }
+
+    @Test
+    func unrelatedReceiverBoundsRemainAmbiguous() throws {
+        _ = try semaContext(from: """
+        interface West
+        interface East
+        class Both : West, East
+
+        @JvmName("renderWest")
+        fun <T : West?, R> T.render(block: (T) -> R): String = "west"
+
+        @JvmName("renderEast")
+        fun <T : East?, R> T.render(block: (T) -> R): String = "east"
+
+        fun ambiguous(value: Both): String = value.render { it }
+        """, expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
+    }
+}
+
+#if canImport(Testing)
 @Suite
 struct ContextualLambdaInputTests {
     enum Evidence: CaseIterable {
