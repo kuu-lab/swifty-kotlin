@@ -512,6 +512,7 @@ enum WasmRuntimeHelpers {
 
     private static let fixedArityHelpers = [
         "__kk_string_codePointCount": 1,
+        "__kk_system_exitProcess": 1,
         "__kk_string_codePointCount_from": 2,
         "__kk_string_codePointCount_range": 3,
         "kk_primitive_identity": 1,
@@ -2833,6 +2834,8 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_array_identity_to_string":
             extraLocals = 7
             emitArrayIdentityToStringBody(&code, ctx: ctx)
+        case "__kk_system_exitProcess":
+            return emittedSystemExitProcessBody(argumentCount: argumentCount, context: ctx)
         case "__kk_math_sqrt":
             extraLocals = 0
             code.localGet(0)
@@ -2978,6 +2981,20 @@ enum WasmRuntimeHelpers {
         code.i64Const(0)
         code.end()
         code.op(WasmOpcode.i64Add)
+    }
+
+    static func emittedSystemExitProcessBody(
+        argumentCount: Int, context ctx: WasmModuleContext
+    ) -> [UInt8]? {
+        guard ctx.isWASI, argumentCount == 1 else { return nil }
+        var code = WasmCode()
+        code.localGet(0)
+        code.op(WasmOpcode.i32WrapI64)
+        code.call(ctx.wasmImportProcExit())
+        // Kotlin exitProcess returns Nothing. A non-conforming host that
+        // returns from proc_exit must not resume the Kotlin caller.
+        code.op(WasmOpcode.unreachable)
+        return finish(code: &code, extraLocals: 0)
     }
 
     static func finish(code: inout WasmCode, extraLocals: Int) -> [UInt8] {
