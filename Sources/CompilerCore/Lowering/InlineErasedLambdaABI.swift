@@ -360,15 +360,13 @@ enum InlineErasedLambdaABI {
                 primitiveUnboxCallees.insert(ctx.interner.intern("kk_unbox_double_nonnull"))
             }
             let nonNullType = types.make(.primitive(primitive, .nonNull))
-            for preferStaticPrimitive in [false, true] {
-                if let callee = unboxTable.unboxCallee(
-                    for: nonNullType,
-                    types: types,
-                    requireNonNull: true,
-                    preferStaticPrimitive: preferStaticPrimitive
-                ) {
-                    primitiveUnboxCallees.insert(callee)
-                }
+            if let callee = unboxTable.unboxCallee(
+                for: nonNullType,
+                types: types,
+                requireNonNull: true,
+                preferStaticPrimitive: true
+            ) {
+                primitiveUnboxCallees.insert(callee)
             }
         }
         guard let alreadyUnboxed = LeanParser.inlineArgumentAlreadyUnboxed(
