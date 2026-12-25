@@ -1063,35 +1063,15 @@ Record-shaped value class read plan decision for the generated scalar binding.
 
 namespace ParserProofs.Runtime.ValueClassReadPlan
 
-structure ReadPlanInput where
-  executingConstructorThis : Bool
-  valueClassReceiver : Bool
-  nullableUnderlyingReceiver : Bool
-  nullableUnderlyingRepresentation : Bool
-  primitivePayloadUnbox : Bool
-  nullableReferenceBackedReceiver : Bool
-  nonNullValueClassReceiver : Bool
-  receiverAlreadyRawPayload : Bool
-
 structure ReadPlanResult where
   action : ParserProofs.ValueClassReadPlan.ReadAction
   usesZeroClassID : Bool
 
 -- @describe scalar ParserProofs.Runtime.ValueClassReadPlan.run
-def run (input : ReadPlanInput) : ReadPlanResult :=
-  let semantic : ParserProofs.ValueClassReadPlan.Input := {
-    executingConstructorThis := input.executingConstructorThis
-    valueClassReceiver := input.valueClassReceiver
-    nullableUnderlyingReceiver := input.nullableUnderlyingReceiver
-    nullableUnderlyingRepresentation := input.nullableUnderlyingRepresentation
-    primitivePayloadUnbox := input.primitivePayloadUnbox
-    nullableReferenceBackedReceiver := input.nullableReferenceBackedReceiver
-    nonNullValueClassReceiver := input.nonNullValueClassReceiver
-    receiverAlreadyRawPayload := input.receiverAlreadyRawPayload
-  }
+def run (input : ParserProofs.ValueClassReadPlan.Input) : ReadPlanResult :=
   {
-    action := ParserProofs.ValueClassReadPlan.readAction semantic
-    usesZeroClassID := ParserProofs.ValueClassReadPlan.usesZeroClassID semantic
+    action := ParserProofs.ValueClassReadPlan.readAction input
+    usesZeroClassID := ParserProofs.ValueClassReadPlan.usesZeroClassID input
   }
 
 end ParserProofs.Runtime.ValueClassReadPlan
