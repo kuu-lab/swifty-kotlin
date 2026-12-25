@@ -149,9 +149,16 @@ def parse_header_imports(path: str) -> list:
                 break
         return pos
 
+    def identifier_char(ch: str) -> bool:
+        # Lean's identifier continuation also admits primes and letter-like
+        # Unicode symbols (Init.Meta.Defs.isIdRest / isLetterLike). Python's
+        # isalnum() alone truncates valid imported module names.
+        return (ch.isalnum() or ch in "_.'!?"
+                or 0x2100 <= ord(ch) <= 0x214f)
+
     def read_token(pos: int):
         end = pos
-        while end < n and (text[end].isalnum() or text[end] in "_."):
+        while end < n and identifier_char(text[end]):
             end += 1
         return text[pos:end], end
 
