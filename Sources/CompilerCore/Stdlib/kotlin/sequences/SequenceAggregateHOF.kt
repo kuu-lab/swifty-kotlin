@@ -650,13 +650,7 @@ public fun <T : Comparable<T>> Sequence<T>.minOrNull(): T? {
 public fun <T : Comparable<T>> Sequence<T>.min(): T = minOrNull() ?: throw NoSuchElementException("Sequence is empty.")
 
 public fun Sequence<Int>.sum(): Int {
-    val elements = this.toList()
     var sum = 0
-    var i = 0
-    val sz = elements.size
-    while (i < sz) {
-        sum += elements[i]
-        i += 1
-    }
+    for (element in this) sum += element
     return sum
 }
