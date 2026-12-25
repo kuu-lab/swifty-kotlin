@@ -337,18 +337,8 @@ final class LambdaClosureConversionPass: LoweringPass {
                     continue
                 }
 
-                let captureInfo: LambdaCaptureInfo?
-                let invokeWrapper: InvokeWrapperInfo?
-                if let sym = symbol, let info = captureInfoBySymbol[sym] {
-                    captureInfo = info
-                    invokeWrapper = invokeWrapperByLambdaSymbol[sym]
-                } else if let info = captureInfoByName[callee] {
-                    captureInfo = info
-                    invokeWrapper = invokeWrapperByLambdaSymbol[info.function.symbol]
-                } else {
-                    captureInfo = nil
-                    invokeWrapper = nil
-                }
+                let captureInfo = symbol.flatMap { captureInfoBySymbol[$0] } ?? captureInfoByName[callee]
+                let invokeWrapper = captureInfo.flatMap { invokeWrapperByLambdaSymbol[$0.function.symbol] }
 
                 if let captureInfo, let invokeWrapper,
                    arguments.count == captureInfo.function.params.count
