@@ -66,8 +66,8 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
         val signature = metadata.propertySignature(propertyNode, 4)
         if (signature.isEmpty()) throw IllegalStateException("Property is immutable")
         val method = findMethod(ownerClass, signature)
-        val types = __jvmExecutableParams(method)
-        if ((__jvmExecutableModifiers(method) and 8) != 0) {
+        val types = (method as java.lang.reflect.Executable).getParameterTypes()
+        if (((method as java.lang.reflect.Executable).getModifiers() and 8) != 0) {
             if (types.size == 1) invokeMethod(method, null, arrayOf(adaptArgument(value, types[0])))
             else invokeMethod(method, null, arrayOf(adaptArgument(receiver, types[0]), adaptArgument(value, types[1])))
         } else invokeMethod(method, receiver, arrayOf(adaptArgument(value, types[0])))

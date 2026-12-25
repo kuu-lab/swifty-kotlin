@@ -223,7 +223,7 @@ internal fun classDescriptor(type: Any): String {
 }
 internal fun executableDescriptor(method: Any, constructor: Boolean = false): String {
     var descriptor = "("
-    for (parameter in __jvmExecutableParams(method)) descriptor += classDescriptor(parameter)
+    for (parameter in (method as java.lang.reflect.Executable).getParameterTypes()) descriptor += classDescriptor(parameter)
     return descriptor + ")" + if (constructor) "V" else classDescriptor(__jvmMethodReturn(method))
 }
 internal fun hasMethod(owner: Any, signature: String): Boolean {
