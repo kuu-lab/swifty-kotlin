@@ -1,6 +1,6 @@
 package kotlin.text
 
-@KsSymbolName("kk_chararray_concatToString")
+@KsSymbolName("__kk_chararray_concatToString")
 private external fun concatCharArray(array: CharArray): String
 
 @SinceKotlin("1.4")

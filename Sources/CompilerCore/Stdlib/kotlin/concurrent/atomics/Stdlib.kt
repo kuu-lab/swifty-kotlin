@@ -138,10 +138,33 @@ private external fun __kkAtomicLongStoreMember(receiver: AtomicLong, newValue: L
 @SinceKotlin("2.1")
 @kotlin.concurrent.atomics.ExperimentalAtomicApi
 public class AtomicReference<T> private constructor() {
+    @KsSymbolName("__kk_atomic_ref_compareAndExchange")
+    internal external fun __kkAtomicRefCompareAndExchangeMember(expectedValue: T, newValue: T): T
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    public fun compareAndExchange(expectedValue: T, newValue: T): T =
+        __kkAtomicRefCompareAndExchangeMember(expectedValue, newValue)
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    public fun compareAndSet(expectedValue: T, newValue: T): Boolean =
+        __kkAtomicRefCompareAndExchangeMember(expectedValue, newValue) === expectedValue
+
     @ExperimentalAtomicApi
     @SinceKotlin("2.1")
     @KsSymbolName("__kk_atomic_ref_load")
     public external fun load(): T
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_ref_store")
+    public external fun store(newValue: T): Unit
+
+    @ExperimentalAtomicApi
+    @SinceKotlin("2.1")
+    @KsSymbolName("__kk_atomic_ref_exchange")
+    public external fun exchange(newValue: T): T
 }
 
 @kotlin.concurrent.atomics.ExperimentalAtomicApi

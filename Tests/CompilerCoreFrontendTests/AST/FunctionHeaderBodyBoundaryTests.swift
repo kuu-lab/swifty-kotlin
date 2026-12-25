@@ -1,0 +1,109 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+import Foundation
+
+@Suite struct JVMInlineBodyDeferralTests {
+    @Test(arguments: [
+        ("inline fun candidate(x: Int) { val n = x; use(n) }", true),
+        ("inline fun candidate() { use(\"contract class\"); use(`class`); use(Contract) }", true),
+        ("fun candidate() { use(1); use(2) }", false),
+        ("@Marker inline fun candidate() { use(1); use(2) }", false),
+        ("context(c: String) inline fun candidate() { use(1); use(2) }", false),
+        ("inline fun candidate(x: Int = 1) { use(x); use(2) }", false),
+        ("external inline fun candidate(): Int", false),
+        ("inline fun candidate() = run { use(1); use(2) }", false),
+        ("inline fun candidate() {}", false),
+        ("inline fun candidate() { use(1) }", false),
+        ("inline fun candidate() { use(1)\n  ?.also { use(2) } }", false),
+        ("inline fun candidate() { use(1); class Local {} }", false),
+        ("inline fun candidate() { use(1); val local = object {} }", false),
+        ("inline fun candidate() { use(1); typealias Local = Int }", false),
+        ("inline fun candidate() { use(1); if (true) { use(super.value) } }", false),
+        ("inline fun candidate() { use(1); contract {} }", false),
+        ("inline fun candidate() { use(1); use(`contract`) }", false),
+    ])
+    func stdlibFunctionDeferral(_ source: String, _ shouldDefer: Bool) throws {
+        let (context, syntax) = try buildStdlibAST(source)
+        let ast = try #require(context.ast)
+        let declID = try #require(ast.sortedFiles.first?.topLevelDecls.first)
+        guard case let .funDecl(function)? = ast.arena.decl(declID) else {
+            Issue.record("Expected candidate function")
+            return
+        }
+        #expect(context.interner.resolve(function.name) == "candidate")
+        #expect(context.diagnostics.diagnostics.isEmpty)
+        let deferred = context.deferredJVMInlineBodies[declID]
+        #expect((deferred != nil) == shouldDefer)
+        if let deferred {
+            #expect(deferred.arena === syntax)
+            #expect(function.body == .block([], deferred.arena.node(deferred.block).range))
+        }
+    }
+
+    @Test func diagnosesLocalInterfaceEagerly() throws {
+        let (context, _) = try buildStdlibAST("inline fun candidate() { use(1); interface Local {} }")
+        #expect(context.deferredJVMInlineBodies.isEmpty)
+        #expect(context.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0429"])
+    }
+
+    private func buildStdlibAST(_ source: String) throws -> (CompilationContext, SyntaxArena) {
+        let context = makeCompilationContext(inputs: [], includeStdlib: false)
+        let parsed = parse(source, interner: context.interner, diagnostics: context.diagnostics)
+        let fileID = FileID(rawValue: 0)
+        context.storeFallbackSyntaxTree(fileID: fileID, arena: parsed.arena, root: parsed.root)
+        context.jvmStdlibDeclarationFiles.insert(fileID)
+        try BuildASTPhase(diagnostics: context.diagnostics).run(context)
+        return (context, parsed.arena)
+    }
+}
+
+@Suite
+struct LocalFunctionHeaderTailLeanTests {
+    @Test(arguments: [
+        ("fun local(x: where): where = x", 0),
+        ("fun <T> local(x: where): where = x", 0),
+        ("fun <T> local(x: where): where where T : Any = x", 1),
+        ("fun <T> local(x: where): where where T : Any { return x }", 1),
+        ("fun <`where`> local(x: where): where where `where` : Any = x", 1),
+    ])
+    func preservesWhereAsReturnTypeAndConstraintName(declaration: String, constraintCount: Int) throws {
+        let (ast, context) = try buildASTModule(from: "fun host() { \(declaration) }", includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let hostID = try #require(ast.files.first?.topLevelDecls.first)
+        guard case let .funDecl(host) = ast.arena.decl(hostID),
+              case let .block(statements, _) = host.body,
+              let localID = statements.first,
+              case let .localFunDecl(_, _, _, returnType, body, _, _, typeParams, _) = ast.arena.expr(localID),
+              let returnType,
+              case let .named(path, arguments, nullable) = ast.arena.typeRef(returnType)
+        else {
+            Issue.record("Expected a local function with a named return type")
+            return
+        }
+
+        #expect(path.map(context.interner.resolve) == ["where"])
+        #expect(arguments.isEmpty && !nullable)
+        #expect(body != .unit)
+        #expect((typeParams.first?.upperBounds.count ?? 0) == constraintCount)
+    }
+
+    @Test(arguments: [
+        ("fun local(): = 1", "="),
+        ("fun local(): { }", "{"),
+        ("fun <T> local(x: T): where T : Any = x", "where"),
+        ("fun local():", ":"),
+    ])
+    func missingReturnTypeUsesBoundaryOrColon(declaration: String, marker: String) throws {
+        let prefix = "fun host() { "
+        let (_, context) = try buildASTModule(from: prefix + declaration + " }", includeStdlib: false)
+        let diagnostics = context.diagnosticsWithCode("KSWIFTK-PARSE-0020", severity: .error)
+        let diagnostic = try #require(diagnostics.first)
+        let markerStart = try #require(declaration.range(of: marker)?.lowerBound)
+        let start = prefix.utf8.count + declaration[..<markerStart].utf8.count
+
+        #expect(diagnostics.count == 1)
+        #expect(diagnostic.primaryRange?.start.offset == start)
+        #expect(diagnostic.primaryRange?.end.offset == start + marker.utf8.count)
+    }
+}
