@@ -277,7 +277,24 @@ private fun case_char_is_identifier_ignorable_matches_expected_output() {
     for (ch in characters) println(ch.isIdentifierIgnorable())
 }
 
+private class SharedSurrogatePairTrace(private val value: String) : CharSequence {
+    val trace = StringBuilder()
+    override val length: Int get() { trace.append("L;"); return value.length }
+    override fun get(index: Int): Char { trace.append("G$index;"); return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.substring(startIndex, endIndex)
+}
+
+private fun sharedSurrogatePairProbe() {
+    for (value in listOf("", "\uD800", "\uDC00", "\uD800\uDC00", "A\uD800\uDC00", "\uD800A", "\uDC00\uD800")) {
+        for (offset in listOf(Int.MIN_VALUE, -1, 0, 1, 2, Int.MAX_VALUE)) {
+            val source = SharedSurrogatePairTrace(value)
+            println("${source.hasSurrogatePairAt(offset)}:${source.trace}")
+        }
+    }
+}
+
 private fun case_char_is_surrogate_matches_expected_output() {
+    sharedSurrogatePairProbe()
     println('\uD800'.isSurrogate())
     println('\uDFFF'.isSurrogate())
     println('A'.isSurrogate())
