@@ -248,24 +248,24 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        registerNativeConcurrentConstructor(
-            ownerSymbol: arenaSymbol,
-            ownerType: arenaType,
-            externalLinkName: "kk_arena_new",
-            parameters: [],
-            defaultValues: [],
-            symbols: symbols,
-            interner: interner
-        )
-        registerNativeConcurrentConstructor(
-            ownerSymbol: memScopeSymbol,
-            ownerType: memScopeType,
-            externalLinkName: "kk_memscope_new",
-            parameters: [],
-            defaultValues: [],
-            symbols: symbols,
-            interner: interner
-        )
+        let constructorIndex = BundledSyntheticStubRegistration.bundledIndex
+        for (owner, ownerType, name, link) in [
+            (arenaSymbol, arenaType, "Arena", "kk_arena_new"),
+            (memScopeSymbol, memScopeType, "MemScope", "kk_memscope_new"),
+        ] {
+            let fqn = cinteropPkg + [interner.intern(name)]
+            // A real source class with its zero-argument constructor owns the
+            // ABI. Older/bare consumers still need the opaque handle anchor.
+            // Imported constructors are already deduplicated by signature.
+            if constructorIndex.containsNominal(fqName: fqn),
+               constructorIndex.contains(ownerFQName: fqn, name: interner.intern("<init>"), arity: 0) {
+                continue
+            }
+            registerNativeConcurrentConstructor(
+                ownerSymbol: owner, ownerType: ownerType, externalLinkName: link,
+                parameters: [], defaultValues: [], symbols: symbols, interner: interner
+            )
+        }
 
         let nativeHeapPropertyName = interner.intern("nativeHeap")
         let nativeHeapPropertyFQName = cinteropPkg + [nativeHeapPropertyName]
