@@ -453,13 +453,9 @@ extension InlineLoweringPass {
                     )
                 )
 
-            case let .nonLocalReturn(value, target):
+            case .nonLocalReturn:
                 hasNonLocalReturn = true
-                if let value {
-                    lowered.append(.nonLocalReturn(InlineExprAliasing.resolveAlias(of: value, aliases: localExprMap), target: target))
-                } else {
-                    lowered.append(.nonLocalReturn(nil, target: target))
-                }
+                lowered.append(InlineExprCloning.cloneNonLocalReturnInstruction(instruction, aliases: localExprMap))
 
             case .beginFinallyGuard:
                 lowered.append(.beginFinallyGuard)
@@ -474,8 +470,8 @@ extension InlineLoweringPass {
             case .endNonLocalReturnScope:
                 lowered.append(.endNonLocalReturnScope)
 
-            case let .resumeNonLocalReturn(value):
-                lowered.append(.resumeNonLocalReturn(InlineExprAliasing.resolveAlias(of: value, aliases: localExprMap)))
+            case .resumeNonLocalReturn:
+                lowered.append(InlineExprCloning.cloneNonLocalReturnInstruction(instruction, aliases: localExprMap))
 
             case .endFinallyGuard:
                 lowered.append(.endFinallyGuard)
