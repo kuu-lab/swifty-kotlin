@@ -14,6 +14,7 @@ enum CLIParseError: Error, Equatable {
     case noInputFiles
     case incompatibleStdlibOptions(String)
     case incompatibleJVMTargetOptions(String)
+    case incompatibleNativeCodegenOptions(String)
     case unsupportedJVMTarget(String)
     case javaParametersRequireClassOrJar
     case stdlibOnlyRequiresLibraryEmit
@@ -82,7 +83,8 @@ enum CLIParser {
                              Allow Kotlin 1.2-style non-exhaustive when statements
       -Xfrontend <flag>      Frontend feature flag (e.g. time-phases, incremental-stats,
                              common-module; codegen-parallel opts into Native
-                             parallel Codegen, codegen-jobs=N caps body workers)
+                             parallel Codegen, codegen-jobs=N caps body workers;
+                             codegen-serial-partitions emits Native library partitions sequentially)
       -Xplugin=<path>        Load external compiler plugin JAR (comma-separated paths allowed)
       -P <arg>               Compiler plugin option (plugin:<id>:<key>=<value>,
                              e.g. -P plugin:org.jetbrains.kotlin.allopen:annotation=com.example.Entity)
@@ -530,7 +532,7 @@ enum CLIParser {
             throw CLIParseError.androidOptionsRequireDEXOrAPK("\(flag) requires --emit dex or apk")
         }
 
-        return CompilerOptions(
+        let options = CompilerOptions(
             moduleName: moduleName,
             inputs: inputPaths,
             outputPath: outputPath,
@@ -559,6 +561,10 @@ enum CLIParser {
             stdlibProfile: stdlibProfile,
             android: android
         )
+        if let error = options.serialCodegenPartitionConfigurationError {
+            throw CLIParseError.incompatibleNativeCodegenOptions(error)
+        }
+        return options
     }
 
     static func requestsAndroidSigningPassword(_ args: [String]) -> Bool {

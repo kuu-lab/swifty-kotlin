@@ -148,6 +148,7 @@ final class LLVMBackend {
         reflectionMetadataRecords: [MetadataRecord] = [],
         reflectionMetadataSymbolPrefix: String? = nil,
         linkOnceODRSymbols: Set<SymbolID> = [],
+        serialPartitions: Bool = false,
         bitcodeOutputPath: String? = nil
     ) throws -> [String] {
         var relativeObjectPaths: [String] = []
@@ -168,10 +169,14 @@ final class LLVMBackend {
                         linkOnceODRSymbols: linkOnceODRSymbols
                     )
                 }
-                if parallelJobs > 1, bitcodeOutputPath == nil {
+                if serialPartitions, bitcodeOutputPath != nil {
+                    throw LLVMBackendError.nativeEmissionFailed("serial library partitions do not support bitcode")
+                }
+                if (serialPartitions || parallelJobs > 1), bitcodeOutputPath == nil {
                     relativeObjectPaths = try emitter.emitPartitionedObjects(
                         outputObjectsDir: outputObjectsDir,
-                        moduleName: moduleName
+                        moduleName: moduleName,
+                        serial: serialPartitions
                     )
                 } else {
                     let objectPath = outputObjectsDir + "/\(moduleName)_0.o"

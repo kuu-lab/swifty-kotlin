@@ -22,6 +22,35 @@ struct CLIParserTests {
     }
 
     @Test
+    func serialCodegenPartitionsRequireCompatibleNativeLibraryOptions() throws {
+        let flag = ["-Xfrontend", "codegen-serial-partitions"]
+        let library = ["--emit", "library", "hello.kt"]
+        let valid = try CLIParser.parse(args: flag + library + ["-Xfrontend", "jobs=4"])
+        #expect(valid.serialCodegenPartitions)
+        #expect(valid.codegenWorkers == 1)
+        #expect(valid.frontendJobs == 4)
+        #expect(try CLIParser.parse(args: flag + ["--stdlib-only"]).serialCodegenPartitions)
+        #expect(try !CLIParser.parse(args: library).serialCodegenPartitions)
+        let invalid: [([String], String)] = [
+            (["hello.kt"], "codegen-serial-partitions requires Native --emit library"),
+            (["--emit", "kir", "hello.kt"], "codegen-serial-partitions requires Native --emit library"),
+            (["--emit", "jar", "hello.kt"], "codegen-serial-partitions requires Native --emit library"),
+            (library + ["--target", "wasm32-unknown-wasi"], "codegen-serial-partitions requires Native --emit library"),
+            (library + ["-g"], "codegen-serial-partitions cannot be combined with -g"),
+            (library + ["-Xfrontend", "stdlib-bitcode"], "codegen-serial-partitions cannot be combined with stdlib-bitcode"),
+            (library + ["-Xfrontend", "codegen-parallel"], "codegen-serial-partitions cannot be combined with codegen-parallel or codegen-jobs"),
+            (library + ["-Xfrontend", "codegen-jobs=1"], "codegen-serial-partitions cannot be combined with codegen-parallel or codegen-jobs"),
+            (library + ["-Xfrontend", "codegen-partition-instructions=0"], "codegen-serial-partitions requires a positive codegen-partition-instructions budget"),
+            (library + ["-Xfrontend", "codegen-partition-instructions=nope"], "codegen-serial-partitions requires a positive codegen-partition-instructions budget")
+        ]
+        for (args, message) in invalid {
+            #expect(throws: CLIParseError.incompatibleNativeCodegenOptions(message)) {
+                try CLIParser.parse(args: flag + args)
+            }
+        }
+    }
+
+    @Test
     func parsesStdlibProfile() throws {
         #expect(try CLIParser.parse(args: ["hello.kt"]).stdlibProfile == .full)
         #expect(try CLIParser.parse(args: ["--profile", "full", "hello.kt"]).stdlibProfile == .full)
