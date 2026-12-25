@@ -1997,6 +1997,58 @@ private fun case_list_ksp429_surface() {
     println(values.joinTo(buffer, separator = "|", prefix = "<", postfix = ">"))
     println(values.joinToString(separator = ":", prefix = "[", postfix = "]"))
     println(values.joinToString("/") { (it * 2).toString() })
+    fun observeJoin(limit: Int, transformed: Boolean, failOn: String?) {
+        val events = mutableListOf<String>()
+        val source = object : Iterable<Int?> {
+            override fun iterator(): Iterator<Int?> {
+                val values = listOf<Int?>(1, null, 3)
+                var index = 0
+                return object : Iterator<Int?> {
+                    override fun hasNext(): Boolean {
+                        events.add("has:$index")
+                        return index < values.size
+                    }
+                    override fun next(): Int? {
+                        events.add("next:$index")
+                        return values[index++]
+                    }
+                }
+            }
+        }
+        val destination = object : Appendable {
+            override fun append(value: CharSequence?): Appendable {
+                val rendered = value?.toString() ?: "null"
+                events.add("append:$rendered")
+                if (rendered == failOn) throw IllegalStateException("append:$rendered")
+                return this
+            }
+            override fun append(value: Char): Appendable = append(value.toString())
+            override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable =
+                append((value?.toString() ?: "null").substring(startIndex, endIndex))
+        }
+        try {
+            val joined = if (transformed) {
+                source.joinTo(destination, "|", "<", ">", limit, "..") {
+                    events.add("transform:$it")
+                    if (failOn == "transform-null" && it == null) throw IllegalStateException("transform-null")
+                    "t:$it"
+                }
+            } else {
+                source.joinTo(destination, "|", "<", ">", limit, "..")
+            }
+            println(joined === destination)
+        } catch (error: IllegalStateException) {
+            println(error.message)
+        }
+        println(events)
+    }
+    observeJoin(-1, false, null)
+    observeJoin(0, false, null)
+    observeJoin(1, false, null)
+    observeJoin(1, true, null)
+    observeJoin(1, false, "|")
+    observeJoin(0, true, "..")
+    observeJoin(2, true, "transform-null")
 }
 
 private fun caseDeclaredMapCollectionDestinations() {
