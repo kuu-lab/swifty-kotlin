@@ -197,6 +197,19 @@ case "$mode" in
         ;;
 esac
 
+# Validate before discovery: awk and shell arithmetic must interpret the
+# same decimal coordinates, and invalid shards must not become green no-ops.
+# Fifteen decimal digits fit both signed shell arithmetic and exact awk numbers.
+if [[ ! "$shard_count" =~ ^[1-9][0-9]*$ || ! "$shard_index" =~ ^(0|[1-9][0-9]*)$ ]] \
+    || (( ${#shard_count} > 15 || ${#shard_index} > 15 )); then
+    echo "shard_swift_tests.sh: shard count and index must be positive and nonnegative decimal integers, respectively (at most 15 digits)." >&2
+    exit 1
+fi
+if (( shard_index >= shard_count )); then
+    echo "shard_swift_tests.sh: shard index must be less than shard count." >&2
+    exit 1
+fi
+
 # shard_count defaults to 1 (no CI-level sharding), but every mode below
 # still lists tests and chunks the --filter regex. Dynamic mode uses
 # shard_interleave over individual test identifiers; static mode uses a
@@ -242,8 +255,8 @@ if [[ "$mode" == "dynamic" ]]; then
     test_list=""
     if ! test_list="$(
         swift test list --skip-build "${fast_build_list_args[@]}" "${list_product_arg[@]}" "${build_system_arg[@]}" \
-            | awk -v filter="$list_filter" -v exclude="$list_exclude" \
-                '$0 ~ filter && (exclude == "" || $0 !~ exclude) { print }' \
+            | SHARD_LIST_FILTER="$list_filter" SHARD_LIST_EXCLUDE="$list_exclude" awk \
+                '$0 ~ ENVIRON["SHARD_LIST_FILTER"] && (ENVIRON["SHARD_LIST_EXCLUDE"] == "" || $0 !~ ENVIRON["SHARD_LIST_EXCLUDE"]) { print }' \
             | sort
     )"; then
         echo "shard_swift_tests.sh: test discovery failed." >&2

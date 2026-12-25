@@ -661,19 +661,10 @@ extension ExprTypeChecker {
         if let effectiveReceiverType {
             let nonNullReceiver = sema.types.makeNonNullable(effectiveReceiverType)
             let memberLookupReceiver: TypeID
-            if effectiveReceiverType == sema.types.anyType,
-               member == interner.intern("toString"),
-               let anyClassSymbol = sema.types.anyClassSymbol
-            {
-                memberLookupReceiver = sema.types.make(.classType(ClassType(
-                    classSymbol: anyClassSymbol,
-                    args: [],
-                    nullability: .nonNull
-                )))
-            } else if member == interner.intern("invoke"),
-                      case let .functionType(functionType) = sema.types.kind(of: nonNullReceiver),
-                      !functionType.isCallableReference,
-                      functionType.contextReceivers.isEmpty
+            if member == interner.intern("invoke"),
+               case let .functionType(functionType) = sema.types.kind(of: nonNullReceiver),
+               !functionType.isCallableReference,
+               functionType.contextReceivers.isEmpty
             {
                 let inputTypes = (functionType.receiver.map { [$0] } ?? []) + functionType.params
                 let arity = inputTypes.count
@@ -796,7 +787,7 @@ extension ExprTypeChecker {
                     return false
                 }
                 guard driver.callChecker.extensionSyntheticFallbackReceiverMatches(
-                    callSiteReceiver: nonNullReceiver,
+                    callSiteReceiver: effectiveReceiverType,
                     declaredReceiver: declaredReceiver,
                     sema: sema
                 ) else {
@@ -877,7 +868,7 @@ extension ExprTypeChecker {
                         for: signature,
                         targetSymbol: symbol,
                         bindReceiver: unboundClassType == nil,
-                        boundReceiver: unboundClassType == nil ? (symbol, nonNullReceiver) : nil,
+                        boundReceiver: unboundClassType == nil ? (symbol, effectiveReceiverType) : nil,
                         unboundReceiverType: unboundClassType,
                         expectedFunctionType: expectedFunctionType,
                         interner: interner,
@@ -2003,7 +1994,7 @@ extension ExprTypeChecker {
                       let declaredReceiver = sema.symbols.functionSignature(for: symbolID)?.receiverType
                 else { return false }
                 return driver.callChecker.extensionSyntheticFallbackReceiverMatches(
-                    callSiteReceiver: nonNullReceiver,
+                    callSiteReceiver: effectiveReceiverType,
                     declaredReceiver: declaredReceiver,
                     sema: sema
                 )
