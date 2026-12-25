@@ -1026,7 +1026,7 @@ extension LocalDeclTypeChecker {
             isSuspend: isSuspend,
             valueParameterSymbols: paramSymbols,
             valueParameterHasDefaultValues: valueParams.map(\.hasDefaultValue),
-            valueParameterIsVararg: valueParams.map(\.isVararg),
+            valueParameterIsVararg: valueParams.map { !isAnonymousFunction && $0.isVararg },
             valueParameterAllowsNonLocalReturn: valueParams.map { !$0.isCrossinline && !$0.isNoinline },
             typeParameterSymbols: typeParameterSymbols,
             reifiedTypeParameterIndices: reifiedTypeParameterIndices,
@@ -1112,6 +1112,16 @@ extension LocalDeclTypeChecker {
             diagnostics: sema.diagnostics,
             baseLocals: defaultBaseLocals
         )
+
+        if isAnonymousFunction {
+            for param in valueParams where param.isVararg {
+                sema.diagnostics.warning(
+                    "KSWIFTK-SEMA-USELESS-ANONYMOUS-VARARG",
+                    "The 'vararg' modifier is ignored on parameters of anonymous functions.",
+                    range: param.varargRange ?? range
+                )
+            }
+        }
 
         // The function's own name stays bound in value position for
         // recursion-relevant lookups, but a same-named parameter shadows it:
@@ -1242,7 +1252,7 @@ extension LocalDeclTypeChecker {
                 isSuspend: isSuspend,
                 valueParameterSymbols: paramSymbols,
                 valueParameterHasDefaultValues: valueParams.map(\.hasDefaultValue),
-                valueParameterIsVararg: valueParams.map(\.isVararg),
+                valueParameterIsVararg: valueParams.map { !isAnonymousFunction && $0.isVararg },
                 valueParameterAllowsNonLocalReturn: valueParams.map { !$0.isCrossinline && !$0.isNoinline },
                 typeParameterSymbols: typeParameterSymbols,
                 reifiedTypeParameterIndices: reifiedTypeParameterIndices,
