@@ -58,6 +58,7 @@
     "kotlin/IgnorableReturnValue.kt",
     "kotlin/collections/IterableAssociateDestinations.kt",
     "kotlin/collections/MapOrEmpty/Maps.kt",
+    "kotlin/collections/CollectionOrEmpty.kt",
     "kotlin/Unit.kt",
     "kotlin/collections/ArrayExplicitRandom.kt",
     "kotlin/collections/IterableIndexedReductions.kt",
@@ -2112,6 +2113,13 @@
       "path": "kotlin/collections/CollectionNullability.kt",
       "virtualPath": "<kswiftk-jvm>/collection-nullability.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/CollectionOrEmpty.kt",
+      "virtualPath": "<kswiftk-jvm>/collection-or-empty.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
