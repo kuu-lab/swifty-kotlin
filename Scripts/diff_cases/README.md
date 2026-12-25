@@ -144,6 +144,11 @@ inputs into executable suites.
   also covers stdlib calls (including File.resolve, deferred coroutine creation
   and one-shot resume) whose original JAR/runtime pairing must not become
   class emission.
+- `typed_annotation_reflection.kt` preserves the `typedannotations` package
+  and nested annotation owners used verbatim by the producer metadata/vtable
+  assertions. Keep this exact source shared with the separately compiled
+  producer/consumer test, including its declarations/main split; the ordinary
+  Native lane covers cached standalone execution.
 - `coroutines_runtime_parity_jvm.kt` groups normal-entry JVM continuation
   cases that require owned and official class runtimes. It cannot be merged
   into the official-only coroutine domain or suspend-entry launcher without
