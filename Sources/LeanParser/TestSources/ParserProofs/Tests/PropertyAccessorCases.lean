@@ -28,13 +28,17 @@ namespace ParserProofs.Tests.PropertyAccessorSlots
 
 open ParserProofs.PropertyAccessorSlots
 
-#eval plan [
-  { inheritedGetterSlot := some 0, inheritedSetterSlot := some 1, mutable := true },
-  { inheritedGetterSlot := none, inheritedSetterSlot := none, mutable := true },
-  { inheritedGetterSlot := none, inheritedSetterSlot := none, mutable := false }
-] 2
+example :
+    plan [
+      { inheritedGetterSlot := some 0, inheritedSetterSlot := some 1, mutable := true },
+      { inheritedGetterSlot := none, inheritedSetterSlot := none, mutable := true },
+      { inheritedGetterSlot := none, inheritedSetterSlot := none, mutable := false }
+    ] 2 = { assignments := [⟨0, some 1⟩, ⟨2, some 3⟩, ⟨4, none⟩], nextSlot := 5 } := by
+  decide
 
-#eval freshCount { inheritedGetterSlot := none, inheritedSetterSlot := none, mutable := true }
+example :
+    freshCount { inheritedGetterSlot := none, inheritedSetterSlot := none, mutable := true } = 2 := by
+  decide
 
 end ParserProofs.Tests.PropertyAccessorSlots
 
