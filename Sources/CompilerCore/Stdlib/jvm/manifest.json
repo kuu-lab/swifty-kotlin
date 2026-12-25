@@ -126,7 +126,8 @@
     "kotlin/sequences/SequenceRunningFolds.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt",
     "kotlin/collections/IterableAllEqual.kt",
-    "kotlin/collections/MapPutAll/Maps.kt"
+    "kotlin/collections/MapPutAll/Maps.kt",
+    "kotlin/text/TextLastIndex.kt"
   ],
   "requiredLazyClassNames": [
     "kotlin/ranges/CharProgression",
@@ -1955,6 +1956,7 @@
       "path": "kotlin/text/TextLastIndex.kt",
       "virtualPath": "<kswiftk-jvm>/text-last-index.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
