@@ -1,6 +1,6 @@
 import ParserProofs.Runtime.InlineTypeSubstitution
 import ParserProofs.ObjectAccessorScan
-import ParserProofs.Runtime.InlineAccessorBodyBoundary
+import ParserProofs.Runtime.ObjectAccessorPlanningRuntime
 import ParserProofs.InlineAnalysis
 import KIRProofs.InlineAndAliasLoweringPlans
 import ParserProofs.Runtime.InlineLoweringRuntime

@@ -162,8 +162,9 @@ compile_config_key() {
         echo "error: Unknown compile config key scope: $scope" >&2
         return 1
     fi
-    {
-        uname -sm
+    local fingerprint
+    fingerprint=$({
+        uname -sm || return
         printf 'scope=%s\n' "$scope"
         printf 'compiler=%s\n' "$c_compiler"
         command -v "$c_compiler" 2>/dev/null || printf '%s\n' "$c_compiler"
@@ -177,14 +178,15 @@ compile_config_key() {
         fi
         printf 'lean_headers:\n'
         (
-            cd "$lean_prefix/include"
+            cd "$lean_prefix/include" || return
             find . -type f -name '*.h' | LC_ALL=C sort | hash_sorted_paths
-        )
+        ) || return
         if [[ "$scope" == bridge ]]; then
             printf 'source_headers:\n'
-            find "$source_dir" -type f -name '*.h' ! -path "$source_dir/.lake/*" | LC_ALL=C sort | hash_sorted_paths
+            find "$source_dir" -type f -name '*.h' ! -path "$source_dir/.lake/*" | LC_ALL=C sort | hash_sorted_paths || return
         fi
-    } | "${hash[@]}" | cut -d ' ' -f 1
+    } | "${hash[@]}" | cut -d ' ' -f 1) || return
+    printf '%s\n' "$fingerprint"
 }
 
 if [[ ${1:-} == --print-compile-config-key ]]; then
@@ -257,10 +259,14 @@ binding_output GeneratedLeanBindings.swift "$binding_swift"
 if [[ "$binding_mode" == --generate-bindings ]]; then exit 0; fi
 
 (cd "$source_dir" && "$lean_prefix/bin/lake" build ParserRuntime)
+# Finish discovery successfully before consuming the list. Process
+# substitutions do not propagate the status of the producing command.
+ir_paths_file="$build_dir/runtime-ir-paths.txt"
+python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --format ir > "$ir_paths_file"
 generated=()
 while IFS= read -r ir_path; do
     [[ -n "$ir_path" ]] && generated+=("$ir_path")
-done < <(python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --format ir)
+done < "$ir_paths_file"
 if (( ${#generated[@]} == 0 )); then
     echo "error: No Lean runtime IR files discovered for ParserRuntime." >&2
     exit 1
@@ -295,10 +301,12 @@ runtime_modules_tmp="$build_dir/runtime_modules.c"
     printf '    return 1;\n}\n'
 } > "$runtime_modules_tmp"
 mv "$runtime_modules_tmp" "$runtime_modules"
+bridge_paths_file="$build_dir/bridge-paths.txt"
+find "$source_dir/Bridge" -type f -name '*.c' | LC_ALL=C sort > "$bridge_paths_file"
 bridges=()
 while IFS= read -r bridge; do
     bridges+=("$bridge")
-done < <(find "$source_dir/Bridge" -type f -name '*.c' | LC_ALL=C sort)
+done < "$bridge_paths_file"
 
 c_jobs=${LEAN_BUILD_JOBS:-}
 if [[ -z "$c_jobs" ]]; then

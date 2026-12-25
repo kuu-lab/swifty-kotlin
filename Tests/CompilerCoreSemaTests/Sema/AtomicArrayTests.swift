@@ -919,6 +919,135 @@ struct AtomicScalarApiSurfaceTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func javaNumericAtomicFinalWrappersUseOrdinarySource(hasBundledSource: Bool) throws {
+        let path = "java-numeric-atomic-wrappers.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let aliases = hasBundledSource ? """
+            import java.util.concurrent.atomic.lazySet as aliasLazy
+            import java.util.concurrent.atomic.weakCompareAndSet as aliasWeak
+            import kotlin.concurrent.fetchAndUpdate as aliasFetch
+            fun intAliases(a: AtomicInteger): Int {
+                a.aliasLazy(4)
+                a.aliasWeak(4, 5)
+                return a.aliasFetch { it + 1 }
+            }
+            fun longAliases(a: AtomicLong): Boolean {
+                a.aliasLazy(4L)
+                return a.aliasWeak(4L, 5L)
+            }
+            """ : ""
+        let source = """
+            import java.util.concurrent.atomic.AtomicInteger
+            import java.util.concurrent.atomic.AtomicLong
+            \(aliases)
+            fun intOps(a: AtomicInteger): Int {
+                a.lazySet(newValue = 1)
+                a.weakCompareAndSet(expect = 1, update = 2)
+                return a.fetchAndUpdate(transform = { it + 1 })
+            }
+            fun longOps(a: AtomicLong): Boolean {
+                a.lazySet(newValue = 4294967297L)
+                return a.weakCompareAndSet(expect = 4294967297L, update = -1L)
+            }
+            """
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        if hasBundledSource {
+            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
+                path.deletingLastPathComponent()
+            }
+            for relative in [
+                "java/util/concurrent/atomic/AtomicInteger.kt",
+                "java/util/concurrent/atomic/AtomicLong.kt",
+                "java/util/concurrent/atomic/Atomics.kt",
+                "kotlin/concurrent/AtomicMigration.kt",
+            ] {
+                let file = root.appendingPathComponent("Sources/CompilerCore/Stdlib/" + relative)
+                _ = ctx.sourceManager.addFile(path: "bundled/" + relative, contents: try Data(contentsOf: file), origin: .bundledStdlib)
+            }
+        }
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let javaPackage = ["java", "util", "concurrent", "atomic"].map(ctx.interner.intern)
+        let kotlinPackage = ["kotlin", "concurrent"].map(ctx.interner.intern)
+        if hasBundledSource {
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        }
+        let ast = try #require(ctx.ast)
+        for (name, alias, labels) in [
+            ("lazySet", "aliasLazy", ["newValue"]),
+            ("weakCompareAndSet", "aliasWeak", ["expect", "update"]),
+            ("fetchAndUpdate", "aliasFetch", ["transform"]),
+        ] {
+            var expectedMembers: Set<SymbolID> = []
+            for (className, type) in [("AtomicInteger", sema.types.intType), ("AtomicLong", sema.types.longType)] {
+                if name == "fetchAndUpdate" && className == "AtomicLong" { continue }
+                let fqName = javaPackage + [ctx.interner.intern(className)]
+                let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
+                let members = sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern(name)])
+                    .filter { sema.symbols.symbol($0)?.kind == .function }
+                if !hasBundledSource {
+                    #expect(members.isEmpty)
+                    continue
+                }
+                let member = try #require(members.count == 1 ? members.first : nil)
+                #expect(sema.symbols.parentSymbol(for: member) == owner)
+                #expect(sema.symbols.isSourceBackedSymbol(member))
+                #expect(!sema.symbols.isSyntheticStubSymbol(member))
+                #expect(sema.symbols.externalLinkName(for: member) == nil)
+                let signature = try #require(sema.symbols.functionSignature(for: member))
+                #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve) == labels)
+                if name == "fetchAndUpdate" {
+                    #expect(signature.returnType == type)
+                    let callback = try #require(signature.parameterTypes.first)
+                    guard case let .functionType(transform) = sema.types.kind(of: callback) else {
+                        Issue.record("Expected numeric update callback")
+                        continue
+                    }
+                    #expect(transform.params == [type])
+                    #expect(transform.returnType == type)
+                } else {
+                    #expect(signature.parameterTypes == Array(repeating: type, count: labels.count))
+                    #expect(signature.returnType == (name == "lazySet" ? sema.types.unitType : sema.types.booleanType))
+                }
+                expectedMembers.insert(member)
+            }
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == (name == "fetchAndUpdate" ? 1 : 2))
+            if hasBundledSource {
+                #expect(Set(calls.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee }) == expectedMembers)
+                let aliases = memberCallExprIDs(named: alias, in: ast, interner: ctx.interner)
+                    .filter { isUserSourceExpr($0, in: ctx) }
+                #expect(aliases.count == calls.count)
+                for call in aliases {
+                    let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+                    #expect(sema.symbols.isSourceBackedSymbol(chosen))
+                    let package = name == "fetchAndUpdate" ? kotlinPackage : javaPackage
+                    if name == "fetchAndUpdate" {
+                        let extensions = sema.symbols.lookupAll(fqName: package + [ctx.interner.intern(name)]).filter {
+                            guard let receiver = sema.symbols.functionSignature(for: $0)?.receiverType,
+                                  case let .classType(receiverClass) = sema.types.kind(of: receiver)
+                            else { return false }
+                            return sema.symbols.symbol(receiverClass.classSymbol)?.fqName == javaPackage + [ctx.interner.intern("AtomicInteger")]
+                                && sema.symbols.isSourceBackedSymbol($0)
+                        }
+                        let extensionOwner = try #require(extensions.count == 1 ? extensions.first : nil)
+                        #expect(chosen == extensionOwner || expectedMembers.contains(chosen))
+                    } else {
+                        #expect(sema.symbols.symbol(chosen)?.fqName == package + [ctx.interner.intern(name)])
+                    }
+                }
+            } else {
+                #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0) == nil })
+            }
+        }
+        if !hasBundledSource {
+            #expect(ctx.errorDiagnostics.count == 5)
+            #expect(ctx.errorDiagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" })
+        }
+    }
+
     @Test
     func canonicalIntArrayExchangeAtUsesMemberAndKeepsExplicitAlias() throws {
         let ctx = try semaContext(from: """
