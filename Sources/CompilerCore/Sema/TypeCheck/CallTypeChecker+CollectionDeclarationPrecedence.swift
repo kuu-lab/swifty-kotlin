@@ -38,14 +38,11 @@ extension CallTypeChecker {
             receiverID: receiverID, receiverType: receiverType, ast: ctx.ast
         )
         guard !classification.isArrayReceiver else { return false }
-        let isEagerSelectorSort = calleeName == knownNames.sortedBy && !classification.isSequenceReceiver
+        let isEagerSelectorSort = isSelectorSort && !classification.isSequenceReceiver
         if isComparatorSort || (isSelectorSort && classification.isSequenceReceiver) {
             guard classification.isSequenceReceiver else { return false }
         } else if isEagerSelectorSort {
             guard classification.isIterableReceiver || classification.isCollectionReceiver else { return false }
-        } else if isSelectorSort {
-            // Eager sortedByDescending has not migrated through this admission.
-            return false
         } else {
             guard classification.isSequenceReceiver || classification.isIterableReceiver || classification.isCollectionReceiver else { return false }
         }
@@ -117,7 +114,8 @@ extension CallTypeChecker {
         // A selector-taking sort must use candidate applicability, including
         // argument labels and user extension scope, rather than the HOF's
         // positional binding to the first bundled declaration.
-        if request.calleeName == request.knownNames.sortedBy,
+        if (request.calleeName == request.knownNames.sortedBy
+            || request.calleeName == request.knownNames.sortedByDescending),
            candidates.contains(where: {
                request.sema.symbols.isSourceBackedSymbol($0)
                    && !request.sema.symbols.isSyntheticStubSymbol($0)
