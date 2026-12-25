@@ -574,6 +574,7 @@ enum WasmRuntimeHelpers {
         "__kk_bytearray_decodeToString_range_throw": 4,
         "kk_char_toIntOrNull": 1,
         "__kk_kclass_nested_classes": 1,
+        "__kk_kclass_companion_object": 1,
         "__kk_debugging_is_thread_state_runnable": 0,
         "__kk_debugging_force_checked_shutdown_get": 0,
         "__kk_debugging_force_checked_shutdown_set": 1,
@@ -1842,6 +1843,10 @@ enum WasmRuntimeHelpers {
                 extraLocals = 0
                 emitTokenRegisterBody(&code, ctx: ctx, kind: 4, argumentCount: argumentCount)
             }
+        case "__kk_kclass_companion_object":
+            guard argumentCount == 1 else { return nil }
+            extraLocals = 1
+            emitKClassCompanionObjectBody(&code, ctx: ctx)
         case "__kk_kclass_register_companion":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 5, argumentCount: argumentCount)
