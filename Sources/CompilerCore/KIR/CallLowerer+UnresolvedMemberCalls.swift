@@ -623,10 +623,8 @@ extension CallLowerer {
                 return interner.intern("kk_string_compareTo_flat")
             case knownNames.get:
                 return interner.intern("__kk_string_get_flat")
-            case interner.intern("toRegex"):
-                return argumentCount == 0
-                    ? interner.intern("__kk_string_toRegex_flat")
-                    : interner.intern("__kk_string_toRegex_with_option_flat")
+            case interner.intern("toRegex") where argumentCount == 0:
+                return interner.intern("__kk_string_toRegex_flat")
             default:
                 break
             }
