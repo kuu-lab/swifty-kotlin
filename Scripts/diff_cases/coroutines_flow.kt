@@ -2012,6 +2012,42 @@ suspend inline fun Long.longArgs(a: Long, b: Long, c: Long) =
         COROUTINE_SUSPENDED
     }
 
+@OptIn(ExperimentalVersionOverloading::class)
+private class SuspendVersionedHolder {
+    suspend fun member(
+        value: String = "O",
+        @IntroducedAt("1") suffix: String = "K",
+    ): String = value + suffix
+}
+
+@OptIn(ExperimentalVersionOverloading::class)
+private suspend fun String.suspendExtension(
+    @IntroducedAt("1") suffix: String = "K",
+): String = this + suffix
+
+private fun <T> runSuspendVersioned(block: suspend () -> T): T {
+    var result: Result<T>? = null
+    block.startCoroutine(Continuation(EmptyCoroutineContext) { result = it })
+    return result!!.getOrThrow()
+}
+
+@OptIn(ExperimentalVersionOverloading::class)
+private fun caseIntroducedAtSuspendMemberReferences() {
+    val holder = SuspendVersionedHolder()
+    println(runSuspendVersioned { holder.member() })
+    println(runSuspendVersioned { with(holder) { "A".suspendExtension() } })
+
+    val memberReference: suspend (SuspendVersionedHolder, String, String) -> String =
+        SuspendVersionedHolder::member
+    println(runSuspendVersioned { memberReference(holder, "O", "K") })
+
+    val boundMemberReference: suspend (String, String) -> String = holder::member
+    println(runSuspendVersioned { boundMemberReference("O", "K") })
+
+    val extensionReference: suspend (String, String) -> String = String::suspendExtension
+    println(runSuspendVersioned { extensionReference("O", "K") })
+}
+
 private fun caseMigratedBoundSuspendInlineReference() {
     println(runBlocking {
         val ref = 1L::longArgs
@@ -2196,6 +2232,8 @@ fun main() {
     caseFixtureCoroutinesFlowKsp499()
     println("[migrated_bound_suspend_inline_reference]")
     caseMigratedBoundSuspendInlineReference()
+    println("[introduced_at_suspend_member_references]")
+    caseIntroducedAtSuspendMemberReferences()
     println("[migrated_suspend_delegation]")
     caseMigratedSuspendDelegation()
 
