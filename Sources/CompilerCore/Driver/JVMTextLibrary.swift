@@ -22,6 +22,30 @@ enum JVMRangeGetterABI {
 }
 
 extension JVMProgramBuilder {
+    /// Duration's value-class identity must be read before conversion to the
+    /// legacy JVM long carrier. The same logical encoding names companion
+    /// results, properties, the operator catalog, and direct plus calls.
+    private func durationMangleElement(_ semantic: TypeID) -> String? {
+        guard case let .classType(value) = sema.types.kind(of: semantic),
+              let name = sema.symbols.symbol(value.classSymbol)?.fqName,
+              name == KnownCompilerNames(interner: context.interner).kotlinTimeDurationFQName else { return nil }
+        return "L" + name.map(context.interner.resolve).joined(separator: ".")
+            + (value.nullability == .nonNull ? "" : "?") + ";"
+    }
+
+    private func durationReturnMangledName(_ name: String, semantic: TypeID) -> String? {
+        durationMangleElement(semantic).map { name + "-" + JVMNameHash.suffix(":" + $0) }
+    }
+
+    // The public bundled Duration plus/minus/compareTo contracts use parameter-only
+    // mangling (plus/minus intentionally omit the value-class return element).
+    func durationParameterMangledName(_ name: String, symbol: SymbolID) -> String? {
+        guard let signature = sema.symbols.functionSignature(for: symbol) else { return nil }
+        let elements = signature.parameterTypes.map { durationMangleElement($0) ?? "_" }
+        guard elements.contains(where: { $0 != "_" }) else { return nil }
+        return name + "-" + JVMNameHash.suffix(elements.joined())
+    }
+
     func prepareTextLibrary() throws {
         func externalJvmName(for symbol: SymbolID) -> String? {
             guard let raw = sema.symbols.annotations(for: symbol)
@@ -34,7 +58,7 @@ extension JVMProgramBuilder {
             return name
         }
 
-        func method(_ symbol: SymbolID, owner: String, name: String, declarations: [ValueParamDecl], interface: Bool = false, extensionReceiver: JVMValueType? = nil, adaptation: String? = nil, staticMember: Bool = false) throws {
+        func method(_ symbol: SymbolID, owner: String, name: String, declarations: [ValueParamDecl], interface: Bool = false, extensionReceiver: JVMValueType? = nil, adaptation: String? = nil, staticMember: Bool = false, physicalResult: JVMValueType? = nil) throws {
             guard let signature = sema.symbols.functionSignature(for: symbol) else { return }
             let explicitName = staticMember ? externalJvmName(for: symbol) : nil
             let resolvedName = explicitName ?? name
@@ -49,7 +73,9 @@ extension JVMProgramBuilder {
                 || owner == "kotlin/time/MeasureTimeKt"
             let parameters = mapsDurationValues ? signatureParameters.map(durationPhysical) : signatureParameters
             let result: JVMValueType
-            if owner == "kotlin/collections/CharIterator", resolvedName == "next" {
+            if let physicalResult {
+                result = physicalResult
+            } else if owner == "kotlin/collections/CharIterator", resolvedName == "next" {
                 result = .reference("java/lang/Character", nullable: false)
             } else {
                 result = mapsDurationValues ? durationPhysical(signatureResult) : signatureResult
@@ -74,15 +100,10 @@ extension JVMProgramBuilder {
                 let hashArguments = params.map(valueClassMangleElement).joined()
                 jvmName = explicitName ?? name + "-" + JVMNameHash.suffix(hashArguments)
             } else if owner == "kotlin/time/Duration$Companion",
-                      case let .classType(resultClass) = sema.types.kind(of: signature.returnType),
-                      let resultName = sema.symbols.symbol(resultClass.classSymbol)?.fqName,
-                      resultName == KnownCompilerNames(interner: context.interner).kotlinTimeDurationFQName {
-                // The companion declaration surface has ordinary (non-value-class)
-                // parameters. Its mangling includes only the logical return type,
-                // before Duration is mapped to the physical long carrier.
-                let element = "L" + resultName.map(context.interner.resolve).joined(separator: ".")
-                    + (resultClass.nullability == .nonNull ? "" : "?") + ";"
-                jvmName = resolvedName + "-" + JVMNameHash.suffix(":" + element)
+                      let mangled = durationReturnMangledName(resolvedName, semantic: signature.returnType) {
+                // Companion declarations have ordinary parameters; only the
+                // logical value-class return type contributes to the suffix.
+                jvmName = mangled
             } else if params.contains(where: { $0.unsignedName != nil }) {
                 jvmName = resolvedName + "$unsigned$" + JVMNameHash.suffix(params.map { ($0.unsignedName ?? "_") + ($0.isNullable ? "?" : "") }.joined())
             } else {
@@ -121,15 +142,20 @@ extension JVMProgramBuilder {
                 guard case let .propertyDecl(p) = ast.arena.decl(id), let symbol = sema.bindings.declSymbol(for: id), let semantic = sema.symbols.propertyType(for: symbol) else { continue }
                 let name = context.interner.resolve(p.name), type = try type(semantic)
                 if owner == "kotlin/time/Duration$Companion", ["ZERO", "INFINITE"].contains(name) {
-                    let getter = "get" + name + "-UwyO8pc"
+                    guard let getter = durationReturnMangledName("get" + name, semantic: semantic) else { continue }
                     textLibraryProperties[symbol] = JVMForeignMethod(owner: owner, name: getter, descriptor: "()J", parameters: [], result: .long, isStatic: false, isInterface: interface, isAbstract: false)
                     continue
                 }
                 if owner == "kotlin/time/Duration",
                    name == "absoluteValue" || name.hasPrefix("inWhole") {
-                    let getter = name == "absoluteValue"
-                        ? "getAbsoluteValue-UwyO8pc"
-                        : "get" + name.prefix(1).uppercased() + name.dropFirst() + "-impl"
+                    let getterBase = "get" + name.prefix(1).uppercased() + name.dropFirst()
+                    let getter: String
+                    if name == "absoluteValue" {
+                        guard let mangled = durationReturnMangledName(getterBase, semantic: semantic) else { continue }
+                        getter = mangled
+                    } else {
+                        getter = getterBase + "-impl"
+                    }
                     let result: JVMValueType = name == "absoluteValue" ? .long : type
                     textLibraryProperties[symbol] = JVMForeignMethod(
                         owner: owner,
@@ -286,10 +312,16 @@ extension JVMProgramBuilder {
                         case "isNegative", "isPositive", "isInfinite", "isFinite",
                              "toDouble", "toLong", "toInt", "toString":
                             try method(symbol, owner: owner, name: name + "-impl", declarations: function.valueParams, extensionReceiver: .long, staticMember: true)
-                        case "compareTo":
-                            try method(symbol, owner: owner, name: "compareTo-LRDsOJo", declarations: function.valueParams, extensionReceiver: .long, staticMember: true)
-                        case "plus":
-                            try method(symbol, owner: owner, name: "plus-LRDsOJo", declarations: function.valueParams, extensionReceiver: .long, staticMember: true)
+                        case "compareTo", "plus", "minus":
+                            guard let mangled = durationParameterMangledName(name, symbol: symbol) else { continue }
+                            try method(symbol, owner: owner, name: mangled, declarations: function.valueParams, extensionReceiver: .long, staticMember: true)
+                        case "unaryMinus":
+                            // The authored Duration declaration returns a
+                            // nonnullable value even if an imported boxed
+                            // compatibility bridge supplies a platform type.
+                            guard let signature = sema.symbols.functionSignature(for: symbol),
+                                  let mangled = durationReturnMangledName(name, semantic: sema.types.makeNonNullable(signature.returnType)) else { continue }
+                            try method(symbol, owner: owner, name: mangled, declarations: function.valueParams, extensionReceiver: .long, staticMember: true, physicalResult: .long)
                         default:
                             break
                         }
@@ -591,6 +623,7 @@ extension JVMFunctionBuilder {
         else { return nil }
         let fqName = symbol.fqName.map(context.interner.resolve).joined(separator: "/")
         guard fqName == "kotlin/time/Duration/plus",
+              let mangled = program.durationParameterMangledName("plus", symbol: callee),
               let receiverValue = try receiverValue ?? receiver.map(requireValue) ?? implicitExtensionReceiver(id)
         else { return nil }
         let lhs = try durationRawValue(receiverValue)
@@ -598,7 +631,7 @@ extension JVMFunctionBuilder {
         let resolved = try expectedResult ?? program.expressionType(id)
         let resolvedResult = resolved.referenceName == "kotlin/time/Duration" && resolved.isNullable ? .long : resolved
         return JVMIntrinsicResult(value: try jdkCall(
-            "kotlin/time/Duration", "plus-LRDsOJo", [.long, .long], .long,
+            "kotlin/time/Duration", mangled, [.long, .long], .long,
             arguments: [lhs, rhs], resolved: resolvedResult
         ))
     }

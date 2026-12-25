@@ -326,19 +326,6 @@ extension CallLowerer {
         return sema.symbols.functionSignature(for: symbol)?.canThrow == true
     }
 
-    // The raw runtime bridge only applies when Sema has no selected
-    // declaration and the actual nominal receiver is kotlin.CharArray.
-    func unresolvedCharArrayConcatCallee(
-        memberName: InternedString, receiverType: TypeID, argumentCount: Int,
-        sema: SemaModule, interner: StringInterner
-    ) -> InternedString? {
-        guard argumentCount == 0, memberName == interner.intern("concatToString") else { return nil }
-        let knownNames = KnownCompilerNames(interner: interner)
-        guard resolveClassTypeSymbol(receiverType, sema: sema)?.symbol.fqName == knownNames.kotlinCharArrayFQName
-        else { return nil }
-        return interner.intern("kk_chararray_concatToString")
-    }
-
     func loweredMemberCalleeName(
         chosenCallee: SymbolID?,
         fallback: InternedString,
@@ -382,14 +369,6 @@ extension CallLowerer {
            let compatibilityCallee = sequenceMemberCompatibilityCallee(
                memberName: fallback, receiverExpr: receiverExpr, receiverType: receiverType,
                sourceArgumentCount: callArgumentCount, sema: sema, interner: interner
-           )
-        {
-            return compatibilityCallee
-        }
-        if chosenCallee == nil,
-           let compatibilityCallee = unresolvedCharArrayConcatCallee(
-               memberName: fallback, receiverType: receiverType, argumentCount: callArgumentCount,
-               sema: sema, interner: interner
            )
         {
             return compatibilityCallee
@@ -465,8 +444,8 @@ extension CallLowerer {
                 switch fallbackName {
                 case "execute":
                     return interner.intern("kk_worker_execute")
-                case "executeAfter":
-                    return interner.intern("kk_worker_execute_after")
+                // executeAfter is a Kotlin wrapper: its negative-delay
+                // validation must run before the private external call.
                 case "requestTermination":
                     return interner.intern("kk_worker_request_termination")
                 default:

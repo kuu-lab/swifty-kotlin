@@ -31,8 +31,9 @@ extension CallLowerer {
         guard let (_, symbol) = resolveClassTypeSymbol(receiverType, sema: sema) else {
             return false
         }
-        let symbolName = interner.resolve(symbol.name)
-        return symbolName == "Iterable" || symbolName == "Collection"
+        let knownNames = KnownCompilerNames(interner: interner)
+        return symbol.fqName == knownNames.kotlinCollectionsIterableFQName
+            || symbol.name == knownNames.collection
     }
 
     func isConcreteListLikeType(
