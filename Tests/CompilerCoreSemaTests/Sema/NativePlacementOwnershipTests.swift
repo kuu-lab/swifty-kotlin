@@ -60,9 +60,53 @@ func nativePlacementUsesSourceOrSyntheticNominal(hasSource: Bool) throws {
         fqName: ["kotlinx", "cinterop", "NativeFreeablePlacement"].map(ctx.interner.intern)
     ))
     #expect(sema.symbols.directSupertypes(for: freeable).contains(placement.id))
+    let rawName = ctx.interner.intern("allocRaw")
+    let rawMethods = sema.symbols.lookupAll(fqName: fqn + [rawName])
+        .filter { sema.symbols.symbol($0)?.kind == .function }
+    let raw = try #require(rawMethods.count == 1 ? rawMethods.first : nil)
+    #expect(sema.symbols.parentSymbol(for: raw) == placement.id)
+    #expect(sema.symbols.isSourceBackedSymbol(raw) == hasSource)
+    #expect(sema.symbols.isSyntheticStubSymbol(raw) == !hasSource)
+    #expect(sema.bundledIndex.contains(ownerFQName: fqn, name: rawName, arity: 2) == hasSource)
+    let rawSignature = try #require(sema.symbols.functionSignature(for: raw))
+    #expect(rawSignature.parameterTypes == [sema.types.longType, sema.types.intType])
+    #expect(rawSignature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve) == ["size", "align"])
+    let pointer = try #require(sema.symbols.lookupNominal(
+        fqName: ["kotlinx", "cinterop", "NativePtr"].map(ctx.interner.intern)
+    ))
+    #expect(rawSignature.returnType == sema.types.make(.classType(ClassType(
+        classSymbol: pointer, args: [], nullability: .nonNull
+    ))))
+    #expect(sema.symbols.externalLinkName(for: raw) == "kk_arena_alloc_raw")
+    #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == raw })
     let module = try #require(ctx.kir)
     let dump = module.dump(interner: ctx.interner, symbols: sema.symbols)
     for abi in ["kk_arena_alloc_var", "kk_arena_alloc_array", "kk_arena_alloc_raw"] {
         #expect(dump.contains("call \(abi) "), "\(abi)")
     }
+}
+
+@Test(arguments: [NativeStdlibOwnershipMode.source, .artifact])
+func nativePlacementRawAllocationKeepsOrdinaryLinkedMember(mode: NativeStdlibOwnershipMode) throws {
+    let ctx = try mode.context(for: """
+        import kotlinx.cinterop.NativePlacement
+        import kotlinx.cinterop.NativePtr
+        fun raw(scope: NativePlacement): NativePtr = scope.allocRaw(size = 64L, align = 32)
+        """)
+    let sema = try #require(ctx.sema)
+    let ast = try #require(ctx.ast)
+    let ownerFQName = ["kotlinx", "cinterop", "NativePlacement"].map(ctx.interner.intern)
+    let owner = try #require(sema.symbols.lookupNominal(fqName: ownerFQName))
+    let rawName = ctx.interner.intern("allocRaw")
+    let candidates = sema.symbols.lookupAll(fqName: ownerFQName + [rawName])
+        .filter { sema.symbols.symbol($0)?.kind == .function }
+    let raw = try #require(candidates.count == 1 ? candidates.first : nil)
+    #expect(sema.symbols.parentSymbol(for: raw) == owner)
+    #expect(mode.matchesOrigin(of: raw, in: ctx))
+    #expect(sema.symbols.externalLinkName(for: raw) == "kk_arena_alloc_raw")
+    #expect(sema.bundledIndex.contains(ownerFQName: ownerFQName, name: rawName, arity: 2))
+    let calls = memberCallExprIDs(named: "allocRaw", in: ast, interner: ctx.interner)
+        .filter { isUserSourceExpr($0, in: ctx) }
+    let call = try #require(calls.count == 1 ? calls.first : nil)
+    #expect(sema.bindings.callBinding(for: call)?.chosenCallee == raw)
 }
