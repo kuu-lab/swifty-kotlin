@@ -78,10 +78,19 @@ kswiftk_setup_compile_cache_env() {
     fi
 }
 
-# Return 0 if Tests/ contains any Swift file importing XCTest.
+# Return 0 if XCTest is imported, 1 if not, and >1 on scan errors.
 kswiftk_tests_use_xctest() {
-    local repo_root="$1"
-    [[ -d "$repo_root/Tests" ]] && grep -rq --include='*.swift' "import XCTest" "$repo_root/Tests"
+    local repo_root="$1" status
+    [[ -d "$repo_root/Tests" ]] || return 1
+    if grep -rq --include='*.swift' "import XCTest" "$repo_root/Tests"; then
+        return 0
+    else
+        status=$?
+    fi
+    if (( status != 1 )); then
+        echo "error: failed to scan Swift test sources for XCTest imports." >&2
+    fi
+    return "$status"
 }
 
 # Append opt-in CI fast-build flags when KSWIFTK_CI_FAST_BUILD=1.
@@ -103,7 +112,11 @@ kswiftk_append_fast_build_flags() {
     local uses_xctest="${4:-}"
     if [[ -z "$uses_xctest" ]]; then
         uses_xctest=false
-        kswiftk_tests_use_xctest "$repo_root" && uses_xctest=true
+        if kswiftk_tests_use_xctest "$repo_root"; then
+            uses_xctest=true
+        elif (( $? != 1 )); then
+            return 2
+        fi
     fi
     if [[ "$uses_xctest" == false ]]; then
         __flags_array+=(--disable-xctest)
