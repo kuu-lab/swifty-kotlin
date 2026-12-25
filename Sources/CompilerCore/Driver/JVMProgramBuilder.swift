@@ -1141,6 +1141,7 @@ final class JVMFunctionBuilder {
             return try binary(op, lhs, rhs, id)
         case let .unaryExpr(op, operand, _):
             if let call = try inlineCall([], receiver: operand, id: id)
+                ?? textLibraryCall([], receiver: operand, id: id)
                 ?? sourceCall([], receiver: operand, id: id) { return call.value }
             if op == .unaryMinus, case let .intLiteral(n, _) = arena.expr(operand), n == 2_147_483_648,
                try program.expressionType(id) == .int { return try constant(.int(.min), .int) }
