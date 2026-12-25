@@ -4,22 +4,21 @@ func nominalRangeElementType(
     sema: SemaModule,
     interner: StringInterner
 ) -> TypeID? {
-    let nonNullType = sema.types.makeNonNullable(rangeType)
-    guard let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema) else {
+    guard let kind = MemberRuntimeDispatch.rangeReceiverKind(
+        for: rangeType, sema: sema, interner: interner
+    ) else {
         return nil
     }
-
-    let knownNames = KnownCompilerNames(interner: interner)
-    switch symbol.name {
-    case knownNames.intRange, knownNames.intProgression:
+    switch kind {
+    case .intRange, .intProgression:
         return sema.types.intType
-    case knownNames.longRange, knownNames.longProgression:
+    case .longRange, .longProgression:
         return sema.types.longType
-    case knownNames.uintRange, knownNames.uintProgression:
+    case .uintRange, .uintProgression:
         return sema.types.uintType
-    case knownNames.ulongRange, knownNames.ulongProgression:
+    case .ulongRange, .ulongProgression:
         return sema.types.ulongType
-    case knownNames.charRange, knownNames.charProgression:
+    case .charRange, .charProgression:
         return sema.types.charType
     default:
         return nil
@@ -413,28 +412,22 @@ struct TypeCheckHelpers {
         if isRangeExpr, iterableType == sema.types.ulongType {
             return sema.types.ulongType
         }
-        if let (_, symbol) = resolveClassTypeSymbol(iterableType, sema: sema)
-        {
-            let knownNames = KnownCompilerNames(interner: interner)
-            switch symbol.name {
-            case knownNames.intRange, knownNames.intProgression:
-                return sema.types.intType
-            case knownNames.longRange, knownNames.longProgression:
-                return sema.types.longType
-            case knownNames.uintRange, knownNames.uintProgression:
-                return sema.types.uintType
-            case knownNames.ulongRange, knownNames.ulongProgression:
-                return sema.types.ulongType
-            case knownNames.charRange, knownNames.charProgression:
-                return sema.types.charType
-            default:
-                break
-            }
+        if let element = nominalRangeElementType(for: iterableType, sema: sema, interner: interner) {
+            return element
         }
         if let entryType = mapEntryElementType(for: iterableType, sema: sema, interner: interner) {
             return entryType
         }
-        if let arrayElement = arrayElementType(for: iterableType, sema: sema, interner: interner) {
+        // The generic element helper also extracts the first type argument
+        // from arbitrary classes. A type argument alone is not an iterator
+        // convention. Keep the bootstrap route only for nominal iterable
+        // receivers and arrays; ordinary operator resolution precedes this.
+        let classifier = ReceiverClassifier(sema: sema, interner: interner)
+        if classifier.isArrayLikeType(iterableType)
+            || classifier.isIterableSubtypeType(iterableType)
+            || classifier.isSequenceSubtypeType(iterableType),
+           let arrayElement = arrayElementType(for: iterableType, sema: sema, interner: interner)
+        {
             return arrayElement
         }
         if let customElement = customIteratorElementType(for: iterableType, sema: sema, interner: interner) {
@@ -751,9 +744,8 @@ struct TypeCheckHelpers {
         case knownNames.collect:
             guard argumentCount >= 1 else { return nil }
             return sema.types.unitType
-        case knownNames.mapMember, knownNames.filter, knownNames.take,
+        case knownNames.mapMember, knownNames.take,
              knownNames.transform, knownNames.takeWhile, knownNames.dropWhile,
-             knownNames.flatMapMerge,
              knownNames.buffer, knownNames.conflate, knownNames.flowOn,
              knownNames.debounce, knownNames.sample,
              knownNames.zip, knownNames.combine, knownNames.merge:
