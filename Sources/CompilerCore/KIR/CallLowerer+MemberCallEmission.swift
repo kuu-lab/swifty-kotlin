@@ -279,6 +279,21 @@ extension CallLowerer {
         return result
     }
 
+    // This ABI adapter implements the standard floating range coercion
+    // overload. A real lexical overload owns its own arguments and result.
+    func shouldLowerFloatingRangeCoercion(
+        chosenCallee: SymbolID?,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> Bool {
+        guard let chosenCallee,
+              sema.symbols.isSourceBackedSymbol(chosenCallee),
+              !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+        else { return true }
+        let names = KnownCompilerNames(interner: interner)
+        return sema.symbols.symbol(chosenCallee)?.fqName == names.kotlinRangesPackage + [names.coerceIn]
+    }
+
     func sequenceBuilderRuntimeCalleeName(
         chosenCallee: SymbolID?,
         calleeName: InternedString,
@@ -1005,7 +1020,8 @@ extension CallLowerer {
             : chosenCallee
         if calleeName == knownNames.coerceIn,
            sourceArgExprs.count == 1,
-           sema.bindings.isFloatingPointRangeExpr(sourceArgExprs[0])
+           sema.bindings.isFloatingPointRangeExpr(sourceArgExprs[0]),
+           shouldLowerFloatingRangeCoercion(chosenCallee: chosenCallee, sema: sema, interner: interner)
         {
             let receiverType = sema.types.makeNonNullable(
                 receiver.type(in: sema) ?? sema.types.anyType
