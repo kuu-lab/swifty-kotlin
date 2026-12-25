@@ -636,7 +636,52 @@ private fun caseCharSequenceRunningReduce() {
     println(runningEscape("ab")); println(runningEscape("ac"))
 }
 
+private class ForwardReduceObserved(private var value: String, private val mode: Int): CharSequence {
+    var trace = ""
+    override val length: Int get() {
+        trace += "L${value.length};"
+        return value.length
+    }
+    override fun get(index: Int): Char {
+        trace += "G$index;"
+        val result = value[index]
+        if (index == 0) {
+            if (mode == 1) value += "z"
+            if (mode == 2) value = value.substring(0, 1)
+            if (mode == 3) error("first character")
+        }
+        return result
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.substring(startIndex, endIndex)
+    fun combine(index: Int, acc: Char, element: Char): Char {
+        trace += "C$index:$acc:$element;"
+        return element
+    }
+}
+
+private fun caseForwardReduceObserved() {
+    for (mode in 0..3) {
+        val a = ForwardReduceObserved("abc", mode)
+        try { println(a.reduce { acc, element -> a.combine(-1, acc, element) }) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(a.trace)
+        val b = ForwardReduceObserved("abc", mode)
+        try { println(b.reduceOrNull { acc, element -> b.combine(-1, acc, element) }) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(b.trace)
+        val c = ForwardReduceObserved("abc", mode)
+        try { println(c.reduceIndexed { index, acc, element -> c.combine(index, acc, element) }) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(c.trace)
+        val d = ForwardReduceObserved("abc", mode)
+        try { println(d.reduceIndexedOrNull { index, acc, element -> d.combine(index, acc, element) }) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(d.trace)
+    }
+}
+
 private fun caseOwnedM19MutableSequencesAndHigherOrderVariants() {
+    caseForwardReduceObserved()
     var reduction = StringBuilder("ab")
     println(reduction.reduce { a, c -> if (c == 'b') reduction.append('c'); c })
     reduction = StringBuilder("ab"); println(reduction.reduceIndexedOrNull { i, a, c -> if (c == 'b') reduction.append('c'); c })
