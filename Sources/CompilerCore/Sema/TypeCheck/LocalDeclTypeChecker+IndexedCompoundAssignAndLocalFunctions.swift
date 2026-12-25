@@ -768,6 +768,11 @@ extension LocalDeclTypeChecker {
         let ast = ctx.ast
         let sema = ctx.sema
         let interner = ctx.interner
+        if !isAnonymousFunction {
+            DataFlowSemaPhase.validateDistinctNamedFunctionValueParameters(
+                valueParams, range: range, diagnostics: sema.diagnostics
+            )
+        }
         let localFunAnnotationRecords = driver.helpers.localDeclarationAnnotationRecords(for: id, ctx: ctx)
         let localFunOptInMarkers = driver.helpers.optInMarkers(
             from: localFunAnnotationRecords,

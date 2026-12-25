@@ -142,6 +142,7 @@ enum DiagnosticRegistry {
         "OPT_IN_USAGE": ["KSWIFTK-SEMA-OPT-IN"],
         "UNCHECKED_IS": ["KSWIFTK-SEMA-ERASED-TYPE"],
         "CANNOT_CHECK_FOR_ERASED": ["KSWIFTK-SEMA-ERASED-TYPE"],
+        "REDECLARATION": ["KSWIFTK-TYPE-0002"],
         "ANNOTATION_TARGET": ["KSWIFTK-SEMA-ANNOTATION-TARGET"],
         "INAPPLICABLE_OPERATOR_MODIFIER": ["KSWIFTK-SEMA-OPERATOR-RESULT-TYPE"],
         "NON_REPEATABLE_ANNOTATION": ["KSWIFTK-SEMA-ANNOTATION-NOT-REPEATABLE"],
@@ -1507,6 +1508,12 @@ enum DiagnosticRegistry {
 
 
     static let typeDescriptors: [DiagnosticDescriptor] = [
+        DiagnosticDescriptor(
+            code: "KSWIFTK-TYPE-0002",
+            pass: "TYPE",
+            defaultSeverity: .error,
+            summary: "Duplicate function parameter name."
+        ),
         DiagnosticDescriptor(
             code: "KSWIFTK-TYPE-0003",
             pass: "TYPE",
