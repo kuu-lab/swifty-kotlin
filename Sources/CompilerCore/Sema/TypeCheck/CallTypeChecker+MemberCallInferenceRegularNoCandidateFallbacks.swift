@@ -11,12 +11,18 @@ extension CallTypeChecker {
     ) -> TypeID? {
         let invocationLocals = locals
         let isSuperReceiver = if case .superRef = request.ast.arena.expr(request.receiverID) { true } else { false }
-        let memberProperty = driver.helpers.lookupMemberProperty(
-            named: request.calleeName,
-            receiverType: memberLookupType,
-            receiverDeclaration: request.receiverDeclaration,
-            sema: request.sema
-        )
+        // The ordinary non-null member property is not an applicable
+        // callable-value candidate on a direct nullable receiver. Continue
+        // through lexical/extension property lookup instead.
+        let memberProperty = !request.safeCall && !isSuperReceiver
+            && request.sema.types.nullability(of: memberLookupType) == .nullable
+            ? nil
+            : driver.helpers.lookupMemberProperty(
+                named: request.calleeName,
+                receiverType: memberLookupType,
+                receiverDeclaration: request.receiverDeclaration,
+                sema: request.sema
+            )
         if !isClassNameReceiver, !isSuperReceiver,
            !request.args.isEmpty || request.ast.arena.isExplicitCall(request.id), memberProperty == nil,
            maximumPropertyPriority.map({ $0 >= 1 }) ?? true {
