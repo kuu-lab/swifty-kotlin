@@ -232,6 +232,12 @@ inputs into executable suites.
   `reflection_parameter_names_jvm.kt` preserve the original distinct owned
   JVM class/stock-producer fixtures and their fixed outputs. Both declare
   Counter and have differing mutable-reference vs reflection contracts.
+- `produce_inapplicable_scope_extension.kt` and
+  `produce_same_arity_wrong_type.kt` each retain their own top-level
+  `CoroutineScope.produce` overload and imported fallback candidate set.
+  Joining them or another coroutine suite changes the lexical lookup scope,
+  which is the behavior under test. The separate source-only nearer user
+  overload regression remains in Swift.
 - `sequence_aliased_calls.kt` tests import alias resolution; aliasing
   `first` and `firstOrNull` would hide their ordinary implicit imports in a
   shared source file.

@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 // KUU-3720: An inapplicable nearer overload must not hide imported produce.
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.*

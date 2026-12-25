@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.*
 
