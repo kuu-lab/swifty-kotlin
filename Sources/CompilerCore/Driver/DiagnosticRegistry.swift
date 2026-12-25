@@ -145,7 +145,7 @@ enum DiagnosticRegistry {
         "CANNOT_CHECK_FOR_ERASED": ["KSWIFTK-SEMA-ERASED-TYPE"],
         "REDECLARATION": ["KSWIFTK-TYPE-0002"],
         "ANNOTATION_TARGET": ["KSWIFTK-SEMA-ANNOTATION-TARGET"],
-        "INAPPLICABLE_OPERATOR_MODIFIER": ["KSWIFTK-SEMA-OPERATOR-RESULT-TYPE"],
+        "INAPPLICABLE_OPERATOR_MODIFIER": ["KSWIFTK-SEMA-OPERATOR-RESULT-TYPE", "KSWIFTK-SEMA-OPERATOR-EQUALS-OVERRIDE"],
         "NON_REPEATABLE_ANNOTATION": ["KSWIFTK-SEMA-ANNOTATION-NOT-REPEATABLE"],
         "ANNOTATION_ARGUMENT_MUST_BE_CONST": ["KSWIFTK-SEMA-ANNOTATION-ARGUMENT-CONST"],
         // kotlinc K2 position-specific type-mismatch names (verified against
@@ -1249,6 +1249,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "An inner-class supertype requires a receiver of the containing class."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-OPERATOR-EQUALS-OVERRIDE",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Equality operator must override 'equals()' in Any."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0440",

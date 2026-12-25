@@ -1382,6 +1382,10 @@ struct DeclarationPositionValidator {
         name == "of" || operatorConvention(name) != nil
     }
 
+    static func operatorRequiresAnyEqualsOverride(_ name: String) -> Bool {
+        operatorConvention(name)?.eligibility == .equals
+    }
+
     enum OperatorResultRequirement {
         case boolean
         case int
