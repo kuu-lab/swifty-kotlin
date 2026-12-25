@@ -3018,6 +3018,63 @@ private fun caseEdgeKotlinTextIndexOfFirstPredicateEdgeCases() {
 
     // via function parameter (CharSequence receiver)
     println(findInParam("hello world"))
+    class IndexedFirstText(initial: String, private val rendered: String?, private val atGet: String?) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            val char = value[index]
+            if (index == 0 && atGet != null) value = atGet
+            return char
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+        override fun toString(): String {
+            events.add("toString")
+            return rendered ?: error("rendered")
+        }
+    }
+    val firstInputs = listOf(
+        Triple("az", "aa", null), Triple("aa", "za", null), Triple("az", null, null),
+        Triple("ab", "ab", "abz"), Triple("abc", "abc", "a"),
+        Triple("", "z", null), Triple("\u0000a", "aa", null), Triple("\uD800x", "x", null)
+    )
+    for ((initial, rendered, atGet) in firstInputs) {
+        val receiver = IndexedFirstText(initial, rendered, atGet)
+        try {
+            println(receiver.indexOfFirst { char ->
+                receiver.events.add("predicate:${char.code}")
+                char == 'z' || char == '\u0000' || char == '\uD800'
+            })
+        } catch (_: IndexOutOfBoundsException) { println("first:index-error") }
+        catch (error: IllegalStateException) { println(error.message) }
+        println(receiver.events)
+    }
+    for (replacement in listOf("abz", "a")) {
+        val receiver = IndexedFirstText("ab", "ab", null)
+        try {
+            println(receiver.indexOfFirst { char ->
+                receiver.events.add("predicate:${char.code}")
+                if (char == 'a') receiver.value = replacement
+                char == 'z'
+            })
+        } catch (_: IndexOutOfBoundsException) { println("first:index-error") }
+        println(receiver.events)
+    }
+    val failure = IndexedFirstText("ab", "ab", null)
+    try {
+        failure.indexOfFirst { char ->
+            failure.events.add("predicate:${char.code}")
+            error("first:callback")
+        }
+    } catch (error: IllegalStateException) { println(error.message) }
+    println(failure.events)
+    fun indexedFirstNonlocal(): String {
+        "ab".indexOfFirst { if (it == 'a') return "first:nonlocal"; false }
+        return "missed"
+    }
+    println(indexedFirstNonlocal())
 }
 
 fun firstAny(value: CharSequence, chars: CharArray, start: Int, ignore: Boolean): Int {
