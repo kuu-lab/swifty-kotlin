@@ -5525,6 +5525,14 @@ fun <L : List<Int>> diffAbstractViewBoundedIndex(list: L): Int = list.indexOf(7)
 fun <L : List<Int>> diffAbstractViewBoundedLastIndex(list: L): Int = list.lastIndexOf(7)
 fun <L : List<Int>> diffAbstractViewBoundedSubList(list: L): Int = list.subList(0, 1)[0]
 
+private class DiffAbstractMutableViewList(private val backing: MutableList<Int?>) : AbstractMutableList<Int?>() {
+    override val size: Int get() = backing.size
+    override fun get(index: Int): Int? = backing[index]
+    override fun add(index: Int, element: Int?) { backing.add(index, element); modCount++ }
+    override fun removeAt(index: Int): Int? { val old = backing.removeAt(index); modCount++; return old }
+    override fun set(index: Int, element: Int?): Int? = backing.set(index, element)
+}
+
 private fun caseAbstractListSemantics() {
     val abstract: AbstractList<Int> = DiffAbstractOverrideList()
     val list: List<Int> = abstract
@@ -5597,6 +5605,28 @@ private fun caseAbstractListSemantics() {
     try { view[-1] } catch (e: IndexOutOfBoundsException) { println("view-negative") }
     try { view[3] } catch (e: IndexOutOfBoundsException) { println("view-past-end") }
     println(widened.subList(4, 4).size)
+
+    val mutable: AbstractMutableList<Int?> = DiffAbstractMutableViewList(mutableListOf(1, null, 1, 3))
+    val equal: AbstractList<Int?> = DiffAbstractViewList(mutableListOf(1, null, 1, 3))
+    println(mutable.equals(equal))
+    println(equal.equals(mutable))
+    println(mutable.hashCode() == equal.hashCode())
+    println(mutable.equals(listOf(3, null, 1, 1)))
+    println(mutable.equals(listOf(1)))
+    println(mutable.equals(null))
+    val mutableView = mutable.subList(1, 4)
+    println(mutableView[0])
+    println(mutableView[2])
+    println(mutable.listIterator(4).hasNext())
+    try { mutable.listIterator(-1) } catch (e: IndexOutOfBoundsException) { println("mutable-iterator-negative") }
+    try { mutable.listIterator(5) } catch (e: IndexOutOfBoundsException) { println("mutable-iterator-past-end") }
+    try { mutable.addAll(5, emptyList<Int?>()) } catch (e: IndexOutOfBoundsException) { println("mutable-addAll-past-end") }
+    try { mutable.subList(-1, 1) } catch (e: IndexOutOfBoundsException) { println("mutable-sub-negative") }
+    try { mutable.subList(0, 5) } catch (e: IndexOutOfBoundsException) { println("mutable-sub-past-end") }
+    try { mutable.subList(2, 1) } catch (e: IllegalArgumentException) { println("mutable-sub-reversed") }
+    try { mutableView[-1] } catch (e: IndexOutOfBoundsException) { println("mutable-view-negative") }
+    try { mutableView[3] } catch (e: IndexOutOfBoundsException) { println("mutable-view-past-end") }
+    println(mutable.subList(4, 4).size)
 }
 
 private fun caseListIteratorAtIndexAndAddAllAtIndex() {
