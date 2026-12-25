@@ -87,6 +87,14 @@ extension JVMClasspathIndex {
         }
         arraysSource += "\n                }\n            }\n"
         let declarations: [(String, String, UInt16, String?, [JVMForeignMethod])] = [
+            ("java/lang/Object", """
+            package java.lang
+            open class Object {
+                external fun getClass(): java.lang.Class<*>
+            }
+            """, 0x0001, nil, [
+                method("java/lang/Object", "getClass", [], .reference("java/lang/Class", nullable: false)),
+            ]),
             ("java/lang/String", """
             package java.lang
             class String(value: kotlin.String) {
