@@ -154,6 +154,25 @@ enum JVMBuiltins {
                 }
                 for operation in ["inc", "dec"] { functions.append(root.function(operation, own, flags: 262)) }
             }
+            // Integral range operators are primitive members, not the generic
+            // Comparable extension. Preserve their Kotlin built-ins signatures
+            // so external consumers infer the actual iterable range type.
+            let integralRangeOperands = ["Byte", "Short", "Int", "Long"]
+            if integralRangeOperands.contains(name) || name == "Char" {
+                let operands = name == "Char" ? ["Char"] : integralRangeOperands
+                for other in operands {
+                    let range = name == "Char" ? "CharRange" : [name, other].contains("Long") ? "LongRange" : "IntRange"
+                    let rangeType = root.type("kotlin/ranges/" + range)
+                    let parameters = [("other", root.type("kotlin/" + other))]
+                    functions.append(root.function("rangeTo", rangeType, parameters, flags: 262))
+                    // Open-ended ranges currently have a physical until(Int, Int)
+                    // runtime target only. Do not advertise the other intrinsic
+                    // overloads until their JVM ABI implementations are present.
+                    if name == "Int", other == "Int" {
+                        functions.append(root.function("rangeUntil", rangeType, parameters, flags: 262))
+                    }
+                }
+            }
             if ["Int", "Long", "Boolean"].contains(name) {
                 for operation in ["and", "or", "xor"] {
                     functions.append(root.function(operation, own, [("other", own)], flags: 518))
