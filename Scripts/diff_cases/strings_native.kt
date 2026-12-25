@@ -952,6 +952,59 @@ private fun caseStringBuilderAndStringChunkWindowZip() {
     println(chars.zipWithNext())
     println(string.zipWithNext { left, right -> "$left$right" })
     println(chars.zipWithNext { left, right -> "$left$right" })
+    class ZipTraceText(var value: String, val label: String, val events: MutableList<String>) : CharSequence {
+        override val length: Int
+            get() { events.add("$label:length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("$label:get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for ((a, b) in listOf("abc" to "xy", "" to "z", "\u0000\uD800" to "\u0000\uDC00")) {
+        val trace = mutableListOf<String>()
+        val left = ZipTraceText(a, "left", trace)
+        val right = ZipTraceText(b, "right", trace)
+        println(left.zip(right).map { "${it.first.code}:${it.second.code}" })
+        println(trace)
+        trace.clear()
+        println(left.zip(right) { x, y ->
+            trace.add("callback:${x.code}:${y.code}")
+            "${x.code}:${y.code}"
+        })
+        println(trace)
+    }
+    for (replacement in listOf("xyz", "")) {
+        val trace = mutableListOf<String>()
+        val left = ZipTraceText("ab", "left", trace)
+        val right = ZipTraceText("xy", "right", trace)
+        try {
+            println(left.zip(right) { x, y ->
+                trace.add("callback:${x.code}:${y.code}")
+                right.value = replacement
+                x
+            }.map { it.code })
+        } catch (_: IndexOutOfBoundsException) { println("zip:index-error") }
+        println(trace)
+    }
+    val failureTrace = mutableListOf<String>()
+    val failureLeft = ZipTraceText("ab", "left", failureTrace)
+    val failureRight = ZipTraceText("xy", "right", failureTrace)
+    try {
+        failureLeft.zip(failureRight) { x, y ->
+            failureTrace.add("callback:${x.code}:${y.code}")
+            error("zip:callback")
+        }
+    } catch (error: IllegalStateException) { println(error.message) }
+    println(failureTrace)
+    val infixLeft: CharSequence = "ab"
+    val infixRight: CharSequence = "xy"
+    println(infixLeft zip infixRight)
+    fun zipNonlocal(): String {
+        infixLeft.zip(infixRight) { _, _ -> return "zip:nonlocal" }
+        return "missed"
+    }
+    println(zipNonlocal())
 }
 
 private fun case_string_chunked_windowed_transform() {
