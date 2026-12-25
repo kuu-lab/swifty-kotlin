@@ -450,7 +450,7 @@ public operator fun <T> Sequence<T>.minus(elements: Sequence<T>): Sequence<T> {
         override fun iterator(): Iterator<T> {
             val removalElements = buildRemovalElements(elements)
             if (removalElements.isEmpty()) return source.iterator()
-            return source.minusRemoving(removalElements).iterator()
+            return source.filterNot { item -> removalElements.contains(item) }.iterator()
         }
     }
 }

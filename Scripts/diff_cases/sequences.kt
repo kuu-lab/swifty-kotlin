@@ -2422,6 +2422,81 @@ private fun case_sequence_plus_minus_collection_inputs() {
     println(sequenceOf(1, 2, 2, 3).minus(sequenceOf(2)).toList())
     println(sequenceOf(1, 2, 2, 3).minus(setOf(2)).toList())
 
+    val sequenceRemovalTrace = mutableListOf<String>()
+    var removedValue = 2
+    val removalSource = Sequence {
+        sequenceRemovalTrace.add("source-iterator")
+        listOf(1, 2, 3).iterator()
+    }
+    val removalValues = Sequence {
+        sequenceRemovalTrace.add("rhs-iterator:$removedValue")
+        listOf(removedValue).iterator()
+    }.onEach { sequenceRemovalTrace.add("rhs-next:$it") }
+    val sequenceRemoval = removalSource.minus(elements = removalValues)
+    println(sequenceRemovalTrace)
+    println(sequenceRemoval.toList())
+    removedValue = 3
+    println(sequenceRemoval.toList())
+    println(sequenceRemovalTrace)
+
+    val consumedRemoval = removalSource.minus(elements = sequenceOf(2).constrainOnce())
+    println(consumedRemoval.toList())
+    try {
+        consumedRemoval.iterator()
+        println("unexpected")
+    } catch (_: IllegalStateException) {
+        println("rhs-consumed")
+    }
+    sequenceRemovalTrace.clear()
+    val failingRemoval = removalSource.minus(elements = sequence<Int> {
+        sequenceRemovalTrace.add("rhs-start")
+        yield(2)
+        sequenceRemovalTrace.add("rhs-failure")
+        throw IllegalStateException("rhs")
+    })
+    try {
+        failingRemoval.iterator()
+        println("unexpected")
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+    println(sequenceRemovalTrace)
+    sequenceRemovalTrace.clear()
+    val failingSource = Sequence<Int> {
+        sequenceRemovalTrace.add("source-failure")
+        throw IllegalStateException("source")
+    }.minus(elements = sequenceOf(2).onEach { sequenceRemovalTrace.add("rhs-next:$it") })
+    try {
+        failingSource.iterator()
+        println("unexpected")
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+    println(sequenceRemovalTrace)
+
+    println(sequenceOf<Int?>(null, 1, null, 2, 1).minus(elements = sequenceOf<Int?>(null, 1, 1)).toList())
+    val emptyRemovalSource = sequenceOf(1).constrainOnce()
+    val emptySequenceRemoval = emptyRemovalSource.minus(elements = emptySequence<Int>())
+    println(emptySequenceRemoval === emptyRemovalSource)
+    println(emptySequenceRemoval.toList())
+
+    val sequenceEqualityTrace = mutableListOf<String>()
+    class SequenceRemovalValue(val label: String, val accepts: Boolean) {
+        override fun equals(other: Any?): Boolean {
+            if (other !is SequenceRemovalValue) return false
+            sequenceEqualityTrace.add("$label:${other.label}")
+            return accepts
+        }
+        override fun hashCode(): Int = 0
+    }
+    val removalStored = SequenceRemovalValue("stored", false)
+    val removalMatching = SequenceRemovalValue("matching", true)
+    val removalNonmatching = SequenceRemovalValue("nonmatching", false)
+    val asymmetricRemoval = sequenceOf(removalMatching, removalNonmatching)
+        .minus(elements = sequenceOf(removalStored))
+    println(asymmetricRemoval.map { it.label }.toList())
+    println(sequenceEqualityTrace)
+
     // The selected element overload must not flatten collection-valued T.
     val nestedList: Sequence<List<Int>> = sequenceOf(listOf(1))
     println(nestedList.plus<List<Int>>(element = listOf(2, 3)).toList())
