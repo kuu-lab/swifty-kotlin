@@ -2,7 +2,6 @@ import ParserProofs.GeneratedEnumCodes
 import ParserProofs.Runtime.LeanBatch
 import ParserProofs.SemaOverrideDispatch
 import Std.Data.HashMap
-import Std.Data.HashSet
 import Std.Data.HashSet.Lemmas
 
 set_option warningAsError true
@@ -136,32 +135,32 @@ namespace ParserProofs.Runtime.DiamondOverrideFFI
 
 open ParserProofs.DiamondOverride
 
-private def readIDs (context : USize) (limit offset : Nat) : IO (List Nat × Nat) := do
-  let count := (← LeanBatch.read context offset.toUSize).toNat
+private def readIDs (words : Array UInt64) (limit offset : Nat) : Option (List Nat × Nat) := do
+  let count := (← words[offset]?).toNat
   let endIndex := offset + 1 + count
   if endIndex > limit then
-    throw (IO.userError "Truncated diamond override symbol list")
+    return ← none
   let mut ids := []
   for index in [offset + 1:endIndex] do
-    ids := (← LeanBatch.read context index.toUSize).toNat :: ids
+    ids := (← words[index]?).toNat :: ids
   return (ids.reverse, endIndex)
 
-private def readProviders (context : USize) (limit offset : Nat) :
-    IO (List InterfaceProvider × Nat) := do
-  let count := (← LeanBatch.read context offset.toUSize).toNat
+private def readProviders (words : Array UInt64) (limit offset : Nat) :
+    Option (List InterfaceProvider × Nat) := do
+  let count := (← words[offset]?).toNat
   let endIndex := offset + 1 + 5 * count
   if endIndex > limit then
-    throw (IO.userError "Truncated diamond override providers")
+    return ← none
   let mut providers := []
   for index in [0:count] do
     let base := offset + 1 + 5 * index
-    let implementation := (← LeanBatch.read context base.toUSize).toNat
-    let directInterface := (← LeanBatch.read context (base + 1).toUSize).toNat
-    let ownerInterface := (← LeanBatch.read context (base + 2).toUSize).toNat
-    let depth := (← LeanBatch.read context (base + 3).toUSize).toNat
-    let flags ← LeanBatch.read context (base + 4).toUSize
+    let implementation := (← words[base]?).toNat
+    let directInterface := (← words[base + 1]?).toNat
+    let ownerInterface := (← words[base + 2]?).toNat
+    let depth := (← words[base + 3]?).toNat
+    let flags ← words[base + 4]?
     if flags >= 4 then
-      throw (IO.userError "Invalid diamond override provider flags")
+      return ← none
     providers := {
       implementation, directInterface, ownerInterface, depth
       isConcrete := flags &&& 1 != 0
@@ -169,15 +168,12 @@ private def readProviders (context : USize) (limit offset : Nat) :
     } :: providers
   return (providers.reverse, endIndex)
 
-private def writeConflict (context : USize) (conflict : Option Conflict) : IO Unit := do
+private def conflictWords (conflict : Option Conflict) : Array UInt64 :=
   let (kind, ids) : UInt64 × List Nat := match conflict with
     | none => (0, [])
     | some (.superclass providers) => (1, providers)
     | some (.interfaces providers) => (2, providers)
-  LeanBatch.append context kind
-  LeanBatch.append context (UInt64.ofNat ids.length)
-  for id in ids do
-    LeanBatch.append context (UInt64.ofNat id)
+  #[kind, UInt64.ofNat ids.length] ++ (ids.map UInt64.ofNat).toArray
 
 private structure ImplementationSummary where
   first : Option Nat := none
@@ -231,29 +227,42 @@ def fastDecide (ancestors : Std.HashMap Nat (Std.HashSet Nat)) (covered : Nat �
     (superclassMembers : List Nat) (providers : List InterfaceProvider) : Option Conflict :=
   classify superclassMembers (fastUncoveredProviders ancestors covered providers)
 
-@[export kswiftk_lean_diamond_override_compute]
-def compute (context inputCount : USize) : IO Unit := do
-  let limit := inputCount.toNat
-  let bucketCount := (← LeanBatch.read context 0).toNat
-  let ownerCount := (← LeanBatch.read context 1).toNat
-  if 2 + 2 * ownerCount + 3 * bucketCount > limit then
-    throw (IO.userError "Truncated diamond override input")
+private def compute (words : Array UInt64) : Option (Array UInt64) := do
+  let limit := words.size
+  let bucketCount := (← words[0]?).toNat
+  let ownerCount := (← words[1]?).toNat
+  if 2 + 2 * ownerCount + 3 * bucketCount > limit then return ← none
   let mut next := 2
   let mut ancestors : Std.HashMap Nat (Std.HashSet Nat) := {}
   for _ in [0:ownerCount] do
-    let owner := (← LeanBatch.read context next.toUSize).toNat
-    let (inherited, endIndex) ← readIDs context limit (next + 1)
+    let owner := (← words[next]?).toNat
+    let (inherited, endIndex) ← readIDs words limit (next + 1)
     ancestors := ancestors.insert owner (Std.HashSet.ofList inherited)
     next := endIndex
+  let mut output := #[]
   for _ in [0:bucketCount] do
-    let (superclassMembers, coveredOffset) ← readIDs context limit next
-    let (covered, providersOffset) ← readIDs context limit coveredOffset
-    let (providers, endIndex) ← readProviders context limit providersOffset
+    let (superclassMembers, coveredOffset) ← readIDs words limit next
+    let (covered, providersOffset) ← readIDs words limit coveredOffset
+    let (providers, endIndex) ← readProviders words limit providersOffset
     let coveredOwners := Std.HashSet.ofList covered
-    writeConflict context (fastDecide ancestors coveredOwners.contains superclassMembers providers)
+    for word in conflictWords (fastDecide ancestors coveredOwners.contains superclassMembers providers) do
+      output := output.push word
     next := endIndex
-  if next != limit then
-    throw (IO.userError "Trailing diamond override input")
+  if next != limit then return ← none
+  return output
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  conflicts : Array UInt64
+
+-- @describe word ParserProofs.Runtime.DiamondOverrideFFI.run
+def run (input : Input) : Result :=
+  match compute input.words with
+  | some words => ⟨true, words⟩
+  | none => ⟨false, #[]⟩
 
 end ParserProofs.Runtime.DiamondOverrideFFI
 

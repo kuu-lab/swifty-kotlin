@@ -3,7 +3,7 @@ import ParserProofs.FrontendLiterals
 import ParserProofs.Runtime.FrontendLexerRuntime
 import ParserProofs.Runtime.TokenInput
 import ParserProofs.Runtime.TypeArgumentScans
-import Std.Data.HashSet
+import Std.Data.HashSet.Basic
 
 set_option warningAsError true
 
@@ -165,19 +165,6 @@ end TypeArguments.FFI
 
 
 set_option warningAsError true
-
-namespace CharacterLiteralRecovery.FFI
-
-@[extern "kswiftk_lean_character_literal_recovery_byte"]
-private opaque byteAt (base count index : USize) : UInt8
-
-@[export kswiftk_lean_character_literal_recovery_scan]
-def scanBytes (base count start : USize) : UInt64 :=
-  let (endOffset, closed) := scan (fun index => byteAt base count index.toUSize) start.toNat (count.toNat - start.toNat)
-  let closedBit : UInt64 := if closed then 1 else 0
-  (endOffset.toUInt64 <<< 1) ||| closedBit
-
-end CharacterLiteralRecovery.FFI
 
 
 set_option warningAsError true
@@ -671,13 +658,30 @@ def run (input : Input) : Result :=
 end ParserProofs.Runtime.LongBranchLiteralScan
 
 
-namespace RawStringLineEndings.FFI
+namespace ParserProofs.Runtime.RawStringLineEndings
 
-@[export kswiftk_lean_normalize_raw_string_line_endings]
-def normalize (bytes : ByteArray) : ByteArray :=
-  RawStringLineEndings.normalize bytes
+structure Input where
+  bytes : ByteArray
 
-end RawStringLineEndings.FFI
+structure Result where
+  byteCount : UInt64
+  packedBytes : Array UInt64
+
+-- @describe word ParserProofs.Runtime.RawStringLineEndings.run
+def run (input : Input) : Result := Id.run do
+  let bytes := _root_.RawStringLineEndings.normalize input.bytes
+  let mut words := #[]
+  let mut word : UInt64 := 0
+  for i in [:bytes.size] do
+    word := word ||| (bytes[i]!.toUInt64 <<< UInt64.ofNat (8 * (i % 8)))
+    if i % 8 == 7 then
+      words := words.push word
+      word := 0
+  if bytes.size % 8 != 0 then
+    words := words.push word
+  return ⟨bytes.size.toUInt64, words⟩
+
+end ParserProofs.Runtime.RawStringLineEndings
 
 /-
 Record-shaped raw string quote-run body length for the generated scalar binding.
