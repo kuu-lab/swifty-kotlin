@@ -1049,6 +1049,7 @@ package struct KnownCompilerNames {
         // extension lookup; no importless migration candidate is needed.
         atomicMigrationReceiverFQNames = atomicScalarFactoryFQNames.subtracting([
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicBooleanName], // Ordinary members.
+            [java, util, javaConcurrent, javaAtomic, atomicBooleanName], // Ordinary Native members.
             [kotlin, kotlinConcurrent, atomicArrayName],
             // These scalar classes already declare their core members.
             // Their helper extensions must follow ordinary import scope.
