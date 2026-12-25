@@ -253,7 +253,7 @@ structure Input where
 structure Result where
   accepted : Bool
 
--- @describe word ParserProofs.Runtime.ExtensionCallTypeArguments.run
+-- @describe scalar ParserProofs.Runtime.ExtensionCallTypeArguments.run
 def run (input : Input) : Result :=
   ⟨explicitTypeArgsMatch
     input.hasExplicitTypeArgs input.isConstructor
