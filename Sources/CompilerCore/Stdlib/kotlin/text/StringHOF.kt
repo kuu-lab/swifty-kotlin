@@ -146,7 +146,7 @@ public inline fun CharSequence.filter(predicate: (Char) -> Boolean): CharSequenc
         if (predicate(c)) sb.append(c)
         i++
     }
-    return sb.toString()
+    return sb
 }
 
 public inline fun CharSequence.filterIndexed(predicate: (index: Int, Char) -> Boolean): CharSequence {

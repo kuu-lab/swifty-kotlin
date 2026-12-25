@@ -2809,6 +2809,57 @@ private fun caseEdgeStringHOFFilter() {
     println("hello".filter { it == 'z' })
     println("aaa".filter { it == 'a' })
     println("".filter { it == 'a' })
+    class FilterBuilderText(var value: String) : CharSequence {
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (input in listOf("", "ab", "\u0000\uD800\uDC00", "zzz")) {
+        val receiver = FilterBuilderText(input)
+        val selected: CharSequence = receiver.filter { char ->
+            receiver.events.add("predicate:${char.code}")
+            char != 'z'
+        }
+        println(selected.map { it.code })
+        println("${selected is StringBuilder}:${selected === receiver}:${receiver.events}")
+        if (selected is StringBuilder) {
+            selected.append('!')
+            println(selected.map { it.code })
+        }
+        println(receiver.value.map { it.code })
+        val second: CharSequence = receiver.filter { false }
+        val third: CharSequence = receiver.filter { false }
+        println("${second is StringBuilder}:${second === third}")
+    }
+    for (replacement in listOf("abz", "a")) {
+        val receiver = FilterBuilderText("ab")
+        try {
+            val selected = receiver.filter { char ->
+                receiver.events.add("predicate:${char.code}")
+                receiver.value = replacement
+                true
+            }
+            println(selected.map { it.code })
+        } catch (_: IndexOutOfBoundsException) { println("filter:index-error") }
+        println(receiver.events)
+    }
+    val filterDestinationText = FilterBuilderText("ab")
+    val filterDestination = StringBuilder("seed")
+    println(filterDestinationText.filterTo(filterDestination) { it == 'a' } === filterDestination)
+    println(filterDestination.toString())
+    val filterStringResult: String = "ab".filter { it == 'a' }
+    println(filterStringResult)
+    fun filterBuilderNonlocal(): String {
+        val source: CharSequence = "ab"
+        source.filter { if (it == 'a') return "filter:nonlocal"; false }
+        return "missed"
+    }
+    println(filterBuilderNonlocal())
     println("hello".filterNot { it == 'l' })
     println("".filterNot { it == 'a' })
     println("abcde".filterIndexed { i, c -> i % 2 == 0 })
