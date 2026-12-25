@@ -4,7 +4,7 @@ import argparse
 import re
 import subprocess
 
-FFI_SMOKE = "Tests/CompilerCoreSemaTests/Sema/LeanFFITests.swift"
+FFI_SMOKE = "Tests/CompilerCoreSemaTests/Sema/LeanFFIStdlibContractTests.swift"
 RUNTIME_PIN = re.compile(
     r'^\s*#(?:expect|require)\((?:callees|callNames|runtimeCallees)'
     r'\.contains\("(?:__)?kk_[A-Za-z0-9_]+"\)\)\s*$'
@@ -17,6 +17,25 @@ SIMPLE_WRAPPER = re.compile(
     r'(?:moduleName: "[\w.-]+",\s*)?expected: "(?:[^"\\\n]|\\.)*"'
     r'\s*\)\s*\n\s*\}',
     re.MULTILINE,
+)
+
+
+# Narrow default-mode stdout tests with a static inline Kotlin program.
+# Additional options, assertions, arguments or interpolated inputs can encode
+# a distinct artifact/runtime contract and are intentionally not recognized.
+WRAPPER_START = r'^[ \t]*@Test(?:[ \t]+|[ \t]*\n\s*)func \w+\(\) throws \{\s*\n'
+KOTLIN_LITERAL = r'"""(?P<kotlin>(?:(?!""")[\s\S])*)"""'
+WRAPPER_END = (
+    r'\s*,\s*(?:moduleName: "[\w.-]+",\s*)?expected:\s*'
+    r'(?:"""(?:(?!""")[\s\S])*"""|"(?:[^"\\\n]|\\.)*")'
+    r'\s*\)\s*\n\s*\}'
+)
+INLINE_WRAPPERS = (
+    re.compile(WRAPPER_START + r'\s*try assertKotlinOutput\(\s*'
+               + KOTLIN_LITERAL + WRAPPER_END, re.MULTILINE),
+    re.compile(WRAPPER_START + r'\s*let (?P<source>\w+)\s*=\s*'
+               + KOTLIN_LITERAL + r'\s*\n\s*try assertKotlinOutput\(\s*(?P=source)'
+               + WRAPPER_END, re.MULTILINE),
 )
 
 
@@ -49,14 +68,20 @@ def advisories(diff, read_file):
         if path.startswith("Tests/CompilerCoreKIRLoweringTests/") and "ABI" not in path and RUNTIME_PIN.fullmatch(text):
             yield path, line, "Positive runtime-symbol name pin: prefer a behavior or structural assertion unless this is an ABI contract."
     for path, lines in additions.items():
-        if not path.startswith("Tests/CompilerBackendTests/"):
+        if (not path.startswith("Tests/CompilerBackendTests/") or "ABI" in path
+                or any(part in {"Fixtures", "GoldenCases", "SharedFixtures"} for part in path.split("/")[:-1])):
             continue
         source = read_file(path)
-        for match in SIMPLE_WRAPPER.finditer(source):
-            start = source.count("\n", 0, match.start()) + 1
-            end = start + match[0].count("\n")
-            if start in lines and set(range(start, end + 1)) <= lines:
-                yield path, start, "New simple stdout-only fixture wrapper: prefer a Kotlin diff_cases domain suite when equivalent."
+        for pattern in (SIMPLE_WRAPPER, *INLINE_WRAPPERS):
+            for match in pattern.finditer(source):
+                if pattern is not SIMPLE_WRAPPER and (
+                    "\\(" in match[0] or not re.search(r"\bfun\s+main\s*\(", match["kotlin"])
+                ):
+                    continue
+                start = source.count("\n", 0, match.start()) + 1
+                end = start + match[0].count("\n")
+                if start in lines and set(range(start, end + 1)) <= lines:
+                    yield path, start, "New simple stdout-only fixture wrapper: prefer a Kotlin diff_cases domain suite when equivalent."
 
 
 def git(*args):

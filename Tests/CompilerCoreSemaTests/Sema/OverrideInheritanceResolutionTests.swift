@@ -130,6 +130,28 @@ struct OverrideModifierInheritanceTests {
 #if canImport(Testing)
 @Suite
 struct NearestOverrideCandidatesLeanTests {
+    @Test
+    func officialOverrideDefaultSuppressionDoesNotSuppressUnrelatedOverrideErrors() throws {
+        let ctx = try semaContext(from: """
+        interface I { fun f(x: Int = 1): Int }
+        class Normal : I { override fun f(x: Int = 2): Int = x }
+        class Quiet : I {
+            @Suppress("DEFAULT_VALUE_NOT_ALLOWED_IN_OVERRIDE")
+            override fun f(x: Int = 2): Int = x
+        }
+        open class Base { open fun f(x: Int = 1): Int = x }
+        @Suppress("DEFAULT_VALUE_NOT_ALLOWED_IN_OVERRIDE")
+        class QuietClass : Base() { override fun f(x: Int = 2): Int = x }
+        class Ordinary : Base() { override fun f(x: Int): Int = x }
+        class Wrong : I {
+            @Suppress("DEFAULT_VALUE_NOT_ALLOWED_IN_OVERRIDE")
+            override fun f(x: String): Int = 1
+        }
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS", severity: .error).count == 1)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-OVERRIDE-NOTHING", severity: .error).count == 1)
+    }
+
 
     @Test
     func diamondCallFindsTheSharedProviderThroughAnIntermediateOverride() throws {

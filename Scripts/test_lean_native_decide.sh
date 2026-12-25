@@ -82,6 +82,19 @@ expect_error 'Runtime/ExplicitOptions.lean:1: 4 native decision uses exceed the 
 rm "$proofs/Runtime/ExplicitOptions.lean"
 check
 
+# Lean identifier characters include letter-like Unicode symbols. Names
+# containing those characters are not the standalone native_decide token.
+cat > "$proofs/Runtime/LetterLikeIdentifiers.lean" <<'EOF'
+def ℘native_decide : Nat := 42
+def helper℘native_decide : Nat := 43
+#eval ℘native_decide + helper℘native_decide
+example : 42 = 42 := by decide
+EOF
+check
+printf 'example : true = true := by native_decide\n' >> "$proofs/Runtime/LetterLikeIdentifiers.lean"
+expect_error 'Runtime/LetterLikeIdentifiers.lean:5: 1 native decision uses exceed the reviewed limit of 0'
+rm "$proofs/Runtime/LetterLikeIdentifiers.lean"
+
 printf '/- unfinished\n' > "$proofs/Malformed.lean"
 expect_error 'unterminated Lean block comment'
 rm "$proofs/Malformed.lean"

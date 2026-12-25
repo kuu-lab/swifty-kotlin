@@ -205,7 +205,9 @@ private func runtimeCalendarSetField(_ field: Int, value: Int, box: RuntimeCalen
         }
         box.pendingWeekFields[field] = value
     case 5: components.day = value
-    case 6: components.day = value
+    case 6:
+        components.month = 1
+        components.day = value
     case 9:
         let hour = components.hour ?? 0
         components.hour = (hour % 12) + value * 12
@@ -235,6 +237,23 @@ private func runtimeCalendarSetField(_ field: Int, value: Int, box: RuntimeCalen
     }
 }
 
+// Java Calendar's day-based additions preserve the intended local date and
+// wall time across offset transitions. For nonexistent wall dates (e.g. a
+// skipped civil day), keep the unadjusted target if offset correction would
+// leave the intended date, matching GregorianCalendar.add.
+private func runtimeCalendarAddWallTime(_ seconds: Double, box: RuntimeCalendarBox) {
+    guard seconds != 0 else { return }
+    let original = box.date
+    let timeZone = box.calendar.timeZone
+    let originalOffset = timeZone.secondsFromGMT(for: original)
+    let target = original.addingTimeInterval(seconds)
+    let correction = originalOffset - timeZone.secondsFromGMT(for: target)
+    let adjusted = target.addingTimeInterval(Double(correction))
+    let intendedDay = ((original.timeIntervalSince1970 + Double(originalOffset) + seconds) / 86_400).rounded(.down)
+    let adjustedDay = ((adjusted.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: adjusted))) / 86_400).rounded(.down)
+    box.date = intendedDay == adjustedDay ? adjusted : target
+}
+
 private func runtimeCalendarAddField(_ field: Int, amount: Int, box: RuntimeCalendarBox) {
     let component: Foundation.Calendar.Component
     switch field {
@@ -243,8 +262,14 @@ private func runtimeCalendarAddField(_ field: Int, amount: Int, box: RuntimeCale
     case 2: component = .month
     case 3: component = .weekOfYear
     case 4: component = .weekOfMonth
-    case 5, 6, 7, 8: component = .day
-    case 9, 10, 11: component = .hour
+    case 5, 6, 7: component = .day
+    case 8:
+        runtimeCalendarAddWallTime(Double(amount) * 604_800, box: box)
+        return
+    case 9:
+        runtimeCalendarAddWallTime(Double(amount) * 43_200, box: box)
+        return
+    case 10, 11: component = .hour
     case 12: component = .minute
     case 13: component = .second
     case 14: component = .nanosecond
@@ -327,6 +352,21 @@ public func __kk_calendar_create(_ timeZoneRaw: Int) -> Int {
     return registerRuntimeObject(box, typeID: runtimeCalendarNominalTypeID)
 }
 
+// GregorianCalendar resolves an ambiguous wall-clock time to the later
+// occurrence. Foundation date(from:) may return the earlier occurrence,
+// including non-hour transitions. Only shift if the same local time exists
+// on the other side of the next backwards offset transition.
+private func runtimeCalendarLaterRepeatedTime(_ date: Date, in zone: Foundation.TimeZone) -> Date {
+    guard let transition = zone.nextDaylightSavingTimeTransition(after: date) else { return date }
+    let beforeOffset = zone.secondsFromGMT(for: date)
+    let afterOffset = zone.secondsFromGMT(for: transition)
+    let difference = beforeOffset - afterOffset
+    guard difference > 0 else { return date }
+    let later = date.addingTimeInterval(Double(difference))
+    guard later >= transition, zone.secondsFromGMT(for: later) == afterOffset else { return date }
+    return later
+}
+
 /// Atomically builds a calendar for explicit wall-clock fields so intermediate
 /// normalization cannot disturb sibling fields (e.g. setting February before
 /// the day on a 31st rolls the date into March). Out-of-range fields normalize
@@ -357,7 +397,9 @@ public func __kk_calendar_create_fields(
     components.minute = minute
     components.second = second
     components.nanosecond = 0
-    let date = calendar.date(from: components) ?? Date(timeIntervalSince1970: 0)
+    let date = calendar.date(from: components).map {
+        runtimeCalendarLaterRepeatedTime($0, in: calendar.timeZone)
+    } ?? Date(timeIntervalSince1970: 0)
     let box = RuntimeCalendarBox(calendar: calendar, date: date, timeZoneIdentifier: timeZoneBox.identifier)
     runtimeCalendarMaterializeWeekFields(box)
     return registerRuntimeObject(box, typeID: runtimeCalendarNominalTypeID)
@@ -581,7 +623,12 @@ private func runtimeCalendarActualMaximum(_ field: Int, box: RuntimeCalendarBox)
     case 6:
         return runtimeCalendarRangeMaximum(.day, in: .year, field: field, box: box)
     case 8:
-        return runtimeCalendarRangeMaximum(.weekdayOrdinal, in: .month, field: field, box: box)
+        // The maximum is the number of occurrences of the current weekday,
+        // not the largest ordinal reached by any weekday in this month.
+        let components = runtimeCalendarComponents(box)
+        let lastDay = runtimeCalendarRangeMaximum(.day, in: .month, field: 5, box: box)
+        let day = components.day ?? 1
+        return (components.weekdayOrdinal ?? 1) + (lastDay - day) / 7
     case 0, 7, 9, 10, 11, 12, 13, 14, 15, 16:
         return runtimeCalendarFieldBound(
             runtimeCalendarFieldMaxValues, field,
