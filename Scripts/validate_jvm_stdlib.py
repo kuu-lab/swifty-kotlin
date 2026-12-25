@@ -47,6 +47,16 @@ class Reader:
         return struct.unpack(">I", self.take(4))[0]
 
 
+def decode_constant_utf8(data):
+    # CONSTANT_Utf8 uses Java modified UTF-8: NUL is encoded as C0 80
+    # and supplementary characters as pairs of encoded UTF-16 surrogates.
+    # Preserve isolated surrogate code units in string/metadata constants.
+    if data.isascii():
+        return data.decode("ascii")
+    text = data.replace(b"\xc0\x80", b"\x00").decode("utf-8", errors="surrogatepass")
+    return text.encode("utf-16-le", errors="surrogatepass").decode("utf-16-le", errors="surrogatepass")
+
+
 def read_class(data):
     r = Reader(data)
     if r.u4() != 0xCAFEBABE:
@@ -57,8 +67,7 @@ def read_class(data):
     while index < len(pool):
         tag = r.u1()
         if tag == 1:
-            # Names/descriptors are ASCII; metadata may use modified UTF-8.
-            pool[index] = (tag, r.take(r.u2()).decode("utf-8", errors="replace"))
+            pool[index] = (tag, decode_constant_utf8(r.take(r.u2())))
         elif tag in (3, 4):
             r.take(4)
         elif tag in (5, 6):
