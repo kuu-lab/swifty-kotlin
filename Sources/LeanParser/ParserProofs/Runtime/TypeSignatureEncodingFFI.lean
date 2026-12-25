@@ -1,5 +1,4 @@
 import ParserProofs.TypeSignatureEncoding
-import ParserProofs.Runtime.LeanBatch
 
 set_option warningAsError true
 
@@ -7,32 +6,32 @@ namespace ParserProofs.Runtime.TypeSignatureEncodingFFI
 
 open ParserProofs.TypeSignatureEncoding
 
-private abbrev Decoder := StateT USize IO
+private abbrev Decoder := StateT Nat Option
 
-private def invalid {α : Type} : IO α := throw (IO.userError "Invalid type signature input")
+private def invalid {α : Type} : Option α := none
 
-private def word (context : USize) : Decoder UInt64 := do
+private def word (context : Array UInt64) : Decoder UInt64 := do
   let index ← get
-  let value ← LeanBatch.read context index
+  let value ← context[index]?
   set (index + 1)
   return value
 
-private def bit (context : USize) : Decoder Bool := do
+private def bit (context : Array UInt64) : Decoder Bool := do
   match ← word context with
   | 0 => return false
   | 1 => return true
   | _ => invalid
 
-private def nullability (context : USize) : Decoder Nullability := do
+private def nullability (context : Array UInt64) : Decoder Nullability := do
   match nullabilityOfTag (← word context) with
   | some value => return value
   | none => invalid
 
-private def symbol (context : USize) : Decoder Int := do
+private def symbol (context : Array UInt64) : Decoder Int := do
   let raw ← word context
   if raw > 0xFFFFFFFF then invalid else return raw.toUInt32.toInt32.toInt
 
-private def text (context : USize) : Decoder String := do
+private def text (context : Array UInt64) : Decoder String := do
   let count := (← word context).toNat
   let mut bytes := ByteArray.empty
   for _ in [:count] do
@@ -43,7 +42,7 @@ private def text (context : USize) : Decoder String := do
   | some result => return result
   | none => invalid
 
-private def takeTypes (count : Nat) (stack : List String) : IO (List String × List String) := do
+private def takeTypes (count : Nat) (stack : List String) : Option (List String × List String) := do
   let mut rest := stack
   let mut types := []
   for _ in [:count] do
@@ -54,14 +53,14 @@ private def takeTypes (count : Nat) (stack : List String) : IO (List String × L
       rest := tail
   return (types, rest)
 
-private def takeType : List String → IO (String × List String)
+private def takeType : List String → Option (String × List String)
   | head :: tail => pure (head, tail)
   | [] => invalid
 
 -- The first word selects platform nullability preservation. Postorder operations then carry
 -- a tag, nullability, and a tag-specific payload. Counts refer to the immediately preceding
 -- children in source order. Text is a byte count followed by UTF-8 bytes.
-private def operation (context : USize) (tag : UInt64) (stack : List String) :
+private def operation (context : Array UInt64) (tag : UInt64) (stack : List String) :
     Decoder (String × List String) := do
   match tag with
   | 0 => return ("E", stack)
@@ -113,10 +112,11 @@ private def operation (context : USize) (tag : UInt64) (stack : List String) :
   | 15 => return ("*", stack)
   | _ => invalid
 
-private def decode (context inputCount : USize) : Decoder String := do
+private def decode (context : Array UInt64) : Decoder String := do
   let preservePlatform ← bit context
   let mut stack := []
-  while (← get) < inputCount do
+  for _ in [:context.size] do
+    if (← get) >= context.size then break
     let tag ← word context
     let marker ← nullability context
     let (encoded, rest) ← operation context tag stack
@@ -125,16 +125,53 @@ private def decode (context inputCount : USize) : Decoder String := do
   | [signature] => return signature
   | _ => invalid
 
-@[export kswiftk_lean_type_signature_encoding_compute]
-def compute (context inputCount : USize) : IO Unit := do
-  let (signature, _) ← (decode context inputCount).run 0
-  for byte in signature.toUTF8 do
-    LeanBatch.append context byte.toUInt64
-
-@[export kswiftk_lean_type_signature_value_class_policy]
-def valueClassPolicy (nullabilityTag : UInt8) (unbox preservePlatform : Bool) : UInt8 :=
-  match nullabilityOfTag nullabilityTag.toUInt64 with
-  | some marker => if usesUnderlyingType marker unbox preservePlatform then 1 else 0
-  | none => 2
-
 end ParserProofs.Runtime.TypeSignatureEncodingFFI
+
+namespace ParserProofs.Runtime.TypeSignatureEncode
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  byteCount : UInt64
+  packedBytes : Array UInt64
+
+-- @describe word ParserProofs.Runtime.TypeSignatureEncode.run
+def run (input : Input) : Result := Id.run do
+  let some (signature, _) := (ParserProofs.Runtime.TypeSignatureEncodingFFI.decode input.words).run 0
+    | return ⟨false, 0, #[]⟩
+  let bytes := signature.toUTF8
+  let mut words := #[]
+  let mut word : UInt64 := 0
+  for i in [:bytes.size] do
+    word := word ||| (bytes[i]!.toUInt64 <<< UInt64.ofNat (8 * (i % 8)))
+    if i % 8 == 7 then
+      words := words.push word
+      word := 0
+  if bytes.size % 8 != 0 then
+    words := words.push word
+  return ⟨true, bytes.size.toUInt64, words⟩
+
+end ParserProofs.Runtime.TypeSignatureEncode
+
+namespace ParserProofs.Runtime.TypeSignaturePolicy
+
+open ParserProofs.TypeSignatureEncoding
+
+structure Input where
+  nullabilityTag : UInt8
+  unbox : Bool
+  preservePlatform : Bool
+
+structure Result where
+  valid : Bool
+  useUnderlying : Bool
+
+-- @describe scalar ParserProofs.Runtime.TypeSignaturePolicy.run
+def run (input : Input) : Result :=
+  match nullabilityOfTag input.nullabilityTag.toUInt64 with
+  | some marker => ⟨true, usesUnderlyingType marker input.unbox input.preservePlatform⟩
+  | none => ⟨false, false⟩
+
+end ParserProofs.Runtime.TypeSignaturePolicy

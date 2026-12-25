@@ -27,6 +27,26 @@ private fun <T> observeNoReflectText(value: T) {
     println(text)
 }
 
+private class SortObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequenceSortedSet() {
+    val b = StringBuilder("bcaa")
+    val s: CharSequence = b
+    val sorted: java.util.SortedSet<Char> = s.toSortedSet()
+    println(sorted); println(sorted.first()); println(sorted.last()); println(sorted.comparator() == null)
+    println(sorted.headSet('c')); println(sorted.tailSet('b')); println(sorted.subSet('a','c'))
+    b.append('d'); sorted.add('x'); println(sorted); println(b)
+    val empty: CharSequence = ""; val e = empty.toSortedSet(); println(e.isEmpty()); e.add('q'); println(e)
+    val observed = SortObserved("baab"); println(observed.toSortedSet()); println("${observed.lengths}:${observed.reads}")
+    val surrogate: CharSequence = "😀A😀"; val ss = surrogate.toSortedSet(); println(ss.size); println(ss.first().code); println(ss.last().code)
+}
+
 private fun caseTextSetMaterializationWithoutReflect() {
     val empty: CharSequence = ""
     val sequence: CharSequence = StringBuilder("bcabbc")
@@ -247,6 +267,8 @@ private fun caseCharSequenceFlatMapWithoutReflect() {
 fun main() {
     println("[text_set_materialization_without_reflect]")
     caseTextSetMaterializationWithoutReflect()
+    println("[char_sequence_sorted_set]")
+    caseCharSequenceSortedSet()
     println("[text_list_materialization_without_reflect]")
     caseTextListMaterializationWithoutReflect()
     println("[text_predicate_slices_without_reflect]")

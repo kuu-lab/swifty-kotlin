@@ -86,6 +86,10 @@ extension CollectionLiteralConstructionLoweringPass {
         if let symbol, let symbols = ctx.sema?.symbols,
            symbols.symbol(symbol)?.name == callee,
            !symbols.isSyntheticStubSymbol(symbol),
+           // Source-backed primitive factories deliberately defer vararg packing
+           // to the array construction rewrite below. Even one scalar is a
+           // vararg element, not a normalized argument for the inline body.
+           !isSourceBackedPrimitiveArrayFactory(symbol, sema: ctx.sema, interner: ctx.interner),
            let signature = symbols.functionSignature(for: symbol),
            signature.receiverType == nil, signature.parameterTypes.count == arguments.count {
             loweredBody.append(instruction)

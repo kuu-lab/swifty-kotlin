@@ -68,12 +68,6 @@ extension DataFlowSemaPhase {
         let kotlinReflectPkg = ensurePackage(
             path: ["kotlin", "reflect"], symbols: symbols, interner: interner
         )
-        registerAssociatedObjectKeyAnnotation(
-            kotlinReflectPkg: kotlinReflectPkg,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
         if !bundledIndex.contains(
             ownerFQName: kotlinReflectPkg + [interner.intern("KClass")],
             name: interner.intern("findAssociatedObject"),
@@ -283,20 +277,6 @@ extension DataFlowSemaPhase {
                 kMutableProperty1Symbol: kMutableProperty1Symbol,
                 kMutablePropertySymbol: kMutablePropertySymbol,
                 kProperty1Symbol: kProperty1Symbol,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-            registerSyntheticKProperty2Stub(
-                kPropertySymbol: kPropertySymbol,
-                kotlinReflectPkg: kotlinReflectPkg,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-            registerSyntheticKMutableProperty2Stub(
-                kMutablePropertySymbol: kMutablePropertySymbol,
-                kotlinReflectPkg: kotlinReflectPkg,
                 symbols: symbols,
                 types: types,
                 interner: interner
@@ -814,102 +794,6 @@ extension DataFlowSemaPhase {
         )
     }
 
-    private func registerSyntheticKProperty2Stub(
-        kPropertySymbol: SymbolID,
-        kotlinReflectPkg: [InternedString],
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let kProperty2Symbol = ensureInterfaceSymbol(
-            named: "KProperty2", in: kotlinReflectPkg, symbols: symbols, interner: interner
-        )
-        guard let kProperty2Info = symbols.symbol(kProperty2Symbol) else { return }
-
-        let typeParamSpecs: [(name: String, variance: TypeVariance)] = [
-            ("D", .invariant),
-            ("E", .invariant),
-            ("V", .out),
-        ]
-        var typeParamSymbols: [SymbolID] = []
-        var typeParamTypes: [TypeID] = []
-        for spec in typeParamSpecs {
-            let paramName = interner.intern(spec.name)
-            let paramFQ = kProperty2Info.fqName + [paramName]
-            let paramSymbol: SymbolID
-            if let existing = symbols.lookup(fqName: paramFQ) {
-                paramSymbol = existing
-            } else {
-                paramSymbol = symbols.define(
-                    kind: .typeParameter,
-                    name: paramName,
-                    fqName: paramFQ,
-                    declSite: nil,
-                    visibility: .private,
-                    flags: [.synthetic]
-                )
-                symbols.setParentSymbol(kProperty2Symbol, for: paramSymbol)
-            }
-            typeParamSymbols.append(paramSymbol)
-            typeParamTypes.append(types.make(.typeParam(TypeParamType(
-                symbol: paramSymbol,
-                nullability: .nonNull
-            ))))
-        }
-        types.setNominalTypeParameterSymbols(typeParamSymbols, for: kProperty2Symbol)
-        types.setNominalTypeParameterVariances(typeParamSpecs.map(\.variance), for: kProperty2Symbol)
-
-        addSyntheticDirectSupertypes([kPropertySymbol], to: kProperty2Symbol, symbols: symbols, types: types)
-        symbols.setSupertypeTypeArgs([.out(typeParamTypes[2])], for: kProperty2Symbol, supertype: kPropertySymbol)
-        types.setNominalSupertypeTypeArgs([.out(typeParamTypes[2])], for: kProperty2Symbol, supertype: kPropertySymbol)
-
-        let receiverType = types.make(.classType(ClassType(
-            classSymbol: kProperty2Symbol,
-            args: [.invariant(typeParamTypes[0]), .invariant(typeParamTypes[1]), .out(typeParamTypes[2])],
-            nullability: .nonNull
-        )))
-
-        registerSyntheticKProperty2Function(
-            named: "get",
-            parameterNames: ["receiver1", "receiver2"],
-            ownerSymbol: kProperty2Symbol,
-            ownerFQName: kProperty2Info.fqName,
-            receiverType: receiverType,
-            parameterTypes: [typeParamTypes[0], typeParamTypes[1]],
-            returnType: typeParamTypes[2],
-            typeParameterSymbols: typeParamSymbols,
-            flags: [.synthetic],
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticKProperty2Function(
-            named: "getDelegate",
-            parameterNames: ["receiver1", "receiver2"],
-            ownerSymbol: kProperty2Symbol,
-            ownerFQName: kProperty2Info.fqName,
-            receiverType: receiverType,
-            parameterTypes: [typeParamTypes[0], typeParamTypes[1]],
-            returnType: types.nullableAnyType,
-            typeParameterSymbols: typeParamSymbols,
-            flags: [.synthetic],
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticKProperty2Function(
-            named: "invoke",
-            parameterNames: ["p1", "p2"],
-            ownerSymbol: kProperty2Symbol,
-            ownerFQName: kProperty2Info.fqName,
-            receiverType: receiverType,
-            parameterTypes: [typeParamTypes[0], typeParamTypes[1]],
-            returnType: typeParamTypes[2],
-            typeParameterSymbols: typeParamSymbols,
-            flags: [.synthetic, .operatorFunction],
-            symbols: symbols,
-            interner: interner
-        )
-    }
-
     private func registerSyntheticKProperty2Function(
         named name: String,
         parameterNames: [String],
@@ -963,92 +847,6 @@ extension DataFlowSemaPhase {
                 classTypeParameterCount: typeParameterSymbols.count
             ),
             for: functionSymbol
-        )
-    }
-
-    private func registerSyntheticKMutableProperty2Stub(
-        kMutablePropertySymbol: SymbolID,
-        kotlinReflectPkg: [InternedString],
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        guard let kProperty2Symbol = symbols.lookup(fqName: kotlinReflectPkg + [interner.intern("KProperty2")]) else {
-            return
-        }
-        let kMutableProperty2Symbol = ensureInterfaceSymbol(
-            named: "KMutableProperty2", in: kotlinReflectPkg, symbols: symbols, interner: interner
-        )
-        guard let kMutableProperty2Info = symbols.symbol(kMutableProperty2Symbol) else { return }
-
-        let typeParamSpecs: [(name: String, variance: TypeVariance)] = [
-            ("D", .invariant),
-            ("E", .invariant),
-            ("V", .invariant),
-        ]
-        var typeParamSymbols: [SymbolID] = []
-        var typeParamTypes: [TypeID] = []
-        for spec in typeParamSpecs {
-            let paramName = interner.intern(spec.name)
-            let paramFQ = kMutableProperty2Info.fqName + [paramName]
-            let paramSymbol: SymbolID
-            if let existing = symbols.lookup(fqName: paramFQ) {
-                paramSymbol = existing
-            } else {
-                paramSymbol = symbols.define(
-                    kind: .typeParameter,
-                    name: paramName,
-                    fqName: paramFQ,
-                    declSite: nil,
-                    visibility: .private,
-                    flags: [.synthetic]
-                )
-                symbols.setParentSymbol(kMutableProperty2Symbol, for: paramSymbol)
-            }
-            typeParamSymbols.append(paramSymbol)
-            typeParamTypes.append(types.make(.typeParam(TypeParamType(
-                symbol: paramSymbol,
-                nullability: .nonNull
-            ))))
-        }
-        types.setNominalTypeParameterSymbols(typeParamSymbols, for: kMutableProperty2Symbol)
-        types.setNominalTypeParameterVariances(typeParamSpecs.map(\.variance), for: kMutableProperty2Symbol)
-
-        addSyntheticDirectSupertypes(
-            [kProperty2Symbol, kMutablePropertySymbol],
-            to: kMutableProperty2Symbol,
-            symbols: symbols,
-            types: types
-        )
-        let kProperty2Args: [TypeArg] = [
-            .invariant(typeParamTypes[0]),
-            .invariant(typeParamTypes[1]),
-            .invariant(typeParamTypes[2]),
-        ]
-        let kMutablePropertyArgs: [TypeArg] = [.invariant(typeParamTypes[2])]
-        symbols.setSupertypeTypeArgs(kProperty2Args, for: kMutableProperty2Symbol, supertype: kProperty2Symbol)
-        symbols.setSupertypeTypeArgs(kMutablePropertyArgs, for: kMutableProperty2Symbol, supertype: kMutablePropertySymbol)
-        types.setNominalSupertypeTypeArgs(kProperty2Args, for: kMutableProperty2Symbol, supertype: kProperty2Symbol)
-        types.setNominalSupertypeTypeArgs(kMutablePropertyArgs, for: kMutableProperty2Symbol, supertype: kMutablePropertySymbol)
-
-        let receiverType = types.make(.classType(ClassType(
-            classSymbol: kMutableProperty2Symbol,
-            args: [.invariant(typeParamTypes[0]), .invariant(typeParamTypes[1]), .invariant(typeParamTypes[2])],
-            nullability: .nonNull
-        )))
-
-        registerSyntheticKProperty2Function(
-            named: "set",
-            parameterNames: ["receiver1", "receiver2", "value"],
-            ownerSymbol: kMutableProperty2Symbol,
-            ownerFQName: kMutableProperty2Info.fqName,
-            receiverType: receiverType,
-            parameterTypes: [typeParamTypes[0], typeParamTypes[1], typeParamTypes[2]],
-            returnType: types.unitType,
-            typeParameterSymbols: typeParamSymbols,
-            flags: [.synthetic],
-            symbols: symbols,
-            interner: interner
         )
     }
 
@@ -1211,30 +1009,6 @@ extension DataFlowSemaPhase {
             classSymbol: kTypeSymbol, args: [], nullability: .nonNull
         )))
 
-        // KType properties and KTypeProjection members are declared by the bundled sources.
-        // Registering legacy properties here leaves runtime links on those source symbols.
-        _ = ensureClassSymbol(
-            named: "KTypeProjection", in: kotlinReflectPkg, symbols: symbols, interner: interner
-        )
-
-        registerSyntheticKVarianceStub(
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            kotlinReflectPkg: kotlinReflectPkg
-        )
-
-        let kClassifierSymbol = ensureInterfaceSymbol(
-            named: "KClassifier", in: kotlinReflectPkg, symbols: symbols, interner: interner
-        )
-        registerSyntheticKTypeParameterStub(
-            kClassifierSymbol: kClassifierSymbol,
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            kotlinReflectPkg: kotlinReflectPkg
-        )
-
         let typeOfName = interner.intern("typeOf")
         let typeOfReflectFQName = kotlinReflectPkg + [typeOfName]
         if !bundledIndex.contains(ownerFQName: kotlinReflectPkg, name: typeOfName, arity: 0),
@@ -1266,24 +1040,6 @@ extension DataFlowSemaPhase {
                 for: funcSymbol2
             )
         }
-    }
-
-    private func registerSyntheticKTypeParameterStub(
-        kClassifierSymbol: SymbolID,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner,
-        kotlinReflectPkg: [InternedString]
-    ) {
-        let kTypeParameterSymbol = ensureInterfaceSymbol(
-            named: "KTypeParameter", in: kotlinReflectPkg, symbols: symbols, interner: interner
-        )
-        addSyntheticDirectSupertypes(
-            [kClassifierSymbol],
-            to: kTypeParameterSymbol,
-            symbols: symbols,
-            types: types
-        )
     }
 
     private func registerSyntheticKParameterStub(
@@ -1402,124 +1158,6 @@ extension DataFlowSemaPhase {
         symbols.setExternalLinkName(externalLinkName, for: propertySymbol)
     }
 
-
-    private func registerSyntheticKVarianceStub(
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner,
-        kotlinReflectPkg: [InternedString]
-    ) {
-        let enumName = interner.intern("KVariance")
-        let enumFQName = kotlinReflectPkg + [enumName]
-        let enumSymbol: SymbolID
-        if let existing = symbols.lookup(fqName: enumFQName) {
-            enumSymbol = existing
-        } else {
-            enumSymbol = symbols.define(
-                kind: .enumClass,
-                name: enumName,
-                fqName: enumFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            if let pkgSymbol = symbols.lookup(fqName: kotlinReflectPkg), pkgSymbol != .invalid {
-                symbols.setParentSymbol(pkgSymbol, for: enumSymbol)
-            }
-        }
-
-        let enumType = types.make(.classType(ClassType(
-            classSymbol: enumSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        if !symbols.isSourceBackedSymbol(enumSymbol) {
-            for entry in ["INVARIANT", "IN", "OUT"] {
-                let entryName = interner.intern(entry)
-                let entryFQName = enumFQName + [entryName]
-                let entrySymbol: SymbolID
-                if let existing = symbols.lookup(fqName: entryFQName) {
-                    entrySymbol = existing
-                } else {
-                    entrySymbol = symbols.define(
-                        kind: .field,
-                        name: entryName,
-                        fqName: entryFQName,
-                        declSite: nil,
-                        visibility: .public,
-                        flags: [.synthetic]
-                    )
-                    symbols.setParentSymbol(enumSymbol, for: entrySymbol)
-                }
-                symbols.setPropertyType(enumType, for: entrySymbol)
-            }
-        }
-    }
-
-    private func registerAssociatedObjectKeyAnnotation(
-        kotlinReflectPkg: [InternedString],
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let symbol = ensureAnnotationClassSymbol(
-            named: "AssociatedObjectKey", in: kotlinReflectPkg, symbols: symbols, interner: interner
-        )
-        let annotationType = types.make(.classType(ClassType(
-            classSymbol: symbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        let constructorName = interner.intern("<init>")
-        let annotationFQName = symbols.symbol(symbol)?.fqName
-            ?? (kotlinReflectPkg + [interner.intern("AssociatedObjectKey")])
-        let constructorFQName = annotationFQName + [constructorName]
-        if symbols.lookupAll(fqName: constructorFQName).isEmpty,
-           !symbols.isSourceBackedSymbol(symbol) {
-            let constructor = symbols.define(
-                kind: .constructor,
-                name: constructorName,
-                fqName: constructorFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(symbol, for: constructor)
-            symbols.setFunctionSignature(FunctionSignature(
-                parameterTypes: [],
-                returnType: annotationType
-            ), for: constructor)
-        }
-        let targetRecord = MetadataAnnotationRecord(
-            annotationFQName: "kotlin.annotation.Target",
-            arguments: ["AnnotationTarget.ANNOTATION_CLASS"]
-        )
-        let experimentalRecord = MetadataAnnotationRecord(
-            annotationFQName: "kotlin.reflect.ExperimentalAssociatedObjects"
-        )
-        let retentionRecord = MetadataAnnotationRecord(
-            annotationFQName: "kotlin.annotation.Retention",
-            arguments: ["AnnotationRetention.BINARY"]
-        )
-        if symbols.deferUntilAfterImportedShellMaterializes(symbol, work: { [self] in
-            registerAssociatedObjectKeyAnnotation(
-                kotlinReflectPkg: kotlinReflectPkg,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-        }) {
-            return
-        }
-        var annotations = symbols.annotations(for: symbol)
-        for record in [experimentalRecord, retentionRecord, targetRecord] {
-            // swiftlint:disable:next for_where
-            if !annotations.contains(record) {
-                annotations.append(record)
-            }
-        }
-        symbols.setAnnotations(annotations, for: symbol)
-    }
 
     private func registerFindAssociatedObjectFunction(
         kotlinReflectPkg: [InternedString],

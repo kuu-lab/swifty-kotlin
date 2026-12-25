@@ -228,11 +228,23 @@ package enum LeanWasmStaticDataLayout {
 }
 
 public enum LeanLEB128Encoder {
+    // Single-byte immediates dominate the generated Wasm stream. Keep the
+    // finite domain of successful Lean encodings once, without implementing
+    // a second encoder or caching arbitrary input values.
+    private static let unsignedSmall: [[UInt8]?] = (0 ... 127).map {
+        LeanParser.unsignedLEB128(UInt64($0))
+    }
+    private static let signedSmall: [[UInt8]?] = (-64 ... 63).map {
+        LeanParser.signedLEB128(Int64($0))
+    }
+
     public static func unsigned(_ value: UInt64) -> [UInt8]? {
-        LeanParser.unsignedLEB128(value)
+        if value < 128, let bytes = unsignedSmall[Int(value)] { return bytes }
+        return LeanParser.unsignedLEB128(value)
     }
 
     public static func signed(_ value: Int64) -> [UInt8]? {
-        LeanParser.signedLEB128(value)
+        if (-64 ... 63).contains(value), let bytes = signedSmall[Int(value) + 64] { return bytes }
+        return LeanParser.signedLEB128(value)
     }
 }

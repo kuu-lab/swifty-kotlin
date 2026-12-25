@@ -1,4 +1,4 @@
-import ParserProofs.Deflate
+import ParserProofs.DeflatePlans
 
 set_option warningAsError true
 

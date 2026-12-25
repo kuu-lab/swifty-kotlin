@@ -114,12 +114,11 @@ extension BundledPredeclareRow {
               names: ["NativePtr"], bundledStdlibOnly: true),
         .init(packageFQName: ["kotlin", "reflect"], names: ["KVariance"]),
         .init(packageFQName: ["kotlin", "reflect"], names: ["KTypeProjection"]),
-        // KSP-1323: annotation classes cannot claim synthetic shells, so AssociatedObjectKey must be
-        // predeclared; the marker interfaces take the same path for a single owner.
+        // Claim the source-backed reflection interfaces before synthetic member bootstrap.
         .init(
             packageFQName: ["kotlin", "reflect"],
             names: [
-                "AssociatedObjectKey", "KAnnotatedElement", "KClassifier", "KDeclarationContainer", "KFunction",
+                "KAnnotatedElement", "KClassifier", "KDeclarationContainer", "KFunction",
                 "KMutableProperty", "KParameter", "KProperty", "KTypeParameter",
             ]
         ),

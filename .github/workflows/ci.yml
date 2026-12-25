@@ -1,7 +1,8 @@
 name: CI
 
 # One runner verifies Lean proofs, builds all production targets and only the
-# Swift tests covered by the Lean FFI manifest, then runs those FFI checks.
+# Swift tests covered by the Lean FFI manifest, plus Runtime ABI parity when
+# relevant paths change, then runs those checks from the same test bundle.
 # Full Swift test sources and cache publishing stay in nightly-full.yml.
 
 on:
@@ -19,6 +20,13 @@ on:
       - 'Scripts/build_lean.sh'
       - 'Scripts/lean_bindings/**'
       - 'Scripts/build_swift_tests.sh'
+      - 'Scripts/resolve_ci_test_sources.py'
+      - 'Scripts/test_resolve_ci_test_sources.sh'
+      - 'Scripts/swift_test.sh'
+      - 'Tests/RuntimeTests/ABIMismatch*.swift'
+      - 'Tests/RuntimeTests/RuntimeStringHOFTests.swift'
+      - 'Tests/RuntimeTests/RuntimeTestValueHelpers.swift'
+      - 'Tests/RuntimeTests/RuntimeThrowableBoxTestHelpers.swift'
       - 'Scripts/lib/common.sh'
       - '.github/actions/setup-swift/**'
       - '.github/actions/setup-lean/**'
@@ -89,7 +97,7 @@ jobs:
           bash Scripts/build_lean.sh --generate-enum-codes
       - name: Build Lean proof and test modules
         working-directory: Sources/LeanParser
-        run: lake build ParserProofs ParserProofsTests
+        run: lake build ParserProofs BackendProofs SemaProofs KIRProofs ParserProofsTests
       - name: Show toolchain versions
         run: swift --version
       - name: Check Runtime ABI snapshots and link fixture
@@ -112,13 +120,26 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "Detected $worker_count logical CPUs"
       - name: Resolve PR CI test sources
+        id: test_sources
+        env:
+          CI_COMPARE_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || '' }}
         run: |
-          sources="$(python3 Scripts/resolve_ci_test_sources.py)"
+          # Checkout is shallow; reuse the comparison fetched by test growth
+          # review, or fetch just the missing base. The resolver includes ABI
+          # parity conservatively when no usable comparison is available.
+          if [[ "$CI_COMPARE_BASE" =~ ^[0-9a-f]{40}$ && "$CI_COMPARE_BASE" != 0000000000000000000000000000000000000000 ]] &&
+             ! git cat-file -e "$CI_COMPARE_BASE^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$CI_COMPARE_BASE" ||
+              echo "::warning::Comparison commit unavailable; Runtime ABI parity will run"
+          fi
+          sources="$(python3 Scripts/resolve_ci_test_sources.py --comparison-base "$CI_COMPARE_BASE")"
           {
             echo 'KSWIFTK_CI_TEST_SOURCES_JSON<<CI_TEST_SOURCE_JSON'
             printf '%s\n' "$sources"
             echo 'CI_TEST_SOURCE_JSON'
           } >> "$GITHUB_ENV"
+          python3 -c 'import json,sys; print("runtime_abi_parity=" + str("RuntimeTests" in json.load(sys.stdin)).lower())' \
+            <<< "$sources" >> "$GITHUB_OUTPUT"
       - name: Build compiler, Runtime, and PR test targets
         id: build
         run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
@@ -137,6 +158,19 @@ jobs:
           KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS: "1"
           LEAN_CHECK_SKIP_ENUM_GEN: "1"
         run: LEAN_CHECK_SCOPE=ffi bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS
+      - name: Run Runtime ABI parity checks
+        if: steps.test_sources.outputs.runtime_abi_parity == 'true'
+        env:
+          KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS: "1"
+        run: |
+          # Fail if either suite is absent from the already-built test bundle.
+          discovered="$(bash Scripts/swift_test.sh --skip-build --list-tests $SWIFT_XSWIFTC_FLAGS)"
+          for suite in ABIMismatchRuntimeExportParityTests ABIMismatchTests; do
+            grep -q "^RuntimeTests\.$suite/" <<< "$discovered" ||
+              { echo "::error::Runtime ABI parity suite missing: $suite"; exit 1; }
+          done
+          bash Scripts/swift_test.sh --skip-build --no-parallel \
+            --filter '^RuntimeTests\.(ABIMismatchRuntimeExportParityTests|ABIMismatchTests)/' $SWIFT_XSWIFTC_FLAGS
       - name: Reproduce hints
         if: always()
         run: |
@@ -150,7 +184,7 @@ jobs:
           python3 Scripts/check_action_pins.py
           bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
           bash Scripts/build_lean.sh --generate-enum-codes
-          (cd Sources/LeanParser && lake build ParserProofs ParserProofsTests)
+          (cd Sources/LeanParser && lake build ParserProofs BackendProofs SemaProofs KIRProofs ParserProofsTests)
           bash Scripts/check_runtime_abi_snapshot.sh
           bash Scripts/test_all.sh
           export KSWIFTK_CI_FAST_BUILD=1
@@ -158,12 +192,14 @@ jobs:
           export SWIFT_ENABLE_COMPILE_CACHE=1 SWIFT_ENABLE_CACHE_REMARKS=0
           export SWIFT_CAS_PATH="$PWD/.build/out/CompilationCache.noindex"
           export SWIFT_TEST_BUILD_JOBS="$(nproc)" SWIFT_TEST_WORKERS="$(nproc)"
-          sources="$(python3 Scripts/resolve_ci_test_sources.py)" || exit 1
+          sources="$(python3 Scripts/resolve_ci_test_sources.py --runtime-abi-parity)" || exit 1
           export KSWIFTK_CI_TEST_SOURCES_JSON="$sources"
           flags=(-Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency)
           bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" "${flags[@]}"
           bash Scripts/check_stdlib_free_ci.sh
           KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1 LEAN_CHECK_SKIP_ENUM_GEN=1 LEAN_CHECK_SCOPE=ffi \
             bash Scripts/check_lean.sh --skip-build "${flags[@]}"
+          KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1 bash Scripts/swift_test.sh --skip-build --no-parallel \
+            --filter '^RuntimeTests\.(ABIMismatchRuntimeExportParityTests|ABIMismatchTests)/' "${flags[@]}"
           ```
           REPRO

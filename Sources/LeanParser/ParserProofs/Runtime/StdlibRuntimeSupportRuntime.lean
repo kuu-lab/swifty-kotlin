@@ -1,5 +1,5 @@
 import ParserProofs.JVMClassfile
-import ParserProofs.PhysicalTypeLowering
+import BackendProofs.PhysicalValueClassPlans
 import ParserProofs.StdlibRuntimeSupport
 
 namespace ParserProofs.Runtime.BoxingDecision
@@ -338,11 +338,16 @@ private def decodeProjection (word : UInt64) : Option Projection :=
   | 4 => some .star
   | _ => none
 
-@[export kswiftk_lean_array_component_project]
-def project (word : UInt64) (anyType : UInt32) : UInt64 :=
-  match decodeProjection word with
-  | none => 0
-  | some projection => ((1 : UInt64) <<< 32) ||| (elementType anyType projection).toUInt64
+structure Input where
+  word : UInt64
+  anyType : UInt32
+
+structure Result where
+  element : Option UInt32
+
+-- @describe scalar ParserProofs.Runtime.RuntimeArrayComponentFFI.run
+def run (input : Input) : Result :=
+  ⟨(decodeProjection input.word).map (elementType input.anyType)⟩
 
 @[export kswiftk_lean_array_component_plan]
 def compute (context : USize) (input anyType : UInt32) (useReified : Bool) : IO Unit := do
@@ -506,51 +511,40 @@ namespace ParserProofs.Runtime.RuntimePackageRootSelection
 
 open ParserProofs.RuntimePackageRootSelection
 
-@[extern "kswiftk_lean_runtime_package_root_read"]
-opaque readWord (context : USize) (index : UInt64) : UInt64
+structure Input where
+  words : Array UInt64
 
-@[extern "kswiftk_lean_runtime_package_root_write"]
-opaque writeWord (context : USize) (word : UInt64) : IO Unit
+structure Result where
+  valid : Bool
+  plan : Array UInt64
 
-private def readCandidates (context : USize) (count : Nat) : Option (Array Candidate) := do
+private def readCandidates (words : Array UInt64) (count : Nat) : Array Candidate := Id.run do
   let mut candidates := Array.mkEmpty count
   for position in [:count] do
     let base := 3 + position * 2
     candidates := candidates.push {
-      origin := (readWord context base.toUInt64).toNat
-      status := (readWord context (base + 1).toUInt64).toNat
+      origin := words[base]!.toNat
+      status := words[base + 1]!.toNat
     }
   return candidates
 
-private def writePlan (context : USize) (plan : Array Nat) : IO Unit := do
-  for word in plan do
-    writeWord context word.toUInt64
-
-@[export kswiftk_lean_runtime_package_root_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let failure : UInt64 := 18446744073709551615
-  let count := inputCount.toNat
-  if count < 2 then
-    return failure
-  let operation := (readWord context 0).toNat
+-- @describe word ParserProofs.Runtime.RuntimePackageRootSelection.run
+def run (input : Input) : Result := Id.run do
+  let count := input.words.size
+  if count < 2 then return ⟨false, #[]⟩
+  let operation := input.words[0]!
+  let flag := input.words[1]!
+  if flag > 1 then return ⟨false, #[]⟩
   if operation == 0 then
-    if count != 2 then return failure
-    let hasExecutable := readWord context 1
-    if hasExecutable > 1 then return failure
-    let order := searchOrder (hasExecutable == 1)
-    let plan := #[order.size] ++ order
-    writePlan context plan
-    return plan.size.toUInt64
-  if operation != 1 || count < 3 then return failure
-  let isOverride := readWord context 1
-  if isOverride > 1 then return failure
-  let candidateCount := (readWord context 2).toNat
-  if count != 3 + candidateCount * 2 then return failure
-  let some candidates := readCandidates context candidateCount | return failure
-  let plan := select (isOverride == 1) candidates
-  if plan.size != 2 then return failure
-  writePlan context plan
-  return 2
+    if count != 2 then return ⟨false, #[]⟩
+    let order := searchOrder (flag == 1)
+    return ⟨true, (#[order.size] ++ order).map Nat.toUInt64⟩
+  if operation != 1 || count < 3 then return ⟨false, #[]⟩
+  let candidateCount := input.words[2]!.toNat
+  if count != 3 + candidateCount * 2 then return ⟨false, #[]⟩
+  let plan := select (flag == 1) (readCandidates input.words candidateCount)
+  if plan.size != 2 then return ⟨false, #[]⟩
+  return ⟨true, plan.map Nat.toUInt64⟩
 
 end ParserProofs.Runtime.RuntimePackageRootSelection
 

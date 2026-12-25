@@ -509,43 +509,76 @@ package func classifyWasmBoxUnboxNameWithLean(_ name: String) -> LeanWasmBoxUnbo
 }
 
 extension LeanParser {
-    private typealias WasmSectionEncoder = @convention(c) (
-        UInt8, UnsafePointer<UInt64>?, Int, UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UInt8>?, Int
-    ) -> Int
-
-    private static let wasmSectionEncoder = featureSymbol(
-        "kswiftk_lean_parser_wasm_code_data_sections", as: WasmSectionEncoder.self
-    )
-
     fileprivate static func wasmCodeDataSection(
         _ section: UInt8, words: [UInt64], payload: [UInt8], framingCapacity: Int
     ) -> [UInt8]? {
-        guard let encode = wasmSectionEncoder else { return nil }
-        var output = [UInt8](repeating: 0, count: payload.count + framingCapacity)
-        let written = words.withUnsafeBufferPointer { words in
-            payload.withUnsafeBufferPointer { payload in
-                output.withUnsafeMutableBufferPointer { output in
-                    encode(
-                        section, words.baseAddress, words.count, payload.baseAddress, payload.count,
-                        output.baseAddress, output.count
-                    )
+        let (capacity, overflow) = payload.count.addingReportingOverflow(framingCapacity)
+        let (rowBound, rowOverflow) = words.count.multipliedReportingOverflow(by: 3)
+        let (boost, boostOverflow) = framingCapacity.addingReportingOverflow(rowBound)
+        guard !overflow, !rowOverflow, !boostOverflow, framingCapacity >= 0,
+              boost <= Int.max - 3,
+              let response = runScan(WasmCodeDataSectionsFFIInput(
+                  words: words, sectionID: section, payloadCount: UInt64(payload.count)
+              ), capacityBoost: boost + 3), response.valid
+        else { return nil }
+
+        let frames = response.frames
+        var output: [UInt8] = []
+        output.reserveCapacity(capacity)
+        var row = 0
+        var cursor = 0
+        while row < frames.count {
+            let packed = frames[row]
+            row += 1
+            let length: Int
+            if packed != UInt64.max {
+                length = Int(packed & 0xffff)
+                let count = Int((packed >> 16) & 0xff)
+                guard count <= 5, count <= capacity - output.count else { return nil }
+                for index in 0 ..< count {
+                    output.append(UInt8(truncatingIfNeeded: packed >> (24 + 8 * index)))
                 }
+            } else {
+                guard frames.count - row >= 2,
+                      let size = Int(exactly: frames[row]),
+                      let count = Int(exactly: frames[row + 1]),
+                      count <= frames.count - row - 2,
+                      count <= capacity - output.count else { return nil }
+                length = size
+                row += 2
+                for word in frames[row ..< row + count] {
+                    guard let byte = UInt8(exactly: word) else { return nil }
+                    output.append(byte)
+                }
+                row += count
             }
+            guard length <= capacity - output.count, length <= payload.count - cursor else { return nil }
+            output.append(contentsOf: payload[cursor ..< cursor + length])
+            cursor += length
         }
-        guard written >= 0, written <= output.count else { return nil }
-        output.removeLast(output.count - written)
+        guard cursor == payload.count else { return nil }
         return output
     }
 }
 
 package func encodeWasmCodeSectionWithLean(_ bodies: [[UInt8]?]) -> [UInt8]? {
-    let lengths: [UInt64] = bodies.map { body in
-        body.map { UInt64($0.count) } ?? UInt64.max
+    var lengths: [UInt64] = []
+    lengths.reserveCapacity(bodies.count)
+    var payloadCount = 0
+    for body in bodies {
+        lengths.append(body.map { UInt64($0.count) } ?? UInt64.max)
+        payloadCount += body?.count ?? 0
     }
-    let payload = bodies.lazy.compactMap { $0 }.flatMap { $0 }
+    // Copy the already contiguous body buffers once into the transport
+    // payload, rather than flattening them byte by byte through a lazy view.
+    var payload: [UInt8] = []
+    payload.reserveCapacity(payloadCount)
+    for body in bodies {
+        if let body { payload.append(contentsOf: body) }
+    }
     // Each ULEB128 uses at most ten bytes. Missing bodies also need two default bytes.
     return LeanParser.wasmCodeDataSection(
-        10, words: lengths, payload: Array(payload), framingCapacity: 10 + 12 * bodies.count
+        10, words: lengths, payload: payload, framingCapacity: 10 + 12 * bodies.count
     )
 }
 
@@ -746,10 +779,6 @@ package func encodeWasmModuleSectionsWithLean(
 }
 
 extension LeanParser {
-    private static let wasmStorageSectionsEntry = featureSymbol(
-        "kswiftk_lean_batch_wasm_storage_sections", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func wasmStorageSections(
         tableFunctionCount: Int, memoryMinPages: UInt64, globals: [(mutable: Bool, initValue: Int64)]
     ) -> [UInt8]? {
@@ -763,9 +792,11 @@ extension LeanParser {
         // At most 68 bytes for three section headers, both limits and the global count.
         // Each global adds four fixed bytes and at most ten signed LEB128 bytes.
         let capacity = 68 + 14 * globals.count
-        let result = LeanBatchCall.invoke(wasmStorageSectionsEntry, input: input, outputCapacity: capacity)
-        guard case let .success(bytes) = result else { return nil }
-        return bytes.map(UInt8.init)
+        guard let result = runScan(WasmStorageSectionsInput(words: input),
+                                   capacityBoost: 12 * globals.count + 4),
+              result.valid, result.words.count <= capacity
+        else { return nil }
+        return result.words.map(UInt8.init)
     }
 }
 
@@ -1296,13 +1327,12 @@ extension LeanParser {
     private typealias PlanArrayComponent = @convention(c) (
         UnsafeMutableRawPointer, UInt32, UInt32, UInt8, ComponentQuery, EmitComponent
     ) -> Int32
-    private typealias ProjectArrayComponent = @convention(c) (UInt64, UInt32) -> UInt64
 
     private static let arrayComponentPlanEntry = featureSymbol(
         "kswiftk_lean_parser_array_component_plan", as: PlanArrayComponent.self
     )
-    private static let arrayComponentProjectionEntry = featureSymbol(
-        "kswiftk_lean_parser_array_component_project", as: ProjectArrayComponent.self
+    private static let arrayComponentProjectionBinding = RuntimeArrayComponentFFIScalar(
+        resolve: resolveFeatureSymbol
     )
 
     private struct ArrayComponentIO {
@@ -1344,12 +1374,12 @@ extension LeanParser {
     }
 
     static func runtimeArrayProjectedElement(_ projection: TypeArg, anyType: TypeID) -> TypeID {
-        guard let project = arrayComponentProjectionEntry else {
-            preconditionFailure("Lean array component projection is unavailable")
+        guard let result = arrayComponentProjectionBinding?.call(RuntimeArrayComponentFFIInput(
+            word: encodeArrayProjection(projection), anyType: UInt32(bitPattern: anyType.rawValue)
+        ))?.element else {
+            preconditionFailure("Lean array component projection is unavailable or failed")
         }
-        let result = project(encodeArrayProjection(projection), UInt32(bitPattern: anyType.rawValue))
-        precondition(result >> 32 == 1, "Lean array component projection failed")
-        return TypeID(rawValue: Int32(truncatingIfNeeded: result))
+        return TypeID(rawValue: Int32(bitPattern: result))
     }
 
     static func runtimeArrayComponentPlan(
@@ -1536,25 +1566,12 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let runtimePackageRootPlanEntry = featureSymbol(
-        "kswiftk_lean_parser_runtime_package_root_plan",
-        as: RuntimePackageRootPlan.self
-    )
-
-    private typealias RuntimePackageRootPlan = @convention(c) (
-        UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int
-    ) -> UInt64
-
     static func runtimePackageRootPlan(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
-        guard let entry = runtimePackageRootPlanEntry, !input.isEmpty, outputCapacity > 0 else { return nil }
-        var output = [UInt64](repeating: UInt64.max, count: outputCapacity)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
+        guard !input.isEmpty, outputCapacity > 0,
+              let result = runScan(RuntimePackageRootSelectionInput(words: input)),
+              result.valid, result.plan.count <= outputCapacity
+        else { return nil }
+        return result.plan
     }
 }
 

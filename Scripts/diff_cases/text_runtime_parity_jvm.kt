@@ -590,7 +590,32 @@ private fun caseOwnedM19RegexBoundariesAndCallbacks() {
     try { "abc".windowed(1, step = 0) } catch (e: IllegalArgumentException) { println("step") }
 }
 
+private fun caseStringRangeReplacement() {
+    val s = "hello"
+    val r = StringBuilder("XY")
+    val a: String = s.replaceRange(startIndex = 1, endIndex = 3, replacement = r)
+    val b: String = s.replaceRange(1..2, r)
+    val c: String = s.removeRange(startIndex = 1, endIndex = 3)
+    val d: String = s.removeRange(1..2)
+    println(a); println(b); println(c); println(d)
+    val cs: CharSequence = StringBuilder("hello")
+    val e = cs.replaceRange(1, 3, r)
+    val f = cs.replaceRange(1..2, r)
+    val g = cs.removeRange(1, 3)
+    val h = cs.removeRange(1..2)
+    println("$e:${e is StringBuilder}"); println("$f:${f is StringBuilder}")
+    println("$g:${g is StringBuilder}"); println("$h:${h is StringBuilder}")
+    println(cs.removeRange(2, 2)); println(cs.replaceRange(2..1, "Z"))
+    println("a😀b".replaceRange(1, 3, "X")); println("a😀b".removeRange(1..2))
+    try { println(s.replaceRange(3, 1, r)) } catch(e: IndexOutOfBoundsException) { println(e.message) }
+    try { println(s.removeRange(3, 1)) } catch(e: IndexOutOfBoundsException) { println(e.message) }
+    try { println(s.replaceRange(-1, 0, r)) } catch(e: IndexOutOfBoundsException) { println("bad replace") }
+    try { println(s.removeRange(0, 10)) } catch(e: NegativeArraySizeException) { println("bad remove capacity") }
+    println(s.removeRange(9, 9))
+}
+
 fun main() {
+    caseByteArrayDecodeToStringUtf8()
     println("[PrecompiledCharIndexOfAny]")
     casePrecompiledCharIndexOfAny()
     println("[PrecompiledCharSequenceEndsWith]")
@@ -641,6 +666,8 @@ fun main() {
     caseFileExtensionBasenames()
     println("[file_resolve_paths]")
     caseFileResolvePaths()
+    println("[string_range_replacement]")
+    caseStringRangeReplacement()
     println("[char_conversion_and_categories]")
     caseCharConversionAndCategories()
     println("[locale_formatting]")
@@ -669,4 +696,12 @@ fun main() {
     caseOwnedM18StringMutationTemplatesCaptureAndEscapes()
     println("[owned_m18_templates_preserve_suspension_and_reified_captures]")
     caseOwnedM18TemplatesPreserveSuspensionAndReifiedCaptures()
+}
+
+private fun caseByteArrayDecodeToStringUtf8() {
+    println(byteArrayOf(65, 66).decodeToString())
+    println(byteArrayOf(0xE3.toByte(), 0x81.toByte(), 0x82.toByte()).decodeToString())
+    println(byteArrayOf().decodeToString())
+    val malformed = byteArrayOf(0xC3.toByte(), 0x28)
+    println(malformed.decodeToString())
 }
