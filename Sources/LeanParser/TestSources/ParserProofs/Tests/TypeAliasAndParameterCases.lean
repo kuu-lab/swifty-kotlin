@@ -1,5 +1,5 @@
 import ParserProofs.Runtime.TypeAliasNullReifiedRuntime
-import ParserProofs.TypeArgumentBindingPlans
+import SemaProofs.OverloadResolutionPlans
 import ParserProofs.TypeAliasToDisplay
 import ParserProofs.TypeAliasNullReified
 import ParserProofs.Runtime.DuplicateTypeParameterNames
