@@ -1094,6 +1094,86 @@ extension CoroutineLoweringPass {
         return rewritten
     }
 
+    func emitScopedLauncherContinuation(
+        runtimeCallee: @autoclosure () -> InternedString,
+        firstLeading: KIRExprID,
+        secondLeading: KIRExprID,
+        thirdLeading: KIRExprID? = nil,
+        loweredSymbol: SymbolID,
+        entrySymbol: SymbolID,
+        receiverFirst: Bool,
+        scopeSlot: Int,
+        captures: [KIRExprID],
+        call: CallRewriteInput,
+        using rewrite: SuspendRewriteContext
+    ) -> [KIRInstruction] {
+        let loweredFunctionIDExpr = rewrite.module.arena.appendExpr(
+            .intLiteral(Int64(loweredSymbol.rawValue)),
+            type: rewrite.intType
+        )
+        let continuationExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
+        )
+        let zeroExpr = rewrite.module.arena.appendExpr(
+            .intLiteral(0),
+            type: rewrite.intType
+        )
+
+        var rewritten: [KIRInstruction] = [
+            .call(
+                callee: rewrite.continuationFactory,
+                arguments: [loweredFunctionIDExpr],
+                result: continuationExpr,
+                canThrow: false
+            ),
+        ]
+
+        func appendLauncherArgSet(_ slot: Int, _ value: KIRExprID) {
+            let slotExpr = rewrite.module.arena.appendExpr(
+                .intLiteral(Int64(slot)),
+                type: rewrite.intType
+            )
+            rewritten.append(
+                .call(callee: rewrite.launcherArgSetCallee, arguments: [continuationExpr, slotExpr, value], result: nil, canThrow: false)
+            )
+        }
+
+        if receiverFirst {
+            for (index, argExpr) in captures.enumerated() {
+                appendLauncherArgSet(index + 1, argExpr)
+            }
+        } else {
+            for index in 0..<scopeSlot {
+                appendLauncherArgSet(index, index < captures.count ? captures[index] : zeroExpr)
+            }
+        }
+        appendLauncherArgSet(scopeSlot, zeroExpr)
+
+        let thunkRefExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
+        )
+        let scopeSlotExpr = rewrite.module.arena.appendExpr(
+            .intLiteral(Int64(scopeSlot)),
+            type: rewrite.intType
+        )
+        rewritten.append(.constValue(result: thunkRefExpr, value: .symbolRef(entrySymbol)))
+        let callee = runtimeCallee()
+        let arguments: [KIRExprID]
+        if let thirdLeading {
+            arguments = [firstLeading, secondLeading, thirdLeading, thunkRefExpr, continuationExpr, scopeSlotExpr]
+        } else {
+            arguments = [firstLeading, secondLeading, thunkRefExpr, continuationExpr, scopeSlotExpr]
+        }
+        rewritten.append(
+            .call(
+                callee: callee,
+                arguments: arguments,
+                result: call.result,
+                canThrow: call.canThrow,
+                thrownResult: call.thrownResult
+            )
+        )
+        return rewritten
+    }
+
     func rewriteTestScopeRunBlockingCall(
         call: CallRewriteInput,
         symbolByExprRaw: [Int32: SymbolID],
@@ -1160,64 +1240,18 @@ extension CoroutineLoweringPass {
         let scopeSlot = receiverFirst ? 0
             : (leadingCaptureParamCount(for: suspendSymbol, using: rewrite) ?? captures.count)
 
-        let loweredFunctionIDExpr = rewrite.module.arena.appendExpr(
-            .intLiteral(Int64(loweredTarget.symbol.rawValue)),
-            type: rewrite.intType
+        return emitScopedLauncherContinuation(
+            runtimeCallee: rewrite.ctx.interner.intern("kk_test_run_blocking_with_cont"),
+            firstLeading: contextExpr,
+            secondLeading: timeoutExpr,
+            loweredSymbol: loweredTarget.symbol,
+            entrySymbol: thunk.symbol,
+            receiverFirst: receiverFirst,
+            scopeSlot: scopeSlot,
+            captures: captures,
+            call: call,
+            using: rewrite
         )
-        let continuationExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
-        )
-        let zeroExpr = rewrite.module.arena.appendExpr(
-            .intLiteral(0),
-            type: rewrite.intType
-        )
-
-        var rewritten: [KIRInstruction] = [
-            .call(
-                callee: rewrite.continuationFactory,
-                arguments: [loweredFunctionIDExpr],
-                result: continuationExpr,
-                canThrow: false
-            ),
-        ]
-
-        func appendLauncherArgSet(_ slot: Int, _ value: KIRExprID) {
-            let slotExpr = rewrite.module.arena.appendExpr(
-                .intLiteral(Int64(slot)),
-                type: rewrite.intType
-            )
-            rewritten.append(
-                .call(callee: rewrite.launcherArgSetCallee, arguments: [continuationExpr, slotExpr, value], result: nil, canThrow: false)
-            )
-        }
-
-        if receiverFirst {
-            for (index, argExpr) in captures.enumerated() {
-                appendLauncherArgSet(index + 1, argExpr)
-            }
-        } else {
-            for index in 0..<scopeSlot {
-                appendLauncherArgSet(index, index < captures.count ? captures[index] : zeroExpr)
-            }
-        }
-        appendLauncherArgSet(scopeSlot, zeroExpr)
-
-        let thunkRefExpr = rewrite.module.arena.appendTemporary(type: rewrite.intType
-        )
-        let scopeSlotExpr = rewrite.module.arena.appendExpr(
-            .intLiteral(Int64(scopeSlot)),
-            type: rewrite.intType
-        )
-        rewritten.append(.constValue(result: thunkRefExpr, value: .symbolRef(thunk.symbol)))
-        rewritten.append(
-            .call(
-                callee: rewrite.ctx.interner.intern("kk_test_run_blocking_with_cont"),
-                arguments: [contextExpr, timeoutExpr, thunkRefExpr, continuationExpr, scopeSlotExpr],
-                result: call.result,
-                canThrow: call.canThrow,
-                thrownResult: call.thrownResult
-            )
-        )
-        return rewritten
     }
 
     func rewriteProduceLaunchFunctionValueCall(
