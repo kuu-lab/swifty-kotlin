@@ -250,6 +250,9 @@ extension CallTypeChecker {
         if request.calleeName == request.knownNames.invoke,
            request.explicitTypeArgs.isEmpty,
            request.sema.types.uniqueStructuralFunctionType(for: baseLookupReceiverType) != nil,
+           !hasApplicableExtensionForUnsafeStructuralInvoke(
+               request, receiverType: baseLookupReceiverType, argTypes: argTypes, locals: locals
+           ),
            let result = inferCallableValueInvocation(
                request.id,
                calleeType: baseLookupReceiverType,
