@@ -299,11 +299,15 @@ extension CoroutineLoweringPass {
                         }
                         loweredSuspendCallee = interner.intern("kk_suspend_coroutine_orreturn")
                         loweredSuspendArguments = [blockExpr, continuationExpr]
-                    // The intrinsic `yield()` is top-level and argumentless. Same-name
-                    // suspend members must keep their declared dispatch and ABI.
+                    // Only the canonical top-level yield or symbol-less
+                    // compatibility marker uses the intrinsic runtime ABI.
                     } else if suspendCallInfo.callee == sourceYieldCallee,
                               !suspendCallInfo.isVirtual,
-                              suspendCallInfo.arguments.isEmpty
+                              suspendCallInfo.arguments.isEmpty,
+                              suspendCallInfo.symbol == nil
+                                || suspendCallInfo.symbol.flatMap({ sema?.symbols.symbol($0)?.fqName }) == [
+                                    interner.intern("kotlinx"), interner.intern("coroutines"), sourceYieldCallee,
+                                ]
                     {
                         loweredSuspendCallee = runtimeYieldCallee
                         loweredSuspendArguments = suspendCallInfo.arguments
