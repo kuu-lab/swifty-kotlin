@@ -452,13 +452,27 @@ final class RuntimeBigNumberBox {
 /// Note: We intentionally avoid `Decimal(string:)` or `NumberFormatter` because
 /// Foundation's decimal parsing is locale-sensitive (e.g., decimal separator may
 /// vary by locale). Instead, this hand-written parser validates against a fixed
-/// POSIX-style grammar that matches Kotlin/JVM BigDecimal semantics.
-private func isValidBigDecimalFormat(_ s: String) -> Bool {
+/// POSIX-style grammar over normalized JVM decimal digits.
+private func runtimeValidatedBigDecimalLiteral(_ source: String) -> String? {
+    // JDK BigDecimal accepts BMP decimal digits (including in exponents),
+    // but not supplementary code points or alternate punctuation.
+    var s = source
+    if !source.utf8.allSatisfy({ $0 < 0x80 }) {
+        s = ""
+        for scalar in source.unicodeScalars {
+            if scalar.value < 0x80 {
+                s.unicodeScalars.append(scalar)
+            } else {
+                guard let digit = runtimeKotlinDigitValue(scalar, radix: 10) else { return nil }
+                s.append(String(digit))
+            }
+        }
+    }
     var i = s.startIndex
-    guard i < s.endIndex else { return false }
+    guard i < s.endIndex else { return nil }
     if s[i] == "+" || s[i] == "-" {
         i = s.index(after: i)
-        guard i < s.endIndex else { return false }
+        guard i < s.endIndex else { return nil }
     }
     let digitStart = i
     while i < s.endIndex, s[i] >= "0", s[i] <= "9" { i = s.index(after: i) }
@@ -470,19 +484,19 @@ private func isValidBigDecimalFormat(_ s: String) -> Bool {
         while i < s.endIndex, s[i] >= "0", s[i] <= "9" { i = s.index(after: i) }
         hasFracPart = i > fracStart
     }
-    guard hasIntPart || hasFracPart else { return false }
+    guard hasIntPart || hasFracPart else { return nil }
     if i < s.endIndex, s[i] == "e" || s[i] == "E" {
         i = s.index(after: i)
-        guard i < s.endIndex else { return false }
+        guard i < s.endIndex else { return nil }
         if s[i] == "+" || s[i] == "-" {
             i = s.index(after: i)
-            guard i < s.endIndex else { return false }
+            guard i < s.endIndex else { return nil }
         }
         let expStart = i
         while i < s.endIndex, s[i] >= "0", s[i] <= "9" { i = s.index(after: i) }
-        guard i > expStart else { return false }
+        guard i > expStart else { return nil }
     }
-    return i == s.endIndex
+    return i == s.endIndex ? s : nil
 }
 
 @_cdecl("__kk_string_toBigDecimal")
@@ -495,12 +509,12 @@ public func __kk_string_toBigDecimal(_ strRaw: Int, _ outThrown: UnsafeMutablePo
     return runtimeThrowingBridge(outThrown) {
         // No whitespace trimming: Kotlin/JVM throws NumberFormatException on
         // leading/trailing whitespace, so we validate the raw string as-is.
-        guard isValidBigDecimalFormat(str) else {
+        guard let normalized = runtimeValidatedBigDecimalLiteral(str) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "For input string: \"\(str)\""))
         }
         // The JDK constructor canonicalizes eagerly (`new BigDecimal("123E-2")`
         // prints "1.23"), so store the canonical form rather than the raw input.
-        guard let canonical = try? runtimeCanonicalDecimalString(str) else {
+        guard let canonical = try? runtimeCanonicalDecimalString(normalized) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "Exponent overflow."))
         }
         let box = RuntimeBigNumberBox(value: canonical, kind: .decimal)
@@ -518,10 +532,10 @@ public func __kk_string_toBigDecimal_flat(
 ) -> Int {
     let str = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
     return runtimeThrowingBridge(outThrown) {
-        guard isValidBigDecimalFormat(str) else {
+        guard let normalized = runtimeValidatedBigDecimalLiteral(str) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "For input string: \"\(str)\""))
         }
-        guard let canonical = try? runtimeCanonicalDecimalString(str) else {
+        guard let canonical = try? runtimeCanonicalDecimalString(normalized) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "Exponent overflow."))
         }
         let box = RuntimeBigNumberBox(value: canonical, kind: .decimal)
@@ -538,10 +552,10 @@ public func __kk_string_toBigDecimalOrNull(_ strRaw: Int) -> Int {
     }
     // No whitespace trimming: Kotlin/JVM returns null for whitespace-wrapped
     // input because the underlying BigDecimal parser rejects it.
-    guard isValidBigDecimalFormat(str) else {
+    guard let normalized = runtimeValidatedBigDecimalLiteral(str) else {
         return runtimeNullSentinelInt
     }
-    guard let canonical = try? runtimeCanonicalDecimalString(str) else {
+    guard let canonical = try? runtimeCanonicalDecimalString(normalized) else {
         return runtimeNullSentinelInt
     }
     let box = RuntimeBigNumberBox(value: canonical, kind: .decimal)
@@ -555,8 +569,8 @@ public func __kk_string_toBigDecimalOrNull_flat(
     _ hash: Int
 ) -> Int {
     let str = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
-    guard isValidBigDecimalFormat(str),
-          let canonical = try? runtimeCanonicalDecimalString(str)
+    guard let normalized = runtimeValidatedBigDecimalLiteral(str),
+          let canonical = try? runtimeCanonicalDecimalString(normalized)
     else {
         return runtimeNullSentinelInt
     }

@@ -21,6 +21,39 @@ struct RuntimeBigDecimalTests {
     }
 
     @Test
+    func testBigDecimalAcceptsBMPDecimalDigitsAcrossStringRepresentations() {
+        let cases: [(String, String?)] = [
+            ("١٢.٣٤", "12.34"), ("１２.３４", "12.34"),
+            ("१.२e-३", "0.0012"), ("-٠.٠", "0.0"),
+            ("1e１２", "1E+12"), ("١٢e+٠٣", "1.2E+4"),
+            ("𝟙", nil), ("²", nil), ("1́", nil),
+            ("1٫2", nil), ("１．２", nil), (" ١", nil), ("١e+", nil),
+        ]
+        for (input, expected) in cases {
+            var thrown = 0
+            let raw = __kk_string_toBigDecimal(runtimeString(input), &thrown)
+            var flatThrown = 0
+            let flat = withFlatString(input) { data, length, byteCount, hash in
+                __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &flatThrown)
+            }
+            let nullable = __kk_string_toBigDecimalOrNull(runtimeString(input))
+            let flatNullable = withFlatString(input) { data, length, byteCount, hash in
+                __kk_string_toBigDecimalOrNull_flat(data, length, byteCount, hash)
+            }
+            if let expected {
+                #expect(thrown == 0 && flatThrown == 0)
+                for result in [raw, flat, nullable, flatNullable] {
+                    #expect(result != runtimeNullSentinelInt)
+                    #expect(stringValue(__kk_bignum_toString(result)) == expected)
+                }
+            } else {
+                #expect(thrown != 0 && flatThrown != 0)
+                #expect(nullable == runtimeNullSentinelInt && flatNullable == runtimeNullSentinelInt)
+            }
+        }
+    }
+
+    @Test
     func testStringToBigDecimalAcceptsScientificNotation() {
         var thrown = 0
         let raw = withFlatString("1.25e3") { data, length, byteCount, hash in
