@@ -1,3 +1,11 @@
+import SemaProofs.MemberCallCandidatePlans
+
+set_option warningAsError true
+
+section
+
+/- Original module: MemberApplicabilityScope. -/
+
 /-
 Word-encoded requests for member-applicability scope selection. The first
 input token is a phase tag:
@@ -21,7 +29,6 @@ Selection-plan output is:
 with final = 0, probe = 1, and retry-needed = 2. Admission output is a
 single Boolean word. Malformed input returns `valid = 0`.
 -/
-import SemaProofs.MemberCallCandidatePlans
 
 namespace ParserProofs.Runtime.MemberApplicabilityScope
 
@@ -135,7 +142,7 @@ def encodePlan (plan : SelectionPlan) : List Nat :=
 def encodeWords (words : List Nat) : Array UInt64 :=
   (words.map UInt64.ofNat).toArray
 
--- @describe word
+-- @describe word ParserProofs.Runtime.MemberApplicabilityScope.run
 def run (input : ScanInput) : ScanResult :=
   let tokens := input.tokens.toList.map UInt64.toNat
   let output? : Option (List Nat) :=
@@ -176,3 +183,27 @@ def run (input : Input) : Result :=
     then 1 else 0⟩
 
 end ParserProofs.Runtime.MemberApplicabilityRetryAdmission
+
+end
+
+section
+
+/- Original module: RegularMemberCandidatePlan. -/
+
+namespace ParserProofs.Runtime.RegularMemberCandidatePlan
+
+open ParserProofs.RegularMemberCandidatePlan
+
+structure ScanInput where
+  words : Array UInt64
+
+structure ScanResult where
+  candidateIndices : Array UInt64
+
+-- @describe word ParserProofs.Runtime.RegularMemberCandidatePlan.run
+def run (input : ScanInput) : ScanResult :=
+  ⟨planWords input.words⟩
+
+end ParserProofs.Runtime.RegularMemberCandidatePlan
+
+end
