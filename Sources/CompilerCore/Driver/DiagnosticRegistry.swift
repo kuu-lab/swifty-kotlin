@@ -161,6 +161,7 @@ enum DiagnosticRegistry {
         "GETTER_VISIBILITY_DIFFERS_FROM_PROPERTY_VISIBILITY": ["KSWIFTK-SEMA-0476"],
         "SETTER_VISIBILITY_INCONSISTENT_WITH_PROPERTY_VISIBILITY": ["KSWIFTK-SEMA-0477"],
         "CANNOT_WEAKEN_ACCESS_PRIVILEGE": ["KSWIFTK-SEMA-0478"],
+        "REPEATED_BOUND": ["KSWIFTK-SEMA-REPEATED-BOUND"],
         "CANNOT_CHANGE_ACCESS_PRIVILEGE": ["KSWIFTK-SEMA-0479"],
         "TOO_MANY_ARGUMENTS": ["KSWIFTK-SEMA-ANNOTATION-ARGUMENT-ARITY"],
         "NO_VALUE_FOR_PARAMETER": [
@@ -920,6 +921,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "Type argument does not satisfy upper bound constraint."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-REPEATED-BOUND",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Type parameter already has this bound."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0305",

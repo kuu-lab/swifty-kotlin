@@ -826,6 +826,13 @@ extension LocalDeclTypeChecker {
                 )
             }
             if !upperBounds.isEmpty {
+                if !sema.jvmClasspathStubFiles.contains(range.start.file) {
+                    DataFlowSemaPhase.checkRepeatedNominalUpperBounds(
+                        typeParamName: typeParam.name, bounds: upperBounds, declSite: range,
+                        symbols: sema.symbols, types: sema.types, interner: interner,
+                        diagnostics: sema.diagnostics
+                    )
+                }
                 sema.symbols.setTypeParameterUpperBounds(upperBounds, for: typeParamSymbol)
             }
         }
