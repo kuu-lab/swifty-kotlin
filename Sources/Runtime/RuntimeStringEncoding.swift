@@ -178,9 +178,7 @@ public func __kk_string_encodeToByteArray_range_flat(
     return runtimeMakeEncodedByteArray(KotlinStringSurrogateEncoding.printableString(slice).utf8.map { Int(Int8(bitPattern: $0)) })
 }
 
-// Sema types this as ByteArray — must return ArrayBox.
-// __kk_string_toByteArray_charset returns ListBox (Sema: List<Int>), so we
-// convert the elements here rather than delegating directly.
+// Both flat charset entrypoints return the canonical ByteArray directly.
 @_cdecl("__kk_string_encodeToByteArray_charset_flat")
 public func __kk_string_encodeToByteArray_charset_flat(
     _ data: UnsafePointer<UInt8>?,
@@ -189,11 +187,7 @@ public func __kk_string_encodeToByteArray_charset_flat(
     _ hash: Int,
     _ charsetID: Int
 ) -> Int {
-    let source = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
-    let raw = runtimeMakeStringRaw(source)
-    let listHandle = __kk_string_toByteArray_charset(raw, charsetID)
-    let elements = runtimeListBox(from: listHandle)?.elements ?? []
-    return runtimeMakeEncodedByteArray(elements)
+    __kk_string_toByteArray_charset_flat(data, length, byteCount, hash, charsetID)
 }
 
 private func runtimeByteArrayElements(from raw: Int) -> [Int]? {
