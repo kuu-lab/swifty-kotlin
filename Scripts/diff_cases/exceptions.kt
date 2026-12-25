@@ -740,6 +740,10 @@ private class OverridingThrowable : Throwable("base") {
     override fun toString(): String = "override"
 }
 
+class CodedException(val code: Int) : Exception() {
+    override val message: String get() = "code=$code"
+}
+
 private fun caseArtifactThrowableSubclassToString() {
     val cause = Throwable("cause")
     val messageCause = MessageCauseThrowable("message", cause)
@@ -749,6 +753,10 @@ private fun caseArtifactThrowableSubclassToString() {
     val overriddenAny: Any = OverridingThrowable()
 
     println(NamedThrowable("subclass").toString())
+    val codedAsAny: Any = CodedException(4)
+    println(codedAsAny.toString())
+    val codedAsThrowable: Throwable = CodedException(5)
+    println(codedAsThrowable.toString())
     println(noArgAny.toString())
     println(noArgAny is Throwable)
     println(messageCause.toString())
