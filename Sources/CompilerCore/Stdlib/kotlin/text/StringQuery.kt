@@ -7,16 +7,13 @@ public fun String.first(): Char {
 }
 
 public inline fun String.first(predicate: (Char) -> Boolean): Char {
-    var foundIndex = -1
     var i = 0
     val sz = length
-    while (i < sz && foundIndex < 0) {
-        if (predicate(this[i])) {
-            foundIndex = i
-        }
+    while (i < sz) {
+        val element = this[i]
+        if (predicate(element)) return element
         i += 1
     }
-    if (foundIndex >= 0) return this[foundIndex]
     throw NoSuchElementException("Char sequence contains no character matching the predicate.")
 }
 
@@ -25,16 +22,13 @@ public fun String.firstOrNull(): Char? {
 }
 
 public inline fun String.firstOrNull(predicate: (Char) -> Boolean): Char? {
-    var foundIndex = -1
     var i = 0
     val sz = length
-    while (i < sz && foundIndex < 0) {
-        if (predicate(this[i])) {
-            foundIndex = i
-        }
+    while (i < sz) {
+        val element = this[i]
+        if (predicate(element)) return element
         i += 1
     }
-    if (foundIndex >= 0) return this[foundIndex]
     return null
 }
 
@@ -45,15 +39,12 @@ public fun String.last(): Char {
 }
 
 public inline fun String.last(predicate: (Char) -> Boolean): Char {
-    var foundIndex = -1
     var i = length - 1
-    while (i >= 0 && foundIndex < 0) {
-        if (predicate(this[i])) {
-            foundIndex = i
-        }
+    while (i >= 0) {
+        val element = this[i]
+        if (predicate(element)) return element
         i -= 1
     }
-    if (foundIndex >= 0) return this[foundIndex]
     throw NoSuchElementException("Char sequence contains no character matching the predicate.")
 }
 
@@ -62,15 +53,12 @@ public fun String.lastOrNull(): Char? {
 }
 
 public inline fun String.lastOrNull(predicate: (Char) -> Boolean): Char? {
-    var foundIndex = -1
     var i = length - 1
-    while (i >= 0 && foundIndex < 0) {
-        if (predicate(this[i])) {
-            foundIndex = i
-        }
+    while (i >= 0) {
+        val element = this[i]
+        if (predicate(element)) return element
         i -= 1
     }
-    if (foundIndex >= 0) return this[foundIndex]
     return null
 }
 

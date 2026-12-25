@@ -635,6 +635,19 @@ private fun caseKotlinTextChunkedSequenceEdgeCases() {
 
     println("".chunkedSequence(3).toList())
     println("abc".chunkedSequence(10).toList())
+
+    val reusable = "abc".chunkedSequence(2)
+    println(reusable.toList())
+    val iterator = reusable.iterator()
+    println(iterator.next())
+    println(iterator.next())
+    println(iterator.hasNext())
+    try {
+        iterator.next()
+        println("unexpected")
+    } catch (e: NoSuchElementException) {
+        println("exhausted")
+    }
 }
 
 fun edgeTextWindowedRender(value: CharSequence, size: Int, step: Int, partial: Boolean): List<String> {
@@ -2458,6 +2471,19 @@ private fun caseEdgeStringHOFFirstLastSingle() {
     println("abc".first { it > 'a' })
     println("abc".last { it < 'c' })
     println("abc".single { it == 'b' })
+
+    val firstVisits = mutableListOf<Int>()
+    val text = "a\uD83D\uDF1Fb"
+    println(text.first { c -> firstVisits.add(c.code); c == 'b' }.code)
+    println(firstVisits)
+    val lastVisits = mutableListOf<Int>()
+    println(text.last { c -> lastVisits.add(c.code); c == 'a' }.code)
+    println(lastVisits)
+    fun nonLocal(): String {
+        "abc".first { c -> if (c == 'b') return "short"; false }
+        return "unexpected"
+    }
+    println(nonLocal())
 }
 
 private fun caseEdgeStringHOFNullable() {
@@ -2479,6 +2505,25 @@ private fun caseEdgeStringHOFNullable() {
     println("abc".getOrNull(-1))
     println("abc".getOrNull(3))
     println("hello🌟".lastOrNull())
+
+    val visited = mutableListOf<Char>()
+    println("abc".firstOrNull { c -> visited.add(c); false })
+    println(visited)
+    visited.clear()
+    println("abc".lastOrNull { c -> visited.add(c); false })
+    println(visited)
+    try {
+        "abc".first { it == 'z' }
+        println("unexpected")
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
+    try {
+        "abc".last { it == 'z' }
+        println("unexpected")
+    } catch (e: NoSuchElementException) {
+        println(e.message)
+    }
 }
 
 private fun caseEdgeStringHOFPartition() {
@@ -2889,6 +2934,10 @@ private fun caseEdgeKotlinTextReplaceIndentByMarginEdgeCases() {
         println("IllegalArgumentException")
         println(e.message)
     }
+
+    marker("\r\n\u2003\u00A0\r\n  alpha\r\n  beta\r\n".replaceIndent(">"))
+    marker("\u2003\n  |x\n\u00A0".replaceIndentByMargin(">", "|"))
+    marker("\u00A0\n  ".prependIndent(">"))
 }
 
 fun trimPrefix(value: CharSequence): String {
@@ -3153,6 +3202,11 @@ private fun caseEdgeKotlinTextTrimEdgeCases() {
 
     // single char string, not whitespace
     println("a".trim())
+
+    val spaceText = "\u00A0\u2003a\u2003\u00A0"
+    println("|" + spaceText.trim() + "|")
+    println("|" + spaceText.trimStart() + "|")
+    println("|" + spaceText.trimEnd() + "|")
 }
 
 private fun caseEdgeKotlinTextPadEdgeCases() {
