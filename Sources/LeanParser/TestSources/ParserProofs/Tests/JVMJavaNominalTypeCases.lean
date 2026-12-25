@@ -1,4 +1,4 @@
-import ParserProofs.JVMClasspathAndNominalTypes
+import ParserProofs.JVMNominalTypeValidationPlans
 import ParserProofs.Runtime.JVMJavaToKotlinClassMap
 
 section

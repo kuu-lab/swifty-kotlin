@@ -1,0 +1,211 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import RuntimeABI
+import Testing
+
+@Suite
+struct RuntimeFactorySignatureTests {
+
+    @Test
+    func lowererPreservesConstructorAndObjectReceiverPolicies() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let lowerer = fixture.driver.callLowerer
+        let owner = defineSemanticSymbol(in: fixture, kind: .object, fqName: ["Bridges"])
+        let constructor = defineSemanticSymbol(in: fixture, kind: .constructor, fqName: ["Factory", "<init>"])
+        let member = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["Bridges", "create"])
+        fixture.symbols.setParentSymbol(owner, for: member)
+        let string = fixture.types.stringType
+        let closure = fixture.types.make(.functionType(FunctionType(
+            params: [], returnType: fixture.types.anyType, isSuspend: false, nullability: .nullable
+        )))
+
+        func install(_ link: String, _ parameters: [TypeID], for symbol: SymbolID) {
+            fixture.symbols.setExternalLinkName(link, for: symbol)
+            fixture.symbols.setFunctionSignature(FunctionSignature(
+                receiverType: nil, parameterTypes: parameters, returnType: fixture.types.anyType
+            ), for: symbol)
+        }
+
+        install("__kk_regex_create_flat", [string], for: constructor)
+        #expect(lowerer.isRuntimeFactoryConstructor(constructor, sema: fixture.sema))
+        install("__kk_locale_new_flat", [string], for: constructor)
+        #expect(lowerer.isRuntimeFactoryConstructor(constructor, sema: fixture.sema))
+        install("__kk_regex_from_literal_flat", [string], for: constructor)
+        #expect(!lowerer.isRuntimeFactoryConstructor(constructor, sema: fixture.sema))
+        install("__kk_atomicfu_current_parking_handle", [closure], for: constructor)
+        #expect(lowerer.isRuntimeFactoryConstructor(constructor, sema: fixture.sema))
+        install("__kk_deep_recursive_function_new", [closure], for: constructor)
+        #expect(lowerer.isRuntimeFactoryConstructor(constructor, sema: fixture.sema))
+        install("kk_abort_unreachable", [], for: constructor)
+        #expect(!lowerer.isRuntimeFactoryConstructor(constructor, sema: fixture.sema))
+        install("kk_gc_collect", [fixture.types.intType], for: constructor)
+        #expect(!lowerer.isRuntimeFactoryConstructor(constructor, sema: fixture.sema))
+
+        install("__kk_regex_create_flat", [string], for: member)
+        #expect(lowerer.runtimeExternalOmitsObjectReceiver(member, sema: fixture.sema))
+        install("__kk_regex_from_literal_flat", [string], for: member)
+        #expect(!lowerer.runtimeExternalOmitsObjectReceiver(member, sema: fixture.sema))
+        install("__kk_atomicfu_current_parking_handle", [closure], for: member)
+        #expect(lowerer.runtimeExternalOmitsObjectReceiver(member, sema: fixture.sema))
+        install("kk_abort_unreachable", [], for: member)
+        #expect(lowerer.runtimeExternalOmitsObjectReceiver(member, sema: fixture.sema))
+        install("__kk_deep_recursive_function_new", [closure], for: member)
+        #expect(!lowerer.runtimeExternalOmitsObjectReceiver(member, sema: fixture.sema))
+        #expect(!lowerer.runtimeExternalOmitsObjectReceiver(constructor, sema: fixture.sema))
+    }
+
+    @Test
+    func emittedCallsOmitOnlyTheReceiversAbsentFromTheABI() throws {
+        let context = try semaContext(from: """
+        class Factory(val pattern: String)
+
+        object Bridge {
+            fun withoutReceiver(pattern: String): String = pattern
+            fun withReceiver(pattern: String): String = pattern
+        }
+
+        fun construct(pattern: String): Factory = Factory(pattern)
+        fun omitReceiver(pattern: String): String = Bridge.withoutReceiver(pattern)
+        fun retainReceiver(pattern: String): String = Bridge.withReceiver(pattern)
+        """, includeStdlib: false)
+        let symbols = try #require(context.sema?.symbols)
+        func setRuntimeLink(_ link: String, for name: [String]) throws {
+            let symbol = try #require(symbols.lookup(fqName: name.map(context.interner.intern)))
+            symbols.setExternalLinkName(link, for: symbol)
+        }
+        try setRuntimeLink("__kk_regex_create_flat", for: ["Factory", "<init>"])
+        try setRuntimeLink("__kk_string_first_flat", for: ["Bridge", "withoutReceiver"])
+        try setRuntimeLink("__kk_regex_from_literal_flat", for: ["Bridge", "withReceiver"])
+        try BuildKIRPhase().run(context)
+        let arena = try #require(context.kir?.arena)
+        func call(in functionName: String, to link: String) throws -> KIRCallSite {
+            let function = try #require(arena.declarations.compactMap { declaration -> KIRFunction? in
+                guard case let .function(function) = declaration,
+                      context.interner.resolve(function.name) == functionName
+                else { return nil }
+                return function
+            }.first)
+            return try #require(kirCalls(in: function.body).first {
+                context.interner.resolve($0.callee) == link
+            })
+        }
+        let constructor = try call(in: "construct", to: "__kk_regex_create_flat")
+        let withoutReceiver = try call(in: "omitReceiver", to: "__kk_string_first_flat")
+        let withReceiver = try call(in: "retainReceiver", to: "__kk_regex_from_literal_flat")
+        #expect(constructor.arguments.count == 1)
+        #expect(withoutReceiver.arguments.count == 1)
+        #expect(withReceiver.arguments.count == 2)
+    }
+
+}
+
+#if canImport(Testing)
+@Suite
+struct RuntimeBuiltinCalleePlannerTests {
+    private func loweredCallee(
+        _ name: String,
+        argumentCount: Int,
+        argumentTypes: [TypeID],
+        fixture: KIRDirectLoweringFixture
+    ) -> String? {
+        let result = fixture.driver.callSupportLowerer.loweredRuntimeBuiltinCallee(
+            for: fixture.interner.intern(name),
+            argumentCount: argumentCount,
+            argumentTypes: argumentTypes,
+            interner: fixture.interner,
+            types: fixture.types,
+            knownNames: KnownCompilerNames(interner: fixture.interner)
+        )
+        return result.map(fixture.interner.resolve)
+    }
+
+    @Test
+    func routesBuiltinFamiliesByArityAndArgumentTypes() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        fixture.types.symbolTable = fixture.symbols
+
+        #expect(loweredCallee("IntArray", argumentCount: 1, argumentTypes: [fixture.types.intType], fixture: fixture) == "kk_array_new")
+        #expect(loweredCallee("IntArray", argumentCount: 2, argumentTypes: [fixture.types.intType, fixture.types.intType], fixture: fixture) == nil)
+        #expect(loweredCallee("Regex", argumentCount: 1, argumentTypes: [fixture.types.stringType], fixture: fixture) == "__kk_regex_create_flat")
+        #expect(loweredCallee("Regex", argumentCount: 0, argumentTypes: [], fixture: fixture) == nil)
+        #expect(loweredCallee("Regex", argumentCount: 3, argumentTypes: [fixture.types.stringType, fixture.types.intType, fixture.types.intType], fixture: fixture) == nil)
+
+        let optionResult = loweredCallee(
+            "Regex",
+            argumentCount: 2,
+            argumentTypes: [fixture.types.stringType, fixture.types.anyType],
+            fixture: fixture
+        )
+        #expect(optionResult == "__kk_regex_create_with_option_flat")
+
+        let setSymbol = fixture.symbols.define(
+            kind: .class,
+            name: fixture.interner.intern("Set"),
+            fqName: ["kotlin", "collections", "Set"].map(fixture.interner.intern),
+            declSite: nil,
+            visibility: .public,
+            flags: []
+        )
+        let setType = fixture.types.make(.classType(ClassType(
+            classSymbol: setSymbol,
+            args: [],
+            nullability: .nonNull
+        )))
+        #expect(loweredCallee("Regex", argumentCount: 2, argumentTypes: [fixture.types.stringType, setType], fixture: fixture) == "__kk_regex_create_with_options_flat")
+
+        // StringBuilder is a pure-Kotlin stdlib class: its constructors go
+        // through regular object construction, never a runtime factory.
+        #expect(loweredCallee("StringBuilder", argumentCount: 0, argumentTypes: [], fixture: fixture) == nil)
+        #expect(loweredCallee("StringBuilder", argumentCount: 1, argumentTypes: [fixture.types.stringType], fixture: fixture) == nil)
+        #expect(loweredCallee("StringBuilder", argumentCount: 1, argumentTypes: [fixture.types.intType], fixture: fixture) == nil)
+        #expect(LeanRuntimeBuiltinCalleePlanner.decision(
+            calleeKind: .other, argumentCount: 1,
+            firstArgumentKind: .charSequence, secondArgumentKind: .unresolved
+        ) == .noRewrite)
+        #expect(LeanRuntimeBuiltinCalleePlanner.decision(
+            calleeKind: .regex, argumentCount: 1,
+            firstArgumentKind: .charSequence, secondArgumentKind: .unresolved
+        ) == .regexPattern)
+    }
+
+    @Test
+    func routesCharSequenceAndDoesNotRewriteResolvedUserFunctionCalls() throws {
+        let context = try kirContext(from: """
+        fun Regex(seed: Int): String = "user:$seed"
+
+        fun main() {
+            IntArray(2)
+            Regex("a")
+            Regex("a", RegexOption.IGNORE_CASE)
+            Regex("a", setOf(RegexOption.IGNORE_CASE))
+            StringBuilder("text")
+            val sequence: CharSequence = "sequence"
+            StringBuilder(sequence)
+            StringBuilder(2)
+            Regex(7)
+        }
+        """, includeStdlib: true)
+        let module = try #require(context.kir)
+        let functions = findAllKIRFunctions(in: module)
+        let mainFunction = try #require(
+            functions.first { context.interner.resolve($0.name) == "main" }
+        )
+        let userRegexFunction = try #require(
+            functions.first { context.interner.resolve($0.name) == "Regex" && $0.params.count == 1 }
+        )
+        let callees = extractCallees(from: mainFunction.body, interner: context.interner)
+        #expect(!callees.contains { $0.hasPrefix("__kk_string_builder_") })
+
+        let callsResolvedRegex = mainFunction.body.contains { instruction in
+            guard case let .call(symbol, callee, arguments, _, _, _, _, _) = instruction,
+                  symbol == userRegexFunction.symbol,
+                  arguments.count == 1
+            else {
+                return false
+            }
+            return context.interner.resolve(callee) != "__kk_regex_create_flat"
+        }
+        #expect(callsResolvedRegex)
+    }
+}
+#endif

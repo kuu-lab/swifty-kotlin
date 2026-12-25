@@ -6,6 +6,52 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test
+    func testSetRuntimeDispatchPreservesSelectedUserExtensions() throws {
+        let ctx = try kirContext(from: """
+        package sample
+        fun Set<Int>.contains(marker: String): String = marker
+        fun MutableSet<Int>.add(marker: String): String = marker
+        fun MutableSet<Int>.remove(marker: String): String = marker
+        fun MutableSet<Int>.clear(marker: String): String = marker
+        fun customContains(s: Set<Int>): String = s.contains("local")
+        fun customAdd(s: MutableSet<Int>): String = s.add("local")
+        fun customRemove(s: MutableSet<Int>): String = s.remove("local")
+        fun customClear(s: MutableSet<Int>): String = s.clear("local")
+        fun normalContains(s: Set<Int>): Boolean = s.contains(1)
+        fun normalAdd(s: MutableSet<Int>): Boolean = s.add(1)
+        fun normalRemove(s: MutableSet<Int>): Boolean = s.remove(1)
+        fun normalClear(s: MutableSet<Int>) = s.clear()
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        for (custom, normal, name, bridge) in [
+            ("customContains", "normalContains", "contains", "__kk_set_contains"),
+            ("customAdd", "normalAdd", "add", "__kk_mutable_set_add"),
+            ("customRemove", "normalRemove", "remove", "__kk_mutable_set_remove"),
+            ("customClear", "normalClear", "clear", "__kk_mutable_set_clear"),
+        ] {
+            let symbol = try #require(sema.symbols.lookup(
+                fqName: ["sample", name].map(ctx.interner.intern)
+            ))
+            let customBody = try findKIRFunctionBody(named: custom, in: module, interner: ctx.interner)
+            #expect(kirCalls(in: customBody).contains {
+                $0.symbol == symbol && ctx.interner.resolve($0.callee) == name && $0.arguments.count == 2
+            })
+            #expect(!kirCalls(in: customBody).contains { ctx.interner.resolve($0.callee) == bridge })
+            let normalBody = try findKIRFunctionBody(named: normal, in: module, interner: ctx.interner)
+            #expect(normalBody.contains {
+                switch $0 {
+                case let .call(_, callee, _, _, _, _, _, _),
+                     let .virtualCall(_, callee, _, _, _, _, _, _):
+                    return ctx.interner.resolve(callee) == bridge
+                default: return false
+                }
+            })
+        }
+    }
+
+    @Test
     func openClassWithoutSubtypesRegistersVirtualMethodsAndGetters() throws {
         let context = try kirContext(from: """
         open class Leaf {
