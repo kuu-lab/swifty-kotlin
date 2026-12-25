@@ -5,6 +5,8 @@ import java.util.stream.Stream
 import kotlin.internal.NonStableParameterNames
 
 public typealias RandomAccess = java.util.RandomAccess
+public typealias ArrayList<T> = java.util.ArrayList<T>
+public typealias HashSet<E> = java.util.HashSet<E>
 
 interface Iterator<out T> { operator fun hasNext(): Boolean; operator fun next(): T }
 interface Iterable<out E> {
