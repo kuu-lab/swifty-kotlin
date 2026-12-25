@@ -198,7 +198,6 @@ def run (input : ScanInput) : ScanResult := Id.run do
   out := out.push (UInt64.ofNat labelCount)
 
   let mut exprMap : Std.HashMap Nat Nat := {}
-  let mut exprNext : Nat := 0
   for i in [0:exprCount] do
     let off := i * 4
     if off + 4 > totalBytes then
@@ -215,16 +214,14 @@ def run (input : ScanInput) : ScanResult := Id.run do
         out := out.push (UInt64.ofNat num)
         out := out.push 0
       | none =>
-        let num := exprNext
+        let num := exprMap.size
         exprMap := exprMap.insert raw num
-        exprNext := exprNext + 1
         out := out.push 0
         out := out.push (UInt64.ofNat num)
         out := out.push 1
 
   let labelBase := exprCount * 4
   let mut labelMap : Std.HashMap Nat Nat := {}
-  let mut labelNext : Nat := 0
   for i in [0:labelCount] do
     let off := labelBase + i * 4
     if off + 4 > totalBytes then
@@ -235,9 +232,8 @@ def run (input : ScanInput) : ScanResult := Id.run do
       out := out.push (UInt64.ofNat num)
       out := out.push 0
     | none =>
-      let num := labelNext
+      let num := labelMap.size
       labelMap := labelMap.insert raw num
-      labelNext := labelNext + 1
       out := out.push (UInt64.ofNat num)
       out := out.push 1
 
