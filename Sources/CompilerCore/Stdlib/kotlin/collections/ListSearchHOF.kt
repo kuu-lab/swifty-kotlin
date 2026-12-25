@@ -196,23 +196,8 @@ private fun checkListBinarySearchBounds(size: Int, fromIndex: Int, toIndex: Int)
     }
 }
 
-public fun <T> List<T>.binarySearch(element: T, fromIndex: Int = 0, toIndex: Int = this.size): Int {
-    checkListBinarySearchBounds(this.size, fromIndex, toIndex)
-    var low = fromIndex
-    var high = toIndex - 1
-    while (low <= high) {
-        val mid = (low + high) ushr 1
-        val cmp = compareValuesUnchecked(this[mid], element)
-        if (cmp < 0) {
-            low = mid + 1
-        } else if (cmp > 0) {
-            high = mid - 1
-        } else {
-            return mid
-        }
-    }
-    return -(low + 1)
-}
+public fun <T> List<T>.binarySearch(element: T, fromIndex: Int = 0, toIndex: Int = this.size): Int =
+    binarySearch(fromIndex = fromIndex, toIndex = toIndex, comparison = { value -> compareValuesUnchecked(value, element) })
 
 public fun <T> List<T>.binarySearch(
     fromIndex: Int = 0,
@@ -248,20 +233,4 @@ public fun <T, K> List<T>.binarySearchBy(
     fromIndex: Int = 0,
     toIndex: Int = this.size,
     selector: (T) -> K
-): Int {
-    checkListBinarySearchBounds(this.size, fromIndex, toIndex)
-    var low = fromIndex
-    var high = toIndex - 1
-    while (low <= high) {
-        val mid = (low + high) ushr 1
-        val cmp = compareValuesUnchecked(selector(this[mid]), key)
-        if (cmp < 0) {
-            low = mid + 1
-        } else if (cmp > 0) {
-            high = mid - 1
-        } else {
-            return mid
-        }
-    }
-    return -(low + 1)
-}
+): Int = binarySearch(fromIndex = fromIndex, toIndex = toIndex, comparison = { value -> compareValuesUnchecked(selector(value), key) })
