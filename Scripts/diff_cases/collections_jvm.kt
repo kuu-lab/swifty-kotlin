@@ -3508,7 +3508,53 @@ private fun caseCollectionNullableEnds() {
     println(single.lastOrNull())
 }
 
+private class SharedRequiredEndsList(private val values: List<String?>) : AbstractList<String?>() {
+    val trace = StringBuilder()
+    override val size: Int get() { trace.append("S;"); return values.size }
+    override fun isEmpty(): Boolean { trace.append("E;"); return values.isEmpty() }
+    override fun get(index: Int): String? { trace.append("G$index;"); return values[index] }
+    override fun iterator(): Iterator<String?> { trace.append("I;"); return values.iterator() }
+}
+
+private class SharedRequiredEndsIterable(private val values: List<String?>) : Iterable<String?> {
+    val trace = StringBuilder()
+    private var used = false
+    override fun iterator(): Iterator<String?> {
+        if (used) throw IllegalStateException("second")
+        used = true
+        trace.append("I;")
+        val delegate = values.iterator()
+        return object : Iterator<String?> {
+            override fun hasNext(): Boolean { trace.append("H;"); return delegate.hasNext() }
+            override fun next(): String? { trace.append("N;"); return delegate.next() }
+        }
+    }
+}
+
+private fun sharedRequiredObserve(trace: StringBuilder, block: () -> String?) {
+    try { println("${block()}:$trace") }
+    catch (e: NoSuchElementException) { println("${e.message}:$trace") }
+    trace.clear()
+}
+
+private fun sharedRequiredEndsProbe() {
+    for (values in listOf(emptyList<String?>(), listOf(null), listOf("a", null, "b"))) {
+        val list = SharedRequiredEndsList(values)
+        val typed: List<String?> = list
+        sharedRequiredObserve(list.trace) { typed.first() }
+        sharedRequiredObserve(list.trace) { typed.last() }
+        val erased: Iterable<String?> = list
+        sharedRequiredObserve(list.trace) { erased.first() }
+        sharedRequiredObserve(list.trace) { erased.last() }
+        val first = SharedRequiredEndsIterable(values)
+        sharedRequiredObserve(first.trace) { first.first() }
+        val last = SharedRequiredEndsIterable(values)
+        sharedRequiredObserve(last.trace) { last.last() }
+    }
+}
+
 private fun caseCollectionRequiredEnds() {
+    sharedRequiredEndsProbe()
     val list: List<String?> = listOf(null, "middle", "last")
     val asIterable: Iterable<String?> = list
     val onlyIterator: Iterable<String?> = SearchInput(list)
