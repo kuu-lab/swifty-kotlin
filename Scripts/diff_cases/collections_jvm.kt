@@ -2580,6 +2580,49 @@ private fun caseIterableShuffledRandom() {
     println("empty=${empty.shuffled(emptyRandom)}:single=${single.shuffled(emptyRandom)}:bounds=${emptyRandom.trace}")
 }
 
+private fun caseIterableFilterIndexed() {
+    for (source in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>("a", null, "b", "c"), arrayOf<String?>("a", "stop", "never"), arrayOf<String?>("a", "b", "c"))) {
+        val trace = mutableListOf<String>()
+        val mutate = source.size == 3 && source[1] == "b"
+        val values = Iterable {
+            trace.add("iterator")
+            object : Iterator<String?> {
+                var index = 0
+                override fun hasNext(): Boolean {
+                    trace.add("has:$index")
+                    return index < source.size
+                }
+                override fun next(): String? {
+                    trace.add("pull:$index")
+                    return source[index++]
+                }
+            }
+        }
+        try {
+            val result = values.filterIndexed { index, value ->
+                trace.add("callback:$index:$value")
+                if (value == "stop") throw IllegalStateException("stop")
+                if (mutate) source[2] = "changed"
+                mutate || index % 2 == 0
+            }
+            if (mutate) source[0] = "after"
+            println("$result:$trace")
+        } catch (e: IllegalStateException) {
+            println("${e.message}:$trace")
+        }
+    }
+    println(escapeIterableFilterIndexed())
+}
+
+private fun escapeIterableFilterIndexed(): Int {
+    val values: Iterable<String> = listOf("a", "stop", "never")
+    values.filterIndexed { index, value ->
+        if (value == "stop") return index
+        true
+    }
+    return -1
+}
+
 private fun caseMutableCollectionRetainPredicates() {
     val list = mutableListOf<Int?>(1, null, 2, 2, 3)
     val visited = mutableListOf<Int?>()
@@ -3805,6 +3848,8 @@ fun main() {
     case_map_scalar_quantifiers()
     println("[iterable_shuffled_random]")
     caseIterableShuffledRandom()
+    println("[iterable_filter_indexed]")
+    caseIterableFilterIndexed()
     println("[mutable_collection_retain_predicates]")
     caseMutableCollectionRetainPredicates()
     println("[list_get_add_index_messages]")

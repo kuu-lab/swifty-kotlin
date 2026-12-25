@@ -680,16 +680,6 @@ public inline fun <T> Iterable<T>.findLast(predicate: (T) -> Boolean): T? {
     return last
 }
 
-public inline fun <T> Iterable<T>.filterIndexed(predicate: (Int, T) -> Boolean): List<T> {
-    val result = mutableListOf<T>()
-    var index = 0
-    for (element in this) {
-        if (predicate(index, element)) result.add(element)
-        index++
-    }
-    return result
-}
-
 public inline fun <reified R> Iterable<*>.filterIsInstance(): List<R> {
     val destination = mutableListOf<R>()
     for (element in this) {
