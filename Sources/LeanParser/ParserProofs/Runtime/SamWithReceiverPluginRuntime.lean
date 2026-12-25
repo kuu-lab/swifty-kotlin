@@ -1,4 +1,4 @@
-import ParserProofs.SamWithReceiverSelection
+import ParserProofs.CompilerPluginSelectionPlans
 
 namespace ParserProofs.Runtime.PluginSelection
 
