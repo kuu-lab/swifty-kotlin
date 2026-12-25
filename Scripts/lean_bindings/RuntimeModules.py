@@ -201,7 +201,12 @@ def resolve_runtime_modules(source_dir: str, target_name: str, exclude_generated
     visited = set()
     stack = []
     for glob_spec in globs:
-        for rel in expand_glob(source_dir, glob_spec):
+        matches = expand_glob(source_dir, glob_spec)
+        if not matches and not glob_spec.endswith((".+", ".*")):
+            rel = glob_spec.replace(".", "/") + ".lean"
+            if not (exclude_generated and is_generated_runtime_rel(rel)):
+                raise RuntimeImportError(f"{target_name}: missing explicit Lean target module {rel}")
+        for rel in matches:
             if exclude_generated and is_generated_runtime_rel(rel):
                 continue
             stack.append(("", rel, None))
