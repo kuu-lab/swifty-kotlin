@@ -1,4 +1,6 @@
 import ParserProofs.Hashing
+import ParserProofs.Runtime.HashingRuntime
+import ParserProofs.Runtime.DescriptionTransport
 
 section
 
@@ -92,5 +94,36 @@ example : normalize [4294967295, 3, 4294967295, 3] [] =
 example : normalize [] [2, 4, 2] = ⟨[], [⟨0,true⟩, ⟨1,true⟩, ⟨0,false⟩]⟩ := by decide
 
 end ParserProofs.Tests.FingerprintIDNormalization
+
+end
+
+section
+
+/-! ## Content-addressed key byte packing -/
+
+namespace ParserProofs.Tests.ContentAddressedKeyWire
+
+open ParserProofs.Runtime.ContentAddressedKey
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE)
+
+private def frame (parts : List ByteArray) : ByteArray :=
+  parts.foldl (fun out part => pushU64LE out part.size ++ part) ByteArray.empty
+
+private def empty := run ⟨ByteArray.empty, 0⟩
+private def emptyPart := run ⟨frame [ByteArray.empty], 1⟩
+private def exactWord := run ⟨frame ["abcdef".toUTF8], 1⟩
+private def partialWord := run ⟨frame ["abcdefg".toUTF8], 1⟩
+private def binary := run ⟨frame [ByteArray.empty, ByteArray.mk #[0xFF]], 2⟩
+private def trailing := run ⟨frame ["abc".toUTF8] ++ ByteArray.mk #[0], 1⟩
+
+#guard empty.valid && empty.byteCount == 0 && empty.packedBytes.isEmpty
+#guard emptyPart.valid && emptyPart.byteCount == 2 && emptyPart.packedBytes == #[0x3A30]
+#guard exactWord.valid && exactWord.byteCount == 8 && exactWord.packedBytes == #[0x6665646362613A36]
+#guard partialWord.valid && partialWord.byteCount == 9 && partialWord.packedBytes == #[0x6665646362613A37, 0x67]
+#guard binary.valid && binary.byteCount == 5 && binary.packedBytes == #[0xFF3A313A30]
+#guard !trailing.valid && trailing.byteCount == 0 && trailing.packedBytes.isEmpty
+#guard !(run ⟨pushU64LE ByteArray.empty 0xFFFFFFFFFFFFFFFF, 1⟩).valid
+
+end ParserProofs.Tests.ContentAddressedKeyWire
 
 end

@@ -1,4 +1,5 @@
 import ParserProofs.Hashing
+import ParserProofs.Runtime.DescriptionTransport
 import Std.Data.HashMap
 
 /-
@@ -117,24 +118,13 @@ private def decode (input : Input) : Option (Array ByteArray) := do
     offset := stop
   if offset != input.bytes.size then none else some parts
 
-private def pack (bytes : ByteArray) : Array UInt64 := Id.run do
-  let mut words := #[]
-  let mut word : UInt64 := 0
-  for i in [:bytes.size] do
-    word := word ||| (bytes[i]!.toUInt64 <<< UInt64.ofNat (8 * (i % 8)))
-    if i % 8 == 7 then
-      words := words.push word
-      word := 0
-  if bytes.size % 8 != 0 then words := words.push word
-  return words
-
 -- @describe word ParserProofs.Runtime.ContentAddressedKey.run
 def run (input : Input) : Result :=
   match decode input with
   | none => ⟨false, 0, #[]⟩
   | some parts =>
     let bytes := ParserProofs.ContentAddressedKey.encode parts
-    ⟨true, bytes.size.toUInt64, pack bytes⟩
+    ⟨true, bytes.size.toUInt64, DescriptionTransport.appendPacked #[] bytes⟩
 
 end ParserProofs.Runtime.ContentAddressedKey
 
