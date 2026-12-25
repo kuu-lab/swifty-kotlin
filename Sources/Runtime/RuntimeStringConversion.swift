@@ -497,13 +497,7 @@ private func runtimeValidatedBigDecimalLiteral(_ source: String) -> String? {
     return i == s.endIndex ? s : nil
 }
 
-@_cdecl("__kk_string_toBigDecimal")
-public func __kk_string_toBigDecimal(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: strRaw),
-          let str = extractString(from: ptr)
-    else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_string_toBigDecimal received invalid string handle")
-    }
+private func runtimeStringToBigDecimal(_ str: String, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
         // No whitespace trimming: Kotlin/JVM throws NumberFormatException on
         // leading/trailing whitespace, so we validate the raw string as-is.
@@ -520,34 +514,7 @@ public func __kk_string_toBigDecimal(_ strRaw: Int, _ outThrown: UnsafeMutablePo
     }
 }
 
-@_cdecl("__kk_string_toBigDecimal_flat")
-public func __kk_string_toBigDecimal_flat(
-    _ data: UnsafePointer<UInt8>?,
-    _ length: Int,
-    _ byteCount: Int,
-    _ hash: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
-) -> Int {
-    let str = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
-    return runtimeThrowingBridge(outThrown) {
-        guard let normalized = runtimeValidatedBigDecimalLiteral(str) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "For input string: \"\(str)\""))
-        }
-        guard let canonical = try? runtimeCanonicalDecimalString(normalized) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "Exponent overflow."))
-        }
-        let box = RuntimeBigNumberBox(value: canonical, kind: .decimal)
-        return registerRuntimeObject(box)
-    }
-}
-
-@_cdecl("__kk_string_toBigDecimalOrNull")
-public func __kk_string_toBigDecimalOrNull(_ strRaw: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: strRaw),
-          let str = extractString(from: ptr)
-    else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_string_toBigDecimalOrNull received invalid string handle")
-    }
+private func runtimeStringToBigDecimalOrNull(_ str: String) -> Int {
     // No whitespace trimming: Kotlin/JVM returns null for whitespace-wrapped
     // input because the underlying BigDecimal parser rejects it.
     guard let normalized = runtimeValidatedBigDecimalLiteral(str) else {
@@ -560,6 +527,38 @@ public func __kk_string_toBigDecimalOrNull(_ strRaw: Int) -> Int {
     return registerRuntimeObject(box)
 }
 
+@_cdecl("__kk_string_toBigDecimal")
+public func __kk_string_toBigDecimal(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    guard let ptr = UnsafeMutableRawPointer(bitPattern: strRaw),
+          let str = extractString(from: ptr)
+    else {
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_string_toBigDecimal received invalid string handle")
+    }
+    return runtimeStringToBigDecimal(str, outThrown)
+}
+
+@_cdecl("__kk_string_toBigDecimal_flat")
+public func __kk_string_toBigDecimal_flat(
+    _ data: UnsafePointer<UInt8>?,
+    _ length: Int,
+    _ byteCount: Int,
+    _ hash: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    let str = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
+    return runtimeStringToBigDecimal(str, outThrown)
+}
+
+@_cdecl("__kk_string_toBigDecimalOrNull")
+public func __kk_string_toBigDecimalOrNull(_ strRaw: Int) -> Int {
+    guard let ptr = UnsafeMutableRawPointer(bitPattern: strRaw),
+          let str = extractString(from: ptr)
+    else {
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_string_toBigDecimalOrNull received invalid string handle")
+    }
+    return runtimeStringToBigDecimalOrNull(str)
+}
+
 public func __kk_string_toBigDecimalOrNull_flat(
     _ data: UnsafePointer<UInt8>?,
     _ length: Int,
@@ -567,13 +566,7 @@ public func __kk_string_toBigDecimalOrNull_flat(
     _ hash: Int
 ) -> Int {
     let str = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
-    guard let normalized = runtimeValidatedBigDecimalLiteral(str),
-          let canonical = try? runtimeCanonicalDecimalString(normalized)
-    else {
-        return runtimeNullSentinelInt
-    }
-    let box = RuntimeBigNumberBox(value: canonical, kind: .decimal)
-    return registerRuntimeObject(box)
+    return runtimeStringToBigDecimalOrNull(str)
 }
 
 @_cdecl("__kk_bignum_toString")
