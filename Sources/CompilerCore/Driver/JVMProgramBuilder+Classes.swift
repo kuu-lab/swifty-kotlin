@@ -158,9 +158,77 @@ extension JVMProgramBuilder {
             throw JVMFrontendError(message: "Unsupported JVM signature or method parameter slot limit exceeded.")
         }
     }
+    /// Only source declarations emitted by this compilation, and catalog inline
+    /// bodies selected from them, can introduce local or anonymous JVM classes.
+    /// Residual declarations exist for resolution even when no emitted code
+    /// references them; eagerly preparing their objects would require arbitrary
+    /// unrelated stdlib supertypes in every consumer classpath.
+    func nominalPreparationExpressionIDs() -> [ExprID] {
+        let arena = ast.arena
+        let bindings = sema.bindings
+        var pending = arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            let origin = arena.exprRange(id).flatMap { context.sourceManager.origin(of: $0.start.file) }
+            // Keep user expressions, including producer sources and synthetic
+            // expressions whose origin is unknown. Exclude only known stdlib
+            // declarations until an actual inline binding makes them relevant.
+            return origin?.isBundledStdlib == true ? nil : id
+        }
+        var visitedExpressions: Set<ExprID> = []
+        var visitedInlineDeclarations: Set<SymbolID> = []
+        func includeInlineBody(_ symbol: SymbolID?) {
+            guard let symbol, let declaration = inlineDeclarations[symbol],
+                  visitedInlineDeclarations.insert(symbol).inserted else { return }
+            pending.append(contentsOf: exprIDs(in: declaration.range))
+            // Default expressions and their nested declarations are also
+            // emitted when an inlined call omits an argument.
+            for parameter in declaration.valueParams {
+                guard let expression = parameter.defaultValue else { continue }
+                pending.append(expression)
+                if let range = arena.exprRange(expression) {
+                    pending.append(contentsOf: exprIDs(in: range))
+                }
+            }
+        }
+        func includePropertyGetter(_ property: SymbolID?) {
+            guard let property else { return }
+            includeInlineBody(sema.symbols.extensionPropertyGetterAccessor(for: property))
+        }
+        while let id = pending.popLast() {
+            guard visitedExpressions.insert(id).inserted else { continue }
+            includeInlineBody(bindings.extensionPropertyGetterCalls[id]?.chosenCallee)
+            if case .callableRef = arena.expr(id) {
+                let target = bindings.callableReferenceBinding(for: id)?.chosenCallee
+                    ?? bindings.identifierSymbol(for: id)
+                // Match reflectionReference's source-expansion gate. Ordinary
+                // public inline callable references invoke their facade;
+                // InlineOnly/reified references instead emit the source body.
+                if let target {
+                    let inlineOnly = inlineDeclarations[target]?.annotations.contains {
+                        KnownCompilerAnnotation.inlineOnly.matches($0.name)
+                    } == true
+                    if inlineOnly || sema.symbols.functionSignature(for: target)?.reifiedTypeParameterIndices.isEmpty == false {
+                        includeInlineBody(target)
+                    }
+                }
+                includePropertyGetter(target)
+            } else {
+                includeInlineBody(bindings.callBinding(for: id)?.chosenCallee)
+            }
+            includePropertyGetter(bindings.identifierSymbol(for: id))
+            if let components = bindings.destructuringComponentCallees[id] {
+                for symbol in components.values { includeInlineBody(symbol) }
+            }
+        }
+        // Preserve the old arena discovery order for deterministic nominal
+        // planning, even though the reachability worklist is unordered.
+        return visitedExpressions.sorted { $0.rawValue < $1.rawValue }
+    }
+
     func prepareClasses(_ declarations: [DeclID]) throws {
         try collectNominals(declarations)
-        for expr in ast.arena.snapshot().expressions {
+        for expression in nominalPreparationExpressionIDs() {
+            guard let expr = ast.arena.expr(expression) else { continue }
             if case let .objectLiteral(_, id?, _) = expr, let symbol = sema.bindings.declSymbol(for: id), classes[symbol] == nil {
                 try collectNominals([id], anonymous: true)
             } else if case let .localNominalDecl(id, _) = expr,
