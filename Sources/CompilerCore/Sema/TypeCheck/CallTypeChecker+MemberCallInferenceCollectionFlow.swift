@@ -305,19 +305,16 @@ extension CallTypeChecker {
         }
         let isIterableFilterFamilyHOF = [
             "filterIndexedTo",
-            "filterNotNullTo", "filterNotTo", "filterTo",
+            "filterNotTo", "filterTo",
         ].contains(calleeStr)
             && !isMapReceiver
         let isCollectionHOF = (isActiveCollectionHOFName || isIterableFilterFamilyHOF)
             && (isCollectionReceiver
                 || isSequenceReceiver
                 || (isIterableFilterFamilyHOF && isIterableReceiver)
-                || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference)
-                || ((calleeStr == "runningReduce" || calleeStr == "runningReduceIndexed") && isIterableReceiver))
+                || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference))
             && !(isArrayReceiver && calleeStr == "map")
             && progressionExtremumSourceLookupType(request, receiverType: receiverType) == nil
-            && !(calleeStr == "binarySearch"
-                && isArrayReceiver)
             // KUU-1432: every destination HOF takes exactly two arguments
             // (destination + lambda). The destination arm below only handles
             // the arity-2 shape, so a call at any other arity fell through to
@@ -394,10 +391,6 @@ extension CallTypeChecker {
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferToCollectionSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
-        if let inferredType = flow.inferFilterNotNullToSpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
-        if let inferredType = flow.inferBinarySearchLambdaSpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
         if let inferredType = flow.inferGenericOnEachSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferCollectionHOFSpecial(locals: &locals) { return inferredType }
@@ -462,7 +455,6 @@ extension CallTypeChecker {
         }
         if isFlowReceiver,
            hasBundledFlowDeclaration,
-           !["transform", "catch", "retryWhen"].contains(request.interner.resolve(request.calleeName)),
            let bundledFlowType = tryBuiltinFlowMemberCall(
                request.id,
                calleeName: request.calleeName,

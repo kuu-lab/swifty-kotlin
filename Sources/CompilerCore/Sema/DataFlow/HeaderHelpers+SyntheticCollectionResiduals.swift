@@ -7,7 +7,8 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         bundledIndex: BundledDeclarationIndex = .empty,
         importedStdlibTopLevelFunctionExtension: ((BundledMemberKey) -> Bool)? = nil,
-        skipStats: SyntheticStubSkipStatsCollector? = nil
+        skipStats: SyntheticStubSkipStatsCollector? = nil,
+        isJVMTarget: Bool = false
     ) {
         let kotlinPkg: [InternedString] = [interner.intern("kotlin")]
         if symbols.lookup(fqName: kotlinPkg) == nil {
@@ -47,11 +48,20 @@ extension DataFlowSemaPhase {
             skipStats: skipStats
         )
 
-        let abstractCollectionSymbol = registerSyntheticAbstractCollectionStub(
-            symbols: symbols, types: types, interner: interner,
-            kotlinCollectionsPkg: kotlinCollectionsPkg,
-            collectionInterfaceSymbol: collectionInterfaceSymbol
-        )
+        // The four abstract collection classes form one inheritance closure.
+        // Native/Wasm bundled sources own their constructors and overrides.
+        // Keep the existing bootstrap for incomplete source slices, cached
+        // metadata, and JVM's JDK-facing class hierarchy.
+        let hasSourceAbstractCollectionFamily = !isJVMTarget &&
+            ["AbstractCollection", "AbstractMutableCollection", "AbstractList", "AbstractMutableList"].allSatisfy {
+                bundledIndex.containsNominal(fqName: kotlinCollectionsPkg + [interner.intern($0)])
+            }
+        let abstractCollectionSymbol: SymbolID? = hasSourceAbstractCollectionFamily ? nil :
+            registerSyntheticAbstractCollectionStub(
+                symbols: symbols, types: types, interner: interner,
+                kotlinCollectionsPkg: kotlinCollectionsPkg,
+                collectionInterfaceSymbol: collectionInterfaceSymbol
+            )
 
         let mutableIterableInterfaceSymbol = registerSyntheticMutableIterableStub(
             symbols: symbols, types: types, interner: interner,
@@ -66,12 +76,14 @@ extension DataFlowSemaPhase {
             mutableIterableInterfaceSymbol: mutableIterableInterfaceSymbol
         )
 
-        registerSyntheticAbstractMutableCollectionStub(
-            symbols: symbols, types: types, interner: interner,
-            kotlinCollectionsPkg: kotlinCollectionsPkg,
-            collectionInterfaceSymbol: collectionInterfaceSymbol,
-            mutableCollectionInterfaceSymbol: mutableCollectionInterfaceSymbol
-        )
+        if !hasSourceAbstractCollectionFamily {
+            registerSyntheticAbstractMutableCollectionStub(
+                symbols: symbols, types: types, interner: interner,
+                kotlinCollectionsPkg: kotlinCollectionsPkg,
+                collectionInterfaceSymbol: collectionInterfaceSymbol,
+                mutableCollectionInterfaceSymbol: mutableCollectionInterfaceSymbol
+            )
+        }
 
         let listInterfaceSymbol = registerSyntheticListStub(
             symbols: symbols, types: types, interner: interner,
@@ -79,20 +91,30 @@ extension DataFlowSemaPhase {
             collectionInterfaceSymbol: collectionInterfaceSymbol,
             bundledIndex: bundledIndex)
 
-        _ = registerSyntheticAbstractListStub(
-            symbols: symbols, types: types, interner: interner,
-            kotlinCollectionsPkg: kotlinCollectionsPkg,
-            abstractCollectionSymbol: abstractCollectionSymbol,
-            listInterfaceSymbol: listInterfaceSymbol
-        )
+        if let abstractCollectionSymbol {
+            _ = registerSyntheticAbstractListStub(
+                symbols: symbols, types: types, interner: interner,
+                kotlinCollectionsPkg: kotlinCollectionsPkg,
+                abstractCollectionSymbol: abstractCollectionSymbol,
+                listInterfaceSymbol: listInterfaceSymbol
+            )
+        }
 
-        registerSyntheticMutableListStub(
+        let mutableListInterfaceSymbol = registerSyntheticMutableListStub(
             symbols: symbols, types: types, interner: interner,
             kotlinCollectionsPkg: kotlinCollectionsPkg,
             listInterfaceSymbol: listInterfaceSymbol,
             mutableCollectionInterfaceSymbol: mutableCollectionInterfaceSymbol,
             mutableIterableInterfaceSymbol: mutableIterableInterfaceSymbol
         )
+        if !hasSourceAbstractCollectionFamily {
+            _ = registerSyntheticAbstractMutableListStub(
+                symbols: symbols, types: types, interner: interner,
+                kotlinCollectionsPkg: kotlinCollectionsPkg,
+                listInterfaceSymbol: listInterfaceSymbol,
+                mutableListInterfaceSymbol: mutableListInterfaceSymbol
+            )
+        }
 
         registerSyntheticMapEntryResiduals(
             symbols: symbols,

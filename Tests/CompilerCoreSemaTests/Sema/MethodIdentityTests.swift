@@ -110,6 +110,36 @@ struct MethodIdentityTests {
         #expect(match(reflected, reflectedFlexible, types: types))
     }
 
+    @Test
+    func rejectsMalformedRecursiveTypePair() throws {
+        let types = TypeSystem()
+        // Construct deliberately invalid, distinct self-referential types.
+        // Normal TypeSystem clients intern children before their parent.
+        let lhsID = TypeID(rawValue: Int32(types.internedTypeCount))
+        let lhs = types.make(.kClassType(KClassType(argument: lhsID)))
+        try #require(lhs == lhsID)
+        let rhsID = TypeID(rawValue: Int32(types.internedTypeCount))
+        let rhs = types.make(.kClassType(KClassType(argument: rhsID)))
+        try #require(rhs == rhsID)
+        try #require(lhs != rhs)
+
+        #expect(!match(lhs, rhs, types: types))
+        // Exact identity is still the original fast path.
+        #expect(match(lhs, lhs, types: types))
+    }
+
+    @Test
+    func deepDistinctTypePairsRemainComparable() {
+        let types = TypeSystem()
+        var lhs = types.stringType
+        var rhs = types.withNullability(.platformType, for: types.stringType)
+        for _ in 0 ..< 1024 {
+            lhs = types.make(.kClassType(KClassType(argument: lhs)))
+            rhs = types.make(.kClassType(KClassType(argument: rhs, nullability: .platformType)))
+        }
+        #expect(match(lhs, rhs, types: types))
+    }
+
     private func match(_ lhs: TypeID, _ rhs: TypeID, types: TypeSystem, wildcards: Bool = false) -> Bool {
         methodIdentityParameterTypesMatch(
             candidateParameterTypes: [lhs], interfaceParameterTypes: [rhs], types: types,

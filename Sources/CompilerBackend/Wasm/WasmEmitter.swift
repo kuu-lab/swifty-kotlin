@@ -104,6 +104,7 @@ final class WasmModuleContext {
     private(set) var dataCursor: Int64 = WasmLayout.dataStart
     private(set) var dataPlacementError: WasmStaticDataLayoutError?
     var stringOffsetByLiteral: [InternedString: Int64] = [:]
+    var stringHandleGlobalByLiteral: [InternedString: Int] = [:]
     var unicodeCharPropertiesOffset: Int64?
 
     var stubbedCallees: [String] = []
@@ -129,6 +130,10 @@ final class WasmModuleContext {
         static let newlineAddress: Int64 = 32
         static let typeIDOffset: Int64 = -16
         static let metaOffset: Int64 = -8
+        /// String-tagged headers only: zero is uncached; +(units + 1) is
+        /// proven ASCII; -(units + 1) is validated non-ASCII. The flat body,
+        /// including its legacy byte-length and hash slots, is unchanged.
+        static let stringUTF16CacheOffset: Int64 = metaOffset
         /// Body slot 1: the object's vtable pointer (arrays use it as
         /// element 1 — the two never collide because dispatch never runs on
         /// plain arrays).
@@ -159,8 +164,9 @@ final class WasmModuleContext {
         static let listParentOffset: Int64 = 40
         static let listExpectedModOffset: Int64 = 48
         /// flags bit layout (list/set/view boxes): bit0 = readOnly,
-        /// bit1 = view marker, bits 8+ = modCount (structural-mod epoch).
+        /// bit1 = view marker, bit2 = EnumEntries, bits 8+ = modCount (structural-mod epoch).
         static let listViewFlag: Int64 = 0x2
+        static let enumEntriesListFlag: Int64 = 0x4
         static let modCountShift: Int64 = 8
         static let mapIteratorTypeID: Int64 = -9_013
         static let mutableMapIteratorTypeID: Int64 = -9_014
@@ -1232,7 +1238,10 @@ final class WasmModuleContext {
         {
             return stubIndex(for: name, argumentCount: argumentCount)
         }
-        guard WasmRuntimeHelpers.isEmittedHelperName(name) else {
+        if name == WasmRuntimeHelpers.wasiWriteBridge, !isWASI || argumentCount != 4 {
+            return stubIndex(for: name, argumentCount: argumentCount)
+        }
+        guard WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: argumentCount) else {
             return stubIndex(for: name, argumentCount: argumentCount)
         }
         if name == "__kk_kclass_register_cast_name", argumentCount != 2 {

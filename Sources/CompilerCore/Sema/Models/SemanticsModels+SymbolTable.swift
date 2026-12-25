@@ -317,6 +317,11 @@ public final class SymbolTable {
     private var typeAliasTypeParameters: [SymbolID: [SymbolID]] = [:]
     private var childrenByParent: [SymbolID: Set<SymbolID>] = [:]
     private var parentSymbols: [SymbolID: SymbolID] = [:]
+    struct InheritedDefaultsReadKey: Hashable {
+        let implementation: SymbolID
+        let receiver: TypeID
+    }
+
     /// Dependencies actually observed during an overload-cache miss. This
     /// includes transitive reads (e.g. effective SAM members) without visiting
     /// every type/member reachable from a candidate signature on every hit.
@@ -325,6 +330,9 @@ public final class SymbolTable {
         var memberVersions: [SymbolID: Int] = [:]
         var fqNameVersions: [[InternedString]: Int] = [:]
         var bundledMemberFacts: [BundledMemberKey: Bool] = [:]
+        var jvmJavaMethodFacts: [SymbolID: Bool] = [:]
+        var inheritedDefaultsOwners: [InheritedDefaultsReadKey: SymbolID?] = [:]
+        var expectActualDefaultsOwners: [SymbolID: SymbolID?] = [:]
         var propertyTypes: [SymbolID: TypeID?] = [:]
         var extensionPropertyReceiverTypes: [SymbolID: TypeID?] = [:]
         let importConfigurationVersion: UInt64
@@ -336,6 +344,16 @@ public final class SymbolTable {
     // copy an in-progress collection when forking a worker.
     private var overloadReads: OverloadReadDependencies?
     private var overloadImportConfigurationVersion: UInt64 = 0
+    // Key construction reads multiple candidate facts. Invoking a deferred
+    // signature or lazy metadata callback between those reads may leave a
+    // mixed snapshot even though the final binding versions are current.
+    // This is a per-resolution stability guard, not a cache-key epoch.
+    private var overloadMaterializationCountStorage: UInt64 = 0
+    var overloadMaterializationCount: UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return overloadMaterializationCountStorage
+    }
     var isRecordingOverloadReads: Bool { overloadReads != nil }
 
     func collectOverloadReads<T>(_ body: () -> T) -> (T, OverloadReadDependencies) {
@@ -422,6 +440,11 @@ public final class SymbolTable {
         }
         return reads.propertyTypes.allSatisfy { propertyTypes[$0.key] == $0.value }
             && reads.extensionPropertyReceiverTypes.allSatisfy { extensionPropertyReceiverTypes[$0.key] == $0.value }
+            && reads.inheritedDefaultsOwners.allSatisfy {
+                inheritedDefaultsByReceiver[$0.key.receiver]?[$0.key.implementation] == $0.value
+            }
+            && reads.expectActualDefaultsOwners.allSatisfy { expectActualDefaultArgumentOwners[$0.key] == $0.value }
+            && reads.jvmJavaMethodFacts.allSatisfy { jvmJavaMethods.contains($0.key) == $0.value }
     }
 
     /// Per-parent mutation counter for `ClassMemberScope` candidate memos
@@ -670,6 +693,7 @@ public final class SymbolTable {
         worker.expectActualLinks = expectActualLinks
         worker.nominalLinkMutationVersionStorage = nominalLinkMutationVersionStorage
         worker.overloadImportConfigurationVersion = overloadImportConfigurationVersion
+        worker.overloadMaterializationCountStorage = overloadMaterializationCountStorage
         worker.genericMetadataMutationVersionStorage = genericMetadataMutationVersionStorage
         worker.expectActualDefaultArgumentOwners = expectActualDefaultArgumentOwners
         worker.contractNonNullEffects = contractNonNullEffects
@@ -1043,6 +1067,7 @@ public final class SymbolTable {
         lock.lock()
         defer { lock.unlock() }
         if deferredFunctionSignatures.remove(symbol) != nil {
+            overloadMaterializationCountStorage &+= 1
             deferredFunctionSignatureLoader?(symbol)
         }
     }
@@ -1051,6 +1076,7 @@ public final class SymbolTable {
         lock.lock()
         defer { lock.unlock() }
         if resolvingFunctionSignature, deferredFunctionSignatures.remove(symbol) != nil {
+            overloadMaterializationCountStorage &+= 1
             deferredFunctionSignatureLoader?(symbol)
         }
         let loadSymbol = accessorOwnerProperties[symbol] ?? symbol
@@ -1061,6 +1087,7 @@ public final class SymbolTable {
             return
         }
         lazyImportedMetadataLoadInProgress.insert(loadSymbol)
+        overloadMaterializationCountStorage &+= 1
         loader(loadSymbol)
         lazyImportedMetadataLoadInProgress.remove(loadSymbol)
         lazyImportedMetadataLoaded.insert(loadSymbol)
@@ -1797,7 +1824,16 @@ public final class SymbolTable {
     }
 
     func inheritedDefaultsOwner(for implementation: SymbolID, receiver: TypeID) -> SymbolID? {
-        inheritedDefaultsByReceiver[receiver]?[implementation]
+        let owner = inheritedDefaultsByReceiver[receiver]?[implementation]
+        if overloadReads != nil {
+            let key = InheritedDefaultsReadKey(implementation: implementation, receiver: receiver)
+            if let previous = overloadReads?.inheritedDefaultsOwners[key] {
+                if previous != owner { overloadReads?.changedDuringRead = true }
+            } else {
+                overloadReads?.inheritedDefaultsOwners[key] = .some(owner)
+            }
+        }
+        return owner
     }
 
     public func setEnumEntryDispatchTargets(
@@ -2438,7 +2474,19 @@ public final class SymbolTable {
 
     func markJVMJavaMethod(_ symbol: SymbolID) { jvmJavaMethods.insert(symbol) }
 
-    func isJVMJavaMethod(_ symbol: SymbolID) -> Bool { jvmJavaMethods.contains(symbol) }
+    func isJVMJavaMethod(_ symbol: SymbolID) -> Bool {
+        let present = jvmJavaMethods.contains(symbol)
+        // Imported Java provenance affects effective SAM signatures and overload
+        // specificity without changing ordinary symbol binding versions.
+        if overloadReads != nil {
+            if let previous = overloadReads?.jvmJavaMethodFacts[symbol] {
+                if previous != present { overloadReads?.changedDuringRead = true }
+            } else {
+                overloadReads?.jvmJavaMethodFacts[symbol] = present
+            }
+        }
+        return present
+    }
 
     func markJVMJavaBeanProperty(_ symbol: SymbolID) { jvmJavaBeanProperties.insert(symbol) }
 
@@ -2677,7 +2725,15 @@ public final class SymbolTable {
     public func expectActualDefaultArgumentOwner(for actual: SymbolID) -> SymbolID? {
         lock.lock()
         defer { lock.unlock() }
-        return expectActualDefaultArgumentOwners[actual]
+        let owner = expectActualDefaultArgumentOwners[actual]
+        if overloadReads != nil {
+            if let previous = overloadReads?.expectActualDefaultsOwners[actual] {
+                if previous != owner { overloadReads?.changedDuringRead = true }
+            } else {
+                overloadReads?.expectActualDefaultsOwners[actual] = .some(owner)
+            }
+        }
+        return owner
     }
 
 

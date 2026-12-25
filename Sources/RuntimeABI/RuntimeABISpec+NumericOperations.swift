@@ -89,7 +89,7 @@ private let charABI = RuntimeABISectionBuilder("Char")
 
 public extension RuntimeABISpec {
     static let charFunctions: [RuntimeABIFunctionSpec] = [
-        charABI.nt("__kk_char_rangeTo", "startValue endValue"),
+        charABI.nt(RuntimeRangeFactory.charClosed.rawValue, "startValue endValue"),
         charABI.nt("kk_char_compareTo", "lhsRaw rhsRaw"),
         charABI.nt("__kk_char_unicode_category", "code"),
         charABI.nt("__kk_char_is_uppercase", "code"),
@@ -105,7 +105,6 @@ public extension RuntimeABISpec {
         durationABI.nt("kk_duration_inWholeMilliseconds", "durationRaw"),
         durationABI.th("kk_duration_inWholeNanoseconds", "durationRaw"),
         durationABI.th("kk_duration_toDuration_long", "value unitOrdinal"),
-        durationABI.th("kk_duration_plus", "lhsRaw rhsRaw"),
         durationABI.nt("__kk_time_source_mark_now_boxed", "receiver"),
         durationABI.nt("__kk_time_source_monotonic_mark_now_boxed", "receiver"),
         durationABI.nt("__kk_time_mark_now_reading_nanos"),
@@ -248,15 +247,15 @@ public extension RuntimeABISpec {
         operatorABI.nt("__kk_kclass_create", "typeToken nameHint"),
         operatorABI.nt("__kk_kclass_create_array", "typeToken nameHint component"),
         operatorABI.nt("__kk_kclass_of", "value fallbackToken nameHint"),
-        operatorABI.th("__kk_kclass_simple_name", "kclassRaw"),
-        operatorABI.th("__kk_kclass_qualified_name", "kclassRaw"),
-        operatorABI.th("__kk_kclass_register_display_name", "typeToken displayNameRaw"),
-        operatorABI.th("__kk_kclass_register_cast_name", "typeToken castNameRaw"),
+        operatorABI.nt("__kk_kclass_simple_name", "kclassRaw"),
+        operatorABI.nt("__kk_kclass_qualified_name", "kclassRaw"),
+        operatorABI.nt("__kk_kclass_register_display_name", "typeToken displayNameRaw"),
+        operatorABI.nt("__kk_kclass_register_cast_name", "typeToken castNameRaw"),
         operatorABI.nt("__kk_kclass_register_object", "typeToken objectRaw initializerRaw"),
         operatorABI.th("__kk_kclass_object_instance", "kclassRaw outThrown"),
         operatorABI.nt("__kk_kclass_register_sealed_subclass", "typeToken subclassToken nameHint"),
         operatorABI.nt("__kk_kclass_sealed_subclasses", "kclassRaw"),
-        operatorABI.th("__kk_kclass_register_metadata", "typeToken qualifiedNameRaw simpleNameRaw supertypeNameRaw flags fieldCount memberCount constructorCount"),
+        operatorABI.nt("__kk_kclass_register_metadata", "typeToken qualifiedNameRaw simpleNameRaw supertypeNameRaw flags fieldCount memberCount constructorCount"),
         operatorABI.nt("__kk_kclass_register_type_parameter", "typeToken index identity nameRaw varianceOrdinal isReified upperBoundsRaw"),
         operatorABI.nt("__kk_kclass_register_enclosing_metadata", "typeToken enclosingClassNameRaw declaringClassNameRaw memberKind memberNameRaw memberSignatureRaw"),
         operatorABI.nt("__kk_kclass_is_data", "kclassRaw"),
@@ -281,7 +280,7 @@ public extension RuntimeABISpec {
         operatorReflectionABI.nt("__kk_annotation_proxy_array_to_string", "arrayRaw", ret: .opaquePointer),
         operatorReflectionABI.nt("__kk_annotation_proxy_kclass_to_string", "kclassRaw", ret: .opaquePointer),
         operatorReflectionABI.nt("__kk_annotation_jvm_class_tostring", "kclassRaw", ret: .opaquePointer),
-        operatorABI.th("__kk_kclass_isInstance", "kclassRaw valueRaw"),
+        operatorABI.nt("__kk_kclass_isInstance", "kclassRaw valueRaw"),
         operatorABI.nt("__kk_java_class_isInstance", "classRaw valueRaw"),
         operatorABI.nt("__kk_java_class_is_assignable_from", "classRaw otherClassRaw"),
         operatorABI.th("__kk_kclass_cast", "kclassRaw valueRaw outThrown"),
@@ -313,25 +312,25 @@ public extension RuntimeABISpec {
         operatorABI.nt("__kk_java_method_get_return_type", "methodRaw"),
         operatorABI.nt("__kk_java_method_is_synthetic", "methodRaw"),
         operatorABI.nt("__kk_java_method_get_parameter_types", "methodRaw"),
-        operatorABI.th("__kk_kclass_members", "kclassRaw"),
-        operatorABI.th("__kk_kclass_constructors", "kclassRaw"),
-        operatorABI.th("__kk_kclass_nested_classes", "kclassRaw"),
+        operatorABI.nt("__kk_kclass_members", "kclassRaw"),
+        operatorABI.nt("__kk_kclass_constructors", "kclassRaw"),
+        operatorABI.nt("__kk_kclass_nested_classes", "kclassRaw"),
         operatorABI.nt("__kk_kclass_companion_object", "kclassRaw"),
         operatorABI.nt("__kk_kclass_register_companion", "typeToken companionToken companionNameRaw"),
         operatorABI.nt("__kk_kclass_register_nested_class", "typeToken nestedToken nestedNameRaw"),
-        operatorABI.th("__kk_kclass_primary_constructor", "kclassRaw"),
+        operatorABI.nt("__kk_kclass_primary_constructor", "kclassRaw"),
 
-        operatorABI.th("__kk_kclass_properties", "kclassRaw"),
-        operatorABI.th("__kk_kclass_member_properties", "kclassRaw"),
-        operatorABI.th("__kk_kclass_declared_member_properties", "kclassRaw"),
-        operatorABI.th("__kk_kclass_functions", "kclassRaw"),
-        operatorABI.th("__kk_kclass_member_functions", "kclassRaw"),
-        operatorABI.th("__kk_kclass_declared_member_functions", "kclassRaw"),
+        operatorABI.nt("__kk_kclass_properties", "kclassRaw"),
+        operatorABI.nt("__kk_kclass_member_properties", "kclassRaw"),
+        operatorABI.nt("__kk_kclass_declared_member_properties", "kclassRaw"),
+        operatorABI.nt("__kk_kclass_functions", "kclassRaw"),
+        operatorABI.nt("__kk_kclass_member_functions", "kclassRaw"),
+        operatorABI.nt("__kk_kclass_declared_member_functions", "kclassRaw"),
         operatorABI.nt("__kk_kclass_register_member_extension", "kclassRaw memberRaw"),
-        operatorABI.th("__kk_kclass_member_extension_properties", "kclassRaw"),
-        operatorABI.th("__kk_kclass_declared_member_extension_properties", "kclassRaw"),
-        operatorABI.th("__kk_kclass_member_extension_functions", "kclassRaw"),
-        operatorABI.th("__kk_kclass_declared_member_extension_functions", "kclassRaw"),
+        operatorABI.nt("__kk_kclass_member_extension_properties", "kclassRaw"),
+        operatorABI.nt("__kk_kclass_declared_member_extension_properties", "kclassRaw"),
+        operatorABI.nt("__kk_kclass_member_extension_functions", "kclassRaw"),
+        operatorABI.nt("__kk_kclass_declared_member_extension_functions", "kclassRaw"),
         operatorABI.nt("__kk_ktype_is_runtime", "raw"),
         operatorABI.th("__kk_ktype_get_annotations_typed", "raw outThrown"),
         operatorABI.nt("__kk_ktype_create", "classifierRaw argsRaw isNullable"),
@@ -364,8 +363,6 @@ public extension RuntimeABISpec {
         randomABI.nt("__kk_random_seed_entropy"),
         randomABI.th("__kk_random_nextInt_rangeObject", "receiver range outThrown"),
         randomABI.th("__kk_random_nextLong_rangeObject", "receiver range outThrown"),
-        randomABI.th("__kk_random_nextULong_ulongRange", "receiver range outThrown"),
-        randomABI.th("__kk_random_nextUInt_uintRange", "receiver range outThrown"),
         randomABI.nt("__kk_secure_random_get_instance"),
         randomABI.nt("__kk_secure_random_set_seed", "receiver seed"),
         randomABI.nt("__kk_secure_random_generate_seed", "receiver size"),
@@ -373,15 +370,34 @@ public extension RuntimeABISpec {
     ]
 }
 
+/// Runtime link identities of the concrete range factory ABI. These
+/// constructors return runtime handles, not the scalar bound representation.
+public enum RuntimeRangeFactory: String, CaseIterable, Sendable {
+    case intClosed = "__kk_op_rangeTo"
+    case intOpen = "__kk_op_rangeUntil"
+    case longClosed = "__kk_long_rangeTo"
+    case longOpen = "__kk_long_rangeUntil"
+    case charClosed = "__kk_char_rangeTo"
+    case charOpen = "__kk_char_rangeUntil"
+    case uintClosed = "__kk_uint_rangeTo"
+    case uintOpen = "__kk_uint_rangeUntil"
+    case ulongClosed = "__kk_ulong_rangeTo"
+    case ulongOpen = "__kk_op_ulong_rangeUntil"
+    case floatClosed = "__kk_float_rangeTo"
+    case floatOpen = "__kk_float_rangeUntil"
+    case doubleClosed = "__kk_double_rangeTo"
+    case doubleOpen = "__kk_double_rangeUntil"
+}
+
 private let rangeABI = RuntimeABISectionBuilder("Range")
 
 public extension RuntimeABISpec {
     static let rangeFunctions: [RuntimeABIFunctionSpec] = [
         rangeABI.nt("__kk_floating_range_endpoint_or_null", "rangeRaw endpoint"),
-        rangeABI.nt("__kk_double_rangeTo", "a b"),
-        rangeABI.nt("__kk_float_rangeTo", "a b"),
-        rangeABI.nt("__kk_double_rangeUntil", "a b"),
-        rangeABI.nt("__kk_float_rangeUntil", "a b"),
+        rangeABI.nt(RuntimeRangeFactory.doubleClosed.rawValue, "a b"),
+        rangeABI.nt(RuntimeRangeFactory.floatClosed.rawValue, "a b"),
+        rangeABI.nt(RuntimeRangeFactory.doubleOpen.rawValue, "a b"),
+        rangeABI.nt(RuntimeRangeFactory.floatOpen.rawValue, "a b"),
         rangeABI.nt("__kk_double_range_start", "rangeRaw"),
         rangeABI.nt("__kk_double_range_endInclusive", "rangeRaw"),
         rangeABI.nt("__kk_float_range_start", "rangeRaw"),
@@ -397,12 +413,12 @@ public extension RuntimeABISpec {
         rangeABI.nt("__kk_floating_range_lessThanOrEquals_or_null", "rangeRaw a b"),
         rangeABI.th("__kk_double_coerceIn_range", "value rangeRaw outThrown"),
         rangeABI.th("__kk_float_coerceIn_range", "value rangeRaw outThrown"),
-        rangeABI.nt("__kk_op_rangeTo", "a b"),
-        rangeABI.nt("__kk_op_rangeUntil", "a b"),
-        rangeABI.nt("__kk_op_ulong_rangeUntil", "a b"),
-        rangeABI.nt("__kk_long_rangeUntil", "a b"),
-        rangeABI.nt("__kk_char_rangeUntil", "a b"),
-        rangeABI.nt("__kk_uint_rangeUntil", "a b"),
+        rangeABI.nt(RuntimeRangeFactory.intClosed.rawValue, "a b"),
+        rangeABI.nt(RuntimeRangeFactory.intOpen.rawValue, "a b"),
+        rangeABI.nt(RuntimeRangeFactory.ulongOpen.rawValue, "a b"),
+        rangeABI.nt(RuntimeRangeFactory.longOpen.rawValue, "a b"),
+        rangeABI.nt(RuntimeRangeFactory.charOpen.rawValue, "a b"),
+        rangeABI.nt(RuntimeRangeFactory.uintOpen.rawValue, "a b"),
         rangeABI.nt("__kk_op_downTo", "a b"),
         rangeABI.th("__kk_op_step", "rangeRaw stepVal outThrown"),
         rangeABI.nt("__kk_range_first", "rangeRaw"),
@@ -449,7 +465,7 @@ public extension RuntimeABISpec {
         rangeABI.th("__kk_uint_progression_fromClosedRange", "receiverRaw rangeStart rangeEnd step outThrown"),
         rangeABI.th("__kk_ulong_progression_fromClosedRange", "receiverRaw rangeStart rangeEnd step outThrown"),
         rangeABI.th("__kk_char_progression_fromClosedRange", "receiverRaw rangeStart rangeEnd step outThrown"),
-        rangeABI.nt("__kk_long_rangeTo", "lhs rhs"),
+        rangeABI.nt(RuntimeRangeFactory.longClosed.rawValue, "lhs rhs"),
         rangeABI.nt("__kk_long_range_step", "rangeRaw"),
         rangeABI.nt("__kk_long_range_iterator", "rangeRaw"),
         rangeABI.nt("__kk_long_range_toList", "rangeRaw"),
@@ -458,14 +474,13 @@ public extension RuntimeABISpec {
         rangeABI.th("__kk_long_range_forEach", "rangeRaw fnPtr closureRaw outThrown"),
         rangeABI.th("__kk_long_range_map", "rangeRaw fnPtr closureRaw outThrown"),
         rangeABI.th("__kk_long_range_random", "rangeRaw outThrown"),
-        rangeABI.th("__kk_long_range_random_random", "rangeRaw randomRaw outThrown"),
-        rangeABI.nt("__kk_uint_rangeTo", "lhs rhs"),
+        rangeABI.nt(RuntimeRangeFactory.uintClosed.rawValue, "lhs rhs"),
         rangeABI.nt("__kk_uint_downTo", "lhs rhs"),
         rangeABI.nt("__kk_uint_step", "rangeRaw stepValue"),
         rangeABI.nt("__kk_uint_range_iterator", "rangeRaw"),
         rangeABI.nt("__kk_uint_range_hasNext", "iterRaw"),
         rangeABI.nt("__kk_uint_range_next", "iterRaw"),
-        rangeABI.nt("__kk_ulong_rangeTo", "lhs rhs"),
+        rangeABI.nt(RuntimeRangeFactory.ulongClosed.rawValue, "lhs rhs"),
         rangeABI.nt("__kk_ulong_downTo", "lhs rhs"),
         rangeABI.nt("__kk_ulong_step", "rangeRaw stepValue"),
         rangeABI.th("__kk_char_range_step", "rangeRaw stepVal outThrown"),
@@ -477,13 +492,11 @@ public extension RuntimeABISpec {
         rangeABI.th("__kk_char_range_randomOrNull", "rangeRaw"),
         rangeABI.th("__kk_char_range_randomOrNull_random", "rangeRaw randomRaw"),
         rangeABI.th("__kk_char_range_random", "rangeRaw outThrown"),
-        rangeABI.th("__kk_char_range_random_random", "rangeRaw randomRaw outThrown"),
         rangeABI.th("__kk_range_firstOrNull", "rangeRaw"),
         rangeABI.th("__kk_range_lastOrNull", "rangeRaw"),
         rangeABI.th("__kk_range_randomOrNull", "rangeRaw"),
         rangeABI.th("__kk_range_randomOrNull_random", "rangeRaw randomRaw"),
         rangeABI.th("__kk_range_random", "rangeRaw outThrown"),
-        rangeABI.th("__kk_range_random_random", "rangeRaw randomRaw outThrown"),
         rangeABI.th("__kk_uint_range_first_orThrow", "rangeRaw outThrown"),
         rangeABI.th("__kk_uint_range_last_orThrow", "rangeRaw outThrown"),
         rangeABI.nt("__kk_uint_range_step", "rangeRaw"),
@@ -499,9 +512,7 @@ public extension RuntimeABISpec {
         rangeABI.th("__kk_uint_range_last_predicate", "rangeRaw lambdaRaw captureRaw outThrown"),
         rangeABI.th("__kk_uint_range_lastOrNull_predicate", "rangeRaw lambdaRaw captureRaw outThrown"),
         rangeABI.th("__kk_uint_range_randomOrNull", "rangeRaw"),
-        rangeABI.th("__kk_uint_range_randomOrNull_random", "rangeRaw randomRaw"),
         rangeABI.th("__kk_uint_range_random", "rangeRaw outThrown"),
-        rangeABI.th("__kk_uint_range_random_random", "rangeRaw randomRaw outThrown"),
         rangeABI.th("__kk_uint_range_any", "rangeRaw lambdaRaw captureRaw outThrown"),
         rangeABI.th("__kk_uint_range_all", "rangeRaw lambdaRaw captureRaw outThrown"),
         rangeABI.th("__kk_uint_range_none", "rangeRaw lambdaRaw captureRaw outThrown"),
@@ -512,9 +523,7 @@ public extension RuntimeABISpec {
         rangeABI.nt("__kk_ulong_range_step", "rangeRaw"),
         rangeABI.th("__kk_ulong_range_forEach", "rangeRaw lambdaRaw captureRaw outThrown"),
         rangeABI.th("__kk_ulong_range_randomOrNull", "rangeRaw"),
-        rangeABI.th("__kk_ulong_range_randomOrNull_random", "rangeRaw randomRaw"),
         rangeABI.th("__kk_ulong_range_random", "rangeRaw outThrown"),
-        rangeABI.th("__kk_ulong_range_random_random", "rangeRaw randomRaw outThrown"),
         rangeABI.th("__kk_ulong_range_chunked", "rangeRaw size outThrown"),
         rangeABI.th("__kk_ulong_range_windowed", "rangeRaw size step partialWindows outThrown"),
     ]
@@ -560,7 +569,7 @@ public extension RuntimeABISpec {
         // `val`, so every read has to observe the same comparator instance
         // (BUG-036/BUG-154), which the runtime singleton guarantees.
         comparatorABI.th("kk_string_case_insensitive_order_trampoline", "closureRaw a b outThrown"),
-        comparatorABI.th("__kk_string_case_insensitive_order"),
+        comparatorABI.nt("__kk_string_case_insensitive_order"),
         comparatorABI.nt("kk_primitive_compareTo", "lhsRaw rhsRaw kindRaw:int32"),
     ]
 }

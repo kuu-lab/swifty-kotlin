@@ -42,6 +42,60 @@ private fun caseNestedInlineAlso() {
     checkInlineResult("outer/inner", "outer")
 }
 
+fun mark(n: Int): Int { println(n); return n }
+fun combine(a: Int = mark(1), b: Int = a + mark(2), c: Int = mark(3)): Int = a * 100 + b * 10 + c
+fun Int.decorate(left: Int = this, right: Int = 2): Int = this + left + right
+class OwnedDefaultBox(val a: Int = mark(4), val b: Int = a + mark(5)) {
+    constructor(text: String, n: Int = 5): this(b = n, a = 0)
+    fun result(offset: Int = a): Int = a + b + offset
+}
+private fun caseOwnedM9NamedAndDefaultArgumentsPreserveEvaluationOrder() {
+    println(combine(c = mark(9), a = mark(7)))
+    println(combine())
+    println(2.decorate(right = 4))
+    println(OwnedDefaultBox(b = mark(6)).result())
+    println(OwnedDefaultBox("hello").result(offset = 2))
+    println(OwnedDefaultBox().result())
+}
+
+interface Value { fun value(n: Int = 21): Int }
+open class Base { open fun value(n: Int = 20): Int = n }
+class Derived: Base() { override fun value(n: Int): Int = n * 2 }
+class Direct: Value { override fun value(n: Int): Int = n + 1 }
+inline fun calculate(n: Int = 21, block: (Int) -> Int = { it * 2 }): Int = block(n)
+inline fun choose(n: Int = 1, block: () -> Int): Int = block() + n
+fun early(): Int { choose(block = { return 42 }); return 0 }
+private fun caseOwnedM9InheritedInterfaceAndInlineDefaults() {
+    val direct = Direct()
+    val value: Value = direct
+    println(direct.value())
+    println(value.value())
+    println(Derived().value())
+    println(calculate())
+    println(calculate(block = { it + 1 }))
+    println(calculate(block = { it * 2 }, n = 10))
+    println(early())
+}
+
+fun many(p0: Int = 1, p1: Int = 2, p2: Int = 3, p3: Int = 4, p4: Int = 5, p5: Int = 6, p6: Int = 7, p7: Int = 8, p8: Int = 9, p9: Int = 10, p10: Int = 11, p11: Int = 12, p12: Int = 13, p13: Int = 14, p14: Int = 15, p15: Int = 16, p16: Int = 17, p17: Int = 18, p18: Int = 19, p19: Int = 20, p20: Int = 21, p21: Int = 22, p22: Int = 23, p23: Int = 24, p24: Int = 25, p25: Int = 26, p26: Int = 27, p27: Int = 28, p28: Int = 29, p29: Int = 30, p30: Int = 31, p31: Int = 32, p32: Int = 33, p33: Int = 34): Int = p0 + p31 + p32 + p33
+class Wide(val first: Long = 40L, val second: Double = 2.0, val text: String = "wide")
+fun fail(): Int { throw IllegalStateException("default") }
+fun optional(n: Int = fail()): Int = n
+fun nullable(text: String? = null): String? = text
+fun direct(n: Int = throw IllegalStateException("direct")): Int = n
+inline fun stop(n: Int = throw IllegalStateException("stop")): Int = n
+private fun caseOwnedM9MultipleMasksWideValuesAndThrowingDefaults() {
+    println(many()); println(many(p33 = 1, p0 = 2)); println(many(p31 = 3, p32 = 4))
+    val wide = Wide(second = 3.5)
+    println(wide.first); println(wide.second); println(wide.text)
+    println(optional(n = 42))
+    try { println(optional()) } catch (error: IllegalStateException) { println("caught") }
+    println(nullable()); println(nullable(text = "provided"))
+    try { direct() } catch (error: IllegalStateException) { println("direct") }
+    try { stop() } catch (error: IllegalStateException) { println("stop") }
+    println(direct(n = 42))
+}
+
 class ReceiverBuilderHolder<T>(var value: T)
 fun <T> receiverBuilderInitial(): List<T> = emptyList()
 fun <T> buildReceiverState(initialValue: T, block: ReceiverBuilderHolder<T>.() -> Unit): T = ReceiverBuilderHolder(initialValue).apply(block).value
@@ -179,6 +233,28 @@ private fun caseOwnedM11AliasesAndCallableReflection() {
     val ctor = ::Box; println(ctor(7).value)
     val numbers: Numbers<Count> = listOf(1, 2); println(numbers.size)
     println(Int::class.simpleName); println(Box::class.java.name)
+}
+
+fun sequence(block: () -> Int): Int = block()
+fun iterator(block: () -> Int): Int = block()
+private fun caseOwnedM21UserFunctionsShadowBuilderNames() { println(sequence { 42 }); println(iterator { 43 }) }
+
+lateinit var top: String
+class OwnedLateinitBox {
+    lateinit var text: String
+    fun ready(): Boolean = this::text.isInitialized
+}
+private fun caseOwnedM10LateinitFieldsLocalsAndInitializationQuery() {
+    val box = OwnedLateinitBox()
+    println(::top.isInitialized); println(box.ready())
+    try { println(top) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
+    try { println(box.text) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
+    top = "top"; box.text = "member"
+    println(::top.isInitialized); println(box.ready()); println(top); println(box.text)
+    lateinit var local: String
+    val read = { local }
+    try { println(read()) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
+    local = "local"; println(read())
 }
 
 @JvmInline value class V(val value: Int)
@@ -324,11 +400,233 @@ class OwnedM16GenericOuter(val value: Int) {
     inner class Inner { inline fun <reified T> add(n: T): Int = if (n is Int) value + n else 0 }
 }
 
+open class Parent(val block: () -> Int) { fun result(): Int = block() }
+class Child(start: Int): Parent({ start + 1 })
+interface OwnedClosureSource {
+    fun base(): Int
+    fun callback(): () -> Int = { base() }
+}
+class Impl: OwnedClosureSource { override fun base(): Int = 11 }
+interface Extension<T> { fun T.score(): Int; fun run(value: T): Int = value.score() }
+class IntExtension: Extension<Int> { override fun Int.score(): Int = this * 2 }
+class Accessor {
+    var value: Int = 7
+        get() { val read = { val nested = { field }; nested() }; return read() }
+        set(value) { val write = { val nested = { field = value }; nested() }; write() }
+}
+class Owner(private var number: Int) {
+    private fun plus(value: Int): Int { number += value; return number }
+    val callback: (Int) -> Int = { value -> plus(value) }
+    fun action(): () -> Int = { number += 1; number }
+}
+private fun caseOwnedClosuresInMembersInterfacesAndConstructorArguments() {
+    println(Child(41).result())
+    println(Impl().callback()())
+    val owner = Owner(10)
+    println(owner.callback(2))
+    println(owner.action()())
+    val accessor = Accessor()
+    println(accessor.value)
+    accessor.value = 9
+    println(accessor.value)
+    val extension: Extension<Int> = IntExtension()
+    println(extension.run(21))
+}
+
+fun operate(block: (Int) -> Int): Int = block(2)
+private fun caseOwnedLambdaLocalReturnsAndExceptionsPreserveCapturedCells() {
+    var total = 0
+    val change: (Int) -> Int = action@ { n ->
+        try {
+            total += n
+            if (n < 0) throw IllegalStateException("negative")
+            if (n == 0) return@action total
+            total
+        } finally { println("finally") }
+    }
+    println(change(3))
+    try { change(-1) } catch(e: IllegalStateException) { println(e.message) }
+    println(change(0))
+    println(operate { value -> if (value == 2) return@operate 42; 0 })
+    var index = 0
+    val callbacks = mutableListOf<() -> Int>()
+    for (i in 1..3) { callbacks.add { i } }
+    while (index < callbacks.size) { println(callbacks[index]()); index++ }
+}
+
+fun later(callback: (Int) -> Int): () -> Int = { callback(21) }
+private fun caseOwnedClosuresPreserveLexicalBindingsAndCallableCaptures() {
+    val outer = 7
+    val read = { outer }
+    println(({ val outer = 100; read() + outer })())
+    val typed = { left: Int, right: Int -> left + right }
+    val callback = later { typed(it, it) }
+    println(callback())
+    var operation: ((Int) -> Int)? = null
+    val replace = { operation = { it * 2 } }
+    replace()
+    println(operation!!(21))
+    val callbacks = mutableListOf<() -> Int>()
+    for (i in 1..3) {
+        var value = i
+        callbacks.add { value += 10; value }
+    }
+    println(callbacks[0]())
+    println(callbacks[1]())
+    println(callbacks[0]())
+    val wide = 20L
+    val decimal = 0.5
+    println(({ wide + decimal })())
+}
+
+inline fun ownedInlineTwice(value: Int, block: (Int) -> Int): Int = block(value) + block(value)
+inline fun guarded(block: () -> Int): Int {
+    try { return block() } finally { println("guard") }
+}
+inline fun <T> T.ownedInlinePipe(block: (T) -> T): T = block(this)
+inline fun save(noinline block: () -> Int): () -> Int = block
+inline fun wrap(crossinline block: () -> Int): () -> Int = { block() }
+fun ownedInlineEarly(): Int { guarded { return 42 }; return 0 }
+fun local(): Int = guarded { if (true) return@guarded 7; 0 }
+private fun caseOwnedInlineFunctionsExpandCallbacksAndNonLocalReturns() {
+    var calls = 0
+    println(ownedInlineTwice(10) { calls += 1; it + calls })
+    println(calls)
+    println(ownedInlineEarly())
+    println(local())
+    println(21.ownedInlinePipe { it * 2 })
+    println(save { 8 }())
+    println(wrap { 9 }())
+}
+
+fun ownedArrayMark(n: Int): Int { println(n); return n }
+fun initializer(): (Int) -> Int { println("init"); return { it + 1 } }
+fun operation(): (Int, Int) -> Int { println("operation"); return { a, b -> a + b } }
+private fun caseOwnedM9NamedArrayAndHigherOrderArguments() {
+    val values = IntArray(init = initializer(), size = ownedArrayMark(3))
+    println(message = values.fold(operation = operation(), initial = ownedArrayMark(10)))
+    println(values.map(transform = { it * 2 })[2])
+}
+
+class Failure(message: String): RuntimeException(message)
+fun returning(): Int {
+    try { return 7 } finally { println("return-finally") }
+}
+fun ownedExceptionNested(): Int {
+    try {
+        try { throw IllegalArgumentException("inner") }
+        finally { println("inner-finally") }
+    } catch (e: RuntimeException) { println(e.message); return 9 }
+    finally { println("outer-finally") }
+}
+private fun caseOwnedExceptionsCatchFinallyAndEscapingControlFlow() {
+    val result = try { throw Failure("failure"); 0 }
+        catch (e: IllegalArgumentException) { 1 }
+        catch (e: Failure) { println(e.message); 42 }
+        finally { println("finally") }
+    println(result)
+    println(returning())
+    println(ownedExceptionNested())
+    for (i in 1..3) {
+        try { if (i == 1) continue; if (i == 2) break }
+        finally { println(i) }
+    }
+    try { println(intArrayOf(1)[5]) }
+    catch (e: IndexOutOfBoundsException) { println("bounds") }
+    try { val n = 0; println(10 / n) }
+    catch (e: ArithmeticException) { println("divide") }
+}
+
+class OwnedFinallyBox(val number: Int)
+open class OwnedFinallyParent(val number: Int)
+class OwnedFinallyChild(): OwnedFinallyParent(try { val zero = 0; 10 / zero } catch(e: ArithmeticException) { 11 })
+fun ownedFinallyShadow(): Int {
+    val x = 1
+    try { val x = 2; return x } finally { println(x) }
+}
+fun replace(): Int { try { return 7 } finally { return 8 } }
+fun replaceException(flag: Boolean): Int {
+    try {
+        try { return 1 }
+        finally { println("inner"); if (flag) throw IllegalStateException("replacement"); return 2 }
+    } finally { println("outer") }
+}
+fun lexicalBreak(): Int {
+    var n = 0
+    while (n < 2) {
+        try { while (n < 2) { n++; return 7 } }
+        finally { break }
+    }
+    return 9
+}
+private fun caseOwnedFinallyLexicalScopesOverridesAndPendingConstructors() {
+    println(ownedFinallyShadow())
+    println(replace())
+    println(replaceException(false))
+    try { println(replaceException(true)) } catch(e: IllegalStateException) { println(e.message) }
+    println(lexicalBreak())
+    val box = OwnedFinallyBox(try { throw IllegalArgumentException("arg"); 0 } catch(e: IllegalArgumentException) { 42 })
+    println(box.number)
+    println(OwnedFinallyChild().number)
+    try {
+        try { throw IllegalArgumentException("first") }
+        catch(e: IllegalArgumentException) { throw IllegalStateException("catch") }
+        finally { println("catch-finally") }
+    } catch(e: IllegalStateException) { println(e.message) }
+    val erased: Any = 42
+    println(erased is Int)
+    println(erased as? String)
+    try { println(erased as String) } catch(e: ClassCastException) { println("cast") }
+}
+
+fun interface Op { fun apply(value: Int): Int; fun tag(): Int = 9 }
+fun interface OwnedSAMTransform<T> { fun apply(value: T): T }
+fun use(op: Op): Int = op.apply(21)
+private fun caseOwnedSamConstructorsConversionsGenericsAndDefaultMethods() {
+    var offset = 1
+    val op = Op { value -> value + offset }
+    offset = 2
+    println(op.apply(40))
+    println(op.tag())
+    println(use { it * 2 })
+    val callback: (Int) -> Int = { it * 3 }
+    println(use(callback))
+    val transform = OwnedSAMTransform<String> { it }
+    println(transform.apply("sam"))
+    val unit = Op { 7 }
+    println(unit.apply(0))
+}
+
+fun interface Action { fun run(value: String): String }
+inline fun <reified T> ownedSAMCast(v: Any?): T = v as T
+inline fun <reified T> ownedSAMIdentity(v: T): T = v
+inline fun <reified T> label(sample: T, klass: kotlin.reflect.KClass<*> = T::class): String? = klass.simpleName
+inline fun <reified U> ownedSAMFactory(): (U) -> String? = ::label
+interface Names { val eager: String; fun ref(): (Any?) -> Any? }
+inline fun <reified T> names(): Names = object: Names {
+    override val eager = T::class.java.name
+    override fun ref(): (Any?) -> T = ::ownedSAMCast
+}
+private fun caseOwnedM16SAMDefaultTokensAndReferenceEquality() {
+    val action: Action = Action(::ownedSAMIdentity); println(action.run("sam"))
+    println(ownedSAMFactory<String>()("x")); println(ownedSAMFactory<Int>()(1))
+    val a: (String) -> String = ::ownedSAMIdentity; val b: (Int) -> Int = ::ownedSAMIdentity
+    println(a == b)
+    val n = names<Array<Int>>(); println(n.eager)
+    println((n.ref()(arrayOf(1)) as Array<Int>)[0])
+}
+
 fun main() {
     println("[inline_generic_result_unit]")
     caseInlineGenericResultUnit()
     println("[nested_inline_also]")
     caseNestedInlineAlso()
+    println("[owned_m9_named_and_default_arguments_preserve_evaluation_order]")
+    caseOwnedM9NamedAndDefaultArgumentsPreserveEvaluationOrder()
+    println("[owned_m9_inherited_interface_and_inline_defaults]")
+    caseOwnedM9InheritedInterfaceAndInlineDefaults()
+    println("[owned_m9_multiple_masks_wide_values_and_throwing_defaults]")
+    caseOwnedM9MultipleMasksWideValuesAndThrowingDefaults()
     println("[overloaded_generic_receiver_builder]")
     caseOverloadedGenericReceiverBuilder()
     println("[closeable_use_control_flow]")
@@ -341,6 +639,10 @@ fun main() {
     caseImportedSingletonReceivers()
     println("[owned_m11_aliases_and_callable_reflection]")
     caseOwnedM11AliasesAndCallableReflection()
+    println("[owned_m21_user_functions_shadow_builder_names]")
+    caseOwnedM21UserFunctionsShadowBuilderNames()
+    println("[owned_m10_lateinit_fields_locals_and_initialization_query]")
+    caseOwnedM10LateinitFieldsLocalsAndInitializationQuery()
     println("[owned_m15_reified_operations_and_forwarding]")
     caseOwnedM15ReifiedOperationsAndForwarding()
     println("[owned_m15_escaping_reified_closures]")
@@ -351,4 +653,22 @@ fun main() {
     caseOwnedM16AnonymousObjectsCaptureRuntimeTypes()
     println("[owned_m16_generic_capture_layout_and_nested_objects]")
     caseOwnedM16GenericCaptureLayoutAndNestedObjects()
+    println("[owned_closures_in_members_interfaces_and_constructor_arguments]")
+    caseOwnedClosuresInMembersInterfacesAndConstructorArguments()
+    println("[owned_lambda_local_returns_and_exceptions_preserve_captured_cells]")
+    caseOwnedLambdaLocalReturnsAndExceptionsPreserveCapturedCells()
+    println("[owned_closures_preserve_lexical_bindings_and_callable_captures]")
+    caseOwnedClosuresPreserveLexicalBindingsAndCallableCaptures()
+    println("[owned_inline_functions_expand_callbacks_and_non_local_returns]")
+    caseOwnedInlineFunctionsExpandCallbacksAndNonLocalReturns()
+    println("[owned_m9_named_array_and_higher_order_arguments]")
+    caseOwnedM9NamedArrayAndHigherOrderArguments()
+    println("[owned_exceptions_catch_finally_and_escaping_control_flow]")
+    caseOwnedExceptionsCatchFinallyAndEscapingControlFlow()
+    println("[owned_finally_lexical_scopes_overrides_and_pending_constructors]")
+    caseOwnedFinallyLexicalScopesOverridesAndPendingConstructors()
+    println("[owned_sam_constructors_conversions_generics_and_default_methods]")
+    caseOwnedSamConstructorsConversionsGenericsAndDefaultMethods()
+    println("[owned_m16_s_a_m_default_tokens_and_reference_equality]")
+    caseOwnedM16SAMDefaultTokensAndReferenceEquality()
 }

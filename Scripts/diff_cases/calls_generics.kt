@@ -33,6 +33,138 @@ private fun caseCallableReferenceUnitCoercionEquality() {
     println(firstUnitReference.hashCode() == secondUnitReference.hashCode())
 }
 
+// KUU-3743: erased results must be checked at their actual value boundary.
+@Suppress("UNCHECKED_CAST")
+private fun <T> Any?.CachedErasedUncheckedCast(): T = this as T
+
+private open class CachedErasedParent
+private class CachedErasedMarker : CachedErasedParent() {
+    override fun toString(): String = "marker"
+}
+private class CachedErasedTarget : CachedErasedParent()
+private class CachedErasedAnyBox(var value: Any? = null)
+private class CachedErasedGenericBox<T>(var value: T)
+
+private fun CachedErasedReturnsAny(): Any? = CachedErasedMarker().CachedErasedUncheckedCast<Int?>()
+private fun CachedErasedReturnsAnyBlock(): Any? { return CachedErasedMarker().CachedErasedUncheckedCast<Int?>() }
+private fun CachedErasedReturnsParent(): CachedErasedParent? = CachedErasedMarker().CachedErasedUncheckedCast<CachedErasedTarget?>()
+private fun CachedErasedReturnsTarget(): CachedErasedTarget? = CachedErasedMarker().CachedErasedUncheckedCast<CachedErasedTarget?>()
+private fun CachedErasedConditionIsTrue(): Boolean = true
+private fun <T> CachedErasedInvokeBlock(block: () -> T): T = block()
+@JvmInline
+private value class CachedErasedErasedChar(val value: Char)
+private fun <A, R> CachedErasedInvokeSecond(first: A, block: () -> R): R = block()
+private fun CachedErasedAcceptsAny(value: Any?): Boolean = value is CachedErasedMarker
+private fun CachedErasedAcceptsParent(value: CachedErasedParent?): Boolean = value is CachedErasedMarker
+private fun <T> CachedErasedIdentity(value: T): T = value
+private fun <T> CachedErasedWrongString(): T = Any() as T
+
+private fun caseCachedErasedGenericValueDestinations() {
+    try { println(CachedErasedMarker().CachedErasedUncheckedCast<Int?>()) }
+    catch (e: ClassCastException) { println("print:CCE") }
+    try {
+        val value: Any? = CachedErasedMarker().CachedErasedUncheckedCast<CachedErasedTarget?>()
+        println("direct-any:" + (value is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("direct-any:CCE") }
+    try { println("direct-arg:" + CachedErasedAcceptsAny(CachedErasedMarker().CachedErasedUncheckedCast<CachedErasedTarget?>())) }
+    catch (e: ClassCastException) { println("direct-arg:CCE") }
+    try {
+        val value: CachedErasedParent? = CachedErasedMarker().CachedErasedUncheckedCast<CachedErasedTarget?>()
+        println("direct-parent:" + (value is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("direct-parent:CCE") }
+    try { println("direct-parent-arg:" + CachedErasedAcceptsParent(CachedErasedMarker().CachedErasedUncheckedCast<CachedErasedTarget?>())) }
+    catch (e: ClassCastException) { println("direct-parent-arg:CCE") }
+    try {
+        val value: Any? = CachedErasedIdentity(CachedErasedMarker().CachedErasedUncheckedCast<CachedErasedTarget?>())
+        println("direct-generic:" + (value is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("direct-generic:CCE") }
+    try { println("wrong-string:" + CachedErasedWrongString<String>().length) }
+    catch (e: ClassCastException) { println("wrong-string:CCE") }
+    try {
+        val value: Any? = CachedErasedMarker().CachedErasedUncheckedCast<Int>()
+        println("nonnull-any:" + (value is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("nonnull-any:CCE") }
+    try {
+        val value: Int? = CachedErasedMarker().CachedErasedUncheckedCast<Int?>()
+        println("typed-int:" + value)
+    } catch (e: ClassCastException) { println("typed-int:CCE") }
+
+    try { println("return-any:" + (CachedErasedReturnsAny() is CachedErasedMarker)) }
+    catch (e: ClassCastException) { println("return-any:CCE") }
+    try { println("return-block:" + (CachedErasedReturnsAnyBlock() is CachedErasedMarker)) }
+    catch (e: ClassCastException) { println("return-block:CCE") }
+    try { println("return-parent:" + (CachedErasedReturnsParent() is CachedErasedMarker)) }
+    catch (e: ClassCastException) { println("return-parent:CCE") }
+    try { println("return-target:" + (CachedErasedReturnsTarget() != null)) }
+    catch (e: ClassCastException) { println("return-target:CCE") }
+
+    var local: Any? = null
+    try {
+        local = CachedErasedMarker().CachedErasedUncheckedCast<Int?>()
+        println("assign-local:" + (local is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("assign-local:CCE") }
+
+    val box = CachedErasedAnyBox()
+    try {
+        box.value = CachedErasedMarker().CachedErasedUncheckedCast<Int?>()
+        println("assign-property:" + (box.value is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("assign-property:CCE") }
+
+    val genericBox = CachedErasedGenericBox<Int?>(null)
+    try {
+        genericBox.value = CachedErasedMarker().CachedErasedUncheckedCast<Int?>()
+        println("generic-write:ok")
+    } catch (e: ClassCastException) { println("generic-write:CCE") }
+    try {
+        val typed: Int? = genericBox.value
+        println("generic-read:" + typed)
+    } catch (e: ClassCastException) { println("generic-read:CCE") }
+
+    try {
+        val branch: Any? = if (CachedErasedConditionIsTrue()) CachedErasedMarker().CachedErasedUncheckedCast<Int?>() else null
+        println("branch-any:" + (branch is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("branch-any:CCE") }
+    try {
+        val branch: Any? = if (CachedErasedConditionIsTrue()) { CachedErasedMarker().CachedErasedUncheckedCast<Int?>() } else { null }
+        println("branch-block:" + (branch is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("branch-block:CCE") }
+
+    try {
+        val supplier: () -> Any? = { CachedErasedMarker().CachedErasedUncheckedCast<Int?>() }
+        println("lambda-any:" + (supplier() is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("lambda-any:CCE") }
+    try {
+        val supplier: () -> Any? = {
+            if (CachedErasedConditionIsTrue()) CachedErasedMarker().CachedErasedUncheckedCast<Int?>() else null
+        }
+        println("lambda-branch:" + (supplier() is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("lambda-branch:CCE") }
+    try {
+        val inferred = { CachedErasedMarker().CachedErasedUncheckedCast<Int?>() }
+        val value: Any? = inferred()
+        println("lambda-inferred:" + (value is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("lambda-inferred:CCE") }
+    try {
+        val value: Any? = CachedErasedInvokeBlock { CachedErasedMarker().CachedErasedUncheckedCast<Int?>() }
+        println("lambda-generic:" + (value is CachedErasedMarker))
+    } catch (e: ClassCastException) { println("lambda-generic:CCE") }
+    println("named-char:" + CachedErasedInvokeSecond<String, Char>(block = { 'n' }, first = "ignored"))
+    println("trailing-char:" + CachedErasedInvokeSecond<String, Char>("ignored") { 't' })
+    println("named-value-class:" + CachedErasedInvokeSecond<String, CachedErasedErasedChar>(block = { CachedErasedErasedChar('v') }, first = "ignored").value)
+    println("trailing-value-class:" + CachedErasedInvokeSecond<String, CachedErasedErasedChar>("ignored") { CachedErasedErasedChar('w') }.value)
+    try {
+        val supplier: () -> Int? = { CachedErasedMarker().CachedErasedUncheckedCast<Int?>() }
+        println("lambda-typed:" + supplier())
+    } catch (e: ClassCastException) { println("lambda-typed:CCE") }
+
+    val nullAsAny: Any? = null.CachedErasedUncheckedCast<Int>()
+    val nullAsInt: Int? = null.CachedErasedUncheckedCast<Int?>()
+    val validInt: Int? = 42.CachedErasedUncheckedCast<Int?>()
+    println("null-any:" + (nullAsAny == null))
+    println("null-int:" + (nullAsInt == null))
+    println("valid-int:" + validInt)
+}
+
 // KUU-1231: inferred function references expose KCallable metadata and call.
 fun topFn(a: Int) = a + 1
 
@@ -425,6 +557,14 @@ fun caseReifiedComponentForwarding() {
     })
     val nested = ::forwardedNested
     println("captured-nested:" + nested.callBy(mapOf(nested.parameters[0] to capturedEmpty<Array<String>>())))
+}
+
+inline val <reified T> T.kind: (Any) -> Boolean get() = { it is T }
+inline fun <reified U> readKind(value: U): Boolean = value.kind(1)
+private fun caseReifiedExtensionPropertyGetter() {
+    println(readKind(1))
+    println(readKind("not an Int"))
+    println(readKind<Number>(7))
 }
 
 class V {
@@ -1801,9 +1941,159 @@ private fun extraRefBox(): String {
 }
 private fun caseMigratedTopLevelOverloadedReferences() { print(extraRefBox()) }
 
+interface ReifiedNullableMarker
+open class ReifiedNullableA : ReifiedNullableMarker
+class ReifiedNullableChild : ReifiedNullableA()
+class ReifiedNullableOther
+
+inline fun <reified T> Any?.isNullableT(): Boolean = this is T?
+inline fun <reified T> Any?.isNotNullableT(): Boolean = this !is T?
+inline fun <reified T> Any?.castNullableT(): T? = this as T?
+inline fun <reified T> Any?.safeCastNullableT(): T? = this as? T?
+inline fun <reified T> Any?.isT(): Boolean = this is T
+inline fun <reified T> Any?.forwardNullableT(): Boolean = this.isT<T?>()
+inline fun <reified T> nullablePredicate(): (Any?) -> Boolean = { it is T? }
+
+private fun caseReifiedNullableTypeChecks() {
+    println("checks")
+    println(null.isNullableT<ReifiedNullableA>())
+    println(ReifiedNullableA().isNullableT<ReifiedNullableA>())
+    println(ReifiedNullableChild().isNullableT<ReifiedNullableA>())
+    println(ReifiedNullableA().isNullableT<ReifiedNullableMarker>())
+    println(ReifiedNullableOther().isNullableT<ReifiedNullableA>())
+    println(ReifiedNullableA().isNotNullableT<ReifiedNullableA>())
+    println(ReifiedNullableOther().isNotNullableT<ReifiedNullableA>())
+    println(null.isNullableT<ReifiedNullableA?>())
+    println(ReifiedNullableA().isNullableT<ReifiedNullableA?>())
+    println(42.isNullableT<Int>())
+    println(42.isNullableT<String>())
+    println(null.isT<ReifiedNullableA>())
+    println(null.isT<ReifiedNullableA?>())
+
+    println("forwarded")
+    println(null.forwardNullableT<ReifiedNullableA>())
+    println(ReifiedNullableA().forwardNullableT<ReifiedNullableA>())
+    println(ReifiedNullableOther().forwardNullableT<ReifiedNullableA>())
+    println(ReifiedNullableA().forwardNullableT<ReifiedNullableA?>())
+
+    println("captured")
+    val predicate = nullablePredicate<ReifiedNullableA>()
+    println(predicate(null))
+    println(predicate(ReifiedNullableA()))
+    println(predicate(ReifiedNullableOther()))
+
+    println("casts")
+    println(null.castNullableT<ReifiedNullableA>() == null)
+    println(ReifiedNullableA().castNullableT<ReifiedNullableA>() != null)
+    println(ReifiedNullableA().safeCastNullableT<ReifiedNullableA>() != null)
+    println(ReifiedNullableOther().safeCastNullableT<ReifiedNullableA>() == null)
+    try {
+        ReifiedNullableOther().castNullableT<ReifiedNullableA>()
+        println("unexpected")
+    } catch (error: ClassCastException) {
+        println("caught")
+    }
+}
+
+// KUU-2387: erased casts retain the non-null upper-bound contract.
+fun <T : Any> strict(value: Any?): T = value as T
+fun <T : Any> explicitNullable(value: Any?): T? = value as T?
+fun <T> unconstrained(value: Any?): T = value as T
+fun <T : Any?> nullableBound(value: Any?): T = value as T
+fun <T : Any> safeStrict(value: Any?): T? = value as? T
+fun <T : Any?> safeNullable(value: Any?): T? = value as? T
+fun <U : Any, T : U> dependent(value: Any?): T = value as T
+fun <U, T : U> nullableDependent(value: Any?): T = value as T
+inline fun <reified T : Any> reifiedStrict(value: Any?): T = value as T
+inline fun <reified T : Any> reifiedExplicitNullable(value: Any?): T? = value as T?
+inline fun <reified T : Any?> reifiedNullable(value: Any?): T = value as T
+inline fun <reified T : Any> reifiedSafe(value: Any?): T? = value as? T
+inline fun <reified T : Any?> reifiedSafeNullable(value: Any?): T? = value as? T
+
+fun <T : Any> valueControl(value: T): T = value as T
+inline fun <T : Any> inlineValueControl(value: T): T = value as T
+fun <T> definitelyNotNull(value: T) = value as (T & Any)
+
+private fun caseGenericNonNullCast() {
+    println(try { definitelyNotNull<Any?>(null); "FAIL" } catch (e: NullPointerException) { definitelyNotNull("OK") })
+    println(definitelyNotNull("OK"))
+    println(try { strict<String>(null); "NO_THROW" } catch (e: NullPointerException) { "NPE" })
+    println(explicitNullable<String>(null) == null)
+    println(unconstrained<String?>(null) == null)
+    println(nullableBound<String?>(null) == null)
+    println(safeStrict<String>(null) == null)
+    println(safeNullable<String?>(null) == null)
+    println(try { dependent<Any, String>(null); "NO_THROW" } catch (e: NullPointerException) { "NPE" })
+    println(nullableDependent<Any?, String?>(null) == null)
+    println(try { reifiedStrict<String>(null); "NO_THROW" } catch (e: NullPointerException) { "NPE" })
+    println(reifiedExplicitNullable<String>(null) == null)
+    println(reifiedNullable<String?>(null) == null)
+    println(reifiedSafe<String>(null) == null)
+    println(reifiedSafeNullable<String?>(null) == null)
+    println(try { reifiedNullable<String>(null); "NO_THROW" } catch (e: NullPointerException) { "NPE" })
+    println(strict<String>("OK"))
+    println(explicitNullable<String>("OK"))
+    println(unconstrained<String>("OK"))
+    println(nullableBound<String>("OK"))
+    println(safeStrict<String>("OK"))
+    println(safeNullable<String>("OK"))
+    println(dependent<Any, String>("OK"))
+    println(nullableDependent<Any?, String>("OK"))
+    println(reifiedStrict<String>("OK"))
+    println(reifiedExplicitNullable<String>("OK"))
+    println(reifiedNullable<String>("OK"))
+    println(reifiedSafe<String>("OK"))
+    println(reifiedSafeNullable<String>("OK"))
+    println(valueControl("OK"))
+    println(inlineValueControl("OK"))
+    println(valueControl(Long.MIN_VALUE))
+    println(inlineValueControl(Long.MIN_VALUE))
+    println(valueControl(false))
+    println(inlineValueControl(false))
+    println(valueControl(0))
+    println(inlineValueControl(0))
+    println(valueControl(-0.0).toRawBits() == Long.MIN_VALUE)
+    println(inlineValueControl(-0.0).toRawBits() == Long.MIN_VALUE)
+    println(valueControl(9223372036854775808uL) == 9223372036854775808uL)
+    println(inlineValueControl(9223372036854775808uL) == 9223372036854775808uL)
+    println(strict<Long>(Long.MIN_VALUE) == Long.MIN_VALUE)
+}
+
+// Adapted from JetBrains Kotlin v2.3.10 compiler/testData/codegen/box/casts/asWithGeneric.kt.
+// The main wrapper prints the upstream box result for native execution tests.
+fun <T> test1() = null as T
+
+fun <T> test2(): T {
+    val a: Any? = null
+    return a as T
+}
+
+fun <T: Any> test3() = null as T
+
+fun box(): String {
+    if (test1<Int?>() != null) return "fail: test1"
+    if (test2<Int?>() != null) return "fail: test2"
+
+    var result3 = "fail"
+    try {
+        test3<Int>()
+    } catch (e: NullPointerException) {
+        result3 = "OK"
+    }
+    if (result3 != "OK") return "fail: test3"
+
+    return "OK"
+}
+
+private fun caseAsWithGenericBox() {
+    println(box())
+}
+
 fun main() {
     println("[migrated_bound_map_size_property_reference]")
     caseMigratedBoundMapSizePropertyReference()
+    println("[erased_generic_value_boundaries]")
+    caseCachedErasedGenericValueDestinations()
     println("[migrated_generic_bound_checkcast]")
     caseMigratedGenericBoundCheckcast()
     println("[migrated_prelinked_defaults]")
@@ -1980,6 +2270,8 @@ fun main() {
     println("[list_unbound_property_reference]")
     caseListUnboundPropertyReference()
     caseReifiedComponentForwarding()
+    println("[reified_extension_property_getter]")
+    caseReifiedExtensionPropertyGetter()
     caseAdaptedDefaultArgumentReferenceEquality()
     caseGenericCallableReferenceMetadata()
     println("[vtable_bridge_unbox_params]")
@@ -2186,4 +2478,10 @@ class FixturePclaTypeInfoSourceBuilderReceiversUserKlass
 
 private fun caseFixturePclaTypeInfoSourceBuilderReceivers() {
     println(fixturePclaTypeInfoSourceBuilderReceiversBox())
+    println("[reified_nullable_type_checks]")
+    caseReifiedNullableTypeChecks()
+    println("[generic_nonnull_cast]")
+    caseGenericNonNullCast()
+    println("[as_with_generic]")
+    caseAsWithGenericBox()
 }

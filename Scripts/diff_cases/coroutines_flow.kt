@@ -78,6 +78,17 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.fold
 import kotlinx.coroutines.flow.reduce
 
+private fun caseCachedFlowOwnershipAcrossBranchCopiesAndAsyncCapture() = runBlocking {
+    val stream = flowOf(1, 2)
+    val alias = stream
+    for (index in 0 until 2) {
+        val selected = if (index == 0) alias else stream
+        selected.collect { println(it) }
+    }
+    val captured = flowOf(3, 4)
+    async { captured.collect { println(it) } }.await()
+}
+
 private interface CallbackSuspendProbeCallbacks<T> {
     fun visit(action: (T) -> Unit)
     fun nested(action: (List<T>) -> Unit)
@@ -1102,6 +1113,16 @@ private fun caseFlowFlatMapOperators() = runBlocking {
     println(flowOf(1, 2).flatMapLatest { flowOf(it * 5) }.toList())
 }
 
+@OptIn(kotlinx.coroutines.InternalCoroutinesApi::class)
+private fun coroutineStartIsLazy(start: CoroutineStart): Boolean = start.isLazy
+
+private fun caseCoroutineStartIsLazy() {
+    println(coroutineStartIsLazy(CoroutineStart.DEFAULT))
+    println(coroutineStartIsLazy(CoroutineStart.LAZY))
+    println(coroutineStartIsLazy(CoroutineStart.ATOMIC))
+    println(coroutineStartIsLazy(CoroutineStart.UNDISPATCHED))
+}
+
 private fun caseCoroutineStartDefault() = runBlocking {
     val job = launch(start = CoroutineStart.DEFAULT) { println("default body") }
     println("after launch")
@@ -2041,6 +2062,8 @@ private fun caseTestFlowLatestCancelsPreviousSuspendingWork() = runBlocking {
 }
 
 fun main() {
+    println("[flow_ownership_branch_async_capture]")
+    caseCachedFlowOwnershipAcrossBranchCopiesAndAsyncCapture()
     println("[coroutines_flow_ksp499]")
     caseFixtureCoroutinesFlowKsp499()
     println("[migrated_bound_suspend_inline_reference]")
@@ -2141,6 +2164,8 @@ fun main() {
     caseCoroutineContextOverrideDispatch()
     println("[coroutine_start_default]")
     caseCoroutineStartDefault()
+    println("[coroutine_start_is_lazy]")
+    caseCoroutineStartIsLazy()
     caseSuspendUnitAfterResume()
     caseCompletionHandler()
     println("[suspend_lambda_defaulted_suspend_functions]")

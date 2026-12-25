@@ -1,6 +1,6 @@
 # kotlinc E2E suites
 
-Prefer the 24 existing shared domain suites for new and migrated cases. Keep interacting behavior together
+Prefer existing shared domain suites for new and migrated cases. Keep interacting behavior together
 in `fun caseXxx()` functions and call them from `main()`. Single-result cases
 print one `[case_name] <result>` line. Retained multi-observation bug cases
 print `[case_name]` before their output. `kotlinc` is the reference: the runner
@@ -13,6 +13,13 @@ in the first eight lines; both implementations must exit with that exact
 status (1–123). Do not use it with `compile_fail/`, `XFAIL`, or strict JVM runtime
 parity. A matching crash or timeout is not a passing success case.
 
+Use `// DIFF_EXPECT_STDERR_EMPTY` in the first eight lines only when a
+runtime case also requires silence on standard error. Both implementations
+must produce zero stderr bytes, independently of matching stdout and exit
+status. Unmarked cases retain the existing stdout-only contract. This marker
+is not used with `compile_fail/`, `XFAIL`, or strict JVM runtime parity
+(which already defines its own stderr contract).
+
 `compile_fail/` contains one invalid program per file. A case passes only when
 both `kotlinc` and `kswiftc` return their compilation-error status (1). Timeouts,
 signal terminations, tool-launch failures and other exit codes are failures,
@@ -22,6 +29,8 @@ Run the native lane or one suite:
 
 ```bash
 bash Scripts/diff_kotlinc.sh Scripts/diff_cases
+# One scalar atomics domain (Int/Long/Boolean/Reference), not one file per case.
+bash Scripts/diff_kotlinc.sh Scripts/diff_cases/atomics.kt
 bash Scripts/diff_kotlinc.sh Scripts/diff_cases/calls_generics.kt
 ```
 
@@ -46,8 +55,10 @@ JAR with official Kotlin's compile classpath. Both artifacts execute on the
 repository runtime only, using the original package-qualified `HelloKt` entry
 point. Preserve each existing adjacent `.out` byte-for-byte as the fixed oracle;
 never generate a replacement. The `m22-own-stock-only` mode is reserved for an
-existing external-only fixture such as `sequenceIteratorConsumption` and must
-not compile or launch a new candidate. Neither mode permits compiler option or
+existing external-only fixture `sequence_iterator_consumption_jvm.kt`, moved
+from `sequenceIteratorConsumption` with its unchanged fixed oracle. Its source
+Iterator implementation is outside the candidate's current collection
+declaration surface; do not compile or launch a new candidate. Neither mode permits compiler option or
 classpath overrides, runtime fallback, or `XFAIL`.
 
 Suites migrated from Swift's `runRuntimeParity` can opt in with
@@ -115,6 +126,9 @@ No option or classpath overrides and no `XFAIL` are allowed.
 
 ## Standalone exceptions
 
+The system_output_close.kt case irreversibly closes System.out; a shared
+executable would suppress every subsequent case. Keep this one process distinct.
+
 Keep a case standalone only when combining it would change the execution
 contract or the selected backends, or when a Swift test requires the original
 source as its exact compile input. Document the specific reason, keep the
@@ -122,10 +136,19 @@ existing backend markers, and merge the case into its domain once the separate
 contract is no longer needed. Do not fold the ten independent compile-reject
 inputs into executable suites.
 
+- `property_reference_delegate_operator_scope.kt` keeps the original file-wide
+  competing `Any.getValue` / `Any.setValue` extensions isolated. Adding them to
+  `classes_delegation.kt` shadows unrelated property-reference delegates and
+  changes their return-type resolution, even on stock Kotlin.
 - `reified_captured_collection_checks_jvm.kt` and
   `array_constructor_reified_contracts_jvm.kt` retain original source and
   output files (only JVM diff markers added), because Swift ABI/official-runtime
   tests compile these fixtures as exact single or split consumer inputs.
+- `default_args_inherited_interface_implementation.kt` remains the exact
+  shared source for source-stdlib and separate library/consumer default-owner
+  tests. Its public interface, concrete base and leaf declarations must be split
+  at main, including the separate invalid consumer which rejects a base-class
+  call without the inherited default; Native parity covers cached execution.
 - `collections_class_runtime_parity_jvm.kt` and
   `stdlib_jar_runtime_parity_jvm.kt` keep JVM class and JAR emission
   coverage with official and self-hosted runtimes. Inlined grouping
@@ -135,19 +158,51 @@ inputs into executable suites.
   also covers stdlib calls (including File.resolve, deferred coroutine creation
   and one-shot resume) whose original JAR/runtime pairing must not become
   class emission.
+- `typed_annotation_reflection.kt` preserves the `typedannotations` package
+  and nested annotation owners used verbatim by the producer metadata/vtable
+  assertions. Keep this exact source shared with the separately compiled
+  producer/consumer test, including its declarations/main split; the ordinary
+  Native lane covers cached standalone execution.
+- `coroutines_runtime_parity_jvm.kt` groups normal-entry JVM continuation
+  cases that require owned and official class runtimes. It cannot be merged
+  into the official-only coroutine domain or suspend-entry launcher without
+  changing the producer/runtime or entrypoint contract.
+- `class_delegation_generic_methods.kt` is the exact shared program for the
+  source-stdlib regression and the separate generic delegate library/consumer
+  test. Preserve its independent public Generic, Echo, A and Derived owners
+  and split at main for imported binders, forwarders and negative type checks.
+  Native differential coverage replaces only its cached standalone execution.
 - `result_predicate.kt` runs on both native and Wasm; adding it to a native-only
   domain would lose Wasm coverage, and adding a Wasm marker would opt every
   other case in that domain in.
+- `user_collection_class_names.kt` keeps the original `package mypkg` and
+  user-declared collection-family names separate. Combining them with
+  `collections.kt` shadows the ordinary stdlib collection types, causing
+  stock Kotlin type errors and changing the dispatch being tested.
 - `suspend_entry_official_runtime_jvm.kt` groups JVM suspend-main cases
   compiled without an explicit candidate classpath and launched with official
   Kotlin jars. Neither a regular main nor the owned or embedded-reference
   runtime profile preserves this launcher contract.
+- `reified_member_defaults.kt` remains the exact shared source for the
+  source-stdlib test and a separate library producer/consumer test. Its original
+  `fixture` package and split at the consumer enum declarations preserve
+  reified defaults and reflective vararg type checks across the module boundary;
+  the ordinary Native differential lane covers the cached execution.
 - `data_objects_package_jvm.kt` uses the original package demo and adjacent
   M22 oracle, because the data-object hash output depends on its fully
   qualified class name. A default-package domain would change the contract.
+- `anonymous_object_java_names_jvm.kt` preserves the generated Java binary
+  name `HelloKt$main$o$1` and empty simple name. Moving the object into a
+  domain helper changes its enclosing method and therefore the observed name;
+  retain the isolated class-only `hello.kt` producer and launcher.
 - `char_property_dispatch_standalone_class_jvm.kt` keeps the Char property-value
   invocation and implicit receiver tests isolated from the user-declared
   Char.code() and zero-argument Int.invoke() extensions in the language suite.
+- `class_annotation_retention.kt` is shared byte-for-byte with the distinct
+  Swift producer/consumer metadata test. Keep its `retentioncases` package,
+  self-package import alias, and declared annotation names isolated: combining
+  it into a default-package domain changes the visibility and retention lookup
+  contract and prevents splitting the exact declarations from its main.
 - `runtime_exit.kt` checks the actual process exit status, 23, which cannot be
   isolated from other cases in the same executable.
 - `coroutines_flow_builder_inference.kt` is the exact shared source for Sema
@@ -164,8 +219,15 @@ inputs into executable suites.
   `kuu2840_exception_thrown_in_finally.kt` remain exact-source Swift inputs for
   the source-stdlib route. Native parity runs their cached-stdlib route without
   duplicating the original program or changing its isolated declarations.
+- `nested_initialization.kt` groups nested singleton scope, lazy initialization,
+  constructor receiver capture and nested object access. Keep these together;
+  other initialization cases remain in `initialization.kt`.
 - `annotation_instances.kt` retains `package annotationmethods` because
   annotation rendering includes those fully qualified names.
+- `inferred_mutable_callable_references_jvm.kt` and
+  `reflection_parameter_names_jvm.kt` preserve the original distinct owned
+  JVM class/stock-producer fixtures and their fixed outputs. Both declare
+  Counter and have differing mutable-reference vs reflection contracts.
 - `sequence_aliased_calls.kt` tests import alias resolution; aliasing
   `first` and `firstOrNull` would hide their ordinary implicit imports in a
   shared source file.
@@ -177,3 +239,9 @@ inputs into executable suites.
   value-class carrier and constructor cases with observed generated simple
   names (Box, Text, V, Wide). Keep the official-only declaration route and
   separate observed names rather than silently changing expected output.
+
+- `inherited_generic_default_reference_adapters_jvm.kt` and
+  `inherited_only_generic_default_reference_adapters_jvm.kt` keep distinct
+  owned JVM class/stock-producer fixtures and their fixed adjacent outputs.
+  Both declare Api/IntBase/IntLeaf, with explicit overrides versus inherited
+  implementations respectively; do not merge their conflicting declarations.

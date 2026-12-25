@@ -1,4 +1,4 @@
-import ParserProofs.KlibLinkage
+import ParserProofs.LinkageAndOverridePlans
 import ParserProofs.Runtime.LeanBatch
 
 set_option warningAsError true
@@ -127,32 +127,31 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.KlibManifestVersion
 
-namespace ParserProofs.Runtime.KlibDefaultInheritanceFFI
+namespace ParserProofs.Runtime.KlibDefaultInheritance
 
 open ParserProofs.KlibDefaultInheritance
 
 private def missing : UInt64 := UInt64.ofNat (UInt64.size - 1)
 
-@[export kswiftk_lean_klib_default_inheritance_compute]
-def compute (context inputCount : USize) : IO Unit := do
-  let read := fun index : Nat => LeanBatch.read context index.toUSize
+private def owners (words : Array UInt64) : Option (Array UInt64) := do
+  let read := fun index : Nat => words[index]?
   let nodeCount := (← read 0).toNat
   let rootCount := (← read 1).toNat
-  let total := inputCount.toNat
+  let total := words.size
   if total < 2 + rootCount + 5 * nodeCount then
-    throw (IO.userError "Truncated KLIB default inheritance graph")
+    failure
   let mut roots := Array.emptyWithCapacity rootCount
   for index in [2:2 + rootCount] do
     let root := (← read index).toNat
     if root >= nodeCount then
-      throw (IO.userError "Invalid KLIB default inheritance root")
+      failure
     roots := roots.push root
   let mut offset := 2 + rootCount
   let mut candidates := Array.emptyWithCapacity nodeCount
   let mut signatures := Array.emptyWithCapacity nodeCount
   for _ in [:nodeCount] do
     if offset + 5 > total then
-      throw (IO.userError "Truncated KLIB default inheritance node")
+      failure
     let arity ← read offset
     let flagCount := (← read (offset + 1)).toNat
     let hasDefault := (← read (offset + 2)) != 0
@@ -160,12 +159,12 @@ def compute (context inputCount : USize) : IO Unit := do
     let count := (← read (offset + 4)).toNat
     offset := offset + 5
     if offset + count > total || (owner != missing && owner.toNat >= nodeCount) then
-      throw (IO.userError "Invalid KLIB default inheritance node")
+      failure
     let mut bases := []
     for index in [offset:offset + count] do
       let base := (← read index).toNat
       if base >= nodeCount then
-        throw (IO.userError "Invalid KLIB default inheritance edge")
+        failure
       bases := base :: bases
     offset := offset + count
     candidates := candidates.push bases.reverse
@@ -174,18 +173,29 @@ def compute (context inputCount : USize) : IO Unit := do
       knownOwner := if owner == missing then none else some owner.toNat
     })
   if offset != total then
-    throw (IO.userError "Trailing KLIB default inheritance input")
-  for owner in plan candidates signatures roots do
-    LeanBatch.append context (owner.map UInt64.ofNat |>.getD missing)
+    failure
+  return (plan candidates signatures roots).map (fun owner => owner.map UInt64.ofNat |>.getD missing)
 
-end ParserProofs.Runtime.KlibDefaultInheritanceFFI
+structure Input where
+  words : Array UInt64
 
-namespace ParserProofs.Runtime.KlibDependencyOrderFFI
+structure Result where
+  valid : Bool
+  owners : Array UInt64
+
+-- @describe word ParserProofs.Runtime.KlibDefaultInheritance.run
+def run (input : Input) : Result :=
+  match owners input.words with
+  | none => ⟨false, #[]⟩
+  | some values => ⟨true, values⟩
+
+end ParserProofs.Runtime.KlibDefaultInheritance
+
+namespace ParserProofs.Runtime.KlibDependencyOrder
 
 -- Input: [module name ID, dependency count, dependency name IDs...] per module.
 -- Output: module indices, or module count plus the flattened index of a missing edge.
-@[export kswiftk_lean_klib_dependency_order]
-def run (words : Array Nat) (emptyName stdlibName : USize) (stdlibPresent : Bool) :
+private def compute (words : Array Nat) (emptyName stdlibName : Nat) (stdlibPresent : Bool) :
     Array Nat := Id.run do
   let mut modules := #[]
   let mut offset := 0
@@ -197,10 +207,24 @@ def run (words : Array Nat) (emptyName stdlibName : USize) (stdlibPresent : Bool
     modules := modules.push ⟨words[offset]!, words.extract (offset + 2) endOffset⟩
     offset := endOffset
   if offset != words.size then return #[]
-  let implicitStdlib := if stdlibPresent then some stdlibName.toNat else none
-  return (KlibDependencyOrder.plan modules emptyName.toNat implicitStdlib).toArray
+  let implicitStdlib := if stdlibPresent then some stdlibName else none
+  return (ParserProofs.KlibDependencyOrder.plan modules emptyName implicitStdlib).toArray
 
-end ParserProofs.Runtime.KlibDependencyOrderFFI
+structure Input where
+  words : Array UInt64
+  emptyName : UInt64
+  stdlibName : UInt64
+  stdlibPresent : Bool
+
+structure Result where
+  order : Array UInt64
+
+-- @describe word ParserProofs.Runtime.KlibDependencyOrder.run
+def run (input : Input) : Result :=
+  ⟨(compute (input.words.map UInt64.toNat) input.emptyName.toNat
+    input.stdlibName.toNat input.stdlibPresent).map UInt64.ofNat⟩
+
+end ParserProofs.Runtime.KlibDependencyOrder
 
 namespace ParserProofs.Runtime.KlibExternalConstructorFFI
 

@@ -16,6 +16,16 @@ if ! grep -qx 'ParserProofs\.MethodDescriptor' "$modules_out"; then
   echo "FAIL: ParserProofs.MethodDescriptor must be included in ParserRuntime modules" >&2
   exit 1
 fi
+if ! grep -qx 'BackendProofs\.WasmExportSelection' "$modules_out"; then
+  echo "FAIL: separated backend model must remain reachable from ParserRuntime" >&2
+  exit 1
+fi
+for model in SemaProofs.TypeConstraintBoundPlans KIRProofs.FinallyInstructionPlan; do
+  if ! grep -Fxq "$model" "$modules_out"; then
+    echo "FAIL: separated $model must remain runtime-reachable" >&2
+    exit 1
+  fi
+done
 if ! grep -q '^ParserProofs\.Runtime\.' "$modules_out"; then
   echo "FAIL: ParserProofs.Runtime.* modules must be included in ParserRuntime modules" >&2
   exit 1
@@ -46,6 +56,9 @@ mkdir -p \
   "$fake_repo/Sources/CompilerCore/Parser" \
   "$fake_repo/Sources/CompilerCore/Driver" \
   "$fake_repo/Sources/LeanParser/ParserProofs/Runtime" \
+  "$fake_repo/Sources/LeanParser/BackendProofs" \
+  "$fake_repo/Sources/LeanParser/SemaProofs" \
+  "$fake_repo/Sources/LeanParser/KIRProofs" \
   "$fake_repo/Sources/LeanParser/TestSources/ParserProofs/Tests" \
   "$fake_repo/Sources/LeanParser/Bridge"
 
@@ -73,12 +86,37 @@ printf '/* bridge */\n' > "$fake_repo/Sources/LeanParser/Bridge.c"
 printf '/* header */\n' > "$fake_repo/Sources/LeanParser/BridgeSupport.h"
 printf 'def sharedVal : Nat := 1\n' > "$fake_repo/Sources/LeanParser/ParserProofs/Shared.lean"
 printf 'def mdVal : Nat := 2\n' > "$fake_repo/Sources/LeanParser/ParserProofs/MethodDescriptor.lean"
-printf '/- leading comment -/\n-- line comment\nimport ParserProofs.Shared\ndef runVal : Nat := sharedVal + 1\n' \
+printf 'def backendVal : Nat := 3\n' > "$fake_repo/Sources/LeanParser/BackendProofs/SharedBackend.lean"
+printf 'def semaVal : Nat := 5\n' > "$fake_repo/Sources/LeanParser/SemaProofs/SharedSema.lean"
+printf 'def kirVal : Nat := 7\n' > "$fake_repo/Sources/LeanParser/KIRProofs/SharedKIR.lean"
+printf '/- leading comment -/\n-- line comment\nimport ParserProofs.Shared\nimport BackendProofs.SharedBackend\nimport SemaProofs.SharedSema\nimport KIRProofs.SharedKIR\ndef runVal : Nat := sharedVal + backendVal + semaVal + kirVal\n' \
   > "$fake_repo/Sources/LeanParser/ParserProofs/Runtime/Run.lean"
 printf 'import ParserProofs.Shared\ntheorem t : sharedVal = 1 := rfl\n' \
   > "$fake_repo/Sources/LeanParser/ParserProofs/ProofOnly.lean"
 
 fp_base="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
+
+# The new library is separate from ParserProofs, but its runtime-reachable
+# model is part of the native bridge source identity.
+printf 'def backendVal : Nat := 4\n' > "$fake_repo/Sources/LeanParser/BackendProofs/SharedBackend.lean"
+fp_after_backend="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
+if [[ "$fp_base" == "$fp_after_backend" ]]; then
+  echo "FAIL: editing a runtime-reachable backend model must change the fingerprint" >&2
+  exit 1
+fi
+printf 'def backendVal : Nat := 3\n' > "$fake_repo/Sources/LeanParser/BackendProofs/SharedBackend.lean"
+
+for domain_model in SemaProofs/SharedSema KIRProofs/SharedKIR; do
+  file="$fake_repo/Sources/LeanParser/$domain_model.lean"
+  cp "$file" "$file.original"
+  printf '\n-- source identity witness\n' >> "$file"
+  fp_after_domain="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
+  if [[ "$fp_base" == "$fp_after_domain" ]]; then
+    echo "FAIL: editing runtime-reachable $domain_model must change the fingerprint" >&2
+    exit 1
+  fi
+  mv "$file.original" "$file"
+done
 
 printf 'enum LeanParser { static func bridgeOnly() {} }\n' \
   > "$fake_repo/Sources/CompilerCore/Parser/LeanParser.swift"
@@ -165,6 +203,16 @@ if command -v lake >/dev/null 2>&1; then
 
   (cd "$fake_repo/Sources/LeanParser" && lake build ParserRuntime >/dev/null)
 
+  if [[ ! -f "$fake_repo/Sources/LeanParser/.lake/build/ir/BackendProofs/SharedBackend.c" ]]; then
+    echo "FAIL: ParserRuntime must emit IR for transitively imported BackendProofs model" >&2
+    exit 1
+  fi
+  for domain_model in SemaProofs/SharedSema KIRProofs/SharedKIR; do
+    if [[ ! -f "$fake_repo/Sources/LeanParser/.lake/build/ir/$domain_model.c" ]]; then
+      echo "FAIL: ParserRuntime must emit IR for imported $domain_model" >&2
+      exit 1
+    fi
+  done
   if [[ ! -f "$fake_repo/Sources/LeanParser/.lake/build/ir/ParserProofs/Shared.c" ]]; then
     echo "FAIL: lake build ParserRuntime must emit IR for imported ParserProofs.Shared" >&2
     exit 1

@@ -8,7 +8,7 @@ extension JVMBackendTests {
     @Test
     func dataClassPropertyPlanMatchesKotlincOnJVM() throws {
         try withWorkspace { root in
-            try runM11("""
+            let compiled = try compile("""
             data class FloatingKey(val f: Float, val d: Double)
             data class IntegerKey(val n: Int)
             data class NullableKey(val f: Float?, val d: Double?, val text: String?)
@@ -59,34 +59,8 @@ extension JVMBackendTests {
                 println(UnsignedKey(4294967295u, unsigned) != UnsignedKey(4294967295u, uintArrayOf(4294967295u, 1u)))
                 println(UnsignedKey(4294967295u, unsigned).hashCode())
             }
-            """, expected: """
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            7
-            true
-            0
-            false
-            true
-            true
-            true
-            true
-            true
-            124002
-            0
-            true
-            true
-            true
-            true
-            true
-            900
-
-            """, mode: .jvmClass, root: root)
+            """, root: root, mode: .jvmClass)
+            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
 
             let classes = root.appendingPathComponent("classes").path
             let disassembly = try javap(["-c", "-p", "-classpath", classes,

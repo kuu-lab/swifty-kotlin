@@ -58,6 +58,42 @@ struct JVMStdlibCatalogTests {
     }
 
     @Test
+    func legacyLockNominalUsesConsumerSourceWithoutNativeBridge() throws {
+        let declaration = try #require(JVMStdlibCatalog.manifest().declarations.first {
+            $0.virtualPath == "<kswiftk-jvm>/kswiftk-lock-handle.kt"
+        })
+        #expect(declaration.path == "kotlin/concurrent/LockHandle.kt")
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        #expect(declaration.consumerIdentifiers == ["Lock"])
+        let source = String(decoding: try JVMStdlibCatalog.readDeclaration(declaration), as: UTF8.self)
+        #expect(source.contains("class Lock private constructor()"))
+        #expect(!source.contains("__kk_lock_withLock"))
+        for usesLock in [false, true] {
+            let input = usesLock ? "fun probe(lock: kotlin.concurrent.Lock): kotlin.concurrent.Lock = lock" : "fun probe(): Int = 1"
+            let sources = SourceManager()
+            _ = sources.addFile(path: "Probe.kt", contents: Data(input.utf8), origin: .user)
+            let options = CompilerOptions(moduleName: "Catalog", inputs: ["Probe.kt"], outputPath: "probe", emit: .jvmJar, target: .hostDefault())
+            let ctx = CompilationContext(options: options, sourceManager: sources, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            try JVMPreparationPhase().run(ctx)
+            #expect(!ctx.diagnostics.hasError)
+            #expect(sources.containsFile(path: declaration.virtualPath) == usesLock)
+            if usesLock {
+                try LexPhase().run(ctx)
+                try ParsePhase().run(ctx)
+                try BuildASTPhase().run(ctx)
+                try SemaPhase().run(ctx)
+                try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+                let sema = try #require(ctx.sema)
+                let nominal = try #require(sema.symbols.lookupNominal(fqName: ["kotlin", "concurrent", "Lock"].map(ctx.interner.intern)))
+                let site = try #require(sema.symbols.symbol(nominal)?.declSite)
+                #expect(sources.path(of: site.start.file) == declaration.virtualPath)
+                #expect(!sema.symbols.isSyntheticStubSymbol(nominal))
+            }
+        }
+    }
+
+    @Test
     func charDigitConversionsUseTheirPackagedSourceAndRuntimeFacade() throws {
         let manifest = try JVMStdlibCatalog.manifest()
         let declaration = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/char-digit-functions.kt" })
@@ -83,6 +119,30 @@ struct JVMStdlibCatalogTests {
             let paths = context.sourceManager.fileIDs().map { context.sourceManager.path(of: $0) }
             #expect(paths.filter { $0 == declaration.virtualPath }.count == (stdlib ? 0 : 1))
             #expect(paths.filter { $0.hasSuffix("/Stdlib/kotlin/OptIn.kt") }.count == (stdlib ? 1 : 0))
+        }
+    }
+
+    @Test
+    func overloadReturnTypeAnnotationUsesTheSameBinaryRetentionSource() throws {
+        let path = "kotlin/OverloadResolutionByLambdaReturnType.kt"
+        let manifest = try JVMStdlibCatalog.manifest()
+        #expect(manifest.commonSources.filter { $0 == path }.count == 1)
+        let declaration = try #require(manifest.declarations.first { $0.virtualPath == "<kswiftk-jvm>/m20-inference-annotations.kt" })
+        #expect(declaration.path == path)
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        let source = String(decoding: try JVMStdlibCatalog.readDeclaration(declaration), as: UTF8.self)
+        #expect(source.contains("@kotlin.annotation.Retention(AnnotationRetention.BINARY)"))
+        #expect(source.contains("@kotlin.annotation.Target(AnnotationTarget.FUNCTION)"))
+        for stdlib in [false, true] {
+            let options = CompilerOptions(moduleName: "Catalog", inputs: stdlib ? [] : ["main.kt"], outputPath: "probe.jar", emit: .jvmJar, target: .hostDefault(), stdlibOnly: stdlib)
+            let context = CompilationContext(options: options, sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+            try JVMPreparationPhase().run(context)
+            #expect(!context.diagnostics.hasError)
+            let paths = context.sourceManager.fileIDs().map { context.sourceManager.path(of: $0) }
+            #expect(paths.filter { $0 == declaration.virtualPath }.count == (stdlib ? 0 : 1))
+            #expect(paths.filter { $0.hasSuffix("/Stdlib/" + path) }.count == (stdlib ? 1 : 0))
+            #expect(!paths.contains { $0.hasSuffix("/jvm/kotlin/OverloadResolutionByLambdaReturnType.kt") })
         }
     }
 

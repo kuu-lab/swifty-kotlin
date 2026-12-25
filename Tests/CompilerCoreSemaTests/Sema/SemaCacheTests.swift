@@ -1182,6 +1182,182 @@ struct SemaCacheContextTests {
         #expect(negativeCache.callResolutionMisses == 2)
     }
 
+    @Test(arguments: [false, true])
+    func callResolutionCacheTracksLazyDefaultOwnerMaterialization(imported: Bool) {
+        let setup = makeSemaModule()
+        let ctx = setup.ctx, symbols = setup.symbols, types = setup.types
+        types.symbolTable = symbols
+        func symbol(_ name: String) -> SymbolID {
+            let interned = setup.interner.intern(name)
+            return symbols.define(kind: .function, name: interned, fqName: [interned],
+                                  declSite: nil, visibility: .public, flags: [])
+        }
+        let actual = symbol("actual"), old = symbol("old"), new = symbol("new")
+        let unrelated = symbol("unrelated")
+        let noDefault = FunctionSignature(parameterTypes: [types.intType], returnType: types.intType)
+        let yesDefault = FunctionSignature(parameterTypes: [types.intType], returnType: types.intType,
+                                           valueParameterHasDefaultValues: [true])
+        symbols.setFunctionSignature(noDefault, for: actual)
+        symbols.setFunctionSignature(noDefault, for: old)
+        symbols.setFunctionSignature(yesDefault, for: new)
+        symbols.setFunctionSignature(noDefault, for: unrelated)
+        let receiver = types.intType
+        symbols.setInheritedDefaultsOwner(old, for: actual, receiver: receiver)
+        let loader: (SymbolID) -> Void = { id in
+            if id == actual {
+                symbols.setInheritedDefaultsOwner(new, for: actual, receiver: receiver)
+            }
+        }
+        if imported {
+            symbols.setLazyImportedMetadataLoader(alreadyLoaded: [old, new], loader)
+        } else {
+            symbols.deferFunctionSignatures([actual, unrelated], loader: loader)
+        }
+
+        let call = CallExpr(range: makeRange(), calleeName: setup.interner.intern("actual"), args: [])
+        let resolver = OverloadResolver()
+        let cache = SemaCacheContext()
+        resolver.cacheContext = cache
+        func resolve(_ resolver: OverloadResolver) -> ResolvedCall {
+            resolver.resolveCall(candidates: [actual], call: call, expectedType: nil,
+                                 implicitReceiverType: receiver, ctx: ctx)
+        }
+        // The key initially reads old, then materializing the candidate's
+        // signature changes the owner to new. Resolve against current facts,
+        // but do not store that success against the old owner's key.
+        let first = resolve(resolver)
+        #expect(first.chosenCallee == actual)
+        #expect(first.defaultArgumentOwner == new)
+        #expect(cache.callResolutionMisses == 1)
+        #expect(cache.callResolutionHits == 0)
+        symbols.setInheritedDefaultsOwner(old, for: actual, receiver: receiver)
+        let expected = resolve(OverloadResolver())
+        let observed = resolve(resolver)
+        #expect(expected.chosenCallee == nil)
+        #expect(observed.chosenCallee == expected.chosenCallee)
+        #expect(observed.diagnostic == expected.diagnostic)
+        #expect(cache.callResolutionMisses == 2)
+        #expect(cache.callResolutionHits == 0)
+
+        symbols.setInheritedDefaultsOwner(new, for: actual, receiver: receiver)
+        #expect(resolve(resolver).defaultArgumentOwner == new)
+        #expect(resolve(resolver).defaultArgumentOwner == new)
+        #expect(cache.callResolutionMisses == 3)
+        #expect(cache.callResolutionHits == 1)
+
+        // Materialization elsewhere is not a global memo generation.
+        _ = symbols.functionSignature(for: unrelated)
+        #expect(resolve(resolver).defaultArgumentOwner == new)
+        #expect(cache.callResolutionMisses == 3)
+        #expect(cache.callResolutionHits == 2)
+    }
+
+    @Test func callResolutionCacheTracksExactDefaultOwnerReads() {
+        let setup = makeSemaModule()
+        let symbols = setup.symbols, types = setup.types
+        func symbol(_ name: String) -> SymbolID {
+            let interned = setup.interner.intern(name)
+            return symbols.define(kind: .function, name: interned, fqName: [interned],
+                                  declSite: nil, visibility: .public, flags: [])
+        }
+        let actual = symbol("actual"), owner = symbol("owner")
+        let receiver = types.intType
+        let (_, missingRead) = symbols.collectOverloadReads {
+            #expect(symbols.inheritedDefaultsOwner(for: actual, receiver: receiver) == nil)
+        }
+        symbols.setInheritedDefaultsOwner(owner, for: actual, receiver: types.longType)
+        #expect(symbols.overloadReadsMatch(missingRead))
+        symbols.setInheritedDefaultsOwner(owner, for: actual, receiver: receiver)
+        #expect(!symbols.overloadReadsMatch(missingRead))
+        let (_, presentRead) = symbols.collectOverloadReads {
+            #expect(symbols.inheritedDefaultsOwner(for: actual, receiver: receiver) == owner)
+        }
+        symbols.setInheritedDefaultsOwner(owner, for: actual, receiver: receiver)
+        #expect(symbols.overloadReadsMatch(presentRead))
+        symbols.setInheritedDefaultsOwner(nil, for: actual, receiver: receiver)
+        #expect(!symbols.overloadReadsMatch(presentRead))
+    }
+
+    @Test func callResolutionCacheTracksJVMJavaMethodFacts() {
+        let setup = makeSemaModule()
+        let ctx = setup.ctx, types = setup.types, symbols = setup.symbols
+        types.symbolTable = symbols
+        func symbol(_ name: String, kind: SymbolKind, owner: String? = nil, flags: SymbolFlags = []) -> SymbolID {
+            let interned = setup.interner.intern(name)
+            return symbols.define(
+                kind: kind, name: interned, fqName: owner.map { [setup.interner.intern($0), interned] } ?? [interned],
+                declSite: nil, visibility: .public, flags: flags
+            )
+        }
+        let sam = symbol("JavaSAM", kind: .interface, flags: [.funInterface])
+        let method = symbol("run", kind: .function, owner: "JavaSAM", flags: [.abstractType])
+        symbols.setParentSymbol(sam, for: method)
+        let platform = types.withNullability(.platformType, for: types.stringType)
+        let nullable = types.withNullability(.nullable, for: types.stringType)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: platform), for: method)
+        let samType = types.make(.classType(ClassType(classSymbol: sam)))
+        let functionType = types.make(.functionType(FunctionType(params: [], returnType: nullable)))
+        let adapted = symbol("adapted", kind: .function)
+        let fallback = symbol("fallback", kind: .function)
+        let unrelated = symbol("unrelated", kind: .function)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [samType], returnType: types.intType), for: adapted)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [types.anyType], returnType: types.intType), for: fallback)
+        let call = CallExpr(range: makeRange(), calleeName: setup.interner.intern("choose"),
+                            args: [CallArg(type: functionType, isLambdaLiteral: true)])
+        let resolver = OverloadResolver()
+        let cache = SemaCacheContext()
+        resolver.cacheContext = cache
+        func resolve(_ resolver: OverloadResolver) -> ResolvedCall {
+            resolver.resolveCall(candidates: [adapted, fallback], call: call, expectedType: nil, ctx: ctx)
+        }
+
+        // The initially rejected SAM becomes viable when its abstract method
+        // is known to originate in Java, changing platform nullability.
+        #expect(resolve(resolver).chosenCallee == fallback)
+        #expect(resolve(resolver).chosenCallee == fallback)
+        #expect(cache.callResolutionHits == 1)
+        symbols.markJVMJavaMethod(unrelated)
+        #expect(resolve(resolver).chosenCallee == fallback)
+        #expect(cache.callResolutionHits == 2)
+        symbols.markJVMJavaMethod(method)
+        let expected = resolve(OverloadResolver())
+        let observed = resolve(resolver)
+        #expect(expected.chosenCallee == adapted)
+        #expect(observed.chosenCallee == expected.chosenCallee)
+        #expect(observed.parameterMapping == expected.parameterMapping)
+        #expect(observed.substitutedTypeArguments == expected.substitutedTypeArguments)
+        #expect(observed.diagnostic == expected.diagnostic)
+        #expect(cache.callResolutionMisses == 2)
+        #expect(cache.callResolutionHits == 2)
+        #expect(resolve(resolver).chosenCallee == adapted)
+        #expect(cache.callResolutionHits == 3)
+
+        // Selection queries Java provenance on the candidates themselves,
+        // distinct from effective SAM-method adaptation. Capture both facts
+        // through real overload resolution with two viable candidates.
+        symbols.markJVMJavaMethod(adapted)
+        let (_, selectionReads) = symbols.collectOverloadReads {
+            #expect(resolve(OverloadResolver()).chosenCallee == adapted)
+        }
+        #expect(selectionReads.jvmJavaMethodFacts[method] == true)
+        #expect(selectionReads.jvmJavaMethodFacts[adapted] == true)
+        #expect(selectionReads.jvmJavaMethodFacts[fallback] == false)
+        #expect(symbols.overloadReadsMatch(selectionReads))
+        symbols.markJVMJavaMethod(adapted) // Idempotent positive membership.
+        #expect(symbols.overloadReadsMatch(selectionReads))
+        symbols.markJVMJavaMethod(fallback)
+        #expect(!symbols.overloadReadsMatch(selectionReads))
+
+        let pending = symbol("pending", kind: .function)
+        let (_, changingReads) = symbols.collectOverloadReads {
+            #expect(!symbols.isJVMJavaMethod(pending))
+            symbols.markJVMJavaMethod(pending)
+            #expect(symbols.isJVMJavaMethod(pending))
+        }
+        #expect(changingReads.changedDuringRead)
+        #expect(!symbols.overloadReadsMatch(changingReads))
+    }
+
     @Test func testCallResolutionCacheKeyDistinguishesDifferentCandidates() {
         let setup = makeSemaModule()
         let interner = setup.interner

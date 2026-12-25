@@ -1,7 +1,7 @@
 /-
 Record-shaped suspend argument reshape scan for the generated word binding.
 -/
-import ParserProofs.SuspendFunctionPlans
+import ParserProofs.CoroutineCallLoweringPlans
 
 namespace ParserProofs.Runtime.SuspendArgumentReshape
 

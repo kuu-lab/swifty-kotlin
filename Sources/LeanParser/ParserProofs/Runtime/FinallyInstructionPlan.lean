@@ -1,4 +1,4 @@
-import ParserProofs.FinallyInstructionPlan
+import KIRProofs.FinallyInstructionPlan
 
 namespace ParserProofs.Runtime.FinallyInstructionPlan
 

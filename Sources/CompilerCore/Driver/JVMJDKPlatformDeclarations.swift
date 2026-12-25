@@ -531,6 +531,7 @@ extension JVMClasspathIndex {
                 method("java/util/TreeSet", "comparator", [], .reference("java/util/Comparator", nullable: true)),
                 method("java/util/TreeSet", "first", [], object),
                 method("java/util/TreeSet", "last", [], object),
+                method("java/util/TreeSet", "add", [object], .boolean),
                 method("java/util/TreeSet", "headSet", [object], .reference("java/util/SortedSet", nullable: false)),
                 method("java/util/TreeSet", "tailSet", [object], .reference("java/util/SortedSet", nullable: false)),
                 method("java/util/TreeSet", "subSet", [object, object], .reference("java/util/SortedSet", nullable: false)),

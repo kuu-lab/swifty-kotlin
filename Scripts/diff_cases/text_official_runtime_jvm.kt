@@ -2,6 +2,11 @@
 // DIFF_SKIP_NATIVE: Preserve the JVM official-runtime producer contract of runM11.
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
+import java.nio.file.Path
+import kotlin.io.path.Path
+import kotlin.io.path.absolute
+import kotlin.io.path.isRegularFile
+import kotlin.io.path.notExists
 import kotlin.coroutines.*
 import kotlin.text.lastIndex
 import kotlin.text.lastIndex as textLastIndex
@@ -552,6 +557,58 @@ private fun lexicalRangeSlice(receiver: CharSequence, range: IntRange): String {
     return receiver.substring(range)
 }
 
+private val officialCharSequenceResults = mutableListOf<String>()
+
+private fun <T> observeCharSequenceOfficial(actual: T) {
+    val text = actual.toString()
+    officialCharSequenceResults.add(text)
+    println(text)
+}
+
+class Word(private val text: String) : CharSequence {
+    override val length: Int get() = text.length
+    override fun get(index: Int): Char = text[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        text.substring(startIndex, endIndex)
+}
+fun inspect(value: CharSequence) {
+    observeCharSequenceOfficial(value.length)
+    observeCharSequenceOfficial(value[1])
+    observeCharSequenceOfficial(value.subSequence(1, 3))
+    val slice: CharSequence = value.subSequence(1, 3)
+    observeCharSequenceOfficial(slice.length)
+    observeCharSequenceOfficial(slice[0])
+}
+private fun caseM11CharSequenceSourceImplementationDispatch() {
+    observeCharSequenceOfficial(Word("abc").length)
+    inspect(Word("abc"))
+    inspect("xyz")
+    inspect(StringBuilder("123"))
+}
+
+interface Indirect : CharSequence {
+    override val length: Int
+    override fun get(index: Int): Char
+}
+class TransitiveWord(private val text: String) : Indirect {
+    override val length: Int get() = text.length
+    override fun get(index: Int): Char = text[index]
+    fun get(index: Long): Char = 'x'
+    fun length(offset: Int): Int = length + offset
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        text.substring(startIndex, endIndex)
+}
+fun inspectTransitive(value: CharSequence) {
+    observeCharSequenceOfficial(value.length)
+    observeCharSequenceOfficial(value[1])
+}
+private fun caseM11CharSequenceTransitiveSourceImplementationDispatch() {
+    val word = TransitiveWord("abc")
+    inspectTransitive(word)
+    observeCharSequenceOfficial(word.get(0L))
+    observeCharSequenceOfficial(word.length(2))
+}
+
 private fun selectedLocalMin(source: CharSequence, order: Comparator<Char>): Char {
     fun CharSequence.minWith(comparator: Comparator<Char>): Char = 'z'
     return source.minWith(order)
@@ -569,6 +626,25 @@ private fun caseCharSequenceComparatorMinimum() {
     println(empty.minWithOrNull(narrow))
     println(absent?.minWith(wide))
     println(selectedLocalMin(source, narrow))
+}
+
+private fun describeOfficialPath(path: Path): String = "${path.absolute()}|${path.notExists()}|${path.isRegularFile()}"
+
+private fun caseOfficialPathFactoriesAndQueries() {
+    val rows = mutableListOf<String>()
+    fun observe(path: Path) {
+        val text = describeOfficialPath(path)
+        println(text)
+        rows.add(text)
+    }
+    observe(Path("/tmp"))
+    observe(Path("/etc/hosts"))
+    observe(Path("/tmp/kswiftk-kuu4529-missing"))
+    check(rows == listOf(
+        "/tmp|false|false",
+        "/etc/hosts|false|true",
+        "/tmp/kswiftk-kuu4529-missing|true|false"
+    ))
 }
 
 fun main() {
@@ -686,11 +762,27 @@ fun main() {
     caseCharSequenceRepeat()
     println("[rootStringCasing]")
     caseRootStringCasing()
+    println("[m11CharSequenceSourceImplementationDispatch]")
+    officialCharSequenceResults.clear()
+    caseM11CharSequenceSourceImplementationDispatch()
+    check(officialCharSequenceResults == listOf(
+        "3", "3", "b", "bc", "2", "b",
+        "3", "y", "yz", "2", "y", "3",
+        "2", "23", "2", "2"
+    ))
+    println("[m11CharSequenceTransitiveSourceImplementationDispatch]")
+    officialCharSequenceResults.clear()
+    caseM11CharSequenceTransitiveSourceImplementationDispatch()
+    check(officialCharSequenceResults == listOf(
+        "3", "b", "x", "5"
+    ))
 
     println("[m18_concat_templates_and_order]")
     caseM18ConcatenationTemplatesAndEvaluationOrder()
     println("[m19_regex_boundaries_and_callbacks]")
     caseM19RegexBoundariesAndCallbacks()
+    println("[jvm_path_factories_and_queries]")
+    caseOfficialPathFactoriesAndQueries()
 }
 
 private class M18ConcatText(val n: Int) {

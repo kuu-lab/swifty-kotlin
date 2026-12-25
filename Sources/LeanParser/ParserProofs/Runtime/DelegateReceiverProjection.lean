@@ -1,4 +1,4 @@
-import ParserProofs.NullabilityRules
+import SemaProofs.NullabilityRules
 
 namespace ParserProofs.Runtime.DelegateReceiverProjection
 
