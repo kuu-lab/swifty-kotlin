@@ -114,3 +114,43 @@ for stage in ir bridge; do
   fi
 done
 echo 'PASS: partial IR and bridge discovery failures propagate before downstream stages'
+
+# A successful discovery proceeds to actual worker dispatch. Capture xargs
+# without running a native compiler/linker, and verify autodetection cannot
+# accidentally select xargs' unlimited "-P 0" mode.
+mkdir -p "$source/.lake/build/ir/ParserProofs/Runtime"
+touch "$source/.lake/build/ir/ParserProofs/Runtime/Run.c"
+cat > "$tools/FFIHeader.py" <<'PYFIXTURE'
+from pathlib import Path
+import sys
+def generated_prototype_lines(_): return {}
+def referenced_prototype_key(*_): return ""
+if __name__ == "__main__":
+    out = Path(sys.argv[sys.argv.index("--output")+1])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.touch()
+PYFIXTURE
+cat > "$bin/nproc" <<'STUB'
+#!/bin/bash
+echo 0
+STUB
+cat > "$bin/sysctl" <<'STUB'
+#!/bin/bash
+echo 3
+STUB
+cat > "$bin/xargs" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" > "$TEST_XARGS"
+exit 44
+STUB
+chmod +x "$bin/nproc" "$bin/sysctl" "$bin/xargs"
+status=0
+PATH="$bin:$PATH" LEAN="$prefix/bin/lean" TEST_PREFIX="$prefix" TEST_FAIL=none \
+  TEST_XARGS="$tmp/xargs" bash "$repo/Scripts/build_lean.sh" >"$tmp/log-jobs" 2>&1 || status=$?
+if [[ "$status" != 44 ]] || ! grep -Fq -- '-P 3 ' "$tmp/xargs"; then
+    cat "$tmp/log-jobs" >&2
+    cat "$tmp/xargs" >&2
+    echo "FAIL: unsuccessful worker detection must fall back to a positive count (status=$status)" >&2
+    exit 1
+fi
+echo 'PASS: invalid nproc output falls back to sysctl without unlimited C workers'
