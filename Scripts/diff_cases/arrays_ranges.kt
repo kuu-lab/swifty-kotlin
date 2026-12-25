@@ -5664,6 +5664,37 @@ private fun unsignedArrayDropWhileNonLocal(): String {
     return "missed"
 }
 
+private class SignedRangeCountingRandom: Random() {
+    var calls=0
+    override fun nextBits(bitCount: Int): Int { calls++; return 0 }
+}
+private class SignedRangeFailingRandom(val invalid: Boolean): Random() {
+    override fun nextBits(bitCount: Int): Int {
+        if(invalid) throw IllegalArgumentException("invalid random")
+        throw IllegalStateException("random")
+    }
+}
+private fun caseSignedRangeRandomOrNullCallbacksAndBounds() {
+    for (seed in listOf(0, 42, -17)) {
+        for (range in listOf(1..100, -50..50, 0..255, -1..0, Int.MIN_VALUE..Int.MAX_VALUE, (Int.MAX_VALUE-3)..Int.MAX_VALUE, Int.MIN_VALUE..(Int.MIN_VALUE+3), Int.MIN_VALUE..Int.MIN_VALUE, 1..0)) {
+            val r = Random(seed); println(range.randomOrNull(r)); println(r.nextInt())
+        }
+        for (range in listOf(1L..100L, -50L..50L, 0L..255L, -1L..0L, Long.MIN_VALUE..Long.MAX_VALUE, (Long.MAX_VALUE-3L)..Long.MAX_VALUE, Long.MIN_VALUE..(Long.MIN_VALUE+3L), Long.MIN_VALUE..Long.MIN_VALUE, 1L..0L)) {
+            val r = Random(seed); println(range.randomOrNull(r)); println(r.nextInt())
+        }
+        for (range in listOf('a'..'z', Char.MIN_VALUE..Char.MAX_VALUE, '\uFFFC'..'\uFFFF', 'a'..'a', 'z'..'a')) {
+            val r = Random(seed); println(range.randomOrNull(r)?.code); println(r.nextInt())
+        }
+    }
+    val r = SignedRangeCountingRandom()
+    println((1..100).randomOrNull(r));println((1L..100L).randomOrNull(r));println(('a'..'z').randomOrNull(r));println(r.calls)
+    for (invalid in listOf(false,true)) {
+        for (block in listOf<() -> Any?>({ (1..100).randomOrNull(SignedRangeFailingRandom(invalid)) }, { (1L..100L).randomOrNull(SignedRangeFailingRandom(invalid)) }, { ('a'..'z').randomOrNull(SignedRangeFailingRandom(invalid)) })) {
+            try { block(); println("accepted") } catch(e: IllegalStateException) { println(e.message) } catch(e: IllegalArgumentException) { println(e.message) }
+        }
+    }
+}
+
 private fun caseEdgeRangeRandomOrNullAndEmptyExceptions() {
     val r = Random(42)
     println((1..0).randomOrNull() == null)
@@ -5852,6 +5883,21 @@ private fun caseCollectionMemberRewriteRanges() {
     println(unsignedNonEmpty.isEmpty())
     println(unsignedEmpty.count())
     println(unsignedNonEmpty.count())
+
+    // Wide signed endpoints with a sparse progression: every count is
+    // small enough for Int, but endpoint subtraction may exceed Int.MAX_VALUE.
+    println(IntProgression.fromClosedRange(Int.MIN_VALUE, Int.MAX_VALUE, Int.MAX_VALUE).count())
+    println(IntProgression.fromClosedRange(Int.MAX_VALUE, Int.MIN_VALUE, -Int.MAX_VALUE).count())
+    println(IntProgression.fromClosedRange(Int.MIN_VALUE, Int.MAX_VALUE, 1073741824).count())
+    println(IntProgression.fromClosedRange(Int.MAX_VALUE, Int.MIN_VALUE, -1073741824).count())
+    println(IntProgression.fromClosedRange(Int.MIN_VALUE, 0, Int.MAX_VALUE).count())
+    println(IntProgression.fromClosedRange(0, Int.MIN_VALUE, -Int.MAX_VALUE).count())
+    println(IntProgression.fromClosedRange(Int.MIN_VALUE, Int.MAX_VALUE, 2147483646).count())
+    println(IntProgression.fromClosedRange(Int.MAX_VALUE, Int.MIN_VALUE, -2147483646).count())
+    println(IntProgression.fromClosedRange(1, 7, 2).count())
+    println(IntProgression.fromClosedRange(7, 1, -2).count())
+    println(IntProgression.fromClosedRange(5, 1, 2).count())
+    println(IntProgression.fromClosedRange(Int.MIN_VALUE, Int.MIN_VALUE, 1).count())
 }
 
 fun compareUInts(a: UInt, b: UInt) = a compareTo b
@@ -6261,6 +6307,29 @@ private fun caseSignedExplicitRangeRandom() {
     }
 }
 
+private class DeepEqualsThrowingElement {
+    override fun equals(other: Any?): Boolean { throw IllegalStateException("deep equals callback") }
+    override fun hashCode(): Int = 1
+}
+
+private class DeepEqualsNullElement {
+    override fun equals(other: Any?): Boolean = other == null
+    override fun hashCode(): Int = 0
+}
+
+private fun caseDeepEqualsCheckedElement() {
+    val left = arrayOf(arrayOf<Any?>(DeepEqualsThrowingElement()))
+    for (right in listOf(arrayOf(arrayOf<Any?>(DeepEqualsThrowingElement())), arrayOf(arrayOf<Any?>(null)))) {
+        try {
+            println(left.contentDeepEquals(right))
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+    }
+    println(left.contentDeepEquals(left))
+    println(arrayOf(arrayOf<Any?>(DeepEqualsNullElement())).contentDeepEquals(arrayOf(arrayOf<Any?>(null))))
+}
+
 fun main() {
     println("[array_require_no_nulls]")
     caseArrayRequireNoNulls()
@@ -6487,6 +6556,8 @@ fun main() {
     caseEdgeRangeRandomEdgeCases()
     println("[edge_range_random_or_null_and_empty_exceptions]")
     caseEdgeRangeRandomOrNullAndEmptyExceptions()
+    println("[signed_range_random_or_null_callbacks_and_bounds]")
+    caseSignedRangeRandomOrNullCallbacksAndBounds()
 
     println("[long_array_sequence_preserves_wide_elements]")
     caseLongArraySequencePreservesWideElements()
@@ -6755,6 +6826,8 @@ fun main() {
     caseUnsignedZipArrays()
     println("[seeded_range_random_and_random_or_null]")
     caseSeededRangeRandomAndRandomOrNull()
+    println("[deep_hash_checked_element]")
+    caseDeepHashCheckedElement()
     println("[unsigned_random_range_source_contracts]")
     caseUnsignedRandomRangeSourceContracts()
     caseVirtualDispatch()
@@ -6765,6 +6838,8 @@ fun main() {
     caseDefaultRangeMaxima()
     println("[signed_explicit_range_random]")
     caseSignedExplicitRangeRandom()
+    println("[deep_equals_checked_element]")
+    caseDeepEqualsCheckedElement()
 }
 
 private class DeepStringThrowingElement {
@@ -6802,4 +6877,27 @@ private fun primitiveArrayReduceNonLocalReturn(): String {
         element
     }
     return "miss"
+}
+
+private class DeepHashThrowingElement {
+    override fun hashCode(): Int { throw IllegalStateException("deep hash callback") }
+}
+
+private class DeepHashCountingElement {
+    var calls = 0
+    override fun hashCode(): Int { calls++; return 7 }
+}
+
+private fun caseDeepHashCheckedElement() {
+    val counting = DeepHashCountingElement()
+    try {
+        println(arrayOf(arrayOf<Any?>(DeepHashThrowingElement(), counting)).contentDeepHashCode())
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    println(counting.calls)
+    println(arrayOf(arrayOf<Any?>(counting, counting)).contentDeepHashCode())
+    println(counting.calls)
+    println(arrayOf(arrayOf<Any?>(null, counting)).contentDeepHashCode())
+    println(counting.calls)
 }

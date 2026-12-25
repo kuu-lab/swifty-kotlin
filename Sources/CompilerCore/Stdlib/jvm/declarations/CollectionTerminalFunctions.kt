@@ -1,5 +1,4 @@
 package kotlin.collections
-public typealias HashSet<E> = java.util.HashSet<E>
 fun <T: Comparable<T>> MutableList<T>.sort(): Unit = null!!
 fun <T: Comparable<T>> MutableList<T>.sortDescending(): Unit = null!!
 fun <T> List<T>.takeLast(n: Int): List<T> = null!!
