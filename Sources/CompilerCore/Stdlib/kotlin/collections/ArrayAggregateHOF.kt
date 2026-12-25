@@ -71,30 +71,6 @@ public inline fun <T> Array<out T>.sumByDouble(selector: (T) -> Double): Double 
     return sum
 }
 
-public fun Array<out Byte>.sum(): Int = asIterable().sum()
-
-public fun Array<out Byte>.average(): Double = asIterable().average()
-
-public fun Array<out Short>.sum(): Int = asIterable().sum()
-
-public fun Array<out Short>.average(): Double = asIterable().average()
-
-public fun Array<out Int>.sum(): Int = asIterable().sum()
-
-public fun Array<out Int>.average(): Double = asIterable().average()
-
-public fun Array<out Long>.sum(): Long = asIterable().sum()
-
-public fun Array<out Long>.average(): Double = asIterable().average()
-
-public fun Array<out Float>.sum(): Float = asIterable().sum()
-
-public fun Array<out Float>.average(): Double = asIterable().average()
-
-public fun Array<out Double>.sum(): Double = asIterable().sum()
-
-public fun Array<out Double>.average(): Double = asIterable().average()
-
 public fun <T : Comparable<T>> Array<out T>.minOrNull(): T? = asList().minOrNull()
 
 public fun <T : Comparable<T>> Array<out T>.maxOrNull(): T? = asList().maxOrNull()

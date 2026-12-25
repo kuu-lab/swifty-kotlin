@@ -44,6 +44,7 @@
     "kotlin/collections/Maps.kt",
     "kotlin/collections/ArrayFlatMapTo.kt",
     "kotlin/ExperimentalStdlibApi.kt",
+    "kotlin/collections/ArrayNumericAggregates.kt",
     "kotlin/OptIn.kt",
     "kotlin/OverloadResolutionByLambdaReturnType.kt",
     "kotlin/sequences/SequenceMapDestinations.kt",
@@ -1923,6 +1924,13 @@
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt",
       "publicInlineFacadeReferences": true
+    },
+    {
+      "path": "kotlin/collections/ArrayNumericAggregates.kt",
+      "virtualPath": "<kswiftk-jvm>/array-numeric-aggregates-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "declarations/CollectionAggregates.kt",

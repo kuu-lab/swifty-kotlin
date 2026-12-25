@@ -2649,6 +2649,35 @@ private fun case_list_sort_by_nullable_stable_keys() {
     println(unsorted.joinToString(","))
 }
 
+private fun caseBoxedArrayNumericAggregates() {
+    val bytes: Array<out Byte> = arrayOf<Byte>(-128, 1, 127)
+    val shorts: Array<out Short> = arrayOf<Short>(-32768, 1, 32767)
+    val ints: Array<out Int> = arrayOf(Int.MAX_VALUE, 1, -1)
+    val longs: Array<out Long> = arrayOf(Long.MAX_VALUE, 1L, 1L)
+    val floats: Array<out Float> = arrayOf(Float.MAX_VALUE, Float.MAX_VALUE, -1f)
+    val doubles: Array<out Double> = arrayOf(-0.0, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY)
+    println("${bytes.sum()}:${bytes.average()}")
+    println("${shorts.sum()}:${shorts.average()}")
+    println("${ints.sum()}:${ints.average()}")
+    println("${longs.sum()}:${longs.average()}")
+    println("${floats.sum()}:${floats.average()}")
+    println("${doubles.sum()}:${doubles.average()}")
+    val emptyBytes = emptyArray<Byte>()
+    val emptyShorts = emptyArray<Short>()
+    val emptyInts = emptyArray<Int>()
+    val emptyLongs = emptyArray<Long>()
+    val emptyFloats = emptyArray<Float>()
+    val emptyDoubles = emptyArray<Double>()
+    println("${emptyBytes.sum()}:${emptyBytes.average()}")
+    println("${emptyShorts.sum()}:${emptyShorts.average()}")
+    println("${emptyInts.sum()}:${emptyInts.average()}")
+    println("${emptyLongs.sum()}:${emptyLongs.average()}")
+    println("${emptyFloats.sum()}:${emptyFloats.average()}")
+    println("${emptyDoubles.sum()}:${emptyDoubles.average()}")
+    val negativeZero = arrayOf(-0.0)
+    println("${negativeZero.sum().toBits()}:${negativeZero.average().toBits()}")
+}
+
 private fun caseGroupingAggregate() {
     val grouping = listOf("apple", "banana", "avocado", "blueberry", "cherry")
         .groupingBy { it.substring(0, 1) }
@@ -4398,6 +4427,8 @@ fun main() {
     caseOrdinaryArrayGetOrNull()
     println("[map_plus_pair_collections]")
     caseMapPlusPairCollections()
+    println("[boxed_array_numeric_aggregates]")
+    caseBoxedArrayNumericAggregates()
     println("[grouping_aggregate]")
     caseGroupingAggregate()
     println("[iterable_reductions]")
