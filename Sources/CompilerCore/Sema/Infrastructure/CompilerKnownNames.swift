@@ -1667,8 +1667,6 @@ package struct KnownCompilerNames {
             "contains",
             "maxBy",
             "minBy",
-            "maxByOrNull",
-            "minByOrNull",
             "maxOf",
             "minOf",
             "maxOfOrNull",

@@ -2536,6 +2536,12 @@ private fun caseObjectArrayNaturalSortResults() {
     }
 }
 
+private fun caseDeclaredMapEntryExtremaJvm() {
+    val values: Map<out Number, String?> = linkedMapOf(8 to "aaa", 6 to "bbb", 4 to null, 2 to null)
+    println(values.maxByOrNull(selector = { it.value?.length ?: 0 })?.key)
+    println(values.minByOrNull(selector = { it.value?.length ?: 0 })?.key)
+}
+
 private fun case_list_zip() {
     // Basic zip
     val a = listOf(1, 2, 3)
@@ -4465,6 +4471,8 @@ fun main() {
     caseObjectArrayNaturalSortResults()
     println("[list_zip]")
     case_list_zip()
+    println("[jvm_declared_map_entry_extrema]")
+    caseDeclaredMapEntryExtremaJvm()
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)

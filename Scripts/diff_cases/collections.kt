@@ -4384,6 +4384,28 @@ private fun caseDeclaredMapIterator() {
     println(listOf(4, 5).iterator().next())
 }
 
+private fun caseDeclaredMapEntryExtrema() {
+    val empty: Map<Int, String?> = emptyMap()
+    val one: Map<Int, String?> = mapOf(5 to null)
+    var calls = 0
+    val selectors: (Map.Entry<Number, String?>) -> Int = { entry ->
+        calls += 1
+        entry.value?.length ?: 0
+    }
+    println(empty.maxByOrNull(selector = selectors))
+    println(one.minByOrNull(selector = selectors)?.key)
+    println(calls)
+    val entries: Map<out Number, String?> = linkedMapOf(
+        8 to "aaa", 6 to "bbb", 4 to null, 2 to null,
+    )
+    println(entries.maxByOrNull(selector = selectors)?.key)
+    println(entries.minByOrNull { it.value?.length ?: 0 }?.key)
+    println(calls)
+    val optional: Map<Int, String?>? = null
+    println(optional?.maxByOrNull(selector = selectors))
+    println(listOf("a", "bbb").maxByOrNull { it.length })
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -7179,6 +7201,8 @@ fun main() {
     caseDeclaredMapFilter()
     println("[declared_map_iterator]")
     caseDeclaredMapIterator()
+    println("[declared_map_entry_extrema]")
+    caseDeclaredMapEntryExtrema()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")
