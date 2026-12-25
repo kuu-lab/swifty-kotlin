@@ -92,10 +92,10 @@ public fun CharSequence.replaceRange(
     endIndex: Int,
     replacement: CharSequence
 ): CharSequence {
-    val length = this.length
     if (endIndex < startIndex) {
         throw IndexOutOfBoundsException("End index ($endIndex) is less than start index ($startIndex).")
     }
+    val length = this.length
     if (startIndex < 0 || startIndex > length) {
         throw IndexOutOfBoundsException("Range [0, $startIndex) out of bounds for length $length")
     }

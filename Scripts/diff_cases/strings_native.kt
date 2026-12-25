@@ -3018,6 +3018,44 @@ private fun caseEdgeKotlinTextReplaceRangeEdgeCases() {
         println("${e::class.simpleName}")
         println("oob-replaceRange-end")
     }
+    val accessTrace = mutableListOf<String>()
+    fun poison(role: String): CharSequence = object : CharSequence {
+        override val length: Int
+            get() { accessTrace.add("$role:length"); throw IllegalStateException("$role:length") }
+        override fun get(index: Int): Char {
+            accessTrace.add("$role:get:$index")
+            throw IllegalStateException("$role:get")
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+            accessTrace.add("$role:subSequence")
+            throw IllegalStateException("$role:subSequence")
+        }
+        override fun toString(): String {
+            accessTrace.add("$role:toString")
+            throw IllegalStateException("$role:toString")
+        }
+    }
+    val poisonedSource = poison("source")
+    val poisonedReplacement = poison("replacement")
+    fun observeReversed(action: () -> CharSequence) {
+        accessTrace.clear()
+        try {
+            action()
+            println("unexpected")
+        } catch (error: IndexOutOfBoundsException) {
+            println(error.message)
+        } catch (error: IllegalStateException) {
+            println(error.message)
+        }
+        println(accessTrace)
+    }
+    observeReversed { poisonedSource.replaceRange(4, 2, poisonedReplacement) }
+    observeReversed { poisonedSource.replaceRange(4..1, poisonedReplacement) }
+    val utf16: CharSequence = "A😀B"
+    println(utf16.replaceRange(1, 3, StringBuilder("X")).toString())
+    println(utf16.replaceRange(1..2, "X").toString())
+    println(utf16.replaceRange(1, 1, "!").toString())
+    println(utf16.replaceRange(3..2, "!").toString())
 }
 
 fun marker(value: String) {
