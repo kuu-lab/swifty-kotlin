@@ -157,9 +157,15 @@ extension DataFlowSemaPhase {
                 ("toUByte", "kk_ulong_to_ubyte", types.ulongType, types.ubyteType),
                 ("toUShort", "kk_ulong_to_ushort", types.ulongType, types.ushortType),
             ]
+            let ulongOwner = kotlinPkg + [interner.intern("ULong")]
             let ubyteOwner = kotlinPkg + [interner.intern("UByte")]
             let ushortOwner = kotlinPkg + [interner.intern("UShort")]
             for stub in unsignedConversionStubs {
+                if stub.receiver == types.ulongType,
+                   nativeSourceIndex.contains(owner: ulongOwner, name: interner.intern(stub.name), arity: 0)
+                {
+                    continue
+                }
                 if stub.receiver == types.ubyteType,
                    nativeSourceIndex.contains(owner: ubyteOwner, name: interner.intern(stub.name), arity: 0)
                 {
@@ -177,7 +183,6 @@ extension DataFlowSemaPhase {
             // built-in conversion when that declaration isn't available.
             // Use the source index: old artifacts may index synthetic records.
             // The existing exact signature check handles imported overloads.
-            let ulongOwner = kotlinPkg + [interner.intern("ULong")]
             if !nativeSourceIndex.contains(owner: ulongOwner, name: interner.intern("toUInt"), arity: 0) {
                 // KSP-1533: truncate the shared raw 64-bit representation.
                 coercions.fn("toUInt", "kk_long_to_uint", on: types.ulongType, ret: types.uintType)
