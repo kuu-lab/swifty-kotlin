@@ -24,14 +24,22 @@ private external fun String.__kk_string_splitToSequence(delimiter: String): Sequ
 public fun String.split(delimiter: String): List<String> =
     this.__kk_string_split(delimiter)
 
-public fun String.split(delimiter: String, limit: Int): List<String> =
-    this.__kk_string_split_limit(delimiter, false, limit)
+private fun requireStringSplitLimit(limit: Int) {
+    require(limit >= 0) { "Limit must be non-negative, but was $limit" }
+}
+
+public fun String.split(delimiter: String, limit: Int): List<String> {
+    requireStringSplitLimit(limit)
+    return this.__kk_string_split_limit(delimiter, false, limit)
+}
 
 public fun String.split(delimiter: String, ignoreCase: Boolean): List<String> =
     this.__kk_string_split_limit(delimiter, ignoreCase, 0)
 
-public fun String.split(delimiter: String, ignoreCase: Boolean, limit: Int): List<String> =
-    this.__kk_string_split_limit(delimiter, ignoreCase, limit)
+public fun String.split(delimiter: String, ignoreCase: Boolean, limit: Int): List<String> {
+    requireStringSplitLimit(limit)
+    return this.__kk_string_split_limit(delimiter, ignoreCase, limit)
+}
 
 public fun String.splitToSequence(delimiter: String): Sequence<String> =
     this.__kk_string_splitToSequence(delimiter)
@@ -99,7 +107,7 @@ private fun CharSequence.splitByDelimiters(
     ignoreCase: Boolean,
     limit: Int
 ): List<String> {
-    require(limit >= 0) { "Limit must be non-negative, but was $limit." }
+    requireStringSplitLimit(limit)
     val source = materializeForSplit()
     if (limit == 1 || delimiters.isEmpty()) return listOf(source)
 

@@ -252,4 +252,112 @@ struct ServerFlowTests {
         }
     }
 }
+
+extension ServerFlowTests {
+    @Test
+    func framedUnknownMethodsDistinguishMissingAndExplicitNullIDs() throws {
+        let unicodeMethod = "unknown/メソッド\u{0000}suffix"
+        let messages: [[String: Any]] = [
+            ["jsonrpc": "2.0", "id": 1, "result": NSNull()],
+            ["jsonrpc": "2.0", "id": 2, "method": 12],
+            ["jsonrpc": "2.0", "id": 3, "method": "initialized"],
+            ["jsonrpc": "2.0", "method": unicodeMethod],
+            ["jsonrpc": "2.0", "id": NSNull(), "method": unicodeMethod],
+            ["jsonrpc": "2.0", "id": "request", "method": "exit\u{0000}"],
+            ["jsonrpc": "2.0", "id": 4, "method": ""],
+        ]
+        let result = runFrames(messages)
+
+        #expect(result.exitCode == 1)
+        try #require(result.replies.count == 3)
+        #expect(result.replies[0]["id"] is NSNull)
+        #expect(result.replies[1]["id"] as? String == "request")
+        #expect(result.replies[2]["id"] as? Int == 4)
+        for (reply, method) in zip(result.replies, [unicodeMethod, "exit\u{0000}", ""]) {
+            #expect(reply["jsonrpc"] as? String == "2.0")
+            #expect(reply["result"] == nil)
+            let error = try #require(reply["error"] as? [String: Any])
+            #expect(error["code"] as? Int == -32601)
+            #expect(error["message"] as? String == "Method not found: \(method)")
+        }
+    }
+
+    @Test
+    func framedShutdownRepliesPrecedeExitAndKeepDispatchActive() throws {
+        let messages: [[String: Any]] = [
+            LSPTestSupport.message(method: "shutdown"),
+            ["jsonrpc": "2.0", "id": NSNull(), "method": "shutdown"],
+            LSPTestSupport.message(id: 7, method: "shutdown"),
+            LSPTestSupport.message(id: 8, method: "textDocument/hover"),
+            LSPTestSupport.message(id: 9, method: "unknown"),
+            LSPTestSupport.message(id: 10, method: "exit"),
+            LSPTestSupport.message(id: 11, method: "initialize"),
+        ]
+        let result = runFrames(messages)
+
+        #expect(result.exitCode == 0)
+        try #require(result.replies.count == 4)
+        #expect(result.replies[0]["id"] is NSNull)
+        #expect(result.replies.dropFirst().compactMap { $0["id"] as? Int } == [7, 8, 9])
+        #expect(result.replies.prefix(3).allSatisfy { $0["result"] is NSNull && $0["error"] == nil })
+        #expect((result.replies[3]["error"] as? [String: Any])?["code"] as? Int == -32601)
+    }
+
+    @Test
+    func framedExitAndEOFRespectShutdownOrdering() {
+        let exit = LSPTestSupport.message(method: "exit")
+        let shutdown = LSPTestSupport.message(id: 1, method: "shutdown")
+        let earlyExit = runFrames([exit, shutdown])
+        #expect(earlyExit.exitCode == 1)
+        #expect(earlyExit.replies.isEmpty)
+
+        let notification = LSPTestSupport.message(method: "shutdown")
+        let notificationExit = runFrames([notification, exit])
+        #expect(notificationExit.exitCode == 0)
+        #expect(notificationExit.replies.isEmpty)
+
+        #expect(runFrames([]).exitCode == 1)
+        let shutdownEOF = runFrames([shutdown])
+        #expect(shutdownEOF.exitCode == 0)
+        #expect(shutdownEOF.replies.count == 1)
+        #expect(shutdownEOF.replies.first?["result"] is NSNull)
+    }
+
+    private func runFrames(_ messages: [[String: Any]]) -> (exitCode: Int32, replies: [[String: Any]]) {
+        let output = MemoryOutputStream()
+        let input = MemoryInputStream(LSPTestSupport.frame(messages))
+        let server = Server(connection: JSONRPCConnection(input: input, output: output))
+        let exitCode = server.run()
+        return (exitCode, LSPTestSupport.decodeMessages(from: output))
+    }
+}
+
+extension ServerFlowTests {
+    @Test
+    func publishesUTF16DiagnosticRangeAfterCRLFAndBlankLine() throws {
+        let uri = "file:///tmp/SourcePositions.kt"
+        let source = "// header\r\n\r\n/* 😀 */ ~\r\n"
+        let open = DidOpenTextDocumentParams(
+            textDocument: TextDocumentItem(uri: uri, languageId: "kotlin", version: 1, text: source)
+        )
+        let artifactPath = try LSPTestSupport.makeEmptyStdlibArtifact()
+        defer { try? FileManager.default.removeItem(atPath: artifactPath) }
+        let output = MemoryOutputStream()
+        let server = Server(
+            connection: JSONRPCConnection(input: MemoryInputStream(Data()), output: output),
+            analyzer: Analyzer(stdlibLibraryPath: artifactPath)
+        )
+        _ = server.handle(LSPTestSupport.message(
+            method: "textDocument/didOpen", params: JSONCoding.toObject(open)!
+        ))
+
+        let sent = LSPTestSupport.decodeMessages(from: output)
+        let publish = try #require(sent.first { ($0["method"] as? String) == "textDocument/publishDiagnostics" })
+        let payload = try #require(publish["params"])
+        let params = try #require(JSONCoding.decode(PublishDiagnosticsParams.self, from: payload))
+        let diagnostic = try #require(params.diagnostics.first { $0.code == "KSWIFTK-LEX-0001" })
+        #expect(diagnostic.range.start == LSPPosition(line: 2, character: 9))
+        #expect(diagnostic.range.end == LSPPosition(line: 2, character: 10))
+    }
+}
 #endif
