@@ -1,3 +1,6 @@
+import kotlin.reflect.KCallable
+import kotlin.annotation.Retention as Keep
+import kotlin.annotation.AnnotationRetention.SOURCE as SourceRetention
 import kotlin.reflect.full.findAnnotation as lookupFindAnnotationCase
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.KClassifier
@@ -747,7 +750,25 @@ private fun caseCachedKClassModalityAndSingletons() {
     CachedModalityFlags(CachedModalityOpen()::class)
 }
 
+annotation class CallableRetentionMarker
+@Keep(value = SourceRetention) annotation class SourceMarker
+@kotlin.annotation.Retention(AnnotationRetention.BINARY) annotation class BinaryMarker
+@Keep(AnnotationRetention.RUNTIME) annotation class RuntimeMarker
+@CallableRetentionMarker @SourceMarker @BinaryMarker @RuntimeMarker fun marked() = 1
+fun plain() = 2
+private fun caseCallableReferenceAnnotationRetention() {
+    val ref = ::marked
+    println(ref.annotations.size)
+    println(ref.annotations.size)
+    val callable: KCallable<Int> = ref
+    println(callable.annotations.size)
+    println(::marked.annotations.size)
+    println(::plain.annotations.size)
+}
+
 fun main() {
+    println("[callable_reference_annotation_retention]")
+    caseCallableReferenceAnnotationRetention()
     println("[kclass_modality_and_singletons]")
     caseCachedKClassModalityAndSingletons()
     println("[migrated_enclosing_reflection]")
