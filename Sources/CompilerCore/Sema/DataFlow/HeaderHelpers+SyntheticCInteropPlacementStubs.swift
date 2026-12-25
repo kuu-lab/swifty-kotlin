@@ -276,7 +276,13 @@ extension DataFlowSemaPhase {
 
         let nativeHeapPropertyName = interner.intern("nativeHeap")
         let nativeHeapPropertyFQName = cinteropPkg + [nativeHeapPropertyName]
-        if !symbols.lookupAll(fqName: nativeHeapPropertyFQName).contains(where: { symbols.symbol($0)?.kind == .property }) {
+        let bundledIndex = BundledSyntheticStubRegistration.bundledIndex
+        // The ordinary top-level property uses the package/name/arity-zero key
+        // in both source and imported metadata. Keep the bare bridge only
+        // when no bundled declaration or previously imported property exists.
+        if !bundledIndex.contains(ownerFQName: cinteropPkg, name: nativeHeapPropertyName, arity: 0),
+           !symbols.lookupAll(fqName: nativeHeapPropertyFQName).contains(where: { symbols.symbol($0)?.kind == .property })
+        {
             let nativeHeapPropertySymbol = symbols.define(
                 kind: .property,
                 name: nativeHeapPropertyName,
