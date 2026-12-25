@@ -4,6 +4,67 @@ import Testing
 
 @Suite
 struct FlowHandleConsumePlanTests {
+    enum OwnershipTagStorage: CaseIterable, Sendable {
+        case direct, stable, repeated, conflicting, overwritten, emit, retired, unknown
+    }
+
+    @Test(arguments: OwnershipTagStorage.allCases)
+    func ownedFlowInferenceUsesTheSameIntegerTagEvidence(storage: OwnershipTagStorage) {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let zero = arena.appendExpr(.intLiteral(0))
+        let root = arena.appendTemporary()
+        let mapTag = RuntimeFlowTag.map.rawValue
+        let tag = storage == .direct ? arena.appendExpr(.intLiteral(mapTag)) : arena.appendTemporary()
+        var prefix: [KIRInstruction] = []
+        switch storage {
+        case .direct, .unknown:
+            break
+        case .stable:
+            prefix.append(.constValue(result: tag, value: .intLiteral(mapTag)))
+        case .repeated:
+            prefix.append(.constValue(result: tag, value: .intLiteral(mapTag)))
+            prefix.append(.constValue(result: tag, value: .intLiteral(mapTag)))
+        case .conflicting:
+            prefix.append(.constValue(result: tag, value: .intLiteral(mapTag)))
+            prefix.append(.constValue(result: tag, value: .intLiteral(RuntimeFlowTag.filter.rawValue)))
+        case .overwritten:
+            prefix.append(.constValue(result: tag, value: .intLiteral(mapTag)))
+            prefix.append(.copy(from: zero, to: tag))
+        case .emit:
+            prefix.append(.constValue(result: tag, value: .intLiteral(RuntimeFlowTag.emit.rawValue)))
+        case .retired:
+            prefix.append(.constValue(result: tag, value: .intLiteral(9)))
+        }
+        let expectedFresh = storage == .direct || storage == .stable || storage == .repeated
+        let call = KIRInstruction.call(
+            callee: interner.intern("kk_flow_emit"), arguments: [zero, zero, tag],
+            result: root, canThrow: false
+        )
+        let symbol = SymbolID(rawValue: 211)
+        let decl = arena.appendDecl(.function(KIRFunction(
+            symbol: symbol, name: interner.intern("taggedFactory"), params: [],
+            returnType: .invalid, body: prefix + [call, .returnValue(root)],
+            isSuspend: false, isInline: false
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena)
+        let pass = CoroutineLoweringPass()
+        let ctx = makeKIRContext(interner: interner)
+        #expect(pass.freshFlowFunctions(module: module, ctx: ctx).contains(symbol) == expectedFresh)
+
+        var ownedBody = KIRLoweringEmitContext()
+        for instruction in prefix { ownedBody.append(instruction) }
+        ownedBody.append(call)
+        ownedBody.append(.call(callee: interner.intern("collect"), arguments: [root], result: nil, canThrow: false))
+        ownedBody.append(.returnUnit)
+        let cleaned = pass.cleanUpOwnedFlows(ownedBody, module: module, ctx: ctx, freshFunctions: [])
+        let hasRelease = cleaned.instructions.contains { instruction in
+            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+            return interner.resolve(callee) == "__kk_flow_release"
+        }
+        #expect(hasRelease == expectedFresh)
+    }
+
     @Test
     func releasesOwnedHandleOnlyAfterItsFinalConsume() throws {
         let interner = StringInterner()
