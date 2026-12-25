@@ -1,6 +1,82 @@
 @file:kotlin.jvm.JvmName("StringsKt")
 package kotlin.text
 
+@SinceKotlin("1.7")
+@kotlin.jvm.JvmName("minByOrThrow")
+@Suppress("CONFLICTING_OVERLOADS")
+public inline fun <R : Comparable<@kotlin.jvm.JvmWildcard R>> CharSequence.minBy(selector: (Char) -> R): Char {
+    if (length == 0) throw NoSuchElementException()
+    var result = this[0]
+    val end = length
+    if (end == 1) return result
+    var best = selector(result)
+    for (i in 1 until end) {
+        val element = this[i]
+        val value = selector(element)
+        if (best.compareTo(value) > 0) {
+            result = element
+            best = value
+        }
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+public inline fun <R : Comparable<@kotlin.jvm.JvmWildcard R>> CharSequence.minByOrNull(selector: (Char) -> R): Char? {
+    if (length == 0) return null
+    var result = this[0]
+    val end = length
+    if (end == 1) return result
+    var best = selector(result)
+    for (i in 1 until end) {
+        val element = this[i]
+        val value = selector(element)
+        if (best.compareTo(value) > 0) {
+            result = element
+            best = value
+        }
+    }
+    return result
+}
+
+@SinceKotlin("1.7")
+@kotlin.jvm.JvmName("maxByOrThrow")
+@Suppress("CONFLICTING_OVERLOADS")
+public inline fun <R : Comparable<@kotlin.jvm.JvmWildcard R>> CharSequence.maxBy(selector: (Char) -> R): Char {
+    if (length == 0) throw NoSuchElementException()
+    var result = this[0]
+    val end = length
+    if (end == 1) return result
+    var best = selector(result)
+    for (i in 1 until end) {
+        val element = this[i]
+        val value = selector(element)
+        if (best.compareTo(value) < 0) {
+            result = element
+            best = value
+        }
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+public inline fun <R : Comparable<@kotlin.jvm.JvmWildcard R>> CharSequence.maxByOrNull(selector: (Char) -> R): Char? {
+    if (length == 0) return null
+    var result = this[0]
+    val end = length
+    if (end == 1) return result
+    var best = selector(result)
+    for (i in 1 until end) {
+        val element = this[i]
+        val value = selector(element)
+        if (best.compareTo(value) < 0) {
+            result = element
+            best = value
+        }
+    }
+    return result
+}
+
 inline fun CharSequence.first(predicate: (Char) -> Boolean): Char { for (c in this) if (predicate(c)) return c; throw NoSuchElementException("Char sequence contains no character matching the predicate.") }
 
 inline fun CharSequence.firstOrNull(predicate: (Char) -> Boolean): Char? { for (c in this) if (predicate(c)) return c; return null }

@@ -521,6 +521,34 @@ private fun caseCharConversionAndCategories() {
     checkTextRuntime('a'.uppercaseChar(), "A")
 }
 
+private class SelectorObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun selectorEscape(src: CharSequence): Int {
+    src.maxBy { if (it == 'b') return 42 else it.code }
+    return -1
+}
+private fun caseCharSequenceSelectorExtrema() {
+    val empty: CharSequence = ""
+    try { println(empty.minBy<Int> { error("empty") }) } catch (e: NoSuchElementException) { println(e.message) }
+    try { println(empty.maxBy<Int> { error("empty") }) } catch (e: NoSuchElementException) { println(e.message) }
+    println(empty.minByOrNull<Int> { error("empty") }); println(empty.maxByOrNull<Int> { error("empty") })
+    val one: CharSequence = "q"; println(one.minBy<Int> { error("single") }); println(one.maxByOrNull<Int> { error("single") })
+    val text: CharSequence = "zabbA"; println(text.minBy { -it.code }); println(text.maxBy { -it.code })
+    println(text.minByOrNull { 0 }); println(text.maxByOrNull { 0 })
+    val o = SelectorObserved("cbba"); var calls = 0
+    println(o.minBy(selector = { calls++; it.code })); println("${o.lengths}:${o.reads}:$calls")
+    val p = SelectorObserved("cbba"); println(p.maxByOrNull { it.code }); println("${p.lengths}:${p.reads}")
+    val b = StringBuilder("cbd"); println(b.minBy { if (it == 'b') b.append('a'); it.code }); println(b)
+    println(selectorEscape("ab")); println(selectorEscape("ac"))
+    println(text.minBy { it.toString() }); println(text.maxBy { it.toString() })
+}
+
 private fun casePrecompiledCharIndexOfAny() {
     val value: CharSequence = "https://test"
     println(value.indexOfAny(charArrayOf('/', ':')))
@@ -594,6 +622,8 @@ fun main() {
     caseByteArrayDecodeToStringUtf8()
     println("[PrecompiledCharIndexOfAny]")
     casePrecompiledCharIndexOfAny()
+    println("[charsequence_selector_extrema]")
+    caseCharSequenceSelectorExtrema()
     println("[PrecompiledCharSequenceEndsWith]")
     casePrecompiledCharSequenceEndsWith()
     println("[charSequenceReversal]")
