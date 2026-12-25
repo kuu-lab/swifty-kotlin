@@ -187,14 +187,20 @@ def run(args):
         if value is not None:
             controls[key] = value if re.fullmatch(r"[0-9]{1,10}", value) else "non-numeric value set"
 
+    host = {
+        "os": platform.system(), "release": platform.release(),
+        "arch": platform.machine(), "logical_cpus": os.cpu_count(),
+    }
+    if sys.platform == "linux":
+        # The child inherits this allowed CPU mask. os.cpu_count() alone
+        # cannot distinguish taskset/cpuset restrictions on the same host.
+        host["cpu_affinity"] = sorted(os.sched_getaffinity(0))
+
     receipt = {
         "schema": 1,
         "mode": "fixture-no-stdlib" if args.fixture else "stdlib-producer",
         "provenance": provenance,
-        "host": {
-            "os": platform.system(), "release": platform.release(),
-            "arch": platform.machine(), "logical_cpus": os.cpu_count(),
-        },
+        "host": host,
         "profile": args.profile if not args.fixture else None,
         "target": args.target or "compiler-host-default",
         "jobs": args.jobs,

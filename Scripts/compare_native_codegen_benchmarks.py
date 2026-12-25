@@ -7,6 +7,8 @@ must add --codegen-parallel --codegen-jobs N and change only its output director
 This reports one A/B observation; it does not verify product equivalence, host
 load, the dynamic loader, or establish a causal speedup. Repeat matched runs and
 verify both produced archives with the same Kotlin oracle separately.
+Linux receipts must include the observed inherited CPU affinity; regenerate
+older Linux receipts without it. Affinity does not establish CPU quota or load.
 """
 
 import argparse
@@ -65,6 +67,12 @@ def load(path, parallel):
     check(host["os"] in ("Darwin", "Linux") and host["release"] and host["arch"]
           and type(host["logical_cpus"]) is int and host["logical_cpus"] > 0,
           "incomplete host identity")
+    if host["os"] == "Linux":
+        affinity = host.get("cpu_affinity")
+        check(isinstance(affinity, list) and affinity
+              and all(type(cpu) is int and cpu >= 0 for cpu in affinity)
+              and affinity == sorted(set(affinity)),
+              "missing or invalid Linux CPU affinity; record new receipts")
     controls = receipt["compiler_environment_controls"]
     check(isinstance(controls, dict) and all(
         isinstance(value, str) and re.fullmatch(r"[0-9]{1,10}", value)
