@@ -2833,6 +2833,24 @@ private fun case_list_sumof_maxby_minby() {
     println(empty.minByOrNull { value: String -> value.length })
 }
 
+private class ListSumSelectorProbe(private val count: Int, private val failure: Int) : AbstractList<Int>() {
+    var calls = ""
+    override val size: Int get() {
+        calls += "S"
+        if (failure == 2) throw IllegalStateException("sum size")
+        return count
+    }
+    override fun get(index: Int): Int {
+        calls += "G"
+        return index + 1
+    }
+    override fun iterator(): Iterator<Int> {
+        calls += "I"
+        if (failure == 1) throw IllegalStateException("sum iterator")
+        return (if (count == 0) emptyList<Int>() else listOf(1, 2)).iterator()
+    }
+}
+
 private fun case_list_sumof_numeric() {
     val values = listOf(1, 2, 3)
     println(values.sumOf { it })
@@ -2849,6 +2867,21 @@ private fun case_list_sumof_numeric() {
     println(emptyList<Int>().sumOf { it.toUInt() })
     println(emptyList<Int>().sumOf { it.toULong() })
     println(listOf(Int.MAX_VALUE, 1).sumOf { it.toUInt() })
+
+    for (mode in 0..1) {
+        for (scenario in 0..3) {
+            val probe = ListSumSelectorProbe(if (scenario == 0 || scenario == 2) 0 else 2, if (scenario < 2) 0 else scenario - 1)
+            val list: List<Int> = probe
+            val selectInt: (Int) -> Int = { value -> probe.calls += "C"; value + Int.MAX_VALUE }
+            val selectLong: (Int) -> Long = { value -> probe.calls += "C"; value.toLong() + Long.MAX_VALUE }
+            try {
+                if (mode == 0) println(list.sumOf(selectInt)) else println(list.sumOf(selectLong))
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
+    }
 }
 
 private fun case_list_to_array() {
