@@ -261,6 +261,10 @@ public func kk_instant_to_epoch_millis(_ instantRaw: Int) -> Int {
     return Int(millis)
 }
 
+// Kotlin Instant bounds, shared by construction and duration arithmetic.
+let runtimeInstantMinimumEpochSeconds: Int64 = -31_557_014_167_219_200
+let runtimeInstantMaximumEpochSeconds: Int64 = 31_556_889_864_403_199
+
 // Keep the private ABI robust for direct runtime callers as well as the
 // bundled Kotlin companion, which normally supplies already-normalized nanos.
 // Bounds mirror kotlin/time/InstantParsing.kt.
@@ -268,8 +272,8 @@ private func runtimeNormalizeInstantEpochSeconds(
     _ epochSeconds: Int64, _ nanosecondAdjustment: Int64
 ) -> (seconds: Int64, nanos: Int32) {
     let nanosPerSecond: Int64 = 1_000_000_000
-    let minSecond: Int64 = -31_557_014_167_219_200
-    let maxSecond: Int64 = 31_556_889_864_403_199
+    let minSecond = runtimeInstantMinimumEpochSeconds
+    let maxSecond = runtimeInstantMaximumEpochSeconds
     var secondsAdjustment = nanosecondAdjustment / nanosPerSecond
     var nanos = nanosecondAdjustment % nanosPerSecond
     if nanos < 0 {
