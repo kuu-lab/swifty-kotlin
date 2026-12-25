@@ -2684,6 +2684,33 @@ private fun firstPositiveArrayEquality(values: Array<Int>): Int {
 }
 
 @OptIn(ExperimentalStdlibApi::class)
+private class WithIndexLiveIterable(private val values: MutableList<String?>): Iterable<String?> {
+    var iterators = 0
+    var hasNexts = 0
+    var nexts = 0
+    override fun iterator(): Iterator<String?> {
+        iterators++
+        return object: Iterator<String?> {
+            var index = 0
+            override fun hasNext(): Boolean { hasNexts++; return index < values.size }
+            override fun next(): String? { nexts++; if (index >= values.size) throw NoSuchElementException(); return values[index++] }
+        }
+    }
+}
+private fun caseOrdinaryIterableWithIndex() {
+    val empty: Iterable<String> = emptyList(); println(empty.withIndex().toList())
+    val xs: Iterable<Int> = listOf(4, 7, 4); println(xs.withIndex().toList())
+    val mutable = mutableListOf<String?>("x", null)
+    val src = WithIndexLiveIterable(mutable); val indexed: Iterable<IndexedValue<String?>> = src.withIndex()
+    println("${src.iterators}:${src.hasNexts}:${src.nexts}")
+    mutable.add("z")
+    val a = indexed.iterator(); val b = indexed.iterator()
+    println(a.next()); println(a.hasNext()); println(a.next()); println(b.next()); println(a.next()); println(a.hasNext())
+    println("${src.iterators}:${src.hasNexts}:${src.nexts}")
+    println(indexed.toList())
+    val ys: Iterable<String?> = listOf("a", null); for ((index, value) in ys.withIndex()) println("$index:$value")
+}
+
 private fun caseArrayAllEqual() {
     println(emptyArray<String>().allEqual())
     println(arrayOf<String?>(null).allEqual())
@@ -3145,6 +3172,8 @@ fun main() {
     caseCollectionRequiredEnds()
     println("[array_all_equal]")
     caseArrayAllEqual()
+    println("[ordinary_iterable_with_index]")
+    caseOrdinaryIterableWithIndex()
     println("[iterable_element_access]")
     caseIterableElementAccess()
     println("[iterable_filter_destinations]")
