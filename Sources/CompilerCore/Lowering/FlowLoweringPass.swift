@@ -203,6 +203,31 @@ final class FlowLoweringPass: LoweringPass {
                     && CallLowerer.isSourceBackedLinkName(sema.symbols.externalLinkName(for: symbol))
             }
 
+            func trackBridgeResult(callee: InternedString, arguments: [KIRExprID], result: KIRExprID?) {
+                if callee == kkFlowCreateName,
+                   let result
+                {
+                    flowExprIDs.insert(result.rawValue)
+                    activeFlowExpr = result
+                } else if callee == kkFlowEmitName,
+                          arguments.count == 3,
+                          let result,
+                          let tagExpr = module.arena.expr(arguments[2]),
+                          case let .intLiteral(tag) = tagExpr
+                {
+                    if tag == RuntimeFlowTag.map.rawValue
+                        || tag == RuntimeFlowTag.filter.rawValue
+                        || tag == RuntimeFlowTag.take.rawValue
+                        || tag == RuntimeFlowTag.catchHandler.rawValue
+                        || tag == RuntimeFlowTag.retry.rawValue
+                        || tag == RuntimeFlowTag.retryWhen.rawValue
+                    {
+                        flowExprIDs.insert(result.rawValue)
+                        activeFlowExpr = result
+                    }
+                }
+            }
+
             for (index, instruction) in function.body.enumerated() {
                 loweredBody.currentSourceRange = index < function.instructionLocations.count
                     ? function.instructionLocations[index]
@@ -371,28 +396,7 @@ final class FlowLoweringPass: LoweringPass {
                         continue
                     }
 
-                    if callee == kkFlowCreateName,
-                       let result
-                    {
-                        flowExprIDs.insert(result.rawValue)
-                        activeFlowExpr = result
-                    } else if callee == kkFlowEmitName,
-                              arguments.count == 3,
-                              let result,
-                              let tagExpr = module.arena.expr(arguments[2]),
-                              case let .intLiteral(tag) = tagExpr
-                    {
-                        if tag == RuntimeFlowTag.map.rawValue
-                            || tag == RuntimeFlowTag.filter.rawValue
-                            || tag == RuntimeFlowTag.take.rawValue
-                            || tag == RuntimeFlowTag.catchHandler.rawValue
-                            || tag == RuntimeFlowTag.retry.rawValue
-                            || tag == RuntimeFlowTag.retryWhen.rawValue
-                        {
-                            flowExprIDs.insert(result.rawValue)
-                            activeFlowExpr = result
-                        }
-                    }
+                    trackBridgeResult(callee: callee, arguments: arguments, result: result)
 
                     loweredBody.append(.call(
                         symbol: symbol,
@@ -500,28 +504,7 @@ final class FlowLoweringPass: LoweringPass {
                         continue
                     }
 
-                    if callee == kkFlowCreateName,
-                       let result
-                    {
-                        flowExprIDs.insert(result.rawValue)
-                        activeFlowExpr = result
-                    } else if callee == kkFlowEmitName,
-                              arguments.count == 3,
-                              let result,
-                              let tagExpr = module.arena.expr(arguments[2]),
-                              case let .intLiteral(tag) = tagExpr
-                    {
-                        if tag == RuntimeFlowTag.map.rawValue
-                            || tag == RuntimeFlowTag.filter.rawValue
-                            || tag == RuntimeFlowTag.take.rawValue
-                            || tag == RuntimeFlowTag.catchHandler.rawValue
-                            || tag == RuntimeFlowTag.retry.rawValue
-                            || tag == RuntimeFlowTag.retryWhen.rawValue
-                        {
-                            flowExprIDs.insert(result.rawValue)
-                            activeFlowExpr = result
-                        }
-                    }
+                    trackBridgeResult(callee: callee, arguments: arguments, result: result)
 
                     loweredBody.append(.virtualCall(
                         symbol: symbol,
