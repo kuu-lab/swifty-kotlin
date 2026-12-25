@@ -115,6 +115,10 @@ final class TypeCheckSemaPhase: CompilerPhase {
                 )
                 ctx.deferredExpectActualTypePairs = []
             }
+            validateInferredNothingProperties(
+                activeDeclIDs: activeDeclIDs, ast: ast, sema: sema,
+                sourceManager: ctx.sourceManager, diagnostics: ctx.diagnostics
+            )
             let (inlineLambdaArguments, inlineAnonymousFunctionArguments, suspendLambdaArguments) =
                 collectInlineLambdaArguments(ast: ast, sema: sema)
             validateOperatorResultTypes(
@@ -440,6 +444,33 @@ final class TypeCheckSemaPhase: CompilerPhase {
                 ? nil : "receiver must be a supertype of the return type"
         }
         return returnType == expected.0 ? nil : "must return '\(expected.1)'"
+    }
+
+    /// Validate the final property type after prechecking and all accessor/body inference.
+    /// Local variables are expression declarations, not propertyDecls.
+    private func validateInferredNothingProperties(
+        activeDeclIDs: Set<DeclID>,
+        ast: ASTModule,
+        sema: SemaModule,
+        sourceManager: SourceManager,
+        diagnostics: DiagnosticEngine
+    ) {
+        for declID in activeDeclIDs.sorted(by: { $0.rawValue < $1.rawValue }) {
+            guard case let .propertyDecl(property)? = ast.arena.decl(declID),
+                  property.type == nil,
+                  !property.modifiers.contains(.override),
+                  !property.isSynthesizedPrimaryConstructorProperty,
+                  sourceManager.origin(of: property.range.start.file) == .user,
+                  !sema.jvmClasspathStubFiles.contains(property.range.start.file),
+                  let symbol = sema.bindings.declSymbols[declID],
+                  sema.symbols.propertyType(for: symbol) == sema.types.nothingType
+            else { continue }
+            diagnostics.error(
+                "KSWIFTK-SEMA-IMPLICIT-NOTHING-PROPERTY",
+                "Property type 'Nothing' needs to be specified explicitly.",
+                range: property.range
+            )
+        }
     }
 
     private func validateInlineParameterUsages(
