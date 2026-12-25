@@ -1,6 +1,32 @@
 @file:kotlin.jvm.JvmName("StringsKt")
 package kotlin.text
 
+@SinceKotlin("1.7")
+@kotlin.jvm.JvmName("maxWithOrThrow")
+@Suppress("CONFLICTING_OVERLOADS")
+public fun CharSequence.maxWith(comparator: Comparator<in Char>): Char {
+    if (length == 0) throw NoSuchElementException()
+    var result = this[0]
+    val end = length
+    for (i in 1 until end) {
+        val element = this[i]
+        if (comparator.compare(result, element) < 0) result = element
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+public fun CharSequence.maxWithOrNull(comparator: Comparator<in Char>): Char? {
+    if (length == 0) return null
+    var result = this[0]
+    val end = length
+    for (i in 1 until end) {
+        val element = this[i]
+        if (comparator.compare(result, element) < 0) result = element
+    }
+    return result
+}
+
 public fun CharSequence.first(): Char {
     if (this.length == 0) throw NoSuchElementException("Char sequence is empty.")
     return this[0]
