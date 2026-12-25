@@ -4793,6 +4793,64 @@ private fun caseCharSequenceComparatorMinimum() {
     val source: CharSequence = "cab"
     val empty: CharSequence = ""
     val absent: CharSequence? = null
+    class ComparatorMaxText(initial: String, private val atZero: String?) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            val char = value[index]
+            if (index == 0 && atZero != null) value = atZero
+            return char
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    val maxScenarios = listOf(
+        Triple("cd", "cdz", null), Triple("cde", "c", null),
+        Triple("cd", null, "cdz"), Triple("cde", null, "c"),
+        Triple("bacb", null, null), Triple("\u0000", null, null),
+        Triple("a\u0000", null, null), Triple("", "z", null)
+    )
+    for ((initial, atZero, atCompare) in maxScenarios) {
+        for (nullable in listOf(false, true)) {
+            val receiver = ComparatorMaxText(initial, atZero)
+            var calls = 0
+            val comparator = Comparator<Char> { current, element ->
+                receiver.events.add("cmp:${current.code}:${element.code}")
+                if (calls++ == 0 && atCompare != null) receiver.value = atCompare
+                current.compareTo(element)
+            }
+            try {
+                val result = if (nullable) receiver.maxWithOrNull(comparator) else receiver.maxWith(comparator)
+                println(result?.code)
+            } catch (_: IndexOutOfBoundsException) { println("maxWith:index-error") }
+            catch (error: NoSuchElementException) { println("maxWith:empty:${error.message}") }
+            println(receiver.events)
+        }
+    }
+    for (nullable in listOf(false, true)) {
+        val receiver = ComparatorMaxText("baC", null)
+        val ties = Comparator<Char> { current, element ->
+            receiver.events.add("cmp:${current.code}:${element.code}")
+            0
+        }
+        println((if (nullable) receiver.maxWithOrNull(ties) else receiver.maxWith(ties))?.code)
+        println(receiver.events)
+        val failure = ComparatorMaxText("ab", null)
+        val throwing = Comparator<Char> { current, element ->
+            failure.events.add("cmp:${current.code}:${element.code}")
+            error("maxWith:callback")
+        }
+        try {
+            if (nullable) failure.maxWithOrNull(throwing) else failure.maxWith(throwing)
+        } catch (error: IllegalStateException) { println(error.message) }
+        println(failure.events)
+    }
+    val wideMax = Comparator<Any> { current, element -> current.toString().compareTo(element.toString()) }
+    val wideText: CharSequence = "cab"
+    println(wideText.maxWith(wideMax))
+    println(wideText.maxWithOrNull(wideMax))
     println(source.minWith(narrow))
     println(source.minWithOrNull(wide))
     println("cab".minWith(wide))
