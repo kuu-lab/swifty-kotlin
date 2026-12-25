@@ -18,6 +18,44 @@ struct ImpossibleIsCheckSuppressionTests {
         try semaContext(from: [source], expecting: expected, includeStdlib: true)
     }
 
+    @Test(arguments: [
+        "fun probe(x: Int): Boolean = x !is String",
+        "fun probe(x: String): Boolean = x !is Int",
+        "fun probe(x: Int?): Boolean = x !is String",
+        "@Suppress(\"IMPOSSIBLE_IS_CHECK_WARNING\") fun probe(x: Int): Boolean = x !is String",
+    ])
+    func impossibleNegatedCheckReportsAlwaysTrue(source: String) throws {
+        let ctx = try semaContext(from: source, expecting: [.error("KSWIFTK-SEMA-0415")], includeStdlib: false)
+        let diagnostic = try #require(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0415").first)
+        #expect(diagnostic.severity == .error)
+        #expect(diagnostic.message == "check for instance is always 'true'.")
+    }
+
+    @Test
+    func negatedCheckOnlyUnderSmartCastIsWarning() throws {
+        let ctx = try semaContext(from: """
+        fun probe(x: Any): Boolean = if (x is String) x !is Int else false
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0415")], includeStdlib: false)
+        let diagnostic = try #require(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0415").first)
+        #expect(diagnostic.severity == .warning)
+        #expect(diagnostic.message == "check for instance is always 'true'.")
+    }
+
+    @Test
+    func negatedOverlapsAndMatchingSuppressionRemainAccepted() throws {
+        let ctx = try semaContext(from: """
+        fun broad(x: Any): Boolean = x !is Int
+        fun number(x: Number): Boolean = x !is Double
+        fun local(): Boolean { val x: Any = "a"; return x !is Int }
+        @Suppress("IMPOSSIBLE_IS_CHECK_ERROR")
+        fun suppressed(x: Int): Boolean = x !is String
+        @Suppress("IMPOSSIBLE_IS_CHECK_WARNING")
+        fun warningSuppressed(x: Any): Boolean = if (x is String) x !is Int else false
+        """, includeStdlib: false)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0415").isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
+    }
+
     @Test func impossibleIsCheckSuppressedByKotlincErrorName() throws {
         // JetBrains testData casts/kt59022.kt shape.
         let ctx = try context(for: """
