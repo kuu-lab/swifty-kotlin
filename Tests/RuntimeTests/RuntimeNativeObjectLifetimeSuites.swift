@@ -29,6 +29,47 @@ struct RuntimeNativeABIEdgeCaseTests {
         #expect(kk_is_frozen(childRaw) == 1, "child reachable from parent must be frozen (ABI-004)")
     }
 
+    @Test func testObjectDirectChildReferencesPreserveOrderDuplicatesAndJobMirror() {
+        func reference() -> Int {
+            registerRuntimeObject(RuntimeObjectBox(length: 0, classID: 1))
+        }
+        let field = reference()
+        let job = reference()
+        let message = reference()
+        let cause = reference()
+        let trace = reference()
+        let suppressed = reference()
+        let nested = reference()
+        let backingMap = registerRuntimeObject(RuntimeMapBox(keys: [], values: []))
+        let object = RuntimeObjectBox(length: 1, classID: 2)
+        object[0] = field
+        _ = registerRuntimeObject(object)
+        object.withCoroutineJobHandle { $0 = job }
+        object.backingMapRaw = backingMap
+        object.throwableMessageRaw = message
+        object.throwableCause = cause
+        object.throwableStackTraceElementsRaw = trace
+        object.throwableSuppressed = [suppressed, 0, cause, suppressed]
+        object.backingListBox = RuntimeListBox(elements: [nested])
+
+        let expected = [field, job, backingMap, message, cause, trace, suppressed, cause, suppressed, nested]
+        #expect(object.childRefs == expected)
+        let locked = runtimeStorage.withGCLock { state in
+            object.gcChildRefsLocked(state: state)
+        }
+        #expect(locked == expected)
+
+        object.withCoroutineJobHandle { $0 = 0 }
+        object.throwableCause = 0
+        object.throwableSuppressed = [0, suppressed]
+        let cleared = [field, backingMap, message, trace, suppressed, nested]
+        #expect(object.childRefs == cleared)
+        let clearedLocked = runtimeStorage.withGCLock { state in
+            object.gcChildRefsLocked(state: state)
+        }
+        #expect(clearedLocked == cleared)
+    }
+
     /// Freezing the root of a two-level chain must freeze all levels.
     @Test func testFreezeRecursiveTwoLevels() {
         let grandchild = RuntimeObjectBox(length: 0, classID: 10)

@@ -569,17 +569,23 @@ final class RuntimeFunctionValueBox {
     }
 }
 
+extension RuntimeObjectBox {
+    fileprivate func directChildRefs(jobHandle: Int) -> [Int] {
+        [
+            jobHandle,
+            backingMapRaw,
+            throwableMessageRaw,
+            throwableCause,
+            throwableStackTraceElementsRaw,
+        ] + throwableSuppressed
+    }
+}
+
 extension RuntimeArrayBox: RuntimeChildReferenceProviding {
     var childRefs: [Int] {
         let fieldRefs = values.compactMap(\.childReferenceRawValue)
         if let objectBox = self as? RuntimeObjectBox {
-            let directRefs = [
-                objectBox.coroutineJobHandle,
-                objectBox.backingMapRaw,
-                objectBox.throwableMessageRaw,
-                objectBox.throwableCause,
-                objectBox.throwableStackTraceElementsRaw,
-            ] + objectBox.throwableSuppressed
+            let directRefs = objectBox.directChildRefs(jobHandle: objectBox.coroutineJobHandle)
             let nestedRefs = (objectBox.backingListBox?.childRefs ?? [])
                 + (objectBox.backingSetBox?.childRefs ?? [])
                 + (objectBox.backingMapBox?.childRefs ?? [])
@@ -593,13 +599,7 @@ extension RuntimeArrayBox: RuntimeChildReferenceProviding {
         var references = gcStorageChildRefsLocked(state: state)
         guard let objectBox = self as? RuntimeObjectBox else { return references }
         let owner = UInt(bitPattern: Unmanaged.passUnretained(objectBox).toOpaque())
-        let directRefs = [
-            state.objectJobHandles[owner] ?? 0,
-            objectBox.backingMapRaw,
-            objectBox.throwableMessageRaw,
-            objectBox.throwableCause,
-            objectBox.throwableStackTraceElementsRaw,
-        ] + objectBox.throwableSuppressed
+        let directRefs = objectBox.directChildRefs(jobHandle: state.objectJobHandles[owner] ?? 0)
         references.append(contentsOf: directRefs.filter { $0 != 0 })
         references.append(contentsOf: objectBox.backingListBox?.gcChildRefsLocked(state: state) ?? [])
         references.append(contentsOf: objectBox.backingSetBox?.childRefs ?? [])
