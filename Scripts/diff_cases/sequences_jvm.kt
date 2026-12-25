@@ -182,9 +182,9 @@ private fun case_sequence_scalar_extrema() {
     println(emptySequence<Double>().minOrNull())
     println(emptySequence<Float>().maxOrNull())
     try { emptySequence<Double>().min(); println("unexpected") }
-    catch (_: NoSuchElementException) { println("empty-double") }
+    catch (error: NoSuchElementException) { println("empty-double"); println(error.message) }
     try { emptySequence<Float>().max(); println("unexpected") }
-    catch (_: NoSuchElementException) { println("empty-float") }
+    catch (error: NoSuchElementException) { println("empty-float"); println(error.message) }
     val marks = mutableListOf<String>()
     val ranks = sequenceOf(ScalarExtremeRank(2, "first-max"), ScalarExtremeRank(1, "first-min"), ScalarExtremeRank(2, "second-max"), ScalarExtremeRank(1, "second-min")).onEach { marks.add(it.name) }
     println(ranks.min())
@@ -193,7 +193,13 @@ private fun case_sequence_scalar_extrema() {
     println(ranks.maxOrNull())
     println(marks)
     try { emptySequence<String>().max(); println("unexpected") }
-    catch (_: NoSuchElementException) { println("empty-comparable") }
+    catch (error: NoSuchElementException) { println("empty-comparable"); println(error.message) }
+    try { emptySequence<Double>().max(); println("unexpected") }
+    catch (error: NoSuchElementException) { println("empty-double-max"); println(error.message) }
+    try { emptySequence<Float>().min(); println("unexpected") }
+    catch (error: NoSuchElementException) { println("empty-float-min"); println(error.message) }
+    try { emptySequence<String>().min(); println("unexpected") }
+    catch (error: NoSuchElementException) { println("empty-comparable-min"); println(error.message) }
 }
 
 private fun case_sequence_distinct_reiterate() {
