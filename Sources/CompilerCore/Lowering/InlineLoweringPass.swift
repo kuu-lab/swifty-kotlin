@@ -177,19 +177,19 @@ final class InlineLoweringPass: LoweringPass {
             let pendingCall = pending[instructionIndex]
             let ancestry = pendingCall?.ancestry
             var expandedSymbol: SymbolID?
-            var emittedCallAncestries: [Int: [SymbolID]] = [:]
-            var emittedCallExternalLoopAliases: [Int: [InlineLoopLabelAliases]] = [:]
+            var emittedCalls: [Int: InlinePendingCall] = [:]
             var retryInvoke = false
             defer {
                 if let ancestry {
                     for offset in outputStart ..< loweredBody.instructions.count {
                         guard case .call = loweredBody.instructions[offset] else { continue }
                         if let expandedSymbol {
-                            let path = emittedCallAncestries[offset] ?? (ancestry + [expandedSymbol])
+                            let emitted = emittedCalls[offset]
+                            let path = emitted?.ancestry ?? (ancestry + [expandedSymbol])
                             if budget.consumeWork(path.count, arena: module.arena) {
                                 nextPending[offset] = InlinePendingCall(
                                     ancestry: path,
-                                    externalLoopAliases: emittedCallExternalLoopAliases[offset]
+                                    externalLoopAliases: emitted?.externalLoopAliases
                                         ?? pendingCall?.externalLoopAliases
                                         ?? []
                                 )
@@ -287,9 +287,7 @@ final class InlineLoweringPass: LoweringPass {
                     var callIndex = 0
                     for instruction in reroutedInstructions {
                         if case .call = instruction {
-                            let call = calls[callIndex]
-                            emittedCallAncestries[loweredBody.instructions.count] = call.ancestry
-                            emittedCallExternalLoopAliases[loweredBody.instructions.count] = call.externalLoopAliases
+                            emittedCalls[loweredBody.instructions.count] = calls[callIndex]
                             callIndex += 1
                         }
                         loweredBody.append(instruction)
@@ -477,8 +475,9 @@ final class InlineLoweringPass: LoweringPass {
                         }
                     default:
                         if let callPath {
-                            emittedCallAncestries[loweredBody.instructions.count] = callPath
-                            emittedCallExternalLoopAliases[loweredBody.instructions.count] = callAliases ?? []
+                            emittedCalls[loweredBody.instructions.count] = InlinePendingCall(
+                                ancestry: callPath, externalLoopAliases: callAliases ?? []
+                            )
                         }
                         loweredBody.append(expandedInstruction)
                     }
@@ -498,9 +497,7 @@ final class InlineLoweringPass: LoweringPass {
                 }
                 for instruction in filtered {
                     if case .call = instruction {
-                        let call = calls[callIndex]
-                        emittedCallAncestries[loweredBody.instructions.count] = call.ancestry
-                        emittedCallExternalLoopAliases[loweredBody.instructions.count] = call.externalLoopAliases
+                        emittedCalls[loweredBody.instructions.count] = calls[callIndex]
                         callIndex += 1
                     }
                     loweredBody.append(instruction)
