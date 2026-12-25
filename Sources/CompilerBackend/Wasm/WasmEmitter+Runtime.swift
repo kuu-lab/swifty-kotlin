@@ -580,7 +580,7 @@ enum WasmRuntimeHelpers {
     ]
 
     static func isEmittedHelperName(_ name: String) -> Bool {
-        fixedArityHelpers[name] != nil
+        fixedArityHelpers[name] != nil || kclassMetadataFlagMasks[name] != nil
             || functionCalleeNames.contains(name) || wasiClockBridgeArities[name] != nil
             || name == wasiRandomSeedBridge || name == wasiCloseBridge || name == wasiReadBridge || name == wasiWriteBridge
             || channelResultHelperArities[name] != nil
@@ -591,6 +591,7 @@ enum WasmRuntimeHelpers {
 
     static func isEmittedHelperName(_ name: String, argumentCount: Int) -> Bool {
         if let arity = channelResultHelperArities[name] { return argumentCount == arity }
+        if kclassMetadataFlagMasks[name] != nil { return argumentCount == 1 }
         if let arity = fixedArityHelpers[name] { return argumentCount == arity }
         if ktypeParameterNameGetters.contains(name) { return argumentCount == 1 }
         if name == "__kk_ktypeparameter_set_upper_bounds" { return argumentCount == 2 }
@@ -604,6 +605,12 @@ enum WasmRuntimeHelpers {
     ) -> [UInt8]? {
         if name == "__kk_wasm_decimal_parse_exact" {
             return WasmDecimalParserBody.bytes
+        }
+        if let mask = kclassMetadataFlagMasks[name] {
+            guard argumentCount == 1 else { return nil }
+            var code = WasmCode()
+            emitKClassMetadataFlagBody(&code, ctx: ctx, mask: mask)
+            return finish(code: &code, extraLocals: 1)
         }
         var code = WasmCode()
         let extraLocals: Int
