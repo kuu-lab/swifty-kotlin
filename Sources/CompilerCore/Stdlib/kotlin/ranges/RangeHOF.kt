@@ -9,16 +9,14 @@ import kotlin.random.Random
 import kotlin.random.nextInt
 import kotlin.random.nextLong
 
-// Keep default range random and remaining explicit operations on their
-// dedicated runtime bridges; checked signed/Char explicit calls use Random.
+// Default range random calls retain their dedicated runtime bridges.
+// Explicit generators use Random directly; signed/Char nullable selection
+// preserves custom generator exceptions and seeded parity.
 @KsSymbolName("__kk_range_random")
 private external fun __kk_intRangeRandom(range: IntRange): Int
 
 @KsSymbolName("__kk_range_randomOrNull")
 private external fun __kk_intRangeRandomOrNull(range: IntRange): Int?
-
-@KsSymbolName("__kk_range_randomOrNull_random")
-private external fun __kk_intRangeRandomOrNullRandom(range: IntRange, random: Random): Int?
 
 @KsSymbolName("__kk_long_range_random")
 private external fun __kk_longRangeRandom(range: LongRange): Long
@@ -26,17 +24,11 @@ private external fun __kk_longRangeRandom(range: LongRange): Long
 @KsSymbolName("__kk_long_range_randomOrNull")
 private external fun __kk_longRangeRandomOrNull(range: LongRange): Long?
 
-@KsSymbolName("__kk_long_range_randomOrNull_random")
-private external fun __kk_longRangeRandomOrNullRandom(range: LongRange, random: Random): Long?
-
 @KsSymbolName("__kk_char_range_random")
 private external fun __kk_charRangeRandom(range: CharRange): Char
 
 @KsSymbolName("__kk_char_range_randomOrNull")
 private external fun __kk_charRangeRandomOrNull(range: CharRange): Char?
-
-@KsSymbolName("__kk_char_range_randomOrNull_random")
-private external fun __kk_charRangeRandomOrNullRandom(range: CharRange, random: Random): Char?
 
 @KsSymbolName("__kk_uint_range_random")
 private external fun __kk_uintRangeRandom(range: UIntRange): UInt
@@ -56,7 +48,7 @@ public fun IntRange.random(random: Random): Int {
     return try { random.nextInt(this) } catch (e: IllegalArgumentException) { throw NoSuchElementException(e.message) }
 }
 public fun IntRange.randomOrNull(): Int? = __kk_intRangeRandomOrNull(this)
-public fun IntRange.randomOrNull(random: Random): Int? = __kk_intRangeRandomOrNullRandom(this, random)
+public fun IntRange.randomOrNull(random: Random): Int? = if (isEmpty()) null else random.nextInt(this)
 
 public fun LongRange.random(): Long = __kk_longRangeRandom(this)
 public fun LongRange.random(random: Random): Long {
@@ -64,13 +56,13 @@ public fun LongRange.random(random: Random): Long {
     return try { random.nextLong(this) } catch (e: IllegalArgumentException) { throw NoSuchElementException(e.message) }
 }
 public fun LongRange.randomOrNull(): Long? = __kk_longRangeRandomOrNull(this)
-public fun LongRange.randomOrNull(random: Random): Long? = __kk_longRangeRandomOrNullRandom(this, random)
+public fun LongRange.randomOrNull(random: Random): Long? = if (isEmpty()) null else random.nextLong(this)
 
 public fun CharRange.random(): Char = __kk_charRangeRandom(this)
 public fun CharRange.random(random: Random): Char =
     try { random.nextInt(first.code, last.code + 1).toChar() } catch (e: IllegalArgumentException) { throw NoSuchElementException(e.message) }
 public fun CharRange.randomOrNull(): Char? = __kk_charRangeRandomOrNull(this)
-public fun CharRange.randomOrNull(random: Random): Char? = __kk_charRangeRandomOrNullRandom(this, random)
+public fun CharRange.randomOrNull(random: Random): Char? = if (isEmpty()) null else random.nextInt(first.code, last.code + 1).toChar()
 
 // Explicit unsigned generators use the checked inclusive-range operations;
 // the default random calls retain the existing runtime bridges.
