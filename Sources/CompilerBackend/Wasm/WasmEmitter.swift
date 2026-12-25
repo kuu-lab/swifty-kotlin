@@ -94,6 +94,7 @@ final class WasmModuleContext {
     var paramIndexBySymbolByFunction: [SymbolID: [Int32: Int]] = [:]
 
     var thrownGlobal = -1
+    var assertionsEnabledGlobal = -1
     var heapGlobal = -1
     var edgeHeadGlobal = -1
     var dataEndGlobal = -1
@@ -1303,7 +1304,8 @@ public struct WasmEmitter {
         types: TypeSystem?,
         entrySymbol: SymbolID?,
         target: TargetTriple,
-        diagnostics: DiagnosticEngine?
+        diagnostics: DiagnosticEngine?,
+        assertionsMode: AssertionsMode = .jvm
     ) throws -> WasmEmissionResult {
         let ctx = WasmModuleContext(
             kir: kir,
@@ -1377,6 +1379,12 @@ public struct WasmEmitter {
             )
         }
         ctx.thrownGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_thrown")
+        // The Native entry point forces this state when requested. Wasm has
+        // no process environment for default-mode opt-in; use JVM's off default.
+        ctx.assertionsEnabledGlobal = ctx.module.addGlobal(
+            initialValue: assertionsMode.forcedState == true ? 1 : 0,
+            name: "$__kk_assertions_enabled"
+        )
         ctx.heapGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_heap")
         ctx.edgeHeadGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_type_edges")
         ctx.typeEdgeEpochGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_type_edge_epoch")
