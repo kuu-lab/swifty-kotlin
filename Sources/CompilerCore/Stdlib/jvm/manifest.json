@@ -80,6 +80,7 @@
     "kotlin/collections/ArraySingle.kt",
     "kotlin/random/Random.kt",
     "kotlin/sequences/SequenceFilterIsInstance.kt",
+    "kotlin/collections/IterableSortedSelectors.kt",
     "kotlin/collections/IterableShuffled.kt",
     "kotlin/collections/IterableRunningFolds.kt",
     "kotlin/collections/MapIteration/Maps.kt",
@@ -2267,6 +2268,14 @@
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapsKt",
       "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/IterableSortedSelectors.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-sorted-selectors-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/sequences/SequenceConcatJoin.kt",

@@ -2796,6 +2796,70 @@ private fun case_list_zip() {
     }
 }
 
+private open class IterableSortedSelectorBase(val score: Int) : Comparable<IterableSortedSelectorBase> {
+    override fun compareTo(other: IterableSortedSelectorBase): Int = score.compareTo(other.score)
+}
+private class IterableSortedSelectorKey(score: Int) : IterableSortedSelectorBase(score)
+
+private fun sortedSelectorTrace(values: Array<String?>, trace: MutableList<String>): Iterable<String?> =
+    object : Iterable<String?> {
+        override fun iterator(): Iterator<String?> {
+            trace.add("iterator")
+            return object : Iterator<String?> {
+                private var index = 0
+                override fun hasNext(): Boolean { trace.add("has:$index"); return index < values.size }
+                override fun next(): String? { trace.add("pull:$index"); return values[index++] }
+            }
+        }
+    }
+
+private inline fun chooseIterableSortedSelector(descending: Boolean, values: Iterable<String?>, selector: (String?) -> IterableSortedSelectorKey?): Boolean =
+    if (descending) values.isSortedByDescending<String?, IterableSortedSelectorKey>(selector = selector)
+    else values.isSortedBy<String?, IterableSortedSelectorKey>(selector = selector)
+
+private fun escapeIterableSortedBy(values: Iterable<Int>): Int {
+    values.isSortedBy { x -> if (x > 0) return x; x }
+    return -1
+}
+private fun escapeIterableSortedByDescending(values: Iterable<Int>): Int {
+    values.isSortedByDescending { x -> if (x > 0) return x; x }
+    return -1
+}
+
+private fun caseIterableSortedSelectors() {
+    for (descending in listOf(false, true)) {
+        for (values in listOf(
+            emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>(null, "a", "bb", "cc"),
+            arrayOf<String?>("bb", "a", null), arrayOf<String?>("a", "bbb", "bb", "cccc")
+        )) {
+            val trace = mutableListOf<String>()
+            val result = chooseIterableSortedSelector(descending, sortedSelectorTrace(values, trace)) { x -> trace.add("select:$x"); x?.let { IterableSortedSelectorKey(it.length) } }
+            println("$result:$trace")
+        }
+        val values = arrayOf<String?>(if (descending) "aaaa" else "a", "bb", "ccc")
+        val trace = mutableListOf<String>()
+        val result = chooseIterableSortedSelector(descending, sortedSelectorTrace(values, trace)) { x ->
+            trace.add("select:$x")
+            values[1] = "changed"
+            x?.let { IterableSortedSelectorKey(it.length) }
+        }
+        println("$result:$trace:${values.toList()}")
+        trace.clear()
+        val failing = arrayOf<String?>("a", "stop", "c")
+        try {
+            chooseIterableSortedSelector(descending, sortedSelectorTrace(failing, trace)) { x ->
+                trace.add("select:$x")
+                if (x == "stop") throw IllegalStateException("stop")
+                x?.let { IterableSortedSelectorKey(it.length) }
+            }
+        } catch (e: IllegalStateException) {
+            println("${e.message}:$trace")
+        }
+    }
+    val values = listOf(-1, 4, 8)
+    println("${escapeIterableSortedBy(values)}:${escapeIterableSortedByDescending(values)}")
+}
+
 private fun case_iterable_sorted_with_comparator() {
     val values = mutableListOf("bb0", "a0", "bb1", "c0")
     val input: Iterable<String> = values
@@ -4812,6 +4876,8 @@ fun main() {
     caseArrayGenericExtrema()
     println("[iterable_sorted_with_comparator]")
     case_iterable_sorted_with_comparator()
+    println("[iterable_sorted_selectors]")
+    caseIterableSortedSelectors()
     println("[list_sort_by_nullable_stable_keys]")
     case_list_sort_by_nullable_stable_keys()
     println("[object_array_fold_indexed]")
