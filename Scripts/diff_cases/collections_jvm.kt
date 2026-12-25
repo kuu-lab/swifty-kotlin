@@ -719,6 +719,27 @@ private fun exitElement(values: List<Int>): Int {
     values.elementAtOrElse(99) { return 43 }
     return -1
 }
+private fun escapeObjectArrayFold(values: Array<Int>): Int {
+    values.fold(0) { acc, x -> if (x > 0) return x; acc + x }
+    return -1
+}
+private fun caseObjectArrayFold() {
+    val trace = mutableListOf<String>()
+    for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf("a", null, "b", "a"))) {
+        val projected: Array<out String?> = values
+        trace.clear()
+        println("${projected.fold(initial = "seed", operation = { acc, x -> trace.add("$acc:$x"); "$acc|$x" })}:$trace")
+    }
+    val a = arrayOf("a", "b", "c")
+    trace.clear()
+    println("${a.fold("") { acc, x -> trace.add(x); if (x == "a") a[1] = "changed"; acc + x }}:$trace:${a.toList()}")
+    trace.clear()
+    try { arrayOf("a", "b", "c").fold("") { acc, x -> trace.add(x); if (x == "b") throw IllegalStateException("stop"); acc + x } }
+    catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    println(arrayOf(1, 2).fold<Int, String?>(null) { acc, x -> if (acc == null) "$x" else null })
+    println(escapeObjectArrayFold(arrayOf(-1, 4, 8)))
+}
+
 private fun caseListInlineDefaultIndex() {
     val values = listOf<String?>("a", null, "c")
     var calls = 0
@@ -4572,6 +4593,8 @@ fun main() {
     case_list_drop_last_while()
     println("[signed_array_predicate_endpoints]")
     caseSignedArrayPredicateEndpoints()
+    println("[object_array_fold]")
+    caseObjectArrayFold()
     println("[list_inline_default_index]")
     caseListInlineDefaultIndex()
     println("[list_element_at]")
