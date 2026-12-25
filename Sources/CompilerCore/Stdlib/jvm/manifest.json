@@ -45,6 +45,7 @@
     "kotlin/collections/ArrayEmptyQuantifiers.kt",
     "kotlin/collections/MapCount/Maps.kt",
     "kotlin/collections/IterableSortedSet.kt",
+    "kotlin/collections/IterableIndexedRunningFolds.kt",
     "kotlin/collections/MapFirstNotNull/Maps.kt",
     "kotlin/collections/ArrayFoldIndexed.kt",
     "kotlin/IgnorableReturnValue.kt",
@@ -1715,6 +1716,14 @@
       "virtualPath": "<kswiftk-jvm>/text-indexing.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableIndexedRunningFolds.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-indexed-running-folds-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "declarations/CollectionAggregates.kt",

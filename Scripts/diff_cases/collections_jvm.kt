@@ -3495,6 +3495,9 @@ fun main() {
     caseIterableToCollectionDestination()
     println("[iterable_traversal]")
     caseIterableTraversal()
+    println("[iterable_indexed_running_folds]")
+    caseIterableIndexedRunningFolds()
+    println(indexedFoldNonLocal(listOf(1, 2, 3)))
     println("[iterable_indexed_transforms]")
     caseIterableIndexedTransforms()
     println("[mutable_collection_add_all]")
@@ -3853,6 +3856,78 @@ private fun caseArrayRightReductions() {
     println(mutable.reduceRightIndexed { index, value, acc -> if (index == 1) mutable[0] = 9; value + acc })
     println(mutable.toList())
     println(lastPositiveArrayRight(arrayOf(4, 8, -1)))
+}
+
+private class IndexedRunningFoldTrace(
+    private val trace: MutableList<String>,
+    private val reportedSize: Int,
+    private val elements: List<String?>
+) : Collection<String?> {
+    override fun isEmpty(): Boolean = reportedSize == 0
+    override fun contains(element: String?): Boolean = elements.contains(element)
+    override fun containsAll(elements: Collection<String?>): Boolean = this.elements.containsAll(elements)
+    override val size: Int get() {
+        trace.add("size")
+        return reportedSize
+    }
+    override fun iterator(): Iterator<String?> {
+        trace.add("iterator")
+        return object : Iterator<String?> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                trace.add("has:$index")
+                return index < elements.size
+            }
+            override fun next(): String? {
+                trace.add("pull:$index")
+                return elements[index++]
+            }
+        }
+    }
+}
+
+private fun caseIterableIndexedRunningFolds() {
+    for (mode in 0..2) for (pattern in 0..4) {
+        val trace = mutableListOf<String>()
+        val data = when (pattern) {
+            0 -> IndexedRunningFoldTrace(trace, 0, emptyList())
+            1 -> IndexedRunningFoldTrace(trace, 0, listOf("ghost"))
+            2 -> IndexedRunningFoldTrace(trace, 1, listOf(null))
+            3 -> IndexedRunningFoldTrace(trace, 3, listOf("a", "stop", "never"))
+            else -> IndexedRunningFoldTrace(trace, 3, listOf("a", "b", null))
+        }
+        val source: Iterable<String?> = if (pattern == 4) object : Iterable<String?> { override fun iterator(): Iterator<String?> = data.iterator() } else data
+        val operation: (Int, CharSequence?, String?) -> CharSequence? = { index, acc, item ->
+            trace.add("cb:$index:$acc:$item")
+            if (item == "stop") throw IllegalStateException("stop")
+            "$acc|$item"
+        }
+        try {
+            val result: List<CharSequence?> =
+                if (mode == 0) source.runningFoldIndexed(initial = null as CharSequence?, operation = operation)
+                else if (mode == 1) source.scanIndexed(initial = null as CharSequence?, operation = operation)
+                else source.runningReduceIndexed<CharSequence?, String?>(operation)
+            println("$mode:$pattern:$result:$trace")
+            try {
+                (result as MutableList<CharSequence?>).add("extra")
+                println("add:$result")
+            } catch (_: UnsupportedOperationException) {
+                println("immutable")
+            } catch (_: ClassCastException) {
+                println("immutable")
+            }
+        } catch (exception: IllegalStateException) {
+            println("$mode:$pattern:IllegalStateException:${exception.message}:$trace")
+        }
+    }
+}
+
+private fun indexedFoldNonLocal(values: Iterable<Int>): Int {
+    values.scanIndexed(0) { index, acc, value ->
+        if (value == 2) return index + acc
+        acc + value
+    }
+    return -1
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
