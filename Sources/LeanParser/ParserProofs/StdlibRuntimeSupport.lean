@@ -1,6 +1,6 @@
 import Init
 import Init.Omega
-import Std.Data.HashSet
+import Std.Data.HashSet.Lemmas
 import ParserProofs.GeneratedEnumCodes
 
 -- KUU-4859: the boxing/unboxing necessity decision. Whether a value must be

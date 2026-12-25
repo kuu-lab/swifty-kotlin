@@ -1,4 +1,4 @@
-import ParserProofs.JVMJavaNominalTypePlanning
+import ParserProofs.JVMNominalTypeValidationPlans
 import Batteries.Data.List.Basic
 
 /-
