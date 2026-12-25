@@ -8,6 +8,8 @@ class Class<T> : java.lang.reflect.Type {
     external fun isInterface(): Boolean
     external fun isAnnotation(): Boolean
     external fun getDeclaredClasses(): Array<Class<*>>
+    external fun getDeclaredMethods(): Array<java.lang.reflect.Method>
+    external fun getDeclaredFields(): Array<java.lang.reflect.Field>
     external fun getSuperclass(): Class<in T>?
     external fun getGenericSuperclass(): java.lang.reflect.Type?
     external fun getInterfaces(): Array<Class<*>>
