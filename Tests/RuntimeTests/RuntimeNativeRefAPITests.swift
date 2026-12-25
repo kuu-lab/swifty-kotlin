@@ -16,7 +16,7 @@ import Testing
 //
 //   kotlin.native.ref shim (via kk_pin / kk_freeze):
 //     - Pinned<T> (pin / unpin / get) -> kk_pin_object / kk_unpin_object / kk_pinned_get
-//     - freeze() / isFrozen            -> kk_freeze_object / kk_is_frozen
+//     - freeze() / isFrozen            -> runtimeFreezeObject / kk_is_frozen
 //     - WeakReference<T>               -> kk_weak_ref_create / kk_weak_ref_get / kk_weak_ref_clear
 //     - createCleaner(value, block)    -> kk_cleaner_create / kk_cleaner_clean / kk_cleaner_dispose
 //

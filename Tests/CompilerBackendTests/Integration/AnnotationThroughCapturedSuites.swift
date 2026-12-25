@@ -45,8 +45,9 @@ struct AnnotationTargetMetadataFactoryTests {
 
 @Suite(.serialized)
 struct CapturedCallbackExceptionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func capturedCallbacksPropagateExceptionsLikeJVM(fromSource: Bool, optimization: Int) throws {
+    // Cached artifact execution is covered by exceptions.kt.
+    @Test(arguments: [0, 2])
+    func sourceCapturedCallbacksPropagateExceptionsLikeJVM(optimization: Int) throws {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -59,7 +60,7 @@ struct CapturedCallbackExceptionTests {
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "CapturedCallbackExceptions", inputs: [input], outputPath: output, emit: .executable,
             target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            stdlibLibraryPath: nil, allowDefaultStdlibLibrary: false
         )))
         let result = try CommandRunner.run(executable: output, arguments: [])
         #expect(result.exitCode == 0, "\(result.stderr)")

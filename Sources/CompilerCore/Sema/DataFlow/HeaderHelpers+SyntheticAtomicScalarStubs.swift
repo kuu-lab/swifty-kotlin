@@ -1,5 +1,22 @@
 
 extension DataFlowSemaPhase {
+    /// These legacy classes supply both accessors in bundled Kotlin. Other
+    /// owners still use the synthetic storage bridge (including bootstraps).
+    private func hasBundledLegacyAtomicValueProperty(
+        in packageFQName: [InternedString],
+        className: String,
+        interner: StringInterner
+    ) -> Bool {
+        guard packageFQName == ["kotlin", "concurrent"].map(interner.intern),
+              ["AtomicInt", "AtomicLong", "AtomicBoolean", "AtomicReference"].contains(className)
+        else { return false }
+        return BundledSyntheticStubRegistration.bundledIndex.contains(
+            ownerFQName: packageFQName + [interner.intern(className)],
+            name: interner.intern("value"),
+            arity: 0
+        )
+    }
+
     func registerAtomicScalarFamily(
         packageFQName: [InternedString],
         className: String,
@@ -45,7 +62,20 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        if includeValueProperty {
+        // The Native Java Boolean compatibility class supplies its own
+        // value accessors; the actual JVM class and bare fallbacks do not.
+        let hasBundledJavaBooleanValue = className == "AtomicBoolean"
+            && packageFQName == ["java", "util", "concurrent", "atomic"].map(interner.intern)
+            && BundledSyntheticStubRegistration.bundledIndex.contains(
+                ownerFQName: packageFQName + [interner.intern(className)],
+                name: interner.intern("value"),
+                arity: 0
+            )
+        if includeValueProperty,
+           !hasBundledJavaBooleanValue,
+           !hasBundledLegacyAtomicValueProperty(
+                in: packageFQName, className: className, interner: interner
+           ) {
             registerAtomicValueProperty(
                 ownerSymbol: symbol,
                 valueType: valueType,
@@ -272,7 +302,10 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        if includeValueProperty {
+        if includeValueProperty,
+           !hasBundledLegacyAtomicValueProperty(
+                in: ownerPackage, className: "AtomicReference", interner: interner
+           ) {
             registerAtomicValueProperty(
                 ownerSymbol: atomicRefSymbol,
                 valueType: typeParamType,

@@ -17,6 +17,14 @@ struct FlowArgumentClosureLoweringTests {
         #expect(!containsFlowEmitBridge(rewritten, interner: interner))
     }
 
+    @Test
+    func loweringDoesNotSeedAnUnrelatedProducerWithoutFlowArguments() throws {
+        let (rewritten, interner) = try lowerContainerSeededGraph(
+            writeCallee: "kk_array_set", seedCallee: "ordinaryCall"
+        )
+        #expect(!containsFlowEmitBridge(rewritten, interner: interner))
+    }
+
     private func containsFlowEmitBridge(_ function: KIRFunction, interner: StringInterner) -> Bool {
         let bridge = interner.intern("kk_flow_emit")
         return function.body.contains { instruction in
@@ -25,7 +33,7 @@ struct FlowArgumentClosureLoweringTests {
         }
     }
 
-    private func lowerContainerSeededGraph(writeCallee: String) throws -> (KIRFunction, StringInterner) {
+    private func lowerContainerSeededGraph(writeCallee: String, seedCallee: String = "flow") throws -> (KIRFunction, StringInterner) {
         let interner = StringInterner()
         let arena = KIRArena()
         let callbackSymbol = SymbolID(rawValue: 20)
@@ -47,7 +55,7 @@ struct FlowArgumentClosureLoweringTests {
             .call(callee: interner.intern(writeCallee), arguments: [container, zero, callbackAlias],
                   result: nil, canThrow: false),
             .copy(from: container, to: containerAlias),
-            .call(callee: interner.intern("flow"), arguments: [containerAlias],
+            .call(callee: interner.intern(seedCallee), arguments: [containerAlias],
                   result: flowHandle, canThrow: false),
             .returnUnit,
         ]

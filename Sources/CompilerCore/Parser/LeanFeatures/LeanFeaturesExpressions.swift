@@ -165,14 +165,11 @@ extension LeanParser {
         @convention(c) (UnsafeRawPointer, UInt8) -> UInt8
     private typealias SelectNominalInvokeTier =
         @convention(c) (UnsafeRawPointer, ReadNominalInvokeTier) -> UInt64
-    private typealias NominalInvokeLambdaMatch =
-        @convention(c) (UInt64, UInt64, UInt8, UInt8) -> UInt8
-
     private static let selectNominalInvokeTierEntry = featureSymbol(
         "kswiftk_lean_parser_nominal_invoke_select_tier", as: SelectNominalInvokeTier.self
     )
-    private static let nominalInvokeLambdaMatchEntry = featureSymbol(
-        "kswiftk_lean_parser_nominal_invoke_lambda_matches_arity", as: NominalInvokeLambdaMatch.self
+    private static let nominalInvokeLambdaMatchEntry = NominalInvokeApplicabilityFFIScalar(
+        resolve: resolveFeatureSymbol
     )
 
     static func selectNominalInvokeTier(
@@ -196,12 +193,11 @@ extension LeanParser {
     static func nominalInvokeLambdaMatchesArity(
         _ arity: Int, expectedArity: Int?, acceptsUnknownArity: Bool
     ) -> Bool {
-        let entry = requireLeanResult(nominalInvokeLambdaMatchEntry)
-        let result = entry(
-            UInt64(arity), UInt64(expectedArity ?? 0),
-            expectedArity == nil ? 0 : 1, acceptsUnknownArity ? 1 : 0
-        )
-        return requireLeanResult(result <= 1 ? result == 1 : nil)
+        let result = nominalInvokeLambdaMatchEntry?.call(NominalInvokeApplicabilityFFIInput(
+            arity: UInt64(arity), expected: UInt64(expectedArity ?? 0),
+            hasExpected: expectedArity == nil ? 0 : 1, acceptsUnknown: acceptsUnknownArity ? 1 : 0
+        ))
+        return requireLeanResult(result?.isMatch)
     }
 }
 
@@ -1265,15 +1261,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    static func whenBranchHeader(_ input: [UInt64]) -> Bool? {
-        guard input.count >= 1 else { return nil }
-        guard let result = runScan(WhenBranchHeaderInput(words: Array(input.dropFirst()))) else { return nil }
-        guard result.accept <= 1 else { return nil }
-        return result.accept == 1
-    }
-}
-
-extension LeanParser {
     private static func sortedUnique(_ values: [UInt64]) -> [UInt64] {
         let sorted = values.sorted()
         var unique: [UInt64] = []
@@ -1321,14 +1308,7 @@ struct WhenCoverageInputActions: OptionSet {
 }
 
 extension LeanParser {
-    private static let whenCoverageInputSelectionEntry = featureSymbol(
-        "kswiftk_lean_parser_when_coverage_input_selection",
-        as: WhenCoverageInputSelection.self
-    )
-
-    private typealias WhenCoverageInputSelection = @convention(c) (
-        UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8
-    ) -> Int32
+    private static let whenCoverageInputPlan = WhenCoverageInputPlanScalar(resolve: resolveFeatureSymbol)
 
     static func whenCoverageInputActions(
         kind: WhenCoverageInputKind,
@@ -1339,39 +1319,26 @@ extension LeanParser {
         isNegated: Bool = false,
         isGuarded: Bool = false
     ) -> WhenCoverageInputActions? {
-        guard let selection = whenCoverageInputSelectionEntry else { return nil }
-        let result = selection(
-            kind.rawValue,
-            valueIsTrue ? 1 : 0,
-            conditionTypeIsBoolean ? 1 : 0,
-            checksSubject ? 1 : 0,
-            hasTargetType ? 1 : 0,
-            isNegated ? 1 : 0,
-            isGuarded ? 1 : 0
+        let input = WhenCoverageInputPlanInput(
+            conditionKind: kind.rawValue,
+            conditionValue: valueIsTrue ? 1 : 0,
+            conditionTypeIsBoolean: conditionTypeIsBoolean ? 1 : 0,
+            checksSubject: checksSubject ? 1 : 0,
+            hasTargetType: hasTargetType ? 1 : 0,
+            isNegated: isNegated ? 1 : 0,
+            isGuarded: isGuarded ? 1 : 0
         )
-        guard (0 ... Int32(UInt8.max)).contains(result) else { return nil }
-        return WhenCoverageInputActions(rawValue: UInt8(result))
+        guard let result = whenCoverageInputPlan?.call(input) else { return nil }
+        return WhenCoverageInputActions(rawValue: result.actions)
     }
 }
 
 // MARK: - ArrayClassLiteral
 
 extension LeanParser {
-    private typealias ArrayClassLiteralPlan = @convention(c) (
-        UnsafePointer<UInt64>?, Int, UnsafeMutablePointer<UInt64>, Int
-    ) -> UInt64
-
-    private static let arrayClassLiteralEntry = featureSymbol(
-        "kswiftk_lean_array_class_literal", as: ArrayClassLiteralPlan.self
-    )
-
     static func isArrayClassLiteral(_ words: [UInt64]) -> Bool {
-        let plan = requireLeanResult(arrayClassLiteralEntry)
-        var accepted = UInt64.max
-        let written = words.withUnsafeBufferPointer { input in
-            plan(input.baseAddress, input.count, &accepted, 1)
-        }
-        return requireLeanResult(written == 1 && accepted <= 1 ? accepted == 1 : nil)
+        let result = requireLeanResult(runScan(ArrayClassLiteralFFIInput(words: words)))
+        return requireLeanResult(result.accepted <= 1 ? result.accepted == 1 : nil)
     }
 }
 

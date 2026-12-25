@@ -58,17 +58,10 @@ extension CallTypeChecker {
         }
     }
 
-    func isSetReturningCollectionBinaryMember(
-        _ memberName: InternedString,
-        interner: StringInterner
-    ) -> Bool {
-        let knownNames = KnownCompilerNames(interner: interner)
-        return knownNames.setReturningCollectionBinaryMembers.contains(memberName)
-    }
-
     func isSupportedCollectionFallbackMember(
         _ memberName: InternedString,
         isIterableReceiver: Bool,
+        isNominalIterableReceiver: Bool,
         isListReceiver: Bool,
         isSequenceReceiver: Bool,
         isMapReceiver: Bool,
@@ -83,8 +76,10 @@ extension CallTypeChecker {
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
-        // reversed is not available on Sequence at all.
-        if isSequenceReceiver, memberName == knownNames.reversed {
+        // Sequence.elementAtOrNull is a declared extension, not a compiler
+        // primitive. Legacy recovery would fabricate the API in stdlib-free
+        // contexts and can shadow visible extensions or erase argument checks.
+        if isSequenceReceiver, memberName == knownNames.elementAtOrNull {
             return false
         }
         // KUU-1413: kotlin.sequences has no reduceRight family (a one-pass
@@ -124,20 +119,11 @@ extension CallTypeChecker {
         if collectionSpecificMembers.contains(memberName) {
             return isSequenceReceiver || (memberName == knownNames.singleOrNull && (isListReceiver || isSetReceiver))
         }
-        if memberName == knownNames.getOrElse {
-            return isListReceiver || isMapReceiver
-        }
-        if memberName == knownNames.elementAtOrElse {
-            return isListReceiver
-        }
         if memberName == knownNames.minus {
-            return isMapReceiver || isListReceiver || isSetReceiver
+            return isListReceiver || isSetReceiver
         }
         if mapOnlyMembers.contains(memberName) {
             return isMapReceiver
-        }
-        if isSetReturningCollectionBinaryMember(memberName, interner: interner) {
-            return isListReceiver || isSetReceiver
         }
         if mutableListOnlyMembers.contains(memberName) {
             return isMutableListReceiver
@@ -152,11 +138,8 @@ extension CallTypeChecker {
                         && (isAddAllArrayArgument || isAddAllSequenceArgument || isAddAllIterableArgument)
                 )
         }
-        if memberName == knownNames.getOrPut || memberName == knownNames.putAll {
-            return isMutableMapReceiver
-        }
         if memberName == knownNames.requireNoNulls {
-            return isIterableReceiver || isListReceiver || isSetReceiver || isSequenceReceiver
+            return !isMapReceiver && (isNominalIterableReceiver || isListReceiver || isSetReceiver || isSequenceReceiver)
         }
         // KUU-1362: Map is not an Iterable in Kotlin. Iterable/Collection-only
         // members (filterNotNull, first, fold, distinct, ...) must not be
@@ -199,9 +182,6 @@ extension CallTypeChecker {
         {
             return isMapReceiver
         }
-        if isSetReturningCollectionBinaryMember(memberName, interner: interner) {
-            return isListReceiver || isSetReceiver
-        }
         return collectionReturningMembers.contains(memberName)
     }
 
@@ -237,9 +217,6 @@ extension CallTypeChecker {
         if surfaceSpecs.contains(where: { $0.arity.accepts(argCount) }) {
             return true
         }
-        if isSetReturningCollectionBinaryMember(memberName, interner: interner) {
-            return (isListReceiver || isSetReceiver) && argCount == 1
-        }
         if isMapReceiver, !knownNames.mapMembers.contains(memberName) {
             return false
         }
@@ -251,12 +228,11 @@ extension CallTypeChecker {
             return argCount == 0
         case knownNames.iterator, knownNames.asSequence,
              knownNames.asIterable,
-             knownNames.toList, knownNames.toTypedArray, knownNames.reversed,
+             knownNames.toList,
             knownNames.asReversed, knownNames.sorted,
-             knownNames.distinct, knownNames.withIndex,
              knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending,
-             knownNames.firstOrNull, knownNames.lastOrNull, knownNames.sort,
-             knownNames.toMutableList, knownNames.sum, knownNames.average,
+             knownNames.firstOrNull, knownNames.lastOrNull,
+             knownNames.toMutableList,
              knownNames.requireNoNulls:
             return argCount == 0
         case knownNames.joinToString:
@@ -265,39 +241,27 @@ extension CallTypeChecker {
             return argCount == 0 || argCount == 1
         case knownNames.unzip, knownNames.eachCount:
             return argCount == 0
-        case knownNames.get, knownNames.getOrNull,
-             knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast, knownNames.binarySearch,
-             knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull, knownNames.runningReduce, knownNames.runningReduceIndexed, knownNames.take, knownNames.drop,
+        case knownNames.get,
+             knownNames.containsAll, knownNames.indexOf, knownNames.lastIndexOf, knownNames.indexOfFirst, knownNames.indexOfLast,
+             knownNames.sortedBy, knownNames.reduce, knownNames.reduceOrNull, knownNames.reduceIndexedOrNull,
              knownNames.sortedByDescending, knownNames.sortedWith,
-             knownNames.sortBy, knownNames.sortByDescending, knownNames.distinctBy,
+             knownNames.sortBy, knownNames.sortByDescending,
              knownNames.maxBy, knownNames.minBy, knownNames.maxByOrNull, knownNames.minByOrNull,
              knownNames.maxOfOrNull, knownNames.minOfOrNull,
              knownNames.maxOf, knownNames.minOf,
              knownNames.maxWith, knownNames.maxWithOrNull,
-             knownNames.minWith, knownNames.minWithOrNull,
-             knownNames.minusElement:
-            if memberName == knownNames.binarySearch {
-                return (1...4).contains(argCount)
-            }
+             knownNames.minWith, knownNames.minWithOrNull:
             return argCount == 1
-        case knownNames.binarySearchBy:
-            return argCount == 2 || argCount == 3 || argCount == 4
-        case knownNames.toCollection, knownNames.filterIsInstanceTo, knownNames.filterNotNullTo:
+        case knownNames.toCollection:
             return argCount == 1
         case knownNames.reduceTo:
             return argCount == 2
-        case knownNames.containsKey:
-            return isMapReceiver && argCount == 1
         case knownNames.getValue:
             return isMapReceiver && argCount == 1
-        case knownNames.getOrDefault:
-            return isMapReceiver && argCount == 2
         case knownNames.getOrElse:
             return argCount == 2
         case knownNames.elementAtOrElse:
             return argCount == 2
-        case knownNames.getOrPut:
-            return isMutableMapReceiver && argCount == 2
         case knownNames.add, knownNames.addAll, knownNames.remove, knownNames.removeAll,
              knownNames.retainAll:
             return (
@@ -314,14 +278,10 @@ extension CallTypeChecker {
             return (isMutableListReceiver || isMutableSetReceiver) && argCount == 0
         case knownNames.putAll:
             return isMutableMapReceiver && argCount == 1
-        case knownNames.plus:
-            return isMapReceiver && argCount == 1
         case knownNames.minus:
-            return (isMapReceiver || isListReceiver || isSetReceiver) && argCount == 1
-        case knownNames.foldRight, knownNames.foldIndexed, knownNames.foldRightIndexed, knownNames.scan, knownNames.scanIndexed, knownNames.runningFold, knownNames.runningFoldIndexed, knownNames.subList:
+            return (isListReceiver || isSetReceiver) && argCount == 1
+        case knownNames.foldRight, knownNames.foldIndexed, knownNames.foldRightIndexed:
             return argCount == 2
-        case knownNames.slice:
-            return argCount == 1
         case knownNames.reduceRight, knownNames.reduceRightIndexed, knownNames.reduceRightIndexedOrNull, knownNames.reduceRightOrNull, knownNames.reduceIndexed:
             return argCount == 1
         case knownNames.windowed:
@@ -415,8 +375,7 @@ extension CallTypeChecker {
     }
 
     /// KUU-4330: Map members admitted by the synthetic fallback
-    /// (`contains`/`containsKey`/`containsValue`/`getValue`/`getOrDefault`/
-    /// `getOrElse`/`getOrPut`/`putAll`/`plus`/`minus`) are not in
+    /// (`contains`/`containsValue`/`getValue`/`putAll`) are not in
     /// `sourceBackedCollectionMemberNames`, so they bind here before regular
     /// overload resolution without consulting their real `K`/`V` parameter
     /// signatures — `map.containsValue(2..4)` compiled even though kotlinc
@@ -434,13 +393,11 @@ extension CallTypeChecker {
         let sema = ctx.sema
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
-        let resolvedName = interner.resolve(memberName)
 
         guard [
-            "containsKey", "containsValue", "getValue",
-            "getOrDefault", "getOrElse", "getOrPut",
-            "putAll", "plus", "minus",
-        ].contains(resolvedName) else {
+            knownNames.containsValue, knownNames.getValue,
+            knownNames.putAll,
+        ].contains(memberName) else {
             return true
         }
 
@@ -476,93 +433,24 @@ extension CallTypeChecker {
             knownNames.kotlinCollectionsMapFQName,
             arguments: [.out(keyType), .out(valueType)]
         )
-        let pairArgumentType: TypeID? = {
-            guard let pairSymbol = sema.symbols.lookup(
-                fqName: [interner.intern("kotlin"), knownNames.pair]
-            ) ?? sema.symbols.lookupByShortName(knownNames.pair).first else {
-                return nil
-            }
-            return sema.types.make(.classType(ClassType(
-                classSymbol: pairSymbol,
-                args: [.out(keyType), .out(valueType)],
-                nullability: .nonNull
-            )))
-        }()
-        let defaultValueFunctionType = sema.types.make(.functionType(FunctionType(
-            params: [],
-            returnType: valueType,
-            isSuspend: false,
-            nullability: .nonNull
-        )))
-
-        var minusKeyCollectionShapes: [TypeID] = []
-        for fqName in [
-            knownNames.kotlinCollectionsIterableFQName,
-            knownNames.kotlinArrayFQName,
-            knownNames.kotlinSequenceFQName,
-        ] {
-            if let shape = nominalArgumentType(fqName, arguments: [.out(keyType)]) {
-                minusKeyCollectionShapes.append(shape)
-            }
-        }
-        var plusPairCollectionShapes: [TypeID] = []
-        if let pairArgumentType {
-            for fqName in [
-                knownNames.kotlinCollectionsIterableFQName,
-                knownNames.kotlinSequenceFQName,
-                knownNames.kotlinArrayFQName,
-            ] {
-                if let shape = nominalArgumentType(fqName, arguments: [.out(pairArgumentType)]) {
-                    plusPairCollectionShapes.append(shape)
-                }
-            }
-        }
-        var plusUnlabeledShapes: [TypeID] = []
-        if let pairArgumentType { plusUnlabeledShapes.append(pairArgumentType) }
-        if let mapArgumentType { plusUnlabeledShapes.append(mapArgumentType) }
-        plusUnlabeledShapes.append(contentsOf: plusPairCollectionShapes)
 
         func expectationShapes(for argument: CallArgument, position: Int) -> [TypeID] {
             if let label = argument.label {
-                switch interner.resolve(label) {
-                case "key": return [keyType]
-                case "value" where resolvedName == "containsValue": return [valueType]
-                case "defaultValue":
-                    switch resolvedName {
-                    case "getOrDefault": return [valueType]
-                    case "getOrElse", "getOrPut": return [defaultValueFunctionType]
-                    default: return []
-                    }
-                case "from" where resolvedName == "putAll":
+                switch label {
+                case knownNames.keyLabel: return [keyType]
+                case knownNames.value where memberName == knownNames.containsValue: return [valueType]
+                case knownNames.fromLabel where memberName == knownNames.putAll:
                     return mapArgumentType.map { [$0] } ?? []
-                case "keys" where resolvedName == "minus": return minusKeyCollectionShapes
-                case "pair" where resolvedName == "plus":
-                    return pairArgumentType.map { [$0] } ?? []
-                case "map" where resolvedName == "plus":
-                    return mapArgumentType.map { [$0] } ?? []
-                case "pairs" where resolvedName == "plus": return plusPairCollectionShapes
                 default: return []
                 }
             }
-            switch (resolvedName, position) {
-            case ("containsKey", 0), ("getValue", 0):
+            switch (memberName, position) {
+            case (knownNames.getValue, 0):
                 return [keyType]
-            case ("containsValue", 0):
+            case (knownNames.containsValue, 0):
                 return [valueType]
-            case ("getOrDefault", 0):
-                return [keyType]
-            case ("getOrDefault", 1):
-                return [valueType]
-            case ("getOrElse", 0), ("getOrPut", 0):
-                return [keyType]
-            case ("getOrElse", 1), ("getOrPut", 1):
-                return [defaultValueFunctionType]
-            case ("putAll", 0):
+            case (knownNames.putAll, 0):
                 return mapArgumentType.map { [$0] } ?? []
-            case ("minus", 0):
-                return [keyType] + minusKeyCollectionShapes
-            case ("plus", 0):
-                return plusUnlabeledShapes
             default:
                 return []
             }
@@ -578,7 +466,7 @@ extension CallTypeChecker {
             let argumentExpr = argument.expr
             // Infer without an expected type: a mismatched literal binds the
             // error type under a foreign expected type and would be skipped
-            // below (`getOrDefault(1, 2)` on a `Map<Int, String>`), while
+            // below (for example, `containsValue(2..4)` on a `Map<Int, String>`), while
             // plain inference keeps the real argument type for the subtype
             // check. Unsuffixed integer literals adapt through
             // `integerLiteralFitsParameter` instead, like kotlinc's literal

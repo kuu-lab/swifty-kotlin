@@ -1,4 +1,4 @@
-import ParserProofs.InferredPropertyPrecheckToPublication
+import SemaProofs.DeclarationTypePublicationPlans
 
 set_option warningAsError true
 

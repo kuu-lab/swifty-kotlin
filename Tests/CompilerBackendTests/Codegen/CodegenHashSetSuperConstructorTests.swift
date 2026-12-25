@@ -1,15 +1,11 @@
 @testable import CompilerCore
 import Testing
-import TestStdlibCache
 
 @Suite
 struct CodegenHashSetSuperConstructorTests {
-    @Test(arguments: [(false, 0), (false, 2), (true, 0), (true, 2)])
-    func superclassConstructorsInitializeTheSubclass(useArtifact: Bool, optimization: Int) throws {
-        if useArtifact {
-            TestStdlibCache.shared.prepare()
-            try #require(CompilerOptions.defaultStdlibLibraryPath != nil)
-        }
+    // Cached-stdlib execution is covered by the Native artifact lane in classes_delegation.kt.
+    @Test(arguments: [0, 2])
+    func superclassConstructorsInitializeTheSubclass(optimization: Int) throws {
         let source = """
         class CopySet : HashSet<Int>(listOf(1, 2))
         class ParameterCopy(elements: Collection<Int>) : HashSet<Int>(elements) {
@@ -72,7 +68,7 @@ struct CodegenHashSetSuperConstructorTests {
                 + "rejected negative factor capacity\nrejected zero factor\n"
                 + "rejected negative factor\nrejected NaN factor\n2\n0\n2\n",
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: false
         )
     }
 }

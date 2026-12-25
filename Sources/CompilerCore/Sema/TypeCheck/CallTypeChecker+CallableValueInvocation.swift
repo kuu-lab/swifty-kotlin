@@ -89,6 +89,42 @@ extension CallTypeChecker {
         }
     }
 
+    func markResolvedMemScopedIntrinsic(
+        _ id: ExprID, chosen: SymbolID, args: [CallArgument], sema: SemaModule
+    ) {
+        guard args.count == 1,
+              sema.symbols.isSyntheticStubSymbol(chosen),
+              sema.symbols.symbol(chosen)?.fqName == ["kotlinx", "cinterop", "memScoped"].map(driver.interner.intern),
+              let signature = sema.symbols.functionSignature(for: chosen), signature.receiverType == nil
+        else { return }
+        // Ordinary resolution owns the declaration. Only the selected shim
+        // needs arena lowering and its exception-aware closure convention.
+        sema.bindings.markScopeFunctionExpr(id, kind: .scopeMemScoped)
+        sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
+    }
+
+    /// Wasm can invoke the concrete enum's generated lookup, but does not
+    /// yet support this template's runtime lookup with a symbolic enum token.
+    func validateWasmEnumTypeArgument(
+        _ chosen: SymbolID, resolved: ResolvedCall, range: SourceRange, sema: SemaModule
+    ) -> Bool {
+        guard driver.compilationContext?.options.target.isWasm == true,
+              let intrinsic = sema.wellKnownSymbols.enumIntrinsic(for: chosen),
+              intrinsic == .enumValueOf || intrinsic == .enumEntries,
+              resolved.substitutedTypeArguments.values.contains(where: {
+                  if case .typeParam = sema.types.kind(of: $0) { return true }
+                  return false
+              })
+        else { return true }
+        let operation = intrinsic == .enumValueOf ? "enum value lookup" : "enum entries lookup"
+        sema.diagnostics.error(
+            "KSWIFTK-SEMA-0002",
+            "WebAssembly \(operation) requires a concrete enum type argument.",
+            range: range
+        )
+        return false
+    }
+
     func bindCallAndResolveReturnType(
         _ id: ExprID,
         chosen initialCallee: SymbolID,
@@ -100,6 +136,12 @@ extension CallTypeChecker {
         let chosen = nullableConsoleCallee(id, chosen: initialCallee, sema: sema)
         if let range = driver.ast.arena.exprRange(id),
            !validateReifiedTypeArguments(for: chosen, substitutedTypeArguments: resolved.substitutedTypeArguments, range: range, sema: sema) {
+            sema.bindings.bindExprType(id, type: sema.types.errorType)
+            return sema.types.errorType
+        }
+        if let range = driver.ast.arena.exprRange(id),
+           !validateWasmEnumTypeArgument(chosen, resolved: resolved, range: range, sema: sema)
+        {
             sema.bindings.bindExprType(id, type: sema.types.errorType)
             return sema.types.errorType
         }
@@ -121,6 +163,16 @@ extension CallTypeChecker {
             )
         )
         sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+        switch sema.wellKnownSymbols.enumIntrinsic(for: chosen) {
+        case .enumValues:
+            sema.bindings.markStdlibSpecialCallExpr(id, kind: .enumValues)
+            sema.bindings.markCollectionExpr(id)
+        case .enumEntries:
+            sema.bindings.markStdlibSpecialCallExpr(id, kind: .enumEntries)
+            sema.bindings.markCollectionExpr(id)
+        default:
+            break
+        }
         maybeRecordPowerAssertCall(callExprID: id, chosenCallee: chosen, sema: sema)
         if sema.symbols.symbol(chosen)?.fqName == ["kotlin", "reflect", "full", "findAnnotation"].map(driver.interner.intern),
            let searchType = sema.bindings.callBindings[id]?.substitutedTypeArguments.first {
@@ -167,6 +219,7 @@ extension CallTypeChecker {
                 sema.bindings.markScopeFunctionExpr(id, kind: .scopeUsePinned)
                 sema.bindings.markCollectionHOFLambdaExpr(arguments[0].expr)
             }
+            markResolvedMemScopedIntrinsic(id, chosen: chosen, args: arguments, sema: sema)
             for (index, argument) in arguments.enumerated() where !argument.isSpread {
                 guard let parameterIndex = resolved.parameterMapping[index],
                       signature.parameterTypes.indices.contains(parameterIndex),

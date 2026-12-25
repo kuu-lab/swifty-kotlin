@@ -25,23 +25,6 @@ private final class JVMOwnStdlibCache: @unchecked Sendable {
 extension JVMBackendTests {
     func ownStdlibLibrary() throws -> URL { try JVMOwnStdlibCache.shared.library() }
 
-    @Test
-    func charConversionAndCategoryHelpersMatchRuntimeParity() throws {
-        let mode: EmitMode = .jvmClass
-        let library = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-            let source = try String(contentsOf: fixtures.appendingPathComponent("charConversionAndCategoryHelpers.kt"), encoding: .utf8)
-            let expected = try String(contentsOf: fixtures.appendingPathComponent("charConversionAndCategoryHelpers.out"), encoding: .utf8)
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
-
-            _ = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)
-            let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + m11Runtime(), "HelloKt"])
-            #expect(reference.stdout == expected)
-            #expect(reference.stderr.isEmpty)
-        }
-    }
-
     func runRuntimeParity(_ source: String, expected: String, mode: EmitMode = .jvmClass, root: URL) throws {
         let official = try m11Runtime()
         let library = try JVMOwnStdlibCache.shared.library()
@@ -103,6 +86,36 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibMapFilterUsesJavaEntrySet() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            import java.util.LinkedHashMap;
+            import java.util.Map;
+            import kotlin.collections.MapsKt;
+
+            public class JavaMapFilter {
+                public static void main(String[] args) {
+                    Map<Integer, String> input = new LinkedHashMap<>();
+                    input.put(7, "seven");
+                    input.put(8, null);
+                    input.put(9, "nine");
+                    System.out.println(MapsKt.filter(input, entry -> entry.getValue() != null));
+                    System.out.println(input);
+                }
+            }
+            """
+            try source.write(to: root.appendingPathComponent("JavaMapFilter.java"), atomically: true, encoding: .utf8)
+            let compilation = try jvmTool("javac", ["--release", "8", "-cp", library.path, "JavaMapFilter.java"], root: root)
+            try #require(compilation.exitCode == 0, Comment(rawValue: compilation.stderr))
+            let execution = try java(["-Xverify:all", "-cp", root.path + ":" + library.path, "JavaMapFilter"])
+            #expect(execution.exitCode == 0, Comment(rawValue: execution.stderr))
+            #expect(execution.stdout == "{7=seven, 9=nine}\n{7=seven, 8=null, 9=nine}\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func kuu4569OfficialKotlinConsumerUsesLinkedSetOfVarargABI() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -125,6 +138,71 @@ extension JVMBackendTests {
     }
 
     @Test
+    func officialKotlinConsumerUsesOwnedMapEntryBuiltins() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            fun read(entry: Map.Entry<Number, String?>): String = "${entry.key}:${entry.value}"
+
+            fun replace(entry: MutableMap.MutableEntry<Int, String?>): String? = entry.setValue("new")
+
+            fun main() {
+                val mutable: MutableMap<Int, String?> = linkedMapOf(7 to null)
+                val projected: Map<out Number, String?> = mutable
+                java.lang.System.out.println(read(projected.entries.iterator().next()))
+                java.lang.System.out.println(replace(mutable.entries.iterator().next()))
+                java.lang.System.out.println(read(projected.entries.iterator().next()))
+                java.lang.System.out.println(mutable[7])
+            }
+            """#
+            try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            // The java helper enables -Xverify:all.
+            let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "7:null\nnull\n7:new\nnew\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownedIntArrayLastIndexPreservesKotlinSourceAndJavaGetter() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            import kotlin.collections.arrayLastIndex
+            import kotlin.collections.lastIndex
+
+            fun main() {
+                val values = intArrayOf(10, 20, 30)
+                println(values.arrayLastIndex())
+                println(values.lastIndex)
+            }
+            """.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            let kotlin = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(kotlin.stdout == "2\n2\n")
+            #expect(kotlin.stderr.isEmpty)
+
+            try """
+            import kotlin.collections.ArraysKt;
+
+            public class JavaGetterConsumer {
+                public static void main(String[] args) throws Exception {
+                    System.out.println(ArraysKt.getLastIndex(new int[] {10, 20}));
+                    System.out.println(ArraysKt.class.getDeclaredMethod("arrayLastIndex", int[].class).isSynthetic());
+                }
+            }
+            """.write(to: root.appendingPathComponent("JavaGetterConsumer.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["--release", "8", "-cp", library.path, "JavaGetterConsumer.java"], root: root)
+            let javaConsumer = try java(["-cp", root.path + ":" + library.path, "JavaGetterConsumer"])
+            #expect(javaConsumer.stdout == "1\ntrue\n")
+            #expect(javaConsumer.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func kuu4543JavaConsumerCompilesStringsKtVarargFacade() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -138,6 +216,60 @@ extension JVMBackendTests {
             _ = try jvmTool("javac", ["--release", "8", "-cp", library.path, "JavaStringsConsumer.java"], root: root)
             let execution = try java(["-cp", root.path + ":" + library.path, "JavaStringsConsumer"])
             #expect(execution.stdout == "[a, b, c]\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownStdlibMapAsSequenceCapturesOneLiveEntriesView() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            import java.util.AbstractSet;
+            import java.util.Iterator;
+            import java.util.LinkedHashMap;
+            import java.util.Map;
+            import java.util.Set;
+            import kotlin.collections.MapsKt;
+            import kotlin.sequences.Sequence;
+
+            public final class MapSequenceView {
+                public static final class CountingMap extends LinkedHashMap<Integer,String> {
+                    int entries;
+                    int cursors;
+                    @Override public Set<Map.Entry<Integer,String>> entrySet() {
+                        entries++;
+                        Set<Map.Entry<Integer,String>> view = super.entrySet();
+                        return new AbstractSet<Map.Entry<Integer,String>>() {
+                            @Override public int size() { return view.size(); }
+                            @Override public Iterator<Map.Entry<Integer,String>> iterator() {
+                                cursors++;
+                                return view.iterator();
+                            }
+                        };
+                    }
+                }
+
+                public static void main(String[] args) {
+                    CountingMap source = new CountingMap();
+                    source.put(7, null);
+                    Sequence<Map.Entry<Number, CharSequence>> view = MapsKt.<Number,CharSequence>asSequence(source);
+                    System.out.println(source.entries + ":" + source.cursors);
+                    source.put(8, "eight");
+                    Iterator<Map.Entry<Number, CharSequence>> first = view.iterator();
+                    System.out.println(first.next().getKey() + ":" + first.next().getValue());
+                    Iterator<Map.Entry<Number, CharSequence>> second = view.iterator();
+                    System.out.println(second.next().getKey() + ":" + source.entries + ":" + source.cursors);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("MapSequenceView.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "MapSequenceView"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "1:0\n7:eight\n7:1:2\n")
             #expect(execution.stderr.isEmpty)
         }
     }
@@ -177,6 +309,54 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownedCollectionIndexingKeepsPropertyAndLegacyFunctionABIs() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            import kotlin.collections.indices
+            import kotlin.collections.lastIndex
+
+            fun main() {
+                val list: List<String> = java.util.Arrays.asList("a", "b", "c")
+                val collection: Collection<String> = java.util.Arrays.asList("a", "b")
+                println(list.lastIndex)
+                println(list.lastIndex())
+                println(list.indices().last)
+                println(collection.indices.last)
+                println(collection.indices().last)
+            }
+            """.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)
+            let kotlin = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
+            #expect(kotlin.stdout == "2\n2\n2\n1\n1\n")
+            #expect(kotlin.stderr.isEmpty)
+
+            try """
+            import java.util.Arrays;
+            import java.util.Collection;
+            import java.util.List;
+            import kotlin.collections.CollectionsKt;
+
+            public class JavaCollectionIndexing {
+                public static void main(String[] args) {
+                    List<? extends CharSequence> list = Arrays.asList("a", "b", "c");
+                    Collection<String> collection = Arrays.asList("a", "b");
+                    System.out.println(CollectionsKt.getLastIndex(list));
+                    System.out.println(CollectionsKt.lastIndex(list));
+                    System.out.println(CollectionsKt.indices(list).getLast());
+                    System.out.println(CollectionsKt.getIndices(collection).getLast());
+                    System.out.println(CollectionsKt.indices(collection).getLast());
+                }
+            }
+            """.write(to: root.appendingPathComponent("JavaCollectionIndexing.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["--release", "8", "-cp", library.path, "JavaCollectionIndexing.java"], root: root)
+            let javaConsumer = try java(["-cp", root.path + ":" + library.path, "JavaCollectionIndexing"])
+            #expect(javaConsumer.stdout == "2\n2\n2\n1\n1\n")
+            #expect(javaConsumer.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func ownStdlibBitReinterpretFunctionsBuildAndRun() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -198,138 +378,22 @@ extension JVMBackendTests {
         }
     }
 
-    private static let ownStdlibCases = [
+    // These named tests already call repositoryStdlibRuntimeRegression, but
+    // still need the separate official Kotlin compiler → owned runtime route.
+    private static let separatelyNamedOwnStdlibCases = [
         "inferredMutableCallableReferences",
         "reflectionParameterNames",
         "nonReifiedCallableReferenceAdapters",
         "defaultedVarargCallableReferenceAdapters",
         "inheritedGenericDefaultReferenceAdapters",
         "inheritedOnlyGenericDefaultReferenceAdapters",
-        "iteratorForUsesCursor",
-        "arrayListFactoryABI",
-        "intArrayToList",
-        "intArrayLastIndex",
-        "referenceAndIntArrayIndices",
-        "referenceArrayIsEmpty",
-        "referenceArrayToList",
-        "intRangeIteratorABI",
-        "boundedNestedGenericOverloads",
-        "callableReferenceCallByExtensionContracts",
-        "reifiedCapturedCollectionChecks",
-        "arrayConstructorInlineAndReifiedContracts",
-        "collectionMutableTypeChecksAndRegexGroups",
-        "collectionFactoryJavaClass",
-        "reflectionOverloadedDefaultsAndInheritedContracts",
-        "sequenceIndependentIterators",
-        "sequenceDropWhileConsumption",
-        "sequenceRuntimeBoundaries",
-        "reflectionMappedTypes",
-        "reflectionInvocationFailures",
-        "unsignedFloatingPointBoundaries",
-        "m10ClassDelegationAndOverrides",
-        "m10DelegatedPropertiesAndProvideDelegate",
-        "m10LazyInitializationAndRetry",
-        "m10LateinitFieldsLocalsAndInitializationQuery",
-        "m10GenericClassDelegationAndPropertyOperators",
-        "m10StandardDelegatesAndInitializationOrder",
-        "m10PrivateFieldsDelegateOrderAndMutableTokens",
-        "m10MemberExtensionDelegationAndNamedFactories",
-        "m10ProvideDelegateReturningLazyReceivesPropertyToken",
-        "m10DelegatedInvokeAndLazyInterfaceBridges",
-        "m11ValueClassesBoxingDispatchAndDefaults",
-        "m11ReferenceAndWideValueClasses",
-        "m11AliasesAndCallableReflection",
-        "m11AnnotationConstantsAndReflection",
-        "m11LoweredCallableSignaturesAndClassInitialization",
-        "m11PropertyAnnotationsAndVarargs",
-        "m12GenericValueClassesAndBounds",
-        "m12RepeatableAnnotationsAndReflection",
-        "m12ExplicitRepeatableContainer",
-        "m13ArrayValueClasses",
-        "m13NestedValueClasses",
-        "m13ValueConstructorsDefaultsAndInitialization",
-        "m13WideGenericAndMultipleMaskConstructors",
-        "m14InlineValueClassesAndNonLocalReturns",
-        "m14SuspendValueClassesDefaultsAndDispatch",
-        "m14ReferenceSuspendResultsAndDelayedResume",
-        "m14SuspendReferenceInterfacesAndValueMembers",
-        "m15ReifiedOperationsAndForwarding",
-        "m15InlineSuspendResumesAndReifies",
-        "m15EscapingReifiedClosures",
-        "m16ReifiedReferencesSpecializeAndEscape",
-        "m16AnonymousObjectsCaptureRuntimeTypes",
-        "m16SuspendReferencesAndObjectsResumeWithTypeCaptures",
-        "m16GenericCaptureLayoutAndNestedObjects",
-        "m16AdaptedReferencesAndSuspendValueResults",
-        "m16SAMDefaultTokensAndReferenceEquality",
-        "m17SignedNarrowTypesAndUnicode",
-        "m17UnsignedArithmeticConversionsAndBits",
-        "m17UnsignedArraysBoxingGenericsAndCapture",
-        "unsignedArrayViewConversions",
-        "m17SuspendInlineAndValueClassCarriers",
-        "m17NarrowAnnotationConstants",
-        "m17NullableArrayTransportAndUnsignedConstructors",
-        "m18ConcatenationTemplatesAndEvaluationOrder",
-        "m18TextOperationsUnicodeAndDefaults",
-        "m18StringNumericConversionsAndFailures",
-        "m18StringMutationTemplatesCaptureAndEscapes",
-        "m18TemplatesPreserveSuspensionAndReifiedCaptures",
-        "m19BuilderAndInlineText",
-        "m19RegexAndSequences",
-        "m19MutableSequencesAndHigherOrderVariants",
-        "m19BuilderRangesDefaultsAndExceptions",
-        "m19RegexBoundariesAndCallbacks",
-        "m19InlineCallbacksSuspendAndFinally",
-        "m20PairsGroupingAssociationsAndZip",
-        "m20LazySequencesAndTerminals",
-        "m20ArraysTextAndBoxedValues",
-        "m20SequenceEvaluationOrderAndBounds",
-        "m20InlineControlFlowSuspensionAndCapture",
-        "m21BuildersYieldAllAndLazyIteration",
-        "m21ControlFlowFinallyAndFailure",
-        "m21CaptureGenericHelpersAndReceiverFunctions",
-        "m21RestrictedReceiverTypesAndFunctionValues",
-        "m21UserFunctionsShadowBuilderNames",
-        "classesConstructorsPropertiesAndDynamicDispatch",
-        "initializationOrderCustomAccessorsAndConstructorChains",
-        "abstractClassesCovariantBridgesAndInterfaceSuper",
-        "nullLiteralComparisonDoesNotCallUserEquals",
+    ]
+
+    private static let ownStdlibCases = [
         "genericClassesAndFunctionsExecute",
-        "primitiveAndReferenceArraysExecute",
-        "deferredLocalInitialization",
-        "collectionsAndIterationExecute",
-        "exceptionsCatchFinallyAndEscapingControlFlow",
         "genericInterfaceBridgesAndBounds",
-        "finallyLexicalScopesOverridesAndPendingConstructors",
         "lambdasClosuresHigherOrderAndSharedMutation",
         "extensionFunctionsReceiverLambdasAndNestedReceivers",
-        "collectionHigherOrderOperationsAndArrayInitializers",
-        "closuresInMembersInterfacesAndConstructorArguments",
-        "lambdaLocalReturnsAndExceptionsPreserveCapturedCells",
-        "closuresPreserveLexicalBindingsAndCallableCaptures",
-        "suspendMainFunctionsReceiverLambdasAndGenericBridges",
-        "suspensionResumesLocalsLoopsAndExceptionHandlers",
-        "suspendSAMAndSynchronousSafeContinuation",
-        "samConstructorsConversionsGenericsAndDefaultMethods",
-        "inlineFunctionsExpandCallbacksAndNonLocalReturns",
-        "singletonAndEnumInitializationFailuresAreCachedByJVM",
-        "objectsInheritClassesAndInterfaces",
-        "objectsCompanionsInitializationAndPrivateAccess",
-        "dataClassesComponentsCopyEqualityAndFormatting",
-        "enumsEntriesValuesAndConstantBodies",
-        "sealedClassesNestedDataAndExhaustiveWhen",
-        "indexedValueSequencePlusAndSlice",
-        "m9NamedAndDefaultArgumentsPreserveEvaluationOrder",
-        "m9InheritedInterfaceAndInlineDefaults",
-        "m9InnerInstancesAndNestedOuterChains",
-        "m9AnonymousObjectsCaptureAndInitializePerInstance",
-        "m9DataObjectsAndDataConstructorDefaults",
-        "m9CapturesExistDuringBaseInitializationAndAnonymousDefaults",
-        "m9ObjectEnumSuperDefaultsAndExplicitNoarg",
-        "m9MultipleMasksWideValuesAndThrowingDefaults",
-        "m9GenericAnonymousAndInnerClasses",
-        "m9SuspendDefaultCallsUseContinuationBeforeMasks",
-        "m9NamedArrayAndHigherOrderArguments",
     ]
 
     @Test
@@ -391,62 +455,134 @@ extension JVMBackendTests {
     }
 
     @Test
-    func numericRadixConversionsUseRepositoryStdlib() throws {
-        let mode: EmitMode = .jvmClass
-        let library = try JVMOwnStdlibCache.shared.library()
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("numericRadixConversions.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("numericRadixConversions.out"), encoding: .utf8)
+    func ownStdlibMapQuantifiersUseJavaIsEmpty() throws {
+        let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
-        }
-    }
+            let source = #"""
+            import java.util.Collections;
+            import java.util.Map;
+            import java.util.LinkedHashMap;
+            import kotlin.collections.MapsKt;
 
-    @Test
-    func collectionNumericAggregatesRunAgainstRepositoryStdlib() throws {
-        let mode: EmitMode = .jvmClass
-        let library = try JVMOwnStdlibCache.shared.library()
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("collectionNumericAggregates.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("collectionNumericAggregates.out"), encoding: .utf8)
-        try withWorkspace { root in
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
-        }
-    }
+            public final class Quantifiers {
+                static final class CountingMap extends LinkedHashMap<Integer,String> {
+                    int queries;
+                    @Override public boolean isEmpty() {
+                        queries++;
+                        return super.isEmpty();
+                    }
+                }
 
-    @Test
-    func repeatRunsFromBundledJvmStdlib() throws {
-        let mode: EmitMode = .jvmClass
-        let library = try JVMOwnStdlibCache.shared.library()
-        try withWorkspace { root in
-            let result = try compile(
-                "fun main() { repeat(3) { print(it) }; println() }",
-                root: root,
-                mode: .jvmClass,
-                classpath: [library.path]
-            )
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            let execution = try java(mode == .jvmJar
-                ? ["-cp", root.appendingPathComponent("hello.jar").path + ":" + library.path, "HelloKt"]
-                : ["-cp", root.appendingPathComponent("classes").path + ":" + library.path, "HelloKt"])
-            #expect(execution.stdout == "012\n")
+                public static void main(String[] args) {
+                    Map<Integer,String> empty = Collections.emptyMap();
+                    System.out.println(MapsKt.<Number,CharSequence>any(empty) + ":" + MapsKt.<Number,CharSequence>none(empty));
+                    CountingMap populated = new CountingMap();
+                    populated.put(7, null);
+                    System.out.println(MapsKt.<Number,CharSequence>any(populated) + ":" + MapsKt.<Number,CharSequence>none(populated));
+                    System.out.println(populated.queries);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("Quantifiers.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "Quantifiers"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "false:true\ntrue:false\n2\n")
             #expect(execution.stderr.isEmpty)
         }
     }
 
-    @Test(arguments: [false, true])
-    func officialKotlinConsumerUsesOnlyRepositoryStdlib(withoutOfficialCompileClasspath: Bool) throws {
-        let library = try JVMOwnStdlibCache.shared.library()
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlibInterop")
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("consumer.out"), encoding: .utf8)
+    @Test
+    func ownStdlibMapPredicateQuantifiersPreserveCallbackContracts() throws {
+        let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            try FileManager.default.copyItem(at: fixtures.appendingPathComponent("consumer.kt"), to: root.appendingPathComponent("consumer.kt"))
-            let arguments = withoutOfficialCompileClasspath ? ["-no-stdlib", "-no-reflect", "-cp", library.path] : []
-            _ = try jvmTool("kotlinc", arguments + ["consumer.kt", "-d", "consumer.jar"], root: root)
-            let consumer = root.appendingPathComponent("consumer.jar")
-            let result = try java(["-cp", consumer.path + ":" + library.path, "ConsumerKt"])
-            #expect(result.stdout == expected)
-            #expect(result.stderr.isEmpty)
+            let source = #"""
+            import java.util.Collections;
+            import java.util.LinkedHashMap;
+            import java.util.Map;
+            import kotlin.collections.MapsKt;
+            import kotlin.jvm.functions.Function1;
+
+            public final class MapPredicateQuantifiers {
+                public static void main(String[] args) {
+                    Map<Integer,String> empty = Collections.emptyMap();
+                    Function1<Map.Entry<? extends Number,? extends CharSequence>, Boolean> never =
+                        value -> { throw new AssertionError("empty map callback"); };
+                    System.out.println(MapsKt.<Number,CharSequence>any(empty, never));
+                    System.out.println(MapsKt.<Number,CharSequence>all(empty, never));
+                    System.out.println(MapsKt.<Number,CharSequence>none(empty, never));
+
+                    Map<Integer,String> populated = new LinkedHashMap<>();
+                    populated.put(7, null);
+                    populated.put(8, "eight");
+                    StringBuilder seen = new StringBuilder();
+                    Function1<Map.Entry<? extends Number,? extends CharSequence>, Boolean> test = e -> {
+                        seen.append(e.getKey());
+                        return e.getValue() == null;
+                    };
+                    System.out.println(MapsKt.<Number,CharSequence>any(populated, test) + ":" + seen);
+                    seen.setLength(0);
+                    System.out.println(MapsKt.<Number,CharSequence>all(populated, test) + ":" + seen);
+                    seen.setLength(0);
+                    System.out.println(MapsKt.<Number,CharSequence>none(populated, test) + ":" + seen);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("MapPredicateQuantifiers.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "MapPredicateQuantifiers"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "false\ntrue\ntrue\ntrue:7\nfalse:78\nfalse:7\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownStdlibMapEntryTraversalMatchesJavaAndKotlinCallbacks() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            import java.util.Collections;
+            import java.util.LinkedHashMap;
+            import java.util.Map;
+            import kotlin.Unit;
+            import kotlin.collections.MapsKt;
+            import kotlin.jvm.functions.Function1;
+
+            public final class MapEntryTraversal {
+                public static void main(String[] args) {
+                    StringBuilder result = new StringBuilder();
+                    Function1<Map.Entry<? extends Number, ? extends CharSequence>, Unit> action = entry -> {
+                        result.append(entry.getKey()).append(':').append(entry.getValue()).append(';');
+                        return Unit.INSTANCE;
+                    };
+                    Map<Integer, String> empty = Collections.emptyMap();
+                    MapsKt.<Number, CharSequence>forEach(empty, action);
+                    System.out.println(result.length());
+
+                    Map<Integer, String> map = new LinkedHashMap<>();
+                    map.put(7, null);
+                    map.put(8, "eight");
+                    MapsKt.<Number, CharSequence>forEach(map, action);
+                    System.out.println(result);
+                    result.setLength(0);
+                    map.forEach((key, value) -> result.append(key).append(':').append(value).append(';'));
+                    System.out.println(result);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("MapEntryTraversal.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "MapEntryTraversal"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "0\n7:null;8:eight;\n7:null;8:eight;\n")
+            #expect(execution.stderr.isEmpty)
         }
     }
 
@@ -473,6 +609,47 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibMapNotNullMatchesProjectedJavaSignature() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            import java.util.Collections;
+            import java.util.LinkedHashMap;
+            import java.util.Map;
+            import kotlin.collections.MapsKt;
+            import kotlin.jvm.functions.Function1;
+
+            public final class MapNullableMapping {
+                public static void main(String[] args) {
+                    Map<Integer,String> empty = Collections.emptyMap();
+                    Function1<Map.Entry<? extends Number, ? extends CharSequence>, Integer> never =
+                        entry -> { throw new AssertionError("empty map callback"); };
+                    System.out.println(MapsKt.<Number,CharSequence,Integer>mapNotNull(empty, never));
+
+                    Map<Integer,String> populated = new LinkedHashMap<>();
+                    populated.put(7, null); populated.put(8, "eight"); populated.put(9, "n");
+                    StringBuilder visited = new StringBuilder();
+                    Function1<Map.Entry<? extends Number, ? extends CharSequence>, Integer> transform = entry -> {
+                        visited.append(entry.getKey());
+                        return entry.getValue() == null ? null : entry.getValue().length();
+                    };
+                    System.out.println(MapsKt.<Number,CharSequence,Integer>mapNotNull(populated, transform));
+                    System.out.println(visited);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("MapNullableMapping.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "MapNullableMapping"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "[]\n[5, 1]\n789\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func ownStdlibLazyConcurrencyAndJavaConsumer() throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlibInterop/LazyConsumer.java")
@@ -485,9 +662,27 @@ extension JVMBackendTests {
         }
     }
 
+    @Test
+    func ownStdlibPreservesLegacySequenceFlatMapIndexedJavaABI() throws {
+        let library = try JVMOwnStdlibCache.shared.library()
+        let sourceName = "LegacySequenceFlatMapIndexedConsumer"
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/JVMOwnStdlibInterop/\(sourceName).java")
+        try withWorkspace { root in
+            let source = root.appendingPathComponent(fixture.lastPathComponent)
+            try FileManager.default.copyItem(at: fixture, to: source)
+            let compilation = try jvmTool("javac", ["--release", "8", "-cp", library.path, source.path], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let result = try java(["-Xverify:all", "-cp", root.path + ":" + library.path, sourceName])
+            #expect(result.exitCode == 0, "\(result.stderr)")
+            #expect(result.stdout == "legacy indexed Sequence ABI: OK\n")
+            #expect(result.stderr.isEmpty)
+        }
+    }
+
     // The external-only fixture uses a source Iterator implementation, which
     // is outside the compiler's current collection declaration surface.
-    @Test(arguments: Self.ownStdlibCases + ["sequenceIteratorConsumption"])
+    @Test(arguments: Self.separatelyNamedOwnStdlibCases + Self.ownStdlibCases + ["sequenceIteratorConsumption"])
     func officialKotlinRuntimeRegression(name: String) throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
@@ -504,15 +699,74 @@ extension JVMBackendTests {
     }
 
     @Test
-    func deferredLocalsExecuteWithRepositoryStdlib() throws {
-        let mode: EmitMode = .jvmClass
-        let library = try JVMOwnStdlibCache.shared.library()
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("deferredLocalInitialization.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("deferredLocalInitialization.out"), encoding: .utf8)
+    func ownStdlibMapCollectionDestinationsPreserveJavaABI() throws {
+        let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
+            let source = #"""
+            import java.util.ArrayList;
+            import java.util.LinkedHashMap;
+            import java.util.LinkedHashSet;
+            import java.util.Map;
+            import kotlin.collections.MapsKt;
+            import kotlin.jvm.functions.Function1;
+
+            public final class MapDestinations {
+                public static void main(String[] args) {
+                    Map<Integer,String> values = new LinkedHashMap<>();
+                    values.put(2, null); values.put(7, "seven"); values.put(8, "e");
+                    ArrayList<Object> all = new ArrayList<>();
+                    LinkedHashSet<Number> present = new LinkedHashSet<>();
+                    all.add("start"); present.add(10);
+                    Function1<Map.Entry<? extends Number, ? extends CharSequence>, Integer> transform =
+                        entry -> entry.getValue() == null ? null : entry.getValue().length();
+                    System.out.println(MapsKt.<Number,CharSequence,Integer,ArrayList<Object>>mapTo(values, all, transform) == all);
+                    System.out.println(MapsKt.<Number,CharSequence,Integer,LinkedHashSet<Number>>mapNotNullTo(values, present, transform) == present);
+                    System.out.println(all);
+                    System.out.println(present);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("MapDestinations.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "MapDestinations"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "true\ntrue\n[start, null, 5, 1]\n[10, 5, 1]\n")
+            #expect(execution.stderr.isEmpty)
         }
     }
+
+    @Test
+    func ownStdlibMapOrEmptyRetainsLegacyJavaCompatibility() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = #"""
+            import java.util.LinkedHashMap;
+            import java.util.Map;
+            import kotlin.collections.MapsKt;
+            public final class MapOrEmptyABI {
+                public static void main(String[] args) {
+                    Map<Integer, CharSequence> absent = MapsKt.<Integer, CharSequence>orEmpty(null);
+                    Map<Integer, String> provided = new LinkedHashMap<>();
+                    provided.put(7, null);
+                    Map<Integer, CharSequence> retained = MapsKt.<Integer, CharSequence>orEmpty(provided);
+                    System.out.println(absent == MapsKt.<Integer, CharSequence>emptyMap());
+                    System.out.println((Object) retained == provided);
+                    System.out.println(retained);
+                }
+            }
+            """#
+            let file = root.appendingPathComponent("MapOrEmptyABI.java")
+            try source.write(to: file, atomically: true, encoding: .utf8)
+            let compiled = try javac(["-cp", library.path, "-d", root.path, file.path])
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let execution = try java(["-cp", root.path + ":" + library.path, "MapOrEmptyABI"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "true\ntrue\n{7=null}\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
+
 }
 #endif

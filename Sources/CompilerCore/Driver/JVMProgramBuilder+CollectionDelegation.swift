@@ -90,9 +90,12 @@ extension JVMProgramBuilder {
     }
 
     func prepareCollectionInterfaces() throws {
-        guard !context.options.stdlibOnly else { return }
         for symbol in sema.symbols.allSymbols() {
             guard let parent = sema.symbols.parentSymbol(for: symbol.id), let source = try? className(parent), source.hasPrefix("kotlin/collections/"), let owner = JVMClasspathIndex.collectionNames[String(source.split(separator: "/").last!)] else { continue }
+            // The producer still erases an actual Kotlin Map to java.util.Map.
+            // Reuse the existing JDK property contract instead of synthesizing
+            // a Kotlin-style getter on that erased platform interface.
+            if context.options.stdlibOnly, owner != "java/util/Map" || symbol.kind != .property { continue }
             let name = context.interner.resolve(symbol.name)
             let contract = Self.collectionMethods(owner)
             if symbol.kind == .function, let signature = sema.symbols.functionSignature(for: symbol.id) {

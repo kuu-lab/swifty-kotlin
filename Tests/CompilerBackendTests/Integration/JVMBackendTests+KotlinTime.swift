@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [false, true])
-    func kotlinTimeDurationSecondsAndMeasureTimeMatchKotlinc(useOfficialClasspath: Bool) throws {
+    @Test
+    func kotlinTimeDurationSecondsAndMeasureTimeMatchKotlincWithExplicitClasspath() throws {
         try withWorkspace { root in
             try runM11("""
             import kotlin.time.Duration
@@ -32,7 +32,7 @@ extension JVMBackendTests {
                 println(nullableSign(null))
             }
             """, expected: "3000\n-3000\n9223372036854775807\n-9223372036854775808\n3\n500\nfalse\ntrue\ntrue\ntrue\nnull\n",
-            mode: .jvmJar, root: root, useOfficialClasspath: useOfficialClasspath)
+            mode: .jvmJar, root: root, useOfficialClasspath: true)
         }
     }
 

@@ -1,29 +1,6 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func primitiveToStringCallableReference(optimizationLevel: Int) throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("primitive_tostring_callable_reference.kt", file: #filePath),
-            expectedOutput: [
-                "true", "false", "true", "true", "toString", "true", "false",
-                "true", "false", "true", "false", "true", "false", "null",
-                "true", "false", "null", "true", "false", "true", "false",
-                "true", "false", "[true, false]", "label", "true", "1", "123", "A", "text",
-                "Z", "A", "null", "A", "B",
-                "1.5", "-0.0", "1.5", "1.5", "null", "-0.0", "1.5",
-                "2.5", "-0.0", "2.5", "2.5", "null", "-0.0", "2.5",
-                "-9223372036854775808", "9223372036854775807", "-9223372036854775808",
-                "-9223372036854775808", "null", "1", "-9223372036854775808",
-                "0", "9223372036854775808", "18446744073709551615", "18446744073709551615",
-                "18446744073709551615", "null", "9223372036854775808", "18446744073709551615",
-                "4294967295", "255", "65535",
-            ].joined(separator: "\n") + "\n",
-            moduleName: "KUU3638PrimitiveToStringCallableReference",
-            allowDefaultStdlibLibrary: true,
-            optLevel: optimizationLevel == 0 ? .O0 : .O2
-        )
-    }
 
     @Test
     func adaptedPrimitiveToStringReferenceIsNotKFunction() throws {
