@@ -286,6 +286,22 @@ enum CompactMetadataIndex {
 }
 
 extension MetadataEncoder {
+    // Reservations are hints for producer-owned buffers, not format limits.
+    // Bound the optional eager allocation and retain the existing append path
+    // for larger outputs or any arithmetic that would overflow.
+    static let compactAssemblyReservationLimit = 64 * 1024 * 1024
+
+    static func compactAssemblyCapacity(_ lengths: [Int]) -> Int? {
+        var total = 0
+        for length in lengths {
+            guard length >= 0, length <= compactAssemblyReservationLimit - total else {
+                return nil
+            }
+            total += length
+        }
+        return total
+    }
+
     package func serializeCompactIndexed(_ records: [MetadataRecord]) -> Data {
         let lines = CompactMetadataIndex.bodyLines(from: serializedMetadataLines(records))
         let rows = zip(records, lines)
@@ -293,6 +309,10 @@ extension MetadataEncoder {
         var body = Data()
         body.reserveCapacity(lines.reduce(0) { $0 + $1.utf8.count + 1 })
         var table = Data()
+        let rowCount = min(records.count, lines.count)
+        if rowCount <= Self.compactAssemblyReservationLimit / CompactMetadataIndex.entrySize {
+            table.reserveCapacity(rowCount * CompactMetadataIndex.entrySize)
+        }
         var stringIndexOffset = 0
         var requests: [CompactMetadataRecordEncodeInput] = []
         requests.reserveCapacity(min(records.count, CompactMetadataIndex.recordBatchSize))
@@ -346,6 +366,11 @@ extension MetadataEncoder {
         CompactMetadataIndex.append(strings.entryCount, to: &result)
         CompactMetadataIndex.append(UInt32(strings.table.count), to: &result)
         CompactMetadataIndex.append(UInt32(CompactMetadataIndex.entrySize), to: &result)
+        if let capacity = Self.compactAssemblyCapacity([
+            result.count, strings.table.count, table.count, body.count,
+        ]) {
+            result.reserveCapacity(capacity)
+        }
         result.append(strings.table)
         result.append(table)
         result.append(body)
