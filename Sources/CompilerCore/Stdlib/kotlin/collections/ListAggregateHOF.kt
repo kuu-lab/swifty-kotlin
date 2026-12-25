@@ -40,38 +40,14 @@ public inline fun <T, R> List<T>.foldRightIndexed(initial: R, operation: (Int, T
     return accumulator
 }
 
-public inline fun <T> List<T>.reduceIndexed(operation: (Int, T, T) -> T): T {
-    if (size == 0) throw UnsupportedOperationException("Empty collection can't be reduced.")
-    var accumulator = this[0]
-    var i = 1
-    while (i < size) {
-        accumulator = operation(i, accumulator, this[i])
-        i += 1
-    }
-    return accumulator
-}
+public inline fun <T> List<T>.reduceIndexed(operation: (Int, T, T) -> T): T =
+    (this as Iterable<T>).reduceIndexed(operation)
 
-public inline fun <T> List<T>.reduceOrNull(operation: (T, T) -> T): T? {
-    if (size == 0) return null
-    var accumulator = this[0]
-    var i = 1
-    while (i < size) {
-        accumulator = operation(accumulator, this[i])
-        i += 1
-    }
-    return accumulator
-}
+public inline fun <T> List<T>.reduceOrNull(operation: (T, T) -> T): T? =
+    (this as Iterable<T>).reduceOrNull(operation)
 
-public inline fun <T> List<T>.reduceIndexedOrNull(operation: (Int, T, T) -> T): T? {
-    if (size == 0) return null
-    var accumulator = this[0]
-    var i = 1
-    while (i < size) {
-        accumulator = operation(i, accumulator, this[i])
-        i += 1
-    }
-    return accumulator
-}
+public inline fun <T> List<T>.reduceIndexedOrNull(operation: (Int, T, T) -> T): T? =
+    (this as Iterable<T>).reduceIndexedOrNull(operation)
 
 public inline fun <T> List<T>.reduceRight(operation: (T, T) -> T): T {
     if (size == 0) throw UnsupportedOperationException("Empty list can't be reduced.")

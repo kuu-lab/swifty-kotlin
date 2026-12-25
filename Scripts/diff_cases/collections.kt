@@ -2448,6 +2448,34 @@ private fun caseCodegenCollectionReduceIndexedReadsIterableReceivers() {
     println(values.reduceIndexed { index, acc, value -> index + acc - acc + value - value })
 }
 
+private class ForwardReduceDispatchProbe(private val count: Int, private val failure: Int) : AbstractList<Int>() {
+    var calls = ""
+    override val size: Int get() {
+        calls += "S"
+        if (failure == 2) throw IllegalStateException("reduce size")
+        return count
+    }
+    override fun get(index: Int): Int {
+        calls += "G"
+        return index + 1
+    }
+    override fun iterator(): Iterator<Int> {
+        calls += "I"
+        if (failure == 1) throw IllegalStateException("reduce iterator")
+        val inner = (if (count == 0) emptyList<Int>() else if (count == 1) listOf(1) else listOf(1, 2)).iterator()
+        return object : Iterator<Int> {
+            override fun hasNext(): Boolean {
+                calls += "H"
+                return inner.hasNext()
+            }
+            override fun next(): Int {
+                calls += "N"
+                return inner.next()
+            }
+        }
+    }
+}
+
 private fun caseCodegenCollectionReduceIndexedOrNullUsesListRuntime() {
     val empty = listOf<Int>().reduceIndexedOrNull { index, acc, value -> acc + index * value }
     println(empty)
@@ -2457,6 +2485,27 @@ private fun caseCodegenCollectionReduceIndexedOrNullUsesListRuntime() {
 
     val multi = listOf(1, 2, 3, 4).reduceIndexedOrNull { index, acc, value -> acc + index * value }
     println(multi)
+
+    for (mode in 0..2) {
+        for (scenario in 0..4) {
+            val count = when (scenario) { 0, 3 -> 0; 1 -> 1; else -> 2 }
+            val probe = ForwardReduceDispatchProbe(count, if (scenario < 3) 0 else scenario - 2)
+            val custom: List<Int> = probe
+            try {
+                val reduced = when (mode) {
+                    0 -> custom.reduceIndexed { index, acc, value -> probe.calls += "C"; index + acc + value }
+                    1 -> custom.reduceOrNull { acc, value -> probe.calls += "C"; acc + value }
+                    else -> custom.reduceIndexedOrNull { index, acc, value -> probe.calls += "C"; index + acc + value }
+                }
+                println(reduced)
+            } catch (e: UnsupportedOperationException) {
+                println(e.message)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
+    }
 }
 
 private fun case_list_reduce_indexed() {
