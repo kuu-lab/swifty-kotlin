@@ -1013,16 +1013,8 @@ public fun CharSequence.maxOrNull(): Char? {
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("maxWithOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public fun CharSequence.maxWith(comparator: Comparator<in Char>): Char {
-    if (isEmpty()) throw NoSuchElementException()
-    var max = this[0]
-    val lastIndex = this.length - 1
-    for (i in 1..lastIndex) {
-        val e = this[i]
-        if (comparator.compare(max, e) < 0) max = e
-    }
-    return max
-}
+public fun CharSequence.maxWith(comparator: Comparator<in Char>): Char =
+    maxWithOrNull(comparator) ?: throw NoSuchElementException()
 
 @SinceKotlin("1.4")
 public fun CharSequence.maxWithOrNull(comparator: Comparator<in Char>): Char? {
