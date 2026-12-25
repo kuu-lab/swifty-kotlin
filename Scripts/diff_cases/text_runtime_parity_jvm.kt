@@ -408,6 +408,32 @@ private fun caseOwnedM19BuilderAndInlineText() {
     println(m19BuilderEarly())
 }
 
+private class NotNullObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun notNullEscape(src: CharSequence): Int {
+    src.firstNotNullOfOrNull<String> { if (it == 'b') return 42 else null }
+    return -1
+}
+private fun caseCharSequenceFirstNotNull() {
+    val empty: CharSequence = ""
+    println(empty.firstNotNullOfOrNull<String> { error("empty") })
+    try { empty.firstNotNullOf<String> { error("empty") } } catch (e: NoSuchElementException) { println(e.message) }
+    val text: CharSequence = "abcd"; var calls = 0
+    println(text.firstNotNullOf { calls++; if (it == 'c') it.code else null }); println(calls)
+    println(text.firstNotNullOfOrNull { if (it == 'a') false else null })
+    println(text.firstNotNullOfOrNull<String> { null })
+    try { text.firstNotNullOf<String> { null } } catch (e: NoSuchElementException) { println(e.message) }
+    val o = NotNullObserved("abcd"); println(o.firstNotNullOfOrNull(transform = { if (it == 'b') "hit" else null })); println("${o.lengths}:${o.reads}")
+    println(notNullEscape("ab")); println(notNullEscape("ac"))
+    val b = StringBuilder("ab"); println(b.firstNotNullOfOrNull { if (it == 'a') b.append('z'); if (it == 'z') "live" else null }); println(b)
+}
+
 private fun caseOwnedM19RegexAndSequences() {
     val r = Regex("(?<word>[a-z]+)([0-9]+)?", RegexOption.IGNORE_CASE)
     println(r.pattern); println(r.matches("ABC12")); println(r.containsMatchIn("!ab!"))
@@ -818,6 +844,8 @@ fun main() {
     caseCharSequenceComparatorMinimumBounds()
     println("[owned_m19_regex_and_sequences]")
     caseOwnedM19RegexAndSequences()
+    println("[charsequence_first_not_null]")
+    caseCharSequenceFirstNotNull()
     println("[owned_m19_mutable_sequences_and_higher_order_variants]")
     caseOwnedM19MutableSequencesAndHigherOrderVariants()
     println("[owned_m19_builder_ranges_defaults_and_exceptions]")
