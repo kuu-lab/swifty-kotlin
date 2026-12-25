@@ -1241,6 +1241,10 @@ private fun case_string_sequence_bool() {
     println("true".toBooleanStrict())
     println("false".toBooleanStrict())
     try { "yes".toBooleanStrict() } catch (e: IllegalArgumentException) { println("caught: ${e.message}") }
+    for (input in listOf("true", "false", "TRUE", "False", "", " true", "false ", "ｔｒｕｅ")) {
+        println(input.toBooleanStrictOrNull())
+        try { println(input.toBooleanStrict()) } catch (e: IllegalArgumentException) { println("caught: ${e.message}") }
+    }
 }
 
 private fun case_string_single_predicate_early_exit() {

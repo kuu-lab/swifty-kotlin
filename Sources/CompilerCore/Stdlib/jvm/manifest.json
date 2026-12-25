@@ -120,6 +120,7 @@
     "kotlin/sequences/SequenceSortedNatural.kt",
     "kotlin/collections/ArrayDistinctBy.kt",
     "kotlin/text/HexFormatFactory.kt",
+    "kotlin/text/StringsParsingBoolean.kt",
     "kotlin/collections/IterableDistinctQuantifiers.kt",
     "kotlin/sequences/SequenceGroupingBy.kt",
     "kotlin/sequences/SequenceAllEqual.kt",
@@ -629,6 +630,7 @@
       "path": "kotlin/text/StringsParsingBoolean.kt",
       "virtualPath": "<kswiftk-jvm>/strict-boolean-parsing.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
