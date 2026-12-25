@@ -1,0 +1,217 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+@Suite
+struct MapKeyValueFilterDeclarationTests {
+    @Test
+    func declaredFiltersPreserveProjectedTypesAndPredicateParameters() throws {
+        let context = try kirContext(from: """
+        import kotlin.collections.filterKeys as keysThroughAlias
+        fun keys(values: Map<out Number, String?>): Map<Number, String?> =
+            values.keysThroughAlias<Number, String?>(predicate = { key: Number -> key.toInt() > 0 })
+        fun values(values: Map<out Number, String?>, keep: (String?) -> Boolean): Map<Number, String?> =
+            values.filterValues(predicate = keep)
+        fun safe(values: Map<Int, String?>?): Map<Int, String?>? =
+            values?.filterValues(predicate = { it == null })
+        fun Map<Int, String?>.filterValues(local: String): String = local
+        fun lexical(values: Map<Int, String?>): String = values.filterValues(local = "user")
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let calls = allExprIDs(in: ast, path: context.inputPath(), ctx: context) { _, expression in
+            switch expression {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                return ["filterValues", "keysThroughAlias"].contains(context.interner.resolve(name))
+            default:
+                return false
+            }
+        }
+        #expect(calls.count == 4)
+        for call in calls {
+            let arguments: [CallArgument]
+            switch ast.arena.expr(call) {
+            case let .memberCall(_, _, _, args, _), let .safeMemberCall(_, _, _, args, _):
+                arguments = args
+            default:
+                continue
+            }
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(binding.parameterMapping == [0: 0])
+            if arguments[0].label.map(context.interner.resolve) == "local" {
+                #expect(symbol.fqName.map(context.interner.resolve) == ["filterValues"])
+                continue
+            }
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(symbol.fqName.dropLast().map(context.interner.resolve) == ["kotlin", "collections"])
+            #expect(signature.typeParameterSymbols.count == 2)
+            #expect(binding.substitutedTypeArguments.count == 2)
+            #expect(!sema.bindings.isCollectionHOFLambdaExpr(arguments[0].expr))
+        }
+    }
+
+    @Test
+    func wrongLabelsAreRejected() throws {
+        _ = try semaContext(from: """
+        fun bad(values: Map<Int, String>) = values.filterValues(typo = { true })
+        """, expecting: [.error("KSWIFTK-SEMA-0002", containing: "overload", count: 1)],
+        includeStdlib: true, allowDefaultStdlibLibrary: true)
+    }
+
+    @Test
+    func noStdlibDoesNotFabricateMapFilters() throws {
+        _ = try semaContext(from: [
+            "package kotlin.collections\ninterface Map<K, V>",
+            "fun missing(values: Map<Int, String>) = values.filterValues { true }",
+        ], expecting: [.error("KSWIFTK-SEMA-0024", containing: "Unresolved member", count: 1)])
+    }
+}
+
+@Suite
+struct MapTransformDeclarationTests {
+    @Test
+    func declaredMapEntryTransformPreservesDeclaredTypeParameters() throws {
+        let context = try kirContext(from: """
+        import kotlin.collections.mapKeys as keysThroughAlias
+
+        fun keys(values: Map<out Number, String>): Map<String, String> =
+            values.keysThroughAlias<Number, String, String>(transform = { entry -> entry.key.toString() })
+        fun values(values: Map<out Number, String>): Map<Number, Int?> =
+            values.mapValues(transform = { (key, value) -> if (key.toInt() > 0) value.length else null })
+        fun safe(values: Map<Int, String>?, transform: (Map.Entry<Int, String>) -> Int): Map<Int, Int>? =
+            values?.mapValues(transform = transform)
+        fun Map<Int, String>.mapValues(local: String): String = local
+        fun lexical(values: Map<Int, String>): String = values.mapValues(local = "user")
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let calls = allExprIDs(in: ast, path: context.inputPath(), ctx: context) { _, expression in
+            switch expression {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                return ["mapValues", "keysThroughAlias"].contains(context.interner.resolve(name))
+            default:
+                return false
+            }
+        }
+        #expect(calls.count == 4)
+        for call in calls {
+            let arguments: [CallArgument]
+            switch ast.arena.expr(call) {
+            case let .memberCall(_, _, _, args, _), let .safeMemberCall(_, _, _, args, _):
+                arguments = args
+            default:
+                continue
+            }
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(binding.parameterMapping == [0: 0])
+            if arguments[0].label.map(context.interner.resolve) == "local" {
+                #expect(symbol.fqName.map(context.interner.resolve) == ["mapValues"])
+                continue
+            }
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(symbol.fqName.dropLast().map(context.interner.resolve) == ["kotlin", "collections"])
+            #expect(signature.typeParameterSymbols.count == 3)
+            #expect(binding.substitutedTypeArguments.count == 3)
+            #expect(!sema.bindings.isCollectionHOFLambdaExpr(arguments[0].expr))
+        }
+    }
+
+    @Test
+    func wrongLabelsAreRejected() throws {
+        _ = try semaContext(from: """
+        fun bad(values: Map<Int, String>) = values.mapValues(typo = { 1 })
+        """, expecting: [.error("KSWIFTK-SEMA-0002", containing: "overload", count: 1)],
+        includeStdlib: true, allowDefaultStdlibLibrary: true)
+    }
+
+    @Test
+    func noStdlibDoesNotFabricateMapTransforms() throws {
+        _ = try semaContext(from: [
+            "package kotlin.collections\ninterface Map<K, V>",
+            "fun missing(values: Map<Int, String>) = values.mapKeys { 1 }",
+        ], expecting: [.error("KSWIFTK-SEMA-0024", containing: "Unresolved member", count: 1)])
+    }
+}
+
+@Suite
+struct MapEntryMapDeclarationTests {
+    @Test
+    func mapReceiverBindsDeclaredEntryCallbackWithoutChangingOtherReceivers() throws {
+        let context = try kirContext(from: """
+        import kotlin.collections.map as entriesThroughAlias
+        import kotlin.collections.map
+
+        fun projected(values: Map<out Number, String?>): List<Int?> =
+            values.map(transform = { (key, value) -> if (key.toInt() > 0) value?.length else null })
+        fun aliased(values: Map<out Number, String?>): List<String> =
+            values.entriesThroughAlias<Number, String?, String>(transform = { it.key.toString() })
+        fun safe(values: Map<Int, String>?): List<String>? =
+            values?.map(transform = { it.value })
+
+        fun Map<Int, String>.map(label: String): String = label
+        fun lexical(values: Map<Int, String>): String = values.map(label = "user")
+        fun list(values: List<Int>): List<String> = values.map { it.toString() }
+        fun iterable(values: Iterable<Int>): List<String> = values.map { it.toString() }
+        fun sequence(values: Sequence<Int>): Sequence<String> = values.map { it.toString() }
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let map = try #require(context.symbol("kotlin.collections.Map"))
+        let calls = allExprIDs(in: ast, path: context.inputPath(), ctx: context) { _, expression in
+            switch expression {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                return ["map", "entriesThroughAlias"].contains(context.interner.resolve(name))
+            default:
+                return false
+            }
+        }
+        #expect(calls.count == 7)
+        var mapCalls = 0
+        for call in calls {
+            let arguments: [CallArgument]
+            switch ast.arena.expr(call) {
+            case let .memberCall(_, _, _, args, _), let .safeMemberCall(_, _, _, args, _):
+                arguments = args
+            default:
+                continue
+            }
+            guard let label = arguments[0].label.map(context.interner.resolve) else { continue }
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(binding.parameterMapping == [0: 0])
+            if label == "label" {
+                #expect(symbol.fqName.map(context.interner.resolve) == ["map"])
+                continue
+            }
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            let receiver = try #require(signature.receiverType)
+            guard case let .classType(nominalReceiver) = sema.types.kind(of: receiver) else {
+                Issue.record("Expected declared Map receiver"); continue
+            }
+            #expect(nominalReceiver.classSymbol == map)
+            #expect(signature.typeParameterSymbols.count == 3)
+            #expect(binding.substitutedTypeArguments.count == 3)
+            #expect(!sema.bindings.isCollectionHOFLambdaExpr(arguments[0].expr))
+            mapCalls += 1
+        }
+        #expect(mapCalls == 3)
+    }
+
+    @Test
+    func wrongMapLabelIsRejected() throws {
+        _ = try semaContext(from: """
+        fun invalid(values: Map<Int, String>) = values.map(typo = { 1 })
+        """, expecting: [.error("KSWIFTK-SEMA-0002", containing: "overload", count: 1)],
+        includeStdlib: true, allowDefaultStdlibLibrary: true)
+    }
+
+    @Test
+    func noStdlibDoesNotFabricateMapMap() throws {
+        _ = try semaContext(from: [
+            "package kotlin.collections\ninterface Map<K, V>",
+            "fun missing(values: Map<Int, String>) = values.map { 1 }",
+        ], expecting: [.error("KSWIFTK-SEMA-0024", containing: "Unresolved member", count: 1)])
+    }
+}
