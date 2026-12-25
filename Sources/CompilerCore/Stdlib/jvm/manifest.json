@@ -36,6 +36,7 @@
     "kotlin/ExperimentalStdlibApi.kt",
     "kotlin/OptIn.kt",
     "kotlin/OverloadResolutionByLambdaReturnType.kt",
+    "kotlin/sequences/SequenceMapDestinations.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
     "kotlin/collections/ArrayAssociateWithDestination.kt",
     "kotlin/collections/ArrayForEachIndexed.kt",
@@ -692,6 +693,14 @@
       "virtualPath": "<kswiftk-jvm>/string-delimiter-operations.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceMapDestinations.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-map-destinations-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/sequences/SequenceMapFilter.kt",
