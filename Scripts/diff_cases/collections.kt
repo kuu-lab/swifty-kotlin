@@ -1414,6 +1414,46 @@ private fun caseCodegenCollectionRandomOrNullReadsCollectionReceivers() {
     println(values.randomOrNull())
 }
 
+private class FoldRightDispatchProbe(private val count: Int, private val failure: Int) : AbstractList<Int>() {
+    var calls = ""
+    override val size: Int get() {
+        calls += "S"
+        return count
+    }
+    override fun isEmpty(): Boolean {
+        calls += "E"
+        return count == 0
+    }
+    override fun get(index: Int): Int {
+        calls += "G"
+        return index + 1
+    }
+    override fun listIterator(index: Int): ListIterator<Int> {
+        calls += "I"
+        if (failure == 1) throw IllegalStateException("backward iterator")
+        val inner = (if (count == 0) emptyList<Int>() else listOf(1, 2)).listIterator(index)
+        return object : ListIterator<Int> {
+            override fun hasPrevious(): Boolean {
+                calls += "H"
+                return inner.hasPrevious()
+            }
+            override fun previousIndex(): Int {
+                calls += "X"
+                if (failure == 2) throw IllegalStateException("previous index")
+                return inner.previousIndex()
+            }
+            override fun previous(): Int {
+                calls += "P"
+                if (failure == 3) throw IllegalStateException("previous")
+                return inner.previous()
+            }
+            override fun hasNext(): Boolean = inner.hasNext()
+            override fun next(): Int = inner.next()
+            override fun nextIndex(): Int = inner.nextIndex()
+        }
+    }
+}
+
 private fun case_list_fold_right() {
     val list = listOf(1, 2, 3, 4)
     // foldRight: ((1, (2, (3, (4, ""))))) → "1234"
@@ -1435,6 +1475,24 @@ private fun case_list_fold_right() {
         if (index == 0) item else acc
     })
     println(widened)
+
+    for (mode in 0..1) {
+        for (scenario in 0..4) {
+            val probe = FoldRightDispatchProbe(if (scenario == 0) 0 else 2, if (scenario < 2) 0 else scenario - 1)
+            val custom: List<Int> = probe
+            try {
+                val answer = if (mode == 0) {
+                    custom.foldRight(0) { item, acc -> probe.calls += "C"; item + acc }
+                } else {
+                    custom.foldRightIndexed(0) { index, item, acc -> probe.calls += "C"; index + item + acc }
+                }
+                println(answer)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
+    }
 }
 
 private fun case_list_get_or_null() {
