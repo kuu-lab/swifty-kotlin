@@ -417,16 +417,27 @@ final class OperatorLoweringPass: LoweringPass {
         nullablePrimitiveKind(exprID, arena: arena, types: types) != nil
     }
 
+    private func resolvedOperandType(
+        _ exprID: KIRExprID,
+        arena: KIRArena,
+        types: TypeSystem,
+        symbols: SymbolTable?
+    ) -> TypeID? {
+        guard let typeID = arena.exprType(exprID) else { return nil }
+        return symbols.flatMap {
+            resolvePrimitiveValueUpperBound(of: typeID, types: types, symbols: $0)
+        } ?? typeID
+    }
+
     private func nullablePrimitiveKind(
         _ exprID: KIRExprID,
         arena: KIRArena,
         types: TypeSystem?,
         symbols: SymbolTable? = nil
     ) -> PrimitiveType? {
-        guard let types, let typeID = arena.exprType(exprID) else { return nil }
-        let resolvedType = symbols.flatMap {
-            resolvePrimitiveValueUpperBound(of: typeID, types: types, symbols: $0)
-        } ?? typeID
+        guard let types,
+              let resolvedType = resolvedOperandType(exprID, arena: arena, types: types, symbols: symbols)
+        else { return nil }
         if case let .primitive(primitiveType, .nullable) = types.kind(of: resolvedType) {
             return primitiveType
         }
@@ -453,10 +464,9 @@ final class OperatorLoweringPass: LoweringPass {
         types: TypeSystem?,
         symbols: SymbolTable?
     ) -> PrimitiveType? {
-        guard let types, let typeID = arena.exprType(exprID) else { return nil }
-        let resolvedType = symbols.flatMap {
-            resolvePrimitiveValueUpperBound(of: typeID, types: types, symbols: $0)
-        } ?? typeID
+        guard let types,
+              let resolvedType = resolvedOperandType(exprID, arena: arena, types: types, symbols: symbols)
+        else { return nil }
         if case let .primitive(primitiveType, .nonNull) = types.kind(of: resolvedType) {
             return primitiveType
         }
@@ -469,10 +479,9 @@ final class OperatorLoweringPass: LoweringPass {
         types: TypeSystem?,
         symbols: SymbolTable?
     ) -> Bool {
-        guard let types, let typeID = arena.exprType(exprID) else { return false }
-        let resolvedType = symbols.flatMap {
-            resolvePrimitiveValueUpperBound(of: typeID, types: types, symbols: $0)
-        } ?? typeID
+        guard let types,
+              let resolvedType = resolvedOperandType(exprID, arena: arena, types: types, symbols: symbols)
+        else { return false }
         return types.nullability(of: resolvedType) != .nonNull
     }
 
