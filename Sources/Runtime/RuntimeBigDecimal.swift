@@ -397,8 +397,14 @@ public func __kk_bignum_multiply(
         do {
             let lhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(lhsRaw, caller: #function))
             let rhs = try runtimeBigDecimalParts(runtimeBigDecimalValue(rhsRaw, caller: #function))
-            let (scale, overflow) = lhs.scale.addingReportingOverflow(rhs.scale)
+            let (combinedScale, overflow) = lhs.scale.addingReportingOverflow(rhs.scale)
             guard !overflow else { throw RuntimeBigDecimalError.arithmetic("BigDecimal scale out of range") }
+            // JDK BigDecimal.multiply clamps an out-of-range preferred scale
+            // only when the receiver is zero; a nonzero receiver still throws,
+            // including when the other operand is zero.
+            let scale = lhs.digits == "0"
+                ? min(max(combinedScale, Int(Int32.min)), Int(Int32.max))
+                : combinedScale
             return try runtimeMakeBigDecimal(RuntimeBigDecimalParts(
                 digits: runtimeMultiplyMagnitudes(lhs.digits, rhs.digits),
                 negative: lhs.negative != rhs.negative,
