@@ -1,4 +1,4 @@
-import ParserProofs.PropertyAccessorToStub
+import ParserProofs.PropertyAccessAndDelegationPlans
 
 set_option warningAsError true
 

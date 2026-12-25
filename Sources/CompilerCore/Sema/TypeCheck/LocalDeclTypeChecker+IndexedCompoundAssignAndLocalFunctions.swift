@@ -890,6 +890,13 @@ extension LocalDeclTypeChecker {
         var parameterTypes: [TypeID] = []
         var paramSymbols: [SymbolID] = []
         for (index, param) in valueParams.enumerated() {
+            if isAnonymousFunction, let defaultValue = param.defaultValue {
+                sema.diagnostics.error(
+                    "KSWIFTK-SEMA-ANONYMOUS-DEFAULT-VALUE",
+                    "Anonymous functions cannot specify default values for their parameters.",
+                    range: ast.arena.exprRange(defaultValue) ?? range
+                )
+            }
             let paramType: TypeID = if let typeRefID = param.type {
                 driver.helpers.resolveTypeRef(
                     typeRefID,
