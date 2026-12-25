@@ -2068,6 +2068,12 @@ private fun caseCodegenCollectionShuffledPreservesElementsForListReceivers() {
     printShuffled(listOf(3, 1, 2))
     println(listOf(6, 4, 5).shuffled().sorted())
     println(listOf<Int>().shuffled())
+    val original = listOf<Int?>(4, null, 1, 4, 2)
+    val copied = original.toMutableList()
+    copied.shuffle(kotlin.random.Random(11))
+    println(original.shuffled(kotlin.random.Random(11)) == copied)
+    println(original)
+    println(listOf("single").shuffled(kotlin.random.Random(11)))
 }
 
 private fun printSingleOrNull(values: List<Int>) {
@@ -2301,6 +2307,13 @@ private fun caseListTransformsPrefixSuffixAndExceptions() {
     println(list.take(3))
     println(list.drop(2))
     println(list.reversed())
+    val iterable: Iterable<Int?> = object : Iterable<Int?> {
+        override fun iterator(): Iterator<Int?> = listOf(1, null, 1, 3).iterator()
+    }
+    println(iterable.reversed())
+    println(iterable.toList())
+    println(emptyList<Int>().reversed())
+    println(listOf("only").reversed())
     println(list.sorted())
     println(list.distinct())
     println(list.takeWhile { it > 2 })
