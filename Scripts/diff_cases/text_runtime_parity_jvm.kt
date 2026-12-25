@@ -86,6 +86,20 @@ private fun observeStringExtensionFormatDoesNotCaptureUserDeclaration(value: Any
 fun String.format(vararg args: Any?): String = "local:" + this + ":" + args.size
 private fun caseStringExtensionFormatDoesNotCaptureUserDeclaration() { observeStringExtensionFormatDoesNotCaptureUserDeclaration("value".format(1, 2)) }
 
+private fun caseStringBuilderAndBufferConstructorSnapshots() {
+    val builder = StringBuilder("ab")
+    val fromBuilder = String(stringBuilder = builder)
+    builder.append("c")
+    println(fromBuilder)
+    println(builder.toString())
+
+    val buffer = java.lang.StringBuffer("de")
+    val fromBuffer = String(stringBuffer = buffer)
+    buffer.append("f")
+    println(fromBuffer)
+    println(buffer.toString())
+}
+
 private fun caseRangedTextEncoding() {
     checkTextRuntime("abc".encodeToByteArray(1, 3, false).toList(), "[98, 99]")
     checkTextRuntime("abc".encodeToByteArray(1).toList(), "[98, 99]")
@@ -616,6 +630,8 @@ fun main() {
     ))
     println("[ranged_text_encoding]")
     caseRangedTextEncoding()
+    println("[string_builder_and_buffer_constructor_snapshots]")
+    caseStringBuilderAndBufferConstructorSnapshots()
     println("[nullable_and_inline_text_references]")
     caseNullableAndInlineTextReferences()
     println("[replace_first_char_names_and_text]")
