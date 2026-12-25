@@ -123,6 +123,25 @@ final class FlowLoweringPass: LoweringPass {
             }
         }
 
+        func operatorTagValue(for callee: InternedString) -> Int64 {
+            switch callee {
+            case mapName:
+                RuntimeFlowTag.map.rawValue
+            case filterName:
+                RuntimeFlowTag.filter.rawValue
+            case transformName:
+                RuntimeFlowTag.transform.rawValue
+            case catchName:
+                RuntimeFlowTag.catchHandler.rawValue
+            case retryName:
+                RuntimeFlowTag.retry.rawValue
+            case retryWhenName:
+                RuntimeFlowTag.retryWhen.rawValue
+            default:
+                RuntimeFlowTag.take.rawValue
+            }
+        }
+
         module.arena.transformFunctions { function in
             var updated = function
             let isFlowBuilderFunction =
@@ -294,22 +313,7 @@ final class FlowLoweringPass: LoweringPass {
                             callee == retryWhenName || callee == transformName) && arguments.count == 3),
                        flowExprIDs.contains(arguments[0].rawValue)
                     {
-                        let tagValue: Int64 = switch callee {
-                        case mapName:
-                            RuntimeFlowTag.map.rawValue
-                        case filterName:
-                            RuntimeFlowTag.filter.rawValue
-                        case transformName:
-                            RuntimeFlowTag.transform.rawValue
-                        case catchName:
-                            RuntimeFlowTag.catchHandler.rawValue
-                        case retryName:
-                            RuntimeFlowTag.retry.rawValue
-                        case retryWhenName:
-                            RuntimeFlowTag.retryWhen.rawValue
-                        default:
-                            RuntimeFlowTag.take.rawValue
-                        }
+                        let tagValue = operatorTagValue(for: callee)
                         let tag = appendIntConstant(tagValue)
                         let payload = arguments[1]
                         loweredBody.append(.call(callee: kkFlowEmitName, arguments: [arguments[0], payload, tag], result: result, canThrow: false))
@@ -461,22 +465,7 @@ final class FlowLoweringPass: LoweringPass {
                        arguments.count == 1,
                        flowExprIDs.contains(receiver.rawValue)
                     {
-                        let tagValue: Int64 = switch callee {
-                        case mapName:
-                            RuntimeFlowTag.map.rawValue
-                        case filterName:
-                            RuntimeFlowTag.filter.rawValue
-                        case transformName:
-                            RuntimeFlowTag.transform.rawValue
-                        case catchName:
-                            RuntimeFlowTag.catchHandler.rawValue
-                        case retryName:
-                            RuntimeFlowTag.retry.rawValue
-                        case retryWhenName:
-                            RuntimeFlowTag.retryWhen.rawValue
-                        default:
-                            RuntimeFlowTag.take.rawValue
-                        }
+                        let tagValue = operatorTagValue(for: callee)
                         let tag = appendIntConstant(tagValue)
                         loweredBody.append(.call(callee: kkFlowEmitName, arguments: [receiver, arguments[0], tag], result: result, canThrow: false))
                         if let result {
