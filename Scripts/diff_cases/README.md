@@ -289,3 +289,9 @@ inputs into executable suites.
   owned JVM class/stock-producer fixtures and their fixed adjacent outputs.
   Both declare Api/IntBase/IntLeaf, with explicit overrides versus inherited
   implementations respectively; do not merge their conflicting declarations.
+
+### Java numeric interop
+
+`java_numeric.kt` groups Native Java primitive wrapper methods, Math static imports/bridges,
+and Java seeded random-number interoperability. Keep these together rather than
+introducing one file per numeric regression.
