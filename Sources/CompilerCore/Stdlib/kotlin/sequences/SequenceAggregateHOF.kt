@@ -542,28 +542,22 @@ public fun <T> Sequence<T>.count(predicate: (T) -> Boolean): Int {
 // filter.
 @SinceKotlin("1.4")
 public fun Sequence<Double>.maxOrNull(): Double? {
-    val elements = this.toList()
-    if (elements.isEmpty()) return null
-    var max = elements[0]
-    var i = 1
-    val sz = elements.size
-    while (i < sz) {
-        max = kk_max_double(max, elements[i])
-        i += 1
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var max = iterator.next()
+    while (iterator.hasNext()) {
+        max = kk_max_double(max, iterator.next())
     }
     return max
 }
 
 @SinceKotlin("1.4")
 public fun Sequence<Float>.maxOrNull(): Float? {
-    val elements = this.toList()
-    if (elements.isEmpty()) return null
-    var max = elements[0]
-    var i = 1
-    val sz = elements.size
-    while (i < sz) {
-        max = kk_max_float(max, elements[i])
-        i += 1
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var max = iterator.next()
+    while (iterator.hasNext()) {
+        max = kk_max_float(max, iterator.next())
     }
     return max
 }
@@ -600,28 +594,22 @@ public fun <T : Comparable<T>> Sequence<T>.max(): T = maxOrNull() ?: throw NoSuc
 // through the receiver element-type filter.
 @SinceKotlin("1.4")
 public fun Sequence<Double>.minOrNull(): Double? {
-    val elements = this.toList()
-    if (elements.isEmpty()) return null
-    var min = elements[0]
-    var i = 1
-    val sz = elements.size
-    while (i < sz) {
-        min = comparisonMinOf(min, elements[i])
-        i += 1
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var min = iterator.next()
+    while (iterator.hasNext()) {
+        min = comparisonMinOf(min, iterator.next())
     }
     return min
 }
 
 @SinceKotlin("1.4")
 public fun Sequence<Float>.minOrNull(): Float? {
-    val elements = this.toList()
-    if (elements.isEmpty()) return null
-    var min = elements[0]
-    var i = 1
-    val sz = elements.size
-    while (i < sz) {
-        min = comparisonMinOf(min, elements[i])
-        i += 1
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var min = iterator.next()
+    while (iterator.hasNext()) {
+        min = comparisonMinOf(min, iterator.next())
     }
     return min
 }
