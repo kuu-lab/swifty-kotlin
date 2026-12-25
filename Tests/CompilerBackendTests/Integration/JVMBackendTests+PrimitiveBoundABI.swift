@@ -49,6 +49,22 @@ extension JVMBackendTests {
             #expect(execution.exitCode == 0)
             #expect(execution.stdout == "2.0\n2.0\n2\n2\n2\n2\nb\ntrue\nnull\nnull\n2\nOK\n2.0\n2.0\n2\n2.0\n")
             #expect(execution.stderr.isEmpty)
+
+            let numberFixture = "numberCoreMetadata.kt"
+            let numberFixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let numberSource = try String(contentsOf: numberFixtures.appendingPathComponent(numberFixture), encoding: .utf8)
+            let numberExpected = try String(contentsOf: numberFixtures.appendingPathComponent("numberCoreMetadata.out"), encoding: .utf8)
+            try numberSource.write(to: root.appendingPathComponent(numberFixture), atomically: true, encoding: .utf8)
+            let numberLibrary = try ownStdlibLibrary().path
+            let numberJar = root.appendingPathComponent("number-core.jar").path
+            let numberCompilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", numberLibrary, numberFixture, "-d", numberJar], root: root)
+            try #require(numberCompilation.exitCode == 0, "\(numberCompilation.stderr)")
+            let numberRun = try java(["-Xverify:all", "-cp", numberJar + ":" + numberLibrary, "NumberCoreMetadataKt"])
+            #expect(numberRun.exitCode == 0, "\(numberRun.stderr)")
+            #expect(numberRun.stderr.isEmpty)
+            #expect(numberRun.stdout == numberExpected)
             let consumer = """
             public class Consumer {
                 public static void main(String[] args) throws Exception {
@@ -67,6 +83,24 @@ extension JVMBackendTests {
             #expect(javaConsumer.exitCode == 0)
             #expect(javaConsumer.stdout == "2.0\nOK\n3.0\n")
             #expect(javaConsumer.stderr.isEmpty)
+
+            // External Kotlin uses our language primitive metadata for direct
+            // conversions, constant evaluation and callable references.
+            let fixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let fixture = "primitiveCharIntrinsicMetadata.kt"
+            let fixtureSource = try String(contentsOf: fixtures.appendingPathComponent(fixture), encoding: .utf8)
+            let expected = try String(contentsOf: fixtures.appendingPathComponent("primitiveCharIntrinsicMetadata.out"), encoding: .utf8)
+            try fixtureSource.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let own = try ownStdlibLibrary().path
+            let external = root.appendingPathComponent("primitive-char.jar").path
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", own, fixture, "-d", external], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let run = try java(["-Xverify:all", "-cp", external + ":" + own, "PrimitiveCharIntrinsicMetadataKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stderr.isEmpty)
+            #expect(run.stdout == expected)
         }
     }
 }

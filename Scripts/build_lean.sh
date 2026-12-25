@@ -55,8 +55,9 @@ hash_sorted_paths() {
 }
 
 source_fingerprint() {
-    {
-        uname -sm
+    local fingerprint
+    fingerprint=$({
+        uname -sm || return
         # Generated binding outputs are excluded: they are derived artifacts rewritten on every build.
         # LeanParser.swift is the Swift bridge. Its transport enums live in LeanEnumModels.swift.
         "${hash[@]}" Sources/CompilerCore/Sema/Models/SemanticsModels.swift Sources/CompilerCore/AST/ASTModels.swift \
@@ -69,10 +70,11 @@ source_fingerprint() {
             Sources/CompilerCore/AST/ASTExprModels.swift || return
         "${hash[@]}" Scripts/build_lean.sh "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
-        { python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --exclude-generated --format paths;
+        { python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --exclude-generated --format paths &&
             find "$source_dir/Bridge" -type f -name '*.c' ! -name 'TypedDispatch.c' ! -name 'TypedScalar.c'; } |
             LC_ALL=C sort | hash_sorted_paths
-    } | "${hash[@]}" | cut -d ' ' -f 1
+    } | "${hash[@]}" | cut -d ' ' -f 1) || return
+    printf '%s\n' "$fingerprint"
 }
 
 library_fingerprints() (
@@ -91,14 +93,19 @@ if [[ ${1:-} == --verify ]]; then
             exit 1
         fi
     done
+    if [[ ! -s "$binding_swift" ]]; then
+        echo 'error: Missing generated Lean Swift bindings. Run bash Scripts/build_lean.sh.' >&2
+        exit 1
+    fi
     current_sources=$(source_fingerprint)
     current_libraries=$(library_fingerprints "$resource_dir")
-    if [[ ! -s "$fingerprint_file" || $(<"$fingerprint_file") != "$current_sources"$'\n'"$current_libraries" ]]; then
+    current_binding=$("${hash[@]}" "$binding_swift")
+    if [[ ! -s "$fingerprint_file" || $(<"$fingerprint_file") != "$current_sources"$'\n'"$current_libraries"$'\n'"$current_binding" ]]; then
         echo 'error: Stale Lean parser resources. Run bash Scripts/build_lean.sh to regenerate them.' >&2
         exit 1
     fi
     current_id=$("${hash[@]}" < "$fingerprint_file" | cut -d ' ' -f 1)
-    if [[ ! -s "$build_id" || $(<"$build_id") != "$current_id" || ! -s "$binding_swift" ]]; then
+    if [[ ! -s "$build_id" || $(<"$build_id") != "$current_id" ]]; then
         echo 'error: Stale Lean parser build identity. Run bash Scripts/build_lean.sh.' >&2
         exit 1
     fi
@@ -162,8 +169,9 @@ compile_config_key() {
         echo "error: Unknown compile config key scope: $scope" >&2
         return 1
     fi
-    {
-        uname -sm
+    local fingerprint
+    fingerprint=$({
+        uname -sm || return
         printf 'scope=%s\n' "$scope"
         printf 'compiler=%s\n' "$c_compiler"
         command -v "$c_compiler" 2>/dev/null || printf '%s\n' "$c_compiler"
@@ -177,14 +185,15 @@ compile_config_key() {
         fi
         printf 'lean_headers:\n'
         (
-            cd "$lean_prefix/include"
+            cd "$lean_prefix/include" || return
             find . -type f -name '*.h' | LC_ALL=C sort | hash_sorted_paths
-        )
+        ) || return
         if [[ "$scope" == bridge ]]; then
             printf 'source_headers:\n'
-            find "$source_dir" -type f -name '*.h' ! -path "$source_dir/.lake/*" | LC_ALL=C sort | hash_sorted_paths
+            find "$source_dir" -type f -name '*.h' ! -path "$source_dir/.lake/*" | LC_ALL=C sort | hash_sorted_paths || return
         fi
-    } | "${hash[@]}" | cut -d ' ' -f 1
+    } | "${hash[@]}" | cut -d ' ' -f 1) || return
+    printf '%s\n' "$fingerprint"
 }
 
 if [[ ${1:-} == --print-compile-config-key ]]; then
@@ -437,6 +446,7 @@ fi
 {
     printf '%s\n' "$compiled_sources"
     library_fingerprints "$build_dir"
+    "${hash[@]}" "$binding_swift"
 } > "$build_dir/fingerprint"
 compiled_id=$("${hash[@]}" < "$build_dir/fingerprint" | cut -d ' ' -f 1)
 for artifact in "${libraries[@]}"; do

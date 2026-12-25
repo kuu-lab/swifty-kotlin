@@ -409,6 +409,15 @@ def fOptBytes (i : OptBytesIn) : OptBytesIn := i
 structure OptArrIn where x : Option (Array UInt64)
 def fOptArr (i : OptArrIn) : OptArrIn := i
 
+-- The projection is CallbackIn → (UInt64 → UInt32), not CallbackIn → UInt32.
+structure CallbackIn where reader : UInt64 → UInt32
+def fCallback (i : CallbackIn) : CallbackIn := i
+
+structure CallbackInputControl where value : UInt64
+
+structure CallbackOut where writer : UInt64 → Bool
+def fCallbackOut (_ : CallbackInputControl) : CallbackOut := ⟨fun _ => true⟩
+
 end ParserProofs.BadCases
 EOF
 
@@ -419,7 +428,7 @@ EOF
   ParserProofs.Runtime.ScalarFull \
   ParserProofs.Runtime.ScalarOptU32 >/dev/null)
 
-# Verify Describe.lean rejects every unsupported inductive / Option form.
+# Verify Describe.lean rejects unsupported inductive / Option / callback forms.
 for bad_fn in \
   ParserProofs.BadCases.fPayload \
   ParserProofs.BadCases.fRec \
@@ -430,6 +439,8 @@ for bad_fn in \
   ParserProofs.BadCases.fNestedOpt \
   ParserProofs.BadCases.fOptBytes \
   ParserProofs.BadCases.fOptArr \
+  ParserProofs.BadCases.fCallback \
+  ParserProofs.BadCases.fCallbackOut \
   ParserProofs.Types.usePrivate; do
   {
     printf 'import Lean\nimport ParserProofs.BadCases\nimport ParserProofs.Types\n'
@@ -441,7 +452,7 @@ for bad_fn in \
     exit 1
   fi
 done
-echo "PASS: Describe.lean rejected all unsupported inductive/Option forms"
+echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback forms"
 
 # Run Describe.lean and Generate.py on all 5 test modules.
 {

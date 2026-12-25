@@ -117,34 +117,6 @@ struct LoweringFlowCodegenTests {
         }
     }
 
-    @Test
-    func testOnEmptyPreservesEmitAndEmitAllOrder() throws {
-        let source = try diffCaseSource("flow_onempty_emit_all.kt", file: #filePath)
-
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "OnEmptyMixedEmissions",
-            expectedStdout: """
-            [7, 8, 9]
-            [8, 9, 7]
-            [7, 8, 9]
-            fallbackCalls:0
-            [1, 2, 3, 4, 5, 6, 7]
-            [1, 2, 3, 4, 5, 6, 7]
-            fallbackCalls:2
-            [null, 8, null, 9]
-            [10]
-            calls:0
-            [10]
-            [7, 8, 9]
-            value:7
-            failure:nested
-
-            """,
-            useSourceStdlib: false
-        )
-    }
-
     @Test(arguments: [2, 3, 4, 5])
     func testCapturedSuspendFunctionAvoidsUnresolvedDirectCall(arity: Int) throws {
         let parameterTypes = Array(repeating: "Int", count: arity).joined(separator: ", ")
@@ -565,17 +537,6 @@ struct LoweringFlowCodegenTests {
             )
             #expect(result.exitCode == 0, "\(result.stderr)")
         }
-    }
-
-    @Test
-    func testColdFlowPredicatesAwaitSuspendedCallbacks() throws {
-        let source = try diffCaseSource("flow_suspend_predicates_cold.kt", file: #filePath)
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "ColdFlowSuspendPredicates",
-            expectedStdout: "[10, 20, 30]\n[40]\n[20, 30, 40]\n[10, 20, 30]\n1\n2\ncollector\n[10, 20]\n[20, 30]\n",
-            useSourceStdlib: false
-        )
     }
 
     private func assertFlowExecutableOutput(

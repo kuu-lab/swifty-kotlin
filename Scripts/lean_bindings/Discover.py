@@ -14,6 +14,7 @@ DIRECTIVE = "-- @describe "
 def discover(runtime_dir: Path):
     modules = []
     describes = []
+    first_occurrence = {}
     for file in sorted(runtime_dir.iterdir(), key=lambda path: os.fsencode(path.name)):
         if (file.is_symlink() or not file.is_file() or not file.name.endswith(".lean")
                 or file.name == "TypedScalar.lean" or file.name.startswith("TypedDispatch")):
@@ -40,6 +41,10 @@ def discover(runtime_dir: Path):
                 raise ValueError(f"-- @describe function must be fully qualified: {file}: {line}")
             if not MODULE.fullmatch(module):
                 raise ValueError(f"Lean runtime module name must be alphanumeric: {file}")
+            operation = (abi, fn)
+            if operation in first_occurrence:
+                raise ValueError(f"Duplicate -- @describe {abi} {fn} in {file}; first declared in {first_occurrence[operation]}")
+            first_occurrence[operation] = file
             describes.append(f"#describe {abi} {fn}")
             has_describe = True
         if has_describe:

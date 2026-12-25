@@ -1,12 +1,6 @@
 import Foundation
 import RuntimeABI
 
-private func base64StringFromRaw(_ raw: Int) -> String? {
-    if raw == runtimeNullSentinelInt { return nil }
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: raw) else { return nil }
-    return extractString(from: ptr)
-}
-
 final class RuntimeBase64EncodingOutputStreamSink: RuntimeOutputStreamSink {
     private let downstream: RuntimeOutputStreamBox
     private let alphabet: [UInt8]
@@ -20,9 +14,11 @@ final class RuntimeBase64EncodingOutputStreamSink: RuntimeOutputStreamSink {
     }
 
     func write(_ data: Data) throws {
-        let buf = pending + Array(data)
+        let buf = pending.isEmpty ? Array(data) : pending + Array(data)
         var idx = 0
         var encoded: [UInt8] = []
+        let (encodedCount, overflow) = (buf.count / 3).multipliedReportingOverflow(by: 4)
+        if !overflow { encoded.reserveCapacity(encodedCount) }
         while idx + 2 < buf.count {
             let b0 = buf[idx]
             let b1 = buf[idx + 1]
@@ -84,7 +80,7 @@ private func makeBase64EncodingOutputStream(
 
 @_cdecl("__kk_output_stream_encodingWith")
 public func kk_output_stream_encodingWith(_ streamRaw: Int, _ alphabetRaw: Int, _ addPaddingRaw: Int) -> Int {
-    let alphabet = Array((base64StringFromRaw(alphabetRaw) ?? "").utf8)
+    let alphabet = Array((runtimeStringFromRaw(alphabetRaw) ?? "").utf8)
     let addPadding = addPaddingRaw != 0
     guard let encodingStream = makeBase64EncodingOutputStream(
         from: streamRaw,
