@@ -1,3 +1,30 @@
+namespace ParserProofs.Runtime.LSPCodeActionSourceRoute
+
+inductive SourceCodeActionRoute where
+  | none
+  | explicitEdits
+  | insertOverride
+  | removeConst
+  deriving DecidableEq
+
+def select (hasExplicitEdits : Bool) (diagnosticCode : String) : SourceCodeActionRoute :=
+  if hasExplicitEdits then .explicitEdits
+  else if diagnosticCode == "KSWIFTK-SEMA-OVERRIDE" then .insertOverride
+  else if diagnosticCode == "KSWIFTK-SEMA-0080" then .removeConst
+  else .none
+
+structure Input where
+  code : ByteArray
+  hasExplicitEdits : Bool
+
+structure Result where
+  route : SourceCodeActionRoute
+
+-- @describe word ParserProofs.Runtime.LSPCodeActionSourceRoute.run
+def run (input : Input) : Result :=
+  ⟨select input.hasExplicitEdits ((String.fromUTF8? input.code).getD "")⟩
+
+end ParserProofs.Runtime.LSPCodeActionSourceRoute
 
 namespace ParserProofs.Runtime.LSPHoverMarkdown
 
@@ -34,7 +61,7 @@ private def renderInput (input : Input) : Option String := do
   guard (afterType == input.bytes.size)
   render name kind type
 
--- @describe word
+-- @describe word ParserProofs.Runtime.LSPHoverMarkdown.run
 def run (input : Input) : Result :=
   match renderInput input with
   | none => ⟨false, #[]⟩
