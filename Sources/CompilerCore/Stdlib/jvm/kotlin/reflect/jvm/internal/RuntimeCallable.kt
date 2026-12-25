@@ -145,9 +145,10 @@ private class RuntimeJavaType(private val type: Any): KType {
     override fun toString(): String = classifier.toString()
 }
 private class RuntimeJavaTypeParameter(private val type: Any): KTypeParameter {
-    override val name: String get() = __jvmTypeVariableName(type)
+    private val variable: java.lang.reflect.TypeVariable<*> get() = type as java.lang.reflect.TypeVariable<*>
+    override val name: String get() = variable.getName()
     override val isReified: Boolean get() = false
-    override val upperBounds: List<KType> get() = __jvmTypeVariableBounds(type).map { javaRuntimeType(it) }
+    override val upperBounds: List<KType> get() = variable.getBounds().map { javaRuntimeType(it) }
     override fun equals(other: Any?): Boolean = other is RuntimeJavaTypeParameter && type == other.type
     override fun hashCode(): Int = runtimeTypeHash(name)
     override fun toString(): String = name

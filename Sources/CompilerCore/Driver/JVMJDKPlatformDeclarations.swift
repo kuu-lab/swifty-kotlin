@@ -461,6 +461,24 @@ extension JVMClasspathIndex {
                 method("java/lang/reflect/Field", "setBoolean", [object, .boolean], .unit),
                 method("java/lang/reflect/Field", "setInt", [object, .int], .unit),
             ]),
+            ("java/lang/reflect/AnnotatedElement", """
+            package java.lang.reflect
+            interface AnnotatedElement
+            """, 0x0601, "java/lang/Object", []),
+            ("java/lang/reflect/GenericDeclaration", """
+            package java.lang.reflect
+            interface GenericDeclaration : AnnotatedElement
+            """, 0x0601, "java/lang/Object", []),
+            ("java/lang/reflect/TypeVariable", """
+            package java.lang.reflect
+            interface TypeVariable<D : GenericDeclaration> : Type, AnnotatedElement {
+                fun getName(): kotlin.String
+                fun getBounds(): Array<Type>
+            }
+            """, 0x0601, "java/lang/Object", [
+                method("java/lang/reflect/TypeVariable", "getName", [], .string, interface: true),
+                method("java/lang/reflect/TypeVariable", "getBounds", [], .reference("[Ljava/lang/reflect/Type;", nullable: false), interface: true),
+            ]),
             ("java/util/Locale", """
             package java.util
             open class Locale {
