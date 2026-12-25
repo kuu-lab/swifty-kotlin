@@ -15,13 +15,12 @@ structure ArrayMemberFallbackDecision where
 
 def isKnownArrayMemberTag (tag : UInt8) : Bool :=
   match tag with
-  | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 => true
+  | 1 | 2 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 => true
   | _ => false
 
 def arrayMemberArityIsValid (tag argumentCount : UInt8) : Bool :=
   match tag with
   | 1 | 2 | 7 | 10 | 11 => argumentCount == 0
-  | 3 => argumentCount == 0
   | 4 => argumentCount == 2
   | 5 => argumentCount == 1 || argumentCount == 2 || argumentCount == 3 || argumentCount == 4
   | 6 | 8 | 9 => argumentCount == 1
@@ -29,14 +28,14 @@ def arrayMemberArityIsValid (tag argumentCount : UInt8) : Bool :=
 
 def arrayMemberReturnsCollection (tag : UInt8) : Bool :=
   match tag with
-  | 1 | 2 | 3 | 4 => true
+  | 1 | 2 | 4 => true
   | _ => false
 
 def arrayMemberResultKind (tag : UInt8) : UInt8 :=
   match tag with
   | 1 => 7
   | 2 => 8
-  | 3 | 4 => 6
+  | 4 => 6
   | 6 => 3
   | 7 => 1
   | 8 => 5
@@ -1544,11 +1543,6 @@ set_option warningAsError true
 
 namespace ParserProofs
 
-inductive FlatMapFamily where
-  | sequence
-  | iterable
-  deriving DecidableEq, Repr
-
 structure FlatMapCandidate where
   isFunction : Bool
   isSourceBacked : Bool
@@ -1560,19 +1554,17 @@ structure FlatMapCandidate where
   transformReturnsSequence : Bool
   deriving DecidableEq, Repr
 
-def candidateIsEligible (family : FlatMapFamily) (candidate : FlatMapCandidate) : Bool :=
+def candidateIsEligible (candidate : FlatMapCandidate) : Bool :=
   candidate.isFunction
     && candidate.isSourceBacked
     && candidate.hasSignature
     && candidate.parameterCount == 1
     && candidate.hasReceiver
-    && (match family with
-      | .sequence => true
-      | .iterable => candidate.receiverIsIterable)
+    && candidate.receiverIsIterable
 
-def candidateMatchesTransform (family : FlatMapFamily) (lambdaReturnsSequence : Bool)
+def candidateMatchesTransform (lambdaReturnsSequence : Bool)
     (candidate : FlatMapCandidate) : Bool :=
-  candidateIsEligible family candidate
+  candidateIsEligible candidate
     && candidate.hasTransformFunction
     && candidate.transformReturnsSequence == lambdaReturnsSequence
 
@@ -1582,11 +1574,11 @@ def firstCandidateIndex (predicate : FlatMapCandidate → Bool) :
   | candidate :: rest, index =>
       if predicate candidate then some index else firstCandidateIndex predicate rest (index + 1)
 
-def selectSourceBackedFlatMapOverload (family : FlatMapFamily) (lambdaReturnsSequence : Bool)
+def selectSourceBackedFlatMapOverload (lambdaReturnsSequence : Bool)
     (candidates : List FlatMapCandidate) : Option Nat :=
-  match firstCandidateIndex (candidateMatchesTransform family lambdaReturnsSequence) candidates 0 with
+  match firstCandidateIndex (candidateMatchesTransform lambdaReturnsSequence) candidates 0 with
   | some index => some index
-  | none => firstCandidateIndex (candidateIsEligible family) candidates 0
+  | none => firstCandidateIndex (candidateIsEligible) candidates 0
 
 
 end ParserProofs

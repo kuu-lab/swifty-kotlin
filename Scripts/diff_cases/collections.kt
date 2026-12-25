@@ -1567,6 +1567,11 @@ private fun case_list_fold_right() {
     // foldRightIndexed
     val indexed = list.foldRightIndexed("") { idx, item, acc -> "[$idx:$item]$acc" }
     println(indexed)  // [0:1][1:2][2:3][3:4]
+
+    val widened: Number = list.foldRightIndexed<Int, Number>(initial = 0L, operation = { index, item, acc ->
+        if (index == 0) item else acc
+    })
+    println(widened)
 }
 
 private fun case_list_get_or_null() {
@@ -4551,6 +4556,31 @@ private fun caseDeclaredMapPutAll() {
     println(lexicalMutableMapPutAllControl(input))
 }
 
+private fun lexicalMapFilterControl(source: Map<Int, String?>): String {
+    fun Map<Int, String?>.filter(marker: Pair<Int, String>): String = marker.second + size
+    return source.filter(7 to "local")
+}
+
+private fun caseDeclaredMapFilter() {
+    val raw = linkedMapOf<Int, String?>(7 to "seven", 2 to null, 9 to "nine")
+    val projected: Map<out Number, String?> = raw
+    val seen = mutableListOf<Number>()
+    val filtered: Map<Number, String?> = projected.filter(predicate = { entry ->
+        seen.add(entry.key)
+        entry.key != 7
+    })
+    println(filtered.entries.map { "${it.key}:${it.value}" })
+    println(seen)
+    println(raw.keys.toList())
+    val predicate: (Map.Entry<Int, String?>) -> Boolean = { it.value == null }
+    println(raw.filter(predicate).keys.toList())
+    val missing: Map<Int, String?>? = null
+    println(missing?.filter(predicate))
+    println(lexicalMapFilterControl(raw))
+    println(listOf(2, 7, 9).filter { it > 2 })
+    println(sequenceOf(2, 7, 9).filter { it > 2 }.toList())
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -7507,6 +7537,8 @@ fun main() {
     caseDeclaredMapGetOrPut()
     println("[declared_map_put_all]")
     caseDeclaredMapPutAll()
+    println("[declared_map_filter]")
+    caseDeclaredMapFilter()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")

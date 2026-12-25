@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.LocalFunctionFlowFacts
+import ParserProofs.Runtime.FlowFactRuntime
 import ParserProofs.TopLevelFunctionReachability
 
 section
