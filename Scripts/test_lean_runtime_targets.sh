@@ -190,6 +190,15 @@ if python3 -B "$fake_repo/Scripts/lean_bindings/RuntimeModules.py" --source-dir 
   echo "FAIL: RuntimeModules.py must reject Mathlib reachable from ParserRuntime" >&2
   exit 1
 fi
+# A runtime discovery failure must not produce a partial source fingerprint.
+if invalid_fp="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint 2>"$TMP_DIR/fingerprint-error")"; then
+  echo "FAIL: build_lean.sh fingerprint must reject a runtime-reachable proof-only import" >&2
+  exit 1
+fi
+if [[ -n "$invalid_fp" ]] || ! grep -Fq 'proof-only' "$TMP_DIR/fingerprint-error"; then
+  echo "FAIL: a failed runtime discovery must report the error without a fingerprint" >&2
+  exit 1
+fi
 rm -f "$fake_repo/Sources/LeanParser/ParserProofs/Runtime/Leak.lean" "$fake_repo/Sources/LeanParser/ParserProofs/UsesMathlib.lean"
 
 # 3. Verify Lake builds ParserRuntime independently of ParserProofs.
