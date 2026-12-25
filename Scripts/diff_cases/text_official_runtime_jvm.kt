@@ -521,12 +521,40 @@ private fun caseTemplateTryPreservesPrefixAndEvaluationOrder() {
     println(templateTrace)
 }
 
+private class ObservedRepeatSequence(private val size: Int) : CharSequence {
+    val trace = mutableListOf<String>()
+    private var counter = 0
+    override val length: Int
+        get() { trace.add("length"); return size }
+    override fun get(index: Int): Char {
+        trace.add("get:$index")
+        return ('a'.code + counter++).toChar()
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected")
+    override fun toString(): String {
+        trace.add("toString")
+        return "snapshot"
+    }
+}
+
 private fun caseCharSequenceRepeat() {
     val text: CharSequence = StringBuilder("α🌙")
     println(text.repeat(n = 2))
     println(text.repeat(n = 1))
     println(text.repeat(n = 0).length)
     println(try { text.repeat(n = -2); "unexpected" } catch (e: IllegalArgumentException) { e.message })
+    for (size in 0..2) {
+        for (count in 0..3) {
+            val source = ObservedRepeatSequence(size)
+            println("$size:$count:${source.repeat(count)}:${source.trace}")
+        }
+    }
+    val negative = ObservedRepeatSequence(1)
+    try {
+        negative.repeat(-1)
+    } catch (e: IllegalArgumentException) {
+        println("${e.message}:${negative.trace}")
+    }
 }
 
 private fun caseDeclaredCharSequenceLastIndex() {
