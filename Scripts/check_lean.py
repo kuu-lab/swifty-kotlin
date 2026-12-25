@@ -267,14 +267,30 @@ def generate_oracles(
             text=True,
             check=True,
         )
+        if not proc.stdout.strip():
+            raise ValueError(f"missing or empty Lean oracle: {formal_file}")
         out_path.write_text(proc.stdout, encoding="utf-8")
         outputs[formal_file] = out_path
     return outputs
 
 
 def verify_discovered_filters(
-    checks: list[LeanCheck], *, args: list[str], repo_root: Path, env: dict[str, str]
+    checks: list[LeanCheck], *, args: list[str], repo_root: Path, env: dict[str, str],
+    per_module: bool = False,
 ) -> bool:
+    # swiftbuild has per-target test products rather than a PackageTests
+    # bundle. List each selected product once, just as execution does below.
+    if per_module:
+        by_module: dict[str, list[LeanCheck]] = {}
+        for check in checks:
+            by_module.setdefault(check.module, []).append(check)
+        for module, module_checks in sorted(by_module.items()):
+            if not verify_discovered_filters(
+                module_checks, args=args, repo_root=repo_root,
+                env={**env, "SWIFT_TEST_PRODUCT": module},
+            ):
+                return False
+        return True
     # A combined filter can pass while an individual filter matches no tests.
     # Verify each original filter against the actual built test bundle.
     started = time.monotonic()
@@ -335,6 +351,21 @@ def main(argv: list[str] | None = None) -> int:
 
     modules_raw = env.get("LEAN_CHECK_MODULES", "")
     modules = {m.strip() for m in modules_raw.split(",") if m.strip()} if modules_raw else None
+    if modules_raw and not modules:
+        print("error: LEAN_CHECK_MODULES must contain at least one module", file=sys.stderr)
+        return 2
+    if modules is not None:
+        unknown_modules = modules - {check.module for check in checks}
+        if unknown_modules:
+            print(f"error: unknown Lean check modules: {', '.join(sorted(unknown_modules))}", file=sys.stderr)
+            return 2
+    if not any((scope == "all" or check.scope == scope)
+               and (modules is None or check.module in modules)
+               for check in checks):
+        print(f"error: no Lean regression checks selected for scope {scope}", file=sys.stderr)
+        return 2
+    # An actual shard may be empty; unlike an empty scope/module selection,
+    # that is intentional when more shards than checks are configured.
     selected = select_checks(checks, scope=scope, modules=modules, shard=shard)
     per_module = use_swiftbuild_product(env)
     groups = group_checks(selected, per_module=per_module)
@@ -363,7 +394,9 @@ def main(argv: list[str] | None = None) -> int:
     if skip_build and not oracle_output and (
         verify_discovery or (scope == "ffi" and "KSWIFTK_CI_TEST_SOURCES_JSON" in env)
     ):
-        if not verify_discovered_filters(selected, args=args, repo_root=repo_root, env=env):
+        if not verify_discovered_filters(
+            selected, args=args, repo_root=repo_root, env=env, per_module=per_module
+        ):
             return 1
     needed_oracles = {fname for group in groups for fname, _ in group.oracles}
     if oracle_output or oracle_input:
@@ -397,7 +430,7 @@ def main(argv: list[str] | None = None) -> int:
                 if (directory / "commit").read_text(encoding="utf-8").strip() != head:
                     raise ValueError("Lean oracle artifact does not match checkout HEAD")
                 for path in oracle_paths.values():
-                    if not path.is_file() or path.stat().st_size == 0:
+                    if not path.is_file() or not path.read_text(encoding="utf-8").strip():
                         raise ValueError(f"missing or empty Lean oracle: {path}")
             except (OSError, ValueError) as exc:
                 print(f"error: {exc}", file=sys.stderr)
