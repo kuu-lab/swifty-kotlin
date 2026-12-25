@@ -1,6 +1,7 @@
 import ParserProofs.JVMClassfile
 import BackendProofs.PhysicalValueClassPlans
 import ParserProofs.StdlibRuntimeSupport
+import ParserProofs.Runtime.DescriptionTransport
 
 namespace ParserProofs.Runtime.BoxingDecision
 
@@ -62,12 +63,8 @@ def readBasenameNominal (bytes : List UInt8) : Option (BasenameNominal × List U
   let (nominal, remaining) ← readText rest
   some (⟨basename, nominal⟩, remaining)
 
-def readBasenameNominals (bytes : List UInt8) : Nat → Option (List BasenameNominal × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-      let (entry, rest) ← readBasenameNominal bytes
-      let (entries, remaining) ← readBasenameNominals rest count
-      some (entry :: entries, remaining)
+def readBasenameNominals (bytes : List UInt8) (count : Nat) : Option (List BasenameNominal × List UInt8) :=
+  DescriptionTransport.readMany readBasenameNominal count bytes
 
 def readOptionalText (bytes : List UInt8) : Option (Option Text × List UInt8) := do
   let (present, rest) ← readU8 bytes
@@ -107,24 +104,16 @@ def readRow (bytes : List UInt8) : Option (Row × List UInt8) := do
       firstShellTypeParameter := firstShellTypeParameter
     } : Row), rest)
 
-def readRows (bytes : List UInt8) : Nat → Option (List Row × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-      let (row, rest) ← readRow bytes
-      let (rows, remaining) ← readRows rest count
-      some (row :: rows, remaining)
+def readRows (bytes : List UInt8) (count : Nat) : Option (List Row × List UInt8) :=
+  DescriptionTransport.readMany readRow count bytes
 
 def readNominalDecl (bytes : List UInt8) : Option (NominalDecl × List UInt8) := do
   let (kind, rest) ← readU8 bytes
   let (name, remaining) ← readText rest
   some (⟨kind, name⟩, remaining)
 
-def readNominalDecls (bytes : List UInt8) : Nat → Option (List NominalDecl × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-      let (decl, rest) ← readNominalDecl bytes
-      let (decls, remaining) ← readNominalDecls rest count
-      some (decl :: decls, remaining)
+def readNominalDecls (bytes : List UInt8) (count : Nat) : Option (List NominalDecl × List UInt8) :=
+  DescriptionTransport.readMany readNominalDecl count bytes
 
 def readSourceFile (bytes : List UInt8) : Option (SourceFile × List UInt8) := do
   let (packageFQName, rest) ← readTextListPrefixed bytes
@@ -144,12 +133,8 @@ def readSourceFile (bytes : List UInt8) : Option (SourceFile × List UInt8) := d
       decls := decls
     } : SourceFile), rest)
 
-def readSourceFiles (bytes : List UInt8) : Nat → Option (List SourceFile × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-      let (file, rest) ← readSourceFile bytes
-      let (files, remaining) ← readSourceFiles rest count
-      some (file :: files, remaining)
+def readSourceFiles (bytes : List UInt8) (count : Nat) : Option (List SourceFile × List UInt8) :=
+  DescriptionTransport.readMany readSourceFile count bytes
 
 def parseInput (bytes : List UInt8) : Option (List Row × List SourceFile) := do
   let (version, rest) ← readU32 bytes

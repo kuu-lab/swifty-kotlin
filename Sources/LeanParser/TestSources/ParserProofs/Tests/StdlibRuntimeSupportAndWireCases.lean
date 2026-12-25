@@ -331,3 +331,43 @@ end ParserProofs.Tests.RuntimeObjectDiscoveryWordPlan
 end
 
 end
+
+section
+
+/-! ## Bundled predeclare counted wire records -/
+
+namespace ParserProofs.Tests.BundledPredeclareCountedWire
+
+open ParserProofs.Runtime.BundledPredeclare
+
+private def u32 (n : Nat) : List UInt8 :=
+  (List.range 4).map fun i => UInt8.ofNat (n / 256^i)
+
+private def frame (xs : List UInt8) : List UInt8 := u32 xs.length ++ xs
+private def texts (xs : List (List UInt8)) : List UInt8 := u32 xs.length ++ xs.flatMap frame
+
+private def basename (n : UInt8) : List UInt8 := frame [n] ++ frame [n, 65]
+private def nominal (n : UInt8) : List UInt8 := [1] ++ frame [n]
+private def row (n : UInt8) : List UInt8 :=
+  texts [[107]] ++ [1] ++ texts [[n]] ++ texts [] ++ u32 1 ++ basename n ++ [0] ++
+    texts [] ++ texts [] ++ texts [] ++ [0]
+private def file (n : UInt8) : List UInt8 :=
+  texts [[107]] ++ frame [n] ++ [0, 1] ++ u32 1 ++ nominal n
+
+example : readBasenameNominals [255] 0 = some ([], [255]) := by decide
+example : (readBasenameNominals (basename 65 ++ basename 66 ++ [255]) 2).map
+    (fun (xs, rest) => (xs.map (·.basename), rest)) = some ([[65], [66]], [255]) := by decide
+example : readBasenameNominals (basename 65 ++ [0]) 2 = none := by decide
+example : (readRows (row 65 ++ row 66 ++ [255]) 2).map
+    (fun (xs, rest) => (xs.map (·.names), rest)) = some ([[[65]], [[66]]], [255]) := by decide
+example : readRows (row 65 ++ [0]) 2 = none := by decide
+example : (readNominalDecls (nominal 65 ++ nominal 66 ++ [255]) 2).map
+    (fun (xs, rest) => (xs.map (·.name), rest)) = some ([[65], [66]], [255]) := by decide
+example : readNominalDecls (nominal 65 ++ [0]) 2 = none := by decide
+example : (readSourceFiles (file 65 ++ file 66 ++ [255]) 2).map
+    (fun (xs, rest) => (xs.map (·.path), rest)) = some ([[65], [66]], [255]) := by decide
+example : readSourceFiles (file 65 ++ [0]) 2 = none := by decide
+
+end ParserProofs.Tests.BundledPredeclareCountedWire
+
+end
