@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.isDistantFuture
@@ -516,7 +517,43 @@ private fun caseObjectQualifiedCompoundAssignment() {
     println(assignmentProbeBox())
 }
 
+object GetterOnly {
+    var calls = ""
+    var value: Int = 1
+        get() { calls += "g"; return field }
+
+    fun incrementTwice(): Int {
+        value++
+        ++value
+        return value
+    }
+}
+
+class CompanionAccessors {
+    companion object {
+        var calls = ""
+        var value: Int = 1
+            get() { calls += "g"; return field }
+            set(newValue) { calls += "s"; field = newValue }
+
+        fun incrementTwice(): Int {
+            value++
+            ++value
+            return value
+        }
+    }
+}
+
+private fun caseObjectCompanionCustomAccessorIncDec() {
+    println(GetterOnly.incrementTwice())
+    println(GetterOnly.calls)
+    println(CompanionAccessors.incrementTwice())
+    println(CompanionAccessors.calls)
+}
+
 fun main() {
+    println("[object_companion_custom_accessor_incdec]")
+    caseObjectCompanionCustomAccessorIncDec()
     caseNonNullIdentityNullFold()
     println("[object_qualified_compound_assignment]")
     caseObjectQualifiedCompoundAssignment()
