@@ -96,11 +96,12 @@ def pushStringFrame (out : ByteArray) (text : String) : ByteArray :=
   let utf8 := text.toUTF8
   pushU64LE out utf8.size ++ utf8
 
-def packByteArray (bytes : ByteArray) : Array UInt64 := Id.run do
+/-- Append little-endian words, zero-padding only the final partial word.
+The existing prefix is preserved and no byte-length word is added. -/
+def appendPacked (initial : Array UInt64) (bytes : ByteArray) : Array UInt64 := Id.run do
   let total := bytes.size
   let wordCount := (total + 7) / 8
-  let mut words : Array UInt64 := Array.mkEmpty (wordCount + 1)
-  words := words.push (UInt64.ofNat total)
+  let mut words := initial
   for w in [0:wordCount] do
     let base := w * 8
     let mut word : UInt64 := 0
@@ -110,6 +111,9 @@ def packByteArray (bytes : ByteArray) : Array UInt64 := Id.run do
         word := word ||| (bytes[idx].toUInt64 <<< UInt64.ofNat (b * 8))
     words := words.push word
   return words
+
+def packByteArray (bytes : ByteArray) : Array UInt64 :=
+  appendPacked ((Array.mkEmpty ((bytes.size + 7) / 8 + 1)).push (UInt64.ofNat bytes.size)) bytes
 
 def packString (text : String) : Array UInt64 :=
   packByteArray text.toUTF8
