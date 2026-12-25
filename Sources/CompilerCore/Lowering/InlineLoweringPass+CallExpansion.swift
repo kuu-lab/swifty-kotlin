@@ -411,7 +411,6 @@ extension InlineLoweringPass {
                 // raw word in the reference array.
                 if calleeStr == "kk_array_set",
                    args.count > 2,
-                   loweredArgs.count > 2,
                    let types = ctx.sema?.types,
                    let originalElementType = module.arena.exprType(args[2]),
                    case .typeParam = types.kind(of: originalElementType),
@@ -451,11 +450,7 @@ extension InlineLoweringPass {
                        {
                            return substituted
                        }
-                       guard let substituted = inlineTypeSubstitution?.soleSubstitutedType
-                       else {
-                           return nil
-                       }
-                       return substituted
+                       return inlineTypeSubstitution?.soleSubstitutedType
                    }(),
                    let substitutedSeedType
                 {
