@@ -851,7 +851,8 @@ final class RuntimeWeakReferenceBox: @unchecked Sendable {
                     let isLive: Bool
                     switch referentKind {
                     case let .heap(generation):
-                        isLive = state.heapObjects[key]?.generation == generation
+                        guard let allocation = state.heapObjects[key] else { return false }
+                        isLive = allocation.generation == generation
                     case .runtimeObject:
                         isLive = runtimeObject != nil && state.objectPointers.contains(key)
                     case .immediate:
