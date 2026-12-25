@@ -197,6 +197,19 @@ case "$mode" in
         ;;
 esac
 
+# Validate before discovery: awk and shell arithmetic must interpret the
+# same decimal coordinates, and invalid shards must not become green no-ops.
+# Fifteen decimal digits fit both signed shell arithmetic and exact awk numbers.
+if [[ ! "$shard_count" =~ ^[1-9][0-9]*$ || ! "$shard_index" =~ ^(0|[1-9][0-9]*)$ ]] \
+    || (( ${#shard_count} > 15 || ${#shard_index} > 15 )); then
+    echo "shard_swift_tests.sh: shard count and index must be positive and nonnegative decimal integers, respectively (at most 15 digits)." >&2
+    exit 1
+fi
+if (( shard_index >= shard_count )); then
+    echo "shard_swift_tests.sh: shard index must be less than shard count." >&2
+    exit 1
+fi
+
 # shard_count defaults to 1 (no CI-level sharding), but every mode below
 # still lists tests and chunks the --filter regex. Dynamic mode uses
 # shard_interleave over individual test identifiers; static mode uses a
@@ -215,8 +228,6 @@ kswiftk_setup_compile_cache_env
 # Select the same build system used by build_swift_tests.sh.
 build_system_arg=()
 kswiftk_append_build_system_flag build_system_arg
-fast_build_list_args=()
-kswiftk_append_fast_build_flags fast_build_list_args "$SCRIPT_DIR/.." list
 
 # swiftbuild creates per-test-target products, so both `swift test list` and
 # `swift test` need to be told which product to load.
@@ -233,6 +244,8 @@ fi
 # Mode: dynamic — shard at the individual-test level via `swift test list`.
 # ---------------------------------------------------------------------------
 if [[ "$mode" == "dynamic" ]]; then
+    fast_build_list_args=()
+    kswiftk_append_fast_build_flags fast_build_list_args "$SCRIPT_DIR/.." list
     echo "shard_swift_tests.sh: listing tests matching '$list_filter'..." >&2
     if [[ -n "$list_exclude" ]]; then
         echo "shard_swift_tests.sh: excluding tests matching '$list_exclude'." >&2
@@ -335,7 +348,8 @@ find_exclusion=()
 if [[ -n "$exclude_subdirectory" ]]; then
     find_exclusion=(-path "$tests_dir/$exclude_subdirectory" -prune -o)
 fi
-mapfile -t all_type_records < <(
+declare -a all_type_records=()
+if ! type_records="$(
     find "$tests_dir" "${find_exclusion[@]}" -name '*.swift' -print0 \
         | xargs -0 awk '
             function emit_decl(line, decl, parts, count) {
@@ -429,16 +443,38 @@ mapfile -t all_type_records < <(
             }
 
             END {
+                # xargs can run multiple awk batches. Emit local weights
+                # even for extension-only batches and mark actual suites.
+                for (name in weights) {
+                    printf "%s\t%d\t%d\n", name, weights[name], (name in candidates)
+                }
                 for (name in candidates) {
-                    # Keep every suite visible to the sharder, including
-                    # suites whose source declaration has no explicit test
-                    # marker in the scanned file.
+                    if (!(name in weights)) {
+                        printf "%s\t0\t1\n", name
+                    }
+                }
+            }
+        ' \
+        | awk -F '\t' '
+            {
+                weights[$1] += $2
+                if ($3 == 1) candidates[$1] = 1
+            }
+            END {
+                # Add the original one-unit floor once per suite, globally.
+                for (name in candidates) {
                     printf "%s\t%d\n", name, weights[name] + 1
                 }
             }
         ' \
         | sort -t $'\t' -k1,1
-)
+)"; then
+    echo "shard_swift_tests.sh: static suite discovery failed." >&2
+    exit 1
+fi
+if [[ -n "$type_records" ]]; then
+    mapfile -t all_type_records <<< "$type_records"
+fi
 
 declare -A type_weights=()
 total_weight=0
@@ -453,7 +489,7 @@ echo "shard_swift_tests.sh: found $total candidate suite/class names with estima
 
 declare -a own_types=()
 if (( total > 0 )); then
-    mapfile -t own_types < <(
+    if ! assigned_types="$(
         printf '%s\n' "${all_type_records[@]}" \
             | sort -t $'\t' -k2,2nr -k1,1 \
             | awk -F '\t' -v requested_index="$shard_index" -v shard_total="$shard_count" '
@@ -476,7 +512,13 @@ if (( total > 0 )); then
                 }
             ' \
             | sort
-    )
+    )"; then
+        echo "shard_swift_tests.sh: static suite assignment failed." >&2
+        exit 1
+    fi
+    if [[ -n "$assigned_types" ]]; then
+        mapfile -t own_types <<< "$assigned_types"
+    fi
 fi
 
 own_weight=0
