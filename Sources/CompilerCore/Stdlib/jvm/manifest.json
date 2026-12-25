@@ -49,6 +49,7 @@
     "kotlin/sequences/SequenceAssociateWithDestination.kt",
     "kotlin/collections/ArrayForEachIndexed.kt",
     "kotlin/collections/MapNullableMapping/Maps.kt",
+    "kotlin/collections/IterableGroupDestinations.kt",
     "kotlin/collections/ArrayEmptyQuantifiers.kt",
     "kotlin/collections/MapCount/Maps.kt",
     "kotlin/collections/IterableSortedSet.kt",
@@ -401,6 +402,14 @@
       "path": "kotlin/internal/Annotations.kt",
       "virtualPath": "<kswiftk-jvm>/internal-annotations.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/collections/IterableGroupDestinations.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-group-destinations.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
       "path": "kotlin/collections/MapNullableMapping/Maps.kt",

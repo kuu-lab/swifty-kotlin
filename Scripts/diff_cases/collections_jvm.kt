@@ -3514,6 +3514,29 @@ private fun caseCollectionNullableEnds() {
     println(single.lastOrNull())
 }
 
+private fun escapeIterableGroupDestination(values: Iterable<Int>, destination: MutableMap<Int, MutableList<Int>>): Int {
+    values.groupByTo(destination) { if (it > 0) return it; it }
+    return -1
+}
+
+private fun caseIterableGroupDestinations() {
+    val values: Iterable<String?> = listOf("ab", null, "c", "de")
+    val bucket = mutableListOf<String?>("seed")
+    val destination = linkedMapOf<Any?, MutableList<String?>>(2 to bucket)
+    var trace = ""
+    val grouped = values.groupByTo(destination) { trace += "$it;"; it?.length }
+    println("grouped=$destination:${grouped === destination}:${destination[2] === bucket}:$trace")
+    val mapped = linkedMapOf<Any?, MutableList<Any?>>()
+    trace = ""
+    val transformed = values.groupByTo(mapped, { trace += "k:$it;"; it?.length }, { trace += "v:$it;"; it ?: "empty" })
+    println("transformed=$mapped:${transformed === mapped}:$trace")
+    val empty = emptyList<String?>()
+    println("empty=${empty.groupByTo(destination) { error("unexpected") } === destination}:$destination")
+    val escape = linkedMapOf<Int, MutableList<Int>>()
+    val escaped = escapeIterableGroupDestination(listOf(-1, 2, 4), escape)
+    println("escape=$escaped:$escape")
+}
+
 private fun caseCollectionRequiredEnds() {
     val list: List<String?> = listOf(null, "middle", "last")
     val asIterable: Iterable<String?> = list
@@ -4225,6 +4248,8 @@ fun main() {
     caseIterableSearch()
     println("[collection_nullable_ends]")
     caseCollectionNullableEnds()
+    println("[iterable_group_destinations]")
+    caseIterableGroupDestinations()
     println("[collection_required_ends]")
     caseCollectionRequiredEnds()
     println("[array_all_equal]")
