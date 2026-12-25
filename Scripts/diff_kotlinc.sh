@@ -142,6 +142,80 @@ validate_jvm_runtime_parity_marker() {
   fi
 }
 
+# The WASI lane consumes a kklib, not a linked Wasm stdlib executable.
+# Check the publication manifest and required paths before invoking tools.
+# The compiler still owns binary metadata / inline-body parsing and exact
+# bundled-source hash compatibility. Keep this preflight structural.
+validate_wasm_stdlib() {
+  local artifact="$1"
+  if ! command -v python3 >/dev/null; then
+    echo "python3 is required to validate WASM stdlib artifacts" >&2
+    return 1
+  fi
+  python3 - "$artifact" <<'PY_WASM_STDLIB'
+import json
+from pathlib import Path
+import sys
+
+artifact = sys.argv[1]
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+try:
+    root = Path(artifact).resolve(strict=True)
+    require(root.is_dir(), "artifact is not a directory")
+
+    def contained(field, path, directory=False):
+        require(isinstance(path, str) and bool(path), f"missing {field}")
+        candidate = (root / path).resolve(strict=True)
+        try:
+            candidate.relative_to(root)
+        except ValueError:
+            raise ValueError(f"{field} escapes the artifact") from None
+        require(candidate.is_dir() if directory else candidate.is_file(),
+                f"{field} is not a {'directory' if directory else 'regular file'}")
+        return candidate
+
+    with contained("manifest.json", "manifest.json").open("rb") as stream:
+        manifest = json.load(stream)
+
+    require(isinstance(manifest, dict), "manifest.json is not an object")
+    # LibraryDiscovery accepts format 1 and 2; the CLI maps wasm32-wasi
+    # to the canonical wasm32-unknown-wasi manifest target.
+    require(type(manifest.get("formatVersion")) is int and
+            manifest["formatVersion"] in (1, 2), "unsupported formatVersion")
+    require(manifest.get("target") == "wasm32-unknown-wasi",
+            "expected target wasm32-unknown-wasi")
+    require(manifest.get("libraryKind") == "stdlib", "expected libraryKind stdlib")
+    for field in ("moduleName", "stdlibManifestHash"):
+        require(isinstance(manifest.get(field), str) and bool(manifest[field]),
+                f"missing {field}")
+    # The importer intentionally tolerates missing metadata and defaults to
+    # metadata.bin. Preserve that historical contract, as well as empty or
+    # absent objects for Wasm and the optional bundled member index.
+    metadata = manifest.get("metadata")
+    if not isinstance(metadata, str) or not metadata:
+        metadata = "metadata.bin"
+    contained("metadata", metadata)
+    contained("inlineKIRDir", manifest.get("inlineKIRDir"), directory=True)
+    index = manifest.get("bundledMemberIndex")
+    if isinstance(index, str) and index:
+        contained("bundledMemberIndex", index)
+    else:
+        require(manifest.get("precomputedSyntheticStubs") is not True,
+                "precomputedSyntheticStubs requires bundledMemberIndex")
+    objects = manifest.get("objects")
+    if isinstance(objects, list) and all(isinstance(path, str) for path in objects):
+        for path in objects:
+            contained("objects entry", path)
+except (OSError, ValueError, RuntimeError) as error:
+    print(f"Invalid WASM stdlib artifact: {artifact}: {error}", file=sys.stderr)
+    sys.exit(1)
+PY_WASM_STDLIB
+}
+
 # Resolve selected inputs and their prerequisites before any dependency download
 # or stdlib producer. An excluded single-file target needs neither.
 selected=0
@@ -168,6 +242,11 @@ if [[ $selected -eq 0 ]]; then
   echo "Summary: total=0 failed=0 passed=0 xfailed=0 skipped=${#CASES[@]}"
   echo "No cases selected for DIFF_BACKEND=$DIFF_BACKEND" >&2
   exit 1
+fi
+# An invalid explicit Wasm artifact should never trigger dependency fetches
+# or a replacement stdlib build. An unselected lane already exited above.
+if [[ "$DIFF_BACKEND" == wasm && -n "${DIFF_WASM_STDLIB:-}" ]]; then
+  validate_wasm_stdlib "$DIFF_WASM_STDLIB" || exit 1
 fi
 if [[ $requires_coroutines -eq 1 && -z "$KOTLINC_CLASSPATH" ]]; then
   COROUTINES_JAR="${KOTLINC_COROUTINES_JAR:-$BUILD_DIR/kotlinx-coroutines-core-jvm-$COROUTINES_VERSION.jar}"
@@ -208,8 +287,8 @@ case "$DIFF_BACKEND" in
     if [[ -z "${DIFF_WASM_STDLIB:-}" ]]; then
       echo "Building WASM stdlib: $WASM_STDLIB"
       run_with_timeout "${DIFF_STDLIB_COMPILE_TIMEOUT:-600}" "$KSWIFTC" --target wasm32-wasi --stdlib-only --emit library -o "$WASM_STDLIB"
+      validate_wasm_stdlib "$WASM_STDLIB" || exit 1
     fi
-    [[ -d "$WASM_STDLIB" ]] || { echo "WASM stdlib not found: $WASM_STDLIB" >&2; exit 1; }
     case "$DIFF_ENGINE" in
       node) command -v "${NODE_BIN:-node}" >/dev/null || { echo "Node is required for DIFF_ENGINE=node" >&2; exit 1; } ;;
       wasmtime) command -v "${WASMTIME_BIN:-wasmtime}" >/dev/null || { echo "wasmtime is required for DIFF_ENGINE=wasmtime" >&2; exit 1; } ;;
