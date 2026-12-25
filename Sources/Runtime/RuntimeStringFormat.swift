@@ -369,6 +369,11 @@ private func runtimeFormatNominalClassName(typeID: Int64) -> String {
 }
 
 private func runtimeFormatString(_ template: String, values arguments: [RuntimeValue], locale: Locale? = nil) throws -> String {
+    // A literal template has no argument consumption or format validation.
+    // Keep the normal character-boundary budget truncation for larger inputs.
+    if template.utf8.count <= runtimeFormatMaxOutputBudget, !template.utf8.contains(0x25) {
+        return template
+    }
     let characters = Array(template)
     // Formatter validates the entire template before consuming any arguments.
     var validationCursor = 0
