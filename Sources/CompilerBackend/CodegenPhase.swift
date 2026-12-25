@@ -190,21 +190,6 @@ public final class CodegenPhase: CompilerPhase {
         if bitcodePath != nil {
             try fm.createDirectory(atPath: outputDir + "/bitcode", withIntermediateDirectories: true)
         }
-        // Bundled stdlib functions appear in every source-backed compilation unit. Use
-        // linkonce_odr there so the linker can deduplicate them. A stdlib artifact is the
-        // provider of those symbols, however; keeping its definitions externally visible
-        // prevents an O2 global-DCE pass from removing entry points that only consumers call.
-        let bundledFileIDs = Set(ctx.sourceManager.fileIDs()
-            .filter { ctx.sourceManager.origin(of: $0)?.isBundledStdlib == true }
-            .map(\.rawValue))
-        let bundledSymbolIDs: Set<SymbolID> = ctx.sema.map { sema in
-            Set(sema.symbols.allSymbols()
-                .filter { sym in
-                    guard let declSite = sym.declSite else { return false }
-                    return bundledFileIDs.contains(declSite.start.file.rawValue)
-                }
-                .map(\.id))
-        } ?? []
         let relativeObjectPaths: [String]
         if ctx.options.target.isWasm {
             // On wasm the artifact's .o is never linked (`LinkPhase` bypasses
@@ -223,7 +208,11 @@ public final class CodegenPhase: CompilerPhase {
                 fileFacadeNamesByFileID: fileFacadeNamesByFileID,
                 reflectionMetadataRecords: reflectionMetadataRecords,
                 reflectionMetadataSymbolPrefix: reflectionMetadataSymbolPrefix,
-                linkOnceODRSymbols: ctx.options.stdlibOnly ? [] : bundledSymbolIDs,
+                linkOnceODRSymbols: Self.libraryLinkOnceODRSymbols(
+                    stdlibOnly: ctx.options.stdlibOnly,
+                    sourceManager: ctx.sourceManager,
+                    symbols: ctx.sema?.symbols
+                ),
                 bitcodeOutputPath: bitcodePath
             )
             ctx.storeGeneratedObjectPath(outputDir + "/" + (relativeObjectPaths.first ?? "objects/\(ctx.options.moduleName)_0.o"))
@@ -288,6 +277,28 @@ public final class CodegenPhase: CompilerPhase {
                 )
             }
         }
+    }
+
+    // Bundled stdlib functions appear in every source-backed compilation unit.
+    // Use linkonce_odr there so the linker can deduplicate them. The stdlib
+    // artifact itself provides those symbols, so its definitions must remain
+    // externally visible. Do not build the discarded set for that producer.
+    static func libraryLinkOnceODRSymbols(
+        stdlibOnly: Bool,
+        sourceManager: SourceManager,
+        symbols: SymbolTable?
+    ) -> Set<SymbolID> {
+        guard !stdlibOnly, let symbols else { return [] }
+        let bundledFileIDs = Set(sourceManager.fileIDs()
+            .filter { sourceManager.origin(of: $0)?.isBundledStdlib == true }
+            .map(\.rawValue))
+        return Set(symbols.allSymbols()
+            .lazy
+            .filter { sym in
+                guard let declSite = sym.declSite else { return false }
+                return bundledFileIDs.contains(declSite.start.file.rawValue)
+            }
+            .map(\.id))
     }
 
     private func makeBackend(ctx: CompilationContext) throws -> LLVMBackend {
