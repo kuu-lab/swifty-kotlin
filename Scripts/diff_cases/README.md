@@ -130,6 +130,11 @@ inputs into executable suites.
   `array_constructor_reified_contracts_jvm.kt` retain original source and
   output files (only JVM diff markers added), because Swift ABI/official-runtime
   tests compile these fixtures as exact single or split consumer inputs.
+- `default_args_inherited_interface_implementation.kt` remains the exact
+  shared source for source-stdlib and separate library/consumer default-owner
+  tests. Its public interface, concrete base and leaf declarations must be split
+  at main, including the separate invalid consumer which rejects a base-class
+  call without the inherited default; Native parity covers cached execution.
 - `collections_class_runtime_parity_jvm.kt` and
   `stdlib_jar_runtime_parity_jvm.kt` keep JVM class and JAR emission
   coverage with official and self-hosted runtimes. Inlined grouping
