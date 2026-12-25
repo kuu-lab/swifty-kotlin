@@ -11,10 +11,12 @@ struct SequenceConversionVirtualCallTests {
 
         case chunked, chunkedExpandedTransform, unzip, partition
         case groupBy, associate, associateBy, associateWith
+        case zipWithNext, zipWithNextTransform
         case plus, plusCollection, plusElement, minus, minusElement
 
         var name: String {
             switch self {
+            case .zipWithNextTransform: "zipWithNext"
             case .plusCollection: "plus"
             case .chunkedExpandedTransform: "chunked"
             case .shuffledWithRandom: "shuffled"
@@ -27,7 +29,7 @@ struct SequenceConversionVirtualCallTests {
             switch self {
             case .shuffledWithRandom, .map, .filter, .flatMap, .flatMapIndexed, .chunked,
                  .plus, .plusCollection, .plusElement, .minus, .minusElement, .partition,
-                 .groupBy, .associate, .associateBy, .associateWith: 1
+                 .groupBy, .associate, .associateBy, .associateWith, .zipWithNextTransform: 1
             case .chunkedExpandedTransform: 3
             default: 0
             }
@@ -52,7 +54,7 @@ struct SequenceConversionVirtualCallTests {
         var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
         switch shape {
         case .asSequence, .chunked, .chunkedExpandedTransform, .unzip, .partition,
-             .groupBy, .associate, .associateBy, .associateWith:
+             .groupBy, .associate, .associateBy, .associateWith, .zipWithNext, .zipWithNextTransform:
             state.listExprIDs.insert(receiver.rawValue)
         case .requireNoNullsWithoutTracking: break
         default:

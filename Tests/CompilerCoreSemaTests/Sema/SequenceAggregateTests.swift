@@ -228,26 +228,36 @@ struct SequenceAggregateReceiverTypeTests {
         fun floatAverage(values: Sequence<Float>): Double = values.average()
         fun doubleAverage(values: Sequence<Double>): Double = values.average()
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let aliasSource = """
+        import kotlin.sequences.average as sequenceAverage
+
+        fun aliasedAverage(values: Sequence<Int>): Double = values.sequenceAverage()
+        """
+        let ctx = try semaContext(from: [source, aliasSource], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected the Sequence average-family to resolve, got \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let userFileID = try #require(ctx.sourceManager.fileIDs().first {
+        let userFileIDs = ctx.sourceManager.fileIDs().filter {
             ctx.sourceManager.origin(of: $0) == .user
-        })
-        let calls = memberCalls(
-            named: ["average"],
-            in: ast,
-            interner: ctx.interner,
-            userFileID: userFileID
-        )
-        #expect(calls.count == 6, "Expected six user Sequence average calls, got \(calls)")
+        }
+        #expect(userFileIDs.count == 2)
+        let calls = userFileIDs.flatMap { userFileID in
+            memberCalls(
+                named: ["average", "sequenceAverage"],
+                in: ast,
+                interner: ctx.interner,
+                userFileID: userFileID
+            )
+        }
+        #expect(calls.count == 7, "Expected seven user Sequence average calls, got \(calls)")
 
         for callID in calls {
             let binding = try #require(sema.bindings.callBinding(for: callID))
             #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
             #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == nil)
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", "average"])
 
             let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
             #expect(signature.returnType == sema.types.doubleType)

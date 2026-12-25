@@ -511,11 +511,15 @@ enum WasmRuntimeHelpers {
     ]
 
     private static let fixedArityHelpers = [
+        "__kk_string_codePointCount": 1,
+        "__kk_string_codePointCount_from": 2,
+        "__kk_string_codePointCount_range": 3,
         "kk_primitive_identity": 1,
         "kk_char_toDouble": 1,
         "__kk_char_numeric_value": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_encodeToByteArray_range_flat": 3,
+        "__kk_builder_list_new": 1,
         "__kk_string_compareTo_member": 2,
         "__kk_string_intern": 1,
         "kk_char_toIntOrNull": 1,
@@ -905,6 +909,34 @@ enum WasmRuntimeHelpers {
                 arrayLocal: 0, countLocal: nil, objectLocal: 1
             )
             code.localGet(1)
+        case "__kk_builder_list_new":
+            extraLocals = 2
+            // The Native bridge clamps negative internal capacity hints to
+            // zero. The public buildList overload validates its capacity.
+            code.localGet(0)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LtS)
+            code.openIf(result: .i64)
+            code.i64Const(0)
+            code.elseBranch()
+            code.localGet(0)
+            code.end()
+            // Preflight the requested storage using the checked allocation
+            // path. The raw builder ABI is nonthrowing, so a failed allocation
+            // must trap instead of returning a zero handle or using bad storage.
+            emitHelperCall(&code, ctx: ctx, "kk_array_of_nulls", 1)
+            code.localTee(1)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            code.op(WasmOpcode.unreachable)
+            code.end()
+            // The builder is not an ArrayList. It uses the ordinary List
+            // carrier with writable storage until __kk_builder_list_freeze.
+            emitListBoxBody(
+                &code, ctx: ctx, typeID: L.listTypeID, readOnly: false,
+                arrayLocal: 1, countLocal: nil, objectLocal: 2
+            )
+            code.localGet(2)
         case "__kk_builder_list_freeze", "__kk_array_list_is_read_only":
             extraLocals = 0
             emitListFreezeOrReadOnlyBody(&code, ctx: ctx, freeze: name == "__kk_builder_list_freeze")
@@ -2453,6 +2485,10 @@ enum WasmRuntimeHelpers {
         case "$__kk_wasm_console_printable_string":
             extraLocals = 8
             emitConsolePrintableStringBody(&code, ctx: ctx)
+        case "__kk_string_codePointCount", "__kk_string_codePointCount_from",
+             "__kk_string_codePointCount_range":
+            extraLocals = 9
+            emitStringCodePointCountBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "$__kk_wasm_string_utf16_step":
             extraLocals = 4
             emitStringUTF16StepBody(&code, ctx: ctx)
