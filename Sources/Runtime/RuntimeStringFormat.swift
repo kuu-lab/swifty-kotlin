@@ -1326,11 +1326,20 @@ private func runtimeRenderDateTime(
         return (value < 0 ? "-" : "") + padding + digits
     }
 
-    let formatter = DateFormatter()
-    formatter.locale = locale
-    formatter.timeZone = calendar.timeZone
-    formatter.calendar = calendar
+    // Numeric date/time conversions never use a localized name. Defer the
+    // Foundation formatter until a symbol is actually requested.
+    var cachedFormatter: DateFormatter?
     func symbol(_ format: String) -> String {
+        let formatter: DateFormatter
+        if let cachedFormatter {
+            formatter = cachedFormatter
+        } else {
+            formatter = DateFormatter()
+            formatter.locale = locale
+            formatter.timeZone = calendar.timeZone
+            formatter.calendar = calendar
+            cachedFormatter = formatter
+        }
         formatter.dateFormat = format
         return formatter.string(from: date)
     }
