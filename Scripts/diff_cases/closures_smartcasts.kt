@@ -2,6 +2,7 @@
 import kotlin.ExperimentalContextParameters
 import kotlin.reflect.KCallable
 import kotlin.reflect.KFunction
+import kotlin.reflect.KProperty
 import kotlin.coroutines.Continuation
 import kotlinx.coroutines.channels.*
 import kotlin.coroutines.EmptyCoroutineContext
@@ -2248,6 +2249,16 @@ fun main() {
     caseChannelCloseCallableClosureABI()
     println("[object_literal_capture_independent_instances_execution]")
     caseObjectLiteralCaptureIndependentInstancesExecution()
+    println("[recursive_local_function_captures]")
+    caseRecursiveCaptureMigration0()
+    println("[recursive_local_function_capture_controls]")
+    caseRecursiveCaptureMigration1()
+    println("[three_level_recursive_local_functions]")
+    caseRecursiveCaptureMigration2()
+    println("[captured_local_function_array_access]")
+    caseRecursiveCaptureMigration3()
+    println("[captured_local_function_array_multiple_parameters]")
+    caseRecursiveCaptureMigration4()
     println("[nested_object_literal_lazy_delegate_capture_execution]")
     caseNestedObjectLiteralLazyDelegateCaptureExecution()
     println("[string_builder_append_receiver_lambda]")
@@ -2398,6 +2409,143 @@ private fun caseCodegenCompilesScopeFunctions() {
     println(built.x + built.y)
     println("Hello".also { println(it.length) }.length)
     println(with("Hello") { length })
+}
+
+class RecursiveCaptureSearch(private val goal: Int) {
+    fun traverse(next: (Int) -> List<Pair<Int, Int>>): Int {
+        var best = 0
+        val visited = mutableSetOf<Int>()
+        fun walk(place: Int, steps: Int): Int {
+            if (place == goal) {
+                best = maxOf(steps, best)
+                return best
+            }
+            visited += place
+            next(place).filter { (p, _) -> p !in visited }
+                .forEach { (p, distance) -> walk(p, distance + steps) }
+            visited -= place
+            return best
+        }
+        return walk(0, 0)
+    }
+}
+
+private fun caseRecursiveCaptureMigration0() {
+    println(RecursiveCaptureSearch(2).traverse { place -> if (place < 2) listOf(place + 1 to 1) else emptyList() })
+}
+
+
+fun recursiveCapturePlain(): Int {
+    fun factorial(n: Int): Int = if (n <= 1) 1 else n * factorial(n - 1)
+    return factorial(5)
+}
+
+fun recursiveCaptureMutable(): Int {
+    var count = 0
+    fun walk(n: Int) {
+        count++
+        if (n > 0) walk(n - 1)
+    }
+    walk(5)
+    return count
+}
+
+class RecursiveCaptureMember(private val base: Int) {
+    fun run(): Int {
+        fun walk(n: Int): Int = if (n == 0) base else walk(n - 1) + 1
+        return walk(3)
+    }
+}
+
+fun recursiveCaptureInvokeStep(n: Int, action: (Int) -> Int): Int = action(n)
+
+fun recursiveCaptureNestedLambda(): Int {
+    var count = 0
+    val base = 10
+    fun walk(n: Int): Int {
+        count++
+        if (n == 0) return base + count
+        return recursiveCaptureInvokeStep(n - 1) { next -> recursiveCaptureInvokeStep(next) { walk(it) } }
+    }
+    return walk(2)
+}
+
+class RecursiveCaptureDelegate(private val value: Int) {
+    operator fun getValue(receiver: Any?, property: KProperty<*>): Int = value
+}
+
+fun recursiveCaptureDelegated(): Int {
+    val value by RecursiveCaptureDelegate(7)
+    fun walk(n: Int): Int {
+        if (n == 0) return value
+        return recursiveCaptureInvokeStep(n - 1) { walk(it) }
+    }
+    return walk(2)
+}
+
+fun recursiveCaptureBoxed(): Int {
+    val value = 7
+    val first = { value }
+    val second = { first() }
+    return second()
+}
+
+private fun caseRecursiveCaptureMigration1() {
+    println(recursiveCapturePlain())
+    println(recursiveCaptureMutable())
+    println(RecursiveCaptureMember(13).run())
+    println(recursiveCaptureNestedLambda())
+    println(recursiveCaptureDelegated())
+    println(recursiveCaptureBoxed())
+}
+
+
+fun threeLevelRecursionBox(): String {
+    var calls = 0
+    fun foo(x: Int) {
+        fun bar(y: Int) {
+            fun baz(z: Int) {
+                calls++
+                foo(z - 1)
+            }
+            baz(y)
+        }
+        if (x > 0) bar(x)
+    }
+    foo(3)
+    return calls.toString()
+}
+
+private fun caseRecursiveCaptureMigration2() {
+    println(threeLevelRecursionBox())
+}
+
+
+fun captureIndexedArrayOuter(n: Int) {
+    fun inner(k: Int, c: IntArray) {
+        c[k] = 7
+        println(n)
+    }
+    val c = IntArray(4)
+    inner(1, c)
+    println(c[1])
+}
+private fun caseRecursiveCaptureMigration3() {
+    captureIndexedArrayOuter(4)
+}
+
+
+fun captureMultipleParamsOuter(prefix: String, multiplier: Int) {
+    fun updateAndPrint(index: Int, arr: IntArray, value: Int, label: String) {
+        arr[index] = value * multiplier
+        println(prefix + label + ": " + arr[index])
+    }
+    val arr = IntArray(3)
+    updateAndPrint(2, arr, 5, "item")
+    println(arr[2])
+}
+private fun caseRecursiveCaptureMigration4() {
+    captureMultipleParamsOuter("test_", 10)
 }
 
 private class ScopeFunctionFixtureBox {
