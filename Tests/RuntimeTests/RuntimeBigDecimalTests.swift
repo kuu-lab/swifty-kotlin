@@ -167,6 +167,29 @@ struct RuntimeBigDecimalTests {
     }
 
     @Test
+    func testBigDecimalComparisonAndNarrowingIgnoreInsignificantZeros() {
+        let zero = makeBigDecimal("-0.0")
+        let tinyZero = makeBigDecimal("0E-2147483647")
+        #expect(__kk_bignum_compareTo(zero, tinyZero) == 0)
+        #expect(__kk_bignum_toDouble(tinyZero) == 0)
+        #expect(__kk_bignum_toFloat(tinyZero) == 0)
+
+        let first = makeBigDecimal("123000.00")
+        let second = makeBigDecimal("1.23000E+5")
+        #expect(__kk_bignum_compareTo(first, second) == 0)
+        #expect(__kk_bignum_toLong(first) == 123_000)
+        #expect(__kk_bignum_toLong(second) == 123_000)
+
+        let huge = makeBigDecimal("1E+2147483647")
+        let tiny = makeBigDecimal("-1E-2147483647")
+        #expect(__kk_bignum_compareTo(huge, first) > 0)
+        #expect(__kk_bignum_compareTo(tiny, zero) < 0)
+        #expect(__kk_bignum_toLong(huge) == 0)
+        #expect(__kk_bignum_toLong(tiny) == 0)
+        #expect(__kk_bignum_toDouble(tiny) == Int(bitPattern: UInt(Double(-0.0).bitPattern)))
+    }
+
+    @Test
     func testBigDecimalCompareToComparesNumerically() {
         func box(_ text: String) -> Int {
             var thrown = 0

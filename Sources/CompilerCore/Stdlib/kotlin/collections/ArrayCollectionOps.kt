@@ -57,13 +57,6 @@ public fun <T : Any> Array<T?>.requireNoNulls(): Array<T> {
 public fun <T, C : MutableCollection<in T>> Array<out T>.toCollection(destination: C): C =
     asIterable().toCollection(destination)
 
-public inline fun <T, R, C : MutableCollection<in R>> Array<out T>.flatMapTo(
-    destination: C, transform: (T) -> Iterable<R>
-): C {
-    for (element in this) for (nested in transform(element)) destination.add(nested)
-    return destination
-}
-
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 @kotlin.jvm.JvmName("flatMapSequenceTo")

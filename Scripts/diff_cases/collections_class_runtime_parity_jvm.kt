@@ -805,7 +805,35 @@ private fun caseIterableFilterNotOwnedStdlib() {
     println(stopFilterNotEarly(values))
 }
 
+private fun caseSequenceAveragePublicFacade() {
+    val averages = listOf(
+        sequenceOf(1.toByte(), 3.toByte()).average(),
+        sequenceOf(2.toShort(), 6.toShort()).average(),
+        sequenceOf(Int.MAX_VALUE, Int.MAX_VALUE).average(),
+        sequenceOf(2L, 8L).average(),
+        sequenceOf(1.5f, 2.5f).average(),
+        sequenceOf(1.25, 2.75).average()
+    )
+    check(averages == listOf(2.0, 4.0, 2147483647.0, 5.0, 2.0, 2.0))
+    println(averages)
+    val empty = listOf(
+        emptySequence<Byte>().average(), emptySequence<Short>().average(),
+        emptySequence<Int>().average(), emptySequence<Long>().average(),
+        emptySequence<Float>().average(), emptySequence<Double>().average()
+    )
+    check(empty.all { it.isNaN() })
+    println(empty)
+    var reads = 0
+    val lazyValues = sequenceOf(1, 2, 3).map { reads++; it }
+    check(reads == 0)
+    val mean = lazyValues.average()
+    check(mean == 2.0 && reads == 3)
+    println("$mean:$reads")
+}
+
 fun main() {
+    println("[sequence_average_public_facade]")
+    caseSequenceAveragePublicFacade()
     println("[PrecompiledMapSequenceJoin]")
     casePrecompiledMapSequenceJoin()
     println("[PrecompiledJoinToBuffer]")

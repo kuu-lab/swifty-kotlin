@@ -26,7 +26,8 @@ extension CallTypeChecker {
     func resolveClassNameMemberValue(
         ownerNominalSymbol: SymbolID,
         memberName: InternedString,
-        sema: SemaModule
+        sema: SemaModule,
+        isExplicitCall: Bool
     ) -> (symbol: SymbolID, type: TypeID)? {
         guard let owner = sema.symbols.symbol(ownerNominalSymbol) else {
             return nil
@@ -58,6 +59,11 @@ extension CallTypeChecker {
             }
             switch candidateSymbol.kind {
             case .field:
+                // Explicit enum-entry calls require a real operator invoke;
+                // a field read must not stand in for that invocation.
+                if isExplicitCall, sema.symbols.enumOwnerSymbol(for: candidateSymbol) != nil {
+                    continue
+                }
                 if let fieldType = sema.symbols.propertyType(for: candidate) {
                     return (candidate, fieldType)
                 }
@@ -147,8 +153,14 @@ extension CallTypeChecker {
             }
         }
         func isInInvocationScope(_ candidate: SymbolID) -> Bool {
-            guard requireInScope else { return true }
+            // Global recovery must not import an ordinary top-level user
+            // extension property. Keep source-free and bundled compatibility
+            // recovery separate from lexical lookup of user declarations.
+            let requiresUserSourceScope = isUserSourceDeclaration(candidate)
+                && sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
+            guard requireInScope || requiresUserSourceScope else { return true }
             if visible.contains(candidate) { return true }
+            if !requireInScope, reachableScopeCandidates.contains(candidate) { return true }
             guard let symbol = sema.symbols.symbol(candidate) else { return false }
             if let owner = sema.symbols.parentSymbol(for: candidate),
                let ownerInfo = sema.symbols.symbol(owner),
