@@ -39,6 +39,24 @@ def tree_identity(root):
     return {"path": str(root), "sha256": digest.hexdigest(), "files": count}
 
 
+def changed_declared_inputs(provenance):
+    changed = []
+    for name in ("compiler", "declared_stdlib_resources", "declared_lean_library",
+                 "llvm_library_override", "fixture"):
+        if name not in provenance:
+            continue
+        expected = provenance[name]
+        try:
+            path = Path(expected["path"])
+            actual = tree_identity(path) if name == "declared_stdlib_resources" else file_identity(path)
+        except (OSError, ValueError):
+            changed.append(name)
+            continue
+        if actual != expected:
+            changed.append(name)
+    return changed
+
+
 def positive(value):
     number = int(value)
     if not 1 <= number <= sys.maxsize:
@@ -256,6 +274,16 @@ def run(args):
             returncode == 0 and receipt["artifact_present"]
             and (args.no_phase_timing or receipt["phase_summary_present"])
         )
+        # Recheck declared inputs after a successful child. Parallel builds
+        # may replace resources or executables during the measured run.
+        # This receipt work is outside the recorded child wall/CPU timing.
+        receipt["input_identity_unchanged"] = None
+        if returncode == 0:
+            changed = changed_declared_inputs(provenance)
+            receipt["input_identity_unchanged"] = not changed
+            if changed:
+                receipt["changed_declared_inputs"] = changed
+                receipt["success"] = False
         (output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
 
     print(f"Benchmark receipt: {output / 'receipt.json'}")
