@@ -126,6 +126,7 @@ extension CallLowerer {
     func runtimeBackedULongProgressionMemberCallee(
         memberName: InternedString,
         receiverType: TypeID,
+        chosenCallee: SymbolID?,
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
@@ -139,6 +140,23 @@ extension CallLowerer {
                 || symbol.fqName == knownNames.kotlinRangesULongProgressionFQName
         else {
             return nil
+        }
+        // A real extension selected in lexical scope is not an opaque
+        // progression's nominal member, even if it has the same name.
+        if let chosenCallee,
+           let declaration = sema.symbols.symbol(chosenCallee),
+           sema.symbols.isSourceBackedSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+           sema.symbols.functionSignature(for: chosenCallee)?.receiverType != nil,
+           !declaration.fqName.starts(with: knownNames.kotlinRangesPackage)
+        {
+            let owner = sema.symbols.parentSymbol(for: chosenCallee).flatMap(sema.symbols.symbol)
+            let ownsNominalMember = owner.map {
+                $0.kind != .package && $0.fqName + [declaration.name] == declaration.fqName
+            } ?? false
+            if !ownsNominalMember || sema.symbols.memberExtensionOwnerSymbol(for: chosenCallee) != nil {
+                return nil
+            }
         }
         switch memberName {
         case knownNames.equals: return interner.intern("kk_any_member_equals")

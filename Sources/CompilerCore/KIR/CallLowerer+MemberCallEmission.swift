@@ -997,6 +997,7 @@ extension CallLowerer {
         let runtimeProgressionMemberCallee = runtimeBackedULongProgressionMemberCallee(
             memberName: calleeName,
             receiverType: receiverType,
+            chosenCallee: chosenCallee,
             sema: sema,
             interner: interner
         )
