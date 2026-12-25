@@ -19,6 +19,21 @@ private let runtimeAnyHashCodeOverride: @convention(c) (
     return kk_array_get(receiver, 0, nil)
 }
 
+private let runtimeDeepHashThrowingOverride: @convention(c) (
+    Int, UnsafeMutablePointer<Int>?
+) -> Int = { receiver, outThrown in
+    outThrown?.pointee = kk_array_get(receiver, 0, nil)
+    return 0
+}
+
+private let runtimeDeepHashCountingOverride: @convention(c) (
+    Int, UnsafeMutablePointer<Int>?
+) -> Int = { receiver, outThrown in
+    outThrown?.pointee = 0
+    _ = kk_array_set(receiver, 1, kk_array_get(receiver, 1, nil) + 1, nil)
+    return kk_array_get(receiver, 0, nil)
+}
+
 private let runtimeObjectsNullEqualityOverride: @convention(c) (
     Int, Int, UnsafeMutablePointer<Int>?
 ) -> Int = { _, rhs, outThrown in
@@ -136,6 +151,39 @@ struct RuntimeAnyEqualityTests {
         #expect(boolValue(kk_any_member_equals(doubleNaN, otherDoubleNaN)))
         #expect(!boolValue(__kk_objects_equals(kk_box_float(0x8000_0000), kk_box_float(0), &thrown)))
         #expect(!boolValue(__kk_objects_equals(kk_box_double_nonnull(Int.min), kk_box_double_nonnull(0), &thrown)))
+    }
+
+    @Test
+    func testContentDeepHashPropagatesNestedOverrideAndStops() {
+        let exception = kk_illegal_state_exception_new()
+        let throwing = kk_object_new(1, 0x51_29)
+        _ = kk_array_set(throwing, 0, exception, nil)
+        _ = kk_object_register_hashcode_override(
+            throwing, unsafeBitCast(runtimeDeepHashThrowingOverride, to: Int.self)
+        )
+        let counting = kk_object_new(2, 0x51_30)
+        _ = kk_array_set(counting, 0, 7, nil)
+        _ = kk_array_set(counting, 1, 0, nil)
+        _ = kk_object_register_hashcode_override(
+            counting, unsafeBitCast(runtimeDeepHashCountingOverride, to: Int.self)
+        )
+        let inner = kk_array_new(2)
+        _ = kk_array_set(inner, 0, throwing, nil)
+        _ = kk_array_set(inner, 1, counting, nil)
+        let outer = kk_array_new(1)
+        _ = kk_array_set(outer, 0, inner, nil)
+        var thrown = 123
+        _ = __kk_array_contentDeepHashCode(outer, &thrown)
+        #expect(thrown == exception)
+        #expect(kk_array_get(counting, 1, nil) == 0)
+        _ = kk_array_set(inner, 0, counting, nil)
+        #expect(__kk_array_contentDeepHashCode(outer, &thrown) == 1216)
+        #expect(thrown == 0)
+        #expect(kk_array_get(counting, 1, nil) == 2)
+        _ = kk_array_set(inner, 0, runtimeNullSentinelInt, nil)
+        #expect(__kk_array_contentDeepHashCode(outer, &thrown) == 999)
+        #expect(thrown == 0)
+        #expect(kk_array_get(counting, 1, nil) == 3)
     }
 
     @Test

@@ -500,7 +500,7 @@ private func runtimeArrayBoxDeepHash(
     raw: Int,
     box: RuntimeArrayBox,
     visited: inout Set<Int>
-) -> Int {
+) throws -> Int {
     guard visited.insert(raw).inserted else {
         return 0
     }
@@ -518,23 +518,30 @@ private func runtimeArrayBoxDeepHash(
         return Int(result)
     }
     for element in box.elements {
-        result = 31 &* result &+ Int32(truncatingIfNeeded: runtimeValueDeepHash(element, visited: &visited))
+        result = 31 &* result &+ Int32(truncatingIfNeeded: try runtimeValueDeepHash(element, visited: &visited))
     }
     return Int(result)
 }
 
-private func runtimeValueDeepHash(_ raw: Int, visited: inout Set<Int>) -> Int {
+private func runtimeValueDeepHash(_ raw: Int, visited: inout Set<Int>) throws -> Int {
     if let array = runtimePlainArrayBox(from: raw) {
-        return runtimeArrayBoxDeepHash(raw: raw, box: array, visited: &visited)
+        return try runtimeArrayBoxDeepHash(raw: raw, box: array, visited: &visited)
     }
-    return kk_any_hashCode(raw, 0)
+    var thrown = 0
+    let hash = runtimeAnyHashCodeWord(raw, 0, outThrown: &thrown)
+    if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+    return hash
 }
 
 @_cdecl("__kk_array_contentDeepHashCode")
-public func __kk_array_contentDeepHashCode(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return 0
+public func __kk_array_contentDeepHashCode(
+    _ arrayRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeThrowingBridge(outThrown) {
+        guard let array = runtimeArrayBox(from: arrayRaw) else {
+            return 0
+        }
+        var visited: Set<Int> = []
+        return try runtimeArrayBoxDeepHash(raw: arrayRaw, box: array, visited: &visited)
     }
-    var visited: Set<Int> = []
-    return runtimeArrayBoxDeepHash(raw: arrayRaw, box: array, visited: &visited)
 }

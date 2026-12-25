@@ -81,7 +81,7 @@ public extension RuntimeABISpec {
         collectionArrayABI.nt("kk_empty_array"),
         collectionArrayABI.th("__kk_array_contentDeepEquals", "arrayRaw otherRaw"),
         collectionArrayABI.th("__kk_array_contentDeepToString", "arrayRaw outThrown", ret: .opaquePointer),
-        collectionArrayABI.th("__kk_array_contentDeepHashCode", "arrayRaw"),
+        collectionArrayABI.th("__kk_array_contentDeepHashCode", "arrayRaw outThrown"),
         collectionArrayABI.nt("__kk_array_toList", "arrayRaw"),
         collectionArrayABI.nt("kk_array_toMutableList", "arrayRaw"),
         collectionArrayABI.nt("__kk_intArray_toList", "arrayRaw"),
