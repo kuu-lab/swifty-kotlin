@@ -136,6 +136,37 @@ struct RuntimeAnyEqualityTests {
     }
 
     @Test
+    func testContentDeepEqualsPropagatesNestedElementOverride() {
+        let exception = kk_illegal_state_exception_new()
+        let receiver = kk_object_new(1, 0x51_27)
+        _ = kk_array_set(receiver, 0, exception, nil)
+        _ = kk_object_register_equals_override(
+            receiver, unsafeBitCast(runtimeObjectsThrowingEqualityOverride, to: Int.self)
+        )
+        let other = kk_object_new(0, 0x51_28)
+        func nested(_ value: Int) -> Int {
+            let inner = kk_array_new(1)
+            _ = kk_array_set(inner, 0, value, nil)
+            let outer = kk_array_new(1)
+            _ = kk_array_set(outer, 0, inner, nil)
+            return outer
+        }
+        let left = nested(receiver)
+        var thrown = 123
+        _ = __kk_array_contentDeepEquals(left, nested(other), &thrown)
+        #expect(thrown == exception)
+        #expect(!boolValue(__kk_array_contentDeepEquals(left, nested(runtimeNullSentinelInt), &thrown)))
+        #expect(thrown == 0)
+        #expect(boolValue(__kk_array_contentDeepEquals(left, left, &thrown)))
+        #expect(thrown == 0)
+        _ = kk_object_register_equals_override(
+            receiver, unsafeBitCast(runtimeObjectsNullEqualityOverride, to: Int.self)
+        )
+        #expect(!boolValue(__kk_array_contentDeepEquals(left, nested(runtimeNullSentinelInt), &thrown)))
+        #expect(thrown == 0)
+    }
+
+    @Test
     func testObjectsEqualsCanonicalBoxedFloatingValues() {
         let floatNaN = kk_box_float(0x7fc0_0001)
         let otherFloatNaN = kk_box_float(0x7fc0_0002)

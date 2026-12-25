@@ -71,6 +71,7 @@ extension CallLowerer {
         "__kk_mutable_map_clear",
         "__kk_mutable_map_putAll",
         "__kk_enum_entries_get",
+        "__kk_array_contentDeepEquals",
         "__kk_regex_replace_lambda",
         "__kk_sequence_builder_yieldAll_checked",
         "kk_sequence_elementAt",
