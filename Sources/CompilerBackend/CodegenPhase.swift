@@ -5,6 +5,8 @@ import CompilerCore
 public final class CodegenPhase: CompilerPhase {
     public static let name = "Codegen"
 
+    static let targetKotlinLanguageVersion = (major: 2, minor: 4, patch: 20)
+
     private let session: LLVMBackendSession?
 
     public init() { session = nil }
@@ -138,7 +140,8 @@ public final class CodegenPhase: CompilerPhase {
             types: ctx.sema?.types,
             entrySymbol: entrySymbol,
             target: ctx.options.target,
-            diagnostics: ctx.diagnostics
+            diagnostics: ctx.diagnostics,
+            assertionsMode: ctx.options.assertionsMode
         )
         try Data(result.bytes).write(to: URL(fileURLWithPath: outputPath), options: .atomic)
     }
@@ -237,7 +240,7 @@ public final class CodegenPhase: CompilerPhase {
         var manifestDict: [String: Any] = [
             "formatVersion": 2,
             "moduleName": ctx.options.moduleName,
-            "kotlinLanguageVersion": "2.4.20",
+            "kotlinLanguageVersion": "\(Self.targetKotlinLanguageVersion.major).\(Self.targetKotlinLanguageVersion.minor).\(Self.targetKotlinLanguageVersion.patch)",
             "compilerVersion": CompilerBuildInfo.version,
             "sourceVarargStorageABI": "array-v1",
             "target": targetString,
@@ -261,7 +264,7 @@ public final class CodegenPhase: CompilerPhase {
             manifestDict["bundledMemberIndex"] = "bundled-members.bin"
             manifestDict["precomputedSyntheticStubs"] = true
         }
-        if let topLevelInitializer = module.arena.declarations.compactMap({ declaration -> KIRFunction? in
+        if let topLevelInitializer = module.arena.declarations.lazy.compactMap({ declaration -> KIRFunction? in
             guard case let .function(function) = declaration,
                   ctx.interner.resolve(function.name).hasPrefix("__kk_library_top_level_init_")
             else { return nil }
@@ -288,9 +291,6 @@ public final class CodegenPhase: CompilerPhase {
     }
 
     private func makeBackend(ctx: CompilationContext) throws -> LLVMBackend {
-        let parallelJobs = ctx.options.frontendFlags.contains("codegen-parallel")
-            ? ctx.frontendJobs
-            : 1
         return try LLVMBackend(
             target: ctx.options.target,
             optLevel: ctx.options.optLevel,
@@ -298,7 +298,7 @@ public final class CodegenPhase: CompilerPhase {
             diagnostics: ctx.diagnostics,
             moduleName: ctx.options.moduleName,
             phaseTimer: ctx.phaseTimer,
-            parallelJobs: parallelJobs,
+            parallelJobs: ctx.options.codegenWorkers,
             maxInstructionsPerObjectPartition: ctx.options.codegenPartitionInstructions,
             session: session ?? LLVMBackendSession()
         )
@@ -363,14 +363,13 @@ public final class CodegenPhase: CompilerPhase {
             let inlineBody = module.inlineBodiesBeforeFinallyLowering[function.symbol]
                 ?? module.inlineBodiesBeforeCoroutineLowering[function.symbol]
                 ?? function.body
-            let referencedExpressions = Set(inlineBody.flatMap(inlineReferencedExpressions))
-            let bodyLines = inlineBody.filter { instruction in
-                if case let .constValue(result, .symbolRef(_)) = instruction {
-                    return referencedExpressions.contains(result)
+            let referencedExpressions = Self.inlineReferencedExpressions(in: inlineBody)
+            let bodyLines = inlineBody.compactMap { instruction -> String? in
+                if case let .constValue(result, .symbolRef(_)) = instruction,
+                   !referencedExpressions.contains(result) {
+                    return nil
                 }
-                return true
-            }.map { instruction in
-                serializeInlineInstruction(
+                return serializeInlineInstruction(
                     instruction,
                     interner: ctx.interner,
                     functionLinkNames: functionLinkNamesBySymbol,
@@ -395,12 +394,16 @@ public final class CodegenPhase: CompilerPhase {
         var initBodyFunctions: [KIRFunction] = []
         var standaloneBodyFunctions: [KIRFunction] = []
         var serializedSymbols: Set<SymbolID> = []
+        let isWasm = ctx.options.target.isWasm
         for decl in module.arena.declarations {
-            guard case let .function(function) = decl else {
+            // Native artifacts only serialize inline functions. Do not resolve
+            // a name for every other function in a full stdlib module.
+            guard case let .function(function) = decl,
+                  isWasm || function.isInline else {
                 continue
             }
             let functionName = ctx.interner.resolve(function.name)
-            let isInitBody = ctx.options.target.isWasm
+            let isInitBody = isWasm
                 && Self.isLibraryInitBodyName(functionName)
             // On wasm the artifact's .o is never linked, so a non-inline
             // function's body must ship as serialized KIR keyed by its link
@@ -409,12 +412,18 @@ public final class CodegenPhase: CompilerPhase {
             // abstract, and overriding members stay out: their vtable/itable
             // slots and direct calls resolve through wasm helper thunks that
             // a materialized body would displace.
-            let isStandaloneBody = ctx.options.target.isWasm
+            let isStandaloneBody = isWasm
                 && !function.isInline
                 && !function.isInlineOnly
                 && !function.isSuspend
                 && !function.body.isEmpty
-                && Self.isMaterializableWasmFunction(function.symbol, symbols: sema.symbols)
+                && (Self.isMaterializableWasmFunction(function.symbol, symbols: sema.symbols)
+                    // Default-argument thunks use synthetic symbol IDs, not
+                    // ordinary Sema function declarations. Their link names
+                    // are recorded on the owning metadata declaration, and a
+                    // Wasm consumer needs the actual body just as it does for
+                    // a regular statically linked function.
+                    || (function.symbol.rawValue < 0 && functionName.hasSuffix("$default")))
             guard function.isInline || isInitBody || isStandaloneBody else {
                 continue
             }
@@ -435,12 +444,14 @@ public final class CodegenPhase: CompilerPhase {
                 continue
             }
             try writeKirbin(function: function, mangled: mangled)
-            serializedSymbols.insert(function.symbol)
-            if isInitBody {
-                initBodyFunctions.append(function)
-            }
-            if isStandaloneBody {
-                standaloneBodyFunctions.append(function)
+            if isWasm {
+                serializedSymbols.insert(function.symbol)
+                if isInitBody {
+                    initBodyFunctions.append(function)
+                }
+                if isStandaloneBody {
+                    standaloneBodyFunctions.append(function)
+                }
             }
         }
 
@@ -449,7 +460,7 @@ public final class CodegenPhase: CompilerPhase {
         // super implementations, top-level `val` factories) must ship too or
         // their side effects silently drop at materialization. Serialize the
         // transitive closure keyed by the callee's deterministic link name.
-        if ctx.options.target.isWasm {
+        if isWasm {
             var functionsBySymbol: [SymbolID: KIRFunction] = [:]
             for decl in module.arena.declarations {
                 guard case let .function(function) = decl else {
@@ -457,6 +468,7 @@ public final class CodegenPhase: CompilerPhase {
                 }
                 functionsBySymbol[function.symbol] = function
             }
+            let functionValueFactories = WasmArchivedFunctionValueFactories(interner: ctx.interner)
             var worklist = initBodyFunctions + standaloneBodyFunctions
             var visited: Set<SymbolID> = []
             while let function = worklist.popLast() {
@@ -466,17 +478,35 @@ public final class CodegenPhase: CompilerPhase {
                 let body = module.inlineBodiesBeforeFinallyLowering[function.symbol]
                     ?? module.inlineBodiesBeforeCoroutineLowering[function.symbol]
                     ?? function.body
+                var closureBodyParameterCounts: [KIRExprID: Int] = [:]
+                for case let .call(_, callee, arguments, _, _, _, _, _) in body {
+                    if let closure = functionValueFactories.closureBody(callee: callee, arguments: arguments) {
+                        closureBodyParameterCounts[closure.expression] = closure.parameterCount
+                    }
+                }
                 for instruction in body {
-                    guard let call = Self.calledFunctionSymbol(instruction),
-                          let targetFunction = functionsBySymbol[call.symbol],
-                          Self.isTransitiveWasmBodyDependency(
-                              call.symbol,
-                              symbols: sema.symbols,
-                              isDirectCall: call.isDirectCall
-                          ) else {
+                    let targetFunction: KIRFunction
+                    if let call = Self.calledFunctionSymbol(instruction),
+                       let calledFunction = functionsBySymbol[call.symbol],
+                       Self.isTransitiveWasmBodyDependency(
+                           call.symbol,
+                           symbols: sema.symbols,
+                           isDirectCall: call.isDirectCall
+                       ) {
+                        targetFunction = calledFunction
+                    } else if case let .constValue(result, .symbolRef(symbol)) = instruction,
+                              let expectedParameters = closureBodyParameterCounts[result],
+                              let closure = functionsBySymbol[symbol],
+                              closure.params.count == expectedParameters,
+                              !closure.isSuspend,
+                              !functionLinkInfo.unemittedFunctionSymbols.contains(symbol) {
+                        // Boxing a function value leaves its actual body address
+                        // in an argument, not in the compiler's direct call graph.
+                        targetFunction = closure
+                    } else {
                         continue
                     }
-                    let target = call.symbol
+                    let target = targetFunction.symbol
                     if !serializedSymbols.contains(target),
                        let linkName = functionLinkNamesBySymbol[target]
                            ?? sema.symbols.externalLinkName(for: target),
@@ -579,28 +609,37 @@ public final class CodegenPhase: CompilerPhase {
     }
 
 
-    private func inlineReferencedExpressions(_ instruction: KIRInstruction) -> [KIRExprID] {
-        switch instruction {
-        case let .jumpIfEqual(lhs, rhs, _), let .returnIfEqual(lhs, rhs), let .binary(_, lhs, rhs, _):
-            [lhs, rhs]
-        case let .unary(_, operand, _), let .nullAssert(operand, _):
-            [operand]
-        case let .call(_, _, arguments, _, _, _, _, _):
-            arguments
-        case let .virtualCall(_, _, receiver, arguments, _, _, _, _):
-            [receiver] + arguments
-        case let .copy(from, to):
-            [from, to]
-        case let .jumpIfNotNull(value, _), let .storeGlobal(value, _),
-             let .rethrow(value), let .returnValue(value), let .resumeNonLocalReturn(value):
-            [value]
-        case let .nonLocalReturn(value, _):
-            value.map { [$0] } ?? []
-        case .nop, .beginBlock, .endBlock, .label, .jump, .constValue, .loadGlobal, .returnUnit,
-             .beginNonLocalReturnScope, .endNonLocalReturnScope, .beginFinallyCleanup, .endFinallyCleanup,
-             .beginFinallyGuard, .endFinallyGuard:
-            []
+    // Collect directly into the set instead of creating an array of every
+    // reference and the short temporary arrays for individual instructions.
+    static func inlineReferencedExpressions(in body: [KIRInstruction]) -> Set<KIRExprID> {
+        var references: Set<KIRExprID> = []
+        for instruction in body {
+            switch instruction {
+            case let .jumpIfEqual(lhs, rhs, _), let .returnIfEqual(lhs, rhs), let .binary(_, lhs, rhs, _):
+                references.insert(lhs)
+                references.insert(rhs)
+            case let .unary(_, operand, _), let .nullAssert(operand, _):
+                references.insert(operand)
+            case let .call(_, _, arguments, _, _, _, _, _):
+                references.formUnion(arguments)
+            case let .virtualCall(_, _, receiver, arguments, _, _, _, _):
+                references.insert(receiver)
+                references.formUnion(arguments)
+            case let .copy(from, to):
+                references.insert(from)
+                references.insert(to)
+            case let .jumpIfNotNull(value, _), let .storeGlobal(value, _),
+                 let .rethrow(value), let .returnValue(value), let .resumeNonLocalReturn(value):
+                references.insert(value)
+            case let .nonLocalReturn(value, _):
+                if let value { references.insert(value) }
+            case .nop, .beginBlock, .endBlock, .label, .jump, .constValue, .loadGlobal, .returnUnit,
+                 .beginNonLocalReturnScope, .endNonLocalReturnScope, .beginFinallyCleanup, .endFinallyCleanup,
+                 .beginFinallyGuard, .endFinallyGuard:
+                break
+            }
         }
+        return references
     }
 
     private func serializeInlineInstruction(
@@ -870,11 +909,15 @@ public final class CodegenPhase: CompilerPhase {
         var companionInitializerLinkNames: [SymbolID: String] = [:]
         var objectLazyInitializerLinkNames: [SymbolID: String] = [:]
         var enumStaticInitLinkNames: [SymbolID: String] = [:]
+        var emittedSourceBodySymbols: Set<SymbolID> = []
         for decl in module.arena.declarations {
             guard case let .function(function) = decl,
                   let linkName = functionLinkNamesBySymbol[function.symbol]
             else {
                 continue
+            }
+            if ctx.options.stdlibOnly, !function.isInlineOnly, !function.body.isEmpty {
+                emittedSourceBodySymbols.insert(function.symbol)
             }
             let functionName = ctx.interner.resolve(function.name)
             if let ownerID = Self.objectInitializerOwnerSymbolID(from: functionName) {
@@ -893,8 +936,26 @@ public final class CodegenPhase: CompilerPhase {
         }
 
         let encoder = MetadataEncoder()
+        let additionalWasmBodies: Set<SymbolID>
+        if ctx.options.target.isWasm && !ctx.options.stdlibOnly {
+            let initializerLinks = [objectInitializerLinkNames, companionInitializerLinkNames,
+                                    objectLazyInitializerLinkNames, enumStaticInitLinkNames]
+            let exportedInitializerLinks = Set(initializerLinks.flatMap { links in
+                links.compactMap { owner, link in
+                    Self.isExportedWasmMetadataOwner(owner, symbols: sema.symbols) ? link : nil
+                }
+            })
+            additionalWasmBodies = Self.reachableWasmMetadataBodies(
+                module: module, sema: sema, interner: ctx.interner,
+                functionLinkNames: functionLinkNamesBySymbol, initializerLinks: exportedInitializerLinks
+            )
+        } else {
+            additionalWasmBodies = []
+        }
         let requiredNonPublicSymbols = ctx.options.stdlibOnly ? []
-            : InlineMetadataDependencies.collect(module: module, sema: sema)
+            : InlineMetadataDependencies.collect(
+                module: module, sema: sema, additionalBodySymbols: additionalWasmBodies
+            )
         let records = encoder.buildRecords(
             symbols: sema.symbols,
             types: sema.types,
@@ -902,6 +963,9 @@ public final class CodegenPhase: CompilerPhase {
             interner: ctx.interner,
             functionLinkNames: functionLinkNamesBySymbol,
             inlineFunctionSymbols: inlineFunctionSymbols,
+            callableBodyOrigins: ctx.options.stdlibOnly ? MetadataEncoder.callableBodyOrigins(
+                ast: ctx.ast, sema: sema, emittedFunctions: emittedSourceBodySymbols
+            ) : [:],
             includeNonPublic: ctx.options.stdlibOnly,
             requiredNonPublicSymbols: requiredNonPublicSymbols,
             includeSynthetic: false,
@@ -938,6 +1002,70 @@ public final class CodegenPhase: CompilerPhase {
             includeNonPublic: ctx.options.includeNonPublicReflectionMetadata || ctx.options.stdlibOnly,
             runtimeReflectionOnly: true
         )
+    }
+
+    /// Library consumers need FQN metadata for private globals and types
+    /// reached by serialized Wasm bodies, not a public declaration for them.
+    /// Start at exported statically linked functions and exported owners'
+    /// initializer bodies, then use the same direct/virtual dependency rule
+    /// as the KIR artifact writer. Unreachable private helpers stay private
+    /// and are not added to metadata merely because they have a body.
+    private static func reachableWasmMetadataBodies(
+        module: KIRModule,
+        sema: SemaModule,
+        interner: StringInterner,
+        functionLinkNames: [SymbolID: String],
+        initializerLinks: Set<String>
+    ) -> Set<SymbolID> {
+        var functions: [SymbolID: KIRFunction] = [:]
+        for decl in module.arena.declarations {
+            if case let .function(function) = decl {
+                functions[function.symbol] = function
+            }
+        }
+        var worklist = functions.values.filter { function in
+            let name = interner.resolve(function.name)
+            if let link = functionLinkNames[function.symbol], initializerLinks.contains(link) {
+                return true
+            }
+            if name.hasPrefix("__kk_library_top_level_init_") {
+                return true
+            }
+            return !function.isInlineOnly && !function.isSuspend && !function.body.isEmpty
+                && isExportedWasmMetadataOwner(function.symbol, symbols: sema.symbols)
+                && isMaterializableWasmFunction(function.symbol, symbols: sema.symbols)
+        }
+        var visited: Set<SymbolID> = []
+        while let function = worklist.popLast() {
+            guard visited.insert(function.symbol).inserted else { continue }
+            let body = module.inlineBodiesBeforeFinallyLowering[function.symbol]
+                ?? module.inlineBodiesBeforeCoroutineLowering[function.symbol]
+                ?? function.body
+            for instruction in body {
+                guard let call = calledFunctionSymbol(instruction),
+                      let callee = functions[call.symbol],
+                      isTransitiveWasmBodyDependency(call.symbol, symbols: sema.symbols,
+                                                     isDirectCall: call.isDirectCall)
+                else { continue }
+                worklist.append(callee)
+            }
+        }
+        return visited
+    }
+
+    private static func isExportedWasmMetadataOwner(_ symbol: SymbolID, symbols: SymbolTable) -> Bool {
+        var current = symbol
+        var visited: Set<SymbolID> = []
+        while visited.insert(current).inserted, let info = symbols.symbol(current) {
+            if info.kind == .package { return true }
+            guard info.visibility == .public || info.visibility == .protected,
+                  !info.flags.contains(.importedLibrary),
+                  !info.flags.contains(.localFunction)
+            else { return false }
+            guard let parent = symbols.parentSymbolIfKnown(for: current) else { return true }
+            current = parent
+        }
+        return false
     }
 
     private static func objectInitializerOwnerSymbolID(from name: String) -> Int32? {

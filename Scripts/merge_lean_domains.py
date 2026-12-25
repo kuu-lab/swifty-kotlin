@@ -45,7 +45,7 @@ DECL_RE = re.compile(
 )
 NS_RE = re.compile(r"^namespace\s+(\S+)\s*$")
 END_RE = re.compile(r"^end(?:\s+(\S+))?\s*$")
-SECTION_RE = re.compile(r"^section(?:\s+\S+)?\s*$")
+SECTION_RE = re.compile(r"^section(?:\s+(\S+))?\s*$")
 MUTUAL_RE = re.compile(r"^mutual\s*$")
 DESCRIBE_RE = re.compile(r"^-- @describe (word|scalar)(?:\s+(\S+))?\s*$", re.M)
 INIT_RE = re.compile(r"initialize_leanParserProofs_ParserProofs_Runtime_([A-Za-z][A-Za-z0-9]*)")
@@ -125,8 +125,8 @@ def scan_decls(text: str) -> set[tuple[tuple[str, ...], str]] | None:
             if MUTUAL_RE.match(raw):
                 stack.append(("mut", None))
                 continue
-            if SECTION_RE.match(raw):
-                stack.append(("sec", None))
+            if section := SECTION_RE.match(raw):
+                stack.append(("sec", section.group(1)))
                 continue
             ns = NS_RE.match(raw)
             if ns:
@@ -136,6 +136,10 @@ def scan_decls(text: str) -> set[tuple[tuple[str, ...], str]] | None:
             end = END_RE.match(raw)
             if end:
                 if end.group(1):
+                    # A named section's scope is not a declaration namespace.
+                    if stack and stack[-1] == ("sec", end.group(1)):
+                        stack.pop()
+                        continue
                     parts = split_dotted(end.group(1))
                     tail = stack[-len(parts) :]
                     if len(tail) != len(parts) or any(

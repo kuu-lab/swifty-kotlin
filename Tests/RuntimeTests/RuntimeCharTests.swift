@@ -1,11 +1,21 @@
 #if canImport(Testing)
 import Testing
+import RuntimeABI
 @testable import Runtime
 
 @Suite
 struct RuntimeCharTests {
     // KSP-662: kotlin.text.CharConversions owns conversion logic; the runtime
     // retains only Unicode case-mapping and digitOf table lookup.
+
+    @Test(arguments: ["__kk_char_uppercase_code", "__kk_char_lowercase_code", "__kk_char_titlecase_code"])
+    func scalarCaseCodeABIIsNonthrowing(name: String) throws {
+        let spec = try #require(RuntimeABISpec.byName[name])
+        #expect(!spec.isThrowing)
+        #expect(spec.parameters == [RuntimeABIParameter(name: "code", type: .intptr)])
+        #expect(spec.returnType == .intptr)
+        #expect(!spec.returnsRawBoolean)
+    }
 
     @Test func charCaseConversionPreservesUnicodeMappings() {
         #expect(runtimeTestStringValue(__kk_char_uppercase_string(scalarValue(of: "ß"))) == "SS")
@@ -49,6 +59,33 @@ struct RuntimeCharTests {
         #expect(__kk_char_uppercase_code(0xD800) == -1)
         #expect(__kk_char_lowercase_code(0xD800) == -1)
         #expect(__kk_char_titlecase_code(0xD800) == -1)
+    }
+
+    @Test func categoryReadersAgreeForEveryUTF16CodeUnit() {
+        let mismatches = (0 ... 0xFFFF).filter {
+            kk_char_category($0) != __kk_char_unicode_category($0)
+        }
+        #expect(mismatches.count == 0)
+        #expect((0xD800 ... 0xDFFF).allSatisfy { kk_char_category($0) == 18 })
+    }
+
+    @Test func categoryReadersKeepTheirInvalidRawFallbacks() {
+        for code in [-1, 0x110000] {
+            #expect(kk_char_category(code) == -1)
+            #expect(__kk_char_unicode_category(code) == 0)
+        }
+        #expect(kk_char_category(0x10000) == __kk_char_unicode_category(0x10000))
+    }
+
+    @Test func nullableDoubleDigitConversionReturnsValueOrNullSentinel() throws {
+        for (code, expected) in [(0x30, 0.0), (0x39, 9.0), (0x0665, 5.0), (0xFF14, 4.0)] {
+            let raw = kk_char_toDoubleOrNull(code)
+            try #require(raw != runtimeNullSentinelInt)
+            #expect(kk_unbox_double_nonnull(raw) == kk_double_to_bits(expected))
+        }
+        for code in [0x2B, 0x41, 0x00BD, 0xD800] {
+            #expect(kk_char_toDoubleOrNull(code) == runtimeNullSentinelInt)
+        }
     }
 
     // MARK: - KSP-662: __kk_char_digit_value (equivalent to kotlin.text.digitOf)

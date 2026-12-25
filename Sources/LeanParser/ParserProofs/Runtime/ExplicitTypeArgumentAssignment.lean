@@ -1,4 +1,4 @@
-import ParserProofs.ExplicitTypeArgumentAssignment
+import SemaProofs.OverloadResolutionPlans
 
 namespace ParserProofs.Runtime.ExplicitTypeArgumentAssignment
 

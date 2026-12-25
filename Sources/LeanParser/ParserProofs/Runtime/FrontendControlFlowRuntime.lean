@@ -346,6 +346,20 @@ def dispatchControlFlowBodyFrom (kind : UInt8) : UInt8 :=
 
 end TypeArguments.FFI
 
+namespace ParserProofs.Runtime.ParserControlFlowBody
+
+structure Input where
+  kind : UInt8
+
+structure Result where
+  dispatch : UInt8
+
+-- @describe scalar ParserProofs.Runtime.ParserControlFlowBody.run
+def run (input : Input) : Result :=
+  ⟨TypeArguments.FFI.dispatchControlFlowBodyFrom input.kind⟩
+
+end ParserProofs.Runtime.ParserControlFlowBody
+
 -- Original module: ParserProofs.Runtime.ControlFlowStatementEnd
 
 namespace ParserProofs.Runtime.ControlFlowStatementEnd
@@ -1188,18 +1202,32 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.WhenCoverage
 
--- Original module: ParserProofs.Runtime.WhenCoverageInputSelectionFFI
+namespace ParserProofs.Runtime.WhenCoverageInputPlan
 
-set_option warningAsError true
+structure Input where
+  conditionKind : UInt8
+  conditionValue : UInt8
+  conditionTypeIsBoolean : UInt8
+  checksSubject : UInt8
+  hasTargetType : UInt8
+  isNegated : UInt8
+  isGuarded : UInt8
 
-namespace WhenCoverageInputSelection.FFI
+structure Result where
+  actions : UInt8
 
-@[export kswiftk_lean_when_coverage_input_selection_from_scalars]
-def fromScalars
-    (conditionKind conditionValue conditionTypeIsBoolean checksSubject hasTargetType isNegated isGuarded : UInt8) : IO UInt64 := do
-  let actions := WhenCoverageInputSelection.selectInput
-    conditionKind.toNat conditionValue.toNat conditionTypeIsBoolean.toNat checksSubject.toNat
-    hasTargetType.toNat isNegated.toNat isGuarded.toNat
-  return UInt64.ofNat actions
+-- @describe scalar ParserProofs.Runtime.WhenCoverageInputPlan.run
+def run (input : Input) : Result :=
+  ⟨UInt8.ofNat <| WhenCoverageInputSelection.selectInput
+    input.conditionKind.toNat input.conditionValue.toNat input.conditionTypeIsBoolean.toNat
+    input.checksSubject.toNat input.hasTargetType.toNat input.isNegated.toNat input.isGuarded.toNat⟩
 
-end WhenCoverageInputSelection.FFI
+theorem runActionsExact (input : Input) :
+    (run input).actions.toNat =
+      WhenCoverageInputSelection.selectInput
+        input.conditionKind.toNat input.conditionValue.toNat input.conditionTypeIsBoolean.toNat
+        input.checksSubject.toNat input.hasTargetType.toNat input.isNegated.toNat input.isGuarded.toNat := by
+  unfold run
+  exact UInt8.toNat_ofNat_of_lt' (WhenCoverageInputSelection.selectInputFitsByte ..)
+
+end ParserProofs.Runtime.WhenCoverageInputPlan

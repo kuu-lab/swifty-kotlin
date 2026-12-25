@@ -40,6 +40,19 @@ extension CoroutineLoweringPass {
         if call.callee == rewrite.createCoroutineCallee, hasRealDeclaration(call.symbol, in: rewrite.ctx) {
             return nil
         }
+        // The plain unintercepted name may resolve to a user function.
+        // Only its canonical declaration or an unresolved compatibility
+        // marker can enter the coroutine launcher rewrite.
+        if call.callee == rewrite.createCoroutineUninterceptedCallee,
+           hasRealDeclaration(call.symbol, in: rewrite.ctx),
+           let selected = call.symbol,
+           let sema = rewrite.ctx.sema,
+           let info = sema.symbols.symbol(selected),
+           info.fqName != KnownCompilerNames(interner: rewrite.ctx.interner).kotlinCoroutinesIntrinsicsFQName
+               + [rewrite.createCoroutineUninterceptedCallee]
+        {
+            return nil
+        }
         var call = call
         // A marker call materialized from kklib carries its suspend-function
         // argument as a `(fnPtr, context)` pair — one extra slot versus the

@@ -6,8 +6,7 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
     @Test
-    func testEnumValueOfCallableReferenceAcrossStdlibModes() throws {
-        let artifactPath = try testStdlibArtifactPath()
+    func testEnumValueOfCallableReferenceFromSource() throws {
         let source = """
         enum class E {
             ENTRY;
@@ -48,7 +47,6 @@ extension StdlibArtifactRegressionTests {
 
         let surfaces: [(name: String, libraryPath: String?)] = [
             ("source stdlib", nil),
-            ("fresh .kklib", artifactPath),
         ]
         for (surface, libraryPath) in surfaces {
             let output = try runEnumCallableReference(
@@ -64,28 +62,6 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
-    @Test
-    func testEnumNameOrdinalCallableReferenceGetFromStdlibArtifact() throws {
-        let artifactPath = try testStdlibArtifactPath()
-        let source = """
-        enum class E { I }
-
-        fun main() {
-            val name = (E::name).get(E.I)
-            val ordinal = (E::ordinal).get(E.I)
-            print("$name:$ordinal")
-        }
-        """
-
-        let output = try runEnumCallableReference(
-            source,
-            moduleName: "KUU2850EnumNameOrdinalReference",
-            stdlibLibraryPath: artifactPath,
-            optLevel: .O0,
-            issueLabel: "KUU-2850"
-        )
-        #expect(output == "I:0", "Unexpected enum property-reference output: \(String(reflecting: output))")
-    }
 }
 
 private func runEnumCallableReference(

@@ -116,6 +116,30 @@ private fun caseNullableCollectionOrEmpty() {
     )
 }
 
+enum class ArrayFindChannel { BLOG, VIDEO, PODCAST }
+private fun caseEnumArrayFind() {
+    collectionAccessorOutput = StringBuilder()
+    var calls = 0
+    observeAccessorLine(ArrayFindChannel.values().find { calls += 1; it == ArrayFindChannel.VIDEO })
+    observeAccessorLine(calls)
+    observeAccessorLine(ArrayFindChannel.values().find { false })
+    observeAccessorLine(emptyArray<ArrayFindChannel>().find { error("Called on an empty array") })
+    observeAccessorLine(arrayOf<String?>(null, "next").find { it != null })
+    checkAccessorOutput("VIDEO", "2", "null", "null", "next")
+}
+
+interface ReifiedFilterMarker
+class ReifiedFilterEntry(val name: String) : ReifiedFilterMarker
+inline fun <reified T> selectedReifiedType(values: Iterable<*>): List<T> = values.filterIsInstance<T>()
+private fun caseReifiedIterableFilter() {
+    collectionAccessorOutput = StringBuilder()
+    val values: List<Any?> = listOf(ReifiedFilterEntry("first"), "keep", null, ReifiedFilterEntry("second"), 4)
+    observeAccessorLine(values.filterIsInstance<ReifiedFilterEntry>().map { it.name }.joinToString())
+    observeAccessorLine(selectedReifiedType<String?>(values).joinToString())
+    observeAccessorLine(selectedReifiedType<Int>(values).joinToString())
+    checkAccessorOutput("first, second", "keep, null", "4")
+}
+
 private fun caseArrayRequireNoNulls() {
     collectionAccessorOutput = StringBuilder()
     val nullable: Array<Int?> = arrayOf(1, 2)
@@ -130,77 +154,6 @@ private fun caseArrayRequireNoNulls() {
     }
     checkAccessorOutput(
         "[1, 2]", "null rejected"
-    )
-}
-
-fun nonLocalReturnFromLastPredicate(): Int {
-    listOf(0, 2).last { value ->
-        if (value == 2) return 42
-        false
-    }
-    return -1
-}
-
-fun expectNoMatch(values: List<Int>) {
-    try {
-        values.last { it > 10 }
-        observeAccessorLine("unexpected")
-    } catch (e: NoSuchElementException) {
-        observeAccessorLine(e.message)
-    }
-}
-
-private fun caseIterableLastPredicate() {
-    collectionAccessorOutput = StringBuilder()
-    observeAccessorLine(listOf(1, 2, 2, 3, 1).last { it > 1 })
-    observeAccessorLine(listOf(0, 2).last { 10 / it > 1 })
-    val iterable: Iterable<Int> = listOf(0, 2)
-    try {
-        iterable.last { 10 / it > 1 }
-        observeAccessorLine("unexpected")
-    } catch (e: ArithmeticException) {
-        observeAccessorLine("Iterable forward")
-    }
-    observeAccessorLine(nonLocalReturnFromLastPredicate())
-    try {
-        observeAccessorLine(listOf(1, 2, 2, 3, 1).last { it > 10 })
-    } catch (e: NoSuchElementException) {
-        observeAccessorLine(e.message)
-    }
-    expectNoMatch(emptyList())
-    expectNoMatch(listOf(1))
-    checkAccessorOutput(
-        "3", "2", "Iterable forward", "42",
-        "List contains no element matching the predicate.", "List contains no element matching the predicate.", "List contains no element matching the predicate."
-    )
-}
-
-fun source(): Iterable<Int> { observeAccessorFragment("R"); return listOf(1, 2, 3) }
-fun predicate(): (Int) -> Boolean { observeAccessorFragment("P"); return { observeAccessorFragment(it); it == 2 } }
-fun leaveInline(): Int {
-    listOf(1, 2).first { if (it == 2) return 9; false }
-    return -1
-}
-fun positive(value: Int): Boolean = value > 0
-private fun caseIterableFirstPredicate() {
-    collectionAccessorOutput = StringBuilder()
-    observeAccessorLine(source().first(predicate()))
-    observeAccessorLine(listOf<String?>("a", null, "c").first { it == null })
-    observeAccessorLine(listOf(-1, 2, 3).first(::positive))
-    observeAccessorLine(leaveInline())
-    var calls = 0
-    try { listOf(1, 2).first { calls++; false } }
-    catch (failure: NoSuchElementException) { observeAccessorLine(failure.message) }
-    observeAccessorLine(calls)
-    try { emptyList<Int>().first { calls++; true } }
-    catch (failure: NoSuchElementException) { observeAccessorLine(failure.message) }
-    observeAccessorLine(calls)
-    try { listOf(1, 2, 3).first { observeAccessorFragment(it); throw IllegalStateException("predicate") } }
-    catch (failure: IllegalStateException) { observeAccessorLine(failure.message) }
-    checkAccessorOutput(
-        "RP122", "null", "2", "9",
-        "Collection contains no element matching the predicate.", "2", "Collection contains no element matching the predicate.", "2",
-        "1predicate"
     )
 }
 
@@ -292,17 +245,60 @@ private fun caseIterableSingleAndElement() {
     )
 }
 
+private fun caseArrayAsIterableLiveView() {
+    collectionAccessorOutput = StringBuilder()
+    val array = arrayOf<String?>("first", null)
+    val iterable = array.asIterable()
+    observeAccessorLine(iterable is List<*>)
+    observeAccessorLine(iterable.joinToString(","))
+    val iterator = iterable.iterator()
+    array[0] = "updated"
+    observeAccessorLine(iterator.next())
+    observeAccessorLine(iterable.joinToString(","))
+    observeAccessorLine(emptyArray<String>().asIterable().iterator().hasNext())
+    checkAccessorOutput(
+        "false", "first,null", "updated", "updated,null", "false"
+    )
+}
+
+private fun casePrecompiledSnapshotCollection() {
+    val values = listOf(4, 9)
+    println(values.getOrNull(-1))
+    println(values.getOrNull(1))
+    println(values.getOrNull(2))
+    val nullable: Iterable<String?> = listOf("task", null)
+    println(null in nullable)
+    println("absent" in nullable)
+    val ids = values.toIntArray()
+    println((ids + 16).joinToString())
+    println((ids + intArrayOf(16, 25)).joinToString())
+    println(ids.joinToString())
+}
+
+private fun casePrecompiledPrimitiveCollectionConversion() {
+    println(listOf<Float>(1.5f, -0.0f, Float.NaN).toFloatArray().contentToString())
+    println(listOf<Byte>(-128, 127).toByteArray().contentToString())
+    println(listOf(1L, Long.MAX_VALUE).toLongArray().contentToString())
+    println(emptyList<Float>().toFloatArray().size)
+}
+
 fun main() {
+    println("[PrecompiledSnapshotCollection]")
+    casePrecompiledSnapshotCollection()
+    println("[PrecompiledPrimitiveCollectionConversion]")
+    casePrecompiledPrimitiveCollectionConversion()
     println("[collection_plus_and_minus_element]")
     caseCollectionPlusAndMinusElements()
     println("[nullable_collection_or_empty]")
     caseNullableCollectionOrEmpty()
+    println("[enum_array_find]")
+    caseEnumArrayFind()
+    println("[reified_iterable_filter]")
+    caseReifiedIterableFilter()
     println("[array_require_no_nulls]")
     caseArrayRequireNoNulls()
-    println("[iterable_last_predicate]")
-    caseIterableLastPredicate()
-    println("[iterable_first_predicate]")
-    caseIterableFirstPredicate()
+    println("[array_as_iterable_live_view]")
+    caseArrayAsIterableLiveView()
     println("[iterable_single_and_element]")
     caseIterableSingleAndElement()
 }

@@ -111,6 +111,7 @@ final class MetadataDecoder {
             kind: kind,
             visibility: rec.visibility,
             constructorVisibilityInherited: rec.constructorVisibilityInherited,
+            callableBodyOrigin: kind == .function ? rec.callableBodyOrigin : .unknown,
             mangledName: mangledName,
             fqName: rec.fqName,
             arity: rec.arity,
@@ -180,6 +181,7 @@ final class MetadataDecoder {
         var fqName: String = ""
         var visibility: Visibility = .public
         var constructorVisibilityInherited: Bool = false
+        var callableBodyOrigin: KotlinCallableBodyOrigin = .unknown
         var arity: Int = 0
         var isSuspend: Bool = false
         var isInline: Bool = false
@@ -298,6 +300,8 @@ final class MetadataDecoder {
             return
         }
         switch key {
+        case "callableBodyOrigin":
+            record.callableBodyOrigin = KotlinCallableBodyOrigin(rawValue: value) ?? .unknown
         case "fq":
             record.fqName = value
         case "visibility":

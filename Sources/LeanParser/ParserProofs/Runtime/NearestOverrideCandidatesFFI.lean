@@ -1,4 +1,4 @@
-import ParserProofs.NearestOverrideCandidates
+import ParserProofs.LinkageAndOverridePlans
 
 namespace ParserProofs.Runtime.NearestOverrideCandidatesFFI
 

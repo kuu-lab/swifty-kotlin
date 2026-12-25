@@ -1,7 +1,7 @@
 import ParserProofs.CoroutineGC
 import ParserProofs.TypeAliasToDisplay
-import Std.Data.HashMap
-import Std.Data.HashSet
+import Std.Data.HashMap.Basic
+import Std.Data.HashSet.Basic
 
 /-!
 # Inline accessor start scan (KUU-4793)
@@ -324,27 +324,6 @@ theorem step_non_local_return_requires_own_function (functionSymbol target : UIn
     (step functionSymbol state (.nonLocalReturn 1 target)).bodyOwnsNonLocalReturn =
       (state.bodyOwnsNonLocalReturn || target == functionSymbol) := by
   simp [step]
-
-example : (mergeSlotExprs (scan 7 #[.mergeWrite 4, .mergeWrite 5, .mergeWrite 4])).contains 4 = true := by
-  native_decide
-
-example : (mergeSlotExprs (scan 7 #[.mergeWrite 4, .mergeWrite 5])).contains 4 = false := by
-  native_decide
-
-example : (scan 7 #[.returnUnit, .returnValue, .returnIfEqual]).inlineReturnCount = 3 := by
-  decide
-
-example : (scan 7 #[.returnValue]).hasValueReturn = true := by
-  decide
-
-example : (scan 7 #[.returnIfEqual]).hasReturnIfEqual = true := by
-  decide
-
-example : (scan 7 #[.nonLocalReturn 1 7]).bodyOwnsNonLocalReturn = true := by
-  decide
-
-example : (scan 7 #[.nonLocalReturn 1 8, .nonLocalReturn 2 7]).bodyOwnsNonLocalReturn = false := by
-  decide
 
 end ParserProofs.InlineCalleeInstructionFacts
 

@@ -163,7 +163,7 @@ extension LocalDeclTypeChecker {
         let elementOperator: IndexedCompoundAssignElementOperatorBinding?
         switch resolveIndexedElementOperator(
             id, op: op, receiverType: receiverType, elementType: elementType,
-            valueType: valueType, range: range, locals: locals, ctx: ctx
+            indexArguments: getCall.args, valueType: valueType, range: range, locals: locals, ctx: ctx
         ) {
         case .failed:
             sema.bindings.bindExprType(id, type: sema.types.errorType)
@@ -201,14 +201,19 @@ extension LocalDeclTypeChecker {
         let getResolvedAsExtension = sema.bindings.callBinding(for: id).map {
             driver.helpers.declaresExtensionReceiver($0.chosenCallee, sema: sema, interner: interner)
         } ?? false
-        if operatorResolved,
-           elementOperator?.kind != .inPlace,
-           (!isConcreteArrayLikeReceiverType(receiverType, sema: sema, interner: interner)
-               || getResolvedAsExtension)
+        let forbidsIntrinsicWrite = builtinArrayWriteElementType(
+            for: receiverType, sema: sema, interner: interner
+        ) == sema.types.nothingType && !sema.types.isSubtype(resultType, sema.types.nothingType)
+        if elementOperator?.kind != .inPlace,
+           forbidsIntrinsicWrite
+               || (operatorResolved && (!isConcreteArrayLikeReceiverType(
+                   receiverType, sema: sema, interner: interner
+               ) || getResolvedAsExtension))
         {
             let setOperatorBound = bindIndexedCompoundAssignSetOperator(
                 id, receiverType: receiverType, indexExprs: indices, indexTypes: indexTypes, valueType: resultType,
-                elementType: elementType, range: range, locals: locals, ctx: ctx
+                elementType: elementType, range: range, locals: locals, ctx: ctx,
+                allowsBuiltinArraySetter: !forbidsIntrinsicWrite
             )
             // KSWIFTK-BUG: a get()-only receiver with no matching set() overload
             // (wrong arity, mismatched parameter types, ...) must be rejected here,
@@ -267,6 +272,7 @@ extension LocalDeclTypeChecker {
         op: CompoundAssignOp,
         receiverType: TypeID,
         elementType: TypeID,
+        indexArguments: [CallArg],
         valueType: TypeID,
         range: SourceRange,
         locals: LocalBindings,
@@ -358,7 +364,12 @@ extension LocalDeclTypeChecker {
                 && !exprChecker.hasInvalidBuiltinCharArithmetic(
                     op: driver.helpers.compoundAssignToBinaryOp(op), lhs: elementType, rhs: valueType, sema: sema
                 )
-            if binary != nil || builtinCharOffset, receiverSupportsIndexedSet(receiverType, ctx: ctx) {
+            if binary != nil || builtinCharOffset,
+               receiverSupportsIndexedSet(
+                   receiverType, indexArguments: indexArguments, valueType: binary?.1 ?? elementType,
+                   range: range, locals: locals, ctx: ctx
+               )
+            {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0302",
                     "Assignment operator is ambiguous because both '\(interner.resolve(assignNames[0]))' and the corresponding binary operator are applicable.",
@@ -457,9 +468,25 @@ extension LocalDeclTypeChecker {
         return (operatorCallBinding, returnType)
     }
 
-    private func receiverSupportsIndexedSet(_ receiverType: TypeID, ctx: TypeInferenceContext) -> Bool {
+    private func receiverSupportsIndexedSet(
+        _ receiverType: TypeID, indexArguments: [CallArg], valueType: TypeID,
+        range: SourceRange, locals: LocalBindings, ctx: TypeInferenceContext
+    ) -> Bool {
         if isConcreteArrayLikeReceiverType(receiverType, sema: ctx.sema, interner: ctx.interner) {
-            return true
+            guard builtinArrayWriteElementType(for: receiverType, sema: ctx.sema, interner: ctx.interner)
+                == ctx.sema.types.nothingType
+            else { return true }
+            let set = ctx.interner.intern("set")
+            let call = CallExpr(
+                range: range,
+                calleeName: set,
+                args: indexArguments + [CallArg(type: valueType, bindsToLastParameter: true)],
+                dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type),
+                isOperatorCall: true
+            )
+            return !collectIndexedOperatorExtensionCandidates(
+                named: set, receiverType: receiverType, call: call, locals: locals, ctx: ctx
+            ).isEmpty
         }
         return driver.helpers.collectMemberFunctionCandidates(
             named: ctx.interner.intern("set"), receiverType: receiverType,
@@ -470,7 +497,7 @@ extension LocalDeclTypeChecker {
     private func isStarProjectedArrayReceiver(_ receiverType: TypeID, sema: SemaModule, interner: StringInterner) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
         guard let (classType, symbol) = resolveClassTypeSymbol(receiverType, sema: sema),
-              symbol.name == knownNames.array,
+              symbol.fqName == knownNames.kotlinArrayFQName,
               let firstArg = classType.args.first,
               case .star = firstArg
         else {
@@ -498,16 +525,19 @@ extension LocalDeclTypeChecker {
         elementType: TypeID,
         range: SourceRange,
         locals: LocalBindings,
-        ctx: TypeInferenceContext
+        ctx: TypeInferenceContext,
+        allowsBuiltinArraySetter: Bool
     ) -> Bool {
         let sema = ctx.sema
         let interner = ctx.interner
         let setName = interner.intern("set")
-        var setCandidates = driver.helpers.collectMemberFunctionCandidates(
+        // An out-projected array may still have an applicable lexical set
+        // operator, but its intrinsic setter cannot consume the element.
+        var setCandidates = allowsBuiltinArraySetter ? driver.helpers.collectMemberFunctionCandidates(
             named: setName, receiverType: receiverType, sema: sema, interner: interner
         ).filter {
             ctx.cachedSymbol($0)?.flags.contains(.operatorFunction) == true
-        }
+        } : []
         var callArgs = zip(indexExprs, indexTypes).map { expr, type in
             let literal = driver.callChecker.integerLiteralValues(expr, ast: ctx.ast)
             return CallArg(type: type, signedIntegerLiteral: literal.signed, unsignedIntegerLiteral: literal.unsigned)
@@ -860,6 +890,13 @@ extension LocalDeclTypeChecker {
         var parameterTypes: [TypeID] = []
         var paramSymbols: [SymbolID] = []
         for (index, param) in valueParams.enumerated() {
+            if isAnonymousFunction, let defaultValue = param.defaultValue {
+                sema.diagnostics.error(
+                    "KSWIFTK-SEMA-ANONYMOUS-DEFAULT-VALUE",
+                    "Anonymous functions cannot specify default values for their parameters.",
+                    range: ast.arena.exprRange(defaultValue) ?? range
+                )
+            }
             let paramType: TypeID = if let typeRefID = param.type {
                 driver.helpers.resolveTypeRef(
                     typeRefID,

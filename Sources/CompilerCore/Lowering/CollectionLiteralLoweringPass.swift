@@ -15,10 +15,12 @@ extension CollectionLiteralConstructionLoweringPass {
         // stub for `kotlin.io.Reader.useLines` (resolved against `BufferedReader`).
         // STDLIB-IO-FN-017: covers `__kk_buffered_reader_forEachLine`, the synthetic
         // stub for `kotlin.io.Reader.forEachLine` (resolved against `BufferedReader`).
-        // When the KIR callee is already rewritten via externalLinkName,
-        // the lambda argument must be supplemented with closureRaw (0)
-        // so the runtime receives (receiverRaw, fnPtr, closureRaw, outThrown).
-        if callee == lookup.kkBufferedReaderUseLinesName
+        // Known raw callbacks are already expanded by member lowering.
+        // For a single opaque function value the runtime resolves the boxed
+        // callback itself, with a zero environment placeholder. Never append
+        // another slot to an already expanded pair.
+        if arguments.count == 2,
+           callee == lookup.kkBufferedReaderUseLinesName
             || callee == lookup.kkBufferedReaderForEachLineName
         {
             let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
@@ -173,41 +175,6 @@ extension CollectionLiteralConstructionLoweringPass {
             thrownResult: thrownResult
         ))
         return true
-    }
-}
-
-extension CollectionLiteralConstructionLoweringPass {
-
-    func rewriteRuntimeAdapterCall(
-        callee: InternedString,
-        arguments: [KIRExprID],
-        result: KIRExprID?,
-        canThrow: Bool,
-        thrownResult: KIRExprID?,
-        module: KIRModule,
-        lookup: CollectionLiteralLookupTables,
-        state: inout CollectionRewriteState,
-        loweredBody: inout KIRLoweringEmitContext
-    ) -> Bool {
-        if callee == lookup.kkListSortedWithName, arguments.count == 2 {
-            let receiverID = arguments[0]
-            let comparatorExpr = arguments[1]
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            loweredBody.append(.call(
-                callee: lookup.kkListSortedWithName,
-                arguments: [receiverID, comparatorExpr, zeroExpr],
-                result: result,
-                canThrow: canThrow,
-                thrownResult: thrownResult
-            ))
-            if let result {
-                state.listExprIDs.insert(result.rawValue)
-            }
-            return true
-        }
-
-        return false
     }
 }
 
@@ -379,7 +346,6 @@ struct ListLookupNames {
     let kkListChunkedTransformBridgeName: InternedString
     let kkListWindowedBridgeName: InternedString
     let kkListWindowedTransformBridgeName: InternedString
-    let kkListSortedWithName: InternedString
     let kkListPartitionName: InternedString
     let listIteratorMemberName: InternedString
     let hasPreviousName: InternedString
@@ -428,7 +394,6 @@ struct ListLookupNames {
         kkListChunkedTransformBridgeName = interner.intern("__kk_list_chunked_transform")
         kkListWindowedBridgeName = interner.intern("__kk_list_windowed")
         kkListWindowedTransformBridgeName = interner.intern("__kk_list_windowed_transform")
-        kkListSortedWithName = interner.intern("kk_list_sortedWith")
         kkListPartitionName = .invalid
         listIteratorMemberName = interner.intern("listIterator")
         hasPreviousName = interner.intern("hasPrevious")
@@ -847,6 +812,60 @@ final class CollectionLiteralLoweringPass: LoweringPass {
     func run(module: KIRModule, ctx: KIRContext) throws {
         try CollectionLiteralLoweringRegistry(interner: ctx.interner)
             .run(module: module, ctx: ctx, recordAs: Self.name)
+    }
+}
+
+enum LeanSequenceFlatMapPlanner {
+    enum Operation: UInt8 {
+        case flatMap = 0
+        case flatMapIndexed = 1
+    }
+
+    enum CallbackForm: UInt8 {
+        case packedFunctionValue = 0
+        case expandedCalleeEnvironment = 1
+    }
+
+    typealias Action = LeanBindings.SequenceFlatMapPlan.Action
+
+    struct Plan: Equatable {
+        let action: Action
+        let resultIsSequence: Bool
+    }
+
+    static func plan(
+        operation: Operation,
+        callbackForm: CallbackForm,
+        receiverIsSequence: Bool,
+        receiverIsArray: Bool,
+        isSequenceStdlibFunction: Bool
+    ) -> Plan? {
+        guard let encoded = LeanParser.sequenceFlatMapPlan(
+            operation: operation.rawValue,
+            callbackForm: callbackForm.rawValue,
+            receiverIsSequence: receiverIsSequence,
+            receiverIsArray: receiverIsArray,
+            isSequenceStdlibFunction: isSequenceStdlibFunction
+        ) else {
+            return nil
+        }
+        return Plan(action: encoded.action, resultIsSequence: encoded.resultIsSequence)
+    }
+
+    static func authoritativePlan(
+        operation: Operation,
+        callbackForm: CallbackForm,
+        receiverIsSequence: Bool,
+        receiverIsArray: Bool,
+        isSequenceStdlibFunction: Bool
+    ) -> Plan {
+        requireLeanResult(plan(
+            operation: operation,
+            callbackForm: callbackForm,
+            receiverIsSequence: receiverIsSequence,
+            receiverIsArray: receiverIsArray,
+            isSequenceStdlibFunction: isSequenceStdlibFunction
+        ))
     }
 }
 

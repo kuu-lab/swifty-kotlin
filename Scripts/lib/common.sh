@@ -69,12 +69,25 @@ kswiftk_append_compile_cache_flags() {
 # This is a separate mechanism from the -Xswiftc -cache-compile-job flags used
 # by the legacy native build system and must be set in the environment.
 kswiftk_setup_compile_cache_env() {
-    if [[ "${SWIFT_ENABLE_COMPILE_CACHE:-}" == "1" ]]; then
-        if [[ "${SWIFT_BUILD_SYSTEM:-}" == "swiftbuild" ]]; then
-            export EnableSwiftCachingByDefault=true
-            export EnableClangCachingByDefault=true
-            export EnableSwiftExplicitModulesByDefault=true
-        fi
+    [[ "${SWIFT_ENABLE_COMPILE_CACHE:-}" == "1" ]] || return 0
+    # Inspect the effective SwiftPM arguments, in command order, because
+    # wrappers may append either the environment override or CLI flags last.
+    local backend="${SWIFT_BUILD_SYSTEM:-}" previous="" arg
+    for arg in "$@"; do
+        [[ "$arg" != -- ]] || break
+        case "$previous" in
+            --build-system) backend="$arg"; previous=""; continue ;;
+            -Xswiftc|-Xcc|-Xcxx|-Xlinker) previous=""; continue ;;
+        esac
+        case "$arg" in
+            --build-system=*) backend="${arg#--build-system=}" ;;
+        esac
+        previous="$arg"
+    done
+    if [[ "$backend" == "swiftbuild" ]]; then
+        export EnableSwiftCachingByDefault=true
+        export EnableClangCachingByDefault=true
+        export EnableSwiftExplicitModulesByDefault=true
     fi
 }
 
@@ -98,11 +111,113 @@ kswiftk_append_fast_build_flags() {
     local repo_root="$2"
     local mode="${3:-build}"
     [[ "${KSWIFTK_CI_FAST_BUILD:-}" == "1" ]] || return 0
-    if [[ "$mode" == "build" ]]; then
-        __flags_array+=(-debug-info-format none)
+    # swift_test.sh already discovers XCTest availability for worker flags.
+    # Reuse that result within this invocation, never across source changes.
+    local uses_xctest="${4:-}"
+    if [[ -z "$uses_xctest" ]]; then
+        uses_xctest=false
+        kswiftk_tests_use_xctest "$repo_root" && uses_xctest=true
     fi
-    if ! kswiftk_tests_use_xctest "$repo_root"; then
+    if [[ "$uses_xctest" == false ]]; then
         __flags_array+=(--disable-xctest)
+    fi
+}
+
+# Configure DWARF emission and ELF debug-section compression for build/test runs.
+# KSWIFTK_DEBUG_INFO selects:
+# - none:        strip debug info completely (default when KSWIFTK_CI_FAST_BUILD=1)
+# - line-tables: emit backtrace line tables only, omitting bulky type DWARF (default)
+# - full:        keep SwiftPM's full DWARF (compressing ELF debug sections on Linux)
+kswiftk_append_debug_info_flags() {
+    local -n __flags_array="$1"
+    local mode="${2:-build}"
+    shift 2 || true
+    [[ "$mode" == "build" ]] || return 0
+
+    local arg
+    for arg in "$@"; do
+        case "$arg" in
+            -debug-info-format|-debug-info-format=*|-g|-g0|-gline-tables-only)
+                return 0
+                ;;
+        esac
+    done
+
+    local debug_mode="${KSWIFTK_DEBUG_INFO:-}"
+    if [[ -z "$debug_mode" ]]; then
+        if [[ "${KSWIFTK_CI_FAST_BUILD:-}" == "1" ]]; then
+            debug_mode="none"
+        elif [[ "${KSWIFTK_FULL_DEBUG_INFO:-}" == "1" ]]; then
+            debug_mode="full"
+        else
+            debug_mode="line-tables"
+        fi
+    fi
+
+    case "$debug_mode" in
+        none)
+            __flags_array+=(-debug-info-format none -Xcc -g0)
+            ;;
+        line-tables)
+            __flags_array+=(-Xswiftc -gline-tables-only -Xcc -gline-tables-only)
+            if [[ "$(uname -s)" == "Linux" ]]; then
+                __flags_array+=(-Xlinker --compress-debug-sections=zstd)
+            fi
+            ;;
+        full)
+            if [[ "$(uname -s)" == "Linux" ]]; then
+                __flags_array+=(-Xlinker --compress-debug-sections=zstd)
+            fi
+            ;;
+        *)
+            echo "error: unsupported KSWIFTK_DEBUG_INFO='$debug_mode' (expected none, line-tables, or full)" >&2
+            return 1
+            ;;
+    esac
+}
+
+# Prefer lld for ELF linking on Linux when available (opt out via
+# KSWIFTK_USE_LLD=0). Official Swift Linux toolchains bundle usr/bin/ld.lld; if
+# only a versioned system lld-N binary is installed, pass its path via --ld-path.
+kswiftk_append_linux_linker_flags() {
+    local -n __flags_array="$1"
+    local mode="${2:-build}"
+    shift 2 || true
+    [[ "$mode" == "build" ]] || return 0
+    [[ "${KSWIFTK_HOST_OS:-$(uname -s)}" == "Linux" ]] || return 0
+    [[ "${KSWIFTK_USE_LLD:-1}" != "0" ]] || return 0
+
+    local arg
+    for arg in "$@"; do
+        case "$arg" in
+            -use-ld|-use-ld=*|--ld-path|--ld-path=*|-fuse-ld=*)
+                return 0
+                ;;
+        esac
+    done
+
+    if command -v ld.lld >/dev/null 2>&1; then
+        __flags_array+=(-Xswiftc -use-ld=lld)
+        return 0
+    fi
+
+    local dir candidate name ver best_ver=-1 best_path=""
+    local IFS=':'
+    for dir in $PATH; do
+        [[ -n "$dir" && -d "$dir" ]] || continue
+        for candidate in "$dir"/ld.lld-*; do
+            [[ -f "$candidate" && -x "$candidate" ]] || continue
+            name="${candidate##*/}"
+            ver="${name#ld.lld-}"
+            [[ "$ver" =~ ^[0-9]+$ ]] || continue
+            if (( 10#$ver > best_ver )); then
+                best_ver=$((10#$ver))
+                best_path="$candidate"
+            fi
+        done
+    done
+    if [[ -n "$best_path" ]]; then
+        __flags_array+=(-Xswiftc -use-ld=lld -Xswiftc "--ld-path=$best_path")
     fi
 }
 
@@ -116,6 +231,49 @@ kswiftk_append_build_system_flag() {
     if [[ -n "${SWIFT_BUILD_SYSTEM:-}" ]]; then
         __flags_array+=(--build-system "$SWIFT_BUILD_SYSTEM")
     fi
+}
+
+# SwiftPM -j limits driver jobs, not the WMO frontend's -num-threads.
+# Native SwiftPM places explicit -Xswiftc flags after its automatic thread
+# count; swiftbuild can append a higher automatic count after those flags.
+# Require explicit native selection rather than silently switching engines.
+# The array contains already-appended flags; trailing args will be appended
+# later by swift_build.sh/swift_test.sh, so examine actual command order.
+kswiftk_append_frontend_thread_flags() {
+    local -n __flags_array="$1"
+    shift
+    local threads="${SWIFT_FRONTEND_THREADS:-}"
+    [[ -n "$threads" ]] || return 0
+    if ! [[ "$threads" =~ ^[1-9][0-9]*$ ]]; then
+        echo "error: SWIFT_FRONTEND_THREADS must be a positive integer" >&2
+        return 1
+    fi
+
+    local backend="" previous="" arg
+    local explicit_threads=false
+    for arg in "${__flags_array[@]}" "$@"; do
+        [[ "$arg" != -- ]] || break
+        if [[ "$previous" == --build-system ]]; then
+            backend="$arg"
+        elif [[ "$previous" == -Xswiftc ]]; then
+            case "$arg" in
+                -num-threads|-num-threads=*) explicit_threads=true ;;
+            esac
+        else
+            case "$arg" in
+                --build-system=*) backend="${arg#--build-system=}" ;;
+                -Xswiftc=-num-threads|-Xswiftc=-num-threads=*) explicit_threads=true ;;
+            esac
+        fi
+        previous="$arg"
+    done
+
+    if [[ "$backend" != native ]]; then
+        echo "error: SWIFT_FRONTEND_THREADS requires explicit native SwiftPM (SWIFT_BUILD_SYSTEM=native or --build-system native); swiftbuild may override -num-threads" >&2
+        return 1
+    fi
+    [[ "$explicit_threads" == false ]] || return 0
+    __flags_array+=(-Xswiftc -num-threads -Xswiftc "$threads")
 }
 
 # On CLT-only macOS toolchains, libTestingMacros.dylib lives in the nested

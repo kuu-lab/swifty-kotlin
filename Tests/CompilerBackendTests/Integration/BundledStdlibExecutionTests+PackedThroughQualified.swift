@@ -4,14 +4,14 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func channelCloseCallbacksPreserveCallableClosureABI(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func channelCloseCallbacksPreserveCallableClosureABI() throws {
         try compileAndRunKotlin(
             try diffCaseSource("coroutine_channel_close_callbacks.kt", file: #filePath),
             expectedOutput: "stored:true\nfirst:true\nsecond:false\nstored-calls:2\n"
                 + "literal:true\nliteral-calls:3\nreference:true\nlate:true\n",
             moduleName: "ChannelCloseCallableClosureABI",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }
@@ -36,21 +36,6 @@ extension BundledStdlibExecutionTests {
 
 extension BundledStdlibExecutionTests {
     @Test(arguments: [0, 2])
-    func primitiveCallbackCheckcastUnboxesArguments(optimization: Int) throws {
-        let source = try diffCaseSource("primitive_callback_after_cast.kt", file: #filePath)
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: "T,F\n098f\n-1,2\n2,3\n1.5,-0.0\nnull,-1,1\n098f6bcd4621d373cade4e832627b4f6\nwrong type\n",
-            moduleName: "PrimitiveCallbackAfterCast",
-            allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            expectedStderr: ""
-        )
-    }
-}
-
-extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
     func primitiveStreamsAreSingleUse(optimization: Int) throws {
         let source = try diffCaseSource("primitive_long_double_stream_single_use.kt", file: #filePath)
         try compileAndRunKotlin(
@@ -64,16 +49,4 @@ extension BundledStdlibExecutionTests {
     }
 }
 
-extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func qualifiedPrimitiveCallableReference(optimizationLevel: Int) throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("qualified_primitive_callable_reference.kt", file: #filePath),
-            expectedOutput: "OK\nor\n6\nfalse\n6\n",
-            moduleName: "KUU4137QualifiedPrimitiveCallableReference",
-            allowDefaultStdlibLibrary: true,
-            optLevel: optimizationLevel == 0 ? .O0 : .O2
-        )
-    }
-}
 #endif

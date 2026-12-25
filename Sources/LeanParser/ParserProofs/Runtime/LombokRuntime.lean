@@ -1,5 +1,5 @@
-import ParserProofs.Lombok
-import Std.Data.HashSet
+import ParserProofs.LombokPlans
+import Std.Data.HashSet.Basic
 import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true

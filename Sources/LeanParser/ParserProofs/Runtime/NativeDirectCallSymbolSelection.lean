@@ -1,4 +1,4 @@
-import ParserProofs.NativeDirectCallSymbolSelection
+import ParserProofs.NativeObjectEmissionPlans
 
 set_option warningAsError true
 
