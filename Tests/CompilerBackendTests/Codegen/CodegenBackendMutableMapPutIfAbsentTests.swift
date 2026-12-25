@@ -7,25 +7,22 @@ import Testing
 struct CodegenBackendMutableMapPutIfAbsentTests {
     @Test
     func testPutIfAbsentReferenceReproWithSourceStdlibAtO0() throws {
-        try assertReferenceRepro(optimization: .O0, allowDefaultStdlibLibrary: false)
+        try assertReferenceRepro(optimization: .O0)
     }
 
     @Test
     func testPutIfAbsentReferenceReproWithSourceStdlibAtO2() throws {
-        try assertReferenceRepro(optimization: .O2, allowDefaultStdlibLibrary: false)
+        try assertReferenceRepro(optimization: .O2)
     }
 
-    private func assertReferenceRepro(
-        optimization: OptimizationLevel,
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    private func assertReferenceRepro(optimization: OptimizationLevel) throws {
         let source = try diffCaseSource("kuu_1860_mutable_map_put_if_absent.kt", file: #filePath)
         try assertKotlinOutput(
             source,
             moduleName: "KUU1860MutableMapPutIfAbsent",
             expected: "null\nold\nnull\nnull=filled,present=old,new=first\n",
             optLevel: optimization,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }
