@@ -80,7 +80,7 @@ public extension RuntimeABISpec {
         collectionArrayABI.nt("kk_array_is_empty", "arrayRaw"),
         collectionArrayABI.nt("kk_empty_array"),
         collectionArrayABI.th("__kk_array_contentDeepEquals", "arrayRaw otherRaw"),
-        collectionArrayABI.th("__kk_array_contentDeepToString", "arrayRaw", ret: .opaquePointer),
+        collectionArrayABI.th("__kk_array_contentDeepToString", "arrayRaw outThrown", ret: .opaquePointer),
         collectionArrayABI.th("__kk_array_contentDeepHashCode", "arrayRaw"),
         collectionArrayABI.nt("__kk_array_toList", "arrayRaw"),
         collectionArrayABI.nt("kk_array_toMutableList", "arrayRaw"),
@@ -316,7 +316,7 @@ public extension RuntimeABISpec {
         collectionSortedABI.th("__kk_tree_set_new_collection", "collectionRaw"),
         collectionSortedABI.th("__kk_tree_set_new_sorted_set", "setRaw"),
         collectionSortedABI.nt("__kk_tree_set_init", "setRaw comparatorRaw"),
-        collectionSortedABI.th("__kk_sorted_set_comparator", "setRaw"),
+        collectionSortedABI.nt("__kk_sorted_set_comparator", "setRaw"),
         collectionSortedABI.th("__kk_sorted_set_first", "setRaw outThrown"),
         collectionSortedABI.th("__kk_sorted_set_last", "setRaw outThrown"),
         collectionSortedABI.th("__kk_sorted_set_head_set", "setRaw toElement outThrown"),
@@ -334,7 +334,7 @@ public extension RuntimeABISpec {
         collectionSortedABI.th("__kk_tree_map_new_map", "mapRaw"),
         collectionSortedABI.th("__kk_tree_map_new_sorted_map", "mapRaw"),
         collectionSortedABI.nt("__kk_tree_map_init", "mapRaw comparatorRaw"),
-        collectionSortedABI.th("__kk_sorted_map_comparator", "mapRaw"),
+        collectionSortedABI.nt("__kk_sorted_map_comparator", "mapRaw"),
         collectionSortedABI.th("__kk_sorted_map_first_key", "mapRaw outThrown"),
         collectionSortedABI.th("__kk_sorted_map_last_key", "mapRaw outThrown"),
         collectionSortedABI.th("__kk_sorted_map_head_map", "mapRaw toKey outThrown"),
@@ -701,7 +701,7 @@ public extension RuntimeABISpec {
         stringABI.nt("__kk_char_numeric_value", "code"),
         stringABI.nt("kk_char_isJavaIdentifierPart", "value"),
         stringABI.nt("kk_char_isJavaIdentifierStart", "value"),
-        stringABI.nt("kk_chararray_concatToString", "arrRaw"),
+        stringABI.nt("__kk_chararray_concatToString", "arrRaw"),
         stringABI.nt("__kk_chararray_range_to_string", "arrayRaw startIndex endIndex"),
         stringABI.nt("__kk_string_copy_into_chararray", "stringRaw startIndex endIndex destinationRaw destinationOffset"),
         stringABI.nt("__kk_chararray_copy_range", "sourceRaw sourceOffset destinationRaw destinationOffset length"),
@@ -769,7 +769,7 @@ private let base64ABI = RuntimeABISectionBuilder("Base64")
 
 public extension RuntimeABISpec {
     static let base64Functions: [RuntimeABIFunctionSpec] = [
-        base64ABI.th("__kk_output_stream_encodingWith", "streamRaw alphabetRaw addPaddingRaw"),
+        base64ABI.nt("__kk_output_stream_encodingWith", "streamRaw alphabetRaw addPaddingRaw"),
     ]
 }
 

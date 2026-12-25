@@ -109,6 +109,15 @@ extension CallTypeChecker {
                 }
             }
 
+            // A generic expected type supplies element hints; it does not
+            // change the factory declaration's nominal return type.
+            func canAdoptExpectedFactoryType(_ expected: TypeID) -> Bool {
+                guard let produced = producedFactoryReturnType(elements: typeArgs(from: expected)) else {
+                    return false
+                }
+                return sema.types.isSubtype(produced, expected)
+            }
+
             func expectedTypeProvidesConcreteElementTypes(arity: Int) -> Bool {
                 guard let expected = expectedCollectionType(withArity: arity),
                       case let .classType(expectedClass) = sema.types.kind(of: expected)
@@ -214,7 +223,9 @@ extension CallTypeChecker {
                 let expectedType = expectedCollectionType(withArity: 1)
                 if let expectedType, explicitTypeArgs.isEmpty {
                     let isImmutable = name == knownNames.emptyListFn || name == knownNames.listOf || name == knownNames.listOfNotNull
-                    if isImmutable && !isMutableCollection(expectedType) {
+                    if isImmutable && !isMutableCollection(expectedType),
+                       canAdoptExpectedFactoryType(expectedType)
+                    {
                         return (expectedType, typeArgs(from: expectedType))
                     }
                 }
@@ -387,7 +398,9 @@ extension CallTypeChecker {
                 let expectedType = expectedCollectionType(withArity: 2)
                 if let expectedType, explicitTypeArgs.isEmpty {
                     let isImmutable = name == knownNames.emptyMap || name == knownNames.mapOf
-                    if !(isImmutable && isMutableCollection(expectedType)) {
+                    if !(isImmutable && isMutableCollection(expectedType)),
+                       canAdoptExpectedFactoryType(expectedType)
+                    {
                         return (expectedType, typeArgs(from: expectedType))
                     }
                 }
