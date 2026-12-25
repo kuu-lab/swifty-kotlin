@@ -3518,6 +3518,8 @@ fun main() {
     caseJvmSequenceMinusOperators()
     println("[sequence_minus_laziness]")
     caseJvmSequenceMinusLaziness()
+    println("[shared_sequence_running_folds]")
+    caseSharedSequenceRunningFolds()
     println("[array_sorted_sets]")
     caseArraySortedSets()
     println("[array_components]")
@@ -3834,6 +3836,59 @@ private fun primitiveUnsignedReduceNonLocal(values: ULongArray): String {
 private fun lastPositiveArrayRight(values: Array<Int>): Int {
     values.foldRight(0) { value, acc -> if (value > 0) return value; acc }
     return -1
+}
+
+private fun caseSharedSequenceRunningFolds() {
+    for (scan in listOf(false, true)) for (indexed in listOf(false, true)) {
+        for (source in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf("a", "bb", null), arrayOf("a", "stop", "never"))) {
+            val trace = mutableListOf<String>()
+            val sequence = Sequence {
+                trace.add("iterator")
+                object : Iterator<String?> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("has:$index")
+                        return index < source.size
+                    }
+                    override fun next(): String? {
+                        trace.add("pull:$index")
+                        return source[index++]
+                    }
+                }
+            }
+            val operation: (Int, CharSequence?, String?) -> CharSequence? = { index, accumulator, value ->
+                trace.add("callback:${if (indexed) index else 0}:$accumulator:$value")
+                if (value == "stop") throw IllegalStateException("stop")
+                "$accumulator|$value"
+            }
+            val result = if (indexed) {
+                if (scan) sequence.scanIndexed<String?, CharSequence?>(null, operation)
+                else sequence.runningFoldIndexed<String?, CharSequence?>(null, operation)
+            } else {
+                if (scan) sequence.scan<String?, CharSequence?>(null) { accumulator, value -> operation(0, accumulator, value) }
+                else sequence.runningFold<String?, CharSequence?>(null) { accumulator, value -> operation(0, accumulator, value) }
+            }
+            val iterator = result.iterator()
+            println("$scan:$indexed:created:$trace")
+            try {
+                while (iterator.hasNext()) println("${iterator.hasNext()}:${iterator.next()}:$trace")
+                println("end:${iterator.hasNext()}:$trace")
+            } catch (e: IllegalStateException) {
+                println("${e.message}:$trace")
+                try {
+                    iterator.hasNext()
+                } catch (failed: IllegalStateException) {
+                    println("${failed.message}:$trace")
+                }
+            }
+            val again = result.iterator()
+            try {
+                println("again:${again.next()}:$trace")
+            } catch (_: NoSuchElementException) {
+                println("again:end:$trace")
+            }
+        }
+    }
 }
 
 private fun caseArrayRightReductions() {

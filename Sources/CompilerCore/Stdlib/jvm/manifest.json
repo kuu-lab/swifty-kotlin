@@ -84,6 +84,7 @@
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/collections/IterableDistinctQuantifiers.kt",
     "kotlin/sequences/SequenceGroupingBy.kt",
+    "kotlin/sequences/SequenceRunningFolds.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt",
     "kotlin/collections/IterableAllEqual.kt",
     "kotlin/collections/MapPutAll/Maps.kt"
@@ -2081,6 +2082,13 @@
       "path": "kotlin/sequences/SequenceGroupingBy.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-grouping-by-common.kt",
       "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceRunningFolds.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-running-folds-common.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
