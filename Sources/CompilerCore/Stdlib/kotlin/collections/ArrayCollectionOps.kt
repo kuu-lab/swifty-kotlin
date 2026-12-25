@@ -54,21 +54,8 @@ public fun <T : Any> Array<T?>.requireNoNulls(): Array<T> {
     return this as Array<T>
 }
 
-public fun <T : Comparable<T>> Array<out T>.toSortedSet(): java.util.SortedSet<T> =
-    asIterable().toSortedSet()
-
-public fun <T> Array<out T>.toSortedSet(comparator: Comparator<in T>): java.util.SortedSet<T> =
-    asIterable().toSortedSet(comparator)
-
 public fun <T, C : MutableCollection<in T>> Array<out T>.toCollection(destination: C): C =
     asIterable().toCollection(destination)
-
-public inline fun <T, R, C : MutableCollection<in R>> Array<out T>.flatMapTo(
-    destination: C, transform: (T) -> Iterable<R>
-): C {
-    for (element in this) for (nested in transform(element)) destination.add(nested)
-    return destination
-}
 
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType

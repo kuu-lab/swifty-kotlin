@@ -1,0 +1,76 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Foundation
+import Testing
+
+@Suite
+struct ComparatorNamedArgumentResolutionTests {
+    private func context(_ source: String) -> CompilationContext {
+        let ctx = makeContextFromSource(source, includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: "__bundled_kotlin/Comparator.kt", contents: Data("""
+            package kotlin
+            fun interface Comparator<in T> { fun compare(a: T, b: T): Int }
+            """.utf8), origin: .bundledStdlib)
+        _ = ctx.sourceManager.addFile(path: "__bundled_kotlin/comparisons/Comparators.kt", contents: Data("""
+            package kotlin.comparisons
+            public external fun <T> Comparator<T>.thenBy(selector: (T) -> Comparable<*>?): Comparator<T>
+            public external fun <T> Comparator<T>.thenByDescending(selector: (T) -> Comparable<*>?): Comparator<T>
+            public external fun <T, K> Comparator<T>.thenBy(comparator: Comparator<in K>, selector: (T) -> K): Comparator<T>
+            public external fun <T, K> Comparator<T>.thenByDescending(comparator: Comparator<in K>, selector: (T) -> K): Comparator<T>
+            """.utf8), origin: .bundledStdlib)
+        return ctx
+    }
+
+    @Test func unknownNamedArgumentsAreRejectedOnDirectAndSafeCalls() throws {
+        let ctx = context("""
+            fun a(c: Comparator<Int>) = c.thenBy(bogus = { x -> x })
+            fun b(c: Comparator<Int>?) = c?.thenByDescending(bogus = { x -> x })
+            fun c(c: Comparator<Int>, k: Comparator<Int>) = c.thenBy(bogus = k, selector = { x -> x })
+            fun d(c: Comparator<Int>?, k: Comparator<Int>) = c?.thenByDescending(comparator = k, bogus = { x -> x })
+            """)
+        try? runSema(ctx)
+        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0002" }.count == 4)
+    }
+
+    @Test(arguments: [false, true])
+    func namedArgumentsUseDeclaredParameterMappings(aliased: Bool) throws {
+        var source = """
+            fun a(c: Comparator<Int>) = c.thenBy(selector = { x -> x })
+            fun b(c: Comparator<Int>?) = c?.thenByDescending(selector = { x -> x })
+            fun c(c: Comparator<Int>, k: Comparator<Int>) = c.thenBy(selector = { x -> x }, comparator = k)
+            fun d(c: Comparator<Int>?, k: Comparator<Int>) = c?.thenByDescending(selector = { x -> x }, comparator = k)
+            """
+        if aliased {
+            source = """
+                import kotlin.comparisons.thenBy as ordinaryThenBy
+                import kotlin.comparisons.thenByDescending as ordinaryThenByDescending
+
+                """ + source
+                .replacingOccurrences(of: ".thenBy(", with: ".ordinaryThenBy(")
+                .replacingOccurrences(of: ".thenByDescending(", with: ".ordinaryThenByDescending(")
+        }
+        let ctx = context(source)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var count = 0
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            let args: [CallArgument]
+            let range: SourceRange
+            switch expression {
+            case let .memberCall(_, _, _, a, r), let .safeMemberCall(_, _, _, a, r):
+                (args, range) = (a, r)
+            default: continue
+            }
+            guard ctx.sourceManager.origin(of: range.start.file) == .user else { continue }
+            let call = ExprID(rawValue: Int32(index))
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(Array(callee.fqName.dropLast()).map(ctx.interner.resolve) == ["kotlin", "comparisons"])
+            #expect(binding.parameterMapping == (args.count == 1 ? [0: 0] : [0: 1, 1: 0]))
+            count += 1
+        }
+        #expect(count == 4)
+    }
+}

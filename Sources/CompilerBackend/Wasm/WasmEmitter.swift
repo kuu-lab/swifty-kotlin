@@ -94,9 +94,11 @@ final class WasmModuleContext {
     var paramIndexBySymbolByFunction: [SymbolID: [Int32: Int]] = [:]
 
     var thrownGlobal = -1
+    var assertionsEnabledGlobal = -1
     var heapGlobal = -1
     var edgeHeadGlobal = -1
     var dataEndGlobal = -1
+    var forceCheckedShutdownGlobal = -1
 
     var fdWriteImport = -1
     var procExitImport = -1
@@ -104,6 +106,7 @@ final class WasmModuleContext {
     private(set) var dataCursor: Int64 = WasmLayout.dataStart
     private(set) var dataPlacementError: WasmStaticDataLayoutError?
     var stringOffsetByLiteral: [InternedString: Int64] = [:]
+    var stringHandleGlobalByLiteral: [InternedString: Int] = [:]
     var unicodeCharPropertiesOffset: Int64?
 
     var stubbedCallees: [String] = []
@@ -1301,7 +1304,8 @@ public struct WasmEmitter {
         types: TypeSystem?,
         entrySymbol: SymbolID?,
         target: TargetTriple,
-        diagnostics: DiagnosticEngine?
+        diagnostics: DiagnosticEngine?,
+        assertionsMode: AssertionsMode = .jvm
     ) throws -> WasmEmissionResult {
         let ctx = WasmModuleContext(
             kir: kir,
@@ -1375,12 +1379,19 @@ public struct WasmEmitter {
             )
         }
         ctx.thrownGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_thrown")
+        // The Native entry point forces this state when requested. Wasm has
+        // no process environment for default-mode opt-in; use JVM's off default.
+        ctx.assertionsEnabledGlobal = ctx.module.addGlobal(
+            initialValue: assertionsMode.forcedState == true ? 1 : 0,
+            name: "$__kk_assertions_enabled"
+        )
         ctx.heapGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_heap")
         ctx.edgeHeadGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_type_edges")
         ctx.typeEdgeEpochGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_type_edge_epoch")
         // Filled in after all bodies are emitted: the data segments grow as
         // string literals are discovered, so the heap base is only known then.
         ctx.dataEndGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_data_end")
+        ctx.forceCheckedShutdownGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_debugging_force_checked_shutdown")
 
         var emissionErrors: [Error] = []
         for function in functions {

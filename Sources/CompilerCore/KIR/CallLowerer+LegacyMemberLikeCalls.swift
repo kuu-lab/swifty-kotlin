@@ -301,18 +301,6 @@ extension CallLowerer {
                 interner: interner
             )
         }()
-        let isSourceBackedArrayCopyCall: Bool = {
-            guard let chosenCallee = chosenCalleeForArgumentAdaptation,
-                  chosenCallee != .invalid,
-                  let symbol = sema.symbols.symbol(chosenCallee),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(chosenCallee)
-            else {
-                return false
-            }
-            let knownNames = KnownCompilerNames(interner: interner)
-            return knownNames.sourceBackedArrayCopyFQNames.contains(symbol.fqName)
-        }()
         let isSourceBackedArrayIterableCall: Bool = {
             guard let chosenCallee = chosenCalleeForArgumentAdaptation,
                   sema.symbols.isSourceBackedSymbol(chosenCallee),
@@ -401,21 +389,6 @@ extension CallLowerer {
             }
             return true
         }()
-
-        if let lowered = lowerLegacyReduceRightOrNullFallback(
-            receiverExpr: receiverExpr,
-            calleeNameStr: calleeNameStr,
-            args: args,
-            sema: sema,
-            interner: interner,
-            chosenBase64Callee: chosenBase64Callee,
-            loweredReceiverID: loweredReceiverID,
-            normalizedArgIDs: normalizedArgIDs,
-            result: result,
-            instructions: &instructions
-        ) {
-            return lowered
-        }
 
         if let storedObjectProperty = tryLowerObjectLiteralStoredPropertyRead(
             exprID,
@@ -540,19 +513,6 @@ extension CallLowerer {
         }
 
         if !isSourceBackedMemberCall, !isSourceBackedIterableCollectionCall, !isSourceBackedArrayIterableCall {
-            if emitUnresolvedCollectionIsNullOrEmpty(
-                memberName: calleeName,
-                sourceArgumentCount: args.count,
-                binding: callBinding,
-                receiverExpr: receiverExpr,
-                receiver: loweredReceiverID,
-                result: result,
-                sema: sema,
-                interner: interner,
-                instructions: &instructions
-            ) {
-                return result
-            }
             if let lowered = lowerLegacySingleArgStringMemberCall(
                 receiverExpr: receiverExpr,
                 calleeName: calleeName,
@@ -562,21 +522,6 @@ extension CallLowerer {
                 selectedCallee: callBinding?.chosenCallee,
                 loweredReceiverID: loweredReceiverID,
                 loweredArgIDs: loweredArgIDs,
-                result: result,
-                instructions: &instructions
-            ) {
-                return lowered
-            }
-            if let lowered = lowerLegacySingleArgArrayMemberCall(
-                receiverExpr: receiverExpr,
-                calleeNameStr: calleeNameStr,
-                args: args,
-                chosenCallee: chosenBase64Callee,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                loweredReceiverID: loweredReceiverID,
-                normalizedArgIDs: normalizedArgIDs,
                 result: result,
                 instructions: &instructions
             ) {
@@ -628,19 +573,6 @@ extension CallLowerer {
             ) {
                 return lowered
             }
-            if let lowered = lowerLegacyZeroArgArrayConversionCall(
-                receiverExpr: receiverExpr,
-                calleeNameStr: calleeNameStr,
-                args: args,
-                sema: sema,
-                interner: interner,
-                isSourceBackedArrayCopyCall: isSourceBackedArrayCopyCall,
-                loweredReceiverID: loweredReceiverID,
-                result: result,
-                instructions: &instructions
-            ) {
-                return lowered
-            }
             if let lowered = lowerLegacySequenceIterableZeroArgFallback(
                 receiverExpr: receiverExpr,
                 calleeName: calleeName,
@@ -672,8 +604,20 @@ extension CallLowerer {
                 sema: sema,
                 interner: interner
             ) != nil
-        let emissionBinding = usesSequenceCompatibility ? nil : callBinding
-        let isSuperCall = !usesSequenceCompatibility && sema.bindings.isSuperCallExpr(exprID)
+        // The bootstrap concrete reduction route has no authoritative Sema
+        // binding. Keep the previous unbound eligibility, but use normal
+        // receiver placement, callable ABI adaptation and call emission.
+        let unboundReductionCallee = chosenBase64Callee == nil
+            ? unboundConcreteCollectionReduceRightOrNullCallee(
+                memberName: calleeName,
+                receiverType: sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType,
+                sourceArgumentCount: args.count,
+                sema: sema,
+                interner: interner
+            ) : nil
+        let usesCompatibility = usesSequenceCompatibility || unboundReductionCallee != nil
+        let emissionBinding = usesCompatibility ? nil : callBinding
+        let isSuperCall = !usesCompatibility && sema.bindings.isSuperCallExpr(exprID)
 
         var qualifiedSuperType: SymbolID?
         if isSuperCall,
@@ -733,7 +677,8 @@ extension CallLowerer {
             sourceArgExprs: args.map(\.expr),
             sourceArgLabels: args.map(\.label),
             callExprID: exprID,
-            ast: ast
+            ast: ast,
+            unboundCompatibilityCallee: unboundReductionCallee
         )
         return result
     }
