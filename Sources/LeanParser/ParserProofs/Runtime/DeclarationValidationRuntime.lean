@@ -1,5 +1,11 @@
 import ParserProofs.DeclarationValidationPlans
 
+set_option warningAsError true
+
+section
+
+/- Original module: DeclarationModifierConflicts. -/
+
 namespace ParserProofs.Runtime.DeclarationModifierConflicts
 
 open ParserProofs.DeclarationModifierConflicts
@@ -28,7 +34,7 @@ def modifierBit : Modifier → UInt32
   | .inner => (1 : UInt32) <<< 23
   | .overrideModifier => (1 : UInt32) <<< 26
 
--- @describe word
+-- @describe word ParserProofs.Runtime.DeclarationModifierConflicts.run
 def run (input : Input) : Result :=
   let kind := if input.isClass then Kind.classDecl else Kind.member
   let has (bits : UInt32) (modifier : Modifier) := bits &&& modifierBit modifier != 0
@@ -39,3 +45,44 @@ def run (input : Input) : Result :=
   ⟨covered, words.toArray⟩
 
 end ParserProofs.Runtime.DeclarationModifierConflicts
+
+end
+
+section
+
+/- Original module: ObjectOwnerPosition. -/
+
+namespace ParserProofs.Runtime.ObjectOwnerPosition
+
+open ParserProofs.ObjectOwnerPosition
+
+structure Input where
+  ownerKind : UInt8
+  isLocalOwner : UInt8
+  isCompanion : UInt8
+
+structure Result where
+  rejected : UInt8
+
+private def decodeOwnerKind : UInt8 → Option OwnerKind
+  | 0 => some .file
+  | 1 => some .function
+  | 2 => some .classDecl
+  | 3 => some .enumDecl
+  | 4 => some .interfaceDecl
+  | 5 => some .objectDecl
+  | 6 => some .companionObject
+  | 7 => some .enumEntry
+  | 8 => some .annotationClass
+  | _ => none
+
+-- @describe scalar ParserProofs.Runtime.ObjectOwnerPosition.run
+def run (input : Input) : Result :=
+  match decodeOwnerKind input.ownerKind with
+  | none => ⟨2⟩
+  | some owner =>
+    ⟨if rejectsObject owner (input.isLocalOwner != 0) (input.isCompanion != 0) then 1 else 0⟩
+
+end ParserProofs.Runtime.ObjectOwnerPosition
+
+end
