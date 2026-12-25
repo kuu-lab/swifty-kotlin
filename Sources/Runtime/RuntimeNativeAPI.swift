@@ -267,18 +267,31 @@ public func kk_immutable_blob_of(_ elementsRaw: Int, _: Int) -> Int {
 }
 
 @inline(__always)
-private func runtimeNativeByteArrayLoadUnsigned(
+private func runtimeNativeCheckedByteArrayRange(
     _ arrayRaw: Int,
     _ index: Int,
     byteCount: Int,
     functionName: String
-) -> UInt64 {
+) -> RuntimeArrayBox {
     guard let array = runtimeArrayBox(from: arrayRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in \(functionName)")
     }
     guard index >= 0, index <= array.count, byteCount >= 0, byteCount <= array.count - index else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: index out of bounds in \(functionName)")
     }
+    return array
+}
+
+@inline(__always)
+private func runtimeNativeByteArrayLoadUnsigned(
+    _ arrayRaw: Int,
+    _ index: Int,
+    byteCount: Int,
+    functionName: String
+) -> UInt64 {
+    let array = runtimeNativeCheckedByteArrayRange(
+        arrayRaw, index, byteCount: byteCount, functionName: functionName
+    )
 
     var value: UInt64 = 0
     for byteOffset in 0..<byteCount {
@@ -296,12 +309,9 @@ private func runtimeNativeByteArrayStoreUnsigned(
     byteCount: Int,
     functionName: String
 ) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in \(functionName)")
-    }
-    guard index >= 0, index <= array.count, byteCount >= 0, byteCount <= array.count - index else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: index out of bounds in \(functionName)")
-    }
+    let array = runtimeNativeCheckedByteArrayRange(
+        arrayRaw, index, byteCount: byteCount, functionName: functionName
+    )
 
     for byteOffset in 0..<byteCount {
         let byte = UInt8(truncatingIfNeeded: value >> UInt64(byteOffset * 8))

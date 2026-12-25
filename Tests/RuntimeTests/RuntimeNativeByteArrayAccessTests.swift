@@ -143,6 +143,27 @@ import Testing
 struct RuntimeNativeUnsignedByteArraySettersTests {
 
     @Test
+    func testUnalignedLastValidByteRangesPreservePrefixAndBitPattern() {
+        let cases: [(Int, Int, (Int, Int, Int) -> Int, (Int, Int) -> Int)] = [
+            (1, 0xEF, kk_native_byteArray_setUByteAt, kk_native_byteArray_getUByteAt),
+            (2, 0xCDEF, kk_native_byteArray_setUShortAt, kk_native_byteArray_getUShortAt),
+            (4, 0x89ABCDEF, kk_native_byteArray_setUIntAt, kk_native_byteArray_getUIntAt),
+            (8, 0x0123456789ABCDEF, kk_native_byteArray_setULongAt, kk_native_byteArray_getULongAt),
+        ]
+        for (width, value, store, load) in cases {
+            let array = makeByteArray([77] + Array(repeating: 0, count: width))
+            #expect(store(array, 1, value) == 0)
+            #expect(load(array, 1) == value)
+            #expect(kk_array_get(array, 0, nil) == 77)
+            let expected = [0xEF, 0xCD, 0xAB, 0x89, 0x67, 0x45, 0x23, 0x01]
+            for index in 0..<width {
+                #expect(kk_array_get(array, index + 1, nil) == Int(Int8(truncatingIfNeeded: expected[index])))
+            }
+        }
+    }
+
+
+    @Test
     func testUnsignedByteArrayStoresUseLittleEndianLayout() {
         let array = makeByteArray(length: 8)
 
