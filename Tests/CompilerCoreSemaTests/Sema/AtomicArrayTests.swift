@@ -187,6 +187,44 @@ struct AtomicLongArrayCompareAndExchangeSourceTests {
     }
 }
 
+private func expectJavaPrimitiveArrayLoadStoreMembers(
+    _ ctx: CompilationContext,
+    ownerFQName: [InternedString],
+    valueType: TypeID
+) throws {
+    let sema = try #require(ctx.sema)
+    let ast = try #require(ctx.ast)
+    let owner = try #require(sema.symbols.lookupNominal(fqName: ownerFQName))
+    let index = sema.types.intType
+    for (name, alias, labels, parameters, result) in [
+        ("loadAt", "aliasLoad", ["index"], [index], valueType),
+        ("storeAt", "aliasStore", ["index", "value"], [index, valueType], sema.types.unitType),
+    ] {
+        let interned = ctx.interner.intern(name)
+        let members = sema.symbols.lookupAll(fqName: ownerFQName + [interned])
+            .filter { sema.symbols.symbol($0)?.kind == .function }
+        let member = try #require(members.count == 1 ? members.first : nil)
+        #expect(sema.symbols.parentSymbol(for: member) == owner)
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        #expect(!sema.symbols.isSyntheticStubSymbol(member))
+        let signature = try #require(sema.symbols.functionSignature(for: member))
+        #expect(signature.parameterTypes == parameters)
+        #expect(signature.returnType == result)
+        #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve) == labels)
+        let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        let call = try #require(calls.count == 1 ? calls.first : nil)
+        #expect(sema.bindings.callBinding(for: call)?.chosenCallee == member)
+        let aliases = memberCallExprIDs(named: alias, in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        let aliasCall = try #require(aliases.count == 1 ? aliases.first : nil)
+        let chosen = try #require(sema.bindings.callBinding(for: aliasCall)?.chosenCallee)
+        #expect(chosen != member)
+        #expect(sema.symbols.symbol(chosen)?.fqName == Array(ownerFQName.dropLast()) + [interned])
+        #expect(sema.symbols.isSourceBackedSymbol(chosen))
+    }
+}
+
 @Suite(.serialized)
 struct AtomicIntArraySourceMigrationTests {
     @Test
@@ -194,10 +232,20 @@ struct AtomicIntArraySourceMigrationTests {
         let ctx = try semaContext(from: """
             @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
             import java.util.concurrent.atomic.AtomicIntegerArray as JavaInts
+            import java.util.concurrent.atomic.loadAt as aliasLoad
+            import java.util.concurrent.atomic.storeAt as aliasStore
             import kotlin.concurrent.atomics.AtomicIntArray as KotlinInts
 
             fun javaPositional(n: Int): JavaInts = JavaInts(n)
             fun javaNamed(n: Int): JavaInts = JavaInts(size = n)
+            fun direct(array: JavaInts): Int {
+                array.storeAt(index = 0, value = 7)
+                return array.loadAt(index = 0)
+            }
+            fun explicitAliases(array: JavaInts): Int {
+                array.aliasStore(index = 0, value = 7)
+                return array.aliasLoad(index = 0)
+            }
             fun kotlinFactory(n: Int): KotlinInts = KotlinInts(n)
             """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         try #require(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
@@ -231,6 +279,7 @@ struct AtomicIntArraySourceMigrationTests {
         }
 
         #expect(try chosenCalls(named: "JavaInts") == [constructor, constructor])
+        try expectJavaPrimitiveArrayLoadStoreMembers(ctx, ownerFQName: javaOwner, valueType: sema.types.intType)
         let kotlinCalls = try chosenCalls(named: "KotlinInts")
         try #require(kotlinCalls.count == 1)
         let factory = kotlinCalls[0]
@@ -571,10 +620,20 @@ struct AtomicLongArrayCanonicalSourceMigrationTests {
         let ctx = try semaContext(from: """
             @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
             import java.util.concurrent.atomic.AtomicLongArray as JavaLongs
+            import java.util.concurrent.atomic.loadAt as aliasLoad
+            import java.util.concurrent.atomic.storeAt as aliasStore
             import kotlin.concurrent.atomics.AtomicLongArray as KotlinLongs
 
             fun javaPositional(n: Int): JavaLongs = JavaLongs(n)
             fun javaNamed(n: Int): JavaLongs = JavaLongs(size = n)
+            fun direct(array: JavaLongs): Long {
+                array.storeAt(index = 0, value = 7L)
+                return array.loadAt(index = 0)
+            }
+            fun explicitAliases(array: JavaLongs): Long {
+                array.aliasStore(index = 0, value = 7L)
+                return array.aliasLoad(index = 0)
+            }
             fun kotlinFactory(n: Int): KotlinLongs = KotlinLongs(n)
             """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         try #require(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
@@ -608,6 +667,7 @@ struct AtomicLongArrayCanonicalSourceMigrationTests {
         }
 
         #expect(try chosenCalls(named: "JavaLongs") == [constructor, constructor])
+        try expectJavaPrimitiveArrayLoadStoreMembers(ctx, ownerFQName: javaOwner, valueType: sema.types.longType)
         let kotlinCalls = try chosenCalls(named: "KotlinLongs")
         try #require(kotlinCalls.count == 1)
         let factory = kotlinCalls[0]

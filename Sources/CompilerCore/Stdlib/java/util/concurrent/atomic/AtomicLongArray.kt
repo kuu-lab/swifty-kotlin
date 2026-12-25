@@ -71,6 +71,16 @@ public class AtomicLongArray {
 
     public fun length(): Int = size
 
+    public fun loadAt(index: Int): Long {
+        checkIndex(index)
+        return __kk_load(index)
+    }
+
+    public fun storeAt(index: Int, value: Long): Unit {
+        checkIndex(index)
+        __kk_store(index, value)
+    }
+
     public operator fun get(index: Int): Long = loadAt(index)
 
     public operator fun set(index: Int, newValue: Long): Unit = storeAt(index, newValue)

@@ -71,6 +71,16 @@ public class AtomicIntegerArray {
 
     public fun length(): Int = size
 
+    public fun loadAt(index: Int): Int {
+        checkIndex(index)
+        return __kk_load(index)
+    }
+
+    public fun storeAt(index: Int, value: Int): Unit {
+        checkIndex(index)
+        __kk_store(index, value)
+    }
+
     public operator fun get(index: Int): Int = loadAt(index)
 
     public operator fun set(index: Int, newValue: Int): Unit = storeAt(index, newValue)
