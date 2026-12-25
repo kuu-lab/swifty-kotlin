@@ -4,7 +4,6 @@ extension CallLowerer {
         "kk_sequence_elementAt",
         "kk_sequence_min", "kk_sequence_max",
         "kk_sequence_none",
-        "kk_sequence_onEach", "kk_sequence_onEachIndexed",
         "kk_sequence_reduceOrNull", "kk_sequence_reduce",
         "kk_sequence_reduceRight", "kk_sequence_reduceRightIndexed",
         "kk_sequence_reduceRightOrNull", "kk_sequence_reduceRightIndexedOrNull",
@@ -45,8 +44,6 @@ extension CallLowerer {
             case "max": runtimeCallee = "kk_sequence_max"
             case "none": runtimeCallee = "kk_sequence_none"
             case "requireNoNulls": runtimeCallee = "kk_sequence_requireNoNulls"
-            case "onEach": runtimeCallee = "kk_sequence_onEach"
-            case "onEachIndexed": runtimeCallee = "kk_sequence_onEachIndexed"
             case "plus":
                 if let firstArg = args.first {
                     let argType = sema.types.makeNonNullable(
@@ -67,9 +64,6 @@ extension CallLowerer {
             case "reduceRightIndexed": runtimeCallee = "kk_sequence_reduceRightIndexed"
             case "reduceRightOrNull": runtimeCallee = "kk_sequence_reduceRightOrNull"
             case "reduceRightIndexedOrNull": runtimeCallee = "kk_sequence_reduceRightIndexedOrNull"
-            case "shuffled":
-                // The single source argument is retained or expanded by HOF adaptation.
-                runtimeCallee = normalizedArgIDs.count == 1 ? "kk_sequence_shuffled_random" : nil
             default: runtimeCallee = nil
             }
             if let runtimeCallee {
@@ -99,6 +93,7 @@ extension CallLowerer {
         calleeName: InternedString,
         args: [CallArgument],
         sema: SemaModule,
+        arena: KIRArena,
         interner: StringInterner,
         isSourceBackedTerminalCall: Bool,
         loweredReceiverID: KIRExprID,
@@ -118,19 +113,11 @@ extension CallLowerer {
             && !isConcreteCollectionLikeType(nonNullReceiverType, sema: sema, interner: interner)
         if useSequenceRuntimeForTerminalFallback || useIterableRuntimeForTerminalFallback {
             let toListID = interner.intern("toList")
-            let requireNoNullsID = interner.intern("requireNoNulls")
             let firstID = interner.intern("first")
-            let firstOrNullID = interner.intern("firstOrNull")
             let lastOrNullID = interner.intern("lastOrNull")
-            let countID = interner.intern("count")
-            let toMutableListID = interner.intern("toMutableList")
-            let toSortedSetID = interner.intern("toSortedSet")
-            let unzipID = interner.intern("unzip")
 
             let seqFirstCallee = interner.intern("kk_sequence_first")
-            let seqFirstOrNullCallee = interner.intern("kk_sequence_firstOrNull")
             let seqLastOrNullCallee = interner.intern("kk_sequence_lastOrNull")
-            let seqCountCallee = interner.intern("kk_sequence_count")
             let seqToListCallee = interner.intern("kk_sequence_to_list")
 
             let runtimeCallee: InternedString? = switch calleeName {
@@ -138,35 +125,30 @@ extension CallLowerer {
                 useIterableRuntimeForTerminalFallback
                     ? interner.intern("__kk_collection_toList")
                     : seqToListCallee
-            case requireNoNullsID:
-                interner.intern("kk_sequence_requireNoNulls")
             case firstID:
                 seqFirstCallee
-            case firstOrNullID:
-                seqFirstOrNullCallee
             case lastOrNullID:
                 seqLastOrNullCallee
-            case countID:
-                seqCountCallee
-            case toMutableListID:
-                toMutableListRuntimeCalleeForSequenceOrIterableFallback(
-                    useIterableFallback: useIterableRuntimeForTerminalFallback,
-                    interner: interner
-                )
-            case toSortedSetID:
-                interner.intern("kk_sequence_toSortedSet")
-            case unzipID:
-                interner.intern("kk_sequence_unzip")
             default:
                 nil
             }
             if let runtimeCallee {
                 let canThrow = runtimeCallee == seqFirstCallee
-                    || runtimeCallee == seqFirstOrNullCallee
                     || runtimeCallee == seqLastOrNullCallee
-                    || runtimeCallee == seqCountCallee
                     || runtimeCallee == seqToListCallee
-                instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: canThrow))
+                if runtimeCallee == interner.intern("__kk_collection_toList") {
+                    let thrown = arena.appendTemporary(type: sema.types.nullableAnyType)
+                    instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: true, thrownResult: thrown))
+                    let continueLabel = driver.ctx.makeLoopLabel()
+                    let rethrowLabel = driver.ctx.makeLoopLabel()
+                    instructions.append(.jumpIfNotNull(value: thrown, target: rethrowLabel))
+                    instructions.append(.jump(continueLabel))
+                    instructions.append(.label(rethrowLabel))
+                    instructions.append(.rethrow(value: thrown))
+                    instructions.append(.label(continueLabel))
+                } else {
+                    instructions.append(.call(callee: runtimeCallee, arguments: [loweredReceiverID], result: result, canThrow: canThrow))
+                }
                 return result
             }
         }

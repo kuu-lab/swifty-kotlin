@@ -1,8 +1,50 @@
+import kotlin.ExperimentalContextParameters
 import kotlin.reflect.KCallable
 import kotlin.reflect.KFunction
 import kotlin.coroutines.Continuation
+import kotlinx.coroutines.channels.*
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
+
+private class ReceiverBuilder { var value: Int = 0 }
+private fun build(vararg values: Int, action: ReceiverBuilder.() -> Unit = {}): Int {
+    val builder = ReceiverBuilder()
+    builder.action()
+    return builder.value + values.size
+}
+private fun named(vararg values: Int, tag: String, option: Int = 0, action: ReceiverBuilder.() -> Unit = {}): Int {
+    val builder = ReceiverBuilder()
+    builder.action()
+    return builder.value + values.size + option
+}
+private class ReceiverHost {
+    fun build(vararg values: Int, action: ReceiverBuilder.() -> Unit = {}): Int {
+        val builder = ReceiverBuilder()
+        builder.action()
+        return builder.value + values.size
+    }
+}
+private fun pick(vararg values: Int, action: ReceiverBuilder.(Int) -> Unit = {}): Int {
+    val builder = ReceiverBuilder()
+    builder.action(41)
+    return builder.value + values.size
+}
+private fun pick(vararg values: String, action: ReceiverBuilder.(String) -> Unit = {}): Int {
+    val builder = ReceiverBuilder()
+    builder.action("string")
+    return builder.value + values.size
+}
+private fun caseVarargTrailingReceiverLambda() {
+    println(build { value = 17 })
+    println(build(1) { value = 23 })
+    println(build(1, 2, 3) { value = 31 })
+    println(build(action = { value = 37 }))
+    println(named(1, tag = "x") { value = 43 })
+    println(ReceiverHost().build { value = 47 })
+    val host: ReceiverHost? = ReceiverHost()
+    println(host?.build(1, 2, 3) { value = 53 })
+    println(pick(1, 2, 3) { n: Int -> value = n })
+}
 
 private class ScopePropertyProbeA {
     fun test(): Boolean {
@@ -120,6 +162,38 @@ private class EdgeSingleCaptureChecker {
         }
         return array
     }
+}
+
+private class Day06(private val input: List<String>) {
+    fun directRace(): Long = race(7L, 9L)
+
+    fun mappedRace(): List<Long> = listOf(7L to 9L).map { race(it.first, it.second) }
+
+    fun solvePart1(): Long {
+        val times = input.first().substringAfter(":").split(" ").filter { it.isNotEmpty() }.map { it.toLong() }
+        val distances = input.drop(1).first().substringAfter(":").split(" ").filter { it.isNotEmpty() }.map { it.toLong() }
+        return times.zip(distances).map { race(it.first, it.second) }.reduce(Long::times)
+    }
+
+    fun solvePart2(): Long {
+        val time = input.first().substringAfter(":").filter { it.isDigit() }.toLong()
+        val distance = input.drop(1).first().substringAfter(":").filter { it.isDigit() }.toLong()
+        return race(time, distance)
+    }
+
+    private fun race(time: Long, distance: Long): Long {
+        val start = (1..time).first { hold -> (time - hold) * hold > distance } - 1
+        val end = (time downTo 1).first { hold -> (time - hold) * hold > distance }
+        return end - start
+    }
+}
+
+private fun caseCapturedMemberLongRangePredicate() {
+    val day = Day06(listOf("Time: 7 15 30", "Distance: 9 40 200"))
+    println(day.directRace())
+    println(day.mappedRace())
+    println(day.solvePart1())
+    println(day.solvePart2())
 }
 
 private fun caseRequireLambdaSingleCaptureMember() {
@@ -951,6 +1025,41 @@ private interface CapturedReceiverCodec<T> { fun CapturedDecodeContext.decode():
 private fun <T> capturedReceiverCodec(decode: CapturedDecodeContext.() -> T?): CapturedReceiverCodec<T> = object : CapturedReceiverCodec<T> {
     override fun CapturedDecodeContext.decode(): T? = decode()
 }
+private fun unitReturnSingletonF() { }
+private fun unitReturnSingletonExplicit(): Unit = Unit
+private fun <T> unitReturnSingletonIdentity(value: T): T = value
+private fun unitReturnSingletonFoo(x: Any) = x.toString()
+
+private fun caseUnitReturnSingleton() {
+    val u = Unit
+    println(u == Unit)
+    println(unitReturnSingletonF() == Unit)
+    println(unitReturnSingletonF() === Unit)
+    println(run { } == Unit)
+    println(listOf(1).forEach { } == Unit)
+    println(run { 1; Unit } === Unit)
+    println(when (unitReturnSingletonF()) { Unit -> "w"; else -> "e" })
+    val x: Any = unitReturnSingletonF()
+    println(x is Unit)
+    println(x === Unit)
+    println(unitReturnSingletonExplicit() === Unit)
+    val block: () -> Unit = { }
+    println(block() === Unit)
+    println(unitReturnSingletonIdentity(unitReturnSingletonF()) === unitReturnSingletonIdentity(Unit))
+    println(kotlin.Unit === unitReturnSingletonF())
+    val nullable: Any? = unitReturnSingletonF()
+    println(nullable === Unit)
+    val absent: Any? = null
+    println(absent === Unit)
+    println(x == 0)
+    println(unitReturnSingletonF() != Unit)
+    println(unitReturnSingletonF() !== Unit)
+    println(Unit === x)
+    println(when (x) { Unit -> "boxed"; else -> "other" })
+    println(Unit.toString())
+    println(unitReturnSingletonFoo(Unit))
+}
+
 private fun caseCapturedReceiverDispatch() {
     val t: CapturedReceiverCodec<String> = capturedReceiverCodec({ y })
     val ctx = object : CapturedDecodeContext { override val y = "OK" }
@@ -1102,6 +1211,25 @@ private fun caseNumberTypedLocalVarReassignment() {
     println(n is Long)
     println(n is Int)
     println(n)
+}
+
+private class JavaLangObjectCastMonitor
+
+private fun javaLangObjectCastBox(): String {
+    val obj = JavaLangObjectCastMonitor() as java.lang.Object
+    return "OK"
+}
+
+private fun javaLangObjectCastAnyControl(): String {
+    val obj = JavaLangObjectCastMonitor() as Any
+    return "OK"
+}
+
+private fun caseJavaLangObjectAndAnyCasts() {
+    print(javaLangObjectCastBox())
+    print("\n")
+    print(javaLangObjectCastAnyControl())
+    print("\n")
 }
 
 private fun caseSmartcastAnyLocalCharCompoundAssignments() {
@@ -1535,6 +1663,30 @@ class ThrowingAction { operator fun invoke(): Int = throw IllegalArgumentExcepti
 val MigratedNominalCallbackHolder.failure: ThrowingAction get() = ThrowingAction()
 class PairAction { operator fun invoke(a: Int, b: Int): Int = a * 10 + b }
 val MigratedNominalCallbackHolder.pair: PairAction get() = PairAction()
+fun nullableDouble(value: Double?): String = value.toString()
+
+private fun caseCallableReferenceBoxedArguments() {
+    val anyReference: (Any) -> String = Any::toString
+    println(anyReference(true))
+    println(anyReference(false))
+    println(anyReference('A'))
+    println(anyReference(1.5f))
+    println(anyReference(2.5))
+    val boxedBoolean: Any = true
+    println(anyReference(boxedBoolean))
+    val bound: () -> String = boxedBoolean::toString
+    println(bound())
+
+    val doubleReference: (Double?) -> String = Double?::toString
+    val boxedDouble: Double? = -0.0
+    println(doubleReference(null))
+    println(doubleReference(-0.0))
+    println(doubleReference(boxedDouble))
+    println(nullableDouble(-0.0))
+    val lambda: (Double?) -> String = { it.toString() }
+    println(lambda(-0.0))
+}
+
 private fun caseMigratedNominalCallback() {
     println(MigratedNominalCallbackHolder(10).callback(2))
     println("getters:" + getterCount)
@@ -1686,6 +1838,14 @@ private fun caseMigratedDirectExtensionCallback() {
 }
 
 
+@OptIn(ExperimentalContextParameters::class)
+private fun caseContextHelperArity() {
+    val result = context("context-ok") { contextOf<String>() }
+    println(result)
+    println(context("context-two", 2) { contextOf<String>() })
+    println(context(1, 2, "context-six", 4, 5, 6) { contextOf<String>() })
+}
+
 fun main() {
     println("[migrated_direct_extension_callback]")
     caseMigratedDirectExtensionCallback()
@@ -1707,6 +1867,8 @@ fun main() {
     caseMigratedGenericBoundaryReifiedNothing()
     println("[migrated_nominal_callback]")
     caseMigratedNominalCallback()
+    println("[callable_reference_boxed_arguments]")
+    caseCallableReferenceBoxedArguments()
     println("[migrated_outer_local_capture]")
     caseMigratedOuterLocalCapture()
     println()
@@ -1759,6 +1921,8 @@ fun main() {
     caseScopeLocalReceiverPropertyPrecedesSameNamedExtension()
     println("[implicit_receiver_callable_property_precedes_extension]")
     caseScopeUnqualifiedImplicitReceiverCallablePropertyPrecedesExtension()
+    println("[vararg_trailing_receiver_lambda]")
+    caseVarargTrailingReceiverLambda()
     println("[local_function_captures_boxed_function_value]")
     caseScopeLocalFunctionCapturingBoxedFunctionValueInvokesThroughBox()
     println("[unbraced_if_assignments]")
@@ -1785,6 +1949,8 @@ fun main() {
     caseObjectLiteralCaptureLambdaParamExecution()
     println("[migrated_nested_escaping_function_type_boolean_comparison]")
     caseMigratedNestedEscapingFunctionBooleanComparison()
+    println("[channel_close_callable_closure_abi]")
+    caseChannelCloseCallableClosureABI()
     println("[object_literal_capture_independent_instances_execution]")
     caseObjectLiteralCaptureIndependentInstancesExecution()
     println("[nested_object_literal_lazy_delegate_capture_execution]")
@@ -1818,6 +1984,8 @@ fun main() {
     println("[smartcast_capture] ${caseSmartCastCapture()}")
     println("[smartcast_any_local_char_compound_assignments]")
     caseSmartcastAnyLocalCharCompoundAssignments()
+    println("[java_lang_object_and_any_casts]")
+    caseJavaLangObjectAndAnyCasts()
     println("[codegen_compiles_scope_functions]")
     caseCodegenCompilesScopeFunctions()
     println("[receiver_scope_function_body_passes_implicit_receiver]")
@@ -1830,6 +1998,8 @@ fun main() {
     println("[uninitialized_local_first_assignment_copies_source]")
     caseUninitializedLocalFirstAssignmentCopiesSource()
     caseRequireLambdaSingleCaptureMember()
+    println("[captured_member_long_range_predicate]")
+    caseCapturedMemberLongRangePredicate()
     caseRequireLambdaTwoCapturesMember()
     caseRequireLambdaThreeCapturesMember()
     caseRequireLambdaFourCapturesTopLevel()
@@ -1838,6 +2008,8 @@ fun main() {
     caseKuu3183BoundReference()
     println("[captured_receiver_dispatch]")
     caseCapturedReceiverDispatch()
+    println("[unit_return_singleton]")
+    caseUnitReturnSingleton()
     println("[private_member_extension_default]")
     casePrivateMemberExtensionDefault()
     println("[anonymous_object_enclosing_private]")
@@ -1885,6 +2057,8 @@ fun main() {
     caseNominalExtensionPropertyInvoke()
     println("[inline_property_invoke_non_local_return]")
     caseInlinePropertyInvokeNonLocalReturn()
+    println("[context_helper_arity]")
+    caseContextHelperArity()
 }
 
 private class ScopeFunctionFixtureBuilder {
@@ -1933,4 +2107,43 @@ private fun caseReceiverScopeFunctionBodyPassesImplicitReceiver() {
     }
     println(box.value)
     println("Hello".run { length })
+}
+
+private fun channelClosureRegisterClose(channel: SendChannel<Int>, handler: (Throwable?) -> Unit) {
+    channel.invokeOnClose(handler)
+}
+
+private fun channelClosureReferenceClose(cause: Throwable?) {
+    println("reference:" + (cause == null))
+}
+
+private fun caseChannelCloseCallableClosureABI() {
+    var calls = 0
+    val label = "stored"
+    val amount = 2
+    val handler: (Throwable?) -> Unit = { cause ->
+        calls += amount
+        println(label + ":" + (cause == null))
+    }
+    val stored = Channel<Int>(1)
+    channelClosureRegisterClose(stored, handler)
+    println("first:" + stored.close())
+    println("second:" + stored.close())
+    println("stored-calls:" + calls)
+
+    val literal = Channel<Int>(1)
+    literal.invokeOnClose { cause ->
+        calls++
+        println("literal:" + (cause == null))
+    }
+    literal.close()
+    println("literal-calls:" + calls)
+
+    val reference = Channel<Int>(1)
+    reference.invokeOnClose(::channelClosureReferenceClose)
+    reference.close()
+
+    val closed = Channel<Int>(1)
+    closed.close()
+    closed.invokeOnClose { cause -> println("late:" + (cause == null)) }
 }

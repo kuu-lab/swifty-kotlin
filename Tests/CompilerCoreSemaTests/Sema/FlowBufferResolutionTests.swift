@@ -51,23 +51,35 @@ struct FlowBufferResolutionTests {
     }
 
     @Test func rejectsUnimportedAndMistypedCalls() throws {
-        _ = try semaContext(from: """
-        import kotlinx.coroutines.flow.Flow
-        fun missing(value: Flow<Int>): Flow<Int> = value.buffer(1)
-        """, expecting: [.error("KSWIFTK-SEMA-0024")],
-            includeStdlib: true, allowDefaultStdlibLibrary: true)
-        _ = try semaContext(from: """
-        import kotlinx.coroutines.flow.Flow
-        import kotlinx.coroutines.flow.buffer
-        fun wrong(value: Flow<Int>): Flow<Int> = value.buffer(onBufferOverflow = 1)
-        """, expecting: [.error("KSWIFTK-SEMA-0473")],
-            includeStdlib: true, allowDefaultStdlibLibrary: true)
-        _ = try semaContext(from: """
-        import kotlinx.coroutines.flow.Flow
-        import kotlinx.coroutines.flow.buffer
-        fun wrong(value: Flow<Int>): Flow<Int> = value.buffer(overflow = 1)
-        """, expecting: [.error("KSWIFTK-SEMA-0002")],
-            includeStdlib: true, allowDefaultStdlibLibrary: true)
+        // Keep imports isolated in different user files while sharing a single
+        // Sema context and the actual bundled Flow declarations.
+        let ctx = try semaContext(from: [
+            """
+            import kotlinx.coroutines.flow.Flow
+            fun missing(value: Flow<Int>): Flow<Int> = value.buffer(1)
+            """,
+            """
+            import kotlinx.coroutines.flow.Flow
+            import kotlinx.coroutines.flow.buffer
+            fun wrongType(value: Flow<Int>): Flow<Int> = value.buffer(onBufferOverflow = 1)
+            """,
+            """
+            import kotlinx.coroutines.flow.Flow
+            import kotlinx.coroutines.flow.buffer
+            fun wrongLabel(value: Flow<Int>): Flow<Int> = value.buffer(overflow = 1)
+            """,
+        ], expecting: [
+            .error("KSWIFTK-SEMA-0024"),
+            .error("KSWIFTK-SEMA-0473"),
+            .error("KSWIFTK-SEMA-0002"),
+        ], includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let expectedCodes = ["KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0473", "KSWIFTK-SEMA-0002"]
+        #expect(ctx.errorDiagnostics.count == expectedCodes.count)
+        for (index, code) in expectedCodes.enumerated() {
+            let file = try #require(ctx.sourceManager.fileID(forPath: ctx.inputPath(index)))
+            let errors = ctx.errorDiagnostics.filter { $0.primaryRange?.start.file == file }
+            #expect(errors.map(\.code) == [code])
+        }
     }
 
     @Test func userBufferExtensionRetainsItsOwnSignature() throws {

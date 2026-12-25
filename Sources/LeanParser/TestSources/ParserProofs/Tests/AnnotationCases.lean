@@ -1,6 +1,6 @@
 import ParserProofs.Runtime.AnnotationRuntime
 import ParserProofs.Annotation
-import ParserProofs.OptInDiagnosticPlans
+import ParserProofs.AnnotationApplicationAndPolicy
 import ParserProofs.Runtime.AnnotationDuplicateToRepeatability
 import ParserProofs.Runtime.JVMAnnotationsReifiedRuntime
 

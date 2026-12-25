@@ -9,10 +9,13 @@ struct SequenceConversionVirtualCallTests {
         case map, filter, flatMap, flatMapIndexed
         case requireNoNulls, requireNoNullsWithoutTracking, asSequence
 
-        case chunked, chunkedExpandedTransform
+        case chunked, chunkedExpandedTransform, unzip, partition
+        case groupBy, associate, associateBy, associateWith
+        case plus, plusCollection, plusElement, minus, minusElement
 
         var name: String {
             switch self {
+            case .plusCollection: "plus"
             case .chunkedExpandedTransform: "chunked"
             case .shuffledWithRandom: "shuffled"
             case .requireNoNullsWithoutTracking: "requireNoNulls"
@@ -22,7 +25,9 @@ struct SequenceConversionVirtualCallTests {
 
         var argumentCount: Int {
             switch self {
-            case .shuffledWithRandom, .map, .filter, .flatMap, .flatMapIndexed, .chunked: 1
+            case .shuffledWithRandom, .map, .filter, .flatMap, .flatMapIndexed, .chunked,
+                 .plus, .plusCollection, .plusElement, .minus, .minusElement, .partition,
+                 .groupBy, .associate, .associateBy, .associateWith: 1
             case .chunkedExpandedTransform: 3
             default: 0
             }
@@ -45,12 +50,18 @@ struct SequenceConversionVirtualCallTests {
         let result = arena.appendTemporary(type: nil)
         let thrown = arena.appendTemporary(type: nil)
         var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
-        if shape == .asSequence || shape == .chunked || shape == .chunkedExpandedTransform {
+        switch shape {
+        case .asSequence, .chunked, .chunkedExpandedTransform, .unzip, .partition,
+             .groupBy, .associate, .associateBy, .associateWith:
             state.listExprIDs.insert(receiver.rawValue)
-        } else if shape != .requireNoNullsWithoutTracking {
+        case .requireNoNullsWithoutTracking: break
+        default:
             state.sequenceExprIDs.insert(receiver.rawValue)
         }
         let arguments = (0 ..< shape.argumentCount).map { _ in arena.appendTemporary(type: nil) }
+        if shape == .plusCollection, let argument = arguments.first {
+            state.listExprIDs.insert(argument.rawValue)
+        }
         var emitted = KIRLoweringEmitContext()
 
         #expect(!pass.rewriteVirtualCallInstruction(
@@ -64,4 +75,63 @@ struct SequenceConversionVirtualCallTests {
         #expect(!state.mapExprIDs.contains(result.rawValue))
         #expect(!state.sequenceExprIDs.contains(result.rawValue))
     }
+    enum WindowedShape: CaseIterable {
+        case size, sizeAndStep, sizeStepAndPartial, expandedTransform, setTransform, arrayTransform
+
+        var argumentCount: Int {
+            switch self {
+            case .size: 1
+            case .sizeAndStep: 2
+            case .sizeStepAndPartial, .expandedTransform, .setTransform, .arrayTransform: 3
+            }
+        }
+
+        var hasExpandedTransform: Bool {
+            self == .expandedTransform || self == .setTransform || self == .arrayTransform
+        }
+    }
+
+    @Test(arguments: WindowedShape.allCases)
+    func windowedDoesNotRewriteTrackedVirtualDispatch(shape: WindowedShape) {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let module = KIRModule(files: [], arena: arena)
+        let lookup = CollectionLiteralLookupTables(interner: interner)
+        let sema = SemaModule(
+            symbols: SymbolTable(), types: TypeSystem(),
+            bindings: BindingTable(), diagnostics: DiagnosticEngine()
+        )
+        let context = CollectionVirtualCallRewriteLoweringPass.VirtualCallRewriteContext(
+            module: module, lookup: lookup, sema: sema, interner: interner
+        )
+        let pass = CollectionVirtualCallRewriteLoweringPass(
+            sourceBackedPreservation: SourceBackedCallPreservationPolicy()
+        )
+        let receiver = arena.appendTemporary(type: nil)
+        let result = arena.appendTemporary(type: nil)
+        let thrown = arena.appendTemporary(type: nil)
+        var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+        switch shape {
+        case .setTransform: state.setExprIDs.insert(receiver.rawValue)
+        case .arrayTransform: state.arrayExprIDs.insert(receiver.rawValue)
+        default: state.listExprIDs.insert(receiver.rawValue)
+        }
+        let arguments = (0 ..< shape.argumentCount).map { index in
+            if index == 1, shape.hasExpandedTransform {
+                return arena.appendExpr(.externSymbolAddress(interner.intern("transform")), type: nil)
+            }
+            let type = index == 2 && shape == .sizeStepAndPartial ? sema.types.booleanType : nil
+            return arena.appendTemporary(type: type)
+        }
+        var emitted = KIRLoweringEmitContext()
+
+        #expect(!pass.rewriteVirtualCallInstruction(
+            symbol: nil, callee: interner.intern("windowed"), receiver: receiver,
+            arguments: arguments, result: result, origCanThrow: true, origThrownResult: thrown,
+            context: context, state: &state, loweredBody: &emitted
+        ))
+        #expect(emitted.isEmpty)
+        #expect(!state.listExprIDs.contains(result.rawValue))
+    }
+
 }

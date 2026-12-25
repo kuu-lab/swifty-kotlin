@@ -602,6 +602,33 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
     }
 
+    static func emitEnumValuesForTokenBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let array = 1
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record_get", 1)
+        code.localTee(array)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        // Match the native invariant: only an enum with registered values
+        // can materialize a reified array. Never substitute an empty array.
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        emitLoadAt(&code, baseLocal: array, byteOffset: 40)
+        code.localTee(array)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        code.localGet(array)
+        emitLoadAt(&code, baseLocal: array, byteOffset: L.metaOffset)
+        code.localGet(0)
+        // The registered nominal token packs its class ID above the low
+        // nine kind/nullability bits (same encoding as the Wasm is check).
+        code.i64Const(9)
+        code.op(WasmOpcode.i64ShrU)
+        emitHelperCall(&code, ctx: ctx, "kk_enum_make_values_array", 3)
+    }
+
     static func emitEnumMakeValuesArrayBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext
@@ -712,6 +739,13 @@ extension WasmRuntimeHelpers {
             &code, ctx: ctx, typeID: L.listTypeID, readOnly: true,
             arrayLocal: arrL, countLocal: safeL, objectLocal: boxL
         )
+        // Preserve the read-only List layout while retaining the producer's
+        // more precise nominal contract across Any and List aliases.
+        emitAddress(&code, baseLocal: boxL, byteOffset: L.listFlagsOffset)
+        emitLoadAt(&code, baseLocal: boxL, byteOffset: L.listFlagsOffset)
+        code.i64Const(L.enumEntriesListFlag)
+        code.op(WasmOpcode.i64Or)
+        code.i64Store(offset: 0)
         emitStoreAt(&code, baseLocal: recL, byteOffset: L.metaRecordEnumEntriesOffset, valueLocal: boxL)
         code.end()
         code.localGet(boxL)

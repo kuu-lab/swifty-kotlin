@@ -1,4 +1,8 @@
-import ParserProofs.LSPDiagnostics
+import ParserProofs.LSPProtocolPlans
+import ParserProofs.Runtime.LSPCodeActionRequestRange
+import ParserProofs.Runtime.LSPCodeActionSourceRoute
+import ParserProofs.Runtime.LSPHoverMarkdown
+import ParserProofs.Runtime.LSPDiagnosticsRuntime
 
 section
 namespace ParserProofs.Tests.JSONRPCFrameExamples
@@ -83,5 +87,64 @@ example : constRemoval [mk 4 1 0 1 1 6, mk 0 1 1 0 7 8, mk 4 1 1 1 10 15, mk 3 1
 example : constRemoval [mk 4 1 1 1 10 15, mk 3 0 0 0 17 20] = none := by decide
 
 end ParserProofs.Tests
+
+end
+
+section
+
+/- Original module: LSPCodeActionsAndHover (shared edit-token examples retained above). -/
+
+namespace ParserProofs.Tests.LSPCodeActionRequestRange
+
+open ParserProofs.Runtime.LSPCodeActionRequestRange
+
+private def zero : UInt64 := 0x8000000000000000
+
+example : (run ⟨zero, zero, zero + 2, zero, zero + 2, zero⟩).accepted = true := by decide
+example : (run ⟨zero + 2, zero, zero + 2, zero, zero + 2, zero⟩).accepted = true := by decide
+example : (run ⟨zero, zero - 1, zero + 2, zero, zero + 2, zero⟩).accepted = false := by decide
+example : (run ⟨zero, zero, zero + 1, zero - 1, zero + 2, zero⟩).accepted = false := by decide
+example : (run ⟨zero, zero + 1, zero, zero, zero + 2, zero⟩).accepted = false := by decide
+example : (run ⟨zero, zero, zero + 2, zero + 1, zero + 2, zero⟩).accepted = false := by decide
+
+end ParserProofs.Tests.LSPCodeActionRequestRange
+
+namespace ParserProofs.Tests.LSPCodeActionSourceRoute
+
+open ParserProofs.Runtime.LSPCodeActionSourceRoute
+
+example : select true "KSWIFTK-SEMA-OVERRIDE" = .explicitEdits := by decide
+example : select true "unknown" = .explicitEdits := by decide
+example : select false "KSWIFTK-SEMA-OVERRIDE" = .insertOverride := by decide
+example : select false "KSWIFTK-SEMA-0080" = .removeConst := by decide
+example : select false "KSWIFTK-SEMA-00800" = .none := by decide
+
+end ParserProofs.Tests.LSPCodeActionSourceRoute
+
+namespace ParserProofs.Tests.LSPHoverMarkdown
+
+open ParserProofs.Runtime.LSPHoverMarkdown
+
+example : render none (some "property") none = none := by decide
+example : render none none (some "Int") = some "```kotlin\nInt\n```" := by decide
+example : render (some "名前") (some "property") (some "String") =
+    some "```kotlin\n名前: String\n```\n\nproperty" := by decide
+example : render (some "f") none none = some "```kotlin\nf\n```" := by decide
+example : (run ⟨ByteArray.mk #[255], some 1, none, none⟩).present =
+    false := by decide
+
+example : (run ⟨"unused".toUTF8, some 1, none, none⟩).present = false := by decide
+
+end ParserProofs.Tests.LSPHoverMarkdown
+
+namespace ParserProofs.Tests.LSPReferenceSymbol
+
+open ParserProofs.Runtime.LSPReferenceSymbol
+
+example (identifier call callableTarget callableValue : UInt8) :
+    (run ⟨identifier, call, callableTarget, callableValue⟩).source =
+      compute identifier call callableTarget callableValue := rfl
+
+end ParserProofs.Tests.LSPReferenceSymbol
 
 end

@@ -218,6 +218,45 @@ struct ResultNothingGetOrElseInferenceTests {
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
+    @Test func implicitResultCallsUseScopedExtensionsAndNamedArguments() throws {
+        let ctx = try semaContext(from: """
+        class Nested(val marker: String)
+        inline fun <R> nested(block: Nested.() -> R): R = Nested("dsl").block()
+
+        fun <T> Result<T>.ordinaryDefault(): Any? = getOrDefault(defaultValue = "default")
+        fun Result<Int>.ordinaryElse(): Any = getOrElse<Any, Int>(onFailure = { "else" })
+        fun Result<Int>.outerDefault(): Any = nested { getOrDefault(defaultValue = marker) }
+        fun Result<Int>.lexicalDefault(): String {
+            fun Result<Int>.getOrDefault(defaultValue: String): String = defaultValue
+            return getOrDefault(defaultValue = "local")
+        }
+        fun Result<Int>.lexicalElse(): String {
+            fun Result<Int>.getOrElse(onFailure: (Throwable) -> String): String = "local"
+            return getOrElse { "other" }
+        }
+        """, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let names = Set(["getOrDefault", "getOrElse"].map(ctx.interner.intern))
+        let calls = sema.bindings.callBindings.values.compactMap { binding -> SemanticSymbol? in
+            guard let declaration = sema.symbols.symbol(binding.chosenCallee),
+                  names.contains(declaration.name)
+            else { return nil }
+            return declaration
+        }
+        #expect(calls.filter { $0.fqName.first == ctx.interner.intern("kotlin") }.count == 3)
+        #expect(calls.filter { $0.flags.contains(.localFunction) }.count == 2)
+    }
+
+    @Test func implicitResultCallsRejectUnknownArgumentLabels() throws {
+        _ = try semaContext(from: """
+        fun Result<Int>.invalid() {
+            getOrDefault(wrong = -1)
+            getOrElse(wrong = { _: Throwable -> -1 })
+        }
+        """, expecting: [.error("KSWIFTK-SEMA-0002", count: 2)], includeStdlib: true)
+    }
+
     @Test func testGetOrDefaultResolvesGenericSourceExtension() throws {
         let ctx = try semaContext(from: """
         fun widened(value: Result<Int>): Any =
@@ -325,7 +364,7 @@ struct ResultFoldLambdaInferenceTests {
             value.fold(onSuccess = { it + 1 }, onFailure = { "fallback" })
         """, includeStdlib: true)
         let sema = try #require(ctx.sema)
-        let foldName = ["kotlin", "Result", "fold"].map(ctx.interner.intern)
+        let foldName = ["kotlin", "fold"].map(ctx.interner.intern)
         let binding = try #require(sema.bindings.callBindings.values.first {
             sema.symbols.symbol($0.chosenCallee)?.fqName == foldName
         })
@@ -334,6 +373,27 @@ struct ResultFoldLambdaInferenceTests {
             sema.symbols.symbol($0)?.name
         }.map(ctx.interner.resolve)
         #expect(labels == ["onSuccess", "onFailure"])
+    }
+
+    @Test func foldBindsInlineExtensionWithReorderedNamedArguments() throws {
+        let ctx = try semaContext(from: """
+        fun folded(value: Result<Int>?): Int? =
+            value?.fold(onFailure = { -1 }, onSuccess = { it + 1 })
+        """, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let name = ["kotlin", "fold"].map(ctx.interner.intern)
+        let call = try #require(sema.bindings.callBindings.values.first {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == name
+        })
+        #expect(call.parameterMapping == [0: 1, 1: 0])
+        #expect(call.substitutedTypeArguments == [sema.types.intType, sema.types.intType])
+        let signature = try #require(sema.symbols.functionSignature(for: call.chosenCallee))
+        let labels = signature.valueParameterSymbols.compactMap {
+            sema.symbols.symbol($0)?.name
+        }.map(ctx.interner.resolve)
+        #expect(labels == ["onSuccess", "onFailure"])
+        #expect(signature.valueParameterAllowsNonLocalReturn == [true, true])
     }
 
     @Test func testFoldStillRejectsTransformReturnOutsideExpectedType() throws {
@@ -384,3 +444,33 @@ struct ResultFoldLambdaInferenceTests {
     }
 }
 #endif
+
+@Suite
+struct ResultInlineObserverExtensionTests {
+    @Test func observersPreserveGenericResultAndInlineCallbackContract() throws {
+        let ctx = try semaContext(from: """
+        fun observe(value: Int) {}
+        fun <T> success(value: Result<T>): Result<T> = value.onSuccess<T>(action = {})
+        fun failure(value: Result<Int>?): Result<Int>? =
+            value?.onFailure(action = { println(it.message) })
+        fun reference(value: Result<Int>): Result<Int> = value.onSuccess(action = ::observe)
+        """, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let names = Set(["onSuccess", "onFailure"].map { ["kotlin", $0].map(ctx.interner.intern) })
+        let calls = sema.bindings.callBindings.values.filter { binding in
+            sema.symbols.symbol(binding.chosenCallee).map { names.contains($0.fqName) } == true
+        }
+        #expect(calls.count == 3)
+        for call in calls {
+            let signature = try #require(sema.symbols.functionSignature(for: call.chosenCallee))
+            #expect(signature.receiverType == signature.returnType)
+            #expect(signature.classTypeParameterCount == 0)
+            #expect(signature.valueParameterAllowsNonLocalReturn == [true])
+            #expect(call.substitutedTypeArguments.count == 1)
+            #expect(call.parameterMapping == [0: 0])
+            let parameter = try #require(signature.valueParameterSymbols.first)
+            #expect(sema.symbols.symbol(parameter).map { ctx.interner.resolve($0.name) } == "action")
+        }
+    }
+}

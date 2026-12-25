@@ -1,5 +1,6 @@
+import ParserProofs.Runtime.SemaExpectActualRuntime
 import ParserProofs.GeneratedEnumCodes
-import ParserProofs.SemaExpectActual
+import SemaProofs.SemaExpectActual
 
 namespace ParserProofs.Tests.ExpectActualTypeShape
 
@@ -24,6 +25,17 @@ private def encode
 private def intNode : Array UInt64 := node primitiveTag 1 primitiveTypeInt 0 0 0 0 0 0
 private def intNodeNonNull : Array UInt64 := node primitiveTag 0 primitiveTypeInt 0 0 0 0 0 0
 private def typeParameter (symbol : Nat) : Array UInt64 := node typeParameterTag 0 symbol 0 0 0 0 0 0
+
+-- Invalid edge spans must be rejected before traversing any claimed children.
+set_option maxHeartbeats 20000 in
+example : matchWords (encode
+    (node classTag 0 0 0 0 0 0 0 (UInt64.size - 1)) #[] intNode #[] #[] #[] 0 0) = false := by
+  decide +kernel
+
+set_option maxHeartbeats 20000 in
+example : matchWords (encode intNode #[]
+    (node intersectionTag 0 0 0 0 0 0 (UInt64.size - 1) 1) #[] #[] #[] 0 0) = false := by
+  decide +kernel
 
 theorem nullablePrimitiveAndProjectionShapesMatchExactly :
     matchWords (encode intNode #[] intNode #[] #[] #[] 0 0) = true ∧
@@ -71,5 +83,13 @@ theorem kClassAndIntersectionChildrenAreComparedRecursively :
         ++ typeParameter 20 ++ intNode)
       kClassAndIntersectionEdges (#[u 10, u 20]) #[] 0 0) = false := by
   decide +kernel
+
+-- Generated transport retains the ordinary false decision for malformed shapes.
+example : (ParserProofs.Runtime.ExpectActualTypeShape.run ⟨#[]⟩).matched = false := by decide
+example : (ParserProofs.Runtime.ExpectActualTypeShape.run ⟨#[0xffffffffffffffff]⟩).matched = false := by decide
+example : (ParserProofs.Runtime.ExpectActualTypeShape.run
+    ⟨encode intNode #[] intNode #[] #[] #[] 0 0⟩).matched = true := by decide +kernel
+example : (ParserProofs.Runtime.ExpectActualTypeShape.run
+    ⟨encode intNode #[] intNodeNonNull #[] #[] #[] 0 0⟩).matched = false := by decide +kernel
 
 end ParserProofs.Tests.ExpectActualTypeShape

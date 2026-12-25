@@ -1,4 +1,6 @@
 import ParserProofs.FrontendControlFlow
+import ParserProofs.Runtime.FrontendOperatorsRuntime
+import ParserProofs.Runtime.FrontendControlFlowRuntime
 
 section
 namespace ParserProofs.Tests
@@ -256,5 +258,72 @@ theorem pts_tail_progress_instance :
   decide
 
 end ParserProofs
+
+end
+
+section
+
+/-! ## ControlFlowConditionTail -/
+
+namespace TypeArguments.FFI
+
+private def tailInput (tokens : List Kind) : Input :=
+  ⟨tokens.length, fun index => { kind := (tokens.reverse[index]?).getD .eof }⟩
+
+example : endsWithControlFlowCondition
+    (tailInput [.whileKeyword, .openParen, .identifier, .closeParen]) false = true := rfl
+
+example : endsWithControlFlowCondition
+    (tailInput [.doKeyword, .openBrace, .closeBrace, .whileKeyword, .openParen, .identifier, .closeParen])
+    false = false := rfl
+
+example : endsWithControlFlowCondition
+    (tailInput [.identifier, .at, .doKeyword, .nonToken, .whileKeyword, .openParen, .identifier, .closeParen])
+    true = false := rfl
+
+end TypeArguments.FFI
+
+end
+
+section
+
+/-! ## ControlFlowStatementEnd -/
+
+namespace ParserProofs.Tests
+
+open TypeArguments.FFI
+open Runtime.ControlFlowStatementEnd
+
+private def endIndex (tokens : Array Kind) : Nat :=
+  scan (fun index => tokens[index]?.getD .other) 0 {} 0 tokens.size
+
+example : endIndex #[] = 0 := by decide
+
+example : endIndex #[.elseKeyword, .other] = 0 := by decide
+
+example : endIndex #[.other, .openAngle, .elseKeyword] = 2 := by decide
+
+example : endIndex #[.ifKeyword, .ifKeyword, .elseKeyword, .elseKeyword, .elseKeyword] = 4 := by
+  decide
+
+example : endIndex #[.openParen, .elseKeyword, .closeParen, .elseKeyword] = 3 := by
+  decide
+
+example : endIndex #[.openBracket, .elseKeyword, .closeBracket, .elseKeyword] = 3 := by
+  decide
+
+example : endIndex #[.openBrace, .ifKeyword, .closeBrace, .elseKeyword] = 3 := by decide
+
+example :
+    endIndex #[.templateStart, .templateStart, .elseKeyword, .templateEnd,
+      .ifKeyword, .templateEnd, .elseKeyword] = 6 := by decide
+
+example : endIndex #[.ifKeyword, .templateStart, .elseKeyword, .templateEnd,
+    .elseKeyword, .other] = 6 := by decide
+
+example : endIndex #[.closeParen, .closeBracket, .closeBrace, .templateEnd, .elseKeyword] = 4 := by
+  decide
+
+end ParserProofs.Tests
 
 end

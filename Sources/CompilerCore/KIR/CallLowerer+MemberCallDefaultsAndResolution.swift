@@ -326,23 +326,6 @@ extension CallLowerer {
         return sema.symbols.functionSignature(for: symbol)?.canThrow == true
     }
 
-    private func usesRangeStepOperatorBridge(
-        chosenCallee: SymbolID?,
-        sema: SemaModule,
-        knownNames: KnownCompilerNames
-    ) -> Bool {
-        guard let chosenCallee,
-              sema.symbols.isSourceBackedSymbol(chosenCallee),
-              !sema.symbols.isSyntheticStubSymbol(chosenCallee)
-        else { return true }
-
-        guard sema.symbols.symbol(chosenCallee)?.fqName == knownNames.kotlinRangesPackageFQName + [knownNames.step],
-              let signature = sema.symbols.functionSignature(for: chosenCallee),
-              signature.parameterTypes.count == 1
-        else { return false }
-        return signature.parameterTypes[0] == sema.types.intType || signature.parameterTypes[0] == sema.types.longType
-    }
-
     // The raw runtime bridge only applies when Sema has no selected
     // declaration and the actual nominal receiver is kotlin.CharArray.
     func unresolvedCharArrayConcatCallee(
@@ -353,7 +336,7 @@ extension CallLowerer {
         let knownNames = KnownCompilerNames(interner: interner)
         guard resolveClassTypeSymbol(receiverType, sema: sema)?.symbol.fqName == knownNames.kotlinCharArrayFQName
         else { return nil }
-        return interner.intern("kk_chararray_concatToString")
+        return interner.intern("__kk_chararray_concatToString")
     }
 
     func loweredMemberCalleeName(
@@ -426,9 +409,11 @@ extension CallLowerer {
         }
 
         if let rangeDispatchKey,
-           fallbackName == "step",
+           fallback == knownNames.step,
            callArgumentCount == 1,
-           usesRangeStepOperatorBridge(chosenCallee: chosenCallee, sema: sema, knownNames: knownNames),
+           chosenCallee.map({
+               !sema.symbols.isSourceBackedSymbol($0) || sema.symbols.isSyntheticStubSymbol($0)
+           }) ?? true,
            let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey)
         {
             return interner.intern(runtimeLinkName)
@@ -444,7 +429,7 @@ extension CallLowerer {
         if let rangeDispatchKey,
            !hasHOFLambdaArg,
            !hasSelectedSourceRangeExtremum,
-           ["random", "firstOrNull", "lastOrNull", "randomOrNull"].contains(fallbackName),
+           (fallbackName == "firstOrNull" || fallbackName == "lastOrNull"),
            let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey)
         {
             return interner.intern(runtimeLinkName)
@@ -480,8 +465,8 @@ extension CallLowerer {
                 switch fallbackName {
                 case "execute":
                     return interner.intern("kk_worker_execute")
-                case "executeAfter":
-                    return interner.intern("kk_worker_execute_after")
+                // executeAfter is a Kotlin wrapper: its negative-delay
+                // validation must run before the private external call.
                 case "requestTermination":
                     return interner.intern("kk_worker_request_termination")
                 default:
