@@ -1692,6 +1692,12 @@
       "excludeFromStdlibBuild": false
     },
     {
+      "path": "kotlin/text/CharLocaleCasing.kt",
+      "virtualPath": "<kswiftk-jvm>/char-locale-casing.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/CharsKt"
+    },
+    {
       "path": "declarations/CharFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/char-runtime-functions.kt",
       "excludeFromStdlibBuild": true,
