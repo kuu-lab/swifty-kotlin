@@ -372,13 +372,11 @@ extension CallTypeChecker {
         }
 
         if request.calleeName == request.knownNames.equals, request.args.count == 1, allowsAnyFallback {
+            // A direct nullable receiver cannot invoke Any.equals, but it
+            // can select a lexical nullable extension with the same name.
+            // Let ordinary candidate resolution decide before diagnosing.
             if !request.safeCall, request.sema.types.nullability(of: lookupReceiverType) == .nullable {
-                request.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0026",
-                    "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
-                    range: request.range
-                )
-                return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+                return nil
             }
             let finalType = request.safeCall ? request.sema.types.makeNullable(request.sema.types.booleanType) : request.sema.types.booleanType
             request.sema.bindings.bindExprType(request.id, type: finalType)
