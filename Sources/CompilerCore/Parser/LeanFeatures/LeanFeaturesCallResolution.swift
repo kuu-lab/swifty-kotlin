@@ -716,6 +716,9 @@ struct LeanExtensionCallArgumentFacts {
 }
 
 extension LeanParser {
+    private static let extensionCallTypeArgumentsScalarBinding =
+        ExtensionCallTypeArgumentsScalar(resolve: resolveFeatureSymbol)
+
     static func extensionCallTypeArgumentsMatch(
         hasExplicitTypeArgs: Bool,
         isConstructor: Bool,
@@ -723,13 +726,13 @@ extension LeanParser {
         classTypeParameterCount: Int,
         explicitTypeArgCount: Int
     ) -> Bool {
-        guard let result = runWordBatch([ExtensionCallTypeArgumentsInput(
+        guard let result = extensionCallTypeArgumentsScalarBinding?.call(ExtensionCallTypeArgumentsInput(
             hasExplicitTypeArgs: hasExplicitTypeArgs,
             isConstructor: isConstructor,
             typeParameterCount: UInt64(max(typeParameterCount, 0)),
             classTypeParameterCount: UInt64(max(classTypeParameterCount, 0)),
             explicitTypeArgCount: UInt64(max(explicitTypeArgCount, 0))
-        )])?.first else {
+        )) else {
             preconditionFailure("Lean extension-call type argument checking is unavailable")
         }
         return result.accepted
