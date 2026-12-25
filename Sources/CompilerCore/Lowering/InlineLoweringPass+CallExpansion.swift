@@ -205,16 +205,10 @@ extension InlineLoweringPass {
                 )
                 lowered.append(.constValue(result: loweredResult, value: value))
 
-            case let .binary(op, lhs, rhs, result):
-                let loweredResult = InlineExprCloning.cloneOrReuseExpr(result, localExprMap: &localExprMap, in: module.arena, substituteType: substituteType)
-                lowered.append(
-                    .binary(
-                        op: op,
-                        lhs: InlineExprAliasing.resolveAlias(of: lhs, aliases: localExprMap),
-                        rhs: InlineExprAliasing.resolveAlias(of: rhs, aliases: localExprMap),
-                        result: loweredResult
-                    )
-                )
+            case .binary, .virtualCall, .storeGlobal, .loadGlobal, .rethrow, .unary, .nullAssert:
+                lowered.append(InlineExprCloning.cloneExpressionInstruction(
+                    instruction, localExprMap: &localExprMap, in: module.arena, substituteType: substituteType
+                ))
 
             case let .call(symbol, callee, args, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
                 guard budget.permitsAdditional(
@@ -544,26 +538,6 @@ extension InlineLoweringPass {
                     )
                 )
 
-            case let .virtualCall(symbol, callee, receiver, args, result, canThrow, thrownResult, dispatch):
-                let loweredResult = result.map { expr -> KIRExprID in
-                    InlineExprCloning.cloneOrReuseExpr(expr, localExprMap: &localExprMap, in: module.arena, substituteType: substituteType)
-                }
-                let loweredThrownResult = thrownResult.map { expr -> KIRExprID in
-                    InlineExprCloning.cloneOrReuseExpr(expr, localExprMap: &localExprMap, in: module.arena, substituteType: substituteType)
-                }
-                lowered.append(
-                    .virtualCall(
-                        symbol: symbol,
-                        callee: callee,
-                        receiver: InlineExprAliasing.resolveAlias(of: receiver, aliases: localExprMap),
-                        arguments: args.map { InlineExprAliasing.resolveAlias(of: $0, aliases: localExprMap) },
-                        result: loweredResult,
-                        canThrow: canThrow,
-                        thrownResult: loweredThrownResult,
-                        dispatch: dispatch
-                    )
-                )
-
             case let .returnIfEqual(lhs, rhs):
                 hasNormalReturn = true
                 lowered.append(
@@ -635,42 +609,6 @@ extension InlineLoweringPass {
                     .copy(
                         from: resolvedFrom,
                         to: resolvedTo
-                    )
-                )
-
-            case let .storeGlobal(value, symbol):
-                lowered.append(
-                    .storeGlobal(
-                        value: InlineExprAliasing.resolveAlias(of: value, aliases: localExprMap),
-                        symbol: symbol
-                    )
-                )
-
-            case let .loadGlobal(result, symbol):
-                let loweredResult = InlineExprCloning.cloneOrReuseExpr(result, localExprMap: &localExprMap, in: module.arena, substituteType: substituteType)
-                lowered.append(.loadGlobal(result: loweredResult, symbol: symbol))
-
-            case let .rethrow(value):
-                lowered.append(
-                    .rethrow(value: InlineExprAliasing.resolveAlias(of: value, aliases: localExprMap))
-                )
-
-            case let .unary(op, operand, result):
-                let loweredResult = InlineExprCloning.cloneOrReuseExpr(result, localExprMap: &localExprMap, in: module.arena, substituteType: substituteType)
-                lowered.append(
-                    .unary(
-                        op: op,
-                        operand: InlineExprAliasing.resolveAlias(of: operand, aliases: localExprMap),
-                        result: loweredResult
-                    )
-                )
-
-            case let .nullAssert(operand, result):
-                let loweredResult = InlineExprCloning.cloneOrReuseExpr(result, localExprMap: &localExprMap, in: module.arena, substituteType: substituteType)
-                lowered.append(
-                    .nullAssert(
-                        operand: InlineExprAliasing.resolveAlias(of: operand, aliases: localExprMap),
-                        result: loweredResult
                     )
                 )
 
