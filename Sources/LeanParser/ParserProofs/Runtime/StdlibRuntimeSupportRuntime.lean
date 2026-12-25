@@ -8,9 +8,21 @@ structure Verdict where
   unbox : Bool
   boxForCopy : Bool
 
--- @describe word ParserProofs.Runtime.BoxingDecision.run
-def run (input : ParserProofs.BoxInput) : Verdict :=
-  ⟨ParserProofs.needsUnboxing input, ParserProofs.needsBoxingForCopy input⟩
+structure Input where
+  sourceCategory : UInt64
+  sourcePrimitive : UInt64
+  targetIsPrimitiveNonNull : Bool
+  targetPrimitive : UInt64
+  targetIsPrimitiveNullable : Bool
+  targetIsNonNullStringStruct : Bool
+
+-- @describe scalar ParserProofs.Runtime.BoxingDecision.run
+def run (input : Input) : Verdict :=
+  let model : ParserProofs.BoxInput :=
+    ⟨input.sourceCategory.toNat, input.sourcePrimitive.toNat,
+      input.targetIsPrimitiveNonNull, input.targetPrimitive.toNat,
+      input.targetIsPrimitiveNullable, input.targetIsNonNullStringStruct⟩
+  ⟨ParserProofs.needsUnboxing model, ParserProofs.needsBoxingForCopy model⟩
 
 end ParserProofs.Runtime.BoxingDecision
 
@@ -1063,35 +1075,15 @@ Record-shaped value class read plan decision for the generated scalar binding.
 
 namespace ParserProofs.Runtime.ValueClassReadPlan
 
-structure ReadPlanInput where
-  executingConstructorThis : Bool
-  valueClassReceiver : Bool
-  nullableUnderlyingReceiver : Bool
-  nullableUnderlyingRepresentation : Bool
-  primitivePayloadUnbox : Bool
-  nullableReferenceBackedReceiver : Bool
-  nonNullValueClassReceiver : Bool
-  receiverAlreadyRawPayload : Bool
-
 structure ReadPlanResult where
   action : ParserProofs.ValueClassReadPlan.ReadAction
   usesZeroClassID : Bool
 
 -- @describe scalar ParserProofs.Runtime.ValueClassReadPlan.run
-def run (input : ReadPlanInput) : ReadPlanResult :=
-  let semantic : ParserProofs.ValueClassReadPlan.Input := {
-    executingConstructorThis := input.executingConstructorThis
-    valueClassReceiver := input.valueClassReceiver
-    nullableUnderlyingReceiver := input.nullableUnderlyingReceiver
-    nullableUnderlyingRepresentation := input.nullableUnderlyingRepresentation
-    primitivePayloadUnbox := input.primitivePayloadUnbox
-    nullableReferenceBackedReceiver := input.nullableReferenceBackedReceiver
-    nonNullValueClassReceiver := input.nonNullValueClassReceiver
-    receiverAlreadyRawPayload := input.receiverAlreadyRawPayload
-  }
+def run (input : ParserProofs.ValueClassReadPlan.Input) : ReadPlanResult :=
   {
-    action := ParserProofs.ValueClassReadPlan.readAction semantic
-    usesZeroClassID := ParserProofs.ValueClassReadPlan.usesZeroClassID semantic
+    action := ParserProofs.ValueClassReadPlan.readAction input
+    usesZeroClassID := ParserProofs.ValueClassReadPlan.usesZeroClassID input
   }
 
 end ParserProofs.Runtime.ValueClassReadPlan

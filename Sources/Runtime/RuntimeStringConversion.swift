@@ -29,7 +29,7 @@ func runtimeParseKotlinInteger<T: FixedWidthInteger>(
     guard let first = scalars.first else { return nil }
     var negative = false
     if first.value < 0x30 {
-        guard scalars.count > 1 else { return nil }
+        guard scalars.index(after: scalars.startIndex) != scalars.endIndex else { return nil }
         if first == "-", T.isSigned {
             negative = true
         } else if first != "+" {

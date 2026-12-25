@@ -1533,6 +1533,28 @@ extension DataFlowSemaPhase {
         recursionDepth: Int = 0,
         diagnostics: DiagnosticEngine? = nil
     ) -> TypeArg {
+        func substituteProjected(_ inner: TypeID, wrap: (TypeID) -> TypeArg) -> TypeArg {
+            if case let .typeParam(tp) = types.kind(of: inner),
+               let replacement = argSubstitution[tp.symbol]
+            {
+                switch replacement {
+                case .star:
+                    return .star
+                case let .invariant(type), let .out(type), let .in(type):
+                    let resolved = tp.nullability == .nullable ? applyNullability(type, types: types) : type
+                    return wrap(resolved)
+                }
+            }
+            return wrap(applySubstitution(
+                inner,
+                argSubstitution: argSubstitution,
+                types: types,
+                symbols: symbols,
+                recursionDepth: recursionDepth + 1,
+                diagnostics: diagnostics
+            ))
+        }
+
         switch arg {
         case let .invariant(inner):
             if case let .typeParam(tp) = types.kind(of: inner),
@@ -1552,59 +1574,11 @@ extension DataFlowSemaPhase {
                 diagnostics: diagnostics
             ))
         case let .out(inner):
-            if case let .typeParam(tp) = types.kind(of: inner),
-               let replacement = argSubstitution[tp.symbol]
-            {
-                if case .star = replacement { return .star }
-                let innerType = typeArgInnerType(replacement, types: types, diagnostics: diagnostics)
-                let resolved = tp.nullability == .nullable ? applyNullability(innerType, types: types) : innerType
-                return .out(resolved)
-            }
-            return .out(applySubstitution(
-                inner,
-                argSubstitution: argSubstitution,
-                types: types,
-                symbols: symbols,
-                recursionDepth: recursionDepth + 1,
-                diagnostics: diagnostics
-            ))
+            return substituteProjected(inner, wrap: TypeArg.out)
         case let .in(inner):
-            if case let .typeParam(tp) = types.kind(of: inner),
-               let replacement = argSubstitution[tp.symbol]
-            {
-                if case .star = replacement { return .star }
-                let innerType = typeArgInnerType(replacement, types: types, diagnostics: diagnostics)
-                let resolved = tp.nullability == .nullable ? applyNullability(innerType, types: types) : innerType
-                return .in(resolved)
-            }
-            return .in(applySubstitution(
-                inner,
-                argSubstitution: argSubstitution,
-                types: types,
-                symbols: symbols,
-                recursionDepth: recursionDepth + 1,
-                diagnostics: diagnostics
-            ))
+            return substituteProjected(inner, wrap: TypeArg.in)
         case .star:
             return .star
-        }
-    }
-
-    private func typeArgInnerType(
-        _ arg: TypeArg,
-        types: TypeSystem,
-        diagnostics: DiagnosticEngine? = nil
-    ) -> TypeID {
-        switch arg {
-        case let .invariant(inner), let .out(inner), let .in(inner):
-            return inner
-        case .star:
-            diagnostics?.error(
-                "KSWIFTK-SEMA-0063",
-                "Cannot extract inner type from star projection '<*>'.",
-                range: nil
-            )
-            return types.errorType
         }
     }
 
