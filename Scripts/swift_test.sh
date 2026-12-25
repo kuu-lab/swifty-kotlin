@@ -85,11 +85,11 @@ declare -a command=(swift test)
 # not invalidate the incremental cache or invoke XCTest on Swift-Testing-only
 # bundles.
 if [[ "$supports_parallel_flags" == true ]]; then
-    kswiftk_append_fast_build_flags command "$SCRIPT_DIR/.." build
+    kswiftk_append_fast_build_flags command "$SCRIPT_DIR/.." build "$tests_use_xctest"
     kswiftk_append_debug_info_flags command build "$@"
     kswiftk_append_linux_linker_flags command build "$@"
 else
-    kswiftk_append_fast_build_flags command "$SCRIPT_DIR/.." list
+    kswiftk_append_fast_build_flags command "$SCRIPT_DIR/.." list "$tests_use_xctest"
 fi
 
 # Select the same build system used by build_swift_tests.sh so per-test-target
@@ -131,13 +131,16 @@ if [[ -n "$test_product" && "$has_test_product" == false ]]; then
 fi
 
 # Enable swiftbuild's integrated compilation cache if requested.
-kswiftk_setup_compile_cache_env
+kswiftk_setup_compile_cache_env "${command[@]}" "$@"
 
 # Append compilation-caching flags if enabled so `swift test --skip-build`
 # uses the same -Xswiftc flags as the preceding build_swift_tests.sh call.
 # Without identical flags SwiftPM may invalidate the incremental cache and
 # rebuild from scratch.
 kswiftk_append_compile_cache_flags command
+if [[ "$supports_parallel_flags" == true ]]; then
+    kswiftk_append_frontend_thread_flags command "$@"
+fi
 
 # -j and --num-workers both fall back to the same autodetected core count;
 # detect_workers forks nproc/sysctl, so cache its result across both callers

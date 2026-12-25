@@ -577,7 +577,7 @@ func runtimeObjectEqualsOverride(
     return equals(lhs, rhs, outThrown) != 0
 }
 
-func runtimeObjectHashCodeOverride(_ value: Int) -> Int? {
+func runtimeObjectHashCodeOverride(_ value: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: value),
           let functionRaw = runtimeStorage.withMetadataLock({ state in
               state.objectHashCodeOverrides[UInt(bitPattern: ptr)]
@@ -589,7 +589,7 @@ func runtimeObjectHashCodeOverride(_ value: Int) -> Int? {
         functionRaw,
         to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self
     )
-    return Int(Int32(truncatingIfNeeded: hashCode(value, nil)))
+    return Int(Int32(truncatingIfNeeded: hashCode(value, outThrown)))
 }
 
 func runtimeAnyObjectEquality(_ lhs: Int, _ rhs: Int) -> Bool? {
@@ -683,7 +683,7 @@ public func kk_structural_ne(_ lhs: Int, _ rhs: Int) -> Int {
 ///
 /// `nullableRaw` is the operand statically known to be nullable. Its slot
 /// holds the null sentinel, a registered box, or a raw value (external
-/// `Long?`-returning entries such as `__kk_long_range_randomOrNull_random`
+/// nullable numeric entries
 /// pass raw bits through unchanged), so only the sentinel itself marks
 /// null — a registry membership test would misclassify every raw non-null
 /// value as null. A raw value that equals the sentinel's bit pattern
