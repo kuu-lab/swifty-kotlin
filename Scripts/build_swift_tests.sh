@@ -93,7 +93,7 @@ kswiftk_append_build_system_flag swift_build_args
 kswiftk_append_testing_plugin_path swift_build_args
 
 # Enable swiftbuild's integrated compilation cache if requested.
-kswiftk_setup_compile_cache_env
+kswiftk_setup_compile_cache_env "${swift_build_args[@]}"
 
 # Append compilation-caching flags if requested. This must match the flags used
 # by any later `swift test --skip-build` invocation so the incremental cache is
