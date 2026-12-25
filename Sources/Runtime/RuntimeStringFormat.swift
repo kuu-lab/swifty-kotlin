@@ -469,7 +469,15 @@ private func runtimeParseFormatToken(_ characters: [Character], start: Int) thro
         throw runtimeUnknownFormatConversion("%")
     }
     var incompleteSpecifierError: RuntimeFormatError {
-        runtimeUnknownFormatConversion(characters[start + 1])
+        // java.util.Formatter diagnoses the first UTF-16 code unit after
+        // '%' rather than the whole Swift grapheme. Include at most the
+        // next two Characters so the runtime escape pair is decoded even
+        // when its two private-use scalars lie in separate graphemes.
+        let end = min(start + 3, characters.count)
+        let units = runtimeKotlinStringUTF16CodeUnits(String(characters[(start + 1) ..< end]))
+        guard let unit = units.first else { return runtimeUnknownFormatConversion("%") }
+        let conversion = runtimeKotlinStringFromUTF16CodeUnits([unit])
+        return RuntimeFormatError(kind: "UnknownFormatConversionException", message: "Conversion = '\(conversion)'")
     }
 
     // Java Formatter numeric syntax is ASCII [0-9], not Unicode Number.
