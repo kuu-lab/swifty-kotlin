@@ -87,3 +87,53 @@ struct RuntimeABISectionBuilderTests {
     }
 }
 #endif
+
+#if canImport(Testing)
+import RuntimeABI
+import Testing
+
+@Suite
+struct RuntimeABISpecVersionTests {
+    /// `RuntimeABISpec.specVersion` is now derived from `allFunctions` at first access,
+    /// so this test verifies the value is a valid 64-character SHA-256 hex string and stable.
+    @Test
+    func testSpecVersionIsValidAndDeterministic() {
+        let version = RuntimeABISpec.specVersion
+        #expect(
+            version.count == 64,
+            "specVersion must be a 64-character SHA-256 hex string"
+        )
+        #expect(
+            version.allSatisfy { $0.isHexDigit },
+            "specVersion must contain only hex digits"
+        )
+        #expect(
+            version == RuntimeABISpec.specVersion,
+            "specVersion must be deterministic across repeated accesses"
+        )
+    }
+}
+#endif
+
+#if canImport(Testing)
+import RuntimeABI
+import Testing
+
+@Suite
+struct RuntimeABISyntheticStubTests {
+    /// Vararg synthetic stubs pass their arguments as one packed array handle.
+    @Test
+    func testSequenceOfUsesPackedArrayABI() throws {
+        let specs = RuntimeABISpec.sequenceFunctions.filter { $0.name.hasSuffix("_sequence_of") }
+        try #require(specs.count == 1, "Expected one sequence factory ABI declaration")
+        let extern = try #require(
+            RuntimeABIExterns.externDecl(named: specs[0].name)
+        )
+
+        #expect(
+            extern.parameterTypes == [RuntimeABICType.intptr.rawValue],
+            "Sequence vararg factory must accept one packed array handle"
+        )
+    }
+}
+#endif
