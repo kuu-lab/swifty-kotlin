@@ -1,3 +1,126 @@
+import Foundation
+@testable import Runtime
+import Testing
+
+// KUU-3701: the DeepRecursive trampoline's scope/function boxes are opaque
+// runtime objects that stand in for kotlin.DeepRecursiveScope /
+// kotlin.DeepRecursiveFunction. They carry no object type metadata, so
+// nominal `is`/`as` checks recover their identity through
+// runtimeDeepRecursiveNominalTypeID — including the receiver cast emitted by
+// suspend function value adapters for `DeepRecursiveScope<T, R>.() -> R`.
+@Suite(.runtimeIsolation(.gcAndMetadata))
+struct RuntimeIsCheckDeepRecursiveBoxTests {
+    private func nominalToken(_ name: String) -> Int {
+        Int(6 | (runtimeStableNominalTypeID(fqName: name) << 9))
+    }
+
+    private func makeFunctionBox() -> RuntimeDeepRecursiveFunctionBox {
+        RuntimeDeepRecursiveFunctionBox(
+            fnPtr: 0,
+            functionID: 0,
+            closureRaw: 0,
+            launcherArgCount: 2
+        )
+    }
+
+    @Test
+    func scopeBoxAnswersDeepRecursiveScopeChecks() {
+        let scope = registerRuntimeObject(
+            RuntimeDeepRecursiveScopeBox(function: makeFunctionBox()) as AnyObject
+        )
+        let scopeToken = nominalToken("kotlin.DeepRecursiveScope")
+        #expect(kk_op_is(scope, scopeToken) == 1)
+        #expect(kk_op_is(scope, nominalToken("kotlin.DeepRecursiveFunction")) == 0)
+        #expect(kk_op_is(scope, nominalToken("kotlin.String")) == 0)
+        var thrown = 0
+        #expect(kk_op_cast(scope, scopeToken, &thrown) == scope)
+        #expect(thrown == 0)
+        _ = kk_op_cast(scope, nominalToken("kotlin.String"), &thrown)
+        #expect(thrown != 0)
+        #expect(kk_op_is(thrown, nominalToken("kotlin.ClassCastException")) == 1)
+    }
+
+    @Test
+    func scopeBoxFollowsRegisteredSupertypeEdges() {
+        let scopeTypeID = runtimeStableNominalTypeID(fqName: "kotlin.DeepRecursiveScope")
+        runtimeRegisterTypeEdge(
+            childTypeID: scopeTypeID,
+            parentTypeID: runtimeStableNominalTypeID(fqName: "kotlin.Any")
+        )
+        let scope = registerRuntimeObject(
+            RuntimeDeepRecursiveScopeBox(function: makeFunctionBox()) as AnyObject
+        )
+        #expect(kk_op_is(scope, nominalToken("kotlin.Any")) == 1)
+    }
+
+    @Test
+    func functionBoxAnswersDeepRecursiveFunctionChecks() {
+        let raw = registerRuntimeObject(makeFunctionBox() as AnyObject)
+        let functionToken = nominalToken("kotlin.DeepRecursiveFunction")
+        #expect(kk_op_is(raw, functionToken) == 1)
+        #expect(kk_op_is(raw, nominalToken("kotlin.DeepRecursiveScope")) == 0)
+        var thrown = 0
+        #expect(kk_op_cast(raw, functionToken, &thrown) == raw)
+        #expect(thrown == 0)
+    }
+}
+
+@testable import Runtime
+import Testing
+
+/// Regression coverage for a bug where a Double/Float/Long/Int/... boxed
+/// into an Any slot answered `is Number`/`is Comparable<*>` as false. Unlike
+/// value classes and String, a boxed primitive carries no object type ID, so
+/// `kk_op_is`'s nominalBase case had no way back to its Number/Comparable
+/// ancestry -- fixed by `runtimePrimitiveBoxNominalTypeID` recovering the
+/// identity from the box itself, the same way `runtimeIsStringBoxPointer`
+/// already does for String.
+@Suite(.runtimeIsolation(.gcAndMetadata))
+struct RuntimeIsCheckPrimitiveNumberComparableTests {
+    private var numberToken: Int { nominalTypeToken(for: "kotlin.Number") }
+    private var comparableToken: Int { nominalTypeToken(for: "kotlin.Comparable") }
+
+    @Test
+    func signedNumericBoxesInheritSerializableThroughNumber() {
+        let serializableToken = nominalTypeToken(for: "java.io.Serializable")
+        let boxes = [
+            kk_box_byte(3), kk_box_short(3), kk_box_int(3), kk_box_long_nonnull(3),
+            kk_box_float(kk_float_to_bits(3.0)), kk_box_double_nonnull(kk_double_to_bits(3.0)),
+        ]
+        for boxed in boxes {
+            #expect(kk_op_is(boxed, serializableToken) == 1)
+        }
+        #expect(kk_op_is(kk_box_uint(3), serializableToken) == 0)
+    }
+
+    @Test
+    func signedNumericBoxesAreNumberAndComparable() {
+        let boxedDouble = kk_box_double_nonnull(kk_double_to_bits(3.0))
+        let boxedFloat = kk_box_float(kk_float_to_bits(3.0))
+        let boxedLong = kk_box_long_nonnull(3)
+        let boxedInt = kk_box_int(3)
+
+        for boxed in [boxedDouble, boxedFloat, boxedLong, boxedInt, kk_box_byte(3), kk_box_short(3)] {
+            #expect(kk_op_is(boxed, numberToken) == 1)
+            #expect(kk_op_is(boxed, comparableToken) == 1)
+        }
+    }
+
+    @Test
+    func unsignedCharAndBooleanBoxesAreComparableButNotNumber() {
+        // UInt/UByte/UShort share RuntimeIntBox with Int, distinguished only
+        // by anyFallbackTag -- this is the non-obvious routing this test pins.
+        let boxedUInt = kk_box_uint(3)
+        let boxedChar = kk_box_char(67) // 'C'
+        let boxedBool = kk_box_bool(1)
+
+        for boxed in [boxedUInt, boxedChar, boxedBool] {
+            #expect(kk_op_is(boxed, numberToken) == 0)
+            #expect(kk_op_is(boxed, comparableToken) == 1)
+        }
+    }
+}
+
 @testable import Runtime
 import Testing
 
