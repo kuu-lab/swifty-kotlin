@@ -211,6 +211,27 @@ extension CollectionLiteralLoweringSupport {
                     || callee == lookup.kkTreeMapNewName
                     || callee == lookup.kkTreeMapNewMapName
                     || callee == lookup.kkTreeMapNewSortedMapName {
+            // Only canonical selected sorted-map declarations establish
+            // map provenance. Keep unknown symbols and ABI calls unchanged.
+            if let symbol, let sema, let declaration = sema.symbols.symbol(symbol) {
+                if callee == lookup.sortedMapOfName,
+                   declaration.kind != .function
+                       || declaration.fqName != [lookup.kotlinName, interner.intern("collections"), callee]
+                {
+                    return
+                }
+                if callee == lookup.treeMapName {
+                    let owner = [interner.intern("java"), interner.intern("util"), callee]
+                    switch declaration.kind {
+                    case .constructor:
+                        guard declaration.fqName == owner + [lookup.initName] else { return }
+                    case .class, .typeAlias:
+                        guard declaration.fqName == owner else { return }
+                    default:
+                        return
+                    }
+                }
+            }
             state.mapExprIDs.insert(result.rawValue)
         } else if lookup.arrayOfFactoryNames.contains(callee)
             || callee == lookup.kkArrayNewName
