@@ -7,6 +7,9 @@ import kotlin.io.path.Path
 import kotlin.io.path.absolute
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.notExists
+import kotlin.io.path.exists
+import kotlin.io.path.isDirectory
+import kotlin.io.path.isSymbolicLink
 import kotlin.coroutines.*
 import kotlin.text.lastIndex
 import kotlin.text.lastIndex as textLastIndex
@@ -673,6 +676,11 @@ private fun caseOfficialPathFactoriesAndQueries() {
         "/etc/hosts|false|true",
         "/tmp/kswiftk-kuu4529-missing|true|false"
     ))
+    for (path in listOf(Path("/tmp"), Path("/etc/hosts"), Path("/tmp/kswiftk-kuu4529-missing"))) {
+        println("${path.exists()}:${path.isDirectory()}:${path.isSymbolicLink()}")
+    }
+    val options = arrayOf(java.nio.file.LinkOption.NOFOLLOW_LINKS)
+    println("${Path("/tmp").exists(*options)}:${Path("/tmp").isDirectory(*options)}")
 }
 
 private fun caseCommonStringEdges() {
