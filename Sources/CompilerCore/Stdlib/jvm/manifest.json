@@ -42,6 +42,7 @@
     "kotlin/collections/IterableSortedSet.kt",
     "kotlin/collections/MapFirstNotNull/Maps.kt",
     "kotlin/IgnorableReturnValue.kt",
+    "kotlin/MustUseReturnValues.kt",
     "kotlin/collections/MapOrEmpty/Maps.kt",
     "kotlin/Unit.kt",
     "kotlin/collections/ArrayExplicitRandom.kt",
@@ -1693,6 +1694,12 @@
     {
       "path": "kotlin/IgnorableReturnValue.kt",
       "virtualPath": "<kswiftk-jvm>/ignorable-return-value.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/MustUseReturnValues.kt",
+      "virtualPath": "<kswiftk-jvm>/must-use-return-values.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true
     },
