@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import stat
 import subprocess
 import sys
 import time
@@ -64,6 +65,83 @@ def positive(value):
     return number
 
 
+def runtime_cache_identity(root):
+    """Record a warm cache content snapshot; does not establish a cache hit.
+
+    SwiftPM can create links within its build directory. Capture their target
+    spelling without following them, and reject links escaping the cache.
+    Detect changes while reading without clearing or locking a caller's cache.
+    """
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError(f"runtime cache directory is missing or a symlink: {root}")
+
+    def fail(error):
+        raise error
+
+    def entries():
+        paths = [Path(directory) / name
+                 for directory, dirs, files in os.walk(root, onerror=fail, followlinks=False)
+                 for name in dirs + files]
+        return sorted(paths, key=lambda path: os.fsencode(path.relative_to(root).as_posix()))
+
+    def stamp(info):
+        # Reading can change access time; it is not cache content.
+        return (info.st_dev, info.st_ino, info.st_mode, info.st_size,
+                info.st_mtime_ns, info.st_ctime_ns)
+
+    root_stamp = stamp(root.lstat())
+    paths = entries()
+    observed = {}
+    digest = hashlib.sha256()
+    counts = {"files": 0, "directories": 0, "symlinks": 0}
+    for path in paths:
+        info = path.lstat()
+        observed[path] = stamp(info)
+        relative = os.fsencode(path.relative_to(root).as_posix())
+        if stat.S_ISLNK(info.st_mode):
+            kind = b"L"
+            counts["symlinks"] += 1
+            target = os.fsencode(os.readlink(path))
+            try:
+                resolved = path.resolve(strict=True)
+            except (OSError, RuntimeError) as error:
+                raise ValueError(f"dangling or cyclic runtime cache symlink: {path}") from error
+            if not resolved.is_relative_to(root):
+                raise ValueError(f"runtime cache symlink escapes the cache: {path}")
+            payload = len(target).to_bytes(8, "big") + target
+        elif stat.S_ISDIR(info.st_mode):
+            kind = b"D"
+            counts["directories"] += 1
+            payload = b""
+        elif stat.S_ISREG(info.st_mode):
+            kind = b"F"
+            counts["files"] += 1
+            content = hashlib.sha256()
+            # Refuse to follow a link or block on a special file replacing
+            # this regular file between the directory scan and open.
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as stream:
+                if stamp(os.fstat(stream.fileno())) != observed[path]:
+                    raise ValueError(f"runtime cache changed while opening: {path}")
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    content.update(chunk)
+            payload = content.digest()
+        else:
+            raise ValueError(f"runtime cache contains a special file: {path}")
+        digest.update(kind)
+        digest.update(len(relative).to_bytes(8, "big"))
+        digest.update(relative)
+        digest.update(payload)
+    # Recheck membership and metadata to catch observed concurrent changes.
+    # This remains a snapshot, not a synchronized cache lease.
+    if (entries() != paths or stamp(root.lstat()) != root_stamp
+            or any(stamp(path.lstat()) != observed[path] for path in paths)):
+        raise ValueError("runtime cache changed while hashing")
+    return {"algorithm": "sha256-framed-type-path-content-link-v1",
+            "sha256": digest.hexdigest(), **counts,
+            "state": "populated" if counts["files"] or counts["symlinks"] else "empty"}
+
+
 def revision(value):
     if not re.fullmatch(r"[0-9a-fA-F]{40}", value):
         raise argparse.ArgumentTypeError("provide the full compiler source commit SHA")
@@ -82,6 +160,12 @@ def existing_directory(value):
     if not path.is_dir():
         raise argparse.ArgumentTypeError("not a directory")
     return path
+
+
+def existing_runtime_cache(value):
+    if Path(value).is_symlink():
+        raise argparse.ArgumentTypeError("runtime cache root must not be a symlink")
+    return existing_directory(value)
 
 
 def parse_args():
@@ -106,7 +190,7 @@ def parse_args():
                         help="cap Native function-body workers (requires --jobs and --codegen-parallel)")
     parser.add_argument("--sema-serial", action="store_true")
     parser.add_argument("--no-phase-timing", action="store_true")
-    parser.add_argument("--warm-runtime-cache", type=existing_directory,
+    parser.add_argument("--warm-runtime-cache", type=existing_runtime_cache,
                         help="explicitly reuse this existing runtime cache")
     parser.add_argument("--llvm-library", type=existing_file,
                         help="explicit LLVM dynamic library override (otherwise compiler discovery)")
@@ -235,6 +319,12 @@ def run(args):
         "stderr": "stderr.log",
     }
 
+    if args.warm_runtime_cache is not None:
+        # A cold/fresh run retains its existing receipt and avoids scanning
+        # a newly generated scratch tree. Only explicit warm reuse needs a
+        # content identity. Capture it before starting the child timer.
+        receipt["runtime_cache"]["initial_identity"] = runtime_cache_identity(cache)
+
     # Exclusive creation occurs after input validation, before any child
     # execution. Never remove, replace or reuse an output directory.
     output.mkdir(parents=False, exist_ok=False)
@@ -275,6 +365,16 @@ def run(args):
             returncode == 0 and receipt["artifact_nonempty"]
             and (args.no_phase_timing or receipt["phase_summary_present"])
         )
+        if args.warm_runtime_cache is not None:
+            identity = receipt["runtime_cache"]
+            identity["final_identity"] = None
+            identity["contents_changed"] = None
+            try:
+                identity["final_identity"] = runtime_cache_identity(cache)
+                identity["contents_changed"] = identity["initial_identity"] != identity["final_identity"]
+            except (OSError, ValueError) as error:
+                identity["final_identity_error"] = str(error)
+                receipt["success"] = False
         # Recheck declared inputs after a successful child. Parallel builds
         # may replace resources or executables during the measured run.
         # This receipt work is outside the recorded child wall/CPU timing.
