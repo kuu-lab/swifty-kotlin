@@ -2569,6 +2569,15 @@ private fun caseCollectionSlice() {
     printSlices(listOf(10, 20, 30, 40, 50))
     println(listOf("a", "b", "c").slice(0..1))
     println(listOf("a", "b", "c").slice(listOf(2, 0)))
+    println(byteArrayOf(1, 2, 3).slice(1..2))
+    println(shortArrayOf(1, 2, 3).slice(listOf(2, 0)))
+    println(intArrayOf(1, 2, 3).slice(2..1))
+    println(longArrayOf(1L, 2L, 3L).elementAtOrNull(3))
+    println(charArrayOf('a', 'b').random(Random(7)) in listOf('a', 'b'))
+    println(booleanArrayOf(false, true).takeLast(1))
+    println(floatArrayOf(-0.0f, 2f, Float.NaN).slice(0..1))
+    println(doubleArrayOf(1.0, Double.NaN, 3.0).indexOfFirst { it.isNaN() })
+    println(longArrayOf().randomOrNull(Random(7)))
 }
 
 private fun caseExplicitByteAndShortArrayElements() {
