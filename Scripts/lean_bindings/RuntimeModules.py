@@ -179,6 +179,7 @@ def parse_header_imports(path: str) -> list:
     return imports
 
 
+LOCAL_MODULE_ROOTS = {"ParserProofs", "BackendProofs", "SemaProofs", "KIRProofs"}
 RUNTIME_PACKAGES = {"Batteries": "batteries"}
 PROOF_ONLY_PACKAGE_ROOTS = (
     "Mathlib", "Aesop", "Qq", "ProofWidgets", "Plausible", "ImportGraph", "LeanSearchClient", "Cli",
@@ -217,7 +218,8 @@ def resolve_runtime_modules(source_dir: str, target_name: str, exclude_generated
         if not os.path.isfile(full_path):
             if root:
                 visited.add((root, rel))
-            continue
+                continue
+            raise RuntimeImportError(f"{importer or target_name}: missing local Lean module {rel}")
         visited.add((root, rel))
         for mod in parse_header_imports(full_path):
             head = mod.split(".", 1)[0]
@@ -229,7 +231,7 @@ def resolve_runtime_modules(source_dir: str, target_name: str, exclude_generated
                 )
             if head in RUNTIME_PACKAGES:
                 stack.append((RUNTIME_PACKAGES[head], imp_rel, full_path))
-            elif not root and os.path.isfile(os.path.join(source_dir, imp_rel)):
+            elif not root and (head in LOCAL_MODULE_ROOTS or os.path.isfile(os.path.join(source_dir, imp_rel))):
                 stack.append(("", imp_rel, full_path))
 
     return sorted(visited)
