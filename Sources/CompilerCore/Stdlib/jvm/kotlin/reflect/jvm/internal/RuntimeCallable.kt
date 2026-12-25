@@ -2,7 +2,14 @@ package kotlin.reflect.jvm.internal
 import kotlin.jvm.internal.*
 import kotlin.reflect.*
 
-internal class RuntimeType(private val metadata: RuntimeMetadata, private val type: Proto, private val parameters: List<Proto> = emptyList()): KType {
+internal class RuntimeType(
+    private val metadata: RuntimeMetadata,
+    private val type: Proto,
+    private val parameters: List<Proto>,
+    private val typeTableOwner: Proto?
+): KType {
+    constructor(metadata: RuntimeMetadata, type: Proto, parameters: List<Proto> = emptyList()) :
+        this(metadata, type, parameters, null)
     internal val hasTypeArguments: Boolean get() = type.children(2).isNotEmpty()
     override val annotations: List<Annotation> get() = emptyList()
     override val isMarkedNullable: Boolean get() = type.number(3) != 0
@@ -20,8 +27,12 @@ internal class RuntimeType(private val metadata: RuntimeMetadata, private val ty
                 metadata.string(parameter.number(2)) == metadata.string(type.number(9))
             }
             val node = parameters.firstOrNull { matches(it) }
-                ?: if (metadata.isClass) metadata.root.children(5).firstOrNull { matches(it) } else null
-            if (node != null) return RuntimeTypeParameter(metadata, node)
+            if (node != null) return RuntimeTypeParameter(metadata, node, parameters, typeTableOwner)
+            if (metadata.isClass) {
+                val classParameters = metadata.root.children(5)
+                val classParameter = classParameters.firstOrNull { matches(it) }
+                if (classParameter != null) return RuntimeTypeParameter(metadata, classParameter, classParameters)
+            }
         }
         return null
     }
@@ -32,12 +43,12 @@ internal class RuntimeType(private val metadata: RuntimeMetadata, private val ty
                 // Proto.number defaults to 0 (IN) for absent fields, but an
                 // omitted projection kind means INV in Kotlin metadata.
                 val projection = if (argument.has(1)) argument.number(1) else 2
-                val nested = metadata.type(argument, 2, 3)
+                val nested = metadata.type(argument, 2, 3, typeTableOwner)
                 result.add(when (projection) {
-                    0 -> KTypeProjection.contravariant(RuntimeType(metadata, nested, parameters))
-                    1 -> KTypeProjection.covariant(RuntimeType(metadata, nested, parameters))
+                    0 -> KTypeProjection.contravariant(RuntimeType(metadata, nested, parameters, typeTableOwner))
+                    1 -> KTypeProjection.covariant(RuntimeType(metadata, nested, parameters, typeTableOwner))
                     3 -> KTypeProjection.STAR
-                    else -> KTypeProjection.invariant(RuntimeType(metadata, nested, parameters))
+                    else -> KTypeProjection.invariant(RuntimeType(metadata, nested, parameters, typeTableOwner))
                 })
             }
             return result
@@ -45,9 +56,15 @@ internal class RuntimeType(private val metadata: RuntimeMetadata, private val ty
     override fun equals(other: Any?): Boolean =
         (other is RuntimeType || other is RuntimeClassType) && runtimeTypeEquals(this, other as KType)
     override fun hashCode(): Int = runtimeTypeHash(this)
-    override fun toString(): String = renderRuntimeType(metadata, type, parameters)
+    override fun toString(): String = renderRuntimeType(metadata, type, parameters, typeTableOwner)
 }
-internal class RuntimeTypeParameter(private val metadata: RuntimeMetadata, private val node: Proto): KTypeParameter {
+internal class RuntimeTypeParameter(
+    private val metadata: RuntimeMetadata,
+    private val node: Proto,
+    private val parameters: List<Proto>,
+    private val typeTableOwner: Proto? = null
+): KTypeParameter {
+    constructor(metadata: RuntimeMetadata, node: Proto) : this(metadata, node, emptyList(), null)
     override val name: String get() = metadata.string(node.number(2))
     override val isReified: Boolean get() = node.number(3) != 0
     override val variance: KVariance get() = when (node.number(4, 2)) {
@@ -57,7 +74,14 @@ internal class RuntimeTypeParameter(private val metadata: RuntimeMetadata, priva
     }
     override val upperBounds: List<KType> get() {
         val result = mutableListOf<KType>()
-        for (bound in node.children(5)) result.add(RuntimeType(metadata, bound))
+        for (bound in node.children(5)) result.add(RuntimeType(metadata, bound, parameters, typeTableOwner))
+        for (id in node.packed(6)) {
+            result.add(RuntimeType(metadata, metadata.indexedTypeFor(typeTableOwner, id), parameters, typeTableOwner))
+        }
+        // Kotlin metadata omits the implicit nullable Any upper bound.
+        if (result.isEmpty()) {
+            result.add(RuntimeClassType(__jvmLoadClass("java.lang.Object", false, null), true))
+        }
         return result
     }
     override fun equals(other: Any?): Boolean =
@@ -220,11 +244,12 @@ open class RuntimeCallable(
     override val returnType: KType get() {
         if (displayName == "<init>") return RuntimeClassType(ownerClass, metadata)
         if (metadata.strings.isEmpty()) return javaRuntimeType(__jvmMethodReturn(method))
-        return RuntimeType(metadata, metadata.type(node, 3, 7), node.children(4))
+        return RuntimeType(metadata, metadata.type(node, 3, 7), node.children(4), node)
     }
     override val typeParameters: List<KTypeParameter> get() {
         val result = mutableListOf<KTypeParameter>()
-        for (parameter in node.children(4)) result.add(RuntimeTypeParameter(metadata, parameter))
+        val parameters = node.children(4)
+        for (parameter in parameters) result.add(RuntimeTypeParameter(metadata, parameter, parameters, node))
         return result
     }
     override val annotations: List<Annotation> get() = if (__jvmClassIsAnnotation(ownerClass) && displayName == "<init>") emptyList() else visibleAnnotations(method)
