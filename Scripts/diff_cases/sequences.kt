@@ -1005,6 +1005,72 @@ private fun caseEdgeSequenceMinus() {
     } catch (_: IllegalStateException) {
         println("right-hand sequence already consumed")
     }
+
+    val effectTrace = mutableListOf<String>()
+    var removeValue = 2
+    val effectful = object : Iterable<Int> {
+        override fun iterator(): Iterator<Int> {
+            effectTrace.add("iterable:$removeValue")
+            return listOf(removeValue).iterator()
+        }
+    }
+    val lazyRemoval = sequenceOf(1, 2, 3).minus(elements = effectful)
+    println("created:$effectTrace")
+    println(lazyRemoval.toList())
+    removeValue = 3
+    println(lazyRemoval.toList())
+    println(effectTrace)
+
+    val live = mutableListOf(2)
+    val liveRemoval = sequenceOf(1, 2, 3).minus(elements = live)
+    live[0] = 1
+    println(liveRemoval.toList())
+    val liveIterator = liveRemoval.iterator()
+    live[0] = 2
+    println(liveIterator.next())
+    println(liveIterator.next())
+    println(liveIterator.hasNext())
+
+    val containsTrace = mutableListOf<String>()
+    val custom = object : Collection<Int> {
+        override val size: Int get() = 1
+        override fun isEmpty(): Boolean = false
+        override fun iterator(): Iterator<Int> {
+            containsTrace.add("iterator")
+            return listOf(99).iterator()
+        }
+        override fun contains(element: Int): Boolean {
+            containsTrace.add("contains:$element")
+            return element == 2
+        }
+        override fun containsAll(elements: Collection<Int>): Boolean = elements.all { contains(it) }
+    }
+    val customRemoval = sequenceOf(1, 2, 3).minus(elements = custom)
+    println(containsTrace)
+    println(customRemoval.toList())
+    println(containsTrace)
+
+    val emptyRhsSource = sequenceOf(1).constrainOnce()
+    val emptyRhs = emptyRhsSource.minus(elements = emptyList<Int>())
+    println(emptyRhs === emptyRhsSource)
+    println(emptyRhs.toList())
+    println(sequenceOf<Int?>(null, 1, null).minus(elements = listOf<Int?>(null)).toList())
+
+    val equalityTrace = mutableListOf<String>()
+    class AsymmetricValue(val label: String, val accepts: Boolean) {
+        override fun equals(other: Any?): Boolean {
+            if (other !is AsymmetricValue) return false
+            equalityTrace.add("$label:${other.label}")
+            return accepts
+        }
+        override fun hashCode(): Int = 0
+    }
+    val stored = AsymmetricValue("stored", false)
+    val matching = AsymmetricValue("matching", true)
+    val nonmatching = AsymmetricValue("nonmatching", false)
+    val asymmetric = sequenceOf(matching, nonmatching).minus(elements = mutableListOf(stored))
+    println(asymmetric.map { it.label }.toList())
+    println(equalityTrace)
 }
 
 private class SequenceMinusEqualityValue(val key: Int, val label: String, val calls: MutableList<String>) {
