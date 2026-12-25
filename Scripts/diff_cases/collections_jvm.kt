@@ -2704,6 +2704,23 @@ private fun caseArrayAllEqual() {
     println(firstPositiveArrayEquality(arrayOf(-1, 4, 8)))
 }
 
+private class ElementAccessObservedList : AbstractList<String?>() {
+    val events = mutableListOf<String>()
+    override val size: Int
+        get() {
+            events.add("size")
+            return 2
+        }
+    override fun get(index: Int): String? {
+        events.add("get:$index")
+        return when (index) {
+            0 -> "first"
+            1 -> null
+            else -> throw IndexOutOfBoundsException("observed:$index")
+        }
+    }
+}
+
 private fun caseIterableElementAccess() {
     val list: Iterable<String?> = listOf("first", null, "last")
     val iteratorOnly: Iterable<String?> = SearchInput(listOf("first", null, "last"))
@@ -2721,6 +2738,20 @@ private fun caseIterableElementAccess() {
         println(defaults)
         try { println(source.elementAt(8)) } catch (_: IndexOutOfBoundsException) { println("out of bounds") }
     }
+    val observed = ElementAccessObservedList()
+    val asIterable: Iterable<String?> = observed
+    for (index in listOf(0, 1, -1, 2)) {
+        observed.events.clear()
+        try {
+            println("value:${asIterable.elementAt(index)}:${observed.events}")
+        } catch (e: IndexOutOfBoundsException) {
+            println("failure:${e.message}:${observed.events}")
+        }
+    }
+    observed.events.clear()
+    println("safe:${asIterable.elementAtOrNull(1)}:${observed.events}")
+    observed.events.clear()
+    println("default:${asIterable.elementAtOrElse(2) { "default:$it" }}:${observed.events}")
 }
 
 private fun escapeIterableFilterDestination(values: Iterable<Int>, destination: MutableList<Int>): Int {
