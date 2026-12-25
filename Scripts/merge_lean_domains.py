@@ -37,6 +37,7 @@ COMMENT = (
 
 sys.path.insert(0, os.path.join(ROOT, "Scripts", "lean_bindings"))
 import RuntimeModules  # noqa: E402
+from check_lean_native_decide import code_tokens  # noqa: E402
 
 IMPORT_RE = re.compile(r"^import\s+([A-Za-z_][A-Za-z0-9_.]*)\s*$")
 TOKEN_RE = re.compile(r"[A-Z]+(?![a-z])|[A-Z][a-z]+|[0-9]+")
@@ -228,21 +229,48 @@ def read_text(path: str) -> str:
         return handle.read()
 
 
+def header_lines(text: str) -> tuple[dict[int, str], set[int]]:
+    """Recognize active header lines, not identical text inside comments/literals."""
+    first_token: dict[int, str] = {}
+    for token, line in code_tokens(text):
+        first_token.setdefault(line, token)
+    imports = {}
+    settings = set()
+    lines = text.splitlines()
+    for index, line in enumerate(lines, 1):
+        if first_token.get(index) == "import" and (match := IMPORT_RE.match(line)):
+            imports[index] = match.group(1)
+        elif first_token.get(index) == "set_option" and line.strip() == "set_option warningAsError true":
+            settings.add(index)
+    # Remove the tool's canonical generated header comment only before the
+    # first body token, never if an identical line is part of a string value.
+    first_body = min((line for line in first_token if line not in imports and line not in settings),
+                     default=len(lines) + 1)
+    comments = set()
+    for index, line in enumerate(lines, 1):
+        if line != COMMENT:
+            continue
+        next_line = index + 1
+        while next_line <= len(lines) and not lines[next_line - 1].strip():
+            next_line += 1
+        # Already-merged sections can contain nested canonical comments; the
+        # next real section command distinguishes them from literal content.
+        if index < first_body or (next_line <= len(lines)
+                and lines[next_line - 1] == "section"
+                and first_token.get(next_line) == "section"):
+            comments.add(index)
+    return imports, settings | comments
+
+
 def import_mods(text: str) -> list[str]:
-    return [match.group(1) for line in text.splitlines() if (match := IMPORT_RE.match(line))]
+    imports, _ = header_lines(text)
+    return list(imports.values())
 
 
 def body_without_header(text: str) -> str:
-    kept = []
-    for line in text.splitlines():
-        if IMPORT_RE.match(line):
-            continue
-        if line.strip() == "set_option warningAsError true":
-            continue
-        if line == COMMENT:
-            continue
-        kept.append(line)
-    return "\n".join(kept).strip("\n")
+    imports, settings = header_lines(text)
+    return "\n".join(line for index, line in enumerate(text.splitlines(), 1)
+                     if index not in imports and index not in settings).strip("\n")
 
 
 def body_is_wrapped_sections(body: str) -> bool:
@@ -648,16 +676,9 @@ def payload(text: str, stem: str, runtime: bool) -> Counter[str]:
     if runtime:
         text = explicit_describe(text, stem)
     counts: Counter[str] = Counter()
-    for line in text.splitlines():
-        if not line.strip():
-            continue
-        if IMPORT_RE.match(line):
-            continue
-        if line.strip() == "set_option warningAsError true":
-            continue
-        if line == COMMENT:
-            continue
-        counts[line] += 1
+    for line in body_without_header(text).splitlines():
+        if line.strip():
+            counts[line] += 1
     return counts
 
 
@@ -775,12 +796,13 @@ def rewrite_imports(text: str, module_map: dict[str, str], self_module: str | No
     lines = []
     seen: set[str] = set()
     newline = text.endswith("\n")
-    for line in text.splitlines():
-        match = IMPORT_RE.match(line)
-        if not match:
+    imports, _ = header_lines(text)
+    for index, line in enumerate(text.splitlines(), 1):
+        if index not in imports:
             lines.append(line)
             continue
-        mapped = module_map.get(match.group(1), match.group(1))
+        module = imports[index]
+        mapped = module_map.get(module, module)
         if mapped == self_module or mapped in seen:
             continue
         seen.add(mapped)
