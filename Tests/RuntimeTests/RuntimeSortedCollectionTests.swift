@@ -342,6 +342,63 @@ struct RuntimeSortedCollectionTests {
     }
 
     @Test
+    func checkedMapPollingMutatesOnlyTheResolvedEndpoint() throws {
+        let comparator = makeCheckedBoundComparator()
+        let pairs = [(1, 10), (2, 20), (3, 30), (4, 40), (5, 50)]
+        let map = makeTreeMap(pairs, comparatorRaw: comparator)
+        let descendingRoot = makeTreeMap(pairs, comparatorRaw: comparator)
+        let descending = kk_sorted_map_descending(descendingRoot)
+        let viewRoot = makeTreeMap(pairs, comparatorRaw: comparator)
+        let frozen = makeTreeMap(pairs, comparatorRaw: comparator)
+        let frozenBox = try #require(runtimeMapBox(from: frozen))
+        frozenBox.freeze()
+        var thrown = 0
+        let view = kk_sorted_map_sub_map(viewRoot, 2, 5, &thrown)
+        #expect(thrown == 0)
+        let viewRootBox = try #require(runtimeMapBox(from: viewRoot))
+        let before = viewRootBox.modCount
+        let exception = kk_illegal_state_exception_new()
+        _ = kk_array_set(comparator, 0, exception, nil)
+        for (raw, root, first, last) in [(map, map, 1, 5), (descending, descendingRoot, 5, 1)] {
+            let box = try #require(runtimeMapBox(from: root))
+            let before = box.modCount
+            let firstEntry = kk_sorted_map_poll_first_entry(raw, &thrown)
+            #expect(thrown == 0)
+            #expect(kk_pair_first(firstEntry) == first)
+            #expect(kk_pair_second(firstEntry) == first * 10)
+            let lastEntry = kk_sorted_map_poll_last_entry(raw, &thrown)
+            #expect(thrown == 0)
+            #expect(kk_pair_first(lastEntry) == last)
+            #expect(kk_pair_second(lastEntry) == last * 10)
+            #expect(box.keys == [2, 3, 4])
+            #expect(box.modCount == before + 2)
+        }
+        for call in [kk_sorted_map_poll_first_entry, kk_sorted_map_poll_last_entry] {
+            #expect(call(view, &thrown) == runtimeNullSentinelInt)
+            #expect(thrown == exception)
+            #expect(viewRootBox.modCount == before)
+            #expect(viewRootBox.keys == [1, 2, 3, 4, 5])
+        }
+        #expect(kk_sorted_map_poll_first_entry(frozen, &thrown) == runtimeNullSentinelInt)
+        #expect(UnsafeMutableRawPointer(bitPattern: thrown).flatMap { tryCast($0, to: RuntimeUnsupportedOperationExceptionBox.self) } != nil)
+        #expect(frozenBox.keys == [1, 2, 3, 4, 5])
+        _ = kk_array_set(comparator, 0, 0, nil)
+        let first = kk_sorted_map_poll_first_entry(view, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_pair_first(first) == 2)
+        let last = kk_sorted_map_poll_last_entry(view, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_pair_first(last) == 4)
+        #expect(viewRootBox.keys == [1, 3, 5])
+        #expect(viewRootBox.modCount == before + 2)
+        let empty = kk_tree_map_new(comparator)
+        #expect(kk_sorted_map_poll_first_entry(empty, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == 0)
+        #expect(kk_sorted_map_poll_last_entry(empty, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == 0)
+    }
+
+    @Test
     func treeMapEntryAndPollEntrySnapshots() {
         let map = makeTreeMap([(1, 10), (2, 20), (3, 30)])
         let first = kk_sorted_map_first_entry(map)

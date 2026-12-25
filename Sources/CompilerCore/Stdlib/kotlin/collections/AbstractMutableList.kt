@@ -31,7 +31,7 @@ public abstract class AbstractMutableList<E> protected constructor() : AbstractM
 
     @IgnorableReturnValue
     override fun addAll(index: Int, elements: Collection<E>): Boolean {
-        abstractMutableListCheckPositionIndex(index, size)
+        abstractListCheckPositionIndex(index, size)
 
         var insertionIndex = index
         var changed = false
@@ -113,10 +113,10 @@ public abstract class AbstractMutableList<E> protected constructor() : AbstractM
         if (other === this) return true
         if (other !is List<*>) return false
 
-        return abstractMutableListOrderedEquals(this, other)
+        return abstractListOrderedEquals(this, other)
     }
 
-    override fun hashCode(): Int = abstractMutableListOrderedHashCode(this)
+    override fun hashCode(): Int = abstractListOrderedHashCode(this)
 
     private open class IteratorImpl<T>(private val list: AbstractMutableList<T>) : MutableIterator<T> {
         var index = 0
@@ -157,7 +157,7 @@ public abstract class AbstractMutableList<E> protected constructor() : AbstractM
         private var expectedModCount = list.currentModCount()
 
         init {
-            abstractMutableListCheckPositionIndex(index, list.size)
+            abstractListCheckPositionIndex(index, list.size)
             cursor = index
         }
 
@@ -224,14 +224,14 @@ public abstract class AbstractMutableList<E> protected constructor() : AbstractM
         private var subListSize: Int = 0
 
         init {
-            abstractMutableListCheckRangeIndexes(fromIndex, toIndex, list.size)
+            abstractListCheckRangeIndexes(fromIndex, toIndex, list.size)
             subListSize = toIndex - fromIndex
             modCount = list.modCount
         }
 
         override fun add(index: Int, element: E) {
             checkForComodification()
-            abstractMutableListCheckPositionIndex(index, subListSize)
+            abstractListCheckPositionIndex(index, subListSize)
 
             list.add(fromIndex + index, element)
             subListSize += 1
@@ -240,13 +240,13 @@ public abstract class AbstractMutableList<E> protected constructor() : AbstractM
 
         override fun get(index: Int): E {
             checkForComodification()
-            abstractMutableListCheckElementIndex(index, subListSize)
+            abstractListCheckElementIndex(index, subListSize)
             return list.get(fromIndex + index)
         }
 
         override fun removeAt(index: Int): E {
             checkForComodification()
-            abstractMutableListCheckElementIndex(index, subListSize)
+            abstractListCheckElementIndex(index, subListSize)
 
             val result = list.removeAt(fromIndex + index)
             subListSize -= 1
@@ -256,13 +256,13 @@ public abstract class AbstractMutableList<E> protected constructor() : AbstractM
 
         override fun set(index: Int, element: E): E {
             checkForComodification()
-            abstractMutableListCheckElementIndex(index, subListSize)
+            abstractListCheckElementIndex(index, subListSize)
             return list.set(fromIndex + index, element)
         }
 
         override fun removeRange(fromIndex: Int, toIndex: Int) {
             checkForComodification()
-            abstractMutableListCheckRangeIndexes(fromIndex, toIndex, subListSize)
+            abstractListCheckRangeIndexes(fromIndex, toIndex, subListSize)
             list.removeRange(this.fromIndex + fromIndex, this.fromIndex + toIndex)
             subListSize -= toIndex - fromIndex
             modCount = list.modCount
@@ -290,43 +290,4 @@ public abstract class AbstractMutableList<E> protected constructor() : AbstractM
     }
 
     private fun currentModCount(): Int = modCount
-}
-
-private fun abstractMutableListCheckElementIndex(index: Int, size: Int) {
-    if (index < 0 || index >= size) {
-        throw IndexOutOfBoundsException("index: $index, size: $size")
-    }
-}
-
-private fun abstractMutableListCheckPositionIndex(index: Int, size: Int) {
-    if (index < 0 || index > size) {
-        throw IndexOutOfBoundsException("index: $index, size: $size")
-    }
-}
-
-private fun abstractMutableListCheckRangeIndexes(fromIndex: Int, toIndex: Int, size: Int) {
-    if (fromIndex < 0 || toIndex > size) {
-        throw IndexOutOfBoundsException("fromIndex: $fromIndex, toIndex: $toIndex, size: $size")
-    }
-    if (fromIndex > toIndex) {
-        throw IllegalArgumentException("fromIndex: $fromIndex > toIndex: $toIndex")
-    }
-}
-
-private fun abstractMutableListOrderedHashCode(collection: Collection<*>): Int {
-    var hashCode = 1
-    for (element in collection) {
-        hashCode = 31 * hashCode + (element?.hashCode() ?: 0)
-    }
-    return hashCode
-}
-
-private fun abstractMutableListOrderedEquals(collection: Collection<*>, other: Collection<*>): Boolean {
-    if (collection.size != other.size) return false
-
-    val otherIterator = other.iterator()
-    for (element in collection) {
-        if (element != otherIterator.next()) return false
-    }
-    return true
 }

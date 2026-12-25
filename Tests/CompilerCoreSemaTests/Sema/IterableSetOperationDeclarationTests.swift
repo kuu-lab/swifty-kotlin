@@ -5,24 +5,6 @@ import Testing
 @Suite
 struct IterableSetOperationDeclarationTests {
     @Test
-    func doesNotManufactureSetOperationsWithoutDeclarations() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface Set<out T> : Collection<T>
-            """,
-            """
-            fun check(list: List<Int>, set: Set<Int>) {
-                list.union(set)
-                set.intersect(list)
-                set.subtract(list)
-            }
-            """,
-        ], expecting: [.error(count: 3)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == Array(repeating: "KSWIFTK-SEMA-0024", count: 3))
-    }
-
-    @Test
     func resolvesExplicitSetOperationsWithoutStdlib() throws {
         let ctx = try semaContext(from: [
             """

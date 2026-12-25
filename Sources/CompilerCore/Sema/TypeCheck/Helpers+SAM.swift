@@ -133,25 +133,6 @@ extension TypeCheckHelpers {
         for expectedType: TypeID,
         sema: SemaModule
     ) -> FunctionType? {
-        return specializedSamFunctionType(
-            for: expectedType, includeMemberExtensionReceiver: true, sema: sema
-        )
-    }
-
-    func samCallableReferenceFunctionType(
-        for expectedType: TypeID,
-        sema: SemaModule
-    ) -> FunctionType? {
-        return specializedSamFunctionType(
-            for: expectedType, includeMemberExtensionReceiver: true, sema: sema
-        )
-    }
-
-    private func specializedSamFunctionType(
-        for expectedType: TypeID,
-        includeMemberExtensionReceiver: Bool,
-        sema: SemaModule
-    ) -> FunctionType? {
         guard let classType = resolveClassType(expectedType, sema: sema) else {
             return nil
         }
@@ -208,8 +189,7 @@ extension TypeCheckHelpers {
             }
             return substituted
         }
-        var receiverType: TypeID? = includeMemberExtensionReceiver
-            && sema.symbols.memberExtensionOwnerSymbol(for: method) != nil
+        var receiverType: TypeID? = sema.symbols.memberExtensionOwnerSymbol(for: method) != nil
             ? signature.receiverType.map(substitute)
             : nil
         var paramTypes = signature.parameterTypes.map(substitute)

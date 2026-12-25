@@ -861,6 +861,61 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibOrdinaryJavaMethodMetadataPreservesReflection() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            public class JavaMethods {
+                public String hello(int number) { return "java:" + number; }
+            }
+            """.write(to: root.appendingPathComponent("JavaMethods.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["JavaMethods.java"], root: root)
+            try """
+            import kotlin.reflect.*
+            import kotlin.reflect.full.*
+            annotation class Mark(val count: Int, val text: String = "default")
+            open class Parent { open fun hello(value: Int): String = "kotlin:" + value }
+            class Child: Parent()
+            fun main() {
+                val constructor = Mark::class.constructors.single()
+                val p = constructor.parameters.first { it.name == "count" }
+                val text = constructor.parameters.first { it.name == "text" }
+                println(text.isOptional)
+                val mark = constructor.callBy(mapOf(p to 7))
+                println(mark.count)
+                println(mark.text)
+                println(mark == Mark(7))
+                println(mark.hashCode() == Mark(7).hashCode())
+                val inherited = Child::class.members.first { it.name == "hello" }
+                println(inherited.call(Child(), 3))
+                val java = JavaMethods::hello
+                println(java.returnType.classifier == String::class)
+                println(java.call(JavaMethods(), 5))
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            let classpath = root.path + ":" + library.path
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", classpath, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + classpath, "ProbeKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "true\n7\ndefault\ntrue\ntrue\nkotlin:3\ntrue\njava:5\n")
+
+            try """
+            import kotlin.reflect.full.*
+            @Repeatable @Retention(AnnotationRetention.RUNTIME)
+            annotation class Tag(val value: String)
+            @Tag("first") @Tag("second") class Tagged
+            fun main() { println(Tagged::class.findAnnotations<Tag>().map { it.value }.joinToString("|")) }
+            """.write(to: root.appendingPathComponent("Repeat.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["Repeat.kt", "-cp", m11Runtime(), "-d", "repeat.jar"], root: root)
+            let repeated = try java(["-cp", root.appendingPathComponent("repeat.jar").path + ":" + library.path, "RepeatKt"])
+            #expect(repeated.exitCode == 0)
+            #expect(repeated.stderr.isEmpty)
+            #expect(repeated.stdout == "first|second\n")
+        }
+    }
+
+    @Test
     func ownStdlibMapNotNullMatchesProjectedJavaSignature() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -898,6 +953,59 @@ extension JVMBackendTests {
             #expect(execution.exitCode == 0, "\(execution.stderr)")
             #expect(execution.stdout == "[]\n[5, 1]\n789\n")
             #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownStdlibKClassVisibilityDistinguishesKotlinAndJavaDeclarations() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            class PublicClass
+            internal class InternalClass
+            private class PrivateClass
+            class Outer {
+                protected class ProtectedNested
+                private class PrivateNested
+                internal class InternalNested
+                fun report() {
+                    println(ProtectedNested::class.visibility)
+                    println(PrivateNested::class.visibility)
+                    println(InternalNested::class.visibility)
+                }
+            }
+            fun main() {
+                class Local
+                val anonymous = object {}
+                println(PublicClass::class.visibility)
+                println(InternalClass::class.visibility)
+                println(PrivateClass::class.visibility)
+                Outer().report()
+                println(Local::class.visibility)
+                println(anonymous::class.visibility)
+                println(String::class.visibility)
+                println(Int::class.visibility)
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Visibility.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Visibility.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "VisibilityKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "PUBLIC\nINTERNAL\nPRIVATE\nPROTECTED\nPRIVATE\nINTERNAL\nnull\nnull\nPUBLIC\nPUBLIC\n")
+
+            try """
+            fun main() {
+                println(Class.forName("java.util.Arrays").kotlin.visibility)
+                println(Class.forName("java.util.Arrays" + "$" + "ArrayList").kotlin.visibility)
+                println(Class.forName("java.util.RegularEnumSet").kotlin.visibility)
+            }
+            """.write(to: root.appendingPathComponent("JavaVisibility.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["JavaVisibility.kt", "-cp", m11Runtime(), "-d", "java-visibility.jar"], root: root)
+            let javaResult = try java(["-cp", root.appendingPathComponent("java-visibility.jar").path + ":" + library.path, "JavaVisibilityKt"])
+            #expect(javaResult.exitCode == 0)
+            #expect(javaResult.stderr.isEmpty)
+            #expect(javaResult.stdout == "PUBLIC\nPRIVATE\nnull\n")
         }
     }
 
@@ -1132,6 +1240,45 @@ extension JVMBackendTests {
             #expect(execution.exitCode == 0, "\(execution.stderr)")
             #expect(execution.stdout == "true\ntrue\n[start, null, 5, 1]\n[10, 5, 1]\n")
             #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownStdlibTypeParameterVariancePreservesMetadataScopes() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            import kotlin.reflect.*
+            open class Cov<out T>
+            open class Contra<in T>
+            open class Plain<T>
+            class Out<out T> : Cov<T>()
+            class In<in T> : Contra<T>()
+            class Invariant<T> : Plain<T>()
+            class Shadow<out T> {
+                fun <T> echo(value: T): T = value
+            }
+            fun report(type: KClass<*>) {
+                val parameter = type.supertypes[0].arguments[0].type!!.classifier as KTypeParameter
+                println(parameter.name + ":" + parameter.variance + ":" + parameter.isReified)
+            }
+            fun main() {
+                report(Out::class)
+                report(In::class)
+                report(Invariant::class)
+                report(java.util.ArrayList::class)
+                val f = Shadow::class.members.first { it.name == "echo" }
+                val p = f.returnType.classifier as KTypeParameter
+                println(p.variance)
+                println(p == f.typeParameters[0])
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Variance.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Variance.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "VarianceKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "T:OUT:false\nT:IN:false\nT:INVARIANT:false\nE:INVARIANT:false\nINVARIANT\ntrue\n")
         }
     }
 
