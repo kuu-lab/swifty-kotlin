@@ -73,6 +73,22 @@ private fun casePrecompiledMapSequenceJoin() {
     println(emptyMap<String, Int>().asSequence().count())
 }
 
+private class JoinObservationBuffer : Appendable {
+    val events = mutableListOf<String>()
+    override fun append(value: CharSequence?): Appendable {
+        events.add(if (value == null) "null" else "sequence:$value")
+        return this
+    }
+    override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable {
+        events.add("range:$value:$startIndex:$endIndex")
+        return this
+    }
+    override fun append(value: Char): Appendable {
+        events.add("char:$value")
+        return this
+    }
+}
+
 private fun casePrecompiledJoinToBuffer() {
     val buffer = StringBuilder("before ")
     val joined = listOf(1, 2, 3).joinTo(buffer, prefix = "[", postfix = "]", limit = 1) { "n" + it }
@@ -80,6 +96,22 @@ private fun casePrecompiledJoinToBuffer() {
     println(joined)
     println(listOf(null, 'x').joinTo(StringBuilder()))
     println(emptyList<Int>().joinTo(StringBuilder(), prefix = "<", postfix = ">"))
+    val observed = JoinObservationBuffer()
+    val mixed: Iterable<Any?> = listOf(null, "null", 'x', 42, StringBuilder("builder"))
+    println(mixed.joinTo(observed, "|", "<", ">") === observed)
+    println(observed.events)
+    val limited = JoinObservationBuffer()
+    println(mixed.joinTo(limited, "|", "<", ">", 1, "..") === limited)
+    println(limited.events)
+    val zero = JoinObservationBuffer()
+    mixed.joinTo(zero, "|", "<", ">", 0, "..")
+    println(zero.events)
+    val transformed = JoinObservationBuffer()
+    mixed.joinTo(transformed, "|", "<", ">", 2, "..") { if (it == null) "replacement" else "transformed:$it" }
+    println(transformed.events)
+    val empty = JoinObservationBuffer()
+    emptyList<Any?>().joinTo(empty, "|", "<", ">")
+    println(empty.events)
 }
 
 private fun caseOwnIteratorForUsesCursor() {
