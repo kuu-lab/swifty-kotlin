@@ -2050,6 +2050,33 @@ private fun caseMapMembership() {
     val overridden: Map<Int, String?> = LocalMapMembership(mapOf(2 to "backing"))
     println(42 in overridden)
     println(2 !in overridden)
+    val membershipTrace = mutableListOf<Int?>()
+    val observed: Map<Int?, String?> = object : Map<Int?, String?> by emptyMap() {
+        override fun containsKey(key: Int?): Boolean {
+            membershipTrace.add(key)
+            return key == null || key == 2
+        }
+    }
+    println(observed.contains(key = null))
+    println(observed.contains(key = 2))
+    println(observed.contains(key = 7))
+    println(membershipTrace)
+    val sorted = java.util.TreeMap<String, String>()
+    sorted["key"] = "value"
+    @Suppress("UNCHECKED_CAST")
+    val broad: Map<Any?, String> = sorted as Map<Any?, String>
+    try {
+        broad.contains(key = 9)
+        println("unexpected")
+    } catch (_: ClassCastException) {
+        println("class-cast")
+    }
+    try {
+        broad.contains(key = null)
+        println("unexpected")
+    } catch (_: NullPointerException) {
+        println("null-key")
+    }
 }
 
 operator fun java.util.LinkedHashMap<String, Int>.iterator(): Iterator<String> =
