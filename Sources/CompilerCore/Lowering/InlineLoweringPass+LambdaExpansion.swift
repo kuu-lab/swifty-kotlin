@@ -175,21 +175,11 @@ extension InlineLoweringPass {
         defer { budget.leave() }
         guard budget.permitsAdditional(arguments.count, outputCount: 0, arena: module.arena) else { return nil }
         var lambdaParamValues: [SymbolID: KIRExprID] = [:]
-        let paramCount = lambdaFunction.params.count
-        if arguments.count == paramCount {
-            for (param, arg) in zip(lambdaFunction.params, arguments) {
-                lambdaParamValues[param.symbol] = arg
-            }
-        } else if arguments.count < paramCount {
-            let offset = paramCount - arguments.count
-            for i in 0 ..< arguments.count {
-                lambdaParamValues[lambdaFunction.params[offset + i].symbol] = arguments[i]
-            }
-        } else {
-            let offset = arguments.count - paramCount
-            for i in 0 ..< paramCount {
-                lambdaParamValues[lambdaFunction.params[i].symbol] = arguments[offset + i]
-            }
+        for (param, arg) in zip(
+            lambdaFunction.params.suffix(arguments.count),
+            arguments.suffix(lambdaFunction.params.count)
+        ) {
+            lambdaParamValues[param.symbol] = arg
         }
 
         var localExprMap: [KIRExprID: KIRExprID] = [:]
