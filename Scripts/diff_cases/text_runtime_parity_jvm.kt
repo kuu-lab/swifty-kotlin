@@ -534,6 +534,53 @@ private fun caseOwnedM19BuilderRangesDefaultsAndExceptions() {
     try { buildString(-1) { append('x') } } catch (e: NegativeArraySizeException) { println("capacity") }
 }
 
+private class FilterDestination : Appendable {
+    private val contents = StringBuilder()
+    var chars = 0
+    override fun append(value: Char): Appendable {
+        chars++
+        contents.append(value)
+        return this
+    }
+    override fun append(value: CharSequence?): Appendable {
+        error("unexpected sequence append")
+    }
+    override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable {
+        error("unexpected range append")
+    }
+    override fun toString(): String = contents.toString()
+}
+private class FilterSource(val buffer: StringBuilder) : CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return buffer.length }
+    override fun get(index: Int): Char { reads++; return buffer[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = buffer.subSequence(startIndex, endIndex)
+}
+private fun filterDestinationEscape(source: CharSequence, destination: Appendable): Int {
+    source.filterIndexedTo(destination) { index, char ->
+        if (index == 1) return 42
+        char != 'z'
+    }
+    return -1
+}
+private fun caseCharSequenceFilterDestinations() {
+    val destination = FilterDestination()
+    val text: CharSequence = "aabb"
+    val result: FilterDestination = text.filterTo(destination) { it == 'a' }
+    println(result === destination); println(destination); println(destination.chars)
+    println(text.filterNotTo(destination) { it == 'a' } === destination); println(destination)
+    println(text.filterIndexedTo(destination) { index, _ -> index % 2 == 0 } === destination); println(destination)
+    val empty: CharSequence = ""; println(empty.filterTo(destination) { error("empty") } === destination)
+    val a = FilterSource(StringBuilder("abc")); println(a.filterTo(StringBuilder()) { if (it == 'b') a.buffer.append('z'); true }); println("${a.lengths}:${a.reads}")
+    val b = FilterSource(StringBuilder("abc")); println(b.filterNotTo(StringBuilder()) { if (it == 'b') b.buffer.append('z'); false }); println("${b.lengths}:${b.reads}")
+    val c = FilterSource(StringBuilder("abc")); println(c.filterIndexedTo(StringBuilder()) { index, _ -> if (index == 1) c.buffer.append('z'); true }); println("${c.lengths}:${c.reads}")
+    val partial = FilterDestination()
+    try { text.filterTo(partial) { if (it == 'b') error("stop"); true } } catch (e: IllegalStateException) { println(e.message) }
+    println(partial)
+    val escape = FilterDestination(); println(filterDestinationEscape("ab", escape)); println(escape)
+}
+
 private fun caseOwnedM18TextOperationsUnicodeAndDefaults() {
     val text = "A😀界"; println(text.length); println(text.lastIndex)
     println(text[1].code); println(text[2].code); println(text.get(3))
@@ -934,6 +981,8 @@ fun main() {
     caseOwnedM19BuilderRangesDefaultsAndExceptions()
     println("[owned_m18_text_operations_unicode_and_defaults]")
     caseOwnedM18TextOperationsUnicodeAndDefaults()
+    println("[charsequence_filter_destinations]")
+    caseCharSequenceFilterDestinations()
     println("[owned_m18_string_numeric_conversions_and_failures]")
     caseOwnedM18StringNumericConversionsAndFailures()
     println("[owned_m18_string_mutation_templates_capture_and_escapes]")
