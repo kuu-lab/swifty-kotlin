@@ -98,7 +98,14 @@ kswiftk_append_fast_build_flags() {
     local repo_root="$2"
     local mode="${3:-build}"
     [[ "${KSWIFTK_CI_FAST_BUILD:-}" == "1" ]] || return 0
-    if ! kswiftk_tests_use_xctest "$repo_root"; then
+    # swift_test.sh already discovers XCTest availability for worker flags.
+    # Reuse that result within this invocation, never across source changes.
+    local uses_xctest="${4:-}"
+    if [[ -z "$uses_xctest" ]]; then
+        uses_xctest=false
+        kswiftk_tests_use_xctest "$repo_root" && uses_xctest=true
+    fi
+    if [[ "$uses_xctest" == false ]]; then
         __flags_array+=(--disable-xctest)
     fi
 }
