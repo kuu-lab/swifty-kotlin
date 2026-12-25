@@ -1,4 +1,4 @@
-import ParserProofs.JavaCollectionInteropPlans
+import ParserProofs.JVMMemberInteropPlans
 
 set_option warningAsError true
 
