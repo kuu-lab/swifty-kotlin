@@ -146,19 +146,19 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 nativeSourceIndex: context.nativeSourceIndex
             )
         },
-        SyntheticDelegateStubRegistryEntry(name: "ExtendedStdlibBuckets") { phase, symbols, types, interner, _ in
-            phase.registerSyntheticBucketedExtendedStdlibStubs(symbols: symbols, types: types, interner: interner)
+        SyntheticDelegateStubRegistryEntry(name: "ExtendedStdlibBuckets") { phase, symbols, types, interner, context in
+            phase.registerSyntheticBucketedExtendedStdlibStubs(symbols: symbols, types: types, interner: interner, isJVMTarget: context.isJVMTarget)
         },
     ]
 }
 
-private func extendedStdlibRegistryEntries() -> [SyntheticStubRegistryEntry] {
+private func extendedStdlibRegistryEntries(isJVMTarget: Bool) -> [SyntheticStubRegistryEntry] {
     [
         SyntheticStubRegistryEntry(name: "Enum") { phase, symbols, types, interner in
             phase.registerSyntheticEnumStubs(symbols: symbols, types: types, interner: interner)
         },
         SyntheticStubRegistryEntry(name: "Atomic") { phase, symbols, types, interner in
-            phase.registerSyntheticAtomicResidualStubs(symbols: symbols, types: types, interner: interner)
+            phase.registerSyntheticAtomicResidualStubs(symbols: symbols, types: types, interner: interner, isJVMTarget: isJVMTarget)
         },
         SyntheticStubRegistryEntry(name: "KotlinAnnotation") { phase, symbols, types, interner in
             phase.registerSyntheticKotlinAnnotationStubs(symbols: symbols, types: types, interner: interner)
@@ -175,8 +175,8 @@ private func extendedStdlibRegistryEntries() -> [SyntheticStubRegistryEntry] {
         SyntheticStubRegistryEntry(name: "NativeConcurrent") { phase, symbols, types, interner in
             phase.registerSyntheticNativeConcurrentStubs(symbols: symbols, types: types, interner: interner)
         },
-        SyntheticStubRegistryEntry(name: "ExperimentalMarker") { phase, symbols, types, interner in
-            phase.registerSyntheticExperimentalMarkerStubs(symbols: symbols, types: types, interner: interner)
+        SyntheticStubRegistryEntry(name: "ExperimentalMarker") { phase, symbols, _, interner in
+            phase.registerSyntheticExperimentalMarkerStubs(symbols: symbols, interner: interner)
         },
     ]
 }
@@ -203,10 +203,11 @@ extension DataFlowSemaPhase {
     func registerSyntheticBucketedExtendedStdlibStubs(
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner
+        interner: StringInterner,
+        isJVMTarget: Bool
     ) {
         let stubTrace = ProcessInfo.processInfo.environment["KSWIFTK_DEBUG_STUB_TRACE"] == "1"
-        for entry in extendedStdlibRegistryEntries() {
+        for entry in extendedStdlibRegistryEntries(isJVMTarget: isJVMTarget) {
             if stubTrace {
                 FileHandle.standardError.write(Data("STUBENTRY ext.\(entry.name)\n".utf8))
             }

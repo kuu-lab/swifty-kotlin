@@ -393,17 +393,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias DiagnoseMissingActual = @convention(c) (UInt8, UInt8, UInt8) -> UInt64
-
-    private static let expectOrderEntry = featureSymbol(
-        "kswiftk_lean_batch_expect_actual_order", as: LeanBatchCall.EntryPoint.self
-    )
-    private static let actualCandidatesEntry = featureSymbol(
-        "kswiftk_lean_batch_expect_actual_candidates", as: LeanBatchCall.EntryPoint.self
-    )
-    private static let missingActualEntry = featureSymbol(
-        "kswiftk_lean_parser_expect_actual_missing", as: DiagnoseMissingActual.self
-    )
+    private static let missingActualBinding =
+        ExpectActualMissingDiagnosticScalar(resolve: resolveFeatureSymbol)
 
     static func orderExpectDeclarations(
         _ expects: [(symbol: SemanticSymbol, nestingDepth: Int)]
@@ -415,12 +406,11 @@ extension LeanParser {
             input.append(UInt64(depth))
             input.append(expectActualOrderKey(symbol.id))
         }
-        guard case let .success(indices) = LeanBatchCall.invoke(
-            expectOrderEntry, input: input, outputCapacity: expects.count
-        ), indices.count == expects.count,
-            indices.allSatisfy({ $0 < expects.count })
+        guard let result = runScan(ExpectActualOrderInput(words: input)), result.valid,
+              result.indices.count == expects.count,
+              result.indices.allSatisfy({ $0 < expects.count })
         else { return nil }
-        return indices.map { expects[Int($0)].symbol }
+        return result.indices.map { expects[Int($0)].symbol }
     }
 
     static func planActualCandidates(
@@ -445,22 +435,21 @@ extension LeanParser {
             )
         }
 
-        guard case let .success(output) = LeanBatchCall.invoke(
-            actualCandidatesEntry, input: input, outputCapacity: candidates.count + 1
-        ), let hasDirectActual = output.first, hasDirectActual <= 1
+        guard let result = runScan(ExpectActualCandidatePlanInput(words: input)), result.valid,
+              result.indices.count <= candidates.count,
+              result.indices.allSatisfy({ $0 < candidates.count })
         else { return nil }
-        let indices = output.dropFirst()
-        guard indices.allSatisfy({ $0 < candidates.count }) else { return nil }
-        return (indices.map { candidates[Int($0)] }, hasDirectActual == 1)
+        return (result.indices.map { candidates[Int($0)] }, result.hasDirectActual)
     }
 
     static func shouldDiagnoseMissingActual(
         commonModule: Bool, hasDirectActual: Bool, optionalExpectation: Bool
     ) -> Bool? {
-        guard let result = missingActualEntry?(
-            commonModule ? 1 : 0, hasDirectActual ? 1 : 0, optionalExpectation ? 1 : 0
-        ), result <= 1 else { return nil }
-        return result == 1
+        missingActualBinding?.call(ExpectActualMissingDiagnosticInput(
+            commonModule: commonModule,
+            hasDirectActual: hasDirectActual,
+            optionalExpectation: optionalExpectation
+        ))?.shouldDiagnose
     }
 
     private static func expectActualOrderKey(_ id: SymbolID) -> UInt64 {
