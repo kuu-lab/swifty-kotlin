@@ -5783,6 +5783,14 @@ private fun case_stdlib_kotlin_collections_n_hash() {
     val spreadMap = hashMapOf<String, Int>(*pairs)
     println(spreadMap.size)
     println(spreadMap["d"])
+    val nominal: HashMap<String?, Int?> = hashMapOf()
+    val mutable: MutableMap<String?, Int?> = nominal
+    mutable[null] = 5
+    println("${nominal[null]}:${nominal is LinkedHashMap<*, *>}")
+    val fromPairs: HashMap<String?, Int?> = hashMapOf(null to 1, "a" to null, null to 2)
+    println("${fromPairs.size}:${fromPairs[null]}:${fromPairs.containsKey("a")}:${fromPairs["a"]}:${fromPairs is LinkedHashMap<*, *>}")
+    val other = hashMapOf<String?, Int?>()
+    println("${other.isEmpty()}:${nominal.size}")
 
     val emptySet = hashSetOf<String?>()
     emptySet.add(null)
