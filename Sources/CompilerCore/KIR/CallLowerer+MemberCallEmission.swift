@@ -447,13 +447,6 @@ extension CallLowerer {
         else {
             return
         }
-        if unresolvedCharArrayConcatCallee(
-            memberName: calleeName, receiverType: receiverType, argumentCount: arguments.count,
-            sema: sema, interner: interner
-        ) != nil {
-            arguments.insert(loweredReceiverID, at: 0)
-            return
-        }
         if sequenceMemberCompatibilityCallee(
             memberName: calleeName, receiverExpr: receiverExpr, receiverType: receiverType,
             sourceArgumentCount: sourceArgumentCount ?? arguments.count, sema: sema, interner: interner
@@ -565,7 +558,8 @@ extension CallLowerer {
         sourceArgExprs: [ExprID] = [],
         sourceArgLabels: [InternedString?] = [],
         callExprID: ExprID? = nil,
-        ast: ASTModule? = nil
+        ast: ASTModule? = nil,
+        unboundCompatibilityCallee: InternedString? = nil
     ) {
         let knownNames = KnownCompilerNames(interner: interner)
         // An explicit range extremum is a throwing operation, even when
@@ -874,7 +868,9 @@ extension CallLowerer {
             arguments: &finalArguments
         )
 
-        let loweredCallee = loweredMemberCalleeName(
+        // An authoritative selected declaration must not be replaced by a
+        // bootstrap selector. The supplied compatibility route is unbound.
+        let loweredCallee = (chosenCallee == nil ? unboundCompatibilityCallee : nil) ?? loweredMemberCalleeName(
             chosenCallee: chosenCallee,
             fallback: calleeName,
             receiverExpr: receiver.expr,
@@ -886,6 +882,11 @@ extension CallLowerer {
             receiverTypeOverride: receiver.typeOverride
         )
         let loweredCalleeText = interner.resolve(loweredCallee)
+        adaptReduceRightOrNullRuntimeArguments(
+            callee: loweredCallee, sourceArgExprs: sourceArgExprs,
+            arguments: &finalArguments, sema: sema, arena: arena,
+            interner: interner, instructions: &instructions
+        )
         if loweredCalleeText == "__kk_range_windowed",
            chosenCallee == nil,
            (1...2).contains(sourceArgExprs.count),
@@ -1131,6 +1132,11 @@ extension CallLowerer {
                 arguments: &finalArguments
             )
         }
+        adaptBufferedReaderRuntimeCallback(
+            callee: loweredCallee, sourceArgExprs: sourceArgExprs,
+            arguments: &finalArguments, sema: sema, arena: arena,
+            interner: interner, instructions: &instructions
+        )
         let isStringRuntimeHOFCallee = switch loweredCalleeText {
         case "kk_string_indexOfFirst",
              "kk_string_indexOfLast":
@@ -1255,6 +1261,7 @@ extension CallLowerer {
         // loweredMemberCalleeName intentionally retains those names so the
         // implementation can be selected through its dynamic itable.
         let listIteratorInheritedDispatch = listIteratorInheritedDispatchCallee(
+            selectedCallee: chosenCallee,
             receiverType: receiver.type(in: sema),
             calleeName: loweredCallee,
             sema: sema,
@@ -1777,6 +1784,47 @@ extension CallLowerer {
         // this runtime call site, rather than a second per-name flag table.
         let canThrow = spec?.isThrowing == true && spec?.parameters.last?.isThrownResult == true
         return (interner.intern(callee), canThrow)
+    }
+
+    /// Runtime reduceRightOrNull takes (receiver, function, environment)
+    /// plus the implicit thrown channel. A source callback may already be
+    /// split by HOF adaptation, or be a single raw/boxed function value.
+    /// Share the same normalization after ordinary and safe-call selection.
+    @discardableResult
+    func adaptReduceRightOrNullRuntimeArguments(
+        callee: InternedString,
+        sourceArgExprs: [ExprID],
+        arguments: inout [KIRExprID],
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> Bool {
+        guard callee == interner.intern("kk_sequence_reduceRightOrNull"),
+              sourceArgExprs.count == 1
+        else { return false }
+        if arguments.count == 2 {
+            let callback = arguments[1]
+            // Known references need the normal collection callable adapter
+            // (including multi-capture boxing), exactly as a direct lambda
+            // does before normalization. Only an opaque value still needs
+            // the runtime box-or-raw pair extraction.
+            let expanded = addCollectionHOFClosureArguments(
+                loweredArgIDs: [callback], argExprIDs: sourceArgExprs,
+                sema: sema, arena: arena, interner: interner,
+                instructions: &instructions
+            )
+            if expanded.count == 2 {
+                arguments = [arguments[0]] + expanded
+            } else {
+                let (fnPtr, envPtr) = splitCallableLambdaArgument(
+                    callback, sema: sema, arena: arena, interner: interner,
+                    instructions: &instructions
+                )
+                arguments = [arguments[0], fnPtr, envPtr]
+            }
+        }
+        return true
     }
 
     func splitCallableLambdaArgument(
