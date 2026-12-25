@@ -361,28 +361,31 @@ final class ValueClassUnboxingPass: LoweringPass {
         }
         let elidableClassIDExprs = classIDExprs.subtracting(keptClassIDExprs)
 
+        func registersElidedClass(_ callee: InternedString, arguments: [KIRExprID]) -> Bool {
+            let name = interner.resolve(callee)
+            guard name.hasPrefix("kk_type_register_") else { return false }
+            guard arguments.count >= 1 else { return false }
+            for classIDExpr in elidableClassIDExprs {
+                if let classIDKind = arena.expr(classIDExpr),
+                   let childKind = arena.expr(arguments[0]),
+                   classIDKind == childKind
+                {
+                    return true
+                }
+            }
+            return false
+        }
+
         var typeRegisterConstExprs: Set<KIRExprID> = []
         for instruction in body {
             if case let .call(_, callee, arguments, result, _, _, _, _) = instruction,
-               let result
+               let result, registersElidedClass(callee, arguments: arguments)
             {
-                let calleeName = interner.resolve(callee)
-                if calleeName.hasPrefix("kk_type_register_") {
-                    if arguments.count >= 1 {
-                        for classIDExpr in elidableClassIDExprs {
-                            if let classIDKind = arena.expr(classIDExpr),
-                               let childKind = arena.expr(arguments[0]),
-                               classIDKind == childKind
-                            {
-                                typeRegisterConstExprs.insert(result)
-                                if arguments.count >= 2 {
-                                    typeRegisterConstExprs.insert(arguments[1])
-                                }
-                                typeRegisterConstExprs.insert(arguments[0])
-                            }
-                        }
-                    }
+                typeRegisterConstExprs.insert(result)
+                if arguments.count >= 2 {
+                    typeRegisterConstExprs.insert(arguments[1])
                 }
+                typeRegisterConstExprs.insert(arguments[0])
             }
         }
 
@@ -441,20 +444,7 @@ final class ValueClassUnboxingPass: LoweringPass {
                 continue
 
             case let .call(_, callee, arguments, _, _, _, _, _)
-                where {
-                    let name = interner.resolve(callee)
-                    guard name.hasPrefix("kk_type_register_") else { return false }
-                    guard arguments.count >= 1 else { return false }
-                    for classIDExpr in elidableClassIDExprs {
-                        if let classIDKind = arena.expr(classIDExpr),
-                           let childKind = arena.expr(arguments[0]),
-                           classIDKind == childKind
-                        {
-                            return true
-                        }
-                    }
-                    return false
-                }():
+                where registersElidedClass(callee, arguments: arguments):
                 result.append(.nop)
                 resultLocations.append(location)
                 continue
