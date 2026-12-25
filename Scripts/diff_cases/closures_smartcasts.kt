@@ -1024,6 +1024,42 @@ fun CaptureOracle7nested(tag: String): CaptureOracle7Matcher = object : CaptureO
     }
 }.inner()
 
+private annotation class AnnotatedObjectLiteralMarker
+
+private fun annotatedObjectLiteralExplicit(): Int {
+    val s = object { @AnnotatedObjectLiteralMarker val bar: Int = 0 }
+    return s.bar
+}
+
+private fun annotatedObjectLiteralInferred(): Int {
+    val s = object { @AnnotatedObjectLiteralMarker val bar = 1 }
+    return s.bar
+}
+
+private fun annotatedObjectLiteralPlain(): Int {
+    val s = object { val bar: Int = 2 }
+    return s.bar
+}
+
+private class AnnotatedObjectLiteralHolder {
+    @AnnotatedObjectLiteralMarker val bar: Int = 3
+}
+
+private fun annotatedObjectLiteralClassProperty(): Int = AnnotatedObjectLiteralHolder().bar
+
+private fun annotatedObjectLiteralLocalProperty(): Int {
+    @AnnotatedObjectLiteralMarker val bar: Int = 4
+    return bar
+}
+
+private fun caseAnnotatedObjectLiteralProperty() {
+    println(annotatedObjectLiteralExplicit())
+    println(annotatedObjectLiteralInferred())
+    println(annotatedObjectLiteralPlain())
+    println(annotatedObjectLiteralClassProperty())
+    println(annotatedObjectLiteralLocalProperty())
+}
+
 private fun casePortableNestedObjectLiteralMemberBodyCapture() {
     println(if (CaptureOracle7nested("x").check()) "OK" else "FAIL")
 }
@@ -2424,6 +2460,8 @@ fun main() {
     casePortableObjectLiteralBareCompoundAssignOnlyOuterMutableProperty()
     println("[portable_nested_object_literal_member_body_capture]")
     casePortableNestedObjectLiteralMemberBodyCapture()
+    println("[annotated_object_literal_property]")
+    caseAnnotatedObjectLiteralProperty()
     println("[kuu_3183_object_init_extension_set]")
     caseKuu3183ObjectInitExtensionSet()
     caseMemberExtensionLocalNominalsCaptureInheritedDispatchOwner()
