@@ -205,7 +205,9 @@ private func runtimeCalendarSetField(_ field: Int, value: Int, box: RuntimeCalen
         }
         box.pendingWeekFields[field] = value
     case 5: components.day = value
-    case 6: components.day = value
+    case 6:
+        components.month = 1
+        components.day = value
     case 9:
         let hour = components.hour ?? 0
         components.hour = (hour % 12) + value * 12
