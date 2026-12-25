@@ -2536,6 +2536,31 @@ private fun caseEdgeStringHOFAggregates() {
     println("hello".count { it == 'l' })
     println("hello".count { it == 'z' })
     println("".count { it == 'a' })
+    val nulOnly: CharSequence = "\u0000"
+    val nulMixed: CharSequence = "\u0000a\u0000"
+    println(nulOnly.max().code)
+    println(nulMixed.max().code)
+    val empty: CharSequence = ""
+    println(empty.maxOrNull())
+    try { empty.max(); println("unexpected") }
+    catch (error: NoSuchElementException) { println("max-empty:${error.message}") }
+
+    class TracedExtremaText(private val value: String) : CharSequence {
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    val maxText = TracedExtremaText("baab")
+    println(maxText.max())
+    println(maxText.events)
+    val maxNullableText = TracedExtremaText("baab")
+    println(maxNullableText.maxOrNull())
+    println(maxNullableText.events)
 }
 
 private fun caseEdgeStringHOFFindFindLast() {

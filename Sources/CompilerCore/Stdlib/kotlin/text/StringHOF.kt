@@ -815,16 +815,7 @@ public inline fun <R> CharSequence.foldRightIndexed(initial: R, operation: (inde
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("maxOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public fun CharSequence.max(): Char {
-    if (isEmpty()) throw NoSuchElementException()
-    var max = this[0]
-    val lastIndex = this.length - 1
-    for (i in 1..lastIndex) {
-        val e = this[i]
-        if (max < e) max = e
-    }
-    return max
-}
+public fun CharSequence.max(): Char = maxOrNull() ?: throw NoSuchElementException()
 
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("maxByOrThrow")
