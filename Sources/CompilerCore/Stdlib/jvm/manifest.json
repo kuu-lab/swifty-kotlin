@@ -5,6 +5,7 @@
     "kotlin/collections/IterableToCollection.kt",
     "kotlin/collections/IterableComparatorExtrema/Collections.kt",
     "kotlin/collections/ArrayGetOrNull/Arrays.kt",
+    "kotlin/collections/IterableFilterNotNullTo.kt",
     "kotlin/collections/ArraySortedSet.kt",
     "kotlin/Pair/Pair.kt",
     "kotlin/collections/ArrayMapFilterDestinations.kt",
@@ -758,6 +759,13 @@
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "kotlin/collections/IterableFilterNotNullTo.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-filter-not-null-to-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
       "path": "kotlin/collections/ArrayUnzip.kt",
