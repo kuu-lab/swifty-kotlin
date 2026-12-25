@@ -381,51 +381,78 @@ extension TypeCheckHelpers {
         var methodParametersByKey: [MemberDispatchKey: [SymbolID]] = [:]
         var seenCandidates: Set<SymbolID> = []
 
+        struct DispatchSubstitutionKey: Hashable {
+            let receiver: TypeID
+            let owner: SymbolID
+        }
+
+        // The receiver/owner specialization is the same for every signature
+        // in an overload group, including its method bounds. Keep this cache
+        // within a single lookup: symbol signatures and type metadata can
+        // change between type-checking passes.
+        struct DispatchSubstitution {
+            let typeVarBySymbol: [SymbolID: TypeVarID]
+            let substitution: [TypeVarID: TypeID]
+        }
+        var dispatchSubstitutions: [DispatchSubstitutionKey: DispatchSubstitution] = [:]
+        var unchangedDispatchOwners: Set<DispatchSubstitutionKey> = []
+
         func dispatchTypes(
             _ declaredTypes: [TypeID],
             owner: SymbolID,
             from receiver: TypeID? = nil
         ) -> [TypeID] {
+            guard !declaredTypes.isEmpty else { return declaredTypes }
             let nonNullReceiver = sema.types.makeNonNullable(receiver ?? receiverType)
-            guard case let .classType(classType) = sema.types.kind(of: nonNullReceiver),
-                  sema.types.isNominalSubtypeSymbol(classType.classSymbol, of: owner),
-                  let ownerTypeArgs = sema.types.liftedNominalSupertypeArgs(
-                      from: classType,
-                      to: owner
-                  )
-            else {
+            guard case let .classType(classType) = sema.types.kind(of: nonNullReceiver) else {
                 return declaredTypes
             }
-
-            let ownerTypeParamSymbols = sema.types.allTypeParameterSymbols(for: owner)
-            guard !ownerTypeParamSymbols.isEmpty else {
-                return declaredTypes
-            }
-
-            let typeVarBySymbol = sema.types.makeTypeVarBySymbol(ownerTypeParamSymbols)
-            var substitution: [TypeVarID: TypeID] = [:]
-            for (index, typeParamSymbol) in ownerTypeParamSymbols.enumerated() {
-                guard index < ownerTypeArgs.count,
-                      let typeVar = typeVarBySymbol[typeParamSymbol]
+            let key = DispatchSubstitutionKey(receiver: nonNullReceiver, owner: owner)
+            let specialization: DispatchSubstitution
+            if let cached = dispatchSubstitutions[key] {
+                specialization = cached
+            } else {
+                guard !unchangedDispatchOwners.contains(key) else { return declaredTypes }
+                let ownerTypeParamSymbols = sema.types.allTypeParameterSymbols(for: owner)
+                guard !ownerTypeParamSymbols.isEmpty,
+                      sema.types.isNominalSubtypeSymbol(classType.classSymbol, of: owner),
+                      let ownerTypeArgs = sema.types.liftedNominalSupertypeArgs(
+                          from: classType,
+                          to: owner
+                      )
                 else {
-                    continue
+                    unchangedDispatchOwners.insert(key)
+                    return declaredTypes
                 }
-                switch ownerTypeArgs[index] {
-                case let .invariant(inner), let .out(inner), let .in(inner):
-                    substitution[typeVar] = inner
-                case .star:
-                    substitution[typeVar] = sema.types.nullableAnyType
+                let typeVarBySymbol = sema.types.makeTypeVarBySymbol(ownerTypeParamSymbols)
+                var substitution: [TypeVarID: TypeID] = [:]
+                for (index, typeParamSymbol) in ownerTypeParamSymbols.enumerated() {
+                    guard index < ownerTypeArgs.count,
+                          let typeVar = typeVarBySymbol[typeParamSymbol]
+                    else {
+                        continue
+                    }
+                    switch ownerTypeArgs[index] {
+                    case let .invariant(inner), let .out(inner), let .in(inner):
+                        substitution[typeVar] = inner
+                    case .star:
+                        substitution[typeVar] = sema.types.nullableAnyType
+                    }
                 }
-            }
-
-            guard !substitution.isEmpty else {
-                return declaredTypes
+                guard !substitution.isEmpty else {
+                    unchangedDispatchOwners.insert(key)
+                    return declaredTypes
+                }
+                specialization = DispatchSubstitution(
+                    typeVarBySymbol: typeVarBySymbol, substitution: substitution
+                )
+                dispatchSubstitutions[key] = specialization
             }
             return declaredTypes.map {
                 sema.types.substituteTypeParameters(
                     in: $0,
-                    substitution: substitution,
-                    typeVarBySymbol: typeVarBySymbol
+                    substitution: specialization.substitution,
+                    typeVarBySymbol: specialization.typeVarBySymbol
                 )
             }
         }
