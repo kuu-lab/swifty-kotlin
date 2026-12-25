@@ -4,7 +4,7 @@ import ParserProofs.Runtime.JVMOpcodePlanningRuntime
 import ParserProofs.Runtime.JVMClassfileAndCodegenRuntime
 import ParserProofs.JVMCodegenPlans
 import ParserProofs.Runtime.JVMCodegenPlansRuntime
-import ParserProofs.Runtime.JVMCastToInstanceAndValidation
+import ParserProofs.Runtime.JVMCastToClasspath
 
 section
 

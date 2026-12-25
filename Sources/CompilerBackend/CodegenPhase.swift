@@ -140,7 +140,8 @@ public final class CodegenPhase: CompilerPhase {
             types: ctx.sema?.types,
             entrySymbol: entrySymbol,
             target: ctx.options.target,
-            diagnostics: ctx.diagnostics
+            diagnostics: ctx.diagnostics,
+            assertionsMode: ctx.options.assertionsMode
         )
         try Data(result.bytes).write(to: URL(fileURLWithPath: outputPath), options: .atomic)
     }
@@ -275,7 +276,6 @@ public final class CodegenPhase: CompilerPhase {
         let manifestData = try JSONSerialization.data(withJSONObject: manifestDict, options: [.sortedKeys, .prettyPrinted])
         var manifestString = String(data: manifestData, encoding: .utf8) ?? ""
         manifestString = manifestString.replacingOccurrences(of: "\" : \"", with: "\": \"")
-        try manifestString.write(to: URL(fileURLWithPath: manifestPath), atomically: true, encoding: .utf8)
 
         try withSubPhaseTiming("libraryMetadata", timer: ctx.phaseTimer) {
             let metadata = makeMetadata(ctx: ctx, module: module, functionLinkInfo: functionLinkInfo)
@@ -287,6 +287,10 @@ public final class CodegenPhase: CompilerPhase {
                 )
             }
         }
+        // The manifest is the publication boundary: a failed body or metadata
+        // write leaves this newly created output directory undiscoverable as a
+        // valid library. Publish it atomically only after every payload exists.
+        try manifestString.write(to: URL(fileURLWithPath: manifestPath), atomically: true, encoding: .utf8)
     }
 
     private func makeBackend(ctx: CompilationContext) throws -> LLVMBackend {
@@ -387,7 +391,9 @@ public final class CodegenPhase: CompilerPhase {
             body:
             \(bodyLines)
             """
-            try content.write(to: URL(fileURLWithPath: filePath), atomically: true, encoding: .utf8)
+            // emitLibrary recreated this directory and has not published its
+            // manifest. Each body need not create and rename a temporary file.
+            try content.write(to: URL(fileURLWithPath: filePath), atomically: false, encoding: .utf8)
         }
 
         var initBodyFunctions: [KIRFunction] = []

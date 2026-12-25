@@ -1093,6 +1093,64 @@ LEGACY_NULLARY_WORD_PLAN_EXPORTS = {
     ),
 }
 
+# A shipped array/scalar entry borrows a native Int buffer, whose length is
+# the UInt8 count field plus one. Preserve that exact direct ABI on the hot
+# path instead of allocating a framed word request on every Huffman symbol.
+LEGACY_NAT_ARRAY_SCALAR_EXPORTS = {
+    "ParserProofs.Runtime.DeflateHuffmanDecodeFFI.run": (
+        "kswiftk_lean_parser_deflate_huffman_decode",
+        "kswiftk_lean_deflate_huffman_decode_compute",
+        "maxLength",
+        (("counts", "List Nat"), ("word", "UInt64"), ("available", "UInt8"), ("maxLength", "UInt8")),
+        (("encoded", "UInt64"),),
+    ),
+}
+
+
+def legacy_nat_array_scalar_export(function, inputs, outputs):
+    entry, compute, length_field, original_inputs, original_outputs = LEGACY_NAT_ARRAY_SCALAR_EXPORTS[function]
+    if (tuple(map(tuple, inputs)) != original_inputs or tuple(map(tuple, outputs)) != original_outputs):
+        raise ValueError(f"legacy native-int array/scalar export shape changed: {function}")
+    array_field = inputs[0][0]
+    scalar_fields = inputs[1:]
+    c_params = [f"const intptr_t *{array_field}"] + [f"uint{typ[4:]}_t {field}" for field, typ in scalar_fields]
+    c_args = ", ".join(field for field, _ in scalar_fields)
+    c = [
+        "",
+        f"uint64_t {entry}({', '.join(c_params)}) {{",
+        "    if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;",
+        f"    size_t count = (size_t){length_field} + 1;",
+        "    lean_object *values = lean_alloc_array(count, count);",
+        "    for (size_t i = 0; i < count; ++i) {",
+        f"        lean_array_set_core(values, i, lean_usize_to_nat((size_t){array_field}[i]));",
+        "    }",
+        f"    return {compute}(values, {c_args});",
+        "}",
+    ]
+    name = function.split(".")[-2]
+    output = swift_ident(outputs[0][0])
+    swift_fields = [f"{swift_ident(array_field)}: [Int]"] + [f"{swift_ident(field)}: {typ}" for field, typ in scalar_fields]
+    swift_types = ["UnsafePointer<Int>"] + [typ for _, typ in scalar_fields]
+    swift_args = ", ".join(swift_ident(field) for field, _ in scalar_fields)
+    swift = [
+        f"struct {name}Direct: Sendable {{",
+        f"    private typealias Entry = @convention(c) ({', '.join(swift_types)}) -> UInt64",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        f"    func call({', '.join(swift_fields)}) -> {name}Result? {{",
+        f"        guard {swift_ident(array_field)}.count > Int({swift_ident(length_field)}) else {{ return nil }}",
+        f"        let raw = {swift_ident(array_field)}.withUnsafeBufferPointer {{ entry($0.baseAddress!, {swift_args}) }}",
+        "        guard raw != .max else { return nil }",
+        f"        return {name}Result({output}: raw)",
+        "    }",
+        "}",
+    ]
+    return c, swift
+
+
 DISPATCH_SHARDS = 8
 
 
@@ -1189,6 +1247,12 @@ def generate(operations, out):
         else:
             raise ValueError(f"unknown ABI {op['abi']}")
         swift.extend(swift_operation(function.split(".")[-2], inputs, outputs, key))
+        if function in LEGACY_NAT_ARRAY_SCALAR_EXPORTS:
+            if op["abi"] != "word":
+                raise ValueError("legacy native-int array/scalar export requires word ABI")
+            legacy_c, direct_swift = legacy_nat_array_scalar_export(function, inputs, outputs)
+            c_legacy_exports.extend(legacy_c)
+            swift.extend(direct_swift)
 
     for shard in range(DISPATCH_SHARDS):
         lean = ["import " + mod for mod in shard_imports[shard]]

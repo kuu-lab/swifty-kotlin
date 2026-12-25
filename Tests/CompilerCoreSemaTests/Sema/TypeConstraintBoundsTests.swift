@@ -40,6 +40,49 @@ struct TypeConstraintBoundsTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
+    @Test(arguments: [
+        "fun <T : Base> probe(x: T?): Base = x",
+        "fun <T : Base> probe(x: T?): Base { val value: Base = x; return value }",
+        "fun <T : Base> probe(x: T?): Base = take(x)",
+        "fun <U : Base, T : U> probe(x: T?): Base = x",
+        "fun <U : Base, T : U> probe(x: T?): U = x",
+        "fun <T : Base> probe(x: Cov<T?>): Cov<Base> = x",
+    ])
+    func explicitNullableUseSiteDoesNotInheritNonNullDeclaredBound(source: String) throws {
+        let ctx = try semaContext(from: """
+        open class Base
+        class Cov<out T>
+        fun take(x: Base): Base = x
+        \(source)
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
+    }
+
+    @Test
+    func nullableBoundConversionsAndSmartCastsRemainAvailable() throws {
+        let ctx = try semaContext(from: """
+        open class Base
+        class Cov<out T>
+        fun <T : Base> witness(x: T): Base = x
+        fun <T : Base?> nullableBound(x: T): Base? = x
+        fun <U : Base, T : U> transitive(x: T): Base = x
+        fun <T : Base> nullable(x: T?): Base? = x
+        fun <T : Base> smart(x: T?): Base? = if (x != null) x else null
+        fun <T : Base> asserted(x: T?): Base = x!!
+        fun <T : Base> projected(x: Cov<T?>): Cov<Base?> = x
+        fun <T> identity(x: T): T = x
+        fun <T : Base> inferred(x: T?): T? = identity(x)
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let witness = try #require(ctx.symbol("witness"))
+        let signature = try #require(sema.symbols.functionSignature(for: witness))
+        let parameter = try #require(signature.parameterTypes.first)
+        let nullable = sema.types.makeNullable(parameter)
+        #expect(!sema.types.isSubtype(nullable, signature.returnType))
+        #expect(sema.types.isSubtype(nullable, sema.types.makeNullable(signature.returnType)))
+    }
+
     @Test
     func whereClauseUpperBoundsApplyToFunctionBodySubtypeChecks() throws {
         let source = """

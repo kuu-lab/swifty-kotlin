@@ -463,7 +463,7 @@ extension JVMProgramBuilder {
                 property.field = field
             }
             if !(try annotations(for: symbol, target: nil) + annotations(for: symbol, target: "property")).isEmpty {
-                property.annotationsMethod = JVMForeignMethod(owner: plan.name, name: getterName + "$annotations", descriptor: "()V", parameters: [], result: .unit, isStatic: true, isInterface: plan.isInterface, isAbstract: false)
+                property.annotationsMethod = JVMForeignMethod(owner: plan.name, name: getterName + "$annotations", descriptor: "(" + getterParameters.map(\.descriptor).joined() + ")V", parameters: getterParameters, result: .unit, isStatic: true, isInterface: plan.isInterface, isAbstract: false)
             }
             properties[symbol] = property; plan.properties.append((id, p, property))
         }

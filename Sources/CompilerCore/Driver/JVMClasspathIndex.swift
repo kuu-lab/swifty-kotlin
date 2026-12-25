@@ -96,8 +96,17 @@ final class JVMClasspathIndex {
             result.hierarchyClasses[info.name] = info
             if isLazy { result.lazyClassNames.insert(info.name) }
         }
-        for classFile in platformClassFiles {
-            insert(try Self.readClass(Array(classFile.contents), path: classFile.path, descriptorCache: descriptors))
+        if let archiveCache, !platformClassFiles.isEmpty {
+            let platformClasses = try archiveCache.loadPlatform(platformClassFiles) {
+                try platformClassFiles.map {
+                    try Self.readClass(Array($0.contents), path: $0.path, descriptorCache: descriptors)
+                }
+            }
+            platformClasses.forEach { insert($0) }
+        } else {
+            for classFile in platformClassFiles {
+                insert(try Self.readClass(Array(classFile.contents), path: classFile.path, descriptorCache: descriptors))
+            }
         }
         result.lazyClassNames.formUnion(result.hierarchyClasses.keys)
         for path in paths {
