@@ -2,6 +2,7 @@
 @testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
+import Foundation
 
 @Suite struct ObjectLiteralAccessorCallTests {
     func firstObject(in ast: ASTModule) -> ObjectDecl? {
@@ -159,6 +160,110 @@ import Testing
             #expect(property.getter == nil)
             #expect(property.setter == nil)
         }
+    }
+}
+
+extension ObjectLiteralAccessorCallTests {
+    @Test
+    func propertyRoutesPreserveReceiversAnnotationsAndDelegates() throws {
+        let (ast, ctx) = try buildASTModule(from: """
+        annotation class Mark
+
+        fun main() {
+            val item = object {
+                val Map<String, sample.Nested>?.extensionValue: Int get() = 1
+                val <T> T.genericValue: Int get() = 2
+                @Mark val annotated: Int get() = 3
+                val delegated by factory(get(4))
+                val stored: Map<String, sample.Nested> = sample.value
+            }
+        }
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let object = try #require(firstObject(in: ast))
+        let properties = object.memberProperties.compactMap { id -> PropertyDecl? in
+            guard case let .propertyDecl(property)? = ast.arena.decl(id) else { return nil }
+            return property
+        }
+        #expect(properties.map { ctx.interner.resolve($0.name) } == [
+            "extensionValue", "genericValue", "annotated", "delegated", "stored",
+        ])
+
+        let receiverID = try #require(properties.first?.receiverType)
+        let receiver = try #require(ast.arena.typeRef(receiverID)?.namedType)
+        #expect(receiver.nullable)
+        #expect(receiver.path.map { ctx.interner.resolve($0) } == ["Map"])
+        #expect(receiver.segments.last?.args.count == 2)
+        let getter = try #require(properties.first?.getter)
+        #expect(getter.body != .unit)
+
+        let generic = try #require(properties.first { ctx.interner.resolve($0.name) == "genericValue" })
+        #expect(generic.typeParams.map { ctx.interner.resolve($0.name) } == ["T"])
+        #expect(generic.receiverType != nil)
+        #expect(generic.getter != nil)
+
+        let annotated = try #require(properties.first { ctx.interner.resolve($0.name) == "annotated" })
+        #expect(annotated.annotations.count == 1)
+        #expect(annotated.getter != nil)
+        #expect(annotated.initializer == nil)
+        let delegated = try #require(properties.first { ctx.interner.resolve($0.name) == "delegated" })
+        #expect(delegated.delegateExpression != nil)
+        #expect(delegated.initializer == nil)
+        #expect(delegated.getter == nil)
+        let stored = try #require(properties.first { ctx.interner.resolve($0.name) == "stored" })
+        #expect(stored.receiverType == nil)
+        #expect(stored.initializer != nil)
+    }
+}
+
+@Suite
+struct ObjectLiteralGetterOnlyPropertyTests {
+    private func objectLiteralProperties(_ source: String) throws -> [(name: String, decl: PropertyDecl)] {
+        let fakePath = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".kt").path
+        let ctx = makeCompilationContext(inputs: [fakePath], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: fakePath, contents: Data(source.utf8))
+        try runFrontend(ctx)
+        let ast = try #require(ctx.ast)
+        var result: [(String, PropertyDecl)] = []
+        for expr in ast.arena.exprs {
+            guard case let .objectLiteral(_, declID, _) = expr,
+                  let declID,
+                  case let .objectDecl(objectDecl)? = ast.arena.decl(declID)
+            else { continue }
+            for propID in objectDecl.memberProperties {
+                if case let .propertyDecl(prop)? = ast.arena.decl(propID) {
+                    result.append((ctx.interner.resolve(prop.name), prop))
+                }
+            }
+        }
+        return result
+    }
+
+    @Test func getterOnlyPropertyWithInferredTypeKeepsGetterBody() throws {
+        let props = try objectLiteralProperties("""
+        interface Counter { val name: String }
+        fun main() {
+            val a = object : Counter { var v = 0; override val name get() = "m$v" }
+            val b = object { var v = 0; val name get() = "p$v" }
+            val c = object {
+                var raw = 1
+                var x get() = raw * 10
+                    set(value) { raw = value }
+            }
+        }
+        """)
+        for name in ["name", "x"] {
+            let matches = props.filter { $0.name == name }
+            #expect(!matches.isEmpty)
+            for match in matches {
+                #expect(match.decl.initializer == nil, "getter body must not become the initializer of \(name)")
+                #expect(match.decl.getter != nil)
+            }
+        }
+        #expect(props.first { $0.name == "x" }?.decl.setter != nil)
+        let plain = try objectLiteralProperties("fun main() { val o = object { val k = 1 } }")
+        #expect(plain.first { $0.name == "k" }?.decl.initializer != nil)
     }
 }
 #endif
