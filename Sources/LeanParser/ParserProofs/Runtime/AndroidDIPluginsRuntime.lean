@@ -388,10 +388,8 @@ def slotCode : ActivityArgumentSlot → UInt64
   | .defaultMask => 3
   | .zeroMarker => 4
 
-def nthSlot : List ActivityArgumentSlot → Nat → Option ActivityArgumentSlot
-  | [], _ => none
-  | slot :: _, 0 => some slot
-  | _ :: rest, index + 1 => nthSlot rest index
+def nthSlot (arguments : List ActivityArgumentSlot) (index : Nat) : Option ActivityArgumentSlot :=
+  arguments[index]?
 
 def encodeSlotAt (arguments : List ActivityArgumentSlot) (index : Nat) : UInt64 :=
   match nthSlot arguments index with
