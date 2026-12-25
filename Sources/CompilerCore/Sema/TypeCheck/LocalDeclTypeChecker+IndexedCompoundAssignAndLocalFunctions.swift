@@ -1235,6 +1235,10 @@ extension LocalDeclTypeChecker {
             }
         }
 
+        driver.declChecker.diagnoseImplicitNothingReturnType(
+            inferredBodyType, declaredReturnType: returnTypeRef, body: body,
+            isNamedNonOverride: !isAnonymousFunction, range: range, ctx: ctx
+        )
         let signatureReturnType: TypeID? = if returnTypeRef != nil {
             nil
         } else if isAnonymousFunction, case .block = body,

@@ -109,6 +109,7 @@ enum DiagnosticRegistry {
     private static let suppressionAliases: [String: [String]] = [
         "UPPER_BOUND_VIOLATED_IN_TYPE_OPERATOR_OR_PARAMETER_BOUNDS_WARNING": ["KSWIFTK-SEMA-BOUND"],
         "UPPER_BOUND_VIOLATED_IN_TYPE_OPERATOR_OR_PARAMETER_BOUNDS_ERROR": ["KSWIFTK-SEMA-BOUND"],
+        "IMPLICIT_NOTHING_RETURN_TYPE": ["KSWIFTK-SEMA-IMPLICIT-NOTHING-RETURN"],
         "UNCHECKED_CAST": ["KSWIFTK-SEMA-UNCHECKED-CAST"],
         // kotlinc reports every non-exhaustive `when` error as NO_ELSE_IN_WHEN:
         // sealed subjects name the missing branches (KSWIFTK-SEMA-0071) while
@@ -981,6 +982,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "Returns are not allowed for functions with expression body."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-IMPLICIT-NOTHING-RETURN",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Return type 'Nothing' needs to be specified explicitly."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0312",
