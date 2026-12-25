@@ -1323,6 +1323,37 @@ private fun caseAsListViewsStorageWhileToMutableListCopiesIt() {
     println(copy)
 }
 
+private fun reportFixedArrayViewRemoveOrNull(list: MutableList<String>) {
+    try {
+        println("firstOrNull:${list.removeFirstOrNull()}")
+    } catch (e: UnsupportedOperationException) {
+        println("firstOrNull:UnsupportedOperationException")
+    }
+    try {
+        println("lastOrNull:${list.removeLastOrNull()}")
+    } catch (e: UnsupportedOperationException) {
+        println("lastOrNull:UnsupportedOperationException")
+    }
+}
+
+private fun caseFixedSizeObjectArrayView() {
+    val backing = arrayOf("x", "y")
+    val list = backing.asList() as MutableList<String>
+    println(list.set(0, "a"))
+    println(backing.contentToString())
+    backing[1] = "b"
+    println(list)
+    reportFixedArrayViewRemoveOrNull(list)
+    reportFixedArrayViewRemoveOrNull(emptyArray<String>().asList() as MutableList<String>)
+    try {
+        listOf("z").toCollection(list)
+        println("iterable:unexpected")
+    } catch (e: UnsupportedOperationException) {
+        println("iterable:UnsupportedOperationException")
+    }
+    println(backing.contentToString())
+}
+
 private fun caseArrayAnyAllNoneCapturingAndEmpty() {
     val arr = arrayOf(1, 2, 3, 4, 5)
     val threshold = 3
@@ -6579,6 +6610,8 @@ fun main() {
     caseGenericArrayToMutableListStillWorks()
     println("[as_list_views_storage_while_to_mutable_list_copies_it]")
     caseAsListViewsStorageWhileToMutableListCopiesIt()
+    println("[fixed_size_object_array_view]")
+    caseFixedSizeObjectArrayView()
     println("[portable_array_flat_map]")
     casePortableArrayFlatMap()
     println("[unsigned_array_take_count]")
