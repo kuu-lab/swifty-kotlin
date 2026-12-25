@@ -250,10 +250,11 @@ def run(args):
                 receipt["phase_summary_present"] = any(b"===== Phase Timing Summary =====" in line for line in log)
         output_file = artifact if args.fixture else artifact / "manifest.json"
         receipt["artifact_present"] = output_file.is_file()
-        if returncode == 0 and receipt["artifact_present"]:
+        receipt["artifact_nonempty"] = receipt["artifact_present"] and output_file.stat().st_size > 0
+        if returncode == 0 and receipt["artifact_nonempty"]:
             receipt["artifact_identity"] = file_identity(output_file)
         receipt["success"] = (
-            returncode == 0 and receipt["artifact_present"]
+            returncode == 0 and receipt["artifact_nonempty"]
             and (args.no_phase_timing or receipt["phase_summary_present"])
         )
         (output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
