@@ -703,6 +703,9 @@ extension RuntimeListBox: RuntimeChildReferenceProviding {
             case let .subList(slice):
                 references.append(Int(bitPattern: Unmanaged.passUnretained(slice.base).toOpaque()))
                 current = slice.base
+            case let .direct(direct):
+                references.append(contentsOf: direct.values.compactMap(\.childReferenceRawValue))
+                return references
             default:
                 references.append(contentsOf: current.indices.compactMap { current.childReference(at: $0) })
                 return references
