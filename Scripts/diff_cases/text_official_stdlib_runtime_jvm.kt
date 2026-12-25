@@ -49,6 +49,39 @@ private fun caseTextListMaterializationWithoutReflect() {
     println(one.zipWithNext { _, _ -> "unexpected" } === emptyList<String>())
 }
 
+private class SliceObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    var slices = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+        slices++
+        val answer = StringBuilder()
+        var index = startIndex
+        while (index < endIndex) { answer.append(value[index]); index++ }
+        return answer.toString()
+    }
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequenceCountSlices() {
+    val a: CharSequence = StringBuilder("abcd")
+    println(a.take(n=2)); println(a.takeLast(2)); println(a.drop(2)); println(a.dropLast(2))
+    println(a.take(Int.MAX_VALUE)); println(a.takeLast(Int.MAX_VALUE)); println(a.drop(Int.MAX_VALUE).length); println(a.dropLast(Int.MAX_VALUE).length)
+    println(a.take(0).length); println(a.takeLast(0).length); println(a.drop(0)); println(a.dropLast(0))
+    val e: CharSequence = ""; println(e.take(1).length); println(e.dropLast(1).length)
+    val emoji: CharSequence = "😀"; println(emoji.take(1)[0].code); println(emoji.takeLast(1)[0].code)
+    try { a.take(-1) } catch(x: IllegalArgumentException) { println(x.message) }
+    try { a.takeLast(-2) } catch(x: IllegalArgumentException) { println(x.message) }
+    try { a.drop(-3) } catch(x: IllegalArgumentException) { println(x.message) }
+    try { a.dropLast(-4) } catch(x: IllegalArgumentException) { println(x.message) }
+    val x = SliceObserved("abc"); println(x.take(2)); println("${x.lengths}:${x.reads}:${x.slices}")
+    val y = SliceObserved("abc"); println(y.takeLast(2)); println("${y.lengths}:${y.reads}:${y.slices}")
+    val z = SliceObserved("abc"); println(z.drop(2)); println("${z.lengths}:${z.reads}:${z.slices}")
+    val w = SliceObserved("abc"); println(w.dropLast(2)); println("${w.lengths}:${w.reads}:${w.slices}")
+    val s: String = "abc"; val p: String = s.take(1); val q: String = s.dropLast(1); println(p); println(q)
+}
+
 private fun casePredicateSlicesWithoutReflect() {
     val text = "a😀b"
     val sequence: CharSequence = StringBuilder(text)
@@ -251,6 +284,8 @@ fun main() {
     caseTextListMaterializationWithoutReflect()
     println("[text_predicate_slices_without_reflect]")
     casePredicateSlicesWithoutReflect()
+    println("[char_sequence_count_slices]")
+    caseCharSequenceCountSlices()
     println("[text_filtering_without_reflect]")
     caseFilteringWithoutReflect()
     println("[char_sequence_visiting_without_reflect]")
