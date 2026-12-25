@@ -485,6 +485,142 @@ extension WasmRuntimeHelpers {
         code.localGet(ktL)
     }
 
+    /// The public checked constructor accepts a nullable boxed KVariance
+    /// and nullable KType, unlike the internal typeOf projection constructor.
+    static func emitKTypeProjectionCheckedCreateBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        let varianceNull = 2, typeNull = 3, ordinal = 4, box = 5
+        code.localGet(0)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.i64ExtendFromComparison()
+        code.localSet(varianceNull)
+        code.localGet(1)
+        code.op(WasmOpcode.i64Eqz)
+        code.localGet(1)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.i64ExtendFromComparison()
+        code.localSet(typeNull)
+
+        // A valid source call boxes KVariance across its nullable ABI.
+        // Keep the historical raw ordinal fallback for direct ABI callers;
+        // only the actual typed enum tag and class authorize payload loads.
+        code.localGet(0)
+        code.localSet(ordinal)
+        code.localGet(varianceNull)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.globalGet(ctx.heapGlobal)
+        code.i64Truthy()
+        code.openIf()
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64GeU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.i64Const(40)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64LeU)
+        code.op(WasmOpcode.i32And)
+        code.localGet(0)
+        code.i64Const(7)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.enumEntryTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.i64Const(5)
+        code.op(WasmOpcode.i64GeU)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+        code.i64Const(Self.stableNominalTypeID("kotlin.reflect.KVariance"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        code.localSet(ordinal)
+        code.end()
+        code.end()
+        code.end()
+        code.end()
+        code.end()
+        code.end()
+
+        // Nullable pair validation, preserving the original exception
+        // messages and checked thrown channel.
+        code.localGet(varianceNull)
+        code.localGet(typeNull)
+        code.op(WasmOpcode.i64Ne)
+        code.openIf()
+        code.localGet(varianceNull)
+        code.i64Truthy()
+        code.openIf(result: .i64)
+        emitLiteralString(&code, ctx: ctx, "Star projection must have no type specified.")
+        code.elseBranch()
+        code.localGet(ordinal)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        emitLiteralString(&code, ctx: ctx, "The projection variance IN requires type to be specified.")
+        code.elseBranch()
+        code.localGet(ordinal)
+        code.i64Const(2)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        emitLiteralString(&code, ctx: ctx, "The projection variance OUT requires type to be specified.")
+        code.elseBranch()
+        emitLiteralString(&code, ctx: ctx, "The projection variance INVARIANT requires type to be specified.")
+        code.end()
+        code.end()
+        code.end()
+        emitHelperCall(&code, ctx: ctx, "__kk_illegal_argument_exception_new_message", 1)
+        code.globalSet(ctx.thrownGlobal)
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        // Public construction is fresh even for (null,null); the static
+        // STAR singleton belongs to the separate internal factory.
+        code.localGet(varianceNull)
+        code.i64Truthy()
+        code.openIf()
+        code.i64Const(0)
+        code.localSet(1)
+        code.i64Const(-1)
+        code.localSet(ordinal)
+        code.elseBranch()
+        code.localGet(ordinal)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        code.i64Const(0)
+        code.elseBranch()
+        code.localGet(ordinal)
+        code.i64Const(2)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf(result: .i64)
+        code.i64Const(1)
+        code.elseBranch()
+        code.i64Const(2)
+        code.end()
+        code.end()
+        code.localSet(ordinal)
+        code.end()
+        emitSmallBoxBody(
+            &code, ctx: ctx, typeID: L.ktypeProjectionTypeID, slots: 4,
+            fields: [16: 1, 24: ordinal], boxLocal: box
+        )
+    }
+
     static func emitKParameterReflectedTypeBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,

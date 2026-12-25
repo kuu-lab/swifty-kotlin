@@ -688,49 +688,22 @@ private struct BigDecimalParts {
 }
 
 private func parseBigDecimalParts(_ s: String) -> BigDecimalParts {
-    var index = s.startIndex
-    var negative = false
-    if index < s.endIndex, s[index] == "+" || s[index] == "-" {
-        negative = s[index] == "-"
-        index = s.index(after: index)
+    // Stored BigDecimal values already use the shared canonical grammar.
+    // For numeric comparison/narrowing, ignore insignificant trailing zeros
+    // while retaining the decimal point's position.
+    guard let parts = try? runtimeBigDecimalParts(s) else {
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid BigDecimal numeric representation")
     }
-    var digits = ""
-    var integerCount = 0
-    while index < s.endIndex, s[index] >= "0", s[index] <= "9" {
-        digits.append(s[index])
-        integerCount += 1
-        index = s.index(after: index)
+    guard parts.digits != "0" else {
+        return BigDecimalParts(digits: "", pointExponent: 0, negative: false)
     }
-    if index < s.endIndex, s[index] == "." {
-        index = s.index(after: index)
-        while index < s.endIndex, s[index] >= "0", s[index] <= "9" {
-            digits.append(s[index])
-            index = s.index(after: index)
-        }
-    }
-    var exponent = 0
-    if index < s.endIndex, s[index] == "e" || s[index] == "E" {
-        index = s.index(after: index)
-        var exponentNegative = false
-        if index < s.endIndex, s[index] == "+" || s[index] == "-" {
-            exponentNegative = s[index] == "-"
-            index = s.index(after: index)
-        }
-        while index < s.endIndex, s[index] >= "0", s[index] <= "9" {
-            exponent = exponent * 10 + Int(s[index].asciiValue! - UInt8(ascii: "0"))
-            index = s.index(after: index)
-        }
-        if exponentNegative { exponent = -exponent }
-    }
-    var pointExponent = exponent + integerCount
-    while digits.hasPrefix("0") {
-        digits.removeFirst()
-        pointExponent -= 1
-    }
-    while digits.hasSuffix("0") {
-        digits.removeLast()
-    }
-    return BigDecimalParts(digits: digits, pointExponent: pointExponent, negative: negative)
+    let pointExponent = parts.digits.count - parts.scale
+    let trailingZeros = parts.digits.reversed().prefix(while: { $0 == "0" }).count
+    return BigDecimalParts(
+        digits: String(parts.digits.dropLast(trailingZeros)),
+        pointExponent: pointExponent,
+        negative: parts.negative
+    )
 }
 
 private func compareBigDecimalMagnitudes(_ a: BigDecimalParts, _ b: BigDecimalParts) -> Int {

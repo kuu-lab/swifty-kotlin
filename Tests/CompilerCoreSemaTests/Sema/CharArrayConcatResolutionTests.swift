@@ -5,19 +5,22 @@ import Testing
 @Suite
 struct CharArrayConcatResolutionTests {
     @Test
-    func bootstrapConcatRequiresTheKotlinCharArrayReceiver() throws {
+    func concatRequiresADeclarationWithoutStdlib() throws {
         _ = try semaContext(from: """
+        fun direct(values: CharArray): String = values.concatToString()
+        fun safe(values: CharArray?): String? = values?.concatToString()
         fun ints(values: IntArray) = values.concatToString()
         fun boxed(values: Array<Char>) = values.concatToString()
         fun wrongLabel(values: CharArray) = values.concatToString(index = 0)
-        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "'concatToString'", count: 3)], includeStdlib: false)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "'concatToString'", count: 5)], includeStdlib: false)
     }
 
     @Test
-    func bootstrapPreservesActualAndLexicalCharArrayOperations() throws {
+    func localAndLexicalConcatExtensionsResolveWithoutStdlib() throws {
         _ = try kirContext(from: """
-        fun direct(values: CharArray): String = values.concatToString()
-        fun safe(values: CharArray?): String? = values?.concatToString()
+        fun CharArray.concatToString(): Int = 7
+        fun direct(values: CharArray): Int = values.concatToString()
+        fun safe(values: CharArray?): Int? = values?.concatToString()
         fun lexical(values: IntArray): String {
             fun IntArray.concatToString(): String = "lexical"
             return values.concatToString()
