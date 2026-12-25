@@ -113,14 +113,16 @@ public func kk_simple_date_format_parse(_ patternRaw: Int, _ sourceRaw: Int) -> 
     guard let date = formatter.date(from: source) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: SimpleDateFormat.parse could not parse the input")
     }
-    let epochMilliseconds = date.timeIntervalSince1970 * 1_000
+    // A parsed date carries integral milliseconds; recover the nearest
+    // millisecond after Foundation Date's floating-point conversion.
+    let epochMilliseconds = (date.timeIntervalSince1970 * 1_000).rounded()
     guard epochMilliseconds.isFinite,
           epochMilliseconds >= Double(Int.min),
           epochMilliseconds < Double(Int.max)
     else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: SimpleDateFormat.parse result is outside the supported range")
     }
-    return Int(epochMilliseconds.rounded(.towardZero))
+    return Int(epochMilliseconds)
 }
 
 /// kind: 0=date, 1=time, 2=date+time; style: 0=short, 1=medium, 2=long, 3=full.
