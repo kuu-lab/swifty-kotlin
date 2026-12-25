@@ -239,9 +239,7 @@ func registerReflectionRuntimeTypeMetadata() {
             return
         }
         for (childTypeID, parentTypeID) in reflectionRuntimeTypeMetadataEdges {
-            var parents = state.typeParents[childTypeID] ?? []
-            parents.insert(parentTypeID)
-            state.typeParents[childTypeID] = parents
+            state.typeParents[childTypeID, default: []].insert(parentTypeID)
         }
         state.reflectionTypeEdgesRegistered = true
     }

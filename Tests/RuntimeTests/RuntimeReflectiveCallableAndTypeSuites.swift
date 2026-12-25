@@ -449,6 +449,19 @@ struct RuntimeReflectionTypeMetadataTests {
         #expect(runtimeObjectTypeID(rawValue: __kk_kcallable_get_return_type(taggedProperty)) == kTypeRuntimeTypeID)
     }
 
+    @Test func reflectionParentRegistrationPreservesExistingEdgesAndIsIdempotent() {
+        let extraParent = runtimeStableNominalTypeID(fqName: "sample.ExtraReflectionParent")
+        runtimeStorage.withMetadataLock { state in
+            state.typeParents[kClassRuntimeTypeID] = [extraParent, kClassifierRuntimeTypeID]
+        }
+        registerReflectionRuntimeTypeMetadata()
+        let parents = runtimeStorage.withMetadataLock { $0.typeParents }
+        #expect(parents[kClassRuntimeTypeID]?.isSuperset(of: [extraParent, kClassifierRuntimeTypeID, kAnnotatedElementRuntimeTypeID, kDeclarationContainerRuntimeTypeID]) == true)
+        #expect(parents[kFunctionRuntimeTypeID]?.contains(kCallableRuntimeTypeID) == true)
+        registerReflectionRuntimeTypeMetadata()
+        #expect(runtimeStorage.withMetadataLock { $0.typeParents } == parents)
+    }
+
     @Test func typeReflectionBoxesCarryTheirDeclaredNominalTypes() {
         registerReflectionRuntimeTypeMetadata()
 
