@@ -1,12 +1,38 @@
 import ParserProofs.ReflectionMetadata
 import ParserProofs.ReflectionTypePlanning
 import ParserProofs.Runtime.CompactMetadataWireRuntime
+import ParserProofs.Runtime.DescriptionTransport
 import ParserProofs.Runtime.ReflectionMetadataRuntime
 import ParserProofs.Runtime.TypeDisplay
 import ParserProofs.TypeSignatureEncoding
 import Std.Tactic.BVDecide
 
 section
+
+section
+
+/-! ## Kotlin metadata D1 byte transport -/
+
+namespace ParserProofs.Tests.KotlinMetadataD1Wire
+
+open ParserProofs.Runtime.KotlinMetadataD1Decode
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE)
+
+private def frame (units : List Nat) : ByteArray :=
+  units.foldl pushU64LE (pushU64LE ByteArray.empty units.length)
+private def direct := frame [0, 65, 0x20AC, 0xD83D]
+
+#guard (run ⟨direct⟩).words == #[3, 0x3DAC41]
+#guard (run ⟨direct ++ ByteArray.mk #[0xFF]⟩).words == #[3, 0x3DAC41]
+#guard (run ⟨direct.extract 0 (direct.size - 1)⟩).words == #[0]
+#guard (run ⟨frame [0xFFFF, 2, 2, 2, 2, 2, 2, 2, 2]⟩).words == #[7, 0x02040810204081]
+#guard (run ⟨frame [] ++ ByteArray.mk #[0xAA]⟩).words == #[0]
+#guard (run ⟨pushU64LE ByteArray.empty 0xFFFFFFFFFFFFFFFF⟩).words == #[0]
+#guard (run ⟨ByteArray.mk #[1,2,3,4,5,6,7]⟩).words == #[0]
+
+end ParserProofs.Tests.KotlinMetadataD1Wire
+
+end
 
 /- Original test module: ReflectionCalleeAndTypeCases. -/
 

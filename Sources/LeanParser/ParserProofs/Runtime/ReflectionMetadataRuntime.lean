@@ -1,5 +1,6 @@
 import ParserProofs.GeneratedEnumCodes
 import ParserProofs.ReflectionMetadata
+import ParserProofs.Runtime.DescriptionTransport
 import Std.Data.HashMap.Basic
 import Std.Data.HashSet.Basic
 import Batteries.Data.List.Basic
@@ -488,20 +489,6 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-def readU64LE (bytes : List UInt8) : Option (Nat × List UInt8) :=
-  let head := bytes.take 8
-  if head.length != 8 then none
-  else
-    let value := head.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0
-    some (value, bytes.drop 8)
-
-def readUnits : Nat → List UInt8 → Option (List Nat)
-  | 0, _ => some []
-  | count + 1, bytes => do
-    let (unit, rest) ← readU64LE bytes
-    let units ← readUnits count rest
-    some (unit :: units)
-
 def packChunk (chunk : List UInt8) : UInt64 :=
   UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
 
@@ -511,13 +498,10 @@ def packOutput (bytes : List UInt8) : Array UInt64 :=
 
 -- @describe word ParserProofs.Runtime.KotlinMetadataD1Decode.run
 def run (input : ScanInput) : ScanResult :=
-  let encoded :=
-    match readU64LE input.bytes.toList with
-    | some (count, rest) =>
-      match readUnits count rest with
-      | some units => decodeUnits units
-      | none => []
-    | none => []
+  let encoded := (do
+    let (count, next) ← DescriptionTransport.readU64 input.bytes 0
+    let (units, _) ← DescriptionTransport.readMany (DescriptionTransport.readU64 input.bytes) count next
+    some (decodeUnits units)).getD []
   ⟨packOutput encoded⟩
 
 end ParserProofs.Runtime.KotlinMetadataD1Decode
