@@ -56,7 +56,7 @@ enum InlineThrowRerouting {
     ) -> [KIRInstruction] {
         var result: [KIRInstruction] = []
         result.reserveCapacity(instructions.count)
-        let actions = LeanInlineThrowRoutePlanner.plan(kinds: instructions.map(routingKind))
+        let actions = LeanInlineThrowRoutePlanner.planStreaming(kinds: instructions.lazy.map(routingKind))
         for (index, instruction) in instructions.enumerated() {
             guard actions.indices.contains(index), actions[index] != .pass,
                   let rerouted = callerRoute(
