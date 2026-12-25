@@ -2791,6 +2791,32 @@ private fun caseCollectionMapObservation() {
     println("escape=${escapeIterableObservation(values)}:${escapeMapObservation(map)}")
 }
 
+@OptIn(ExperimentalStdlibApi::class)
+private fun firstPositiveIterableEquality(values: Iterable<Int>): Int {
+    values.allEqualBy { if (it > 0) return it; it }
+    return -1
+}
+
+@OptIn(ExperimentalStdlibApi::class)
+private fun caseIterableAllEqual() {
+    println(SearchInput(emptyList<String>()).allEqual())
+    println(SearchInput(listOf<String?>(null)).allEqual())
+    println(SearchInput(listOf<String?>(null, null)).allEqual())
+    println(SearchInput(listOf<String?>(null, "x")).allEqual())
+    println(SearchInput(listOf(Double.NaN, Double.NaN)).allEqual())
+    println(SearchInput(listOf(0.0, -0.0)).allEqual())
+    println(SearchInput(emptyList<String>()).allEqualBy { error("unexpected") })
+    println(SearchInput(listOf<String?>(null)).allEqualBy { error("unexpected") })
+    val trace = mutableListOf<String>()
+    println(SearchInput(listOf("a", "b", "cc", "d")).allEqualBy { trace.add(it); it.length })
+    println(trace)
+    println(SearchInput(listOf("a", "b")).allEqualBy { null })
+    val mutable = mutableListOf(1, 2)
+    println(SearchInput(mutable).allEqualBy { if (it == 1) mutable[1] = 1; it })
+    println(mutable)
+    println(firstPositiveIterableEquality(SearchInput(listOf(-1, 4, 8))))
+}
+
 private fun caseCollectionCardinality() {
     val single: List<String?> = listOf("one")
     val singleNull: List<String?> = listOf(null)
@@ -3125,6 +3151,8 @@ fun main() {
     caseIterableFilterDestinations()
     println("[collection_map_observation]")
     caseCollectionMapObservation()
+    println("[iterable_all_equal]")
+    caseIterableAllEqual()
     println("[collection_cardinality]")
     caseCollectionCardinality()
     println("[array_map_filter_destinations]")

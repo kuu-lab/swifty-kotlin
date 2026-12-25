@@ -72,6 +72,7 @@
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/sequences/SequenceGroupingBy.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt",
+    "kotlin/collections/IterableAllEqual.kt",
     "kotlin/collections/MapPutAll/Maps.kt"
   ],
   "requiredLazyClassNames": [
@@ -848,6 +849,14 @@
       "virtualPath": "<kswiftk-jvm>/m20-iterable-element-access.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableAllEqual.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-all-equal-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/collections/CollectionCardinality.kt",
