@@ -232,8 +232,15 @@ def main():
     parser.add_argument("artifacts", nargs="+", type=Path, help="Own stdlib JAR and optional generated/consumer JARs or class directories")
     args = parser.parse_args()
     classes = {}
-    for path in args.artifacts:
-        for info in classes_in(path):
+    for index, path in enumerate(args.artifacts):
+        artifact_classes = classes_in(path)
+        if not artifact_classes:
+            print(f"error: no classes found in JVM artifact {path}", file=sys.stderr)
+            return 1
+        if index == 0 and not any(info.name.startswith("kotlin/") for info in artifact_classes):
+            print(f"error: no Kotlin runtime classes in own stdlib artifact {path}", file=sys.stderr)
+            return 1
+        for info in artifact_classes:
             # Match Java classpath precedence.
             classes.setdefault(info.name, info)
     @lru_cache(maxsize=None)
