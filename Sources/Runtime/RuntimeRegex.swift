@@ -899,46 +899,9 @@ private func namedCaptureGroupIndexMap(
     return namedGroups
 }
 
-private func expandNamedGroupReferences(in template: String, namedGroups: [String: Int]) -> String {
-    var result = ""
-    var index = template.startIndex
-    while index < template.endIndex {
-        let character = template[index]
-        if character == "\\" {
-            result.append(character)
-            let next = template.index(after: index)
-            guard next < template.endIndex else { break }
-            result.append(template[next])
-            index = template.index(after: next)
-            continue
-        }
-        if character == "$" {
-            let afterDollar = template.index(after: index)
-            if afterDollar < template.endIndex, template[afterDollar] == "{" {
-                let nameStart = template.index(after: afterDollar)
-                if let closing = template[nameStart...].firstIndex(of: "}") {
-                    let name = String(template[nameStart..<closing])
-                    if let groupIndex = replacementGroupIndex(name, namedGroups: namedGroups) {
-                        result.append("$\(groupIndex)")
-                        index = template.index(after: closing)
-                        continue
-                    }
-                }
-            }
-        }
-        result.append(character)
-        index = template.index(after: index)
-    }
-    return result
-}
-
-private func replacementGroupIndex(_ name: String, namedGroups: [String: Int]) -> Int? {
-    if let number = Int(name), number >= 0 {
-        return number
-    }
-    return namedGroups[name]
-}
-
+/// Keep named capture references separate from ICU's numeric replacement
+/// syntax. Rewriting `${name}1` into `$11` changes a literal digit into a
+/// group reference, and an unmatched optional named group must emit nothing.
 private func applyRegexReplacementTemplate(
     _ regex: NSRegularExpression,
     match: NSTextCheckingResult,
@@ -946,10 +909,47 @@ private func applyRegexReplacementTemplate(
     template: String,
     regexBox: RuntimeRegexBox
 ) -> String {
-    let namedGroups = namedCaptureGroupIndexMap(from: match, regexBox: regexBox)
-    let expanded = expandNamedGroupReferences(in: template, namedGroups: namedGroups)
-    let icuTemplate = regexICUString(runtimeKotlinStringUTF16CodeUnits(expanded))
-    return regex.replacementString(for: match, in: subject.icu, offset: 0, template: icuTemplate)
+    var result = ""
+    var chunkStart = template.startIndex
+    var index = chunkStart
+
+    func appendTemplateChunk(until end: String.Index) {
+        guard chunkStart < end else { return }
+        let chunk = String(template[chunkStart ..< end])
+        let icuTemplate = regexICUString(runtimeKotlinStringUTF16CodeUnits(chunk))
+        result.append(regex.replacementString(for: match, in: subject.icu, offset: 0, template: icuTemplate))
+    }
+
+    while index < template.endIndex {
+        if template[index] == "\\" {
+            index = template.index(after: index)
+            if index < template.endIndex { index = template.index(after: index) }
+            continue
+        }
+        if template[index] == "$" {
+            let opening = template.index(after: index)
+            if opening < template.endIndex, template[opening] == "{" {
+                let nameStart = template.index(after: opening)
+                if let closing = template[nameStart...].firstIndex(of: "}") {
+                    let name = String(template[nameStart ..< closing])
+                    if regexBox.namedGroupNames.contains(name) {
+                        appendTemplateChunk(until: index)
+                        let icuName = regexICUString(runtimeKotlinStringUTF16CodeUnits(name))
+                        let range = match.range(withName: icuName)
+                        if range.location != NSNotFound {
+                            result.append((subject.icu as NSString).substring(with: range))
+                        }
+                        index = template.index(after: closing)
+                        chunkStart = index
+                        continue
+                    }
+                }
+            }
+        }
+        index = template.index(after: index)
+    }
+    appendTemplateChunk(until: template.endIndex)
+    return result
 }
 
 private func makeMatchResult(from result: NSTextCheckingResult, in subject: RegexSubject, regexBox: RuntimeRegexBox? = nil, inputUTF16Count: Int? = nil) -> RuntimeMatchResultBox {
