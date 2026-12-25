@@ -372,7 +372,6 @@ extension CallTypeChecker {
         argTypes: [TypeID],
         isClassNameReceiver: Bool,
         classNameReceiverNominalSymbol: SymbolID?,
-        isNullLiteralReceiver: Bool,
         isFlowReceiver: Bool,
         flowElementType: TypeID,
         invisibleCandidates: [SemanticSymbol],
@@ -429,16 +428,6 @@ extension CallTypeChecker {
                     range: request.range
                 )
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-            }
-        }
-        if request.args.isEmpty {
-            if !isNullLiteralReceiver,
-               request.calleeStr == "isNullOrEmpty",
-               isNullableCollectionIsNullOrEmptyReceiver(lookupReceiverType, sema: request.sema, interner: request.interner)
-            {
-                let resultType = request.sema.types.booleanType
-                request.sema.bindings.bindExprType(request.id, type: resultType)
-                return resultType
             }
         }
         let stringHOFReceiverType = request.safeCall
