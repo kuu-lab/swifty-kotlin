@@ -3242,6 +3242,54 @@ private fun caseMutableCollectionRetainPredicates() {
     println(optional?.retainAll(predicate = { it > 0 }))
 }
 
+private fun caseSequenceRunningReductions() {
+    for (indexed in listOf(false, true)) {
+        for (source in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf("a", "bb", null), arrayOf("a", "stop", "never"))) {
+            val trace = mutableListOf<String>()
+            val sequence = Sequence {
+                trace.add("iterator")
+                object : Iterator<String?> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("has:$index")
+                        return index < source.size
+                    }
+                    override fun next(): String? {
+                        trace.add("pull:$index")
+                        return source[index++]
+                    }
+                }
+            }
+            val operation: (Int, CharSequence?, String?) -> CharSequence? = { index, accumulator, value ->
+                trace.add("callback:${if (indexed) index else 0}:$accumulator:$value")
+                if (value == "stop") throw IllegalStateException("stop")
+                "$accumulator|$value"
+            }
+            val result = if (indexed) sequence.runningReduceIndexed<CharSequence?, String?>(operation)
+                else sequence.runningReduce<CharSequence?, String?> { accumulator, value -> operation(0, accumulator, value) }
+            val iterator = result.iterator()
+            println("$indexed:created:$trace")
+            try {
+                while (iterator.hasNext()) println("${iterator.hasNext()}:${iterator.next()}:$trace")
+                println("end:${iterator.hasNext()}:$trace")
+            } catch (e: IllegalStateException) {
+                println("${e.message}:$trace")
+                try {
+                    iterator.hasNext()
+                } catch (failed: IllegalStateException) {
+                    println("${failed.message}:$trace")
+                }
+            }
+            val again = result.iterator()
+            try {
+                println("again:${again.next()}:$trace")
+            } catch (_: NoSuchElementException) {
+                println("again:end:$trace")
+            }
+        }
+    }
+}
+
 private fun caseMapEntryToPair() {
     val values = linkedMapOf("a" to 1, "b" to 2)
     for (entry in values.entries) {
@@ -4933,6 +4981,8 @@ fun main() {
     caseIterableReductions()
     println("[grouping_reduce_to]")
     caseGroupingReduceTo()
+    println("[sequence_running_reductions]")
+    caseSequenceRunningReductions()
     println("[map_entry_to_pair]")
     caseMapEntryToPair()
     println("[iterable_require_no_nulls]")
