@@ -605,6 +605,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "declarations/SequenceIteratorFactory.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-iterator-factory.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
       "path": "kotlin/text/TextFolds.kt",
       "virtualPath": "<kswiftk-jvm>/text-folds.kt",
       "publicInlineFacadeReferences": true,
@@ -694,6 +700,12 @@
       "virtualPath": "<kswiftk-jvm>/collections.kt",
       "excludeFromStdlibBuild": false,
       "appendForConsumers": "declarations/CollectionFactories.kt"
+    },
+    {
+      "path": "declarations/IterableIteratorFactory.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-iterator-factory.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
       "path": "kotlin/sequences/SequenceObservation.kt",
