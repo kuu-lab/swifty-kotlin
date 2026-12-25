@@ -4166,6 +4166,114 @@ private fun caseEdgeKotlinTextChunkedSequenceTransformEdgeCases() {
 
     println("".chunkedSequence(3) { _: CharSequence -> 1 }.toList())
     println("abc".chunkedSequence(10) { _: CharSequence -> "single" }.toList())
+    class LazyChunkSlice(val text: String, private val events: MutableList<String>, private val failRender: Boolean) : CharSequence {
+        override val length: Int get() = text.length
+        override fun get(index: Int): Char = text[index]
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = text.subSequence(startIndex, endIndex)
+        override fun toString(): String {
+            events.add("render:$text")
+            if (failRender) error("chunk:render")
+            return text
+        }
+    }
+    class LazyChunkText(var text: String, var failRender: Boolean = false) : CharSequence {
+        val events = mutableListOf<String>()
+        val lengths = mutableListOf<Int>()
+        val slices = mutableListOf<LazyChunkSlice>()
+        var failNextLength = false
+        var failNextSlice = false
+        override val length: Int
+            get() {
+                if (failNextLength) {
+                    failNextLength = false
+                    events.add("length:throw")
+                    error("chunk:length")
+                }
+                val reported = if (lengths.isEmpty()) text.length else lengths.removeAt(0)
+                events.add("length:$reported")
+                return reported
+            }
+        override fun get(index: Int): Char = error("unexpected indexed read")
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+            events.add("slice:$startIndex:$endIndex")
+            if (failNextSlice) { failNextSlice = false; error("chunk:slice") }
+            val slice = LazyChunkSlice(text.substring(startIndex, endIndex), events, failRender)
+            slices.add(slice)
+            return slice
+        }
+    }
+    for (size in listOf(1, 2, 3, Int.MAX_VALUE)) {
+        for (replacement in listOf("abc", "abcdef", "")) {
+            val receiver = LazyChunkText("abcd", true)
+            val sequence = receiver.chunkedSequence(size) { slice ->
+                receiver.events.add("callback:${slice is LazyChunkSlice}:${slice === receiver.slices.last()}")
+                slice.length
+            }
+            receiver.text = replacement
+            val iterator = sequence.iterator()
+            println(iterator.hasNext())
+            println(iterator.hasNext())
+            for (attempt in 0 until 6) {
+                if (!iterator.hasNext()) break
+                try { println(iterator.next()) }
+                catch (_: IndexOutOfBoundsException) { println("chunk:index-error") }
+                catch (error: IllegalStateException) { println(error.message) }
+            }
+            if (iterator.hasNext()) println("chunk:still-has-next")
+            else try { iterator.next() } catch (_: NoSuchElementException) { println("chunk:done") }
+            println(receiver.events)
+        }
+    }
+    val changing = LazyChunkText("abcd")
+    val changingSeq = changing.chunkedSequence(3) { it.length }
+    changing.lengths.addAll(listOf(2, 1))
+    println(changingSeq.iterator().next())
+    println(changing.events)
+    val callback = LazyChunkText("abcd")
+    var calls = 0
+    val callbackSeq = callback.chunkedSequence(2) { slice ->
+        callback.events.add("callback:${slice is LazyChunkSlice}")
+        if (calls++ == 0) error("chunk:callback")
+        slice.length
+    }
+    val failed = callbackSeq.iterator()
+    try { failed.next() } catch (error: IllegalStateException) { println(error.message) }
+    println(failed.next())
+    println(callbackSeq.iterator().next())
+    println(callback.events)
+    val rendered = LazyChunkText("abcd", true)
+    val renderedIterator = rendered.chunkedSequence(2).iterator()
+    try { renderedIterator.next() } catch (error: IllegalStateException) { println(error.message) }
+    rendered.failRender = false
+    println(renderedIterator.next())
+    println(rendered.events)
+    for (failLength in listOf(true, false)) {
+        val receiver = LazyChunkText("abcd")
+        val iterator = receiver.chunkedSequence(2) { it.length }.iterator()
+        receiver.failNextLength = failLength
+        receiver.failNextSlice = !failLength
+        try { println(iterator.next()) } catch (error: IllegalStateException) { println(error.message) }
+        try { println(iterator.next()) } catch (error: IllegalStateException) { println(error.message) }
+        println(receiver.events)
+    }
+    class VirtualChunkText(override val length: Int) : CharSequence {
+        override fun get(index: Int): Char = error("unexpected virtual get")
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+            if (startIndex < 0 || endIndex < startIndex || endIndex > length) error("invalid virtual slice")
+            return VirtualChunkText(endIndex - startIndex)
+        }
+        override fun toString(): String = error("chunk:virtual-render")
+    }
+    val virtual = VirtualChunkText(Int.MAX_VALUE).chunkedSequence(Int.MAX_VALUE - 1) { it.length }.iterator()
+    for (attempt in 0 until 3) {
+        if (!virtual.hasNext()) break
+        try { println(virtual.next()) } catch (error: IllegalStateException) { println(error.message) }
+    }
+    println(virtual.hasNext())
+    val invalid = LazyChunkText("abcd")
+    try { invalid.chunkedSequence(0) { error("unexpected callback") } }
+    catch (error: IllegalArgumentException) { println(error.message) }
+    println(invalid.events)
 }
 
 private fun caseStringTakeIfTakeUnless() {
