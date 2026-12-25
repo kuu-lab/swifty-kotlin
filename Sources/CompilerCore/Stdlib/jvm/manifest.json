@@ -77,6 +77,7 @@
     "kotlin/random/Random.kt",
     "kotlin/sequences/SequenceFilterIsInstance.kt",
     "kotlin/collections/IterableShuffled.kt",
+    "kotlin/collections/IterableRunningFolds.kt",
     "kotlin/collections/MapIteration/Maps.kt",
     "kotlin/collections/MapForEach/Maps.kt",
     "kotlin/collections/MapObservation.kt",
@@ -1803,6 +1804,14 @@
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableRunningFolds.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-running-folds-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/collections/IterableListConversions.kt",

@@ -834,6 +834,55 @@ private fun case_list_get_add_index_messages() {
 }
 
 private fun <T> Iterable<T>.identityThroughReceiver(): Iterable<T> = asIterable()
+
+private class RunningFoldInput(private val values: List<Int>) : Iterable<Int> {
+    var pulls = 0
+    override fun iterator(): Iterator<Int> = object : Iterator<Int> {
+        private val base = values.iterator()
+        override fun hasNext(): Boolean = base.hasNext()
+        override fun next(): Int { pulls++; return base.next() }
+    }
+}
+
+private fun escapeRunningScan(values: Iterable<Int>): Int {
+    values.scan(0) { acc, x -> if (x > 0) return x; acc + x }
+    return -1
+}
+private fun escapeRunningFold(values: Iterable<Int>): Int {
+    values.runningFold(0) { acc, x -> if (x > 0) return x; acc + x }
+    return -1
+}
+private fun escapeRunningReduce(values: Iterable<Int>): Int {
+    values.runningReduce { acc, x -> if (x > 0) return x; acc + x }
+    return -1
+}
+
+private fun caseIterableRunningFolds() {
+    for (values in listOf(emptyList<Int>(), listOf(4), listOf(1, 2, 3))) {
+        val trace = mutableListOf<String>()
+        val a = RunningFoldInput(values)
+        println("${a.scan(initial = 10, operation = { acc, x -> trace.add("$acc:$x"); acc + x })}:$trace:${a.pulls}")
+        trace.clear()
+        val b = RunningFoldInput(values)
+        println("${b.runningFold(initial = 10, operation = { acc, x -> trace.add("$acc:$x"); acc + x })}:$trace:${b.pulls}")
+        trace.clear()
+        val c = RunningFoldInput(values)
+        println("${c.runningReduce { acc, x -> trace.add("$acc:$x"); acc + x }}:$trace:${c.pulls}")
+    }
+    val a = RunningFoldInput(listOf(1, 2, 3))
+    try { a.scan(0) { acc, x -> if (x == 2) throw IllegalStateException("stop"); acc + x } }
+    catch (e: IllegalStateException) { println("${e.message}:${a.pulls}") }
+    val b = RunningFoldInput(listOf(1, 2, 3))
+    try { b.runningReduce { acc, x -> if (x == 2) throw IllegalStateException("stop"); acc + x } }
+    catch (e: IllegalStateException) { println("${e.message}:${b.pulls}") }
+    val c = RunningFoldInput(listOf(1, 2))
+    println("${c.scan<Int, String?>(null) { acc, x -> if (acc == null) "$x" else null }}:${c.pulls}")
+    val values = listOf(-1, 4, 8)
+    println(escapeRunningScan(RunningFoldInput(values)))
+    println(escapeRunningFold(RunningFoldInput(values)))
+    println(escapeRunningReduce(RunningFoldInput(values)))
+}
+
 private fun caseIterableIdentityView() {
     val input: Iterable<Int?> = mutableListOf(1, null, 3)
     val view = input.asIterable()
@@ -4473,6 +4522,8 @@ fun main() {
     caseDeclaredMapEntryMapOnJVM()
     println(firstNegativeMapKeyFromInlineMap())
 
+    println("[iterable_running_folds]")
+    caseIterableRunningFolds()
     println("[iterable_identity_view]")
     caseIterableIdentityView()
     println("[list_associate]")
