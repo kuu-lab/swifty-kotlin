@@ -158,14 +158,20 @@ final class InlineLoweringPass: LoweringPass {
         budget: InlineExpansionBudget) -> (body: [KIRInstruction], locations: [SourceRange?], didExpand: Bool, pending: [Int: InlinePendingCall]) {
         stats.expandRounds += 1
         stats.expandRoundInstructions += callerBody.count
-        var labels = InlineLabelAllocator(callerBody: callerBody)
-        if labels.hasOverflowed {
+        func labelOverflowResult() -> (
+            body: [KIRInstruction], locations: [SourceRange?], didExpand: Bool, pending: [Int: InlinePendingCall]
+        ) {
             ctx.diagnostics.error(
                 "KSWIFTK-KIR-0003",
                 "Inline label allocator overflow in function '\(ctx.interner.resolve(function.name))'",
                 range: function.sourceRange
             )
             return (callerBody, callerLocations, false, [:])
+        }
+
+        var labels = InlineLabelAllocator(callerBody: callerBody)
+        if labels.hasOverflowed {
+            return labelOverflowResult()
         }
 
         var loweredBody = KIRLoweringEmitContext()
@@ -328,12 +334,7 @@ final class InlineLoweringPass: LoweringPass {
                         }
                     }
                     if labels.hasOverflowed {
-                        ctx.diagnostics.error(
-                            "KSWIFTK-KIR-0003",
-                            "Inline label allocator overflow in function '\(ctx.interner.resolve(function.name))'",
-                            range: function.sourceRange
-                        )
-                        return (callerBody, callerLocations, false, [:])
+                        return labelOverflowResult()
                     }
                     continue
                 }
@@ -541,22 +542,12 @@ final class InlineLoweringPass: LoweringPass {
                 }
             }
             if labels.hasOverflowed {
-                ctx.diagnostics.error(
-                    "KSWIFTK-KIR-0003",
-                    "Inline label allocator overflow in function '\(ctx.interner.resolve(function.name))'",
-                    range: function.sourceRange
-                )
-                return (callerBody, callerLocations, false, [:])
+                return labelOverflowResult()
             }
         }
 
         if labels.hasOverflowed {
-            ctx.diagnostics.error(
-                "KSWIFTK-KIR-0003",
-                "Inline label allocator overflow in function '\(ctx.interner.resolve(function.name))'",
-                range: function.sourceRange
-            )
-            return (callerBody, callerLocations, false, [:])
+            return labelOverflowResult()
         }
 
         guard budget.permitsOutput(loweredBody.instructions.count, arena: module.arena) else {
