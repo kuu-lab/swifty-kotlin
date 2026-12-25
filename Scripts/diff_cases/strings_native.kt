@@ -3021,6 +3021,58 @@ private fun caseEdgeKotlinTextReduceRightOrNullEdgeCases() {
     println(EdgeKotlinTextReduceRightOrNullEdgeCasesreduceFromSequence("abc") ?: 'x')
     println("abcd".reduceRightOrNull { ch, acc -> if (ch == 'a') ch else acc } ?: 'x')
     println("".reduceRightOrNull { ch, acc -> if (ch == 'a') ch else acc } ?: 'x')
+    class RightText(initial: String) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (pair in listOf("abc" to "abcz", "abcd" to "a", "abc" to "abc", "\u0000" to "", "\u0000a" to "\u0000a", "" to "z")) {
+        for (nullable in listOf(false, true)) {
+            val receiver = RightText(pair.first)
+            var calls = 0
+            val operation: (Char, Char) -> Char = { char, acc ->
+                receiver.events.add("op:${char.code}:${acc.code}")
+                if (calls++ == 0) receiver.value = pair.second
+                char
+            }
+            try {
+                val result = if (nullable) receiver.reduceRightOrNull(operation) else receiver.reduceRight(operation)
+                println(result?.code)
+            } catch (_: IndexOutOfBoundsException) {
+                println("reduceRight:index-error")
+            } catch (error: UnsupportedOperationException) {
+                println(error.message)
+            }
+            println(receiver.events)
+        }
+    }
+    for (nullable in listOf(false, true)) {
+        val receiver = RightText("ab")
+        val operation: (Char, Char) -> Char = { char, acc ->
+            receiver.events.add("op:${char.code}:${acc.code}")
+            error("reduceRight:callback")
+        }
+        try {
+            if (nullable) receiver.reduceRightOrNull(operation) else receiver.reduceRight(operation)
+        } catch (error: IllegalStateException) { println(error.message) }
+        println(receiver.events)
+    }
+    fun reduceRightReturn(): String {
+        "ab".reduceRight { _, _ -> return "reduceRight:nonlocal" }
+        return "missed"
+    }
+    fun reduceRightNullableReturn(): String {
+        "ab".reduceRightOrNull { _, _ -> return "reduceRightOrNull:nonlocal" }
+        return "missed"
+    }
+    println(reduceRightReturn())
+    println(reduceRightNullableReturn())
 }
 
 fun EdgeKotlinTextSumByEdgeCasessumFromSequence(value: CharSequence): Int {
