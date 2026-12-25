@@ -4,19 +4,6 @@ final class FlowLoweringPass: LoweringPass {
     static let requiredStage: KIRStage = .desugared
     static let producedStage: KIRStage = .desugared
 
-    private enum RuntimeFlowTag: Int64 {
-        case emit = 0
-        case map = 1
-        case filter = 2
-        case take = 3
-        case onEach = 4
-        case distinctUntilChanged = 5
-        case catchHandler = 6
-        case retry = 7
-        case retryWhen = 8
-        case transform = 11
-    }
-
     func shouldRun(module: KIRModule, ctx: KIRContext) -> Bool {
         let calleeNames: Set<InternedString> = [
             ctx.interner.intern("flow"),
