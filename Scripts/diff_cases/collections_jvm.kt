@@ -1845,6 +1845,26 @@ private fun case_array_getter_references() {
     println(reads)
 }
 
+private fun escapeObjectArrayPredicateCount(values: Array<Int>): Int {
+    values.count { x -> if (x > 0) return x; false }
+    return -1
+}
+
+private fun caseObjectArrayPredicateCount() {
+    for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf("a", null, "bb", "c"))) {
+        val trace = mutableListOf<String?>()
+        val projected: Array<out String?> = values
+        println("${projected.count(predicate = { x -> trace.add(x); x != null && x.length == 1 })}:$trace")
+    }
+    val values = arrayOf("a", "b", "c")
+    val trace = mutableListOf<String>()
+    println("${values.count { x -> trace.add(x); if (x == "a") values[1] = "changed"; x.length == 1 }}:$trace:${values.toList()}")
+    trace.clear()
+    try { values.count { x -> trace.add(x); if (x == "changed") throw IllegalStateException("stop"); false } }
+    catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    println(escapeObjectArrayPredicateCount(arrayOf(-1, 4, 8)))
+}
+
 private fun case_list_unbound_property_reference() {
     val size = List<Int>::size
     println(size.get(listOf(1, 2)))
@@ -3721,6 +3741,8 @@ fun main() {
     caseReceiverOnlyArrayCopies()
     println("[list_unbound_property_reference]")
     case_list_unbound_property_reference()
+    println("[object_array_predicate_count]")
+    caseObjectArrayPredicateCount()
     println("[map_sequence_view]")
     case_map_sequence_view()
     println("[primitive_array_predicate_quantifiers]")

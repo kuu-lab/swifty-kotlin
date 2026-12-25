@@ -11,6 +11,7 @@
     "kotlin/Pair/Pair.kt",
     "kotlin/collections/ArrayMapFilterDestinations.kt",
     "kotlin/collections/ArrayUnzip.kt",
+    "kotlin/collections/ArrayPredicateCount.kt",
     "kotlin/collections/IterableUnzip.kt",
     "kotlin/collections/IterableFilterDestinations.kt",
     "kotlin/collections/IterableRequireNoNulls.kt",
@@ -1711,6 +1712,14 @@
       "virtualPath": "<kswiftk-jvm>/char-sequence-to-collection.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayPredicateCount.kt",
+      "virtualPath": "<kswiftk-jvm>/array-predicate-count-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "declarations/TextIndexing.kt",
