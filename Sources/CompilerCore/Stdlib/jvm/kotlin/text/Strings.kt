@@ -24,18 +24,8 @@ public fun String.format(locale: java.util.Locale?, vararg args: Any?): String =
     __jvmStringFormatLocale(locale, this, args)
 
 @JvmName("minWithOrThrow")
-public fun CharSequence.minWith(comparator: Comparator<in Char>): Char {
-    if (this.length == 0) throw NoSuchElementException()
-    var min = this[0]
-    val end = this.length
-    var i = 1
-    while (i < end) {
-        val value = this[i]
-        if (comparator.compare(min, value) > 0) min = value
-        i++
-    }
-    return min
-}
+public fun CharSequence.minWith(comparator: Comparator<in Char>): Char =
+    minWithOrNull(comparator) ?: throw NoSuchElementException()
 
 public fun CharSequence.minWithOrNull(comparator: Comparator<in Char>): Char? {
     if (this.length == 0) return null
