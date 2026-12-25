@@ -571,6 +571,7 @@ enum WasmRuntimeHelpers {
         "__kk_string_encodeToByteArray_range_flat": 3,
         "__kk_builder_list_new": 1,
         "__kk_string_encodeToByteArray_charset_flat": 2,
+        "__kk_identity": 1,
         "__kk_string_compareTo_member": 2,
         "__kk_string_intern": 1,
         "__kk_bytearray_decodeToString_range_throw": 4,
@@ -2567,7 +2568,7 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.i32WrapI64)
             code.op(WasmOpcode.f64ConvertI32S)
             code.op(WasmOpcode.i64ReinterpretF64)
-        case "kk_primitive_identity":
+        case "kk_primitive_identity", "__kk_identity":
             // Native ABI is a raw Int identity. Preserve the complete
             // carrier bits, including signed/unsigned and floating payloads,
             // for callable-reference adapters that still use this bridge.
