@@ -526,6 +526,20 @@ extension RuntimeStringArrayTests {
         expectFormatError("%99999999999d", [5], "IllegalFormatWidthException",
             expectedMessage: "-2147483648")
 
+        // Formatter's argument indexes, widths, and precisions accept
+        // ASCII digits only. A malformed specifier reports the first
+        // conversion character rather than a numeric-overflow exception.
+        for digit in ["\u{0661}", "\u{0967}", "\u{FF11}", "\u{2460}", "\u{00B2}"] {
+            expectFormatError("%\(digit)s", [5], "UnknownFormatConversionException",
+                              expectedMessage: "Conversion = '\(digit)'")
+            expectFormatError("%\(digit)$s", [5], "UnknownFormatConversionException",
+                              expectedMessage: "Conversion = '\(digit)'")
+            expectFormatError("%.\(digit)s", [5], "UnknownFormatConversionException",
+                              expectedMessage: "Conversion = '.'")
+            expectFormatError("%1\(digit)s", [5], "UnknownFormatConversionException",
+                              expectedMessage: "Conversion = '1'")
+        }
+
         expectFormatError("%q", [5], "UnknownFormatConversionException",
             expectedMessage: "Conversion = 'q'")
         expectFormatError("%", [], "UnknownFormatConversionException",
