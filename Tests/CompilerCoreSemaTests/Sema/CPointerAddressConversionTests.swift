@@ -27,6 +27,11 @@ func nullablePointerAddressResolution(hasSource: Bool) throws {
     try runToKIR(ctx)
     #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     let sema = try #require(ctx.sema)
+    // This removed bootstrap helper never declared a callable function,
+    // but leaked a private reified type parameter into the symbol table.
+    let orphanOwner = ["kotlinx", "cinterop", "unwrapKotlinObjectHolder"].map(ctx.interner.intern)
+    #expect(sema.symbols.lookupAll(fqName: orphanOwner).isEmpty)
+    #expect(sema.symbols.lookupAll(fqName: orphanOwner + [ctx.interner.intern("T")]).isEmpty)
     let candidates = sema.symbols.lookupAll(fqName: ["kotlinx", "cinterop", "toLong"].map(ctx.interner.intern))
     let conversions = candidates.filter { sema.symbols.externalLinkName(for: $0) == "kk_cpointer_toLong" }
     #expect(conversions.count == 1)

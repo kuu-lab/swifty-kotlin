@@ -1,7 +1,7 @@
 import Init.Data.List.Nat.Range
 import Init.Data.List.Sort
 import Init.Omega
-import Std.Data.HashSet
+import Std.Data.HashSet.Lemmas
 
 set_option warningAsError true
 
