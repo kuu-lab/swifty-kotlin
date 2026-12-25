@@ -2443,6 +2443,21 @@ fun main() {
     caseInlinePropertyInvokeNonLocalReturn()
     println("[context_helper_arity]")
     caseContextHelperArity()
+    println("[unsafe_variance_projected_receiver]")
+    caseUnsafeVarianceProjectedReceiver()
+    println()
+}
+
+private class UnsafeVarianceProjectedA<out K> {
+    fun foo(x: @UnsafeVariance K): K = x
+}
+
+private fun unsafeVarianceProjectedTest(a: UnsafeVarianceProjectedA<*>): Any? = a.foo("OK")
+
+private fun unsafeVarianceProjectedBox(): String = unsafeVarianceProjectedTest(UnsafeVarianceProjectedA<String>()) as String
+
+private fun caseUnsafeVarianceProjectedReceiver() {
+    print(unsafeVarianceProjectedBox())
 }
 
 private class ScopeFunctionFixtureBuilder {
