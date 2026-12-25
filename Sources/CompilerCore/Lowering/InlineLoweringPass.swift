@@ -6,17 +6,13 @@ struct InlineExpansion {
     var callAncestries: [Int: [SymbolID]] = [:]
     var callExternalLoopAliases: [Int: [InlineLoopLabelAliases]] = [:]
 
-    var callPaths: [[SymbolID]] {
+    var callsInOrder: [InlinePendingCall] {
         instructions.enumerated().compactMap { offset, instruction in
             guard case .call = instruction else { return nil }
-            return callAncestries[offset] ?? []
-        }
-    }
-
-    var callExternalLoopAliasPaths: [[InlineLoopLabelAliases]] {
-        instructions.enumerated().compactMap { offset, instruction in
-            guard case .call = instruction else { return nil }
-            return callExternalLoopAliases[offset] ?? []
+            return InlinePendingCall(
+                ancestry: callAncestries[offset] ?? [],
+                externalLoopAliases: callExternalLoopAliases[offset] ?? []
+            )
         }
     }
 
@@ -287,13 +283,13 @@ final class InlineLoweringPass: LoweringPass {
                         labels: &labels
                     )
                     let relocatedLambda = expandedLambda.remappingCallExternalLoopAliases(using: relocation)
-                    let paths = relocatedLambda.callPaths
-                    let aliasPaths = relocatedLambda.callExternalLoopAliasPaths
+                    let calls = relocatedLambda.callsInOrder
                     var callIndex = 0
                     for instruction in reroutedInstructions {
                         if case .call = instruction {
-                            emittedCallAncestries[loweredBody.instructions.count] = paths[callIndex]
-                            emittedCallExternalLoopAliases[loweredBody.instructions.count] = aliasPaths[callIndex]
+                            let call = calls[callIndex]
+                            emittedCallAncestries[loweredBody.instructions.count] = call.ancestry
+                            emittedCallExternalLoopAliases[loweredBody.instructions.count] = call.externalLoopAliases
                             callIndex += 1
                         }
                         loweredBody.append(instruction)
@@ -422,8 +418,7 @@ final class InlineLoweringPass: LoweringPass {
                 callerThrownResult: callerThrownResult,
                 labels: &labels
             )
-            let callPaths = relocatedExpansion.callPaths
-            let callAliasPaths = relocatedExpansion.callExternalLoopAliasPaths
+            let calls = relocatedExpansion.callsInOrder
             var callIndex = 0
 
             if expansion.hasNonLocalReturn {
@@ -437,8 +432,9 @@ final class InlineLoweringPass: LoweringPass {
                     let callPath: [SymbolID]?
                     let callAliases: [InlineLoopLabelAliases]?
                     if case .call = expandedInstruction {
-                        callPath = callPaths[callIndex]
-                        callAliases = callAliasPaths[callIndex]
+                        let call = calls[callIndex]
+                        callPath = call.ancestry
+                        callAliases = call.externalLoopAliases
                         callIndex += 1
                     } else {
                         callPath = nil
@@ -502,8 +498,9 @@ final class InlineLoweringPass: LoweringPass {
                 }
                 for instruction in filtered {
                     if case .call = instruction {
-                        emittedCallAncestries[loweredBody.instructions.count] = callPaths[callIndex]
-                        emittedCallExternalLoopAliases[loweredBody.instructions.count] = callAliasPaths[callIndex]
+                        let call = calls[callIndex]
+                        emittedCallAncestries[loweredBody.instructions.count] = call.ancestry
+                        emittedCallExternalLoopAliases[loweredBody.instructions.count] = call.externalLoopAliases
                         callIndex += 1
                     }
                     loweredBody.append(instruction)
