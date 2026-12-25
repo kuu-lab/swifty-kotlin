@@ -441,6 +441,28 @@ extension WasmRuntimeHelpers {
         code.localGet(ktL)
     }
 
+    /// Kotlin's STAR projection is a module-local singleton. Both the
+    /// public factory and internal typeOf(-1) projections share it.
+    static func emitKTypeProjectionStarBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        let cached = ctx.module.addGlobal(initialValue: 0, name: "$__kk_ktypeprojection_star_cache")
+        code.globalGet(cached)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(4)
+        code.i64Const(L.ktypeProjectionTypeID)
+        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+        code.localSet(0)
+        emitStoreAtConst(&code, baseLocal: 0, byteOffset: 16, value: 0)
+        emitStoreAtConst(&code, baseLocal: 0, byteOffset: 24, value: -1)
+        code.localGet(0)
+        code.globalSet(cached)
+        code.end()
+        code.globalGet(cached)
+    }
+
     static func emitKTypeCreateBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext

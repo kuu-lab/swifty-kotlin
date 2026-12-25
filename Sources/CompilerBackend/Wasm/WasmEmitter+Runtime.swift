@@ -533,6 +533,7 @@ enum WasmRuntimeHelpers {
         "kk_native_byteArray_setULongAt": 3,
         "kk_native_byteArray_getCharAt": 2,
         "kk_native_byteArray_setCharAt": 3,
+        "__kk_ktypeprojection_star": 0,
         "kk_primitive_identity": 1,
         "__kk_bytearray_output_stream_new_default": 0,
         "__kk_bytearray_output_stream_new": 1,
@@ -1761,8 +1762,18 @@ enum WasmRuntimeHelpers {
         case "__kk_ktype_create":
             extraLocals = 1
             emitKTypeCreateBody(&code, ctx: ctx)
+        case "__kk_ktypeprojection_star":
+            extraLocals = 1
+            emitKTypeProjectionStarBody(&code, ctx: ctx)
         case "__kk_ktypeprojection_create":
             extraLocals = 1
+            code.localGet(1)
+            code.i64Const(-1)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            emitHelperCall(&code, ctx: ctx, "__kk_ktypeprojection_star", 0)
+            code.op(WasmOpcode.return)
+            code.end()
             emitSmallBoxBody(
                 &code, ctx: ctx, typeID: L.ktypeProjectionTypeID, slots: 4,
                 fields: [16: 0, 24: 1], boxLocal: argumentCount
