@@ -93,6 +93,37 @@ struct RuntimeNativeConcurrentTopLevelTests {
     }
 
     @Test
+    func workerIDsRemainStableAcrossActiveRegistryRemoval() {
+        let first = __kk_native_concurrent_start_worker(1, 0)
+        let second = __kk_native_concurrent_start_worker(1, 0)
+        defer {
+            _ = __kk_native_concurrent_terminate_worker(second)
+            _ = __kk_native_concurrent_wait_worker_termination(second)
+        }
+        #expect(first != 0)
+        #expect(second != 0)
+        #expect(first != second)
+        let firstID = kk_worker_id(first)
+        let secondID = kk_worker_id(second)
+        #expect(firstID > 0)
+        #expect(secondID > 0)
+        #expect(firstID != secondID)
+        #expect(kk_worker_id(first) == firstID)
+        #expect(kk_worker_id(second) == secondID)
+        let firstPointer = kk_cpointer_new(firstID)
+        let secondPointer = kk_cpointer_new(secondID)
+        #expect(__kk_native_concurrent_worker_from_cpointer(firstPointer) == first)
+        #expect(__kk_native_concurrent_worker_from_cpointer(secondPointer) == second)
+
+        _ = __kk_native_concurrent_terminate_worker(first)
+        _ = __kk_native_concurrent_wait_worker_termination(first)
+        #expect(kk_worker_id(first) == firstID)
+        #expect(kk_worker_id(second) == secondID)
+        #expect(__kk_native_concurrent_worker_from_cpointer(firstPointer) == 0)
+        #expect(__kk_native_concurrent_worker_from_cpointer(secondPointer) == second)
+    }
+
+    @Test
     func workerLifecycleBridgesTerminateAndWait() {
         let name = registerRuntimeObject(RuntimeStringBox("top-level-worker"))
         let worker = __kk_native_concurrent_start_worker(1, name)
