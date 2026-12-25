@@ -5,9 +5,15 @@ import re
 import subprocess
 
 FFI_SMOKE = "Tests/CompilerCoreSemaTests/Sema/LeanFFIStdlibContractTests.swift"
+RUNTIME_PIN_TARGETS = (
+    "Tests/CompilerCoreKIRLoweringTests/",
+    "Tests/CompilerCoreSemaTests/",
+    "Tests/CompilerCoreTests/",
+    "Tests/CompilerBackendTests/",
+)
 RUNTIME_PIN = re.compile(
-    r'^\s*#(?:expect|require)\((?:callees|callNames|runtimeCallees)'
-    r'\.contains\("(?:__)?kk_[A-Za-z0-9_]+"\)\)\s*$'
+    r'^\s*#(?:expect|require)\((?:callees|callNames|runtimeCallees|ir|llvmIR|dump)'
+    r'\.contains\("@?(?:__)?kk_[A-Za-z0-9_]+\(?"\)\)\s*$'
 )
 SIMPLE_WRAPPER = re.compile(
     r'^[ \t]*@Test(?:[ \t]+|[ \t]*\n\s*)func \w+\(\) throws \{\s*\n'
@@ -92,7 +98,9 @@ def advisories(diff, read_file):
         additions.setdefault(path, set()).add(line)
         if path == FFI_SMOKE and count:
             yield path, line, "Keep FFI smoke tests stdlib-independent; put stdlib integration coverage in its domain suite."
-        if path.startswith("Tests/CompilerCoreKIRLoweringTests/") and "ABI" not in path and RUNTIME_PIN.fullmatch(text):
+        if (path.startswith(RUNTIME_PIN_TARGETS) and "ABI" not in path
+                and not any(part in {"Fixtures", "GoldenCases", "SharedFixtures"} for part in path.split("/")[:-1])
+                and RUNTIME_PIN.fullmatch(text)):
             yield path, line, "Positive runtime-symbol name pin: prefer a behavior or structural assertion unless this is an ABI contract."
     if stdlib_delta > 0 and first_stdlib_addition is not None:
         path, line = first_stdlib_addition
