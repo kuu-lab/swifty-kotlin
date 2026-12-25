@@ -4,6 +4,25 @@ import Testing
 
 @Suite(.serialized, .runtimeIsolation(.gcOnly))
 struct RuntimeFileIOTests {
+    @Test func fileConstructorsNormalizeUnixSeparatorsWithoutResolvingDots() {
+        for (input, expected) in [
+            ("", ""), ("/", "/"), ("///", "/"), ("a//b///", "a/b"),
+            ("//a/../b/./", "/a/../b/."), ("a\\b/", "a\\b"),
+            ("a/\u{0301}//", "a/\u{0301}"), ("a/😀//", "a/😀"),
+        ] {
+            let raw = __kk_file_new(runtimeStringRaw(input))
+            #expect(readString(__kk_file_path(raw)) == expected)
+        }
+        for (parent, child, expected) in [
+            ("", "", "/"), ("", "child", "/child"), ("a//", "/b///", "a/b"),
+            ("/", "//b/", "/b"), ("a", "/", "a"), ("a/", "", "a"),
+            ("a//", "../b", "a/../b"), ("a", "/\u{0301}", "a/\u{0301}"),
+        ] {
+            let raw = __kk_file_new_parent_child(runtimeStringRaw(parent), runtimeStringRaw(child))
+            #expect(readString(__kk_file_path(raw)) == expected)
+        }
+    }
+
     @Test func testReadTextReturnsUtf8Contents() throws {
         let fileURL = try makeTempFile(contents: "alpha\nbeta")
         defer { try? FileManager.default.removeItem(at: fileURL) }

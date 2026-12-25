@@ -272,6 +272,46 @@ public func __kk_io_createTempFile(_ prefixRaw: Int, _ suffixRaw: Int, _ directo
 }
 
 
+// java.io.File on Unix normalizes repeated separators and trailing slashes,
+// but leaves dot segments, backslashes and all non-separator bytes untouched.
+// These are lexical operations only; do not resolve or inspect the file system.
+private func runtimeNormalizeJavaFilePath(_ path: String) -> String {
+    let bytes = path.utf8
+    var previousWasSeparator = false
+    var needsNormalization = false
+    for byte in bytes {
+        if byte == 0x2F && previousWasSeparator {
+            needsNormalization = true
+            break
+        }
+        previousWasSeparator = byte == 0x2F
+    }
+    guard needsNormalization || (bytes.count > 1 && bytes.last == 0x2F) else {
+        return path
+    }
+    var normalized: [UInt8] = []
+    normalized.reserveCapacity(bytes.count)
+    for byte in bytes {
+        if byte == 0x2F && normalized.last == 0x2F { continue }
+        normalized.append(byte)
+    }
+    if normalized.count > 1 && normalized.last == 0x2F {
+        normalized.removeLast()
+    }
+    return String(decoding: normalized, as: UTF8.self)
+}
+
+private func runtimeResolveJavaFilePath(parent: String, child: String) -> String {
+    let normalizedParent = runtimeNormalizeJavaFilePath(parent)
+    let parent = normalizedParent.isEmpty ? "/" : normalizedParent
+    let child = runtimeNormalizeJavaFilePath(child)
+    if child.isEmpty || child == "/" { return parent }
+    if parent == "/" {
+        return child.utf8.first == 0x2F ? child : parent + child
+    }
+    return child.utf8.first == 0x2F ? parent + child : parent + "/" + child
+}
+
 @_cdecl("__kk_file_new")
 public func __kk_file_new(_ pathRaw: Int) -> Int {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: pathRaw),
@@ -279,7 +319,7 @@ public func __kk_file_new(_ pathRaw: Int) -> Int {
     else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_file_new received invalid path")
     }
-    return registerRuntimeObject(RuntimeFileBox(path))
+    return registerRuntimeObject(RuntimeFileBox(runtimeNormalizeJavaFilePath(path)))
 }
 
 @_cdecl("__kk_file_new_parent_child")
@@ -294,7 +334,7 @@ public func __kk_file_new_parent_child(_ parentRaw: Int, _ childRaw: Int) -> Int
     else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_file_new_parent_child received invalid child")
     }
-    let path = (parent as NSString).appendingPathComponent(child)
+    let path = runtimeResolveJavaFilePath(parent: parent, child: child)
     return registerRuntimeObject(RuntimeFileBox(path))
 }
 
