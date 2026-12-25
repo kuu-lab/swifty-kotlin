@@ -55,11 +55,11 @@ extension CallLowerer {
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(receiverType)),
            let property = sema.bindings.identifierSymbol(for: exprID),
-           let propertyType = sema.symbols.propertyType(for: property),
-           let receiver = Optional(driver.exprLowerer.lowerExpr(
-               receiverExpr, ast: ast, sema: sema, arena: arena, interner: interner,
-               propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
-           )) {
+           let propertyType = sema.symbols.propertyType(for: property) {
+            let receiver = driver.exprLowerer.lowerExpr(
+                receiverExpr, ast: ast, sema: sema, arena: arena, interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+            )
             return tryLowerInterfaceItablePropertyGetterRead(
                 propertySymbol: property, loweredReceiverID: receiver, resultType: propertyType,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
@@ -384,7 +384,7 @@ extension CallLowerer {
         )
         guard contextArguments.count == signature.contextParameterTypes.count else { return nil }
 
-        let referenceValue = driver.exprLowerer.lowerExpr(
+        _ = driver.exprLowerer.lowerExpr(
             receiverExpr,
             ast: ast,
             sema: sema,
@@ -393,7 +393,6 @@ extension CallLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-        _ = referenceValue
         let propertyReceiver = driver.exprLowerer.lowerExpr(
             args[0].expr,
             ast: ast,
