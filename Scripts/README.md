@@ -359,7 +359,13 @@ For the existing Nightly Full Verification workflow, the manual
 manual runs retain the existing packaged Native and Wasm producer commands.
 Select one of the measurement modes only when an extra full Native build is
 wanted: `cli-default-timed`, `cli-default-untimed`, `jobs8-timed`, or
-`jobs8-codegen-parallel-timed`. The two CLI-default modes add no explicit
+`jobs8-codegen-parallel-timed`, or `jobs8-codegen2-timed`. The last mode
+keeps eight frontend jobs and explicitly caps Native function-body workers
+at two; the separate primary-globals task is unchanged. It supplies the
+explicit cap required by the serial/capped receipt comparator. Compare it to
+`jobs8-timed` only when all recorded inputs match, including an explicit
+LLVM library identity and the same host; it is not an automatic A/B run.
+The two CLI-default modes add no explicit
 jobs, profile, optimization or incremental flags to the normal producer
 arguments; timing (if selected), output directory and fresh runtime cache are
 the deliberate differences. The explicit-jobs modes are separate experiments,
