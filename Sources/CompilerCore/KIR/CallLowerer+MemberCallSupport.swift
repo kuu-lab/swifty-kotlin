@@ -977,19 +977,7 @@ extension CallLowerer {
         guard let (_, symbol) = resolveClassTypeSymbol(receiverType, sema: sema) else {
             return false
         }
-        guard interner.resolve(symbol.name) == "CoroutineContext" else {
-            return false
-        }
-        let kotlinxCoroutinesPkg: [InternedString] = [
-            interner.intern("kotlinx"),
-            interner.intern("coroutines"),
-        ]
-        let kotlinCoroutinesPkg: [InternedString] = [
-            interner.intern("kotlin"),
-            interner.intern("coroutines"),
-        ]
-        return symbol.fqName.starts(with: kotlinxCoroutinesPkg)
-            || symbol.fqName.starts(with: kotlinCoroutinesPkg)
+        return symbol.fqName == KnownCompilerNames(interner: interner).kotlinCoroutinesCoroutineContextFQName
     }
     static let unresolvedCollectionMemberNames: Set<String> = [
         "size", "get", "contains", "containsAll", "containsKey", "containsValue",
