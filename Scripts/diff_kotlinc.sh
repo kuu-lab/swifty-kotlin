@@ -776,8 +776,13 @@ run_case() {
 
   local stdout_diff=1
   if [[ $ref_compile -eq 0 && $candidate_compile -eq 0 ]]; then
-    tr -d '\r' <"$dir/reference.stdout" >"$dir/reference.normalized"
-    tr -d '\r' <"$dir/candidate.stdout" >"$dir/candidate.normalized"
+    # run_case is used in a conditional, so errexit cannot protect these
+    # transformations. A failed normalization is not an output comparison.
+    if ! tr -d '\r' <"$dir/reference.stdout" >"$dir/reference.normalized" ||
+       ! tr -d '\r' <"$dir/candidate.stdout" >"$dir/candidate.normalized"; then
+      echo "FAIL $file (could not normalize runtime stdout)"
+      return 1
+    fi
     stdout_diff=0
     diff -u "$dir/reference.normalized" "$dir/candidate.normalized" >"$dir/stdout.diff" || stdout_diff=$?
   fi
