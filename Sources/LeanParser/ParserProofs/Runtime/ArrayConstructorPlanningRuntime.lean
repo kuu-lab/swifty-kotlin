@@ -1,4 +1,4 @@
-import ParserProofs.ArrayConstructorPlanning
+import SemaProofs.ArrayConstructorPlanning
 
 namespace ParserProofs.Runtime.ArrayConstructorCallPlan
 

@@ -187,22 +187,10 @@ public func __kk_uint_range_randomOrNull(_ rangeRaw: Int) -> Int {
                                   functionName: "__kk_uint_range_randomOrNull")
 }
 
-@_cdecl("__kk_uint_range_randomOrNull_random")
-public func __kk_uint_range_randomOrNull_random(_ rangeRaw: Int, _ randomRaw: Int) -> Int {
-    runtimeRangeRandomOrNullEntry(RuntimeUnsignedRangeHOFKind.self, rangeRaw, randomRaw: randomRaw,
-                                  functionName: "__kk_uint_range_randomOrNull_random")
-}
-
 @_cdecl("__kk_uint_range_random")
 public func __kk_uint_range_random(_ rangeRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeRangeRandomEntry(RuntimeUnsignedRangeHOFKind.self, rangeRaw, 0, outThrown,
                             functionName: "__kk_uint_range_random")
-}
-
-@_cdecl("__kk_uint_range_random_random")
-public func __kk_uint_range_random_random(_ rangeRaw: Int, _ randomRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeRangeRandomEntry(RuntimeUnsignedRangeHOFKind.self, rangeRaw, randomRaw, outThrown,
-                            functionName: "__kk_uint_range_random_random")
 }
 
 @_cdecl("__kk_uint_range_any")
@@ -282,22 +270,10 @@ public func __kk_ulong_range_randomOrNull(_ rangeRaw: Int) -> Int {
                                   functionName: "__kk_ulong_range_randomOrNull")
 }
 
-@_cdecl("__kk_ulong_range_randomOrNull_random")
-public func __kk_ulong_range_randomOrNull_random(_ rangeRaw: Int, _ randomRaw: Int) -> Int {
-    runtimeRangeRandomOrNullEntry(RuntimeUnsignedRangeHOFKind.self, rangeRaw, randomRaw: randomRaw,
-                                  functionName: "__kk_ulong_range_randomOrNull_random")
-}
-
 @_cdecl("__kk_ulong_range_random")
 public func __kk_ulong_range_random(_ rangeRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeRangeRandomEntry(RuntimeUnsignedRangeHOFKind.self, rangeRaw, 0, outThrown,
                             functionName: "__kk_ulong_range_random")
-}
-
-@_cdecl("__kk_ulong_range_random_random")
-public func __kk_ulong_range_random_random(_ rangeRaw: Int, _ randomRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeRangeRandomEntry(RuntimeUnsignedRangeHOFKind.self, rangeRaw, randomRaw, outThrown,
-                            functionName: "__kk_ulong_range_random_random")
 }
 
 @_cdecl("__kk_ulong_range_chunked")

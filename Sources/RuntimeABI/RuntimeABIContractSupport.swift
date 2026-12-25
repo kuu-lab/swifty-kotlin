@@ -354,7 +354,7 @@ private let minMaxFloatDoubleBridgeFunctions: [RuntimeABIFunctionSpec] = [
 
 private let coroutineOnlyBridgeFunctions: [RuntimeABIFunctionSpec] = [
     coroutineABI.nt("__kk_flow_stopped"),
-    coroutineABI.th("kk_supervisor_scope_new"),
+    coroutineABI.nt("kk_supervisor_scope_new"),
 ]
 
 public extension RuntimeABISpec {
@@ -415,8 +415,6 @@ extension StdlibSurfaceSpec {
 extension StdlibSurfaceSpec {
     static let sequenceHOFMembers: [StdlibSurfaceSpec] = [
         sequence("filter", 1, "kk_sequence_filter", returnStrategy: .sequence, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),
-        sequence("flatMap", 1, "kk_sequence_flatMap", returnStrategy: .sequence, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .any)),
-        sequence("flatMapIndexed", 1, "kk_sequence_flatMapIndexed", returnStrategy: .sequence, lambdaExpectation: .indexedReceiverElement(argumentIndex: 0, returnStrategy: .any)),
         sequence("plus", 1, "kk_sequence_plus", returnStrategy: .sequence, lambdaExpectation: .none),
         sequence("plusElement", 1, "kk_sequence_plus_element", returnStrategy: .sequence, lambdaExpectation: .none),
         sequence("contains", 1, "kk_sequence_contains", returnStrategy: .boolean, lambdaExpectation: .none),

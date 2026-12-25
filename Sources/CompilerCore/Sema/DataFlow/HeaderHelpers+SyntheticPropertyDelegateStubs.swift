@@ -1022,17 +1022,6 @@ extension DataFlowSemaPhase {
             kotlinReflectPkg: kotlinReflectPkg
         )
 
-        let kClassifierSymbol = ensureInterfaceSymbol(
-            named: "KClassifier", in: kotlinReflectPkg, symbols: symbols, interner: interner
-        )
-        registerSyntheticKTypeParameterStub(
-            kClassifierSymbol: kClassifierSymbol,
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            kotlinReflectPkg: kotlinReflectPkg
-        )
-
         let typeOfName = interner.intern("typeOf")
         let typeOfReflectFQName = kotlinReflectPkg + [typeOfName]
         if !bundledIndex.contains(ownerFQName: kotlinReflectPkg, name: typeOfName, arity: 0),
@@ -1064,24 +1053,6 @@ extension DataFlowSemaPhase {
                 for: funcSymbol2
             )
         }
-    }
-
-    private func registerSyntheticKTypeParameterStub(
-        kClassifierSymbol: SymbolID,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner,
-        kotlinReflectPkg: [InternedString]
-    ) {
-        let kTypeParameterSymbol = ensureInterfaceSymbol(
-            named: "KTypeParameter", in: kotlinReflectPkg, symbols: symbols, interner: interner
-        )
-        addSyntheticDirectSupertypes(
-            [kClassifierSymbol],
-            to: kTypeParameterSymbol,
-            symbols: symbols,
-            types: types
-        )
     }
 
     private func registerSyntheticKParameterStub(
