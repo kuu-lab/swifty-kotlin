@@ -91,14 +91,19 @@ if [[ ${1:-} == --verify ]]; then
             exit 1
         fi
     done
+    if [[ ! -s "$binding_swift" ]]; then
+        echo 'error: Missing generated Lean Swift bindings. Run bash Scripts/build_lean.sh.' >&2
+        exit 1
+    fi
     current_sources=$(source_fingerprint)
     current_libraries=$(library_fingerprints "$resource_dir")
-    if [[ ! -s "$fingerprint_file" || $(<"$fingerprint_file") != "$current_sources"$'\n'"$current_libraries" ]]; then
+    current_binding=$("${hash[@]}" "$binding_swift")
+    if [[ ! -s "$fingerprint_file" || $(<"$fingerprint_file") != "$current_sources"$'\n'"$current_libraries"$'\n'"$current_binding" ]]; then
         echo 'error: Stale Lean parser resources. Run bash Scripts/build_lean.sh to regenerate them.' >&2
         exit 1
     fi
     current_id=$("${hash[@]}" < "$fingerprint_file" | cut -d ' ' -f 1)
-    if [[ ! -s "$build_id" || $(<"$build_id") != "$current_id" || ! -s "$binding_swift" ]]; then
+    if [[ ! -s "$build_id" || $(<"$build_id") != "$current_id" ]]; then
         echo 'error: Stale Lean parser build identity. Run bash Scripts/build_lean.sh.' >&2
         exit 1
     fi
@@ -439,6 +444,7 @@ fi
 {
     printf '%s\n' "$compiled_sources"
     library_fingerprints "$build_dir"
+    "${hash[@]}" "$binding_swift"
 } > "$build_dir/fingerprint"
 compiled_id=$("${hash[@]}" < "$build_dir/fingerprint" | cut -d ' ' -f 1)
 for artifact in "${libraries[@]}"; do
