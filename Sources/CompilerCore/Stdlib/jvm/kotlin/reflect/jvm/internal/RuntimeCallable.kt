@@ -214,10 +214,10 @@ open class RuntimeCallable(
         for (parameter in node.children(4)) result.add(RuntimeTypeParameter(metadata, parameter))
         return result
     }
-    override val annotations: List<Annotation> get() = if (__jvmClassIsAnnotation(ownerClass) && displayName == "<init>") emptyList() else visibleAnnotations(method)
+    override val annotations: List<Annotation> get() = if ((ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>") emptyList() else visibleAnnotations(method)
     override val parameters: List<KParameter> get() {
         val result = mutableListOf<KParameter>()
-        if (__jvmClassIsAnnotation(ownerClass) && displayName == "<init>") {
+        if ((ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>") {
             val result = mutableListOf<KParameter>()
             for (parameter in node.children(2)) {
                 val name = metadata.string(parameter.number(2))
@@ -258,7 +258,7 @@ open class RuntimeCallable(
     }
     override fun call(vararg args: Any?): Any? = callArray(args)
     open fun callArray(args: Array<out Any?>, unwrapException: Boolean = false): Any? {
-        if (__jvmClassIsAnnotation(ownerClass) && displayName == "<init>") {
+        if ((ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>") {
             val values = mutableMapOf<String, Any?>()
             val parameters = parameters
             if (args.size != parameters.size) throw IllegalArgumentException("Wrong annotation constructor arity")
@@ -304,7 +304,7 @@ open class RuntimeCallable(
         return callArray(actual)
     }
     override fun callBy(args: Map<KParameter, Any?>): Any? {
-        if (__jvmClassIsAnnotation(ownerClass) && displayName == "<init>") {
+        if ((ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>") {
             val values = mutableMapOf<String, Any?>()
             for (parameter in parameters) if (args.containsKey(parameter)) values[parameter.name!!] = args[parameter]
             return constructAnnotation(ownerClass, values)

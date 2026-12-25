@@ -6,6 +6,8 @@ class Class<T> : java.lang.reflect.Type {
     val enumConstants: Array<T>? get() = null
     external fun isArray(): Boolean
     external fun isInterface(): Boolean
+    external fun isAnnotation(): Boolean
+    external fun getDeclaredClasses(): Array<Class<*>>
     external fun getSuperclass(): Class<in T>?
     external fun getGenericSuperclass(): java.lang.reflect.Type?
     external fun getInterfaces(): Array<Class<*>>

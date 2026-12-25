@@ -1064,13 +1064,6 @@
     "kind": "virtual"
   },
   {
-    "symbol": "__jvmDeclaredClasses",
-    "owner": "java/lang/Class",
-    "name": "getDeclaredClasses",
-    "descriptor": "()[Ljava/lang/Class;",
-    "kind": "virtual"
-  },
-  {
     "symbol": "__jvmDeclaredFields",
     "owner": "java/lang/Class",
     "name": "getDeclaredFields",
@@ -1082,13 +1075,6 @@
     "owner": "java/lang/Class",
     "name": "getClassLoader",
     "descriptor": "()Ljava/lang/ClassLoader;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmClassIsAnnotation",
-    "owner": "java/lang/Class",
-    "name": "isAnnotation",
-    "descriptor": "()Z",
     "kind": "virtual"
   },
   {

@@ -47,7 +47,7 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
     }
     override val nestedClasses: Collection<KClass<*>> get() {
         val result = mutableListOf<KClass<*>>()
-        for (nested in __jvmDeclaredClasses(jClass)) result.add(ClassReference(nested as java.lang.Class<Any>))
+        for (nested in jClass.getDeclaredClasses()) result.add(ClassReference(nested as java.lang.Class<Any>))
         return result
     }
     override val supertypes: List<KType> get() {
