@@ -70,6 +70,25 @@ extension CallLowerer {
         }
     }
 
+    /// The right-fold ABI is an Iterable compatibility implementation, not
+    /// an operation on Kotlin Sequence (which can be one-pass or infinite).
+    /// Never fabricate it for a nominal or bounded Sequence receiver.
+    func rightReductionCompatibilityRuntimeCallee(
+        memberName: InternedString,
+        sourceArgumentCount: Int,
+        isSequenceReceiver: Bool,
+        interner: StringInterner
+    ) -> InternedString? {
+        guard !isSequenceReceiver, sourceArgumentCount == 1 else { return nil }
+        return switch memberName {
+        case interner.intern("reduceRight"): interner.intern("kk_sequence_reduceRight")
+        case interner.intern("reduceRightIndexed"): interner.intern("kk_sequence_reduceRightIndexed")
+        case interner.intern("reduceRightOrNull"): interner.intern("kk_sequence_reduceRightOrNull")
+        case interner.intern("reduceRightIndexedOrNull"): interner.intern("kk_sequence_reduceRightIndexedOrNull")
+        default: nil
+        }
+    }
+
     /// Shared receiver classification for the compatibility operations.
     /// Resolved source declarations keep their normal binding.
     func sequenceMemberCompatibilityCallee(
@@ -741,20 +760,17 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_reduceOrNull")
             case interner.intern("reduce"):
                 return interner.intern("kk_sequence_reduce")
-            case interner.intern("reduceRight"):
-                return interner.intern("kk_sequence_reduceRight")
             case interner.intern("reduceIndexed"):
                 return interner.intern("kk_sequence_reduceIndexed")
             case interner.intern("reduceIndexedOrNull"):
                 return interner.intern("kk_sequence_reduceIndexedOrNull")
-            case interner.intern("reduceRightIndexed"):
-                return interner.intern("kk_sequence_reduceRightIndexed")
-            case interner.intern("reduceRightOrNull"):
-                return interner.intern("kk_sequence_reduceRightOrNull")
-            case interner.intern("reduceRightIndexedOrNull"):
-                return interner.intern("kk_sequence_reduceRightIndexedOrNull")
             default:
-                break
+                if let runtimeCallee = rightReductionCompatibilityRuntimeCallee(
+                    memberName: memberName, sourceArgumentCount: hofArity,
+                    isSequenceReceiver: useSequenceRuntimeForCollectionFallback, interner: interner
+                ) {
+                    return runtimeCallee
+                }
             }
         }
 
