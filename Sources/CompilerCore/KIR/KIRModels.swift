@@ -216,14 +216,20 @@ public final class KIRArena {
 
     private var functionIndexBySymbol: [SymbolID: Int]?
 
+    // Feature scans depend only on function flags, parameter emptiness, and
+    // instruction bodies, not on expression storage or source locations.
+    private(set) var featureScanInputsRevision: UInt64 = 0
+
     public init() {}
 
     public func appendDecl(_ decl: KIRDecl) -> KIRDeclID {
         let id = KIRDeclID(rawValue: Int32(declarations.count))
         declarations.append(decl)
-        if case let .function(function) = decl,
-           functionIndexBySymbol?[function.symbol] == nil {
-            functionIndexBySymbol?[function.symbol] = Int(id.rawValue)
+        if case let .function(function) = decl {
+            featureScanInputsRevision &+= 1
+            if functionIndexBySymbol?[function.symbol] == nil {
+                functionIndexBySymbol?[function.symbol] = Int(id.rawValue)
+            }
         }
         return id
     }
@@ -390,16 +396,37 @@ public final class KIRArena {
             transformFunctionsParallel(transform)
             return
         }
+        let startingRevision = featureScanInputsRevision
         for index in declarations.indices {
             guard case let .function(function) = declarations[index] else {
                 continue
             }
-            let transformed = transform(function)
-            if transformed.symbol != function.symbol {
-                functionIndexBySymbol = nil
-            }
-            declarations[index] = .function(transformed)
+            storeTransformedFunction(
+                transform(function), replacing: function, at: index,
+                startingRevision: startingRevision
+            )
         }
+    }
+
+    private func storeTransformedFunction(
+        _ transformed: KIRFunction, replacing original: KIRFunction,
+        at index: Int, startingRevision: UInt64
+    ) {
+        if transformed.symbol != original.symbol {
+            functionIndexBySymbol = nil
+        }
+        // Once any input changed during this transform, later functions do
+        // not need body comparisons. An unchanged body/flags keeps the
+        // whole-module feature snapshot reusable.
+        if featureScanInputsRevision == startingRevision,
+           transformed.isTailrec != original.isTailrec
+            || transformed.isInline != original.isInline
+            || transformed.isSuspend != original.isSuspend
+            || transformed.params.isEmpty != original.params.isEmpty
+            || transformed.body != original.body {
+            featureScanInputsRevision &+= 1
+        }
+        declarations[index] = .function(transformed)
     }
 
     private func transformFunctionsParallel(_ transform: (KIRFunction) -> KIRFunction) {
@@ -408,13 +435,13 @@ public final class KIRArena {
             return (index, function)
         }
         let count = functionIndices.count
+        let startingRevision = featureScanInputsRevision
         guard count > 4 else {
             for (index, function) in functionIndices {
-                let transformed = transform(function)
-                if transformed.symbol != function.symbol {
-                    functionIndexBySymbol = nil
-                }
-                declarations[index] = .function(transformed)
+                storeTransformedFunction(
+                    transform(function), replacing: function, at: index,
+                    startingRevision: startingRevision
+                )
             }
             return
         }
@@ -432,10 +459,10 @@ public final class KIRArena {
             }
             for i in 0..<count {
                 if let result = work.results[i] {
-                    if result.symbol != functionIndices[i].1.symbol {
-                        functionIndexBySymbol = nil
-                    }
-                    declarations[functionIndices[i].0] = .function(result)
+                    storeTransformedFunction(
+                        result, replacing: functionIndices[i].1, at: functionIndices[i].0,
+                        startingRevision: startingRevision
+                    )
                 }
             }
         }

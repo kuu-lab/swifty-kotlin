@@ -140,7 +140,8 @@ public final class CodegenPhase: CompilerPhase {
             types: ctx.sema?.types,
             entrySymbol: entrySymbol,
             target: ctx.options.target,
-            diagnostics: ctx.diagnostics
+            diagnostics: ctx.diagnostics,
+            assertionsMode: ctx.options.assertionsMode
         )
         try Data(result.bytes).write(to: URL(fileURLWithPath: outputPath), options: .atomic)
     }
@@ -263,7 +264,7 @@ public final class CodegenPhase: CompilerPhase {
             manifestDict["bundledMemberIndex"] = "bundled-members.bin"
             manifestDict["precomputedSyntheticStubs"] = true
         }
-        if let topLevelInitializer = module.arena.declarations.compactMap({ declaration -> KIRFunction? in
+        if let topLevelInitializer = module.arena.declarations.lazy.compactMap({ declaration -> KIRFunction? in
             guard case let .function(function) = declaration,
                   ctx.interner.resolve(function.name).hasPrefix("__kk_library_top_level_init_")
             else { return nil }
@@ -362,14 +363,13 @@ public final class CodegenPhase: CompilerPhase {
             let inlineBody = module.inlineBodiesBeforeFinallyLowering[function.symbol]
                 ?? module.inlineBodiesBeforeCoroutineLowering[function.symbol]
                 ?? function.body
-            let referencedExpressions = Set(inlineBody.flatMap(inlineReferencedExpressions))
-            let bodyLines = inlineBody.filter { instruction in
-                if case let .constValue(result, .symbolRef(_)) = instruction {
-                    return referencedExpressions.contains(result)
+            let referencedExpressions = Self.inlineReferencedExpressions(in: inlineBody)
+            let bodyLines = inlineBody.compactMap { instruction -> String? in
+                if case let .constValue(result, .symbolRef(_)) = instruction,
+                   !referencedExpressions.contains(result) {
+                    return nil
                 }
-                return true
-            }.map { instruction in
-                serializeInlineInstruction(
+                return serializeInlineInstruction(
                     instruction,
                     interner: ctx.interner,
                     functionLinkNames: functionLinkNamesBySymbol,
@@ -394,12 +394,16 @@ public final class CodegenPhase: CompilerPhase {
         var initBodyFunctions: [KIRFunction] = []
         var standaloneBodyFunctions: [KIRFunction] = []
         var serializedSymbols: Set<SymbolID> = []
+        let isWasm = ctx.options.target.isWasm
         for decl in module.arena.declarations {
-            guard case let .function(function) = decl else {
+            // Native artifacts only serialize inline functions. Do not resolve
+            // a name for every other function in a full stdlib module.
+            guard case let .function(function) = decl,
+                  isWasm || function.isInline else {
                 continue
             }
             let functionName = ctx.interner.resolve(function.name)
-            let isInitBody = ctx.options.target.isWasm
+            let isInitBody = isWasm
                 && Self.isLibraryInitBodyName(functionName)
             // On wasm the artifact's .o is never linked, so a non-inline
             // function's body must ship as serialized KIR keyed by its link
@@ -408,7 +412,7 @@ public final class CodegenPhase: CompilerPhase {
             // abstract, and overriding members stay out: their vtable/itable
             // slots and direct calls resolve through wasm helper thunks that
             // a materialized body would displace.
-            let isStandaloneBody = ctx.options.target.isWasm
+            let isStandaloneBody = isWasm
                 && !function.isInline
                 && !function.isInlineOnly
                 && !function.isSuspend
@@ -440,12 +444,14 @@ public final class CodegenPhase: CompilerPhase {
                 continue
             }
             try writeKirbin(function: function, mangled: mangled)
-            serializedSymbols.insert(function.symbol)
-            if isInitBody {
-                initBodyFunctions.append(function)
-            }
-            if isStandaloneBody {
-                standaloneBodyFunctions.append(function)
+            if isWasm {
+                serializedSymbols.insert(function.symbol)
+                if isInitBody {
+                    initBodyFunctions.append(function)
+                }
+                if isStandaloneBody {
+                    standaloneBodyFunctions.append(function)
+                }
             }
         }
 
@@ -454,7 +460,7 @@ public final class CodegenPhase: CompilerPhase {
         // super implementations, top-level `val` factories) must ship too or
         // their side effects silently drop at materialization. Serialize the
         // transitive closure keyed by the callee's deterministic link name.
-        if ctx.options.target.isWasm {
+        if isWasm {
             var functionsBySymbol: [SymbolID: KIRFunction] = [:]
             for decl in module.arena.declarations {
                 guard case let .function(function) = decl else {
@@ -603,28 +609,37 @@ public final class CodegenPhase: CompilerPhase {
     }
 
 
-    private func inlineReferencedExpressions(_ instruction: KIRInstruction) -> [KIRExprID] {
-        switch instruction {
-        case let .jumpIfEqual(lhs, rhs, _), let .returnIfEqual(lhs, rhs), let .binary(_, lhs, rhs, _):
-            [lhs, rhs]
-        case let .unary(_, operand, _), let .nullAssert(operand, _):
-            [operand]
-        case let .call(_, _, arguments, _, _, _, _, _):
-            arguments
-        case let .virtualCall(_, _, receiver, arguments, _, _, _, _):
-            [receiver] + arguments
-        case let .copy(from, to):
-            [from, to]
-        case let .jumpIfNotNull(value, _), let .storeGlobal(value, _),
-             let .rethrow(value), let .returnValue(value), let .resumeNonLocalReturn(value):
-            [value]
-        case let .nonLocalReturn(value, _):
-            value.map { [$0] } ?? []
-        case .nop, .beginBlock, .endBlock, .label, .jump, .constValue, .loadGlobal, .returnUnit,
-             .beginNonLocalReturnScope, .endNonLocalReturnScope, .beginFinallyCleanup, .endFinallyCleanup,
-             .beginFinallyGuard, .endFinallyGuard:
-            []
+    // Collect directly into the set instead of creating an array of every
+    // reference and the short temporary arrays for individual instructions.
+    static func inlineReferencedExpressions(in body: [KIRInstruction]) -> Set<KIRExprID> {
+        var references: Set<KIRExprID> = []
+        for instruction in body {
+            switch instruction {
+            case let .jumpIfEqual(lhs, rhs, _), let .returnIfEqual(lhs, rhs), let .binary(_, lhs, rhs, _):
+                references.insert(lhs)
+                references.insert(rhs)
+            case let .unary(_, operand, _), let .nullAssert(operand, _):
+                references.insert(operand)
+            case let .call(_, _, arguments, _, _, _, _, _):
+                references.formUnion(arguments)
+            case let .virtualCall(_, _, receiver, arguments, _, _, _, _):
+                references.insert(receiver)
+                references.formUnion(arguments)
+            case let .copy(from, to):
+                references.insert(from)
+                references.insert(to)
+            case let .jumpIfNotNull(value, _), let .storeGlobal(value, _),
+                 let .rethrow(value), let .returnValue(value), let .resumeNonLocalReturn(value):
+                references.insert(value)
+            case let .nonLocalReturn(value, _):
+                if let value { references.insert(value) }
+            case .nop, .beginBlock, .endBlock, .label, .jump, .constValue, .loadGlobal, .returnUnit,
+                 .beginNonLocalReturnScope, .endNonLocalReturnScope, .beginFinallyCleanup, .endFinallyCleanup,
+                 .beginFinallyGuard, .endFinallyGuard:
+                break
+            }
         }
+        return references
     }
 
     private func serializeInlineInstruction(

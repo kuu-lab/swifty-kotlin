@@ -1,4 +1,4 @@
-import ParserProofs.AndroidArchiveResources
+import ParserProofs.ArchivePackagingPlans
 
 namespace ParserProofs.Runtime.AndroidAAREntry
 

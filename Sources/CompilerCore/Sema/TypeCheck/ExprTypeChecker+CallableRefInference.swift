@@ -661,19 +661,10 @@ extension ExprTypeChecker {
         if let effectiveReceiverType {
             let nonNullReceiver = sema.types.makeNonNullable(effectiveReceiverType)
             let memberLookupReceiver: TypeID
-            if effectiveReceiverType == sema.types.anyType,
-               member == interner.intern("toString"),
-               let anyClassSymbol = sema.types.anyClassSymbol
-            {
-                memberLookupReceiver = sema.types.make(.classType(ClassType(
-                    classSymbol: anyClassSymbol,
-                    args: [],
-                    nullability: .nonNull
-                )))
-            } else if member == interner.intern("invoke"),
-                      case let .functionType(functionType) = sema.types.kind(of: nonNullReceiver),
-                      !functionType.isCallableReference,
-                      functionType.contextReceivers.isEmpty
+            if member == interner.intern("invoke"),
+               case let .functionType(functionType) = sema.types.kind(of: nonNullReceiver),
+               !functionType.isCallableReference,
+               functionType.contextReceivers.isEmpty
             {
                 let inputTypes = (functionType.receiver.map { [$0] } ?? []) + functionType.params
                 let arity = inputTypes.count

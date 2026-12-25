@@ -2,6 +2,11 @@
 // DIFF_SKIP_NATIVE: Preserve the JVM official-runtime producer contract of runM11.
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
+import java.nio.file.Path
+import kotlin.io.path.Path
+import kotlin.io.path.absolute
+import kotlin.io.path.isRegularFile
+import kotlin.io.path.notExists
 import kotlin.coroutines.*
 import kotlin.text.lastIndex
 import kotlin.text.lastIndex as textLastIndex
@@ -516,12 +521,40 @@ private fun caseTemplateTryPreservesPrefixAndEvaluationOrder() {
     println(templateTrace)
 }
 
+private class ObservedRepeatSequence(private val size: Int) : CharSequence {
+    val trace = mutableListOf<String>()
+    private var counter = 0
+    override val length: Int
+        get() { trace.add("length"); return size }
+    override fun get(index: Int): Char {
+        trace.add("get:$index")
+        return ('a'.code + counter++).toChar()
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected")
+    override fun toString(): String {
+        trace.add("toString")
+        return "snapshot"
+    }
+}
+
 private fun caseCharSequenceRepeat() {
     val text: CharSequence = StringBuilder("α🌙")
     println(text.repeat(n = 2))
     println(text.repeat(n = 1))
     println(text.repeat(n = 0).length)
     println(try { text.repeat(n = -2); "unexpected" } catch (e: IllegalArgumentException) { e.message })
+    for (size in 0..2) {
+        for (count in 0..3) {
+            val source = ObservedRepeatSequence(size)
+            println("$size:$count:${source.repeat(count)}:${source.trace}")
+        }
+    }
+    val negative = ObservedRepeatSequence(1)
+    try {
+        negative.repeat(-1)
+    } catch (e: IllegalArgumentException) {
+        println("${e.message}:${negative.trace}")
+    }
 }
 
 private fun caseDeclaredCharSequenceLastIndex() {
@@ -623,7 +656,76 @@ private fun caseCharSequenceComparatorMinimum() {
     println(selectedLocalMin(source, narrow))
 }
 
+private fun describeOfficialPath(path: Path): String = "${path.absolute()}|${path.notExists()}|${path.isRegularFile()}"
+
+private fun caseOfficialPathFactoriesAndQueries() {
+    val rows = mutableListOf<String>()
+    fun observe(path: Path) {
+        val text = describeOfficialPath(path)
+        println(text)
+        rows.add(text)
+    }
+    observe(Path("/tmp"))
+    observe(Path("/etc/hosts"))
+    observe(Path("/tmp/kswiftk-kuu4529-missing"))
+    check(rows == listOf(
+        "/tmp|false|false",
+        "/etc/hosts|false|true",
+        "/tmp/kswiftk-kuu4529-missing|true|false"
+    ))
+}
+
+private fun caseCommonStringEdges() {
+    println("alpha".commonPrefixWith("ALPINE", ignoreCase = true))
+    println("alpha".commonSuffixWith("SOPHA", ignoreCase = true))
+    println("x😀".commonPrefixWith("x😁").length)
+    println("a🈀".commonSuffixWith("b😀").length)
+    println("ab😀".commonPrefixWith("ab😀c"))
+    println("😀ab".commonSuffixWith("c😀ab"))
+    println("".commonPrefixWith("hello").length)
+    println("".commonSuffixWith("hello").length)
+    val s: CharSequence = StringBuilder("AbCd")
+    val t: CharSequence = StringBuilder("aBCx")
+    println(s.commonPrefixWith(t, ignoreCase = true))
+    println(s.commonSuffixWith(StringBuilder("xCD"), true))
+    println(s.commonPrefixWith(t))
+    println("\uD800".commonPrefixWith("\uD800").length)
+    println("\uDC00".commonSuffixWith("\uDC00").length)
+    println("İx".commonPrefixWith("ix", true))
+}
+
+private class ObservedCommonStringEdges(val value: String): CharSequence {
+    var lengthReads = 0
+    var gets = 0
+    var slices = 0
+    override val length: Int get() { lengthReads++; return value.length }
+    override fun get(index: Int): Char { gets++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence { slices++; val result = StringBuilder(); var i = startIndex; while (i < endIndex) { result.append(value[i]); i++ }; return result.toString() }
+    override fun toString(): String = value
+}
+private fun caseObservedCommonStringEdges() {
+    val p = ObservedCommonStringEdges("x😀A")
+    val q = ObservedCommonStringEdges("x😁B")
+    println(p.commonPrefixWith(q))
+    println("${p.lengthReads}:${p.gets}:${p.slices}:${q.lengthReads}:${q.gets}:${q.slices}")
+    val a = ObservedCommonStringEdges("A😀x")
+    val b = ObservedCommonStringEdges("B😁x")
+    println(a.commonSuffixWith(b))
+    println("${a.lengthReads}:${a.gets}:${a.slices}:${b.lengthReads}:${b.gets}:${b.slices}")
+    val empty = ObservedCommonStringEdges("")
+    val one = ObservedCommonStringEdges("x")
+    println(empty.commonPrefixWith(one))
+    println("${empty.lengthReads}:${empty.gets}:${empty.slices}:${one.lengthReads}:${one.gets}:${one.slices}")
+    println("😀".hasSurrogatePairAt(0))
+    println("😀".hasSurrogatePairAt(1))
+    println("😀".hasSurrogatePairAt(-1))
+    println("x".hasSurrogatePairAt(0))
+}
+
 fun main() {
+    println("[common_string_edges]")
+    caseCommonStringEdges()
+    caseObservedCommonStringEdges()
     caseDeclaredCharSequenceLastIndex()
     println("[char_sequence_range_slices]")
     caseCharSequenceRangeSlices()
@@ -757,6 +859,8 @@ fun main() {
     caseM18ConcatenationTemplatesAndEvaluationOrder()
     println("[m19_regex_boundaries_and_callbacks]")
     caseM19RegexBoundariesAndCallbacks()
+    println("[jvm_path_factories_and_queries]")
+    caseOfficialPathFactoriesAndQueries()
 }
 
 private class M18ConcatText(val n: Int) {
