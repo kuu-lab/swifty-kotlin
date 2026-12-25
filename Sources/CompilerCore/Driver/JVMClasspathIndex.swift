@@ -96,8 +96,17 @@ final class JVMClasspathIndex {
             result.hierarchyClasses[info.name] = info
             if isLazy { result.lazyClassNames.insert(info.name) }
         }
-        for classFile in platformClassFiles {
-            insert(try Self.readClass(Array(classFile.contents), path: classFile.path, descriptorCache: descriptors))
+        if let archiveCache, !platformClassFiles.isEmpty {
+            let platformClasses = try archiveCache.loadPlatform(platformClassFiles) {
+                try platformClassFiles.map {
+                    try Self.readClass(Array($0.contents), path: $0.path, descriptorCache: descriptors)
+                }
+            }
+            platformClasses.forEach { insert($0) }
+        } else {
+            for classFile in platformClassFiles {
+                insert(try Self.readClass(Array(classFile.contents), path: classFile.path, descriptorCache: descriptors))
+            }
         }
         result.lazyClassNames.formUnion(result.hierarchyClasses.keys)
         for path in paths {
@@ -743,7 +752,8 @@ final class JVMClasspathIndex {
         kotlinFunction(method)?.name ?? method.sourceName
     }
     private func isExposed(_ method: JVMForeignMethod) -> Bool {
-        if JVMAndroidXActivityViewModel.isEntry(owner: method.owner, name: method.name, descriptor: method.descriptor) {
+        if classes[method.owner]?.hasKotlinMetadata == true,
+           JVMAndroidXActivityViewModel.isEntry(owner: method.owner, name: method.name, descriptor: method.descriptor) {
             return false
         }
         if isReifiedGlanceAction(method) || isReifiedWorkBuilder(method) { return false }
@@ -1777,7 +1787,7 @@ final class JVMClasspathIndex {
             }
             let metadata = kotlinMetadata(info)
             let typeAliases = metadata?.typeAliases ?? []
-            let isFileFacade = info.isKotlinFileFacade ?? (short.hasSuffix("Kt") && !info.isAnnotation)
+            let isFileFacade = info.isKotlinFileFacade == true
             if info.flags & 0x4000 != 0 {
                 source += enumDeclaration(info, name: short)
             } else if isComposer {
@@ -1819,16 +1829,7 @@ final class JVMClasspathIndex {
                         || info.isKotlinFileFacade == true && defaultArgumentMethod(for: method, in: info) != nil
                     let annotation = composeABI == nil ? "" : "@androidx.compose.runtime.Composable "
                     source += annotation + "external " + functionDeclaration(method, acceptsDefaults: defaults) + "\n"
-                    // Preserve extension syntax for Java-authored facade
-                    // shims, where there is no Kotlin receiver metadata.
-                    if info.isKotlinFileFacade == nil, method.kotlinFunction == nil,
-                       kotlinFunction(method) == nil, let receiver = method.parameters.first,
-                       case .reference = receiver, receiver.referenceName?.hasPrefix("[") != true {
-                        let rest = method.parameters.dropFirst().enumerated().map {
-                            "p\($0.offset): " + kotlinType($0.element)
-                        }.joined(separator: ", ")
-                        source += "external fun \(kotlinType(receiver)).`\(method.name)`(\(rest)): \(kotlinType(method.result))\n"
-                    }
+
                 }
                 for field in info.fields {
                     if let name = info.kotlinTopLevelConstants[field.name],
@@ -2750,7 +2751,7 @@ final class JVMClasspathIndex {
             let short = parts.last!
             if !name.contains("$") {
                 lazyTopLevelByPackage[package, default: []].append((short, name))
-                if let info = classes[name], info.isKotlinFileFacade ?? (short.hasSuffix("Kt") && !info.isAnnotation) {
+                if let info = classes[name], info.isKotlinFileFacade == true {
                     for method in info.methods where method.isStatic && isExposed(method) {
                         lazyTopLevelFunctionsByPackage[package, default: []].append((method.sourceName, name))
                     }

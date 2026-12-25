@@ -239,7 +239,7 @@ public extension RuntimeABISpec {
         fileIOABI.th("__kk_output_stream_write_byte", "streamRaw valueRaw outThrown"),
         fileIOABI.th("__kk_output_stream_write_bytes", "streamRaw bytesRaw outThrown"),
         fileIOABI.th("__kk_output_stream_flush", "streamRaw outThrown"),
-        fileIOABI.th("__kk_output_stream_bufferedWriter", "streamRaw charsetRaw"),
+        fileIOABI.nt("__kk_output_stream_bufferedWriter", "streamRaw charsetRaw"),
         fileIOABI.nt("__kk_output_stream_buffered", "streamRaw"),
         fileIOABI.th("__kk_reader_copyTo", "readerRaw writerRaw bufferSizeRaw outThrown"),
         fileIOABI.th("__kk_reader_copyTo_default", "readerRaw writerRaw outThrown"),

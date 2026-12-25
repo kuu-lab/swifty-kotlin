@@ -208,4 +208,113 @@ struct CInteropMemScopedResolutionTests {
         """, expecting: [.error(atLeast: true)])
     }
 
+    private static let arenaConstructors = """
+        @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+        import kotlinx.cinterop.*
+        fun makeArena(): Arena = Arena()
+        fun makeMemScope(): MemScope = MemScope()
+        fun placement(scope: Arena): NativePlacement = scope
+        fun memoryPlacement(scope: MemScope): NativePlacement = scope
+        """
+
+    @Test(arguments: [false, true], [false, true])
+    func arenaConstructorsKeepIndependentSourceOrBareOwner(arenaSource: Bool, memScopeSource: Bool) throws {
+        let ctx = try makeArenaConstructorContext(
+            source: Self.arenaConstructors, arenaSource: arenaSource, memScopeSource: memScopeSource
+        )
+        try runToKIR(ctx)
+        let sema = try #require(ctx.sema)
+        try assertArenaConstructors(in: ctx) { id, name in
+            let expected = name == "Arena" ? arenaSource : memScopeSource
+            return sema.symbols.isSourceBackedSymbol(id) == expected
+                && sema.symbols.isSyntheticStubSymbol(id) != expected
+        }
+        let module = try #require(ctx.kir)
+        for (function, link) in [("makeArena", "kk_arena_new"), ("makeMemScope", "kk_memscope_new")] {
+            let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
+            #expect(body.filter {
+                guard case let .call(_, callee, arguments, _, canThrow, thrown, _, _) = $0 else { return false }
+                return ctx.interner.resolve(callee) == link && arguments.isEmpty && !canThrow && thrown == nil
+            }.count == 1)
+        }
+    }
+
+    @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact])
+    func arenaConstructorsKeepOrdinaryLinkedDeclaration(mode: NativeStdlibOwnershipMode) throws {
+        let ctx = try mode.context(for: Self.arenaConstructors)
+        try assertArenaConstructors(in: ctx) { id, _ in mode.matchesOrigin(of: id, in: ctx) }
+    }
+
+    @Test(arguments: [false, true])
+    func arenaScopesRemainFinal(hasSource: Bool) throws {
+        let ctx = try makeArenaConstructorContext(source: """
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.*
+            class ArenaChild: Arena()
+            class MemoryChild: MemScope()
+            """, arenaSource: hasSource, memScopeSource: hasSource)
+        do { try runSema(ctx) } catch { /* inspect collected diagnostics */ }
+        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-FINAL" }.count == 2)
+    }
+
+    private func makeArenaConstructorContext(
+        source: String, arenaSource: Bool, memScopeSource: Bool
+    ) throws -> CompilationContext {
+        let ctx = makeCompilationContext(inputs: ["arena-client.kt"], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: "arena-client.kt", contents: Data(source.utf8))
+        if arenaSource || memScopeSource {
+            let annotation = "package kotlin.internal; internal annotation class KsSymbolName(val name: String)"
+            _ = ctx.sourceManager.addFile(path: "arena-annotation.kt", contents: Data(annotation.utf8), origin: .bundledStdlib)
+            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
+                path.deletingLastPathComponent()
+            }
+            let source: Data
+            if arenaSource && memScopeSource {
+                source = try Data(contentsOf: root.appendingPathComponent(
+                    "Sources/CompilerCore/Stdlib/kotlinx/cinterop/ArenaScopes.kt"
+                ))
+            } else {
+                let name = arenaSource ? "Arena" : "MemScope"
+                let link = arenaSource ? "kk_arena_new" : "kk_memscope_new"
+                source = Data("""
+                    @file:OptIn(ExperimentalForeignApi::class)
+                    package kotlinx.cinterop
+                    public class \(name) @kotlin.internal.KsSymbolName("\(link)") constructor() : ArenaBase()
+                    """.utf8)
+            }
+            _ = ctx.sourceManager.addFile(path: "arena-scopes.kt", contents: source, origin: .bundledStdlib)
+        }
+        return ctx
+    }
+
+    private func assertArenaConstructors(
+        in ctx: CompilationContext, matchesOrigin: (SymbolID, String) -> Bool
+    ) throws {
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let symbols = sema.symbols
+        let pkg = ["kotlinx", "cinterop"].map(ctx.interner.intern)
+        let base = try #require(symbols.lookupNominal(fqName: pkg + [ctx.interner.intern("ArenaBase")]))
+        let placement = try #require(symbols.lookupNominal(fqName: pkg + [ctx.interner.intern("NativePlacement")]))
+        for (name, link) in [("Arena", "kk_arena_new"), ("MemScope", "kk_memscope_new")] {
+            let fqn = pkg + [ctx.interner.intern(name)]
+            let owner = try #require(symbols.lookupNominal(fqName: fqn))
+            #expect(symbols.directSupertypes(for: owner).contains(base))
+            #expect(sema.types.isNominalSubtypeSymbol(owner, of: placement))
+            let candidates = symbols.lookupAll(fqName: fqn + [ctx.interner.intern("<init>")])
+                .filter { symbols.symbol($0)?.kind == .constructor }
+            let constructor = try #require(candidates.count == 1 ? candidates.first : nil)
+            #expect(matchesOrigin(constructor, name))
+            #expect(symbols.parentSymbol(for: constructor) == owner)
+            #expect(symbols.symbol(constructor)?.visibility == .public)
+            #expect(symbols.externalLinkName(for: constructor) == link)
+            let signature = try #require(symbols.functionSignature(for: constructor))
+            #expect(signature.returnType == sema.types.make(.classType(ClassType(
+                classSymbol: owner, args: [], nullability: .nonNull
+            ))))
+            #expect(signature.parameterTypes.isEmpty)
+            #expect(!signature.canThrow)
+        }
+    }
+
 }
