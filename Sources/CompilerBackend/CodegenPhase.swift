@@ -194,17 +194,24 @@ public final class CodegenPhase: CompilerPhase {
         // linkonce_odr there so the linker can deduplicate them. A stdlib artifact is the
         // provider of those symbols, however; keeping its definitions externally visible
         // prevents an O2 global-DCE pass from removing entry points that only consumers call.
-        let bundledFileIDs = Set(ctx.sourceManager.fileIDs()
-            .filter { ctx.sourceManager.origin(of: $0)?.isBundledStdlib == true }
-            .map(\.rawValue))
-        let bundledSymbolIDs: Set<SymbolID> = ctx.sema.map { sema in
-            Set(sema.symbols.allSymbols()
-                .filter { sym in
-                    guard let declSite = sym.declSite else { return false }
-                    return bundledFileIDs.contains(declSite.start.file.rawValue)
-                }
-                .map(\.id))
-        } ?? []
+        let bundledSymbolIDs: Set<SymbolID>
+        if ctx.options.stdlibOnly && !ctx.options.target.isWasm {
+            // Native stdlib artifacts provide these definitions, so the
+            // linkonce-ODR inventory would be discarded below.
+            bundledSymbolIDs = []
+        } else {
+            let bundledFileIDs = Set(ctx.sourceManager.fileIDs()
+                .filter { ctx.sourceManager.origin(of: $0)?.isBundledStdlib == true }
+                .map(\.rawValue))
+            bundledSymbolIDs = ctx.sema.map { sema in
+                Set(sema.symbols.allSymbols()
+                    .filter { sym in
+                        guard let declSite = sym.declSite else { return false }
+                        return bundledFileIDs.contains(declSite.start.file.rawValue)
+                    }
+                    .map(\.id))
+            } ?? []
+        }
         let relativeObjectPaths: [String]
         if ctx.options.target.isWasm {
             // On wasm the artifact's .o is never linked (`LinkPhase` bypasses
