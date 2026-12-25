@@ -144,6 +144,74 @@ struct RuntimeMathTests {
         #expect(abs(floatFromBits(__kk_math_log_float(floatToBits(8.0), floatToBits(2.0))) - 3.0) <= 1e-5)
     }
 
+    @Test func testLogSpecialValuesWithInfiniteBase() {
+        // Kotlin/JVM oracle: NaN classification, otherwise exact signed IEEE bits.
+        let cases: [(Double, Double, UInt64?, UInt32?)] = [
+            (Double(bitPattern: 0x8000000000000000), Double(bitPattern: 0x7ff0000000000000), nil, nil),
+            (Double(bitPattern: 0x8000000000000000), Double(bitPattern: 0x3fe0000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0x8000000000000000), Double(bitPattern: 0x4000000000000000), 0xfff0000000000000, 0xff800000),
+            (Double(bitPattern: 0x8000000000000000), Double(bitPattern: 0x3ff0000000000000), nil, nil),
+            (Double(bitPattern: 0x8000000000000000), Double(bitPattern: 0x0), nil, nil),
+            (Double(bitPattern: 0x8000000000000000), Double.nan, nil, nil),
+            (Double(bitPattern: 0x0), Double(bitPattern: 0x7ff0000000000000), nil, nil),
+            (Double(bitPattern: 0x0), Double(bitPattern: 0x3fe0000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0x0), Double(bitPattern: 0x4000000000000000), 0xfff0000000000000, 0xff800000),
+            (Double(bitPattern: 0x0), Double(bitPattern: 0x3ff0000000000000), nil, nil),
+            (Double(bitPattern: 0x0), Double(bitPattern: 0x0), nil, nil),
+            (Double(bitPattern: 0x0), Double.nan, nil, nil),
+            (Double(bitPattern: 0x3fe0000000000000), Double(bitPattern: 0x7ff0000000000000), 0x8000000000000000, 0x80000000),
+            (Double(bitPattern: 0x3fe0000000000000), Double(bitPattern: 0x3fe0000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x3fe0000000000000), Double(bitPattern: 0x4000000000000000), 0xbff0000000000000, 0xbf800000),
+            (Double(bitPattern: 0x3fe0000000000000), Double(bitPattern: 0x3ff0000000000000), nil, nil),
+            (Double(bitPattern: 0x3fe0000000000000), Double(bitPattern: 0x0), nil, nil),
+            (Double(bitPattern: 0x3fe0000000000000), Double.nan, nil, nil),
+            (Double(bitPattern: 0x3ff0000000000000), Double(bitPattern: 0x7ff0000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0x3ff0000000000000), Double(bitPattern: 0x3fe0000000000000), 0x8000000000000000, 0x80000000),
+            (Double(bitPattern: 0x3ff0000000000000), Double(bitPattern: 0x4000000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0x3ff0000000000000), Double(bitPattern: 0x3ff0000000000000), nil, nil),
+            (Double(bitPattern: 0x3ff0000000000000), Double(bitPattern: 0x0), nil, nil),
+            (Double(bitPattern: 0x3ff0000000000000), Double.nan, nil, nil),
+            (Double(bitPattern: 0x4000000000000000), Double(bitPattern: 0x7ff0000000000000), 0x0, 0x0),
+            (Double(bitPattern: 0x4000000000000000), Double(bitPattern: 0x3fe0000000000000), 0xbff0000000000000, 0xbf800000),
+            (Double(bitPattern: 0x4000000000000000), Double(bitPattern: 0x4000000000000000), 0x3ff0000000000000, 0x3f800000),
+            (Double(bitPattern: 0x4000000000000000), Double(bitPattern: 0x3ff0000000000000), nil, nil),
+            (Double(bitPattern: 0x4000000000000000), Double(bitPattern: 0x0), nil, nil),
+            (Double(bitPattern: 0x4000000000000000), Double.nan, nil, nil),
+            (Double(bitPattern: 0x7ff0000000000000), Double(bitPattern: 0x7ff0000000000000), nil, nil),
+            (Double(bitPattern: 0x7ff0000000000000), Double(bitPattern: 0x3fe0000000000000), 0xfff0000000000000, 0xff800000),
+            (Double(bitPattern: 0x7ff0000000000000), Double(bitPattern: 0x4000000000000000), 0x7ff0000000000000, 0x7f800000),
+            (Double(bitPattern: 0x7ff0000000000000), Double(bitPattern: 0x3ff0000000000000), nil, nil),
+            (Double(bitPattern: 0x7ff0000000000000), Double(bitPattern: 0x0), nil, nil),
+            (Double(bitPattern: 0x7ff0000000000000), Double.nan, nil, nil),
+            (Double(bitPattern: 0xfff0000000000000), Double(bitPattern: 0x7ff0000000000000), nil, nil),
+            (Double(bitPattern: 0xfff0000000000000), Double(bitPattern: 0x3fe0000000000000), nil, nil),
+            (Double(bitPattern: 0xfff0000000000000), Double(bitPattern: 0x4000000000000000), nil, nil),
+            (Double(bitPattern: 0xfff0000000000000), Double(bitPattern: 0x3ff0000000000000), nil, nil),
+            (Double(bitPattern: 0xfff0000000000000), Double(bitPattern: 0x0), nil, nil),
+            (Double(bitPattern: 0xfff0000000000000), Double.nan, nil, nil),
+            (Double.nan, Double(bitPattern: 0x7ff0000000000000), nil, nil),
+            (Double.nan, Double(bitPattern: 0x3fe0000000000000), nil, nil),
+            (Double.nan, Double(bitPattern: 0x4000000000000000), nil, nil),
+            (Double.nan, Double(bitPattern: 0x3ff0000000000000), nil, nil),
+            (Double.nan, Double(bitPattern: 0x0), nil, nil),
+            (Double.nan, Double.nan, nil, nil),
+        ]
+        for (x, base, expectedDouble, expectedFloat) in cases {
+            let d = doubleFromBits(__kk_math_log(doubleToBits(x), doubleToBits(base)))
+            let f = floatFromBits(__kk_math_log_float(floatToBits(Float(x)), floatToBits(Float(base))))
+            if let expectedDouble {
+                #expect(d.bitPattern == expectedDouble, "x=\(x), base=\(base)")
+            } else {
+                #expect(d.isNaN, "x=\(x), base=\(base)")
+            }
+            if let expectedFloat {
+                #expect(f.bitPattern == expectedFloat, "x=\(x), base=\(base)")
+            } else {
+                #expect(f.isNaN, "x=\(x), base=\(base)")
+            }
+        }
+    }
+
     @Test func testIntToByteConversion() {
         #expect(kk_int_to_byte(42) == 42)
         #expect(kk_int_to_byte(127) == 127)

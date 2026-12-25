@@ -963,6 +963,7 @@ public func __kk_math_log(_ x: Int, _ base: Int) -> Int {
         return kk_double_to_bits(rawBase > 1.0 ? Double.infinity : -Double.infinity)
     }
     if rawX == 0.0 {
+        if rawBase.isInfinite { return kk_double_to_bits(Double.nan) }
         return kk_double_to_bits(rawBase > 1.0 ? -Double.infinity : Double.infinity)
     }
     return kk_double_to_bits(log(rawX) / log(rawBase))
@@ -1100,6 +1101,7 @@ public func __kk_math_log_float(_ x: Int, _ base: Int) -> Int {
         return kk_float_to_bits(rawBase > 1.0 ? Float.infinity : -Float.infinity)
     }
     if rawX == 0.0 {
+        if rawBase.isInfinite { return kk_float_to_bits(Float.nan) }
         return kk_float_to_bits(rawBase > 1.0 ? -Float.infinity : Float.infinity)
     }
     return kk_float_to_bits(log(rawX) / log(rawBase))
