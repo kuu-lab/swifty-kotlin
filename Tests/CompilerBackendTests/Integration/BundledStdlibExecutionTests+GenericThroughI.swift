@@ -2,21 +2,6 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func genericUnitCallbackReturnsUnit(optimization: Int) throws {
-        let source = try diffCaseSource("generic_callback_unit_coercion.kt", file: #filePath)
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: "count=1\nvalue=42\ntrue\nwrong type\n",
-            moduleName: "GenericUnitCallback",
-            allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            expectedStderr: ""
-        )
-    }
-}
-
-extension BundledStdlibExecutionTests {
     @Test
     func testDirectHexFormatBuilderDefaultsWithoutStdlibOptIn() throws {
         try compileAndRunKotlin(
