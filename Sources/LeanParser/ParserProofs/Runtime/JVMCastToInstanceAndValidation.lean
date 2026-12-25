@@ -1,4 +1,4 @@
-import ParserProofs.JVMTypeCheckSelectionAndValidation
+import ParserProofs.JVMNominalTypeValidationPlans
 
 set_option warningAsError true
 

@@ -1,4 +1,4 @@
-import ParserProofs.EnumEntryOverrideToStorage
+import ParserProofs.Enum
 
 set_option warningAsError true
 
