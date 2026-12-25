@@ -663,6 +663,70 @@ extension WasmRuntimeHelpers {
         }
     }
 
+    /// Read the existing typed projection (type@16, variance@24).
+    /// Native treats the internal -1 variance as STAR regardless of the
+    /// stored type, and represents an absent type with the null sentinel.
+    static func emitKTypeProjectionTypeBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64LtU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.i64Const(32)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i32Or)
+        code.localGet(0)
+        code.i64Const(7)
+        code.op(WasmOpcode.i64And)
+        code.i64Truthy()
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.ktypeProjectionTypeID)
+        code.op(WasmOpcode.i64Ne)
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.i64Const(4)
+        code.op(WasmOpcode.i64LtU)
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
+        code.i64Const(-1)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        code.localTee(1)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        code.i64Const(L.nullSentinel)
+        code.elseBranch()
+        code.localGet(1)
+        code.end()
+    }
+
     static func emitSmallBoxBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,

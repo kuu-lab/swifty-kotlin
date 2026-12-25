@@ -575,6 +575,7 @@ enum WasmRuntimeHelpers {
         "__kk_string_compareTo_member": 2,
         "__kk_string_intern": 1,
         "__kk_bytearray_decodeToString_range_throw": 4,
+        "__kk_ktypeprojection_get_type": 1,
         "kk_char_toIntOrNull": 1,
         "__kk_kclass_nested_classes": 1,
         "__kk_kclass_companion_object": 1,
@@ -1766,6 +1767,9 @@ enum WasmRuntimeHelpers {
                 &code, ctx: ctx, typeID: L.ktypeProjectionTypeID, slots: 4,
                 fields: [16: 0, 24: 1], boxLocal: argumentCount
             )
+        case "__kk_ktypeprojection_get_type":
+            extraLocals = 1
+            emitKTypeProjectionTypeBody(&code, ctx: ctx)
         case "__kk_ktypeparameter_create":
             extraLocals = 2
             emitKTypeParameterCreateBody(&code, ctx: ctx)
