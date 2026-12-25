@@ -446,12 +446,18 @@ extension JVMClasspathIndex {
             package java.lang.reflect
             class Field private constructor() {
                 var isAccessible: Boolean get() = false set(value) {}
+                external fun getName(): kotlin.String
+                external fun getModifiers(): Int
+                external fun get(receiver: Any?): Any?
                 external fun setBoolean(receiver: Any?, value: Boolean)
                 external fun setInt(receiver: Any?, value: Int)
             }
             """, 0x0011, "java/lang/reflect/AccessibleObject", [
                 method("java/lang/reflect/Field", "isAccessible", [], .boolean),
                 method("java/lang/reflect/Field", "setAccessible", [.boolean], .unit),
+                method("java/lang/reflect/Field", "getName", [], .string),
+                method("java/lang/reflect/Field", "getModifiers", [], .int),
+                method("java/lang/reflect/Field", "get", [object], object),
                 method("java/lang/reflect/Field", "setBoolean", [object, .boolean], .unit),
                 method("java/lang/reflect/Field", "setInt", [object, .int], .unit),
             ]),

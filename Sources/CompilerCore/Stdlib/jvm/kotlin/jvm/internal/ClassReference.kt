@@ -115,11 +115,11 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
     }
     override val objectInstance: T? get() {
         if ((flags and 448) != 320 && !isCompanion) return null
-        for (memberField in __jvmDeclaredFields(jClass)) if (__jvmFieldName(memberField) == "INSTANCE") return __jvmFieldGet(memberField, null) as T?
+        for (memberField in __jvmDeclaredFields(jClass)) if ((memberField as java.lang.reflect.Field).getName() == "INSTANCE") return (memberField as java.lang.reflect.Field).get(null) as T?
         if (isCompanion) {
             val outerName = __jvmClassName(jClass).substringBeforeLast("$")
             val outer = __jvmLoadClass(outerName, false, __jvmClassLoader(jClass))
-            for (memberField in __jvmDeclaredFields(outer)) if (__jvmFieldName(memberField) == __jvmClassSimpleName(jClass)) return __jvmFieldGet(memberField, null) as T?
+            for (memberField in __jvmDeclaredFields(outer)) if ((memberField as java.lang.reflect.Field).getName() == __jvmClassSimpleName(jClass)) return (memberField as java.lang.reflect.Field).get(null) as T?
         }
         return null
     }
