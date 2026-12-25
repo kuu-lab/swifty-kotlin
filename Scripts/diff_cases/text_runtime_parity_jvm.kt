@@ -84,6 +84,35 @@ private fun observeStringExtensionFormatDoesNotCaptureUserDeclaration(value: Any
 }
 
 fun String.format(vararg args: Any?): String = "local:" + this + ":" + args.size
+private class SelectedObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequenceSelectedExtrema() {
+    val empty: CharSequence = ""; println(empty.minOfOrNull<Int> { error("empty") }); println(empty.maxOfOrNull<Int> { error("empty") })
+    try { empty.minOf<Int> { error("empty") } } catch (e: NoSuchElementException) { println(e.message) }
+    try { empty.maxOf<Int> { error("empty") } } catch (e: NoSuchElementException) { println(e.message) }
+    val text: CharSequence = "abc"; println(text.minOf { it.code }); println(text.maxOf { it.code })
+    println(text.minOfOrNull { it.toString() }); println(text.maxOfOrNull { it.toString() })
+    println(text.minOf { if (it == 'b') Double.NaN else it.code.toDouble() })
+    println(text.maxOf { if (it == 'b') Double.NaN else it.code.toDouble() })
+    println(text.minOfOrNull { if (it == 'b') Float.NaN else it.code.toFloat() })
+    println(text.maxOfOrNull { if (it == 'b') Float.NaN else it.code.toFloat() })
+    println(text.minOf { it.code.toFloat() }); println(text.maxOf { it.code.toFloat() })
+    println(text.minOfOrNull { it.code.toDouble() }); println(text.maxOfOrNull { it.code.toDouble() })
+    val zero: CharSequence = "ab"
+    println(1.0 / zero.minOf { if (it == 'a') 0.0 else -0.0 })
+    println(1.0 / zero.maxOf { if (it == 'a') -0.0 else 0.0 })
+    println(1f / zero.minOfOrNull { if (it == 'a') 0f else -0f }!!)
+    println(1f / zero.maxOfOrNull { if (it == 'a') -0f else 0f }!!)
+    val o = SelectedObserved("cbba"); println(o.minOf { it.code }); println("${o.lengths}:${o.reads}")
+    val b = StringBuilder("cbd"); println(b.minOf { if (it == 'b') b.append('a'); it.code }); println(b)
+}
+
 private fun caseStringExtensionFormatDoesNotCaptureUserDeclaration() { observeStringExtensionFormatDoesNotCaptureUserDeclaration("value".format(1, 2)) }
 
 private fun caseRangedTextEncoding() {
@@ -635,6 +664,8 @@ fun main() {
     println("[string_extension_format_does_not_capture_user_declaration]")
     resultsStringExtensionFormatDoesNotCaptureUserDeclaration.clear()
     caseStringExtensionFormatDoesNotCaptureUserDeclaration()
+    println("[charsequence_selected_extrema]")
+    caseCharSequenceSelectedExtrema()
     check(resultsStringExtensionFormatDoesNotCaptureUserDeclaration == listOf(
         "local:value:2"
     ))
