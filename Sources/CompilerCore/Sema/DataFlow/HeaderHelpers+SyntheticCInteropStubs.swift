@@ -710,7 +710,6 @@ extension DataFlowSemaPhase {
 
         registerCInteropPointerUtilityFunctions(
             cinteropPkg: cinteropPkg,
-            nativePtrSymbol: nativePtrSymbol,
             nativePtrType: nativePtrType,
             cVariableType: cVariableType,
             cPointedType: cPointedType,
