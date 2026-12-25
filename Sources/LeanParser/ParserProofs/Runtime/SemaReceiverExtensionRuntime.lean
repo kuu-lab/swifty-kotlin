@@ -4,25 +4,6 @@ set_option warningAsError true
 
 /- Consolidated ReceiverExtension modules. Declarations remain in their original namespaces. -/
 
-namespace ParserProofs.Runtime.ArrayMemberFallback
-
-structure Input where
-  memberTag : UInt8
-  argumentCount : UInt8
-
-structure Result where
-  supported : UInt8
-  arityValid : UInt8
-  returnsCollection : UInt8
-  resultKind : UInt8
-
--- @describe scalar ParserProofs.Runtime.ArrayMemberFallback.run
-def run (input : Input) : Result :=
-  let decision := ParserProofs.arrayMemberFallbackDecision input.memberTag input.argumentCount
-  ⟨decision.supported, decision.arityValid, decision.returnsCollection, decision.resultKind⟩
-
-end ParserProofs.Runtime.ArrayMemberFallback
-
 namespace ParserProofs.Runtime.ComponentOperatorExtensionFFI
 
 open ParserProofs.ComponentOperatorExtension
@@ -534,16 +515,15 @@ def decodeCandidates : Nat → List UInt64 → List FlatMapCandidate
   | Nat.succ _, _ => []
 
 def selectEncoded (values : List UInt64) : Option UInt64 := do
-  let family ← match (inputAt values 0).toNat with
-    | 0 => some FlatMapFamily.sequence
-    | 1 => some FlatMapFamily.iterable
-    | _ => none
+  -- Keep the original Iterable discriminator and three-word header.
+  -- The Sequence selector has no callers after ordinary resolution.
+  guard (inputAt values 0 == 1)
   let lambdaReturnsSequenceWord := inputAt values 1
   let candidateCount := (inputAt values 2).toNat
   guard (lambdaReturnsSequenceWord ≤ 1 && values.length == 3 + candidateCount * 8)
   let candidates := decodeCandidates candidateCount (values.drop 3)
   guard (candidates.length == candidateCount)
-  let selected := selectSourceBackedFlatMapOverload family (lambdaReturnsSequenceWord != 0) candidates
+  let selected := selectSourceBackedFlatMapOverload (lambdaReturnsSequenceWord != 0) candidates
   return selected.map UInt64.ofNat |>.getD failure
 
 def run (context : USize) (inputCount : UInt64) : IO UInt64 := do

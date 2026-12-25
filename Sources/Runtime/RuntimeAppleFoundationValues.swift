@@ -360,16 +360,7 @@ public func __kk_foundation_date_factory_since_now(_ seconds: Int, _ outThrown: 
 
 @_cdecl("__kk_foundation_date_factory_since")
 public func __kk_foundation_date_factory_since(_ seconds: Int, _ since: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        #if canImport(Darwin)
-        guard let since = runtimeFoundationCounterpartDate(since) else {
-            try throwFoundationFailure("Invalid NSDate counterpart")
-        }
-        return runtimeForeignResourceCreate(NSDate(timeInterval: kk_bits_to_double(seconds), since: since))
-        #else
-        try throwFoundationFailure("Apple Foundation requires Darwin")
-        #endif
-    }
+    __kk_foundation_date_create_since(seconds, since, outThrown)
 }
 
 @_cdecl("__kk_foundation_date_formatter_create")
@@ -871,16 +862,7 @@ public func __kk_foundation_locale_autoupdating(_ outThrown: UnsafeMutablePointe
 
 @_cdecl("__kk_foundation_locale_with_identifier")
 public func __kk_foundation_locale_with_identifier(_ identifier: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        #if canImport(Darwin)
-        guard let identifier = runtimeStringFromRaw(identifier) else {
-            try throwFoundationFailure("Invalid NSLocale identifier")
-        }
-        return runtimeForeignResourceCreate(NSLocale(localeIdentifier: identifier))
-        #else
-        try throwFoundationFailure("Apple Foundation requires Darwin")
-        #endif
-    }
+    __kk_foundation_locale_create_identifier(identifier, outThrown)
 }
 
 @_cdecl("__kk_foundation_defaults_standard")
@@ -1198,13 +1180,10 @@ public func __kk_foundation_defaults_register_defaults(_ handle: Int, _ domain: 
 public func __kk_foundation_defaults_volatile_domain_names(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard runtimeFoundationUserDefaults(handle) != nil else {
+        guard let defaults = runtimeFoundationUserDefaults(handle) else {
             try throwFoundationFailure("Invalid NSUserDefaults")
         }
-        // volatileDomainNames/persistentDomainNames are API_DEPRECATED and
-        // unavailable to Swift on modern macOS; there is no supported way to
-        // enumerate domains, so report an empty list like an empty suite.
-        return runtimeMakeListRaw([])
+        return runtimeMakeStringListRaw(defaults.volatileDomainNames)
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")
         #endif
@@ -1218,6 +1197,8 @@ public func __kk_foundation_defaults_persistent_domain_names(_ handle: Int, _ ou
         guard runtimeFoundationUserDefaults(handle) != nil else {
             try throwFoundationFailure("Invalid NSUserDefaults")
         }
+        // Unlike volatileDomainNames, persistentDomainNames is unavailable
+        // to Swift on macOS; retain the existing empty compatibility result.
         return runtimeMakeListRaw([])
         #else
         try throwFoundationFailure("Apple Foundation requires Darwin")

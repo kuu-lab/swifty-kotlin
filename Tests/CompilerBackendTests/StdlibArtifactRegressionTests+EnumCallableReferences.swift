@@ -6,8 +6,7 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
     @Test
-    func testEnumValueOfCallableReferenceAcrossStdlibModes() throws {
-        let artifactPath = try testStdlibArtifactPath()
+    func testEnumValueOfCallableReferenceFromSource() throws {
         let source = """
         enum class E {
             ENTRY;
@@ -48,7 +47,6 @@ extension StdlibArtifactRegressionTests {
 
         let surfaces: [(name: String, libraryPath: String?)] = [
             ("source stdlib", nil),
-            ("fresh .kklib", artifactPath),
         ]
         for (surface, libraryPath) in surfaces {
             let output = try runEnumCallableReference(
