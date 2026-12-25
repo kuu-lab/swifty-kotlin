@@ -368,30 +368,20 @@ def ehScan (st : EHState) : List Nat → Nat → EHOutcome
   | w :: rest, index =>
     let cls := ehClass w
     let atTop := st.paren == 0 && st.bracket == 0 && st.brace == 0 && st.angle == 0
-    if atTop && cls == 1 then
-      if ehBraceContinuesDelegate st then
-        -- consume the brace as a delegate-continuation token
-        let st' := ehTrack (ehNote st cls atTop) cls
-        ehScan st' rest (index + 1)
-      else
-        .bodyFound index
-    else if atTop && cls == 2 then
-      .noBody index
-    else if atTop && ehNewline w && ehDeclStart w then
+    if atTop && cls == 1 && !ehBraceContinuesDelegate st then
+      .bodyFound index
+    else if atTop && cls != 1 && (cls == 2 || (ehNewline w && ehDeclStart w)) then
       .noBody index
     else
-      let st' := ehTrack (ehNote st cls atTop) cls
-      ehScan st' rest (index + 1)
+      ehScan (ehTrack (ehNote st cls atTop) cls) rest (index + 1)
 where
-  ehNote (st : EHState) (cls : Nat) (atTop : Bool) : EHState :=
-    ehNoteImpl st cls atTop
   ehTrack (st : EHState) (cls : Nat) : EHState :=
     { st with
       angle := if cls == 7 then st.angle + 1 else if cls == 8 then st.angle - 1 else st.angle,
       paren := if cls == 3 then st.paren + 1 else if cls == 4 then st.paren - 1 else st.paren,
       bracket := if cls == 5 then st.bracket + 1 else if cls == 6 then st.bracket - 1 else st.bracket,
       brace := if cls == 1 then st.brace + 1 else if cls == 2 then st.brace - 1 else st.brace }
-  ehNoteImpl (st : EHState) (cls : Nat) (atTop : Bool) : EHState :=
+  ehNote (st : EHState) (cls : Nat) (atTop : Bool) : EHState :=
     let sawBy :=
       if atTop then
         if cls == 12 then true
