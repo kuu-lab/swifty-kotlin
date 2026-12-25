@@ -3,6 +3,13 @@ package kotlin.text
 
 import java.util.ArrayList
 
+public fun CharSequence.withIndex(): Iterable<IndexedValue<Char>> {
+    val source = this
+    return kotlin.collections.IndexingIterable(object : Iterable<Char> {
+        override fun iterator(): Iterator<Char> = source.iterator()
+    })
+}
+
 inline fun CharSequence.toList(): List<Char> {
     return when (length) {
         0 -> emptyList()
