@@ -173,6 +173,17 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
+            if !safeCall,
+               receiverClassifier.isArrayLikeType(nonNullOtherType),
+               hasDeclaredBundledExtensionForRecovery(locals: locals)
+            {
+                // An actual declaration resolver distinguishes Array<out R>
+                // from Iterable<R> and rejects primitive/nullable RHS shape,
+                // invalid labels, arity or transforms. Do not select the first
+                // same-arity source declaration using only the member name.
+                didReturnNil = true
+                return nil
+            }
             let otherMatchesBundledShape = nonNullOtherType == sema.types.anyType
                 || checker.typeContainsErrorType(nonNullOtherType, sema: sema)
                 || driver.helpers.allNominalSymbols(
