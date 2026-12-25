@@ -1,5 +1,11 @@
 import ParserProofs.KlibIr
 
+set_option warningAsError true
+
+section
+
+/- Original module: KlibCallArgumentPlan. -/
+
 namespace ParserProofs.Runtime.KlibCallArgumentPlan
 
 open ParserProofs.KlibCallArguments
@@ -22,7 +28,7 @@ private def actionCode : ValueAction → UInt64
   | .missingParameter => 3
   | .missingRequired => 4
 
--- @describe word
+-- @describe word ParserProofs.Runtime.KlibCallArgumentPlan.run
 def run (input : ScanInput) : ScanResult := Id.run do
   let currentCount := input.currentCount.toNat
   let pre240Count := input.pre240Count.toNat
@@ -45,3 +51,49 @@ def run (input : ScanInput) : ScanResult := Id.run do
   return ⟨representation, plan.receiverCount.toUInt64, actions⟩
 
 end ParserProofs.Runtime.KlibCallArgumentPlan
+
+end
+
+section
+
+/- Original module: KlibComponentSelection. -/
+
+namespace ParserProofs.Runtime.KlibComponentSelection
+
+structure Input where
+  flags : ByteArray
+
+structure Result where
+  index : Option Nat
+
+-- @describe word ParserProofs.Runtime.KlibComponentSelection.run
+def run (input : Input) : Result :=
+  ⟨ParserProofs.KlibComponentSelection.select input.flags.data⟩
+
+end ParserProofs.Runtime.KlibComponentSelection
+
+end
+
+section
+
+/- Original module: KlibFinallyCleanup. -/
+
+namespace ParserProofs.Runtime.KlibFinallyCleanup
+
+structure Input where
+  handlerDepths : Array UInt64
+  destinationDepth : Nat
+
+structure Result where
+  steps : Array UInt64
+
+-- @describe word ParserProofs.Runtime.KlibFinallyCleanup.run
+def run (input : Input) : Result :=
+  let plan := KlibFinallyPlan.plan (input.handlerDepths.toList.map UInt64.toNat) input.destinationDepth
+  ⟨(plan.flatMap fun step =>
+    [UInt64.ofNat step.stackIndex, UInt64.ofNat step.skipping,
+      (step.outerHandlerIndex.map UInt64.ofNat).getD (UInt64.ofNat (UInt64.size - 1))]).toArray⟩
+
+end ParserProofs.Runtime.KlibFinallyCleanup
+
+end
