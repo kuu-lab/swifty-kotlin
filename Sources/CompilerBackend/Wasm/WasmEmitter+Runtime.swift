@@ -515,6 +515,7 @@ enum WasmRuntimeHelpers {
         "__kk_string_codePointCount_from": 2,
         "__kk_string_codePointCount_range": 3,
         "kk_primitive_identity": 1,
+        "kk_list_to_string": 1,
         "kk_char_toDouble": 1,
         "__kk_char_numeric_value": 1,
         "kk_string_compareTo_flat": 2,
@@ -2836,7 +2837,7 @@ enum WasmRuntimeHelpers {
             ctx.module.addDataSegment(offset: L.newlineAddress, bytes: [0x0A])
             extraLocals = 0
             emitPrintlnEmptyBody(&code, ctx: ctx)
-        case "__kk_wasm_list_to_string":
+        case "kk_list_to_string", "__kk_wasm_list_to_string":
             extraLocals = 6
             emitCollectionToStringBody(&code, ctx: ctx, mode: .list,
                                        argumentCount: argumentCount)
