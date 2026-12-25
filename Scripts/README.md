@@ -17,7 +17,6 @@
 | `validate_runtime_abi_links.sh` | – | Shorthand for the `RuntimeABIExternalLinkValidationTests` filter |
 | `validate_jvm_stdlib.py` | – | Check Kotlin class/member references in repository-built JVM stdlib and consumer JARs; see [JVM stdlib](../docs/jvm-stdlib.md) |
 | `lib/common.sh` | (sourced) | Shared Swift script helpers: worker detection, compiler-cache flags, Testing plugin paths |
-| `lib/scriptkit.py` | (imported) | Shared Python helpers (`sha256_*`, `write_json`, `run_process` with process-group timeout kill); consumers add `sys.path.insert(0, str(Path(__file__).resolve().parents[N]))` for the `Scripts/` dir, then `from lib.scriptkit import ...` |
 
 ## Script regression concurrency
 
