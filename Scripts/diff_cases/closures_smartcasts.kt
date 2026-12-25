@@ -2,6 +2,7 @@ import kotlin.ExperimentalContextParameters
 import kotlin.reflect.KCallable
 import kotlin.reflect.KFunction
 import kotlin.coroutines.Continuation
+import kotlinx.coroutines.channels.*
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 
@@ -1929,6 +1930,8 @@ fun main() {
     caseObjectLiteralCaptureLambdaParamExecution()
     println("[migrated_nested_escaping_function_type_boolean_comparison]")
     caseMigratedNestedEscapingFunctionBooleanComparison()
+    println("[channel_close_callable_closure_abi]")
+    caseChannelCloseCallableClosureABI()
     println("[object_literal_capture_independent_instances_execution]")
     caseObjectLiteralCaptureIndependentInstancesExecution()
     println("[nested_object_literal_lazy_delegate_capture_execution]")
@@ -2083,4 +2086,43 @@ private fun caseReceiverScopeFunctionBodyPassesImplicitReceiver() {
     }
     println(box.value)
     println("Hello".run { length })
+}
+
+private fun channelClosureRegisterClose(channel: SendChannel<Int>, handler: (Throwable?) -> Unit) {
+    channel.invokeOnClose(handler)
+}
+
+private fun channelClosureReferenceClose(cause: Throwable?) {
+    println("reference:" + (cause == null))
+}
+
+private fun caseChannelCloseCallableClosureABI() {
+    var calls = 0
+    val label = "stored"
+    val amount = 2
+    val handler: (Throwable?) -> Unit = { cause ->
+        calls += amount
+        println(label + ":" + (cause == null))
+    }
+    val stored = Channel<Int>(1)
+    channelClosureRegisterClose(stored, handler)
+    println("first:" + stored.close())
+    println("second:" + stored.close())
+    println("stored-calls:" + calls)
+
+    val literal = Channel<Int>(1)
+    literal.invokeOnClose { cause ->
+        calls++
+        println("literal:" + (cause == null))
+    }
+    literal.close()
+    println("literal-calls:" + calls)
+
+    val reference = Channel<Int>(1)
+    reference.invokeOnClose(::channelClosureReferenceClose)
+    reference.close()
+
+    val closed = Channel<Int>(1)
+    closed.close()
+    closed.invokeOnClose { cause -> println("late:" + (cause == null)) }
 }

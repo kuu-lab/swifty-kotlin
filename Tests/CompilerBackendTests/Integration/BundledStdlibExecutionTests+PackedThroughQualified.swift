@@ -4,14 +4,14 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func channelCloseCallbacksPreserveCallableClosureABI(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func channelCloseCallbacksPreserveCallableClosureABI() throws {
         try compileAndRunKotlin(
             try diffCaseSource("coroutine_channel_close_callbacks.kt", file: #filePath),
             expectedOutput: "stored:true\nfirst:true\nsecond:false\nstored-calls:2\n"
                 + "literal:true\nliteral-calls:3\nreference:true\nlate:true\n",
             moduleName: "ChannelCloseCallableClosureABI",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }
