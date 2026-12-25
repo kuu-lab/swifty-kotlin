@@ -162,8 +162,9 @@ compile_config_key() {
         echo "error: Unknown compile config key scope: $scope" >&2
         return 1
     fi
-    {
-        uname -sm
+    local fingerprint
+    fingerprint=$({
+        uname -sm || return
         printf 'scope=%s\n' "$scope"
         printf 'compiler=%s\n' "$c_compiler"
         command -v "$c_compiler" 2>/dev/null || printf '%s\n' "$c_compiler"
@@ -177,14 +178,15 @@ compile_config_key() {
         fi
         printf 'lean_headers:\n'
         (
-            cd "$lean_prefix/include"
+            cd "$lean_prefix/include" || return
             find . -type f -name '*.h' | LC_ALL=C sort | hash_sorted_paths
-        )
+        ) || return
         if [[ "$scope" == bridge ]]; then
             printf 'source_headers:\n'
-            find "$source_dir" -type f -name '*.h' ! -path "$source_dir/.lake/*" | LC_ALL=C sort | hash_sorted_paths
+            find "$source_dir" -type f -name '*.h' ! -path "$source_dir/.lake/*" | LC_ALL=C sort | hash_sorted_paths || return
         fi
-    } | "${hash[@]}" | cut -d ' ' -f 1
+    } | "${hash[@]}" | cut -d ' ' -f 1) || return
+    printf '%s\n' "$fingerprint"
 }
 
 if [[ ${1:-} == --print-compile-config-key ]]; then
