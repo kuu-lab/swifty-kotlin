@@ -96,6 +96,48 @@ private fun caseNamedArgumentsAndDefaultsReferringToEarlierParameters() {
     println("${enumentrydefault5C.Y.r} ${enumentrydefault5C.Y.g} ${enumentrydefault5C.Y.b}")
 }
 
+
+private fun localDefaultFoo(): String {
+    fun bar(x: String, y: String = x): String {
+        return y
+    }
+
+    return bar("OK")
+}
+
+private fun localDefaultBox(): String {
+    return localDefaultFoo()
+}
+
+private fun localDefaultTopLevel(x: String, y: String = x): String = y
+
+private class LocalDefaultHolder {
+    fun member(x: String, y: String = x): String = y
+}
+
+private fun caseLocalFunctionEarlierArgumentDefault() {
+    println(localDefaultBox())
+
+    fun literal(value: String, suffix: String = "!"): String = value + suffix
+    println(literal("literal"))
+    println(literal("ignored", "explicit"))
+
+    println(localDefaultTopLevel("top"))
+    println(LocalDefaultHolder().member("member"))
+}
+
+
+private class LocalDefaultCharTest<T: Char>(val k: T) {
+    fun test(): String {
+        fun nested(x: T = k): String = "O$x"
+        return nested()
+    }
+}
+
+private fun caseLocalFunctionGenericReceiverDefault() {
+    println(LocalDefaultCharTest('K').test())
+}
+
 private enum class enumentrydefault6E { A, B; init { println("init " + name) } }
 
 private fun caseInitBlocksRunOnFirstAccess() {
@@ -3428,6 +3470,10 @@ fun main() {
     caseSecondaryConstructorUnitReturn()
     println("[named_arguments_and_defaults_referring_to_earlier_parameters]")
     caseNamedArgumentsAndDefaultsReferringToEarlierParameters()
+    println("[local_function_default_parameter_dependency]")
+    caseLocalFunctionEarlierArgumentDefault()
+    println("[local_function_default_class_generic_char]")
+    caseLocalFunctionGenericReceiverDefault()
     println("[init_blocks_run_on_first_access]")
     caseInitBlocksRunOnFirstAccess()
     println("[body_properties_are_stored_per_entry]")
