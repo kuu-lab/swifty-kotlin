@@ -155,6 +155,11 @@ enum JVMBuiltins {
                         functions.append(root.function("compareTo", int, [("other", root.type("kotlin/" + other))], flags: 262))
                     }
                     for operation in ["unaryPlus", "unaryMinus"] { functions.append(root.function(operation, ["Byte", "Short"].contains(name) ? int : own, flags: 262)) }
+                } else if name == "Char" {
+                    functions.append(root.function("compareTo", int, [("other", own)], flags: 262))
+                    functions.append(root.function("plus", own, [("other", int)], flags: 262))
+                    functions.append(root.function("minus", int, [("other", own)], flags: 262))
+                    functions.append(root.function("minus", own, [("other", int)], flags: 262))
                 }
                 for operation in ["inc", "dec"] { functions.append(root.function(operation, own, flags: 262)) }
             }
