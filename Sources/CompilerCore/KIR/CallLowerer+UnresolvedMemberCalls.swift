@@ -13,10 +13,7 @@ extension CallLowerer {
         case interner.intern("requireNoNulls"): interner.intern("kk_sequence_requireNoNulls")
         case interner.intern("firstOrNull"): interner.intern("kk_sequence_firstOrNull")
         case interner.intern("count"): interner.intern("kk_sequence_count")
-        case interner.intern("unzip"): interner.intern("kk_sequence_unzip")
         case interner.intern("toSortedSet"): interner.intern("kk_sequence_toSortedSet")
-        case interner.intern("toMutableList"):
-            interner.intern(useIterableFallback() ? "__kk_collection_toMutableList" : "kk_sequence_toMutableList")
         default: nil
         }
     }
@@ -41,6 +38,9 @@ extension CallLowerer {
             case interner.intern("shuffled"): interner.intern("kk_sequence_shuffled")
             case interner.intern("any"): interner.intern("kk_sequence_any")
             case interner.intern("none"): interner.intern("kk_sequence_none")
+            case interner.intern("unzip"): interner.intern("kk_sequence_unzip")
+            case interner.intern("toMutableList"):
+                interner.intern(useIterableFallback() ? "__kk_collection_toMutableList" : "kk_sequence_toMutableList")
             default:
                 sequenceTerminalCompatibilityRuntimeCallee(
                     memberName: memberName, useIterableFallback: useIterableFallback(), interner: interner
