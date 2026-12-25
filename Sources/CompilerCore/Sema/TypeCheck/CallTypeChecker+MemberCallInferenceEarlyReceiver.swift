@@ -119,11 +119,23 @@ extension CallTypeChecker {
     /// generic arguments that the ordinary solver must validate.
     func requiresDeclaredFlatMapCallShape(
         _ request: MemberCallInferenceRequest,
-        receiverType: TypeID
+        receiverType: TypeID,
+        locals: LocalBindings
     ) -> Bool {
         guard request.calleeName == request.knownNames.flatMap,
-              request.ast.arena.isExplicitCall(request.id),
-              request.args.count != 1
+              request.ast.arena.isExplicitCall(request.id)
+        else { return false }
+        // A typed callback already provides sufficient information for the
+        // ordinary resolver to establish lexical applicability without
+        // eagerly inferring a contextual lambda.
+        if hasApplicableScopedCollectionExtension(
+            callID: request.id, named: request.calleeName, args: request.args,
+            receiverType: receiverType, safeCall: request.safeCall, ctx: request.ctx,
+            locals: locals, allowsTypedFunctionArguments: true
+        ) {
+            return true
+        }
+        guard request.args.count != 1
                   || request.args.contains(where: { $0.label != nil || $0.isSpread })
                   || !request.explicitTypeArgs.isEmpty
         else { return false }
