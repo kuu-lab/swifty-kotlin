@@ -585,7 +585,33 @@ private fun caseCodegenListToMapKeepsLastValueForDuplicateKeys() {
     println(map.containsKey(3))
 }
 
+private class SharedOrEmptyTrace : AbstractCollection<String?>() {
+    var reads = 0
+    override val size: Int get() { reads++; return 0 }
+    override fun iterator(): Iterator<String?> { reads++; return emptyList<String?>().iterator() }
+}
+
+private fun sharedCollectionOrEmptyProbe() {
+    val absent: Collection<String?>? = null
+    println(absent.orEmpty() === emptyList<String?>())
+    val traced = SharedOrEmptyTrace()
+    val present: Collection<String?>? = traced
+    println("${present.orEmpty() === traced}:${traced.reads}")
+    val mutable = mutableListOf<String?>(null, "a")
+    val source: Collection<String?>? = mutable
+    val result: Collection<String?> = source.orEmpty()
+    println(result === mutable)
+    mutable.add("b")
+    println(result)
+    val empty: Collection<String?>? = mutableListOf()
+    println(empty.orEmpty() === empty)
+    val list: List<String?>? = null
+    val listResult: List<String?> = list.orEmpty()
+    println(listResult === emptyList<String?>())
+}
+
 private fun caseCodegenListKSP429SurfaceUsesBundledImplementations() {
+    sharedCollectionOrEmptyProbe()
     val values = listOf(1, 2, 3)
     println((null as List<Int>?).orEmpty())
 

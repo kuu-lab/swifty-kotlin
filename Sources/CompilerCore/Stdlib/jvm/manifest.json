@@ -80,6 +80,7 @@
     "kotlin/collections/IterableAssociateDestinations.kt",
     "kotlin/collections/MapOrEmpty/Maps.kt",
     "kotlin/collections/ArrayFolds.kt",
+    "kotlin/collections/CollectionOrEmpty.kt",
     "kotlin/Unit.kt",
     "kotlin/collections/ArrayExplicitRandom.kt",
     "kotlin/collections/IterableIndexedReductions.kt",
@@ -2376,6 +2377,13 @@
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/collections/CollectionOrEmpty.kt",
+      "virtualPath": "<kswiftk-jvm>/collection-or-empty.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
       "path": "kotlin/sequences/SequenceContains.kt",
