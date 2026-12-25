@@ -753,6 +753,10 @@ private fun caseOwnedM18StringNumericConversionsAndFailures() {
     println("2147483648".toIntOrNull()); println("bad".toLongOrNull()); println("128".toByteOrNull()); println("7fff".toShortOrNull(16))
     println("NaN".toDoubleOrNull()); println("bad".toFloatOrNull()); println("TRUE".toBoolean()); println("true".toBooleanStrict())
     println("TRUE".toBooleanStrictOrNull()); val missing: String? = null; println(missing.toBoolean())
+    for (input in listOf("true", "false", "TRUE", "False", "", " true", "false ", "ｔｒｕｅ")) {
+        println(input.toBooleanStrictOrNull())
+        try { println(input.toBooleanStrict()) } catch (e: IllegalArgumentException) { println("caught: ${e.message}") }
+    }
     try { "1".toInt(1) } catch (e: IllegalArgumentException) { println("radix") }
     try { "overflow".toInt() } catch (e: NumberFormatException) { println("number") }
     try { "x".repeat(-1) } catch (e: IllegalArgumentException) { println("repeat") }
