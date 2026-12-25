@@ -19,6 +19,7 @@ protocol RuntimeReaderCharSource: AnyObject {
     /// a decoded Unicode scalar value; Kotlin-reader sources report a UTF-16
     /// code unit (matching a Kotlin Char / `Reader.read()`).
     func read() -> Int
+    /// Returns a line in the runtime's lossless UTF-16 String representation.
     func readLine() -> String?
     func readText() throws -> String
     func ready() -> Bool
@@ -92,7 +93,8 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
                 let lineStart = pendingStartIndex
                 let lineEnd = pendingData.index(lineStart, offsetBy: lineLength)
                 readOffset += lineLength + terminatorLength
-                return String(decoding: pendingData[lineStart ..< lineEnd], as: UTF8.self)
+                let line = String(decoding: pendingData[lineStart ..< lineEnd], as: UTF8.self)
+                return runtimeKotlinStringFromUTF16CodeUnits(Array(line.utf16))
             }
 
             if reachedEOF {
@@ -100,7 +102,7 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
                 let line = String(decoding: pendingData[pendingStartIndex...], as: UTF8.self)
                 pendingData.removeAll(keepingCapacity: false)
                 readOffset = 0
-                return line
+                return runtimeKotlinStringFromUTF16CodeUnits(Array(line.utf16))
             }
 
             if !readNextChunk() {
