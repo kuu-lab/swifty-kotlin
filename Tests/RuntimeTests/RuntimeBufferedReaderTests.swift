@@ -462,6 +462,18 @@ struct RuntimeBufferedReaderTests {
                 "all lines already consumed; reader still open but at EOF")
     }
 
+    @Test func testReaderClosedLinesAndPartialUTF8Lead() throws {
+        let data = Data([0x41, 0xC3, 0xA9, 0xE2, 0x82])
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try data.write(to: file)
+        for reader in [RuntimeBufferedReaderBox(fileHandle: try FileHandle(forReadingFrom: file), chunkSize: 2), RuntimeBufferedReaderBox(data: data)] {
+            #expect((0 ..< 6).map { _ in reader.read() } == [0x41, 0xE9, 0xE2, 0x82, -1, -1])
+            reader.close()
+            #expect(reader.readLines().isEmpty)
+        }
+    }
+
     private func makeTempFile(contents: String) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try contents.write(to: url, atomically: true, encoding: .utf8)
