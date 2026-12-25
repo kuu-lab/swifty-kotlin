@@ -229,6 +229,7 @@ public inline fun <R> CharSequence.zip(
 
 public fun CharSequence.zipWithNext(): List<Pair<Char, Char>> {
     val length = this.length
+    if (length < 2) return emptyList()
     val result = mutableListOf<Pair<Char, Char>>()
     var index = 0
     while (index + 1 < length) {
@@ -238,8 +239,9 @@ public fun CharSequence.zipWithNext(): List<Pair<Char, Char>> {
     return result
 }
 
-public fun <R> CharSequence.zipWithNext(transform: (Char, Char) -> R): List<R> {
+public inline fun <R> CharSequence.zipWithNext(transform: (Char, Char) -> R): List<R> {
     val length = this.length
+    if (length < 2) return emptyList()
     val result = mutableListOf<R>()
     var index = 0
     while (index + 1 < length) {
