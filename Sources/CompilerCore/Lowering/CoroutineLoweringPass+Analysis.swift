@@ -22,11 +22,8 @@ extension CoroutineLoweringPass {
 
         var transitionsByResumeLabel: [Int64: SuspendTransition] = [:]
         var transitionSourceIndexes: Set<Int> = []
-        for (index, block) in stateBlocks.enumerated() {
-            guard stateBlocks.indices.contains(index + 1) else {
-                continue
-            }
-            let nextResumeLabel = stateBlocks[index + 1].resumeLabel
+        for (block, nextBlock) in zip(stateBlocks, stateBlocks.dropFirst()) {
+            let nextResumeLabel = nextBlock.resumeLabel
             guard let tailInstruction = block.instructions.last else {
                 continue
             }
@@ -71,15 +68,9 @@ extension CoroutineLoweringPass {
         symbolIdentityRequiredCallees: Set<InternedString> = []
     ) -> [SuspendStateBlock] {
         let cfgBlocks = buildControlFlowBlocks(originalBody)
-        guard !cfgBlocks.isEmpty else {
-            return [SuspendStateBlock(resumeLabel: 0, instructions: [])]
-        }
-
         let reachableOrder = reachableBlockOrder(cfgBlocks: cfgBlocks)
 
         var blocks: [SuspendStateBlock] = []
-        var currentResumeLabel: Int64 = 0
-        var nextResumeLabel: Int64 = 1
 
         for blockID in reachableOrder {
             let cfgBlock = cfgBlocks[blockID]
@@ -106,24 +97,20 @@ extension CoroutineLoweringPass {
 
                 blocks.append(
                     SuspendStateBlock(
-                        resumeLabel: currentResumeLabel,
+                        resumeLabel: Int64(blocks.count),
                         instructions: chunk
                     )
                 )
                 chunk = []
-                currentResumeLabel = nextResumeLabel
-                nextResumeLabel += 1
             }
 
             if !chunk.isEmpty {
                 blocks.append(
                     SuspendStateBlock(
-                        resumeLabel: currentResumeLabel,
+                        resumeLabel: Int64(blocks.count),
                         instructions: chunk
                     )
                 )
-                currentResumeLabel = nextResumeLabel
-                nextResumeLabel += 1
             }
         }
 
