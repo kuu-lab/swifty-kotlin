@@ -779,10 +779,6 @@ package func encodeWasmModuleSectionsWithLean(
 }
 
 extension LeanParser {
-    private static let wasmStorageSectionsEntry = featureSymbol(
-        "kswiftk_lean_batch_wasm_storage_sections", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func wasmStorageSections(
         tableFunctionCount: Int, memoryMinPages: UInt64, globals: [(mutable: Bool, initValue: Int64)]
     ) -> [UInt8]? {
@@ -796,9 +792,11 @@ extension LeanParser {
         // At most 68 bytes for three section headers, both limits and the global count.
         // Each global adds four fixed bytes and at most ten signed LEB128 bytes.
         let capacity = 68 + 14 * globals.count
-        let result = LeanBatchCall.invoke(wasmStorageSectionsEntry, input: input, outputCapacity: capacity)
-        guard case let .success(bytes) = result else { return nil }
-        return bytes.map(UInt8.init)
+        guard let result = runScan(WasmStorageSectionsInput(words: input),
+                                   capacityBoost: 12 * globals.count + 4),
+              result.valid, result.words.count <= capacity
+        else { return nil }
+        return result.words.map(UInt8.init)
     }
 }
 
@@ -1329,13 +1327,12 @@ extension LeanParser {
     private typealias PlanArrayComponent = @convention(c) (
         UnsafeMutableRawPointer, UInt32, UInt32, UInt8, ComponentQuery, EmitComponent
     ) -> Int32
-    private typealias ProjectArrayComponent = @convention(c) (UInt64, UInt32) -> UInt64
 
     private static let arrayComponentPlanEntry = featureSymbol(
         "kswiftk_lean_parser_array_component_plan", as: PlanArrayComponent.self
     )
-    private static let arrayComponentProjectionEntry = featureSymbol(
-        "kswiftk_lean_parser_array_component_project", as: ProjectArrayComponent.self
+    private static let arrayComponentProjectionBinding = RuntimeArrayComponentFFIScalar(
+        resolve: resolveFeatureSymbol
     )
 
     private struct ArrayComponentIO {
@@ -1377,12 +1374,12 @@ extension LeanParser {
     }
 
     static func runtimeArrayProjectedElement(_ projection: TypeArg, anyType: TypeID) -> TypeID {
-        guard let project = arrayComponentProjectionEntry else {
-            preconditionFailure("Lean array component projection is unavailable")
+        guard let result = arrayComponentProjectionBinding?.call(RuntimeArrayComponentFFIInput(
+            word: encodeArrayProjection(projection), anyType: UInt32(bitPattern: anyType.rawValue)
+        ))?.element else {
+            preconditionFailure("Lean array component projection is unavailable or failed")
         }
-        let result = project(encodeArrayProjection(projection), UInt32(bitPattern: anyType.rawValue))
-        precondition(result >> 32 == 1, "Lean array component projection failed")
-        return TypeID(rawValue: Int32(truncatingIfNeeded: result))
+        return TypeID(rawValue: Int32(bitPattern: result))
     }
 
     static func runtimeArrayComponentPlan(
