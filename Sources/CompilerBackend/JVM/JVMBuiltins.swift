@@ -27,9 +27,9 @@ enum JVMBuiltins {
             }
             return parent
         }
-        func type(_ name: String, _ arguments: [Data] = [], nullable: Bool = false) -> Data {
+        func type(_ name: String, _ arguments: [Data] = [], nullable: Bool = false, outArguments: Set<Int> = []) -> Data {
             var p = Proto(); p.int(6, qualified(name)); if nullable { p.int(3, 1) }
-            for argument in arguments { var a = Proto(); a.int(1, 2); a.data(2, argument); p.data(2, a.bytes) }
+            for (index, argument) in arguments.enumerated() { var a = Proto(); a.int(1, outArguments.contains(index) ? 1 : 2); a.data(2, argument); p.data(2, a.bytes) }
             return p.bytes
         }
         func parameterType(_ id: Int, nullable: Bool = false) -> Data {
@@ -243,7 +243,7 @@ enum JVMBuiltins {
                       ])
         c.declaration("kotlin/collections/MutableList", flags: 102, parameters: [("E", 2)], supertypes: [t("List", [e]), t("MutableCollection", [e])], functions: [c.function("set", e, [("index", i), ("element", e)], flags: 294), c.function("removeAt", e, [("index", i)])])
         c.declaration("kotlin/collections/MutableSet", flags: 102, parameters: [("E", 2)], supertypes: [t("Set", [e]), t("MutableCollection", [e])])
-        c.declaration("kotlin/collections/MutableMap", flags: 102, parameters: [("K", 2), ("V", 2)], supertypes: [t("Map", [k, v])], functions: [c.function("put", c.parameterType(1, nullable: true), [("key", k), ("value", v)]), c.function("remove", c.parameterType(1, nullable: true), [("key", k)]), c.function("clear", unit)], properties: [c.property("keys", t("MutableSet", [k])), c.property("values", t("MutableCollection", [v])), c.property("entries", t("MutableSet", [t("MutableMap.MutableEntry", [k, v])]))], nestedClasses: ["MutableEntry"])
+        c.declaration("kotlin/collections/MutableMap", flags: 102, parameters: [("K", 2), ("V", 2)], supertypes: [t("Map", [k, v])], functions: [c.function("put", c.parameterType(1, nullable: true), [("key", k), ("value", v)]), c.function("putAll", unit, [("from", c.type("kotlin/collections/Map", [k, v], outArguments: [0]))]), c.function("remove", c.parameterType(1, nullable: true), [("key", k)]), c.function("clear", unit)], properties: [c.property("keys", t("MutableSet", [k])), c.property("values", t("MutableCollection", [v])), c.property("entries", t("MutableSet", [t("MutableMap.MutableEntry", [k, v])]))], nestedClasses: ["MutableEntry"])
         c.declaration("kotlin/collections/MutableMap.MutableEntry", flags: 102, parameters: [("K", 2), ("V", 2)], supertypes: [t("Map.Entry", [k, v])], functions: [c.function("setValue", v, [("newValue", v)])])
         return [("kotlin/kotlin.kotlin_builtins", root.emit()), ("kotlin/collections/collections.kotlin_builtins", c.emit())]
     }
