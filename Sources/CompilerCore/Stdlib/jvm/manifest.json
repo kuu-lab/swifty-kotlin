@@ -44,6 +44,7 @@
     "kotlin/sequences/SequenceRunningReductions.kt",
     "kotlin/sequences/SequenceReductions.kt",
     "kotlin/sequences/SequenceAverages.kt",
+    "kotlin/sequences/SequenceAsIterable.kt",
     "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
     "kotlin/collections/ArrayRunningReductions.kt",
     "kotlin/collections/SignedArrayReductions.kt.tmpl",
@@ -1237,6 +1238,13 @@
       "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt",
       "publicInlineFacadeReferences": true
+    },
+    {
+      "path": "kotlin/sequences/SequenceAsIterable.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-as-iterable.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "kotlin/sequences/SequenceMinus.kt",
