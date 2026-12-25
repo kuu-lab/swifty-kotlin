@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 import ConstructorMark as constructor
 import kotlin.properties.Delegates
 import kotlin.reflect.KProperty
@@ -65,6 +66,18 @@ private enum class enumentrydefault4E(val label: String, val code: Int) {
         this(marker, if (flag) 2 else 3) {
         trace = if (flag) "boolean-true" else "boolean-default"
     }
+}
+
+private class SecondaryConstructorUnitReturnProbe {
+    val prop: Int
+    constructor(arg: Boolean) {
+        if (arg) { prop = 1; return Unit }
+        prop = 2
+    }
+}
+private fun caseSecondaryConstructorUnitReturn() {
+    println(SecondaryConstructorUnitReturnProbe(true).prop)
+    println(SecondaryConstructorUnitReturnProbe(false).prop)
 }
 
 private fun caseSecondaryConstructorSelectionAndBodies() {
@@ -3411,6 +3424,8 @@ fun main() {
     casePrimaryConstructorVarWritesUseEntryStorage()
     println("[secondary_constructor_selection_and_bodies]")
     caseSecondaryConstructorSelectionAndBodies()
+    println("[secondary_constructor_unit_return]")
+    caseSecondaryConstructorUnitReturn()
     println("[named_arguments_and_defaults_referring_to_earlier_parameters]")
     caseNamedArgumentsAndDefaultsReferringToEarlierParameters()
     println("[init_blocks_run_on_first_access]")
