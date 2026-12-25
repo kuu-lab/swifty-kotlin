@@ -6,6 +6,12 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/kswiftk-diff-exit-test.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/stdlib" "$tmp/jar/META-INF" "$tmp/compile_fail" "$tmp/tools/bin" "$tmp/tools/lib"
 : > "$tmp/stdlib/manifest.json"
+# The Wasm lane requires a published target-compatible artifact. Mock only
+# the structural payloads; this still does not test the actual compiler.
+mkdir -p "$tmp/wasm-stdlib/inline-kir"
+printf '%s\n' '{"formatVersion":2,"moduleName":"KSwiftKStdlib","libraryKind":"stdlib","target":"wasm32-unknown-wasi","stdlibManifestHash":"mock","objects":[],"metadata":"metadata.bin","inlineKIRDir":"inline-kir"}' > "$tmp/wasm-stdlib/manifest.json"
+: > "$tmp/wasm-stdlib/metadata.bin"
+
 : > "$tmp/tools/lib/kotlin-stdlib.jar"
 : > "$tmp/tools/lib/kotlin-reflect.jar"
 printf 'Manifest-Version: 1.0\nMain-Class: HelloKt\n\n' > "$tmp/jar/META-INF/MANIFEST.MF"
@@ -106,6 +112,7 @@ check() {
   printf 'PASS %s\n' "$title"
 }
 
+export DIFF_WASM_STDLIB="$tmp/wasm-stdlib"
 touch "$tmp/success.kt" "$tmp/compile_fail/invalid.kt"
 printf '// DIFF_EXPECT_EXIT: 23\n' > "$tmp/intentional.kt"
 printf '// DIFF_EXPECT_EXIT: 124\n' > "$tmp/reserved.kt"
