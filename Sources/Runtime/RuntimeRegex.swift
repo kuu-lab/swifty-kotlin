@@ -1416,7 +1416,11 @@ private func createRegexBox(
     let canonEq = optionOrdinals.contains(kRegexOptionOrdinalCanonEq)
     let normalizedPattern = canonEq ? pattern.precomposedStringWithCanonicalMapping : pattern
     let effectivePattern = isLiteral ? NSRegularExpression.escapedPattern(for: normalizedPattern) : normalizedPattern
-    guard let regex = try? compileRegexPattern(effectivePattern, options: options) else {
+    // Java Pattern.LITERAL treats whitespace and '#' literally, even
+    // when COMMENTS is requested. ICU's escapedPattern does not escape
+    // those characters, so suppress the matching option but keep its ordinal.
+    let effectiveOptions = isLiteral ? options.subtracting(.allowCommentsAndWhitespace) : options
+    guard let regex = try? compileRegexPattern(effectivePattern, options: effectiveOptions) else {
         outThrown?.pointee = runtimeAllocateIllegalArgumentException(
             message: "Illegal pattern: \(pattern)"
         )
