@@ -1187,6 +1187,25 @@ struct ABIMismatchRuntimeExportParityTests {
         #expect(hasThrownResult)
     }
 
+    @Test
+    func testDispatcherInterceptionWrapperCreationIsNonthrowing() throws {
+        let name = "kk_continuation_interceptor_intercept_continuation"
+        let wrapper = try #require(RuntimeABISpec.byName[name])
+        let export = try #require(try runtimeExportedABIs().first { $0.name == name })
+        #expect(!wrapper.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        #expect(wrapper.parameterTypeStrings == [RuntimeABICType.intptr.rawValue, RuntimeABICType.intptr.rawValue])
+        #expect(wrapper.parameterTypeStrings == export.parameterTypes)
+        #expect(wrapper.returnTypeString == export.returnType)
+
+        // Dynamic interception can invoke user-defined context/interceptor callbacks.
+        let intercepted = try #require(RuntimeABISpec.byName["__kk_continuation_intercepted"])
+        #expect(intercepted.isThrowing)
+        #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(intercepted.name))
+        let hasThrownResult = intercepted.parameters.contains(where: \.isThrownResult)
+        #expect(hasThrownResult)
+    }
+
     private func packageRootForRuntimeTests(file: StaticString = #filePath) -> URL {
         URL(fileURLWithPath: "\(file)")
             .deletingLastPathComponent()

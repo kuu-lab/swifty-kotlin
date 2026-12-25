@@ -207,7 +207,7 @@ public extension RuntimeABISpec {
         coroutineABI.nt("kk_context_get_dispatcher", "contextRaw"),
         coroutineABI.th("__kk_continuation_intercepted", "continuationRaw interceptorKey outThrown"),
         coroutineABI.th("__kk_start_coroutine_cancellable", "functionRaw completionRaw outThrown", ret: .void),
-        coroutineABI.th("kk_continuation_interceptor_intercept_continuation", "interceptorRaw continuationRaw"),
+        coroutineABI.nt("kk_continuation_interceptor_intercept_continuation", "interceptorRaw continuationRaw"),
         coroutineABI.th("kk_with_context_full", "contextRaw blockFnPtr continuation outThrown"),
         coroutineABI.th("__kk_channel_await_close", "handle outThrown"),
         coroutineABI.nt("kk_channel_create", "capacity"),
