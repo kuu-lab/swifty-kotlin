@@ -266,6 +266,24 @@ private fun caseSequenceDrop() {
 
 private fun caseSequenceElementAtOrElse() {
     println(sequenceOf(10, 20, 30).elementAtOrElse(4) { it * 10 })
+    fun probe(index: Int) {
+        val trace = mutableListOf<String>()
+        val source = Sequence { trace.add("iterator"); listOf(4, 5).iterator() }
+        val captured: Int
+        val result = source.elementAtOrElse(index) {
+            captured = it * 10
+            trace.add("default:$captured")
+            captured
+        }
+        println("$index:$result:$trace")
+    }
+    probe(-1)
+    probe(0)
+    probe(2)
+    println(sequenceOf<Int?>(null, 1).elementAtOrElse(0) { error("Unexpected default") })
+    val constrained = sequenceOf(1).constrainOnce()
+    println(constrained.elementAtOrElse(-1) { 7 })
+    println(constrained.elementAtOrElse(0) { error("Unexpected default") })
 }
 
 private fun caseSequenceDropWhile() {

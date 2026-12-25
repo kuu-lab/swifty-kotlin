@@ -1,5 +1,8 @@
 package kotlin.sequences
 
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
 import kotlin.internal.KsSymbolName
 import kotlin.random.Random
 
@@ -186,7 +189,9 @@ public fun <T> Sequence<T>.elementAt(index: Int): T {
     return elementAtOrElse(index) { throw IndexOutOfBoundsException("Sequence doesn't contain element at index $index.") }
 }
 
+@OptIn(ExperimentalContracts::class)
 public fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
     if (index < 0) return defaultValue(index)
     val iterator = iterator()
     var count = 0
