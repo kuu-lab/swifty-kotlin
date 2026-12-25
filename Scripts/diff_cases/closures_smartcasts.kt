@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 import kotlin.ExperimentalContextParameters
 import kotlin.reflect.KCallable
 import kotlin.reflect.KFunction
@@ -1846,7 +1847,29 @@ private fun caseContextHelperArity() {
     println(context(1, 2, "context-six", 4, 5, 6) { contextOf<String>() })
 }
 
+@Suppress("UNCHECKED_CAST")
+private fun <T : Comparable<T>> read(value: Any?): T? = value as T?
+
+private fun <T : Comparable<T>> forward(value: T?): T? = read<T>(value)
+
+private fun caseNullableErasedUpperBound() {
+    println(forward<Int>(null))
+    println(forward(7))
+    try {
+        val number: Int? = read<Int>("wrong")
+        println(number?.plus(1))
+    } catch (exception: ClassCastException) {
+        println("wrong type")
+    }
+    println(emptyArray<Int>().minOrNull())
+    println(emptyArray<Int>().maxOrNull())
+    println(arrayOf(3, 1).minOrNull())
+    println(arrayOf(3, 1).maxOrNull())
+}
+
 fun main() {
+    println("[nullable_erased_upper_bound]")
+    caseNullableErasedUpperBound()
     println("[migrated_direct_extension_callback]")
     caseMigratedDirectExtensionCallback()
     println("[genericBoundary_nullable]")
