@@ -88,6 +88,7 @@
     "kotlin/collections/ArrayToHashSet.kt",
     "kotlin/collections/IterableIndexedTransforms.kt",
     "kotlin/collections/MapSequenceView/Maps.kt",
+    "kotlin/sequences/SequenceSortedNatural.kt",
     "kotlin/collections/ArrayDistinctBy.kt",
     "kotlin/text/HexFormatFactory.kt",
     "kotlin/collections/IterableDistinctQuantifiers.kt",
@@ -1931,6 +1932,13 @@
       "path": "declarations/SequenceIdentity.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-identity.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceSortedNatural.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-sorted-natural-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
