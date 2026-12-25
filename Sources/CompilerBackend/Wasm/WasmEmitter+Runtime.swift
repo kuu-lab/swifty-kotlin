@@ -548,6 +548,19 @@ enum WasmRuntimeHelpers {
         "kk_char_toDouble": 1,
         "kk_char_code": 1,
         "__kk_char_numeric_value": 1,
+        "__kk_bytearrayinputstream_new": 1,
+        "__kk_bytearray_inputStream": 1,
+        "__kk_bytearray_inputStream_range": 3,
+        "__kk_input_stream_read": 1,
+        "__kk_input_stream_available_throwing": 1,
+        "__kk_input_stream_skip": 2,
+        "__kk_input_stream_read_bytes": 2,
+        "__kk_input_stream_read_range": 4,
+        "__kk_input_stream_readAllBytes": 1,
+        "__kk_input_stream_mark": 2,
+        "__kk_input_stream_reset": 1,
+        "__kk_input_stream_mark_supported": 1,
+        "__kk_input_stream_close_throwing": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_encodeToByteArray_range_flat": 3,
         "__kk_builder_list_new": 1,
@@ -836,6 +849,45 @@ enum WasmRuntimeHelpers {
              "__kk_uLongArray_size":
             extraLocals = 0
             emitLoadMetaBody(&code)
+        case "__kk_bytearrayinputstream_new":
+            extraLocals = 3
+            emitByteInputNewBody(&code, ctx: ctx, name: name)
+        case "__kk_bytearray_inputStream":
+            extraLocals = 3
+            emitByteInputNewBody(&code, ctx: ctx, name: name)
+        case "__kk_bytearray_inputStream_range":
+            extraLocals = 3
+            emitByteInputNewBody(&code, ctx: ctx, name: name)
+        case "__kk_input_stream_read":
+            extraLocals = 2
+            emitByteInputReadBody(&code, ctx: ctx)
+        case "__kk_input_stream_available_throwing":
+            extraLocals = 0
+            emitByteInputSimpleBody(&code, ctx: ctx, name: name)
+        case "__kk_input_stream_skip":
+            extraLocals = 1
+            emitByteInputSimpleBody(&code, ctx: ctx, name: name)
+        case "__kk_input_stream_read_bytes":
+            extraLocals = 0
+            emitByteInputReadBytesBody(&code, ctx: ctx)
+        case "__kk_input_stream_read_range":
+            extraLocals = 2
+            emitByteInputReadRangeBody(&code, ctx: ctx)
+        case "__kk_input_stream_readAllBytes":
+            extraLocals = 2
+            emitByteInputReadAllBody(&code, ctx: ctx)
+        case "__kk_input_stream_mark":
+            extraLocals = 0
+            emitByteInputSimpleBody(&code, ctx: ctx, name: name)
+        case "__kk_input_stream_reset":
+            extraLocals = 0
+            emitByteInputSimpleBody(&code, ctx: ctx, name: name)
+        case "__kk_input_stream_mark_supported":
+            extraLocals = 0
+            emitByteInputSimpleBody(&code, ctx: ctx, name: name)
+        case "__kk_input_stream_close_throwing":
+            extraLocals = 0
+            emitByteInputSimpleBody(&code, ctx: ctx, name: name)
         case "__kk_kotlin_version_current":
             extraLocals = 0
             let version = CodegenPhase.targetKotlinLanguageVersion
