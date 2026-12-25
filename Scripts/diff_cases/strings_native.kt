@@ -4672,6 +4672,62 @@ private fun caseTextReduceOrNull() {
     println(reduceEdgeCharSequenceOrNull("abc") ?: 'x')
     println("abcd".reduceOrNull { acc, ch -> if (acc == 'a') acc else ch } ?: 'x')
     println("".reduceOrNull { acc, ch -> acc } ?: 'x')
+    class IndexedForwardText(initial: String, private val atZero: String?) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            val char = value[index]
+            if (index == 0 && atZero != null) value = atZero
+            return char
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    val scenarios = listOf(
+        Triple("ab", "abz", null), Triple("abc", "a", null), Triple("abc", "", null),
+        Triple("ab", null, "abz"), Triple("abc", null, "a"), Triple("abc", null, null),
+        Triple("\u0000", null, null), Triple("a\u0000", null, null), Triple("", "z", null)
+    )
+    for ((initial, atZero, atCallback) in scenarios) {
+        for (nullable in listOf(false, true)) {
+            val receiver = IndexedForwardText(initial, atZero)
+            var calls = 0
+            val operation: (Int, Char, Char) -> Char = { index, acc, char ->
+                receiver.events.add("op:$index:${acc.code}:${char.code}")
+                if (calls++ == 0 && atCallback != null) receiver.value = atCallback
+                char
+            }
+            try {
+                val result = if (nullable) receiver.reduceIndexedOrNull(operation) else receiver.reduceIndexed(operation)
+                println(result?.code)
+            } catch (_: IndexOutOfBoundsException) { println("reduceIndexed:index-error") }
+            catch (error: UnsupportedOperationException) { println(error.message) }
+            println(receiver.events)
+        }
+    }
+    for (nullable in listOf(false, true)) {
+        val receiver = IndexedForwardText("ab", null)
+        val operation: (Int, Char, Char) -> Char = { index, acc, char ->
+            receiver.events.add("op:$index:${acc.code}:${char.code}")
+            error("reduceIndexed:callback")
+        }
+        try {
+            if (nullable) receiver.reduceIndexedOrNull(operation) else receiver.reduceIndexed(operation)
+        } catch (error: IllegalStateException) { println(error.message) }
+        println(receiver.events)
+    }
+    fun reduceIndexedForwardReturn(): String {
+        "ab".reduceIndexed { _, _, _ -> return "reduceIndexed:nonlocal" }
+        return "missed"
+    }
+    fun reduceIndexedForwardNullableReturn(): String {
+        "ab".reduceIndexedOrNull { _, _, _ -> return "reduceIndexedOrNull:nonlocal" }
+        return "missed"
+    }
+    println(reduceIndexedForwardReturn())
+    println(reduceIndexedForwardNullableReturn())
 }
 
 private fun caseTextIndexOfAnyDefaults() {
