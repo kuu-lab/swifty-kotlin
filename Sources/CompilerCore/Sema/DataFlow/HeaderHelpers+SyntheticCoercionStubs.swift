@@ -212,7 +212,16 @@ extension DataFlowSemaPhase {
                 ("toUByte", "kk_int_to_ubyte", types.shortType, types.ubyteType),
                 ("toUShort", "kk_int_to_ushort", types.shortType, types.ushortType),
             ]
+            let byteOwner = kotlinPkg + [interner.intern("Byte")]
+            let shortOwner = kotlinPkg + [interner.intern("Short")]
             for stub in smallIntegerConversions {
+                // The identity rows retain their compiler-provided copy semantics.
+                if stub.link != "kk_primitive_identity" {
+                    let owner = stub.receiver == types.byteType ? byteOwner : shortOwner
+                    if nativeSourceIndex.contains(owner: owner, name: interner.intern(stub.name), arity: 0) {
+                        continue
+                    }
+                }
                 coercions.fn(stub.name, stub.link, on: stub.receiver, ret: stub.result)
             }
 
