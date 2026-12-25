@@ -270,6 +270,45 @@ struct RuntimeEncodeDecodeTests {
                 "Malformed UTF-8 should produce replacement character, got: \(decoded ?? "nil")")
     }
 
+    @Test
+    func testNonStrictUtf8ReplacementMatchesJvmMalformedSequenceGrouping() {
+        let cases: [([Int], [UInt16])] = [
+            ([], []),
+            ([0x41], [0x0041]),
+            ([0xef, 0xbb, 0xbf], [0xfeff]),
+            ([0xed, 0xa0], [0xfffd]),
+            ([0xed, 0xa0, 0x80], [0xfffd]),
+            ([0xed, 0xaf, 0xbf, 0x41], [0xfffd, 0x0041]),
+            ([0xed, 0xbf, 0xbf, 0xc2, 0xa2], [0xfffd, 0x00a2]),
+            ([0xed, 0xa0, 0xc2, 0x80], [0xfffd, 0x0080]),
+            ([0xed, 0xa0, 0x80, 0xed, 0xb0, 0x80], [0xfffd, 0xfffd]),
+            ([0xe0, 0x80, 0x80], [0xfffd, 0xfffd, 0xfffd]),
+            ([0xf0, 0x8f, 0xbf, 0xbf], [0xfffd, 0xfffd, 0xfffd, 0xfffd]),
+            ([0xe2, 0x82], [0xfffd]),
+            ([0xc3, 0x28], [0xfffd, 0x0028]),
+            ([0xf0, 0x9f, 0x98, 0x80, 0xee, 0xa0, 0x80, 0xee, 0x80, 0x80], [0xd83d, 0xde00, 0xe800, 0xe000]),
+        ]
+        for (bytes, expected) in cases {
+            for raw in [makeListRaw(bytes), makeArrayRaw(bytes)] {
+                #expect(runtimeStringUTF16CodeUnits(__kk_bytearray_decodeToString(raw)) == expected,
+                        "bytes=\(bytes)")
+            }
+            let wrapped = [65] + bytes + [66]
+            for raw in [makeListRaw(wrapped), makeArrayRaw(wrapped)] {
+                var thrown = 0
+                let range = __kk_bytearray_decodeToString_range(raw, 1, 1 + bytes.count, &thrown)
+                #expect(thrown == 0)
+                #expect(runtimeStringUTF16CodeUnits(range) == expected, "bytes=\(bytes)")
+                let flagged = __kk_bytearray_decodeToString_range_throw(raw, 1, 1 + bytes.count, 0, &thrown)
+                #expect(thrown == 0)
+                #expect(runtimeStringUTF16CodeUnits(flagged) == expected, "bytes=\(bytes)")
+                let cString = __kk_byteArray_toKString(raw, 1, 1 + bytes.count, 0, &thrown)
+                #expect(thrown == 0)
+                #expect(runtimeStringUTF16CodeUnits(cString) == expected, "bytes=\(bytes)")
+            }
+        }
+    }
+
     // MARK: - decodeToString: empty array
 
     @Test

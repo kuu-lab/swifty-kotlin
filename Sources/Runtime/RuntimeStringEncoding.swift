@@ -230,7 +230,13 @@ private func runtimeDecodeUTF8Bytes(
         outThrown?.pointee = runtimeAllocateMalformedInputException()
         return runtimeMakeStringRaw("")
     }
-    return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.encode(String(decoding: bytes, as: UTF8.self)))
+    return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.encode(runtimeDecodeUTF8ReplacingInvalidBytes(bytes)))
+}
+
+// Use the JVM decoder's replacement grouping only when validation fails;
+// the normal valid UTF-8 path needs no intermediate UTF-16 buffer.
+private func runtimeDecodeUTF8ReplacingInvalidBytes(_ bytes: [UInt8]) -> String {
+    String(validating: bytes, as: UTF8.self) ?? runtimeDecodeJavaCharsetUTF8(bytes)
 }
 
 private func runtimeDecodeByteArrayRange(
@@ -268,7 +274,7 @@ public func __kk_bytearray_decodeToString(_ arrRaw: Int) -> Int {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_bytearray_decodeToString received invalid byte array handle \(arrRaw)")
     }
     let bytes = elements.map { UInt8(truncatingIfNeeded: $0) }
-    let decoded = String(decoding: bytes, as: UTF8.self)
+    let decoded = runtimeDecodeUTF8ReplacingInvalidBytes(bytes)
     return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.encode(decoded))
 }
 
