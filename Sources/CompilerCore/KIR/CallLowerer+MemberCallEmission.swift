@@ -1139,6 +1139,11 @@ extension CallLowerer {
                 arguments: &finalArguments
             )
         }
+        adaptBufferedReaderRuntimeCallback(
+            callee: loweredCallee, sourceArgExprs: sourceArgExprs,
+            arguments: &finalArguments, sema: sema, arena: arena,
+            interner: interner, instructions: &instructions
+        )
         let isStringRuntimeHOFCallee = switch loweredCalleeText {
         case "kk_string_indexOfFirst",
              "kk_string_indexOfLast":

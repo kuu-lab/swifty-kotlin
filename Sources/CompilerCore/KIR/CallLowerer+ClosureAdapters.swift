@@ -332,6 +332,32 @@ extension CallLowerer {
         return [fnPtrExpr, envPtrExpr]
     }
 
+    /// BufferedReader's native callbacks use an explicit closure ABI.
+    /// Expand known raw callable metadata while it is still available.
+    /// Boxed and opaque values retain their normal runtime dispatch: the
+    /// reader bridge's invocation helper resolves such values itself.
+    func adaptBufferedReaderRuntimeCallback(
+        callee: InternedString,
+        sourceArgExprs: [ExprID],
+        arguments: inout [KIRExprID],
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) {
+        guard callee == interner.intern("__kk_buffered_reader_useLines")
+                || callee == interner.intern("__kk_buffered_reader_forEachLine"),
+              sourceArgExprs.count == 1, arguments.count == 2,
+              let info = driver.ctx.callableValueInfo(for: arguments[1]),
+              !info.isFunctionValueBox
+        else { return }
+        let callback = makeCollectionHOFExpandedArguments(
+            loweredArgID: arguments[1], argExprID: sourceArgExprs[0],
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
+        arguments = [arguments[0]] + callback
+    }
+
     private func makeClosureRawArgument(
         callableInfo: KIRCallableValueInfo?,
         sema: SemaModule,
