@@ -42,15 +42,16 @@ enum JVMBuiltins {
         func property(_ name: String, _ type: Data) -> Data {
             var p = Proto(); p.int(11, 550); p.int(2, index(name)); p.data(3, type); p.int(7, 38); return p.bytes
         }
-        func declaration(_ name: String, flags: Int = 6, parameters: [(String, Int)] = [], supertypes: [Data] = [], functions: [Data] = [], properties: [Data] = [], constructor: [(String, Data)]? = nil, nestedClasses: [String] = []) {
+        func declaration(_ name: String, flags: Int = 6, parameters: [(String, Int)] = [], supertypes: [Data] = [], functions: [Data] = [], properties: [Data] = [], constructor: [(String, Data)]? = nil, secondaryConstructors: [[(String, Data)]] = [], nestedClasses: [String] = []) {
             var p = Proto(); p.int(1, flags); p.int(3, qualified(name))
             for (i, pair) in parameters.enumerated() {
                 var t = Proto(); t.int(1, i); t.int(2, index(pair.0)); t.int(4, pair.1); t.data(5, type("kotlin/Any", nullable: true)); p.data(5, t.bytes)
             }
             for type in supertypes { p.data(6, type) }
             for nestedClass in nestedClasses { p.int(7, index(nestedClass)) }
-            if let constructor {
-                var c = Proto(); c.int(1, 6)
+            let constructors = (constructor.map { [(6, $0)] } ?? []) + secondaryConstructors.map { (22, $0) }
+            for (flags, constructor) in constructors {
+                var c = Proto(); c.int(1, flags)
                 for (name, type) in constructor {
                     var parameter = Proto()
                     parameter.int(2, index(name))
@@ -123,7 +124,8 @@ enum JVMBuiltins {
             root.declaration("kotlin/" + name + "Array", supertypes: [any], functions: [
                 root.function("get", own, [("index", int)], flags: 262),
                 root.function("set", root.type("kotlin/Unit"), [("index", int), ("value", own)], flags: 262),
-            ], properties: [root.property("size", int)], constructor: [("size", int)])
+            ], properties: [root.property("size", int)], constructor: [("size", int)],
+                             secondaryConstructors: [[("size", int), ("init", root.type("kotlin/Function1", [int, own]))]])
         }
         root.declaration("kotlin/CharSequence", flags: 102, supertypes: [any], functions: [root.function("get", root.type("kotlin/Char"), [("index", int)], flags: 294)], properties: [root.property("length", int)])
         root.declaration("kotlin/String", supertypes: [root.type("kotlin/CharSequence"), root.type("kotlin/Comparable", [root.type("kotlin/String")])], functions: [root.function("plus", root.type("kotlin/String"), [("other", root.type("kotlin/Any", nullable: true))], flags: 262)])
