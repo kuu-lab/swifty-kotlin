@@ -167,6 +167,16 @@ def frame (components : List (List UInt8)) (member : List UInt8) : ByteArray :=
 example : decodeFrame (frame (kotlinType "Int") (lit "MAX_VALUE")).toList =
     some (kotlinType "Int", lit "MAX_VALUE") := by decide +kernel
 
+-- Preserve component order, empty components, member tail, and strict truncation.
+example : decodeFrame (frame [[], lit "A", [], lit "B"] (lit "tail")).toList =
+    some ([[], lit "A", [], lit "B"], lit "tail") := by decide +kernel
+example : decodeFrame (frame [] (lit "member")).toList = some ([], lit "member") := by decide +kernel
+example : readComponents 0 [255, 1] = some ([], [255, 1]) := by decide +kernel
+example : readComponents 1 [0, 0, 0] = none := by decide +kernel
+example : readComponents 1 [0, 0, 0, 2, 65] = none := by decide +kernel
+example : readComponents 2 [0, 0, 0, 1, 65, 0, 0, 0] = none := by decide +kernel
+example : decodeFrame [255, 255, 255, 255] = none := by decide +kernel
+
 example : run ⟨frame (kotlinType "Int") (lit "MAX_VALUE"), false⟩ = ⟨1, 0, 0x7FFFFFFF⟩ := by decide +kernel
 example : run ⟨frame (kotlinType "ULong") (lit "MAX_VALUE"), false⟩ = ⟨2, 9, 0xFFFFFFFFFFFFFFFF⟩ := by decide +kernel
 example : run ⟨frame (kotlinType "UShort") (lit "MAX_VALUE"), false⟩ = ⟨1, 11, 0xFFFFFFFF⟩ := by decide +kernel
