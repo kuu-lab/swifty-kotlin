@@ -48,7 +48,11 @@ extension NativeEmitter {
 
         // LLVM compares C-name bytes, not Swift String's canonical Unicode equivalence.
         private static func linkKey(_ name: String) -> Data {
-            Data(name.utf8.prefix { $0 != 0 })
+            name.utf8.withContiguousStorageIfAvailable { bytes -> Data in
+                let count = bytes.firstIndex(of: 0) ?? bytes.count
+                guard count > 0, let start = bytes.baseAddress else { return Data() }
+                return Data(bytes: start, count: count)
+            } ?? Data(name.utf8.prefix { $0 != 0 })
         }
 
         func symbol(named linkName: String) -> SymbolID? {
