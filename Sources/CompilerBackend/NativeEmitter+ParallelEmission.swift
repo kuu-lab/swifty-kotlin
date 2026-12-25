@@ -87,7 +87,8 @@ extension NativeEmitter {
 
     func emitPartitionedObjects(
         outputObjectsDir: String,
-        moduleName: String
+        moduleName: String,
+        reportPlan: Bool = false
     ) throws -> [String] {
         let runtimeCallbackRawABISymbols = Self.collectRuntimeCallbackRawABISymbols(
             module: module,
@@ -99,6 +100,11 @@ extension NativeEmitter {
             return (names, names.sorted { $0.1 < $1.1 })
         }
         guard canEmitFunctionBodiesInParallel(emittableCount: emittableFunctions.count) else {
+            if reportPlan {
+                NativeObjectPartitionPlanReceipt.write(NativeObjectPartitionPlanReceipt.unavailableLine(
+                    target: targetTripleString(), opt: optLevel.rawValue, reason: "partition-eligibility"
+                ))
+            }
             let relPath = "objects/\(moduleName)_0.o"
             try emitObject(outputPath: outputObjectsDir + "/\(moduleName)_0.o", bitcodeOutputPath: nil)
             return [relPath]
@@ -122,6 +128,18 @@ extension NativeEmitter {
         let plan = optimizedPlan + startupPlan
         let buckets = plan.map { partition in partition.0.map { emittableFunctions[$0] } }
         let partitionCount = buckets.count
+        if reportPlan {
+            let receipt = NativeObjectPartitionPlanReceipt.measure(
+                partitions: plan.map(\.0), instructionBudget: maxInstructionsPerObjectPartition,
+                weightAt: { emittableFunctions[$0].0.body.count }
+            )
+            NativeObjectPartitionPlanReceipt.write(receipt.line(
+                target: targetTripleString(), opt: optLevel.rawValue, schedule: "parallel",
+                bodyWorkers: workerCount, functions: emittableFunctions.count,
+                instructionBudget: maxInstructionsPerObjectPartition, bodyPartitions: partitionCount,
+                startupPartitions: startupPlan.count
+            ))
+        }
 
         let primaryRelPath = "objects/\(moduleName)_0.o"
         let primaryOutPath = outputObjectsDir + "/\(moduleName)_0.o"
