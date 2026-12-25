@@ -204,7 +204,12 @@ public fun ByteArray.decodeToString(): String = __stringFromUtf8(this, 0, size)
 2. packaged artifact が見つからない場合は、target・compiler version・bundled source hash・
    compiler binary fingerprint ごとに標準ユーザーcache（macOS は `~/Library/Caches`、Linux は `~/.cache`）へ
    `stdlib-only` build を一度だけ生成する。cache root は `KSWIFTK_STDLIB_CACHE_DIR` で
-   上書きできる（sandbox・テスト分離用）。異なる compiler fingerprint は別々の artifact
+   上書きできる（sandbox・テスト分離用）。Swift テストの TestStdlibCache も、この変数が設定された場合は
+   同じディレクトリを使用する（未設定時は従来通り各作業コピーの `.build`）。
+   複数の作業コピーから同一の検証済みテスト実行イメージで起動する場合、絶対パスで共通 root を指定すると
+   既存の厳密な content key と lock によって重複生成を避けられる。
+   CLI とテストの artifact は異なる形式・名前のままで、相互流用を行わない。
+   異なる compiler fingerprint は別々の artifact
    path を使い、同じ cache key の初回生成では cross-process lock を保持する。build は
    試行ごとの `.building-<pid>-<uuid>` staging に行い、検証済みの完成品だけを move するため、
    中断・失敗したコンパイルは `.lock` と残骸 staging だけを残し、cache を破損しない。
