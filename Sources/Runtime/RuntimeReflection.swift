@@ -879,24 +879,20 @@ func __kk_kfunction_call_vararg(
 
 
 func runtimeKTypeProjectionToString(_ box: RuntimeKTypeProjectionBox) -> String {
-    if box.variance == nil {
-        return "*"
-    }
+    guard let variance = box.variance else { return "*" }
     let typeString: String
     if box.typeRaw == 0 || box.typeRaw == runtimeNullSentinelInt {
         typeString = "kotlin.Any"
     } else {
         typeString = runtimeKTypeToString(raw: box.typeRaw)
     }
-    switch box.variance {
+    switch variance {
     case .in:
         return "in \(typeString)"
     case .out:
         return "out \(typeString)"
     case .invariant:
         return typeString
-    case nil:
-        return "*"
     }
 }
 
