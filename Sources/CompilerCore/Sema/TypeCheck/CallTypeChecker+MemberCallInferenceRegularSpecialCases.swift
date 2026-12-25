@@ -80,6 +80,24 @@ extension CallTypeChecker {
                )
                : memberProperty
         {
+            // A direct nullable receiver cannot invoke the non-null member
+            // getter. Give a lexically visible nullable extension its normal
+            // applicability tier before diagnosing the unsafe member access.
+            if !request.safeCall, !isSuperCall,
+               request.sema.types.nullability(of: lookupReceiverType) == .nullable,
+               let extensionType = resolveExtensionPropertyGetter(
+                   id: request.id,
+                   calleeName: request.calleeName,
+                   range: request.range,
+                   receiverType: lookupReceiverType,
+                   expectedType: request.expectedType,
+                   ctx: request.ctx,
+                   requireInScope: true
+               )
+            {
+                request.sema.bindings.bindExprType(request.id, type: extensionType)
+                return extensionType
+            }
             var propResult = boundPropResult
             if driver.pendingPropertyTypes.contains(propResult.symbol) {
                 driver.resolveInferredPropertyType(for: propResult.symbol)
@@ -248,7 +266,13 @@ extension CallTypeChecker {
         if !isClassNameReceiver, isChannelReceiver {
             switch (request.calleeName, request.args.count) {
             case (request.knownNames.receive, 0) where request.ast.arena.isExplicitCall(request.id) && request.explicitTypeArgs.isEmpty:
-                guard receiverClassifier.isKotlinxCoroutinesChannelType(lookupReceiverType) else {
+                // A direct nullable receiver may have an applicable nullable
+                // extension, or it may be an unsafe member call. Let ordinary
+                // overload resolution decide rather than binding an unguarded
+                // channel operation before checking receiver applicability.
+                guard receiverClassifier.isKotlinxCoroutinesChannelType(lookupReceiverType),
+                      request.safeCall || request.sema.types.nullability(of: lookupReceiverType) != .nullable
+                else {
                     break
                 }
                 driver.specialSuspendingCallNames[request.id] = request.interner.resolve(request.calleeName)

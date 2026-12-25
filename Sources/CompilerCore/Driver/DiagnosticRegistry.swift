@@ -164,10 +164,12 @@ enum DiagnosticRegistry {
         "CANNOT_WEAKEN_ACCESS_PRIVILEGE": ["KSWIFTK-SEMA-0478"],
         "CANNOT_CHANGE_ACCESS_PRIVILEGE": ["KSWIFTK-SEMA-0479"],
         "TOO_MANY_ARGUMENTS": ["KSWIFTK-SEMA-ANNOTATION-ARGUMENT-ARITY"],
+        "ANONYMOUS_FUNCTION_PARAMETER_WITH_DEFAULT_VALUE": ["KSWIFTK-SEMA-ANONYMOUS-DEFAULT-VALUE"],
         "NO_VALUE_FOR_PARAMETER": [
             "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-ARITY", "KSWIFTK-SEMA-0480",
         ],
         "DATA_CLASS_COPY_VISIBILITY": ["KSWIFTK-SEMA-DATA-COPY-VISIBILITY"],
+        "USELESS_VARARG_ON_PARAMETER": ["KSWIFTK-SEMA-USELESS-ANONYMOUS-VARARG"],
         "NOT_YET_SUPPORTED_LOCAL_INLINE_FUNCTION": ["KSWIFTK-SEMA-0400"],
     ]
 
@@ -632,6 +634,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "Cannot access 'this' before the instance has been initialized."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-USELESS-ANONYMOUS-VARARG",
+            pass: "SEMA",
+            defaultSeverity: .warning,
+            summary: "The vararg modifier is ignored on parameters of anonymous functions."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-UNCHECKED-CAST",
@@ -1235,6 +1243,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "Generated data class componentN() conflicts with a supertype member."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-ANONYMOUS-DEFAULT-VALUE",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Anonymous functions cannot specify default values for their parameters."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0443",

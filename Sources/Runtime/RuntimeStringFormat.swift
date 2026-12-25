@@ -467,8 +467,9 @@ private func runtimeParseFormatToken(_ characters: [Character], start: Int) thro
         runtimeUnknownFormatConversion(characters[start + 1])
     }
 
+    // Java Formatter numeric syntax is ASCII [0-9], not Unicode Number.
     let initialDigitsStart = cursor
-    while cursor < characters.count, characters[cursor].isNumber {
+    while cursor < characters.count, characters[cursor].isASCII, characters[cursor].isNumber {
         cursor += 1
     }
     var explicitArgumentIndex: Int?
@@ -501,7 +502,7 @@ private func runtimeParseFormatToken(_ characters: [Character], start: Int) thro
     }
 
     let widthStart = cursor
-    while cursor < characters.count, characters[cursor].isNumber {
+    while cursor < characters.count, characters[cursor].isASCII, characters[cursor].isNumber {
         cursor += 1
     }
     var width: Int?
@@ -520,7 +521,7 @@ private func runtimeParseFormatToken(_ characters: [Character], start: Int) thro
     if cursor < characters.count, characters[cursor] == "." {
         cursor += 1
         let precisionStart = cursor
-        while cursor < characters.count, characters[cursor].isNumber {
+        while cursor < characters.count, characters[cursor].isASCII, characters[cursor].isNumber {
             cursor += 1
         }
         if precisionStart < cursor {

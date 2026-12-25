@@ -27,6 +27,26 @@ private fun <T> observeNoReflectText(value: T) {
     println(text)
 }
 
+private class SortObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequenceSortedSet() {
+    val b = StringBuilder("bcaa")
+    val s: CharSequence = b
+    val sorted: java.util.SortedSet<Char> = s.toSortedSet()
+    println(sorted); println(sorted.first()); println(sorted.last()); println(sorted.comparator() == null)
+    println(sorted.headSet('c')); println(sorted.tailSet('b')); println(sorted.subSet('a','c'))
+    b.append('d'); sorted.add('x'); println(sorted); println(b)
+    val empty: CharSequence = ""; val e = empty.toSortedSet(); println(e.isEmpty()); e.add('q'); println(e)
+    val observed = SortObserved("baab"); println(observed.toSortedSet()); println("${observed.lengths}:${observed.reads}")
+    val surrogate: CharSequence = "😀A😀"; val ss = surrogate.toSortedSet(); println(ss.size); println(ss.first().code); println(ss.last().code)
+}
+
 private fun caseTextSetMaterializationWithoutReflect() {
     val empty: CharSequence = ""
     val sequence: CharSequence = StringBuilder("bcabbc")
@@ -35,6 +55,27 @@ private fun caseTextSetMaterializationWithoutReflect() {
     println(unbound(empty) === emptySet<Char>())
     println(unbound("z"))
     println(bound())
+}
+
+private class MaterialObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequenceMutableMaterialization() {
+    val b = StringBuilder("baab")
+    val s: CharSequence = b
+    val a: MutableList<Char> = s.toMutableList()
+    val h: HashSet<Char> = s.toHashSet()
+    println(a); println(h.contains('a')); println(h.contains('b')); println(h.size)
+    a.add('x'); h.remove('b'); h.add('x'); b.append('q'); println(a); println(h.contains('x')); println(h.contains('b')); println(b)
+    val empty: CharSequence = ""; val l = empty.toMutableList(); val k = empty.toHashSet(); l.add('Z'); k.add('Z'); println(l); println(k.contains('Z'))
+    val x = MaterialObserved("abc"); println(x.toMutableList()); println("${x.lengths}:${x.reads}")
+    val y = MaterialObserved("aba"); val ys = y.toHashSet(); println(ys.size); println("${y.lengths}:${y.reads}")
+    val z: CharSequence = "😀"; val units = z.toMutableList(); println(units[0].code); println(units[1].code); println(z.toHashSet().size)
 }
 
 private fun caseTextListMaterializationWithoutReflect() {
@@ -244,11 +285,28 @@ private fun caseCharSequenceFlatMapWithoutReflect() {
     println("".flatMap { listOf(it) })
 }
 
+private fun caseCharISOControlBoundaries() {
+    var count = 0
+    for (code in 0..65535) {
+        if (code.toChar().isISOControl()) {
+            println(code)
+            count++
+        }
+    }
+    println(count)
+}
+
 fun main() {
+    println("[char_iso_control_boundaries]")
+    caseCharISOControlBoundaries()
     println("[text_set_materialization_without_reflect]")
     caseTextSetMaterializationWithoutReflect()
+    println("[char_sequence_sorted_set]")
+    caseCharSequenceSortedSet()
     println("[text_list_materialization_without_reflect]")
     caseTextListMaterializationWithoutReflect()
+    println("[char_sequence_mutable_materialization]")
+    caseCharSequenceMutableMaterialization()
     println("[text_predicate_slices_without_reflect]")
     casePredicateSlicesWithoutReflect()
     println("[text_filtering_without_reflect]")
