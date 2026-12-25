@@ -387,15 +387,15 @@ final class InlineExpansionIndex {
 
 struct InlineCalleeFacts {
     let reboundParamSymbols: Set<SymbolID>
-    var bodyOwnsNonLocalReturn = false
-    var inlineReturnCount = 0
-    var hasReturnIfEqual = false
-    var hasValueReturn = false
-    var mergeSlotExprs: Set<KIRExprID> = []
+    let bodyOwnsNonLocalReturn: Bool
+    let inlineReturnCount: Int
+    let hasReturnIfEqual: Bool
+    let hasValueReturn: Bool
+    let mergeSlotExprs: Set<KIRExprID>
     var lambdaParamSymbols: Set<SymbolID> = []
     var lambdaParamByCalleeName: [InternedString: SymbolID] = [:]
     var usesErasedLambdaABI = false
-    var bodyLabelIDs: [Int32] = []
+    let bodyLabelIDs: [Int32]
 
     init(function: KIRFunction, sema: SemaModule?) {
         let instructionFacts = requireLeanResult(LeanParser.inlineCalleeInstructionFacts(in: function))
@@ -405,13 +405,9 @@ struct InlineCalleeFacts {
         hasReturnIfEqual = instructionFacts.hasReturnIfEqual
         hasValueReturn = instructionFacts.hasValueReturn
         mergeSlotExprs = instructionFacts.mergeSlotExprs
-        for instruction in function.body {
-            switch instruction {
-            case let .label(id):
-                bodyLabelIDs.append(id)
-            default:
-                break
-            }
+        bodyLabelIDs = function.body.compactMap { instruction in
+            guard case let .label(id) = instruction else { return nil }
+            return id
         }
 
         guard let sema else { return }
