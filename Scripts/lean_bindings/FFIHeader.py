@@ -35,6 +35,8 @@ def normalize(type_text, where):
 def prototypes(ir_file):
     found = {}
     for line in Path(ir_file).read_text().splitlines():
+        if PREFIX not in line:
+            continue
         match = PROTOTYPE.match(line.strip())
         if match is None:
             continue
@@ -43,7 +45,10 @@ def prototypes(ir_file):
         result = normalize(match.group("result"), where)
         params = [part for part in match.group("params").split(",") if part.strip()]
         params = [normalize(param, where) for param in params if param.strip() != "void"]
-        found[name] = (result, params)
+        signature = (result, params)
+        previous = found.setdefault(name, signature)
+        if previous != signature:
+            raise ValueError(f"{where}: conflicting prototypes within Lean module: {previous} vs {signature}")
     return found
 
 

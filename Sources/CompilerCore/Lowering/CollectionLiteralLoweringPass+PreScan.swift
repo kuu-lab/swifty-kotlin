@@ -152,8 +152,8 @@ extension CollectionLiteralLoweringSupport {
             }
         }
         propagateCollectionOperation(
-            callee: callee, arguments: arguments, result: result, lookup: lookup,
-            state: &state
+            symbol: symbol, callee: callee, arguments: arguments, result: result,
+            lookup: lookup, sema: sema, state: &state
         )
     }
 
@@ -168,6 +168,28 @@ extension CollectionLiteralLoweringSupport {
         state: inout CollectionRewriteState
     ) {
         guard let result else { return }
+        // Sorted-set construction must not tag ordinary user objects just
+        // because their selected factory or constructor uses a familiar name.
+        // Unbound compatibility calls retain the existing classification.
+        if let symbol, let sema, let declaration = sema.symbols.symbol(symbol) {
+            if callee == lookup.sortedSetOfName,
+               declaration.kind != .function
+                   || declaration.fqName != [lookup.kotlinName, interner.intern("collections"), callee]
+            {
+                return
+            }
+            if callee == lookup.treeSetName {
+                let owner = [interner.intern("java"), interner.intern("util"), callee]
+                switch declaration.kind {
+                case .constructor:
+                    guard declaration.fqName == owner + [lookup.initName] else { return }
+                case .class, .typeAlias:
+                    guard declaration.fqName == owner else { return }
+                default:
+                    return
+                }
+            }
+        }
         let mutableMapConstructorName = stdlibMutableMapConstructorName(
             symbol: symbol,
             callee: callee,
@@ -256,10 +278,12 @@ extension CollectionLiteralLoweringSupport {
     }
 
     private func propagateCollectionOperation(
+        symbol: SymbolID?,
         callee: InternedString,
         arguments: [KIRExprID],
         result: KIRExprID?,
         lookup: CollectionLiteralLookupTables,
+        sema: SemaModule?,
         state: inout CollectionRewriteState
     ) {
         guard let result, let source = arguments.first,
@@ -276,8 +300,32 @@ extension CollectionLiteralLoweringSupport {
                 rangeReceiver: state.rangeExprIDs.contains(source.rawValue)
             )
         ))
-        if facts.addList { state.listExprIDs.insert(result.rawValue) }
+        if facts.addList,
+           !selectedCallReturnsUntrackedNominal(symbol: symbol, sema: sema, lookup: lookup)
+        {
+            state.listExprIDs.insert(result.rawValue)
+        }
         if facts.addMap { state.mapExprIDs.insert(result.rawValue) }
+    }
+
+    /// Name-based propagation cannot turn a selected source declaration
+    /// returning an ordinary nominal object into a runtime list.
+    /// Unknown, generic and synthetic compatibility results are unchanged.
+    private func selectedCallReturnsUntrackedNominal(
+        symbol: SymbolID?,
+        sema: SemaModule?,
+        lookup: CollectionLiteralLookupTables
+    ) -> Bool {
+        guard let symbol, let sema,
+              sema.symbols.isSourceBackedSymbol(symbol),
+              !sema.symbols.isSyntheticStubSymbol(symbol),
+              let signature = sema.symbols.functionSignature(for: symbol),
+              case .classType = sema.types.kind(of: signature.returnType),
+              let (_, returnClass) = resolveClassTypeSymbol(signature.returnType, sema: sema)
+        else {
+            return false
+        }
+        return trackedStaticTypeKind(of: returnClass, lookup: lookup) == nil
     }
 
     private func handleVirtualCallInstruction(

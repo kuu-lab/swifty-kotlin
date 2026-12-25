@@ -680,35 +680,15 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: finalType)
             return finalType
 
-        case knownNames.single:
-            guard args.isEmpty else {
-                return nil
-            }
-            let singleType = receiverElementType
-            let finalType = safeCall ? sema.types.makeNullable(singleType) : singleType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-
-        case knownNames.mapMember, knownNames.filter, knownNames.collect,
-             knownNames.flatMapMerge:
-            let lambdaArgIndex: Int
-            if calleeName == knownNames.flatMapMerge && args.count == 2 {
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-                lambdaArgIndex = 1
-            } else if args.count == 1 {
-                lambdaArgIndex = 0
-            } else {
-                return nil
-            }
-            let expectsLambdaTypeConstraint = switch ast.arena.expr(args[lambdaArgIndex].expr) {
+        case knownNames.mapMember, knownNames.collect:
+            guard args.count == 1 else { return nil }
+            let expectsLambdaTypeConstraint = switch ast.arena.expr(args[0].expr) {
             case .callableRef:
                 false
             default:
                 true
             }
             let lambdaReturnType: TypeID = switch calleeName {
-            case knownNames.filter:
-                sema.types.booleanType
             case knownNames.collect:
                 sema.types.unitType
             default:
@@ -717,50 +697,22 @@ extension CallTypeChecker {
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [receiverElementType],
                 returnType: lambdaReturnType,
-                isSuspend: [knownNames.collect, knownNames.mapMember, knownNames.filter, knownNames.flatMapMerge].contains(calleeName),
+                isSuspend: [knownNames.collect, knownNames.mapMember].contains(calleeName),
                 nullability: .nonNull
             )))
             if expectsLambdaTypeConstraint {
-                _ = driver.inferExpr(args[lambdaArgIndex].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
+                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
             } else {
-                _ = driver.inferExpr(args[lambdaArgIndex].expr, ctx: ctx, locals: &locals)
+                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
             }
 
             if calleeName != knownNames.collect {
                 sema.bindings.markFlowExpr(id)
                 let resultElementType: TypeID = if calleeName == knownNames.mapMember,
-                                                   case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[lambdaArgIndex].expr),
+                                                   case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr),
                                                    let mappedType = sema.bindings.exprType(for: bodyExpr)
                 {
                     mappedType
-                } else if calleeName == knownNames.flatMapMerge,
-                          case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[lambdaArgIndex].expr)
-                {
-                    if let elem = sema.bindings.flowElementType(forExpr: bodyExpr) {
-                        elem
-                    } else if case .nameRef = ast.arena.expr(bodyExpr),
-                              let sym = sema.bindings.identifierSymbol(for: bodyExpr),
-                              let elem = sema.bindings.flowElementType(forSymbol: sym)
-                    {
-                        elem
-                    } else if let bodyType = sema.bindings.exprType(for: bodyExpr),
-                              let flowClassSymbol = sema.symbols.lookup(fqName: [
-                                  ctx.interner.intern("kotlinx"), ctx.interner.intern("coroutines"),
-                                  ctx.interner.intern("flow"), ctx.interner.intern("Flow"),
-                              ]),
-                              case let .classType(classType) = sema.types.kind(of: sema.types.makeNonNullable(bodyType)),
-                              classType.classSymbol == flowClassSymbol,
-                              let firstArg = classType.args.first
-                    {
-                        switch firstArg {
-                        case let .invariant(t), let .out(t), let .in(t):
-                            t
-                        case .star:
-                            sema.types.anyType
-                        }
-                    } else {
-                        sema.types.anyType
-                    }
                 } else {
                     receiverElementType
                 }

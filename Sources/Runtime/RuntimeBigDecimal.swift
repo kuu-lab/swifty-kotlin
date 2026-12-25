@@ -410,6 +410,16 @@ public func __kk_bignum_multiply(
     }
 }
 
+/// Exact and MathContext division saturate the preferred scale for a zero
+/// dividend (after the zero-divisor check), as JDK BigDecimal does.
+private func runtimeZeroBigDecimalQuotient(preferredScale: Int) -> RuntimeBigDecimalParts {
+    RuntimeBigDecimalParts(
+        digits: "0",
+        negative: false,
+        scale: min(max(preferredScale, Int(Int32.min)), Int(Int32.max))
+    )
+}
+
 private func runtimeExactDivide(
     _ lhs: RuntimeBigDecimalParts,
     _ rhs: RuntimeBigDecimalParts
@@ -420,7 +430,7 @@ private func runtimeExactDivide(
     let (preferredScale, scaleOverflow) = lhs.scale.subtractingReportingOverflow(rhs.scale)
     guard !scaleOverflow else { throw RuntimeBigDecimalError.arithmetic("BigDecimal scale out of range") }
     if lhs.digits == "0" {
-        return RuntimeBigDecimalParts(digits: "0", negative: false, scale: preferredScale)
+        return runtimeZeroBigDecimalQuotient(preferredScale: preferredScale)
     }
 
     var numerator = lhs.digits
@@ -580,7 +590,7 @@ private func runtimeMathContextDivide(
     }
     let preferredScale = lhs.scale - rhs.scale
     if lhs.digits == "0" {
-        return RuntimeBigDecimalParts(digits: "0", negative: false, scale: preferredScale)
+        return runtimeZeroBigDecimalQuotient(preferredScale: preferredScale)
     }
     if precision == 0 {
         return try runtimeExactDivide(lhs, rhs)
