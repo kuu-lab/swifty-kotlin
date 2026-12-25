@@ -157,13 +157,34 @@ struct FlowTransformResolutionTests {
         })
     }
 
-    @Test(arguments: [true, false])
-    func missingImportDoesNotInventFlowFilter(includeStdlib: Bool) throws {
+    @Test(arguments: ["filter", "map"], [true, false])
+    func missingImportDoesNotInventFlowMapOrFilter(name: String, includeStdlib: Bool) throws {
         _ = try semaContext(from: """
         import kotlinx.coroutines.flow.Flow
-        fun missing(source: Flow<Int>) { source.filter { _: Int -> true } }
+        fun missing(source: Flow<Int>) { source.\(name) { _: Int -> true } }
         """, expecting: [.error("KSWIFTK-SEMA-0024")],
             includeStdlib: includeStdlib, allowDefaultStdlibLibrary: includeStdlib)
+    }
+
+    @Test func mapBindsTheDeclaredSuspendTransformAndResultType() throws {
+        let ctx = try semaContext(from: """
+        import kotlinx.coroutines.flow.Flow
+        import kotlinx.coroutines.flow.map
+        import kotlinx.coroutines.flow.map as formatted
+
+        suspend fun label(value: Int): String = value.toString()
+        fun direct(source: Flow<Int>): Flow<String> = source.map(transform = ::label)
+        fun safe(source: Flow<Int>?): Flow<String>? = source?.formatted<Int, String> { it.toString() }
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let sema = try #require(ctx.sema)
+        let qualifiedName = ["kotlinx", "coroutines", "flow", "map"].map(ctx.interner.intern)
+        let calls = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == qualifiedName
+        }
+        #expect(calls.count == 2)
+        #expect(calls.allSatisfy {
+            $0.substitutedTypeArguments == [sema.types.intType, sema.types.stringType] && $0.parameterMapping == [0: 0]
+        })
     }
 
 }

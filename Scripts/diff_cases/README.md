@@ -1,11 +1,19 @@
 # kotlinc E2E suites
 
-Prefer existing shared domain suites for new and migrated cases. Keep interacting behavior together
+Prefer existing shared domain suites for new and migrated cases. PR review emits
+an advisory for new ordinary root files of at most 65 lines; explicit backend
+or special execution contracts and compile-failure fixtures are not included.
+This is a review prompt, not a suite-count limit.
+Keep interacting behavior together
 in `fun caseXxx()` functions and call them from `main()`. Single-result cases
 print one `[case_name] <result>` line. Retained multi-observation bug cases
 print `[case_name]` before their output. `kotlinc` is the reference: the runner
 compares compilation, process exit code, and stdout. Catch expected exceptions
 in Kotlin and print the exception class as part of the case result.
+
+Keep Java Stream cases together in `java_streams.kt`; other Java API
+interop remains in `java_interop.kt`. Do not create separate per-regression
+stream files.
 
 Runtime cases must exit zero on both implementations as well as match stdout.
 For a test whose purpose is to exit deliberately, use `// DIFF_EXPECT_EXIT: N`
@@ -49,6 +57,10 @@ header `// XFAIL: reason` allows only a successful-run stdout mismatch; matching
 output reports XPASS and fails the run. Use it only for a tracked difference
 and remove it when the case matches `kotlinc`. The same backend markers apply
 to single-file runs. Nightly CI uses Kotlin 2.4.20 with JDK 21.
+
+`collection_construction.kt` groups Native collection factories, capacity, copy constructors,
+and builder/freeze behavior. Keep transformations and ordinary collection usage in
+`collections.kt` rather than creating per-regression files.
 
 Every strict JVM parity profile requires exactly one nonempty
 `// DIFF_JVM_RUNTIME_PARITY: <mode>` marker in the first eight lines, and
@@ -259,6 +271,11 @@ inputs into executable suites.
   `first` and `firstOrNull` would hide their ordinary implicit imports in a
   shared source file.
 
+- `bound_int_range_class_literal.kt` and `bound_range_class_identity.kt` retain
+  the original isolated executables. The minimal file has no explicit classifier
+  literal, and the identity matrix performs its initial erased lookup before
+  an explicit IntRange class literal. Combining either with other reflection
+  cases changes classifier metadata and first-lookup process state.
 - `mutable_set_bulk_add_priority.kt` tests file-scoped user overload precedence;
   adding its competing `MutableSet<Int>.addAll` extensions to `collections.kt`
   would change the candidate scope for other ordinary bulk-operation cases.

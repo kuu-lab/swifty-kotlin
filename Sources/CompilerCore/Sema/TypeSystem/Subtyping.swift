@@ -91,7 +91,10 @@ extension TypeSystem {
             case let .functionType(functionType):
                 return nullabilitySubtype(functionType.nullability, .nonNull)
             case let .typeParam(typeParam):
-                return nullabilitySubtype(typeParam.nullability, .nonNull)
+                // An unmarked type parameter has an implicit Any? bound.
+                // Only a definitely non-null bound (or a flexible type)
+                // permits it to be used as non-null Any.
+                return typeParam.nullability == .platformType || !canHoldNull(subtype)
             case let .kClassType(kClassType):
                 return nullabilitySubtype(kClassType.nullability, .nonNull)
             case .intersection:
@@ -131,6 +134,13 @@ extension TypeSystem {
         if case let .typeParam(typeParam) = lhs {
             let upperBounds = declaredUpperBounds(for: typeParam.symbol)
             if !upperBounds.isEmpty {
+                // The upper bound describes T, not T?. Preserve explicit
+                // nullable use sites before walking declared bounds.
+                if typeParam.nullability == .nullable,
+                   !nullabilitySubtype(.nullable, nullability(of: supertype))
+                {
+                    return false
+                }
                 if upperBounds.contains(where: { isSubtype($0, supertype) }) {
                     return true
                 }

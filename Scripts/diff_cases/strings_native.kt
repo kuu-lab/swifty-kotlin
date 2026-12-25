@@ -4390,8 +4390,46 @@ private fun caseRotateExecutesThroughBundledKotlin() {
     println(0x0F0F0F0F.rotateLeft(4).rotateRight(4))
 }
 
+private fun hexFormatNumberTokenEscaped(value: String): String =
+    value.replace("\r", "<CR>").replace("\n", "<LF>").replace("\t", "<TAB>")
+
+private fun caseHexFormatNumberBuilderValidation() {
+    val format = HexFormat {
+        number {
+            println("number defaults=${prefix.isEmpty()}:${suffix.isEmpty()}")
+            prefix = "0x"
+            suffix = "h"
+            // Bare DSL writes and explicit receiver writes must fail at the setter,
+            // before updating either previous value or reaching the builder's build().
+            for (token in arrayOf("\n", "\r", "x\ny", "x\ry", "x\r\ny")) {
+                try {
+                    prefix = token
+                    println("prefix accepted " + hexFormatNumberTokenEscaped(token))
+                } catch (failure: IllegalArgumentException) {
+                    println(hexFormatNumberTokenEscaped(failure.message ?: "") + "|prefix=" + hexFormatNumberTokenEscaped(prefix))
+                }
+                try {
+                    this.suffix = token
+                    println("suffix accepted " + hexFormatNumberTokenEscaped(token))
+                } catch (failure: IllegalArgumentException) {
+                    println(hexFormatNumberTokenEscaped(failure.message ?: "") + "|suffix=" + hexFormatNumberTokenEscaped(suffix))
+                }
+            }
+            prefix = "\t"
+            suffix = "中"
+            println("number valid=" + hexFormatNumberTokenEscaped(prefix) + ":" + suffix)
+            prefix = ""
+            suffix = ""
+        }
+    }
+    println("number reset=${format.number.prefix.isEmpty()}:${format.number.suffix.isEmpty()}")
+    val tokens = HexFormat { number { prefix = "0x"; suffix = "h" } }
+    println("number token roundtrip=" + "0XffH".hexToInt(tokens))
+}
+
 // KUU-1106: Kotlin 2.2+ HexFormat APIs are stable without stdlib opt-in.
 private fun caseMigratedHexFormatBuilder() {
+    caseHexFormatNumberBuilderValidation()
     println(255.toHexString())
     println(255L.toHexString())
     println(byteArrayOf(1, 2).toHexString())
@@ -4399,6 +4437,29 @@ private fun caseMigratedHexFormatBuilder() {
     println("ff".hexToLong())
     println("ff".hexToShort())
     println("ff".hexToUByte())
+    val lengthFormat = HexFormat {
+        number {
+            println("minLength default=" + minLength)
+            minLength = 4
+            for (length in intArrayOf(0, -1, Int.MIN_VALUE)) {
+                try {
+                    this.minLength = length
+                    println("minLength accepted=" + minLength)
+                } catch (failure: IllegalArgumentException) {
+                    println((failure.message ?: "") + "|previous=" + minLength)
+                }
+            }
+            minLength = 1
+            println("minLength valid=" + minLength)
+            // Observe the largest valid length without requesting its huge formatted string.
+            minLength = Int.MAX_VALUE
+            println("minLength valid=" + minLength)
+            minLength = 4
+            removeLeadingZeros = true
+        }
+    }
+    println("minLength finalized=" + lengthFormat.number.minLength)
+    println("minLength formatted=" + 255.toHexString(lengthFormat))
     println("ff".hexToUShort())
     println("ff".hexToUInt())
     println("ff".hexToULong())
@@ -4429,6 +4490,35 @@ private fun caseMigratedHexFormatBuilder() {
     println(encoded)
     println(encoded.hexToByteArray(format).toHexString())
     println(255.toHexString(HexFormat { number.removeLeadingZeros = true }))
+}
+
+private fun caseHexFormatDescriptions() {
+    val format = HexFormat.Default
+    println(format.upperCase)
+    println(format.bytes.byteSeparator)
+    println(format.number.minLength)
+    println(format.toString())
+    val custom = HexFormat {
+        upperCase = true
+        bytes {
+            bytesPerLine = 8
+            bytesPerGroup = 2
+            groupSeparator = "a\nb\rc"
+            byteSeparator = ":"
+            bytePrefix = "["
+            byteSuffix = "]"
+        }
+        number {
+            prefix = "0x"
+            suffix = "h"
+            removeLeadingZeros = true
+            minLength = 4
+        }
+    }
+    // Keep embedded newline/CR characters observable despite runner CR normalization.
+    println(custom.toString().replace("\r", "<CR>"))
+    println(custom.bytes.toString().replace("\r", "<CR>"))
+    println(custom.number.toString())
 }
 
 private class MigratedIfEmptyCountingCharSequence(private val value: String) : CharSequence {
@@ -4520,6 +4610,8 @@ fun main() {
     caseMigratedCharSequenceIfEmptyOnlyReadsLength()
     println("[migrated_hex_format_builder]")
     caseMigratedHexFormatBuilder()
+    println("[hex_format_descriptions]")
+    caseHexFormatDescriptions()
 
     println("[bundled_bit_count]")
     caseBitCountFunctionsExecuteThroughBundledKotlin()

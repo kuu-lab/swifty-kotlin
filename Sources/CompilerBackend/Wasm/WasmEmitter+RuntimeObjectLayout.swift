@@ -302,6 +302,82 @@ extension WasmRuntimeHelpers {
         code.localGet(output)
     }
 
+    /// Native byte-array accessors read and write signed i64 byte slots in
+    /// little-endian order. Like the Native nonthrowing ABI, invalid spans trap
+    /// before any element is accessed or changed.
+    static func emitNativeByteArrayIntegralBody(
+        _ code: inout WasmCode, byteCount: Int, signed: Bool, store: Bool
+    ) {
+        code.localGet(0)
+        code.op(WasmOpcode.i64Eqz)
+        code.localGet(0)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.arrayTypeID)
+        code.op(WasmOpcode.i64Eq)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(stableNominalTypeID("kotlin.ByteArray"))
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.op(WasmOpcode.i32Eqz)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.i64Const(Int64(byteCount))
+        code.op(WasmOpcode.i64LtS)
+        code.localGet(1)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.i64Const(Int64(byteCount))
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        for offset in 0..<byteCount {
+            code.localGet(0)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(1)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i32Const(Int32(offset))
+            code.op(WasmOpcode.i32Add)
+            code.i32Const(8)
+            code.op(WasmOpcode.i32Mul)
+            code.op(WasmOpcode.i32Add)
+            if store {
+                code.localGet(2)
+                code.i64Const(Int64(offset * 8))
+                code.op(WasmOpcode.i64ShrU)
+                code.i64Const(56)
+                code.op(WasmOpcode.i64Shl)
+                code.i64Const(56)
+                code.op(WasmOpcode.i64ShrS)
+                code.i64Store(offset: 0)
+            } else {
+                code.i64Load(offset: 0)
+                code.i64Const(255)
+                code.op(WasmOpcode.i64And)
+                code.i64Const(Int64(offset * 8))
+                code.op(WasmOpcode.i64Shl)
+                if offset != 0 { code.op(WasmOpcode.i64Or) }
+            }
+        }
+        if store {
+            code.i64Const(0)
+        } else if signed && byteCount < 8 {
+            code.i64Const(Int64(64 - byteCount * 8))
+            code.op(WasmOpcode.i64Shl)
+            code.i64Const(Int64(64 - byteCount * 8))
+            code.op(WasmOpcode.i64ShrS)
+        }
+    }
+
     static func emitArrayGetInboundsBody(_ code: inout WasmCode) {
         code.localGet(0)
         code.op(WasmOpcode.i32WrapI64)
