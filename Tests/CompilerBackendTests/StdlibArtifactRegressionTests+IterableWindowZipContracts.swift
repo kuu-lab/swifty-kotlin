@@ -1,7 +1,74 @@
-@testable import CompilerCore
 @testable import CompilerBackend
+@testable import CompilerCore
+@testable import CompilerTestSupport
 import Foundation
 import Testing
+
+extension StdlibArtifactRegressionTests {
+    @Test
+    func testIterableChunkedCopiesEachChunkAndReadsSourceOnce() throws {
+        let source = try CompilerTestSupport.diffCaseSource("iterable_chunked_snapshot.kt", file: #filePath)
+        let expected = try CompilerTestSupport.diffCaseSource("iterable_chunked_snapshot.expected", file: #filePath)
+        let artifactPath = try Self.buildStdlibArtifact()
+        for path in [nil, artifactPath] {
+            try assertKotlinExecutableOutput(
+                source,
+                moduleName: "IterableChunkedSnapshot",
+                expected: expected,
+                expectEmptyStderr: true,
+                includeStdlib: path == nil,
+                stdlibLibraryPath: path,
+                allowDefaultStdlibLibrary: false,
+                prepareTestStdlibCache: false,
+                requireNoDiagnosticErrors: true
+            )
+        }
+    }
+}
+
+extension StdlibArtifactRegressionTests {
+    @Test
+    func testIterableZipWithNextPairsReadSourceOnceInOrder() throws {
+        let source = try CompilerTestSupport.diffCaseSource("iterable_zip_with_next_pairs.kt", file: #filePath)
+        let expected = try CompilerTestSupport.diffCaseSource("iterable_zip_with_next_pairs.expected", file: #filePath)
+        let artifactPath = try Self.buildStdlibArtifact()
+        for path in [nil, artifactPath] {
+            try assertKotlinExecutableOutput(
+                source,
+                moduleName: "IterableZipWithNextPairs",
+                expected: expected,
+                expectEmptyStderr: true,
+                includeStdlib: path == nil,
+                stdlibLibraryPath: path,
+                allowDefaultStdlibLibrary: false,
+                prepareTestStdlibCache: false,
+                requireNoDiagnosticErrors: true
+            )
+        }
+    }
+}
+
+extension StdlibArtifactRegressionTests {
+    @Test
+    func testIterableWindowedCopiesWindowsAndReadsSourceOnce() throws {
+        let source = try CompilerTestSupport.diffCaseSource("iterable_windowed_snapshot.kt", file: #filePath)
+        let expected = try CompilerTestSupport.diffCaseSource("iterable_windowed_snapshot.expected", file: #filePath)
+        let artifactPath = try Self.buildStdlibArtifact()
+        for path in [nil, artifactPath] {
+            try assertKotlinExecutableOutput(
+                source,
+                moduleName: "IterableWindowedSnapshot",
+                expected: expected,
+                expectEmptyStderr: true,
+                includeStdlib: path == nil,
+                stdlibLibraryPath: path,
+                allowDefaultStdlibLibrary: false,
+                prepareTestStdlibCache: false,
+                requireNoDiagnosticErrors: true
+            )
+        }
+    }
+}
 
 extension StdlibArtifactRegressionTests {
     @Test(arguments: [true, false], [0, 2])
