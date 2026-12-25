@@ -545,6 +545,10 @@ enum WasmRuntimeHelpers {
         "__kk_output_stream_close_throwing": 1,
         "$__kk_wasm_byte_output_reserve": 2,
         "kk_list_to_string": 1,
+        "kk_atomic_ref_create": 1,
+        "__kk_atomic_ref_load": 1,
+        "__kk_atomic_ref_store": 2,
+        "__kk_atomic_ref_exchange": 2,
         "kk_char_toDouble": 1,
         "kk_char_code": 1,
         "__kk_char_numeric_value": 1,
@@ -1989,6 +1993,12 @@ enum WasmRuntimeHelpers {
                             valueLocal: argumentCount - 1)
                 code.localGet(argumentCount)
             }
+        case "kk_atomic_ref_create":
+            extraLocals = 1
+            emitAtomicReferenceNewBody(&code, ctx: ctx)
+        case "__kk_atomic_ref_load", "__kk_atomic_ref_store", "__kk_atomic_ref_exchange":
+            extraLocals = 1
+            emitAtomicReferenceAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         case "kk_lazy_get_value":
             extraLocals = 1
             emitLoadAt(&code, baseLocal: 0, byteOffset: 48)
