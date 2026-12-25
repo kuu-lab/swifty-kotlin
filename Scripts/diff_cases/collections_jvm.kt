@@ -2167,6 +2167,42 @@ private fun caseDeclaredMapTransformDestinations() {
     println(inferredValues)
 }
 
+private fun escapeObjectArrayFoldIndexed(values: Array<Int>): Int {
+    values.foldIndexed(0) { index, acc, x -> if (x > 0) return index * 10 + x; acc + x }
+    return -1
+}
+
+private fun caseObjectArrayFoldIndexed() {
+    for (values in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>("a", null, "b"))) {
+        val trace = mutableListOf<String>()
+        val projected: Array<out String?> = values
+        val result = projected.foldIndexed(null as String?, operation = { i, acc, x ->
+            trace.add("$i:$acc:$x")
+            "[$acc:$x]"
+        })
+        println("$result:$trace")
+    }
+    val values = arrayOf("a", "b", "c")
+    val trace = mutableListOf<String>()
+    val result = values.foldIndexed("seed") { i, acc, x ->
+        trace.add("$i:$x")
+        if (i == 0) values[1] = "changed"
+        acc + x
+    }
+    println("$result:$trace:${values.toList()}")
+    trace.clear()
+    try {
+        values.foldIndexed("seed") { i, acc, x ->
+            trace.add("$i:$x")
+            if (i == 1) throw IllegalStateException("stop")
+            acc + x
+        }
+    } catch (e: IllegalStateException) {
+        println("${e.message}:$trace")
+    }
+    println(escapeObjectArrayFoldIndexed(arrayOf(-1, 4, 8)))
+}
+
 private fun case_list_sort_by_nullable_stable_keys() {
     val keys = mutableListOf("bad", "22", "2", "1", "xx", "02")
     val selector: (String) -> Int? = { it.toIntOrNull() }
@@ -3473,6 +3509,8 @@ fun main() {
     case_iterable_sorted_with_comparator()
     println("[list_sort_by_nullable_stable_keys]")
     case_list_sort_by_nullable_stable_keys()
+    println("[object_array_fold_indexed]")
+    caseObjectArrayFoldIndexed()
     println("[list_reversed_view]")
     case_list_reversed_view()
     println("[list_sublist]")

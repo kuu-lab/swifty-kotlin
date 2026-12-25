@@ -16,17 +16,6 @@ public fun <T, R> Array<out T>.fold(initial: R, operation: (R, T) -> R): R {
     return acc
 }
 
-public fun <T, R> Array<out T>.foldIndexed(initial: R, operation: (Int, R, T) -> R): R {
-    var acc = initial
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        acc = operation(i, acc, this[i])
-        i++
-    }
-    return acc
-}
-
 @SinceKotlin("1.4")
 @OptIn(ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType

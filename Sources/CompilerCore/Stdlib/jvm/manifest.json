@@ -42,6 +42,7 @@
     "kotlin/collections/MapCount/Maps.kt",
     "kotlin/collections/IterableSortedSet.kt",
     "kotlin/collections/MapFirstNotNull/Maps.kt",
+    "kotlin/collections/ArrayFoldIndexed.kt",
     "kotlin/IgnorableReturnValue.kt",
     "kotlin/collections/IterableAssociateDestinations.kt",
     "kotlin/collections/MapOrEmpty/Maps.kt",
@@ -1850,6 +1851,14 @@
       "virtualPath": "<kswiftk-jvm>/jvm-sequence-natural-sorting.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayFoldIndexed.kt",
+      "virtualPath": "<kswiftk-jvm>/array-fold-indexed-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "declarations/SequenceElementOperators.kt",
