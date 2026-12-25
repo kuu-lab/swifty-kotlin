@@ -4018,6 +4018,33 @@ private fun caseEdgeKotlinTextChunkedEdgeCases() {
 
     // windowed with partialWindows=true
     println("abcd".windowed(3, 2, partialWindows = true))
+    class CountingText : CharSequence {
+        var reads = 0
+        override val length: Int get() { reads++; return 3 }
+        override fun get(index: Int): Char = "abc"[index]
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+            "abc".subSequence(startIndex, endIndex)
+    }
+    val text = CountingText()
+    val chars: CharSequence = text
+    var calls = 0
+    fun observeWindowSize(label: String, action: () -> Any?) {
+        try { println("$label accepted=" + action()) }
+        catch (failure: IllegalArgumentException) { println("$label:" + failure.message) }
+    }
+    observeWindowSize("chunked") { chars.chunked(0) }
+    observeWindowSize("chunked-transform") { chars.chunked(-1) { calls++; it.length } }
+    observeWindowSize("chunked-sequence") { chars.chunkedSequence(0); "created" }
+    observeWindowSize("chunked-sequence-transform") { chars.chunkedSequence(-2) { calls++; it.length }; "created" }
+    observeWindowSize("windowed-equal") { chars.windowed(0, 0) }
+    observeWindowSize("windowed-size") { chars.windowed(0, 1) }
+    observeWindowSize("windowed-step") { chars.windowed(2, 0) }
+    observeWindowSize("windowed-transform-equal") { chars.windowed(-1, -1) { calls++; it.length } }
+    observeWindowSize("windowed-transform-step") { chars.windowed(2, -1) { calls++; it.length } }
+    observeWindowSize("windowed-sequence") { chars.windowedSequence(0, 1); "created" }
+    observeWindowSize("windowed-sequence-transform") { chars.windowedSequence(2, 0) { calls++; it.length }; "created" }
+    observeWindowSize("windowed-sequence-equal") { chars.windowedSequence(Int.MIN_VALUE, Int.MIN_VALUE); "created" }
+    println("invalid receiver reads=${text.reads}, transform calls=$calls")
 }
 
 private fun caseEdgeKotlinTextChunkedSequenceTransformEdgeCases() {
