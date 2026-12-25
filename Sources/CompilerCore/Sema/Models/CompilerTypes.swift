@@ -557,36 +557,6 @@ public struct CompilerOptions: Equatable {
         return frontendJobs
     }
 
-    /// Opt-in object partitioning without concurrent emission, independent of
-    /// frontend jobs. The instruction budget is an estimate, not a memory cap.
-    package var serialCodegenPartitions: Bool {
-        frontendFlags.contains("codegen-serial-partitions")
-    }
-
-    package var serialCodegenPartitionConfigurationError: String? {
-        guard serialCodegenPartitions else { return nil }
-        let flag = "codegen-serial-partitions"
-        if emit != .library || target.isWasm {
-            return "\(flag) requires Native --emit library"
-        }
-        if debugInfo {
-            return "\(flag) cannot be combined with -g"
-        }
-        if frontendFlags.contains("stdlib-bitcode") {
-            return "\(flag) cannot be combined with stdlib-bitcode"
-        }
-        if frontendFlags.contains("codegen-parallel") || frontendFlags.contains(where: { $0.hasPrefix("codegen-jobs=") }) {
-            return "\(flag) cannot be combined with codegen-parallel or codegen-jobs"
-        }
-        let budgetPrefix = "codegen-partition-instructions="
-        for budget in frontendFlags where budget.hasPrefix(budgetPrefix) {
-            guard let value = Int(budget.dropFirst(budgetPrefix.count)), value > 0 else {
-                return "\(flag) requires a positive codegen-partition-instructions budget"
-            }
-        }
-        return nil
-    }
-
     public static let defaultCodegenPartitionInstructions = 131_072
 
     public var codegenPartitionInstructions: Int {

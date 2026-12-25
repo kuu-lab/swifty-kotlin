@@ -14,7 +14,7 @@ public final class CodegenPhase: CompilerPhase {
     init(session: LLVMBackendSession) { self.session = session }
 
     public func run(_ ctx: CompilationContext) throws {
-        if let error = ctx.options.serialCodegenPartitionConfigurationError {
+        if let error = NativeLibraryPartitionConfiguration.validationError(ctx.options) {
             ctx.diagnostics.error("KSWIFTK-PIPELINE-0004", error, range: nil)
             throw CompilerPipelineError.invalidInput(error)
         }
@@ -217,7 +217,7 @@ public final class CodegenPhase: CompilerPhase {
                     sourceManager: ctx.sourceManager,
                     symbols: ctx.sema?.symbols
                 ),
-                serialPartitions: ctx.options.serialCodegenPartitions,
+                serialPartitions: NativeLibraryPartitionConfiguration.isEnabled(ctx.options),
                 bitcodeOutputPath: bitcodePath
             )
             ctx.storeGeneratedObjectPath(outputDir + "/" + (relativeObjectPaths.first ?? "objects/\(ctx.options.moduleName)_0.o"))

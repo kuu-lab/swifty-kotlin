@@ -1,4 +1,5 @@
 #if canImport(Testing)
+import CompilerBackend
 @testable import CompilerCore
 @testable import KSwiftKCLI
 import Testing
@@ -26,11 +27,11 @@ struct CLIParserTests {
         let flag = ["-Xfrontend", "codegen-serial-partitions"]
         let library = ["--emit", "library", "hello.kt"]
         let valid = try CLIParser.parse(args: flag + library + ["-Xfrontend", "jobs=4"])
-        #expect(valid.serialCodegenPartitions)
+        #expect(NativeLibraryPartitionConfiguration.isEnabled(valid))
         #expect(valid.codegenWorkers == 1)
         #expect(valid.frontendJobs == 4)
-        #expect(try CLIParser.parse(args: flag + ["--stdlib-only"]).serialCodegenPartitions)
-        #expect(try !CLIParser.parse(args: library).serialCodegenPartitions)
+        #expect(try NativeLibraryPartitionConfiguration.isEnabled(CLIParser.parse(args: flag + ["--stdlib-only"])))
+        #expect(try !NativeLibraryPartitionConfiguration.isEnabled(CLIParser.parse(args: library)))
         let invalid: [([String], String)] = [
             (["hello.kt"], "codegen-serial-partitions requires Native --emit library"),
             (["--emit", "kir", "hello.kt"], "codegen-serial-partitions requires Native --emit library"),

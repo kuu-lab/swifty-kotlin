@@ -1,3 +1,4 @@
+import CompilerBackend
 import CompilerCore
 import Foundation
 
@@ -561,7 +562,7 @@ enum CLIParser {
             stdlibProfile: stdlibProfile,
             android: android
         )
-        if let error = options.serialCodegenPartitionConfigurationError {
+        if let error = NativeLibraryPartitionConfiguration.validationError(options) {
             throw CLIParseError.incompatibleNativeCodegenOptions(error)
         }
         return options
