@@ -497,7 +497,7 @@ extension LocalDeclTypeChecker {
     private func isStarProjectedArrayReceiver(_ receiverType: TypeID, sema: SemaModule, interner: StringInterner) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
         guard let (classType, symbol) = resolveClassTypeSymbol(receiverType, sema: sema),
-              symbol.name == knownNames.array,
+              symbol.fqName == knownNames.kotlinArrayFQName,
               let firstArg = classType.args.first,
               case .star = firstArg
         else {
@@ -890,6 +890,13 @@ extension LocalDeclTypeChecker {
         var parameterTypes: [TypeID] = []
         var paramSymbols: [SymbolID] = []
         for (index, param) in valueParams.enumerated() {
+            if isAnonymousFunction, let defaultValue = param.defaultValue {
+                sema.diagnostics.error(
+                    "KSWIFTK-SEMA-ANONYMOUS-DEFAULT-VALUE",
+                    "Anonymous functions cannot specify default values for their parameters.",
+                    range: ast.arena.exprRange(defaultValue) ?? range
+                )
+            }
             let paramType: TypeID = if let typeRefID = param.type {
                 driver.helpers.resolveTypeRef(
                     typeRefID,
