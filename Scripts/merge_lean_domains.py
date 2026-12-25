@@ -383,10 +383,9 @@ def canonical_domains(sources: list[Source]) -> dict[tuple[str, str, str], str]:
 
 
 def chunk_lines(text: str) -> int:
-    body = body_without_header(text)
-    if not body:
-        return 2
-    return body.count("\n") + 1 + 2
+    # Even an empty body renders as three lines: section, blank, end.
+    # A previously wrapped body can only render shorter.
+    return body_without_header(text).count("\n") + 3
 
 
 def estimate(files: list[Source]) -> int:
@@ -591,41 +590,6 @@ def render(bin: Bin, module_map: dict[str, str]) -> str:
     parts.append("\n\n".join(chunks))
     parts.append("")
     return "\n".join(parts)
-
-
-def shrink_over_budget(bins: list[Bin], module_map: dict[str, str]) -> tuple[list[Bin], list[str]]:
-    notes: list[str] = []
-    kept: list[Bin] = []
-    taken = {bin.rel for bin in bins}
-    for bin in bins:
-        if not bin.merged:
-            kept.append(bin)
-            continue
-        changed = False
-        while len(bin.files) > 1 and len(render(bin, module_map).splitlines()) > BUDGET:
-            moved = bin.files[-1]
-            bin.files = bin.files[:-1]
-            changed = True
-            notes.append(f"{moved.stem} stays separate so {bin.name} can stay within {BUDGET} lines")
-            single = Bin([moved], moved.stem)
-            taken.add(single.rel)
-            kept.append(single)
-        if not changed:
-            kept.append(bin)
-            continue
-        taken.discard(bin.rel)
-        if len(bin.files) == 1:
-            bin.name = bin.files[0].stem
-        else:
-            bin.name = span_name(bin.files)
-        bin.rel = dest_rel(bin.layer, bin.name)
-        if bin.rel in taken:
-            bin.name = bin.files[0].stem + "And" + tokens(bin.files[-1].stem)[-1]
-            bin.rel = dest_rel(bin.layer, bin.name)
-        bin.module = module_of(bin.rel)
-        taken.add(bin.rel)
-        kept.append(bin)
-    return kept, notes
 
 
 def payload(text: str, stem: str, runtime: bool) -> Counter[str]:
@@ -867,14 +831,6 @@ def main() -> int:
     bins, notes = build_plan(sources)
     module_map = module_map_for(bins)
     rendered = {bin.rel: render(bin, module_map) for bin in bins if bin.merged}
-    bins, shrink_notes = shrink_over_budget(bins, module_map)
-    notes.extend(shrink_notes)
-    if shrink_notes:
-        module_map = module_map_for(bins)
-        rendered = {bin.rel: render(bin, module_map) for bin in bins if bin.merged}
-        for bin in bins:
-            if bin.merged and len(rendered[bin.rel].splitlines()) > BUDGET:
-                raise SystemExit(f"{bin.rel} still exceeds {BUDGET}")
     rels = [bin.rel for bin in bins]
     if len(rels) != len(set(rels)):
         raise SystemExit("two merged modules resolved to the same path")
