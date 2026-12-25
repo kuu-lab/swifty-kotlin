@@ -335,7 +335,8 @@ find_exclusion=()
 if [[ -n "$exclude_subdirectory" ]]; then
     find_exclusion=(-path "$tests_dir/$exclude_subdirectory" -prune -o)
 fi
-mapfile -t all_type_records < <(
+declare -a all_type_records=()
+if ! type_records="$(
     find "$tests_dir" "${find_exclusion[@]}" -name '*.swift' -print0 \
         | xargs -0 awk '
             function emit_decl(line, decl, parts, count) {
@@ -438,7 +439,13 @@ mapfile -t all_type_records < <(
             }
         ' \
         | sort -t $'\t' -k1,1
-)
+)"; then
+    echo "shard_swift_tests.sh: static suite discovery failed." >&2
+    exit 1
+fi
+if [[ -n "$type_records" ]]; then
+    mapfile -t all_type_records <<< "$type_records"
+fi
 
 declare -A type_weights=()
 total_weight=0
@@ -453,7 +460,7 @@ echo "shard_swift_tests.sh: found $total candidate suite/class names with estima
 
 declare -a own_types=()
 if (( total > 0 )); then
-    mapfile -t own_types < <(
+    if ! assigned_types="$(
         printf '%s\n' "${all_type_records[@]}" \
             | sort -t $'\t' -k2,2nr -k1,1 \
             | awk -F '\t' -v requested_index="$shard_index" -v shard_total="$shard_count" '
@@ -476,7 +483,13 @@ if (( total > 0 )); then
                 }
             ' \
             | sort
-    )
+    )"; then
+        echo "shard_swift_tests.sh: static suite assignment failed." >&2
+        exit 1
+    fi
+    if [[ -n "$assigned_types" ]]; then
+        mapfile -t own_types <<< "$assigned_types"
+    fi
 fi
 
 own_weight=0
