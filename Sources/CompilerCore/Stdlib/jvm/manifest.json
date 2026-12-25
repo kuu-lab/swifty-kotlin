@@ -529,6 +529,12 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "declarations/StringUtf8Constructors.kt",
+      "virtualPath": "<kswiftk-jvm>/string-utf8-constructors-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
       "path": "declarations/Charsets.kt",
       "virtualPath": "<kswiftk-jvm>/charset-alias.kt",
       "excludeFromStdlibBuild": true
