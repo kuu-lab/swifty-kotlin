@@ -498,6 +498,27 @@ private func runtimeRoundBigDecimalToPrecision(
 }
 
 private func runtimeFloorLog10Ratio(_ lhs: String, _ rhs: String) -> Int {
+    let leftBytes = lhs.utf8
+    let rightBytes = rhs.utf8
+    // Canonical positive decimal magnitudes can compare virtual trailing zeros.
+    // Retain the original algorithm for zero and legacy malformed inputs.
+    if leftBytes.count != rightBytes.count,
+       let firstLeft = leftBytes.first, (49 ... 57).contains(firstLeft),
+       let firstRight = rightBytes.first, (49 ... 57).contains(firstRight),
+       leftBytes.allSatisfy({ (48 ... 57).contains($0) }),
+       rightBytes.allSatisfy({ (48 ... 57).contains($0) })
+    {
+        let delta = leftBytes.count - rightBytes.count
+        for (left, right) in zip(leftBytes, rightBytes) where left != right {
+            return left < right ? delta - 1 : delta
+        }
+        // The shared prefix is equal. If lhs is shorter, a nonzero rhs
+        // suffix makes its virtually zero-padded lhs strictly smaller.
+        if delta < 0, rightBytes.dropFirst(leftBytes.count).contains(where: { $0 != 48 }) {
+            return delta - 1
+        }
+        return delta
+    }
     let lengthDelta = lhs.count - rhs.count
     let scaledLeft: String
     let scaledRight: String
