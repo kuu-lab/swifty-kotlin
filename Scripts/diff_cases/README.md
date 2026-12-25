@@ -132,6 +132,10 @@ stock `kotlinc` build of the same source provides the stdout reference on the
 official runtime. Keep any original fixed expectations as Kotlin checks.
 No option or classpath overrides and no `XFAIL` are allowed.
 
+Keep Java deque and stack collection operations together in
+`java_deque_stack.kt`; sorting, copy-constructor delegation, checked sorted
+navigation and other Java interop remain in `java_interop.kt`.
+
 ## Standalone exceptions
 
 The system_output_close.kt case irreversibly closes System.out; a shared
