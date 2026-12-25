@@ -1225,13 +1225,6 @@
     "kind": "interface"
   },
   {
-    "symbol": "__jvmComponentType",
-    "owner": "java/lang/Class",
-    "name": "getComponentType",
-    "descriptor": "()Ljava/lang/Class;",
-    "kind": "virtual"
-  },
-  {
     "symbol": "__jvmNewStackTraceElement",
     "owner": "java/lang/StackTraceElement",
     "name": "<init>",

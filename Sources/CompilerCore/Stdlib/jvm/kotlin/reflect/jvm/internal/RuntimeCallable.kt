@@ -115,7 +115,7 @@ internal fun javaRuntimeType(type: Any): KType {
     }
     if (__jvmClassName(type) == "void") return RuntimeClassType(Unit::class.java)
     if (!(type as java.lang.Class<*>).isArray()) return RuntimeClassType(type)
-    val component = __jvmComponentType(type)
+    val component = (type as java.lang.Class<*>).getComponentType()!!
     if (__jvmClassIsPrimitive(component)) return RuntimeClassType(type)
     return RuntimeClassType(type, false, listOf(KTypeProjection.covariant(javaRuntimeType(component))))
 }
