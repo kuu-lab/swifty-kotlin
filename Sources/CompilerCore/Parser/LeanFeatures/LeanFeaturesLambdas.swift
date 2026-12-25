@@ -1342,12 +1342,15 @@ extension LeanParser {
 // MARK: - SamFactoryRefinement
 
 extension LeanParser {
+    private static let samFactoryLambdaArityScalarBinding =
+        SamFactoryLambdaArityScalar(resolve: resolveFeatureSymbol)
+
     static func samFactoryAcceptsLambdaArity(lambdaParams: Int, functionParams: Int) -> Bool {
         let input = SamFactoryLambdaArityInput(
             lambdaParams: UInt64(lambdaParams),
             functionParams: UInt64(functionParams)
         )
-        guard let result = runWordBatch([input])?.first else {
+        guard let result = samFactoryLambdaArityScalarBinding?.call(input) else {
             fatalError("Lean SAM factory lambda arity check failed")
         }
         return result.accepts
