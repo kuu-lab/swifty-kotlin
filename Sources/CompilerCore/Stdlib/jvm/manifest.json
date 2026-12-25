@@ -71,6 +71,7 @@
     "kotlin/collections/ArrayMapIndexedNotNull.kt",
     "kotlin/time/DurationEncoding.kt",
     "kotlin/collections/ArrayAllEqual.kt",
+    "kotlin/sequences/SequenceIfEmpty.kt",
     "kotlin/time/DurationUnit.kt",
     "kotlin/collections/ArraySetAlgebra.kt",
     "kotlin/collections/MapCollectionDestinations/Maps.kt",
@@ -1039,6 +1040,13 @@
       "path": "kotlin/sequences/SequenceFlatTransforms.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-flat-transforms.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceIfEmpty.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-if-empty-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {

@@ -1630,6 +1630,50 @@ private fun mapPredicateQuantifierNonlocalReturn(map: Map<out Number, String?>):
     return "unreached"
 }
 
+private fun tracedSequenceIfEmpty(values: Array<String?>, role: String, trace: MutableList<String>): Sequence<String?> =
+    Sequence {
+        trace.add("$role:iterator")
+        object : Iterator<String?> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                trace.add("$role:has:$index")
+                return index < values.size
+            }
+            override fun next(): String? {
+                trace.add("$role:pull:$index")
+                return values[index++]
+            }
+        }
+    }
+
+private fun caseSequenceIfEmpty() {
+    for (source in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>("a", "b"))) {
+        val trace = mutableListOf<String>()
+        val result = tracedSequenceIfEmpty(source, "source", trace).ifEmpty {
+            trace.add("default")
+            tracedSequenceIfEmpty(arrayOf("fallback1", "fallback2"), "fallback", trace)
+        }
+        println("construction:$trace")
+        val iterator = result.iterator()
+        println("iterator:$trace")
+        println("${iterator.hasNext()}:${iterator.hasNext()}:$trace")
+        while (iterator.hasNext()) println("${iterator.next()}:$trace")
+        println("end:${iterator.hasNext()}:$trace")
+        val other = result.iterator()
+        println("repeat:${other.next()}:$trace")
+    }
+    val trace = mutableListOf<String>()
+    val result = tracedSequenceIfEmpty(emptyArray(), "source", trace).ifEmpty {
+        trace.add("default")
+        throw IllegalStateException("fallback:stop")
+    }
+    try {
+        result.iterator().hasNext()
+    } catch (e: IllegalStateException) {
+        println("${e.message}:$trace")
+    }
+}
+
 private fun caseMapOperatorShadowing() {
     val empty = linkedMapOf<String, Int>()
     for (item in empty) println(item)
@@ -3717,6 +3761,8 @@ fun main() {
     case_list_take_last_while()
     println("[map_membership]")
     caseMapMembership()
+    println("[sequence_if_empty]")
+    caseSequenceIfEmpty()
     println("[map_operator_shadowing]")
     caseMapOperatorShadowing()
     println("[list_to_map]")
