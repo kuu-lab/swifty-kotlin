@@ -143,6 +143,44 @@ struct RuntimeStringSurrogateEncodingTests {
     }
 
     @Test
+    func readerLineResultsPreserveLogicalUTF16Units() {
+        final class EncodedLineReader: RuntimeReaderCharSource {
+            var lines: [String]
+            init(_ lines: [[UInt16]]) {
+                self.lines = lines.map(runtimeKotlinStringFromUTF16CodeUnits)
+            }
+            func read() -> Int { -1 }
+            func readLine() -> String? { lines.isEmpty ? nil : lines.removeFirst() }
+            func readText() throws -> String { "" }
+            func ready() -> Bool { !lines.isEmpty }
+            func close() { lines = [] }
+        }
+        let logical: [[UInt16]] = [[0xD800, 0x41, 0xDC00], [], [0xE800, 0xE000], [0xD83D, 0xDE00]]
+        func reader() -> Int {
+            registerRuntimeObject(RuntimeBufferedReaderBox(reader: EncodedLineReader(logical)))
+        }
+        let direct = reader()
+        for units in logical {
+            #expect(runtimeStringUTF16CodeUnits(__kk_buffered_reader_readLine(direct)) == units)
+        }
+        #expect(__kk_buffered_reader_readLine(direct) == runtimeNullSentinelInt)
+
+        let list = __kk_buffered_reader_readLines(reader())
+        #expect(runtimeListBox(from: list)?.elements.map(runtimeStringUTF16CodeUnits) == logical)
+        let iterator = __kk_buffered_reader_iterator(reader())
+        var thrown = 0
+        for units in logical {
+            #expect(runtimeBufferedLineIteratorHasNext(iterator) == 1)
+            let raw = runtimeBufferedLineIteratorNext(iterator, outThrown: &thrown)
+            #expect(thrown == 0)
+            #expect(raw.map(runtimeStringUTF16CodeUnits) == units)
+        }
+        #expect(runtimeBufferedLineIteratorHasNext(iterator) == 0)
+        _ = runtimeBufferedLineIteratorNext(iterator, outThrown: &thrown)
+        #expect(thrown != 0)
+    }
+
+    @Test
     func allUTF16UnitsRoundTripWithoutPrivateUseCollisions() {
         let units = (0 ... 0xFFFF).map(UInt16.init)
         #expect(KotlinStringSurrogateEncoding.utf16CodeUnits(
