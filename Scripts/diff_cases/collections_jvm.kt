@@ -1508,6 +1508,58 @@ private fun case_shared_map_or_empty() {
     println(present.orEmpty())
 }
 
+private open class ArraySortedSelectorBase(val score: Int) : Comparable<ArraySortedSelectorBase> {
+    override fun compareTo(other: ArraySortedSelectorBase): Int = score.compareTo(other.score)
+}
+private class ArraySortedSelectorKey(score: Int) : ArraySortedSelectorBase(score)
+
+private inline fun chooseArraySortedSelector(descending: Boolean, values: Array<out String?>, selector: (String?) -> ArraySortedSelectorKey?): Boolean =
+    if (descending) values.isSortedByDescending<String?, ArraySortedSelectorKey>(selector = selector)
+    else values.isSortedBy<String?, ArraySortedSelectorKey>(selector = selector)
+
+private fun escapeArraySortedBy(values: Array<Int>): Int {
+    values.isSortedBy { x -> if (x > 0) return x; x }
+    return -1
+}
+private fun escapeArraySortedByDescending(values: Array<Int>): Int {
+    values.isSortedByDescending { x -> if (x > 0) return x; x }
+    return -1
+}
+
+private fun caseArraySortedSelectors() {
+    for (descending in listOf(false, true)) {
+        for (values in listOf(
+            emptyArray<String?>(), arrayOf<String?>(null), arrayOf<String?>(null, "a", "bb", "cc"),
+            arrayOf<String?>("bb", "a", null), arrayOf<String?>("a", "bbb", "bb", "cccc")
+        )) {
+            val trace = mutableListOf<String?>()
+            val result = chooseArraySortedSelector(descending, values) { x -> trace.add(x); x?.let { ArraySortedSelectorKey(it.length) } }
+            println("$result:$trace")
+        }
+        val values = arrayOf<String?>(if (descending) "aaaa" else "a", "bb", "ccc")
+        val trace = mutableListOf<String?>()
+        val result = chooseArraySortedSelector(descending, values) { x ->
+            trace.add(x)
+            values[1] = "changed"
+            x?.let { ArraySortedSelectorKey(it.length) }
+        }
+        println("$result:$trace:${values.toList()}")
+        trace.clear()
+        val failing = arrayOf<String?>("a", "stop", "c")
+        try {
+            chooseArraySortedSelector(descending, failing) { x ->
+                trace.add(x)
+                if (x == "stop") throw IllegalStateException("stop")
+                x?.let { ArraySortedSelectorKey(it.length) }
+            }
+        } catch (e: IllegalStateException) {
+            println("${e.message}:$trace")
+        }
+    }
+    val values = arrayOf(-1, 4, 8)
+    println("${escapeArraySortedBy(values)}:${escapeArraySortedByDescending(values)}")
+}
+
 private fun case_list_partition() {
     // Basic partition: even/odd
     val list = listOf(1, 2, 3, 4, 5, 6)
@@ -4748,6 +4800,8 @@ fun main() {
     case_map_collection_destinations()
     println("[list_partition]")
     case_list_partition()
+    println("[array_sorted_selectors]")
+    caseArraySortedSelectors()
     println("[jvm_declared_map_count]")
     caseDeclaredMapCountJvm()
     println("[jvm_declared_map_first_not_null]")
