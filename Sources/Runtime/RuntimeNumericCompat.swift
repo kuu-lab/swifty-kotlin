@@ -748,16 +748,25 @@ public func __kk_math_sqrt(_ value: Int) -> Int {
     kk_double_to_bits(sqrt(kk_bits_to_double(value)))
 }
 
+// Java Math.pow differs from libc for a unit base and a non-finite exponent.
+private func runtimePowRequiresNaN<T: BinaryFloatingPoint>(_ base: T, _ exponent: T) -> Bool {
+    (base.magnitude == 1 && exponent.isInfinite) || (base == 1 && exponent.isNaN)
+}
+
 @_cdecl("__kk_math_pow")
 public func __kk_math_pow(_ base: Int, _ exp: Int) -> Int {
     let rawBase = kk_bits_to_double(base)
     let rawExp = kk_bits_to_double(exp)
+    if runtimePowRequiresNaN(rawBase, rawExp) { return kk_double_to_bits(Double.nan) }
     return kk_double_to_bits(pow(rawBase, rawExp))
 }
 
 @_cdecl("__kk_math_pow_float")
 public func __kk_math_pow_float(_ base: Int, _ exp: Int) -> Int {
-    kk_float_to_bits(powf(kk_bits_to_float(base), kk_bits_to_float(exp)))
+    let rawBase = kk_bits_to_float(base)
+    let rawExp = kk_bits_to_float(exp)
+    if runtimePowRequiresNaN(rawBase, rawExp) { return kk_float_to_bits(Float.nan) }
+    return kk_float_to_bits(powf(rawBase, rawExp))
 }
 
 @_cdecl("__kk_math_pow_int")
