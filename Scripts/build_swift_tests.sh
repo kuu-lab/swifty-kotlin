@@ -68,7 +68,6 @@ kswiftk_build_with_retry() {
 # SWIFT_BUILD_SYSTEM (default: native).
 build_targets="${SWIFT_TEST_BUILD_TARGETS:-}"
 build_default_products="${SWIFT_BUILD_DEFAULT_PRODUCTS:-}"
-build_system="${SWIFT_BUILD_SYSTEM:-}"
 
 declare -a swift_build_args=("$@")
 
@@ -87,6 +86,22 @@ kswiftk_append_linux_linker_flags swift_build_args build "$@"
 
 # Make sure any selected build system is applied to every invocation.
 kswiftk_append_build_system_flag swift_build_args
+
+# Product naming must use the effective backend, including an explicit CLI
+# flag. The environment override has already been appended to these arguments.
+build_system=""
+previous_arg=""
+for arg in "${swift_build_args[@]}"; do
+    [[ "$arg" != -- ]] || break
+    case "$previous_arg" in
+        --build-system) build_system="$arg"; previous_arg=""; continue ;;
+        -Xswiftc|-Xcc|-Xcxx|-Xlinker) previous_arg=""; continue ;;
+    esac
+    case "$arg" in
+        --build-system=*) build_system="${arg#--build-system=}" ;;
+    esac
+    previous_arg="$arg"
+done
 
 # Keep compiler flags identical to the ones swift_test.sh appends so the
 # incremental cache is not invalidated between build and test invocations.
