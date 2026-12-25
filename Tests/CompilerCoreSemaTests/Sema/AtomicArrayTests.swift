@@ -1913,3 +1913,131 @@ struct AtomicLongArrayCompareAndSetSourceTests {
         #expect(symbols.functionSignature(for: java)?.returnType == sema.types.booleanType)
     }
 }
+
+@Suite(.serialized)
+struct JavaAtomicReferenceArraySourceTests {
+    @Test(arguments: [false, true])
+    func nullableClassGenericMembersUseOrdinarySourceWhenBundled(hasBundledSource: Bool) throws {
+        let path = "java-atomic-reference-array.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            import java.util.concurrent.atomic.AtomicReferenceArray
+
+            fun make() { val a = AtomicReferenceArray<Int>(size = 2); a.size }
+
+            fun <T> probe(a: AtomicReferenceArray<T>, value: T?): T? {
+                a.loadAt(index = 0)
+                a.storeAt(index = 0, value = null)
+                a.get(index = 0)
+                a.set(index = 0, value = value)
+                a.exchangeAt(index = 0, newValue = null)
+                a.compareAndSetAt(index = 0, expect = null, update = value)
+                return a.compareAndExchangeAt(index = 0, expect = value, update = null)
+            }
+
+            fun indexed(a: AtomicReferenceArray<Int>): Int? {
+                a[0] = null
+                return a[0]
+            }
+            """.utf8))
+        if hasBundledSource {
+            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
+                path.deletingLastPathComponent()
+            }
+            let source = try Data(contentsOf: root.appendingPathComponent(
+                "Sources/CompilerCore/Stdlib/java/util/concurrent/atomic/AtomicReferenceArray.kt"
+            ))
+            _ = ctx.sourceManager.addFile(path: "java-atomic-reference-array-bundled.kt", contents: source, origin: .bundledStdlib)
+        }
+        try runToLowering(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let symbols = sema.symbols
+        let fqName = ["java", "util", "concurrent", "atomic", "AtomicReferenceArray"].map(ctx.interner.intern)
+        let owner = try #require(symbols.lookupNominal(fqName: fqName))
+        #expect(symbols.isSourceBackedSymbol(owner) == hasBundledSource)
+        let typeParameter = try #require(sema.types.allTypeParameterSymbols(for: owner).first)
+        let constructors = symbols.lookupAll(fqName: fqName + [ctx.interner.intern("<init>")]).filter {
+            symbols.symbol($0)?.kind == .constructor
+        }
+        let ctor = try #require(constructors.count == 1 ? constructors.first : nil)
+        #expect(symbols.isSourceBackedSymbol(ctor) == hasBundledSource)
+        let ctorSignature = try #require(symbols.functionSignature(for: ctor))
+        #expect(ctorSignature.parameterTypes == [sema.types.intType])
+        #expect(ctorSignature.classTypeParameterCount == 1)
+
+        var physicalArities: [String: Int] = [:]
+        let expected: [(String, [String])] = [
+            ("loadAt", ["index"]), ("storeAt", ["index", "value"]),
+            ("get", ["index"]), ("set", ["index", "value"]),
+            ("exchangeAt", ["index", "newValue"]),
+            ("compareAndSetAt", ["index", "expect", "update"]),
+            ("compareAndExchangeAt", ["index", "expect", "update"]),
+        ]
+        for (name, labels) in expected {
+            let members = symbols.lookupAll(fqName: fqName + [ctx.interner.intern(name)]).filter {
+                symbols.symbol($0)?.kind == .function
+            }
+            let member = try #require(members.count == 1 ? members.first : nil, "\(name)")
+            #expect(symbols.parentSymbol(for: member) == owner)
+            #expect(symbols.isSourceBackedSymbol(member) == hasBundledSource)
+            let signature = try #require(symbols.functionSignature(for: member))
+            #expect(signature.classTypeParameterCount == 1)
+            #expect(signature.typeParameterSymbols == [typeParameter])
+            #expect(signature.parameterTypes.first == sema.types.intType)
+            #expect(signature.valueParameterSymbols.compactMap { symbols.symbol($0)?.name }.map(ctx.interner.resolve) == labels)
+            for parameter in signature.parameterTypes.dropFirst() {
+                guard case let .typeParam(type) = sema.types.kind(of: parameter) else {
+                    Issue.record("\(name) must accept the nullable class type parameter")
+                    continue
+                }
+                #expect(type.symbol == typeParameter)
+                #expect(type.nullability == .nullable)
+            }
+            if name == "storeAt" || name == "set" {
+                #expect(signature.returnType == sema.types.unitType)
+            } else if name == "compareAndSetAt" {
+                #expect(signature.returnType == sema.types.booleanType)
+            } else {
+                guard case let .typeParam(result) = sema.types.kind(of: signature.returnType) else {
+                    Issue.record("\(name) must return the nullable class type parameter")
+                    continue
+                }
+                #expect(result.symbol == typeParameter)
+                #expect(result.nullability == .nullable)
+            }
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(!calls.isEmpty)
+            #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
+            let link = try #require(symbols.externalLinkName(for: member))
+            physicalArities[link] = labels.count + 1
+        }
+        let module = try #require(ctx.kir)
+        let ctorLink = try #require(symbols.externalLinkName(for: ctor))
+        let makeBody = try findKIRFunctionBody(named: "make", in: module, interner: ctx.interner)
+        let constructionCalls = makeBody.filter {
+            guard case let .call(symbol, callee, args, _, canThrow, thrownResult, _, _) = $0,
+                  (symbol.flatMap(symbols.externalLinkName(for:)) ?? ctx.interner.resolve(callee)) == ctorLink
+            else { return false }
+            #expect(args.count == 1)
+            #expect(!canThrow)
+            #expect(thrownResult == nil)
+            return true
+        }
+        #expect(constructionCalls.count == 1)
+        let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
+        var seen: Set<String> = []
+        for instruction in body {
+            guard case let .call(symbol, callee, args, _, canThrow, thrownResult, _, _) = instruction else { continue }
+            let link = symbol.flatMap(symbols.externalLinkName(for:)) ?? ctx.interner.resolve(callee)
+            guard let arity = physicalArities[link] else { continue }
+            seen.insert(link)
+            #expect(args.count == arity)
+            #expect(!canThrow)
+            #expect(thrownResult == nil)
+        }
+        #expect(seen == Set(physicalArities.keys))
+    }
+}
