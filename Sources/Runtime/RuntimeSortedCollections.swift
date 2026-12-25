@@ -220,7 +220,11 @@ public func kk_sorted_set_comparator(_ setRaw: Int) -> Int {
 @_cdecl("__kk_sorted_set_first")
 public func kk_sorted_set_first(_ setRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        guard let set = runtimeSetBox(from: setRaw), let first = set.values.first else {
+        guard let set = runtimeSetBox(from: setRaw) else {
+            throw RuntimeThrownHandle(runtimeAllocateNoSuchElementException(message: nil))
+        }
+        let values = if outThrown == nil { set.values } else { try set.navigationValues() }
+        guard let first = values.first else {
             throw RuntimeThrownHandle(runtimeAllocateNoSuchElementException(message: nil))
         }
         return first.legacyRawValue
@@ -230,7 +234,11 @@ public func kk_sorted_set_first(_ setRaw: Int, _ outThrown: UnsafeMutablePointer
 @_cdecl("__kk_sorted_set_last")
 public func kk_sorted_set_last(_ setRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        guard let set = runtimeSetBox(from: setRaw), let last = set.values.last else {
+        guard let set = runtimeSetBox(from: setRaw) else {
+            throw RuntimeThrownHandle(runtimeAllocateNoSuchElementException(message: nil))
+        }
+        let values = if outThrown == nil { set.values } else { try set.navigationValues() }
+        guard let last = values.last else {
             throw RuntimeThrownHandle(runtimeAllocateNoSuchElementException(message: nil))
         }
         return last.legacyRawValue
@@ -540,7 +548,11 @@ public func kk_sorted_map_comparator(_ mapRaw: Int) -> Int {
 @_cdecl("__kk_sorted_map_first_key")
 public func kk_sorted_map_first_key(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        guard let map = runtimeMapBox(from: mapRaw), let first = map.keys.first else {
+        guard let map = runtimeMapBox(from: mapRaw) else {
+            throw RuntimeThrownHandle(runtimeAllocateNoSuchElementException(message: nil))
+        }
+        let keys = if outThrown == nil { map.keys } else { try map.navigationKeyValues().map(\.legacyRawValue) }
+        guard let first = keys.first else {
             throw RuntimeThrownHandle(runtimeAllocateNoSuchElementException(message: nil))
         }
         return first
@@ -550,7 +562,11 @@ public func kk_sorted_map_first_key(_ mapRaw: Int, _ outThrown: UnsafeMutablePoi
 @_cdecl("__kk_sorted_map_last_key")
 public func kk_sorted_map_last_key(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        guard let map = runtimeMapBox(from: mapRaw), let last = map.keys.last else {
+        guard let map = runtimeMapBox(from: mapRaw) else {
+            throw RuntimeThrownHandle(runtimeAllocateNoSuchElementException(message: nil))
+        }
+        let keys = if outThrown == nil { map.keys } else { try map.navigationKeyValues().map(\.legacyRawValue) }
+        guard let last = keys.last else {
             throw RuntimeThrownHandle(runtimeAllocateNoSuchElementException(message: nil))
         }
         return last
@@ -604,7 +620,17 @@ public func kk_sorted_map_higher_key(
 }
 
 @_cdecl("__kk_sorted_map_first_entry")
-public func kk_sorted_map_first_entry(_ mapRaw: Int) -> Int {
+public func kk_sorted_map_first_entry(
+    _ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    if let outThrown {
+        return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
+            guard let map = runtimeMapBox(from: mapRaw), let entry = try map.navigationEntries().first else {
+                return runtimeNullSentinelInt
+            }
+            return runtimeMapEntryNew(key: entry.0.legacyRawValue, value: entry.1.legacyRawValue)
+        }
+    }
     guard let map = runtimeMapBox(from: mapRaw),
           let key = map.keys.first,
           let index = map.index(ofRawKey: key),
@@ -615,7 +641,17 @@ public func kk_sorted_map_first_entry(_ mapRaw: Int) -> Int {
 }
 
 @_cdecl("__kk_sorted_map_last_entry")
-public func kk_sorted_map_last_entry(_ mapRaw: Int) -> Int {
+public func kk_sorted_map_last_entry(
+    _ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    if let outThrown {
+        return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
+            guard let map = runtimeMapBox(from: mapRaw), let entry = try map.navigationEntries().last else {
+                return runtimeNullSentinelInt
+            }
+            return runtimeMapEntryNew(key: entry.0.legacyRawValue, value: entry.1.legacyRawValue)
+        }
+    }
     guard let map = runtimeMapBox(from: mapRaw),
           let key = map.keys.last,
           let index = map.index(ofRawKey: key),

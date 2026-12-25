@@ -187,9 +187,12 @@ private func runtimeDurationApplySign(_ value: Int64, sign: Int) -> Int64 {
     sign >= 0 ? value : (-(value >> 1) << 1) + (value & 1)
 }
 
-private func runtimeDurationAdd(_ lhs: Int64, _ rhs: Int64) -> Int64 {
+// Runtime Instant difference only adds a finite sub-second offset to
+// its seconds-derived Duration. General Duration arithmetic, including
+// opposite-infinity exceptions, belongs to Kotlin's addDurationRaw.
+private func runtimeDurationAddFiniteRawOffset(_ lhs: Int64, _ rhs: Int64) -> Int64 {
+    precondition(!runtimeDurationIsInfinite(rhs), "Duration offset must be finite")
     if runtimeDurationIsInfinite(lhs) { return lhs }
-    if runtimeDurationIsInfinite(rhs) { return rhs }
     let left = lhs >> 1
     let right = rhs >> 1
     if lhs & 1 == rhs & 1 {
@@ -372,13 +375,8 @@ public func kk_duration_isInfinite(_ durationRaw: Int) -> Int {
     runtimeDurationIsInfinite(runtimeDurationRawValue(from: durationRaw)) ? 1 : 0
 }
 
-@_cdecl("kk_duration_plus")
-public func kk_duration_plus(_ lhsRaw: Int, _ rhsRaw: Int) -> Int {
-    Int(runtimeDurationAdd(runtimeDurationRawValue(from: lhsRaw), runtimeDurationRawValue(from: rhsRaw)))
-}
-
-public func kk_duration_minus(_ lhsRaw: Int, _ rhsRaw: Int) -> Int {
-    Int(runtimeDurationAdd(runtimeDurationRawValue(from: lhsRaw), runtimeDurationApplySign(runtimeDurationRawValue(from: rhsRaw), sign: -1)))
+func runtimeDurationAddingFiniteOffset(_ lhsRaw: Int, _ offsetRaw: Int) -> Int {
+    Int(runtimeDurationAddFiniteRawOffset(runtimeDurationRawValue(from: lhsRaw), runtimeDurationRawValue(from: offsetRaw)))
 }
 
 public func kk_duration_times_int(_ durationRaw: Int, _ scale: Int) -> Int {
