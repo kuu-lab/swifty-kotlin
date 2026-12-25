@@ -6,7 +6,7 @@
     "kotlin/collections/IterableToCollection.kt",
     "kotlin/collections/IterableComparatorExtrema/Collections.kt",
     "kotlin/collections/IterableFlatDestinations.kt",
-    "kotlin/collections/ArrayGetOrNull/Arrays.kt",
+    "kotlin/collections/ArrayGetOrNull/Arrays.kt.tmpl",
     "kotlin/collections/IterableFilterNotNullTo.kt",
     "kotlin/collections/ArraySliceArrayCollection.kt",
     "kotlin/collections/ArraySortedSet.kt",
@@ -1313,14 +1313,14 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
-      "path": "kotlin/collections/ArrayGetOrNull/Arrays.kt",
+      "path": "kotlin/collections/ArrayGetOrNull/Arrays.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/array-get-or-null.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
       "commonSource": true
     },
     {
-      "path": "kotlin/collections/ArrayGetOrElse/Arrays.kt",
+      "path": "kotlin/collections/ArrayGetOrElse/Arrays.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/array-get-or-else.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
