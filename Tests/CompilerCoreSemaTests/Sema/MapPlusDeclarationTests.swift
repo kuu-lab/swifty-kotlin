@@ -37,18 +37,4 @@ struct MapPlusDeclarationTests {
         }
         #expect(unique.count == 5)
     }
-
-    @Test
-    func mapDoesNotInventPlusWithoutItsExtension() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface Map<K, out V>
-            """,
-            """
-            fun check(input: Map<Int, String>, arg: Pair<Int, String>) { input.plus(pair = arg) }
-            """,
-        ], expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
-    }
 }

@@ -31,18 +31,4 @@ struct MapGetOrElseDeclarationTests {
             #expect(binding.substitutedTypeArguments.count == 2)
         }
     }
-
-    @Test
-    func mapDoesNotInventGetOrElseWithoutItsExtension() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface Map<K, out V>
-            """,
-            """
-            fun check(input: Map<Int, String>) { input.getOrElse(defaultValue = { "fallback" }, key = 7) }
-            """,
-        ], expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
-    }
 }

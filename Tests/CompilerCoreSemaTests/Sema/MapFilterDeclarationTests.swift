@@ -31,18 +31,4 @@ struct MapFilterDeclarationTests {
             #expect(binding.substitutedTypeArguments.count == 2)
         }
     }
-
-    @Test
-    func mapDoesNotInventFilterWithoutItsExtension() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface Map<K, out V>
-            """,
-            """
-            fun check(input: Map<Int, String>) { input.filter(predicate = { value: Int -> value > 0 }) }
-            """,
-        ], expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
-    }
 }

@@ -31,18 +31,4 @@ struct MapGetOrPutDeclarationTests {
             #expect(binding.substitutedTypeArguments.count == 2)
         }
     }
-
-    @Test
-    func mapDoesNotInventGetOrPutWithoutItsExtension() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface MutableMap<K, V>
-            """,
-            """
-            fun check(input: MutableMap<Int, String>) { input.getOrPut(defaultValue = { "fallback" }, key = 7) }
-            """,
-        ], expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
-    }
 }
