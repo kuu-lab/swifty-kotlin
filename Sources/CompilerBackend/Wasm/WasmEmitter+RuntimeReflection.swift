@@ -61,7 +61,7 @@ extension WasmRuntimeHelpers {
     }
 
     /// `object_new(11, metaRecordTypeID)` record `{token@16, s0..s3@24..48,
-    /// enumEntries@56, castName@64, regHead@80}` on a miss.
+    /// enumEntries@56, castName@64, enumBoxHead@72, regHead@80}` on a miss.
     static func emitTokenRecordBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext
@@ -478,6 +478,83 @@ extension WasmRuntimeHelpers {
         code.localGet(ktL)
     }
 
+    /// Map internal IN/OUT/INVARIANT ordinals to the Kotlin enum declaration
+    /// and return its canonical boxed entry. STAR has no variance.
+    static func emitKTypeProjectionVarianceBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64LtU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.i64Const(32)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i32Or)
+        code.localGet(0)
+        code.i64Const(7)
+        code.op(WasmOpcode.i64And)
+        code.i64Truthy()
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.ktypeProjectionTypeID)
+        code.op(WasmOpcode.i64Ne)
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.i64Const(4)
+        code.op(WasmOpcode.i64LtU)
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
+        code.i64Const(-1)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
+        code.localSet(1)
+        // Internal order is IN, OUT, INVARIANT; Kotlin ordinals are
+        // INVARIANT, IN, OUT. Unknown internal ordinals default invariant.
+        for (internalOrdinal, ordinal, name): (Int64, Int64, String) in [
+            (0, 1, "IN"), (1, 2, "OUT"),
+        ] {
+            code.localGet(1)
+            code.i64Const(internalOrdinal)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.i64Const(ordinal)
+            emitLiteralString(&code, ctx: ctx, name)
+            code.i64Const(Self.stableNominalTypeID("kotlin.reflect.KVariance"))
+            emitHelperCall(&code, ctx: ctx, "kk_enum_box_ordinal", 3)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+        code.i64Const(0)
+        emitLiteralString(&code, ctx: ctx, "INVARIANT")
+        code.i64Const(Self.stableNominalTypeID("kotlin.reflect.KVariance"))
+        emitHelperCall(&code, ctx: ctx, "kk_enum_box_ordinal", 3)
+    }
+
     static func emitKTypeWithNullabilityBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext
@@ -879,13 +956,40 @@ extension WasmRuntimeHelpers {
         _ code: inout WasmCode,
         ctx: WasmModuleContext
     ) {
-        let bL = 3
+        let bL = 3, record = 4, node = 5
         code.localGet(0)
         code.i64Const(L.nullSentinel)
         code.op(WasmOpcode.i64Eq)
         code.openIf()
         code.localGet(0)
         code.op(WasmOpcode.return)
+        code.end()
+        // A record's independent enum-box list is keyed by the exact class
+        // ID, and each node owns one original ordinal's typed entry box.
+        // Do not derive identity from names or scalar/pointer bit patterns.
+        code.localGet(2)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record", 1)
+        code.localSet(record)
+        emitLoadAt(&code, baseLocal: record, byteOffset: L.metaRecordEnumBoxHeadOffset)
+        code.localSet(node)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(node)
+        code.op(WasmOpcode.i64Eqz)
+        code.brIf(1)
+        emitLoadAt(&code, baseLocal: node, byteOffset: 0)
+        code.localSet(bL)
+        emitLoadAt(&code, baseLocal: bL, byteOffset: 16)
+        code.localGet(0)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.localGet(bL)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: node, byteOffset: 8)
+        code.localSet(node)
+        code.br(0)
+        code.end()
         code.end()
         code.i64Const(5)
         code.i64Const(L.enumEntryTypeID)
@@ -894,6 +998,16 @@ extension WasmRuntimeHelpers {
         emitStoreAt(&code, baseLocal: bL, byteOffset: 16, valueLocal: 0)
         emitStoreAt(&code, baseLocal: bL, byteOffset: 24, valueLocal: 1)
         emitStoreAt(&code, baseLocal: bL, byteOffset: 32, valueLocal: 2)
+        // Separate cache node: do not change the public enum entry layout.
+        code.i64Const(16)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
+        code.localSet(node)
+        emitStoreAt(&code, baseLocal: node, byteOffset: 0, valueLocal: bL)
+        code.localGet(node)
+        code.op(WasmOpcode.i32WrapI64)
+        emitLoadAt(&code, baseLocal: record, byteOffset: L.metaRecordEnumBoxHeadOffset)
+        code.i64Store(offset: 8)
+        emitStoreAt(&code, baseLocal: record, byteOffset: L.metaRecordEnumBoxHeadOffset, valueLocal: node)
         code.localGet(bL)
     }
 
