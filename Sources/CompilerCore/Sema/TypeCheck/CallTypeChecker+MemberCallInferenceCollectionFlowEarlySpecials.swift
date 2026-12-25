@@ -10,6 +10,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         let hasMutableListPredicateArgument = args.count == 1
             && (ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef ?? false)
             && (!sema.requiresResolvedLibraryCalls || args[0].label == nil)
+        if isMutableListReceiver, isMutableListPredicateName,
+           hasMutableListPredicateArgument, !safeCall,
+           hasDeclaredBundledExtensionForRecovery(locals: locals)
+        {
+            // Real predicate extensions own contextual typing, named labels,
+            // ordinary overload priority and the non-inline return boundary.
+            // Retain the bare/safe and element-collection compatibility paths.
+            didReturnNil = true
+            return nil
+        }
         let isJVMSequencedCollectionMember = driver.compilationContext?.options.emit.isJVM == true
             && (calleeName == knownNames.removeFirst || calleeName == knownNames.removeLast)
         if isMutableListReceiver,
