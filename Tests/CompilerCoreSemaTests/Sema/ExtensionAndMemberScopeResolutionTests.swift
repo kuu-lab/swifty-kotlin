@@ -1,8 +1,154 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+@Suite
+struct OperatorExtensionScopeTierTests {
+    @Test
+    func operatorExtensionsUseTheFirstApplicableLexicalTier() throws {
+        let ctx = try semaContext(from: [
+            """
+            package foreign
+            import witness.Box
+            operator fun Box.plus(value: Int): String = "import"
+            operator fun Box.minus(value: String): String = "inapplicable"
+            """,
+            """
+            package witness
+            import foreign.plus
+            import foreign.minus
+            class Box
+            private operator fun Box.plus(value: Int): String = "package"
+            private operator fun Box.minus(value: Int): String = "package-minus"
+            fun imported(box: Box): String = box + 1
+            fun packageFallback(box: Box): String = box - 2
+            fun nested(box: Box): String {
+                operator fun Box.plus(value: Int): String = "local"
+                return box + 3
+            }
+            """,
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let operators = ast.arena.exprs.enumerated().compactMap { index, expression -> ExprID? in
+            guard case let .binary(op, _, _, range) = expression,
+                  op == .add || op == .subtract,
+                  ctx.sourceManager.origin(of: range.start.file) == .user
+            else { return nil }
+            return ExprID(rawValue: Int32(index))
+        }
+        #expect(operators.count == 3)
+        guard operators.count == 3 else { return }
+        let selected = try operators.map {
+            let binding = try #require(sema.bindings.callBinding(for: $0))
+            return try #require(sema.symbols.symbol(binding.chosenCallee))
+        }
+        #expect(selected[0].fqName == ["foreign", "plus"].map(ctx.interner.intern))
+        #expect(selected[1].fqName == ["witness", "minus"].map(ctx.interner.intern))
+        #expect(selected[2].flags.contains(.localFunction))
+    }
+}
+
+@Suite
+struct OrdinaryExtensionScopeTierTests {
+    @Test
+    func explicitExtensionImportOutranksApplicablePackageExtension() throws {
+        try assertExtensionOwners(importedParameter: "String = \"import\"",
+                                        expectedFirstOwner: ["foreign"])
+    }
+
+    @Test
+    func inapplicableExplicitExtensionImportFallsThroughToPackageExtension() throws {
+        try assertExtensionOwners(importedParameter: "String",
+                                        expectedFirstOwner: ["witness"])
+    }
+
+    @Test
+    func matchingExplicitExtensionImportsStayAmbiguous() throws {
+        _ = try semaContext(from: [
+            """
+            package first
+            import witness.Box
+            fun Box.pick(): String = "first"
+            """,
+            """
+            package second
+            import witness.Box
+            fun Box.pick(): String = "second"
+            """,
+            """
+            package witness
+            import first.pick
+            import second.pick
+            class Box
+            private fun Box.pick(): String = "package"
+            fun use(box: Box): String = box.pick()
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
+    }
+
+    @Test
+    func genuineMemberStillOutranksExplicitExtension() throws {
+        let ctx = try semaContext(from: [
+            """
+            package foreign
+            import witness.Box
+            fun Box.pick(): String = "extension"
+            """,
+            """
+            package witness
+            import foreign.pick
+            class Box { fun pick(): String = "member" }
+            fun use(box: Box): String = box.pick()
+            """,
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(memberCallExprIDs(named: "pick", in: ast, interner: ctx.interner)
+            .first { isUserSourceExpr($0, in: ctx) })
+        let selected = try #require(sema.bindings.callBinding(for: call))
+        let symbol = try #require(sema.symbols.symbol(selected.chosenCallee))
+        #expect(symbol.fqName == ["witness", "Box", "pick"].map(ctx.interner.intern))
+    }
+
+    private func assertExtensionOwners(
+        importedParameter: String,
+        expectedFirstOwner: [String]
+    ) throws {
+        let ctx = try semaContext(from: [
+            """
+            package foreign
+            import witness.Box
+            fun Box.pick(marker: \(importedParameter)): String = marker
+            """,
+            """
+            package witness
+            import foreign.pick
+            class Box
+            private fun Box.pick(): String = "package"
+            fun imported(box: Box): String = box.pick()
+            fun nested(box: Box): String {
+                fun Box.pick(marker: String = "local", unused: Int = 0): String = marker
+                return box.pick()
+            }
+            """,
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = memberCallExprIDs(named: "pick", in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        #expect(calls.count == 2)
+        guard calls.count == 2 else { return }
+        let first = try #require(sema.bindings.callBinding(for: calls[0]))
+        let firstSymbol = try #require(sema.symbols.symbol(first.chosenCallee))
+        #expect(Array(firstSymbol.fqName.dropLast()) == expectedFirstOwner.map(ctx.interner.intern))
+        let nested = try #require(sema.bindings.callBinding(for: calls[1]))
+        #expect(sema.symbols.symbol(nested.chosenCallee)?.flags.contains(.localFunction) == true)
+    }
+}
+
 #if canImport(Testing)
 import Foundation
-@testable import CompilerCore
-import Testing
-@testable import CompilerTestSupport
 
 @Suite
 struct MemberApplicabilityScopeTests {
