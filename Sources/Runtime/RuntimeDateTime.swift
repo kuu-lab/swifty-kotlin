@@ -85,11 +85,14 @@ private func runtimeDate(milliseconds: Int) -> Date {
 }
 
 private func runtimeEpochMilliseconds(_ date: Date) -> Int {
-    let milliseconds = date.timeIntervalSince1970 * 1_000
+    // java.util.Calendar has integral millisecond precision. Foundation Date
+    // round trips through Double seconds, so truncation can lose an exact
+    // millisecond (especially near the Unix epoch and before the epoch).
+    let milliseconds = (date.timeIntervalSince1970 * 1_000).rounded()
     guard milliseconds.isFinite, milliseconds >= Double(Int.min), milliseconds < Double(Int.max) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: Calendar time is outside the supported range")
     }
-    return Int(milliseconds.rounded(.towardZero))
+    return Int(milliseconds)
 }
 
 private func runtimeCalendarComponents(_ box: RuntimeCalendarBox) -> DateComponents {
@@ -272,7 +275,10 @@ private func runtimeCalendarAddField(_ field: Int, amount: Int, box: RuntimeCale
     case 10, 11: component = .hour
     case 12: component = .minute
     case 13: component = .second
-    case 14: component = .nanosecond
+    case 14:
+        // Calendar.MILLISECOND is an elapsed millisecond, not a nanosecond.
+        box.date = box.date.addingTimeInterval(Double(amount) / 1_000)
+        return
     default:
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: Calendar.add received unsupported field \(field)")
     }
@@ -347,7 +353,11 @@ public func __kk_calendar_create(_ timeZoneRaw: Int) -> Int {
     var calendar = Foundation.Calendar(identifier: .gregorian)
     calendar.locale = runtimeDefaultFoundationLocale()
     calendar.timeZone = timeZoneBox.timeZone
-    let box = RuntimeCalendarBox(calendar: calendar, timeZoneIdentifier: timeZoneBox.identifier)
+    // Java Calendar starts at System.currentTimeMillis(), not a fractional
+    // Foundation timestamp. Floor the current clock once before storing it.
+    let nowMillis = Int((Date().timeIntervalSince1970 * 1_000).rounded(.down))
+    let box = RuntimeCalendarBox(calendar: calendar, date: runtimeDate(milliseconds: nowMillis),
+                                 timeZoneIdentifier: timeZoneBox.identifier)
     runtimeCalendarMaterializeWeekFields(box)
     return registerRuntimeObject(box, typeID: runtimeCalendarNominalTypeID)
 }
