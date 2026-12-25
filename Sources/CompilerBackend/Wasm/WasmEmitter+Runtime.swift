@@ -536,12 +536,15 @@ enum WasmRuntimeHelpers {
             || name == wasiRandomSeedBridge || name == wasiCloseBridge || name == wasiReadBridge || name == wasiWriteBridge
             || channelResultHelperArities[name] != nil
             || instantAccessorOffsets[name] != nil
+            || ktypeParameterNameGetters.contains(name)
             || throwableHelperKind(for: name) != nil
     }
 
     static func isEmittedHelperName(_ name: String, argumentCount: Int) -> Bool {
         if let arity = channelResultHelperArities[name] { return argumentCount == arity }
         if let arity = fixedArityHelpers[name] { return argumentCount == arity }
+        if ktypeParameterNameGetters.contains(name) { return argumentCount == 1 }
+        if name == "__kk_ktypeparameter_set_upper_bounds" { return argumentCount == 2 }
         return isEmittedHelperName(name)
     }
 
@@ -1569,10 +1572,10 @@ enum WasmRuntimeHelpers {
         case "__kk_ktypeparameter_create":
             extraLocals = 2
             emitKTypeParameterCreateBody(&code, ctx: ctx)
-        case "__kk_ktypeparameter_set_upper_bounds":
+        case _ where ktypeParameterNameGetters.contains(name) || name == "__kk_ktypeparameter_set_upper_bounds":
+            guard argumentCount == (name == "__kk_ktypeparameter_set_upper_bounds" ? 2 : 1) else { return nil }
             extraLocals = 0
-            emitStoreAt(&code, baseLocal: 0, byteOffset: 48, valueLocal: 1)
-            code.i64Const(0)
+            emitKTypeParameterNameOrBoundsBody(&code, ctx: ctx, name: name)
         case "__kk_ktype_with_nullability":
             extraLocals = 2
             emitKTypeWithNullabilityBody(&code, ctx: ctx)
