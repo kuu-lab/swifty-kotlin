@@ -1581,6 +1581,20 @@ private fun case_iterable_reversed_snapshot() {
     println(listOf("only").reversed().joinToString(","))
 }
 
+private fun <T> reverseArrayTwice(values: Array<T>) {
+    values.reverse()
+    println(values.joinToString(","))
+    values.reverse()
+    println(values.joinToString(","))
+}
+
+private fun caseArrayReverseInPlace() {
+    reverseArrayTwice(emptyArray<String>())
+    reverseArrayTwice(arrayOf<String?>(null))
+    reverseArrayTwice(arrayOf("a", null, "b"))
+    reverseArrayTwice(arrayOf("a", "b", "c", null))
+}
+
 private fun caseArrayToHashSet() {
     val values = arrayOf("b", null, "a", "b")
     val set: java.util.HashSet<String?> = values.toHashSet()
@@ -3401,6 +3415,8 @@ fun main() {
     case_list_to_map()
     println("[iterable_reversed_snapshot]")
     case_iterable_reversed_snapshot()
+    println("[array_reverse_in_place]")
+    caseArrayReverseInPlace()
     println("[array_to_hash_set]")
     caseArrayToHashSet()
     println("[iterable_set_conversions]")
