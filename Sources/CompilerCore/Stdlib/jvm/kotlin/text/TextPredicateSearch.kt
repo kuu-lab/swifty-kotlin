@@ -5,6 +5,66 @@ inline fun CharSequence.first(predicate: (Char) -> Boolean): Char { for (c in th
 
 inline fun CharSequence.firstOrNull(predicate: (Char) -> Boolean): Char? { for (c in this) if (predicate(c)) return c; return null }
 
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <R> CharSequence.minOfWith(comparator: Comparator<in R>, selector: (Char) -> R): R {
+    if (length == 0) throw NoSuchElementException()
+    var result = selector(this[0])
+    val end = length
+    for (i in 1 until end) {
+        val value = selector(this[i])
+        if (comparator.compare(result, value) > 0) result = value
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <R> CharSequence.minOfWithOrNull(comparator: Comparator<in R>, selector: (Char) -> R): R? {
+    if (length == 0) return null
+    var result = selector(this[0])
+    val end = length
+    for (i in 1 until end) {
+        val value = selector(this[i])
+        if (comparator.compare(result, value) > 0) result = value
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <R> CharSequence.maxOfWith(comparator: Comparator<in R>, selector: (Char) -> R): R {
+    if (length == 0) throw NoSuchElementException()
+    var result = selector(this[0])
+    val end = length
+    for (i in 1 until end) {
+        val value = selector(this[i])
+        if (comparator.compare(result, value) < 0) result = value
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <R> CharSequence.maxOfWithOrNull(comparator: Comparator<in R>, selector: (Char) -> R): R? {
+    if (length == 0) return null
+    var result = selector(this[0])
+    val end = length
+    for (i in 1 until end) {
+        val value = selector(this[i])
+        if (comparator.compare(result, value) < 0) result = value
+    }
+    return result
+}
+
 inline fun CharSequence.last(predicate: (Char) -> Boolean): Char { var i = this.length - 1; while (i >= 0) { val c = this[i]; if (predicate(c)) return c; i-- }; throw NoSuchElementException("Char sequence contains no character matching the predicate.") }
 
 inline fun CharSequence.lastOrNull(predicate: (Char) -> Boolean): Char? { var i = this.length - 1; while (i >= 0) { val c = this[i]; if (predicate(c)) return c; i-- }; return null }
