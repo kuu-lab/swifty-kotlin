@@ -69,6 +69,68 @@ private fun caseScopeLocalReceiverPropertyPrecedesSameNamedExtension() {
 }
 
 private class ScopePropertyProbeOuter(val seed: Int) { val apply: () -> Int = { 7 } }
+fun interface ReceiverParseParser<out T> { fun parse(source: String): T }
+class ReceiverParseState {
+    fun <T> ReceiverParseParser<T>.parse(): T = parse("")
+}
+fun <T> receiverParseParser(block: ReceiverParseState.() -> T): ReceiverParseParser<T> = ReceiverParseParser { block(ReceiverParseState()) }
+fun <T> receiverParseCombine(element: ReceiverParseParser<T>, separator: ReceiverParseParser<Unit>): ReceiverParseParser<T> {
+    val wrapped = receiverParseParser {
+        separator.parse()
+        element.parse()
+    }
+    return wrapped
+}
+private fun caseReceiverLambdaMemberExtension0() {
+    val element: ReceiverParseParser<Int> = ReceiverParseParser { 3 }
+    val separator: ReceiverParseParser<Unit> = ReceiverParseParser { }
+    println(receiverParseCombine(element, separator).parse(""))
+}
+
+fun interface ReceiverStateParser<out T> { fun parse(source: String): T }
+class ReceiverStateContext(var source: String) {
+    fun <T> ReceiverStateParser<T>.parse(): T {
+        val result = parse(source)
+        source = source + "b"
+        return result
+    }
+}
+fun <T> receiverStateParser(block: ReceiverStateContext.() -> T): ReceiverStateParser<T> = ReceiverStateParser { source -> block(ReceiverStateContext(source)) }
+fun <T> receiverStateCombine(element: ReceiverStateParser<T>, separator: ReceiverStateParser<Unit>): ReceiverStateParser<T> = receiverStateParser {
+    separator.parse()
+    element.parse()
+}
+private fun caseReceiverLambdaMemberExtension1() {
+    val element: ReceiverStateParser<Int> = ReceiverStateParser { source -> source.length }
+    val separator: ReceiverStateParser<Unit> = ReceiverStateParser { source -> println(source) }
+    println(receiverStateCombine(element, separator).parse("a"))
+    println(element.parse("direct"))
+}
+
+fun <T, R> receiverGetWith(receiver: T, block: T.() -> R): R = receiver.block()
+object ReceiverGetFoo { operator fun Any?.get(key: String) = "OK" }
+object ReceiverGetMain {
+    fun bar() = receiverGetWith(ReceiverGetFoo) {
+        val x = object { val y = 38["Hello!"] }
+        x.y
+    }
+}
+private fun caseReceiverLambdaMemberExtension2() { println(ReceiverGetMain.bar()) }
+
+var receiverSetResult = "fail"
+fun <T, R> receiverSetWith(receiver: T, block: T.() -> R): R = receiver.block()
+object ReceiverSetFoo {
+    operator fun Any?.get(key: String) = "OK"
+    operator fun Any?.set(key: String, value: String) { receiverSetResult = value }
+}
+object ReceiverSetMain {
+    fun bar() = receiverSetWith(ReceiverSetFoo) {
+        val x = object { init { 38["Hello!"] = "OK" } }
+        receiverSetResult
+    }
+}
+private fun caseReceiverLambdaMemberExtension3() { println(ReceiverSetMain.bar()) }
+
 private class ScopePropertyProbeScope { val apply: () -> Int = { 42 } }
 private fun ScopePropertyProbeOuter.apply(block: ScopePropertyProbeOuter.() -> Unit): ScopePropertyProbeOuter = this
 private fun caseScopeUnqualifiedImplicitReceiverCallablePropertyPrecedesExtension() {
@@ -2157,6 +2219,14 @@ fun main() {
     caseCallableReferenceBoxedArguments()
     println("[migrated_outer_local_capture]")
     caseMigratedOuterLocalCapture()
+    println("[receiver_lambda_parse]")
+    caseReceiverLambdaMemberExtension0()
+    println("[receiver_lambda_state_separator]")
+    caseReceiverLambdaMemberExtension1()
+    println("[receiver_lambda_anonymous_get]")
+    caseReceiverLambdaMemberExtension2()
+    println("[receiver_lambda_anonymous_set]")
+    caseReceiverLambdaMemberExtension3()
     println()
     println("[scopePriority_any]")
     caseMigratedScopePriorityAny()
