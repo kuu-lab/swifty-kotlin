@@ -6894,6 +6894,23 @@ private fun caseDeclaredSetIterator() {
     }
 }
 
+private fun caseDeclaredMapFlatMap() {
+    val source: Map<out Number, String?> = linkedMapOf(7 to "seven", 2 to null)
+    val seen = mutableListOf<Number>()
+    val list: List<String?> = source.flatMap(transform = {
+        seen.add(it.key)
+        listOf(it.value)
+    })
+    val seq: List<String?> = source.flatMap(transform = { sequenceOf(it.value, "tail") })
+    val typed: (Map.Entry<Number, String?>) -> Sequence<Number> = { sequenceOf(it.key) }
+    println(list)
+    println(seq)
+    println(source.flatMap(typed))
+    println(seen)
+    val absent: Map<out Number, String?>? = null
+    println(absent?.flatMap { listOf(it.value) })
+}
+
 fun main() {
     println("[private_nested_contains_fold]")
     casePrivateNestedContainsInFold()
@@ -8293,4 +8310,6 @@ private fun caseLLVMFirstNotNullControlFlow() {
 private fun caseLLVMCharSequenceAssociateAddress() {
     val associated = ("abca" as CharSequence).associate { ch -> ch to 1 }
     println(associated.size)
+    println("[declared_map_flat_map]")
+    caseDeclaredMapFlatMap()
 }

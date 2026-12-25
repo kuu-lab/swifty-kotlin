@@ -57,6 +57,7 @@
     "kotlin/collections/MapObservation.kt",
     "kotlin/collections/IterableObservation.kt",
     "kotlin/collections/MapQuantifiers/Maps.kt",
+    "kotlin/collections/MapFlatMap/Maps.kt",
     "kotlin/collections/ArrayMapIndexedNotNull.kt",
     "kotlin/time/DurationEncoding.kt",
     "kotlin/collections/ArrayAllEqual.kt",
@@ -1880,6 +1881,13 @@
     {
       "path": "kotlin/collections/MapQuantifiers/Maps.kt",
       "virtualPath": "<kswiftk-jvm>/map-quantifiers.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/MapsKt",
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/collections/MapFlatMap/Maps.kt",
+      "virtualPath": "<kswiftk-jvm>/map-flat-map.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/MapsKt",
       "commonSource": true

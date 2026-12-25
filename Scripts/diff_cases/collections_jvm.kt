@@ -3161,6 +3161,12 @@ class ObservedEmptinessCollection(private val empty: Boolean) : Collection<Int> 
     override fun iterator(): Iterator<Int> = throw IllegalStateException("iterator must not run")
 }
 
+private fun caseDeclaredMapFlatMapJvm() {
+    val input: Map<out Number, String?> = linkedMapOf(7 to "seven", 2 to null)
+    println(input.flatMap(transform = { listOf(it.value) }))
+    println(input.flatMap(transform = { sequenceOf(it.value, "tail") }))
+}
+
 fun main() {
     println("[iterable_search]")
     caseIterableSearch()
@@ -3572,4 +3578,6 @@ private fun casePrimitiveArrayReductions() {
     try { println(uintArrayOf().reduceIndexed { _, _, v -> v }) } catch (e: UnsupportedOperationException) { println(e.message) }
     val absent: IntArray? = null
     println(absent?.reduceIndexedOrNull { _, _, v -> v })
+    println("[jvm_declared_map_flat_map]")
+    caseDeclaredMapFlatMapJvm()
 }
