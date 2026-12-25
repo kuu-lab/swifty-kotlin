@@ -2752,6 +2752,62 @@ private fun caseEdgeStringHOFReduce() {
     println("abc".reduce { acc, c -> if (acc == 'b') acc else c })
     println("x".reduce { acc, c -> acc })
     println("abc".reduce { acc, c -> acc })
+    class ForwardText(initial: String, private val atZero: String?) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            val char = value[index]
+            if (index == 0 && atZero != null) value = atZero
+            return char
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    val scenarios = listOf(
+        Triple("ab", "abz", null), Triple("abc", "a", null), Triple("abc", "", null),
+        Triple("ab", null, "abz"), Triple("abc", null, "a"), Triple("abc", null, null),
+        Triple("\u0000", null, null), Triple("a\u0000", null, null), Triple("", "z", null)
+    )
+    for ((initial, atZero, atCallback) in scenarios) {
+        for (nullable in listOf(false, true)) {
+            val receiver = ForwardText(initial, atZero)
+            var calls = 0
+            val operation: (Char, Char) -> Char = { acc, char ->
+                receiver.events.add("op:${acc.code}:${char.code}")
+                if (calls++ == 0 && atCallback != null) receiver.value = atCallback
+                char
+            }
+            try {
+                val result = if (nullable) receiver.reduceOrNull(operation) else receiver.reduce(operation)
+                println(result?.code)
+            } catch (_: IndexOutOfBoundsException) { println("reduce:index-error") }
+            catch (error: UnsupportedOperationException) { println(error.message) }
+            println(receiver.events)
+        }
+    }
+    for (nullable in listOf(false, true)) {
+        val receiver = ForwardText("ab", null)
+        val operation: (Char, Char) -> Char = { acc, char ->
+            receiver.events.add("op:${acc.code}:${char.code}")
+            error("reduce:callback")
+        }
+        try {
+            if (nullable) receiver.reduceOrNull(operation) else receiver.reduce(operation)
+        } catch (error: IllegalStateException) { println(error.message) }
+        println(receiver.events)
+    }
+    fun reduceForwardReturn(): String {
+        "ab".reduce { _, _ -> return "reduce:nonlocal" }
+        return "missed"
+    }
+    fun reduceForwardNullableReturn(): String {
+        "ab".reduceOrNull { _, _ -> return "reduceOrNull:nonlocal" }
+        return "missed"
+    }
+    println(reduceForwardReturn())
+    println(reduceForwardNullableReturn())
 }
 
 private fun caseEdgeStringHOFTakeDropWhile() {
