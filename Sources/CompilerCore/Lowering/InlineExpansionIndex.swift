@@ -306,61 +306,38 @@ final class InlineExpansionIndex {
     }
 
     func recursiveBodylessCallees(includingEmittedInlineFunctions: Bool = false) -> Set<SymbolID> {
-        let graph = recursiveCallGraph(includingEmittedInlineFunctions: includingEmittedInlineFunctions)
-        let positions = requireLeanResult(leanRecursivePositions(symbols: graph.symbols, edges: graph.edges))
-        precondition(positions.count == Set(positions).count, "Lean inline recursion plan returned duplicate positions")
-        return Set(positions.map { graph.symbols[$0] })
-    }
-
-    private func recursiveCallGraph(
-        includingEmittedInlineFunctions: Bool
-    ) -> (symbols: [SymbolID], edges: [SymbolID: Set<SymbolID>]) {
         let graphSymbols = includingEmittedInlineFunctions
             ? bodylessInlineSymbols.union(inlineFunctionsBySymbol.keys)
             : bodylessInlineSymbols
-        var edges: [SymbolID: Set<SymbolID>] = [:]
-        for symbol in graphSymbols {
-            guard let body = (allFunctionsBySymbol[symbol] ?? inlineFunctionsBySymbol[symbol])?.body else {
-                continue
-            }
-            var targets: Set<SymbolID> = []
-            for instruction in body {
-                guard case let .call(callee, _, _, _, _, _, _, _) = instruction,
-                      let callee, graphSymbols.contains(callee)
-                else {
-                    continue
-                }
-                targets.insert(callee)
-            }
-            if !targets.isEmpty {
-                edges[symbol] = targets
-            }
-        }
-        return (graphSymbols.sorted { $0.rawValue < $1.rawValue }, edges)
-    }
-
-    private func leanRecursivePositions(
-        symbols: [SymbolID],
-        edges: [SymbolID: Set<SymbolID>]
-    ) -> [Int]? {
+        let symbols = graphSymbols.sorted { $0.rawValue < $1.rawValue }
         var positionsBySymbol: [SymbolID: Int] = [:]
         positionsBySymbol.reserveCapacity(symbols.count)
         for (position, symbol) in symbols.enumerated() {
             positionsBySymbol[symbol] = position
         }
+
         var adjacency: [[Int]] = []
         adjacency.reserveCapacity(symbols.count)
         for symbol in symbols {
-            let targets = edges[symbol] ?? []
-            var row: [Int] = []
-            row.reserveCapacity(targets.count)
-            for target in targets {
-                guard let position = positionsBySymbol[target] else { return nil }
-                row.append(position)
+            guard let body = (allFunctionsBySymbol[symbol] ?? inlineFunctionsBySymbol[symbol])?.body else {
+                adjacency.append([])
+                continue
             }
-            adjacency.append(row.sorted())
+            var targets: Set<Int> = []
+            for instruction in body {
+                guard case let .call(callee, _, _, _, _, _, _, _) = instruction,
+                      let callee, let position = positionsBySymbol[callee]
+                else {
+                    continue
+                }
+                targets.insert(position)
+            }
+            adjacency.append(targets.sorted())
         }
-        return LeanParser.inlineRecursiveCallees(in: adjacency)
+
+        let positions = requireLeanResult(LeanParser.inlineRecursiveCallees(in: adjacency))
+        precondition(positions.count == Set(positions).count, "Lean inline recursion plan returned duplicate positions")
+        return Set(positions.map { symbols[$0] })
     }
 
     func recordExpansion(of symbol: SymbolID, to function: KIRFunction) {
