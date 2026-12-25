@@ -1735,6 +1735,34 @@ private fun caseReadOnlyMapRejectsMutableMapCastAndFrozenMutation() {
     println("mutable-size=" + mutable.size)
 }
 
+private class ForwardFoldDispatchProbe(private val count: Int, private val failure: Int) : AbstractList<Int>() {
+    var calls = ""
+    override val size: Int get() {
+        calls += "S"
+        if (failure == 2) throw IllegalStateException("fold size")
+        return count
+    }
+    override fun get(index: Int): Int {
+        calls += "G"
+        return index + 1
+    }
+    override fun iterator(): Iterator<Int> {
+        calls += "I"
+        if (failure == 1) throw IllegalStateException("fold iterator")
+        val inner = (if (count == 0) emptyList<Int>() else listOf(1, 2)).iterator()
+        return object : Iterator<Int> {
+            override fun hasNext(): Boolean {
+                calls += "H"
+                return inner.hasNext()
+            }
+            override fun next(): Int {
+                calls += "N"
+                return inner.next()
+            }
+        }
+    }
+}
+
 private fun case_list_indexed_ops() {
     val nums = listOf(10, 20, 30, 40, 50)
 
@@ -1767,6 +1795,24 @@ private fun case_list_indexed_ops() {
     // scanIndexed (alias of runningFoldIndexed)
     val scanned = listOf(1, 2, 3).scanIndexed(0) { index, acc, value -> acc + value * index }
     println(scanned) // [0, 0, 2, 8]
+
+    for (mode in 0..1) {
+        for (scenario in 0..3) {
+            val probe = ForwardFoldDispatchProbe(if (scenario == 0 || scenario == 2) 0 else 2, if (scenario < 2) 0 else scenario - 1)
+            val custom: List<Int> = probe
+            try {
+                val answer = if (mode == 0) {
+                    custom.fold(0) { acc, value -> probe.calls += "C"; acc + value }
+                } else {
+                    custom.foldIndexed(0) { index, acc, value -> probe.calls += "C"; index + acc + value }
+                }
+                println(answer)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
+    }
 }
 
 private fun caseCodegenCollectionRunningFoldIndexedUsesListRuntime() {
