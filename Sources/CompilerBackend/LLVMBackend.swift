@@ -148,6 +148,7 @@ final class LLVMBackend {
         reflectionMetadataRecords: [MetadataRecord] = [],
         reflectionMetadataSymbolPrefix: String? = nil,
         linkOnceODRSymbols: Set<SymbolID> = [],
+        reportPartitionPlan: Bool = false,
         bitcodeOutputPath: String? = nil
     ) throws -> [String] {
         var relativeObjectPaths: [String] = []
@@ -171,9 +172,16 @@ final class LLVMBackend {
                 if parallelJobs > 1, bitcodeOutputPath == nil {
                     relativeObjectPaths = try emitter.emitPartitionedObjects(
                         outputObjectsDir: outputObjectsDir,
-                        moduleName: moduleName
+                        moduleName: moduleName,
+                        reportPlan: reportPartitionPlan
                     )
                 } else {
+                    if reportPartitionPlan {
+                        NativeObjectPartitionPlanReceipt.write(NativeObjectPartitionPlanReceipt.unavailableLine(
+                            target: emitter.targetTripleString(), opt: optLevel.rawValue,
+                            reason: bitcodeOutputPath == nil ? "worker-count" : "bitcode"
+                        ))
+                    }
                     let objectPath = outputObjectsDir + "/\(moduleName)_0.o"
                     try emitter.emitObject(outputPath: objectPath, bitcodeOutputPath: bitcodeOutputPath)
                     relativeObjectPaths = ["objects/\(moduleName)_0.o"]

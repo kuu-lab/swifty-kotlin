@@ -213,6 +213,7 @@ public final class CodegenPhase: CompilerPhase {
                     sourceManager: ctx.sourceManager,
                     symbols: ctx.sema?.symbols
                 ),
+                reportPartitionPlan: ctx.options.frontendFlags.contains("report-native-partition-plan"),
                 bitcodeOutputPath: bitcodePath
             )
             ctx.storeGeneratedObjectPath(outputDir + "/" + (relativeObjectPaths.first ?? "objects/\(ctx.options.moduleName)_0.o"))
