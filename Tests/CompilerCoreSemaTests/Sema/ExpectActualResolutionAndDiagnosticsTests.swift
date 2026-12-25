@@ -1,9 +1,95 @@
-#if canImport(Testing)
 @testable import CompilerCore
 @testable import CompilerTestSupport
 import Foundation
 import Testing
 
+@Suite
+struct ExpectActualTypeAliasTests {
+    @Test
+    func linksNestedMembersThroughMultipleAliases() throws {
+        let ctx = try semaContext(from: [
+            """
+            package sample.kmp
+            expect class Platform
+            expect class Surface {
+                class Nested
+                fun value(): Int
+            }
+            """,
+            """
+            package sample.kmp
+            actual typealias Surface = First
+            typealias First = Second
+            typealias Second = Platform
+            actual class Platform {
+                class Nested
+                fun value(): Int = 7
+            }
+            """,
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let prefix = ["sample", "kmp"].map(ctx.interner.intern)
+        func find(_ path: [String], where matches: (SemanticSymbol) -> Bool) throws -> SymbolID {
+            try #require(sema.symbols.lookupAll(fqName: prefix + path.map(ctx.interner.intern))
+                .compactMap { sema.symbols.symbol($0) }
+                .first(where: matches)?.id)
+        }
+        let platform = try find(["Platform"]) { $0.flags.contains(.actualDeclaration) }
+        let surface = try find(["Surface"]) { $0.flags.contains(.expectDeclaration) }
+        let alias = try find(["Surface"]) { $0.kind == .typeAlias }
+        #expect(sema.symbols.actualSymbol(for: surface) == alias)
+        for member in ["Nested", "value"] {
+            let expect = try find(["Surface", member]) { sema.symbols.parentSymbol(for: $0.id) == surface }
+            let actual = try find(["Platform", member]) { sema.symbols.parentSymbol(for: $0.id) == platform }
+            #expect(sema.symbols.actualSymbol(for: expect) == actual)
+        }
+    }
+
+    @Test(arguments: ["Platform?", "Intermediate"])
+    func rejectsNullableActualTypeAlias(underlying: String) throws {
+        _ = try semaContext(from: [
+            "package sample.kmp; expect class Surface",
+            """
+            package sample.kmp
+            class Platform
+            typealias Intermediate = Platform?
+            actual typealias Surface = \(underlying)
+            """,
+        ], expecting: [.error("KSWIFTK-MPP-UNRESOLVED", containing: "'sample.kmp.Surface'")],
+            includeStdlib: false)
+    }
+
+    @Test
+    func rejectsMemberWithDifferentKind() throws {
+        _ = try semaContext(from: [
+            "package sample.kmp; expect class Surface { fun value(): Int }",
+            """
+            package sample.kmp
+            actual typealias Surface = Platform
+            class Platform { val value: Int = 7 }
+            """,
+        ], expecting: [.error("KSWIFTK-MPP-UNRESOLVED", containing: "'sample.kmp.Surface.value'")],
+            includeStdlib: false)
+    }
+
+    @Test
+    func rejectsCyclicActualTypeAlias() throws {
+        _ = try semaContext(from: [
+            "package sample.kmp; expect class Surface",
+            """
+            package sample.kmp
+            actual typealias Surface = First
+            typealias First = Second
+            typealias Second = First
+            """,
+        ], expecting: [
+            .error("KSWIFTK-SEMA-ALIAS-CYCLE", count: 3),
+            .error("KSWIFTK-MPP-UNRESOLVED", containing: "'sample.kmp.Surface'"),
+        ], includeStdlib: false)
+    }
+}
+
+#if canImport(Testing)
 @Suite
 struct ExpectActualResolutionTests {
     private static let missing = "KSWIFTK-MPP-UNRESOLVED"
@@ -235,5 +321,72 @@ struct ExpectActualResolutionTests {
         let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-MPP-UNRESOLVED" }, "Expected a type-shape mismatch: \(errors)")
     }
+}
+
+@Suite
+struct OrphanActualDiagnosticsTests {
+    @Test
+    func reportsOrphanOverloadsAndOwnerAtTheirDeclarationSites() throws {
+        let source = """
+            package platform
+            actual fun missing(value: Int): Int = value
+            actual fun missing(value: String): String = value
+            actual class Owner {
+                actual fun member(): Int = 1
+            }
+            """
+        let ctx = try semaContext(
+            from: source,
+            expecting: [.error("KSWIFTK-SEMA-0410", count: 3)],
+            includeStdlib: false
+        )
+        let lines = ctx.errorDiagnostics.compactMap(\.primaryRange).map {
+            ctx.sourceManager.lineColumn(of: $0.start).line
+        }
+        #expect(lines.sorted() == [2, 3, 4])
+    }
+
+    @Test
+    func sameNameExpectUsesSignatureDiagnosticsAndKeepsOverloadLinks() throws {
+        _ = try semaContext(
+            from: [
+                """
+                package platform
+                expect fun value(input: Int): Int
+                expect fun value(input: String): String
+                expect fun incompatible(input: Int): Int
+                """,
+                """
+                package platform
+                actual fun value(input: Int): Int = input
+                actual fun value(input: String): String = input
+                actual fun incompatible(input: String): String = input
+                """,
+                """
+                package other
+                actual fun value(input: Int): Int = input
+                """,
+            ],
+            expecting: [
+                .error("KSWIFTK-MPP-UNRESOLVED", containing: "none were compatible"),
+                .error("KSWIFTK-SEMA-0410"),
+            ],
+            includeStdlib: false
+        )
+    }
+
+    @Test(arguments: [SourceOrigin.bundledStdlib, .residualStdlib])
+    func bundledActualWithoutExpectIsExempt(origin: SourceOrigin) throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).kt").path
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let source = "actual fun bundledValue(): Int = 1"
+        let file = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: origin)
+        try runSema(ctx)
+        assertExpectedDiagnostics([], in: ctx)
+        let symbols = try #require(ctx.sema?.symbols)
+        let actuals = symbols.lookupAll(fqName: [ctx.interner.intern("bundledValue")]).compactMap(symbols.symbol)
+        #expect(actuals.contains { $0.flags.contains(.actualDeclaration) && $0.declSite?.start.file == file })
+    }
+
 }
 #endif
