@@ -66,6 +66,7 @@
     "kotlin/collections/MapForEach/Maps.kt",
     "kotlin/collections/MapObservation.kt",
     "kotlin/collections/IterableObservation.kt",
+    "kotlin/collections/ArrayNaturalSortResults.kt",
     "kotlin/collections/MapQuantifiers/Maps.kt",
     "kotlin/collections/MapFlatMap/Maps.kt",
     "kotlin/collections/ArrayMapIndexedNotNull.kt",
@@ -1168,6 +1169,13 @@
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
       "publicInlineFacadeReferences": true
+    },
+    {
+      "path": "kotlin/collections/ArrayNaturalSortResults.kt",
+      "virtualPath": "<kswiftk-jvm>/array-natural-sort-results-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
       "path": "declarations/ArraySearch.kt",

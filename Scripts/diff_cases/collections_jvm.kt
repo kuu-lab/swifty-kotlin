@@ -2243,6 +2243,49 @@ private fun caseCollectionScalarCount() {
     println(visits)
 }
 
+private open class NaturalSortBase(val key: Int, val label: String) : Comparable<NaturalSortBase> {
+    var action: (() -> Unit)? = null
+    override fun compareTo(other: NaturalSortBase): Int {
+        action?.invoke()
+        return key.compareTo(other.key)
+    }
+    override fun toString(): String = label
+}
+
+private class NaturalSortKey(key: Int, label: String) : NaturalSortBase(key, label)
+
+private fun caseObjectArrayNaturalSortResults() {
+    for (descending in listOf(false, true)) {
+        for (source in listOf(emptyArray<NaturalSortKey>(), arrayOf(NaturalSortKey(1, "single")), arrayOf(NaturalSortKey(2, "b1"), NaturalSortKey(1, "a1"), NaturalSortKey(2, "b2"), NaturalSortKey(1, "a2")))) {
+            val result = if (descending) source.sortedDescending() else source.sorted()
+            if (source.isNotEmpty()) source[0] = NaturalSortKey(9, "changed")
+            println("$descending:$result:${source.contentToString()}")
+            val writable = result as MutableList<NaturalSortKey>
+            if (writable.isNotEmpty()) {
+                writable[0] = NaturalSortKey(0, "set")
+                println("set:$writable")
+            }
+            try {
+                writable.add(NaturalSortKey(0, "extra"))
+                println("add:$writable")
+            } catch (_: UnsupportedOperationException) {
+                println("fixed:add")
+            }
+        }
+        val source = arrayOf(NaturalSortKey(3, "c"), NaturalSortKey(1, "a"), NaturalSortKey(2, "b"))
+        source.forEach { it.action = { source[2] = NaturalSortKey(9, "changed") } }
+        val result = if (descending) source.sortedDescending() else source.sorted()
+        println("$result:${source.contentToString()}")
+        val failure = arrayOf(NaturalSortKey(3, "c"), NaturalSortKey(1, "a"))
+        failure.forEach { it.action = { throw IllegalStateException("compare:stop") } }
+        try {
+            if (descending) failure.sortedDescending() else failure.sorted()
+        } catch (e: IllegalStateException) {
+            println("${e.message}:${failure.contentToString()}")
+        }
+    }
+}
+
 private fun case_list_zip() {
     // Basic zip
     val a = listOf(1, 2, 3)
@@ -3821,6 +3864,8 @@ fun main() {
     caseUnsignedArrayScalarCount()
     println("[unsigned_array_collection_emptiness]")
     caseUnsignedArrayCollectionEmptiness()
+    println("[object_array_natural_sort_results]")
+    caseObjectArrayNaturalSortResults()
     println("[list_zip]")
     case_list_zip()
 }
