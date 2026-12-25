@@ -258,6 +258,14 @@ private fun caseExplicitLocaleCasing() {
     println("i".uppercase(Locale.ROOT)); println('I'.lowercase(Locale.ROOT))
 }
 
+private fun caseExplicitLocaleTitlecase() {
+    val tr = Locale.forLanguageTag("tr")
+    val lt = Locale.forLanguageTag("lt")
+    println('i'.titlecase(locale = tr)); println('i'.titlecase(Locale.ROOT))
+    println('ǆ'.titlecase(tr)); println('ß'.titlecase(Locale.ROOT)); println('ﬀ'.titlecase(Locale.ROOT)); println('ŉ'.titlecase(Locale.ROOT)); println('İ'.titlecase(lt))
+    println('ǆ'.titlecase()); println('ß'.titlecase()); println('i'.titlecase())
+}
+
 private fun caseLocaleFormatting() {
     val japanese = Locale.forLanguageTag("ja-JP")
     checkTextRuntime(japanese.toLanguageTag(), "ja-JP")
@@ -660,6 +668,8 @@ fun main() {
     caseLocaleFormatting()
     println("[explicit_locale_casing]")
     caseExplicitLocaleCasing()
+    println("[explicit_locale_titlecase]")
+    caseExplicitLocaleTitlecase()
     println("[char_is_defined]")
     caseCharIsDefined()
     println("[owned_m18_concatenation_templates_and_evaluation_order]")
