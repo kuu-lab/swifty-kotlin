@@ -775,6 +775,11 @@ extension LocalDeclTypeChecker {
             ctx: ctx
         )
         let localFunctionScope = FunctionScope(parent: ctx.scope, symbols: sema.symbols)
+        DeclarationPositionValidator(
+            astArena: ast.arena,
+            interner: interner,
+            diagnostics: sema.diagnostics
+        ).validateDuplicateTypeParamNames(typeParams, range: range)
         var typeParameterSymbols: [SymbolID] = []
         var reifiedTypeParameterIndices: Set<Int> = []
         for (index, typeParam) in typeParams.enumerated() {

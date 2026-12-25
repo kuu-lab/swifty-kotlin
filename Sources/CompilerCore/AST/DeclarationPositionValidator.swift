@@ -1243,7 +1243,7 @@ struct DeclarationPositionValidator {
         return plan.covered
     }
 
-    private func validateDuplicateTypeParamNames(_ typeParams: [TypeParamDecl], range: SourceRange) {
+    func validateDuplicateTypeParamNames(_ typeParams: [TypeParamDecl], range: SourceRange) {
         guard typeParams.count > 1 else { return }
         let input = DuplicateTypeParameterNamesInput(
             names: typeParams.map { UInt64(UInt32(bitPattern: $0.name.rawValue)) }
