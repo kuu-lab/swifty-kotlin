@@ -16,6 +16,7 @@ extension CallLowerer {
         "kk_sequence_reduceRightIndexed", "kk_sequence_reduceRightOrNull",
         "kk_sequence_reduceRight", "kk_sequence_reduce",
         "kk_sequence_reduceRightIndexedOrNull",
+        "kk_sequence_none",
     ]
 
     func lowerLegacySequenceIterableSingleArgFallback(
