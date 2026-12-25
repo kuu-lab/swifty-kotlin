@@ -761,6 +761,23 @@ final class ExprTypeChecker {
             sema.bindings.bindCastTargetType(id, type: targetType)
             let isNullToNullableCast = sourceType == sema.types.nullableNothingType
                 && sema.types.nullability(of: targetType) == .nullable
+            if case let .typeParam(parameter) = sema.types.kind(of: targetType),
+               let declaration = sema.symbols.symbol(parameter.symbol),
+               !declaration.flags.contains(.reifiedTypeParameter),
+               sourceType != sema.types.errorType,
+               sourceType != sema.types.nullableNothingType,
+               !sema.types.isSubtype(
+                   sema.types.makeNonNullable(sourceType),
+                   sema.types.makeNonNullable(targetType)
+               )
+            {
+                let operatorText = isSafe ? "as?" : "as"
+                ctx.sema.diagnostics.warning(
+                    "KSWIFTK-SEMA-UNCHECKED-CAST",
+                    "Unchecked cast '\(operatorText)' to non-reified type parameter '\(interner.resolve(declaration.name))'.",
+                    range: range
+                )
+            }
             if let typeRef = ast.arena.typeRef(typeRefID),
                let namedType = typeRef.namedType,
                !namedType.args.isEmpty,

@@ -205,6 +205,42 @@ struct CastToAnySmartCastTests {
 
 @Suite
 struct UncheckedCastDiagnosticTests {
+    @Test(arguments: [
+        ("fun <T> probe(x: Any): T = x as T", true),
+        ("fun <T> probe(x: Any): T? = x as? T", true),
+        ("fun <T> probe(x: Any?): T? = x as T?", true),
+        ("fun <T : Any> probe(x: Any): T = x as T", true),
+        ("fun <T : CharSequence> probe(x: CharSequence): T = x as T", true),
+        ("fun <U, T : U> probe(x: U): T = x as T", true),
+        ("fun <T : Any> probe(x: T?): T = x as T", false),
+        ("fun <T> probe(x: T?): T? = x as T?", false),
+        ("fun <T> probe(x: T): T? = x as? T", false),
+        ("fun <U, T : U> probe(x: T): U = x as U", false),
+        ("inline fun <reified T> probe(x: Any): T = x as T", false),
+        ("inline fun <reified T> probe(x: Any): T? = x as? T", false),
+        ("@Suppress(\"UNCHECKED_CAST\") fun <T> probe(x: Any): T = x as T", false),
+        ("fun <T> probe(): T? = null as T?", false),
+    ])
+    func erasedTypeParameterCastWarningsUseResolvedTypes(source: String, warned: Bool) throws {
+        let ctx = try semaContext(
+            from: source,
+            expecting: warned ? [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST")] : [],
+            includeStdlib: false
+        )
+        let warnings = ctx.diagnosticsWithCode("KSWIFTK-SEMA-UNCHECKED-CAST")
+        #expect(warnings.count == (warned ? 1 : 0))
+        #expect(warnings.allSatisfy { $0.severity == .warning })
+    }
+
+    @Test(arguments: [
+        "fun <T> probe(): T = missing as T",
+        "fun probe(x: Any): Any = x as Missing",
+    ])
+    func erroneousCastTypesDoNotAddErasedParameterWarnings(source: String) throws {
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-UNCHECKED-CAST").isEmpty)
+    }
+
     @Test
     func bundledSuppressionDoesNotHideUserUncheckedCastWarnings() throws {
         let context = try semaContext(from: """
