@@ -48,6 +48,7 @@
     "kotlin/Unit.kt",
     "kotlin/collections/ArrayExplicitRandom.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
+    "kotlin/collections/ArrayMapIndexedAndNotNull.kt",
     "kotlin/io/encoding/Base64.kt",
     "kotlin/collections/ArrayIndexOfLast.kt",
     "kotlin/io/encoding/HexFormat.kt",
@@ -1637,6 +1638,14 @@
       "path": "declarations/CollectionTerminalFunctions.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collections-terminal.kt",
       "excludeFromStdlibBuild": true
+    },
+    {
+      "path": "kotlin/collections/ArrayMapIndexedAndNotNull.kt",
+      "virtualPath": "<kswiftk-jvm>/array-map-indexed-and-not-null-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/collections/ListBinarySearchBy.kt",
