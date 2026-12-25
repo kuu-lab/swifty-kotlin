@@ -1,4 +1,14 @@
+// Opt-in for runtime-owned representations with a value-style erased String
+// contract. Source-registered object overrides still take precedence.
+protocol RuntimeErasedStringRenderable: AnyObject {
+    func runtimeErasedString() -> String
+}
+
 func runtimeElementToString(_ elem: Int) -> String {
+    runtimeElementToString(elem, outThrown: nil)
+}
+
+func runtimeElementToString(_ elem: Int, outThrown: UnsafeMutablePointer<Int>?) -> String {
     if elem == runtimeNullSentinelInt {
         return "null"
     }
@@ -33,11 +43,12 @@ func runtimeElementToString(_ elem: Int) -> String {
     if let range = tryCast(ptr, to: RuntimeRangeBox.self) {
         return runtimeRangeToString(range)
     }
-    if let override = runtimeAnyToStringOverride(elem),
+    if let override = runtimeAnyToStringOverride(elem, outThrown: outThrown),
        let pointer = extractString(from: override)
     {
         return pointer
     }
+    if let outThrown, outThrown.pointee != 0 { return "" }
     if runtimeIsUnitBox(elem) {
         return "kotlin.Unit"
     }
@@ -65,9 +76,10 @@ func runtimeElementToString(_ elem: Int) -> String {
     if let charBox = tryCast(ptr, to: RuntimeCharBox.self) {
         return runtimeCharacterFromRaw(charBox.value)
     }
-    if let override = runtimeAnyToStringOverrideText(elem) {
+    if let override = runtimeAnyToStringOverrideText(elem, outThrown: outThrown) {
         return override
     }
+    if let outThrown, outThrown.pointee != 0 { return "" }
     if let throwableString = runtimeThrowableToString(elem) {
         return throwableString
     }
@@ -133,13 +145,10 @@ func runtimeElementToString(_ elem: Int) -> String {
         return runtimeUnsignedArrayToString(elem, box: arrayBox)
             ?? runtimeArrayIdentityToString(elem)
     }
-    // Native atomic factories allocate this box directly, so there is no
-    // compiler-registered Kotlin object override for an erased receiver.
-    if let atomicIntBox = tryCast(ptr, to: AtomicIntBox.self) {
-        return String(atomicIntBox.load())
-    }
-    if let atomicRefBox = tryCast(ptr, to: AtomicRefBox.self) {
-        return runtimeElementToString(atomicRefBox.load())
+    // Runtime-owned representations may implement erased rendering without
+    // a compiler-registered Kotlin object override.
+    if let renderable = runtimeObjectAtRegisteredPointer(ptr) as? any RuntimeErasedStringRenderable {
+        return renderable.runtimeErasedString()
     }
     if let kclassBox = tryCast(ptr, to: RuntimeKClassBox.self) {
         return runtimeKClassToString(kclassBox)

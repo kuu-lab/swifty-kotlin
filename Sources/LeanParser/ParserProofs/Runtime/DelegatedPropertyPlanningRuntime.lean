@@ -1,4 +1,4 @@
-import ParserProofs.DelegatedPropertyPlanning
+import ParserProofs.PropertyAccessAndDelegationPlans
 
 namespace ParserProofs.Runtime.DelegateConstraintRefinement
 

@@ -151,6 +151,34 @@ struct AbstractDoubleTimeSourceConstructorTests {
         #expect(signature.receiverType == ownerType)
         #expect(signature.parameterTypes == [durationUnitType])
         #expect(signature.returnType == ownerType)
+        // TimeSources.kt supplies these concrete/abstract library types. The
+        // ordinary declarations, rather than invented shells, own their hierarchy.
+        let comparableMarksName = ["kotlin", "time", "TimeSource", "WithComparableMarks"].map(ctx.interner.intern)
+        let comparableMarks = try #require(sema.symbols.lookup(fqName: comparableMarksName))
+        let longSource = try #require(sema.symbols.lookup(fqName: kotlinTime + [ctx.interner.intern("AbstractLongTimeSource")]))
+        let testSource = try #require(sema.symbols.lookup(fqName: kotlinTime + [ctx.interner.intern("TestTimeSource")]))
+        for (nominal, parent) in [(ownerSymbol, comparableMarks), (longSource, comparableMarks), (testSource, longSource)] {
+            #expect(sema.symbols.isSourceBackedSymbol(nominal))
+            #expect(!sema.symbols.isSyntheticStubSymbol(nominal))
+            #expect(sema.symbols.directSupertypes(for: nominal).contains(parent))
+        }
+    }
+
+    @Test
+    func noStdlibDoesNotInventConcreteTimeSources() throws {
+        let ctx = makeContextFromSource("""
+        import kotlin.time.AbstractDoubleTimeSource
+        import kotlin.time.AbstractLongTimeSource
+        import kotlin.time.TestTimeSource
+
+        fun probe(a: AbstractDoubleTimeSource, b: AbstractLongTimeSource, c: TestTimeSource) {}
+        """)
+        try runSema(ctx)
+        #expect(ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        for name in ["AbstractDoubleTimeSource", "AbstractLongTimeSource", "TestTimeSource"] {
+            #expect(sema.symbols.lookupAll(fqName: ["kotlin", "time", name].map(ctx.interner.intern)).isEmpty)
+        }
     }
 }
 
