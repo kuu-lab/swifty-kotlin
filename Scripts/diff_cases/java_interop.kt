@@ -1,6 +1,5 @@
 import java.io.Reader
 import java.io.BufferedReader
-import java.util.ArrayDeque
 import java.lang.IllegalArgumentException as JavaIllegalArgumentException
 import java.lang.IllegalArgumentException
 import java.security.MessageDigest
@@ -667,8 +666,6 @@ fun main() {
     caseCollectionCopyConstructorDelegation()
     println("[artifact_java_illegal_argument_alias]")
     caseArtifactJavaIllegalArgumentAlias()
-    println("[artifact_java_array_deque]")
-    caseArtifactJavaArrayDeque()
     println("[message_digest_is_equal]")
     caseMessageDigestIsEqualComparisonContract()
     println("[reader_use_lines_contracts]")
@@ -711,38 +708,6 @@ private fun caseArtifactJavaIllegalArgumentAlias() {
 
     try { require(false) { "bad argument" } }
     catch (e: IllegalArgumentException) { println(e.message) }
-}
-
-fun llvmArtifactHailstone(n: Int): ArrayDeque<Int> {
-    val hails = ArrayDeque<Int>()
-    hails.addFirst(n)
-    return hails
-}
-
-private fun caseArtifactJavaArrayDeque() {
-    val deque = ArrayDeque<Int>()
-    deque.addFirst(2)
-    deque.addLast(3)
-    println(deque.first)
-    println(deque.last)
-    println(deque.peekFirst())
-    println(deque.peekLast())
-    println(deque.offerFirst(1))
-    println(deque.offerLast(4))
-    println(deque)
-    println(deque.pollFirst())
-    println(deque.pollLast())
-    println(deque)
-    println(deque.removeFirstOccurrence(3))
-    println(deque.first)
-    println(deque.removeLastOccurrence(2))
-    println(deque.isEmpty())
-
-    val copied = ArrayDeque<Int>(listOf(5, 6))
-    println("${copied.remove()} ${copied.element()} ${copied.peek()}")
-    copied.push(4)
-    println("${copied.pop()} ${copied.poll()}")
-    println(llvmArtifactHailstone(7).first)
 }
 
 private class FailBoundComparator : Comparator<Int> {

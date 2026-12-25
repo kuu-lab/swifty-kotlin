@@ -1516,28 +1516,12 @@ public func __kk_char_range_randomOrNull(_ rangeRaw: Int) -> Int {
     return runtimeCharRangeRandomOrNull(range, randomRaw: nil)
 }
 
-@_cdecl("__kk_char_range_randomOrNull_random")
-public func __kk_char_range_randomOrNull_random(_ rangeRaw: Int, _ randomRaw: Int) -> Int {
-    guard let range = runtimeRangeBox(from: rangeRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_char_range_randomOrNull_random")
-    }
-    return runtimeCharRangeRandomOrNull(range, randomRaw: randomRaw)
-}
-
 @_cdecl("__kk_char_range_random")
 public func __kk_char_range_random(_ rangeRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     guard let range = runtimeRangeBox(from: rangeRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_char_range_random")
     }
     return runtimeCharRangeRandom(range, randomRaw: 0, outThrown: outThrown)
-}
-
-@_cdecl("__kk_char_range_random_random")
-public func __kk_char_range_random_random(_ rangeRaw: Int, _ randomRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    guard let range = runtimeRangeBox(from: rangeRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_char_range_random_random")
-    }
-    return runtimeCharRangeRandom(range, randomRaw: randomRaw, outThrown: outThrown)
 }
 
 

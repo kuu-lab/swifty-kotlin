@@ -1,0 +1,204 @@
+import Testing
+@testable import CompilerCore
+@testable import CompilerTestSupport
+
+@Suite
+struct CollectionChunkedBindingTests {
+    @Test
+    func selectedChunkedTransformUsesTheKotlinDeclaration() throws {
+        let ctx = try kirContext(
+            from: """
+            package kotlin.collections
+            fun Iterable<Int>.chunked(size: Int, transform: (List<Int>) -> Char): List<Char>? = null
+            fun chunkedTransform(values: List<Int>, fallback: Char): List<Char>? =
+                values.chunked(2) { fallback }
+            """,
+            includeStdlib: false
+        )
+        let body = try findKIRFunctionBody(named: "chunkedTransform", in: try #require(ctx.kir), interner: ctx.interner)
+        let symbols = try #require(ctx.sema).symbols
+        let expectedFQName = ["kotlin", "collections", "chunked"].map(ctx.interner.intern)
+        #expect(body.contains { instruction in
+            guard case let .call(symbol?, _, _, _, _, _, _, _) = instruction else { return false }
+            return symbols.symbol(symbol)?.fqName == expectedFQName
+        })
+    }
+
+    @Test
+    func unboundChunkedTransformRetainsItsThrowingBridge() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let range = makeRange()
+        let listSymbol = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "collections", "List"])
+        let listType = fixture.types.make(
+            .classType(ClassType(classSymbol: listSymbol, args: [.invariant(fixture.types.intType)], nullability: .nonNull))
+        )
+        let receiver = appendTypedExpr(.intLiteral(0, range), type: listType, fixture: fixture)
+        let size = appendTypedExpr(.intLiteral(2, range), type: fixture.types.intType, fixture: fixture)
+        let transform = appendTypedExpr(
+            .callableRef(receiver: nil, member: fixture.interner.intern("transform"), range: range),
+            type: fixture.types.anyType, fixture: fixture
+        )
+        let loweredReceiver = fixture.kirArena.appendTemporary(type: listType)
+        let loweredSize = fixture.kirArena.appendTemporary(type: fixture.types.intType)
+        let loweredTransform = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        let result = fixture.kirArena.appendTemporary(type: listType)
+        var instructions: [KIRInstruction] = []
+        let lowered = fixture.driver.callLowerer.lowerLegacyListWindowChunkCall(
+            receiverExpr: receiver, calleeNameStr: "chunked", args: [CallArgument(expr: size), CallArgument(expr: transform)],
+            ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena, interner: fixture.interner,
+            chosenCallee: nil, loweredReceiverID: loweredReceiver, normalizedArgIDs: [loweredSize, loweredTransform],
+            parameterMapping: [:], result: result, instructions: &instructions
+        )
+        #expect(lowered == result)
+        #expect(instructions.contains { instruction in
+            guard case let .call(nil, callee, args, returned, true, thrown?, _, _) = instruction else { return false }
+            return fixture.interner.resolve(callee) == "__kk_list_chunked_transform"
+                && args.count == 4 && args.prefix(2).elementsEqual([loweredReceiver, loweredSize])
+                && returned == result && fixture.kirArena.exprType(thrown) == fixture.types.nullableAnyType
+        })
+    }
+}
+
+@Suite
+struct CollectionWindowedBindingTests {
+    @Test(arguments: [false, true])
+    func selectedWindowedKeepsTheKotlinCalleeAndCallback(typedCallback: Bool) throws {
+        let call = typedCallback
+            ? "values.windowed(2, 1, false, transform = transform)"
+            : "values.windowed(2, 1, false) { 'a' }"
+        let ctx = try kirContext(from: """
+        package kotlin.collections
+
+        fun Iterable<Int>.windowed(
+            size: Int, step: Int, partialWindows: Boolean, transform: (List<Int>) -> Char
+        ): List<Char>? = null
+
+        fun check(values: Iterable<Int>, transform: (List<Int>) -> Char): List<Char>? = \(call)
+        """, includeStdlib: false)
+        let body = try findKIRFunctionBody(named: "check", in: try #require(ctx.kir), interner: ctx.interner)
+        let symbols = try #require(ctx.sema).symbols
+        let fqn = ["kotlin", "collections", "windowed"].map(ctx.interner.intern)
+        #expect(body.contains { instruction in
+            guard case let .call(symbol?, _, arguments, _, _, _, _, _) = instruction else { return false }
+            return symbols.symbol(symbol)?.fqName == fqn && arguments.count == 5
+        })
+    }
+
+    @Test(arguments: ["unbound", "source", "artifact"])
+    func onlyUnboundWindowedTransformUsesItsThrowingBridge(origin: String) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let range = makeRange()
+        let list = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "collections", "List"])
+        let type = fixture.types.make(.classType(ClassType(classSymbol: list, args: [.invariant(fixture.types.intType)])))
+        let receiver = appendTypedExpr(.intLiteral(0, range), type: type, fixture: fixture)
+        let size = appendTypedExpr(.intLiteral(2, range), type: fixture.types.intType, fixture: fixture)
+        let transform = appendTypedExpr(
+            .callableRef(receiver: nil, member: fixture.interner.intern("transform"), range: range),
+            type: fixture.types.anyType, fixture: fixture
+        )
+        let loweredReceiver = fixture.kirArena.appendTemporary(type: type)
+        let loweredSize = fixture.kirArena.appendTemporary(type: fixture.types.intType)
+        let loweredTransform = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        let result = fixture.kirArena.appendTemporary(type: type)
+        let chosen: SymbolID?
+        if origin == "unbound" {
+            chosen = nil
+        } else {
+            let fqn = ["kotlin", "collections", "windowed"].map(fixture.interner.intern)
+            chosen = fixture.symbols.define(
+                kind: .function, name: fqn[2], fqName: fqn,
+                declSite: origin == "source" ? range : nil, visibility: .public,
+                flags: origin == "artifact" ? [.importedLibrary] : []
+            )
+        }
+        var instructions: [KIRInstruction] = []
+        let lowered = fixture.driver.callLowerer.lowerLegacyListWindowChunkCall(
+            receiverExpr: receiver, calleeNameStr: "windowed", args: [CallArgument(expr: size), CallArgument(expr: transform)],
+            ast: fixture.ast, sema: fixture.sema, arena: fixture.kirArena, interner: fixture.interner,
+            chosenCallee: chosen, loweredReceiverID: loweredReceiver, normalizedArgIDs: [loweredSize, loweredTransform],
+            parameterMapping: [:], result: result, instructions: &instructions
+        )
+        if chosen != nil {
+            #expect(lowered == nil)
+            #expect(instructions.isEmpty)
+            return
+        }
+        #expect(lowered == result)
+        #expect(instructions.contains { instruction in
+            guard case let .call(nil, callee, args, returned, true, thrown?, _, _) = instruction else { return false }
+            return fixture.interner.resolve(callee) == "__kk_list_windowed_transform"
+                && args.count == 6 && args.prefix(2).elementsEqual([loweredReceiver, loweredSize])
+                && returned == result && fixture.kirArena.exprType(thrown) == fixture.types.nullableAnyType
+        })
+    }
+}
+
+@Suite
+struct ChunkedSizeCompatibilityTests {
+    @Test(arguments: ["List", "Set", "Array", "Iterable", "Collection"])
+    func unboundChunkedSizePreservesReceiverAndThrownChannel(family: String) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let range = makeRange()
+        let nominalReceiver = defineSemanticSymbol(
+            in: fixture, kind: .interface,
+            fqName: family == "Array" ? ["kotlin", family] : ["kotlin", "collections", family]
+        )
+        let receiverType = fixture.types.make(.classType(ClassType(
+            classSymbol: nominalReceiver, args: [.invariant(fixture.types.intType)], nullability: .nonNull
+        )))
+        let receiver = appendTypedExpr(.intLiteral(0, range), type: receiverType, fixture: fixture)
+        let loweredReceiver = fixture.kirArena.appendTemporary(type: receiverType)
+        let size = appendTypedExpr(.intLiteral(2, range), type: fixture.types.intType, fixture: fixture)
+        let member = interner.intern("chunked")
+        let arguments = [CallArgument(expr: size)]
+        let call = appendTypedExpr(
+            .memberCall(receiver: receiver, callee: member, typeArgs: [], args: arguments, range: range),
+            type: receiverType, fixture: fixture
+        )
+        var instructions: [KIRInstruction] = []
+        let result = fixture.driver.callLowerer.lowerMemberLikeCallExpr(
+            call, receiverExpr: receiver, calleeName: member, args: arguments, ast: fixture.ast,
+            sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            propertyConstantInitializers: [:], requireNonNullableReceiverForConstFold: false,
+            prependReceiverForUnresolvedCollectionCall: true, instructions: &instructions,
+            loweredReceiverOverride: loweredReceiver
+        )
+        let bridgeIndex = try #require(instructions.firstIndex { instruction in
+            guard case let .call(_, name, _, _, _, _, _, _) = instruction else { return false }
+            return interner.resolve(name) == "__kk_list_chunked"
+        })
+        guard case let .call(symbol, _, operands, returned, canThrow, thrownOpt, _, _) = instructions[bridgeIndex] else {
+            Issue.record("Expected the receiver-plus-size bridge")
+            return
+        }
+        #expect(symbol == nil)
+        try #require(operands.count == 2)
+        #expect(operands[0] == loweredReceiver)
+        guard case .intLiteral(2) = fixture.kirArena.expr(operands[1]) else {
+            Issue.record("Chunk size must be the second operand")
+            return
+        }
+        #expect(returned == result)
+        #expect(canThrow)
+        let thrown = try #require(thrownOpt)
+        #expect(fixture.kirArena.exprType(thrown) == fixture.types.nullableAnyType)
+        let jumpIndex = bridgeIndex + 1
+        try #require(instructions.indices.contains(jumpIndex))
+        guard case let .jumpIfNotNull(value, target) = instructions[jumpIndex] else {
+            Issue.record("The bridge must check the thrown slot immediately")
+            return
+        }
+        #expect(value == thrown)
+        let rethrowIndex = try #require(instructions.firstIndex { instruction in
+            guard case let .label(label) = instruction else { return false }
+            return label == target
+        }) + 1
+        try #require(instructions.indices.contains(rethrowIndex))
+        guard case let .rethrow(value) = instructions[rethrowIndex] else {
+            Issue.record("The exception branch must rethrow")
+            return
+        }
+        #expect(value == thrown)
+    }
+}
