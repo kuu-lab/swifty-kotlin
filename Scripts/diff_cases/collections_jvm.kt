@@ -3112,6 +3112,56 @@ private class SearchInput<T>(private val values: List<T>) : Iterable<T> {
     override fun iterator(): Iterator<T> = values.iterator()
 }
 
+private fun caseIterableIndexedReductions() {
+    for (nullable in listOf(false, true)) {
+        for (source in listOf(emptyArray<String?>(), arrayOf<String?>(null), arrayOf("a", "bb", null, "c"), arrayOf("a", "stop", "never"))) {
+            val trace = mutableListOf<String>()
+            val values = Iterable {
+                trace.add("iterator")
+                object : Iterator<String?> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("has:$index")
+                        return index < source.size
+                    }
+                    override fun next(): String? {
+                        trace.add("pull:$index")
+                        return source[index++]
+                    }
+                }
+            }
+            val operation: (Int, CharSequence?, String?) -> CharSequence? = { index, accumulator, value ->
+                trace.add("callback:$index:$accumulator:$value")
+                if (value == "stop") throw IllegalStateException("stop")
+                "$accumulator|$value"
+            }
+            try {
+                val result = if (nullable) values.reduceIndexedOrNull<CharSequence?, String?>(operation)
+                    else values.reduceIndexed<CharSequence?, String?>(operation)
+                println("$nullable:$result:$trace")
+            } catch (e: UnsupportedOperationException) {
+                println("$nullable:UnsupportedOperationException:${e.message}:$trace")
+            } catch (e: IllegalStateException) {
+                println("$nullable:IllegalStateException:${e.message}:$trace")
+            }
+        }
+    }
+    println(escapeIterableIndexedReduction(false))
+    println(escapeIterableIndexedReduction(true))
+}
+
+private fun escapeIterableIndexedReduction(nullable: Boolean): Int {
+    val input: Iterable<String> = listOf("a", "stop", "never")
+    if (nullable) input.reduceIndexedOrNull { index, accumulator, value ->
+        if (value == "stop") return index
+        accumulator + value
+    } else input.reduceIndexed { index, accumulator, value ->
+        if (value == "stop") return index
+        accumulator + value
+    }
+    return -1
+}
+
 private fun caseIterableSearch() {
     val list: List<String?> = listOf("b", null, "a", "b")
     val fromList: Iterable<String?> = list
@@ -3698,6 +3748,8 @@ private fun caseDeclaredMapFlatMapJvm() {
 }
 
 fun main() {
+    println("[iterable_indexed_reductions]")
+    caseIterableIndexedReductions()
     println("[iterable_search]")
     caseIterableSearch()
     println("[collection_nullable_ends]")

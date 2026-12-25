@@ -749,30 +749,6 @@ public inline fun <T> Iterable<T>.takeWhile(predicate: (T) -> Boolean): List<T> 
     return result
 }
 
-public inline fun <S, T : S> Iterable<T>.reduceIndexed(operation: (index: Int, acc: S, T) -> S): S {
-    val iterator = iterator()
-    if (!iterator.hasNext()) throw UnsupportedOperationException("Empty collection can't be reduced.")
-    var accumulator: S = iterator.next()
-    var index = 1
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
-}
-
-public inline fun <S, T : S> Iterable<T>.reduceIndexedOrNull(operation: (index: Int, acc: S, T) -> S): S? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var accumulator: S = iterator.next()
-    var index = 1
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
-}
-
 public fun <T> Iterable<T>.single(): T {
     when (this) {
         is List -> return this.single()

@@ -54,6 +54,7 @@
     "kotlin/collections/MapOrEmpty/Maps.kt",
     "kotlin/Unit.kt",
     "kotlin/collections/ArrayExplicitRandom.kt",
+    "kotlin/collections/IterableIndexedReductions.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
     "kotlin/collections/ArrayMapIndexedAndNotNull.kt",
     "kotlin/io/encoding/Base64.kt",
@@ -961,6 +962,14 @@
     {
       "path": "kotlin/collections/IterableToCollection.kt",
       "virtualPath": "<kswiftk-jvm>/iterable-to-collection-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableIndexedReductions.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-indexed-reductions-common.kt",
+      "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
