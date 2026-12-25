@@ -84,6 +84,7 @@
     "kotlin/sequences/SequenceIfEmpty.kt",
     "kotlin/time/DurationUnit.kt",
     "kotlin/collections/ArraySetAlgebra.kt",
+    "kotlin/collections/ArrayIsSortedWith.kt",
     "kotlin/collections/MapCollectionDestinations/Maps.kt",
     "kotlin/collections/ArrayPredicateSlices.kt",
     "kotlin/time/InstantFormatting.kt",
@@ -1382,6 +1383,13 @@
       "path": "kotlin/collections/ArrayRequireNoNulls.kt",
       "virtualPath": "<kswiftk-jvm>/array-require-no-nulls.kt",
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayIsSortedWith.kt",
+      "virtualPath": "<kswiftk-jvm>/array-is-sorted-with-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {

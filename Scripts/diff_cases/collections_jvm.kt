@@ -3369,6 +3369,34 @@ private fun caseIterableSetAlgebra() {
     println(source subtract source)
 }
 
+private fun caseArraySortedWith() {
+    val trace = mutableListOf<String>()
+    val order = Comparator<String?> { a, b ->
+        trace.add("$a:$b")
+        when {
+            a == b -> 0
+            a == null -> -1
+            b == null -> 1
+            else -> a.compareTo(b)
+        }
+    }
+    val rows = listOf(emptyArray<String?>(), arrayOf<String?>(null),
+        arrayOf(null, "a", "a", "b"), arrayOf("b", "a", "c"), arrayOf("a", null, "b"))
+    for (row in rows) {
+        trace.clear()
+        println("${row.isSortedWith(comparator = order)}:$trace")
+    }
+    trace.clear()
+    try {
+        arrayOf("a", "x", "b").isSortedWith(Comparator { a, b ->
+            trace.add("$a:$b"); throw IllegalStateException("stop")
+        })
+    } catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    val descending = Comparator<Int> { a, b -> b.compareTo(a) }
+    val values: Array<out Int> = arrayOf(3, 2, 1)
+    println(values.isSortedWith(descending))
+}
+
 private fun caseArraySetAlgebra() {
     val values: Array<out String?> = arrayOf("b", null, "a", "b", "c")
     val other: Iterable<String?> = listOf("c", "d", null, "b", "d")
@@ -4069,6 +4097,8 @@ fun main() {
     caseIterablePlusOverloads()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
+    println("[array_sorted_with]")
+    caseArraySortedWith()
     println("[array_set_algebra]")
     caseArraySetAlgebra()
     println("[sequence_flat_map_sequence_destination]")
