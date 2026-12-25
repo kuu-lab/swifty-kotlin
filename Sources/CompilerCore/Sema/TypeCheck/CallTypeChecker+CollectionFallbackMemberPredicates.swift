@@ -306,7 +306,7 @@ extension CallTypeChecker {
             return isMutableMapReceiver && argCount == 1
         case knownNames.minus:
             return (isListReceiver || isSetReceiver) && argCount == 1
-        case knownNames.foldRight, knownNames.foldIndexed:
+        case knownNames.foldIndexed:
             return argCount == 2
         case knownNames.reduceRight, knownNames.reduceRightIndexed, knownNames.reduceRightIndexedOrNull, knownNames.reduceRightOrNull, knownNames.reduceIndexed:
             return argCount == 1
