@@ -3908,6 +3908,7 @@ private fun caseEdgeUnsignedCollectionToPrimitiveArrayConversions() {
     println(ulongs[1])
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
 private fun caseEdgePrimitiveArrayFill() {
     val arr = IntArray(4)
     println(arr[0])
@@ -3920,6 +3921,30 @@ private fun caseEdgePrimitiveArrayFill() {
     bools.fill(true)
     println(bools[0])
     println(bools[2])
+
+    val bytes = ubyteArrayOf(0u, 1u, 2u, 3u)
+    val shorts = ushortArrayOf(0u, 1u, 2u, 3u)
+    val ints = uintArrayOf(0u, 1u, 2u, 3u)
+    val longs = ulongArrayOf(0uL, 1uL, 2uL, 3uL)
+    bytes.fill(UByte.MAX_VALUE, 1, 3)
+    shorts.fill(UShort.MAX_VALUE, 1, 3)
+    ints.fill(UInt.MAX_VALUE, 1, 3)
+    longs.fill(ULong.MAX_VALUE, 1, 3)
+    println(bytes.toList())
+    println(shorts.toList())
+    println(ints.toList())
+    println(longs.toList())
+    longs.fill(0uL, 2, 2)
+    println(longs.toList())
+    try { bytes.fill(9u, 3, 2); println("reversed-range: accepted") }
+    catch (e: IllegalArgumentException) { println("reversed-range: rejected") }
+    try { shorts.fill(9u, -1, 2); println("negative: accepted") }
+    catch (e: IndexOutOfBoundsException) { println("negative: rejected") }
+    try { ints.fill(9u, 1, 5); println("past-end: accepted") }
+    catch (e: IndexOutOfBoundsException) { println("past-end: rejected") }
+    println(bytes.toList())
+    println(shorts.toList())
+    println(ints.toList())
 }
 
 private fun caseEdgePrimitiveArrayCopyOf() {
