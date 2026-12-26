@@ -134,28 +134,25 @@ private struct KlibRecordMaterializer {
         // static/fake-override, so the member-kind filter only applies to
         // callables and properties.
         switch member {
-        case .class(let nested):
-            materializeClass(nested, containerFqName: ownerFqName, fileIndex: fileIndex)
-        case .constructor(let constructor):
-            materializeConstructor(constructor, ownerClass: ownerClass, containerFqName: ownerFqName, fileIndex: fileIndex)
+        case .class, .constructor, .enumEntry:
+            break
         case .function(let function):
             guard function.base.base.flags.memberKind != .fakeOverride,
                   function.base.base.flags.memberKind != .synthesized
             else { return }
-            materializeFunction(function, containerFqName: ownerFqName, ownerClass: ownerClass, fileIndex: fileIndex)
         case .property(let property):
             guard property.base.flags.memberKind != .fakeOverride,
                   property.base.flags.memberKind != .synthesized
             else { return }
-            materializeProperty(property, containerFqName: ownerFqName, fileIndex: fileIndex)
-        case .enumEntry(let entry):
-            materializeEnumEntry(entry, containerFqName: ownerFqName, fileIndex: fileIndex)
         case .field(let field):
             guard !field.base.flags.isFakeOverrideField else { return }
-            materializeField(field, kind: .field, containerFqName: ownerFqName, fileIndex: fileIndex)
         default:
-            break
+            // Type aliases and other non-member declarations remain excluded.
+            return
         }
+        materializeDeclaration(
+            member, containerFqName: ownerFqName, ownerClass: ownerClass, fileIndex: fileIndex
+        )
     }
 
     private mutating func materializeClass(

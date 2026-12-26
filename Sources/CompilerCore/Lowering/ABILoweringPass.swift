@@ -179,21 +179,12 @@ final class ABILoweringPass: LoweringPass {
             ctx.interner.intern("kk_array_is_empty"),
         ]
 
-        // The typed rangeUntil bridges back the `until` infix function (registered in
-        // bundled Kotlin source with a scalar Int/Long return type, matching
-        // the isRangeExpr duck-typing convention used for range operators,
-        // but always return boxed RuntimeRangeBox
-        // references at runtime (see the typed rangeUntil bridges in Runtime).
-        // Unlike `..`/`downTo`/`step`, calls to the named `until` function carry a
-        // resolved Sema symbol, so resolveUnboxForCall would otherwise see a
-        // Long/Int-typed return and insert an erroneous kk_unbox_long/kk_unbox_int
-        // on the range object itself.
-        let boxedReturnRangeCallees: Set<InternedString> = [
-            ctx.interner.intern("__kk_op_rangeUntil"),
-            ctx.interner.intern("__kk_long_rangeUntil"),
-            ctx.interner.intern("__kk_char_rangeUntil"),
-            ctx.interner.intern("__kk_uint_rangeUntil"),
-        ]
+        // Preserve the narrow legacy-until result conversion exception.
+        // Ordinary source range constructors carry their nominal type, while
+        // these direct historical factory routes still return boxed handles.
+        let boxedReturnRangeCallees = Set(KIRRuntimeRangeFactory.allCases.lazy
+            .filter(\.suppressesLegacyResultConversion)
+            .map { ctx.interner.intern($0.rawValue) })
 
         let unboxSkipCallees = boxedReturnRangeCallees.union(
             rawBooleanReturnCallees(interner: ctx.interner)

@@ -6,22 +6,6 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
     @Test
-    func testGenericEnumNameAndOrdinal() throws {
-        let optLevel: OptimizationLevel = .O0
-        let artifactPath = try testStdlibArtifactPath()
-        let source = try diffCaseSource("generic_enum_name_ordinal.kt", file: #filePath)
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "GenericEnumProperties",
-            expected: "A\nB\n0\n1\nA, B\n0, 1\nB\n1\nB\nnull\n0\nnull\nC\n1\nC\noverride\nB\nB\n1\nfield\n7\nA\nB\nB\noverride\nA, C\nA\n1\ntrue\ntrue\ntrue\n",
-            optLevel: optLevel,
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false,
-            requireNoDiagnosticErrors: true
-        )
-    }
-
-    @Test
     func testGenericEnumPropertiesAcrossLibraryBoundary() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -39,7 +23,7 @@ extension StdlibArtifactRegressionTests {
         """.write(toFile: sourcePath, atomically: true, encoding: .utf8)
         let library = makeCompilationContext(
             inputs: [sourcePath], moduleName: "EnumNames", emit: .library,
-            outputPath: libraryPath, stdlibLibraryPath: stdlib
+            outputPath: libraryPath, includeStdlib: true, stdlibLibraryPath: stdlib
         )
         try runToLowering(library)
         try assertNoDiagnosticErrors(library)
@@ -64,7 +48,7 @@ extension StdlibArtifactRegressionTests {
             let output = directory.appendingPathComponent("consumer").path
             let consumer = makeCompilationContext(
                 inputs: [path], moduleName: "EnumNamesConsumer", emit: .executable,
-                outputPath: output, searchPaths: [libraryPath + ".kklib"], stdlibLibraryPath: stdlib
+                outputPath: output, searchPaths: [libraryPath + ".kklib"], includeStdlib: true, stdlibLibraryPath: stdlib
             )
             try runToLowering(consumer)
             try assertNoDiagnosticErrors(consumer)

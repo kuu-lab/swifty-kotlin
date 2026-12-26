@@ -1,4 +1,4 @@
-import ParserProofs.InlineLowering
+import KIRProofs.InlineAndAliasLoweringPlans
 import ParserProofs.Runtime.LeanBatch
 
 namespace ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI
@@ -42,6 +42,13 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   }
   writeOutput context 0 (decisionWord (decide input))
   return 1
+
+structure Result where
+  decision : UInt64
+
+-- @describe word ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI.run
+def run (input : Input) : Result :=
+  ⟨decisionWord (decide input)⟩
 
 end ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI
 
@@ -132,37 +139,43 @@ def run (input : SelectionInput) : SelectionResult :=
 
 end ParserProofs.Runtime.InlineLambdaReturnSelection
 
-namespace ParserProofs.Runtime.InlineParameterRebindingFFI
+namespace ParserProofs.Runtime.InlineParameterRebinding
 
 open ParserProofs.InlineParameterRebinding
-open ParserProofs.Runtime.LeanBatch
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  symbols : Array UInt64
 
 /- Each row is [tag, destination, operand]. A copy's operand is its source expression.
    A symbol reference's operand is its symbol. Expression and symbol IDs carry Int32 bit patterns. -/
-private def readEvents (context count : USize) : IO (Array Event) := do
-  let size := count.toNat
-  unless size % 3 == 0 do throw (IO.userError "Incomplete inline rebinding event")
+private def readEvents (words : Array UInt64) : Option (Array Event) := do
+  let size := words.size
+  if size % 3 != 0 then failure
   let mut events := Array.mkEmpty (size / 3)
   for offset in [:size:3] do
-    let tag ← read context offset.toUSize
-    let destination ← read context (offset + 1).toUSize
-    let operand ← read context (offset + 2).toUSize
+    let tag := words[offset]!
+    let destination := words[offset + 1]!
+    let operand := words[offset + 2]!
     let event ← match tag with
-      | 0 => pure Event.label
-      | 1 => pure (Event.copy destination operand)
-      | 2 => pure (Event.symbolRef destination operand)
-      | 3 => pure (Event.write destination)
-      | _ => throw (IO.userError "Invalid inline rebinding event tag")
+      | 0 => some Event.label
+      | 1 => some (Event.copy destination operand)
+      | 2 => some (Event.symbolRef destination operand)
+      | 3 => some (Event.write destination)
+      | _ => none
     events := events.push event
   return events
 
-@[export kswiftk_lean_inline_parameter_rebinding_compute]
-def compute (context count : USize) : IO Unit := do
-  let events ← readEvents context count
-  for symbol in (scan events).toArray do
-    append context symbol
+-- @describe word ParserProofs.Runtime.InlineParameterRebinding.run
+def run (input : Input) : Result :=
+  match readEvents input.words with
+  | none => ⟨false, #[]⟩
+  | some events => ⟨true, (scan events).toArray⟩
 
-end ParserProofs.Runtime.InlineParameterRebindingFFI
+end ParserProofs.Runtime.InlineParameterRebinding
 
 namespace ParserProofs.Runtime.InlinePrimitiveInvokeResultsFFI
 
@@ -181,12 +194,12 @@ private def optional (word : UInt64) : Option UInt64 :=
 
 /- Input rows are [opcode, result, operand, thrown, parameterReturn].
    Missing fields use UInt64.max. Output rows are [expression, type]. -/
-private def decode (context : USize) (offset : UInt64) : Option Operation := do
-  let result := readInput context (offset + 1)
-  let operand := readInput context (offset + 2)
-  let thrown := optional (readInput context (offset + 3))
-  let parameterReturn := optional (readInput context (offset + 4))
-  match (readInput context offset).toNat with
+private def decode (read : UInt64 → UInt64) (offset : UInt64) : Option Operation := do
+  let result := read (offset + 1)
+  let operand := read (offset + 2)
+  let thrown := optional (read (offset + 3))
+  let parameterReturn := optional (read (offset + 4))
+  match (read offset).toNat with
   | 0 => return .constant (← optional result) parameterReturn
   | 1 => return .copy (← optional result) (← optional operand)
   | 2 => return .redefine (← optional result)
@@ -194,13 +207,18 @@ private def decode (context : USize) (offset : UInt64) : Option Operation := do
   | 4 => return .virtualCall (optional result) thrown
   | _ => none
 
+@[inline] private def analyze (read : UInt64 → UInt64) (count : Nat) : Option State := do
+  if count % 5 != 0 then none
+  else
+    let mut state : State := {}
+    for row in [:count / 5] do
+      let some operation := decode read (UInt64.ofNat (row * 5)) | return ← none
+      state := step state operation
+    return state
+
 @[export kswiftk_lean_inline_primitive_invoke_results_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  if inputCount % 5 != 0 then return absent
-  let mut state : State := {}
-  for row in [:inputCount.toNat / 5] do
-    let some operation := decode context (UInt64.ofNat (row * 5)) | return absent
-    state := step state operation
+  let some state := analyze (readInput context) inputCount.toNat | return absent
   let mut written : UInt64 := 0
   for (expression, fact) in state do
     if let .invokeResult type := fact then
@@ -208,6 +226,24 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
       writeOutput context (written + 1) type
       written := written + 2
   return written
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : UInt8
+  words : Array UInt64
+
+-- @describe word ParserProofs.Runtime.InlinePrimitiveInvokeResultsFFI.run
+def run (input : Input) : Result :=
+  match analyze (fun index => input.words.getD index.toNat absent) input.words.size with
+  | none => ⟨0, #[]⟩
+  | some state => Id.run do
+    let mut words := #[]
+    for (expression, fact) in state do
+      if let .invokeResult type := fact then
+        words := (words.push expression).push type
+    return ⟨1, words⟩
 
 end ParserProofs.Runtime.InlinePrimitiveInvokeResultsFFI
 

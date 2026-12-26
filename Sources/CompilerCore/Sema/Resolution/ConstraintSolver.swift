@@ -235,6 +235,10 @@ final class ConstraintSolver {
             )
         }
 
+        func boundsText(_ variableBounds: ConstraintBounds) -> String {
+            "lower=[\(renderBounds(variableBounds.lower, typeSystem: typeSystem))], upper=[\(renderBounds(variableBounds.upper, typeSystem: typeSystem))]"
+        }
+
         var substitution: [TypeVarID: TypeID] = [:]
         for step in selection {
             switch step {
@@ -248,7 +252,7 @@ final class ConstraintSolver {
                 let message = """
                 Conflicting bounds for type variable #\(variable.rawValue): \
                 inferred \(typeSystem.renderConstraintType(lowerCandidate)) is not a subtype of \(typeSystem.renderConstraintType(upperCandidate)). \
-                lower=[\(renderBounds(variableBounds.lower, typeSystem: typeSystem))], upper=[\(renderBounds(variableBounds.upper, typeSystem: typeSystem))]
+                \(boundsText(variableBounds))
                 """
                 return failureSolution(
                     vars: vars,
@@ -263,7 +267,7 @@ final class ConstraintSolver {
                 let blameRange = firstRelevantBlameRange(for: variable, relations: constraints)
                 let message = """
                 Failed to infer type variable #\(variable.rawValue) from bounds: \
-                lower=[\(renderBounds(variableBounds.lower, typeSystem: typeSystem))], upper=[\(renderBounds(variableBounds.upper, typeSystem: typeSystem))]
+                \(boundsText(variableBounds))
                 """
                 return failureSolution(
                     vars: vars,

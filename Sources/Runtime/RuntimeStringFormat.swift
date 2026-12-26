@@ -369,7 +369,51 @@ private func runtimeFormatNominalClassName(typeID: Int64) -> String {
 }
 
 private func runtimeFormatString(_ template: String, values arguments: [RuntimeValue], locale: Locale? = nil) throws -> String {
-    let characters = Array(template)
+    // A literal template has no argument consumption or format validation.
+    // Keep the normal character-boundary budget truncation for larger inputs.
+    if template.utf8.count <= runtimeFormatMaxOutputBudget, !template.utf8.contains(0x25) {
+        return template
+    }
+    let originalCharacters = Array(template)
+    // Java Formatter recognizes its ASCII syntax at UTF-16 boundaries,
+    // even when an ASCII character belongs to a Swift grapheme cluster.
+    // Split only clusters containing ASCII; other clusters retain their
+    // existing parsing behavior.
+    func containsClusteredASCII(_ character: Character) -> Bool {
+        let scalars = character.unicodeScalars
+        return scalars.count > 1 && scalars.contains { $0.value < 0x80 }
+    }
+    let splitClusters = originalCharacters.contains(where: containsClusteredASCII)
+    var tokenByteOffsets: [Int]?
+    let characters: [Character]
+    if splitClusters {
+        // Keep original UTF-8 boundaries so literal spans can be rebuilt
+        // from a contiguous byte slice rather than joining Characters.
+        var tokens: [Character] = []
+        var offsets: [Int] = []
+        tokens.reserveCapacity(originalCharacters.count)
+        offsets.reserveCapacity(originalCharacters.count + 1)
+        var byteOffset = 0
+        for character in originalCharacters {
+            if containsClusteredASCII(character) {
+                for scalar in character.unicodeScalars {
+                    offsets.append(byteOffset)
+                    tokens.append(Character(scalar))
+                    byteOffset += scalar.utf8.count
+                }
+            } else {
+                offsets.append(byteOffset)
+                tokens.append(character)
+                byteOffset += character.utf8.count
+            }
+        }
+        offsets.append(byteOffset)
+        characters = tokens
+        tokenByteOffsets = offsets
+    } else {
+        characters = originalCharacters
+        tokenByteOffsets = nil
+    }
     // Formatter validates the entire template before consuming any arguments.
     var validationCursor = 0
     while validationCursor < characters.count {
@@ -389,16 +433,30 @@ private func runtimeFormatString(_ template: String, values arguments: [RuntimeV
     var remainingBudget = runtimeFormatMaxOutputBudget
     var outputStopped = false
 
+    func appendLiteral(_ ch: Character) {
+        let byteCount = ch.utf8.count
+        if byteCount > remainingBudget { outputStopped = true }
+        if !outputStopped {
+            result.append(ch)
+            remainingBudget -= byteCount
+        }
+    }
+
     while cursor < characters.count {
         guard characters[cursor] == "%" else {
-            let ch = characters[cursor]
-            let byteCount = ch.utf8.count
-            if byteCount > remainingBudget { outputStopped = true }
-            if !outputStopped {
-                result.append(ch)
-                remainingBudget -= byteCount
+            if let offsets = tokenByteOffsets {
+                // Decode the original contiguous literal bytes, re-forming
+                // exactly the same grapheme clusters for the output budget.
+                let literalStart = cursor
+                while cursor < characters.count, characters[cursor] != "%" { cursor += 1 }
+                let bytes = template.utf8
+                let start = bytes.index(bytes.startIndex, offsetBy: offsets[literalStart])
+                let end = bytes.index(bytes.startIndex, offsetBy: offsets[cursor])
+                for ch in String(decoding: bytes[start ..< end], as: UTF8.self) { appendLiteral(ch) }
+            } else {
+                appendLiteral(characters[cursor])
+                cursor += 1
             }
-            cursor += 1
             continue
         }
 
@@ -464,11 +522,20 @@ private func runtimeParseFormatToken(_ characters: [Character], start: Int) thro
         throw runtimeUnknownFormatConversion("%")
     }
     var incompleteSpecifierError: RuntimeFormatError {
-        runtimeUnknownFormatConversion(characters[start + 1])
+        // java.util.Formatter diagnoses the first UTF-16 code unit after
+        // '%' rather than the whole Swift grapheme. Include at most the
+        // next two Characters so the runtime escape pair is decoded even
+        // when its two private-use scalars lie in separate graphemes.
+        let end = min(start + 3, characters.count)
+        let units = runtimeKotlinStringUTF16CodeUnits(String(characters[(start + 1) ..< end]))
+        guard let unit = units.first else { return runtimeUnknownFormatConversion("%") }
+        let conversion = runtimeKotlinStringFromUTF16CodeUnits([unit])
+        return RuntimeFormatError(kind: "UnknownFormatConversionException", message: "Conversion = '\(conversion)'")
     }
 
+    // Java Formatter numeric syntax is ASCII [0-9], not Unicode Number.
     let initialDigitsStart = cursor
-    while cursor < characters.count, characters[cursor].isNumber {
+    while cursor < characters.count, characters[cursor].isASCII, characters[cursor].isNumber {
         cursor += 1
     }
     var explicitArgumentIndex: Int?
@@ -501,7 +568,7 @@ private func runtimeParseFormatToken(_ characters: [Character], start: Int) thro
     }
 
     let widthStart = cursor
-    while cursor < characters.count, characters[cursor].isNumber {
+    while cursor < characters.count, characters[cursor].isASCII, characters[cursor].isNumber {
         cursor += 1
     }
     var width: Int?
@@ -520,7 +587,7 @@ private func runtimeParseFormatToken(_ characters: [Character], start: Int) thro
     if cursor < characters.count, characters[cursor] == "." {
         cursor += 1
         let precisionStart = cursor
-        while cursor < characters.count, characters[cursor].isNumber {
+        while cursor < characters.count, characters[cursor].isASCII, characters[cursor].isNumber {
             cursor += 1
         }
         if precisionStart < cursor {
@@ -1100,10 +1167,10 @@ private func runtimeFormatCharacterValue(_ value: RuntimeValue) -> String {
 }
 
 private func runtimeApplyStringWidth(_ value: String, specifier: RuntimeFormatSpecifier) -> String {
-    guard let width = specifier.width, runtimeKotlinStringUTF16Length(value) < width else {
-        return value
-    }
-    let padding = String(repeating: " ", count: width - runtimeKotlinStringUTF16Length(value))
+    guard let width = specifier.width else { return value }
+    let length = runtimeKotlinStringUTF16Length(value)
+    guard length < width else { return value }
+    let padding = String(repeating: " ", count: width - length)
     if specifier.flags.contains("-") {
         return value + padding
     }
@@ -1130,16 +1197,17 @@ private func runtimeLocalizeFormattedNumber(
     let sign = String(characters.prefix { "-+ ".contains($0) })
     characters = characters.dropFirst(sign.count)
     let digits = String(characters.prefix(while: \.isNumber))
-    let remainder = String(characters.dropFirst(digits.count))
+    let digitCount = digits.count
+    let remainder = String(characters.dropFirst(digitCount))
         .replacingOccurrences(of: ".", with: decimalSeparator)
 
-    func grouped(_ digits: String) -> String {
+    func grouped() -> String {
         var result = ""
-        for (offset, digit) in digits.reversed().enumerated() {
-            if offset > 0, offset.isMultiple(of: 3) {
-                result = groupingSeparator + result
+        for (offset, digit) in digits.enumerated() {
+            if offset > 0, (digitCount - offset).isMultiple(of: 3) {
+                result += groupingSeparator
             }
-            result = String(digit) + result
+            result.append(digit)
         }
         return result
     }
@@ -1147,7 +1215,7 @@ private func runtimeLocalizeFormattedNumber(
     // `java.util.Formatter` groups the value digits first and zero-pads afterwards,
     // so the padding zeros themselves stay ungrouped.
     let value = runtimeParenthesizeNegativeValue(
-        sign + grouped(digits) + remainder,
+        sign + grouped() + remainder,
         specifier: specifier
     )
     return runtimeApplyNumericWidth(value, specifier: specifier)
@@ -1164,10 +1232,10 @@ private func runtimeParenthesizeNegativeValue(
 }
 
 private func runtimeApplyNumericWidth(_ value: String, specifier: RuntimeFormatSpecifier) -> String {
-    guard let width = specifier.width, runtimeKotlinStringUTF16Length(value) < width else {
-        return value
-    }
-    let paddingCount = width - runtimeKotlinStringUTF16Length(value)
+    guard let width = specifier.width else { return value }
+    let length = runtimeKotlinStringUTF16Length(value)
+    guard length < width else { return value }
+    let paddingCount = width - length
     if specifier.flags.contains("-") {
         return value + String(repeating: " ", count: paddingCount)
     }
@@ -1311,6 +1379,16 @@ private func runtimeRenderDateTime(
     conversion: Character,
     locale: Locale
 ) -> String {
+    // Epoch and fractional-second fields do not depend on the calendar,
+    // time zone or localized date symbols.
+    switch conversion {
+    case "Q": return String(instant.epochMilliseconds)
+    case "s": return String(instant.epochMilliseconds / 1000)
+    case "L": return pad(Int(instant.nanoOfSecond) / 1_000_000, 3)
+    case "N": return pad(Int(instant.nanoOfSecond), 9)
+    default: break
+    }
+
     let date = Date(timeIntervalSince1970: TimeInterval(instant.epochMilliseconds) / 1000.0)
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = .current
@@ -1326,11 +1404,20 @@ private func runtimeRenderDateTime(
         return (value < 0 ? "-" : "") + padding + digits
     }
 
-    let formatter = DateFormatter()
-    formatter.locale = locale
-    formatter.timeZone = calendar.timeZone
-    formatter.calendar = calendar
+    // Numeric date/time conversions never use a localized name. Defer the
+    // Foundation formatter until a symbol is actually requested.
+    var cachedFormatter: DateFormatter?
     func symbol(_ format: String) -> String {
+        let formatter: DateFormatter
+        if let cachedFormatter {
+            formatter = cachedFormatter
+        } else {
+            formatter = DateFormatter()
+            formatter.locale = locale
+            formatter.timeZone = calendar.timeZone
+            formatter.calendar = calendar
+            cachedFormatter = formatter
+        }
         formatter.dateFormat = format
         return formatter.string(from: date)
     }
@@ -1357,10 +1444,6 @@ private func runtimeRenderDateTime(
             return pad(minute, 2)
         case "S":
             return pad(second, 2)
-        case "L":
-            return pad(Int(instant.nanoOfSecond) / 1_000_000, 3)
-        case "N":
-            return pad(Int(instant.nanoOfSecond), 9)
         case "p":
             return symbol("a").lowercased(with: locale)
         case "z":
@@ -1370,10 +1453,6 @@ private func runtimeRenderDateTime(
             return sign + pad((absolute / 3600) * 100 + (absolute % 3600) / 60, 4)
         case "Z":
             return calendar.timeZone.abbreviation(for: date) ?? symbol("z")
-        case "s":
-            return String(instant.epochMilliseconds / 1000)
-        case "Q":
-            return String(instant.epochMilliseconds)
         case "B":
             return symbol("MMMM")
         case "b", "h":
