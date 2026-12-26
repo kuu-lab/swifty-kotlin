@@ -60,6 +60,11 @@ public class AtomicIntArray private constructor() {
         __kkStoreAt(this, index, newValue)
     }
 
+    public fun fetchAndIncrementAt(index: Int): Int = fetchAndAddAt(index, 1)
+    public fun incrementAndFetchAt(index: Int): Int = addAndFetchAt(index, 1)
+    public fun fetchAndDecrementAt(index: Int): Int = fetchAndAddAt(index, -1)
+    public fun decrementAndFetchAt(index: Int): Int = addAndFetchAt(index, -1)
+
     public override fun toString(): String {
         val builder = StringBuilder()
         builder.append("[")

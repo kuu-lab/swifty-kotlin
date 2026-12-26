@@ -62,6 +62,68 @@ extension DataFlowSemaPhase {
         )
     }
 
+    func registerSyntheticCharArithmetic(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        kotlinPkg: [InternedString]
+    ) {
+        let owner = ensureClassSymbol(named: "Char", in: kotlinPkg, symbols: symbols, interner: interner)
+        for (name, operand, result, link) in [
+            ("plus", types.intType, types.charType, "kk_op_add"),
+            ("minus", types.intType, types.charType, "kk_op_sub"),
+            ("minus", types.charType, types.intType, "kk_op_sub"),
+        ] {
+            registerSyntheticFunctionStub(
+                named: name,
+                ownerFQName: kotlinPkg + [interner.intern("Char")],
+                parentSymbol: owner,
+                receiverType: types.charType,
+                parameters: [(name: "other", type: operand, hasDefault: false, isVararg: false)],
+                returnType: result,
+                externalLinkName: link,
+                flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
+                matchReturnType: true,
+                types: types,
+                symbols: symbols,
+                interner: interner
+            )
+        }
+    }
+
+    func registerSyntheticSignedAddition(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        kotlinPkg: [InternedString]
+    ) {
+        let arithmeticTypes: [(String, TypeID)] = [
+            ("Byte", types.byteType), ("Short", types.shortType), ("Int", types.intType),
+            ("Long", types.longType), ("Float", types.floatType), ("Double", types.doubleType),
+        ]
+        for (receiverIndex, (name, receiver)) in arithmeticTypes.enumerated() {
+            let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
+            for (operandIndex, (_, operand)) in arithmeticTypes.enumerated() {
+                let (_, result) = arithmeticTypes[max(2, receiverIndex, operandIndex)]
+                let link = result == types.doubleType ? "kk_op_dadd" : result == types.floatType ? "kk_op_fadd" : "kk_op_add"
+                registerSyntheticFunctionStub(
+                    named: "plus",
+                    ownerFQName: kotlinPkg + [interner.intern(name)],
+                    parentSymbol: owner,
+                    receiverType: receiver,
+                    parameters: [(name: "other", type: operand, hasDefault: false, isVararg: false)],
+                    returnType: result,
+                    externalLinkName: link,
+                    flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
+                    matchReturnType: true,
+                    types: types,
+                    symbols: symbols,
+                    interner: interner
+                )
+            }
+        }
+    }
+
     func registerSyntheticIntegralBitwiseOperators(
         symbols: SymbolTable,
         types: TypeSystem,
@@ -422,7 +484,8 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
-        kotlinPkg: [InternedString]
+        kotlinPkg: [InternedString],
+        nativeSourceIndex: BundledDeclarationIndex
     ) {
         let nullableStringType = types.makeNullable(types.stringType)
 
@@ -447,22 +510,31 @@ extension DataFlowSemaPhase {
         )))
         symbols.setPropertyType(negativeArraySizeType, for: negativeArraySizeSymbol)
         symbols.insertFlags(.openType, for: negativeArraySizeSymbol)
-        registerSyntheticConstructor(
-            ownerSymbol: negativeArraySizeSymbol,
-            ownerType: negativeArraySizeType,
-            parameters: [],
-            externalLinkName: "kk_negative_array_size_exception_new",
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticConstructor(
-            ownerSymbol: negativeArraySizeSymbol,
-            ownerType: negativeArraySizeType,
-            parameters: [("message", nullableStringType)],
-            externalLinkName: "kk_negative_array_size_exception_new_message",
-            symbols: symbols,
-            interner: interner
-        )
+        // Keep the nominal anchor for checked allocation and the constructors
+        // for bare/older and non-Native inputs. Native source owns only the
+        // constructor shapes it actually declares.
+        let owner = kotlinPkg + [interner.intern("NegativeArraySizeException")]
+        let initializer = interner.intern("<init>")
+        if !nativeSourceIndex.contains(ownerFQName: owner, name: initializer, arity: 0) {
+            registerSyntheticConstructor(
+                ownerSymbol: negativeArraySizeSymbol,
+                ownerType: negativeArraySizeType,
+                parameters: [],
+                externalLinkName: "kk_negative_array_size_exception_new",
+                symbols: symbols,
+                interner: interner
+            )
+        }
+        if !nativeSourceIndex.contains(ownerFQName: owner, name: initializer, arity: 1) {
+            registerSyntheticConstructor(
+                ownerSymbol: negativeArraySizeSymbol,
+                ownerType: negativeArraySizeType,
+                parameters: [("message", nullableStringType)],
+                externalLinkName: "kk_negative_array_size_exception_new_message",
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
     }
 

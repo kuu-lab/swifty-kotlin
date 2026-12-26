@@ -1,7 +1,7 @@
 import Init.Data.List.Nat.Range
 import Init.Data.List.Sort
 import Init.Omega
-import Std.Data.HashSet
+import Std.Data.HashSet.Lemmas
 
 set_option warningAsError true
 
@@ -324,10 +324,8 @@ def avParseComponent (bytes : List UInt8) : Int :=
 def avComponents (bytes : AVBytes) : List Int :=
   (avSplit bytes).map avParseComponent
 
-def avStripReversedZeros : List Int → List Int
-  | [] => []
-  | value :: rest =>
-    if value = 0 then avStripReversedZeros rest else value :: rest
+def avStripReversedZeros (components : List Int) : List Int :=
+  components.dropWhile (· == 0)
 
 def avNormalizeComponents (components : List Int) : List Int :=
   (avStripReversedZeros components.reverse).reverse
@@ -356,15 +354,8 @@ def avCompareComponentsLoop (lhs rhs : List Int) (index : Nat) : Nat → Orderin
 def avComponentsOrdering (lhs rhs : List Int) : Ordering :=
   avCompareComponentsLoop lhs rhs 0 (max lhs.length rhs.length)
 
-def avBytesLess : AVBytes → AVBytes → Bool
-  | [], [] => false
-  | [], _ :: _ => true
-  | _ :: _, [] => false
-  | left :: leftRest, right :: rightRest =>
-    if left == right then
-      avBytesLess leftRest rightRest
-    else
-      left.toNat < right.toNat
+def avBytesLess (lhs rhs : AVBytes) : Bool :=
+  lhs.lex rhs
 
 /-- Strict ascending version order. Missing and non-numeric components both
 use Swift's -1 sentinel; equal component vectors fall back to the original
@@ -740,15 +731,6 @@ theorem attributeBytes_append (a b : List XMLAttribute) :
     attributeBytes (a ++ b) = attributeBytes a ++ attributeBytes b := by
   simp [attributeBytes, List.flatMap_append]
 
-private theorem dropWhile_append_of_all {α : Type} (p : α → Bool) (ws rest : List α)
-    (hAll : ∀ w ∈ ws, p w = true) :
-    (ws ++ rest).dropWhile p = rest.dropWhile p := by
-  induction ws with
-  | nil => rfl
-  | cons w tail ih =>
-    have hw : p w = true := hAll w (by simp)
-    have hTail : ∀ x ∈ tail, p x = true := fun x hx => hAll x (by simp [hx])
-    simp [hw, ih hTail]
 
 theorem trimChars_drops_surrounding_whitespace
     (wsL wsR : List Char) (c : Char)
@@ -758,10 +740,10 @@ theorem trimChars_drops_surrounding_whitespace
     trimChars (wsL ++ [c] ++ wsR) = [c] := by
   unfold trimChars
   have hAssoc : wsL ++ [c] ++ wsR = wsL ++ (c :: wsR) := by simp
-  rw [hAssoc, dropWhile_append_of_all isXMLWhitespace wsL (c :: wsR) hL]
+  rw [hAssoc, List.dropWhile_append_of_pos hL]
   simp only [List.dropWhile, hC, List.reverse_cons]
   have hRevR : ∀ w ∈ wsR.reverse, isXMLWhitespace w = true := fun w hw => hR w (List.mem_reverse.mp hw)
-  rw [dropWhile_append_of_all isXMLWhitespace wsR.reverse [c] hRevR]
+  rw [List.dropWhile_append_of_pos hRevR]
   simp [List.dropWhile, hC]
 
 end ParserProofs.AndroidXMLSerialization

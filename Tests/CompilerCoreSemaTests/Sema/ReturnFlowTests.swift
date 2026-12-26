@@ -4,6 +4,31 @@ import Foundation
 import Testing
 @testable import CompilerTestSupport
 
+@Suite
+struct ImplicitNothingReturnTypeTests {
+    @Test(arguments: [
+        "fun probe(e: Throwable) = throw e",
+        "private fun probe(e: Throwable) = throw e",
+        "class Owner(val e: Throwable) { fun probe() = throw e }",
+        "fun outer(e: Throwable) { fun probe() = throw e }",
+        "fun fail(e: Throwable): Nothing = throw e; fun probe(e: Throwable) = fail(e)",
+        "fun probe(e: Throwable, flag: Boolean) = if (flag) throw e else throw e",
+    ])
+    func namedFunctionsRequireExplicitNothingReturnType(source: String) throws {
+        let ctx = try semaContext(from: source, expecting: [.error("KSWIFTK-SEMA-IMPLICIT-NOTHING-RETURN")], includeStdlib: false)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-IMPLICIT-NOTHING-RETURN").count == 1)
+    }
+    @Test(arguments: [
+        "fun probe(e: Throwable): Nothing = throw e; fun block(e: Throwable) { throw e }; fun nullable() = null; class P(val e: Throwable) { val ordinary get() = 1; val explicit: Nothing get() = throw e }",
+        "interface I { fun f(): Int }; class C(val e: Throwable): I { override fun f() = throw e }",
+        "fun box(e: Throwable) { val anon = fun() = throw e; val lambda = { throw e }; val local = throw e }",
+        "@file:Suppress(\"IMPLICIT_NOTHING_RETURN_TYPE\")\nfun probe(e: Throwable) = throw e",
+    ])
+    func explicitOverrideAnonymousAndSuppressedReturnsStayValid(source: String) throws {
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+    }
+}
 /// kotlinc rejects a `return` bound to a function or accessor declared with
 /// an `= expression` body **without** an explicit return type
 /// (`fun f() = return`), including `return` nested in `if`/`when`/`try`

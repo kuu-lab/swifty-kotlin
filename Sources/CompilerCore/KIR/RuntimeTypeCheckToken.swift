@@ -440,18 +440,7 @@ func kirErasedBoundaryCheckable(_ type: TypeID, sema: SemaModule) -> Bool {
 }
 
 func kirIsNonReifiedErasedReturnType(_ type: TypeID, sema: SemaModule) -> Bool {
-    let typeParameter: TypeID = if case let .intersection(parts) = sema.types.kind(of: type),
-                                   parts.count == 2,
-                                   parts.contains(where: { sema.types.kind(of: $0) == .any(.nonNull) }),
-                                   let parameter = parts.first(where: {
-                                       if case .typeParam = sema.types.kind(of: $0) { return true }
-                                       return false
-                                   })
-    {
-        parameter
-    } else {
-        type
-    }
+    let typeParameter = kirDefinitelyNotNullTypeParameter(of: type, sema: sema) ?? type
     guard case let .typeParam(parameter) = sema.types.kind(of: typeParameter) else {
         return false
     }

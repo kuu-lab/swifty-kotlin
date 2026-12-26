@@ -75,13 +75,15 @@ public enum GoldenHarness {
         suite resolvedSuite: GoldenHarnessGoldenSuite,
         sourcePath: String,
         caseFile: GoldenHarnessCaseFile,
-        stdlibLibraryPath: String?
+        stdlibLibraryPath: String?,
+        indexedGoldens: [String: [URL]]? = nil
     ) throws -> String {
         do {
             try GoldenHarnessCaseDiscovery.validateCaseFile(
                 caseFile,
                 suite: resolvedSuite,
-                requireExpectedGolden: false
+                requireExpectedGolden: false,
+                indexedGoldens: indexedGoldens
             )
         } catch {
             throw GoldenHarnessAPIError.invalidCaseSpec(String(describing: error))
@@ -138,23 +140,43 @@ public enum GoldenHarness {
     }
 
 
+    /// Render a read-only batch; callers should keep sibling golden filenames
+    /// stable for the duration of this call.
     public static func renderBatch(
         suiteName: String,
         sourcePaths: [String],
         stdlibLibraryPath: String? = nil
     ) -> [GoldenHarnessBatchResult] {
-        sourcePaths.map { sourcePath in
+        // A batch renders a static corpus without writing goldens. Reuse only
+        // successful directory snapshots within this call; case specs are still
+        // read individually and ad-hoc validation/persistence list afresh.
+        var directoryIndexes: [URL: [String: [URL]]] = [:]
+        return sourcePaths.map { sourcePath in
             let caseFile = caseFile(sourcePath: sourcePath)
             let profile = caseFile.spec?.stdlibProfile?.rawValue
             do {
+                let resolvedSuite = try suite(named: suiteName)
+                let directory = caseFile.sourceURL.deletingLastPathComponent()
+                let indexedGoldens: [String: [URL]]
+                if let cached = directoryIndexes[directory] {
+                    indexedGoldens = cached
+                } else if let index = GoldenHarnessCaseDiscovery.profileGoldenIndex(in: directory) {
+                    directoryIndexes[directory] = index
+                    indexedGoldens = index
+                } else {
+                    // Preserve best-effort ad-hoc validation; retry a failed
+                    // listing for a later case rather than caching failure.
+                    indexedGoldens = [:]
+                }
                 return GoldenHarnessBatchResult(
                     sourcePath: sourcePath,
                     resolvedProfile: profile,
                     output: try render(
-                        suite: suite(named: suiteName),
+                        suite: resolvedSuite,
                         sourcePath: sourcePath,
                         caseFile: caseFile,
-                        stdlibLibraryPath: stdlibLibraryPath
+                        stdlibLibraryPath: stdlibLibraryPath,
+                        indexedGoldens: indexedGoldens
                     ),
                     errorDescription: nil
                 )

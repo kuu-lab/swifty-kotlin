@@ -359,6 +359,47 @@ final class RuntimeMapBox {
         }
     }
 
+    /// Poll a sorted endpoint by its already-resolved storage index. Searching
+    /// again by key would call user comparators unnecessarily after selection.
+    func pollNavigationEntry(first: Bool) throws -> (RuntimeValue, RuntimeValue)? {
+        guard hasSortedViewChain else { return nil }
+        let root = storageRoot
+        guard !root.isReadOnly else {
+            throw RuntimeThrownHandle(runtimeAllocateUnsupportedOperationException(message: nil))
+        }
+        let window = try orderedWindow(root: root, compare: { try $0.sortedCompareChecked($1, $2) })
+        guard window.count > 0 else { return nil }
+        let atLower = first != window.isReversed
+        let index = atLower ? window.lowerBound : window.upperBound - 1
+        return try removeNavigationEntry(atRootIndex: index)
+    }
+
+    /// Carry the original key-storage index through live sorted key views;
+    /// do not convert a typed value to a raw handle and search for it again.
+    func navigationIndexedKeys() throws -> [(Int, RuntimeValue)] {
+        guard hasSortedViewChain else { return [] }
+        let root = storageRoot
+        let window = try orderedWindow(root: root, compare: { try $0.sortedCompareChecked($1, $2) })
+        let positions = window.lowerBound..<window.upperBound
+        let indices = window.isReversed ? Array(positions.reversed()) : Array(positions)
+        return indices.map { ($0, root.keyStorage[$0]) }
+    }
+
+    func removeNavigationEntry(atRootIndex index: Int) throws -> (RuntimeValue, RuntimeValue)? {
+        guard hasSortedViewChain else { return nil }
+        let root = storageRoot
+        guard !root.isReadOnly else {
+            throw RuntimeThrownHandle(runtimeAllocateUnsupportedOperationException(message: nil))
+        }
+        guard root.keyStorage.indices.contains(index), root.valueStorage.indices.contains(index) else { return nil }
+        // Both storages are aligned by orderedWindow; sorted storage has no
+        // structural hash index to rebuild. Preserve the root's mutation count.
+        let key = root.keyStorage.remove(at: index)
+        let value = root.valueStorage.remove(at: index)
+        root.directModCount += 1
+        return (key, value)
+    }
+
     private var orderedEntries: [(RuntimeValue, RuntimeValue)] {
         guard let backingMap else {
             return Array(zip(keyStorage, valueStorage))

@@ -430,6 +430,25 @@ extension BuildKIRRegressionTests {
         }
 
         #expect(!sourceFunctions.isEmpty, "Expected to find functions from \(sourcePath)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let fixture = makeKIRDirectLoweringFixture()
+        let userLambdaNames = Set(ast.arena.exprs.indices.compactMap { index -> InternedString? in
+            let expression = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(expression, in: ctx),
+                  case .lambdaLiteral = ast.arena.expr(expression) else { return nil }
+            return fixture.driver.lambdaLowerer.syntheticLambdaName(for: expression, interner: ctx.interner)
+        })
+        let userLambdas = sourceFunctions.filter { userLambdaNames.contains($0.name) }
+        #expect(userLambdas.count == 2)
+        for lambda in userLambdas {
+            let multiplications = lambda.body.filter { instruction in
+                guard case let .binary(.multiply, lhs, rhs, result) = instruction else { return false }
+                return [lhs, rhs, result].allSatisfy { module.arena.exprType($0) == sema.types.intType }
+            }
+            #expect(multiplications.count == 1, "Each builder lambda must retain typed primitive Int multiplication")
+        }
+
         #expect(!callees.contains("kk_duration_times_int"), "Builder loop Int arithmetic must not use Duration.times(Int), got: \(callees)")
     }
 

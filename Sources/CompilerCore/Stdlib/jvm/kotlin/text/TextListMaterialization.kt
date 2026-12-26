@@ -3,6 +3,13 @@ package kotlin.text
 
 import java.util.ArrayList
 
+public fun CharSequence.withIndex(): Iterable<IndexedValue<Char>> {
+    val source = this
+    return kotlin.collections.IndexingIterable(object : Iterable<Char> {
+        override fun iterator(): Iterator<Char> = source.iterator()
+    })
+}
+
 inline fun CharSequence.toList(): List<Char> {
     return when (length) {
         0 -> emptyList()
@@ -13,6 +20,11 @@ inline fun CharSequence.toList(): List<Char> {
             result
         }
     }
+}
+
+@SinceKotlin("1.2")
+fun CharSequence.zipWithNext(): List<Pair<Char, Char>> {
+    return zipWithNext { a, b -> Pair(a, b) }
 }
 
 inline fun <R> CharSequence.zipWithNext(transform: (Char, Char) -> R): List<R> {
@@ -26,3 +38,5 @@ inline fun <R> CharSequence.zipWithNext(transform: (Char, Char) -> R): List<R> {
     }
     return result
 }
+
+public fun CharSequence.toMutableList(): MutableList<Char> = toCollection(ArrayList<Char>(length))

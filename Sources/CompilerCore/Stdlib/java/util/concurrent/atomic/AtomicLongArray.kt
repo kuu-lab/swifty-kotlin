@@ -71,6 +71,16 @@ public class AtomicLongArray {
 
     public fun length(): Int = size
 
+    public fun loadAt(index: Int): Long {
+        checkIndex(index)
+        return __kk_load(index)
+    }
+
+    public fun storeAt(index: Int, value: Long): Unit {
+        checkIndex(index)
+        __kk_store(index, value)
+    }
+
     public operator fun get(index: Int): Long = loadAt(index)
 
     public operator fun set(index: Int, newValue: Long): Unit = storeAt(index, newValue)
@@ -85,6 +95,21 @@ public class AtomicLongArray {
     public fun weakCompareAndSet(index: Int, expectedValue: Long, update: Long): Boolean =
         compareAndSet(index, expectedValue, update)
 
+    public fun exchangeAt(index: Int, newValue: Long): Long {
+        checkIndex(index)
+        return __kk_exchange(index, newValue)
+    }
+
+    public fun compareAndExchangeAt(index: Int, expectedValue: Long, update: Long): Long {
+        checkIndex(index)
+        return __kk_compareAndExchange(index, expectedValue, update)
+    }
+
+    public fun compareAndSetAt(index: Int, expectedValue: Long, update: Long): Boolean {
+        checkIndex(index)
+        return __kk_compareAndExchange(index, expectedValue, update) == expectedValue
+    }
+
     public fun getAndAdd(index: Int, delta: Long): Long = fetchAndAddAt(index, delta)
 
     public fun addAndGet(index: Int, delta: Long): Long = addAndFetchAt(index, delta)
@@ -96,6 +121,22 @@ public class AtomicLongArray {
     public fun decrementAndGet(index: Int): Long = decrementAndFetchAt(index)
 
     public fun getAndDecrement(index: Int): Long = fetchAndDecrementAt(index)
+
+    public fun fetchAndAddAt(index: Int, delta: Long): Long {
+        checkIndex(index)
+        return __kk_fetchAndAdd(index, delta)
+    }
+
+    public fun addAndFetchAt(index: Int, delta: Long): Long =
+        fetchAndAddAt(index, delta) + delta
+
+    public fun fetchAndIncrementAt(index: Int): Long = fetchAndAddAt(index, 1L)
+
+    public fun incrementAndFetchAt(index: Int): Long = addAndFetchAt(index, 1L)
+
+    public fun fetchAndDecrementAt(index: Int): Long = fetchAndAddAt(index, -1L)
+
+    public fun decrementAndFetchAt(index: Int): Long = addAndFetchAt(index, -1L)
 
     public fun getAndUpdate(index: Int, transform: (Long) -> Long): Long {
         while (true) {

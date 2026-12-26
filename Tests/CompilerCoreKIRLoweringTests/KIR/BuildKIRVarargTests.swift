@@ -424,4 +424,44 @@ extension BuildKIRRegressionTests {
         }
     }
 }
+
+extension BuildKIRRegressionTests {
+    @Test func reifiedTypeTokenFallbackUsesFirstMaterializedCapture() {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let name = interner.intern("T")
+        let decoy = symbols.define(kind: .function, name: name, fqName: [name],
+                                   declSite: nil, visibility: .private, flags: [.reifiedTypeParameter])
+        func parameter(_ owner: String, flags: SymbolFlags) -> SymbolID {
+            symbols.define(kind: .typeParameter, name: name, fqName: [interner.intern(owner), name],
+                           declSite: nil, visibility: .private, flags: flags)
+        }
+        let plain = parameter("plain", flags: [])
+        let first = parameter("first", flags: [.reifiedTypeParameter])
+        let second = parameter("second", flags: [.reifiedTypeParameter])
+        let sema = SemaModule(symbols: symbols, types: TypeSystem(), bindings: BindingTable(),
+                              diagnostics: DiagnosticEngine(), interner: interner)
+        let context = KIRLoweringContext()
+        let driver = KIRLoweringDriver(ctx: context)
+        let token = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for:)
+        for symbol in [decoy, plain, second, first] {
+            context.setLocalValue(KIRExprID(rawValue: symbol.rawValue), for: token(symbol))
+        }
+        #expect(driver.exprLowerer.reifiedTypeTokenSymbol(for: name, sema: sema) == token(first))
+        context.clearLocalValue(for: token(first))
+        #expect(driver.exprLowerer.reifiedTypeTokenSymbol(for: name, sema: sema) == token(second))
+        context.clearLocalValue(for: token(second))
+        #expect(driver.exprLowerer.reifiedTypeTokenSymbol(for: name, sema: sema) == nil)
+        #expect(driver.exprLowerer.reifiedTypeTokenSymbol(for: interner.intern("missing"), sema: sema) == nil)
+        // The real active signature still takes priority over captured values.
+        let fnName = interner.intern("current")
+        let function = symbols.define(kind: .function, name: fnName, fqName: [fnName],
+                                      declSite: nil, visibility: .private)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: sema.types.unitType,
+            isSuspend: false, typeParameterSymbols: [second]), for: function)
+        context.setCurrentFunctionSymbol(function)
+        context.setLocalValue(KIRExprID(rawValue: 1), for: token(first))
+        #expect(driver.exprLowerer.reifiedTypeTokenSymbol(for: name, sema: sema) == token(second))
+    }
+}
 #endif

@@ -1,4 +1,4 @@
-import ParserProofs.NativeObjectEmissionPlans
+import BackendProofs.NativeObjectEmissionPlans
 import Std.Data.HashSet
 import ParserProofs.Runtime.NativeLinkerRuntime
 import ParserProofs.NativeLinker
@@ -450,5 +450,27 @@ private def missing : UInt64 := 0xFFFFFFFFFFFFFFFF
 #guard !(LinkPhaseObjectSelectionFFI.run ⟨#[0, 0, 0]⟩).valid
 
 end ParserProofs.Tests.ArtifactTypedWordPlans
+
+end
+
+section
+
+namespace ParserProofs.Tests.LinkerArgumentTokenizeWire
+
+open ParserProofs.Runtime.LinkerArgumentTokenize
+
+-- The packed transport starts with length, preserves byte order, and pads only the final word.
+#guard packOutput [] == #[0]
+#guard packOutput [255] == #[1, 255]
+#guard packOutput [0, 1, 2, 3, 4, 5, 6, 255] == #[8, 0xFF06050403020100]
+#guard packOutput [0, 1, 2, 3, 4, 5, 6, 255, 128] == #[9, 0xFF06050403020100, 128]
+#guard packOutput (List.replicate 17 255) == #[17, 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 255]
+-- Success and malformed-result bytes use the same framing.
+#guard (run ⟨ByteArray.empty⟩).words == #[5, 1]
+#guard (run ⟨"a b".toUTF8⟩).words == #[15, 0x0000010000000201, 0x62000000016100]
+#guard (run ⟨"'unfinished".toUTF8⟩).words == #[1, 0]
+#guard (run ⟨ByteArray.mk #[92]⟩).words == #[1, 0]
+
+end ParserProofs.Tests.LinkerArgumentTokenizeWire
 
 end

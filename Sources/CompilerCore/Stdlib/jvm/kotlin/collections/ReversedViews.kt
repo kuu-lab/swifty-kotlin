@@ -9,6 +9,7 @@ public fun <T> MutableList<T>.asReversed(): MutableList<T> = MutableReversedList
 
 private class MutableReversedListView<T>(private val source: MutableList<T>) : java.util.AbstractList<T>() {
     override val size: Int get() = source.size
+    fun size(): Int = size
 
     override fun get(index: Int): T = source[elementIndex(index)]
 

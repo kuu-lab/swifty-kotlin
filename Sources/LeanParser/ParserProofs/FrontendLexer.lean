@@ -728,29 +728,15 @@ namespace IdentifierRecognition
     (0x61 ≤ byte && byte ≤ 0x7A) || byte ≥ 0x80 ||
     (0x30 ≤ byte && byte ≤ 0x39)
 
-@[specialize]
-def scanEnd (read : Nat → UInt8) (cursor : Nat) : Nat → Nat
-  | 0 => cursor
-  | fuel + 1 =>
-    if isContinue (read cursor) then scanEnd read (cursor + 1) fuel else cursor
+@[inline] def scanEnd (read : Nat → UInt8) (cursor fuel : Nat) : Nat :=
+  LexerTrivia.scanRun (fun index => isContinue (read index)) cursor fuel
 
 theorem scanEnd_stopsAtFirstNonIdentifier (read : Nat → UInt8) (start fuel : Nat) :
     let stop := scanEnd read start fuel
     start ≤ stop ∧ stop ≤ start + fuel ∧
     (∀ index, start ≤ index → index < stop → isContinue (read index) = true) ∧
-    (stop < start + fuel → isContinue (read stop) = false) := by
-  induction fuel generalizing start with
-  | zero => simp [scanEnd] <;> omega
-  | succ fuel ih =>
-    cases h : isContinue (read start)
-    · simp [scanEnd, h] <;> omega
-    · rw [scanEnd, ite_eq_left h]
-      obtain ⟨lower, upper, consumed, stopped⟩ := ih (start + 1)
-      refine ⟨by omega, by omega, ?_, fun beforeEnd => stopped (by omega)⟩
-      intro index atOrAfterStart beforeStop
-      by_cases atStart : index = start
-      · simpa [atStart] using h
-      · exact consumed index (by omega) beforeStop
+    (stop < start + fuel → isContinue (read stop) = false) :=
+  LexerTrivia.scanRun_spec (fun index => isContinue (read index)) start fuel
 
 private structure KeywordEntry where
   spelling : String

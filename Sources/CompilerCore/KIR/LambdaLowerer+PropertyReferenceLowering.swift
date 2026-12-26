@@ -114,11 +114,8 @@ extension LambdaLowerer {
             captureFields.append(fieldSymbol)
         }
 
-        let interfaceReceiverTypes: [TypeID] = referenceType.args.dropLast().compactMap { arg in
-            switch arg {
-            case let .invariant(type), let .out(type), let .in(type): type
-            case .star: nil
-            }
+        let interfaceReceiverTypes: [TypeID] = referenceType.args.dropLast().compactMap {
+            $0.projectionComponents.type
         }
         let methodReceiverTypes: [TypeID] = shape.arity == 0
             ? []
@@ -376,12 +373,7 @@ extension LambdaLowerer {
         let receiverType: TypeID? = {
             if isUnbound {
                 guard shape.arity >= 1, let firstArg = referenceType.args.first else { return nil }
-                switch firstArg {
-                case let .invariant(type), let .out(type), let .in(type):
-                    return type
-                case .star:
-                    return nil
-                }
+                return firstArg.projectionComponents.type
             }
             return captureArguments.first.flatMap { arena.exprType($0) }
         }()

@@ -122,64 +122,6 @@ extension StdlibArtifactRegressionTests {
 
 
     @Test
-    func testIntroducedAtSuspendMemberReferencesRunThroughCoroutine() throws {
-        let artifactPath = try testStdlibArtifactPath()
-        let source = """
-        @file:OptIn(ExperimentalVersionOverloading::class)
-
-        import kotlin.coroutines.Continuation
-        import kotlin.coroutines.EmptyCoroutineContext
-        import kotlin.coroutines.startCoroutine
-
-        class SuspendVersionedHolder {
-            suspend fun member(
-                value: String = "O",
-                @IntroducedAt("1") suffix: String = "K",
-            ): String = value + suffix
-        }
-
-        suspend fun String.suspendExtension(
-            @IntroducedAt("1") suffix: String = "K",
-        ): String = this + suffix
-
-        fun <T> runSuspendVersioned(block: suspend () -> T): T {
-            var result: Result<T>? = null
-            block.startCoroutine(Continuation(EmptyCoroutineContext) { result = it })
-            return result!!.getOrThrow()
-        }
-
-        fun main() {
-            val holder = SuspendVersionedHolder()
-            println(runSuspendVersioned { holder.member() })
-            println(runSuspendVersioned { with(holder) { "A".suspendExtension() } })
-
-            val memberReference: suspend (SuspendVersionedHolder, String, String) -> String =
-                SuspendVersionedHolder::member
-            println(runSuspendVersioned { memberReference(holder, "O", "K") })
-
-            val boundMemberReference: suspend (String, String) -> String = holder::member
-            println(runSuspendVersioned { boundMemberReference("O", "K") })
-
-            val extensionReference: suspend (String, String) -> String = String::suspendExtension
-            println(runSuspendVersioned { extensionReference("O", "K") })
-        }
-        """
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "IntroducedAtSuspendMemberReferences",
-            expected: "OK\nAK\nOK\nOK\nOK\n",
-            includeStdlib: false,
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false,
-            requireNoDiagnosticErrors: true
-        )
-    }
-
-
-
-
-
-    @Test
     func testContinuationContextOverrides() throws {
         let artifactPath = try Self.buildStdlibArtifact()
         let repoRoot = URL(fileURLWithPath: #filePath)

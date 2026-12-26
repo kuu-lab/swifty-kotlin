@@ -14,6 +14,13 @@ FULL_SHA = re.compile(r"^[0-9a-fA-F]{40}$")
 
 def check_lean_layout() -> list[str]:
     violations: list[str] = []
+    old_checks = ROOT / "Scripts/lean_checks"
+    if old_checks.exists() or old_checks.is_symlink():
+        violations.append(
+            f"{old_checks.relative_to(ROOT)} must not be recreated. "
+            "Register Lean checks in Scripts/lean_checks.tsv instead."
+        )
+
     old_tests = ROOT / "Sources/LeanParser/ParserProofs/Tests"
     if old_tests.exists() or old_tests.is_symlink():
         violations.append(
@@ -30,8 +37,24 @@ def check_lean_layout() -> list[str]:
     return violations
 
 
+def check_swift_test_names() -> list[str]:
+    violations = []
+    tests = ROOT / "Tests"
+    for path in sorted(tests.rglob("*.swift")):
+        relative = path.relative_to(tests)
+        if any(part in {"Fixtures", "GoldenCases", "SharedFixtures"} for part in relative.parts[:-1]):
+            continue
+        if ("LeanMigration" in path.name or "LeanParity" in path.name
+                or re.search(r"KUU-[0-9]+", path.name)):
+            violations.append(
+                f"{path.relative_to(ROOT)} uses a retired migration/ticket filename. "
+                "Use a feature or domain name for Swift tests."
+            )
+    return violations
+
+
 def main() -> int:
-    layout_violations = check_lean_layout()
+    layout_violations = check_lean_layout() + check_swift_test_names()
     if layout_violations:
         print("\n".join(layout_violations), file=sys.stderr)
         return 1
