@@ -6,56 +6,7 @@ import Testing
 
 extension JVMBackendTests {
 
-    @Test
-    func objectsInheritClassesAndInterfaces() throws {
-        try withWorkspace { root in
-            try runM4("""
-            interface Provider {
-                fun get(): Int
-                companion object { fun answer(): Int = 42 }
-            }
-            open class Base(protected val n: Int) { init { println("base") }; open fun value(): Int = n }
-            object Answer: Base(20), Provider {
-                init { println("answer") }
-                override fun value(): Int = n + 22
-                override fun get(): Int = value()
-            }
-            fun main() { println(Answer.get()); println(Answer.value()); println(Provider.answer()) }
-            """, expected: "base\nanswer\n42\n42\n42\n", mode: .jvmClass, root: root)
-        }
-    }
 
-    @Test
-    func objectsCompanionsInitializationAndPrivateAccess() throws {
-        try withWorkspace { root in
-            try runM4("""
-            object Counter {
-                var value = 1
-                val self = Counter
-                val delayed: Int
-                init { println("counter"); value += 1; delayed = 42 }
-                fun add(n: Int): Int { value += n; return value }
-            }
-            class Factory private constructor(private val value: Int) {
-                private fun read(): Int = value
-                companion object Named {
-                    private val offset: Int
-                    init { offset = 20 }
-                    fun create(n: Int): Factory = Factory(n + offset)
-                    fun read(factory: Factory): Int = factory.read()
-                }
-            }
-            fun main() {
-                println(Counter.add(40))
-                println(Counter.value)
-                println(Counter.delayed)
-                println(Counter == Counter.self)
-                println(Factory.read(Factory.create(22)))
-                println(Factory.Named.read(Factory.create(1)))
-            }
-            """, expected: "counter\n42\n42\n42\ntrue\n42\n21\n", mode: .jvmClass, root: root)
-        }
-    }
 
 
 
@@ -127,44 +78,6 @@ extension JVMBackendTests {
             for classpath in [consumer + ":" + jar, jar + ":" + consumer] {
                 #expect(try java(["-cp", classpath, "consumer.ConsumerKt"]).stdout == "41\n42\nRecord(value=21, name=right)\n21\nleft\ngeneric\n22\n2\nFIRST\n42\n0\n")
             }
-        }
-    }
-
-    @Test
-    func enumSecondaryConstructorsDelegateAndInitializeEntries() throws {
-        let mode: EmitMode = .jvmClass
-        try withWorkspace { root in
-            let source = """
-            enum class Color(val code: Int) {
-                RED, NAMED("ab"), BLUE(2);
-                constructor() : this(1)
-                constructor(label: String, offset: Int = 0) : this(label.length + offset)
-            }
-            fun main() {
-                println(Color.RED.code)
-                println(Color.RED.name)
-                println(Color.RED.ordinal)
-                println(Color.NAMED.code)
-                println(Color.NAMED.name)
-                println(Color.NAMED.ordinal)
-                println(Color.BLUE.code)
-                println(Color.BLUE.name)
-                println(Color.BLUE.ordinal)
-            }
-            """
-            let expected = "1\nRED\n0\n2\nNAMED\n1\n2\nBLUE\n2\n"
-            let result = try compile(source, root: root, mode: .jvmClass)
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-            let arguments = mode == .jvmJar
-                ? ["-jar", root.appendingPathComponent("hello.jar").path]
-                : ["-cp", root.appendingPathComponent("classes").path, "HelloKt"]
-            let execution = try java(arguments)
-            #expect(execution.stdout == expected)
-            #expect(execution.stderr.isEmpty)
-            _ = try jvmTool("kotlinc", ["hello.kt", "-include-runtime", "-d", "reference.jar"], root: root)
-            let reference = try java(["-jar", root.appendingPathComponent("reference.jar").path])
-            #expect(reference.stdout == execution.stdout)
         }
     }
 

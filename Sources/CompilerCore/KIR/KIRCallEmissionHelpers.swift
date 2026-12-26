@@ -1,3 +1,21 @@
+import RuntimeABI
+
+/// Declared Runtime-backed property reads use the ABI's explicit exception
+/// channel, not a hard-coded accessor spelling. Legacy effects without an
+/// outThrown slot do not imply an extra argument.
+func declaredExternalPropertyGetterCanThrow(
+    property: SymbolID,
+    linkName: String,
+    argumentCount: Int,
+    sema: SemaModule
+) -> Bool {
+    guard sema.symbols.isSourceBackedSymbol(property),
+          let spec = RuntimeABISpec.byName[linkName],
+          spec.isThrowing,
+          spec.parameters.last?.isThrownResult == true
+    else { return false }
+    return spec.parameters.count == argumentCount + 1
+}
 func externalGlobalPropertyGetterArguments<C: RangeReplaceableCollection>(
     for property: SymbolID,
     sema: SemaModule,
@@ -10,9 +28,19 @@ func externalGlobalPropertyGetterArguments<C: RangeReplaceableCollection>(
     let ownerType = sema.types.make(.classType(ClassType(
         classSymbol: owner, args: [], nullability: .nonNull
     )))
-    let receiver = arena.appendExpr(.symbolRef(owner), type: ownerType)
-    instructions.append(.constValue(result: receiver, value: .symbolRef(owner)))
+    let receiver = emitConstant(.symbolRef(owner), type: ownerType, arena: arena, into: &instructions)
     return [receiver]
+}
+
+func emitConstant<C: RangeReplaceableCollection>(
+    _ value: KIRExprKind,
+    type: TypeID?,
+    arena: KIRArena,
+    into instructions: inout C
+) -> KIRExprID where C.Element == KIRInstruction {
+    let result = arena.appendExpr(value, type: type)
+    instructions.append(.constValue(result: result, value: value))
+    return result
 }
 
 @discardableResult
@@ -1017,17 +1045,11 @@ private func appendEnumBoxItableMethodRegistrations<C: RangeReplaceableCollectio
                 continue
             }
 
-            let methodSlotExpr = arena.appendExpr(.intLiteral(Int64(methodSlot)), type: intType)
-            instructions.append(.constValue(result: methodSlotExpr, value: .intLiteral(Int64(methodSlot))))
-            let methodFnExpr = arena.appendExpr(.symbolRef(registered), type: intType)
-            instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(registered)))
-            let registerResult = arena.appendTemporary(type: intType)
-            instructions.append(.call(
-                callee: registerCallee,
-                arguments: [boxedValue, ifaceSlotExpr, methodSlotExpr, methodFnExpr],
-                result: registerResult,
-                canThrow: false
-            ))
+            appendItableMethodRegistration(
+                objectValue: boxedValue, ifaceSlotExpr: ifaceSlotExpr, methodSlot: Int64(methodSlot),
+                method: registered, intType: intType, registerCallee: registerCallee,
+                arena: arena, instructions: &instructions
+            )
         }
     }
 }

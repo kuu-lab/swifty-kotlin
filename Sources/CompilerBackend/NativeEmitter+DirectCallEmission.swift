@@ -2,6 +2,36 @@
 import RuntimeABI
 import CompilerCore
 
+extension NativeEmitter {
+    /// Precomputed from the immutable runtime ABI registry. Keep only the
+    /// first callback pointer and its immediately adjacent closure payload,
+    /// exactly as the direct-call expansion previously selected them.
+    struct RuntimeCallbackExpansionShape {
+        let valueParameterCount: Int
+        let callbackIndex: Int
+
+        init?(abi spec: RuntimeABIFunctionSpec) {
+            let valueParameters = spec.parameters.filter { $0.name != "outThrown" }
+            guard let callbackIndex = valueParameters.firstIndex(where: {
+                $0.name == "fnPtr" || $0.name.hasSuffix("FnPtr")
+            }),
+            callbackIndex + 1 < valueParameters.count,
+            valueParameters[callbackIndex + 1].name == (valueParameters[callbackIndex].name == "fnPtr"
+                ? "closureRaw" : String(valueParameters[callbackIndex].name.dropLast(5)) + "ClosureRaw")
+            else {
+                return nil
+            }
+            self.valueParameterCount = valueParameters.count
+            self.callbackIndex = callbackIndex
+        }
+    }
+
+    static let runtimeCallbackExpansionShapes: [String: RuntimeCallbackExpansionShape] =
+        Dictionary(uniqueKeysWithValues: RuntimeABISpec.allFunctions.compactMap { spec in
+            RuntimeCallbackExpansionShape(abi: spec).map { (spec.name, $0) }
+        })
+}
+
 extension NativeEmitter.FunctionEmissionContext {
 
     /// BUG-B: `.length` on a String must throw `NullPointerException`
@@ -83,6 +113,7 @@ extension NativeEmitter.FunctionEmissionContext {
         calleeName: String,
         arguments: [KIRExprID],
         argumentValues: [LLVMCAPIBindings.LLVMValueRef],
+        argumentTypes: [TypeID?],
         result: KIRExprID?,
         usesThrownChannel: Bool,
         thrownResult: KIRExprID?,
@@ -91,8 +122,6 @@ extension NativeEmitter.FunctionEmissionContext {
         guard let typeLowering else {
             return false
         }
-        let argumentTypes = arguments.map(module.arena.exprType)
-
         let flatStringReturnCallSpecs = NativeEmitter.flatStringReturnCallSpecs
         let flatScalarReturnCallSpecs = NativeEmitter.flatScalarReturnCallSpecs
 
@@ -100,11 +129,10 @@ extension NativeEmitter.FunctionEmissionContext {
             let requiredArgumentCount = spec.stringArgumentCount + spec.extraArgumentCount
             guard let result,
                   argumentValues.count >= requiredArgumentCount,
-                  spec.stringArgumentPositions.count == spec.stringArgumentCount,
                   let flattened = flattenedRuntimeArguments(
                       values: argumentValues,
                       types: argumentTypes,
-                      ids: arguments.map(Optional.some),
+                      ids: arguments,
                       argumentCount: requiredArgumentCount,
                       stringArgumentPositions: spec.stringArgumentPositions,
                       suffix: "\(spec.flatName)_\(instructionIndex)"
@@ -210,23 +238,11 @@ extension NativeEmitter.FunctionEmissionContext {
 
         func emitFlatScalarReturnCall(_ spec: NativeEmitter.FlatScalarReturnCallSpec) -> Bool {
             let requiredArgumentCount = spec.stringArgumentCount + spec.extraArgumentCount
-            var effectiveArgumentValues = argumentValues
-            var effectiveArgumentTypes = argumentTypes
-            if spec.defaultMissingClosureRaw,
-               effectiveArgumentValues.count == requiredArgumentCount - 1 {
-                effectiveArgumentValues.append(zeroValue)
-                effectiveArgumentTypes.append(nil)
-            }
-            guard effectiveArgumentValues.count >= requiredArgumentCount,
-                  spec.stringArgumentPositions.count == spec.stringArgumentCount,
+            guard argumentValues.count >= requiredArgumentCount,
                   let flattened = flattenedRuntimeArguments(
-                      values: effectiveArgumentValues,
-                      types: effectiveArgumentTypes,
-                      ids: Array(arguments.map(Optional.some).prefix(effectiveArgumentValues.count))
-                          + Array(
-                              repeating: nil,
-                              count: max(0, effectiveArgumentValues.count - arguments.count)
-                          ),
+                      values: argumentValues,
+                      types: argumentTypes,
+                      ids: arguments,
                       argumentCount: requiredArgumentCount,
                       stringArgumentPositions: spec.stringArgumentPositions,
                       suffix: "\(spec.flatName)_\(instructionIndex)"
@@ -364,38 +380,12 @@ extension NativeEmitter.FunctionEmissionContext {
             calleeName: externalCalleeName,
             arguments: arguments,
             argumentValues: argumentValues,
+            argumentTypes: argumentTypes,
             result: result,
             usesThrownChannel: usesThrownChannel,
             thrownResult: thrownResult,
             instructionIndex: instructionIndex
         ) {
-            return
-        }
-
-        // Keep this collection empty: all print/println calls are lowered
-        // through the bundled Kotlin source and the raw print bridge.
-        if NativeEmitter.knownVoidNoArgCallees.contains(calleeName) {
-            if let runtimeFunction = declareExternalFunction(
-                named: calleeName,
-                argumentCount: 0,
-                appendThrownChannel: false
-            ) {
-                _ = bindings.buildCall(
-                    builder,
-                    functionType: runtimeFunction.type,
-                    callee: runtimeFunction.value,
-                    arguments: [],
-                    name: "\(calleeName)_\(instructionIndex)"
-                )
-            }
-            if usesThrownChannel, let thrownResult {
-                if let alloca = copyTargetAllocas[thrownResult.rawValue] {
-                    _ = bindings.buildStore(builder, value: zeroValue, pointer: alloca)
-                } else {
-                    storeResult(thrownResult, zeroValue)
-                }
-            }
-            storeResult(result, zeroValue)
             return
         }
 
@@ -513,7 +503,7 @@ extension NativeEmitter.FunctionEmissionContext {
         let calleeResolvesToRealTarget = internalFunctionsByLookupKey[calleeLookupKey] != nil
             || NativeEmitter.runtimeABIFunctionByName[calleeName] != nil
             || externalFunctions[calleeName] != nil
-            || bindings.getNamedFunction(module: llvmModule, name: calleeName) != nil
+            || internalFunctions.hasNamedFunction(calleeName, bindings: bindings, module: llvmModule)
         let symbolNameMatchesCallee = if hasValidSymbol, let symbol {
             symbols?.symbol(symbol)?.name == callee
         } else {
@@ -556,7 +546,7 @@ extension NativeEmitter.FunctionEmissionContext {
         }
         let effectiveSymbol = normalizedSymbol ?? fallbackInternal?.symbol
         let calleeFunction: NativeEmitter.LLVMFunction?
-        let isInternalCall = effectiveSymbol.flatMap { internalFunctions[$0] } != nil
+        let isInternalCall = effectiveSymbol.map { internalFunctions.contains($0) } == true
         let effectiveExternalName = effectiveSymbol.flatMap { symbols?.externalLinkName(for: $0) } ?? externalCalleeName
         if !isInternalCall, fallbackInternal == nil,
            effectiveExternalName == "kk_weak_ref_get", argumentValues.count == 1,
@@ -577,16 +567,10 @@ extension NativeEmitter.FunctionEmissionContext {
             return
         }
         if !isInternalCall,
-           let spec = NativeEmitter.runtimeABIFunctionByName[effectiveExternalName]
+           let shape = NativeEmitter.runtimeCallbackExpansionShapes[effectiveExternalName]
         {
-            let valueParameters = spec.parameters.filter { $0.name != "outThrown" }
-            if argumentValues.count + 1 == valueParameters.count,
-               let callbackIndex = valueParameters.firstIndex(where: {
-                   $0.name == "fnPtr" || $0.name.hasSuffix("FnPtr")
-               }),
-               callbackIndex + 1 < valueParameters.count,
-               valueParameters[callbackIndex + 1].name == (valueParameters[callbackIndex].name == "fnPtr"
-                   ? "closureRaw" : String(valueParameters[callbackIndex].name.dropLast(5)) + "ClosureRaw"),
+            let callbackIndex = shape.callbackIndex
+            if argumentValues.count + 1 == shape.valueParameterCount,
                argumentTypes.indices.contains(callbackIndex),
                let callbackType = argumentTypes[callbackIndex],
                let typeSystem,

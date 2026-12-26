@@ -147,6 +147,29 @@ struct InlineCallerBodyIndex {
 }
 
 enum InlineExprCloning {
+    static func cloneNonLocalReturnInstruction(
+        _ instruction: KIRInstruction,
+        aliases: [KIRExprID: KIRExprID]
+    ) -> KIRInstruction {
+        switch instruction {
+        case let .nonLocalReturn(value, target):
+            if let value {
+                return .nonLocalReturn(InlineExprAliasing.resolveAlias(of: value, aliases: aliases), target: target)
+            }
+            return .nonLocalReturn(nil, target: target)
+
+        case let .resumeNonLocalReturn(value):
+            return .resumeNonLocalReturn(InlineExprAliasing.resolveAlias(of: value, aliases: aliases))
+
+        case .nop, .beginBlock, .endBlock, .label, .jump, .jumpIfEqual, .constValue,
+             .binary, .unary, .nullAssert, .call, .virtualCall, .jumpIfNotNull, .copy,
+             .storeGlobal, .loadGlobal, .rethrow, .returnIfEqual, .returnUnit, .returnValue,
+             .beginNonLocalReturnScope, .endNonLocalReturnScope, .beginFinallyCleanup,
+             .endFinallyCleanup, .beginFinallyGuard, .endFinallyGuard:
+            preconditionFailure("Expected an inline nonlocal return instruction")
+        }
+    }
+
     /// Clones `source` into a fresh caller-scoped expression the first time it
     /// is encountered within a single inline expansion, and returns that same
     /// clone for every later occurrence of `source`. It is also used for
@@ -175,6 +198,77 @@ enum InlineExprCloning {
         let cloned = cloneExpr(source, in: arena, substituteType: substituteType)
         localExprMap[source] = cloned
         return cloned
+    }
+
+    static func cloneExpressionInstruction(
+        _ instruction: KIRInstruction,
+        localExprMap: inout [KIRExprID: KIRExprID],
+        in arena: KIRArena,
+        substituteType: (TypeID?) -> TypeID? = { $0 }
+    ) -> KIRInstruction {
+        switch instruction {
+        case let .binary(op, lhs, rhs, result):
+            let loweredResult = cloneOrReuseExpr(result, localExprMap: &localExprMap, in: arena, substituteType: substituteType)
+            return .binary(
+                op: op,
+                lhs: InlineExprAliasing.resolveAlias(of: lhs, aliases: localExprMap),
+                rhs: InlineExprAliasing.resolveAlias(of: rhs, aliases: localExprMap),
+                result: loweredResult
+            )
+
+        case let .virtualCall(symbol, callee, receiver, args, result, canThrow, thrownResult, dispatch):
+            let loweredResult = result.map { expr -> KIRExprID in
+                cloneOrReuseExpr(expr, localExprMap: &localExprMap, in: arena, substituteType: substituteType)
+            }
+            let loweredThrownResult = thrownResult.map { expr -> KIRExprID in
+                cloneOrReuseExpr(expr, localExprMap: &localExprMap, in: arena, substituteType: substituteType)
+            }
+            return .virtualCall(
+                symbol: symbol,
+                callee: callee,
+                receiver: InlineExprAliasing.resolveAlias(of: receiver, aliases: localExprMap),
+                arguments: args.map { InlineExprAliasing.resolveAlias(of: $0, aliases: localExprMap) },
+                result: loweredResult,
+                canThrow: canThrow,
+                thrownResult: loweredThrownResult,
+                dispatch: dispatch
+            )
+
+        case let .storeGlobal(value, symbol):
+            return .storeGlobal(
+                value: InlineExprAliasing.resolveAlias(of: value, aliases: localExprMap),
+                symbol: symbol
+            )
+
+        case let .loadGlobal(result, symbol):
+            let loweredResult = cloneOrReuseExpr(result, localExprMap: &localExprMap, in: arena, substituteType: substituteType)
+            return .loadGlobal(result: loweredResult, symbol: symbol)
+
+        case let .rethrow(value):
+            return .rethrow(value: InlineExprAliasing.resolveAlias(of: value, aliases: localExprMap))
+
+        case let .unary(op, operand, result):
+            let loweredResult = cloneOrReuseExpr(result, localExprMap: &localExprMap, in: arena, substituteType: substituteType)
+            return .unary(
+                op: op,
+                operand: InlineExprAliasing.resolveAlias(of: operand, aliases: localExprMap),
+                result: loweredResult
+            )
+
+        case let .nullAssert(operand, result):
+            let loweredResult = cloneOrReuseExpr(result, localExprMap: &localExprMap, in: arena, substituteType: substituteType)
+            return .nullAssert(
+                operand: InlineExprAliasing.resolveAlias(of: operand, aliases: localExprMap),
+                result: loweredResult
+            )
+
+        case .nop, .label, .jump, .jumpIfEqual, .jumpIfNotNull,
+             .beginBlock, .endBlock, .returnUnit, .returnValue, .returnIfEqual, .constValue,
+             .call, .copy, .nonLocalReturn, .resumeNonLocalReturn, .beginNonLocalReturnScope,
+             .endNonLocalReturnScope, .beginFinallyGuard, .endFinallyGuard,
+             .beginFinallyCleanup, .endFinallyCleanup:
+            preconditionFailure("Expected an inline expression instruction")
+        }
     }
 
     private static func cloneExpr(

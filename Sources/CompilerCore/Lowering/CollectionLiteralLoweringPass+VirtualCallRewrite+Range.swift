@@ -88,202 +88,85 @@ extension CollectionVirtualCallRewriteLoweringPass {
             return true
         }
 
-        if callee == lookup.forEachName, arguments.count == 1 {
+        // Resolve the existing runtime callee only after allocating the
+        // callback environment word, as in each original branch.
+        func emitRangeHOF(_ kkName: @autoclosure () -> InternedString, tagsList: Bool = false) -> Bool {
             let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
             loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            let forEachCallee = isCharRange ? lookup.kkCharRangeForEachName
-                : (isUIntRange ? interner.intern("__kk_uint_range_forEach") : lookup.kkRangeForEachName)
-            _ = emitHOFCall(
-                kkName: forEachCallee, receiver: receiver,
+            let hofResult = emitHOFCall(
+                kkName: kkName(), receiver: receiver,
                 arguments: arguments + [zeroExpr],
                 result: result, origCanThrow: origCanThrow,
                 origThrownResult: origThrownResult, module: module,
                 loweredBody: &loweredBody
             )
+            if tagsList {
+                state.insert(.list, hofResult)
+                state.tagListResult(result)
+            }
             return true
+        }
+
+        if callee == lookup.forEachName, arguments.count == 1 {
+            return emitRangeHOF(
+                isCharRange ? lookup.kkCharRangeForEachName
+                    : (isUIntRange ? interner.intern("__kk_uint_range_forEach") : lookup.kkRangeForEachName)
+            )
         }
 
         if callee == lookup.mapName, arguments.count == 1, !isUnsignedRange {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            let hofResult = emitHOFCall(
-                kkName: lookup.kkRangeMapName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
-            )
-            state.insert(.list, hofResult)
-            state.tagListResult(result)
-            return true
+            return emitRangeHOF(lookup.kkRangeMapName, tagsList: true)
         }
 
         if callee == lookup.mapIndexedName, arguments.count == 1, !isUnsignedRange {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            let hofResult = emitHOFCall(
-                kkName: lookup.kkRangeMapIndexedName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
-            )
-            state.insert(.list, hofResult)
-            state.tagListResult(result)
-            return true
+            return emitRangeHOF(lookup.kkRangeMapIndexedName, tagsList: true)
         }
         if callee == lookup.mapNotNullName, arguments.count == 1, !isUnsignedRange {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            let hofResult = emitHOFCall(
-                kkName: lookup.kkRangeMapNotNullName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
-            )
-            state.insert(.list, hofResult)
-            state.tagListResult(result)
-            return true
+            return emitRangeHOF(lookup.kkRangeMapNotNullName, tagsList: true)
         }
         if callee == lookup.filterName, arguments.count == 1, !isUnsignedRange {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            let hofResult = emitHOFCall(
-                kkName: lookup.kkRangeFilterName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
-            )
-            state.insert(.list, hofResult)
-            state.tagListResult(result)
-            return true
+            return emitRangeHOF(lookup.kkRangeFilterName, tagsList: true)
         }
         if callee == lookup.filterIndexedName, arguments.count == 1, !isUnsignedRange {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            let hofResult = emitHOFCall(
-                kkName: lookup.kkRangeFilterIndexedName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
-            )
-            state.insert(.list, hofResult)
-            state.tagListResult(result)
-            return true
+            return emitRangeHOF(lookup.kkRangeFilterIndexedName, tagsList: true)
         }
         if callee == lookup.filterNotName, arguments.count == 1, !isUnsignedRange {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            let hofResult = emitHOFCall(
-                kkName: lookup.kkRangeFilterNotName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
-            )
-            state.insert(.list, hofResult)
-            state.tagListResult(result)
-            return true
+            return emitRangeHOF(lookup.kkRangeFilterNotName, tagsList: true)
         }
         if callee == lookup.reduceName, arguments.count == 1 {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            _ = emitHOFCall(
-                kkName: isUIntRange ? interner.intern("__kk_uint_range_reduce") : lookup.kkRangeReduceName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
+            return emitRangeHOF(
+                isUIntRange ? interner.intern("__kk_uint_range_reduce") : lookup.kkRangeReduceName
             )
-            return true
         }
         if callee == lookup.reduceIndexedName, arguments.count == 1 {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            _ = emitHOFCall(
-                kkName: isUIntRange ? interner.intern("__kk_uint_range_reduceIndexed") : lookup.kkRangeReduceIndexedName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
+            return emitRangeHOF(
+                isUIntRange ? interner.intern("__kk_uint_range_reduceIndexed") : lookup.kkRangeReduceIndexedName
             )
-            return true
         }
         if callee == lookup.foldName, arguments.count == 2 {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            _ = emitHOFCall(
-                kkName: isUIntRange ? interner.intern("__kk_uint_range_fold") : lookup.kkRangeFoldName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
+            return emitRangeHOF(
+                isUIntRange ? interner.intern("__kk_uint_range_fold") : lookup.kkRangeFoldName
             )
-            return true
         }
         if callee == lookup.foldIndexedName, arguments.count == 2 {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            _ = emitHOFCall(
-                kkName: isUIntRange ? interner.intern("__kk_uint_range_foldIndexed") : lookup.kkRangeFoldIndexedName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
+            return emitRangeHOF(
+                isUIntRange ? interner.intern("__kk_uint_range_foldIndexed") : lookup.kkRangeFoldIndexedName
             )
-            return true
         }
         if callee == lookup.findName, arguments.count == 1 {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            _ = emitHOFCall(
-                kkName: isUIntRange ? interner.intern("__kk_uint_range_find") : lookup.kkRangeFindName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
+            return emitRangeHOF(
+                isUIntRange ? interner.intern("__kk_uint_range_find") : lookup.kkRangeFindName
             )
-            return true
         }
         if callee == lookup.findLastName, arguments.count == 1 {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            _ = emitHOFCall(
-                kkName: isUIntRange ? interner.intern("__kk_uint_range_findLast") : lookup.kkRangeFindLastName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
+            return emitRangeHOF(
+                isUIntRange ? interner.intern("__kk_uint_range_findLast") : lookup.kkRangeFindLastName
             )
-            return true
         }
         if callee == lookup.firstName, arguments.count == 1 {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            _ = emitHOFCall(
-                kkName: isUIntRange ? interner.intern("__kk_uint_range_first_predicate") : lookup.kkRangeFirstPredicateName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
+            return emitRangeHOF(
+                isUIntRange ? interner.intern("__kk_uint_range_first_predicate") : lookup.kkRangeFirstPredicateName
             )
-            return true
         }
         if callee == lookup.firstOrNullName, arguments.isEmpty {
             let firstOrNullName = interner.intern("__kk_range_firstOrNull")
@@ -291,30 +174,14 @@ extension CollectionVirtualCallRewriteLoweringPass {
             return true
         }
         if callee == lookup.firstOrNullName, arguments.count == 1 {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            _ = emitHOFCall(
-                kkName: isUIntRange ? interner.intern("__kk_uint_range_firstOrNull_predicate") : lookup.kkRangeFirstOrNullPredicateName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
+            return emitRangeHOF(
+                isUIntRange ? interner.intern("__kk_uint_range_firstOrNull_predicate") : lookup.kkRangeFirstOrNullPredicateName
             )
-            return true
         }
         if callee == lookup.lastName, arguments.count == 1 {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            _ = emitHOFCall(
-                kkName: isUIntRange ? interner.intern("__kk_uint_range_last_predicate") : lookup.kkRangeLastPredicateName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
+            return emitRangeHOF(
+                isUIntRange ? interner.intern("__kk_uint_range_last_predicate") : lookup.kkRangeLastPredicateName
             )
-            return true
         }
         if callee == lookup.lastOrNullName, arguments.isEmpty {
             let lastOrNullName = interner.intern("__kk_range_lastOrNull")
@@ -322,33 +189,16 @@ extension CollectionVirtualCallRewriteLoweringPass {
             return true
         }
         if callee == lookup.lastOrNullName, arguments.count == 1 {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            _ = emitHOFCall(
-                kkName: isUIntRange ? interner.intern("__kk_uint_range_lastOrNull_predicate") : lookup.kkRangeLastOrNullPredicateName,
-                receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
+            return emitRangeHOF(
+                isUIntRange ? interner.intern("__kk_uint_range_lastOrNull_predicate") : lookup.kkRangeLastOrNullPredicateName
             )
-            return true
         }
         if callee == lookup.anyName || callee == lookup.allName || callee == lookup.noneName, arguments.count == 1 {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            let kkName: InternedString =
+            return emitRangeHOF(
                 callee == lookup.anyName ? (isUIntRange ? interner.intern("__kk_uint_range_any") : lookup.kkRangeAnyName)
                     : callee == lookup.allName ? (isUIntRange ? interner.intern("__kk_uint_range_all") : lookup.kkRangeAllName)
                     : (isUIntRange ? interner.intern("__kk_uint_range_none") : lookup.kkRangeNoneName)
-            _ = emitHOFCall(
-                kkName: kkName, receiver: receiver,
-                arguments: arguments + [zeroExpr],
-                result: result, origCanThrow: origCanThrow,
-                origThrownResult: origThrownResult, module: module,
-                loweredBody: &loweredBody
             )
-            return true
         }
         if callee == lookup.chunkedName, arguments.count == 1 {
             loweredBody.append(.call(
