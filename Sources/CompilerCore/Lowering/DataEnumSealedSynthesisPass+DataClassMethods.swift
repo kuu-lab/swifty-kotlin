@@ -735,9 +735,10 @@ extension DataEnumSealedSynthesisPass {
 
                 let propHashExpr = module.arena.appendTemporary(type: intType
                 )
-                let arrayHashPlan = dataClassArrayContentHashPlan(
-                    for: propType, ownerIsAnnotationClass: owner.kind == .annotationClass,
-                    sema: sema, interner: interner
+                let ownerIsAnnotationClass = owner.kind == .annotationClass
+                let arrayHashPlan = dataClassArrayContentMethodPlan(
+                    for: propType, memberName: interner.intern("contentHashCode"),
+                    ownerIsAnnotationClass: ownerIsAnnotationClass, sema: sema, interner: interner
                 )
                 switch arrayHashPlan.route {
                 case .annotationArray:
@@ -843,36 +844,6 @@ extension DataEnumSealedSynthesisPass {
             signature: signature,
             params: [receiverParam],
             body: body
-        )
-    }
-
-    private func dataClassArrayContentHashPlan(
-        for type: TypeID,
-        ownerIsAnnotationClass: Bool,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> DataClassArrayMemberPlan {
-        dataClassArrayContentMethodPlan(
-            for: type,
-            memberName: interner.intern("contentHashCode"),
-            ownerIsAnnotationClass: ownerIsAnnotationClass,
-            sema: sema,
-            interner: interner
-        )
-    }
-
-    private func dataClassArrayContentToStringPlan(
-        for type: TypeID,
-        ownerIsAnnotationClass: Bool,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> DataClassArrayMemberPlan {
-        dataClassArrayContentMethodPlan(
-            for: type,
-            memberName: interner.intern("contentToString"),
-            ownerIsAnnotationClass: ownerIsAnnotationClass,
-            sema: sema,
-            interner: interner
         )
     }
 
@@ -1135,9 +1106,10 @@ extension DataEnumSealedSynthesisPass {
             // via resolveEnumOrdinalToNameCallee/resolveClassOwnToStringCallee
             // since this pass runs standalone, with no KIRLoweringDriver to
             // construct a CallLowerer).
-            let arrayToStringPlan = dataClassArrayContentToStringPlan(
-                for: propType, ownerIsAnnotationClass: owner.kind == .annotationClass,
-                sema: sema, interner: interner
+            let ownerIsAnnotationClass = owner.kind == .annotationClass
+            let arrayToStringPlan = dataClassArrayContentMethodPlan(
+                for: propType, memberName: interner.intern("contentToString"),
+                ownerIsAnnotationClass: ownerIsAnnotationClass, sema: sema, interner: interner
             )
             if arrayToStringPlan.route == .annotationArray {
                 body.append(.call(
