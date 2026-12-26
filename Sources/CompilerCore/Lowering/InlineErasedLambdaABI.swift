@@ -35,12 +35,11 @@ enum InlineErasedLambdaABI {
                 || isErasedInvokeResult else { continue }
             let targetType = types.make(.primitive(primitive, .nonNull))
             let unboxed = module.arena.appendTemporary(type: targetType)
-            body.append(.call(
+            emitNonThrowingCall(
                 callee: ABILoweringPass.primitiveUnboxingCallee(for: primitive, interner: ctx.interner),
-                arguments: [argument],
-                result: unboxed,
-                canThrow: false
-            ))
+                arg: argument,
+                result: unboxed, into: &body
+            )
             normalized[index] = unboxed
         }
         return normalized
@@ -131,12 +130,11 @@ enum InlineErasedLambdaABI {
                 continue
             }
             let boxedArg = module.arena.appendTemporary(type: types.anyType)
-            body.append(.call(
+            emitNonThrowingCall(
                 callee: ABILoweringPass.primitiveBoxingCallee(for: primitive, interner: ctx.interner),
-                arguments: [loweredArguments[index]],
-                result: boxedArg,
-                canThrow: false
-            ))
+                arg: loweredArguments[index],
+                result: boxedArg, into: &body
+            )
             boxed[index] = boxedArg
         }
         return boxed
@@ -206,7 +204,10 @@ enum InlineErasedLambdaABI {
         }
     }
 
-    private static func nonNullPrimitiveKind(of type: TypeID?, ctx: KIRContext) -> PrimitiveType? {
+    private static func resolvedPrimitive(
+        of type: TypeID?,
+        ctx: KIRContext
+    ) -> (kind: PrimitiveType, nullability: Nullability)? {
         guard let type, let types = ctx.sema?.types,
               let symbols = ctx.sema?.symbols
         else {
@@ -217,11 +218,15 @@ enum InlineErasedLambdaABI {
             types: types,
             symbols: symbols
         )
-        guard case let .primitive(primitive, .nonNull) = resolvedKind
-        else {
-            return nil
-        }
-        return primitive
+        guard case let .primitive(primitive, nullability) = resolvedKind else { return nil }
+        return (primitive, nullability)
+    }
+
+    private static func nonNullPrimitiveKind(of type: TypeID?, ctx: KIRContext) -> PrimitiveType? {
+        guard let resolved = resolvedPrimitive(of: type, ctx: ctx),
+              resolved.nullability == .nonNull
+        else { return nil }
+        return resolved.kind
     }
 
     /// A nullable primitive kind whose raw representation can collide with the
@@ -233,40 +238,15 @@ enum InlineErasedLambdaABI {
         of type: TypeID?,
         ctx: KIRContext
     ) -> PrimitiveType? {
-        guard let type, let types = ctx.sema?.types,
-              let symbols = ctx.sema?.symbols
-        else {
-            return nil
-        }
-        let resolvedKind = resolveValueClassKind(
-            types.kind(of: type),
-            types: types,
-            symbols: symbols
-        )
-        guard case let .primitive(primitive, .nullable) = resolvedKind,
-              primitive == .long || primitive == .ulong || primitive == .double
-        else {
-            return nil
-        }
-        return primitive
+        guard let resolved = resolvedPrimitive(of: type, ctx: ctx),
+              resolved.nullability == .nullable,
+              resolved.kind == .long || resolved.kind == .ulong || resolved.kind == .double
+        else { return nil }
+        return resolved.kind
     }
 
     private static func primitiveKind(of type: TypeID?, ctx: KIRContext) -> PrimitiveType? {
-        guard let type, let types = ctx.sema?.types,
-              let symbols = ctx.sema?.symbols
-        else {
-            return nil
-        }
-        let resolvedKind = resolveValueClassKind(
-            types.kind(of: type),
-            types: types,
-            symbols: symbols
-        )
-        guard case let .primitive(primitive, _) = resolvedKind
-        else {
-            return nil
-        }
-        return primitive
+        resolvedPrimitive(of: type, ctx: ctx)?.kind
     }
 
     static func unboxErasedLambdaArguments(
@@ -322,15 +302,14 @@ enum InlineErasedLambdaABI {
                )
             {
                 let bound = module.arena.appendTemporary(type: parameterType)
-                body.append(.call(
+                emitNonThrowingCall(
                     callee: ABILoweringPass.primitiveBoxingCallee(
                         for: sentinelColliding,
                         interner: ctx.interner
                     ),
-                    arguments: [arguments[index]],
-                    result: bound,
-                    canThrow: false
-                ))
+                    arg: arguments[index],
+                    result: bound, into: &body
+                )
                 normalized[index] = bound
                 continue
             }
@@ -354,12 +333,11 @@ enum InlineErasedLambdaABI {
                 continue
             }
             let unboxed = module.arena.appendTemporary(type: parameterType)
-            body.append(.call(
+            emitNonThrowingCall(
                 callee: ABILoweringPass.primitiveUnboxingCallee(for: primitive, interner: ctx.interner),
-                arguments: [arguments[index]],
-                result: unboxed,
-                canThrow: false
-            ))
+                arg: arguments[index],
+                result: unboxed, into: &body
+            )
             normalized[index] = unboxed
         }
         return normalized
@@ -377,16 +355,18 @@ enum InlineErasedLambdaABI {
             primitiveUnboxCallees.insert(callee)
         }
         if let types = ctx.sema?.types {
+            if primitive == .double {
+                // Keep recognizing this export in previously generated inline KIR.
+                primitiveUnboxCallees.insert(ctx.interner.intern("kk_unbox_double_nonnull"))
+            }
             let nonNullType = types.make(.primitive(primitive, .nonNull))
-            for preferStaticPrimitive in [false, true] {
-                if let callee = unboxTable.unboxCallee(
-                    for: nonNullType,
-                    types: types,
-                    requireNonNull: true,
-                    preferStaticPrimitive: preferStaticPrimitive
-                ) {
-                    primitiveUnboxCallees.insert(callee)
-                }
+            if let callee = unboxTable.unboxCallee(
+                for: nonNullType,
+                types: types,
+                requireNonNull: true,
+                preferStaticPrimitive: true
+            ) {
+                primitiveUnboxCallees.insert(callee)
             }
         }
         guard let alreadyUnboxed = LeanParser.inlineArgumentAlreadyUnboxed(
@@ -461,12 +441,11 @@ enum InlineErasedLambdaABI {
             return boxed
         }
         let boxed = module.arena.appendTemporary(type: types.anyType)
-        body.append(.call(
+        emitNonThrowingCall(
             callee: ctx.interner.intern("kk_string_from_flat"),
-            arguments: [argument],
-            result: boxed,
-            canThrow: false
-        ))
+            arg: argument,
+            result: boxed, into: &body
+        )
         return boxed
     }
 
@@ -525,12 +504,11 @@ enum InlineErasedLambdaABI {
             switch types.kind(of: argType) {
             case let .primitive(primitive, .nonNull):
                 let boxedResult = module.arena.appendTemporary(type: types.anyType)
-                body.append(.call(
+                emitNonThrowingCall(
                     callee: ABILoweringPass.primitiveBoxingCallee(for: primitive, interner: ctx.interner),
-                    arguments: [arguments[index]],
-                    result: boxedResult,
-                    canThrow: false
-                ))
+                    arg: arguments[index],
+                    result: boxedResult, into: &body
+                )
                 boxed[index] = boxedResult
             case let .stringStruct(nullability):
                 // String arguments arrive as flat aggregates, but an erased
@@ -546,12 +524,11 @@ enum InlineErasedLambdaABI {
                     continue
                 }
                 let boxedResult = module.arena.appendTemporary(type: types.anyType)
-                body.append(.call(
+                emitNonThrowingCall(
                     callee: ctx.interner.intern("kk_string_from_flat"),
-                    arguments: [arguments[index]],
-                    result: boxedResult,
-                    canThrow: false
-                ))
+                    arg: arguments[index],
+                    result: boxedResult, into: &body
+                )
                 boxed[index] = boxedResult
             default:
                 continue
@@ -585,12 +562,11 @@ enum InlineErasedLambdaABI {
            isErasedType(returnedType, ctx: ctx)
         {
             let unboxed = module.arena.appendTemporary(type: resultType)
-            body.append(.call(
+            emitNonThrowingCall(
                 callee: ctx.interner.intern("kk_string_to_flat"),
-                arguments: [returnedExpr],
-                result: unboxed,
-                canThrow: false
-            ))
+                arg: returnedExpr,
+                result: unboxed, into: &body
+            )
             return unboxed
         }
 
@@ -600,12 +576,11 @@ enum InlineErasedLambdaABI {
             return returnedExpr
         }
         let unboxed = module.arena.appendTemporary(type: resultType)
-        body.append(.call(
+        emitNonThrowingCall(
             callee: ABILoweringPass.primitiveUnboxingCallee(for: primitive, interner: ctx.interner),
-            arguments: [returnedExpr],
-            result: unboxed,
-            canThrow: false
-        ))
+            arg: returnedExpr,
+            result: unboxed, into: &body
+        )
         return unboxed
     }
 }

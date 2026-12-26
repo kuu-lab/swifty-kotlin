@@ -13,10 +13,6 @@ import kotlin.jvm.internal.__jvmMapEntries
 import kotlin.jvm.internal.__jvmMapEntryKey
 import kotlin.jvm.internal.__jvmMapEntryValue
 
-@Suppress("UNCHECKED_CAST")
-public fun <K, V> Map<out K, V>.asSequence(): kotlin.sequences.Sequence<Map.Entry<K, V>> =
-    (__jvmMapEntries(this) as Set<Map.Entry<K, V>>).asSequence()
-
 public operator fun <K, V> Map.Entry<K, V>.component1(): K = __jvmMapEntryKey(this) as K
 public operator fun <K, V> Map.Entry<K, V>.component2(): V = __jvmMapEntryValue(this) as V
 
@@ -49,12 +45,7 @@ public fun <K, V> linkedMapOf(vararg pairs: Pair<K, V>): java.util.LinkedHashMap
 
 public inline operator fun <K, V> MutableMap<K, V>.set(key: K, value: V) { this.put(key, value) }
 
-public inline operator fun <K, V> Map<K, V>.contains(key: K): Boolean = this.containsKey(key)
-
 public inline fun <K, V> Map<out K, V>.isNotEmpty(): Boolean = !isEmpty()
-
-@kotlin.internal.InlineOnly
-public inline fun <K, V> Map<K, V>?.orEmpty(): Map<K, V> = this ?: emptyMap<K, V>()
 
 public fun <K, V> Array<out Pair<K, V>>.toMap(): Map<K, V> {
     if (this.size == 0) return emptyMap<K, V>()
@@ -85,18 +76,17 @@ public fun <K, V> kotlin.sequences.Sequence<Pair<K, V>>.toMap(): Map<K, V> = thi
 
 @Suppress("UNCHECKED_CAST")
 public fun <K, V> Map<out K, V>.toList(): List<Pair<K, V>> {
-    val size = this.size
     if (size == 0) return emptyList<Pair<K, V>>()
     val entries = __jvmMapEntries(this).iterator()
-    if (size == 1) {
-        val entry = entries.next()
-        return listOf(Pair(__jvmMapEntryKey(entry) as K, __jvmMapEntryValue(entry) as V))
-    }
-    val result = mutableListOf<Pair<K, V>>()
-    while (entries.hasNext()) {
+    if (!entries.hasNext()) return emptyList<Pair<K, V>>()
+    val first = entries.next()
+    if (!entries.hasNext()) return listOf(Pair(__jvmMapEntryKey(first) as K, __jvmMapEntryValue(first) as V))
+    val result = java.util.ArrayList<Pair<K, V>>(size)
+    result.add(Pair(__jvmMapEntryKey(first) as K, __jvmMapEntryValue(first) as V))
+    do {
         val entry = entries.next()
         result.add(Pair(__jvmMapEntryKey(entry) as K, __jvmMapEntryValue(entry) as V))
-    }
+    } while (entries.hasNext())
     return result
 }
 
@@ -104,10 +94,11 @@ public fun <K, V> Map<out K, V>.toMutableMap(): MutableMap<K, V> = __jvmCopyMap(
 
 @Suppress("UNCHECKED_CAST")
 public fun <K, V> Map<out K, V>.toMap(): Map<K, V> {
-    if (this.size == 0) return emptyMap<K, V>()
-    if (this.size == 1) {
-        val key = this.keys.iterator().next()
-        return __jvmSingletonMap(key, this[key] as V)
+    val count = this.size
+    if (count == 0) return emptyMap<K, V>()
+    if (count == 1) {
+        val entry = __jvmMapEntries(this).iterator().next()
+        return __jvmSingletonMap(__jvmMapEntryKey(entry) as K, __jvmMapEntryValue(entry) as V)
     }
     return __jvmCopyMap(this)
 }

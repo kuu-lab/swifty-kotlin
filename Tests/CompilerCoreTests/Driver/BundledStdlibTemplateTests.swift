@@ -122,6 +122,59 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
+    func testJVMPlatformTemplatesUseSortedVirtualPathsAndStayOutOfOtherTargets() throws {
+        let template = "//@ file Beta Int\n//@ file Alpha Long\n//@ header\npackage kotlin\n\n//@ body\nval {{T}}Value = 1\n"
+        let files = [
+            "kotlin/Real.kt": "package kotlin\n",
+            "native/Native.kt.tmpl": template,
+            "wasm/Wasm.kt.tmpl": template,
+            "jvm/kotlin/Real.kt": "package kotlin\n",
+            "jvm/kotlin/Generated.kt.tmpl": template,
+            "jvm/kotlin/ignored.json": "{}",
+            "jvm/manifest.json": "{}",
+        ]
+        try withStdlibResources(files) { root in
+            let stdlib = URL(fileURLWithPath: root).appendingPathComponent("Stdlib")
+            let directory = stdlib.appendingPathComponent("jvm/kotlin")
+            let platform = try JVMStdlibCatalog.platformImplementationSources(at: directory)
+            #expect(platform.map(\.path) == ["Alpha.kt", "Beta.kt", "Real.kt"].map { directory.appendingPathComponent($0).path })
+            #expect(String(decoding: platform[0].contents, as: UTF8.self) == "package kotlin\n\nval LongValue = 1\n")
+            #expect(String(decoding: platform[1].contents, as: UTF8.self) == "package kotlin\n\nval IntValue = 1\n")
+
+            let native = try BundledStdlib.collectBundledStdlibSources(resourcePath: root)
+            let wasm = try BundledStdlib.collectBundledStdlibSources(resourcePath: root, forWasmTarget: true)
+            #expect(native.map(\.path) == ["__bundled_kotlin/Real.kt", "__bundled_native/Alpha.kt", "__bundled_native/Beta.kt"])
+            #expect(wasm.map(\.path) == ["__bundled_kotlin/Real.kt", "__bundled_wasm/Alpha.kt", "__bundled_wasm/Beta.kt"])
+
+            let before = try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: stdlib)
+            #expect(before.contains("jvm/kotlin/Generated.kt.tmpl"))
+            #expect(!before.contains("jvm/kotlin/ignored.json"))
+            try Data((template + "// changed template\n").utf8).write(to: directory.appendingPathComponent("Generated.kt.tmpl"))
+            let after = try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: stdlib)
+            #expect(before != after)
+            try Data("changed".utf8).write(to: directory.appendingPathComponent("ignored.json"))
+            #expect(try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: stdlib) == after)
+        }
+    }
+
+    @Test
+    func testJVMPlatformTemplateOutputCannotCollideWithLiteralOrOtherTemplate() throws {
+        let template = "//@ file Real Int\n//@ header\n//@ body\nval x = 1\n"
+        for second in ["jvm/kotlin/Real.kt", "jvm/kotlin/Other.kt.tmpl"] {
+            let files = [
+                "jvm/kotlin/Generated.kt.tmpl": template,
+                second: second.hasSuffix(".tmpl") ? template : "val y = 2\n",
+            ]
+            try withStdlibResources(files) { root in
+                let directory = URL(fileURLWithPath: root).appendingPathComponent("Stdlib/jvm/kotlin")
+                #expect(throws: JVMFrontendError.self) {
+                    try JVMStdlibCatalog.platformImplementationSources(at: directory)
+                }
+            }
+        }
+    }
+
+    @Test
     func testCollectAppliesStdlibProfileToExpandedPackage() throws {
         let files = ["kotlinx/coroutines/Foo.kt.tmpl": "//@ file Bar Int\n//@ header\npackage kotlinx.coroutines\n\n//@ body\nval x = 1\n"]
         try withStdlibResources(files) { root in
@@ -142,6 +195,48 @@ struct BundledStdlibTemplateTests {
             #expect(throws: BundledStdlib.LoadError.self) {
                 try BundledStdlib.collectBundledStdlibSources(resourcePath: root)
             }
+        }
+    }
+
+    @Test
+    func testOptionalPrimitiveTemplateKeepsNominalPathsAndTypeSpecificBodies() throws {
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let cases = [("Double", "0.0"), ("Int", "0"), ("Long", "0L")]
+        for (type, zero) in cases {
+            let name = "Optional\(type)"
+            let path = "__bundled_java/util/\(name).kt"
+            let matches = sources.filter { $0.path == path }
+            #expect(matches.count == 1)
+            let source = try #require(matches.first)
+            let text = String(decoding: source.contents, as: UTF8.self)
+            #expect(text.contains("import java.util.function.\(type)Consumer"))
+            #expect(text.contains("import java.util.function.\(type)Supplier"))
+            #expect(text.contains("import java.util.stream.\(type)Stream"))
+            #expect(text.contains("public class \(name) private constructor"))
+            #expect(text.contains("public fun getAs\(type)(): \(type)"))
+            #expect(text.contains("public fun empty(): \(name) = \(name)(false, \(zero))"))
+            #expect(text.contains("value.toBits() == other.value.toBits()") == (type == "Double"))
+            #expect(text.contains("value == other.value") == (type != "Double"))
+            #expect(text.contains("override fun hashCode(): Int"))
+        }
+    }
+
+    @Test
+    func testPrimitiveArrayIndexedFiltersKeepUnsignedInlineOnlyOutOfTheOwner() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        for (name, isOwned) in [("SignedArrayIndexedFilters", true), ("UnsignedArrayIndexedFilters", false)] {
+            let path = "kotlin/collections/\(name).kt.tmpl"
+            let declaration = try #require(manifest.declarations.first { $0.path == path })
+            #expect(declaration.commonSource == true)
+            #expect(declaration.excludeFromStdlibBuild)
+            #expect(manifest.commonSources.contains(path) == isOwned)
+            let sharedSource = try #require(native.first {
+                $0.path == "__bundled_kotlin/collections/\(name).kt"
+            })
+            let source = try JVMStdlibCatalog.readDeclaration(declaration)
+            #expect(source == sharedSource.contents)
+            #expect(String(decoding: source, as: UTF8.self).contains("@kotlin.internal.InlineOnly") == !isOwned)
         }
     }
 
@@ -180,6 +275,169 @@ struct BundledStdlibTemplateTests {
         #expect(unsignedWide.contains("ULongArray.elementAt(") && unsignedWide.contains("ULongArray.indexOf("))
     }
 
+    @Test
+    func testPrimitiveArrayFoldIndexedKeepsUnsignedInlineOnlyOutOfTheOwner() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        for (name, isOwned) in [("SignedArrayFoldIndexed", true), ("UnsignedArrayFoldIndexed", false)] {
+            let path = "kotlin/collections/\(name).kt.tmpl"
+            let declaration = try #require(manifest.declarations.first { $0.path == path })
+            #expect(declaration.commonSource == true)
+            #expect(declaration.excludeFromStdlibBuild)
+            #expect(manifest.commonSources.contains(path) == isOwned)
+            let sharedSource = try #require(native.first {
+                $0.path == "__bundled_kotlin/collections/\(name).kt"
+            })
+            let source = try JVMStdlibCatalog.readDeclaration(declaration)
+            #expect(source == sharedSource.contents)
+            #expect(String(decoding: source, as: UTF8.self).contains("@kotlin.internal.InlineOnly") == !isOwned)
+        }
+    }
+
+    @Test
+    func testPrimitiveArrayFindSharesNativeAndConsumerDeclarationsOnly() throws {
+        let path = "kotlin/collections/PrimitiveArrayFind.kt.tmpl"
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.path == path })
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        #expect(!manifest.commonSources.contains(path))
+        let source = try JVMStdlibCatalog.readDeclaration(declaration)
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        let sharedSource = try #require(native.first { $0.path == "__bundled_kotlin/collections/PrimitiveArrayFind.kt" })
+        #expect(source == sharedSource.contents)
+        let text = String(decoding: source, as: UTF8.self)
+        for type in ["Byte", "Short", "Int", "Long", "Float", "Double", "Boolean", "Char",
+                     "UByte", "UShort", "UInt", "ULong"] {
+            for name in ["find", "findLast"] {
+                #expect(text.components(separatedBy: "@kotlin.internal.InlineOnly\npublic inline fun \(type)Array.\(name)(").count == 2)
+            }
+        }
+    }
+
+    @Test
+    func testPrimitiveArrayQuantifiersKeepOnlySignedDeclarationsInTheOwner() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        for (name, isOwned) in [("SignedArrayQuantifiers", true), ("UnsignedArrayQuantifiers", false)] {
+            let path = "kotlin/collections/\(name).kt.tmpl"
+            let declaration = try #require(manifest.declarations.first { $0.path == path })
+            #expect(declaration.commonSource == true)
+            #expect(declaration.excludeFromStdlibBuild)
+            #expect(manifest.commonSources.contains(path) == isOwned)
+            let sharedSource = try #require(native.first {
+                $0.path == "__bundled_kotlin/collections/\(name).kt"
+            })
+            let source = try JVMStdlibCatalog.readDeclaration(declaration)
+            #expect(source == sharedSource.contents)
+            let contents = String(decoding: source, as: UTF8.self)
+            #expect(contents.contains("@kotlin.internal.InlineOnly") == !isOwned)
+            let expectedTypeCount = isOwned ? 8 : 4
+            #expect(contents.components(separatedBy: "Array.any(): Boolean").count - 1 == expectedTypeCount)
+            #expect(contents.components(separatedBy: "Array.none(): Boolean").count - 1 == expectedTypeCount)
+            #expect(contents.components(separatedBy: "Array.count(predicate:").count - 1 == expectedTypeCount)
+            #expect(!contents.contains("Array.count(): Int"))
+        }
+    }
+
+    @Test
+    func testCollectionScalarCountSharesNativeAndConsumerDeclarationsOnly() throws {
+        let path = "kotlin/collections/CollectionCount.kt"
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.path == path })
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        #expect(!manifest.commonSources.contains(path))
+        let source = try JVMStdlibCatalog.readDeclaration(declaration)
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        let shared = try #require(native.first { $0.path == "__bundled_kotlin/collections/CollectionCount.kt" })
+        #expect(source == shared.contents)
+        let nativeText = native.map { String(decoding: $0.contents, as: UTF8.self) }.joined()
+        #expect(nativeText.components(separatedBy: "public inline fun <T> Collection<T>.count(): Int = size").count == 2)
+    }
+
+    @Test
+    func testSignedArrayScalarCountSharesNativeAndConsumerDeclarationsOnly() throws {
+        let path = "kotlin/collections/SignedArrayCount.kt.tmpl"
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.path == path })
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        #expect(!manifest.commonSources.contains(path))
+        let source = try JVMStdlibCatalog.readDeclaration(declaration)
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        let shared = try #require(native.first { $0.path == "__bundled_kotlin/collections/SignedArrayCount.kt" })
+        #expect(source == shared.contents)
+        let contents = String(decoding: source, as: UTF8.self)
+        for type in ["Byte", "Short", "Int", "Long", "Float", "Double", "Boolean", "Char"] {
+            #expect(contents.components(separatedBy: "@kotlin.internal.InlineOnly\npublic inline fun \(type)Array.count(): Int = this.size").count == 2)
+        }
+        let hofSources = native.filter { $0.path.contains("PrimitiveArrayHOF") }
+        let hof = hofSources.map { String(decoding: $0.contents, as: UTF8.self) }.joined()
+        #expect(hof.components(separatedBy: "Array.count(): Int = this.size").count - 1 == 4)
+        #expect(!hof.contains("Array.count(predicate:"))
+    }
+
+    @Test
+    func testUnsignedArrayInlineEndpointsShareNativeAndConsumerDeclarationsOnly() throws {
+        let path = "kotlin/collections/UnsignedArrayInlineEndpoints.kt.tmpl"
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.path == path })
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        #expect(!manifest.commonSources.contains(path))
+
+        let source = try JVMStdlibCatalog.readDeclaration(declaration)
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        let sharedSource = try #require(native.first {
+            $0.path == "__bundled_kotlin/collections/UnsignedArrayInlineEndpoints.kt"
+        })
+        #expect(source == sharedSource.contents)
+        let text = String(decoding: source, as: UTF8.self)
+        for type in ["UByte", "UShort", "UInt", "ULong"] {
+            for name in ["first", "firstOrNull", "last", "lastOrNull"] {
+                let prefix = "@kotlin.internal.InlineOnly\npublic inline fun \(type)Array.\(name)("
+                #expect(text.components(separatedBy: prefix + "predicate:").count == 2)
+                let scalarCount = (name == "first" || name == "last") ? 2 : 1
+                #expect(text.components(separatedBy: prefix + ")").count == scalarCount)
+            }
+        }
+    }
+
+    @Test
+    func testSignedArrayPredicateEndpointsShareNativeAndOwnedJVMSource() throws {
+        let path = "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl"
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.path == path })
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        #expect(manifest.commonSources.contains(path))
+        #expect(declaration.runtimeFacade == "kotlin/collections/ArraysKt")
+        let source = try JVMStdlibCatalog.readDeclaration(declaration)
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        let sharedSource = try #require(native.first {
+            $0.path == "__bundled_kotlin/collections/SignedArrayPredicateEndpoints.kt"
+        })
+        #expect(source == sharedSource.contents)
+    }
+
+    @Test
+    func testUnsignedArrayNullableEndpointsShareNativeAndOwnedJVMSource() throws {
+        let path = "kotlin/collections/UnsignedArrayNullableEndpoints.kt.tmpl"
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.path == path })
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        #expect(manifest.commonSources.contains(path))
+        #expect(declaration.runtimeFacade == "kotlin/collections/unsigned/UArraysKt")
+        let source = try JVMStdlibCatalog.readDeclaration(declaration)
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        let sharedSource = try #require(native.first {
+            $0.path == "__bundled_kotlin/collections/UnsignedArrayNullableEndpoints.kt"
+        })
+        #expect(source == sharedSource.contents)
+    }
+
     /// `PrimitiveArrayCollectionOps.kt.tmpl` replaced one hand-written file of
     /// eight identical per-type blocks. The cross-type toSortedSet trailer rides on
     /// the last (Double) body verbatim, directly after its closing brace.
@@ -196,6 +454,25 @@ struct BundledStdlibTemplateTests {
         #expect(text.contains("}\n// Natural ordering only (JVM parity)"))
         #expect(text.components(separatedBy: "Array.toSortedSet(").count - 1 == types.count)
         #expect(text.hasSuffix("public fun CharArray.toSortedSet(): java.util.SortedSet<Char> = asList().toSortedSet()\n"))
+    }
+
+    @Test
+    func testPrimitiveArrayReductionsKeepUnsignedInlineOnlyOutOfTheOwner() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let native = try BundledStdlib.collectBundledStdlibSources()
+        for (name, isOwned) in [("SignedArrayReductions", true), ("UnsignedArrayReductions", false)] {
+            let path = "kotlin/collections/\(name).kt.tmpl"
+            let declaration = try #require(manifest.declarations.first { $0.path == path })
+            #expect(declaration.commonSource == true)
+            #expect(declaration.excludeFromStdlibBuild)
+            #expect(manifest.commonSources.contains(path) == isOwned)
+            let sharedSource = try #require(native.first {
+                $0.path == "__bundled_kotlin/collections/\(name).kt"
+            })
+            let source = try JVMStdlibCatalog.readDeclaration(declaration)
+            #expect(source == sharedSource.contents)
+            #expect(String(decoding: source, as: UTF8.self).contains("@kotlin.internal.InlineOnly") == !isOwned)
+        }
     }
 
     /// `StableSort.kt.tmpl` replaced one hand-written file whose generic

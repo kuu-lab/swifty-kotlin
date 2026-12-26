@@ -3,6 +3,8 @@ package kotlin.io
 import java.io.File
 import java.nio.file.Files
 import kotlin.internal.KsSymbolName
+import kotlin.sequences.Sequence
+import kotlin.sequences.generateSequence
 import kotlin.text.Charset
 import kotlin.text.Charsets
 
@@ -60,7 +62,10 @@ public inline fun File.forEachLine(charset: Charset, action: (String) -> Unit) {
     }
 }
 
-public inline fun <T> File.useLines(block: (List<String>) -> T): T = block(fileLines(this))
+public inline fun <T> File.useLines(block: (Sequence<String>) -> T): T =
+    useLines(Charsets.UTF_8, block)
 
-public inline fun <T> File.useLines(charset: Charset, block: (List<String>) -> T): T =
-    block(fileLines(this, charset))
+public inline fun <T> File.useLines(charset: Charset, block: (Sequence<String>) -> T): T =
+    inputStream().bufferedReader(charset).use { reader ->
+        block(generateSequence { reader.readLine() })
+    }

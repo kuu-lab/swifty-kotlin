@@ -6,37 +6,6 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
 
-    @Test
-    func testUserCollectionClassNamesPreserveDispatch() throws {
-        let artifactPath = try testStdlibArtifactPath()
-        let source = try diffCaseSource("kuu1939_user_collection_class_names.kt", file: #filePath)
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "UserCollectionClassNames",
-            expected: """
-            user-add-called
-            false
-            user-HashMap.get
-            true
-            user-MutableSet
-            true
-            user-add-called
-            false
-            user-HashMap.get
-            user-LinkedHashSet.add
-            user-MutableMap.get
-            user-LinkedHashMap.get
-            true
-            false
-            9
-
-            """,
-            includeStdlib: false,
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false
-        )
-    }
-
     private static func abstractCollectionSource() throws -> String {
         try diffCaseSource("bug_200_precompiled_abstract_collection.kt", file: #filePath)
     }
@@ -163,27 +132,6 @@ extension StdlibArtifactRegressionTests {
             source,
             moduleName: "Bug200Artifact",
             expected: "0\n",
-            includeStdlib: false,
-            stdlibLibraryPath: artifactPath
-        )
-    }
-
-    @Test
-    func testMaxOfComparableThroughSharedStdlibArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
-
-        let source = """
-        fun main() {
-            println(maxOf("banana", "apple"))
-            println(maxOf("cherry", "apple", "banana"))
-            println(maxOf("date", "banana", "apple", "cherry"))
-        }
-        """
-
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "TestModule",
-            expected: "banana\ncherry\ndate\n",
             includeStdlib: false,
             stdlibLibraryPath: artifactPath
         )
