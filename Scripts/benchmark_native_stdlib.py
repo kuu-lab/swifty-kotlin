@@ -111,6 +111,15 @@ def changed_declared_inputs(provenance):
     return changed
 
 
+def write_receipt(output, receipt):
+    # Preserve the previous complete JSON receipt if an external guard
+    # terminates the recorder while it is writing the next checkpoint.
+    pending = output / "receipt.json.tmp"
+    with pending.open("x") as stream:
+        stream.write(json.dumps(receipt, indent=2) + "\n")
+    pending.replace(output / "receipt.json")
+
+
 def positive(value):
     number = int(value)
     if not 1 <= number <= sys.maxsize:
@@ -389,6 +398,17 @@ def run(args):
     output.mkdir(parents=False, exist_ok=False)
     if args.warm_runtime_cache is None:
         cache.mkdir()
+    # A hard termination cannot execute finally. Persist the planned inputs
+    # before launching the child, explicitly without a successful result or
+    # measured process metrics. This write is outside the timing interval.
+    receipt.update({
+        "receipt_stage": "started",
+        "success": False,
+        "exit_code": None,
+        "artifact_present": False,
+        "phase_summary_present": False,
+    })
+    write_receipt(output, receipt)
     start = time.monotonic()
     returncode = None
     usage = None
@@ -459,7 +479,8 @@ def run(args):
             if changed:
                 receipt["changed_declared_inputs"] = changed
                 receipt["success"] = False
-        (output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+        receipt["receipt_stage"] = "finalized"
+        write_receipt(output, receipt)
 
     print(f"Benchmark receipt: {output / 'receipt.json'}")
     if returncode is None:
