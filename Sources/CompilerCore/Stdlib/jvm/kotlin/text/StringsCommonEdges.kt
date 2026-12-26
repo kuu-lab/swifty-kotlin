@@ -2,10 +2,6 @@
 
 package kotlin.text
 
-public fun CharSequence.hasSurrogatePairAt(index: Int): Boolean {
-    return index >= 0 && index <= length - 2 && this[index].isHighSurrogate() && this[index + 1].isLowSurrogate()
-}
-
 public fun CharSequence.commonPrefixWith(other: CharSequence, ignoreCase: Boolean = false): String {
     val leftLength = length
     val rightLength = other.length
