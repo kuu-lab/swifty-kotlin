@@ -1987,6 +1987,20 @@ struct JavaAtomicReferenceArraySourceTests {
             import java.util.concurrent.atomic.weakCompareAndSet as aliasWeak
             import java.util.concurrent.atomic.lazySet as aliasLazy
             import java.util.concurrent.atomic.length as aliasLength
+            import java.util.concurrent.atomic.getAndUpdate as aliasGetUpdate
+            import java.util.concurrent.atomic.updateAndGet as aliasUpdateGet
+            import java.util.concurrent.atomic.getAndAccumulate as aliasGetAccumulate
+            import java.util.concurrent.atomic.accumulateAndGet as aliasAccumulateGet
+            fun <T> higherOrder(a: AtomicReferenceArray<T>, value: T?): T? {
+                a.getAndUpdate(index = 0, transform = { value })
+                a.updateAndGet(index = 0, transform = { null })
+                a.getAndAccumulate(index = 0, x = value, accumulator = { old, x -> x })
+                a.accumulateAndGet(index = 0, x = value, accumulator = { old, x -> old })
+                a.aliasGetUpdate(0) { value }
+                a.aliasUpdateGet(0) { null }
+                a.aliasGetAccumulate(0, value) { old, x -> x }
+                return a.aliasAccumulateGet(0, value) { old, x -> old }
+            }
             fun <T> wrappers(a: AtomicReferenceArray<T>, value: T?): Int {
                 a.getAndSet(index = 0, newValue = value)
                 a.compareAndSet(index = 0, expect = null, update = value)
@@ -2177,6 +2191,67 @@ struct JavaAtomicReferenceArraySourceTests {
             #expect(chosen != member)
             #expect(symbols.symbol(chosen)?.fqName == Array(fqName.dropLast()) + [interned])
             #expect(symbols.isSourceBackedSymbol(chosen))
+        }
+
+        for (name, alias, labels, callbackArity) in [
+            ("getAndUpdate", "aliasGetUpdate", ["index", "transform"], 1),
+            ("updateAndGet", "aliasUpdateGet", ["index", "transform"], 1),
+            ("getAndAccumulate", "aliasGetAccumulate", ["index", "x", "accumulator"], 2),
+            ("accumulateAndGet", "aliasAccumulateGet", ["index", "x", "accumulator"], 2),
+        ] {
+            let interned = ctx.interner.intern(name)
+            let members = symbols.lookupAll(fqName: fqName + [interned])
+                .filter { symbols.symbol($0)?.kind == .function }
+            if !hasBundledSource {
+                #expect(members.isEmpty)
+                continue
+            }
+            let member = try #require(members.count == 1 ? members.first : nil)
+            #expect(symbols.parentSymbol(for: member) == owner)
+            #expect(symbols.isSourceBackedSymbol(member))
+            #expect(!symbols.isSyntheticStubSymbol(member))
+            #expect(symbols.externalLinkName(for: member) == nil)
+            let signature = try #require(symbols.functionSignature(for: member))
+            #expect(signature.classTypeParameterCount == 1)
+            #expect(signature.typeParameterSymbols == [typeParameter])
+            #expect(signature.parameterTypes.count == labels.count)
+            #expect(signature.parameterTypes.first == sema.types.intType)
+            #expect(signature.valueParameterSymbols.compactMap { symbols.symbol($0)?.name }.map(ctx.interner.resolve) == labels)
+            let callbackType = try #require(signature.parameterTypes.last)
+            guard case let .functionType(callback) = sema.types.kind(of: callbackType) else {
+                Issue.record("Expected a class-generic callback")
+                continue
+            }
+            #expect(callback.params.count == callbackArity)
+            for type in callback.params + [callback.returnType, signature.returnType]
+                + Array(signature.parameterTypes.dropFirst().dropLast()) {
+                guard case let .typeParam(generic) = sema.types.kind(of: type) else {
+                    Issue.record("Expected nullable class type parameter")
+                    continue
+                }
+                #expect(generic.symbol == typeParameter)
+                #expect(generic.nullability == .nullable)
+            }
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            let call = try #require(calls.count == 1 ? calls.first : nil)
+            #expect(sema.bindings.callBinding(for: call)?.chosenCallee == member)
+            let aliasCalls = memberCallExprIDs(named: alias, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            let aliasCall = try #require(aliasCalls.count == 1 ? aliasCalls.first : nil)
+            let chosen = try #require(sema.bindings.callBinding(for: aliasCall)?.chosenCallee)
+            // The compatibility extension remains published. An imported alias
+            // may be normalized to its equivalent ordinary member by lowering.
+            let extensions = symbols.lookupAll(fqName: Array(fqName.dropLast()) + [interned]).filter {
+                guard let receiver = symbols.functionSignature(for: $0)?.receiverType,
+                      case let .classType(receiverClass) = sema.types.kind(of: receiver)
+                else { return false }
+                return receiverClass.classSymbol == owner && symbols.isSourceBackedSymbol($0)
+            }
+            let extensionOwner = try #require(extensions.count == 1 ? extensions.first : nil)
+            #expect(chosen == member || chosen == extensionOwner)
+            #expect(symbols.isSourceBackedSymbol(chosen))
+            #expect(!symbols.isSyntheticStubSymbol(chosen))
         }
 
         let module = try #require(ctx.kir)

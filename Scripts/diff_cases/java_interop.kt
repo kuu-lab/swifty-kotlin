@@ -92,6 +92,58 @@ private fun caseJavaAtomicReferenceArrayCheckedBounds() {
     println(a[0] === token)
 }
 
+private fun <T> javaAtomicArrayUpdate(a: AtomicReferenceArray<T>, value: T?): T? =
+    a.getAndUpdate(0, { value })
+private fun caseJavaAtomicReferenceArrayUpdates() {
+    println("[java_atomic_reference_array_updates]")
+    val a = AtomicReferenceArray<AtomicArrayBoundsToken>(2)
+    val first = AtomicArrayBoundsToken(1)
+    val next = AtomicArrayBoundsToken(2)
+    val forced = AtomicArrayBoundsToken(3)
+    println(javaAtomicArrayUpdate(a, first) == null)
+    var calls = 0
+    println(a.getAndUpdate(0, { old ->
+        calls++
+        if (calls == 1) a[0] = forced
+        next
+    }) === forced)
+    println(calls)
+    println(a[0] === next)
+    calls = 0
+    println(a.updateAndGet(0, {
+        calls++
+        if (calls == 1) a[0] = forced
+        null
+    }) == null)
+    println(calls)
+    println(a[0] == null)
+    calls = 0
+    println(a.getAndAccumulate(0, first, { old, x ->
+        calls++
+        if (calls == 1) a[0] = forced
+        x
+    }) === forced)
+    println(calls)
+    println(a[0] === first)
+    calls = 0
+    println(a.accumulateAndGet(0, next, { old, x ->
+        calls++
+        if (calls == 1) a[0] = forced
+        x
+    }) === next)
+    println(calls)
+    println(a[0] === next)
+    println(a.getAndUpdate(0) { null } === next)
+    println(a.updateAndGet(0) { first } === first)
+    println(a.getAndAccumulate(0, null) { old, x -> x } === first)
+    println(a.accumulateAndGet(0, next) { old, x -> x } === next)
+    println(a[1] == null)
+    val b = AtomicReferenceArray<Long>(1)
+    println(b.getAndUpdate(0) { 4294967297L } == null)
+    println(b.updateAndGet(0) { 4294967298L } == 4294967298L)
+    println(b.getAndAccumulate(0, -4294967297L) { old, x -> x } == 4294967298L)
+    println(b.accumulateAndGet(0, null) { old, x -> x } == null)
+}
 private fun caseJavaAtomicIntegerDirectConstruction() {
     val counter = AtomicInteger(0)
     counter.incrementAndGet()
@@ -559,6 +611,7 @@ fun main() {
     println("[JavaAtomicIntegerDirectConstruction]")
     caseJavaAtomicIntegerDirectConstruction()
     caseJavaAtomicReferenceArrayCheckedBounds()
+    caseJavaAtomicReferenceArrayUpdates()
     println("[java_collection_sort] ${caseJavaCollectionSort()}")
     println("[java_system_output_formatting]")
     caseJavaSystemOutputFormatting()
