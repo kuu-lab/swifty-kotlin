@@ -14,10 +14,12 @@ struct SequenceConversionVirtualCallTests {
         case groupBy, associate, associateBy, associateWith
         case zipWithNext, zipWithNextTransform
         case zip, zipTransform, zipExpandedTransform
+        case mapIndexed, mapIndexedNotNull, onEachIndexed, listFlatMapIndexed
         case plus, plusCollection, plusElement, minus, minusElement
 
         var name: String {
             switch self {
+            case .listFlatMapIndexed: "flatMapIndexed"
             case .zipTransform, .zipExpandedTransform: "zip"
             case .zipWithNextTransform: "zipWithNext"
             case .plusCollection: "plus"
@@ -32,7 +34,8 @@ struct SequenceConversionVirtualCallTests {
             switch self {
             case .shuffledWithRandom, .map, .filter, .flatMap, .flatMapIndexed, .chunked,
                  .plus, .plusCollection, .plusElement, .minus, .minusElement, .partition,
-                 .groupBy, .associate, .associateBy, .associateWith, .zipWithNextTransform, .zip: 1
+                 .groupBy, .associate, .associateBy, .associateWith, .zipWithNextTransform, .zip,
+                 .mapIndexed, .mapIndexedNotNull, .onEachIndexed, .listFlatMapIndexed: 1
             case .zipTransform: 2
             case .zipExpandedTransform: 3
             case .chunkedExpandedTransform: 3
@@ -60,11 +63,21 @@ struct SequenceConversionVirtualCallTests {
         switch shape {
         case .asSequence, .chunked, .chunkedExpandedTransform, .unzip, .partition,
              .groupBy, .associate, .associateBy, .associateWith, .zipWithNext, .zipWithNextTransform,
-             .zip, .zipTransform, .zipExpandedTransform:
+             .zip, .zipTransform, .zipExpandedTransform,
+             .mapIndexed, .mapIndexedNotNull, .onEachIndexed, .listFlatMapIndexed:
             state.listExprIDs.insert(receiver.rawValue)
         case .requireNoNullsWithoutTracking: break
         default:
             state.sequenceExprIDs.insert(receiver.rawValue)
+        }
+        switch shape {
+        case .mapIndexed, .mapIndexedNotNull, .onEachIndexed, .listFlatMapIndexed:
+            let callee = interner.intern(shape.name)
+            #expect(lookup.collectionHOFRuntimeName(ownerKind: .list, callee: callee, arity: 1) == nil)
+            // Both List and Sequence now resolve these operations through ordinary declarations.
+            #expect(lookup.collectionHOFRuntimeName(ownerKind: .sequence, callee: callee, arity: 1) == nil)
+        default:
+            break
         }
         let arguments = (0 ..< shape.argumentCount).map { _ in arena.appendTemporary(type: nil) }
         if shape == .plusCollection, let argument = arguments.first {
