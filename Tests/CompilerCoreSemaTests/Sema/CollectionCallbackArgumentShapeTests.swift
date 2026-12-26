@@ -55,4 +55,39 @@ struct CollectionCallbackArgumentShapeTests {
             "probe.count", "probe.forEach",
         ])
     }
+
+    @Test(arguments: [
+        "fun invalid(xs:Sequence<Int>, f:(String)->Unit) = xs.forEach(f)",
+        "fun invalid(xs:Sequence<Int>, f:(Int,Int)->Unit) = xs.forEach(f)",
+        "fun invalid(xs:Sequence<Int>) = xs.forEach(1)",
+        "fun invalid(xs:Sequence<Int>) = xs.forEach()",
+        "fun invalid(xs:Sequence<Int>) = xs.forEach(1,2)",
+    ])
+    func sequenceForEachRequiresApplicableSourceCallback(source: String) throws {
+        _ = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+    }
+
+    @Test func sequenceForEachPreservesCanonicalAndLexicalCalls() throws {
+        let ctx = try semaContext(from: """
+            package probe
+            fun Sequence<Int>.forEach(f:(String)->Unit):String { f("abc"); return "own" }
+            fun Sequence<Int>.forEach(x:Int):String = "scalar:" + x
+            fun a(xs:Sequence<Int>, f:(Int)->Unit):Unit = xs.forEach(f)
+            fun b(xs:Sequence<Int>, f:(String)->Unit):String = xs.forEach(f)
+            fun c(xs:Sequence<Int>):String = xs.forEach(1)
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+            return ctx.interner.resolve(name) == "forEach"
+        }
+        var targets: [String] = []
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
+        }
+        #expect(targets.sorted() == ["kotlin.sequences.forEach", "probe.forEach", "probe.forEach"])
+    }
 }
