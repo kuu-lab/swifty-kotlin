@@ -31,7 +31,7 @@ public interface TimeSource {
                 timeMarkElapsedNanos(reading).nanoseconds
 
             public override operator fun plus(duration: Duration): ValueTimeMark =
-                ValueTimeMark(timeMarkAddNanos(reading, duration.inWholeNanoseconds))
+                ValueTimeMark(saturatingAdd(reading, duration.inWholeNanoseconds))
 
             public override operator fun minus(duration: Duration): ValueTimeMark =
                 plus(-duration)
@@ -54,7 +54,7 @@ public interface TimeSource {
                 reading.compareTo(other.reading)
 
             public operator fun minus(other: ValueTimeMark): Duration =
-                timeMarkAddNanos(reading, timeMarkNegateNanos(other.reading)).nanoseconds
+                saturatingAdd(reading, timeMarkNegateNanos(other.reading)).nanoseconds
 
             public override fun equals(other: Any?): Boolean {
                 if (other !is ValueTimeMark) return false

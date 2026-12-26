@@ -18,3 +18,23 @@ public fun String.padEnd(length: Int, padChar: Char = ' '): String {
     while (n < length) { result.append(padChar); n++ }
     return result.toString()
 }
+
+public fun CharSequence.padStart(length: Int, padChar: Char = ' '): CharSequence {
+    if (length < 0) throw IllegalArgumentException("Desired length $length is less than zero.")
+    if (length <= this.length) return subSequence(0, this.length)
+    val result = StringBuilder(length)
+    var remaining = length - this.length
+    while (remaining > 0) { result.append(padChar); remaining-- }
+    result.append(this)
+    return result
+}
+
+public fun CharSequence.padEnd(length: Int, padChar: Char = ' '): CharSequence {
+    if (length < 0) throw IllegalArgumentException("Desired length $length is less than zero.")
+    if (length <= this.length) return subSequence(0, this.length)
+    val result = StringBuilder(length)
+    result.append(this)
+    var remaining = length - this.length
+    while (remaining > 0) { result.append(padChar); remaining-- }
+    return result
+}
