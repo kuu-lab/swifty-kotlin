@@ -206,15 +206,6 @@ public fun CharSequence.indexOfAny(chars: CharArray, startIndex: Int = 0, ignore
 private fun textSearchForwardStart(startIndex: Int): Int = if (startIndex < 0) 0 else startIndex
 private fun textSearchBackwardStart(startIndex: Int, size: Int): Int =
     if (startIndex < size - 1) startIndex else size - 1
-private fun textSearchCharsMatchAt(value: CharSequence, pos: Int, chars: CharArray, ignoreCase: Boolean): Boolean {
-    if (pos < 0 || pos >= value.length) return false
-    var i = 0
-    while (i < chars.size) {
-        if (value[pos].equals(chars[i], ignoreCase)) return true
-        i++
-    }
-    return false
-}
 private fun textSearchStringMatchesAt(value: CharSequence, pos: Int, string: String, ignoreCase: Boolean): Boolean {
     if (value is String) return __jvmStringRegionMatches(value, ignoreCase, pos, string, 0, string.length)
     return regionMatches(value, pos, string, ignoreCase)
@@ -257,7 +248,10 @@ public fun CharSequence.lastIndexOf(char: Char, startIndex: Int = this.length - 
 public fun CharSequence.lastIndexOfAny(chars: CharArray, startIndex: Int = this.length - 1, ignoreCase: Boolean = false): Int {
     var index = textSearchBackwardStart(startIndex, length)
     while (index >= 0) {
-        if (textSearchCharsMatchAt(this, index, chars, ignoreCase)) return index
+        val candidate = this[index]
+        for (char in chars) {
+            if (char.equals(candidate, ignoreCase)) return index
+        }
         index--
     }
     return -1
