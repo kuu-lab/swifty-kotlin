@@ -241,6 +241,17 @@ theorem tableEnd (input : ParserProofs.CompactMetadataIndex.Input)
     result.bodyStart = result.tableStart + result.recordCount * 80 :=
   (ParserProofs.CompactMetadataIndex.scan_success_properties input result success).1.symm
 
+private def indexHeader (strings payload : UInt64) : Array UInt64 :=
+  #[107, 107, 108, 105, 98, 45, 109, 101, 116, 97, 100, 97, 116, 97, 45, 118, 51, 10,
+    0, 0, 0, 0, strings, 0, 0, 0, payload, 0, 0, 0, 80, 0, 0, 0]
+
+#guard (Runtime.CompactMetadataIndex.run ⟨indexHeader 1 4 ++ #[0, 0, 0, 0]⟩).stringRanges == #[38, 38]
+#guard (Runtime.CompactMetadataIndex.run
+  ⟨indexHeader 3 15 ++ #[2, 0, 0, 0, 255, 128, 0, 0, 0, 0, 1, 0, 0, 0, 42]⟩).stringRanges ==
+    #[38, 40, 44, 44, 48, 49]
+#guard (Runtime.CompactMetadataIndex.run ⟨indexHeader 1 4 ++ #[1, 0, 0, 0]⟩).valid == 0
+#guard (Runtime.CompactMetadataIndex.run ⟨indexHeader 0 0⟩).stringRanges == #[]
+
 end ParserProofs.Tests.CompactMetadataRecord
 
 end
