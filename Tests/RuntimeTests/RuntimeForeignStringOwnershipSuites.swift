@@ -291,6 +291,31 @@ struct RuntimeProcessArgumentsTests {
     }
 
     @Test
+    func nilArgvEntryAndMalformedUTF8PreserveTypedArguments() throws {
+        let raw = withArgv(["program", "ignored", "x", "last"]) { argv, buffers in
+            let vector = UnsafeMutableRawPointer(mutating: argv).assumingMemoryBound(to: UnsafePointer<UInt8>?.self)
+            vector[1] = nil
+            buffers[2][0] = 0xFF
+            return __kk_process_args_from_argv(4, argv)
+        }
+        #expect(try strings(raw) == ["", "\u{FFFD}", "last"])
+        #expect(runtimeArrayHasType(rawValue: raw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.Array")))
+    }
+
+#if os(Linux)
+    @Test
+    func processInfoArgumentsMatchCurrentProcessAndRetainNullForMissingPID() throws {
+        let cmdline = try #require(FileManager.default.contents(atPath: "/proc/self/cmdline"))
+        let arguments = cmdline.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+        #expect(!arguments.isEmpty)
+        let raw = __kk_process_info_arguments(Int(ProcessInfo.processInfo.processIdentifier))
+        #expect(try strings(raw) == Array(arguments.dropFirst()))
+        #expect(runtimeArrayHasType(rawValue: raw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.Array")))
+        #expect(__kk_process_info_arguments(-1) == runtimeNullSentinelInt)
+    }
+#endif
+
+    @Test
     func startupBridgeUsesExactCWidthsWithoutThrownParameter() throws {
         let specs = RuntimeABISpec.allFunctions.filter { $0.name == "__kk_process_args_from_argv" }
         #expect(specs.count == 1)
@@ -301,6 +326,72 @@ struct RuntimeProcessArgumentsTests {
         ])
         #expect(spec.returnType == .intptr)
         #expect(!spec.isThrowing)
+    }
+}
+
+@Suite(.runtimeIsolation(.gcOnly))
+struct RuntimeProcessStreamAccessTests {
+    @Test
+    func missingProcessStreamAccessPreservesIOException() throws {
+        let accessors: [(Int, UnsafeMutablePointer<Int>?) -> Int] = [
+            __kk_process_input_stream,
+            __kk_process_output_stream,
+            __kk_process_error_stream,
+        ]
+        for access in accessors {
+            for missing in [0, Int.min] {
+                var thrown = 123
+                #expect(access(missing, &thrown) == 0)
+                let error = try #require(runtimeThrowableBox(from: thrown))
+                #expect(error.exceptionFQName == "java.io.IOException")
+                #expect(error.message == "No such process")
+                #expect(access(missing, nil) == 0)
+            }
+        }
+    }
+
+    @Test
+    func processStreamsReturnTheirOwnCachedHandles() throws {
+        let executable = try #require(
+            ["/usr/bin/true", "/bin/true"].first { FileManager.default.isExecutableFile(atPath: $0) }
+        )
+        let handle = __kk_process_start(runtimeMakeStringRaw(executable))
+        try #require(handle != 0)
+        defer {
+            if __kk_process_is_alive(handle) != 0 {
+                __kk_process_destroy_forcibly(handle)
+                _ = __kk_process_wait_for_timeout(handle, 2_000_000_000)
+            }
+        }
+
+        var thrown = 123
+        let input = __kk_process_input_stream(handle, &thrown)
+        #expect(thrown == 0)
+        let output = __kk_process_output_stream(handle, &thrown)
+        #expect(thrown == 0)
+        let error = __kk_process_error_stream(handle, &thrown)
+        #expect(thrown == 0)
+        defer {
+            if input != 0 { _ = __kk_input_stream_close_throwing(input, nil) }
+            if output != 0 { _ = __kk_output_stream_close_throwing(output, nil) }
+            if error != 0 { _ = __kk_input_stream_close_throwing(error, nil) }
+        }
+        #expect(resolveRuntimeHandle(input, as: RuntimeInputStreamBox.self) != nil)
+        #expect(resolveRuntimeHandle(output, as: RuntimeOutputStreamBox.self) != nil)
+        #expect(resolveRuntimeHandle(error, as: RuntimeInputStreamBox.self) != nil)
+        #expect(Set([input, output, error]).count == 3)
+
+        thrown = 123
+        #expect(__kk_process_input_stream(handle, &thrown) == input)
+        #expect(thrown == 0)
+        thrown = 123
+        #expect(__kk_process_output_stream(handle, &thrown) == output)
+        #expect(thrown == 0)
+        thrown = 123
+        #expect(__kk_process_error_stream(handle, &thrown) == error)
+        #expect(thrown == 0)
+        #expect(__kk_process_wait_for_timeout(handle, 2_000_000_000) == 1)
+        #expect(__kk_process_exit_value(handle) == 0)
     }
 }
 #endif

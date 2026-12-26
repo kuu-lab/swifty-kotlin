@@ -725,35 +725,31 @@ public func __kk_process_destroy_forcibly(_ handle: Int) {
     runtimeProcessRegistry.process(for: handle)?.destroyForcibly()
 }
 
-@_cdecl("__kk_process_input_stream")
-public func __kk_process_input_stream(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+private func runtimeProcessStream(
+    _ handle: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?,
+    _ select: (RuntimeProcessBox) -> Int
+) -> Int {
     return runtimeThrowingBridge(outThrown) {
         guard let process = runtimeProcessRegistry.process(for: handle) else {
             outThrown?.pointee = runtimeAllocateIOException(message: "No such process")
             return 0
         }
-        return process.inputStreamRaw()
+        return select(process)
     }
+}
+
+@_cdecl("__kk_process_input_stream")
+public func __kk_process_input_stream(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeProcessStream(handle, outThrown) { $0.inputStreamRaw() }
 }
 
 @_cdecl("__kk_process_output_stream")
 public func __kk_process_output_stream(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let process = runtimeProcessRegistry.process(for: handle) else {
-            outThrown?.pointee = runtimeAllocateIOException(message: "No such process")
-            return 0
-        }
-        return process.outputStreamRaw()
-    }
+    runtimeProcessStream(handle, outThrown) { $0.outputStreamRaw() }
 }
 
 @_cdecl("__kk_process_error_stream")
 public func __kk_process_error_stream(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let process = runtimeProcessRegistry.process(for: handle) else {
-            outThrown?.pointee = runtimeAllocateIOException(message: "No such process")
-            return 0
-        }
-        return process.errorStreamRaw()
-    }
+    runtimeProcessStream(handle, outThrown) { $0.errorStreamRaw() }
 }

@@ -1,4 +1,5 @@
 import ParserProofs.Hashing
+import ParserProofs.Runtime.DescriptionTransport
 import Std.Data.HashMap
 
 /-
@@ -106,14 +107,10 @@ private def decode (input : Input) : Option (Array ByteArray) := do
   let mut offset := 0
   let mut parts := #[]
   for _ in [:input.partCount.toNat] do
-    if offset + 8 > input.bytes.size then failure
-    let mut length : UInt64 := 0
-    for i in [:8] do
-      length := length ||| (input.bytes[offset + i]!.toUInt64 <<< UInt64.ofNat (8 * i))
-    offset := offset + 8
-    let stop := offset + length.toNat
+    let (length, start) ← DescriptionTransport.readU64 input.bytes offset
+    let stop := start + length
     if stop > input.bytes.size then failure
-    parts := parts.push ⟨input.bytes.data.extract offset stop⟩
+    parts := parts.push ⟨input.bytes.data.extract start stop⟩
     offset := stop
   if offset != input.bytes.size then none else some parts
 

@@ -264,27 +264,15 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
     }
 
     private func locateLineTerminator() -> (lineLength: Int, terminatorLength: Int)? {
-        let startIndex = pendingStartIndex
-        var index = startIndex
-        while index < pendingData.endIndex {
-            let byte = pendingData[index]
-            if byte == 0x0A {
-                return (pendingData.distance(from: startIndex, to: index), 1)
-            }
-            if byte == 0x0D {
-                let nextIndex = pendingData.index(after: index)
-                if nextIndex < pendingData.endIndex {
-                    let lineLength = pendingData.distance(from: startIndex, to: index)
-                    return (lineLength, pendingData[nextIndex] == 0x0A ? 2 : 1)
-                }
-                if reachedEOF {
-                    return (pendingData.distance(from: startIndex, to: index), 1)
-                }
-                return nil
-            }
-            index = pendingData.index(after: index)
+        let start = pendingStartIndex
+        guard let index = pendingData[start...].firstIndex(where: { $0 == 0x0A || $0 == 0x0D }) else { return nil }
+        let lineLength = index - start
+        if pendingData[index] == 0x0A { return (lineLength, 1) }
+        let next = index + 1
+        if next < pendingData.endIndex {
+            return (lineLength, pendingData[next] == 0x0A ? 2 : 1)
         }
-        return nil
+        return reachedEOF ? (lineLength, 1) : nil
     }
 }
 
@@ -356,6 +344,10 @@ class RuntimeInputStreamBox: RuntimeChildReferenceProviding, RuntimeReaderInputS
         offset += copied
         return copied
     }
+
+    // ByteArrayInputStream checks EOF before the zero-length read case.
+    // In-memory byte-array streams are the only native streams whose close is a no-op.
+    func emptyReadResult() -> Int { closeIsNoOp && offset >= end ? -1 : 0 }
 
     func available() -> Int { closed ? 0 : max(0, end - offset) }
 
@@ -1051,22 +1043,7 @@ final class RuntimeKotlinReaderCharSource: RuntimeReaderCharSource, RuntimeChild
             rawValue: bufferRaw,
             typeID: runtimeStableNominalTypeID(fqName: "kotlin.CharArray")
         )
-        let entry = kk_vtable_lookup(readerRaw, RuntimeIoStreamVTableSlot.readerReadChars)
-        guard let fnPtr = UnsafeRawPointer(bitPattern: entry) else {
-            reachedEOF = true
-            return
-        }
-        let readRange = unsafeBitCast(
-            fnPtr,
-            to: (@convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-        )
-        var failure = 0
-        let count = readRange(readerRaw, bufferRaw, 0, buffer.count, &failure)
-        if failure != 0 {
-            thrown = failure
-            reachedEOF = true
-            return
-        }
+        let count = readRangeInto(bufferRaw: bufferRaw, offset: 0, length: buffer.count, outThrown: nil)
         if count <= 0 {
             reachedEOF = true
             return

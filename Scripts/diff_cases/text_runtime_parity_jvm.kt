@@ -555,7 +555,20 @@ private fun caseCharSequenceZipWithNextPairs() {
     println(text.zipWithNext { a, c -> c.code - a.code })
 }
 
+private fun sharedISOControlProbe() {
+    var count = 0
+    var sum = 0
+    for (code in 0..65535) {
+        val actual = code.toChar().isISOControl()
+        val expected = code <= 0x1F || code in 0x7F..0x9F
+        check(actual == expected)
+        if (actual) { count++; sum += code }
+    }
+    println("$count:$sum")
+}
+
 private fun caseCharIsDefined() {
+    sharedISOControlProbe()
     val results = mutableListOf<String>()
     observeDeclarationParity(results, 'A'.isDefined())
     observeDeclarationParity(results, '\u0378'.isDefined())
@@ -812,6 +825,26 @@ private fun caseOwnedM18TextOperationsUnicodeAndDefaults() {
     println("hello".substring(1)); println("hello".substring(endIndex = 4, startIndex = 1))
     println("hello".take(2)); println("hello".drop(2)); println("hello".takeLast(2)); println("hello".dropLast(2))
     println("\u00a0\u202f hi \t".trim()); println("xyhelloxy".trim('x', 'y'))
+    val trimEmpty = String(charArrayOf())
+    val trimUnchanged = String(charArrayOf('a', 'b'))
+    val trimMixed = "xyax"
+    val trimChars = charArrayOf('x', 'y', 'x')
+    println(trimEmpty.trim(chars = *trimChars) === trimEmpty)
+    println(trimEmpty.trimStart(*trimChars) === trimEmpty)
+    println(trimEmpty.trimEnd(chars = *trimChars) === "")
+    println(trimUnchanged.trim(*trimChars) === trimUnchanged)
+    println(trimUnchanged.trimStart(*trimChars) === trimUnchanged)
+    println(trimUnchanged.trimEnd(*trimChars) === trimUnchanged)
+    println(trimMixed.trim(chars = *trimChars))
+    println(trimMixed.trimStart(*trimChars))
+    println(trimMixed.trimEnd(chars = *trimChars))
+    println("xxxx".trim('x') === "")
+    println("xxxx".trimStart('x') === "")
+    println("xxxx".trimEnd('x') === "")
+    println("\uD800x\uDC00".trim('\uD800', '\uDC00').map { it.code })
+    println("\uD83D\uDE00x".trimStart('\uD83D').map { it.code })
+    println("x\uD83D\uDE00".trimEnd('\uDE00').map { it.code })
+    println("\u0000x\u0000".trim('\u0000').map { it.code })
     println("  hi ".trimStart()); println(" hi  ".trimEnd())
     println("\u00a0\u202f".isBlank()); println("".isEmpty()); println("x".isNotEmpty()); println("x".isNotBlank())
     println("Straße".uppercase()); println("İΣ".lowercase()); println("A😀B".reversed())
