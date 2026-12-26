@@ -202,10 +202,7 @@ def resolve_runtime_modules(source_dir: str, target_name: str, exclude_generated
             rel = glob_spec.replace(".", "/") + ".lean"
             if not (exclude_generated and is_generated_runtime_rel(rel)):
                 raise RuntimeImportError(f"{target_name}: missing explicit Lean target module {rel}")
-        for rel in matches:
-            if exclude_generated and is_generated_runtime_rel(rel):
-                continue
-            stack.append(("", rel, None))
+        stack.extend(("", rel, None) for rel in matches)
 
     while stack:
         root, rel, importer = stack.pop()

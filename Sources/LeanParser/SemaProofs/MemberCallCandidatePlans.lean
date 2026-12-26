@@ -328,11 +328,6 @@ def probingPlan (probe : List Nat) (receiver : Nat) (excluded : List Nat) : Sele
   { action := .probe, receiver := receiver, probe := probe,
     final := [], excluded := excluded, known := [] }
 
-/-- Insert preserving first-encounter order. The transport treats exclusion
-as a set, but keeping order deterministic makes the bridge output stable. -/
-def insertUnique (value : Nat) (values : List Nat) : List Nat :=
-  if values.contains value then values else values ++ [value]
-
 def unionPreservingOrder (base added : List Nat) : List Nat := Id.run do
   let mut seen := Std.HashSet.ofList base
   let mut additionsRev : List Nat := []
@@ -366,6 +361,18 @@ def initialMemberAdmitted (candidate : CandidateFacts) : Bool :=
 def fallbackMemberVisible (candidate : CandidateFacts) : Bool :=
   !candidate.dslBlocked && candidate.visible
 
+private def fallbackPlan (receiverCount : Nat) (candidates : List CandidateFacts)
+    (eligible : CandidateFacts → Bool) (excluded : List Nat) : SelectionPlan :=
+  let terminal (_ : Unit) := finalPlan (candidates.map CandidateFacts.symbol) excluded []
+  if candidates.isEmpty || !candidates.all eligible then terminal ()
+  else
+    match firstCommonReceiver candidates receiverCount with
+    | none => terminal ()
+    | some receiver =>
+      let members := candidates.filter fallbackMemberVisible
+      if members.isEmpty then terminal ()
+      else probingPlan (members.map CandidateFacts.symbol) receiver excluded
+
 /-- Initial tier selection. A non-empty active-receiver member tier is probed
 with receiver entry zero. Only when that tier is absent may the original
 scope candidates fall back to an outer receiver; the fallback requires every
@@ -376,20 +383,7 @@ def seedPlan (receiverCount : Nat) (original initialMembers : List CandidateFact
   if !initial.isEmpty then
     probingPlan (initial.map CandidateFacts.symbol) 0 []
   else
-    let canFallBack :=
-      !original.isEmpty &&
-        original.all (fun candidate => candidate.regularNominal || candidate.scopeExtension)
-    if !canFallBack then
-      finalPlan (original.map CandidateFacts.symbol) [] []
-    else
-      match firstCommonReceiver original receiverCount with
-      | none => finalPlan (original.map CandidateFacts.symbol) [] []
-      | some receiver =>
-        let members := original.filter fallbackMemberVisible
-        if members.isEmpty then
-          finalPlan (original.map CandidateFacts.symbol) [] []
-        else
-          probingPlan (members.map CandidateFacts.symbol) receiver []
+    fallbackPlan receiverCount original (fun candidate => candidate.regularNominal || candidate.scopeExtension) []
 
 /-- Fold one Swift applicability verdict. Applicable tiers expose exactly the
 probed members as known-applicable; deferred tiers keep the same candidate
@@ -420,19 +414,7 @@ unblocked members is terminal: it is returned as the candidate list without
 being probed. Otherwise the visible unblocked members form the next probe
 tier at the first common receiver. -/
 def retryPlan (receiverCount : Nat) (next : List CandidateFacts) (excluded : List Nat) : SelectionPlan :=
-  if next.isEmpty then
-    finalPlan [] excluded []
-  else if !next.all (fun candidate => candidate.regularNominal) then
-    finalPlan (next.map CandidateFacts.symbol) excluded []
-  else
-    match firstCommonReceiver next receiverCount with
-    | none => finalPlan (next.map CandidateFacts.symbol) excluded []
-    | some receiver =>
-      let visibleNext := next.filter fallbackMemberVisible
-      if visibleNext.isEmpty then
-        finalPlan (next.map CandidateFacts.symbol) excluded []
-      else
-        probingPlan (visibleNext.map CandidateFacts.symbol) receiver excluded
+  fallbackPlan receiverCount next (·.regularNominal) excluded
 
 theorem applicable_probe_marks_exactly_current_members (state : ProbeState) :
     (afterProbePlan .applicable state).known = state.current := by
