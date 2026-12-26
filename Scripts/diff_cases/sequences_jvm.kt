@@ -229,6 +229,41 @@ private fun case_sequence_drop_distinct_zip() {
 
     val z = sequenceOf("a", "b", "c").zip(sequenceOf(1, 2, 3)).toList()
     println(z)
+    val trace = mutableListOf<String>()
+    fun observed(label: String, values: List<String?>, failFirst: Boolean): Sequence<String?> = Sequence {
+        trace.add("$label:iterator")
+        val cursor = values.iterator()
+        var failed = false
+        object : Iterator<String?> {
+            override fun hasNext(): Boolean {
+                trace.add("$label:hasNext")
+                return cursor.hasNext()
+            }
+            override fun next(): String? {
+                trace.add("$label:next")
+                if (failFirst && !failed) {
+                    failed = true
+                    error("$label:next failed")
+                }
+                return cursor.next()
+            }
+        }
+    }
+    val paired = observed("left", listOf(null, "b"), false).zip(observed("right", listOf("x", "y", "z"), true))
+    println(trace)
+    val first = paired.iterator()
+    println(first.hasNext())
+    println(first.hasNext())
+    try {
+        println(first.next())
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    println(first.next())
+    println(first.hasNext())
+    val second = paired.iterator()
+    println(second.hasNext())
+    println(trace)
 }
 
 private fun case_sequence_element_access() {
