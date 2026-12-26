@@ -1198,7 +1198,7 @@ struct ABIMismatchRuntimeExportParityTests {
         #expect(wrapper.parameterTypeStrings == export.parameterTypes)
         #expect(wrapper.returnTypeString == export.returnType)
 
-        // Dynamic interception can invoke user-defined context/interceptor callbacks.
+        // The generic ABI has an outThrown parameter.
         let intercepted = try #require(RuntimeABISpec.byName["__kk_continuation_intercepted"])
         #expect(intercepted.isThrowing)
         #expect(!RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(intercepted.name))
