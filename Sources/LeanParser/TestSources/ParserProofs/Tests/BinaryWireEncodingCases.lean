@@ -1,5 +1,4 @@
-import ParserProofs.Runtime.LEB128SignedToUnsigned
-import ParserProofs.Runtime.ProtoFixed64
+import ParserProofs.Runtime.BinaryWireEncodingRuntime
 
 section
 
@@ -47,23 +46,18 @@ private theorem unpack_words (bytes : List Nat) (fits : bytes.length ≤ 10)
     have byteFits := validBytes bytes[i] (List.mem_of_getElem rfl)
     rw [UInt64.toNat_ofNat_of_lt' (by change bytes[i] < 2^64; omega), Nat.mod_eq_of_lt byteFits]
 
-private def unsignedBytes (result : LEB128Unsigned.Result) : List Nat :=
-  let words := [result.b0, result.b1, result.b2, result.b3, result.b4,
-                result.b5, result.b6, result.b7, result.b8, result.b9]
-  (words.take result.count.toNat).map fun word => word.toNat % 256
-
-private def signedBytes (result : LEB128Signed.Result) : List Nat :=
+private def resultBytes (result : LEB128Encoding.Result) : List Nat :=
   let words := [result.b0, result.b1, result.b2, result.b3, result.b4,
                 result.b5, result.b6, result.b7, result.b8, result.b9]
   (words.take result.count.toNat).map fun word => word.toNat % 256
 
 theorem unsigned_binding_bytes (value : UInt64) :
-    unsignedBytes (LEB128Unsigned.run ⟨value⟩) = encodeUnsigned value.toNat :=
+    resultBytes (LEB128Unsigned.run ⟨value⟩) = encodeUnsigned value.toNat :=
   unpack_words _ (encodeUnsigned_uint64_length_le_ten _ value.toNat_lt)
     (fun _ => unsigned_byte_lt (encodeUnsigned_canonical _))
 
 theorem signed_binding_bytes (bits : UInt64) :
-    signedBytes (LEB128Signed.run ⟨bits⟩) = encodeSigned bits.toInt64.toInt :=
+    resultBytes (LEB128Signed.run ⟨bits⟩) = encodeSigned bits.toInt64.toInt :=
   unpack_words _ (encodeSigned_int64_length_le_ten _ bits.toInt64.le_toInt bits.toInt64.toInt_lt)
     (fun _ => signed_byte_lt (encodeSigned_canonical _))
 
@@ -86,15 +80,15 @@ private theorem terminal_byte_sign (n : Int) :
       omega
 
 theorem signed_binding_terminal_sign (bits : UInt64) :
-    64 ≤ (signedBytes (LEB128Signed.run ⟨bits⟩)).getLast?.getD 0 ↔ bits.toInt64.toInt < 0 := by
+    64 ≤ (resultBytes (LEB128Signed.run ⟨bits⟩)).getLast?.getD 0 ↔ bits.toInt64.toInt < 0 := by
   rw [signed_binding_bytes, terminal_byte_sign]
 
-example : unsignedBytes (LEB128Unsigned.run ⟨0⟩) = [0] := by decide +kernel
-example : unsignedBytes (LEB128Unsigned.run ⟨UInt64.ofNat (2^64 - 1)⟩) =
+example : resultBytes (LEB128Unsigned.run ⟨0⟩) = [0] := by decide +kernel
+example : resultBytes (LEB128Unsigned.run ⟨UInt64.ofNat (2^64 - 1)⟩) =
     [255, 255, 255, 255, 255, 255, 255, 255, 255, 1] := by decide +kernel
-example : signedBytes (LEB128Signed.run ⟨Int64.minValue.toUInt64⟩) =
+example : resultBytes (LEB128Signed.run ⟨Int64.minValue.toUInt64⟩) =
     [128, 128, 128, 128, 128, 128, 128, 128, 128, 127] := by decide +kernel
-example : signedBytes (LEB128Signed.run ⟨Int64.maxValue.toUInt64⟩) =
+example : resultBytes (LEB128Signed.run ⟨Int64.maxValue.toUInt64⟩) =
     [255, 255, 255, 255, 255, 255, 255, 255, 255, 0] := by decide +kernel
 
 example : encodeUnsigned 0 = [0] := by decide +kernel

@@ -47,21 +47,7 @@ public fun CharSequence.trim(): CharSequence = trim { it.isWhitespace() }
 public fun CharSequence.trimStart(): CharSequence = trimStart { it.isWhitespace() }
 public fun CharSequence.trimEnd(): CharSequence = trimEnd { it.isWhitespace() }
 
-public fun String.trim(): String {
-    var start = 0
-    var end = length
-    while (start < end) {
-        if (!this[start].isWhitespace()) break
-        start++
-    }
-    while (end > start) {
-        if (!this[end - 1].isWhitespace()) break
-        end--
-    }
-    if (start == 0 && end == length) return this
-    if (start == end) return ""
-    return this.substring(start, end)
-}
+public fun String.trim(): String = trim { it.isWhitespace() }
 
 public inline fun String.trim(predicate: (Char) -> Boolean): String {
     var start = 0
@@ -79,16 +65,7 @@ public inline fun String.trim(predicate: (Char) -> Boolean): String {
     return this.substring(start, end)
 }
 
-public fun String.trimStart(): String {
-    var i = 0
-    while (i < length) {
-        if (!this[i].isWhitespace()) break
-        i++
-    }
-    if (i == 0) return this
-    if (i == length) return ""
-    return this.substring(i)
-}
+public fun String.trimStart(): String = trimStart { it.isWhitespace() }
 
 public inline fun String.trimStart(predicate: (Char) -> Boolean): String {
     var i = 0
@@ -101,16 +78,7 @@ public inline fun String.trimStart(predicate: (Char) -> Boolean): String {
     return this.substring(i)
 }
 
-public fun String.trimEnd(): String {
-    var i = length
-    while (i > 0) {
-        if (!this[i - 1].isWhitespace()) break
-        i--
-    }
-    if (i == length) return this
-    if (i == 0) return ""
-    return this.substring(0, i)
-}
+public fun String.trimEnd(): String = trimEnd { it.isWhitespace() }
 
 public inline fun String.trimEnd(predicate: (Char) -> Boolean): String {
     var i = length

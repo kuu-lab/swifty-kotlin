@@ -1,4 +1,4 @@
-import ParserProofs.LEB128
+import ParserProofs.BinaryWireEncoding
 
 set_option warningAsError true
 
@@ -9,45 +9,6 @@ open ParserProofs.LEB128
 private def bytes (buffer : ByteArray) : List UInt8 := buffer.data.toList
 
 private def lebBytes (encoded : List Nat) : List UInt8 := encoded.map UInt8.ofNat
-
-private def appendLEB (out : ByteArray) (encoded : List Nat) : ByteArray :=
-  encoded.foldl (fun buffer byte => buffer.push (UInt8.ofNat byte)) out
-
-private def defaultBody : ByteArray := ⟨#[0, 0x0B]⟩
-
-private def appendFrame (out payload : ByteArray) : ByteArray :=
-  appendLEB out (encodeUnsigned payload.size) ++ payload
-
-private def appendBody (out : ByteArray) (body : Option ByteArray) : ByteArray :=
-  appendFrame out (body.getD defaultBody)
-
-private def appendSegment (out : ByteArray) (segment : Int × ByteArray) : ByteArray :=
-  let offset := appendLEB ((out.push 0).push 0x41) (encodeSigned segment.1)
-  appendFrame (offset.push 0x0B) segment.2
-
-def encodeCode (bodies : List (Option ByteArray)) : ByteArray :=
-  bodies.foldl appendBody (appendLEB ByteArray.empty (encodeUnsigned bodies.length))
-
-def encodeData (segments : List (Int × ByteArray)) : Option ByteArray :=
-  if segments.isEmpty then none
-  else some (segments.foldl appendSegment (appendLEB ByteArray.empty (encodeUnsigned segments.length)))
-
-private theorem bytes_push (out : ByteArray) (b : UInt8) :
-    bytes (out.push b) = bytes out ++ [b] := by
-  cases out
-  simp [bytes, ByteArray.push]
-
-private theorem bytes_append (out payload : ByteArray) :
-    bytes (out ++ payload) = bytes out ++ bytes payload := by
-  simp [bytes, ByteArray.data_append]
-
-private theorem bytes_appendLEB (out : ByteArray) (encoded : List Nat) :
-    bytes (appendLEB out encoded) = bytes out ++ lebBytes encoded := by
-  induction encoded generalizing out with
-  | nil => simp [appendLEB, lebBytes]
-  | cons byte rest ih =>
-    change bytes (appendLEB (out.push (UInt8.ofNat byte)) rest) = bytes out ++ lebBytes (byte :: rest)
-    simp [lebBytes, ih, bytes_push, List.append_assoc]
 
 private theorem byteLength (payload : ByteArray) : payload.size = (bytes payload).length := by
   cases payload
@@ -86,51 +47,9 @@ theorem segmentPrefix_payload (segment : Int × ByteArray) :
     segmentPrefix segment.1 segment.2.size ++ bytes segment.2 = segmentBytes segment := by
   simp [segmentPrefix, segmentBytes, frame, byteLength, List.append_assoc]
 
-private theorem bytes_appendFrame (out payload : ByteArray) :
-    bytes (appendFrame out payload) = bytes out ++ frame (bytes payload) := by
-  simp [appendFrame, frame, bytes_append, bytes_appendLEB, byteLength, List.append_assoc]
-
-private theorem bytes_appendBody (out : ByteArray) (body : Option ByteArray) :
-    bytes (appendBody out body) = bytes out ++ frame (bodyBytes body) := by
-  cases body with
-  | none =>
-    change bytes (appendFrame out defaultBody) = bytes out ++ frame [0, 0x0B]
-    rw [bytes_appendFrame]
-    rfl
-  | some body => exact bytes_appendFrame out body
-
-private theorem bytes_appendSegment (out : ByteArray) (segment : Int × ByteArray) :
-    bytes (appendSegment out segment) = bytes out ++ segmentBytes segment := by
-  simp [appendSegment, segmentBytes, bytes_appendFrame, bytes_appendLEB, bytes_push, List.append_assoc]
-
-private theorem bytes_foldl (append : ByteArray → α → ByteArray) (render : α → List UInt8)
-    (step : ∀ out item, bytes (append out item) = bytes out ++ render item)
-    (out : ByteArray) (items : List α) :
-    bytes (items.foldl append out) = bytes out ++ items.flatMap render := by
-  induction items generalizing out with
-  | nil => simp
-  | cons item items ih => simp [ih, step, List.append_assoc]
-
-theorem code_payload (bodies : List (Option ByteArray)) :
-    bytes (encodeCode bodies) =
-      lebBytes (encodeUnsigned bodies.length) ++ bodies.flatMap (frame ∘ bodyBytes) := by
-  rw [encodeCode, bytes_foldl appendBody (frame ∘ bodyBytes) bytes_appendBody, bytes_appendLEB]
-  rfl
-
 theorem missing_body_frame : frame (bodyBytes none) = [2, 0, 0x0B] := by decide +kernel
 
 theorem present_empty_body_frame : frame (bodyBytes (some ByteArray.empty)) = [0] := by decide +kernel
-
-theorem data_section_absent : encodeData [] = none := rfl
-
-theorem data_payload (segment : Int × ByteArray) (rest : List (Int × ByteArray)) :
-    (encodeData (segment :: rest)).map bytes =
-      some (lebBytes (encodeUnsigned (segment :: rest).length) ++
-        (segment :: rest).flatMap segmentBytes) := by
-  change some (bytes ((segment :: rest).foldl appendSegment
-      (appendLEB ByteArray.empty (encodeUnsigned (segment :: rest).length)))) = _
-  rw [bytes_foldl appendSegment segmentBytes bytes_appendSegment, bytes_appendLEB]
-  rfl
 
 private theorem unsigned_bytes_recover (n : Nat) :
     (lebBytes (encodeUnsigned n)).map UInt8.toNat = encodeUnsigned n := by
@@ -166,36 +85,15 @@ theorem signed_immediate_preserves_offset (offset : Int) :
 
 end ParserProofs.WasmCodeDataSections
 
-namespace ParserProofs.WasmModuleSections
+namespace ParserProofs.WasmVectorCodec
 
 open ParserProofs.LEB128 (encodeUnsigned)
-
-structure Export where
-  name : List Nat
-  kind : Nat
-  index : Nat
-  deriving DecidableEq
-
-def encodeName (name : List Nat) : List Nat :=
-  encodeUnsigned name.length ++ name
-
-def encodeExport (entry : Export) : List Nat :=
-  encodeName entry.name ++ [entry.kind] ++ encodeUnsigned entry.index
-
-def exportEntries (entries : List Export) (memoryName : Option (List Nat)) : List Export :=
-  entries ++ (memoryName.map (fun name => (⟨name, 2, 0⟩ : Export))).toList
 
 def encodeVector (encode : α → List Nat) (values : List α) : List Nat :=
   encodeUnsigned values.length ++ values.flatMap encode
 
-def encodeExports (entries : List Export) (memoryName : Option (List Nat)) : List Nat :=
-  encodeVector encodeExport (exportEntries entries memoryName)
-
-def tableZeroOffset : List Nat := [0x41, 0x00, 0x0B]
-
-def encodeElements (indices : List Nat) : Option (List Nat) :=
-  if indices.isEmpty then none
-  else some ([1, 0] ++ tableZeroOffset ++ encodeVector encodeUnsigned indices)
+def encodeBytes (bytes : List Nat) : List Nat :=
+  encodeUnsigned bytes.length ++ bytes
 
 private def readUnsigned : List Nat → Option (Nat × List Nat)
   | [] => none
@@ -216,24 +114,6 @@ private theorem readUnsigned_append (value : Nat) (tail : List Nat) :
     rw [encodeUnsigned.eq_1, ite_eq_right large]
     have more : ¬value % 128 + 128 < 128 := by omega
     simp [readUnsigned, more, ih, Nat.mod_add_div]
-
-private def readName (bytes : List Nat) : Option (List Nat × List Nat) := do
-  let (length, rest) ← readUnsigned bytes
-  return (rest.take length, rest.drop length)
-
-private theorem readName_append (name tail : List Nat) :
-    readName (encodeName name ++ tail) = some (name, tail) := by
-  simp [readName, encodeName, List.append_assoc, readUnsigned_append]
-
-private def readExport (bytes : List Nat) : Option (Export × List Nat) := do
-  let (name, kind :: rest) ← readName bytes | none
-  let (index, tail) ← readUnsigned rest
-  return (⟨name, kind, index⟩, tail)
-
-private theorem readExport_append (entry : Export) (tail : List Nat) :
-    readExport (encodeExport entry ++ tail) = some (entry, tail) := by
-  cases entry
-  simp [readExport, encodeExport, List.append_assoc, readName_append, readUnsigned_append]
 
 private def readItems (read : List Nat → Option (α × List Nat)) :
     Nat → List Nat → Option (List α × List Nat)
@@ -257,13 +137,88 @@ private def readVector (read : List Nat → Option (α × List Nat))
   let (values, tail) ← readItems read count rest
   return (count, values, tail)
 
+private theorem readVector_append (encode : α → List Nat) (read : List Nat → Option (α × List Nat))
+    (roundtrip : ∀ value tail, read (encode value ++ tail) = some (value, tail))
+    (values : List α) (tail : List Nat) :
+    readVector read (encodeVector encode values ++ tail) = some (values.length, values, tail) := by
+  simp [readVector, encodeVector, List.append_assoc, readUnsigned_append, readItems_append, roundtrip]
+
+private def readByte : List Nat → Option (Nat × List Nat)
+  | [] => none
+  | byte :: tail => some (byte, tail)
+
+-- Strict byte vector: unlike the historical name reader, truncated bytes fail.
+private def readBytes (bytes : List Nat) : Option (List Nat × List Nat) :=
+  (readVector readByte bytes).map (fun (_, values, tail) => (values, tail))
+
+private theorem readBytes_append (bytes tail : List Nat) :
+    readBytes (encodeBytes bytes ++ tail) = some (bytes, tail) := by
+  have h := readVector_append (fun byte => [byte]) readByte (by intros; rfl) bytes tail
+  simp [encodeVector] at h
+  simp [readBytes, encodeBytes, h]
+
+end ParserProofs.WasmVectorCodec
+
+namespace ParserProofs.WasmModuleSections
+
+open ParserProofs.LEB128 (encodeUnsigned)
+open ParserProofs.WasmVectorCodec (readUnsigned readUnsigned_append)
+
+structure Export where
+  name : List Nat
+  kind : Nat
+  index : Nat
+  deriving DecidableEq
+
+def encodeName (name : List Nat) : List Nat :=
+  WasmVectorCodec.encodeBytes name
+
+def encodeExport (entry : Export) : List Nat :=
+  encodeName entry.name ++ [entry.kind] ++ encodeUnsigned entry.index
+
+def exportEntries (entries : List Export) (memoryName : Option (List Nat)) : List Export :=
+  entries ++ (memoryName.map (fun name => (⟨name, 2, 0⟩ : Export))).toList
+
+def encodeVector (encode : α → List Nat) (values : List α) : List Nat :=
+  WasmVectorCodec.encodeVector encode values
+
+def encodeExports (entries : List Export) (memoryName : Option (List Nat)) : List Nat :=
+  encodeVector encodeExport (exportEntries entries memoryName)
+
+def tableZeroOffset : List Nat := [0x41, 0x00, 0x0B]
+
+def encodeElements (indices : List Nat) : Option (List Nat) :=
+  if indices.isEmpty then none
+  else some ([1, 0] ++ tableZeroOffset ++ encodeVector encodeUnsigned indices)
+
+private def readName (bytes : List Nat) : Option (List Nat × List Nat) := do
+  let (length, rest) ← readUnsigned bytes
+  return (rest.take length, rest.drop length)
+
+private theorem readName_append (name tail : List Nat) :
+    readName (encodeName name ++ tail) = some (name, tail) := by
+  simp [readName, encodeName, WasmVectorCodec.encodeBytes, List.append_assoc, readUnsigned_append]
+
+private def readExport (bytes : List Nat) : Option (Export × List Nat) := do
+  let (name, kind :: rest) ← readName bytes | none
+  let (index, tail) ← readUnsigned rest
+  return (⟨name, kind, index⟩, tail)
+
+private theorem readExport_append (entry : Export) (tail : List Nat) :
+    readExport (encodeExport entry ++ tail) = some (entry, tail) := by
+  cases entry
+  simp [readExport, encodeExport, List.append_assoc, readName_append, readUnsigned_append]
+
+private def readVector (read : List Nat → Option (α × List Nat))
+    (bytes : List Nat) : Option (Nat × List α × List Nat) :=
+  WasmVectorCodec.readVector read bytes
+
 private theorem readVector_encode (encode : α → List Nat) (read : List Nat → Option (α × List Nat))
     (roundtrip : ∀ value tail, read (encode value ++ tail) = some (value, tail))
     (values : List α) :
     readVector read (encodeVector encode values) = some (values.length, values, []) := by
-  have items := readItems_append encode read roundtrip values []
-  rw [List.append_nil] at items
-  simp [readVector, encodeVector, readUnsigned_append, items]
+  simpa [readVector, encodeVector] using
+    WasmVectorCodec.readVector_append encode read roundtrip values []
 
 theorem exports_without_memory (entries : List Export) :
     readVector readExport (encodeExports entries none) = some (entries.length, entries, []) := by
@@ -320,7 +275,7 @@ def encode (functionCount minPages : Nat) (globals : List Global) : List Nat :=
   frame 4 (tablePayload functionCount) ++ frame 5 (memoryPayload minPages) ++
     match globals with
     | [] => []
-    | _ :: _ => frame 6 (encodeUnsigned globals.length ++ globals.flatMap globalEntry)
+    | _ :: _ => frame 6 (WasmVectorCodec.encodeVector globalEntry globals)
 
 theorem table_minimum_only (functionCount : Nat) :
     ∃ limit, tablePayload functionCount = [0x01, 0x70, 0x00] ++ limit ∧
@@ -473,6 +428,7 @@ end ParserProofs.WasmStaticDataLayout
 namespace ParserProofs.WasmTypeImportFunction
 
 open LEB128 (encodeUnsigned)
+open WasmVectorCodec (readUnsigned readUnsigned_append)
 
 structure FunctionType where
   params : List Nat
@@ -484,9 +440,9 @@ structure FunctionImport where
   typeIndex : Nat
 
 def encodeVector (encode : α → List Nat) (items : List α) : List Nat :=
-  encodeUnsigned items.length ++ items.flatMap encode
+  WasmVectorCodec.encodeVector encode items
 
-def encodeBytes : List Nat → List Nat := encodeVector fun byte => [byte]
+def encodeBytes : List Nat → List Nat := WasmVectorCodec.encodeBytes
 
 def encodeType (type : FunctionType) : List Nat :=
   0x60 :: (encodeBytes type.params ++ encodeBytes type.results)
@@ -507,68 +463,22 @@ def encodeFunctionNames (names : List (List Nat)) : List Nat :=
     names.zipIdx
   encodeBytes [0x6E, 0x61, 0x6D, 0x65] ++ [1] ++ encodeBytes entries
 
-private def readUnsigned : List Nat → Option (Nat × List Nat)
-  | [] => none
-  | byte :: bytes => do
-    if byte < 128 then
-      some (byte, bytes)
-    else
-      let (rest, tail) ← readUnsigned bytes
-      some (byte % 128 + 128 * rest, tail)
-
-private theorem readUnsigned_append (value : Nat) (tail : List Nat) :
-    readUnsigned (encodeUnsigned value ++ tail) = some (value, tail) := by
-  induction value using LEB128.encodeUnsigned.induct with
-  | case1 n copy small =>
-    change n < 128 at small
-    rw [LEB128.encodeUnsigned.eq_1, ite_eq_left small]
-    simp [readUnsigned, small]
-  | case2 n copy large ih =>
-    change ¬ n < 128 at large
-    change readUnsigned (encodeUnsigned (n / 128) ++ tail) = some (n / 128, tail) at ih
-    rw [LEB128.encodeUnsigned.eq_1, ite_eq_right large]
-    simp [readUnsigned, show ¬ n % 128 + 128 < 128 by omega, ih]
-    omega
-
-private def readItems (read : List Nat → Option (α × List Nat)) :
-    Nat → List Nat → Option (List α × List Nat)
-  | 0, bytes => some ([], bytes)
-  | count + 1, bytes => do
-    let (item, next) ← read bytes
-    let (items, tail) ← readItems read count next
-    some (item :: items, tail)
-
 private def readVector (read : List Nat → Option (α × List Nat))
-    (bytes : List Nat) : Option (List α × List Nat) := do
-  let (count, rest) ← readUnsigned bytes
-  readItems read count rest
-
-private theorem readItems_append (encode : α → List Nat)
-    (read : List Nat → Option (α × List Nat))
-    (step : ∀ item tail, read (encode item ++ tail) = some (item, tail))
-    (items : List α) (tail : List Nat) :
-    readItems read items.length (items.flatMap encode ++ tail) = some (items, tail) := by
-  induction items with
-  | nil => rfl
-  | cons head rest ih =>
-    simp [readItems, List.append_assoc, step, ih]
+    (bytes : List Nat) : Option (List α × List Nat) :=
+  (WasmVectorCodec.readVector read bytes).map (fun (_, values, tail) => (values, tail))
 
 private theorem readVector_append (encode : α → List Nat)
     (read : List Nat → Option (α × List Nat))
     (step : ∀ item tail, read (encode item ++ tail) = some (item, tail))
     (items : List α) (tail : List Nat) :
     readVector read (encodeVector encode items ++ tail) = some (items, tail) := by
-  simp [readVector, encodeVector, List.append_assoc, readUnsigned_append, readItems_append, step]
+  simp [readVector, encodeVector, WasmVectorCodec.readVector_append encode read step items tail]
 
-private def readByte : List Nat → Option (Nat × List Nat)
-  | [] => none
-  | byte :: tail => some (byte, tail)
-
-private def readBytes : List Nat → Option (List Nat × List Nat) := readVector readByte
+private def readBytes : List Nat → Option (List Nat × List Nat) := WasmVectorCodec.readBytes
 
 private theorem readBytes_append (bytes tail : List Nat) :
-    readBytes (encodeBytes bytes ++ tail) = some (bytes, tail) :=
-  readVector_append _ readByte (by intros; rfl) bytes tail
+    readBytes (encodeBytes bytes ++ tail) = some (bytes, tail) := by
+  simpa [readBytes, encodeBytes] using WasmVectorCodec.readBytes_append bytes tail
 
 private def readType : List Nat → Option (FunctionType × List Nat)
   | 0x60 :: bytes => do
