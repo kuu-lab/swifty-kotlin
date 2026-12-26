@@ -29,6 +29,19 @@ public class AtomicReferenceArray<T> {
     @KsSymbolName("kk_atomic_ref_array_compareAndExchangeAt")
     public external fun compareAndExchangeAt(index: Int, expect: T?, update: T?): T?
 
+    public fun getAndSet(index: Int, newValue: T?): T? =
+        exchangeAt(index, newValue)
+
+    public fun compareAndSet(index: Int, expect: T?, update: T?): Boolean =
+        compareAndSetAt(index, expect, update)
+
+    public fun weakCompareAndSet(index: Int, expect: T?, update: T?): Boolean =
+        compareAndSet(index, expect, update)
+
+    public fun lazySet(index: Int, newValue: T?): Unit = storeAt(index, newValue)
+
+    public fun length(): Int = size
+
     public val size: Int
         get() = __kkAtomicRefArraySize()
 

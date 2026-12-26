@@ -1981,8 +1981,28 @@ struct JavaAtomicReferenceArraySourceTests {
     func nullableClassGenericMembersUseOrdinarySourceWhenBundled(hasBundledSource: Bool) throws {
         let path = "java-atomic-reference-array.kt"
         let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let sourceOnly = hasBundledSource ? """
+            import java.util.concurrent.atomic.getAndSet as aliasSwap
+            import java.util.concurrent.atomic.compareAndSet as aliasCAS
+            import java.util.concurrent.atomic.weakCompareAndSet as aliasWeak
+            import java.util.concurrent.atomic.lazySet as aliasLazy
+            import java.util.concurrent.atomic.length as aliasLength
+            fun <T> wrappers(a: AtomicReferenceArray<T>, value: T?): Int {
+                a.getAndSet(index = 0, newValue = value)
+                a.compareAndSet(index = 0, expect = null, update = value)
+                a.weakCompareAndSet(index = 0, expect = value, update = null)
+                a.lazySet(index = 0, newValue = null)
+                a.aliasSwap(0, value)
+                a.aliasCAS(0, null, value)
+                a.aliasWeak(0, value, null)
+                a.aliasLazy(0, null)
+                a.aliasLength()
+                return a.length()
+            }
+            """ : ""
         _ = ctx.sourceManager.addFile(path: path, contents: Data("""
             import java.util.concurrent.atomic.AtomicReferenceArray
+            \(sourceOnly)
 
             fun make() { val a = AtomicReferenceArray<Int>(size = 2); a.size }
 
@@ -2005,10 +2025,10 @@ struct JavaAtomicReferenceArraySourceTests {
             let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
                 path.deletingLastPathComponent()
             }
-            let source = try Data(contentsOf: root.appendingPathComponent(
-                "Sources/CompilerCore/Stdlib/java/util/concurrent/atomic/AtomicReferenceArray.kt"
-            ))
-            _ = ctx.sourceManager.addFile(path: "java-atomic-reference-array-bundled.kt", contents: source, origin: .bundledStdlib)
+            for relative in ["AtomicReferenceArray.kt", "Atomics.kt"] {
+                let file = root.appendingPathComponent("Sources/CompilerCore/Stdlib/java/util/concurrent/atomic/" + relative)
+                _ = ctx.sourceManager.addFile(path: "bundled/" + relative, contents: try Data(contentsOf: file), origin: .bundledStdlib)
+            }
         }
         try runToLowering(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -2075,6 +2095,68 @@ struct JavaAtomicReferenceArraySourceTests {
             let link = try #require(symbols.externalLinkName(for: member))
             physicalArities[link] = labels.count + 1
         }
+        for (name, alias, labels) in [
+            ("getAndSet", "aliasSwap", ["index", "newValue"]),
+            ("compareAndSet", "aliasCAS", ["index", "expect", "update"]),
+            ("weakCompareAndSet", "aliasWeak", ["index", "expect", "update"]),
+            ("lazySet", "aliasLazy", ["index", "newValue"]),
+            ("length", "aliasLength", []),
+        ] {
+            let interned = ctx.interner.intern(name)
+            let members = symbols.lookupAll(fqName: fqName + [interned])
+                .filter { symbols.symbol($0)?.kind == .function }
+            if !hasBundledSource {
+                #expect(members.isEmpty)
+                continue
+            }
+            let member = try #require(members.count == 1 ? members.first : nil)
+            #expect(symbols.parentSymbol(for: member) == owner)
+            #expect(symbols.isSourceBackedSymbol(member))
+            #expect(!symbols.isSyntheticStubSymbol(member))
+            let signature = try #require(symbols.functionSignature(for: member))
+            #expect(signature.classTypeParameterCount == 1)
+            #expect(signature.typeParameterSymbols == [typeParameter])
+            #expect(signature.parameterTypes.count == labels.count)
+            #expect(signature.valueParameterSymbols.compactMap { symbols.symbol($0)?.name }.map(ctx.interner.resolve) == labels)
+            if name == "length" {
+                #expect(signature.parameterTypes.isEmpty)
+                #expect(signature.returnType == sema.types.intType)
+            } else {
+                #expect(signature.parameterTypes.first == sema.types.intType)
+                for parameter in signature.parameterTypes.dropFirst() {
+                    guard case let .typeParam(type) = sema.types.kind(of: parameter) else {
+                        Issue.record("Wrapper must accept the nullable class parameter")
+                        continue
+                    }
+                    #expect(type.symbol == typeParameter)
+                    #expect(type.nullability == .nullable)
+                }
+                if name == "lazySet" {
+                    #expect(signature.returnType == sema.types.unitType)
+                } else if name == "getAndSet" {
+                    guard case let .typeParam(result) = sema.types.kind(of: signature.returnType) else {
+                        Issue.record("Swap must return the nullable class parameter")
+                        continue
+                    }
+                    #expect(result.symbol == typeParameter)
+                    #expect(result.nullability == .nullable)
+                } else {
+                    #expect(signature.returnType == sema.types.booleanType)
+                }
+            }
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            let call = try #require(calls.count == 1 ? calls.first : nil)
+            #expect(sema.bindings.callBinding(for: call)?.chosenCallee == member)
+            let aliases = memberCallExprIDs(named: alias, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            let aliasCall = try #require(aliases.count == 1 ? aliases.first : nil)
+            let chosen = try #require(sema.bindings.callBinding(for: aliasCall)?.chosenCallee)
+            #expect(chosen != member)
+            #expect(symbols.symbol(chosen)?.fqName == Array(fqName.dropLast()) + [interned])
+            #expect(symbols.isSourceBackedSymbol(chosen))
+        }
+
         let module = try #require(ctx.kir)
         let ctorLink = try #require(symbols.externalLinkName(for: ctor))
         let makeBody = try findKIRFunctionBody(named: "make", in: module, interner: ctx.interner)
