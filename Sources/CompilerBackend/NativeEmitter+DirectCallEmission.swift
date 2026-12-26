@@ -372,33 +372,6 @@ extension NativeEmitter.FunctionEmissionContext {
             return
         }
 
-        // Keep this collection empty: all print/println calls are lowered
-        // through the bundled Kotlin source and the raw print bridge.
-        if NativeEmitter.knownVoidNoArgCallees.contains(calleeName) {
-            if let runtimeFunction = declareExternalFunction(
-                named: calleeName,
-                argumentCount: 0,
-                appendThrownChannel: false
-            ) {
-                _ = bindings.buildCall(
-                    builder,
-                    functionType: runtimeFunction.type,
-                    callee: runtimeFunction.value,
-                    arguments: [],
-                    name: "\(calleeName)_\(instructionIndex)"
-                )
-            }
-            if usesThrownChannel, let thrownResult {
-                if let alloca = copyTargetAllocas[thrownResult.rawValue] {
-                    _ = bindings.buildStore(builder, value: zeroValue, pointer: alloca)
-                } else {
-                    storeResult(thrownResult, zeroValue)
-                }
-            }
-            storeResult(result, zeroValue)
-            return
-        }
-
         // BUG-B: must run before `emitBuiltinCall`'s ordinary fast
         // path for this accessor, which has no way to signal a
         // thrown exception. Gated on the receiver's KIR-level type

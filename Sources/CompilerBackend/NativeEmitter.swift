@@ -21,8 +21,6 @@ struct NativeEmitter {
     static let dwarfLangC99: UInt32 = 11
     static let dwarfATESigned: UInt32 = 5
 
-    static let knownVoidNoArgCallees: Set<String> = []
-
     static let functionValueInvokeCallees: Set<String> = Set([
         "kk_function_invoke", "kk_function_invoke_0",
         "kk_function_invoke_2", "kk_function_invoke_3", "kk_function_invoke_4",
