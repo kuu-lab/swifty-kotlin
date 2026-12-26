@@ -133,6 +133,56 @@ struct RuntimeCollectionBuildersKSP950Tests {
     }
 
     @Test
+    func testMapFactoryCountPreservesTagsFreezeAndDuplicateOrder() throws {
+        func array(_ words: [Int]) -> Int {
+            let box = RuntimeArrayBox(length: words.count)
+            box.elements = words
+            return registerRuntimeObject(box)
+        }
+        let keys = array([1, 2, 1])
+        let values = array([10, 20, 30])
+        let emptyArray = array([])
+        #expect(kk_map_of(0, 0, 0) == kk_emptyMap())
+        #expect(kk_map_of(keys, values, 0) == kk_emptyMap())
+
+        for raw in [kk_map_of(0, 0, 1), kk_map_of(emptyArray, values, 1)] {
+            let map = try #require(runtimeMapBox(from: raw))
+            #expect(runtimeObjectTypeID(rawValue: raw) == mapRuntimeTypeID)
+            #expect(map.isEffectivelyReadOnly && map.count == 0)
+        }
+        let singleRaw = kk_map_of(keys, values, 1)
+        let single = try #require(runtimeMapBox(from: singleRaw))
+        #expect(runtimeObjectTypeID(rawValue: singleRaw) == mapRuntimeTypeID)
+        #expect(single.isEffectivelyReadOnly)
+        #expect(single.keys == [1] && single.values == [10])
+
+        let negativeRaw = kk_map_of(keys, values, -1)
+        let negative = try #require(runtimeMapBox(from: negativeRaw))
+        #expect(runtimeObjectTypeID(rawValue: negativeRaw) == linkedHashMapRuntimeTypeID)
+        #expect(!negative.isEffectivelyReadOnly && negative.count == 0)
+
+        let multipleRaw = kk_map_of(keys, values, 3)
+        let multiple = try #require(runtimeMapBox(from: multipleRaw))
+        #expect(runtimeObjectTypeID(rawValue: multipleRaw) == linkedHashMapRuntimeTypeID)
+        #expect(!multiple.isEffectivelyReadOnly)
+        #expect(multiple.keys == [1, 2] && multiple.values == [30, 20])
+        var thrown = -1
+        _ = kk_mutable_map_put(multipleRaw, 3, 40, &thrown)
+        #expect(thrown == 0 && multiple.keys == [1, 2, 3] && multiple.values == [30, 20, 40])
+
+        let oneValue = array([10])
+        for raw in [kk_map_of(keys, oneValue, 3), kk_hash_map_of(keys, oneValue, 3),
+                    kk_linked_hash_map_of(keys, oneValue, 3)] {
+            let map = try #require(runtimeMapBox(from: raw))
+            #expect(map.keys == [1] && map.values == [10])
+            #expect(!map.isEffectivelyReadOnly)
+        }
+        for raw in [kk_hash_map_of(emptyArray, values, 3), kk_linked_hash_map_of(keys, emptyArray, 3)] {
+            #expect(try #require(runtimeMapBox(from: raw)).count == 0)
+        }
+    }
+
+    @Test
     func testMapOfUsesReadOnlyMapTagAndRejectsMutation() {
         let keys = kk_array_new(1)
         let values = kk_array_new(1)

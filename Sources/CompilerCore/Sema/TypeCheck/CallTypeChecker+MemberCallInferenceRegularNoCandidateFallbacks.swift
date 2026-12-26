@@ -11,12 +11,22 @@ extension CallTypeChecker {
     ) -> TypeID? {
         let invocationLocals = locals
         let isSuperReceiver = if case .superRef = request.ast.arena.expr(request.receiverID) { true } else { false }
-        let memberProperty = driver.helpers.lookupMemberProperty(
-            named: request.calleeName,
-            receiverType: memberLookupType,
-            receiverDeclaration: request.receiverDeclaration,
-            sema: request.sema
-        )
+        // The ordinary non-null member property is not an applicable
+        // callable-value candidate on a direct nullable receiver. Continue
+        // through lexical/extension property lookup instead.
+        let potentiallyNullableReceiver = if case .typeParam = request.sema.types.kind(of: memberLookupType) {
+            request.sema.types.canHoldNull(memberLookupType)
+        } else {
+            request.sema.types.nullability(of: memberLookupType) == .nullable
+        }
+        let memberProperty = !request.safeCall && !isSuperReceiver && potentiallyNullableReceiver
+            ? nil
+            : driver.helpers.lookupMemberProperty(
+                named: request.calleeName,
+                receiverType: memberLookupType,
+                receiverDeclaration: request.receiverDeclaration,
+                sema: request.sema
+            )
         if !isClassNameReceiver, !isSuperReceiver,
            !request.args.isEmpty || request.ast.arena.isExplicitCall(request.id), memberProperty == nil,
            maximumPropertyPriority.map({ $0 >= 1 }) ?? true {
@@ -372,7 +382,6 @@ extension CallTypeChecker {
         argTypes: [TypeID],
         isClassNameReceiver: Bool,
         classNameReceiverNominalSymbol: SymbolID?,
-        isNullLiteralReceiver: Bool,
         isFlowReceiver: Bool,
         flowElementType: TypeID,
         invisibleCandidates: [SemanticSymbol],
@@ -385,7 +394,8 @@ extension CallTypeChecker {
            let staticMember = resolveClassNameMemberValue(
                ownerNominalSymbol: classNameReceiverNominalSymbol,
                memberName: request.calleeName,
-               sema: request.sema
+               sema: request.sema,
+               isExplicitCall: request.ast.arena.isExplicitCall(request.id)
            ),
            !(receiverQualifierIsTypeAlias(receiverID: request.receiverID, ctx: request.ctx)
                && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object),
@@ -429,16 +439,6 @@ extension CallTypeChecker {
                     range: request.range
                 )
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-            }
-        }
-        if request.args.isEmpty {
-            if !isNullLiteralReceiver,
-               request.calleeStr == "isNullOrEmpty",
-               isNullableCollectionIsNullOrEmptyReceiver(lookupReceiverType, sema: request.sema, interner: request.interner)
-            {
-                let resultType = request.sema.types.booleanType
-                request.sema.bindings.bindExprType(request.id, type: resultType)
-                return resultType
             }
         }
         let stringHOFReceiverType = request.safeCall
@@ -568,56 +568,6 @@ extension CallTypeChecker {
             return result
         }
 
-        if let local = locals[request.calleeName] {
-            let localType = local.type
-            // Support function values that were represented as a regular
-            // function type where the first parameter is the receiver.
-            // Example: `val f: StringBuilder.() -> Unit` may be encoded as
-            // `(StringBuilder) -> Unit` in some contexts. A declared
-            // receiver already owns that role — its `params` are all
-            // ordinary value parameters, so folding `params[0]` into a
-            // synthetic receiver here would accept calls missing one
-            // argument (KUU-3871).
-            if case let .functionType(fnType) = request.sema.types.kind(of: localType),
-               fnType.receiver == nil,
-               !fnType.params.isEmpty,
-               request.args.count == fnType.params.count - 1,
-               request.sema.types.isSubtype(
-                   request.sema.types.makeNonNullable(receiverType),
-                   fnType.params[0]
-               )
-            {
-                for (index, argument) in request.args.enumerated() {
-                    let expectedArgumentType = fnType.params[index + 1]
-                    _ = driver.inferExpr(
-                        argument.expr,
-                        ctx: request.ctx,
-                        locals: &locals,
-                        expectedType: expectedArgumentType
-                    )
-                }
-                let boundFunctionType = request.sema.types.make(.functionType(FunctionType(
-                    receiver: fnType.params[0],
-                    params: Array(fnType.params.dropFirst()),
-                    returnType: fnType.returnType,
-                    isSuspend: fnType.isSuspend,
-                    nullability: fnType.nullability
-                )))
-                let resultType = fnType.returnType
-                let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                request.sema.bindings.bindCallableValueCall(
-                    request.id,
-                    binding: CallableValueCallBinding(
-                        target: .localValue(local.symbol),
-                        functionType: boundFunctionType,
-                        parameterMapping: [:]
-                    )
-                )
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
-
         if request.args.isEmpty,
            let ownerSymbol = driver.helpers.nominalSymbol(
                of: request.sema.types.makeNonNullable(lookupReceiverType),
@@ -660,8 +610,8 @@ extension CallTypeChecker {
             }
             if let nestedOwner = nestedOwnerSymbols.first,
                let nestedOwnerKind = request.sema.symbols.symbol(nestedOwner)?.kind,
-               nestedOwnerKind == .enumClass || nestedOwnerKind == .object
-                   || (nestedOwnerKind == .annotationClass && !request.ast.arena.isExplicitCall(request.id))
+               (nestedOwnerKind == .enumClass || nestedOwnerKind == .object || nestedOwnerKind == .annotationClass),
+               !request.ast.arena.isExplicitCall(request.id)
             {
                 let nestedType = request.sema.types.make(.classType(ClassType(
                     classSymbol: nestedOwner,

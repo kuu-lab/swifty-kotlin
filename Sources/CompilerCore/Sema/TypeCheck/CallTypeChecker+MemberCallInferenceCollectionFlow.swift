@@ -304,7 +304,7 @@ extension CallTypeChecker {
         }
         let isIterableFilterFamilyHOF = [
             "filterIndexedTo",
-            "filterNotNullTo", "filterNotTo", "filterTo",
+            "filterNotTo", "filterTo",
         ].contains(calleeStr)
             && !isMapReceiver
         let isCollectionHOF = (isActiveCollectionHOFName || isIterableFilterFamilyHOF)
@@ -384,18 +384,11 @@ extension CallTypeChecker {
             isSourceBackedGenericOnEach: isSourceBackedGenericOnEach
         )
 
-        if let mapIteratorType = flow.bindBundledMapIteratorSourceFunction() {
-            request.sema.bindings.bindExprType(request.id, type: mapIteratorType)
-            return mapIteratorType
-        }
-
         if let inferredType = flow.inferMutableListMemberSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferZipMemberSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferToCollectionSpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
-        if let inferredType = flow.inferFilterNotNullToSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferGenericOnEachSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }

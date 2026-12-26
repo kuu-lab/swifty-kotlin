@@ -13,7 +13,7 @@ import sys
 sys.path.insert(0, "Scripts")
 from check_lean import LeanCheck, parse_manifest, select_checks, verify_discovered_filters
 from resolve_ci_test_sources import (
-    ENV_KEY, REPO_ROOT, RUNTIME_ABI_CHECKS, matches_method, matches_suite,
+    ENV_KEY, REPO_ROOT, RUNTIME_ABI_CHECKS, SourceScanCache, matches_method, matches_suite,
     method_pattern, package_targets, requires_runtime_abi_parity, resolve,
     runtime_abi_parity_for_comparison, scan,
 )
@@ -162,6 +162,42 @@ with TemporaryDirectory() as temp:
         "printf '%s\\n' 'ExampleTests.FooTests/works()'\n", encoding="utf-8")
     assert verify_discovered_filters([valid], args=["--skip-build"], repo_root=root, env=env)
     assert not verify_discovered_filters([valid, absent], args=["--skip-build"], repo_root=root, env=env)
+# A truly empty plain extension neither supplies a declaration nor makes a
+# sibling extension's unmatched tests required. Empty conformance/where
+# clauses and non-empty conditional helpers remain conservative.
+for empty in ("extension FooTests {}", "extension FooTests { /* no members */ }"):
+    source = scan(empty)
+    assert "FooTests" not in source.suites
+    assert "FooTests" not in source.declarations
+    assert "FooTests" not in source.extensions
+for nonempty in (
+    "extension FooTests: Marker {}",
+    "extension FooTests where T == Int {}",
+    "extension FooTests { #if ENABLED\nfunc helper() {}\n#endif }",
+    "extension FooTests { func helper() {} }",
+):
+    assert scan(nonempty).extensions["FooTests"].required
+
+with TemporaryDirectory() as temp:
+    root = Path(temp)
+    path = root / "Tests/ExampleTests"
+    path.mkdir(parents=True)
+    files = {
+        "Primary.swift": "struct FooTests { @Test func works() {} }",
+        "Unmatched.swift": "extension FooTests {}\nextension FooTests { @Test func other() {} }",
+        "Unrelated.swift": "extension FooTests {}\nstruct BarTests { @Test func bar() {} }",
+        "Conformance.swift": "extension FooTests: Marker {}\nstruct Other { @Test func test() {} }",
+        "Conditional.swift": "extension FooTests { #if ENABLED\nfunc helper() {}\n#endif }",
+    }
+    for name, source in files.items():
+        (path / name).write_text(source, encoding="utf-8")
+    targets = [{"type": "test", "name": "ExampleTests", "exclude": []}]
+    narrow = LeanCheck("ffi", r"^ExampleTests\.FooTests/works", "ExampleTests")
+    whole = LeanCheck("ffi", r"^ExampleTests\.FooTests/", "ExampleTests")
+    expected = {"Primary.swift", "Conformance.swift", "Conditional.swift"}
+    assert set(resolve(root, targets, [narrow])["ExampleTests"]) == expected
+    assert set(resolve(root, targets, [whole])["ExampleTests"]) == expected | {"Unmatched.swift"}
+
 # A method filter keeps the primary suite and only matching extensions, while
 # retaining test-free or referenced helper extensions and conservative fallbacks.
 assert matches_method(r"^ExampleTests\.FooTests/(works|more)", "FooTests", "moreCases")
@@ -202,6 +238,45 @@ with TemporaryDirectory() as temp:
     assert selection_for(r"^ExampleTests\.FooTests/missing") == whole_suite
     assert selection_for(r"^ExampleTests\.(FooTests|BarTests)/") == whole_suite
     assert selection_for(r"^ExampleTests\.FooTests/works", r"^ExampleTests\.FooTests/") == whole_suite
+
+# Reusing scans never reuses path selection or relies on mtime/size.
+with TemporaryDirectory() as temp:
+    root = Path(temp)
+    path = root / "Tests/ExampleTests"
+    path.mkdir(parents=True)
+    targets = [{"type": "test", "name": "ExampleTests", "exclude": []}]
+    first = LeanCheck("ffi", r"^ExampleTests\.FooTests/work", "ExampleTests")
+    second = LeanCheck("ffi", r"^ExampleTests\.FooTests/more", "ExampleTests")
+    primary = path / "Primary.swift"
+    primary.write_text("struct FooTests { @Test func works() {} }", encoding="utf-8")
+    extension = path / "Extension.swift"
+    extension.write_text("extension FooTests { @Test func more() {} }", encoding="utf-8")
+    cache = SourceScanCache(maxsize=8)
+    assert resolve(root, targets, [first], source_cache=cache) == resolve(root, targets, [first])
+    assert cache.cache_info().misses == 2
+    assert resolve(root, targets, [second], source_cache=cache) == resolve(root, targets, [second])
+    assert cache.cache_info().hits == 2
+    # Change a method while keeping the same byte length and mtime.
+    old = extension.stat()
+    extension.write_text("extension FooTests { @Test func work() {} }", encoding="utf-8")
+    os.utime(extension, ns=(old.st_atime_ns, old.st_mtime_ns))
+    assert extension.stat().st_size == old.st_size
+    assert resolve(root, targets, [first], source_cache=cache) == resolve(root, targets, [first]) == {
+        "ExampleTests": ["Extension.swift", "Primary.swift"],
+    }
+    assert cache.cache_info().misses == 3
+    extension.rename(path / "Renamed.swift")
+    assert resolve(root, targets, [second], source_cache=cache) == resolve(root, targets, [second])
+    (path / "Renamed.swift").unlink()
+    assert resolve(root, targets, [first], source_cache=cache) == resolve(root, targets, [first])
+    assert cache.cache_info().misses == 3
+    # Cache entries cannot freeze discovery of a new helper or its dependents.
+    primary.write_text("struct FooTests { @Test func works() { helper() } }", encoding="utf-8")
+    (path / "Helper.swift").write_text("struct SharedTests { @Test func other() {} }\nfunc helper() {}", encoding="utf-8")
+    assert resolve(root, targets, [first], source_cache=cache) == {
+        "ExampleTests": ["Helper.swift", "Primary.swift"],
+    }
+    assert cache.cache_info().misses == 5
 
 print(f"Selected paths and targets verified for {len(registered)} FFI entries ({len(checks)} unique filters)")
 PY

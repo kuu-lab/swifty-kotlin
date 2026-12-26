@@ -58,12 +58,13 @@ enum LeanKClassAncestorRegistrationPlanner {
         for node in nodes.values {
             edgeCount += node.directSupertypes.count + node.sealedSubclasses.count
         }
-        guard let values = encodeInput(
+        guard nodes.keys.allSatisfy({ $0.rawValue >= 0 }) else { return nil }
+        let values = encodeInput(
             root: root,
             mode: mode,
             initialVisited: initialVisited,
             nodes: nodes
-        ) else { return nil }
+        )
         guard let result = LeanParser.kclassAncestorRegistrationPlan(
             values: values,
             capacityBoost: 16 + 12 * (nodes.count + edgeCount + 1)
@@ -109,38 +110,28 @@ enum LeanKClassAncestorRegistrationPlanner {
         mode: Mode,
         initialVisited: Set<SymbolID>,
         nodes: [SymbolID: Node]
-    ) -> [UInt64]? {
-        func word(_ symbol: SymbolID) -> UInt64? {
-            guard symbol.rawValue >= 0 else { return nil }
-            return UInt64(symbol.rawValue)
-        }
+    ) -> [UInt64] {
+        func word(_ symbol: SymbolID) -> UInt64 { UInt64(symbol.rawValue) }
         let visited = initialVisited.sorted { $0.rawValue < $1.rawValue }
-        let orderedNodes = nodes.keys.sorted { $0.rawValue < $1.rawValue }
-        var values: [UInt64] = [1, mode.rawValue]
-        guard let rootWord = word(root) else { return nil }
-        values.append(rootWord)
-        values.append(UInt64(visited.count))
+        let orderedNodes = nodes.sorted { $0.key.rawValue < $1.key.rawValue }
+        var values: [UInt64] = [1, mode.rawValue, word(root), UInt64(visited.count)]
         for symbol in visited {
-            guard let symbolWord = word(symbol) else { return nil }
-            values.append(symbolWord)
+            values.append(word(symbol))
         }
         values.append(UInt64(orderedNodes.count))
-        for symbol in orderedNodes {
-            guard let symbolWord = word(symbol), let node = nodes[symbol] else { return nil }
+        for (symbol, node) in orderedNodes {
             values += [
-                symbolWord,
+                word(symbol),
                 node.valid ? 1 : 0,
                 node.isSealed ? 1 : 0,
                 UInt64(node.directSupertypes.count),
             ]
             for edge in node.directSupertypes {
-                guard let edgeWord = word(edge.symbol) else { return nil }
-                values += [edgeWord, edge.token]
+                values += [word(edge.symbol), edge.token]
             }
             values.append(UInt64(node.sealedSubclasses.count))
             for edge in node.sealedSubclasses {
-                guard let edgeWord = word(edge.symbol) else { return nil }
-                values += [edgeWord, edge.token]
+                values += [word(edge.symbol), edge.token]
             }
         }
         return values

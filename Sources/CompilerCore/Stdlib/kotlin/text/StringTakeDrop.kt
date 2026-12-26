@@ -1,31 +1,29 @@
 package kotlin.text
 
+import kswiftk.internal.__kk_string_struct_get_length
+
 public fun String.take(n: Int): String {
     require(n >= 0) { "Requested character count $n is less than zero." }
-    val chars = this.toString().toList()
-    if (n >= chars.size) return this
+    if (n >= __kk_string_struct_get_length(this.toString())) return this
     return this.substring(0, n)
 }
 
 public fun String.takeLast(n: Int): String {
     require(n >= 0) { "Requested character count $n is less than zero." }
-    val chars = this.toString().toList()
-    val count = chars.size
+    val count = __kk_string_struct_get_length(this.toString())
     if (n >= count) return this
     return this.substring(count - n)
 }
 
 public fun String.drop(n: Int): String {
     require(n >= 0) { "Requested character count $n is less than zero." }
-    val chars = this.toString().toList()
-    if (n >= chars.size) return ""
+    if (n >= __kk_string_struct_get_length(this.toString())) return ""
     return this.substring(n)
 }
 
 public fun String.dropLast(n: Int): String {
     require(n >= 0) { "Requested character count $n is less than zero." }
-    val chars = this.toString().toList()
-    val count = chars.size
+    val count = __kk_string_struct_get_length(this.toString())
     if (n >= count) return ""
     return this.substring(0, count - n)
 }
