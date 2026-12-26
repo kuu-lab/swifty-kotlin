@@ -208,6 +208,9 @@ extension CallTypeChecker {
         {
             return nil
         }
+        if requiresDeclaredSequenceIndexedFoldValue(named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
+            return nil
+        }
         if calleeName == knownNames.containsAll {
             guard let collectionSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsCollectionFQName),
                   driver.helpers.allNominalSymbols(of: receiverType, types: sema.types, symbols: sema.symbols).contains(where: {

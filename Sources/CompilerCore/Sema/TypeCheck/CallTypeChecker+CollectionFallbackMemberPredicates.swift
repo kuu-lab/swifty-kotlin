@@ -68,6 +68,32 @@ extension CallTypeChecker {
         return []
     }
 
+    /// Named Sequence.foldIndexed operations have enough information for
+    /// the declared accumulator constraints to resolve without HOF inference.
+    func requiresDeclaredSequenceIndexedFoldValue(
+        named name: InternedString, args: [CallArgument], receiverType: TypeID,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        let names = KnownCompilerNames(interner: ctx.interner)
+        guard name == names.foldIndexed, args.count == 2,
+              case .nameRef = ctx.ast.arena.expr(args[1].expr),
+              let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
+              receiver.args.count == 1, owner.fqName == names.kotlinSequenceFQName
+        else { return false }
+        return sema.symbols.lookupAll(fqName: Array(names.kotlinSequenceFQName.dropLast()) + [name]).contains { candidate in
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  !sema.symbols.isSyntheticStubSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  let receiver = signature.receiverType,
+                  resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == names.kotlinSequenceFQName,
+                  signature.parameterTypes.count == 2,
+                  case .functionType = sema.types.kind(of: signature.parameterTypes[1])
+            else { return false }
+            return true
+        }
+    }
+
     private func stdlibSurfaceSpecsForCollectionFallback(
         memberName: InternedString,
         ownerKinds: [StdlibSurfaceOwnerKind],
