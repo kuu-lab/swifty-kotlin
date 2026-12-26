@@ -217,6 +217,16 @@ private fun <T> observeMapHigherOrderFunctionsUseBundledStdlib(value: T) {
 
 private fun caseMapHigherOrderFunctionsUseBundledStdlib() {
     val values = mapOf("a" to 1)
+    fun capturedDefault(key: String): Int {
+        val assigned: Int
+        return values.getOrElse(key) {
+            assigned = 7
+            assigned
+        }
+    }
+    observeMapHigherOrderFunctionsUseBundledStdlib(capturedDefault("missing"))
+    observeMapHigherOrderFunctionsUseBundledStdlib(capturedDefault("a"))
+
     observeMapHigherOrderFunctionsUseBundledStdlib(values.getOrElse("missing") { observeMapHigherOrderFunctionsUseBundledStdlib("missing-default"); 0 })
     observeMapHigherOrderFunctionsUseBundledStdlib(values.getOrElse("a") { observeMapHigherOrderFunctionsUseBundledStdlib("unused-getOrElse"); -1 })
 
@@ -542,7 +552,7 @@ fun main() {
     check(rowsMapPropertyDelegationUsesBundledAccessors == listOf("7", "Ada", "1", "2"))
     println("[map_higher_order_functions_use_bundled_stdlib]")
     caseMapHigherOrderFunctionsUseBundledStdlib()
-    check(rowsMapHigherOrderFunctionsUseBundledStdlib == listOf("missing-default", "0", "1", "insert-default", "5", "5", "{a=5}", "{A=1}", "{a=10}", "{a=1}", "{a=1}"))
+    check(rowsMapHigherOrderFunctionsUseBundledStdlib == listOf("7", "1", "missing-default", "0", "1", "insert-default", "5", "5", "{a=5}", "{A=1}", "{a=10}", "{a=1}", "{a=1}"))
     println("[generic_coerce_at_least]")
     caseGenericCoerceAtLeast()
     println("[map_for_each_supports_entry_destructuring]")
