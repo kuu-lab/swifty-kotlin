@@ -79,11 +79,10 @@ extension ExprLowerer {
             instructions.append(.binary(op: .subtract, lhs: zero, rhs: operandID, result: result))
             return result
         case .not:
-            let falseValue = arena.appendExpr(.boolLiteral(false), type: boolType)
-            instructions.append(.constValue(result: falseValue, value: .boolLiteral(false)))
-            let result = arena.appendTemporary(type: boundType ?? boolType)
-            instructions.append(.binary(op: .equal, lhs: operandID, rhs: falseValue, result: result))
-            return result
+            return negateTypeTestResult(
+                operandID, boolType: boolType, resultType: boundType ?? boolType,
+                arena: arena, instructions: &instructions
+            )
         }
     }
 
@@ -172,12 +171,6 @@ extension ExprLowerer {
         instructions.append(.binary(op: .equal, lhs: value, rhs: falseValue, result: result))
         return result
     }
-
-    private func checkableCastErasure(of type: TypeID, sema: SemaModule) -> TypeID? {
-        kirCheckableCastErasure(of: type, sema: sema)
-    }
-
-
 
     func checkedErasedGenericCallResult(
         _ resultID: KIRExprID,
@@ -352,10 +345,6 @@ extension ExprLowerer {
         return containsUse(type)
     }
 
-    private func definitelyNotNullTypeParameter(of type: TypeID, sema: SemaModule) -> TypeID? {
-        kirDefinitelyNotNullTypeParameter(of: type, sema: sema)
-    }
-
     private func lowerUncheckedTypeParameterCast(
         operandID: KIRExprID,
         targetType: TypeID,
@@ -371,7 +360,7 @@ extension ExprLowerer {
         let result = arena.appendTemporary(type: resultType)
         let operandIsNonNull = operandType.map { castTypeRequiresNonNull($0, sema: sema) } ?? false
         let targetRequiresNonNull = castTargetRequiresNonNull(targetType, sema: sema)
-        if let erasure = checkableCastErasure(of: typeParameterType, sema: sema) {
+        if let erasure = kirCheckableCastErasure(of: typeParameterType, sema: sema) {
             // A statically non-null operand can still reach the runtime as
             // an unboxed Long.MIN_VALUE — the null sentinel — so its token is
             // nullable to skip the sentinel branch only, not the classifier.
@@ -545,7 +534,7 @@ extension ExprLowerer {
             )
         }
         if let targetType = sema.bindings.castTargetType(for: exprID),
-           let typeParameterType = definitelyNotNullTypeParameter(of: targetType, sema: sema),
+           let typeParameterType = kirDefinitelyNotNullTypeParameter(of: targetType, sema: sema),
            case let .typeParam(typeParam) = sema.types.kind(of: typeParameterType),
            let typeParamSymbol = sema.symbols.symbol(typeParam.symbol),
            !typeParamSymbol.flags.contains(.reifiedTypeParameter)

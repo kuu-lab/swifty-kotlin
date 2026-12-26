@@ -252,3 +252,99 @@ struct RuntimeProcessArgumentsCallByTests {
         #expect(box.componentType == stringComponent, "The allocation component cannot be widened")
     }
 }
+
+@Suite(.runtimeIsolation(.metadataOnly))
+struct RuntimeLegacyKFunctionCallGuardTests {
+    private func call(_ handle: Int, _ args: [Int], _ thrown: UnsafeMutablePointer<Int>?) -> Int {
+        switch args.count {
+        case 0: return __kk_kfunction_call_0(handle, thrown)
+        case 1: return __kk_kfunction_call_1(handle, args[0], thrown)
+        case 2: return __kk_kfunction_call_2(handle, args[0], args[1], thrown)
+        default: return __kk_kfunction_call_3(handle, args[0], args[1], args[2], thrown)
+        }
+    }
+
+    private func entryPoint(arity: Int, closure: Bool) -> Int {
+        switch (arity, closure) {
+        case (0, false):
+            let fn: KKThunkEntryPoint = { _ in 10 }
+            return unsafeBitCast(fn, to: Int.self)
+        case (1, false):
+            let fn: KKFunctionEntryPoint1 = { a, _ in 10 + 2 * a }
+            return unsafeBitCast(fn, to: Int.self)
+        case (2, false):
+            let fn: KKFunctionEntryPoint2 = { a, b, _ in 10 + 2 * a + 3 * b }
+            return unsafeBitCast(fn, to: Int.self)
+        case (3, false):
+            let fn: KKFunctionEntryPoint3 = { a, b, c, _ in 10 + 2 * a + 3 * b + 4 * c }
+            return unsafeBitCast(fn, to: Int.self)
+        case (0, true):
+            let fn: KKClosureThunkEntryPoint = { r, _ in runtimeArrayBox(from: r)?.elements.first ?? -100 }
+            return unsafeBitCast(fn, to: Int.self)
+        case (1, true):
+            let fn: KKClosureFunctionEntryPoint1 = { r, a, _ in (runtimeArrayBox(from: r)?.elements.first ?? -100) + 2 * a }
+            return unsafeBitCast(fn, to: Int.self)
+        case (2, true):
+            let fn: KKClosureFunctionEntryPoint2 = { r, a, b, _ in (runtimeArrayBox(from: r)?.elements.first ?? -100) + 2 * a + 3 * b }
+            return unsafeBitCast(fn, to: Int.self)
+        default:
+            let fn: KKClosureFunctionEntryPoint3 = { r, a, b, c, _ in (runtimeArrayBox(from: r)?.elements.first ?? -100) + 2 * a + 3 * b + 4 * c }
+            return unsafeBitCast(fn, to: Int.self)
+        }
+    }
+
+    @Test(arguments: [0, 1, 2, 3])
+    func directAndVarargDispatchRetainPlainAndClosureArguments(arity: Int) {
+        let args = Array([1, 2, 3].prefix(arity))
+        let list = registerRuntimeObject(RuntimeListBox(elements: args))
+        let offsets = [0, 2, 8, 20]
+        for closure in [false, true] {
+            let environment = kk_array_new(1)
+            runtimeArrayBox(from: environment)?[0] = 20
+            let raw = registerRuntimeObject(RuntimeKFunctionBox(
+                nameRaw: 0, arity: arity, fnPtr: entryPoint(arity: arity, closure: closure),
+                closureRaw: closure ? environment : 0
+            ))
+            let expected = (closure ? 20 : 10) + offsets[arity]
+            var thrown = 0
+            #expect(call(raw, args, &thrown) == expected)
+            #expect(thrown == 0)
+            #expect(__kk_kfunction_call_vararg(raw, list, &thrown) == expected)
+            #expect(thrown == 0)
+        }
+    }
+
+    @Test(arguments: [0, 1, 2, 3])
+    func directGuardKeepsWrongArityBeforeUnavailablePointer(arity: Int) {
+        let args = Array([1, 2, 3].prefix(arity))
+        let list = registerRuntimeObject(RuntimeListBox(elements: args))
+        let wrongArity = (arity + 1) % 4
+        let wrong = registerRuntimeObject(RuntimeKFunctionBox(nameRaw: 0, arity: wrongArity))
+        let missing = registerRuntimeObject(RuntimeKFunctionBox(nameRaw: 0, arity: arity))
+        var thrown = 0
+        #expect(call(wrong, args, &thrown) == runtimeNullSentinelInt)
+        #expect(runtimeReflectionObject(from: thrown, as: RuntimeIllegalArgumentExceptionBox.self) != nil)
+        #expect(runtimeStringFromRaw(__kk_throwable_message(thrown)) == "KFunction expects \(wrongArity) argument(s) but call() was invoked with \(arity).")
+        #expect(call(missing, args, &thrown) == runtimeNullSentinelInt)
+        #expect(runtimeReflectionObject(from: thrown, as: RuntimeUnsupportedOperationExceptionBox.self) != nil)
+        #expect(runtimeStringFromRaw(__kk_throwable_message(thrown)) == "KFunction has no callable function pointer.")
+        #expect(__kk_kfunction_call_vararg(wrong, list, &thrown) == runtimeNullSentinelInt)
+        #expect(runtimeStringFromRaw(__kk_throwable_message(thrown)) == "KFunction expects \(wrongArity) argument(s) but call() was invoked with \(arity).")
+        #expect(call(list, args, &thrown) == runtimeNullSentinelInt)
+        #expect(runtimeStringFromRaw(__kk_throwable_message(thrown)) == "Invalid KFunction handle.")
+    }
+
+    @Test func successfulValidationDoesNotClearCallbackThrownSlot() {
+        let fn: KKFunctionEntryPoint1 = { _, thrown in
+            thrown?.pointee = runtimeAllocateIllegalStateException(message: "call guard probe")
+            return runtimeNullSentinelInt
+        }
+        let raw = registerRuntimeObject(RuntimeKFunctionBox(nameRaw: 0, arity: 1, fnPtr: unsafeBitCast(fn, to: Int.self)))
+        let list = registerRuntimeObject(RuntimeListBox(elements: [1]))
+        var thrown = 0
+        #expect(__kk_kfunction_call_1(raw, 1, &thrown) == runtimeNullSentinelInt)
+        #expect(runtimeStringFromRaw(__kk_throwable_message(thrown)) == "call guard probe")
+        #expect(__kk_kfunction_call_vararg(raw, list, &thrown) == runtimeNullSentinelInt)
+        #expect(runtimeStringFromRaw(__kk_throwable_message(thrown)) == "call guard probe")
+    }
+}

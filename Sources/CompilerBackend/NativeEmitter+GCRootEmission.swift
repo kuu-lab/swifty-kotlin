@@ -233,8 +233,8 @@ extension NativeEmitter.FunctionEmissionContext {
         ))
         let liveOutOffset = blockCount * wordCount
 
-        func bitIsSet(_ bits: [UInt64], _ bit: Int, base: Int = 0) -> Bool {
-            bits[base + (bit >> 6)] & (UInt64(1) << UInt64(bit & 63)) != 0
+        func bitIsSet(_ bits: [UInt64], _ bit: Int) -> Bool {
+            bits[bit >> 6] & (UInt64(1) << UInt64(bit & 63)) != 0
         }
 
         func setBitIndices(_ bits: [UInt64]) -> [Int] {
@@ -250,21 +250,22 @@ extension NativeEmitter.FunctionEmissionContext {
             return indices
         }
 
-        func filterDeadExpressions(_ deadBits: [Int], isLive: (Int) -> Bool) -> [KIRExprID] {
+        // All callers construct these candidates by excluding the corresponding
+        // live row before calling this helper. Preserve the mandatory Lean
+        // clearance plan (including slot validation and candidate order).
+        func filterDeadExpressions(_ deadBits: [Int]) -> [KIRExprID] {
             guard !deadBits.isEmpty else { return [] }
             let dead = deadBits.map { trackedByRawValue[$0] }
             var candidates: [Int32] = []
-            var live: [Int32] = []
             var slots: [Int32: Int] = [:]
             for (index, bit) in deadBits.enumerated() {
                 let candidate = Int32(index)
                 candidates.append(candidate)
                 slots[candidate] = clearanceSlots[bit]
-                if isLive(bit) { live.append(candidate) }
             }
             let plan = requireLeanResult(LeanGCRootClearancePlanner.plan(
                 candidates: candidates,
-                live: live,
+                live: [],
                 slots: slots,
                 rootCount: clearanceRootCount
             ))
@@ -303,9 +304,7 @@ extension NativeEmitter.FunctionEmissionContext {
                             dead.append(bit)
                             previous = bit
                         }
-                        deadAfterInstruction[index] = filterDeadExpressions(dead) { bit in
-                            bitIsSet(current, bit)
-                        }
+                        deadAfterInstruction[index] = filterDeadExpressions(dead)
                     }
                 case .jumpIfEqual, .jumpIfNotNull, .returnIfEqual:
                     if index + 1 < count {
@@ -320,9 +319,7 @@ extension NativeEmitter.FunctionEmissionContext {
                                 incoming[word] |= mask
                             }
                         }
-                        deadOnFallthrough[index] = filterDeadExpressions(setBitIndices(incoming)) { bit in
-                            bitIsSet(rows, bit, base: nextBase)
-                        }
+                        deadOnFallthrough[index] = filterDeadExpressions(setBitIndices(incoming))
                     }
                 case .label:
                     var hasIncoming = false
@@ -347,9 +344,7 @@ extension NativeEmitter.FunctionEmissionContext {
                         for word in 0 ..< wordCount {
                             incoming[word] &= ~rows[base + word]
                         }
-                        deadOnLabelEntry[index] = filterDeadExpressions(setBitIndices(incoming)) { bit in
-                            bitIsSet(rows, bit, base: base)
-                        }
+                        deadOnLabelEntry[index] = filterDeadExpressions(setBitIndices(incoming))
                     }
                 default:
                     break

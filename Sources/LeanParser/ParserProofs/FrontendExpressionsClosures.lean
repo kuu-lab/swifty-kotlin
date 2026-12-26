@@ -14,7 +14,7 @@ acceptance decision; AST construction remains in Swift.
 namespace ParserProofs
 
 def afBit (word bit : Nat) : Bool :=
-  (word / (2 ^ bit)) % 2 == 1
+  word.testBit bit
 
 def afFun (w : Nat) : Bool := afBit w 0
 def afLParen (w : Nat) : Bool := afBit w 1

@@ -55,6 +55,8 @@ extension CallLowerer {
             case interner.intern("indexOfFirst"): interner.intern("kk_sequence_indexOfFirst")
             case interner.intern("indexOf"): interner.intern("kk_sequence_indexOf")
             case interner.intern("lastIndexOf"): interner.intern("kk_sequence_lastIndexOf")
+            case interner.intern("reduce"): interner.intern("kk_sequence_reduce")
+            case interner.intern("reduceOrNull"): interner.intern("kk_sequence_reduceOrNull")
             case interner.intern("filter"): interner.intern("kk_sequence_filter")
             case interner.intern("flatMap"): interner.intern("kk_sequence_flatMap")
             case interner.intern("flatMapIndexed"): interner.intern("kk_sequence_flatMapIndexed")
@@ -623,8 +625,6 @@ extension CallLowerer {
                 return interner.intern("kk_string_compareTo_flat")
             case knownNames.get:
                 return interner.intern("__kk_string_get_flat")
-            case interner.intern("toRegex") where argumentCount == 0:
-                return interner.intern("__kk_string_toRegex_flat")
             default:
                 break
             }

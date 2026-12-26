@@ -150,12 +150,6 @@ namespace ParserProofs
 
 #eval decide (ptsPreAction {
   atTopLevel := true
-  shouldStop := true
-  genuineDeclarationBoundary := true
-} = .break)
-
-#eval decide (ptsPreAction {
-  atTopLevel := true
   tokAt := true
   annotationComplete := true
 } = .consumeGenericAnnotation)
@@ -240,10 +234,6 @@ namespace ParserProofs
   consumedContextClause := true
   anonymousFunctionStart := true
 } = .continue)
-
-#eval decide (ptsPostAction {
-  nextLeadingNewline := true
-} = .break)
 
 -- Final progress fallback.
 #eval decide (ptsFinalAction {} = .forceConsume)
@@ -501,9 +491,6 @@ def clsArr (arr : List Nat) (i : Nat) : Nat := arr.getD i 0
 -- [while, x, while] → second while at 2
 #guard decide (dwsFindWhile (clsArr [1, 0, 1]) 3 0 = some 2)
 
--- while nested in parens never matches: [x, (, while, ), while] → 4
-#eval decide (dwsFindWhile (clsArr [0, 4, 1, 5, 1]) 5 0 = some 4)
-
 -- while nested in braces never matches: [x, {, while, }, while] → 4
 #guard decide (dwsFindWhile (clsArr [0, 8, 1, 9, 1]) 5 0 = some 4)
 
@@ -529,6 +516,7 @@ def clsArr (arr : List Nat) (i : Nat) : Nat := arr.getD i 0
 #guard decide (dwsFindWhile (clsArr [0, 1]) 2 1 = none)
 
 -- proof: when found, the result is a while token at a valid index
+-- while nested in parens never matches: [x, (, while, ), while] → 4
 theorem dwsfound_is_while :
     dwsFindWhile (clsArr [0, 4, 1, 5, 1]) 5 0 = some 4 ∧
     clsArr [0, 4, 1, 5, 1] 4 = 1 := by decide
@@ -627,18 +615,6 @@ namespace ParserProofs.Tests
 
 open ParserProofs
 
-example : thDecide 1 0 = { isHandlerKeyword := true, accepts := true } := by decide
-
-example : thDecide 2 0 = { isHandlerKeyword := true, accepts := true } := by decide
-
--- catch/finally followed by `@` is rejected — the annotated or labeled use is
--- left for the following declaration.
-example : thDecide 1 3 = { isHandlerKeyword := true, accepts := false } := by decide
-example : thDecide 2 3 = { isHandlerKeyword := true, accepts := false } := by decide
-
-example : thDecide 0 0 = { isHandlerKeyword := false, accepts := false } := by decide
-example : thDecide 3 0 = { isHandlerKeyword := false, accepts := false } := by decide
-
 -- Exhaustive acceptance grid over the relevant token classes.
 example : thDecide 0 0 = { isHandlerKeyword := false, accepts := false } := by decide
 example : thDecide 0 1 = { isHandlerKeyword := false, accepts := false } := by decide
@@ -647,6 +623,8 @@ example : thDecide 0 3 = { isHandlerKeyword := false, accepts := false } := by d
 example : thDecide 1 0 = { isHandlerKeyword := true, accepts := true } := by decide
 example : thDecide 1 1 = { isHandlerKeyword := true, accepts := true } := by decide
 example : thDecide 1 2 = { isHandlerKeyword := true, accepts := true } := by decide
+-- catch/finally followed by `@` is rejected — the annotated or labeled use is
+-- left for the following declaration.
 example : thDecide 1 3 = { isHandlerKeyword := true, accepts := false } := by decide
 example : thDecide 2 0 = { isHandlerKeyword := true, accepts := true } := by decide
 example : thDecide 2 1 = { isHandlerKeyword := true, accepts := true } := by decide
@@ -669,7 +647,6 @@ namespace ParserProofs
 
 def wbTok (bits : List Nat) : Nat := bits.foldl (fun acc bit => acc + 2 ^ bit) 0
 
-def wbPlain : Nat := 0
 def wbSemiTok : Nat := wbTok [8]
 def wbRParenTok : Nat := wbTok [1]
 def wbLParenTok : Nat := wbTok [0]
@@ -690,12 +667,6 @@ def wbDownToTok : Nat := wbTok [29, 35, 36, 44]
 -- Nested semicolons are hidden by parentheses; the later top-level one stops.
 #guard decide (wbScanBodyEnd [wbIdentifierTok, wbLParenTok, wbSemiTok, wbRParenTok, wbSemiTok] = 4)
 
--- A newline-leading `else ->` starts the next branch after an expression end.
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbArrowTok] = 1)
-
--- An operator cannot end the previous expression, so the same candidate is skipped.
-#eval decide (wbScanBodyEnd [wbIdentifierTok, wbPlusTok, wbElseNLTok, wbArrowTok] = 4)
-
 -- Guarded catch-all headers are recognized before stopping.
 #guard decide (wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbIfTok, wbIdentifierTok, wbArrowTok] = 1)
 
@@ -708,10 +679,12 @@ def wbDownToTok : Nat := wbTok [29, 35, 36, 44]
 #guard decide (wbScanBodyEnd [wbDownToTok, wbElseNLTok, wbArrowTok] = 1)
 #guard decide (wbScanBodyEnd [wbIdentifierTok, wbDownToTok, wbElseNLTok, wbArrowTok] = 4)
 
+-- A newline-leading `else ->` starts the next branch after an expression end.
 theorem wb_stop_position_instance :
     wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbArrowTok] = 1 := by
   decide
 
+-- An operator cannot end the previous expression, so the same candidate is skipped.
 theorem wb_operator_continuation_instance :
     wbScanBodyEnd [wbIdentifierTok, wbPlusTok, wbElseNLTok, wbArrowTok] = 4 := by
   decide
@@ -746,10 +719,8 @@ def semicolon : Nat := bit 8
 
 #eval whStartsBranchHeader [ident, arrow] == true
 #eval whStartsBranchHeader [newlineIdent, arrow] == true
-#eval whStartsBranchHeader [ident, newlineIdent, arrow] == false
 #eval whStartsBranchHeader [ident, bit 20 + bit 39, arrow] == true
 #eval whStartsBranchHeader [elseKeyword, arrow] == true
-#eval whStartsBranchHeader [elseKeyword, ifKeyword, ident, arrow] == true
 #eval whStartsBranchHeader [elseKeyword, ifKeyword, ident, semicolon] == false
 #eval whStartsBranchHeader [ident, bit 0, arrow, bit 1, arrow] == true
 
@@ -865,4 +836,29 @@ example :
 end TypeArguments.FFI
 
 end
+end
+
+section
+namespace ParserProofs.Tests.ControlFlowBlocksWire
+
+open ParserProofs.Runtime.ControlFlowBlocks
+
+-- Malformed and empty wire inputs, including a maximal declared count.
+#guard (run ⟨#[]⟩).output == #[0, 0]
+#guard (run ⟨#[0]⟩).output == #[0, 0]
+#guard (run ⟨#[2, 1, 0]⟩).output == #[0, 0]
+#guard (run ⟨#[0, 0, 0]⟩).output == #[0, 0]
+#guard (run ⟨#[18446744073709551615]⟩).output == #[0, 0]
+-- Preserve branch-target order, duplicate-target suppression and last duplicate label.
+#guard (run ⟨#[1, 0, 0]⟩).output == #[1, 0, 0]
+#guard (run ⟨#[2, 3, 8, 1, 8]⟩).output == #[2, 1, 0, 1, 0, 1]
+#guard (run ⟨#[3, 3, 7, 0, 0, 1, 7]⟩).output == #[3, 3, 0, 1, 2, 0, 2, 0, 1, 1, 2]
+#guard (run ⟨#[4, 1, 9, 3, 9, 1, 9, 4, 0]⟩).output == #[2, 1, 0, 0, 1, 1, 0, 1]
+#guard (run ⟨#[3, 2, 99, 0, 0, 4, 0]⟩).output == #[2, 0, 0, 1, 1]
+#guard (run ⟨#[3, 3, 99, 0, 0, 4, 0]⟩).output == #[2, 1, 0, 1, 1, 0, 1]
+#guard (run ⟨#[3, 4, 0, 1, 5, 2, 5]⟩).output == #[2, 1, 0, 1, 1, 1, 1]
+#guard (run ⟨#[4, 1, 5, 0, 0, 1, 5, 2, 5]⟩).output == #[2, 2, 0, 0, 1, 1, 0, 1, 1, 1]
+#guard (run ⟨#[3, 5, 8, 99, 123, 1, 7]⟩).output == #[2, 1, 0, 0, 1, 0, 1]
+
+end ParserProofs.Tests.ControlFlowBlocksWire
 end

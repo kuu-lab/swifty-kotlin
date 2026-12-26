@@ -522,13 +522,13 @@ final class RuntimeArrayDequeBox {
 
     private func growIfNeeded() {
         guard count == buffer.count else { return }
-        reserve(max(Self.minimumCapacity, buffer.count * 2))
+        reserve(buffer.count * 2)
     }
 
     private func reserve(_ capacity: Int) {
         let target = max(Self.minimumCapacity, capacity)
         guard target != buffer.count || head != 0 else { return }
-        var linearized = (0 ..< count).map { buffer[slot(forOffset: $0)] }
+        var linearized = values
         if linearized.count < target {
             linearized += Array(repeating: RuntimeValue(raw: 0), count: target - linearized.count)
         }
@@ -703,6 +703,9 @@ extension RuntimeListBox: RuntimeChildReferenceProviding {
             case let .subList(slice):
                 references.append(Int(bitPattern: Unmanaged.passUnretained(slice.base).toOpaque()))
                 current = slice.base
+            case let .direct(direct):
+                references.append(contentsOf: direct.values.compactMap(\.childReferenceRawValue))
+                return references
             default:
                 references.append(contentsOf: current.indices.compactMap { current.childReference(at: $0) })
                 return references
