@@ -7,6 +7,45 @@ import Foundation
 
 extension LoweringPassRegressionTests {
     @Test
+    func nonReifiedErasedReturnSharesDNNShapeButKeepsMissingSymbolPolicy() {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let ordinaryName = interner.intern("T")
+        let ordinary = symbols.define(
+            kind: .typeParameter, name: ordinaryName, fqName: [ordinaryName],
+            declSite: nil, visibility: .public
+        )
+        let reifiedName = interner.intern("R")
+        let reified = symbols.define(
+            kind: .typeParameter, name: reifiedName, fqName: [reifiedName],
+            declSite: nil, visibility: .public, flags: [.reifiedTypeParameter]
+        )
+        let missing = SymbolID(rawValue: -123)
+        #expect(symbols.symbol(missing) == nil)
+        for (symbol, expectedReturn, expectedABI) in [
+            (ordinary, true, true), (reified, false, false), (missing, true, false),
+        ] {
+            let parameter = types.make(.typeParam(TypeParamType(symbol: symbol, nullability: .nullable)))
+            for parts in [[parameter, types.anyType], [types.anyType, parameter]] {
+                let dnn = types.make(.intersection(parts))
+                #expect(kirDefinitelyNotNullTypeParameter(of: dnn, sema: sema) == parameter)
+                #expect(kirIsNonReifiedErasedReturnType(dnn, sema: sema) == expectedReturn)
+                #expect(kirIsNonReifiedErasedABIType(dnn, sema: sema) == expectedABI)
+            }
+            #expect(kirIsNonReifiedErasedReturnType(parameter, sema: sema) == expectedReturn)
+            #expect(kirIsNonReifiedErasedABIType(parameter, sema: sema) == expectedABI)
+
+            for parts in [[parameter, types.nullableAnyType], [parameter, types.stringType],
+                          [parameter, types.anyType, types.stringType], [parameter]] {
+                let nonDNN = types.make(.intersection(parts))
+                #expect(kirDefinitelyNotNullTypeParameter(of: nonDNN, sema: sema) == nil)
+                #expect(!kirIsNonReifiedErasedReturnType(nonDNN, sema: sema))
+            }
+        }
+        #expect(!kirIsNonReifiedErasedReturnType(types.anyType, sema: sema))
+        #expect(!kirIsNonReifiedErasedReturnType(types.intType, sema: sema))
+    }
+
+    @Test
     func testInheritedGenericFunctionReferenceTagsSubstitutedReturnType() throws {
         let source = """
         interface H<T> { fun foo(x: T, y: Int): T? }

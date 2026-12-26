@@ -12,15 +12,13 @@ public object NonCancellable : AbstractCoroutineContextElement(Job), Job {
     override val isActive: Boolean get() = true
     override val isCompleted: Boolean get() = false
     override val isCancelled: Boolean get() = false
+    /** Upstream NonCancellable.parent is always null. */
+    override val parent: Job? get() = null
     override fun toString(): String = "NonCancellable"
 }
 
 public val NonCancellable.Key: CoroutineContext.Key<Job>
     get() = Job
-
-/** Upstream `NonCancellable.parent` is always `null`. */
-public val NonCancellable.parent: Job?
-    get() = null
 
 /** Upstream `NonCancellable.children` is always empty. */
 public val NonCancellable.children: Sequence<Job>

@@ -264,6 +264,40 @@ struct RuntimePrimitiveCompareToSignedZeroTests {
     }
 }
 
+@Suite(.runtimeIsolation(.all))
+struct RuntimeIntegralComparisonTests {
+    @Test
+    func primitiveCompareToPreservesSignedAndUnsignedExtrema() {
+        let inputs: [(Int32, [Int])] = [
+            (0, [Int(Int32.min), -1, 0, Int(Int32.max)]),
+            (1, [Int.min, -1, 0, Int.max]),
+            (2, [0, 1, Int(UInt32.max)]),
+            (3, [0, Int.min, Int(bitPattern: UInt.max)]),
+        ]
+        for (kind, values) in inputs {
+            for (i, lhs) in values.enumerated() {
+                for (j, rhs) in values.enumerated() {
+                    #expect(kk_primitive_compareTo(lhs, rhs, kind) == (i == j ? 0 : i < j ? -1 : 1))
+                }
+            }
+        }
+    }
+    @Test
+    func boxedScalarComparisonPreservesSignedAndUnsignedExtrema() {
+        let signed = [Int.min, -1, 0, Int.max].map { kk_box_long_nonnull($0) }
+        let unsigned = [0, Int.min, Int(bitPattern: UInt.max)].map { kk_box_ulong_nonnull($0) }
+        for values in [signed, unsigned] {
+            for (i, lhs) in values.enumerated() {
+                for (j, rhs) in values.enumerated() {
+                    #expect(runtimeCompareScalarValues(lhs, rhs) == (i == j ? 0 : i < j ? -1 : 1))
+                }
+            }
+        }
+        #expect(runtimeCompareScalarValues(signed[1], unsigned[1]) == -1)
+        #expect(runtimeCompareScalarValues(unsigned[1], signed[1]) == 1)
+    }
+}
+
 // MARK: - Unsigned ordering and rendering
 
 /// Regression coverage for the ULong sign-misinterpretation bug found while
