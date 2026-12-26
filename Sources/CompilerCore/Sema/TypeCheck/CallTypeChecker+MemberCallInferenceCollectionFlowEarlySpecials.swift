@@ -326,12 +326,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             // instead of assigning a contextual type and binding by name.
             if !safeCall,
                case .nameRef = ast.arena.expr(args[0].expr),
-               let (nominalReceiver, owner) = resolveClassTypeSymbol(
+               let (nominalReceiver, _) = resolveClassTypeSymbol(
                    sema.types.makeNonNullable(receiverType), sema: sema),
-               (!isMapReceiver && sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsIterableFQName).map {
-                   nominalReceiver.classSymbol == $0 || sema.types.isNominalSubtypeSymbol(nominalReceiver.classSymbol, of: $0)
-               } == true)
-                    || (isMapReceiver && owner.fqName == knownNames.kotlinCollectionsMapFQName),
+               let declaredOwner = sema.symbols.lookupNominal(fqName: isMapReceiver
+                   ? knownNames.kotlinCollectionsMapFQName : knownNames.kotlinCollectionsIterableFQName),
+               nominalReceiver.classSymbol == declaredOwner
+                   || sema.types.isNominalSubtypeSymbol(nominalReceiver.classSymbol, of: declaredOwner),
                let declaration = bundledGenericOnEachSourceFunction(typeArgumentCount: isMapReceiver ? 3 : 2),
                !sema.symbols.isSyntheticStubSymbol(declaration)
             {
