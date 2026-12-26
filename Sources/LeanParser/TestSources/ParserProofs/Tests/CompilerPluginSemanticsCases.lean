@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.LombokRuntime
 import ParserProofs.CompilerPluginsCore
 import ParserProofs.ComposePlans
 import ParserProofs.Runtime.CompilerPluginsCoreRuntime
@@ -54,6 +55,41 @@ example : evaluate #[inlineLambdaBit] true true false false = ⟨true, false⟩ 
 example : evaluate #[inlineAnonymousFunctionBit] true true false false = ⟨true, false⟩ := by decide
 
 end ParserProofs.Tests.ComposableContext
+end
+
+section
+namespace ParserProofs.Tests.LombokPropertyByteKeys
+
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE)
+open ParserProofs.Runtime.LombokPropertySelection
+
+private def frame (b : ByteArray) := pushU64LE ByteArray.empty b.size ++ b
+private def property (b : ByteArray) (inc exc valid : UInt8) :=
+  frame b ++ ByteArray.mk #[inc,exc,valid]
+private def names (values : List ByteArray) :=
+  values.foldl (fun out value => out ++ frame value) (pushU64LE ByteArray.empty values.length)
+private def wire (properties : List ByteArray) (ofNames excluded : List ByteArray) (only : UInt8) :=
+  properties.foldl (· ++ ·) (pushU64LE ByteArray.empty properties.length) ++
+    names ofNames ++ names excluded ++ ByteArray.mk #[only]
+
+private def a := ByteArray.mk #[0xff,0,0x80]
+private def b := ByteArray.mk #[0xff,0,0x81]
+private def c := ByteArray.mk #[0xff,0,0x80,0]
+private def properties :=
+  [property a 0 1 1, property b 2 0 1, property a 0 0 255, property c 1 0 0,
+   property ByteArray.empty 0 0 1]
+
+#guard (run ⟨wire properties [a,a] [a,b] 255⟩).words == #[1,2,0,2]
+#guard (run ⟨wire properties [b,c] [] 0⟩).words == #[1,1,1]
+#guard (run ⟨wire properties [] [b] 0⟩).words == #[1,2,2,4]
+#guard (run ⟨wire properties [] [] 255⟩).words == #[1,1,1]
+#guard (run ⟨wire properties [ByteArray.empty] [] 0⟩).words == #[1,1,4]
+#guard (run ⟨wire [] [] [] 0⟩).words == #[1,0]
+#guard (run ⟨wire properties [] [] 0 ++ ByteArray.mk #[0]⟩).words == #[0]
+#guard (run ⟨(wire properties [] [] 0).extract 0 ((wire properties [] [] 0).size - 1)⟩).words == #[0]
+#guard (run ⟨pushU64LE (pushU64LE ByteArray.empty 1) 65536⟩).words == #[0]
+
+end ParserProofs.Tests.LombokPropertyByteKeys
 end
 
 section
