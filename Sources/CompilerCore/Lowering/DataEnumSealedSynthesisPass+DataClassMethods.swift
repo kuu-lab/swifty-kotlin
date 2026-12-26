@@ -1074,6 +1074,29 @@ extension DataEnumSealedSynthesisPass {
                 return false
             }
         }
+        func emitNullGuardedString(
+            value: KIRExprID, guarded: Bool, target: KIRExprID,
+            emit: (KIRExprID) -> Void
+        ) {
+            guard guarded else {
+                emit(target)
+                return
+            }
+            let nonNullLabel = allocateLabel()
+            let endLabel = allocateLabel()
+            let nullStr = interner.intern("null")
+            let nullStrExpr = module.arena.appendTemporary(type: stringType)
+            body.append(.constValue(result: nullStrExpr, value: .stringLiteral(nullStr)))
+            body.append(.jumpIfNotNull(value: value, target: nonNullLabel))
+            body.append(.copy(from: nullStrExpr, to: target))
+            body.append(.jump(endLabel))
+            body.append(.label(nonNullLabel))
+            let innerPropStr = module.arena.appendTemporary(type: stringType)
+            emit(innerPropStr)
+            body.append(.copy(from: innerPropStr, to: target))
+            body.append(.label(endLabel))
+        }
+
         func emitToStringMembers(proxyFormat: Bool) {
             let orderedProperties: [SemanticSymbol] = proxyFormat
                 ? proxyOrderedProperties
@@ -1201,26 +1224,10 @@ extension DataEnumSealedSynthesisPass {
                             canThrow: false
                         ))
                     }
-                    if propIsNullable {
-                        let nonNullLabel = allocateLabel()
-                        let endLabel = allocateLabel()
-                        let nullString = interner.intern("null")
-                        let nullStringExpr = module.arena.appendTemporary(type: stringType)
-                        body.append(.constValue(
-                            result: nullStringExpr,
-                            value: .stringLiteral(nullString)
-                        ))
-                        body.append(.jumpIfNotNull(value: propValue, target: nonNullLabel))
-                        body.append(.copy(from: nullStringExpr, to: propStr))
-                        body.append(.jump(endLabel))
-                        body.append(.label(nonNullLabel))
-                        let innerPropStr = module.arena.appendTemporary(type: stringType)
-                        toStringCall(innerPropStr)
-                        body.append(.copy(from: innerPropStr, to: propStr))
-                        body.append(.label(endLabel))
-                    } else {
-                        toStringCall(propStr)
-                    }
+                    emitNullGuardedString(
+                        value: propValue, guarded: propIsNullable, target: propStr,
+                        emit: toStringCall
+                    )
                 } else {
                     let boxedValue = boxValueForAnySlot(
                         propValue,
@@ -1311,22 +1318,8 @@ extension DataEnumSealedSynthesisPass {
                     }
                     return .call(symbol: classToString.symbol, callee: classToString.callee, arguments: [propValue], result: result, canThrow: false)
                 }
-                if propIsNullable {
-                    let nonNullLabel = allocateLabel()
-                    let endLabel = allocateLabel()
-                    let nullStr = interner.intern("null")
-                    let nullStrExpr = module.arena.appendTemporary(type: stringType)
-                    body.append(.constValue(result: nullStrExpr, value: .stringLiteral(nullStr)))
-                    body.append(.jumpIfNotNull(value: propValue, target: nonNullLabel))
-                    body.append(.copy(from: nullStrExpr, to: propStr))
-                    body.append(.jump(endLabel))
-                    body.append(.label(nonNullLabel))
-                    let innerPropStr = module.arena.appendTemporary(type: stringType)
-                    body.append(toStringCall(innerPropStr))
-                    body.append(.copy(from: innerPropStr, to: propStr))
-                    body.append(.label(endLabel))
-                } else {
-                    body.append(toStringCall(propStr))
+                emitNullGuardedString(value: propValue, guarded: propIsNullable, target: propStr) { result in
+                    body.append(toStringCall(result))
                 }
             } else {
                 let anyTag = computeAnyFallbackTag(for: propType, sema: sema)
@@ -1340,27 +1333,14 @@ extension DataEnumSealedSynthesisPass {
                 // bit pattern), so an actually-null property would otherwise
                 // render as -0.0/a large ULong instead of "null" (see
                 // CallLowerer.emitAnyToStringWithNullGuard for the full rationale).
-                if propIsNullable, anyTag == 5 || anyTag == 6 || anyTag == 7 {
-                    let nonNullLabel = allocateLabel()
-                    let endLabel = allocateLabel()
-                    let nullStr = interner.intern("null")
-                    let nullStrExpr = module.arena.appendTemporary(type: stringType)
-                    body.append(.constValue(result: nullStrExpr, value: .stringLiteral(nullStr)))
-                    body.append(.jumpIfNotNull(value: propValue, target: nonNullLabel))
-                    body.append(.copy(from: nullStrExpr, to: propStr))
-                    body.append(.jump(endLabel))
-                    body.append(.label(nonNullLabel))
-                    let innerPropStr = module.arena.appendTemporary(type: stringType)
+                emitNullGuardedString(
+                    value: propValue, guarded: propIsNullable && (anyTag == 5 || anyTag == 6 || anyTag == 7),
+                    target: propStr
+                ) { result in
                     body.append(.call(
                         callee: interner.intern("kk_any_to_string"),
-                        arguments: [propValue, tagExpr],
-                        result: innerPropStr,
-                        canThrow: false
+                        arguments: [propValue, tagExpr], result: result, canThrow: false
                     ))
-                    body.append(.copy(from: innerPropStr, to: propStr))
-                    body.append(.label(endLabel))
-                } else {
-                    body.append(.call(callee: interner.intern("kk_any_to_string"), arguments: [propValue, tagExpr], result: propStr, canThrow: false))
                 }
             }
 
