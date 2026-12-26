@@ -241,23 +241,70 @@ extension CallTypeChecker {
 
     /// A known scalar is not a transform, and a mismatched arity may belong
     /// to a lexical overload. Do not fabricate a flatMap result for these
-    /// shapes when the bundled List/Iterable declarations are available.
-    func requiresDeclaredListFlatMapShape(
+    /// shapes when bundled collection declarations are available.
+    func requiresDeclaredCollectionFlatMapShape(
         args: [CallArgument], receiverType: TypeID, ctx: TypeInferenceContext
     ) -> Bool {
         let sema = ctx.sema
-        guard receiverClassifier(sema: sema, interner: ctx.interner).isConcreteListLikeType(receiverType) else {
-            return false
-        }
-        if args.count == 1 {
-            guard let actual = sema.bindings.exprType(for: args[0].expr),
-                  case .primitive = sema.types.kind(of: sema.types.makeNonNullable(actual))
-            else { return false }
-        }
         let names = KnownCompilerNames(interner: ctx.interner)
-        return sema.symbols.lookupAll(fqName: [
+        let nominalReceiver = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema)
+        let isNominalSet = nominalReceiver?.classType.args.count == 1
+            && nominalReceiver?.symbol.fqName == names.kotlinCollectionsSetFQName
+        let isNominalList = nominalReceiver?.classType.args.count == 1
+            && nominalReceiver?.symbol.fqName == names.kotlinCollectionsListFQName
+        guard receiverClassifier(sema: sema, interner: ctx.interner).isConcreteListLikeType(receiverType)
+            || isNominalSet
+        else { return false }
+        let candidates = sema.symbols.lookupAll(fqName: [
             ctx.interner.intern("kotlin"), ctx.interner.intern("collections"), names.flatMap,
-        ]).contains {
+        ])
+        if args.count == 1 {
+            guard let actual = sema.bindings.exprType(for: args[0].expr) else { return false }
+            switch sema.types.kind(of: sema.types.makeNonNullable(actual)) {
+            case .primitive:
+                break
+            case let .functionType(transform) where (isNominalSet || isNominalList)
+                && ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == false:
+                // Typed flattenable values need actual parameter and result
+                // applicability, not a synthesized callback selection.
+                let sequenceFQName = [
+                    ctx.interner.intern("kotlin"), ctx.interner.intern("sequences"),
+                    ctx.interner.intern("Sequence"),
+                ]
+                guard let actualReturn = resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol.fqName
+                else { return false }
+                let requiredReturn: [InternedString]
+                let isNamedTransform: Bool = if case .nameRef = ctx.ast.arena.expr(args[0].expr) {
+                    true
+                } else {
+                    false
+                }
+                if actualReturn == sequenceFQName && (isNominalSet || (isNominalList && isNamedTransform)) {
+                    requiredReturn = sequenceFQName
+                } else if isNamedTransform,
+                          receiverClassifier(sema: sema, interner: ctx.interner).isIterableSubtypeType(transform.returnType)
+                {
+                    // Follow declared nominal inheritance rather than a collection-name whitelist.
+                    requiredReturn = names.kotlinCollectionsIterableFQName
+                } else {
+                    return false
+                }
+                return candidates.contains { candidate in
+                    guard sema.symbols.isSourceBackedSymbol(candidate),
+                          !sema.symbols.isSyntheticStubSymbol(candidate),
+                          let signature = sema.symbols.functionSignature(for: candidate),
+                          let receiver = signature.receiverType,
+                          resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == names.kotlinCollectionsIterableFQName,
+                          signature.parameterTypes.count == 1,
+                          case let .functionType(parameter) = sema.types.kind(of: signature.parameterTypes[0])
+                    else { return false }
+                    return resolveClassTypeSymbol(parameter.returnType, sema: sema)?.symbol.fqName == requiredReturn
+                }
+            default:
+                return false
+            }
+        }
+        return candidates.contains {
             sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
         }
     }
@@ -314,7 +361,7 @@ extension CallTypeChecker {
                     ctx: request.ctx,
                     locals: &locals
                 )
-                if requiresDeclaredListFlatMapShape(
+                if requiresDeclaredCollectionFlatMapShape(
                     args: request.args, receiverType: receiverType, ctx: request.ctx
                 ) {
                     return nil

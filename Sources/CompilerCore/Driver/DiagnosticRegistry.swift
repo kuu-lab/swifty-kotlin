@@ -147,7 +147,7 @@ enum DiagnosticRegistry {
         "OPT_IN_USAGE": ["KSWIFTK-SEMA-OPT-IN"],
         "UNCHECKED_IS": ["KSWIFTK-SEMA-ERASED-TYPE"],
         "CANNOT_CHECK_FOR_ERASED": ["KSWIFTK-SEMA-ERASED-TYPE"],
-        "REDECLARATION": ["KSWIFTK-TYPE-0002", "KSWIFTK-SEMA-0436"],
+        "REDECLARATION": ["KSWIFTK-TYPE-0002", "KSWIFTK-SEMA-0436", "KSWIFTK-SEMA-DESTRUCTURING-REDECLARATION"],
         "ANNOTATION_TARGET": ["KSWIFTK-SEMA-ANNOTATION-TARGET"],
         "INAPPLICABLE_OPERATOR_MODIFIER": ["KSWIFTK-SEMA-OPERATOR-RESULT-TYPE", "KSWIFTK-SEMA-OPERATOR-EQUALS-OVERRIDE"],
         "NON_REPEATABLE_ANNOTATION": ["KSWIFTK-SEMA-ANNOTATION-NOT-REPEATABLE"],
@@ -784,6 +784,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "Unresolved exception type in catch clause."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-DESTRUCTURING-REDECLARATION",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Conflicting destructuring declarations."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0086",

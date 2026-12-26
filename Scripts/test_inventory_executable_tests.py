@@ -109,6 +109,25 @@ class InventoryTests(unittest.TestCase):
     def audit(self, receipts=()):
         return inventory(str(self.repo), self.pin, receipts)
 
+    def test_mask_opener_preserves_non_opener_spans(self):
+        from inventory_executable_tests import swift_mask
+
+        pieces = [
+            ("π🚋 / /x # ## # ", False),
+            ('"quoted // /* #"', True),
+            (" /not-a-comment ", False),
+            ('/* "nested" /* # */ */', True),
+            (" #/ ", False),
+            ('// "line-comment"\n', True),
+            (" ## # ", False),
+            ('##"raw // /* # quote"##', True),
+            (" / end", False),
+        ]
+        source = "".join(text for text, _ in pieces)
+        masked = "".join("".join("\n" if c == "\n" else " " for c in text)
+                         if blank else text for text, blank in pieces)
+        self.assertEqual(swift_mask(source), masked)
+
     def rows(self, report):
         return {row["method"]: row for row in report["records"] if row["path"] == ROOT}
 

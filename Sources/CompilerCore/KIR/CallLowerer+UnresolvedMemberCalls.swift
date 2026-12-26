@@ -270,18 +270,10 @@ extension CallLowerer {
         // KUU-2154: source extension bodies own Iterable/Sequence/Array
         // traversal and throwing mutation dispatch. Do not rewrite them to
         // native-only bridges.
-        if memberName == knownNames.addAll || memberName == knownNames.removeAll || memberName == knownNames.retainAll,
-           parameterName == knownNames.iterable || parameterName == knownNames.sequence || parameterName == knownNames.array,
-           let chosenCallee,
-           sema.symbols.isSourceBackedSymbol(chosenCallee)
-        {
-            return nil
-        }
         // `+=`/`-=` with a bulk operand resolve to the `MutableCollection`
         // `plusAssign`/`minusAssign` extensions; no residual bridge exists for
         // their Iterable/Sequence/Array overloads, so keep the source body.
-        if memberName == plusAssignName || memberName == minusAssignName,
-           parameterName == knownNames.iterable || parameterName == knownNames.sequence || parameterName == knownNames.array,
+        if parameterName == knownNames.iterable || parameterName == knownNames.sequence || parameterName == knownNames.array,
            let chosenCallee,
            sema.symbols.isSourceBackedSymbol(chosenCallee)
         {
@@ -540,12 +532,9 @@ extension CallLowerer {
         receiverExpr: ExprID,
         receiverType: TypeID,
         argumentCount: Int,
-        sourceArgumentCount: Int? = nil,
-        hasHOFLambdaArg: Bool = false,
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
-        let hofArity = sourceArgumentCount ?? argumentCount
         let knownNames = KnownCompilerNames(interner: interner)
         let memberNameString = interner.resolve(memberName)
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
@@ -569,8 +558,7 @@ extension CallLowerer {
            let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: MemberDispatchKey(
                receiverKind: rangeKind,
                memberName: memberNameString,
-               arity: hofArity,
-               lambdaShape: hasHOFLambdaArg ? .hofLambda : .none
+               arity: argumentCount
            ))
         {
             return interner.intern(runtimeLinkName)
@@ -601,15 +589,14 @@ extension CallLowerer {
            // surface-spec entries (.list, .map, .sequence).  .set, .collection,
            // and .iterable all map to .list inside stdlibSurfaceOwnerKind, so
            // collectionRuntimeLinkName would return a *List* runtime function for
-           // those receivers when hofArity==1 (SOURCE count), bypassing the
+           // those receivers when argumentCount==1 (SOURCE count), bypassing the
            // isSetLikeType block and the bundled Kotlin Set declarations that
            // correctly implement them.
            collectionKind == .list || collectionKind == .map || collectionKind == .sequence,
            let runtimeLinkName = MemberRuntimeDispatch.collectionRuntimeLinkName(for: MemberDispatchKey(
                receiverKind: collectionKind,
                memberName: memberNameString,
-               arity: hofArity,
-               lambdaShape: hasHOFLambdaArg ? .hofLambda : .none
+               arity: argumentCount
            ))
         {
             return interner.intern(runtimeLinkName)
@@ -732,7 +719,7 @@ extension CallLowerer {
         // resolve to bundled Kotlin source (KSP-435).
         if useSequenceRuntimeForCollectionFallback || useIterableRuntimeForCollectionFallback {
             if let runtimeCallee = sequenceMemberCompatibilityRuntimeCallee(
-                memberName: memberName, sourceArgumentCount: hofArity,
+                memberName: memberName, sourceArgumentCount: argumentCount,
                 useIterableFallback: useIterableRuntimeForCollectionFallback, interner: interner
             ) ?? sequenceTerminalCompatibilityRuntimeCallee(
                 memberName: memberName, useIterableFallback: useIterableRuntimeForCollectionFallback, interner: interner
@@ -754,7 +741,7 @@ extension CallLowerer {
                 }
             case interner.intern("elementAt"):
                 return interner.intern("kk_sequence_elementAt")
-            case interner.intern("any") where hofArity == 0:
+            case interner.intern("any") where argumentCount == 0:
                 return interner.intern("kk_sequence_any")
             case interner.intern("none"):
                 return interner.intern("kk_sequence_none")
@@ -782,7 +769,7 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_reduceIndexedOrNull")
             default:
                 if let runtimeCallee = rightReductionCompatibilityRuntimeCallee(
-                    memberName: memberName, sourceArgumentCount: hofArity,
+                    memberName: memberName, sourceArgumentCount: argumentCount,
                     isSequenceReceiver: useSequenceRuntimeForCollectionFallback, interner: interner
                 ) {
                     return runtimeCallee

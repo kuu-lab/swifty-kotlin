@@ -2,6 +2,40 @@
 import CompilerCore
 import Foundation
 
+/// Native object-emission-only options live in the Backend policy rather than
+/// the core options API. CLI and direct Codegen share the same validation.
+package enum NativeLibraryPartitionConfiguration {
+    /// Opt-in object partitioning without concurrent emission, independent of
+    /// frontend jobs. The instruction budget is an estimate, not a memory cap.
+    package static func isEnabled(_ options: CompilerOptions) -> Bool {
+        options.frontendFlags.contains("codegen-serial-partitions")
+    }
+
+    package static func validationError(_ options: CompilerOptions) -> String? {
+        guard isEnabled(options) else { return nil }
+        let flag = "codegen-serial-partitions"
+        if options.emit != .library || options.target.isWasm {
+            return "\(flag) requires Native --emit library"
+        }
+        if options.debugInfo {
+            return "\(flag) cannot be combined with -g"
+        }
+        if options.frontendFlags.contains("stdlib-bitcode") {
+            return "\(flag) cannot be combined with stdlib-bitcode"
+        }
+        if options.frontendFlags.contains("codegen-parallel") || options.frontendFlags.contains(where: { $0.hasPrefix("codegen-jobs=") }) {
+            return "\(flag) cannot be combined with codegen-parallel or codegen-jobs"
+        }
+        let budgetPrefix = "codegen-partition-instructions="
+        for budget in options.frontendFlags where budget.hasPrefix(budgetPrefix) {
+            guard let value = Int(budget.dropFirst(budgetPrefix.count)), value > 0 else {
+                return "\(flag) requires a positive codegen-partition-instructions budget"
+            }
+        }
+        return nil
+    }
+}
+
 final class LLVMBackend {
     let target: TargetTriple
     private let moduleName: String
@@ -151,6 +185,7 @@ final class LLVMBackend {
         reflectionMetadataRecords: [MetadataRecord] = [],
         reflectionMetadataSymbolPrefix: String? = nil,
         linkOnceODRSymbols: Set<SymbolID> = [],
+        serialPartitions: Bool = false,
         reportPartitionPlan: Bool = false,
         bitcodeOutputPath: String? = nil
     ) throws -> [String] {
@@ -172,10 +207,14 @@ final class LLVMBackend {
                         linkOnceODRSymbols: linkOnceODRSymbols
                     )
                 }
-                if parallelJobs > 1, bitcodeOutputPath == nil {
+                if serialPartitions, bitcodeOutputPath != nil {
+                    throw LLVMBackendError.nativeEmissionFailed("serial library partitions do not support bitcode")
+                }
+                if (serialPartitions || parallelJobs > 1), bitcodeOutputPath == nil {
                     relativeObjectPaths = try emitter.emitPartitionedObjects(
                         outputObjectsDir: outputObjectsDir,
                         moduleName: moduleName,
+                        serial: serialPartitions,
                         reportPlan: reportPartitionPlan
                     )
                 } else {

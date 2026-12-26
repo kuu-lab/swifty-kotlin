@@ -2088,6 +2088,11 @@ private fun case_list_indexed_ops() {
     val setWeighted = setOf(10, 20, 30).foldIndexed(0) { index, acc, value -> acc + value * index }
     println(setWeighted) // 0*10 + 1*20 + 2*30 = 80
 
+    val widened: Number = nums.foldIndexed<Int, Number>(initial = 0L, operation = { index, acc, value ->
+        if (index == 0) value else acc
+    })
+    println(widened)
+
     // reduceIndexed
     val reduced = nums.reduceIndexed { index, acc, value -> acc + value * index }
     println(reduced) // 10 + 20*1 + 30*2 + 40*3 + 50*4 = 10+20+60+120+200 = 410
@@ -4849,6 +4854,89 @@ private fun caseDeclaredMapEntryExtrema() {
     println(listOf("a", "bbb").maxByOrNull { it.length })
 }
 
+private fun caseDeclaredMapComparatorExtrema() {
+    val empty: Map<Int, String?> = emptyMap()
+    val one: Map<Int, String?> = mapOf(5 to null)
+    var calls = 0
+    val order = Comparator<Map.Entry<Number, String?>> { left, right ->
+        calls += 1
+        (left.value?.length ?: 0).compareTo(right.value?.length ?: 0)
+    }
+    println(empty.maxWithOrNull(comparator = order))
+    println(one.minWithOrNull(comparator = order)?.key)
+    println(calls)
+    val entries: Map<out Number, String?> = linkedMapOf(
+        8 to "aaa", 6 to "bbb", 4 to null, 2 to null,
+    )
+    println(entries.maxWithOrNull(comparator = order)?.key)
+    println(entries.minWithOrNull(comparator = order)?.key)
+    println(calls)
+    val supertype = Comparator<Any?> { _, _ -> 0 }
+    println(entries.maxWithOrNull(comparator = supertype)?.key)
+    val optional: Map<Int, String?>? = null
+    println(optional?.minWithOrNull(comparator = order))
+    println(listOf(1, 2).maxWithOrNull(Comparator { a, b -> a.compareTo(b) }))
+}
+
+private fun caseDeclaredMapComparatorRequiringEntry() {
+    val empty: Map<Int, String?> = emptyMap()
+    val one: Map<Int, String?> = mapOf(5 to null)
+    var calls = 0
+    val order = Comparator<Map.Entry<Number, String?>> { left, right ->
+        calls += 1
+        (left.value?.length ?: 0).compareTo(right.value?.length ?: 0)
+    }
+    try { empty.maxWith(comparator = order) } catch (_: NoSuchElementException) { println("empty:max") }
+    try { empty.minWith(comparator = order) } catch (_: NoSuchElementException) { println("empty:min") }
+    println(one.minWith(comparator = order).key)
+    println(calls)
+    val entries: Map<out Number, String?> = linkedMapOf(
+        8 to "aaa", 6 to "bbb", 4 to null, 2 to null,
+    )
+    println(entries.maxWith(comparator = order).key)
+    println(entries.minWith(comparator = order).key)
+    println(calls)
+    val supertype = Comparator<Any?> { _, _ -> 0 }
+    println(entries.maxWith(comparator = supertype).key)
+    val optional: Map<Int, String?>? = null
+    println(optional?.minWith(comparator = order))
+    println(listOf(1, 2).maxWith(Comparator { a, b -> a.compareTo(b) }))
+}
+
+private fun caseDeclaredMapSelectorComparator() {
+    var selects = 0
+    var compares = 0
+    val selector: (Map.Entry<Number, String?>) -> String = {
+        selects += 1
+        it.value ?: "?"
+    }
+    val comparator = Comparator<String> { a, b ->
+        compares += 1
+        a.length.compareTo(b.length)
+    }
+    val empty: Map<out Number, String?> = emptyMap<Int, String?>()
+    println(empty.maxOfWithOrNull(selector = selector, comparator = comparator))
+    println(empty.minOfWithOrNull(comparator = comparator, selector = selector))
+    try {
+        empty.maxOfWith(comparator = comparator, selector = selector)
+    } catch (_: NoSuchElementException) { println("empty:max") }
+    try {
+        empty.minOfWith(comparator = comparator, selector = selector)
+    } catch (_: NoSuchElementException) { println("empty:min") }
+    println("$selects:$compares")
+    val singleton: Map<out Number, String?> = mapOf(2 to null)
+    println(singleton.maxOfWith(comparator = comparator, selector = selector))
+    println("$selects:$compares")
+    val values: Map<out Number, String?> = linkedMapOf(7 to "first", 2 to "equal", 9 to null)
+    println(values.maxOfWith(selector = selector, comparator = comparator))
+    println(values.minOfWith(comparator = comparator, selector = selector))
+    println(values.maxOfWithOrNull(comparator) { it.value ?: "?" })
+    println(values.minOfWithOrNull(comparator) { it.value ?: "?" })
+    println("$selects:$compares")
+    val absent: Map<out Number, String?>? = null
+    println(absent?.maxOfWith(selector = selector, comparator = comparator))
+}
+
 private fun caseMapMaxByOrNullEmptyMap() {
     val empty = emptyMap<String, Int>()
     val result = empty.maxByOrNull { it.value }
@@ -7170,7 +7258,45 @@ private fun caseDeclaredMapFlatMap() {
     println(absent?.flatMap { listOf(it.value) })
 }
 
+private class RejectingTypedDestination : MutableCollection<Any?> {
+    val values = mutableListOf<Any?>()
+    override val size: Int get() = values.size
+    override fun isEmpty(): Boolean = values.isEmpty()
+    override fun contains(element: Any?): Boolean = values.contains(element)
+    override fun containsAll(elements: Collection<Any?>): Boolean = throw UnsupportedOperationException()
+    override fun iterator(): MutableIterator<Any?> = throw UnsupportedOperationException()
+    override fun add(element: Any?): Boolean {
+        if (element == "stop") throw IllegalStateException("destination stop")
+        return values.add(element)
+    }
+    override fun addAll(elements: Collection<Any?>): Boolean = values.addAll(elements)
+    override fun clear() { values.clear() }
+    override fun remove(element: Any?): Boolean = values.remove(element)
+    override fun removeAll(elements: Collection<Any?>): Boolean = values.removeAll(elements)
+    override fun retainAll(elements: Collection<Any?>): Boolean = values.retainAll(elements)
+}
+private fun caseSharedReifiedFilterDestinations() {
+    val values: List<Any?> = listOf("a", 1, null, "b", 2L, true)
+    val iterableDest = mutableListOf<Any?>("prefix")
+    println(values.filterIsInstanceTo<String?, MutableList<Any?>>(iterableDest) === iterableDest)
+    println(iterableDest)
+    val sequenceDest = mutableListOf<Any?>("prefix")
+    println(values.asSequence().filterIsInstanceTo<Number, MutableList<Any?>>(sequenceDest) === sequenceDest)
+    println(sequenceDest)
+    println(emptyList<Any?>().filterIsInstanceTo<String, MutableList<Any?>>(mutableListOf("only")))
+    println(emptySequence<Any?>().filterIsInstanceTo<String, MutableList<Any?>>(mutableListOf("only")))
+    val input = listOf<Any?>("a", 5, "stop", "after")
+    val dest1 = RejectingTypedDestination()
+    try { input.filterIsInstanceTo<String, RejectingTypedDestination>(dest1) } catch (e: IllegalStateException) { println(e.message) }
+    println(dest1.values)
+    val dest2 = RejectingTypedDestination()
+    try { input.asSequence().filterIsInstanceTo<String, RejectingTypedDestination>(dest2) } catch (e: IllegalStateException) { println(e.message) }
+    println(dest2.values)
+}
+
 fun main() {
+    println("[shared_reified_filter_destinations]")
+    caseSharedReifiedFilterDestinations()
     println("[private_nested_contains_fold]")
     casePrivateNestedContainsInFold()
     println("[migrated_deferred_stdlib_inline]")
@@ -7774,6 +7900,12 @@ fun main() {
     caseDeclaredMapIterator()
     println("[declared_map_entry_extrema]")
     caseDeclaredMapEntryExtrema()
+    println("[declared_map_comparator_extrema]")
+    caseDeclaredMapComparatorExtrema()
+    println("[declared_map_comparator_requiring_entry]")
+    caseDeclaredMapComparatorRequiringEntry()
+    println("[declared_map_selector_comparator]")
+    caseDeclaredMapSelectorComparator()
     println("[MapMaxByOrNullEmptyMap]")
     caseMapMaxByOrNullEmptyMap()
     println("[MapMaxByOrNullNonEmpty]")

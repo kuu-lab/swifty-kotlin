@@ -1154,29 +1154,22 @@ extension CallLowerer {
             arguments: &finalArguments, sema: sema, arena: arena,
             interner: interner, instructions: &instructions
         )
-        let isStringRuntimeHOFCallee = switch loweredCalleeText {
+        let splitsSingleCallback = switch loweredCalleeText {
         case "kk_string_indexOfFirst",
-             "kk_string_indexOfLast":
+             "kk_string_indexOfLast",
+             "kk_sequence_firstNotNullOf",
+             "kk_sequence_firstNotNullOfOrNull",
+             "kk_sequence_indexOfFirst",
+             "kk_sequence_indexOfLast",
+             "__kk_iterable_firstNotNullOf",
+             "__kk_iterable_firstNotNullOfOrNull",
+             "__kk_iterable_any",
+             "__kk_iterable_all":
             true
         default:
             false
         }
-        if isStringRuntimeHOFCallee,
-           finalArguments.count == 2
-        {
-            let (fnPtrExpr, envPtrExpr) = splitCallableLambdaArgument(
-                finalArguments[1],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            finalArguments = [finalArguments[0], fnPtrExpr, envPtrExpr]
-        }
-        if loweredCalleeText == "kk_sequence_firstNotNullOf"
-            || loweredCalleeText == "kk_sequence_firstNotNullOfOrNull"
-            || loweredCalleeText == "kk_sequence_indexOfFirst"
-            || loweredCalleeText == "kk_sequence_indexOfLast",
+        if splitsSingleCallback,
            finalArguments.count == 2
         {
             let (fnPtrExpr, envPtrExpr) = splitCallableLambdaArgument(
@@ -1199,21 +1192,6 @@ extension CallLowerer {
                 instructions: &instructions
             )
             finalArguments = [finalArguments[0], finalArguments[1], fnPtrExpr, envPtrExpr]
-        }
-        if loweredCalleeText == "__kk_iterable_firstNotNullOf"
-            || loweredCalleeText == "__kk_iterable_firstNotNullOfOrNull"
-            || loweredCalleeText == "__kk_iterable_any"
-            || loweredCalleeText == "__kk_iterable_all",
-           finalArguments.count == 2
-        {
-            let (fnPtrExpr, envPtrExpr) = splitCallableLambdaArgument(
-                finalArguments[1],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            finalArguments = [finalArguments[0], fnPtrExpr, envPtrExpr]
         }
         if Self.resultFunction1CalleeNames.contains(loweredCalleeText),
            finalArguments.count == 2,
