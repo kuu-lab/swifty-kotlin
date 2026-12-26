@@ -1,9 +1,15 @@
 package kotlin.jvm
-annotation class JvmInline
+@kotlin.annotation.Target(kotlin.annotation.AnnotationTarget.CLASS)
+@kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.RUNTIME)
+@kotlin.annotation.MustBeDocumented
+@kotlin.SinceKotlin("1.5")
+public annotation class JvmInline
 @kotlin.annotation.Target(kotlin.annotation.AnnotationTarget.FUNCTION, kotlin.annotation.AnnotationTarget.PROPERTY_GETTER, kotlin.annotation.AnnotationTarget.PROPERTY_SETTER, kotlin.annotation.AnnotationTarget.FILE)
 annotation class JvmName(val name: String)
 @kotlin.annotation.Target(kotlin.annotation.AnnotationTarget.FILE)
-annotation class JvmMultifileClass
+@kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.SOURCE)
+@kotlin.annotation.MustBeDocumented
+public annotation class JvmMultifileClass
 annotation class JvmRepeatable(val value: kotlin.reflect.KClass<out Annotation>)
 annotation class JvmField
 @kotlin.annotation.Target(kotlin.annotation.AnnotationTarget.FUNCTION, kotlin.annotation.AnnotationTarget.CONSTRUCTOR)

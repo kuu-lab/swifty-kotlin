@@ -371,7 +371,6 @@ enum WasmRuntimeHelpers {
         "__kk_function_set_enclosing_class",
         "kk_iterable_iterator", "__kk_collection_size", "__kk_collection_size_checked",
         "kk_string_from_flat", "kk_string_to_flat",
-        "kk_char_code",
         "kk_op_notnull", "kk_op_notnull_msg", "kk_op_elvis",
         // Floating-point boxes and sentinel-colliding Long/ULong boxes carry
         // nominal type IDs; other primitive boxes keep the raw i64 ABI.
@@ -434,7 +433,7 @@ enum WasmRuntimeHelpers {
         "__kk_char_titlecase_string",
         "__kk_char_uppercase_code", "__kk_char_lowercase_code",
         "__kk_char_titlecase_code",
-        "kk_char_code", "__kk_char_digit_value",
+        "__kk_char_digit_value",
         "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase",
         "__kk_wasm_compare_values",
         "__kk_wasm_invoke_comparator",
@@ -512,29 +511,163 @@ enum WasmRuntimeHelpers {
 
     private static let fixedArityHelpers = [
         "__kk_string_codePointCount": 1,
+        "__kk_system_exitProcess": 1,
         "__kk_string_codePointCount_from": 2,
         "__kk_string_codePointCount_range": 3,
+        "__kk_string_writer_new_default": 0,
+        "__kk_string_writer_new": 1,
+        "__kk_string_writer_to_string": 1,
+        "__kk_buffered_writer_write": 2,
+        "__kk_buffered_writer_flush": 1,
+        "__kk_buffered_writer_close_throwing": 1,
+        "__kk_string_toIntOrNull": 1,
+        "__kk_thread_local_new": 0,
+        "__kk_thread_local_has_value": 1,
+        "__kk_thread_local_value": 1,
+        "__kk_thread_local_store": 2,
+        "__kk_thread_local_remove": 1,
+        "kk_native_byteArray_getByteAt": 2,
+        "kk_native_byteArray_setByteAt": 3,
+        "kk_native_byteArray_getShortAt": 2,
+        "kk_native_byteArray_setShortAt": 3,
+        "kk_native_byteArray_getIntAt": 2,
+        "kk_native_byteArray_setIntAt": 3,
+        "kk_native_byteArray_getLongAt": 2,
+        "kk_native_byteArray_setLongAt": 3,
+        "kk_native_byteArray_getUByteAt": 2,
+        "kk_native_byteArray_setUByteAt": 3,
+        "kk_native_byteArray_getUShortAt": 2,
+        "kk_native_byteArray_setUShortAt": 3,
+        "kk_native_byteArray_getUIntAt": 2,
+        "kk_native_byteArray_setUIntAt": 3,
+        "kk_native_byteArray_getULongAt": 2,
+        "kk_native_byteArray_setULongAt": 3,
+        "kk_native_byteArray_getCharAt": 2,
+        "kk_native_byteArray_setCharAt": 3,
+        "__kk_immutable_blob_of": 2,
+        "__kk_ktypeprojection_star": 0,
         "kk_primitive_identity": 1,
+        "__kk_bytearray_output_stream_new_default": 0,
+        "__kk_bytearray_output_stream_new": 1,
+        "__kk_bytearray_output_stream_to_byte_array": 1,
+        "__kk_bytearray_output_stream_reset": 1,
+        "__kk_bytearray_output_stream_size": 1,
+        "__kk_output_stream_write_byte": 2,
+        "__kk_output_stream_write_bytes": 2,
+        "__kk_output_stream_write_range": 4,
+        "__kk_output_stream_flush": 1,
+        "__kk_output_stream_close_throwing": 1,
+        "$__kk_wasm_byte_output_reserve": 2,
+        "kk_list_to_string": 1,
+        "__kk_array_store_exception_new": 0,
+        "__kk_array_store_exception_new_message": 1,
+        "__kk_jdbc_sql_exception_new": 0,
+        "__kk_jdbc_sql_exception_new_message": 1,
+        "__kk_throwable_message": 1,
+        "__kkThrowableMessage": 1,
+        "__kk_throwable_cause": 1,
+        "__kkThrowableCause": 1,
+        "kk_atomic_ref_create": 1,
+        "__kk_atomic_ref_load": 1,
+        "__kk_atomic_ref_store": 2,
+        "__kk_atomic_ref_exchange": 2,
         "kk_char_toDouble": 1,
+        "kk_char_code": 1,
+        "kk_atomic_bool_create": 1,
+        "__kk_atomic_bool_load": 1,
+        "__kk_atomic_bool_store": 2,
+        "__kk_atomic_bool_exchange": 2,
+        "__kk_atomic_bool_compareAndExchange": 3,
         "__kk_char_numeric_value": 1,
+        "__kk_ktypeprojection_get_variance": 1,
+        "__kk_bytearrayinputstream_new": 1,
+        "__kk_bytearray_inputStream": 1,
+        "__kk_bytearray_inputStream_range": 3,
+        "__kk_input_stream_read": 1,
+        "__kk_input_stream_available_throwing": 1,
+        "__kk_input_stream_skip": 2,
+        "__kk_input_stream_read_bytes": 2,
+        "__kk_input_stream_read_range": 4,
+        "__kk_input_stream_readAllBytes": 1,
+        "__kk_input_stream_mark": 2,
+        "__kk_input_stream_reset": 1,
+        "__kk_input_stream_mark_supported": 1,
+        "__kk_input_stream_close_throwing": 1,
+        "kk_char_toDoubleOrNull": 1,
+        "kk_atomic_int_create": 1,
+        "__kk_atomic_int_load": 1,
+        "__kk_atomic_int_store": 2,
+        "__kk_atomic_int_exchange": 2,
+        "kk_atomic_int_compareAndSet": 3,
+        "__kk_atomic_int_compareAndExchange": 3,
+        "__kk_atomic_int_fetchAndAdd": 2,
+        "__kk_atomic_int_addAndFetch": 2,
+        "__kk_atomic_int_fetchAndIncrement": 1,
+        "__kk_atomic_int_fetchAndDecrement": 1,
+        "__kk_atomic_int_incrementAndFetch": 1,
+        "__kk_atomic_int_decrementAndFetch": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_encodeToByteArray_range_flat": 3,
+        "__kk_builder_list_new": 1,
+        "__kk_reader_read": 2,
+        "__kk_reader_read_range": 4,
+        "__kk_string_encodeToByteArray_charset_flat": 2,
+        "__kk_identity": 1,
+        "kk_atomic_long_create": 1,
+        "__kk_atomic_long_load": 1,
+        "__kk_atomic_long_store": 2,
+        "__kk_atomic_long_exchange": 2,
+        "kk_atomic_long_compareAndSet": 3,
+        "__kk_atomic_long_compareAndExchange": 3,
+        "__kk_atomic_long_fetchAndAdd": 2,
+        "__kk_atomic_long_addAndFetch": 2,
+        "__kk_atomic_long_fetchAndIncrement": 1,
+        "__kk_atomic_long_fetchAndDecrement": 1,
+        "__kk_atomic_long_incrementAndFetch": 1,
+        "__kk_atomic_long_decrementAndFetch": 1,
         "__kk_string_compareTo_member": 2,
         "__kk_string_intern": 1,
+        "__kk_byteArray_toKString": 4,
+        "__kk_bytearray_decodeToString_range_throw": 4,
+        "__kk_bytearray_decodeToString_charset": 2,
+        "__kk_ktypeprojection_get_type": 1,
         "kk_char_toIntOrNull": 1,
+        "kk_char_compareTo": 2,
+        "__kk_kclass_nested_classes": 1,
+        "__kk_kclass_sealed_subclasses": 1,
+        "__kk_kclass_companion_object": 1,
+        "__kk_debugging_is_thread_state_runnable": 0,
+        "__kk_debugging_force_checked_shutdown_get": 0,
+        "__kk_debugging_force_checked_shutdown_set": 1,
         "__kk_singleton_list_of": 1,
+        "__kk_assertions_enabled": 0,
+        "kk_assertions_set_enabled": 1,
+        "__kk_kclass_object_instance": 1,
+        "__kk_enum_entries_from_array": 1,
     ]
 
     static func isEmittedHelperName(_ name: String) -> Bool {
-        fixedArityHelpers[name] != nil
+        fixedArityHelpers[name] != nil || kclassMetadataFlagMasks[name] != nil
+            || kfunctionModifierFlagMasks[name] != nil || name == "kk_callable_ref_tag_kproperty"
             || functionCalleeNames.contains(name) || wasiClockBridgeArities[name] != nil
             || name == wasiRandomSeedBridge || name == wasiCloseBridge || name == wasiReadBridge || name == wasiWriteBridge
+            || channelResultHelperArities[name] != nil
             || instantAccessorOffsets[name] != nil
+            || ktypeParameterNameGetters.contains(name)
+            || kparameterMetadataGetters.contains(name)
             || throwableHelperKind(for: name) != nil
     }
 
     static func isEmittedHelperName(_ name: String, argumentCount: Int) -> Bool {
+        if let arity = channelResultHelperArities[name] { return argumentCount == arity }
+        if kclassMetadataFlagMasks[name] != nil { return argumentCount == 1 }
         if let arity = fixedArityHelpers[name] { return argumentCount == arity }
+        if ktypeParameterNameGetters.contains(name) { return argumentCount == 1 }
+        if name == "__kk_ktypeparameter_set_upper_bounds" { return argumentCount == 2 }
+        if kfunctionModifierFlagMasks[name] != nil { return argumentCount == 1 }
+        if name == "kk_callable_ref_tag_kfunction" { return argumentCount == 5 }
+        if name == "kk_callable_ref_tag_kproperty" { return argumentCount == 4 }
+        if kparameterMetadataGetters.contains(name) { return argumentCount == 1 }
         return isEmittedHelperName(name)
     }
 
@@ -546,8 +679,19 @@ enum WasmRuntimeHelpers {
         if name == "__kk_wasm_decimal_parse_exact" {
             return WasmDecimalParserBody.bytes
         }
+        if let mask = kclassMetadataFlagMasks[name] {
+            guard argumentCount == 1 else { return nil }
+            var code = WasmCode()
+            emitKClassMetadataFlagBody(&code, ctx: ctx, mask: mask)
+            return finish(code: &code, extraLocals: 1)
+        }
         var code = WasmCode()
         let extraLocals: Int
+        if let mask = kfunctionModifierFlagMasks[name] {
+            guard argumentCount == 1 else { return nil }
+            emitKFunctionModifierFlagBody(&code, ctx: ctx, mask: mask)
+            return finish(code: &code, extraLocals: 1)
+        }
         switch name {
         case "$__kk_wasm_alloc":
             extraLocals = 5
@@ -581,6 +725,34 @@ enum WasmRuntimeHelpers {
             code.globalSet(cached)
             code.end()
             code.localGet(0)
+        case "__kk_bytearray_output_stream_new_default":
+            extraLocals = 2
+            emitByteOutputNewBody(&code, ctx: ctx, defaultCapacity: true)
+        case "__kk_bytearray_output_stream_new":
+            extraLocals = 2
+            emitByteOutputNewBody(&code, ctx: ctx, defaultCapacity: false)
+        case "__kk_bytearray_output_stream_to_byte_array":
+            extraLocals = 2
+            emitByteOutputSnapshotBody(&code, ctx: ctx)
+        case "__kk_bytearray_output_stream_size", "__kk_bytearray_output_stream_reset":
+            extraLocals = 0
+            emitByteOutputSizeOrResetBody(&code, ctx: ctx, reset: name == "__kk_bytearray_output_stream_reset")
+        case "__kk_output_stream_write_byte":
+            extraLocals = 2
+            emitByteOutputWriteByteBody(&code, ctx: ctx)
+        case "__kk_output_stream_write_bytes":
+            extraLocals = 0
+            emitByteOutputWriteBytesBody(&code, ctx: ctx)
+        case "__kk_output_stream_write_range":
+            extraLocals = 3
+            emitByteOutputWriteRangeBody(&code, ctx: ctx)
+        case "__kk_output_stream_flush", "__kk_output_stream_close_throwing":
+            extraLocals = 0
+            emitByteOutputGuard(&code, ctx: ctx)
+            code.i64Const(0)
+        case "$__kk_wasm_byte_output_reserve":
+            extraLocals = 4
+            emitByteOutputReserveBody(&code, ctx: ctx)
         case "kk_array_new", "kk_array_new_checked":
             extraLocals = 2
             emitArrayNewBody(&code, ctx: ctx)
@@ -687,9 +859,66 @@ enum WasmRuntimeHelpers {
         case "__kk_array_copyOf":
             extraLocals = 2
             emitArrayCopyBody(&code, ctx: ctx)
+        case "__kk_immutable_blob_of":
+            extraLocals = 3
+            emitImmutableBlobBody(&code, ctx: ctx)
         case "kk_vararg_spread_concat":
             extraLocals = 6
             emitVarargSpreadConcatBody(&code, ctx: ctx)
+        case "kk_native_byteArray_getByteAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 1, signed: true, store: false, allowImmutableBlob: true)
+        case "kk_native_byteArray_setByteAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 1, signed: true, store: true)
+        case "kk_native_byteArray_getShortAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: true, store: false)
+        case "kk_native_byteArray_setShortAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: true, store: true)
+        case "kk_native_byteArray_getIntAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: true, store: false)
+        case "kk_native_byteArray_setIntAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: true, store: true)
+        case "kk_native_byteArray_getLongAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: true, store: false)
+        case "kk_native_byteArray_setLongAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: true, store: true)
+        case "kk_native_byteArray_getUByteAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 1, signed: false, store: false)
+        case "kk_native_byteArray_setUByteAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 1, signed: false, store: true)
+        case "kk_native_byteArray_getUShortAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: false)
+        case "kk_native_byteArray_setUShortAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: true)
+        case "kk_native_byteArray_getUIntAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: false, store: false)
+        case "kk_native_byteArray_setUIntAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 4, signed: false, store: true)
+        case "kk_native_byteArray_getULongAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: false, store: false)
+        case "kk_native_byteArray_setULongAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 8, signed: false, store: true)
+        case "kk_native_byteArray_getCharAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: false)
+        case "kk_native_byteArray_setCharAt":
+            extraLocals = 0
+            emitNativeByteArrayIntegralBody(&code, byteCount: 2, signed: false, store: true)
         case "kk_array_get_inbounds":
             extraLocals = 0
             emitArrayGetInboundsBody(&code)
@@ -708,15 +937,67 @@ enum WasmRuntimeHelpers {
              "__kk_uLongArray_size":
             extraLocals = 0
             emitLoadMetaBody(&code)
+        case "__kk_bytearrayinputstream_new":
+            extraLocals = 3
+            emitByteInputNewBody(&code, ctx: ctx, name: name)
+        case "__kk_bytearray_inputStream":
+            extraLocals = 3
+            emitByteInputNewBody(&code, ctx: ctx, name: name)
+        case "__kk_bytearray_inputStream_range":
+            extraLocals = 3
+            emitByteInputNewBody(&code, ctx: ctx, name: name)
+        case "__kk_input_stream_read":
+            extraLocals = 2
+            emitByteInputReadBody(&code, ctx: ctx)
+        case "__kk_input_stream_available_throwing":
+            extraLocals = 0
+            emitByteInputSimpleBody(&code, ctx: ctx, name: name)
+        case "__kk_input_stream_skip":
+            extraLocals = 1
+            emitByteInputSimpleBody(&code, ctx: ctx, name: name)
+        case "__kk_input_stream_read_bytes":
+            extraLocals = 0
+            emitByteInputReadBytesBody(&code, ctx: ctx)
+        case "__kk_input_stream_read_range":
+            extraLocals = 2
+            emitByteInputReadRangeBody(&code, ctx: ctx)
+        case "__kk_input_stream_readAllBytes":
+            extraLocals = 2
+            emitByteInputReadAllBody(&code, ctx: ctx)
+        case "__kk_input_stream_mark":
+            extraLocals = 0
+            emitByteInputSimpleBody(&code, ctx: ctx, name: name)
+        case "__kk_input_stream_reset":
+            extraLocals = 0
+            emitByteInputSimpleBody(&code, ctx: ctx, name: name)
+        case "__kk_input_stream_mark_supported":
+            extraLocals = 0
+            emitByteInputSimpleBody(&code, ctx: ctx, name: name)
+        case "__kk_input_stream_close_throwing":
+            extraLocals = 0
+            emitByteInputSimpleBody(&code, ctx: ctx, name: name)
         case "__kk_kotlin_version_current":
             extraLocals = 0
             let version = CodegenPhase.targetKotlinLanguageVersion
             code.i64Const(Int64((version.major << 16) | (version.minor << 8) | version.patch))
+        case "__kk_reader_read":
+            extraLocals = 0
+            emitReaderReadBody(&code, ctx: ctx)
+        case "__kk_reader_read_range":
+            extraLocals = 3
+            emitReaderReadRangeBody(&code, ctx: ctx)
         case "kk_array_is_empty":
             extraLocals = 0
             emitLoadMetaBody(&code)
             code.op(WasmOpcode.i64Eqz)
             code.i64ExtendFromComparison()
+        case "__kk_thread_local_new":
+            extraLocals = 1
+            emitThreadLocalNewBody(&code, ctx: ctx)
+        case "__kk_thread_local_has_value", "__kk_thread_local_value",
+             "__kk_thread_local_store", "__kk_thread_local_remove":
+            extraLocals = 0
+            emitThreadLocalAccessBody(&code, ctx: ctx, name: name)
         case "kk_op_floor_div", "kk_op_lfloor_div",
              "kk_op_floor_mod", "kk_op_lfloor_mod":
             extraLocals = 1
@@ -795,9 +1076,36 @@ enum WasmRuntimeHelpers {
         case "kk_array_tag_type":
             extraLocals = 0
             emitArrayTagTypeBody(&code)
+        case "__kk_string_writer_new_default":
+            extraLocals = 2
+            emitStringWriterNewBody(&code, ctx: ctx, defaultCapacity: true)
+        case "__kk_string_writer_new":
+            extraLocals = 2
+            emitStringWriterNewBody(&code, ctx: ctx, defaultCapacity: false)
+        case "__kk_string_writer_to_string":
+            extraLocals = 0
+            emitStringWriterToStringBody(&code, ctx: ctx)
+        case "__kk_buffered_writer_write":
+            extraLocals = 5
+            emitStringWriterWriteBody(&code, ctx: ctx)
+        case "__kk_buffered_writer_flush", "__kk_buffered_writer_close_throwing":
+            extraLocals = 0
+            // StringWriter has no external resource to flush or close.
+            // Other Writer carriers are not implemented by Wasm yet.
+            emitStringWriterGuard(&code, ctx: ctx)
+            code.i64Const(0)
         case "__kk_string_copy_into_chararray":
             extraLocals = 4
             emitStringCopyIntoCharArrayBody(&code, ctx: ctx)
+        case "__kk_bytearray_decodeToString_range_throw":
+            extraLocals = 13
+            emitByteArrayDecodeBody(&code, ctx: ctx)
+        case "__kk_byteArray_toKString":
+            extraLocals = 13
+            emitByteArrayDecodeBody(&code, ctx: ctx, javaUTF8Semantics: false)
+        case "__kk_bytearray_decodeToString_charset":
+            extraLocals = 17
+            emitByteArrayDecodeBody(&code, ctx: ctx, explicitCharset: true)
         case "__kk_chararray_range_to_string":
             extraLocals = 8
             emitCharArrayRangeToStringBody(&code, ctx: ctx)
@@ -866,7 +1174,10 @@ enum WasmRuntimeHelpers {
             emitConcatFlatBody(&code, ctx: ctx)
         case "__kk_string_encodeToByteArray_range_flat":
             extraLocals = 12
-            emitStringEncodeUTF8RangeBody(&code, ctx: ctx)
+            emitStringEncodeUTF16SpanBody(&code, ctx: ctx)
+        case "__kk_string_encodeToByteArray_charset_flat":
+            extraLocals = 14
+            emitStringEncodeUTF16SpanBody(&code, ctx: ctx, explicitCharset: true)
         case "__kk_string_equals_flat":
             extraLocals = 4
             emitStringEqualsFlatBody(&code, ctx: ctx)
@@ -908,6 +1219,34 @@ enum WasmRuntimeHelpers {
                 arrayLocal: 0, countLocal: nil, objectLocal: 1
             )
             code.localGet(1)
+        case "__kk_builder_list_new":
+            extraLocals = 2
+            // The Native bridge clamps negative internal capacity hints to
+            // zero. The public buildList overload validates its capacity.
+            code.localGet(0)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LtS)
+            code.openIf(result: .i64)
+            code.i64Const(0)
+            code.elseBranch()
+            code.localGet(0)
+            code.end()
+            // Preflight the requested storage using the checked allocation
+            // path. The raw builder ABI is nonthrowing, so a failed allocation
+            // must trap instead of returning a zero handle or using bad storage.
+            emitHelperCall(&code, ctx: ctx, "kk_array_of_nulls", 1)
+            code.localTee(1)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            code.op(WasmOpcode.unreachable)
+            code.end()
+            // The builder is not an ArrayList. It uses the ordinary List
+            // carrier with writable storage until __kk_builder_list_freeze.
+            emitListBoxBody(
+                &code, ctx: ctx, typeID: L.listTypeID, readOnly: false,
+                arrayLocal: 1, countLocal: nil, objectLocal: 2
+            )
+            code.localGet(2)
         case "__kk_builder_list_freeze", "__kk_array_list_is_read_only":
             extraLocals = 0
             emitListFreezeOrReadOnlyBody(&code, ctx: ctx, freeze: name == "__kk_builder_list_freeze")
@@ -1522,25 +1861,44 @@ enum WasmRuntimeHelpers {
         case "kk_typeof":
             extraLocals = 2
             emitKTypeOfBody(&code, ctx: ctx)
+        case "__kk_ktypeprojection_create_checked":
+            extraLocals = 4
+            emitKTypeProjectionCheckedCreateBody(&code, ctx: ctx)
         case "__kk_ktype_create":
             extraLocals = 1
             emitKTypeCreateBody(&code, ctx: ctx)
+        case "__kk_ktypeprojection_star":
+            extraLocals = 1
+            emitKTypeProjectionStarBody(&code, ctx: ctx)
         case "__kk_ktypeprojection_create":
             extraLocals = 1
+            code.localGet(1)
+            code.i64Const(-1)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            emitHelperCall(&code, ctx: ctx, "__kk_ktypeprojection_star", 0)
+            code.op(WasmOpcode.return)
+            code.end()
             emitSmallBoxBody(
                 &code, ctx: ctx, typeID: L.ktypeProjectionTypeID, slots: 4,
                 fields: [16: 0, 24: 1], boxLocal: argumentCount
             )
+        case "__kk_ktypeprojection_get_type":
+            extraLocals = 1
+            emitKTypeProjectionTypeBody(&code, ctx: ctx)
         case "__kk_ktypeparameter_create":
             extraLocals = 2
             emitKTypeParameterCreateBody(&code, ctx: ctx)
-        case "__kk_ktypeparameter_set_upper_bounds":
+        case _ where ktypeParameterNameGetters.contains(name) || name == "__kk_ktypeparameter_set_upper_bounds":
+            guard argumentCount == (name == "__kk_ktypeparameter_set_upper_bounds" ? 2 : 1) else { return nil }
             extraLocals = 0
-            emitStoreAt(&code, baseLocal: 0, byteOffset: 48, valueLocal: 1)
-            code.i64Const(0)
+            emitKTypeParameterNameOrBoundsBody(&code, ctx: ctx, name: name)
         case "__kk_ktype_with_nullability":
             extraLocals = 2
             emitKTypeWithNullabilityBody(&code, ctx: ctx)
+        case "__kk_ktypeprojection_get_variance":
+            extraLocals = 1
+            emitKTypeProjectionVarianceBody(&code, ctx: ctx)
         case "__kk_ktype_component_descriptor":
             extraLocals = 0
             code.localGet(0)
@@ -1551,6 +1909,10 @@ enum WasmRuntimeHelpers {
                 fields: [16: 0, 24: 1, 32: 2, 40: 3, 48: 4, 56: 5, 64: 6],
                 boxLocal: argumentCount
             )
+        case _ where kparameterMetadataGetters.contains(name):
+            guard argumentCount == 1 else { return nil }
+            extraLocals = 0
+            emitKParameterMetadataGetterBody(&code, ctx: ctx, name: name)
         case "__kk_kparameter_set_type", "__kk_kparameter_get_type":
             extraLocals = 0
             emitKParameterReflectedTypeBody(&code, ctx: ctx, set: name == "__kk_kparameter_set_type")
@@ -1564,12 +1926,11 @@ enum WasmRuntimeHelpers {
                 &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 4,
                 fields: [16: 0, 24: 1], boxLocal: argumentCount
             )
-        case "kk_callable_ref_tag_kfunction":
+        case "kk_callable_ref_tag_kfunction", "kk_callable_ref_tag_kproperty":
+            let isFunction = name == "kk_callable_ref_tag_kfunction"
+            guard argumentCount == (isFunction ? 5 : 4) else { return nil }
             extraLocals = 0
-            // Preserve the existing invocable value. KIR emits the separate
-            // KCallable metadata registrations after tagging; this does not
-            // implement the remaining KFunction reflection surface on Wasm.
-            code.localGet(0)
+            emitCallableModifierTagBody(&code, ctx: ctx, isFunction: isFunction)
         case "__kk_kfunction_create":
             extraLocals = 1
             emitSmallBoxBody(
@@ -1590,15 +1951,29 @@ enum WasmRuntimeHelpers {
         case "__kk_kclass_register_metadata":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 1, argumentCount: argumentCount)
+        case "__kk_kclass_object_instance":
+            guard argumentCount == 1 else { return nil }
+            extraLocals = 2
+            emitKClassObjectInstanceBody(&code, ctx: ctx)
         case "__kk_kclass_register_object":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 2, argumentCount: argumentCount)
-        case "__kk_kclass_register_sealed_subclass":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 3, argumentCount: argumentCount)
-        case "__kk_kclass_register_nested_class":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 4, argumentCount: argumentCount)
+        case "__kk_kclass_nested_classes", "__kk_kclass_sealed_subclasses":
+            guard argumentCount == 1 else { return nil }
+            extraLocals = 6
+            emitKClassListBody(&code, ctx: ctx, sealed: name == "__kk_kclass_sealed_subclasses")
+        case "__kk_kclass_register_nested_class", "__kk_kclass_register_sealed_subclass":
+            if argumentCount == 3 {
+                extraLocals = 2
+                emitRegisterKClassListEntryBody(&code, ctx: ctx, sealed: name == "__kk_kclass_register_sealed_subclass")
+            } else {
+                extraLocals = 0
+                emitTokenRegisterBody(&code, ctx: ctx, kind: name == "__kk_kclass_register_sealed_subclass" ? 3 : 4, argumentCount: argumentCount)
+            }
+        case "__kk_kclass_companion_object":
+            guard argumentCount == 1 else { return nil }
+            extraLocals = 1
+            emitKClassCompanionObjectBody(&code, ctx: ctx)
         case "__kk_kclass_register_companion":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 5, argumentCount: argumentCount)
@@ -1649,7 +2024,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 16, argumentCount: argumentCount)
         case "kk_enum_box_ordinal":
-            extraLocals = 1
+            extraLocals = 3
             emitEnumBoxOrdinalBody(&code, ctx: ctx)
         case "kk_enum_register_values":
             extraLocals = 1
@@ -1660,6 +2035,9 @@ enum WasmRuntimeHelpers {
         case "kk_enum_make_values_array":
             extraLocals = 3
             emitEnumMakeValuesArrayBody(&code, ctx: ctx)
+        case "__kk_enum_entries_from_array":
+            extraLocals = 2
+            emitEnumEntriesFromArrayBody(&code, ctx: ctx)
         case "kk_enum_make_entries_list_cached":
             extraLocals = 4
             emitEnumMakeEntriesListCachedBody(&code, ctx: ctx, argumentCount: argumentCount)
@@ -1728,8 +2106,31 @@ enum WasmRuntimeHelpers {
         case "__kk_string_builder_toString":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        case "kk_atomic_int_create":
+            extraLocals = 1
+            emitAtomicIntNewBody(&code, ctx: ctx)
+        case "__kk_atomic_int_load",
+             "__kk_atomic_int_store",
+             "__kk_atomic_int_exchange",
+             "kk_atomic_int_compareAndSet",
+             "__kk_atomic_int_compareAndExchange",
+             "__kk_atomic_int_fetchAndAdd",
+             "__kk_atomic_int_addAndFetch",
+             "__kk_atomic_int_fetchAndIncrement",
+             "__kk_atomic_int_fetchAndDecrement",
+             "__kk_atomic_int_incrementAndFetch",
+             "__kk_atomic_int_decrementAndFetch":
+            extraLocals = 2
+            emitAtomicIntAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         // `LazyImpl` field words mirror the class layout
         // `initializer@2, mode@3, lock@4, cached@5, computed@6` (byte 16...48).
+        case "kk_atomic_bool_create":
+            extraLocals = 1
+            emitAtomicBooleanNewBody(&code, ctx: ctx)
+        case "__kk_atomic_bool_load", "__kk_atomic_bool_store",
+             "__kk_atomic_bool_exchange", "__kk_atomic_bool_compareAndExchange":
+            extraLocals = 1
+            emitAtomicBooleanAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         case "kk_lazy_new":
             if argumentCount >= 6 {
                 extraLocals = 0
@@ -1747,6 +2148,28 @@ enum WasmRuntimeHelpers {
                             valueLocal: argumentCount - 1)
                 code.localGet(argumentCount)
             }
+        case "kk_atomic_ref_create":
+            extraLocals = 1
+            emitAtomicReferenceNewBody(&code, ctx: ctx)
+        case "__kk_atomic_ref_load", "__kk_atomic_ref_store", "__kk_atomic_ref_exchange":
+            extraLocals = 1
+            emitAtomicReferenceAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
+        case "kk_atomic_long_create":
+            extraLocals = 1
+            emitAtomicLongNewBody(&code, ctx: ctx)
+        case "__kk_atomic_long_load",
+             "__kk_atomic_long_store",
+             "__kk_atomic_long_exchange",
+             "kk_atomic_long_compareAndSet",
+             "__kk_atomic_long_compareAndExchange",
+             "__kk_atomic_long_fetchAndAdd",
+             "__kk_atomic_long_addAndFetch",
+             "__kk_atomic_long_fetchAndIncrement",
+             "__kk_atomic_long_fetchAndDecrement",
+             "__kk_atomic_long_incrementAndFetch",
+             "__kk_atomic_long_decrementAndFetch":
+            extraLocals = 2
+            emitAtomicLongAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         case "kk_lazy_get_value":
             extraLocals = 1
             emitLoadAt(&code, baseLocal: 0, byteOffset: 48)
@@ -1816,6 +2239,14 @@ enum WasmRuntimeHelpers {
             code.elseBranch()
             code.i64Const(L.nullSentinel)
             code.end()
+        case "__kk_channel_result_create":
+            guard argumentCount == 3 else { return nil }
+            extraLocals = 1
+            emitChannelResultCreateBody(&code, ctx: ctx)
+        case _ where channelResultHelperArities[name] != nil:
+            guard argumentCount == 1 else { return nil }
+            extraLocals = 0
+            emitChannelResultQueryBody(&code, ctx: ctx, name: name)
         case "kk_runtime_result_get_or_throw":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
@@ -2295,7 +2726,7 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.i32WrapI64)
             code.op(WasmOpcode.f64ConvertI32S)
             code.op(WasmOpcode.i64ReinterpretF64)
-        case "kk_primitive_identity":
+        case "kk_primitive_identity", "__kk_identity":
             // Native ABI is a raw Int identity. Preserve the complete
             // carrier bits, including signed/unsigned and floating payloads,
             // for callable-reference adapters that still use this bridge.
@@ -2530,16 +2961,13 @@ enum WasmRuntimeHelpers {
             extraLocals = 6
             emitStringCapitalizeBody(&code, ctx: ctx, argumentCount: argumentCount,
                                      upper: name == "__kk_wasm_string_capitalize")
-        case "kk_char_code":
-            extraLocals = 0
-            code.localGet(0)
         case "__kk_char_digit_value":
             extraLocals = 0
             emitCharDigitValueBody(&code)
         case "__kk_char_numeric_value":
             extraLocals = 5
             emitCharNumericValueBody(&code, ctx: ctx)
-        case "kk_char_toIntOrNull":
+        case "kk_char_toIntOrNull", "kk_char_toDoubleOrNull":
             // The radix helper also recognizes Latin letters; the nullable
             // base-ten conversion accepts only decimal digits 0...9.
             extraLocals = 1
@@ -2550,8 +2978,35 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.i64LtU)
             code.openIf(result: .i64)
             code.localGet(argumentCount)
+            if name == "kk_char_toDoubleOrNull" {
+                code.op(WasmOpcode.f64ConvertI64S)
+                code.op(WasmOpcode.i64ReinterpretF64)
+                emitHelperCall(&code, ctx: ctx, "__kk_wasm_box_double", 1)
+            }
             code.elseBranch()
             code.i64Const(L.nullSentinel)
+            code.end()
+        case "kk_char_compareTo":
+            // The callable-reference/Comparable ABI must also work when
+            // the statically typed inline path is inapplicable. Wasm Char
+            // boxing is identity: compare unsigned UTF-16 code units and
+            // return the normalized Native ABI sign, not their difference.
+            extraLocals = 0
+            func emitCodeUnit(_ local: Int) {
+                code.localGet(local)
+                code.i64Const(0xFFFF)
+                code.op(WasmOpcode.i64And)
+            }
+            emitCodeUnit(0)
+            emitCodeUnit(1)
+            code.op(WasmOpcode.i64LtU)
+            code.openIf(result: .i64)
+            code.i64Const(-1)
+            code.elseBranch()
+            emitCodeUnit(0)
+            emitCodeUnit(1)
+            code.op(WasmOpcode.i64GtU)
+            code.i64ExtendFromComparison()
             code.end()
         case "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase":
             extraLocals = 0
@@ -2799,6 +3254,22 @@ enum WasmRuntimeHelpers {
                 newline: name == "__kk_println_any" || name == "__kk_wasm_println_int",
                 stringificationTag: name.hasSuffix("_int") ? 14 : 1
             )
+        case "__kk_debugging_is_thread_state_runnable":
+            // A running Wasm invocation is runnable; Native's bridge also
+            // returns true. This is not a host thread/GC suspension query.
+            extraLocals = 0
+            code.i64Const(1)
+        case "__kk_debugging_force_checked_shutdown_get":
+            extraLocals = 0
+            code.globalGet(ctx.forceCheckedShutdownGlobal)
+        case "__kk_debugging_force_checked_shutdown_set":
+            extraLocals = 0
+            code.localGet(0)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64Ne)
+            code.i64ExtendFromComparison()
+            code.globalSet(ctx.forceCheckedShutdownGlobal)
+            code.i64Const(0)
         case "__kk_wasm_noop":
             extraLocals = 0
             code.i64Const(0)
@@ -2807,7 +3278,7 @@ enum WasmRuntimeHelpers {
             ctx.module.addDataSegment(offset: L.newlineAddress, bytes: [0x0A])
             extraLocals = 0
             emitPrintlnEmptyBody(&code, ctx: ctx)
-        case "__kk_wasm_list_to_string":
+        case "kk_list_to_string", "__kk_wasm_list_to_string":
             extraLocals = 6
             emitCollectionToStringBody(&code, ctx: ctx, mode: .list,
                                        argumentCount: argumentCount)
@@ -2833,6 +3304,8 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_array_identity_to_string":
             extraLocals = 7
             emitArrayIdentityToStringBody(&code, ctx: ctx)
+        case "__kk_system_exitProcess":
+            return emittedSystemExitProcessBody(argumentCount: argumentCount, context: ctx)
         case "__kk_math_sqrt":
             extraLocals = 0
             code.localGet(0)
@@ -2847,10 +3320,15 @@ enum WasmRuntimeHelpers {
             extraLocals = 6
             emitStringParseIntBody(&code, ctx: ctx, wide: true, orNull: false,
                                    argumentCount: argumentCount)
-        case "__kk_wasm_string_to_int_or_null", "__kk_string_toIntOrNull_flat":
+        case "__kk_string_toIntOrNull", "__kk_wasm_string_to_int_or_null", "__kk_string_toIntOrNull_flat":
             extraLocals = 6
-            emitStringParseIntBody(&code, ctx: ctx, wide: false, orNull: true,
-                                   argumentCount: argumentCount)
+            if argumentCount == 1 {
+                emitStringParseIntOrNull32Body(&code, ctx: ctx)
+            } else {
+                guard name != "__kk_string_toIntOrNull" else { return nil }
+                emitStringParseIntBody(&code, ctx: ctx, wide: false, orNull: true,
+                                       argumentCount: argumentCount)
+            }
         case "__kk_wasm_string_to_long_or_null",
              "__kk_string_toLongOrNull_flat":
             extraLocals = 6
@@ -2906,6 +3384,17 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_join_to_string_full":
             extraLocals = 10
             emitJoinToStringFullBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_assertions_enabled":
+            extraLocals = 0
+            code.globalGet(ctx.assertionsEnabledGlobal)
+        case "kk_assertions_set_enabled":
+            extraLocals = 0
+            code.localGet(0)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64Ne)
+            code.i64ExtendFromComparison()
+            code.globalSet(ctx.assertionsEnabledGlobal)
+            code.i64Const(0)
         case "__kk_wasm_error", "__kk_wasm_todo":
             extraLocals = 0
             emitErrorTodoBody(&code, ctx: ctx, todo: name == "__kk_wasm_todo",
@@ -2978,6 +3467,20 @@ enum WasmRuntimeHelpers {
         code.i64Const(0)
         code.end()
         code.op(WasmOpcode.i64Add)
+    }
+
+    static func emittedSystemExitProcessBody(
+        argumentCount: Int, context ctx: WasmModuleContext
+    ) -> [UInt8]? {
+        guard ctx.isWASI, argumentCount == 1 else { return nil }
+        var code = WasmCode()
+        code.localGet(0)
+        code.op(WasmOpcode.i32WrapI64)
+        code.call(ctx.wasmImportProcExit())
+        // Kotlin exitProcess returns Nothing. A non-conforming host that
+        // returns from proc_exit must not resume the Kotlin caller.
+        code.op(WasmOpcode.unreachable)
+        return finish(code: &code, extraLocals: 0)
     }
 
     static func finish(code: inout WasmCode, extraLocals: Int) -> [UInt8] {

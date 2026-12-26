@@ -624,6 +624,88 @@ struct AtomicIntSourceMigrationTests {
 @Suite(.serialized)
 struct AtomicLongSourceMigrationTests {
 
+    @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact])
+    func javaNumericAtomicsUseOrdinaryMembersAndExplicitAliases(mode: NativeStdlibOwnershipMode) throws {
+        let ctx = try mode.context(for: """
+            import java.util.concurrent.atomic.AtomicInteger
+            import java.util.concurrent.atomic.AtomicLong
+            import java.util.concurrent.atomic.lazySet as aliasLazy
+            import java.util.concurrent.atomic.weakCompareAndSet as aliasWeak
+            import java.util.concurrent.atomic.getAndAccumulate as aliasAccumulate
+            import java.util.concurrent.atomic.updateAndGet as aliasLongUpdate
+            import kotlin.concurrent.getAndUpdate as aliasIntUpdate
+            import kotlin.concurrent.fetchAndUpdate as aliasFetch
+            fun integer(a: AtomicInteger) {
+                a.lazySet(newValue = 1)
+                a.weakCompareAndSet(expect = 1, update = 2)
+                a.getAndUpdate(transform = { it + 1 })
+                a.updateAndGet(transform = { it + 1 })
+                a.getAndAccumulate(x = 1, accumulator = { x, y -> x + y })
+                a.accumulateAndGet(x = 1, accumulator = { x, y -> x + y })
+                a.fetchAndUpdate(transform = { it + 1 })
+                a.aliasLazy(2)
+                a.aliasWeak(2, 3)
+                a.aliasAccumulate(1) { x, y -> x + y }
+                a.aliasIntUpdate { it + 1 }
+                a.aliasFetch { it + 1 }
+            }
+            fun long(a: AtomicLong) {
+                a.lazySet(newValue = 1L)
+                a.weakCompareAndSet(expect = 1L, update = 2L)
+                a.getAndUpdate(transform = { it + 1L })
+                a.updateAndGet(transform = { it + 1L })
+                a.getAndAccumulate(x = 1L, accumulator = { x, y -> x + y })
+                a.accumulateAndGet(x = 1L, accumulator = { x, y -> x + y })
+                a.aliasLazy(2L)
+                a.aliasWeak(2L, 3L)
+                a.aliasAccumulate(1L) { x, y -> x + y }
+                a.aliasLongUpdate { it + 1L }
+            }
+            """)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let javaPackage = ["java", "util", "concurrent", "atomic"].map(ctx.interner.intern)
+        let kotlinPackage = ["kotlin", "concurrent"].map(ctx.interner.intern)
+        let owners = try Set(["AtomicInteger", "AtomicLong"].map {
+            try #require(sema.symbols.lookupNominal(fqName: javaPackage + [ctx.interner.intern($0)]))
+        })
+        let names = KnownCompilerNames(interner: ctx.interner)
+        for className in ["AtomicInteger", "AtomicLong"] {
+            let fqName = javaPackage + [ctx.interner.intern(className)]
+            #expect(names.atomicScalarFactoryFQNames.contains(fqName))
+            #expect(!names.atomicMigrationReceiverFQNames.contains(fqName))
+        }
+        for name in ["lazySet", "weakCompareAndSet", "getAndUpdate", "updateAndGet",
+                     "getAndAccumulate", "accumulateAndGet", "fetchAndUpdate"] {
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == (name == "fetchAndUpdate" ? 1 : 2))
+            for call in calls {
+                let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+                let owner = try #require(sema.symbols.parentSymbol(for: chosen))
+                #expect(owners.contains(owner))
+                #expect(mode.matchesOrigin(of: chosen, in: ctx))
+            }
+        }
+        for (alias, name, package, count) in [
+            ("aliasLazy", "lazySet", javaPackage, 2),
+            ("aliasWeak", "weakCompareAndSet", javaPackage, 2),
+            ("aliasAccumulate", "getAndAccumulate", javaPackage, 2),
+            ("aliasLongUpdate", "updateAndGet", javaPackage, 1),
+            ("aliasIntUpdate", "getAndUpdate", kotlinPackage, 1),
+            ("aliasFetch", "fetchAndUpdate", kotlinPackage, 1),
+        ] {
+            let calls = memberCallExprIDs(named: alias, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == count)
+            for call in calls {
+                let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+                #expect(sema.symbols.symbol(chosen)?.fqName == package + [ctx.interner.intern(name)])
+                #expect(mode.matchesOrigin(of: chosen, in: ctx))
+            }
+        }
+    }
+
     @Test(arguments: [false, true])
     func javaLongNativeCompatibilityUsesOrdinaryCoreMembers(hasBundledSource: Bool) throws {
         let path = "java-atomic-long-native.kt"

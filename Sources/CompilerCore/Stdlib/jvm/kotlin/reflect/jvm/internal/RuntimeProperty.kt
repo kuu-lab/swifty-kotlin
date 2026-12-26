@@ -37,13 +37,13 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
             val signature = propertyNode.child(100).child(1)
             val fieldName = if (signature.has(1)) metadata.string(signature.number(1)) else name
             for (field in (ownerClass as java.lang.Class<*>).getDeclaredFields()) {
-                if (__jvmFieldName(field) == fieldName) {
-                    val isStatic = (__jvmFieldModifiers(field) and 8) != 0
+                if ((field as java.lang.reflect.Field).getName() == fieldName) {
+                    val isStatic = ((field as java.lang.reflect.Field).getModifiers() and 8) != 0
                     val arity = if (isStatic || bound) 0 else 1
                     if (args.size != arity) throw IllegalArgumentException("Callable expects $arity arguments, but ${args.size} were provided.")
                     __jvmSetAccessible(field, true)
                     val receiver = if (isStatic) null else if (bound) boundReceiver else args[0]
-                    return boxResult(__jvmFieldGet(field, receiver), metadata, resultType())
+                    return boxResult((field as java.lang.reflect.Field).get(receiver), metadata, resultType())
                 }
             }
             return super.callArray(args, unwrapException)
@@ -55,9 +55,9 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
         val signature = propertyNode.child(100).child(1)
         val fieldName = if (signature.has(1)) metadata.string(signature.number(1)) else name
         for (field in (fieldOwner as java.lang.Class<*>).getDeclaredFields()) {
-            if (__jvmFieldName(field) == fieldName && (__jvmFieldModifiers(field) and 8) != 0) {
+            if ((field as java.lang.reflect.Field).getName() == fieldName && ((field as java.lang.reflect.Field).getModifiers() and 8) != 0) {
                 __jvmSetAccessible(field, true)
-                return boxResult(__jvmFieldGet(field, null), metadata, resultType())
+                return boxResult((field as java.lang.reflect.Field).get(null), metadata, resultType())
             }
         }
         throw IllegalStateException("Missing reflected JVM const field: $fieldName")
@@ -66,8 +66,8 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
         val signature = metadata.propertySignature(propertyNode, 4)
         if (signature.isEmpty()) throw IllegalStateException("Property is immutable")
         val method = findMethod(ownerClass, signature)
-        val types = __jvmExecutableParams(method)
-        if ((__jvmExecutableModifiers(method) and 8) != 0) {
+        val types = (method as java.lang.reflect.Executable).getParameterTypes()
+        if (((method as java.lang.reflect.Executable).getModifiers() and 8) != 0) {
             if (types.size == 1) invokeMethod(method, null, arrayOf(adaptArgument(value, types[0])))
             else invokeMethod(method, null, arrayOf(adaptArgument(receiver, types[0]), adaptArgument(value, types[1])))
         } else invokeMethod(method, receiver, arrayOf(adaptArgument(value, types[0])))
@@ -87,11 +87,11 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
         if (signatureString == "<local>") return null
         val fieldName = name + "\$delegate"
         for (field in (ownerClass as java.lang.Class<*>).getDeclaredFields()) {
-            if (__jvmFieldName(field) == fieldName) {
-                if ((__jvmFieldModifiers(field) and 1) == 0) {
+            if ((field as java.lang.reflect.Field).getName() == fieldName) {
+                if (((field as java.lang.reflect.Field).getModifiers() and 1) == 0) {
                     throw IllegalPropertyDelegateAccessException(IllegalAccessException())
                 }
-                return __jvmFieldGet(field, if ((__jvmFieldModifiers(field) and 8) != 0) null else receiver)
+                return (field as java.lang.reflect.Field).get(if (((field as java.lang.reflect.Field).getModifiers() and 8) != 0) null else receiver)
             }
         }
         return null

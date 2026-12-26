@@ -304,11 +304,10 @@ struct MemberRuntimeDispatchTests {
         }
     }
 
-    @Test func testStringRuntimeDispatchPreservesConversionAndRegexThrowingPolicy() throws {
+    @Test func testStringRuntimeDispatchPreservesConversionThrowingPolicy() throws {
         for (member, arity, linkName, canThrow) in [
             ("toDouble", 0, "__kk_string_toDouble_flat", true),
             ("toDoubleOrNull", 0, "__kk_string_toDoubleOrNull_flat", false),
-            ("matches", 1, "__kk_string_matches_regex_flat", false),
         ] {
             let spec = try #require(LeanParser.stringRuntimeCall(memberName: member, arity: arity))
             #expect(spec.runtimeLinkName == linkName)
@@ -330,6 +329,11 @@ struct MemberRuntimeDispatchTests {
     }
 
     @Test func testStringRuntimeDispatchDoesNotOverrideSourceBackedMembers() {
+        for (memberName, arity) in [("toRegex", 0), ("matches", 1)] {
+            let key = MemberDispatchKey(receiverKind: .string, memberName: memberName, arity: arity)
+            #expect(MemberRuntimeDispatch.stringRuntimeCall(for: key) == nil)
+            #expect(LeanParser.stringRuntimeCall(memberName: memberName, arity: arity) == nil)
+        }
         for memberName in ["ifBlank", "ifEmpty"] {
             let key = MemberDispatchKey(receiverKind: .string, memberName: memberName, arity: 1)
             #expect(MemberRuntimeDispatch.stringRuntimeCall(for: key) == nil)

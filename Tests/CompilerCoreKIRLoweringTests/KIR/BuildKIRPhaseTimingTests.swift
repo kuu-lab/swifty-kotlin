@@ -8,17 +8,27 @@ import Testing
 struct BuildKIRPhaseTimingTests {
     @Test
     func timingPreservesMultifileKIRAndInitializerOrder() throws {
-        func build(timer: PhaseTimer?) throws -> String {
-            let inputs = ["/virtual/One.kt", "/virtual/Two.kt"]
-            let ctx = makeCompilationContext(inputs: inputs, includeStdlib: false)
-            _ = ctx.sourceManager.addFile(path: inputs[0], contents: Data("""
+        let inputs = ["/virtual/One.kt", "/virtual/Two.kt", "/virtual/Skipped.kt"]
+        let sources = [
+            Data("""
             val one = 1
             fun value(): Int = one
-            """.utf8))
-            _ = ctx.sourceManager.addFile(path: inputs[1], contents: Data("""
+            """.utf8),
+            Data("""
             val two = value()
             fun main(): Int = two
-            """.utf8))
+            """.utf8),
+            Data("fun skippedBundled(): Int = 3".utf8),
+        ]
+        func build(timer: PhaseTimer?, detailed: Bool = false) throws -> String {
+            let ctx = makeCompilationContext(
+                inputs: inputs, frontendFlags: detailed ? ["time-kir-files"] : [], includeStdlib: false
+            )
+            for (index, path) in inputs.enumerated() {
+                _ = ctx.sourceManager.addFile(
+                    path: path, contents: sources[index], origin: index == 2 ? .bundledStdlib : .user
+                )
+            }
             try runSema(ctx)
             if let timer { ctx.installPhaseTimer(timer) }
             timer?.beginPhase("BuildKIR")
@@ -40,6 +50,41 @@ struct BuildKIRPhaseTimingTests {
             "prepareInitializerCalls", "lowerImportedKlibs", "synthesizeLibraryInitializer",
             "finalizeTopLevelInitializers", "finalizeGeneratedDeclarations",
         ])
+        let ordinaryFiles = try #require(phase.subRecords.first { $0.name == "lowerSourceFiles" })
+        let ordinarySkipped = try #require(phase.subRecords.first { $0.name == "skippedBundledFiles" })
+        #expect(ordinaryFiles.subRecords.isEmpty)
+        #expect(ordinarySkipped.subRecords.isEmpty)
+
+        let detailedTimer = PhaseTimer()
+        #expect(try build(timer: detailedTimer, detailed: true) == unmeasured)
+        #expect(try build(timer: nil, detailed: true) == unmeasured)
+        let detailedPhase = try #require(detailedTimer.phaseRecords.first)
+        #expect(detailedPhase.subRecords.map(\.name) == phase.subRecords.map(\.name))
+        let lowered = try #require(detailedPhase.subRecords.first { $0.name == "lowerSourceFiles" })
+        let skipped = try #require(detailedPhase.subRecords.first { $0.name == "skippedBundledFiles" })
+        #expect(lowered.subRecords.count == 2)
+        #expect(skipped.subRecords.count == 1)
+
+        func prefix(_ index: Int, status: String) -> String {
+            let path = FileFingerprint.sha256Hex(Data(inputs[index].utf8))
+            let source = FileFingerprint.sha256Hex(sources[index])
+            return "sourceFile.\(status).id\(index).path\(path).sha\(source)"
+        }
+        for (index, row) in lowered.subRecords.enumerated() {
+            let key = prefix(index, status: "lowered")
+            #expect(row.name.hasPrefix(key + ".decl"))
+            let counts = row.name.dropFirst(key.count).split(separator: ".")
+            #expect(counts.count == 3)
+            for (component, label) in zip(counts, ["decl", "expr", "fileDecl"]) {
+                #expect(component.hasPrefix(label))
+                let count = try #require(Int(component.dropFirst(label.count)))
+                #expect(count > 0)
+            }
+            #expect(row.endTime >= row.startTime)
+        }
+        let omitted = try #require(skipped.subRecords.first)
+        #expect(omitted.name == prefix(2, status: "skipped") + ".decl0.expr0.fileDecl0")
+        #expect(omitted.durationNanos == 0)
     }
 }
 #endif

@@ -998,6 +998,14 @@ struct WasmCodegenTests {
     }
 
     @Test
+    func characterCodeHelperHasOneArgument() {
+        #expect(WasmRuntimeHelpers.isEmittedHelperName("kk_char_code"))
+        #expect(WasmRuntimeHelpers.isEmittedHelperName("kk_char_code", argumentCount: 1))
+        #expect(!WasmRuntimeHelpers.isEmittedHelperName("kk_char_code", argumentCount: 0))
+        #expect(!WasmRuntimeHelpers.isEmittedHelperName("kk_char_code", argumentCount: 2))
+    }
+
+    @Test
     func characterDigitValueHandlesUnicodeDecimalsAndActualCharCodeUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -1724,6 +1732,79 @@ struct WasmCodegenTests {
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))
         #expect(output.stdout == "41 cases, 0 mismatches, 0 wrong types, 15 valid controls\n")
+    }
+
+    @Test
+    func exitProcessUsesWASIHostExitAndNeverReturns() throws {
+        let name = "__kk_system_exitProcess"
+        #expect(WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: 1))
+        #expect(!WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: 0))
+        #expect(!WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: 2))
+
+        func module(status: Int64, includeMarkers: Bool) -> (KIRModule, SymbolID) {
+            let arena = KIRArena(), main = SymbolID(rawValue: 1)
+            let before = arena.appendExpr(.unit)
+            let value = arena.appendExpr(.unit)
+            let after = arena.appendExpr(.unit)
+            var body: [KIRInstruction] = []
+            if includeMarkers {
+                body.append(.constValue(result: before, value: .intLiteral(11)))
+                body.append(.call(callee: interner.intern("__kk_wasm_println_int"), arguments: [before], result: nil, canThrow: false))
+            }
+            body.append(.constValue(result: value, value: .intLiteral(status)))
+            body.append(.call(callee: interner.intern(name), arguments: [value], result: nil, canThrow: false))
+            // Direct KIR deliberately leaves a post-call marker. Nothing's
+            // host exit must make it unreachable, even if the caller has not
+            // separately terminated its block.
+            if includeMarkers {
+                body.append(.constValue(result: after, value: .intLiteral(99)))
+                body.append(.call(callee: interner.intern("__kk_wasm_println_int"), arguments: [after], result: nil, canThrow: false))
+            }
+            body.append(.returnUnit)
+            let decl = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+            return (KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [decl])], arena: arena), main)
+        }
+
+        for status: Int64 in [0, 23, 255, 256, -1, Int64(Int32.min), Int64(Int32.max)] {
+            let (kir, entry) = module(status: status, includeMarkers: true)
+            let diagnostics = DiagnosticEngine()
+            let emission = try WasmEmitter().emitModule(module: kir, interner: interner, symbols: nil, types: nil,
+                entrySymbol: entry, target: .wasmWASI, diagnostics: diagnostics)
+            #expect(!diagnostics.hasError)
+            #expect(emission.stubbedCallees.isEmpty)
+            if let run = try runUnderNode(emission.bytes) {
+                #expect(run.status == Int32(truncatingIfNeeded: status) & 0xff, Comment(rawValue: run.stderr))
+                #expect(run.stdout == "11\n")
+            }
+
+            if status == 23, let run = try runUnderNode(emission.bytes, script: """
+            import assert from "node:assert/strict";
+            import fs from "node:fs";
+            let exits = 0;
+            const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), {
+              wasi_snapshot_preview1: {
+                fd_write: () => 0,
+                proc_exit: status => { assert.equal(status, 23); exits++; }
+              }
+            });
+            assert.throws(() => instance.exports._start(), WebAssembly.RuntimeError);
+            assert.equal(exits, 1);
+            console.log("trapped");
+            """) {
+                #expect(run.status == 0, Comment(rawValue: run.stderr))
+                #expect(run.stdout == "trapped\n")
+            }
+        }
+
+        // A JS module has no proc_exit host contract. It must remain an
+        // explicitly reported unsupported callee, not acquire a fake WASI import.
+        let (kir, entry) = module(status: 23, includeMarkers: false)
+        let diagnostics = DiagnosticEngine()
+        let js = try WasmEmitter().emitModule(module: kir, interner: interner, symbols: nil, types: nil,
+            entrySymbol: entry, target: .wasmJS, diagnostics: diagnostics)
+        #expect(js.stubbedCallees == [name])
+        #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-WASM-0001" })
+        #expect(!String(decoding: js.bytes, as: UTF8.self).contains("proc_exit"))
     }
 
     @Test
