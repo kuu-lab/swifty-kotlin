@@ -6,12 +6,16 @@ import Testing
 private func expectLegacyPrimitiveArrayMembers(
     _ ctx: CompilationContext,
     ownerFQName: [InternedString],
-    valueType: TypeID
+    valueType: TypeID,
+    mode: NativeStdlibOwnershipMode = .source
 ) throws {
     let sema = try #require(ctx.sema)
     let ast = try #require(ctx.ast)
     let owner = try #require(sema.symbols.lookupNominal(fqName: ownerFQName))
     let indexType = sema.types.intType
+    let names = KnownCompilerNames(interner: ctx.interner)
+    #expect(names.atomicScalarFactoryFQNames.contains(ownerFQName))
+    #expect(!names.atomicMigrationReceiverFQNames.contains(ownerFQName))
     for (name, alias, labels) in [
         ("loadAt", "aliasLoad", ["index"]),
         ("storeAt", "aliasStore", ["index", "value"]),
@@ -32,7 +36,7 @@ private func expectLegacyPrimitiveArrayMembers(
             .filter { sema.symbols.symbol($0)?.kind == .function }
         let member = try #require(members.count == 1 ? members.first : nil)
         #expect(sema.symbols.parentSymbol(for: member) == owner)
-        #expect(sema.symbols.isSourceBackedSymbol(member))
+        #expect(mode.matchesOrigin(of: member, in: ctx))
         #expect(!sema.symbols.isSyntheticStubSymbol(member))
         let signature = try #require(sema.symbols.functionSignature(for: member))
         #expect(signature.parameterTypes == [indexType] + Array(repeating: valueType, count: labels.count - 1))
@@ -50,18 +54,78 @@ private func expectLegacyPrimitiveArrayMembers(
         let chosen = try #require(sema.bindings.callBinding(for: aliasCall)?.chosenCallee)
         #expect(chosen != member)
         #expect(sema.symbols.symbol(chosen)?.fqName == Array(ownerFQName.dropLast()) + [interned])
-        #expect(sema.symbols.isSourceBackedSymbol(chosen))
+        #expect(mode.matchesOrigin(of: chosen, in: ctx))
     }
 }
 
 @Suite
 struct AtomicLongArrayCompareAndExchangeSourceTests {
+
+    @Test(arguments: ["Int", "Long"])
+    func legacyArrayArtifactUsesOrdinaryMembersAndExplicitAliases(kind: String) throws {
+        let literal = kind == "Long" ? "1L" : "1"
+        let ctx = try NativeStdlibOwnershipMode.artifact.context(for: """
+            @file:OptIn(kotlin.ExperimentalStdlibApi::class)
+            import kotlin.concurrent.Atomic\(kind)Array
+            import kotlin.concurrent.loadAt as aliasLoad
+            import kotlin.concurrent.storeAt as aliasStore
+            import kotlin.concurrent.get as aliasGet
+            import kotlin.concurrent.set as aliasSet
+            import kotlin.concurrent.exchangeAt as aliasExchange
+            import kotlin.concurrent.compareAndSetAt as aliasCAS
+            import kotlin.concurrent.compareAndExchangeAt as aliasCAX
+            import kotlin.concurrent.fetchAndAddAt as aliasOldAdd
+            import kotlin.concurrent.addAndFetchAt as aliasNewAdd
+            import kotlin.concurrent.fetchAndIncrementAt as aliasOldInc
+            import kotlin.concurrent.incrementAndFetchAt as aliasNewInc
+            import kotlin.concurrent.fetchAndDecrementAt as aliasOldDec
+            import kotlin.concurrent.decrementAndFetchAt as aliasNewDec
+            fun probe(a: Atomic\(kind)Array) {
+                a.loadAt(index = 0)
+                a.storeAt(index = 0, value = \(literal))
+                a.get(index = 0)
+                a.set(index = 0, value = \(literal))
+                a.exchangeAt(index = 0, newValue = \(literal))
+                a.compareAndSetAt(index = 0, expectedValue = \(literal), update = \(literal))
+                a.compareAndExchangeAt(index = 0, expectedValue = \(literal), update = \(literal))
+                a.fetchAndAddAt(index = 0, delta = \(literal))
+                a.addAndFetchAt(index = 0, delta = \(literal))
+                a.fetchAndIncrementAt(index = 0)
+                a.incrementAndFetchAt(index = 0)
+                a.fetchAndDecrementAt(index = 0)
+                a.decrementAndFetchAt(index = 0)
+                a.aliasLoad(0)
+                a.aliasStore(0, \(literal))
+                a.aliasGet(0)
+                a.aliasSet(0, \(literal))
+                a.aliasExchange(0, \(literal))
+                a.aliasCAS(0, \(literal), \(literal))
+                a.aliasCAX(0, \(literal), \(literal))
+                a.aliasOldAdd(0, \(literal))
+                a.aliasNewAdd(0, \(literal))
+                a.aliasOldInc(0)
+                a.aliasNewInc(0)
+                a.aliasOldDec(0)
+                a.aliasNewDec(0)
+            }
+            """)
+        let sema = try #require(ctx.sema)
+        try expectLegacyPrimitiveArrayMembers(
+            ctx, ownerFQName: ["kotlin", "concurrent", "Atomic\(kind)Array"].map(ctx.interner.intern),
+            valueType: kind == "Long" ? sema.types.longType : sema.types.intType,
+            mode: .artifact
+        )
+    }
+
     @Test
     func canonicalLongArrayCompareAndExchangeUsesMemberAndKeepsOldImports() throws {
         let ctx = try semaContext(from: """
             @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import java.util.concurrent.atomic.AtomicIntegerArray as JavaAtomicIntegerArray
             import java.util.concurrent.atomic.AtomicLongArray as JavaAtomicLongArray
             import java.util.concurrent.atomic.compareAndExchangeAt as javaCAX
+            import java.util.concurrent.atomic.compareAndSetAt as javaCAS
+            import java.util.concurrent.atomic.exchangeAt as javaExchange
             import kotlin.concurrent.atomics.AtomicLongArray
             import kotlin.concurrent.atomics.compareAndExchangeAt
             import kotlin.concurrent.atomics.compareAndExchangeAt as legacyCAX
@@ -74,6 +138,25 @@ struct AtomicLongArrayCompareAndExchangeSourceTests {
                 array.legacyCAX(update = 4294967297L, expectedValue = 0L, index = 0)
             fun java(array: JavaAtomicLongArray): Long =
                 array.javaCAX(update = 4294967297L, expectedValue = 0L, index = 0)
+            fun javaIntDirect(array: JavaAtomicIntegerArray): Boolean {
+                array.exchangeAt(index = 0, newValue = 7)
+                array.compareAndExchangeAt(index = 0, expectedValue = 7, update = 8)
+                return array.compareAndSetAt(index = 0, expectedValue = 8, update = 9)
+            }
+            fun javaLongDirect(array: JavaAtomicLongArray): Boolean {
+                array.exchangeAt(index = 0, newValue = 7L)
+                array.compareAndExchangeAt(index = 0, expectedValue = 7L, update = 8L)
+                return array.compareAndSetAt(index = 0, expectedValue = 8L, update = 9L)
+            }
+            fun javaIntAliases(array: JavaAtomicIntegerArray): Boolean {
+                array.javaExchange(index = 0, newValue = 7)
+                array.javaCAX(index = 0, expectedValue = 7, update = 8)
+                return array.javaCAS(index = 0, expectedValue = 8, update = 9)
+            }
+            fun javaLongAliases(array: JavaAtomicLongArray): Boolean {
+                array.javaExchange(index = 0, newValue = 7L)
+                return array.javaCAS(index = 0, expectedValue = 8L, update = 9L)
+            }
             """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         try #require(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
         let sema = try #require(ctx.sema)
@@ -98,7 +181,9 @@ struct AtomicLongArrayCompareAndExchangeSourceTests {
             }
         }
 
-        let members = try callees(named: "compareAndExchangeAt")
+        let members = try callees(named: "compareAndExchangeAt").filter {
+            symbols.symbol($0)?.fqName.starts(with: package) == true
+        }
         try #require(members.count == 2)
         let member = members[0]
         #expect(symbols.lookupAll(fqName: owner + [memberName])
@@ -112,10 +197,92 @@ struct AtomicLongArrayCompareAndExchangeSourceTests {
         #expect(legacy != member)
         #expect(symbols.symbol(legacy)?.fqName == package + [memberName])
 
+        let javaPackage = ["java", "util", "concurrent", "atomic"].map(ctx.interner.intern)
+        let indexType = sema.types.intType
+        for (name, alias, labels) in [
+            ("exchangeAt", "javaExchange", ["index", "newValue"]),
+            ("compareAndExchangeAt", "javaCAX", ["index", "expectedValue", "update"]),
+            ("compareAndSetAt", "javaCAS", ["index", "expectedValue", "update"]),
+        ] {
+            let interned = ctx.interner.intern(name)
+            var expectedMembers: Set<SymbolID> = []
+            let aliases = try callees(named: alias)
+            #expect(aliases.count == 2)
+            for (className, valueType) in [
+                ("AtomicIntegerArray", sema.types.intType),
+                ("AtomicLongArray", sema.types.longType),
+            ] {
+                let fqName = javaPackage + [ctx.interner.intern(className)]
+                let owner = try #require(symbols.lookupNominal(fqName: fqName))
+                let candidates = symbols.lookupAll(fqName: fqName + [interned])
+                    .filter { symbols.symbol($0)?.kind == .function }
+                let member = try #require(candidates.count == 1 ? candidates.first : nil)
+                #expect(symbols.parentSymbol(for: member) == owner)
+                #expect(symbols.isSourceBackedSymbol(member))
+                #expect(!symbols.isSyntheticStubSymbol(member))
+                let signature = try #require(symbols.functionSignature(for: member))
+                let parameterTypes = [indexType] + Array(repeating: valueType, count: labels.count - 1)
+                #expect(signature.parameterTypes == parameterTypes)
+                let result = name == "compareAndSetAt" ? sema.types.booleanType : valueType
+                #expect(signature.returnType == result)
+                #expect(signature.valueParameterSymbols.compactMap { symbols.symbol($0)?.name }.map(ctx.interner.resolve) == labels)
+                expectedMembers.insert(member)
+                let aliasesOfType = aliases.filter { symbols.functionSignature(for: $0)?.parameterTypes == parameterTypes }
+                let aliasMember = try #require(aliasesOfType.count == 1 ? aliasesOfType.first : nil)
+                #expect(aliasMember != member)
+                #expect(symbols.symbol(aliasMember)?.fqName == javaPackage + [interned])
+                #expect(symbols.isSourceBackedSymbol(aliasMember))
+            }
+            let direct = try callees(named: name).filter {
+                symbols.symbol($0)?.fqName.starts(with: javaPackage) == true
+            }
+            #expect(direct.count == 2)
+            #expect(Set(direct) == expectedMembers)
+        }
+
         let java = try #require(callees(named: "javaCAX").first)
         #expect(symbols.symbol(java)?.fqName ==
             ["java", "util", "concurrent", "atomic", "compareAndExchangeAt"].map(ctx.interner.intern))
         #expect(symbols.functionSignature(for: java)?.returnType == sema.types.longType)
+
+    }
+}
+
+private func expectJavaPrimitiveArrayLoadStoreMembers(
+    _ ctx: CompilationContext,
+    ownerFQName: [InternedString],
+    valueType: TypeID
+) throws {
+    let sema = try #require(ctx.sema)
+    let ast = try #require(ctx.ast)
+    let owner = try #require(sema.symbols.lookupNominal(fqName: ownerFQName))
+    let index = sema.types.intType
+    for (name, alias, labels, parameters, result) in [
+        ("loadAt", "aliasLoad", ["index"], [index], valueType),
+        ("storeAt", "aliasStore", ["index", "value"], [index, valueType], sema.types.unitType),
+    ] {
+        let interned = ctx.interner.intern(name)
+        let members = sema.symbols.lookupAll(fqName: ownerFQName + [interned])
+            .filter { sema.symbols.symbol($0)?.kind == .function }
+        let member = try #require(members.count == 1 ? members.first : nil)
+        #expect(sema.symbols.parentSymbol(for: member) == owner)
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        #expect(!sema.symbols.isSyntheticStubSymbol(member))
+        let signature = try #require(sema.symbols.functionSignature(for: member))
+        #expect(signature.parameterTypes == parameters)
+        #expect(signature.returnType == result)
+        #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve) == labels)
+        let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        let call = try #require(calls.count == 1 ? calls.first : nil)
+        #expect(sema.bindings.callBinding(for: call)?.chosenCallee == member)
+        let aliases = memberCallExprIDs(named: alias, in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        let aliasCall = try #require(aliases.count == 1 ? aliases.first : nil)
+        let chosen = try #require(sema.bindings.callBinding(for: aliasCall)?.chosenCallee)
+        #expect(chosen != member)
+        #expect(sema.symbols.symbol(chosen)?.fqName == Array(ownerFQName.dropLast()) + [interned])
+        #expect(sema.symbols.isSourceBackedSymbol(chosen))
     }
 }
 
@@ -126,10 +293,20 @@ struct AtomicIntArraySourceMigrationTests {
         let ctx = try semaContext(from: """
             @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
             import java.util.concurrent.atomic.AtomicIntegerArray as JavaInts
+            import java.util.concurrent.atomic.loadAt as aliasLoad
+            import java.util.concurrent.atomic.storeAt as aliasStore
             import kotlin.concurrent.atomics.AtomicIntArray as KotlinInts
 
             fun javaPositional(n: Int): JavaInts = JavaInts(n)
             fun javaNamed(n: Int): JavaInts = JavaInts(size = n)
+            fun direct(array: JavaInts): Int {
+                array.storeAt(index = 0, value = 7)
+                return array.loadAt(index = 0)
+            }
+            fun explicitAliases(array: JavaInts): Int {
+                array.aliasStore(index = 0, value = 7)
+                return array.aliasLoad(index = 0)
+            }
             fun kotlinFactory(n: Int): KotlinInts = KotlinInts(n)
             """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         try #require(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
@@ -163,6 +340,7 @@ struct AtomicIntArraySourceMigrationTests {
         }
 
         #expect(try chosenCalls(named: "JavaInts") == [constructor, constructor])
+        try expectJavaPrimitiveArrayLoadStoreMembers(ctx, ownerFQName: javaOwner, valueType: sema.types.intType)
         let kotlinCalls = try chosenCalls(named: "KotlinInts")
         try #require(kotlinCalls.count == 1)
         let factory = kotlinCalls[0]
@@ -503,10 +681,20 @@ struct AtomicLongArrayCanonicalSourceMigrationTests {
         let ctx = try semaContext(from: """
             @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
             import java.util.concurrent.atomic.AtomicLongArray as JavaLongs
+            import java.util.concurrent.atomic.loadAt as aliasLoad
+            import java.util.concurrent.atomic.storeAt as aliasStore
             import kotlin.concurrent.atomics.AtomicLongArray as KotlinLongs
 
             fun javaPositional(n: Int): JavaLongs = JavaLongs(n)
             fun javaNamed(n: Int): JavaLongs = JavaLongs(size = n)
+            fun direct(array: JavaLongs): Long {
+                array.storeAt(index = 0, value = 7L)
+                return array.loadAt(index = 0)
+            }
+            fun explicitAliases(array: JavaLongs): Long {
+                array.aliasStore(index = 0, value = 7L)
+                return array.aliasLoad(index = 0)
+            }
             fun kotlinFactory(n: Int): KotlinLongs = KotlinLongs(n)
             """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         try #require(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
@@ -540,6 +728,7 @@ struct AtomicLongArrayCanonicalSourceMigrationTests {
         }
 
         #expect(try chosenCalls(named: "JavaLongs") == [constructor, constructor])
+        try expectJavaPrimitiveArrayLoadStoreMembers(ctx, ownerFQName: javaOwner, valueType: sema.types.longType)
         let kotlinCalls = try chosenCalls(named: "KotlinLongs")
         try #require(kotlinCalls.count == 1)
         let factory = kotlinCalls[0]
@@ -1783,5 +1972,133 @@ struct AtomicLongArrayCompareAndSetSourceTests {
         #expect(symbols.symbol(java)?.fqName ==
             ["java", "util", "concurrent", "atomic", "compareAndSetAt"].map(ctx.interner.intern))
         #expect(symbols.functionSignature(for: java)?.returnType == sema.types.booleanType)
+    }
+}
+
+@Suite(.serialized)
+struct JavaAtomicReferenceArraySourceTests {
+    @Test(arguments: [false, true])
+    func nullableClassGenericMembersUseOrdinarySourceWhenBundled(hasBundledSource: Bool) throws {
+        let path = "java-atomic-reference-array.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            import java.util.concurrent.atomic.AtomicReferenceArray
+
+            fun make() { val a = AtomicReferenceArray<Int>(size = 2); a.size }
+
+            fun <T> probe(a: AtomicReferenceArray<T>, value: T?): T? {
+                a.loadAt(index = 0)
+                a.storeAt(index = 0, value = null)
+                a.get(index = 0)
+                a.set(index = 0, value = value)
+                a.exchangeAt(index = 0, newValue = null)
+                a.compareAndSetAt(index = 0, expect = null, update = value)
+                return a.compareAndExchangeAt(index = 0, expect = value, update = null)
+            }
+
+            fun indexed(a: AtomicReferenceArray<Int>): Int? {
+                a[0] = null
+                return a[0]
+            }
+            """.utf8))
+        if hasBundledSource {
+            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
+                path.deletingLastPathComponent()
+            }
+            let source = try Data(contentsOf: root.appendingPathComponent(
+                "Sources/CompilerCore/Stdlib/java/util/concurrent/atomic/AtomicReferenceArray.kt"
+            ))
+            _ = ctx.sourceManager.addFile(path: "java-atomic-reference-array-bundled.kt", contents: source, origin: .bundledStdlib)
+        }
+        try runToLowering(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let symbols = sema.symbols
+        let fqName = ["java", "util", "concurrent", "atomic", "AtomicReferenceArray"].map(ctx.interner.intern)
+        let owner = try #require(symbols.lookupNominal(fqName: fqName))
+        #expect(symbols.isSourceBackedSymbol(owner) == hasBundledSource)
+        let typeParameter = try #require(sema.types.allTypeParameterSymbols(for: owner).first)
+        let constructors = symbols.lookupAll(fqName: fqName + [ctx.interner.intern("<init>")]).filter {
+            symbols.symbol($0)?.kind == .constructor
+        }
+        let ctor = try #require(constructors.count == 1 ? constructors.first : nil)
+        #expect(symbols.isSourceBackedSymbol(ctor) == hasBundledSource)
+        let ctorSignature = try #require(symbols.functionSignature(for: ctor))
+        #expect(ctorSignature.parameterTypes == [sema.types.intType])
+        #expect(ctorSignature.classTypeParameterCount == 1)
+
+        var physicalArities: [String: Int] = [:]
+        let expected: [(String, [String])] = [
+            ("loadAt", ["index"]), ("storeAt", ["index", "value"]),
+            ("get", ["index"]), ("set", ["index", "value"]),
+            ("exchangeAt", ["index", "newValue"]),
+            ("compareAndSetAt", ["index", "expect", "update"]),
+            ("compareAndExchangeAt", ["index", "expect", "update"]),
+        ]
+        for (name, labels) in expected {
+            let members = symbols.lookupAll(fqName: fqName + [ctx.interner.intern(name)]).filter {
+                symbols.symbol($0)?.kind == .function
+            }
+            let member = try #require(members.count == 1 ? members.first : nil, "\(name)")
+            #expect(symbols.parentSymbol(for: member) == owner)
+            #expect(symbols.isSourceBackedSymbol(member) == hasBundledSource)
+            let signature = try #require(symbols.functionSignature(for: member))
+            #expect(signature.classTypeParameterCount == 1)
+            #expect(signature.typeParameterSymbols == [typeParameter])
+            #expect(signature.parameterTypes.first == sema.types.intType)
+            #expect(signature.valueParameterSymbols.compactMap { symbols.symbol($0)?.name }.map(ctx.interner.resolve) == labels)
+            for parameter in signature.parameterTypes.dropFirst() {
+                guard case let .typeParam(type) = sema.types.kind(of: parameter) else {
+                    Issue.record("\(name) must accept the nullable class type parameter")
+                    continue
+                }
+                #expect(type.symbol == typeParameter)
+                #expect(type.nullability == .nullable)
+            }
+            if name == "storeAt" || name == "set" {
+                #expect(signature.returnType == sema.types.unitType)
+            } else if name == "compareAndSetAt" {
+                #expect(signature.returnType == sema.types.booleanType)
+            } else {
+                guard case let .typeParam(result) = sema.types.kind(of: signature.returnType) else {
+                    Issue.record("\(name) must return the nullable class type parameter")
+                    continue
+                }
+                #expect(result.symbol == typeParameter)
+                #expect(result.nullability == .nullable)
+            }
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(!calls.isEmpty)
+            #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
+            let link = try #require(symbols.externalLinkName(for: member))
+            physicalArities[link] = labels.count + 1
+        }
+        let module = try #require(ctx.kir)
+        let ctorLink = try #require(symbols.externalLinkName(for: ctor))
+        let makeBody = try findKIRFunctionBody(named: "make", in: module, interner: ctx.interner)
+        let constructionCalls = makeBody.filter {
+            guard case let .call(symbol, callee, args, _, canThrow, thrownResult, _, _) = $0,
+                  (symbol.flatMap(symbols.externalLinkName(for:)) ?? ctx.interner.resolve(callee)) == ctorLink
+            else { return false }
+            #expect(args.count == 1)
+            #expect(!canThrow)
+            #expect(thrownResult == nil)
+            return true
+        }
+        #expect(constructionCalls.count == 1)
+        let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
+        var seen: Set<String> = []
+        for instruction in body {
+            guard case let .call(symbol, callee, args, _, canThrow, thrownResult, _, _) = instruction else { continue }
+            let link = symbol.flatMap(symbols.externalLinkName(for:)) ?? ctx.interner.resolve(callee)
+            guard let arity = physicalArities[link] else { continue }
+            seen.insert(link)
+            #expect(args.count == arity)
+            #expect(!canThrow)
+            #expect(thrownResult == nil)
+        }
+        #expect(seen == Set(physicalArities.keys))
     }
 }
