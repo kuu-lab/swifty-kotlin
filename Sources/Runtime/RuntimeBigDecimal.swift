@@ -59,6 +59,14 @@ func runtimeBigDecimalParts(_ source: String) throws -> RuntimeBigDecimalParts {
 }
 
 private func runtimeNormalizeMagnitude(_ digits: String) -> String {
+    let bytes = digits.utf8
+    let firstNonzero = bytes.firstIndex(where: { $0 != 48 }) ?? bytes.endIndex
+    if firstNonzero == bytes.endIndex { return "0" }
+    if let index = firstNonzero.samePosition(in: digits) {
+        return index == digits.startIndex ? digits : String(digits[index...])
+    }
+    // The legacy parser can accept a grapheme beginning with a zero byte.
+    // Preserve Character-based normalization when that byte isn't a boundary.
     let trimmed = digits.drop(while: { $0 == "0" })
     return trimmed.isEmpty ? "0" : String(trimmed)
 }
@@ -66,21 +74,26 @@ private func runtimeNormalizeMagnitude(_ digits: String) -> String {
 private func runtimeCompareMagnitudes(_ lhs: String, _ rhs: String) -> Int {
     let left = runtimeNormalizeMagnitude(lhs)
     let right = runtimeNormalizeMagnitude(rhs)
-    if left.count != right.count {
-        return left.count < right.count ? -1 : 1
+    let leftCount = left.count
+    let rightCount = right.count
+    if leftCount != rightCount {
+        return leftCount < rightCount ? -1 : 1
     }
     if left == right { return 0 }
     return left < right ? -1 : 1
 }
 
 private func runtimeAddMagnitudes(_ lhs: String, _ rhs: String) -> String {
-    let left = Array(lhs.utf8.reversed())
-    let right = Array(rhs.utf8.reversed())
+    var left = lhs.utf8.reversed().makeIterator()
+    var right = rhs.utf8.reversed().makeIterator()
     var result: [UInt8] = []
     var carry = 0
-    for index in 0 ..< max(left.count, right.count) {
-        let a = index < left.count ? Int(left[index] - 48) : 0
-        let b = index < right.count ? Int(right[index] - 48) : 0
+    while true {
+        let leftByte = left.next()
+        let rightByte = right.next()
+        guard leftByte != nil || rightByte != nil else { break }
+        let a = leftByte.map { Int($0 - 48) } ?? 0
+        let b = rightByte.map { Int($0 - 48) } ?? 0
         let sum = a + b + carry
         result.append(UInt8(sum % 10) + 48)
         carry = sum / 10
@@ -91,13 +104,13 @@ private func runtimeAddMagnitudes(_ lhs: String, _ rhs: String) -> String {
 
 /// Subtract rhs from lhs. The caller must ensure lhs >= rhs.
 private func runtimeSubtractMagnitudes(_ lhs: String, _ rhs: String) -> String {
-    let left = Array(lhs.utf8.reversed())
-    let right = Array(rhs.utf8.reversed())
+    var left = lhs.utf8.reversed().makeIterator()
+    var right = rhs.utf8.reversed().makeIterator()
     var result: [UInt8] = []
     var borrow = 0
-    for index in left.indices {
-        var digit = Int(left[index] - 48) - borrow
-        let subtrahend = index < right.count ? Int(right[index] - 48) : 0
+    while let leftByte = left.next() {
+        var digit = Int(leftByte - 48) - borrow
+        let subtrahend = right.next().map { Int($0 - 48) } ?? 0
         if digit < subtrahend {
             digit += 10
             borrow = 1
@@ -132,7 +145,7 @@ private func runtimeMultiplyMagnitudes(_ lhs: String, _ rhs: String) -> String {
         }
     }
     while result.count > 1, result.last == 0 { result.removeLast() }
-    return String(result.reversed().map { Character(String($0)) })
+    return String(decoding: result.reversed().map { UInt8($0) + 48 }, as: UTF8.self)
 }
 
 private func runtimeDivideMagnitudes(_ dividend: String, _ divisor: String) -> (String, String) {

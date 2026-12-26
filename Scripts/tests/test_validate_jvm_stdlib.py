@@ -157,6 +157,44 @@ public class JDKChild implements java.util.Comparator<String> {
     def audit(self):
         return subprocess.run([sys.executable, str(AUDIT), str(self.root)], capture_output=True, text=True)
 
+    def test_binary_name_must_match_classpath_entry(self):
+        # Supplementary names are valid JVM class names. Use the decoded
+        # binary name, not lossy UTF-8 replacement or a filename heuristic.
+        source = self.root / "𐐀.java"
+        source.write_text("package kotlin.probe; public class 𐐀 { public static int value() { return 42; } }")
+        consumer = self.root / "EntryConsumer.java"
+        consumer.write_text("public class EntryConsumer { public static void main(String[] args) { System.out.println(kotlin.probe.𐐀.value()); } }")
+        self.compile(source, consumer)
+        proper = self.root / "kotlin/probe/𐐀.class"
+        wrong = self.root / "wrong/𐐀.class"
+        wrong.parent.mkdir()
+        def jar(name):
+            artifact = self.root / name
+            with zipfile.ZipFile(artifact, "w") as archive:
+                for path in sorted(self.root.rglob("*.class")):
+                    archive.write(path, path.relative_to(self.root).as_posix())
+            return artifact
+        def audit(path):
+            return subprocess.run([sys.executable, str(AUDIT), str(path)], capture_output=True, text=True)
+        def run(path):
+            return subprocess.run(["java", "-cp", str(path), "EntryConsumer"], capture_output=True, text=True)
+        good = jar("good.jar")
+        for path in (self.root, good):
+            self.assertEqual(audit(path).returncode, 0)
+            runtime = run(path)
+            self.assertEqual(runtime.returncode, 0, runtime.stderr)
+            self.assertEqual(runtime.stdout.strip(), "42")
+        proper.rename(wrong)
+        misplaced = jar("misplaced.jar")
+        for path in (self.root, misplaced):
+            runtime = run(path)
+            self.assertNotEqual(runtime.returncode, 0)
+            self.assertIn("NoClassDefFoundError", runtime.stderr)
+            result = audit(path)
+            with self.subTest(path=path):
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("class entry 'wrong/𐐀.class' does not match binary name 'kotlin/probe/𐐀.class'", result.stderr)
+
     def test_string_literals_and_real_inherited_jdk_methods(self):
         result = self.audit()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -294,6 +332,39 @@ public record RecordConsumer(@ComponentMarker String value) {}""")
         result = self.audit()
         self.assertEqual(result.returncode, 1)
         self.assertIn("missing class kotlin/probe/Ghost", result.stderr)
+
+
+    def audit_artifacts(self, *paths):
+        return subprocess.run([sys.executable, str(AUDIT), *map(str, paths)], capture_output=True, text=True)
+
+    def test_empty_artifacts_are_not_successful_linkage_audits(self):
+        empty_dir = self.root / "empty"
+        empty_dir.mkdir()
+        empty_jar = self.root / "empty.jar"
+        with zipfile.ZipFile(empty_jar, "w") as archive:
+            archive.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n")
+        for artifact in (empty_dir, empty_jar):
+            for paths in ((artifact,), (self.root, artifact)):
+                with self.subTest(paths=paths):
+                    result = self.audit_artifacts(*paths)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn("no classes found in JVM artifact", result.stderr)
+                    self.assertNotIn("0 unresolved references", result.stdout)
+
+    def test_primary_artifact_must_contain_kotlin_runtime_classes(self):
+        plain = self.root / "Plain.java"
+        plain.write_text("public class Plain {}")
+        self.compile(plain)
+        plain_jar = self.root / "plain.jar"
+        with zipfile.ZipFile(plain_jar, "w") as archive:
+            archive.write(self.root / "Plain.class", "Plain.class")
+        result = self.audit_artifacts(plain_jar)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no Kotlin runtime classes", result.stderr)
+        # A non-Kotlin consumer is valid when the primary stdlib is present.
+        result = self.audit_artifacts(self.root, plain_jar)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("0 unresolved references", result.stdout)
 
 
 if __name__ == "__main__":

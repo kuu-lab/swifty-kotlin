@@ -1,4 +1,4 @@
-import ParserProofs.DeclarationValidationPlans
+import ParserProofs.StatementAndDeclarationShapePlans
 
 set_option warningAsError true
 

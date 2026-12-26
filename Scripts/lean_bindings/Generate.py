@@ -1,4 +1,5 @@
 """Generate fixed-record bindings from Lean's elaborated function and field types."""
+from collections import Counter
 import hashlib
 import json
 import re
@@ -14,6 +15,7 @@ from FieldTypes import (
     lean_ctor_name,
     lean_ident,
     lean_qualified_name,
+    register_enum,
     render_swift_enums,
     swift_enum_type,
     swift_ident,
@@ -55,7 +57,51 @@ LEGACY_WORD_PLAN_EXPORTS = {
 }
 
 
+def mask_swift_comments(source):
+    """Remove comments from enum discovery without treating string text as comments."""
+    token = re.compile(r'//|/\*|(?P<hashes>\#*)(?P<quote>"""|")')
+    block = re.compile(r'/\*|\*/')
+    parts = []
+    pos = 0
+    while match := token.search(source, pos):
+        parts.append(source[pos:match.start()])
+        end = match.end()
+        if match[0] == "//":
+            newline = source.find("\n", end)
+            end = len(source) if newline < 0 else newline
+        elif match[0] == "/*":
+            depth = 1
+            while depth:
+                marker = block.search(source, end)
+                if marker is None:
+                    raise ValueError("unterminated Swift block comment")
+                end = marker.end()
+                depth += 1 if marker[0] == "/*" else -1
+        else:
+            hashes = match["hashes"]
+            terminator = match["quote"] + hashes
+            escape = "\\" + hashes
+            # Skip escaped characters before deciding whether a quote closes
+            # the string (also for raw strings and multiline literals).
+            while end < len(source):
+                if source.startswith(escape, end):
+                    end += len(escape) + 1
+                elif source.startswith(terminator, end):
+                    end += len(terminator)
+                    break
+                else:
+                    end += 1
+            parts.append(source[match.start():end])
+            pos = end
+            continue
+        parts.append("".join("\n" if char == "\n" else " " for char in source[match.start():end]))
+        pos = end
+    parts.append(source[pos:])
+    return "".join(parts)
+
+
 def parse_swift_enum_cases(source, name, max_value=255):
+    source = mask_swift_comments(source)
     declaration = re.search(rf"\benum\s+{re.escape(name)}\b[^\{{]*\{{", source)
     if declaration is None:
         raise ValueError(f"missing Swift enum {name}")
@@ -76,7 +122,7 @@ def parse_swift_enum_cases(source, name, max_value=255):
     case_lines = []
     depth = 0
     for line in body.splitlines():
-        code = line.split("//", 1)[0]
+        code = line
         if depth == 0 and re.match(r"\s*case\b", code):
             case_lines.append(code)
         for character in code:
@@ -105,6 +151,7 @@ def parse_swift_enum_cases(source, name, max_value=255):
 
 
 def parse_swift_enum_case_names(source, name):
+    source = mask_swift_comments(source)
     declaration = re.search(rf"\benum\s+{re.escape(name)}\b[^\{{]*\{{", source)
     if declaration is None:
         raise ValueError(f"missing Swift enum {name}")
@@ -125,7 +172,7 @@ def parse_swift_enum_case_names(source, name):
     case_lines = []
     depth = 0
     for line in body.splitlines():
-        code = line.split("//", 1)[0]
+        code = line
         if depth == 0 and re.match(r"\s*case\b", code):
             case_lines.append(code.strip()[len("case"):])
         for character in code:
@@ -350,7 +397,7 @@ def generate_enum_codes(
         "property": 0, "field": 0, "backingField": 0, "typeParameter": 0,
         "valueParameter": 0, "local": 0, "label": 0,
     }
-    if {name for name, _ in symbol_kinds} != set(scope_owner_codes):
+    if symbol_names != set(scope_owner_codes):
         raise ValueError("type-annotation owner-code table must cover every SymbolKind case exactly once")
     swift += ["extension SymbolKind {", "    var typeAnnotationScopeOwnerCode: UInt64 {", "        switch self {"]
     swift.extend(
@@ -359,7 +406,7 @@ def generate_enum_codes(
     swift += ["        }", "    }", "}"]
     for name, symbol in (("other", "package"), ("nominal", "class"), ("typeAlias", "typeAlias")):
         code = scope_owner_codes[symbol]
-        lean.append(f"def typeAnnotationScopeOwner{name[0].upper() + name[1:]} : Nat := {code}")
+        lean.append(f"def {lean_constant('typeAnnotationScopeOwner', name)} : Nat := {code}")
     swift += ["extension PrimitiveType {", "    var typeSignatureOrdinal: UInt8 {", "        switch self {"]
     swift.extend(
         f"        case .{name}: return {ordinal}"
@@ -468,13 +515,7 @@ LEGACY_WORD_PLAN_EXPORTS.update({
 
 
 def register_shard_enum(table, prefix, spec):
-    name = spec["name"]
-    entry = table.get(name)
-    if entry is None:
-        helper = f"{prefix}_{len(table)}"
-        table[name] = (helper, list(spec["cases"]))
-        return helper
-    return entry[0]
+    return register_enum(table, spec["name"], prefix, spec)
 
 
 LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.DeclarationHashRangesFFI.run"] = (
@@ -955,6 +996,11 @@ def swift_scan_operation(name, inputs, outputs, key):
                   "        words.append(Self.key)",
                   f"        words.append(UInt64(self.{first_field}.count))",
                   f"        words.append(contentsOf: self.{first_field})"]
+    elif name in {"SourceLineStarts", "CompactMetadataStrings"}:
+        # These operations transport whole source files or metadata tables.
+        # Leave other (often short Sema) request encoders unchanged.
+        binding = "var" if fixed else "let"
+        encode = [f"        {binding} words = Self.encodeByteInvocationWords(self.{first_field}, fixedWordCount: {fixed_in_words})"]
     else:
         encode = [f"        var words: [UInt64] = [Self.key, UInt64(self.{first_field}.count)]",
                   "        var index = 0",
@@ -1037,6 +1083,64 @@ LEGACY_NULLARY_WORD_PLAN_EXPORTS = {
         "kswiftk_lean_deflate_back_reference_tables_compute",
     ),
 }
+
+# A shipped array/scalar entry borrows a native Int buffer, whose length is
+# the UInt8 count field plus one. Preserve that exact direct ABI on the hot
+# path instead of allocating a framed word request on every Huffman symbol.
+LEGACY_NAT_ARRAY_SCALAR_EXPORTS = {
+    "ParserProofs.Runtime.DeflateHuffmanDecodeFFI.run": (
+        "kswiftk_lean_parser_deflate_huffman_decode",
+        "kswiftk_lean_deflate_huffman_decode_compute",
+        "maxLength",
+        (("counts", "List Nat"), ("word", "UInt64"), ("available", "UInt8"), ("maxLength", "UInt8")),
+        (("encoded", "UInt64"),),
+    ),
+}
+
+
+def legacy_nat_array_scalar_export(function, inputs, outputs):
+    entry, compute, length_field, original_inputs, original_outputs = LEGACY_NAT_ARRAY_SCALAR_EXPORTS[function]
+    if (tuple(map(tuple, inputs)) != original_inputs or tuple(map(tuple, outputs)) != original_outputs):
+        raise ValueError(f"legacy native-int array/scalar export shape changed: {function}")
+    array_field = inputs[0][0]
+    scalar_fields = inputs[1:]
+    c_params = [f"const intptr_t *{array_field}"] + [f"uint{typ[4:]}_t {field}" for field, typ in scalar_fields]
+    c_args = ", ".join(field for field, _ in scalar_fields)
+    c = [
+        "",
+        f"uint64_t {entry}({', '.join(c_params)}) {{",
+        "    if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;",
+        f"    size_t count = (size_t){length_field} + 1;",
+        "    lean_object *values = lean_alloc_array(count, count);",
+        "    for (size_t i = 0; i < count; ++i) {",
+        f"        lean_array_set_core(values, i, lean_usize_to_nat((size_t){array_field}[i]));",
+        "    }",
+        f"    return {compute}(values, {c_args});",
+        "}",
+    ]
+    name = function.split(".")[-2]
+    output = swift_ident(outputs[0][0])
+    swift_fields = [f"{swift_ident(array_field)}: [Int]"] + [f"{swift_ident(field)}: {typ}" for field, typ in scalar_fields]
+    swift_types = ["UnsafePointer<Int>"] + [typ for _, typ in scalar_fields]
+    swift_args = ", ".join(swift_ident(field) for field, _ in scalar_fields)
+    swift = [
+        f"struct {name}Direct: Sendable {{",
+        f"    private typealias Entry = @convention(c) ({', '.join(swift_types)}) -> UInt64",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        f"    func call({', '.join(swift_fields)}) -> {name}Result? {{",
+        f"        guard {swift_ident(array_field)}.count > Int({swift_ident(length_field)}) else {{ return nil }}",
+        f"        let raw = {swift_ident(array_field)}.withUnsafeBufferPointer {{ entry($0.baseAddress!, {swift_args}) }}",
+        "        guard raw != .max else { return nil }",
+        f"        return {name}Result({output}: raw)",
+        "    }",
+        "}",
+    ]
+    return c, swift
+
 
 DISPATCH_SHARDS = 8
 
@@ -1134,6 +1238,12 @@ def generate(operations, out):
         else:
             raise ValueError(f"unknown ABI {op['abi']}")
         swift.extend(swift_operation(function.split(".")[-2], inputs, outputs, key))
+        if function in LEGACY_NAT_ARRAY_SCALAR_EXPORTS:
+            if op["abi"] != "word":
+                raise ValueError("legacy native-int array/scalar export requires word ABI")
+            legacy_c, direct_swift = legacy_nat_array_scalar_export(function, inputs, outputs)
+            c_legacy_exports.extend(legacy_c)
+            swift.extend(direct_swift)
 
     for shard in range(DISPATCH_SHARDS):
         lean = ["import " + mod for mod in shard_imports[shard]]
@@ -1174,6 +1284,22 @@ def generate(operations, out):
     (out / "Generated.swift").write_text("\n".join(swift) + "\n")
 
 
+def verify_described_operations(operations, directives_path):
+    expected = Counter()
+    for line in directives_path.read_text(encoding="utf-8").splitlines():
+        command, abi, function = line.split()
+        if command != "#describe":
+            raise ValueError(f"invalid describe directive: {line}")
+        expected[(abi, function)] += 1
+    if not expected:
+        raise ValueError("no expected Lean describe directives")
+    actual = Counter((operation["signature"]["abi"], operation["signature"]["function"])
+                     for operation in operations)
+    if actual != expected:
+        raise ValueError(f"Lean describe output does not match directives: "
+                         f"missing={dict(expected - actual)} unexpected={dict(actual - expected)}")
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "--enum-codes":
         generate_enum_codes(
@@ -1182,4 +1308,9 @@ if __name__ == "__main__":
             Path(sys.argv[10]), Path(sys.argv[11])
         )
     else:
-        generate([json.loads(line) for line in sys.stdin if line.strip()], Path(sys.argv[1]))
+        operations = [json.loads(line) for line in sys.stdin if line.strip()]
+        if len(sys.argv) == 4 and sys.argv[2] == "--expected-directives":
+            verify_described_operations(operations, Path(sys.argv[3]))
+        elif len(sys.argv) != 2:
+            raise ValueError("expected output directory and optional --expected-directives path")
+        generate(operations, Path(sys.argv[1]))

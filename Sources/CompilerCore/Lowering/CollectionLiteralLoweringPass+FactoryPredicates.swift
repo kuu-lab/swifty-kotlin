@@ -1,4 +1,34 @@
 extension CollectionLiteralLoweringSupport {
+    func isStdlibCollectionFactory(
+        symbol: SymbolID?,
+        lookup: CollectionLiteralLookupTables,
+        sema: SemaModule?
+    ) -> Bool {
+        guard let sym = symbol,
+              let resolved = sema?.symbols.symbol(sym)
+        else {
+            return true
+        }
+        let fqName = resolved.fqName
+        return fqName == lookup.emptyListFQName
+            || fqName == lookup.emptyArrayFQName
+            || fqName == lookup.listOfFQName
+            || fqName == lookup.mutableListOfFQName
+            || fqName == lookup.arrayListOfFQName
+            || fqName == lookup.listOfNotNullFQName
+            || fqName == lookup.emptySetFQName
+            || fqName == lookup.setOfFQName
+            || fqName == lookup.setOfNotNullFQName
+            || fqName == lookup.mutableSetOfFQName
+            || fqName == lookup.linkedSetOfFQName
+            || fqName == lookup.hashSetOfFQName
+            || fqName == lookup.emptyMapFQName
+            || fqName == lookup.mapOfFQName
+            || fqName == lookup.mutableMapOfFQName
+            || fqName == lookup.hashMapOfFQName
+            || fqName == lookup.linkedMapOfFQName
+    }
+
     func isStdlibCollectionConstructor(
         symbol: SymbolID?,
         className: InternedString,
@@ -415,29 +445,7 @@ extension CollectionLiteralConstructionLoweringPass {
         lookup: CollectionLiteralLookupTables,
         ctx: KIRContext
     ) -> Bool {
-        guard let sym = symbol,
-              let resolved = ctx.sema?.symbols.symbol(sym)
-        else {
-            return true
-        }
-        let fqName = resolved.fqName
-        return fqName == lookup.emptyListFQName
-            || fqName == lookup.emptyArrayFQName
-            || fqName == lookup.listOfFQName
-            || fqName == lookup.mutableListOfFQName
-            || fqName == lookup.arrayListOfFQName
-            || fqName == lookup.listOfNotNullFQName
-            || fqName == lookup.emptySetFQName
-            || fqName == lookup.setOfFQName
-            || fqName == lookup.setOfNotNullFQName
-            || fqName == lookup.mutableSetOfFQName
-            || fqName == lookup.linkedSetOfFQName
-            || fqName == lookup.hashSetOfFQName
-            || fqName == lookup.emptyMapFQName
-            || fqName == lookup.mapOfFQName
-            || fqName == lookup.mutableMapOfFQName
-            || fqName == lookup.hashMapOfFQName
-            || fqName == lookup.linkedMapOfFQName
+        isStdlibCollectionFactory(symbol: symbol, lookup: lookup, sema: ctx.sema)
     }
 
     func isStdlibArrayListConstructor(

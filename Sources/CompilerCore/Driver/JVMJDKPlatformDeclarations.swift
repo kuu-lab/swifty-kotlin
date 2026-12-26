@@ -666,6 +666,23 @@ extension JVMClasspathIndex {
                 method("java/nio/charset/Charset", "availableCharsets", [], .reference("java/util/SortedMap", nullable: false), staticMember: true),
             ]),
         ]
+        let reflectionMethodName = "java/lang/reflect/Method"
+        let methodMembers = [
+            method(reflectionMethodName, "getName", [], .string),
+            method(reflectionMethodName, "getReturnType", [], .reference("java/lang/Class", nullable: false)),
+            method(reflectionMethodName, "getDefaultValue", [], object),
+        ]
+        if var info = classes[reflectionMethodName] {
+            for member in methodMembers where !info.methods.contains(where: {
+                $0.name == member.name && $0.descriptor == member.descriptor
+            }) {
+                info.methods.append(member)
+            }
+            classes[reflectionMethodName] = info
+        } else {
+            classes[reflectionMethodName] = JVMClassInfo(name: reflectionMethodName, flags: 0x0011,
+                superclass: "java/lang/reflect/Executable", interfaces: [], methods: methodMembers)
+        }
         let appendableName = "java/lang/Appendable"
         let appendable: JVMValueType = .reference(appendableName, nullable: false)
         let characters: JVMValueType = .reference("java/lang/CharSequence", nullable: true)

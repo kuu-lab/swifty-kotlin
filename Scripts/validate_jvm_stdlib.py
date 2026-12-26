@@ -219,11 +219,20 @@ def read_class(data):
     return ClassInfo(name, parents, methods, fields, references, members, noninherited)
 
 
+def class_at_entry(data, entry, artifact):
+    info = read_class(data)
+    expected = info.name + ".class"
+    if entry != expected:
+        raise ValueError(f"{artifact}: class entry {entry!r} does not match binary name {expected!r}")
+    return info
+
+
 def classes_in(path):
     if path.is_dir():
-        return [read_class(p.read_bytes()) for p in sorted(path.rglob("*.class"))]
+        return [class_at_entry(p.read_bytes(), p.relative_to(path).as_posix(), path)
+                for p in sorted(path.rglob("*.class"))]
     with zipfile.ZipFile(path) as archive:
-        return [read_class(archive.read(name)) for name in sorted(archive.namelist())
+        return [class_at_entry(archive.read(name), name, path) for name in sorted(archive.namelist())
                 if name.endswith(".class") and not name.startswith("META-INF/")]
 
 
@@ -232,8 +241,15 @@ def main():
     parser.add_argument("artifacts", nargs="+", type=Path, help="Own stdlib JAR and optional generated/consumer JARs or class directories")
     args = parser.parse_args()
     classes = {}
-    for path in args.artifacts:
-        for info in classes_in(path):
+    for index, path in enumerate(args.artifacts):
+        artifact_classes = classes_in(path)
+        if not artifact_classes:
+            print(f"error: no classes found in JVM artifact {path}", file=sys.stderr)
+            return 1
+        if index == 0 and not any(info.name.startswith("kotlin/") for info in artifact_classes):
+            print(f"error: no Kotlin runtime classes in own stdlib artifact {path}", file=sys.stderr)
+            return 1
+        for info in artifact_classes:
             # Match Java classpath precedence.
             classes.setdefault(info.name, info)
     @lru_cache(maxsize=None)

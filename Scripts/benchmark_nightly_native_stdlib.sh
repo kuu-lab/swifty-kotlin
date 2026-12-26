@@ -16,6 +16,7 @@ case "$mode" in
     cli-default-untimed) mode_args=(--cli-default --no-phase-timing) ;;
     jobs8-timed) mode_args=(--jobs 8) ;;
     jobs8-codegen-parallel-timed) mode_args=(--jobs 8 --codegen-parallel) ;;
+    jobs8-codegen2-timed) mode_args=(--jobs 8 --codegen-parallel --codegen-jobs 2) ;;
     *) echo "Invalid Native benchmark mode: $mode" >&2; exit 2 ;;
 esac
 

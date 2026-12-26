@@ -294,6 +294,13 @@
     "kind": "virtual"
   },
   {
+    "symbol": "__jvmCompareToIgnoreCase",
+    "owner": "java/lang/String",
+    "name": "compareToIgnoreCase",
+    "descriptor": "(Ljava/lang/String;)I",
+    "kind": "virtual"
+  },
+  {
     "symbol": "__jvmParseByte",
     "owner": "java/lang/Byte",
     "name": "parseByte",
@@ -1153,27 +1160,6 @@
     "name": "getAnnotations",
     "descriptor": "()[Ljava/lang/annotation/Annotation;",
     "kind": "interface"
-  },
-  {
-    "symbol": "__jvmMethodName",
-    "owner": "java/lang/reflect/Method",
-    "name": "getName",
-    "descriptor": "()Ljava/lang/String;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmMethodReturn",
-    "owner": "java/lang/reflect/Method",
-    "name": "getReturnType",
-    "descriptor": "()Ljava/lang/Class;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmMethodDefault",
-    "owner": "java/lang/reflect/Method",
-    "name": "getDefaultValue",
-    "descriptor": "()Ljava/lang/Object;",
-    "kind": "virtual"
   },
   {
     "symbol": "__jvmMethodInvoke",
