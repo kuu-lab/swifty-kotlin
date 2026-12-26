@@ -215,3 +215,64 @@ struct MapEntryMapDeclarationTests {
         ], expecting: [.error("KSWIFTK-SEMA-0024", containing: "Unresolved member", count: 1)])
     }
 }
+
+extension MapTransformDeclarationTests {
+    private var namedObservationDeclarations: String {
+        """
+        package kotlin.collections
+        interface Map<K, out V> {
+            interface Entry<out K, out V>
+        }
+        fun <K, V, M : Map<out K, V>> M.onEach(action: (Map.Entry<K, V>) -> Unit): M = this
+        fun <K, V, M : Map<out K, V>> M.onEachIndexed(action: (Int, Map.Entry<K, V>) -> Unit): M = this
+        """
+    }
+
+    @Test func rejectsNamedObservationCallbacksWithIncompatibleTypes() throws {
+        let ctx = try semaContext(from: [namedObservationDeclarations, """
+        fun wrongElement(xs: Map<Int, String>, f: (String) -> Unit) = xs.onEach(f)
+        fun wrongIndexedElement(xs: Map<Int, String>, f: (Int, String) -> Unit) = xs.onEachIndexed(f)
+        fun wrongArity(xs: Map<Int, String>, f: (Int, Map.Entry<Int, String>) -> Unit) = xs.onEach(f)
+        fun wrongIndexedArity(xs: Map<Int, String>, f: (Map.Entry<Int, String>) -> Unit) = xs.onEachIndexed(f)
+        fun wrongReturn(xs: Map<Int, String>, f: (Map.Entry<Int, String>) -> Int) = xs.onEach(f)
+        fun wrongIndexedReturn(xs: Map<Int, String>, f: (Int, Map.Entry<Int, String>) -> Int) = xs.onEachIndexed(f)
+        """], expecting: [.error(count: 6)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.count == 6)
+    }
+
+    @Test func namedObservationCallbacksPreserveMapReturnType() throws {
+        let ctx = try semaContext(from: [namedObservationDeclarations, """
+        package probe
+        fun direct(xs: Map<Int, String>, f: (Map.Entry<Int, String>) -> Unit): Map<Int, String> = xs.onEach(f)
+        fun directIndexed(xs: Map<Int, String>, f: (Int, Map.Entry<Int, String>) -> Unit): Map<Int, String> = xs.onEachIndexed(f)
+        fun wide(xs: Map<Int, String>, f: (Any) -> Unit): Map<Int, String> = xs.onEach(f)
+        fun wideIndexed(xs: Map<Int, String>, f: (Int, Any) -> Unit): Map<Int, String> = xs.onEachIndexed(f)
+        fun contextual(xs: Map<Int, String>): Map<Int, String> = xs.onEach { _: Map.Entry<Int, String> -> }
+        fun contextualIndexed(xs: Map<Int, String>): Map<Int, String> = xs.onEachIndexed { _, _ -> }
+        """], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let selected = sema.bindings.callBindings.values.compactMap { binding in
+            sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve)
+        }
+        for name in ["onEach", "onEachIndexed"] {
+            #expect(selected.filter { $0 == ["kotlin", "collections", name] }.count == 3)
+        }
+    }
+
+    @Test func namedObservationCallbacksKeepLexicalOverloads() throws {
+        let ctx = try semaContext(from: [namedObservationDeclarations, """
+        package probe
+        fun Map<Int, String>.onEach(action: (String) -> Unit): String = "lexical"
+        fun Map<Int, String>.onEachIndexed(action: (Int, String) -> Unit): String = "indexed"
+        fun lexical(xs: Map<Int, String>, f: (String) -> Unit): String = xs.onEach(f)
+        fun lexicalIndexed(xs: Map<Int, String>, f: (Int, String) -> Unit): String = xs.onEachIndexed(f)
+        """], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let selected = sema.bindings.callBindings.values.compactMap { binding in
+            sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve)
+        }
+        for name in ["onEach", "onEachIndexed"] {
+            #expect(selected.filter { $0 == ["probe", name] }.count == 1)
+        }
+    }
+}

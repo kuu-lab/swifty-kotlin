@@ -131,10 +131,10 @@ public fun AtomicLongArray.compareAndExchangeAt(index: Int, expectedValue: Long,
 }
 
 public fun AtomicLongArray.fetchAndAddAt(index: Int, delta: Long): Long =
-    this.fetchAndAddAt(index, delta)
+    __kkFetchAndAddChecked(index, delta)
 
 public fun AtomicLongArray.addAndFetchAt(index: Int, delta: Long): Long =
-    this.addAndFetchAt(index, delta)
+    __kkFetchAndAddChecked(index, delta) + delta
 
 public fun AtomicLongArray.fetchAndIncrementAt(index: Int): Long = fetchAndAddAt(index, 1L)
 

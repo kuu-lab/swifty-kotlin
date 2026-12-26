@@ -214,6 +214,22 @@ struct SequenceExtensionReceiverInferenceTests {
     }
 
     @Test
+    func sequenceElementAtBootstrapHasTheReceiverElementType() throws {
+        _ = try semaContext(from: """
+        fun <T> generic(values: Sequence<T>): T = values.elementAt(0)
+        fun typed(values: Sequence<Int>): Int = values.elementAt(0)
+        fun nullable(values: Sequence<String?>): String? = values.elementAt(0)
+        fun safe(values: Sequence<Int>?): Int? = values?.elementAt(0)
+        """, includeStdlib: false)
+
+        _ = try semaContext(
+            from: "fun wrong(values: Sequence<Int>): String = values.elementAt(0)",
+            expecting: [.error("KSWIFTK-SEMA-0469", containing: "Return type mismatch")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
     func explicitOtherReceiverDoesNotConstrainBuilder() throws {
         _ = try semaContext(from: declarations + """
 
@@ -280,6 +296,41 @@ struct SequenceExtensionReceiverInferenceTests {
             val element: Int = values.elementAtOrNull(1, 2)
             val filter: String = values.filterNotNull("local")
         }
+        """, includeStdlib: false)
+    }
+
+    @Test(arguments: [
+        "values.requireNoNulls(1)", "values.requireNoNulls(1, 2)", "values.requireNoNulls(1, 2, 3)",
+        "values.count(predicate)", "values.count(predicate = predicate)",
+        "values.count { it > 0 }", "values.count({ it > 0 }, 1)", "values.count({ it > 0 }, 1, 2)",
+        "values.min(7)", "values.max(7)",
+    ])
+    func sequenceCatalogArityAlsoConstrainsEarlyFallbacks(_ call: String) throws {
+        _ = try semaContext(
+            from: "fun probe(values: Sequence<Int>, predicate: (Int) -> Boolean) { \(call) }",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "Unresolved member function")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func localSequenceOverloadsAndCatalogedZeroArgumentCallsResolve() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.count(predicate: (Int) -> Boolean): Int = if (predicate(7)) 1 else 0
+        fun Sequence<Int>.requireNoNulls(message: String): String = message
+
+        fun probe(values: Sequence<Int>, nullableValues: Sequence<Int?>) {
+            val count: Int = values.count()
+            val checked: Sequence<Int> = nullableValues.requireNoNulls()
+            val counted: Int = values.count { it > 0 }
+            val local: String = values.requireNoNulls("local")
+            val maximum: Int = values.max()
+        }
+        """, includeStdlib: false)
+
+        _ = try semaContext(from: """
+        fun Sequence<Int>.max(message: String): String = message
+        fun probe(values: Sequence<Int>): String = values.max("local")
         """, includeStdlib: false)
     }
 

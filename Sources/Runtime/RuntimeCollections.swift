@@ -839,7 +839,7 @@ func runtimeListIteratorRemove(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer
         guard iter.isBackingReadOnly?() != true, iter.isBackingFixedSize?() != true else {
             throw RuntimeThrownHandle(runtimeAllocateUnsupportedOperationException(message: nil))
         }
-        guard iter.removeLastReturned() else {
+        guard try iter.removeLastReturnedChecked() else {
             throw RuntimeThrownHandle(runtimeAllocateIllegalStateException(message: nil))
         }
         return 0

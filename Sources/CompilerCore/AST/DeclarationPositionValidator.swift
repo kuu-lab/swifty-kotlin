@@ -336,14 +336,16 @@ struct DeclarationPositionValidator {
             if modifiers.contains(.expect), !conflictCovered.contains(.expect) {
                 emitNotApplicable("expect", to: target, range: decl.range)
             }
+            if modifiers.contains(.lateinit),
+               nominal.kind == .interface || ((nominal.kind == .class || nominal.kind == .enum) && modifiers.contains(.abstract))
+            {
+                diagnostics?.error(
+                    "KSWIFTK-SEMA-0418",
+                    "'lateinit' modifier is not allowed on abstract properties.",
+                    range: decl.range
+                )
+            }
             if nominal.kind == .interface {
-                if modifiers.contains(.lateinit) {
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-0418",
-                        "'lateinit' modifier is not allowed on abstract properties.",
-                        range: decl.range
-                    )
-                }
                 if modifiers.contains(.private), !modifiers.contains(.abstract),
                    isImplicitlyAbstractInterfaceProperty(decl)
                 {

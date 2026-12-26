@@ -36,7 +36,7 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
             if (hasMethod(ownerClass, signatureString)) return super.callArray(args, unwrapException)
             val signature = propertyNode.child(100).child(1)
             val fieldName = if (signature.has(1)) metadata.string(signature.number(1)) else name
-            for (field in __jvmDeclaredFields(ownerClass)) {
+            for (field in (ownerClass as java.lang.Class<*>).getDeclaredFields()) {
                 if ((field as java.lang.reflect.Field).getName() == fieldName) {
                     val isStatic = ((field as java.lang.reflect.Field).getModifiers() and 8) != 0
                     val arity = if (isStatic || bound) 0 else 1
@@ -54,7 +54,7 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
         val fieldOwner = outer ?: ownerClass
         val signature = propertyNode.child(100).child(1)
         val fieldName = if (signature.has(1)) metadata.string(signature.number(1)) else name
-        for (field in __jvmDeclaredFields(fieldOwner)) {
+        for (field in (fieldOwner as java.lang.Class<*>).getDeclaredFields()) {
             if ((field as java.lang.reflect.Field).getName() == fieldName && ((field as java.lang.reflect.Field).getModifiers() and 8) != 0) {
                 __jvmSetAccessible(field, true)
                 return boxResult((field as java.lang.reflect.Field).get(null), metadata, resultType())
@@ -86,7 +86,7 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
     fun delegateFor(receiver: Any?): Any? {
         if (signatureString == "<local>") return null
         val fieldName = name + "\$delegate"
-        for (field in __jvmDeclaredFields(ownerClass)) {
+        for (field in (ownerClass as java.lang.Class<*>).getDeclaredFields()) {
             if ((field as java.lang.reflect.Field).getName() == fieldName) {
                 if (((field as java.lang.reflect.Field).getModifiers() and 1) == 0) {
                     throw IllegalPropertyDelegateAccessException(IllegalAccessException())

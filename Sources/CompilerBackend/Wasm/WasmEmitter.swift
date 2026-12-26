@@ -1266,10 +1266,10 @@ final class WasmModuleContext {
                 reason: argumentCount != arity ? .invalidArity : unavailableHostReason
             )
         }
-        if WasmRuntimeHelpers.instantAccessorOffsets[name] != nil, !isWASI || argumentCount != 1 {
+        if WasmRuntimeHelpers.instantAccessorOffsets[name] != nil, argumentCount != 1 {
             return stubIndex(
                 for: name, argumentCount: argumentCount,
-                reason: argumentCount != 1 ? .invalidArity : .targetUnavailable
+                reason: .invalidArity
             )
         }
         if name == WasmRuntimeHelpers.wasiRandomSeedBridge,
