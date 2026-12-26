@@ -633,6 +633,9 @@ enum WasmRuntimeHelpers {
         "__kk_ktypeprojection_get_type": 1,
         "kk_char_toIntOrNull": 1,
         "kk_char_compareTo": 2,
+        "__kk_auto_closeable_create": 2,
+        "__kk_closeable_create": 2,
+        "$__kk_wasm_factory_close": 1,
         "__kk_kclass_nested_classes": 1,
         "__kk_kclass_sealed_subclasses": 1,
         "__kk_kclass_companion_object": 1,
@@ -2564,6 +2567,12 @@ enum WasmRuntimeHelpers {
             else { return nil }
             extraLocals = 1
             emitFunctionCreateBody(&code, ctx: ctx, arity: arity)
+        case "__kk_auto_closeable_create", "__kk_closeable_create":
+            extraLocals = 1
+            emitCloseableFactoryBody(&code, ctx: ctx, closeable: name == "__kk_closeable_create")
+        case "$__kk_wasm_factory_close":
+            extraLocals = 1
+            emitCloseableFactoryCloseBody(&code, ctx: ctx)
         case "kk_function_invoke":
             extraLocals = 3
             emitFunctionInvokeBody(&code, ctx: ctx, valueArity: 1)
