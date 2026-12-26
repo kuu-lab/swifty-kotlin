@@ -129,44 +129,45 @@ package final class ConstPropertyEvaluator {
         else { return nil }
         let knownNames = KnownCompilerNames(interner: interner)
         guard owner.fqName.count == 3, owner.fqName[0] == knownNames.kotlin,
-              owner.fqName[2] == interner.intern("Companion") else { return nil }
-        let primitiveName = interner.resolve(owner.fqName[1])
-        let member = interner.resolve(info.name)
-        let sizeBits: [String: Int64] = [
-            "Byte": 8, "UByte": 8, "Short": 16, "UShort": 16, "Int": 32, "UInt": 32,
-            "Float": 32, "Long": 64, "ULong": 64, "Double": 64,
+              owner.fqName[2] == knownNames.companion else { return nil }
+        let builtinNames = BuiltinTypeNames(interner: interner)
+        let primitiveName = owner.fqName[1]
+        let member = info.name
+        let sizeBits: [InternedString: Int64] = [
+            builtinNames.byte: 8, builtinNames.ubyte: 8, builtinNames.short: 16, builtinNames.ushort: 16, builtinNames.int: 32, builtinNames.uint: 32,
+            builtinNames.float: 32, builtinNames.long: 64, builtinNames.ulong: 64, builtinNames.double: 64,
         ]
-        if let bits = sizeBits[primitiveName], member == "SIZE_BITS" || member == "SIZE_BYTES" {
-            return .intLiteral(member == "SIZE_BITS" ? bits : bits / 8)
+        if let bits = sizeBits[primitiveName], member == knownNames.sizeBits || member == knownNames.sizeBytes {
+            return .intLiteral(member == knownNames.sizeBits ? bits : bits / 8)
         }
         switch (primitiveName, member) {
-        case ("Char", "MIN_VALUE"): return .charLiteral(0)
-        case ("Char", "MAX_VALUE"): return .charLiteral(65535)
-        case ("Byte", "MIN_VALUE"): return .intLiteral(-128)
-        case ("Byte", "MAX_VALUE"): return .intLiteral(127)
-        case ("Short", "MIN_VALUE"): return .intLiteral(-32768)
-        case ("Short", "MAX_VALUE"): return .intLiteral(32767)
-        case ("Int", "MIN_VALUE"): return .intLiteral(Int64(Int32.min))
-        case ("Int", "MAX_VALUE"): return .intLiteral(Int64(Int32.max))
-        case ("Long", "MIN_VALUE"): return .longLiteral(Int64.min)
-        case ("Long", "MAX_VALUE"): return .longLiteral(Int64.max)
-        case ("UByte", "MIN_VALUE"), ("UShort", "MIN_VALUE"), ("UInt", "MIN_VALUE"):
+        case (builtinNames.char, knownNames.minValue): return .charLiteral(0)
+        case (builtinNames.char, knownNames.maxValue): return .charLiteral(65535)
+        case (builtinNames.byte, knownNames.minValue): return .intLiteral(-128)
+        case (builtinNames.byte, knownNames.maxValue): return .intLiteral(127)
+        case (builtinNames.short, knownNames.minValue): return .intLiteral(-32768)
+        case (builtinNames.short, knownNames.maxValue): return .intLiteral(32767)
+        case (builtinNames.int, knownNames.minValue): return .intLiteral(Int64(Int32.min))
+        case (builtinNames.int, knownNames.maxValue): return .intLiteral(Int64(Int32.max))
+        case (builtinNames.long, knownNames.minValue): return .longLiteral(Int64.min)
+        case (builtinNames.long, knownNames.maxValue): return .longLiteral(Int64.max)
+        case (builtinNames.ubyte, knownNames.minValue), (builtinNames.ushort, knownNames.minValue), (builtinNames.uint, knownNames.minValue):
             return .uintLiteral(0)
-        case ("UByte", "MAX_VALUE"): return .uintLiteral(UInt64(UInt8.max))
-        case ("UShort", "MAX_VALUE"): return .uintLiteral(UInt64(UInt16.max))
-        case ("UInt", "MAX_VALUE"): return .uintLiteral(UInt64(UInt32.max))
-        case ("ULong", "MIN_VALUE"): return .ulongLiteral(0)
-        case ("ULong", "MAX_VALUE"): return .ulongLiteral(UInt64.max)
-        case ("Float", "MIN_VALUE"): return .floatLiteral(Double(Float.leastNonzeroMagnitude))
-        case ("Float", "MAX_VALUE"): return .floatLiteral(Double(Float.greatestFiniteMagnitude))
-        case ("Float", "POSITIVE_INFINITY"): return .floatLiteral(.infinity)
-        case ("Float", "NEGATIVE_INFINITY"): return .floatLiteral(-.infinity)
-        case ("Float", "NaN"): return .floatLiteral(Double(Float(bitPattern: 0x7FC0_0000)))
-        case ("Double", "MIN_VALUE"): return .doubleLiteral(Double.leastNonzeroMagnitude)
-        case ("Double", "MAX_VALUE"): return .doubleLiteral(Double.greatestFiniteMagnitude)
-        case ("Double", "POSITIVE_INFINITY"): return .doubleLiteral(.infinity)
-        case ("Double", "NEGATIVE_INFINITY"): return .doubleLiteral(-.infinity)
-        case ("Double", "NaN"): return .doubleLiteral(Double(bitPattern: 0x7FF8_0000_0000_0000))
+        case (builtinNames.ubyte, knownNames.maxValue): return .uintLiteral(UInt64(UInt8.max))
+        case (builtinNames.ushort, knownNames.maxValue): return .uintLiteral(UInt64(UInt16.max))
+        case (builtinNames.uint, knownNames.maxValue): return .uintLiteral(UInt64(UInt32.max))
+        case (builtinNames.ulong, knownNames.minValue): return .ulongLiteral(0)
+        case (builtinNames.ulong, knownNames.maxValue): return .ulongLiteral(UInt64.max)
+        case (builtinNames.float, knownNames.minValue): return .floatLiteral(Double(Float.leastNonzeroMagnitude))
+        case (builtinNames.float, knownNames.maxValue): return .floatLiteral(Double(Float.greatestFiniteMagnitude))
+        case (builtinNames.float, knownNames.positiveInfinity): return .floatLiteral(.infinity)
+        case (builtinNames.float, knownNames.negativeInfinity): return .floatLiteral(-.infinity)
+        case (builtinNames.float, knownNames.nan): return .floatLiteral(Double(Float(bitPattern: 0x7FC0_0000)))
+        case (builtinNames.double, knownNames.minValue): return .doubleLiteral(Double.leastNonzeroMagnitude)
+        case (builtinNames.double, knownNames.maxValue): return .doubleLiteral(Double.greatestFiniteMagnitude)
+        case (builtinNames.double, knownNames.positiveInfinity): return .doubleLiteral(.infinity)
+        case (builtinNames.double, knownNames.negativeInfinity): return .doubleLiteral(-.infinity)
+        case (builtinNames.double, knownNames.nan): return .doubleLiteral(Double(bitPattern: 0x7FF8_0000_0000_0000))
         default: return nil
         }
     }

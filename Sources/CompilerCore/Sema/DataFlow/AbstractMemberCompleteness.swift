@@ -103,6 +103,32 @@ private struct DelegatedProvidedMember {
     let isMutable: Bool
 }
 
+private func abstractMemberTypeSubstituter(
+    ownerTypeParams: [SymbolID],
+    ownerArgs: [TypeArg],
+    types: TypeSystem
+) -> (TypeID) -> TypeID {
+    let typeVarBySymbol = types.makeTypeVarBySymbol(ownerTypeParams)
+    var substitution: [TypeVarID: TypeID] = [:]
+    for (index, typeParamSymbol) in ownerTypeParams.enumerated() {
+        guard index < ownerArgs.count,
+              let typeVar = typeVarBySymbol[typeParamSymbol]
+        else { continue }
+        switch ownerArgs[index] {
+        case let .invariant(inner), let .out(inner), let .in(inner):
+            substitution[typeVar] = inner
+        case .star:
+            substitution[typeVar] = types.nullableAnyType
+        }
+    }
+    return { [substitution] type in
+        guard !substitution.isEmpty else { return type }
+        return types.substituteTypeParameters(
+            in: type, substitution: substitution, typeVarBySymbol: typeVarBySymbol
+        )
+    }
+}
+
 private func delegatedProvidedMembers(
     delegations: [(declaringClass: SymbolID, interface: SymbolID)],
     symbols: SymbolTable,
@@ -138,25 +164,9 @@ private func delegatedProvidedMembers(
                     from: interface, childArgs: delegatedTypeArgs, to: ownerInterface
                 ) ?? []
             }
-            let typeVarBySymbol = types.makeTypeVarBySymbol(ownerTypeParams)
-            var substitution: [TypeVarID: TypeID] = [:]
-            for (index, typeParamSymbol) in ownerTypeParams.enumerated() {
-                guard index < ownerArgs.count,
-                      let typeVar = typeVarBySymbol[typeParamSymbol]
-                else { continue }
-                switch ownerArgs[index] {
-                case let .invariant(inner), let .out(inner), let .in(inner):
-                    substitution[typeVar] = inner
-                case .star:
-                    substitution[typeVar] = types.nullableAnyType
-                }
-            }
-            func substitute(_ type: TypeID) -> TypeID {
-                guard !substitution.isEmpty else { return type }
-                return types.substituteTypeParameters(
-                    in: type, substitution: substitution, typeVarBySymbol: typeVarBySymbol
-                )
-            }
+            let substitute = abstractMemberTypeSubstituter(
+                ownerTypeParams: ownerTypeParams, ownerArgs: ownerArgs, types: types
+            )
 
             for memberID in symbols.declaredChildren(of: ownerInterface) {
                 guard let member = symbols.symbol(memberID),
@@ -214,25 +224,9 @@ func abstractMemberViewFromClass(
     }
     let ownerTypeParams = types.nominalTypeParameterSymbols(for: owner)
     let ownerArgs = types.liftedNominalSupertypeArgs(from: classSymbol, childArgs: classArgs, to: owner) ?? []
-    let typeVarBySymbol = types.makeTypeVarBySymbol(ownerTypeParams)
-    var substitution: [TypeVarID: TypeID] = [:]
-    for (index, typeParamSymbol) in ownerTypeParams.enumerated() {
-        guard index < ownerArgs.count,
-              let typeVar = typeVarBySymbol[typeParamSymbol]
-        else { continue }
-        switch ownerArgs[index] {
-        case let .invariant(inner), let .out(inner), let .in(inner):
-            substitution[typeVar] = inner
-        case .star:
-            substitution[typeVar] = types.nullableAnyType
-        }
-    }
-    func substitute(_ type: TypeID) -> TypeID {
-        guard !substitution.isEmpty else { return type }
-        return types.substituteTypeParameters(
-            in: type, substitution: substitution, typeVarBySymbol: typeVarBySymbol
-        )
-    }
+    let substitute = abstractMemberTypeSubstituter(
+        ownerTypeParams: ownerTypeParams, ownerArgs: ownerArgs, types: types
+    )
 
     let isMemberExtension = symbols.memberExtensionOwnerSymbol(for: abstractMember) != nil
     switch member.kind {

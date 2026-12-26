@@ -2,7 +2,7 @@ package kotlin.jvm.internal
 import kotlin.reflect.*
 import kotlin.reflect.jvm.internal.*
 
-class ClassReference<T>(val jClass: java.lang.Class<T>): KClass<T> {
+class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
     private val metadata: RuntimeMetadata get() = RuntimeMetadata(jClass)
     private val flags: Int get() = metadata.root.number(1)
     override val simpleName: String? get() {
@@ -17,6 +17,26 @@ class ClassReference<T>(val jClass: java.lang.Class<T>): KClass<T> {
         val simple = kotlinName(name)
         return if (simple != null) "kotlin.$simple" else name.replace("$", ".")
     }
+    override val visibility: KVisibility? get() {
+        if (__jvmClassIsLocal(jClass) || __jvmClassIsAnonymous(jClass)) return null
+        val info = metadata
+        if (info.isClass) {
+            return when ((info.root.number(1, 6) and 14) ushr 1) {
+                0 -> KVisibility.INTERNAL
+                1, 4 -> KVisibility.PRIVATE
+                2 -> KVisibility.PROTECTED
+                3 -> KVisibility.PUBLIC
+                else -> null
+            }
+        }
+        val modifiers = __jvmClassModifiers(jClass)
+        return when {
+            (modifiers and 1) != 0 -> KVisibility.PUBLIC
+            (modifiers and 2) != 0 -> KVisibility.PRIVATE
+            (modifiers and 4) != 0 -> KVisibility.PROTECTED
+            else -> null
+        }
+    }
     override val annotations: List<Annotation> get() = visibleAnnotations(jClass)
     override val members: Collection<KCallable<*>> get() {
         val result = mutableListOf<KCallable<*>>()
@@ -28,9 +48,26 @@ class ClassReference<T>(val jClass: java.lang.Class<T>): KClass<T> {
         for (node in metadata.constructors()) result.add(RuntimeFunction(jClass, "<init>", metadata.signature(node, true), null, false) as KFunction<T>)
         return result
     }
+    override val sealedSubclasses: List<KClass<out T>> get() {
+        val info = metadata
+        if (!info.isClass || (info.root.number(1) and 48) != 48) return emptyList()
+        val children = mutableListOf<KClass<out T>>()
+        // Kotlin class metadata records direct sealed children as qualified names.
+        for (index in info.root.packed(16)) {
+            val name = info.string(index)
+            if (name.isEmpty()) continue
+            try {
+                val child = loadMetadataType(name, jClass)
+                children.add(ClassReference(child as java.lang.Class<T>))
+            } catch (missing: java.lang.ClassNotFoundException) {
+                // A missing optional subclass is not a loaded KClass.
+            }
+        }
+        return children
+    }
     override val nestedClasses: Collection<KClass<*>> get() {
         val result = mutableListOf<KClass<*>>()
-        for (nested in __jvmDeclaredClasses(jClass)) result.add(ClassReference(nested as java.lang.Class<Any>))
+        for (nested in jClass.getDeclaredClasses()) result.add(ClassReference(nested as java.lang.Class<Any>))
         return result
     }
     override val supertypes: List<KType> get() {
@@ -44,7 +81,7 @@ class ClassReference<T>(val jClass: java.lang.Class<T>): KClass<T> {
                 val type = metadata.indexedType(supertypeID)
                 result.add(RuntimeType(metadata, type, parameters))
             }
-            val superclass = __jvmClassSuperclass(jClass)
+            val superclass = (jClass as java.lang.Class<*>).getSuperclass()
             if (superclass == null || __jvmClassName(superclass) == "java.lang.Object") {
                 var hasAny = false
                 for (supertype in result) {
@@ -61,9 +98,9 @@ class ClassReference<T>(val jClass: java.lang.Class<T>): KClass<T> {
         val isPrimitive = __jvmClassIsPrimitive(jClass)
         val primitiveName = if (isPrimitive) __jvmClassName(jClass) else ""
         val reflectionClass = normalizedClass(jClass)
-        val superclass = __jvmClassGenericSuperclass(reflectionClass)
+        val superclass = (reflectionClass as java.lang.Class<*>).getGenericSuperclass()
         if (superclass != null) result.add(javaRuntimeType(superclass))
-        for (interfaceType in __jvmGenericInterfaces(reflectionClass)) {
+        for (interfaceType in (reflectionClass as java.lang.Class<*>).getGenericInterfaces()) {
             val supertype = javaRuntimeType(interfaceType)
             val classifierName = reflectionTypeClassifierName(supertype)
             if (isPrimitive && (classifierName == "java.lang.constant.Constable" || classifierName == "java.lang.constant.ConstantDesc")) continue
@@ -81,7 +118,7 @@ class ClassReference<T>(val jClass: java.lang.Class<T>): KClass<T> {
             }
             if (!hasSerializable) result.add(javaRuntimeType(__jvmLoadClass("java.io.Serializable", false, null)))
         }
-        if (__jvmClassIsInterface(reflectionClass) && result.none { it.classifier == ClassReference(__jvmLoadClass("java.lang.Object", false, null) as java.lang.Class<Any>) }) {
+        if ((reflectionClass as java.lang.Class<*>).isInterface() && result.none { it.classifier == ClassReference(__jvmLoadClass("java.lang.Object", false, null) as java.lang.Class<Any>) }) {
             result.add(javaRuntimeType(__jvmLoadClass("java.lang.Object", false, null)))
         }
         if (isPrimitive && (primitiveName == "char" || primitiveName == "boolean")) {
@@ -98,11 +135,11 @@ class ClassReference<T>(val jClass: java.lang.Class<T>): KClass<T> {
     }
     override val objectInstance: T? get() {
         if ((flags and 448) != 320 && !isCompanion) return null
-        for (memberField in __jvmDeclaredFields(jClass)) if (__jvmFieldName(memberField) == "INSTANCE") return __jvmFieldGet(memberField, null) as T?
+        for (memberField in jClass.getDeclaredFields()) if ((memberField as java.lang.reflect.Field).getName() == "INSTANCE") return (memberField as java.lang.reflect.Field).get(null) as T?
         if (isCompanion) {
             val outerName = __jvmClassName(jClass).substringBeforeLast("$")
             val outer = __jvmLoadClass(outerName, false, __jvmClassLoader(jClass))
-            for (memberField in __jvmDeclaredFields(outer)) if (__jvmFieldName(memberField) == __jvmClassSimpleName(jClass)) return __jvmFieldGet(memberField, null) as T?
+            for (memberField in (outer as java.lang.Class<*>).getDeclaredFields()) if ((memberField as java.lang.reflect.Field).getName() == __jvmClassSimpleName(jClass)) return (memberField as java.lang.reflect.Field).get(null) as T?
         }
         return null
     }
@@ -116,7 +153,7 @@ class ClassReference<T>(val jClass: java.lang.Class<T>): KClass<T> {
     override val isFun: Boolean get() = (flags and 16384) != 0
     override val isValue: Boolean get() = (flags and 8192) != 0
     override fun isInstance(value: Any?): Boolean {
-        if (!__jvmClassIsPrimitive(jClass)) return __jvmClassInstance(jClass, value)
+        if (!__jvmClassIsPrimitive(jClass)) return jClass.isInstance(value)
         return when (__jvmClassName(jClass)) {
             "int" -> value is Int
             "long" -> value is Long
@@ -161,12 +198,12 @@ private fun collectMembers(owner: Any, inherited: Boolean, result: MutableList<K
         }
     }
     // Bridges are not separate Kotlin members, but suppress overridden ancestors.
-    for (method in __jvmDeclaredMethods(owner)) {
-        if ((__jvmExecutableModifiers(method) and 10) == 0) signatures.add(memberKey(__jvmMethodName(method) + executableDescriptor(method)))
+    for (method in (owner as java.lang.Class<*>).getDeclaredMethods()) {
+        if (((method as java.lang.reflect.Executable).getModifiers() and 10) == 0) signatures.add(memberKey((method as java.lang.reflect.Method).getName() + executableDescriptor(method)))
     }
-    val parent = __jvmClassSuperclass(owner)
+    val parent = (owner as java.lang.Class<*>).getSuperclass()
     if (parent != null) collectMembers(parent, true, result, signatures, visited)
-    for (parentInterface in __jvmClassInterfaces(owner)) collectMembers(parentInterface, true, result, signatures, visited)
+    for (parentInterface in (owner as java.lang.Class<*>).getInterfaces()) collectMembers(parentInterface, true, result, signatures, visited)
 }
 
 private fun kotlinName(name: String): String? = when (name) {

@@ -389,7 +389,9 @@ struct CompanionBlocksAndExtensionsTests {
         }
         let plainSource = """
         class Host
-        var Host.plainExtVar: Int = 1
+        var Host.plainExtVar: Int
+            get() = 1
+            set(value) {}
         fun main() { Host.plainExtVar = 2 }
         """
         try withTemporaryFile(contents: plainSource) { path in

@@ -1,4 +1,4 @@
-import ParserProofs.FlowArgumentToCollect
+import ParserProofs.Flow
 
 set_option warningAsError true
 

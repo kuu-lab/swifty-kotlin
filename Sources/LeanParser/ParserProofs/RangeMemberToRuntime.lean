@@ -201,7 +201,7 @@ private def allowsResultFallback (receiver : Receiver) (member : String) (arity 
     arity == 0 && hasRuntimeRoute receiver member arity
   | "firstOrNull" | "lastOrNull" =>
     arity == 1 || (arity == 0 && hasRuntimeRoute receiver member arity)
-  | "random" | "randomOrNull" | "step" | "first" | "last" => arity ≤ 1
+  | "step" | "first" | "last" => arity ≤ 1
   | "mapIndexed" | "mapNotNull" | "filter" | "filterIndexed" | "filterNot"
   | "find" | "findLast" | "any" | "all" | "none"
   | "reduce" | "reduceIndexed" | "take" | "drop" | "chunked" =>

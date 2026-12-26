@@ -63,4 +63,5 @@ struct RangeZeroArgumentOverloadResolutionTests {
         fun ulongLast() = (1uL..3uL).lastOrNull()
         """, expecting: [.error("KSWIFTK-SEMA-0024", count: 6)], includeStdlib: false)
     }
+
 }

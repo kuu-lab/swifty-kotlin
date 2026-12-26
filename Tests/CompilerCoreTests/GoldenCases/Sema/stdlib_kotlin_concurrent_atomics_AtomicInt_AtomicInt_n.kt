@@ -2,7 +2,7 @@
 
 package golden.sema
 
-import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.*
 
 fun atomicIntReceiverMembers(): String {
     val atomic = AtomicInt(10)

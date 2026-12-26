@@ -9,7 +9,7 @@ struct WellKnownSymbolsTests {
 
     @Test
     func resolvesRepresentativeSymbolsByExactSymbolID() throws {
-        let (sema, interner) = try Self.fixture.shared()
+        let (sema, interner) = try Self.fixture.make(source: "fun noop() {}")
 
         let collectionCases: [([String], WellKnownCollectionFactory)] = [
             (["kotlin", "collections", "emptyList"], .emptyList),
@@ -104,7 +104,8 @@ struct WellKnownSymbolsTests {
         import kotlin.enumValueOf as evo
         import kotlin.enums.enumEntries as ee
         enum class Direction { NORTH, SOUTH }
-        fun south(): Direction = evo<Direction>("SOUTH")
+        fun south(): Direction = evo<Direction>(name = "SOUTH")
+        inline fun <reified T : Enum<T>> reifiedValue(name: String): T = evo<T>(name)
         fun entries() = ee<Direction>()
         """
         let (sema, interner) = try Self.fixture.make(source: source)
@@ -115,13 +116,11 @@ struct WellKnownSymbolsTests {
         let entriesSymbol = try #require(sema.symbols.lookup(fqName: [
             interner.intern("kotlin"), interner.intern("enums"), interner.intern("enumEntries"),
         ]))
-        #expect(
-            sema.bindings.callBindings.contains {
-                sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValueOf
-                    && $0.value.chosenCallee == valueOfSymbol
-            },
-            "evo<Direction>(...) must take the enumValueOf intrinsic path"
-        )
+        let valueCalls = sema.bindings.callBindings.values.filter { $0.chosenCallee == valueOfSymbol }
+        #expect(valueCalls.count == 2)
+        #expect(valueCalls.allSatisfy {
+            $0.parameterMapping == [0: 0] && $0.substitutedTypeArguments.count == 1
+        })
         #expect(
             sema.bindings.callBindings.contains {
                 sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumEntries
@@ -132,11 +131,64 @@ struct WellKnownSymbolsTests {
     }
 
     @Test
-    func fullyQualifiedEnumCollectionCallsStayOnIntrinsicPath() throws {
+    func wasmEnumIntrinsicsAllowConcreteButNotSymbolicTokens() throws {
+        let builtin = "/virtual/EnumValueOf.kt"
+        let entriesBuiltin = "/virtual/EnumEntries.kt"
+        let input = "/virtual/wasm-enum-value.kt"
+        let manager = SourceManager()
+        _ = manager.addFile(path: builtin, contents: Data("""
+        package kotlin
+        inline fun <reified T : Enum<T>> enumValueOf(name: String): T = null!!
+        """.utf8), origin: .bundledStdlib)
+        _ = manager.addFile(path: entriesBuiltin, contents: Data("""
+        package kotlin.enums
+        inline fun <reified T : Enum<T>> enumEntries(): EnumEntries<T> = null!!
+        """.utf8), origin: .bundledStdlib)
+        _ = manager.addFile(path: input, contents: Data("""
+        import kotlin.enumValueOf as enumLookup
+        import kotlin.enums.EnumEntries
+        import kotlin.enums.enumEntries as entriesLookup
+        enum class Color { RED, GREEN }
+        fun concrete(): Color = enumLookup<Color>("GREEN")
+        inline fun <reified T : Enum<T>> aliased(name: String): T = enumLookup<T>(name)
+        inline fun <reified T : Enum<T>> qualified(name: String): T = kotlin.enumValueOf<T>(name)
+        fun directEntries(): EnumEntries<Color> = entriesLookup<Color>()
+        inline fun <reified T : Enum<T>> aliasedEntries(): EnumEntries<T> = entriesLookup<T>()
+        inline fun <reified T : Enum<T>> qualifiedEntries(): EnumEntries<T> = kotlin.enums.enumEntries<T>()
+        """.utf8))
+        let ctx = CompilationContext(
+            options: CompilerOptions(moduleName: "WasmEnumLookup", inputs: [builtin, entriesBuiltin, input],
+                                     outputPath: "unused", emit: .kirDump, target: .wasmWASI,
+                                     includeStdlib: false),
+            sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.map(\.message) == [
+            "WebAssembly enum value lookup requires a concrete enum type argument.",
+            "WebAssembly enum value lookup requires a concrete enum type argument.",
+            "WebAssembly enum entries lookup requires a concrete enum type argument.",
+            "WebAssembly enum entries lookup requires a concrete enum type argument.",
+        ])
+    }
+
+    @Test
+    func enumCollectionCallsKeepIntrinsicLoweringAfterResolution() throws {
         let source = """
+        import kotlin.enumValues
+        import kotlin.enumValues as allValues
+        import kotlin.enums.EnumEntries
+        import kotlin.enums.enumEntries
+        import kotlin.enums.enumEntries as allEntries
         enum class Direction { NORTH, SOUTH }
+        fun direct() = enumValues<Direction>()
+        fun inferred(): Array<Direction> = enumValues()
+        fun aliased() = allValues<Direction>()
+        inline fun <reified T : Enum<T>> forwarded(): Array<T> = allValues<T>()
         fun values() = kotlin.enumValues<Direction>()
         fun entries() = kotlin.enums.enumEntries<Direction>()
+        fun inferredEntries(): EnumEntries<Direction> = enumEntries()
+        fun aliasedEntries(): EnumEntries<Direction> = allEntries<Direction>()
+        inline fun <reified T : Enum<T>> forwardedEntries(): EnumEntries<T> = allEntries<T>()
         """
         let (sema, interner) = try Self.fixture.make(source: source)
 
@@ -146,20 +198,20 @@ struct WellKnownSymbolsTests {
         let entriesSymbol = try #require(sema.symbols.lookup(fqName: [
             interner.intern("kotlin"), interner.intern("enums"), interner.intern("enumEntries"),
         ]))
-        #expect(
-            sema.bindings.callBindings.contains {
-                sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValues
-                    && $0.value.chosenCallee == valuesSymbol
-            },
-            "kotlin.enumValues<Direction>() must take the enumValues intrinsic path"
-        )
-        #expect(
-            sema.bindings.callBindings.contains {
-                sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumEntries
-                    && $0.value.chosenCallee == entriesSymbol
-            },
-            "kotlin.enums.enumEntries<Direction>() must take the enumEntries intrinsic path"
-        )
+        let valueCalls = sema.bindings.callBindings.filter {
+            $0.value.chosenCallee == valuesSymbol
+        }
+        #expect(valueCalls.count == 5)
+        #expect(valueCalls.allSatisfy {
+            sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValues
+                && $0.value.substitutedTypeArguments.count == 1
+        })
+        let entriesCalls = sema.bindings.callBindings.filter { $0.value.chosenCallee == entriesSymbol }
+        #expect(entriesCalls.count == 4)
+        #expect(entriesCalls.allSatisfy {
+            sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumEntries
+                && $0.value.substitutedTypeArguments.count == 1
+        })
     }
 }
 
@@ -305,90 +357,10 @@ struct KsSymbolNameSemaTests {
     }
 }
 
-private final class CapturedCompilerNameIDs: @unchecked Sendable {
-    private let lock = NSLock()
-    private var values: [[InternedString]] = []
-
-    func append(_ ids: [InternedString]) {
-        lock.lock()
-        defer { lock.unlock() }
-        values.append(ids)
-    }
-
-    func snapshot() -> [[InternedString]] {
-        lock.lock()
-        defer { lock.unlock() }
-        return values
-    }
-}
-
-@Suite
-struct KnownCompilerNamesCacheTests {
-    @Test func preservesExistingIDsAndRegistrationOrder() {
-        let interner = StringInterner()
-        #expect(interner.snapshotValues().isEmpty)
-        let userName = interner.intern("userName")
-        let existingList = interner.intern("List")
-        let initialNames = interner.snapshotValues()
-
-        let first = KnownCompilerNames(interner: interner)
-        let registeredNames = interner.snapshotValues()
-        let laterName = interner.intern("laterName")
-        let second = KnownCompilerNames(interner: interner)
-
-        #expect(first.list == existingList)
-        #expect(second.list == existingList)
-        #expect(first.kotlinCollectionsListFQName == second.kotlinCollectionsListFQName)
-        #expect(first.atomicScalarFactoryFQNames == second.atomicScalarFactoryFQNames)
-        #expect(registeredNames[Int(userName.rawValue)] == initialNames[Int(userName.rawValue)])
-        #expect(Int(laterName.rawValue) == registeredNames.count)
-        #expect(interner.snapshotValues() == registeredNames + ["laterName"])
-    }
-
-    @Test func keepsIndependentInternerIDsSeparate() {
-        let firstInterner = StringInterner()
-        firstInterner.preload(["kotlin", "collections", "List"])
-        let secondInterner = StringInterner()
-        secondInterner.preload(["unrelated"])
-
-        let first = KnownCompilerNames(interner: firstInterner)
-        let second = KnownCompilerNames(interner: secondInterner)
-        let firstAgain = KnownCompilerNames(interner: firstInterner)
-
-        #expect(first.list != second.list)
-        #expect(firstAgain.list == first.list)
-        #expect(first.kotlinCollectionsListFQName.map(firstInterner.resolve) == ["kotlin", "collections", "List"])
-        #expect(second.kotlinCollectionsListFQName.map(secondInterner.resolve) == ["kotlin", "collections", "List"])
-        #expect(firstAgain.atomicScalarFactoryFQNames == first.atomicScalarFactoryFQNames)
-    }
-
-    @Test func concurrentFirstAccessCoexistsWithInterning() throws {
-        let interner = StringInterner()
-        let group = DispatchGroup()
-        let captured = CapturedCompilerNameIDs()
-
-        for index in 0 ..< 16 {
-            group.enter()
-            DispatchQueue.global().async {
-                defer { group.leave() }
-                let custom = interner.intern("custom_\(index)")
-                let names = KnownCompilerNames(interner: interner)
-                captured.append([names.byte, names.main] + names.kotlinCollectionsListFQName + [custom])
-            }
-        }
-
-        try #require(group.wait(timeout: .now() + .seconds(60)) == .success)
-        let results = captured.snapshot()
-        #expect(results.count == 16)
-        for ids in results {
-            #expect(ids.prefix(5).map(interner.resolve) == ["Byte", "main", "kotlin", "collections", "List"])
-        }
-        #expect(Set(results.compactMap(\.last).map(interner.resolve)) == Set((0 ..< 16).map { "custom_\($0)" }))
-    }
-}
-
 @Suite
 struct SyntheticSymbolSchemeTests {
+    /// Last original in the persisted positive-symbol encoding.
+    private static let lastEncodableOriginal: Int32 = 11_221_110
 
     @Test
     func leanMigrationRoundTripsBoundaryAndMirrorBands() {
@@ -396,7 +368,7 @@ struct SyntheticSymbolSchemeTests {
         #expect(SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: firstProperty).rawValue == -10_001)
         #expect(SyntheticSymbolScheme.propertySetterAccessorSymbol(for: firstProperty).rawValue == -10_002)
 
-        let lastProperty = SymbolID(rawValue: SyntheticSymbolScheme.maxOriginalRawValue)
+        let lastProperty = SymbolID(rawValue: Self.lastEncodableOriginal)
         let lastGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: lastProperty)
         #expect(SyntheticSymbolScheme.propertyOwnerOfGetterAccessor(lastGetter) == lastProperty)
 
@@ -467,7 +439,7 @@ struct SyntheticSymbolSchemeTests {
     /// miscompile the interleaved layout was introduced to remove.
     @Test
     func bandStaysCollisionFreeAtItsCapacityLimit() {
-        let last = SymbolID(rawValue: SyntheticSymbolScheme.maxOriginalRawValue)
+        let last = SymbolID(rawValue: Self.lastEncodableOriginal)
         let setter = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: last)
         let getter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: last)
 

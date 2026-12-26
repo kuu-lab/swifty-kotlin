@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep explicit production Lean native decisions within the reviewed per-file budget."""
+"""Check production Lean proof hygiene and the reviewed native-decision budget."""
 
 import os
 from pathlib import Path, PurePosixPath
@@ -9,18 +9,29 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = Path("Sources/LeanParser/ParserProofs")
+BACKEND_SOURCE = Path("Sources/LeanParser/BackendProofs")
+SEMA_SOURCE = Path("Sources/LeanParser/SemaProofs")
+KIR_SOURCE = Path("Sources/LeanParser/KIRProofs")
+# Preserve the existing ParserProofs-relative baseline keys. New domain paths
+# use a disjoint prefix so the same filename cannot share an allowance.
+PRODUCTION_SOURCES = (
+    (SOURCE, Path()),
+    (BACKEND_SOURCE, Path("BackendProofs")),
+    (SEMA_SOURCE, Path("SemaProofs")),
+    (KIR_SOURCE, Path("KIRProofs")),
+)
 BASELINE = Path("Scripts/lean_native_decide_baseline.tsv")
 TOKEN = re.compile(
     r"""(?P<char>'(?:[^'\\
 ]|\\.)')|"""
     r'--|/-|(?P<raw>r(?P<hashes>#*)")|(?P<string>")|(?P<flag>[+-][a-zA-Z][\w]*)(?![!?])'
-    r'|(?P<word>[\w\'!?]+)|(?P<symbol>:=|[^\s])'
+    r'|(?P<word>[\w\u2100-\u214f\'!?]+)|(?P<symbol>:=|[^\s])'
 )
 QUOTED = re.compile(r'(?:[^"\\]|\\[\s\S])*"')
 BLOCK_DELIMITER = re.compile(r"/-|-/")
 
 
-def code_tokens(source: str):
+def code_tokens(source: str, *, include_line_comments: bool = False):
     """Yield Lean tokens, treating literals as opaque and skipping nested comments."""
     offset, line = 0, 1
     while match := TOKEN.search(source, offset):
@@ -30,6 +41,8 @@ def code_tokens(source: str):
         if match[0] == "--":
             newline = source.find("\n", end)
             end = len(source) if newline == -1 else newline
+            if include_line_comments:
+                yield source[start:end], line
         elif match[0] == "/-":
             depth = 1
             while depth:
@@ -103,14 +116,33 @@ def native_decide_option(tokens: list[str], start: int) -> bool:
     return False
 
 
-def uses(path: Path) -> list[int]:
-    located = list(code_tokens(path.read_text(encoding="utf-8")))
+def native_decision_uses(located: list[tuple[str, int]]) -> list[int]:
     tokens = [token for token, _ in located]
     return [
         line for index, (token, line) in enumerate(located)
         if token == "native_decide"
         or (token == "decide" and native_decide_option(tokens, index + 1))
     ]
+
+
+def production_hygiene(located: list[tuple[str, int]]) -> list[tuple[int, str]]:
+    tokens = [token for token, _ in located]
+    violations = []
+    quoted_identifier = False
+    for index, (token, line) in enumerate(located):
+        if token == "«":
+            quoted_identifier = True
+        if token == "»":
+            quoted_identifier = False
+        if quoted_identifier:
+            continue
+        if token == "example":
+            violations.append((line, "production example; move concrete examples to TestSources/"))
+        elif token == "partial" and tokens[index + 1:index + 2] == ["def"]:
+            violations.append((line, "production partial def; use a terminating definition"))
+        elif token == "import" and tokens[index + 1:index + 2] == ["Std"] and tokens[index + 2:index + 3] != ["."]:
+            violations.append((line, "umbrella import Std; import only required submodules"))
+    return violations
 
 
 def read_baseline(root: Path) -> dict[Path, int]:
@@ -132,37 +164,41 @@ def read_baseline(root: Path) -> dict[Path, int]:
 
 
 def check(root: Path) -> list[str]:
-    base = root / SOURCE
-    if not base.is_dir() or base.is_symlink():
-        raise ValueError(f"{SOURCE}: missing or symlinked production proof root")
     limits = read_baseline(root)
     violations: list[str] = []
     # os.walk reports unreadable paths instead of silently dropping them.
     def fail(error: OSError) -> None:
         raise error
 
-    paths = sorted(
-        Path(directory) / name
-        for directory, directories, files in os.walk(base, onerror=fail)
-        for name in directories + files
-    )
-    for path in paths:
-        relative = path.relative_to(base)
-        if path.is_symlink():
-            violations.append(f"{SOURCE / relative}: cannot check a symlinked proof source")
-        elif path.is_file() and path.suffix == ".lean":
-            try:
-                lines = uses(path)
-            except (OSError, ValueError) as error:
-                violations.append(f"{SOURCE / relative}: {error}")
-                continue
-            allowed = limits.get(relative, 0)
-            if len(lines) > allowed:
-                violations.append(
-                    f"{SOURCE / relative}:{lines[0]}: {len(lines)} native decision uses exceed "
-                    f"the reviewed limit of {allowed} (lines {', '.join(map(str, lines))}). "
-                    "Use kernel-checked decide or a structural proof."
-                )
+    for source, baseline_prefix in PRODUCTION_SOURCES:
+        base = root / source
+        if not base.is_dir() or base.is_symlink():
+            raise ValueError(f"{source}: missing or symlinked production proof root")
+        paths = sorted(
+            Path(directory) / name
+            for directory, directories, files in os.walk(base, onerror=fail)
+            for name in directories + files
+        )
+        for path in paths:
+            relative = path.relative_to(base)
+            if path.is_symlink():
+                violations.append(f"{source / relative}: cannot check a symlinked proof source")
+            elif path.is_file() and path.suffix == ".lean":
+                try:
+                    located = list(code_tokens(path.read_text(encoding="utf-8")))
+                    lines = native_decision_uses(located)
+                    for line, message in production_hygiene(located):
+                        violations.append(f"{source / relative}:{line}: {message}")
+                except (OSError, ValueError) as error:
+                    violations.append(f"{source / relative}: {error}")
+                    continue
+                allowed = limits.get(baseline_prefix / relative, 0)
+                if len(lines) > allowed:
+                    violations.append(
+                        f"{source / relative}:{lines[0]}: {len(lines)} native decision uses exceed "
+                        f"the reviewed limit of {allowed} (lines {', '.join(map(str, lines))}). "
+                        "Use kernel-checked decide or a structural proof."
+                    )
     return violations
 
 
@@ -174,7 +210,7 @@ def main() -> int:
     if violations:
         print("\n".join(violations), file=sys.stderr)
         return 1
-    print("Production Lean native decisions stay within its reviewed per-file budget.")
+    print("Production Lean proof hygiene and native-decision budget passed.")
     return 0
 
 

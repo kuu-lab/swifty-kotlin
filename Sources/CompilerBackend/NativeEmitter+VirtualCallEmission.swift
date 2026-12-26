@@ -112,7 +112,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 // it — so overrides of `Writer.write` and friends must call
                 // through the root's raw signature (KUU-3860).
                 let candidateLinkName = symbols.externalLinkName(for: candidate)
-                let candidateHasEmittedABI = internalFunctions[candidate] != nil
+                let candidateHasEmittedABI = internalFunctions.contains(candidate)
                     || candidateLinkName?.hasPrefix("kk_fn_") == true
                     || candidateLinkName?.hasPrefix("__kk_") == true
                 let hasRecoverableABI = candidateProperty != nil
@@ -349,7 +349,7 @@ extension NativeEmitter.FunctionEmissionContext {
             guard isExternalKotlinFunction || isSameModuleInterfaceMethod,
                   (
                       stringAggregateBridge.isStringAggregateType(signature.returnType)
-                          || [signature.receiverType].compactMap { $0 }.contains(where: stringAggregateBridge.isStringAggregateType)
+                          || stringAggregateBridge.isStringAggregateType(signature.receiverType)
                           || signature.parameterTypes.contains(where: stringAggregateBridge.isStringAggregateType)
                   )
             else {

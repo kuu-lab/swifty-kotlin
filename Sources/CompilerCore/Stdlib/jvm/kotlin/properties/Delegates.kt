@@ -12,19 +12,18 @@ private class NotNullProperty<T: Any>: ReadWriteProperty<Any?, T> {
     override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>): T = stored ?: throw IllegalStateException("Property ${property.name} should be initialized before get.")
     override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: T) { stored = value }
 }
-private class CallbackObservableProperty<T>(private var stored: T, private val callback: (kotlin.reflect.KProperty<*>, T, T) -> Unit): ReadWriteProperty<Any?, T> {
-    override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>): T = stored
-    override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: T) {
-        val old = stored
-        stored = value
-        callback(property, old, value)
+private class CallbackObservableProperty<T>(
+    initialValue: T, private val callback: (kotlin.reflect.KProperty<*>, T, T) -> Unit
+): ObservableProperty<T>(initialValue) {
+    override fun afterChange(property: kotlin.reflect.KProperty<*>, oldValue: T, newValue: T) {
+        callback(property, oldValue, newValue)
     }
 }
-private class VetoableProperty<T>(private var stored: T, private val callback: (kotlin.reflect.KProperty<*>, T, T) -> Boolean): ReadWriteProperty<Any?, T> {
-    override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>): T = stored
-    override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: T) {
-        if (callback(property, stored, value)) stored = value
-    }
+private class VetoableProperty<T>(
+    initialValue: T, private val callback: (kotlin.reflect.KProperty<*>, T, T) -> Boolean
+): ObservableProperty<T>(initialValue) {
+    override fun beforeChange(property: kotlin.reflect.KProperty<*>, oldValue: T, newValue: T): Boolean =
+        callback(property, oldValue, newValue)
 }
 object Delegates {
     fun <T: Any> notNull(): ReadWriteProperty<Any?, T> = NotNullProperty<T>()
