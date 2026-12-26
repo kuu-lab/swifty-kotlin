@@ -62,10 +62,6 @@ private func doubleValue(from bits: Int) -> Double {
     return Double(bitPattern: UInt64(bitPattern: Int64(bits)))
 }
 
-private func doubleBits(_ value: Double) -> Int {
-    Int(bitPattern: UInt(value.bitPattern))
-}
-
 private func floatValue(from bits: Int) -> Float {
     if let pointer = UnsafeMutableRawPointer(bitPattern: bits),
        runtimeIsObjectPointer(pointer)
@@ -87,7 +83,7 @@ private func floatBits(_ value: Float) -> Int {
 @_cdecl("__kk_floating_range_endpoint_or_null")
 public func __kk_floating_range_endpoint_or_null(_ rangeRaw: Int, _ endpoint: Int) -> Int {
     if let range = runtimeDoubleRangeBox(from: rangeRaw), !range.endExclusive {
-        return kk_box_double_nonnull(doubleBits(endpoint == 0 ? range.first : range.last))
+        return kk_box_double_nonnull(kk_double_to_bits(endpoint == 0 ? range.first : range.last))
     }
     if let range = runtimeFloatRangeBox(from: rangeRaw), !range.endExclusive {
         return kk_box_float(floatBits(endpoint == 0 ? range.first : range.last))
@@ -179,7 +175,7 @@ public func __kk_double_range_start(_ rangeRaw: Int) -> Int {
     guard let range = runtimeDoubleRangeBox(from: rangeRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_double_range_start")
     }
-    return doubleBits(range.first)
+    return kk_double_to_bits(range.first)
 }
 
 @_cdecl("__kk_double_range_endInclusive")
@@ -187,7 +183,7 @@ public func __kk_double_range_endInclusive(_ rangeRaw: Int) -> Int {
     guard let range = runtimeDoubleRangeBox(from: rangeRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_double_range_endInclusive")
     }
-    return doubleBits(range.last)
+    return kk_double_to_bits(range.last)
 }
 
 @_cdecl("__kk_float_range_start")
@@ -272,8 +268,8 @@ public func __kk_double_coerceIn_range(
         guard range.first <= range.last else {
             throw RuntimeThrownHandle(runtimeCoerceInError(minimum: "\(range.first)", maximum: "\(range.last)"))
         }
-        if value < range.first { return doubleBits(range.first) }
-        if value > range.last { return doubleBits(range.last) }
+        if value < range.first { return kk_double_to_bits(range.first) }
+        if value > range.last { return kk_double_to_bits(range.last) }
         return valueBits
     }
 }

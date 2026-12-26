@@ -26,3 +26,9 @@ fun genericCoerceInClosedRange(value: String, range: ClosedRange<String>): Strin
 
 fun genericCoerceInBounds(value: String, minimum: String?, maximum: String?): String =
     value.coerceIn(minimum, maximum)
+
+fun acceptUIntRangeProgression(range: UIntProgression): Boolean = true
+
+fun acceptUIntRangeClosedRange(range: ClosedRange<UInt>): Boolean = true
+
+fun acceptUIntRangeCompanion(companion: Any): Boolean = true

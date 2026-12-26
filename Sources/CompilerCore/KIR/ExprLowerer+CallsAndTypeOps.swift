@@ -228,16 +228,19 @@ extension ExprLowerer {
                 return SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: typeParameterSymbol)
             }
         }
-        return sema.symbols.allSymbols()
-            .filter { symbol in
-                symbol.kind == .typeParameter
-                    && symbol.name == typeName
-                    && symbol.flags.contains(.reifiedTypeParameter)
+        // The kind index contains the already-materialized symbols in the
+        // same declaration order as allSymbols(). Do not use short-name
+        // lookup here: it can drain the lazy imported declaration provider.
+        for symbolID in sema.symbols.symbols(ofKind: .typeParameter) {
+            guard let symbol = sema.symbols.symbol(symbolID),
+                  symbol.name == typeName,
+                  symbol.flags.contains(.reifiedTypeParameter)
+            else { continue }
+            let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: symbol.id)
+            if driver.ctx.localValue(for: tokenSymbol) != nil {
+                return tokenSymbol
             }
-            .compactMap { symbol -> SymbolID? in
-                let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: symbol.id)
-                return driver.ctx.localValue(for: tokenSymbol) != nil ? tokenSymbol : nil
-            }
-            .first
+        }
+        return nil
     }
 }

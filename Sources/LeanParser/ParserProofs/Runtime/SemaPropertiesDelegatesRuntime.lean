@@ -4,7 +4,7 @@ import ParserProofs.Runtime.TokenInput
 import ParserProofs.Runtime.TypeArgumentScans
 import ParserProofs.SemaObjectsVisibility
 import ParserProofs.SemaPropertiesDelegates
-import Std.Data.HashSet
+import Std.Data.HashSet.Basic
 
 set_option warningAsError true
 

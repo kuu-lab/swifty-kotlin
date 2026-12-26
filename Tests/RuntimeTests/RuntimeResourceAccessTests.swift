@@ -47,7 +47,8 @@ struct RuntimeResourceAccessTests {
         #expect(__kk_input_stream_read(streamRaw, &thrown) == 65)
         #expect(__kk_input_stream_read(streamRaw, &thrown) == 66)
         #expect(__kk_input_stream_read(streamRaw, &thrown) == -1)
-        #expect(__kk_input_stream_close(streamRaw) == 0)
+        #expect(__kk_input_stream_close_throwing(streamRaw, &thrown) == 0)
+        #expect(thrown == 0)
     }
 
     @Test func resourceAccessRejectsSymlinksAndParentTraversal() throws {

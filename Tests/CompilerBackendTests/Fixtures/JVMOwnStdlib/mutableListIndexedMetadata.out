@@ -1,0 +1,9 @@
+[a, null, b]
+true
+[a, null, x, y, b]
+false
+[a, null, x, y, b]
+true
+[first, a, null, x, y, b, null]
+bounds
+bulk bounds

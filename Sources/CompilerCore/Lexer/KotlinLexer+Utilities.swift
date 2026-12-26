@@ -29,10 +29,6 @@ extension KotlinLexer {
         ch == 0x5F || (0x41 ... 0x5A).contains(ch) || (0x61 ... 0x7A).contains(ch) || ch >= 0x80
     }
 
-    func isIdentifierContinue(_ ch: UInt8) -> Bool {
-        isIdentifierStart(ch) || isDigit(ch)
-    }
-
     func isDigit(_ ch: UInt8) -> Bool {
         (0x30 ... 0x39).contains(ch)
     }

@@ -195,7 +195,7 @@ private def allowsResultFallback (receiver : Receiver) (member : String) (arity 
   match member with
   | "count" | "start" | "end" | "endInclusive" | "endExclusive"
   | "toList" | "reversed" | "sum" | "sorted" => arity == 0
-  | "random" | "randomOrNull" | "step" | "first" | "last" | "firstOrNull" | "lastOrNull" => arity ≤ 1
+  | "step" | "first" | "last" | "firstOrNull" | "lastOrNull" => arity ≤ 1
   | "mapIndexed" | "mapNotNull" | "filter" | "filterIndexed" | "filterNot" =>
     -- The direct bootstrap call must have an ABI route. A suppressed
     -- source-owned link is not enough to synthesize a result type.

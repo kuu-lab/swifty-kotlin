@@ -204,11 +204,7 @@ package enum LeanLSPHoverMarkdown {
 // MARK: - LSPProtocolSupport
 
 package enum LeanLSPReferenceSymbol {
-    private typealias Entry = @convention(c) (UInt8, UInt8, UInt8, UInt8) -> UInt8
-
-    private static let entry = LeanParser.featureSymbol(
-        "kswiftk_lean_lsp_reference_symbol", as: Entry.self
-    )
+    private static let entry = LSPReferenceSymbolScalar(resolve: LeanParser.resolveFeatureSymbol)
 
     package static func select(
         identifier: SymbolID?,
@@ -218,12 +214,14 @@ package enum LeanLSPReferenceSymbol {
     ) -> SymbolID? {
         guard let entry else { preconditionFailure("Lean LSP reference selection is unavailable") }
 
-        switch entry(
-            identifier == nil ? 0 : 1,
-            call == nil ? 0 : 1,
-            callableTarget == nil ? 0 : 1,
-            callableValue == nil ? 0 : 1
-        ) {
+        guard let result = entry.call(LSPReferenceSymbolInput(
+            identifier: identifier == nil ? 0 : 1,
+            call: call == nil ? 0 : 1,
+            callableTarget: callableTarget == nil ? 0 : 1,
+            callableValue: callableValue == nil ? 0 : 1
+        )) else { preconditionFailure("Lean LSP reference selection returned an invalid result") }
+
+        switch result.source {
         case 0: return nil
         case 1: return identifier
         case 2: return call
@@ -235,23 +233,20 @@ package enum LeanLSPReferenceSymbol {
 }
 
 extension LeanParser {
-    private typealias QuoteDiagnosticJSON = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>
-    ) -> UnsafeMutablePointer<UInt8>?
-
-    private static let quoteDiagnosticJSONEntry = featureSymbol(
-        "kswiftk_lean_parser_quote_diagnostic_json", as: QuoteDiagnosticJSON.self
-    )
-
     static func quoteDiagnosticJSON(_ value: String) -> String? {
-        guard let quote = quoteDiagnosticJSONEntry else { return nil }
-        var value = value
-        return value.withUTF8 { bytes in
-            var count = 0
-            guard let output = quote(bytes.baseAddress, bytes.count, &count) else { return nil }
-            defer { free(output) }
-            return String(decoding: UnsafeBufferPointer(start: output, count: count), as: UTF8.self)
+        let bytes = Array(value.utf8)
+        // Every input byte contributes at most six bytes of JSON escaping.
+        // Packed output therefore fits in input word count plus one extra
+        // word per input byte and the existing fixed framing slack.
+        guard let result = runScan(DiagnosticJSONQuoteInput(bytes: bytes), capacityBoost: bytes.count),
+              result.valid,
+              let count = Int(exactly: result.byteCount),
+              result.packedBytes.count == count / 8 + (count % 8 == 0 ? 0 : 1)
+        else { return nil }
+        let output = (0 ..< count).map { index in
+            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
         }
+        return String(decoding: output, as: UTF8.self)
     }
 }
 
