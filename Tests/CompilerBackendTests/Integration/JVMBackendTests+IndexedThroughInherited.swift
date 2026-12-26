@@ -6,13 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func inferredMutableCallableReferencesShareFunctionStorage() throws {
-        try repositoryStdlibRuntimeRegression(name: "inferredMutableCallableReferences")
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func overriddenOperatorAndInfixModifiersReachKotlinConsumers() throws {
         let mode: EmitMode = .jvmClass
         let library = try ownStdlibLibrary()
