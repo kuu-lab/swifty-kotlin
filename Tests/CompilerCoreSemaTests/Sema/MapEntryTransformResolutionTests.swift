@@ -221,11 +221,11 @@ extension MapTransformDeclarationTests {
         """
         package kotlin.collections
         interface Map<K, out V> {
-            interface Entry<out K, out V>
+            interface Entry<out K, out V> { val key: K }
         }
         interface MutableMap<K, V> : Map<K, V>
-        fun <K, V, M : Map<out K, V>> M.onEach(action: (Map.Entry<K, V>) -> Unit): M = this
-        fun <K, V, M : Map<out K, V>> M.onEachIndexed(action: (Int, Map.Entry<K, V>) -> Unit): M = this
+        inline fun <K, V, M : Map<out K, V>> M.onEach(action: (Map.Entry<K, V>) -> Unit): M = this
+        inline fun <K, V, M : Map<out K, V>> M.onEachIndexed(action: (Int, Map.Entry<K, V>) -> Unit): M = this
         """
     }
 
@@ -280,6 +280,7 @@ extension MapTransformDeclarationTests {
             #expect(selected.filter { $0 == ["probe", name] }.count == 1)
         }
     }
+
     @Test(arguments: ["Map", "MutableMap"])
     func contextualObservationCallbacksKeepExistingBinding(_ receiver: String) throws {
         let ctx = try semaContext(from: [namedObservationDeclarations, """
@@ -294,4 +295,52 @@ extension MapTransformDeclarationTests {
             #expect(selected.filter { $0 == ["kotlin", "collections", name] }.count == 1)
         }
     }
+}
+
+extension MapTransformDeclarationTests {
+    @Test(arguments: ["Map", "MutableMap", "Dict"])
+    func declaredObservationInfersContextAndCallableReferences(_ receiver: String) throws {
+        let ctx = try semaContext(from: [namedObservationDeclarations, """
+        interface Dict<K, V> : Map<K, V>
+        fun consumeEntry(v: Map.Entry<Int, String>) { val key: Int = v.key }
+        fun consumeIndexedEntry(i: Int, v: Map.Entry<Int, String>) { val key: Int = i + v.key }
+        fun typed(v: \(receiver)<Int, String>): \(receiver)<Int, String> =
+            v.onEach { x: Map.Entry<Int, String> -> val key: Int = x.key }
+        fun implicit(v: \(receiver)<Int, String>): \(receiver)<Int, String> =
+            v.onEachIndexed { i, x -> val key: Int = i + x.key }
+        fun reference(v: \(receiver)<Int, String>): \(receiver)<Int, String> = v.onEach(::consumeEntry)
+        fun indexedReference(v: \(receiver)<Int, String>): \(receiver)<Int, String> = v.onEachIndexed(::consumeIndexedEntry)
+        fun escape(v: \(receiver)<Int, String>): Int { v.onEach { if (it.key > 0) return it.key }; return -1 }
+        """], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let selected = sema.bindings.callBindings.values.compactMap { binding -> SemanticSymbol? in
+            guard sema.symbols.isSourceBackedSymbol(binding.chosenCallee) else { return nil }
+            return sema.symbols.symbol(binding.chosenCallee)
+        }
+        for (name, count) in [("onEach", 3), ("onEachIndexed", 2)] {
+            let matches = selected.filter { $0.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", name] }
+            #expect(matches.count == count)
+            #expect(matches.allSatisfy { $0.flags.contains(.inlineFunction) })
+        }
+    }
+
+    @Test func declaredObservationRejectsInvalidContextAndReferences() throws {
+        _ = try semaContext(from: [namedObservationDeclarations, """
+        interface Dict<K, V> : Map<K, V>
+        fun badEntry(e: String) {}
+        fun badIndex(i: Int, e: String) {}
+        fun wrongType(v: Dict<Int, String>) = v.onEach { entry: String -> val s: String = entry }
+        fun wrongArity(v: Map<Int, String>) = v.onEachIndexed { entry -> }
+        fun wrongRef(v: MutableMap<Int, String>) = v.onEach(::badEntry)
+        fun wrongIndexedRef(v: Dict<Int, String>) = v.onEachIndexed(::badIndex)
+        """], expecting: [.error(count: 4)], includeStdlib: false)
+    }
+    @Test func safeObservationKeepsNullableReceiverBinding() throws {
+        _ = try semaContext(from: [namedObservationDeclarations, """
+        fun safe(v: Map<Int, String>?): Map<Int, String>? = v?.onEach { x -> val n: Int = x.key }
+        fun indexed(v: MutableMap<Int, String>?): MutableMap<Int, String>? =
+            v?.onEachIndexed { i, x -> val n: Int = i + x.key }
+        """], includeStdlib: false)
+    }
+
 }
