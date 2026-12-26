@@ -740,7 +740,8 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext,
         locals: LocalBindings,
         requiresUpperBoundReceiver: Bool = false,
-        includesBundledDeclarations: Bool = false
+        includesBundledDeclarations: Bool = false,
+        allowsTypedFunctionArguments: Bool = false
     ) -> Bool {
         let range: SourceRange
         switch ctx.ast.arena.expr(callID) {
@@ -780,7 +781,9 @@ extension CallTypeChecker {
                               local.type, typeVarBySymbol: [:], typeSystem: sema.types
                           )
                     else { return false }
-                    if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(local.type)) {
+                    if !allowsTypedFunctionArguments,
+                       case .functionType = sema.types.kind(of: sema.types.makeNonNullable(local.type))
+                    {
                         return false
                     }
                     argumentType = local.type

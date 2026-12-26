@@ -101,6 +101,44 @@ struct BundledFlatMapArgumentLabelTests {
         }
     }
 
+    @Test(arguments: ["f", "transform = f"])
+    func applicableLexicalTypedCallbackWinsOverBundledEarlyBinding(argument: String) throws {
+        let source = """
+        fun List<Int>.flatMap(transform: (Int) -> Iterable<Int>): String = "lexical"
+        fun lexical(xs: List<Int>, f: (Int) -> Iterable<Int>): String = xs.flatMap(\(argument))
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let library = addBundledDeclaration(ctx)
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let flatMap = try #require(sema.bindings.callBindings.values.first {
+                sema.symbols.symbol($0.chosenCallee)?.name == ctx.interner.intern("flatMap")
+            })
+            #expect(sema.symbols.sourceFileID(for: flatMap.chosenCallee) != library)
+            #expect(flatMap.parameterMapping == [0: 0])
+        }
+    }
+
+    @Test
+    func incompatibleLexicalCallbackDoesNotSuppressBundledOverload() throws {
+        let source = """
+        fun List<Int>.flatMap(transform: (String) -> Iterable<Int>): String = "lexical"
+        fun bundled(xs: List<Int>, f: (Int) -> Iterable<Int>): List<Int> = xs.flatMap(f)
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let library = addBundledDeclaration(ctx)
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            #expect(sema.bindings.callBindings.values.contains {
+                sema.symbols.sourceFileID(for: $0.chosenCallee) == library
+            })
+        }
+    }
+
     private func addBundledDeclaration(_ ctx: CompilationContext) -> FileID {
         let declaration = """
         package kotlin.collections
