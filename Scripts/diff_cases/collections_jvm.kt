@@ -3087,6 +3087,14 @@ private fun caseObjectArrayFoldIndexed() {
     println(escapeObjectArrayFoldIndexed(arrayOf(-1, 4, 8)))
 }
 
+private class ArraySortSharedKey(private val trace: MutableList<String>, private val fail: Boolean) : Comparable<ArraySortSharedKey> {
+    override fun compareTo(other: ArraySortSharedKey): Int {
+        trace.add("compare")
+        if (fail) error("compare:shared")
+        return 0
+    }
+}
+
 private fun caseObjectArrayComparatorSort() {
     val comparator = Comparator<CharSequence?> { left, right ->
         (left?.length ?: -1).compareTo(right?.length ?: -1)
@@ -3118,6 +3126,20 @@ private fun caseObjectArrayComparatorSort() {
         failure.sortedWith(Comparator<CharSequence> { _, _ -> throw IllegalStateException("compare:stop") })
     } catch (e: IllegalStateException) {
         println("${e.message}:${failure.contentToString()}")
+    }
+    for (fail in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val key = ArraySortSharedKey(trace, fail)
+        val values = arrayOf("b", "a")
+        try {
+            values.sortBy { value ->
+                trace.add("select:$value")
+                key
+            }
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+        println("${values.contentToString()}:$trace")
     }
 }
 
