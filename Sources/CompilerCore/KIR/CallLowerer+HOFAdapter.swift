@@ -336,17 +336,9 @@ extension CallLowerer {
                )
            )
         {
-            let adaptedExpr = arena.appendExpr(
-                .symbolRef(adapted.symbol),
-                type: arena.exprType(callableArgID) ?? sema.types.anyType
-            )
-            instructions.append(.constValue(result: adaptedExpr, value: .symbolRef(adapted.symbol)))
-            driver.ctx.registerCallableValue(
-                adaptedExpr,
-                symbol: adapted.symbol,
-                callee: adapted.callee,
-                captureArguments: adapted.captureArguments,
-                hasClosureParam: adapted.hasClosureParam
+            let adaptedExpr = emitRegisteredCallableRef(
+                adapted, type: arena.exprType(callableArgID) ?? sema.types.anyType,
+                arena: arena, instructions: &instructions
             )
             return splitCallableLambdaArgument(
                 adaptedExpr,
