@@ -103,16 +103,12 @@ public class CharBuffer private constructor(
 
     public fun slice(): CharBuffer = CharBuffer(chars, start + currentPosition, remaining(), readOnly)
 
-    public fun duplicate(): CharBuffer {
-        val result = CharBuffer(chars, start, extent, readOnly)
-        result.currentPosition = currentPosition
-        result.currentLimit = currentLimit
-        result.currentMark = currentMark
-        return result
-    }
+    public fun duplicate(): CharBuffer = copyView(readOnly)
 
-    public fun asReadOnlyBuffer(): CharBuffer {
-        val result = CharBuffer(chars, start, extent, true)
+    public fun asReadOnlyBuffer(): CharBuffer = copyView(true)
+
+    private fun copyView(asReadOnly: Boolean): CharBuffer {
+        val result = CharBuffer(chars, start, extent, asReadOnly)
         result.currentPosition = currentPosition
         result.currentLimit = currentLimit
         result.currentMark = currentMark

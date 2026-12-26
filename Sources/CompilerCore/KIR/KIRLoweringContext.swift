@@ -522,6 +522,16 @@ final class KIRLoweringContext {
         return label
     }
 
+    func emitRethrowIfThrown(_ thrown: KIRExprID, into instructions: inout [KIRInstruction]) {
+        let continueLabel = makeLoopLabel()
+        let rethrowLabel = makeLoopLabel()
+        instructions.append(.jumpIfNotNull(value: thrown, target: rethrowLabel))
+        instructions.append(.jump(continueLabel))
+        instructions.append(.label(rethrowLabel))
+        instructions.append(.rethrow(value: thrown))
+        instructions.append(.label(continueLabel))
+    }
+
 
     func beginCallableLoweringScope() {
         pendingGeneratedCallableDeclIDs.removeAll(keepingCapacity: true)

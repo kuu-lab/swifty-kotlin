@@ -55,6 +55,8 @@ extension CallLowerer {
             case interner.intern("indexOfFirst"): interner.intern("kk_sequence_indexOfFirst")
             case interner.intern("indexOf"): interner.intern("kk_sequence_indexOf")
             case interner.intern("lastIndexOf"): interner.intern("kk_sequence_lastIndexOf")
+            case interner.intern("reduce"): interner.intern("kk_sequence_reduce")
+            case interner.intern("reduceOrNull"): interner.intern("kk_sequence_reduceOrNull")
             case interner.intern("filter"): interner.intern("kk_sequence_filter")
             case interner.intern("flatMap"): interner.intern("kk_sequence_flatMap")
             case interner.intern("flatMapIndexed"): interner.intern("kk_sequence_flatMapIndexed")
@@ -268,18 +270,10 @@ extension CallLowerer {
         // KUU-2154: source extension bodies own Iterable/Sequence/Array
         // traversal and throwing mutation dispatch. Do not rewrite them to
         // native-only bridges.
-        if memberName == knownNames.addAll || memberName == knownNames.removeAll || memberName == knownNames.retainAll,
-           parameterName == knownNames.iterable || parameterName == knownNames.sequence || parameterName == knownNames.array,
-           let chosenCallee,
-           sema.symbols.isSourceBackedSymbol(chosenCallee)
-        {
-            return nil
-        }
         // `+=`/`-=` with a bulk operand resolve to the `MutableCollection`
         // `plusAssign`/`minusAssign` extensions; no residual bridge exists for
         // their Iterable/Sequence/Array overloads, so keep the source body.
-        if memberName == plusAssignName || memberName == minusAssignName,
-           parameterName == knownNames.iterable || parameterName == knownNames.sequence || parameterName == knownNames.array,
+        if parameterName == knownNames.iterable || parameterName == knownNames.sequence || parameterName == knownNames.array,
            let chosenCallee,
            sema.symbols.isSourceBackedSymbol(chosenCallee)
         {
@@ -539,7 +533,6 @@ extension CallLowerer {
         receiverType: TypeID,
         argumentCount: Int,
         sourceArgumentCount: Int? = nil,
-        hasHOFLambdaArg: Bool = false,
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
@@ -567,8 +560,7 @@ extension CallLowerer {
            let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: MemberDispatchKey(
                receiverKind: rangeKind,
                memberName: memberNameString,
-               arity: hofArity,
-               lambdaShape: hasHOFLambdaArg ? .hofLambda : .none
+               arity: hofArity
            ))
         {
             return interner.intern(runtimeLinkName)
@@ -606,8 +598,7 @@ extension CallLowerer {
            let runtimeLinkName = MemberRuntimeDispatch.collectionRuntimeLinkName(for: MemberDispatchKey(
                receiverKind: collectionKind,
                memberName: memberNameString,
-               arity: hofArity,
-               lambdaShape: hasHOFLambdaArg ? .hofLambda : .none
+               arity: hofArity
            ))
         {
             return interner.intern(runtimeLinkName)
@@ -623,8 +614,6 @@ extension CallLowerer {
                 return interner.intern("kk_string_compareTo_flat")
             case knownNames.get:
                 return interner.intern("__kk_string_get_flat")
-            case interner.intern("toRegex") where argumentCount == 0:
-                return interner.intern("__kk_string_toRegex_flat")
             default:
                 break
             }

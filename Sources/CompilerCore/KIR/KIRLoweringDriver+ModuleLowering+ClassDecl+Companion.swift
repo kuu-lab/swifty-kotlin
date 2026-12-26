@@ -33,26 +33,10 @@ extension KIRLoweringDriver {
         let needsDispatchObject = sema.symbols.isSourceBackedSymbol(companionSymbol)
             || (sema.symbols.nominalLayout(for: companionSymbol)?.vtableSize ?? 0) > 0
         if needsDispatchObject {
-            let layout = sema.symbols.nominalLayout(for: companionSymbol)
-            let slotCount = Int64(max(layout?.instanceSizeWords ?? 1, 1))
-            let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: sema.types.intType)
-            body.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
-
-            let classIDValue = RuntimeTypeCheckToken.stableNominalTypeID(
-                symbol: companionSymbol,
-                sema: sema,
-                interner: interner
+            let (allocatedObject, _, classIDExpr) = emitNominalAllocation(
+                of: companionSymbol, type: companionType, intType: sema.types.intType, sema: sema,
+                arena: arena, interner: interner, instructions: &body
             )
-            let classIDExpr = arena.appendExpr(.intLiteral(classIDValue), type: sema.types.intType)
-            body.append(.constValue(result: classIDExpr, value: .intLiteral(classIDValue)))
-
-            let allocatedObject = arena.appendTemporary(type: companionType)
-            body.append(.call(
-                callee: interner.intern("kk_object_new"),
-                arguments: [slotCountExpr, classIDExpr],
-                result: allocatedObject,
-                canThrow: false
-            ))
             body.append(.storeGlobal(value: allocatedObject, symbol: companionSymbol))
 
             for superSymbol in sema.symbols.directSupertypes(for: companionSymbol) {
@@ -195,14 +179,7 @@ extension KIRLoweringDriver {
         }
         ctx.setImplicitReceiver(symbol: companionSymbol, exprID: companionObjectValue)
 
-        let boolType = sema.types.booleanType
-        let trueExpr = arena.appendExpr(.boolLiteral(true), type: boolType)
-        body.append(.constValue(result: trueExpr, value: .boolLiteral(true)))
-        let flagLoadExpr = arena.appendExpr(.symbolRef(flagSymbol), type: boolType)
-        body.append(.loadGlobal(result: flagLoadExpr, symbol: flagSymbol))
-        let alreadyInitializedLabel = ctx.makeLoopLabel()
-        body.append(.jumpIfEqual(lhs: flagLoadExpr, rhs: trueExpr, target: alreadyInitializedLabel))
-        body.append(.storeGlobal(value: trueExpr, symbol: flagSymbol))
+        let alreadyInitializedLabel = emitLazyInitFlagCheck(flagSymbol, shared: shared, body: &body)
 
         // KUU-3225: this ensure-init is the owner class's <clinit>. On the
         // JVM its supertype companions initialize first — the superclass

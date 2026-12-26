@@ -6,6 +6,45 @@ import Testing
 @Suite(.serialized)
 struct DelegateHandleStorageContractTests {
     @Test
+    func topLevelDelegateAccessesKeepTheirOwnAccessorAcrossFunctions() throws {
+        let ctx = try kirContext(from: """
+        class Delegate {
+            var current: Int = 0
+            operator fun getValue(thisRef: Any?, property: Any?): Int = current
+            operator fun setValue(thisRef: Any?, property: Any?, value: Int) { current = value }
+        }
+        var first: Int by Delegate()
+        var second: Int by Delegate()
+        fun updateFirst(): Int {
+            first = 1
+            return first
+        }
+        fun updateSecond(): Int {
+            second = 2
+            return second
+        }
+        fun readFirst(): Int = first
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let first = try #require(ctx.symbol("first"))
+        let second = try #require(ctx.symbol("second"))
+        for (name, property, writes) in [
+            ("updateFirst", first, true),
+            ("updateSecond", second, true),
+            ("readFirst", first, false),
+        ] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let getter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property)
+            let setter = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: property)
+            #expect(kirCalls(to: getter, in: body).count == 1)
+            #expect(kirCalls(to: setter, in: body).count == (writes ? 1 : 0))
+            let other = property == first ? second : first
+            #expect(kirCalls(to: SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: other), in: body).isEmpty)
+            #expect(kirCalls(to: SyntheticSymbolScheme.propertySetterAccessorSymbol(for: other), in: body).isEmpty)
+        }
+    }
+
+    @Test
     func memberAndGlobalAccessorsUseTheSelectedKIRStorageRoute() throws {
         let context = try kirContext(from: """
         class Delegate {

@@ -1,4 +1,5 @@
 @testable import Runtime
+import RuntimeABI
 import Testing
 
 private let mapGetTypeID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Map")
@@ -42,6 +43,56 @@ struct RuntimeCheckedMapGetTests {
             #expect(kk_map_get_checked(receiver, 8, &thrown) == runtimeNullSentinelInt)
             #expect(thrown == 0)
         }
+    }
+
+    @Test
+    func mapContainsOnlyFallsBackWhenSourceMethodIsAbsent() throws {
+        let receiver = kk_object_new(3, 0)
+        let box = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: receiver)!, to: RuntimeObjectBox.self))
+        box.elements[0] = registerRuntimeObject(RuntimeSetBox(elements: [7]))
+        box.elements[1] = registerRuntimeObject(RuntimeListBox(elements: [19]))
+        box.elements[2] = 0
+        let keysGetter: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+            thrown?.pointee = 0
+            let box = tryCast(UnsafeMutableRawPointer(bitPattern: raw)!, to: RuntimeObjectBox.self)!
+            box.elements[2] += 1
+            return box.elements[0]
+        }
+        let valuesGetter: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
+            thrown?.pointee = 0
+            let box = tryCast(UnsafeMutableRawPointer(bitPattern: raw)!, to: RuntimeObjectBox.self)!
+            box.elements[2] += 1
+            return box.elements[1]
+        }
+        let contains: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, query, thrown in
+            thrown?.pointee = 0
+            return query == 8 || query == 20 ? 1 : 0
+        }
+        _ = kk_object_register_itable_iface(receiver, Int(mapGetTypeID), 0)
+        _ = kk_object_register_itable_method(receiver, 0, RuntimeCollectionInterfaceSlots.Map.keys, unsafeBitCast(keysGetter, to: Int.self))
+        _ = kk_object_register_itable_method(receiver, 0, RuntimeCollectionInterfaceSlots.Map.values, unsafeBitCast(valuesGetter, to: Int.self))
+        #expect(kk_map_contains_key(receiver, 7) == 1)
+        #expect(kk_map_contains_value(receiver, 19) == 1)
+        #expect(box.elements[2] == 2)
+
+        _ = kk_object_register_itable_method(receiver, 0, RuntimeCollectionInterfaceSlots.Map.containsKey, unsafeBitCast(contains, to: Int.self))
+        _ = kk_object_register_itable_method(receiver, 0, RuntimeCollectionInterfaceSlots.Map.containsValue, unsafeBitCast(contains, to: Int.self))
+        #expect(kk_map_contains_key(receiver, 7) == 0)
+        #expect(kk_map_contains_value(receiver, 19) == 0)
+        #expect(kk_map_contains_key(receiver, 8) == 1)
+        #expect(kk_map_contains_value(receiver, 20) == 1)
+        #expect(box.elements[2] == 2)
+    }
+
+    @Test
+    func mapGetKeepsAccessOrderForPresentNullButNotMissingKey() {
+        let box = RuntimeMapBox(keys: [1, 2], values: [runtimeNullSentinelInt, 20])
+        let map = registerRuntimeObject(box)
+        _ = kk_map_set_access_order(map, 1)
+        #expect(kk_map_get(map, 3) == runtimeNullSentinelInt)
+        #expect(box.keys == [1, 2])
+        #expect(kk_map_get(map, 1) == runtimeNullSentinelInt)
+        #expect(box.keys == [2, 1])
     }
 
     @Test

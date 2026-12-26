@@ -1,4 +1,5 @@
 import ParserProofs.PlatformInterop
+import ParserProofs.Runtime.ReceiverConstraintBounds
 import ParserProofs.Runtime.TypeConstraintBoundRuntime
 import ParserProofs.Runtime.TypeVarianceBoundsRuntime
 import ParserProofs.TypeGraph
@@ -308,6 +309,24 @@ open ParserProofs.Runtime.PrimitiveUpperBound in
 end ParserProofs.Tests.PrimitiveUpperBound
 
 end
+end
+
+section
+
+namespace ParserProofs.Tests.ReceiverConstraintBounds
+
+open ParserProofs.Runtime.ReceiverConstraintBounds
+
+#guard (run ⟨#[], 0⟩).bounds == #[]
+#guard (run ⟨#[9, 9, 8], 0⟩).bounds == #[9, 9, 8]
+#guard (run ⟨#[9, 9, 8], 3⟩).bounds == #[9, 9, 8]
+#guard (run ⟨#[9, 9, 8], 100⟩).bounds == #[9, 9, 8]
+#guard (run ⟨#[4, 4, 7, 1, 4, 2, 1, 7], 3⟩).bounds == #[4, 4, 7, 1, 2, 1]
+#guard (run ⟨#[0xFFFFFFFFFFFFFFFF, 0, 0xFFFFFFFFFFFFFFFF, 1, 1], 2⟩).bounds ==
+    #[0xFFFFFFFFFFFFFFFF, 0, 1, 1]
+
+end ParserProofs.Tests.ReceiverConstraintBounds
+
 end
 
 section
