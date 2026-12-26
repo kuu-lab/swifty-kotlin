@@ -241,20 +241,26 @@ extension CallTypeChecker {
 
     /// A known scalar is not a transform, and a mismatched arity may belong
     /// to a lexical overload. Do not fabricate a flatMap result for these
-    /// shapes when the bundled List/Iterable declarations are available.
-    func requiresDeclaredListFlatMapShape(
+    /// shapes when bundled collection declarations are available.
+    func requiresDeclaredCollectionFlatMapShape(
         args: [CallArgument], receiverType: TypeID, ctx: TypeInferenceContext
     ) -> Bool {
         let sema = ctx.sema
-        guard receiverClassifier(sema: sema, interner: ctx.interner).isConcreteListLikeType(receiverType) else {
-            return false
-        }
+        let names = KnownCompilerNames(interner: ctx.interner)
+        let isNominalSet: Bool = {
+            guard let (classType, symbol) = resolveClassTypeSymbol(
+                sema.types.makeNonNullable(receiverType), sema: sema
+            ) else { return false }
+            return classType.args.count == 1 && symbol.fqName == names.kotlinCollectionsSetFQName
+        }()
+        guard receiverClassifier(sema: sema, interner: ctx.interner).isConcreteListLikeType(receiverType)
+            || isNominalSet
+        else { return false }
         if args.count == 1 {
             guard let actual = sema.bindings.exprType(for: args[0].expr),
                   case .primitive = sema.types.kind(of: sema.types.makeNonNullable(actual))
             else { return false }
         }
-        let names = KnownCompilerNames(interner: ctx.interner)
         return sema.symbols.lookupAll(fqName: [
             ctx.interner.intern("kotlin"), ctx.interner.intern("collections"), names.flatMap,
         ]).contains {
@@ -314,7 +320,7 @@ extension CallTypeChecker {
                     ctx: request.ctx,
                     locals: &locals
                 )
-                if requiresDeclaredListFlatMapShape(
+                if requiresDeclaredCollectionFlatMapShape(
                     args: request.args, receiverType: receiverType, ctx: request.ctx
                 ) {
                     return nil
