@@ -118,10 +118,25 @@ extension CallTypeChecker {
             else {
                 return false
             }
-            return request.sema.types.isSubtype(receiverType, declaredReceiver)
-                && extensionCandidateMatchesCallShape(
-                    candidate, request: request, argumentTypes: argTypes, receiverType: lookupReceiverType
-                )
+            guard extensionCandidateMatchesCallShape(
+                candidate, request: request, argumentTypes: argTypes, receiverType: lookupReceiverType
+            ) else { return false }
+            if request.sema.types.isSubtype(receiverType, declaredReceiver) {
+                return true
+            }
+            // A generic receiver such as T? or List<T>? needs a substitution
+            // before subtype comparison. Probe the ordinary overload solver
+            // without binding the call or emitting speculative diagnostics.
+            guard request.sema.types.typeContainsAnyTypeParam(declaredReceiver) else { return false }
+            return !request.ctx.resolver.probeCall(
+                candidates: [candidate],
+                call: CallExpr(
+                    range: request.range, calleeName: request.calleeName, args: [],
+                    dispatchReceiverTypes: request.ctx.implicitReceiverMemberLookupEntries().map(\.type)
+                ),
+                expectedType: nil, implicitReceiverType: receiverType,
+                ctx: request.sema
+            ).viableCandidates.isEmpty
         }
         let applicableNullableExtensionCandidates: [SymbolID] = nullableAnyFallbackShape
             ? collectExtensionCallCandidates(
