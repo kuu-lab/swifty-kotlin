@@ -217,6 +217,7 @@ struct CodegenBackendStableDurationEdgeCasesTests {
     func testDurationStableIsoStringAndParse() throws {
         let source = """
         import kotlin.time.Duration
+        import kotlin.time.DurationUnit
         import kotlin.time.Duration.Companion.nanoseconds
 
         fun main() {
@@ -225,6 +226,15 @@ struct CodegenBackendStableDurationEdgeCasesTests {
             println(Duration.parse("PT1H30M").inWholeMinutes)
             println(Duration.parse("1.5h").inWholeMinutes)
             println(Duration.parseOrNull("1 hour 30 minutes") == null)
+            println(Duration.parse("1.005s").toString())
+            println(Duration.parse("1.000005s").toString())
+            println(Duration.parse("1.000000005s").toString())
+            println(Duration.parse("1.005s").toIsoString())
+            println(Duration.parse("1.005s").toString(DurationUnit.SECONDS, 6))
+            println(Duration.parseOrNull("1m 2h") == null)
+            println(Duration.parseOrNull("1m 2m") == null)
+            println(Duration.parse("9223372036854775807d").isInfinite())
+            println(Duration.parse("0.016666666666666666666m").inWholeNanoseconds)
         }
         """
 
@@ -238,6 +248,15 @@ struct CodegenBackendStableDurationEdgeCasesTests {
                 90
                 90
                 true
+                1.005s
+                1.000005s
+                1.000000005s
+                PT1.005S
+                1.005000s
+                true
+                true
+                true
+                1000000000
                 """ + "\n",
             allowDefaultStdlibLibrary: false
         )

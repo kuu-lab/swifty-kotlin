@@ -201,6 +201,35 @@ struct RuntimeNativeRefWeakReferenceTests {
         }
     }
 
+    @Test func weakReferenceToCollectedHeapObjectStaysNullWithLiveSurvivor() {
+        withDummyNativeRefTypeInfo { ti in
+            let dead = kk_alloc(16, ti)
+            let survivor = kk_alloc(16, ti)
+            let deadRaw = Int(bitPattern: dead)
+            let survivorRaw = Int(bitPattern: survivor)
+            let deadWeak = kk_weak_ref_create(deadRaw)
+            let deadRootedWeak = kk_weak_ref_create(deadRaw)
+            let survivorWeak = kk_weak_ref_create(survivorRaw)
+            var root: UnsafeMutableRawPointer? = survivor
+            withUnsafeMutablePointer(to: &root) { slot in
+                kk_register_global_root(slot)
+                defer { kk_unregister_global_root(slot) }
+                #expect(kk_weak_ref_get(deadWeak) == deadRaw)
+                #expect(kk_weak_ref_get(survivorWeak) == survivorRaw)
+                kk_gc_collect()
+                #expect(kk_weak_ref_get(deadWeak) == runtimeNullSentinelInt)
+                #expect(kk_weak_ref_get(deadWeak) == runtimeNullSentinelInt)
+                #expect(kk_weak_ref_get(survivorWeak) == survivorRaw)
+
+                kk_gc_shadow_push()
+                defer { kk_gc_shadow_pop(0, 0) }
+                #expect(kk_weak_ref_get_rooted(deadRootedWeak, 0) == runtimeNullSentinelInt)
+                #expect(kk_weak_ref_get_rooted(deadRootedWeak, 0) == runtimeNullSentinelInt)
+                #expect(kk_weak_ref_get_rooted(survivorWeak, 1) == survivorRaw)
+            }
+        }
+    }
+
     @Test func weakReferenceInvalidHandleIsNullSafe() {
         #expect(kk_weak_ref_get(0) == runtimeNullSentinelInt)
         #expect(kk_weak_ref_clear(0) == 0)

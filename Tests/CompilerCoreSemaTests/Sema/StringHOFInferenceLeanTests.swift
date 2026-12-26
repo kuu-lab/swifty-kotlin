@@ -44,11 +44,15 @@ struct StringHOFInferenceLeanTests {
             fun windowSequence(s: CharSequence): Sequence<Int> =
                 s.windowedSequence<_>(size = 2, partialWindows = true) { it.length }
 
+            fun partitionString(s: String): Pair<String, String> = s.partition { it == 'a' }
+            fun partitionSequence(s: CharSequence): Pair<CharSequence, CharSequence> = s.partition { it == 'a' }
+            fun wrongPartitionResult(s: CharSequence): Pair<String, String> = s.partition { it == 'a' }
+
             fun wrongResult(s: String, value: Any?): List<Int> = s.map { value }
             fun wrongArity(s: String) = s.map<Int, Char> { it.code }
             """,
             expecting: [
-                .error("KSWIFTK-SEMA-0469", containing: "Return type mismatch"),
+                .error("KSWIFTK-SEMA-0469", containing: "Return type mismatch", count: 2),
                 .error("KSWIFTK-SEMA-0002", containing: "No viable overload"),
             ],
             includeStdlib: true

@@ -48,6 +48,20 @@ extension JVMBackendTests {
     func precompiledMutableListIteratorLinksAgainstOwnStdlib() throws {
         let stdlib = try ownStdlibLibrary()
         try withWorkspace { root in
+            let mutableFixture = "mutableListIteratorCoreMetadata.kt"
+            let mutableFixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let mutableSource = try String(contentsOf: mutableFixtures.appendingPathComponent(mutableFixture), encoding: .utf8)
+            let mutableExpected = try String(contentsOf: mutableFixtures.appendingPathComponent("mutableListIteratorCoreMetadata.out"), encoding: .utf8)
+            try mutableSource.write(to: root.appendingPathComponent(mutableFixture), atomically: true, encoding: .utf8)
+            let mutableJar = root.appendingPathComponent("mutable-list-iterator-core.jar").path
+            let mutableCompilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", stdlib.path, mutableFixture, "-d", mutableJar], root: root)
+            try #require(mutableCompilation.exitCode == 0, "\(mutableCompilation.stderr)")
+            let mutableRun = try java(["-Xverify:all", "-cp", mutableJar + ":" + stdlib.path, "MutableListIteratorCoreMetadataKt"])
+            #expect(mutableRun.exitCode == 0, "\(mutableRun.stderr)")
+            #expect(mutableRun.stderr.isEmpty)
+            #expect(mutableRun.stdout == mutableExpected)
             let source = """
             class Cursor(source: MutableListIterator<Int>) : MutableListIterator<Int> by source
             class Entry(override val key: Int, private var stored: Int) : MutableMap.MutableEntry<Int, Int> {
@@ -80,6 +94,21 @@ extension JVMBackendTests {
             #expect(run.stdout == reference.stdout)
             #expect(run.stdout.contains("kotlin.jvm.internal.markers.KMutableListIterator"))
             #expect(run.stdout.contains("kotlin.jvm.internal.markers.KMutableMap$Entry"))
+
+            let fixture = "listIteratorCoreMetadata.kt"
+            let fixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let fixtureSource = try String(contentsOf: fixtures.appendingPathComponent(fixture), encoding: .utf8)
+            let expected = try String(contentsOf: fixtures.appendingPathComponent("listIteratorCoreMetadata.out"), encoding: .utf8)
+            try fixtureSource.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let external = root.appendingPathComponent("list-iterator-core.jar").path
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", stdlib.path, fixture, "-d", external], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let ownRun = try java(["-Xverify:all", "-cp", external + ":" + stdlib.path, "ListIteratorCoreMetadataKt"])
+            #expect(ownRun.exitCode == 0, "\(ownRun.stderr)")
+            #expect(ownRun.stderr.isEmpty)
+            #expect(ownRun.stdout == expected)
         }
     }
 }

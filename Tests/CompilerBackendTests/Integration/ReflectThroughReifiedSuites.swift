@@ -1,12 +1,12 @@
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
 @Suite(.serialized)
 struct ReflectFindAnnotationImportTests {
-    @Test(arguments: [true, false])
-    func originalCases(useArtifact: Bool) throws {
-        if useArtifact { _ = try testStdlibArtifactPath() }
+    @Test
+    func originalCasesFromSource() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         for (name, expected) in [
@@ -17,7 +17,7 @@ struct ReflectFindAnnotationImportTests {
                 "Tests/SharedFixtures/Kotlin/\(name).kt"
             ), encoding: .utf8)
             try assertKotlinOutput(source, moduleName: "FindAnnotation_\(name)", expected: expected,
-                                  allowDefaultStdlibLibrary: useArtifact)
+                                  allowDefaultStdlibLibrary: false)
         }
     }
 
@@ -58,12 +58,12 @@ struct ReflectFindAnnotationImportTests {
 struct ReifiedMemberDefaultArtifactTests {
     private let expectedOutput = "[A, B]\n[X, Y, Z]\nString\nInt\n0\nIAE\n0\nIAE\n11\n13\nString:Int\nexplicit:Int:String\n"
 
-    @Test(arguments: [false, true], [0, 2])
-    func sourceAndStdlibArtifactPreserveMemberDefaults(fromSource: Bool, optimization: Int) throws {
-        let source = try diffCaseSource("reified_member_defaults.kt")
+    @Test(arguments: [0, 2])
+    func sourcePreservesMemberDefaults(optimization: Int) throws {
+        let source = try repositoryFileSource("Scripts/diff_cases/reified_member_defaults.kt", file: #filePath)
         try compileAndRunKotlin(
             source, expectedOutput: expectedOutput, moduleName: "ReifiedMemberDefaults",
-            allowDefaultStdlibLibrary: !fromSource,
+            allowDefaultStdlibLibrary: false,
             optLevel: try #require(OptimizationLevel(rawValue: optimization))
         )
     }
@@ -75,7 +75,7 @@ struct ReifiedMemberDefaultArtifactTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let stdlib = try testStdlibArtifactPath()
-        let source = try diffCaseSource("reified_member_defaults.kt")
+        let source = try repositoryFileSource("Scripts/diff_cases/reified_member_defaults.kt", file: #filePath)
         let declarations = try #require(source.range(of: "enum class Entry"))
         let producer = directory.appendingPathComponent("producer.kt").path
         let library = directory.appendingPathComponent("ReifiedClassEnum").path

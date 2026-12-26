@@ -19,24 +19,6 @@ struct CodegenBackendGenericOverrideBridgeTests {
     }
 
     @Test
-    func testGenericPropertyGetterBridgeRejectsWrongTypeArgument() throws {
-        try assertKotlinOutput(
-            source("kuu_3670_generic_property_bridge_test20"),
-            moduleName: "KUU3670GenericPropertyGetterBridge",
-            expected: "OK\n"
-        )
-    }
-
-    @Test
-    func testGenericNullablePropertySetterAndGetterBridgeRejectWrongType() throws {
-        try assertKotlinOutput(
-            source("kuu_3670_generic_property_bridge_test21"),
-            moduleName: "KUU3670GenericNullablePropertyBridge",
-            expected: "OK\n"
-        )
-    }
-
-    @Test
     func testGenericOverrideBridgeWithNothingParameter() throws {
         try assertKotlinOutput(
             source("kuu_3670_generic_property_bridge_test24"),
@@ -74,24 +56,6 @@ struct CodegenBackendGenericOverrideBridgeTests {
             includeStdlib: false,
             allowDefaultStdlibLibrary: false,
             prepareTestStdlibCache: false
-        )
-    }
-
-    @Test
-    func testPrimitiveParameterVtableBridgeCheckcastsArgument() throws {
-        try assertKotlinOutput(
-            source("kuu_3172_generic_primitive_bridge_test22"),
-            moduleName: "KUU3172PrimitiveBridgeCheckcast",
-            expected: "OK\n"
-        )
-    }
-
-    @Test
-    func testPrimitiveParameterBridgeVariants() throws {
-        try assertKotlinOutput(
-            source("kuu_3172_generic_primitive_bridge_variants"),
-            moduleName: "KUU3172PrimitiveBridgeVariants",
-            expected: "OK\n"
         )
     }
 

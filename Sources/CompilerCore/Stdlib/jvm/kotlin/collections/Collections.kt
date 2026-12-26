@@ -109,8 +109,6 @@ public fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T> {
     }
     return result
 }
-public fun <T> Iterable<T>.withIndex(): Iterable<IndexedValue<T>> = IndexingIterable(this)
-
 public inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
     for (element in this) if (predicate(element)) return element
     return null

@@ -472,7 +472,7 @@ annotations, and increment/decrement desugaring remain in Swift.
 namespace ParserProofs
 
 def puBit (word bit : Nat) : Bool :=
-  (word / (2 ^ bit)) % 2 == 1
+  word.testBit bit
 
 def puAt (w : Nat) : Bool := puBit w 0
 def puBangBang (w : Nat) : Bool := puBit w 1

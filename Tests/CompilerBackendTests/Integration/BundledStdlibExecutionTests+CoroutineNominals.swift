@@ -168,19 +168,43 @@ extension BundledStdlibExecutionTests {
             """
             import kotlinx.coroutines.ExperimentalCoroutinesApi
             import kotlinx.coroutines.test.TestScope
+            import kotlinx.coroutines.test.TestCoroutineScheduler
             import kotlinx.coroutines.test.advanceTimeBy
             import kotlinx.coroutines.test.currentTime
+            import kotlinx.coroutines.test.currentTime as clock
+
+            @OptIn(ExperimentalCoroutinesApi::class)
+            fun TestScope.implicitClock(): Long = clock
+            @OptIn(ExperimentalCoroutinesApi::class)
+            fun TestScope.captureClock(): () -> Long = { clock }
+            @OptIn(ExperimentalCoroutinesApi::class)
+            fun safeClock(scope: TestScope?): Long? = scope?.clock
+            @OptIn(ExperimentalCoroutinesApi::class)
+            fun readScheduler(scheduler: TestCoroutineScheduler): Long = scheduler.currentTime
+            @OptIn(ExperimentalCoroutinesApi::class)
+            fun safeScheduler(scheduler: TestCoroutineScheduler?): Long? = scheduler?.currentTime
+            @OptIn(ExperimentalCoroutinesApi::class)
+            fun schedulerClock(): (TestCoroutineScheduler) -> Long = TestCoroutineScheduler::currentTime
 
             @OptIn(ExperimentalCoroutinesApi::class)
             fun main() {
                 val scope = TestScope()
+                val captured = scope.captureClock()
                 println(scope.currentTime)
+                println(scope.clock)
                 scope.testScheduler.advanceTimeBy(4294967296L)
-                println(scope.testScheduler.currentTime)
+                println(readScheduler(scope.testScheduler))
                 println(scope.currentTime)
+                println(scope.implicitClock())
+                println(captured())
+                println(safeClock(scope))
+                println(safeClock(null))
+                println(safeScheduler(scope.testScheduler))
+                println(safeScheduler(null))
+                println(schedulerClock()(scope.testScheduler))
             }
             """,
-            expectedOutput: "0\n4294967296\n4294967296\n",
+            expectedOutput: "0\n0\n4294967296\n4294967296\n4294967296\n4294967296\n4294967296\nnull\n4294967296\nnull\n4294967296\n",
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
     }

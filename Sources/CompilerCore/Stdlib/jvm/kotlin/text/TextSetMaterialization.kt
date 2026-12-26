@@ -3,6 +3,8 @@ package kotlin.text
 
 import java.util.LinkedHashSet
 
+public fun CharSequence.toSortedSet(): java.util.SortedSet<Char> = toCollection(java.util.TreeSet<Char>())
+
 inline fun CharSequence.toSet(): Set<Char> {
     return when (length) {
         0 -> emptySet()
@@ -22,4 +24,15 @@ inline fun CharSequence.toSet(): Set<Char> {
             result
         }
     }
+}
+
+public fun CharSequence.toHashSet(): java.util.HashSet<Char> {
+    val observedLength = length
+    val expectedSize = if (observedLength < 128) observedLength else 128
+    val capacity = when {
+        expectedSize < 0 -> expectedSize
+        expectedSize < 3 -> expectedSize + 1
+        else -> expectedSize * 4 / 3 + 1
+    }
+    return toCollection(java.util.HashSet<Char>(capacity))
 }
