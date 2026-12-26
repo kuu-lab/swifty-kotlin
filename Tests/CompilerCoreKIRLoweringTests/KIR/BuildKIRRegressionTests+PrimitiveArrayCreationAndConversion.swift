@@ -386,5 +386,46 @@ extension BuildKIRRegressionTests {
             "IntArray.toList() must resolve to source-backed Kotlin code; got: \(callNames)"
         )
     }
+
+    @Test(arguments: ["Long", "UInt", "Byte"])
+    func selectedNullablePrimitiveExtensionIsNotAnIntrinsicConversion(receiver: String) throws {
+        let (member, result, constant) = switch receiver {
+        case "Long": ("toInt", "Int", "42")
+        case "UInt": ("toLong", "Long", "73L")
+        default: ("toShort", "Short", "123.toShort()")
+        }
+        let ctx = try kirContext(from: """
+            package probe
+            fun \(receiver)?.\(member)():\(result) = \(constant)
+            fun custom(x:\(receiver)?):\(result) = x.\(member)()
+            fun ordinary(x:\(receiver)):\(result) = x.\(member)()
+            fun safe(x:\(receiver)?):\(result)? = x?.\(member)()
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        let expression = try #require(topLevelExpressionBodyExprID(named: "custom", ast: ast, interner: ctx.interner))
+        let selected = try #require(sema.bindings.callBinding(for: expression)?.chosenCallee)
+        let symbol = try #require(sema.symbols.symbol(selected))
+        #expect(symbol.fqName.map(ctx.interner.resolve) == ["probe", member])
+        let signature = try #require(sema.symbols.functionSignature(for: selected))
+        let receiverType = try #require(signature.receiverType)
+        #expect(sema.types.nullability(of: receiverType) == .nullable)
+        #expect(sema.symbols.isSourceBackedSymbol(selected))
+        let custom = try findKIRFunctionBody(named: "custom", in: module, interner: ctx.interner)
+        #expect(custom.contains { instruction in
+            guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction else { return false }
+            return symbol == selected && arguments.count == 1
+        })
+        for name in ["ordinary", "safe"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            #expect(!body.contains { instruction in
+                guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
+                return symbol == selected
+            })
+        }
+        let safe = try findKIRFunctionBody(named: "safe", in: module, interner: ctx.interner)
+        #expect(safe.contains { if case .jumpIfNotNull = $0 { return true }; return false })
+    }
 }
 #endif

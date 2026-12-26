@@ -222,8 +222,10 @@ final class StableRenderContext {
     func expandRequiredSymbols() {
         var queue = Array(requiredSymbols)
         var visited = Set<Int32>()
-        while !queue.isEmpty {
-            let rawID = queue.removeFirst()
+        var nextIndex = 0
+        while nextIndex < queue.count {
+            let rawID = queue[nextIndex]
+            nextIndex += 1
             guard visited.insert(rawID).inserted else { continue }
             let symID = SymbolID(rawValue: rawID)
             if let sig = sema.symbols.functionSignature(for: symID) {

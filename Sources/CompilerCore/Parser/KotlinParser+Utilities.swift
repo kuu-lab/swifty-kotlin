@@ -56,10 +56,6 @@ extension KotlinParser {
         }
     }
 
-    func offsetPastAnnotationPrefix(from offset: Int) -> Int? {
-        LeanParser.offsetPastAnnotation(self, from: offset)
-    }
-
     func parseBalancedGroup(
         opening: Symbol,
         closing: Symbol,
@@ -340,10 +336,6 @@ struct DelegateExpressionBraceTracker {
 
     mutating func reset() {
         self = DelegateExpressionBraceTracker()
-    }
-
-    var commaEndsSupertypeEntry: Bool {
-        !objectPendingBody
     }
 
     func braceContinuesDelegateExpression() -> Bool {

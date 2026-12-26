@@ -1,11 +1,14 @@
 extension DataFlowSemaPhase {
-    /// Preserve pointer access without bundled sources or with old native libraries.
-    /// Run after headers/imports so each generic source declaration, not the
-    /// Byte specialization with the same arity, suppresses its fallback.
-    func registerMissingCInteropPointerGetFallbacks(
+    /// Preserve pointer indexing and conversion without bundled sources or
+    /// with old native libraries. Run after headers/imports so a source
+    /// declaration suppresses only its matching fallback.
+    func registerMissingCInteropPointerFallbacks(
         symbols: SymbolTable, types: TypeSystem, interner: StringInterner
     ) {
         let cinteropPkg = ["kotlinx", "cinterop"].map(interner.intern)
+        registerMissingCInteropNativePtrToLongFallback(
+            cinteropPkg: cinteropPkg, symbols: symbols, types: types, interner: interner
+        )
         guard let pointer = symbols.lookup(fqName: cinteropPkg + [interner.intern("CPointer")]),
               let pointed = symbols.lookup(fqName: cinteropPkg + [interner.intern("CPointed")])
         else { return }
@@ -57,9 +60,39 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
         }
+        registerMissingCInteropPointerToLongFallback(
+            cinteropPkg: cinteropPkg, cPointerSymbol: pointer, cPointedType: pointedType,
+            symbols: symbols, types: types, interner: interner
+        )
     }
 
-    func registerCInteropPointerConversionStubs(
+    /// The ordinary linked NativePtr member owns this conversion when its
+    /// header or imported signature exists. Preserve older/bare handle support.
+    private func registerMissingCInteropNativePtrToLongFallback(
+        cinteropPkg: [InternedString], symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        let ownerFQName = cinteropPkg + [interner.intern("NativePtr")]
+        guard let owner = symbols.lookupNominal(fqName: ownerFQName) else { return }
+        let receiver = types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
+        let link = "kk_native_ptr_toLong"
+        guard !symbols.lookupAll(fqName: ownerFQName + [interner.intern("toLong")]).contains(where: { id in
+            guard let signature = symbols.functionSignature(for: id),
+                  symbols.parentSymbol(for: id) == owner,
+                  symbols.externalLinkName(for: id) == link
+            else { return false }
+            return signature.receiverType == receiver && signature.parameterTypes.isEmpty
+                && signature.returnType == types.longType && signature.typeParameterSymbols.isEmpty
+                && signature.contextReceiverTypes.isEmpty && signature.contextParameterTypes.isEmpty
+                && !signature.isSuspend && !signature.canThrow
+        }) else { return }
+        registerSyntheticNativeMemberFunction(
+            named: "toLong", ownerSymbol: owner, receiverType: receiver,
+            parameters: [], returnType: types.longType, externalLinkName: link,
+            symbols: symbols, interner: interner
+        )
+    }
+
+    private func registerMissingCInteropPointerToLongFallback(
         cinteropPkg: [InternedString],
         cPointerSymbol: SymbolID,
         cPointedType: TypeID,
@@ -67,6 +100,25 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
+        // Preserve the no-stdlib/older-library contract without registering
+        // a second declaration when the normal CInterop source is present.
+        let toLongFQName = cinteropPkg + [interner.intern("toLong")]
+        if symbols.lookupAll(fqName: toLongFQName).contains(where: { candidate in
+            guard symbols.externalLinkName(for: candidate) == "kk_cpointer_toLong",
+                  let signature = symbols.functionSignature(for: candidate),
+                  signature.parameterTypes.isEmpty, signature.returnType == types.longType,
+                  signature.typeParameterSymbols.count == 1,
+                  let parameter = signature.typeParameterSymbols.first,
+                  let receiver = signature.receiverType,
+                  case let .classType(receiverClass) = types.kind(of: receiver),
+                  receiverClass.classSymbol == cPointerSymbol,
+                  receiverClass.nullability == .nullable,
+                  receiverClass.args.count == 1,
+                  case let .invariant(element) = receiverClass.args[0],
+                  case let .typeParam(receiverParameter) = types.kind(of: element)
+            else { return false }
+            return receiverParameter.symbol == parameter
+        }) { return }
         let pointerToLongFunctionName = interner.intern("toLong")
         let pointerToLongFunctionFQName = cinteropPkg + [pointerToLongFunctionName]
         let pointerToLongTypeParameterName = interner.intern("T")
@@ -109,43 +161,6 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let unwrapHolderFunctionName = interner.intern("unwrapKotlinObjectHolder")
-        let unwrapHolderFunctionFQName = cinteropPkg + [unwrapHolderFunctionName]
-        let unwrapHolderTypeParameterName = interner.intern("T")
-        let unwrapHolderTypeParameterFQName = unwrapHolderFunctionFQName + [unwrapHolderTypeParameterName]
-        let unwrapHolderTypeParameterSymbol: SymbolID = if let existing = symbols.lookup(
-            fqName: unwrapHolderTypeParameterFQName
-        ) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: unwrapHolderTypeParameterName,
-                fqName: unwrapHolderTypeParameterFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic, .reifiedTypeParameter]
-            )
-        }
-        symbols.insertFlags([.synthetic, .reifiedTypeParameter], for: unwrapHolderTypeParameterSymbol)
-        symbols.setTypeParameterUpperBounds([types.anyType], for: unwrapHolderTypeParameterSymbol)
-        _ = types.make(.typeParam(TypeParamType(
-            symbol: unwrapHolderTypeParameterSymbol,
-            nullability: .nonNull
-        )))
-        _ = if let cOpaquePointerSymbol = symbols.lookup(fqName: cinteropPkg + [interner.intern("COpaquePointer")]) {
-            types.make(.classType(ClassType(
-                classSymbol: cOpaquePointerSymbol,
-                args: [],
-                nullability: .nullable
-            )))
-        } else {
-            types.make(.classType(ClassType(
-                classSymbol: cPointerSymbol,
-                args: [.star],
-                nullability: .nullable
-            )))
-        }
     }
 
     func registerCInteropCPointerMembers(
@@ -235,7 +250,11 @@ extension DataFlowSemaPhase {
         // ByteVar is a typealias for ByteVarOf<Byte>, so the concrete nominal
         // must be used here — a ClassType built on the alias symbol cannot
         // satisfy bound checks or member lookups.
-        do {
+        let toKString = interner.intern("toKString")
+        let pointerOwner = cinteropPkg + [interner.intern("CPointer")]
+        let bundled = BundledSyntheticStubRegistration.bundledIndex
+        if !bundled.contains(ownerFQName: pointerOwner, name: toKString, arity: 0),
+           !bundled.contains(ownerFQName: cinteropPkg, name: toKString, arity: 0) {
             let byteVarTypeForToKString = types.make(.classType(ClassType(
                 classSymbol: byteVarOfSymbol,
                 args: [.invariant(types.byteType)],
@@ -260,9 +279,36 @@ extension DataFlowSemaPhase {
         return cPointerStarType
     }
 
+    func registerMissingCInteropNativeNullPointerFallback(
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) {
+        let cinteropPkg = ["kotlinx", "cinterop"].map(interner.intern)
+        guard let nativePtr = symbols.lookup(fqName: cinteropPkg + [interner.intern("NativePtr")])
+        else { return }
+        let nativePtrType = types.make(.classType(ClassType(classSymbol: nativePtr, nullability: .nonNull)))
+        let name = interner.intern("nativeNullPtr")
+        let link = "kk_native_null_ptr"
+        guard !symbols.lookupAll(fqName: cinteropPkg + [name]).contains(where: { symbol in
+            guard symbols.externalLinkName(for: symbol) == link,
+                  let signature = symbols.functionSignature(for: symbol)
+            else { return false }
+            return signature.receiverType == nil && signature.parameterTypes.isEmpty
+                && signature.returnType == nativePtrType && signature.typeParameterSymbols.isEmpty
+        }) else { return }
+
+        // Older/no-stdlib clients still have the same zero-argument NativePtr
+        // contract; do not create a second declaration beside a bundled one.
+        registerSyntheticNativeTopLevelFunction(
+            named: "nativeNullPtr", packageFQName: cinteropPkg, receiverType: nil,
+            parameters: [], returnType: nativePtrType, externalLinkName: link,
+            symbols: symbols, interner: interner
+        )
+    }
+
     func registerCInteropPointerUtilityFunctions(
         cinteropPkg: [InternedString],
-        nativePtrSymbol: SymbolID,
         nativePtrType: TypeID,
         cVariableType: TypeID,
         cPointedType: TypeID,
@@ -275,26 +321,6 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
-        registerSyntheticNativeMemberFunction(
-            named: "toLong",
-            ownerSymbol: nativePtrSymbol,
-            receiverType: nativePtrType,
-            parameters: [],
-            returnType: types.longType,
-            externalLinkName: "kk_native_ptr_toLong",
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticNativeTopLevelFunction(
-            named: "nativeNullPtr",
-            packageFQName: cinteropPkg,
-            receiverType: nil,
-            parameters: [],
-            returnType: nativePtrType,
-            externalLinkName: "kk_native_null_ptr",
-            symbols: symbols,
-            interner: interner
-        )
         let sizeOfName = interner.intern("sizeOf")
         let sizeOfFQName = cinteropPkg + [sizeOfName]
         let sizeOfT: SymbolID = if let existing = symbols.lookup(fqName: sizeOfFQName + [interner.intern("T")]) {

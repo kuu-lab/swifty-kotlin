@@ -374,6 +374,23 @@ extension ControlFlowLowerer {
         instructions: inout [KIRInstruction]
     ) {
         let intType = sema.types.make(.primitive(.int, .nonNull))
+        func routeUnknownThrown(into instructions: inout [KIRInstruction]) {
+            let unknownTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
+            instructions.append(.constValue(result: unknownTypeToken, value: .intLiteral(0)))
+            instructions.append(.copy(from: unknownTypeToken, to: exceptionTypeSlot))
+            instructions.append(.jumpIfNotNull(value: exceptionSlot, target: thrownTarget))
+        }
+
+        func routeRethrow(_ value: KIRExprID, into instructions: inout [KIRInstruction]) {
+            instructions.append(.copy(from: value, to: exceptionSlot))
+            let rethrowType = arena.exprType(value) ?? sema.types.anyType
+            let tokenValue = RuntimeTypeCheckToken.encode(type: rethrowType, sema: sema, interner: interner)
+            let thrownTypeToken = arena.appendExpr(.intLiteral(tokenValue), type: intType)
+            instructions.append(.constValue(result: thrownTypeToken, value: .intLiteral(tokenValue)))
+            instructions.append(.copy(from: thrownTypeToken, to: exceptionTypeSlot))
+            instructions.append(.jump(thrownTarget))
+        }
+
         var finallyGuardDepth = 0
         var finallyCleanupDepth = 0
         for instruction in loweredInstructions {
@@ -409,17 +426,7 @@ extension ControlFlowLowerer {
                     // A rethrow leaves the guarded local handler. Let the
                     // enclosing try/catch claim it instead of letting the
                     // guard hide it from every outer routing pass.
-                    instructions.append(.copy(from: value, to: exceptionSlot))
-                    let rethrowType = arena.exprType(value) ?? sema.types.anyType
-                    let tokenValue = RuntimeTypeCheckToken.encode(
-                        type: rethrowType,
-                        sema: sema,
-                        interner: interner
-                    )
-                    let thrownTypeToken = arena.appendExpr(.intLiteral(tokenValue), type: intType)
-                    instructions.append(.constValue(result: thrownTypeToken, value: .intLiteral(tokenValue)))
-                    instructions.append(.copy(from: thrownTypeToken, to: exceptionTypeSlot))
-                    instructions.append(.jump(thrownTarget))
+                    routeRethrow(value, into: &instructions)
                 } else {
                     instructions.append(instruction)
                 }
@@ -515,10 +522,7 @@ extension ControlFlowLowerer {
                 } else {
                     instructions.append(.copy(from: notNullResult, to: result))
                 }
-                let unknownTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
-                instructions.append(.constValue(result: unknownTypeToken, value: .intLiteral(0)))
-                instructions.append(.copy(from: unknownTypeToken, to: exceptionTypeSlot))
-                instructions.append(.jumpIfNotNull(value: exceptionSlot, target: thrownTarget))
+                routeUnknownThrown(into: &instructions)
             case let .call(symbol, callee, arguments, result, _, thrownResult, isSuperCall, qualifiedSuperType)
                 where thrownResult == nil:
                 instructions.append(.call(
@@ -531,10 +535,7 @@ extension ControlFlowLowerer {
                     isSuperCall: isSuperCall,
                     qualifiedSuperType: qualifiedSuperType
                 ))
-                let unknownTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
-                instructions.append(.constValue(result: unknownTypeToken, value: .intLiteral(0)))
-                instructions.append(.copy(from: unknownTypeToken, to: exceptionTypeSlot))
-                instructions.append(.jumpIfNotNull(value: exceptionSlot, target: thrownTarget))
+                routeUnknownThrown(into: &instructions)
             case let .call(symbol, callee, arguments, result, canThrow, thrownResult?, isSuperCall, qualifiedSuperType):
                 instructions.append(.call(
                     symbol: symbol,
@@ -549,10 +550,7 @@ extension ControlFlowLowerer {
                 if thrownResult != exceptionSlot {
                     instructions.append(.copy(from: thrownResult, to: exceptionSlot))
                 }
-                let unknownTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
-                instructions.append(.constValue(result: unknownTypeToken, value: .intLiteral(0)))
-                instructions.append(.copy(from: unknownTypeToken, to: exceptionTypeSlot))
-                instructions.append(.jumpIfNotNull(value: exceptionSlot, target: thrownTarget))
+                routeUnknownThrown(into: &instructions)
             case let .virtualCall(symbol, callee, receiver, arguments, result, _, thrownResult, dispatch)
                 where thrownResult == nil:
                 instructions.append(.virtualCall(
@@ -565,10 +563,7 @@ extension ControlFlowLowerer {
                     thrownResult: exceptionSlot,
                     dispatch: dispatch
                 ))
-                let unknownTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
-                instructions.append(.constValue(result: unknownTypeToken, value: .intLiteral(0)))
-                instructions.append(.copy(from: unknownTypeToken, to: exceptionTypeSlot))
-                instructions.append(.jumpIfNotNull(value: exceptionSlot, target: thrownTarget))
+                routeUnknownThrown(into: &instructions)
             case let .virtualCall(symbol, callee, receiver, arguments, result, canThrow, thrownResult?, dispatch):
                 instructions.append(.virtualCall(
                     symbol: symbol,
@@ -583,18 +578,9 @@ extension ControlFlowLowerer {
                 if thrownResult != exceptionSlot {
                     instructions.append(.copy(from: thrownResult, to: exceptionSlot))
                 }
-                let unknownTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
-                instructions.append(.constValue(result: unknownTypeToken, value: .intLiteral(0)))
-                instructions.append(.copy(from: unknownTypeToken, to: exceptionTypeSlot))
-                instructions.append(.jumpIfNotNull(value: exceptionSlot, target: thrownTarget))
+                routeUnknownThrown(into: &instructions)
             case let .rethrow(value):
-                instructions.append(.copy(from: value, to: exceptionSlot))
-                let rethrowType = arena.exprType(value) ?? sema.types.anyType
-                let tokenValue = RuntimeTypeCheckToken.encode(type: rethrowType, sema: sema, interner: interner)
-                let thrownTypeToken = arena.appendExpr(.intLiteral(tokenValue), type: intType)
-                instructions.append(.constValue(result: thrownTypeToken, value: .intLiteral(tokenValue)))
-                instructions.append(.copy(from: thrownTypeToken, to: exceptionTypeSlot))
-                instructions.append(.jump(thrownTarget))
+                routeRethrow(value, into: &instructions)
             default:
                 instructions.append(instruction)
             }

@@ -36,6 +36,19 @@ final class RuntimeListBox {
         }
     }
 
+    var isEffectivelyFixedSize: Bool {
+        switch storage {
+        case .arrayViewOf:
+            return true
+        case .reversedViewOf(let base):
+            return base.isEffectivelyFixedSize
+        case .subList(let slice):
+            return slice.base.isEffectivelyFixedSize
+        case .direct, .dequeViewOf, .mapValuesViewOf:
+            return false
+        }
+    }
+
     init(elements: [Int]) {
         storage = .direct(DirectStorage(values: elements.map { RuntimeValue(raw: $0) }))
     }
@@ -133,6 +146,8 @@ final class RuntimeListBox {
         }
         set {
             guard !isEffectivelyReadOnly else { return }
+            // Legacy no-throw callers must not resize a view's backing array.
+            guard !isEffectivelyFixedSize || newValue.count == count else { return }
             switch storage {
             case .direct(let direct):
                 if newValue.count != direct.values.count {
@@ -507,13 +522,13 @@ final class RuntimeArrayDequeBox {
 
     private func growIfNeeded() {
         guard count == buffer.count else { return }
-        reserve(max(Self.minimumCapacity, buffer.count * 2))
+        reserve(buffer.count * 2)
     }
 
     private func reserve(_ capacity: Int) {
         let target = max(Self.minimumCapacity, capacity)
         guard target != buffer.count || head != 0 else { return }
-        var linearized = (0 ..< count).map { buffer[slot(forOffset: $0)] }
+        var linearized = values
         if linearized.count < target {
             linearized += Array(repeating: RuntimeValue(raw: 0), count: target - linearized.count)
         }
@@ -555,9 +570,13 @@ final class RuntimeListIteratorBox {
     var index: Int
     var lastReturnedIndex: Int
     let removeAction: ((Int) -> Void)?
+    let checkedRemoveAction: ((Int) throws -> Void)?
+    var supportsRemove: Bool { removeAction != nil || checkedRemoveAction != nil }
     let setAction: ((Int, RuntimeValue) -> Void)?
     let addAction: ((Int, RuntimeValue) -> Void)?
     let isBackingReadOnly: (() -> Bool)?
+    let isBackingFixedSize: (() -> Bool)?
+    let isBackingDirectArrayView: Bool
     let currentModCount: (() -> Int)?
     let currentValue: ((Int) -> RuntimeValue)?
     var expectedModCount: Int
@@ -571,6 +590,8 @@ final class RuntimeListIteratorBox {
         setAction: ((Int, RuntimeValue) -> Void)? = nil,
         addAction: ((Int, RuntimeValue) -> Void)? = nil,
         isBackingReadOnly: (() -> Bool)? = nil,
+        isBackingFixedSize: (() -> Bool)? = nil,
+        isBackingDirectArrayView: Bool = false,
         currentModCount: (() -> Int)? = nil,
         currentValue: ((Int) -> RuntimeValue)? = nil
     ) {
@@ -578,9 +599,12 @@ final class RuntimeListIteratorBox {
         index = 0
         lastReturnedIndex = -1
         self.removeAction = removeAction
+        self.checkedRemoveAction = nil
         self.setAction = setAction
         self.addAction = addAction
         self.isBackingReadOnly = isBackingReadOnly
+        self.isBackingFixedSize = isBackingFixedSize
+        self.isBackingDirectArrayView = isBackingDirectArrayView
         self.currentModCount = currentModCount
         self.currentValue = currentValue
         self.expectedModCount = currentModCount?() ?? 0
@@ -589,9 +613,12 @@ final class RuntimeListIteratorBox {
     init(
         values: [RuntimeValue],
         removeAction: ((Int) -> Void)? = nil,
+        checkedRemoveAction: ((Int) throws -> Void)? = nil,
         setAction: ((Int, RuntimeValue) -> Void)? = nil,
         addAction: ((Int, RuntimeValue) -> Void)? = nil,
         isBackingReadOnly: (() -> Bool)? = nil,
+        isBackingFixedSize: (() -> Bool)? = nil,
+        isBackingDirectArrayView: Bool = false,
         currentModCount: (() -> Int)? = nil,
         currentValue: ((Int) -> RuntimeValue)? = nil
     ) {
@@ -599,9 +626,12 @@ final class RuntimeListIteratorBox {
         index = 0
         lastReturnedIndex = -1
         self.removeAction = removeAction
+        self.checkedRemoveAction = checkedRemoveAction
         self.setAction = setAction
         self.addAction = addAction
         self.isBackingReadOnly = isBackingReadOnly
+        self.isBackingFixedSize = isBackingFixedSize
+        self.isBackingDirectArrayView = isBackingDirectArrayView
         self.currentModCount = currentModCount
         self.currentValue = currentValue
         self.expectedModCount = currentModCount?() ?? 0
@@ -627,6 +657,22 @@ final class RuntimeListIteratorBox {
         if let currentModCount {
             expectedModCount = currentModCount()
         }
+        return true
+    }
+
+    /// Checked mutation runs before the local iterator snapshot is advanced.
+    /// Existing nonthrowing iterator actions retain their original behavior.
+    func removeLastReturnedChecked() throws -> Bool {
+        guard let checkedRemoveAction else { return removeLastReturned() }
+        guard lastReturnedIndex >= 0, lastReturnedIndex < values.count else { return false }
+        guard isInSyncWithBackingCollection() else {
+            throw RuntimeThrownHandle(runtimeAllocateConcurrentModificationException(message: nil))
+        }
+        try checkedRemoveAction(lastReturnedIndex)
+        values.remove(at: lastReturnedIndex)
+        index = lastReturnedIndex
+        lastReturnedIndex = -1
+        if let currentModCount { expectedModCount = currentModCount() }
         return true
     }
 
@@ -678,6 +724,9 @@ extension RuntimeListBox: RuntimeChildReferenceProviding {
             case let .subList(slice):
                 references.append(Int(bitPattern: Unmanaged.passUnretained(slice.base).toOpaque()))
                 current = slice.base
+            case let .direct(direct):
+                references.append(contentsOf: direct.values.compactMap(\.childReferenceRawValue))
+                return references
             default:
                 references.append(contentsOf: current.indices.compactMap { current.childReference(at: $0) })
                 return references

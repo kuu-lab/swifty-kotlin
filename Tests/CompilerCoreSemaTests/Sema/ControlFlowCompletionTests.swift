@@ -93,7 +93,7 @@ struct InfiniteLoopTypeCheckingTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
             try runSema(ctx)
 
             // testWhileTrueReturnLoopSatisfiesReturnType
@@ -180,7 +180,7 @@ struct InfiniteLoopTypeCheckingTests {
         """,
             moduleName: "DoWhileTerminatingBody",
             emit: .kirDump,
-            includeStdlib: true
+            includeStdlib: false
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
     }

@@ -29,7 +29,7 @@ func runtimeParseKotlinInteger<T: FixedWidthInteger>(
     guard let first = scalars.first else { return nil }
     var negative = false
     if first.value < 0x30 {
-        guard scalars.count > 1 else { return nil }
+        guard scalars.index(after: scalars.startIndex) != scalars.endIndex else { return nil }
         if first == "-", T.isSigned {
             negative = true
         } else if first != "+" {
@@ -109,31 +109,33 @@ private func runtimeStringIntegerOrNullRadix<T: FixedWidthInteger>(
     }
 }
 
-public func __kk_string_toInt(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
-    return runtimeThrowingBridge(outThrown) {
-        guard let value = runtimeParseKotlinInteger(source, radix: 10, as: Int32.self) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
-                message: "For input string: \"\(source)\""
-            ))
-        }
-        return Int(value)
-    }
-}
-
-public func __kk_string_toInt_radix(_ strRaw: Int, _ radix: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
+private func runtimeStringToSignedInteger<T: FixedWidthInteger & SignedInteger>(
+    _ strRaw: Int,
+    radix: Int = 10,
+    as _: T.Type,
+    caller: StaticString,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    let source = runtimeStringFromRawOrPanic(strRaw, caller: caller)
     return runtimeThrowingBridge(outThrown) {
         guard (2 ... 36).contains(radix) else {
             throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "radix \(radix) was not in valid range 2..36"))
         }
-        guard let value = runtimeParseKotlinInteger(source, radix: radix, as: Int32.self) else {
+        guard let value = runtimeParseKotlinInteger(source, radix: radix, as: T.self) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
                 message: runtimeNumberFormatInputMessage(source, radix: radix)
             ))
         }
-        return Int(value)
+        return Int(truncatingIfNeeded: value)
     }
+}
+
+public func __kk_string_toInt(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeStringToSignedInteger(strRaw, as: Int32.self, caller: #function, outThrown)
+}
+
+public func __kk_string_toInt_radix(_ strRaw: Int, _ radix: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeStringToSignedInteger(strRaw, radix: radix, as: Int32.self, caller: #function, outThrown)
 }
 
 @_cdecl("__kk_string_toIntOrNull")
@@ -203,16 +205,14 @@ private func runtimeTrimJavaWhitespace(_ source: String) -> String {
     return String(scalars[start ... last])
 }
 
-private let runtimeDecimalFloatingLiteralPattern =
-    #"^[+-]?((([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?)|([0-9]+[eE][+-]?[0-9]+))[fFdD]?$"#
-private let runtimeHexFloatingLiteralPattern =
-    #"^[+-]?0[xX](([0-9A-Fa-f]+(\.[0-9A-Fa-f]*)?)|(\.[0-9A-Fa-f]+))[pP][+-]?[0-9]+[fFdD]?$"#
+private let runtimeDecimalFloatingLiteralPattern = try! NSRegularExpression(pattern:
+    #"^[+-]?((([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?)|([0-9]+[eE][+-]?[0-9]+))[fFdD]?$"#)
+private let runtimeHexFloatingLiteralPattern = try! NSRegularExpression(pattern:
+    #"^[+-]?0[xX](([0-9A-Fa-f]+(\.[0-9A-Fa-f]*)?)|(\.[0-9A-Fa-f]+))[pP][+-]?[0-9]+[fFdD]?$"#)
 
-private func runtimeMatchesEntireRegex(_ source: String, pattern: String) -> Bool {
-    guard let range = source.range(of: pattern, options: .regularExpression) else {
-        return false
-    }
-    return range == source.startIndex ..< source.endIndex
+private func runtimeMatchesEntireRegex(_ source: String, pattern: NSRegularExpression) -> Bool {
+    let range = NSRange(source.startIndex ..< source.endIndex, in: source)
+    return pattern.firstMatch(in: source, range: range)?.range == range
 }
 
 private func runtimeDroppingFloatingTypeSuffix(_ source: String) -> String {
@@ -222,7 +222,9 @@ private func runtimeDroppingFloatingTypeSuffix(_ source: String) -> String {
     return String(source.dropLast())
 }
 
-private func runtimeParseDouble(_ trimmed: String) -> Double? {
+private func runtimeParseFloating<T: BinaryFloatingPoint & LosslessStringConvertible>(
+    _ trimmed: String, as _: T.Type
+) -> T? {
     switch trimmed {
     case "NaN", "+NaN", "-NaN":
         return .nan
@@ -239,7 +241,7 @@ private func runtimeParseDouble(_ trimmed: String) -> Double? {
     else {
         return nil
     }
-    return Double(runtimeDroppingFloatingTypeSuffix(trimmed))
+    return T(runtimeDroppingFloatingTypeSuffix(trimmed))
 }
 
 @_cdecl("__kk_string_toDouble")
@@ -251,7 +253,7 @@ public func __kk_string_toDouble(_ strRaw: Int, _ outThrown: UnsafeMutablePointe
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "empty String"))
         }
 
-        guard let parsed = runtimeParseDouble(trimmed) else {
+        guard let parsed = runtimeParseFloating(trimmed, as: Double.self) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
                 message: "For input string: \"\(trimmed)\""
             ))
@@ -279,7 +281,7 @@ public func __kk_string_toDoubleOrNull(_ strRaw: Int) -> Int {
         return runtimeNullSentinelInt
     }
 
-    guard let parsed = runtimeParseDouble(trimmed) else {
+    guard let parsed = runtimeParseFloating(trimmed, as: Double.self) else {
         return runtimeNullSentinelInt
     }
     // Double? slots hold box-or-sentinel: -0.0 bit-equals the sentinel (KUU-854).
@@ -300,40 +302,8 @@ public func __kk_string_toDoubleOrNull_flat(
 #error("Long conversion assumes 64-bit Int")
 #endif
 
-private func runtimeParseFloat(_ trimmed: String) -> Float? {
-    switch trimmed {
-    case "NaN", "+NaN", "-NaN":
-        return .nan
-    case "Infinity", "+Infinity":
-        return .infinity
-    case "-Infinity":
-        return -.infinity
-    default:
-        break
-    }
-
-    guard runtimeMatchesEntireRegex(trimmed, pattern: runtimeDecimalFloatingLiteralPattern)
-        || runtimeMatchesEntireRegex(trimmed, pattern: runtimeHexFloatingLiteralPattern)
-    else {
-        return nil
-    }
-    return Float(runtimeDroppingFloatingTypeSuffix(trimmed))
-}
-
-private func runtimeFloatBitsToInt(_ f: Float) -> Int {
-    Int(bitPattern: UInt(f.bitPattern))
-}
-
 public func __kk_string_toLong(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
-    return runtimeThrowingBridge(outThrown) {
-        guard let value = runtimeParseKotlinInteger(source, radix: 10, as: Int64.self) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
-                message: "For input string: \"\(source)\""
-            ))
-        }
-        return Int(truncatingIfNeeded: value)
-    }
+    runtimeStringToSignedInteger(strRaw, as: Int64.self, caller: #function, outThrown)
 }
 
 public func __kk_string_toLongOrNull(_ strRaw: Int) -> Int {
@@ -345,18 +315,7 @@ public func __kk_string_toLongOrNull(_ strRaw: Int) -> Int {
 }
 
 public func __kk_string_toLong_radix(_ strRaw: Int, _ radix: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
-    return runtimeThrowingBridge(outThrown) {
-        guard (2 ... 36).contains(radix) else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "radix \(radix) was not in valid range 2..36"))
-        }
-        guard let value = runtimeParseKotlinInteger(source, radix: radix, as: Int64.self) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
-                message: runtimeNumberFormatInputMessage(source, radix: radix)
-            ))
-        }
-        return Int(truncatingIfNeeded: value)
-    }
+    runtimeStringToSignedInteger(strRaw, radix: radix, as: Int64.self, caller: #function, outThrown)
 }
 
 public func __kk_string_toLongOrNull_radix(
@@ -380,12 +339,12 @@ public func __kk_string_toFloat(_ strRaw: Int, _ outThrown: UnsafeMutablePointer
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "empty String"))
         }
 
-        guard let parsed = runtimeParseFloat(trimmed) else {
+        guard let parsed = runtimeParseFloating(trimmed, as: Float.self) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
                 message: "For input string: \"\(trimmed)\""
             ))
         }
-        return runtimeFloatBitsToInt(parsed)
+        return kk_float_to_bits(parsed)
     }
 }
 
@@ -397,12 +356,12 @@ public func __kk_string_toFloatOrNull(_ strRaw: Int) -> Int {
         return runtimeNullSentinelInt
     }
 
-    guard let parsed = runtimeParseFloat(trimmed) else {
+    guard let parsed = runtimeParseFloating(trimmed, as: Float.self) else {
         return runtimeNullSentinelInt
     }
     // Float? slots hold box-or-sentinel: -0.0f collides with the sentinel
     // under the f32 null comparison (KUU-854).
-    return kk_box_float(runtimeFloatBitsToInt(parsed))
+    return kk_box_float(kk_float_to_bits(parsed))
 }
 
 public func __kk_string_toShort(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
@@ -456,13 +415,27 @@ final class RuntimeBigNumberBox {
 /// Note: We intentionally avoid `Decimal(string:)` or `NumberFormatter` because
 /// Foundation's decimal parsing is locale-sensitive (e.g., decimal separator may
 /// vary by locale). Instead, this hand-written parser validates against a fixed
-/// POSIX-style grammar that matches Kotlin/JVM BigDecimal semantics.
-private func isValidBigDecimalFormat(_ s: String) -> Bool {
+/// POSIX-style grammar over normalized JVM decimal digits.
+private func runtimeValidatedBigDecimalLiteral(_ source: String) -> String? {
+    // JDK BigDecimal accepts BMP decimal digits (including in exponents),
+    // but not supplementary code points or alternate punctuation.
+    var s = source
+    if !source.utf8.allSatisfy({ $0 < 0x80 }) {
+        s = ""
+        for scalar in source.unicodeScalars {
+            if scalar.value < 0x80 {
+                s.unicodeScalars.append(scalar)
+            } else {
+                guard let digit = runtimeKotlinDigitValue(scalar, radix: 10) else { return nil }
+                s.append(String(digit))
+            }
+        }
+    }
     var i = s.startIndex
-    guard i < s.endIndex else { return false }
+    guard i < s.endIndex else { return nil }
     if s[i] == "+" || s[i] == "-" {
         i = s.index(after: i)
-        guard i < s.endIndex else { return false }
+        guard i < s.endIndex else { return nil }
     }
     let digitStart = i
     while i < s.endIndex, s[i] >= "0", s[i] <= "9" { i = s.index(after: i) }
@@ -474,19 +447,49 @@ private func isValidBigDecimalFormat(_ s: String) -> Bool {
         while i < s.endIndex, s[i] >= "0", s[i] <= "9" { i = s.index(after: i) }
         hasFracPart = i > fracStart
     }
-    guard hasIntPart || hasFracPart else { return false }
+    guard hasIntPart || hasFracPart else { return nil }
     if i < s.endIndex, s[i] == "e" || s[i] == "E" {
         i = s.index(after: i)
-        guard i < s.endIndex else { return false }
+        guard i < s.endIndex else { return nil }
         if s[i] == "+" || s[i] == "-" {
             i = s.index(after: i)
-            guard i < s.endIndex else { return false }
+            guard i < s.endIndex else { return nil }
         }
         let expStart = i
         while i < s.endIndex, s[i] >= "0", s[i] <= "9" { i = s.index(after: i) }
-        guard i > expStart else { return false }
+        guard i > expStart else { return nil }
     }
-    return i == s.endIndex
+    return i == s.endIndex ? s : nil
+}
+
+private func runtimeStringToBigDecimal(_ str: String, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    return runtimeThrowingBridge(outThrown) {
+        // No whitespace trimming: Kotlin/JVM throws NumberFormatException on
+        // leading/trailing whitespace, so we validate the raw string as-is.
+        guard let normalized = runtimeValidatedBigDecimalLiteral(str) else {
+            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "For input string: \"\(str)\""))
+        }
+        // The JDK constructor canonicalizes eagerly (`new BigDecimal("123E-2")`
+        // prints "1.23"), so store the canonical form rather than the raw input.
+        guard let canonical = try? runtimeCanonicalDecimalString(normalized) else {
+            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "Exponent overflow."))
+        }
+        let box = RuntimeBigNumberBox(value: canonical, kind: .decimal)
+        return registerRuntimeObject(box)
+    }
+}
+
+private func runtimeStringToBigDecimalOrNull(_ str: String) -> Int {
+    // No whitespace trimming: Kotlin/JVM returns null for whitespace-wrapped
+    // input because the underlying BigDecimal parser rejects it.
+    guard let normalized = runtimeValidatedBigDecimalLiteral(str) else {
+        return runtimeNullSentinelInt
+    }
+    guard let canonical = try? runtimeCanonicalDecimalString(normalized) else {
+        return runtimeNullSentinelInt
+    }
+    let box = RuntimeBigNumberBox(value: canonical, kind: .decimal)
+    return registerRuntimeObject(box)
 }
 
 @_cdecl("__kk_string_toBigDecimal")
@@ -496,20 +499,7 @@ public func __kk_string_toBigDecimal(_ strRaw: Int, _ outThrown: UnsafeMutablePo
     else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_string_toBigDecimal received invalid string handle")
     }
-    return runtimeThrowingBridge(outThrown) {
-        // No whitespace trimming: Kotlin/JVM throws NumberFormatException on
-        // leading/trailing whitespace, so we validate the raw string as-is.
-        guard isValidBigDecimalFormat(str) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "For input string: \"\(str)\""))
-        }
-        // The JDK constructor canonicalizes eagerly (`new BigDecimal("123E-2")`
-        // prints "1.23"), so store the canonical form rather than the raw input.
-        guard let canonical = try? runtimeCanonicalDecimalString(str) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "Exponent overflow."))
-        }
-        let box = RuntimeBigNumberBox(value: canonical, kind: .decimal)
-        return registerRuntimeObject(box)
-    }
+    return runtimeStringToBigDecimal(str, outThrown)
 }
 
 @_cdecl("__kk_string_toBigDecimal_flat")
@@ -521,16 +511,7 @@ public func __kk_string_toBigDecimal_flat(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     let str = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
-    return runtimeThrowingBridge(outThrown) {
-        guard isValidBigDecimalFormat(str) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "For input string: \"\(str)\""))
-        }
-        guard let canonical = try? runtimeCanonicalDecimalString(str) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "Exponent overflow."))
-        }
-        let box = RuntimeBigNumberBox(value: canonical, kind: .decimal)
-        return registerRuntimeObject(box)
-    }
+    return runtimeStringToBigDecimal(str, outThrown)
 }
 
 @_cdecl("__kk_string_toBigDecimalOrNull")
@@ -540,16 +521,7 @@ public func __kk_string_toBigDecimalOrNull(_ strRaw: Int) -> Int {
     else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_string_toBigDecimalOrNull received invalid string handle")
     }
-    // No whitespace trimming: Kotlin/JVM returns null for whitespace-wrapped
-    // input because the underlying BigDecimal parser rejects it.
-    guard isValidBigDecimalFormat(str) else {
-        return runtimeNullSentinelInt
-    }
-    guard let canonical = try? runtimeCanonicalDecimalString(str) else {
-        return runtimeNullSentinelInt
-    }
-    let box = RuntimeBigNumberBox(value: canonical, kind: .decimal)
-    return registerRuntimeObject(box)
+    return runtimeStringToBigDecimalOrNull(str)
 }
 
 public func __kk_string_toBigDecimalOrNull_flat(
@@ -559,13 +531,7 @@ public func __kk_string_toBigDecimalOrNull_flat(
     _ hash: Int
 ) -> Int {
     let str = runtimeStringFromFlatFields(data: data, length: length, byteCount: byteCount, hash: hash)
-    guard isValidBigDecimalFormat(str),
-          let canonical = try? runtimeCanonicalDecimalString(str)
-    else {
-        return runtimeNullSentinelInt
-    }
-    let box = RuntimeBigNumberBox(value: canonical, kind: .decimal)
-    return registerRuntimeObject(box)
+    return runtimeStringToBigDecimalOrNull(str)
 }
 
 @_cdecl("__kk_bignum_toString")
@@ -592,17 +558,13 @@ private func runtimeBigDecimalIntegerBits(_ source: String) -> UInt64 {
     let value = parseBigDecimalParts(source)
     guard !value.digits.isEmpty, value.pointExponent > 0 else { return 0 }
 
-    let digits = Array(value.digits.utf8)
-    let integerDigitCount = value.pointExponent
-    let retainedDigitCount = min(integerDigitCount, digits.count)
+    let digits = value.digits.utf8.prefix(value.pointExponent)
     var bits: UInt64 = 0
-    if retainedDigitCount > 0 {
-        for index in 0 ..< retainedDigitCount {
-            bits = bits &* 10 &+ UInt64(digits[index] - UInt8(ascii: "0"))
-        }
+    for digit in digits {
+        bits = bits &* 10 &+ UInt64(digit - UInt8(ascii: "0"))
     }
 
-    let appendedZeroCount = integerDigitCount - retainedDigitCount
+    let appendedZeroCount = value.pointExponent - digits.count
     if appendedZeroCount >= 64 {
         bits = 0
     } else if appendedZeroCount > 0 {
@@ -635,7 +597,7 @@ public func __kk_bignum_toFloat(_ numRaw: Int) -> Int {
     guard let value = Float(source) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid BigDecimal numeric representation")
     }
-    return runtimeFloatBitsToInt(value)
+    return kk_float_to_bits(value)
 }
 
 @_cdecl("__kk_bignum_toLong")
@@ -688,65 +650,40 @@ private struct BigDecimalParts {
 }
 
 private func parseBigDecimalParts(_ s: String) -> BigDecimalParts {
-    var index = s.startIndex
-    var negative = false
-    if index < s.endIndex, s[index] == "+" || s[index] == "-" {
-        negative = s[index] == "-"
-        index = s.index(after: index)
+    // Stored BigDecimal values already use the shared canonical grammar.
+    // For numeric comparison/narrowing, ignore insignificant trailing zeros
+    // while retaining the decimal point's position.
+    guard let parts = try? runtimeBigDecimalParts(s) else {
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid BigDecimal numeric representation")
     }
-    var digits = ""
-    var integerCount = 0
-    while index < s.endIndex, s[index] >= "0", s[index] <= "9" {
-        digits.append(s[index])
-        integerCount += 1
-        index = s.index(after: index)
+    guard parts.digits != "0" else {
+        return BigDecimalParts(digits: "", pointExponent: 0, negative: false)
     }
-    if index < s.endIndex, s[index] == "." {
-        index = s.index(after: index)
-        while index < s.endIndex, s[index] >= "0", s[index] <= "9" {
-            digits.append(s[index])
-            index = s.index(after: index)
-        }
-    }
-    var exponent = 0
-    if index < s.endIndex, s[index] == "e" || s[index] == "E" {
-        index = s.index(after: index)
-        var exponentNegative = false
-        if index < s.endIndex, s[index] == "+" || s[index] == "-" {
-            exponentNegative = s[index] == "-"
-            index = s.index(after: index)
-        }
-        while index < s.endIndex, s[index] >= "0", s[index] <= "9" {
-            exponent = exponent * 10 + Int(s[index].asciiValue! - UInt8(ascii: "0"))
-            index = s.index(after: index)
-        }
-        if exponentNegative { exponent = -exponent }
-    }
-    var pointExponent = exponent + integerCount
-    while digits.hasPrefix("0") {
-        digits.removeFirst()
-        pointExponent -= 1
-    }
-    while digits.hasSuffix("0") {
-        digits.removeLast()
-    }
-    return BigDecimalParts(digits: digits, pointExponent: pointExponent, negative: negative)
+    let pointExponent = parts.digits.count - parts.scale
+    let trailingZeros = parts.digits.reversed().prefix(while: { $0 == "0" }).count
+    return BigDecimalParts(
+        digits: String(parts.digits.dropLast(trailingZeros)),
+        pointExponent: pointExponent,
+        negative: parts.negative
+    )
 }
 
 private func compareBigDecimalMagnitudes(_ a: BigDecimalParts, _ b: BigDecimalParts) -> Int {
     if a.pointExponent != b.pointExponent {
         return a.pointExponent < b.pointExponent ? -1 : 1
     }
-    let aDigits = Array(a.digits.utf8)
-    let bDigits = Array(b.digits.utf8)
-    for i in 0 ..< max(aDigits.count, bDigits.count) {
-        let aDigit = i < aDigits.count ? aDigits[i] : UInt8(ascii: "0")
-        let bDigit = i < bDigits.count ? bDigits[i] : UInt8(ascii: "0")
+    var aDigits = a.digits.utf8.makeIterator()
+    var bDigits = b.digits.utf8.makeIterator()
+    while true {
+        let nextA = aDigits.next()
+        let nextB = bDigits.next()
+        guard nextA != nil || nextB != nil else { return 0 }
+        let aDigit = nextA ?? UInt8(ascii: "0")
+        let bDigit = nextB ?? UInt8(ascii: "0")
         if aDigit != bDigit {
             return aDigit < bDigit ? -1 : 1
         }
     }
-    return 0
 }
 
 private func compareBigDecimalValues(_ lhs: String, _ rhs: String) -> Int {
