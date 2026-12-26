@@ -506,29 +506,9 @@ extension LambdaLowerer {
         instructions.append(.constValue(result: interfaceTypeExpr, value: .intLiteral(interfaceTypeID)))
         let identityTarget = arena.appendExpr(.symbolRef(targetSymbol), type: intType)
         instructions.append(.constValue(result: identityTarget, value: .symbolRef(targetSymbol)))
-        let boxedCaptures = captures.map { capture in
-            boxValueForAnySlot(
-                capture,
-                sourceType: arena.exprType(capture) ?? sema.types.anyType,
-                types: sema.types,
-                symbols: sema.symbols,
-                interner: interner,
-                arena: arena,
-                requireNonNull: true,
-                sema: sema,
-                into: &instructions
-            )
-        }
-        let capturesExpr: KIRExprID
-        if boxedCaptures.isEmpty {
-            capturesExpr = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-            instructions.append(.constValue(result: capturesExpr, value: .null))
-        } else {
-            capturesExpr = makeReflectionArgumentList(
-                boxedCaptures, sema: sema, arena: arena,
-                interner: interner, instructions: &instructions
-            )
-        }
+        let capturesExpr = emitIdentityCaptureList(
+            captures, sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
         let arityExpr = arena.appendExpr(.intLiteral(arity), type: intType)
         instructions.append(.constValue(result: arityExpr, value: .intLiteral(arity)))
         let flagsExpr = arena.appendExpr(.intLiteral(flags), type: intType)
@@ -2080,32 +2060,9 @@ extension LambdaLowerer {
         instructions.append(.constValue(result: samInterfaceTypeIDExpr, value: .intLiteral(0)))
         let identityTarget = arena.appendExpr(.symbolRef(identityTargetSymbol), type: intType)
         instructions.append(.constValue(result: identityTarget, value: .symbolRef(identityTargetSymbol)))
-        let boxedCaptures = captures.map { capture in
-            boxValueForAnySlot(
-                capture,
-                sourceType: arena.exprType(capture) ?? sema.types.anyType,
-                types: sema.types,
-                symbols: sema.symbols,
-                interner: interner,
-                arena: arena,
-                requireNonNull: true,
-                sema: sema,
-                into: &instructions
-            )
-        }
-        let capturesExpr: KIRExprID
-        if boxedCaptures.isEmpty {
-            capturesExpr = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-            instructions.append(.constValue(result: capturesExpr, value: .null))
-        } else {
-            capturesExpr = makeReflectionArgumentList(
-                boxedCaptures,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-        }
+        let capturesExpr = emitIdentityCaptureList(
+            captures, sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
         let arity = Int64(functionType.contextReceivers.count
             + (functionType.receiver == nil ? 0 : 1) + functionType.params.count)
         let arityExpr = arena.appendExpr(.intLiteral(arity), type: intType)
@@ -2370,6 +2327,37 @@ extension LambdaLowerer {
         )))
     }
 
+    private func emitIdentityCaptureList(
+        _ captures: [KIRExprID],
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let boxedCaptures = captures.map { capture in
+            boxValueForAnySlot(
+                capture,
+                sourceType: arena.exprType(capture) ?? sema.types.anyType,
+                types: sema.types,
+                symbols: sema.symbols,
+                interner: interner,
+                arena: arena,
+                requireNonNull: true,
+                sema: sema,
+                into: &instructions
+            )
+        }
+        if boxedCaptures.isEmpty {
+            let result = arena.appendExpr(.null, type: sema.types.nullableAnyType)
+            instructions.append(.constValue(result: result, value: .null))
+            return result
+        }
+        return makeReflectionArgumentList(
+            boxedCaptures, sema: sema, arena: arena,
+            interner: interner, instructions: &instructions
+        )
+    }
+
     func emitCallableReferenceIdentity(
         callableExpr: KIRExprID,
         targetSymbol: SymbolID,
@@ -2391,33 +2379,9 @@ extension LambdaLowerer {
             identityValue = .symbolRef(targetSymbol)
         }
         instructions.append(.constValue(result: identityTarget, value: identityValue))
-        let boxedCaptures = captures.map { capture in
-            let captureType = arena.exprType(capture) ?? sema.types.anyType
-            return boxValueForAnySlot(
-                capture,
-                sourceType: captureType,
-                types: sema.types,
-                symbols: sema.symbols,
-                interner: interner,
-                arena: arena,
-                requireNonNull: true,
-                sema: sema,
-                into: &instructions
-            )
-        }
-        let identityCaptures: KIRExprID
-        if boxedCaptures.isEmpty {
-            identityCaptures = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-            instructions.append(.constValue(result: identityCaptures, value: .null))
-        } else {
-            identityCaptures = makeReflectionArgumentList(
-                boxedCaptures,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-        }
+        let identityCaptures = emitIdentityCaptureList(
+            captures, sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
         var identityArguments = [callableExpr, identityTarget, identityCaptures]
         let identityCallee: String
         if let identityMetadata {
