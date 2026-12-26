@@ -653,6 +653,45 @@ extension DataFlowSemaPhase {
         return candidates
     }
 
+    private func firstVisibleNominalInScopesAndImports(
+        path: [InternedString],
+        currentPackage: [InternedString],
+        imports: [ImportDecl],
+        enclosingClassScopes: [[InternedString]],
+        symbols: SymbolTable,
+        firstVisibleNominal: ([InternedString]) -> SymbolID?
+    ) -> SymbolID? {
+        let scopeCandidatePaths = Set(enclosingClassScopes.map { $0 + path })
+        for scope in enclosingClassScopes.reversed() {
+            if let symbol = firstVisibleNominal(scope + path) {
+                return symbol
+            }
+            if let scopeSymbol = firstVisibleNominal(scope),
+               let member = inheritedMemberClassifierSymbol(
+                   path: path,
+                   owner: scopeSymbol,
+                   symbols: symbols
+               ) {
+                return member
+            }
+        }
+
+        let candidatePaths = inheritanceCandidatePaths(
+            for: path,
+            currentPackage: currentPackage,
+            imports: imports,
+            enclosingClassScopes: enclosingClassScopes,
+            symbols: symbols
+        )
+
+        for candidatePath in candidatePaths where !scopeCandidatePaths.contains(candidatePath) {
+            if let symbol = firstVisibleNominal(candidatePath) {
+                return symbol
+            }
+        }
+        return nil
+    }
+
     private func resolveNominalSymbolAndTypeArgs(
         _ typeRefID: TypeRefID,
         currentPackage: [InternedString],
@@ -827,33 +866,15 @@ extension DataFlowSemaPhase {
         // `Outer.I`, which no `scope + path` child lookup can express
         // (KUU-3250). Innermost scope first, matching the candidate tier
         // order below.
-        let scopeCandidatePaths = Set(enclosingClassScopes.map { $0 + path })
-        for scope in enclosingClassScopes.reversed() {
-            if let symbol = firstVisibleNominal(at: scope + path) {
-                return resolvedSupertype(symbol)
-            }
-            if let scopeSymbol = firstVisibleNominal(at: scope),
-               let member = inheritedMemberClassifierSymbol(
-                   path: path,
-                   owner: scopeSymbol,
-                   symbols: symbols
-               ) {
-                return resolvedSupertype(member)
-            }
-        }
-
-        let candidatePaths = inheritanceCandidatePaths(
-            for: path,
+        if let symbol = firstVisibleNominalInScopesAndImports(
+            path: path,
             currentPackage: currentPackage,
             imports: imports,
             enclosingClassScopes: enclosingClassScopes,
-            symbols: symbols
-        )
-
-        for candidatePath in candidatePaths where !scopeCandidatePaths.contains(candidatePath) {
-            if let symbol = firstVisibleNominal(at: candidatePath) {
-                return resolvedSupertype(symbol)
-            }
+            symbols: symbols,
+            firstVisibleNominal: firstVisibleNominal(at:)
+        ) {
+            return resolvedSupertype(symbol)
         }
 
         do {
@@ -1264,31 +1285,15 @@ extension DataFlowSemaPhase {
                 }
                 return nil
             }
-            let scopeCandidatePaths = Set(enclosingClassScopes.map { $0 + path })
-            for scope in enclosingClassScopes.reversed() {
-                if let nominalSymbol = firstVisibleNominal(at: scope + path) {
-                    return resolvedType(nominalSymbol)
-                }
-                if let scopeSymbol = firstVisibleNominal(at: scope),
-                   let member = inheritedMemberClassifierSymbol(
-                       path: path,
-                       owner: scopeSymbol,
-                       symbols: symbols
-                   ) {
-                    return resolvedType(member)
-                }
-            }
-            let candidatePaths = inheritanceCandidatePaths(
-                for: path,
+            if let nominalSymbol = firstVisibleNominalInScopesAndImports(
+                path: path,
                 currentPackage: currentPackage,
                 imports: imports,
                 enclosingClassScopes: enclosingClassScopes,
-                symbols: symbols
-            )
-            for candidatePath in candidatePaths where !scopeCandidatePaths.contains(candidatePath) {
-                if let nominalSymbol = firstVisibleNominal(at: candidatePath) {
-                    return resolvedType(nominalSymbol)
-                }
+                symbols: symbols,
+                firstVisibleNominal: firstVisibleNominal(at:)
+            ) {
+                return resolvedType(nominalSymbol)
             }
             // Resolve built-in/primitive type names first so they take precedence
             // over the default-import packages (e.g. `Int` is the primitive Int,
