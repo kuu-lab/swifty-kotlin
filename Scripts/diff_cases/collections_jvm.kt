@@ -6164,6 +6164,26 @@ private fun caseIterableFilterNonlocal(source: Iterable<String?>): String {
     return "not returned"
 }
 
+private fun caseIterableMapBuilding() {
+    val source: Iterable<String?> = SearchInput(listOf("aa", null, "ab", "b", "aa"))
+    println(source.groupBy { caseIterableMapKey(it) })
+    println(source.groupBy({ caseIterableMapKey(it) }, { it ?: "missing" }))
+    println(source.associate { Pair(caseIterableMapKey(it) ?: "absent", it ?: "missing") })
+    println(source.associateBy { caseIterableMapKey(it) })
+    println(source.associateBy({ caseIterableMapKey(it) }, { it ?: "missing" }))
+    println(source.associateWith { caseIterableMapKey(it) })
+    println(emptyList<String?>().groupBy { caseIterableMapKey(it) })
+    println(caseIterableAssociateNonlocal(source))
+}
+
+private fun caseIterableMapKey(text: String?): String? =
+    if (text == null) null else if (text.length == 2) "two" else "one"
+
+private fun caseIterableAssociateNonlocal(source: Iterable<String?>): String {
+    source.associate { if (it == null) return "nonlocal"; Pair(it, it.length) }
+    return "not returned"
+}
+
 @OptIn(ExperimentalUnsignedTypes::class)
 fun caseUnsignedArrayCollectionEmptiness() {
     println(ubyteArrayOf(0u).isNotEmpty())
@@ -6363,6 +6383,8 @@ fun main() {
     caseIterableMappingOverloads()
     println("[iterable_filtering_overloads]")
     caseIterableFilteringOverloads()
+    println("[iterable_map_building]")
+    caseIterableMapBuilding()
     println("[iterable_set_algebra]")
     caseIterableSetAlgebra()
     println("[array_sorted_with]")
