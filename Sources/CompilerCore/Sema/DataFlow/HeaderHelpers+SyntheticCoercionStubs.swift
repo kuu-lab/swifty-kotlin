@@ -99,7 +99,12 @@ extension DataFlowSemaPhase {
                 coercions.fn("toULong", "kk_long_to_ulong", on: types.longType, ret: types.ulongType)
             }
 
-            coercions.fn("toFloat", "kk_double_to_float", on: types.doubleType, ret: types.floatType)
+            if !nativeSourceIndex.contains(
+                owner: kotlinPkg + [interner.intern("Double")],
+                name: interner.intern("toFloat"), arity: 0
+            ) {
+                coercions.fn("toFloat", "kk_double_to_float", on: types.doubleType, ret: types.floatType)
+            }
 
             // Unsigned integer conversion functions (KUU-919). For
             // conversions without bundled declarations, an
@@ -152,9 +157,16 @@ extension DataFlowSemaPhase {
                 ("toUByte", "kk_ulong_to_ubyte", types.ulongType, types.ubyteType),
                 ("toUShort", "kk_ulong_to_ushort", types.ulongType, types.ushortType),
             ]
+            let ulongOwner = kotlinPkg + [interner.intern("ULong")]
             let ubyteOwner = kotlinPkg + [interner.intern("UByte")]
             let ushortOwner = kotlinPkg + [interner.intern("UShort")]
+            let uintOwner = kotlinPkg + [interner.intern("UInt")]
             for stub in unsignedConversionStubs {
+                if stub.receiver == types.ulongType,
+                   nativeSourceIndex.contains(owner: ulongOwner, name: interner.intern(stub.name), arity: 0)
+                {
+                    continue
+                }
                 if stub.receiver == types.ubyteType,
                    nativeSourceIndex.contains(owner: ubyteOwner, name: interner.intern(stub.name), arity: 0)
                 {
@@ -165,6 +177,11 @@ extension DataFlowSemaPhase {
                 {
                     continue
                 }
+                if stub.receiver == types.uintType,
+                   nativeSourceIndex.contains(owner: uintOwner, name: interner.intern(stub.name), arity: 0)
+                {
+                    continue
+                }
                 coercions.fn(stub.name, stub.link, on: stub.receiver, ret: stub.result)
             }
 
@@ -172,7 +189,6 @@ extension DataFlowSemaPhase {
             // built-in conversion when that declaration isn't available.
             // Use the source index: old artifacts may index synthetic records.
             // The existing exact signature check handles imported overloads.
-            let ulongOwner = kotlinPkg + [interner.intern("ULong")]
             if !nativeSourceIndex.contains(owner: ulongOwner, name: interner.intern("toUInt"), arity: 0) {
                 // KSP-1533: truncate the shared raw 64-bit representation.
                 coercions.fn("toUInt", "kk_long_to_uint", on: types.ulongType, ret: types.uintType)
@@ -207,7 +223,16 @@ extension DataFlowSemaPhase {
                 ("toUByte", "kk_int_to_ubyte", types.shortType, types.ubyteType),
                 ("toUShort", "kk_int_to_ushort", types.shortType, types.ushortType),
             ]
+            let byteOwner = kotlinPkg + [interner.intern("Byte")]
+            let shortOwner = kotlinPkg + [interner.intern("Short")]
             for stub in smallIntegerConversions {
+                // The identity rows retain their compiler-provided copy semantics.
+                if stub.link != "kk_primitive_identity" {
+                    let owner = stub.receiver == types.byteType ? byteOwner : shortOwner
+                    if nativeSourceIndex.contains(owner: owner, name: interner.intern(stub.name), arity: 0) {
+                        continue
+                    }
+                }
                 coercions.fn(stub.name, stub.link, on: stub.receiver, ret: stub.result)
             }
 

@@ -140,12 +140,6 @@ public func __kk_range_randomOrNull(_ rangeRaw: Int) -> Int {
                                   functionName: "__kk_range_randomOrNull")
 }
 
-@_cdecl("__kk_range_randomOrNull_random")
-public func __kk_range_randomOrNull_random(_ rangeRaw: Int, _ randomRaw: Int) -> Int {
-    runtimeRangeRandomOrNullEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, randomRaw: randomRaw,
-                                  functionName: "__kk_range_randomOrNull_random")
-}
-
 @_cdecl("__kk_range_last_predicate")
 public func kk_range_last_predicate(_ rangeRaw: Int, _ fnPtr: Int, _ closureRaw: Int,
                                     _ outThrown: UnsafeMutablePointer<Int>?) -> Int

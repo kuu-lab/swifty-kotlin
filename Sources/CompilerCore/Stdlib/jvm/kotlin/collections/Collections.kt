@@ -79,8 +79,6 @@ public fun <T> List<T>.dropLast(n: Int): List<T> {
     if (n == 0) return this.toList()
     return take((size - n).coerceAtLeast(0))
 }
-public fun <T> Iterable<T>.withIndex(): Iterable<IndexedValue<T>> = IndexingIterable(this)
-
 public fun <T> List<T>.getOrNull(index: Int): T? = if (index >= 0 && index < size) this[index] else null
 
 fun <T> collectionSizeOrDefault(value: Iterable<T>, defaultValue: Int): Int = if (value is Collection<*>) value.size else defaultValue

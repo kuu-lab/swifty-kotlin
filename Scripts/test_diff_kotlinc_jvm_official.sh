@@ -49,6 +49,19 @@ export DIFF_BACKEND=jvm DIFF_JVM_STDLIB_JAR="" DIFF_KSWIFTC_FLAGS="" KOTLINC_CLA
 export DIFF_TEST_ARGS="$repo/args" JAVA_TOOL_OPTIONS="-Ddiff.test=on"
 runtime="$repo/lib/kotlin-stdlib.jar:$repo/lib/kotlin-reflect.jar"
 run() { bash "$repo/Scripts/diff_kotlinc.sh" "$repo/probe.kt"; }
+rejects() {
+  local expected="$1"; shift
+  # Keep output global: the strict compile-failure checks examine it again.
+  if output="$(env "$@" bash "$repo/Scripts/diff_kotlinc.sh" "$repo/probe.kt" 2>&1)"; then
+    echo "expected rejection: $expected" >&2
+    exit 1
+  fi
+  grep -Fq -- "$expected" <<< "$output"
+}
+add_xfail() {
+  { printf '// XFAIL: disallowed\n'; cat "$repo/probe.kt"; } > "$repo/xfail.kt"
+  mv "$repo/xfail.kt" "$repo/probe.kt"
+}
 write_case() {
   printf '// DIFF_JVM\n// DIFF_JVM_RUNTIME_PARITY: %s\nfun main() {}\n' "$1" > "$repo/probe.kt"
   : > "$DIFF_TEST_ARGS"
@@ -64,29 +77,15 @@ grep '^java -Xverify:all -Dfile.encoding=UTF-8 ' "$DIFF_TEST_ARGS" | grep -Eq ' 
 test "$(wc -l < "$DIFF_TEST_ARGS" | tr -d ' ')" -eq 4
 for stderr in duplicate program missing-class; do
   write_case standalone-class
-  if output="$(DIFF_TEST_STDERR="$stderr" run 2>&1)"; then
-    echo "expected standalone rejection of $stderr" >&2
-    exit 1
-  fi
-  grep -Fq 'unexpected stderr' <<< "$output"
+  rejects 'unexpected stderr' DIFF_TEST_STDERR="$stderr"
 done
 write_case standalone-class
-if output="$(DIFF_KSWIFTC_FLAGS='--classpath fake.jar' run 2>&1)"; then
-  echo 'expected rejection of custom standalone compiler flags' >&2
-  exit 1
-fi
-grep -Fq 'standalone-class uses fixed compiler options and classpaths' <<< "$output"
+rejects 'standalone-class uses fixed compiler options and classpaths' DIFF_KSWIFTC_FLAGS='--classpath fake.jar'
 write_case standalone-class
-if output="$(KOTLINC_CLASSPATH=fake.jar run 2>&1)"; then
-  echo 'expected rejection of custom standalone reference classpath' >&2
-  exit 1
-fi
-grep -Fq 'standalone-class uses fixed compiler options and classpaths' <<< "$output"
+rejects 'standalone-class uses fixed compiler options and classpaths' KOTLINC_CLASSPATH=fake.jar
 write_case standalone-class
-{ printf '// XFAIL: disallowed\n'; cat "$repo/probe.kt"; } > "$repo/xfail.kt"
-mv "$repo/xfail.kt" "$repo/probe.kt"
-if output="$(run 2>&1)"; then echo 'expected standalone XFAIL rejection' >&2; exit 1; fi
-grep -Fq 'strict JVM runtime parity cannot use XFAIL' <<< "$output"
+add_xfail
+rejects 'strict JVM runtime parity cannot use XFAIL'
 # The original stdlib-only aggregate test explicitly omits reflect from
 # both compilers and both Java launches, and uses no context-parameter flag.
 write_case official-class-with-stdlib
@@ -99,17 +98,11 @@ test "$(wc -l < "$DIFF_TEST_ARGS" | tr -d ' ')" -eq 4
 if grep -Eq -- 'kotlin-reflect\.jar|-Xcontext-parameters' "$DIFF_TEST_ARGS"; then exit 1; fi
 for stderr in duplicate program; do
   write_case official-class-with-stdlib
-  if output="$(DIFF_TEST_STDERR="$stderr" run 2>&1)"; then
-    echo "expected stdlib-only rejection of $stderr stderr" >&2
-    exit 1
-  fi
-  grep -Fq 'unexpected stderr' <<< "$output"
+  rejects 'unexpected stderr' DIFF_TEST_STDERR="$stderr"
 done
 write_case official-class-with-stdlib
-{ printf '// XFAIL: disallowed\n'; cat "$repo/probe.kt"; } > "$repo/xfail.kt"
-mv "$repo/xfail.kt" "$repo/probe.kt"
-if output="$(run 2>&1)"; then echo "expected stdlib-only XFAIL rejection" >&2; exit 1; fi
-grep -Fq 'strict JVM runtime parity cannot use XFAIL' <<< "$output"
+add_xfail
+rejects 'strict JVM runtime parity cannot use XFAIL'
 # The text reference test compiles the candidate without an explicit
 # classpath, then launches both producers with stdlib only.
 write_case official-class-stdlib-runtime
@@ -122,17 +115,11 @@ test "$(wc -l < "$DIFF_TEST_ARGS" | tr -d ' ')" -eq 4
 if grep -Eq -- 'kotlin-reflect\.jar|-Xcontext-parameters' "$DIFF_TEST_ARGS"; then exit 1; fi
 for stderr in duplicate program; do
   write_case official-class-stdlib-runtime
-  if output="$(DIFF_TEST_STDERR="$stderr" run 2>&1)"; then
-    echo "expected runtime-only rejection of $stderr stderr" >&2
-    exit 1
-  fi
-  grep -Fq 'unexpected stderr' <<< "$output"
+  rejects 'unexpected stderr' DIFF_TEST_STDERR="$stderr"
 done
 write_case official-class-stdlib-runtime
-{ printf '// XFAIL: disallowed\n'; cat "$repo/probe.kt"; } > "$repo/xfail.kt"
-mv "$repo/xfail.kt" "$repo/probe.kt"
-if output="$(run 2>&1)"; then echo "expected runtime-only XFAIL rejection" >&2; exit 1; fi
-grep -Fq 'strict JVM runtime parity cannot use XFAIL' <<< "$output"
+add_xfail
+rejects 'strict JVM runtime parity cannot use XFAIL'
 for mode in class jar; do
   for profile in "official-$mode" "official-$mode-with-classpath"; do
     write_case "$profile"
@@ -149,17 +136,11 @@ for mode in class jar; do
 done
 for stderr in duplicate program; do
   write_case official-class
-  if output="$(DIFF_TEST_STDERR="$stderr" run 2>&1)"; then
-    echo "expected rejection of $stderr stderr" >&2
-    exit 1
-  fi
-  grep -Fq 'unexpected stderr' <<< "$output"
+  rejects 'unexpected stderr' DIFF_TEST_STDERR="$stderr"
 done
 write_case official-class
-{ printf '// XFAIL: disallowed\n'; cat "$repo/probe.kt"; } > "$repo/xfail.kt"
-mv "$repo/xfail.kt" "$repo/probe.kt"
-if output="$(run 2>&1)"; then echo "expected XFAIL rejection" >&2; exit 1; fi
-grep -Fq 'strict JVM runtime parity cannot use XFAIL' <<< "$output"
+add_xfail
+rejects 'strict JVM runtime parity cannot use XFAIL'
 echo 'PASS: official-only JVM differential parity'
 # A strict four-way run must preserve all producer/runtime lanes and report the
 # exact failed compile status, not the status of the inverted shell condition.
@@ -175,48 +156,37 @@ for mode in class jar; do
   grep '^candidate ' "$DIFF_TEST_ARGS" | grep -Fq -- "--classpath $repo/own.jar"
   for status in 1 42 137; do
     write_case "$mode"
-    if output="$(DIFF_TEST_COMPILER_EXIT="$status" run 2>&1)"; then
-      echo "expected candidate compile failure status $status" >&2
-      exit 1
-    fi
-    grep -Fq "kswiftc producer, official runtime compilation; exit=$status" <<< "$output"
+    rejects "kswiftc producer, official runtime compilation; exit=$status" DIFF_TEST_COMPILER_EXIT="$status"
     if [[ "$status" -eq 137 ]]; then grep -Fq 'possible SIGKILL (137 status)' <<< "$output"; fi
     if grep -Fq 'timeout status' <<< "$output"; then exit 1; fi
     test "$(grep -c '^candidate ' "$DIFF_TEST_ARGS")" -eq 1
   done
   write_case "$mode"
-  if output="$(DIFF_TEST_OWN_EXIT=43 run 2>&1)"; then exit 1; fi
-  grep -Fq 'kswiftc producer, own runtime compilation; exit=43' <<< "$output"
+  rejects 'kswiftc producer, own runtime compilation; exit=43' DIFF_TEST_OWN_EXIT=43
   test "$(grep -c '^candidate ' "$DIFF_TEST_ARGS")" -eq 2
   test "$(grep -c '^java ' "$DIFF_TEST_ARGS")" -eq 2
   write_case "$mode"
-  if output="$(DIFF_TEST_REFERENCE_EXIT=19 run 2>&1)"; then exit 1; fi
-  grep -Fq 'official producer compilation; exit=19' <<< "$output"
+  rejects 'official producer compilation; exit=19' DIFF_TEST_REFERENCE_EXIT=19
   if grep -q '^candidate ' "$DIFF_TEST_ARGS"; then exit 1; fi
 done
 if command -v timeout >/dev/null 2>&1 || command -v gtimeout >/dev/null 2>&1; then
   write_case class
-  if output="$(DIFF_COMPILE_TIMEOUT=1 DIFF_TEST_COMPILER_SLEEP=2 run 2>&1)"; then exit 1; fi
-  grep -Fq 'kswiftc producer, official runtime compilation; exit=124; timeout status (limit=1s)' <<< "$output"
+  rejects 'kswiftc producer, official runtime compilation; exit=124; timeout status (limit=1s)' DIFF_COMPILE_TIMEOUT=1 DIFF_TEST_COMPILER_SLEEP=2
 fi
 write_case official-class
-if output="$(DIFF_TEST_COMPILER_EXIT=33 run 2>&1)"; then exit 1; fi
-grep -Fq 'kswiftc official-runtime parity compilation; exit=33' <<< "$output"
+rejects 'kswiftc official-runtime parity compilation; exit=33' DIFF_TEST_COMPILER_EXIT=33
 write_case official-class
-if output="$(DIFF_TEST_REFERENCE_EXIT=21 run 2>&1)"; then exit 1; fi
-grep -Fq 'official producer compilation; exit=21' <<< "$output"
+rejects 'official producer compilation; exit=21' DIFF_TEST_REFERENCE_EXIT=21
 # Preserve exit diagnostics for the newer standalone and stdlib-only profiles.
 # In particular, the stdlib-only reference compiler must still omit reflect
 # and context-parameter flags even when it fails before launching anything.
 for profile in standalone-class official-class-with-stdlib official-class-stdlib-runtime; do
   write_case "$profile"
-  if output="$(DIFF_TEST_COMPILER_EXIT=33 run 2>&1)"; then exit 1; fi
-  grep -Fq 'kswiftc official-runtime parity compilation; exit=33' <<< "$output"
+  rejects 'kswiftc official-runtime parity compilation; exit=33' DIFF_TEST_COMPILER_EXIT=33
   test "$(grep -c '^candidate ' "$DIFF_TEST_ARGS")" -eq 1
   if grep -q '^java ' "$DIFF_TEST_ARGS"; then exit 1; fi
   write_case "$profile"
-  if output="$(DIFF_TEST_REFERENCE_EXIT=21 run 2>&1)"; then exit 1; fi
-  grep -Fq 'official producer compilation; exit=21' <<< "$output"
+  rejects 'official producer compilation; exit=21' DIFF_TEST_REFERENCE_EXIT=21
   if grep -Eq '^(candidate|java) ' "$DIFF_TEST_ARGS"; then exit 1; fi
   if [[ "$profile" == standalone-class ]]; then
     grep '^reference -Xcontext-parameters ' "$DIFF_TEST_ARGS" | grep -Fq -- "-cp $runtime"
@@ -252,23 +222,16 @@ for profile in m22-own-class m22-own-stock-only; do
   fi
   if grep '^java ' "$DIFF_TEST_ARGS" | grep -vF -- ":$DIFF_JVM_STDLIB_JAR demo.HelloKt"; then exit 1; fi
   printf 'wrong\n' > "$repo/probe.out"
-  if output="$(run 2>&1)"; then echo 'expected fixed oracle rejection' >&2; exit 1; fi
-  grep -Fq 'differs from fixed stdout' <<< "$output"
+  rejects 'differs from fixed stdout'
   rm "$repo/probe.out"
-  if output="$(run 2>&1)"; then echo 'expected missing fixed oracle rejection' >&2; exit 1; fi
-  grep -Fq 'missing fixed M22 oracle' <<< "$output"
+  rejects 'missing fixed M22 oracle'
   printf 'ok\n' > "$repo/probe.out"
   for opt in DIFF_KSWIFTC_FLAGS KOTLINC_CLASSPATH; do
-    if output="$(export "$opt"=unexpected; run 2>&1)"; then echo 'expected M22 option rejection' >&2; exit 1; fi
-    grep -Fq 'original fixed compiler options and classpaths' <<< "$output"
+    rejects 'original fixed compiler options and classpaths' "$opt=unexpected"
   done
-  if output="$(DIFF_TEST_STDERR=program run 2>&1)"; then echo 'expected M22 stderr rejection' >&2; exit 1; fi
-  grep -Fq 'unexpected stderr' <<< "$output"
-  if output="$(DIFF_JVM_STDLIB_JAR="$repo/missing.jar" run 2>&1)"; then echo 'expected missing M22 runtime rejection' >&2; exit 1; fi
-  grep -Fq 'JVM stdlib jar not found' <<< "$output"
-  { printf '// XFAIL: disallowed\n'; cat "$repo/probe.kt"; } > "$repo/xfail.kt"
-  mv "$repo/xfail.kt" "$repo/probe.kt"
-  if output="$(run 2>&1)"; then echo 'expected M22 XFAIL rejection' >&2; exit 1; fi
-  grep -Fq 'strict JVM runtime parity cannot use XFAIL' <<< "$output"
+  rejects 'unexpected stderr' DIFF_TEST_STDERR=program
+  rejects 'JVM stdlib jar not found' DIFF_JVM_STDLIB_JAR="$repo/missing.jar"
+  add_xfail
+  rejects 'strict JVM runtime parity cannot use XFAIL'
 done
 echo 'PASS: official-only and M22 repository-runtime JVM differential parity'

@@ -1,4 +1,4 @@
-import ParserProofs.ConstantFloatingPointComparison
+import ParserProofs.ConstantEvaluationPlans
 
 namespace ParserProofs.Runtime.ConstantFloatingPointComparison
 

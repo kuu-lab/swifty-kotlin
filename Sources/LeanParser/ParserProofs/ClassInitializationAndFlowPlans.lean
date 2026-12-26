@@ -2,6 +2,7 @@ import Init.Data.Array.Lemmas
 import Init.Data.Float.Float32
 import Init.Data.UInt.Bitwise
 import Std.Data.HashMap.Lemmas
+import ParserProofs.CoroutineGC
 
 section
 
@@ -149,17 +150,6 @@ private def successors (graph : Graph) (any node : Nat) : List Nat :=
   if companionIsDependency info then []
   else orderedSupertypes graph any (info.kind == .classLike) info.supertypes
 
-private theorem mark_decreases {visited : Array Bool} {node : Nat}
-    (bound : node < visited.size) (unseen : visited[node] = false) :
-    (visited.set node true).count false < visited.count false := by
-  have positive : 1 ≤ visited.count false := by
-    simpa only [unseen, beq_self_eq_true, ite_true] using
-      Array.boole_getElem_le_count (a := false) bound
-  rw [Array.count_set bound]
-  change visited.count false - (if (visited[node] == false) then 1 else 0) + 0 < visited.count false
-  simp only [unseen, beq_self_eq_true, ite_true, Nat.add_zero]
-  omega
-
 private def visit (graph : Graph) (any : Nat) (pending : List Nat)
     (visited : Array Bool) : List Nat :=
   match pending with
@@ -174,7 +164,7 @@ private def visit (graph : Graph) (any : Nat) (pending : List Nat)
       visit graph any rest visited
 termination_by (visited.count false, pending.length)
 decreasing_by
-  · exact Prod.Lex.left _ _ (mark_decreases bound unseen)
+  · exact Prod.Lex.left _ _ (ParserProofs.CoroutineReachability.mark_decreases bound unseen)
   · exact Prod.Lex.right _ (by simp)
   · exact Prod.Lex.right _ (by simp)
 

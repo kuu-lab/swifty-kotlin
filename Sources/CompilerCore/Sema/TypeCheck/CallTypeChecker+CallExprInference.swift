@@ -371,10 +371,6 @@ extension CallTypeChecker {
             return inferred
         }
 
-        let withContextExpectedLambdaType = resolveWithContextExpectedLambdaType(
-            calleeName: calleeName, args: args, expectedType: expectedType, ctx: ctx
-        )
-
         var samFactoryCandidates: [SymbolID]?
         var preInferredSamSiblingTypes: [Int: TypeID] = [:]
         let samConstructorName = calleeName ?? calleePath?.last
@@ -653,6 +649,10 @@ extension CallTypeChecker {
         let argumentContextTypeArgs = typeAliasConstructor.map {
             aliasConstructorArgumentContextTypes($0, explicitTypeArgs: explicitTypeArgs, sema: sema)
         } ?? explicitTypeArgs
+        let withContextExpectedLambdaType = resolveWithContextExpectedLambdaType(
+            calleeName: calleeName, args: args, candidates: argumentContextCandidates,
+            expectedType: expectedType, ctx: ctx
+        )
         let expectedTypeHintIndices = prepareCallExprArgumentContexts(
             args: args,
             callRange: range,

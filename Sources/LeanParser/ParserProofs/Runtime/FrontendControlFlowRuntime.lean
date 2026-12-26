@@ -242,12 +242,8 @@ def instructionAt (values : Array UInt64) (index : Nat) : ParserProofs.ControlFl
     a hash map and edges are appended directly instead of rebuilding list accumulators. -/
 -- @describe word ParserProofs.Runtime.ControlFlowBlocks.run
 def run (input : Input) : Result := Id.run do
-  if input.words.size < 1 then
-    return ⟨#[0, 0]⟩
   let instructionCount := natAt input.words 0
-  if input.words.size != 1 + instructionCount * 2 then
-    return ⟨#[0, 0]⟩
-  if instructionCount == 0 then
+  if instructionCount == 0 || input.words.size != 1 + instructionCount * 2 then
     return ⟨#[0, 0]⟩
 
   let mut labelMap : Std.HashMap Nat Nat := {}
@@ -266,8 +262,7 @@ def run (input : Input) : Result := Id.run do
     current := assigned
   let totalBlocks := current + 1
 
-  let mut edgeSources : Array UInt64 := #[]
-  let mut edgeTargets : Array UInt64 := #[]
+  let mut edges : Array UInt64 := #[]
   for index in [0:instructionCount] do
     let block := assignments.getD index 0
     let isEnd := index + 1 == instructionCount || assignments.getD (index + 1) 0 != block
@@ -277,30 +272,20 @@ def run (input : Input) : Result := Id.run do
       let targetBlock? : Option Nat := do
         let targetIndex ← labelMap[target]?
         if targetIndex < instructionCount then assignments[targetIndex]? else none
-      if kind == 2 then
+      if kind == 2 || kind == 3 then
         if let some targetBlock := targetBlock? then
-          edgeSources := edgeSources.push (UInt64.ofNat block)
-          edgeTargets := edgeTargets.push (UInt64.ofNat targetBlock)
-      else if kind == 3 then
-        if let some targetBlock := targetBlock? then
-          edgeSources := edgeSources.push (UInt64.ofNat block)
-          edgeTargets := edgeTargets.push (UInt64.ofNat targetBlock)
-        if block + 1 < totalBlocks then
-          if targetBlock? != some (block + 1) then
-            edgeSources := edgeSources.push (UInt64.ofNat block)
-            edgeTargets := edgeTargets.push (UInt64.ofNat (block + 1))
-      else if kind != 4 && block + 1 < totalBlocks then
-        edgeSources := edgeSources.push (UInt64.ofNat block)
-        edgeTargets := edgeTargets.push (UInt64.ofNat (block + 1))
+          edges := edges.push (UInt64.ofNat block) |>.push (UInt64.ofNat targetBlock)
+      if kind != 2 && kind != 4 && block + 1 < totalBlocks &&
+          !(kind == 3 && targetBlock? == some (block + 1)) then
+        edges := edges.push (UInt64.ofNat block) |>.push (UInt64.ofNat (block + 1))
 
-  let mut output := Array.mkEmpty (2 + instructionCount + edgeSources.size * 2)
+  let mut output := Array.mkEmpty (2 + instructionCount + edges.size)
   output := output.push (UInt64.ofNat totalBlocks)
-  output := output.push (UInt64.ofNat edgeSources.size)
+  output := output.push (UInt64.ofNat (edges.size / 2))
   for assignment in assignments do
     output := output.push (UInt64.ofNat assignment)
-  for index in [0:edgeSources.size] do
-    output := output.push (edgeSources.getD index 0)
-    output := output.push (edgeTargets.getD index 0)
+  for edge in edges do
+    output := output.push edge
   return ⟨output⟩
 
 end ParserProofs.Runtime.ControlFlowBlocks

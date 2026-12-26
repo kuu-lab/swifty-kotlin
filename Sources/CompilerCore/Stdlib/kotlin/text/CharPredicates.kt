@@ -55,11 +55,6 @@ public fun Char.isTitleCase(): Boolean = __charUnicodeCategory(this.code) == CAT
 
 public fun Char.isDefined(): Boolean = __charUnicodeCategory(this.code) != CATEGORY_UNASSIGNED
 
-public fun Char.isISOControl(): Boolean {
-    val code = this.code
-    return code <= 0x1F || (code >= 0x7F && code <= 0x9F)
-}
-
 public fun Char.isIdentifierIgnorable(): Boolean {
     val code = this.code
     return code in 0x0000..0x0008 ||
