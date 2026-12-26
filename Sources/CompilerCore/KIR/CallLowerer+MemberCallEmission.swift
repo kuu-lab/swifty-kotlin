@@ -897,7 +897,7 @@ extension CallLowerer {
             receiverTypeOverride: receiver.typeOverride
         )
         let loweredCalleeText = interner.resolve(loweredCallee)
-        adaptReduceRightOrNullRuntimeArguments(
+        let usesSingleCallbackRuntime = adaptSingleCallbackCollectionRuntimeArguments(
             callee: loweredCallee, sourceArgExprs: sourceArgExprs,
             arguments: &finalArguments, sema: sema, arena: arena,
             interner: interner, instructions: &instructions
@@ -1454,7 +1454,8 @@ extension CallLowerer {
         let thrownResult: KIRExprID? = needsOutThrown
             ? arena.appendTemporary(type: sema.types.nullableAnyType)
             : nil
-        let canThrow = throwingCallees.contains(loweredCalleeText) || thrownResult != nil
+        let canThrow = usesSingleCallbackRuntime
+            || throwingCallees.contains(loweredCalleeText) || thrownResult != nil
         instructions.append(.call(
             symbol: callSymbol,
             callee: loweredCallee,
@@ -1803,12 +1804,12 @@ extension CallLowerer {
         return (interner.intern(callee), canThrow)
     }
 
-    /// Runtime reduceRightOrNull takes (receiver, function, environment)
+    /// These compatibility HOFs take (receiver, function, environment)
     /// plus the implicit thrown channel. A source callback may already be
     /// split by HOF adaptation, or be a single raw/boxed function value.
     /// Share the same normalization after ordinary and safe-call selection.
     @discardableResult
-    func adaptReduceRightOrNullRuntimeArguments(
+    func adaptSingleCallbackCollectionRuntimeArguments(
         callee: InternedString,
         sourceArgExprs: [ExprID],
         arguments: inout [KIRExprID],
@@ -1817,7 +1818,8 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> Bool {
-        guard callee == interner.intern("kk_sequence_reduceRightOrNull"),
+        guard callee == interner.intern("kk_sequence_reduceRightOrNull")
+                || callee == interner.intern("kk_list_sortedBy"),
               sourceArgExprs.count == 1
         else { return false }
         if arguments.count == 2 {

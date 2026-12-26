@@ -20,6 +20,19 @@ extension JVMBackendTests {
             let foreign = try java(["-Xverify:all", "-cp", root.appendingPathComponent("official.jar").path + ":" + root.path + ":" + library.path, "HelloKt"])
             #expect(foreign.stdout == expected)
             #expect(foreign.stderr.isEmpty)
+
+            let indexedFixture = "mutableListIndexedMetadata.kt"
+            let indexedSource = try String(contentsOf: fixtures.appendingPathComponent(indexedFixture), encoding: .utf8)
+            let indexedExpected = try String(contentsOf: fixtures.appendingPathComponent("mutableListIndexedMetadata.out"), encoding: .utf8)
+            try indexedSource.write(to: root.appendingPathComponent(indexedFixture), atomically: true, encoding: .utf8)
+            let own = try ownStdlibLibrary().path
+            let external = root.appendingPathComponent("mutable-list-indexed.jar").path
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", own, indexedFixture, "-d", external], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let run = try java(["-Xverify:all", "-cp", external + ":" + own, "MutableListIndexedMetadataKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stderr.isEmpty)
+            #expect(run.stdout == indexedExpected)
         }
     }
 
