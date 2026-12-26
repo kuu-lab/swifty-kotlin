@@ -11,7 +11,6 @@ def select (member : String) : Nat → Option CallSpec
     | "toDouble" => some { linkName := "__kk_string_toDouble_flat", canThrow := true }
     | "toDoubleOrNull" => some { linkName := "__kk_string_toDoubleOrNull_flat" }
     | "toFloatOrNull" => some { linkName := "__kk_string_toFloatOrNull_flat" }
-    | "toRegex" => some { linkName := "__kk_string_toRegex_flat" }
     | "firstOrNull" => some { linkName := "__kk_string_firstOrNull_flat" }
     | "lastOrNull" => some { linkName := "__kk_string_lastOrNull_flat" }
     | "singleOrNull" => some { linkName := "__kk_string_singleOrNull_flat" }
@@ -19,7 +18,6 @@ def select (member : String) : Nat → Option CallSpec
   | 1 => match member with
     | "get" => some { linkName := "__kk_string_get_flat" }
     | "compareTo" => some { linkName := "kk_string_compareTo_flat" }
-    | "matches" => some { linkName := "__kk_string_matches_regex_flat" }
     | "encodeToByteArray" => some { linkName := "__kk_string_encodeToByteArray_charset_flat" }
     | "toByteArray" => some { linkName := "__kk_string_toByteArray_charset_flat" }
     | _ => none

@@ -41,12 +41,6 @@ public func __kk_long_range_randomOrNull(_ rangeRaw: Int) -> Int {
                                   functionName: "__kk_long_range_randomOrNull")
 }
 
-@_cdecl("__kk_long_range_randomOrNull_random")
-public func __kk_long_range_randomOrNull_random(_ rangeRaw: Int, _ randomRaw: Int) -> Int {
-    runtimeRangeRandomOrNullEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, randomRaw: randomRaw,
-                                  functionName: "__kk_long_range_randomOrNull_random")
-}
-
 @_cdecl("__kk_long_range_firstOrNull")
 public func kk_long_range_firstOrNull(_ rangeRaw: Int) -> Int {
     runtimeRangeEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, functionName: "kk_long_range_firstOrNull") { range in
@@ -81,12 +75,6 @@ public func kk_long_range_map(_ rangeRaw: Int, _ fnPtr: Int, _ closureRaw: Int,
 public func __kk_long_range_random(_ rangeRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeRangeRandomEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, 0, outThrown,
                             functionName: "__kk_long_range_random")
-}
-
-@_cdecl("__kk_long_range_random_random")
-public func __kk_long_range_random_random(_ rangeRaw: Int, _ randomRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeRangeRandomEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, randomRaw, outThrown,
-                            functionName: "__kk_long_range_random_random")
 }
 
 @_cdecl("__kk_random_nextLong_rangeObject")
@@ -150,7 +138,7 @@ public func __kk_ulong_range_iterator(_ rangeRaw: Int) -> Int {
 @_cdecl("__kk_ulong_range_hasNext")
 public func __kk_ulong_range_hasNext(_ iterRaw: Int) -> Int {
     if runtimeIteratorBuilderBox(from: iterRaw) != nil {
-        return __kk_iterator_builder_hasNext(iterRaw)
+        return runtimeIteratorBuilderHasNext(iterRaw)
     }
     guard let iterator = runtimeRangeIteratorBox(from: iterRaw) else {
         return 0

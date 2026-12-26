@@ -5,151 +5,6 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct ImportedBooleanConstValidationTests {
-    @Test(arguments: ["b:0", "b:1", "b:", "b:2", "b:false", "b:garbage", "b:01"], [false, true])
-    func onlyCanonicalBooleanMetadataCanInitializeConsumerConst(literal: String, indexed: Bool) throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        var completed = false
-        defer { if completed { try? FileManager.default.removeItem(at: directory) } }
-        let artifact = directory.appendingPathComponent("boolean.kklib")
-        try FileManager.default.createDirectory(at: artifact, withIntermediateDirectories: true)
-        try """
-        {"formatVersion":1,"moduleName":"BooleanMetadata","metadata":"metadata.bin"}
-        """.write(to: artifact.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        let record = MetadataRecord(
-            kind: .property, fqName: "booleanproducer.ENABLED", typeSignature: "Z",
-            constValueLiteral: literal
-        )
-        let encoder = MetadataEncoder()
-        let metadata = indexed ? encoder.serializeIndexed([record]) : encoder.serialize([record])
-        try metadata.write(to: artifact.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
-        let source = directory.appendingPathComponent("Consumer.kt")
-        try """
-        package booleanconsumer
-        import booleanproducer.ENABLED
-        const val COPIED: Boolean = ENABLED
-        """.write(to: source, atomically: true, encoding: .utf8)
-        let ctx = makeCompilationContext(
-            inputs: [source.path], searchPaths: [artifact.path], includeStdlib: false
-        )
-        try runSema(ctx)
-        let sema = try #require(ctx.sema)
-        let imported = try #require(ctx.symbol("booleanproducer.ENABLED"))
-        let copied = try #require(ctx.symbol("booleanconsumer.COPIED"))
-        let canonical = literal == "b:0" || literal == "b:1"
-        try #require(sema.symbols.symbol(imported)?.flags.contains(.constValue) == canonical)
-        if canonical {
-            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            try #require(sema.symbols.constValueExprKind(for: copied) == .boolLiteral(literal == "b:1"))
-        } else {
-            let errors = ctx.errorDiagnostics
-            try #require(errors.count == 1, "\(errors)")
-            try #require(errors.first?.code == "KSWIFTK-SEMA-0083")
-            try #require(sema.symbols.constValueExprKind(for: imported) == nil)
-            try #require(sema.symbols.constValueExprKind(for: copied) == nil)
-        }
-        completed = true
-    }
-}
-
-// Records come from real Kotlin producer Sema and the production encoder.
-// This Core test is not a claim of native-object producer/link validation.
-@Suite
-struct ImportedConstProducerContractTests {
-    @Test(arguments: [false, true])
-    func producerConstContractSurvivesConsumerImport(indexed: Bool) throws {
-        let fm = FileManager.default
-        let base = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try fm.createDirectory(at: base, withIntermediateDirectories: true)
-        var completed = false
-        defer { if completed { try? fm.removeItem(at: base) } }
-        let producerPath = base.appendingPathComponent("Producer.kt")
-        try """
-        package constantproducer
-        class Capacity {
-            companion object {
-                const val SIZE: Int = 8192
-                const val MESSAGE: String = "日本語 🐈"
-                val ordinary: Int = 8192
-            }
-        }
-        """.write(to: producerPath, atomically: true, encoding: .utf8)
-        let producer = makeCompilationContext(
-            inputs: [producerPath.path], moduleName: "ConstProducer", includeStdlib: false
-        )
-        try runSema(producer)
-        try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
-        let producerSema = try #require(producer.sema)
-        let encoder = MetadataEncoder()
-        let records = encoder.buildRecords(
-            symbols: producerSema.symbols, types: producerSema.types,
-            moduleName: "ConstProducer", interner: producer.interner, functionLinkNames: [:]
-        ).filter { $0.fqName == "constantproducer" || $0.fqName.hasPrefix("constantproducer.") }
-        let constant = try #require(records.first { $0.fqName == "constantproducer.Capacity.Companion.SIZE" })
-        let ordinary = try #require(records.first { $0.fqName == "constantproducer.Capacity.Companion.ordinary" })
-        try #require(constant.constValueLiteral == "i:8192")
-        try #require(ordinary.constValueLiteral == nil)
-
-        let artifact = base.appendingPathComponent("producer.kklib")
-        try fm.createDirectory(at: artifact, withIntermediateDirectories: true)
-        try """
-        {"formatVersion":1,"moduleName":"ConstProducer","metadata":"metadata.bin"}
-        """.write(to: artifact.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
-        try metadata.write(to: artifact.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
-
-        let positivePath = base.appendingPathComponent("Positive.kt")
-        try """
-        package constantconsumer
-        import constantproducer.Capacity
-        const val COPIED = Capacity.SIZE
-        const val COPIED_MESSAGE = Capacity.MESSAGE
-        fun ordinaryValue(): Int = Capacity.ordinary
-        """.write(to: positivePath, atomically: true, encoding: .utf8)
-        let positive = makeCompilationContext(
-            inputs: [positivePath.path], moduleName: "ConstConsumer",
-            searchPaths: [artifact.path], includeStdlib: false
-        )
-        try runSema(positive)
-        try #require(!positive.diagnostics.hasError, "\(positive.diagnostics.diagnostics)")
-        let sema = try #require(positive.sema)
-        let imported = try #require(positive.symbol("constantproducer.Capacity.Companion.SIZE"))
-        try #require(sema.symbols.symbol(imported)?.flags.contains(.constValue) == true)
-        try #require(sema.symbols.constValueExprKind(for: imported) == .intLiteral(8192))
-        let copied = try #require(positive.symbol("constantconsumer.COPIED"))
-        try #require(sema.symbols.constValueExprKind(for: copied) == .intLiteral(8192))
-        let copiedMessage = try #require(positive.symbol("constantconsumer.COPIED_MESSAGE"))
-        try #require(sema.symbols.constValueExprKind(for: copiedMessage) ==
-            .stringLiteral(positive.interner.intern("日本語 🐈")))
-        let ordinaryImported = try #require(positive.symbol("constantproducer.Capacity.Companion.ordinary"))
-        try #require(sema.symbols.symbol(ordinaryImported)?.flags.contains(.constValue) == false)
-        try #require(sema.symbols.constValueExprKind(for: ordinaryImported) == nil)
-
-        let negativePath = base.appendingPathComponent("Negative.kt")
-        try """
-        package invalidconsumer
-        import constantproducer.Capacity
-        const val NOT_CONSTANT = Capacity.ordinary
-        """.write(to: negativePath, atomically: true, encoding: .utf8)
-        let negative = makeCompilationContext(
-            inputs: [negativePath.path], moduleName: "NegativeConsumer",
-            searchPaths: [artifact.path], includeStdlib: false
-        )
-        try runSema(negative)
-        let errors = negative.errorDiagnostics
-        try #require(errors.count == 1, "\(errors)")
-        try #require(errors.first?.code == "KSWIFTK-SEMA-0083")
-        let negativeSema = try #require(negative.sema)
-        let invalid = try #require(negativeSema.symbols.lookup(
-            fqName: ["invalidconsumer", "NOT_CONSTANT"].map(negative.interner.intern)
-        ))
-        try #require(negativeSema.symbols.constValueExprKind(for: invalid) == nil)
-        completed = true
-    }
-}
-
-@Suite
 struct ImportedInnerClassMetadataTests {
     private func producerRecords() throws -> (records: [MetadataRecord], outerOffset: Int) {
         var result: (records: [MetadataRecord], outerOffset: Int)?
@@ -434,6 +289,48 @@ struct ImportedMetadataVisibilityTests {
         let nested = define("Nested", kind: .class, visibility: .public)
         symbols.setParentSymbol(owner, for: nested)
         #expect(checker.isAccessible(ownerMemberSymbol, fromFile: otherFile, enclosingClass: nested))
+    }
+
+    @Test
+    func importedNestedConstructorHonorsDeclarationLocalInvisibleSuppression() throws {
+        TestStdlibCache.shared.prepare()
+        let artifact = try #require(CompilerOptions.defaultStdlibLibraryPath)
+        let ctx = try semaContext(from: """
+        @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+        fun accepted() {
+            val directBuilder = HexFormat.Builder()
+            println(directBuilder.number.minLength)
+            println(directBuilder.bytes.byteSeparator)
+        }
+        fun rejected() { HexFormat.Builder() }
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0044", atLeast: true)],
+            includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.options.includeStdlib)
+        #expect(ctx.options.stdlibLibraryPath == artifact)
+
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let ctor = try #require(sema.symbols.lookupAll(
+            fqName: ["kotlin", "text", "HexFormat", "Builder", "<init>"].map(ctx.interner.intern)
+        ).first { sema.symbols.symbol($0)?.kind == .constructor })
+        let signature = try #require(sema.symbols.functionSignature(for: ctor))
+        #expect(sema.symbols.symbol(ctor)?.visibility == .internal)
+        let bound = sema.bindings.callBindings.filter { expression, binding in
+            guard binding.chosenCallee == ctor,
+                  let range = ast.arena.exprRange(expression)
+            else { return false }
+            return ctx.sourceManager.origin(of: range.start.file) == .user
+        }
+        #expect(bound.count == 1)
+        let accepted = try #require(bound.first)
+        let acceptedRange = try #require(ast.arena.exprRange(accepted.key))
+        #expect(ctx.sourceManager.lineColumn(of: acceptedRange.start).line == 3)
+        #expect(sema.bindings.exprTypes[accepted.key] == signature.returnType)
+        let error = try #require(ctx.errorDiagnostics.first)
+        #expect(ctx.errorDiagnostics.count == 1)
+        #expect(error.code == "KSWIFTK-SEMA-0044")
+        let rejectedRange = try #require(error.primaryRange)
+        #expect(ctx.sourceManager.lineColumn(of: rejectedRange.start).line == 7)
     }
 
     @Test

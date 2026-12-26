@@ -62,6 +62,7 @@ struct ImportedConstLibraryExecutionTests {
             .write(to: rejected, atomically: true, encoding: .utf8)
         let negative = makeCompilationContext(
             inputs: [rejected.path], searchPaths: [artifact.path],
+            includeStdlib: true,
             stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: false
         )
         try runSema(negative)

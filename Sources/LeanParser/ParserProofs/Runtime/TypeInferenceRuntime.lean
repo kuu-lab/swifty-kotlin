@@ -225,7 +225,7 @@ structure Input where
 structure Result where
   restore : UInt8
 
--- @describe word ParserProofs.Runtime.CompoundContextualDiagnostic.run
+-- @describe scalar ParserProofs.Runtime.CompoundContextualDiagnostic.run
 def run (input : Input) : Result :=
   let restore := shouldRestoreDiagnostics
     (input.retryEmittedError != 0) (input.recoveredIsError != 0)
@@ -251,7 +251,7 @@ structure Result where
   eligible : UInt8
   shouldRetry : UInt8
 
--- @describe word ParserProofs.Runtime.CompoundContextualGate.run
+-- @describe scalar ParserProofs.Runtime.CompoundContextualGate.run
 def run (input : Input) : Result :=
   let eligible := contextualEligibility
     (input.isInferableNestedCall != 0) (input.originalIsError != 0) (input.originalContainsNothing != 0)

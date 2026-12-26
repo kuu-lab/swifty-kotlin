@@ -125,6 +125,40 @@ struct KIRVerifierTests {
     }
 
     @Test
+    func shortNameAndDefaultLookupPreserveArgumentDiagnosticOrder() {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let declarations: [(String, SymbolKind)] = [
+            ("knownFunction", .function), ("<init>", .constructor), ("notCallable", .property),
+        ]
+        for (name, kind) in declarations {
+            _ = symbols.define(
+                kind: kind, name: interner.intern(name), fqName: [interner.intern("pkg"), interner.intern(name)],
+                declSite: nil, visibility: .public
+            )
+        }
+        let arena = KIRArena()
+        let lhs = arena.appendExpr(.temporary(7), type: nil)
+        let rhs = arena.appendExpr(.temporary(8), type: nil)
+        let module = makeModule(arena: arena, interner: interner, body: [
+            .call(callee: interner.intern("knownFunction"), arguments: [lhs, rhs], result: nil, canThrow: false),
+            .call(callee: interner.intern("<init>$default"), arguments: [rhs], result: nil, canThrow: false),
+            .call(callee: interner.intern("notCallable$default"), arguments: [lhs], result: nil, canThrow: false),
+            .call(callee: interner.intern("notCallable"), arguments: [], result: nil, canThrow: false),
+        ])
+        func readFailure(_ id: KIRExprID) -> KIRVerificationFailure {
+            .init(kind: .undefinedRegisterRead, message: "main: expression \(id.rawValue) is read but never defined in this function")
+        }
+        func calleeFailure(_ name: String) -> KIRVerificationFailure {
+            .init(kind: .unresolvableCallee, message: "main: call to '\(name)' does not resolve to a module function, an external link name, or a runtime ABI function")
+        }
+        #expect(KIRVerifier.verify(module: module, symbols: symbols, interner: interner) == [
+            readFailure(lhs), readFailure(rhs), readFailure(rhs),
+            readFailure(lhs), calleeFailure("notCallable$default"), calleeFailure("notCallable"),
+        ])
+    }
+
+    @Test
     func testSyntheticAccessorAndDefaultStubCalleesAreResolvable() {
         let interner = StringInterner()
         let arena = KIRArena()

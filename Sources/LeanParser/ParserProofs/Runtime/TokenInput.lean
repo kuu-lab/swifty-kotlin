@@ -1,5 +1,5 @@
 import ParserProofs.GeneratedEnumCodes
-import ParserProofs.TypeArgumentConsumption
+import ParserProofs.TypeAliasToDisplay
 
 set_option warningAsError true
 
