@@ -67,6 +67,61 @@ struct RuntimeCheckedSequenceMaterializationTests {
         }
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func flatMapCheckedMaterializationStopsAfterNestedFailure(indexed: Bool, fails: Bool) {
+        let failure = kk_illegal_state_exception_new()
+        let failureRoot = RuntimeGCRootedValue(failure)
+        defer { withExtendedLifetime(failureRoot) {} }
+        let generator: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { cause, thrown in
+            thrown?.pointee = cause
+            return 0
+        }
+        let first = fails
+            ? __kk_sequence_generate_noarg(unsafeBitCast(generator, to: Int.self), failure)
+            : registerRuntimeObject(RuntimeSequenceBox(steps: [.source(elements: [10])]))
+        let second = registerRuntimeObject(RuntimeSequenceBox(steps: [.source(elements: [20])]))
+        let firstRoot = RuntimeGCRootedValue(first)
+        let secondRoot = RuntimeGCRootedValue(second)
+        defer {
+            withExtendedLifetime(firstRoot) {}
+            withExtendedLifetime(secondRoot) {}
+        }
+        let context = kk_object_new(3, 0)
+        let contextRoot = RuntimeGCRootedValue(context)
+        defer { withExtendedLifetime(contextRoot) {} }
+        _ = kk_array_set(context, 0, first, nil)
+        _ = kk_array_set(context, 1, second, nil)
+        _ = kk_array_set(context, 2, 0, nil)
+        let transform: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { context, value, thrown in
+            _ = kk_array_set(context, 2, kk_array_get(context, 2, nil) + 1, nil)
+            thrown?.pointee = 0
+            return kk_array_get(context, value - 1, nil)
+        }
+        let indexedTransform: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = { context, index, _, thrown in
+            _ = kk_array_set(context, 2, kk_array_get(context, 2, nil) + 1, nil)
+            thrown?.pointee = 0
+            return kk_array_get(context, index, nil)
+        }
+        let source = registerRuntimeObject(RuntimeSequenceBox(steps: [.source(elements: [1, 2])]))
+        let sourceRoot = RuntimeGCRootedValue(source)
+        defer { withExtendedLifetime(sourceRoot) {} }
+        let flat = indexed
+            ? kk_sequence_flatMapIndexed(source, unsafeBitCast(indexedTransform, to: Int.self), context)
+            : kk_sequence_flatMap(source, unsafeBitCast(transform, to: Int.self), context)
+        let flatRoot = RuntimeGCRootedValue(flat)
+        defer { withExtendedLifetime(flatRoot) {} }
+        var thrown = 0
+        let result = kk_sequence_to_list(flat, &thrown)
+        #expect(kk_array_get(context, 2, nil) == (fails ? 1 : 2))
+        if fails {
+            #expect(result == runtimeNullSentinelInt)
+            #expect(thrown == failure)
+        } else {
+            #expect(thrown == 0)
+            #expect(runtimeTestListElements(result) == [10, 20])
+        }
+    }
+
     @Test
     func compatibilityTerminalsPreserveNormalPairsAndCopiedValues() {
         let pair = kk_pair_new(7, 9)
