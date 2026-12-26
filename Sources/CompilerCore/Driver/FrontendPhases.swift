@@ -113,10 +113,9 @@ private func collectPerFileResultsWithBundledStdlibTiming<Result: Sendable>(
         return collectPerFileResultsInParallel(fileIDs: fileIDs, jobs: jobs, task: task)
     }
 
-    let startTime = DispatchTime.now().uptimeNanoseconds
-    let bundledResults = collectPerFileResultsInParallel(fileIDs: bundledFileIDs, jobs: jobs, task: task)
-    let endTime = DispatchTime.now().uptimeNanoseconds
-    phaseTimer.recordSubPhase("bundled-stdlib", startTime: startTime, endTime: endTime)
+    let bundledResults = PhaseTimer.measureSubPhase("bundled-stdlib", timer: phaseTimer) {
+        collectPerFileResultsInParallel(fileIDs: bundledFileIDs, jobs: jobs, task: task)
+    }
 
     let otherResults = collectPerFileResultsInParallel(fileIDs: otherFileIDs, jobs: jobs, task: task)
     return (bundledResults + otherResults).sorted(by: { $0.0.rawValue < $1.0.rawValue })

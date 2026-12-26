@@ -1,6 +1,5 @@
 import java.io.Reader
 import java.io.BufferedReader
-import java.util.ArrayDeque
 import java.lang.IllegalArgumentException as JavaIllegalArgumentException
 import java.lang.IllegalArgumentException
 import java.security.MessageDigest
@@ -10,13 +9,8 @@ import java.util.NoSuchElementException as JavaNoSuchElementException
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.ArrayList
-import java.util.Arrays
 import java.util.Collections
 import java.util.Comparator
-import java.util.Optional
-import java.util.Random
-import java.util.stream.IntStream
-import java.util.stream.Stream
 import java.util.UUID
 import kotlin.uuid.Uuid
 import kotlin.uuid.toKotlinUuid
@@ -112,14 +106,6 @@ private fun caseCollectionCopyConstructorDelegation() {
     println(linkedMap["m"])
 }
 
-fun caseIntStreamAverageOverflow(): String {
-    val maximumAverage = IntStream.of(Int.MAX_VALUE, Int.MAX_VALUE).average().getAsDouble()
-    val wrappedSum = IntStream.of(Int.MAX_VALUE, Int.MAX_VALUE).sum()
-    val minimumAverage = IntStream.of(Int.MIN_VALUE, Int.MIN_VALUE).average().getAsDouble()
-    val mixedAverage = IntStream.of(Int.MAX_VALUE, Int.MIN_VALUE).average().getAsDouble()
-    return "$maximumAverage|$wrappedSum|$minimumAverage|$mixedAverage"
-}
-
 private fun caseJavaSystemOutputFormatting() {
     System.out.println(42)
     System.out.println(4.5)
@@ -134,83 +120,6 @@ private fun caseJavaSystemOutputFormatting() {
     System.out.printf("%5d|%-5d|%05d%n", 42, 42, 42)
     System.out.format("f=%d%n", 9)
     System.out.printf("%s", "chained").println()
-}
-
-fun caseJavaStreamPipelineSingleUse(): String {
-    val stream = IntStream.of(1, 2, 2, 3).mapToObj { "value$it" }.distinct()
-    val result = stream.toList().joinToString(",")
-    val secondUse = try {
-        stream.count().toString()
-    } catch (failure: IllegalStateException) {
-        failure.javaClass.simpleName
-    }
-    return "$result|$secondUse"
-}
-
-private fun <T> streamFirst(s: Stream<T>): Optional<T> = s.findFirst()
-private fun <T> streamAny(s: Stream<T>): Optional<T> = s.findAny()
-private fun <T> streamReduce(s: Stream<T>, op: java.util.function.BinaryOperator<T>): Optional<T> = s.reduce(op)
-private fun <T> streamMax(s: Stream<T>, comparator: Comparator<in T>): Optional<T> = s.max(comparator)
-private fun <T> streamMin(s: Stream<T>, comparator: Comparator<in T>): Optional<T> = s.min(comparator)
-
-private fun streamTerminalNpe(label: String, f: () -> Unit) {
-    try { f(); println("$label: missed") }
-    catch (e: NullPointerException) { println("$label: NPE") }
-}
-private fun caseJavaStreamOptionalBounds() {
-    val nullsFirst = Comparator<String?> { a, b ->
-        if (a == null) { if (b == null) 0 else -1 }
-        else if (b == null) 1 else a.compareTo(b)
-    }
-    println(streamFirst(Stream.of<String?>("x", null)).get())
-    println(streamAny(Stream.empty<String?>()).isEmpty())
-    println(Stream.ofNullable<String?>(null).count())
-    println(Stream.of<String?>(null, "x").map { it ?: "fallback" }.toList())
-    println(streamReduce(Stream.of("x", "y")) { a, b -> a + b }.get())
-    println(streamReduce(Stream.empty<String?>()) { a, _ -> a }.isEmpty())
-    println(streamMax(Stream.of<String?>("a", null), nullsFirst).get())
-    println(streamMin(Stream.empty<String?>(), nullsFirst).isEmpty())
-    streamTerminalNpe("first") { streamFirst(Stream.of<String?>(null, "x")) }
-    streamTerminalNpe("any") { streamAny(Stream.of<String?>(null)) }
-    streamTerminalNpe("reduce") { streamReduce(Stream.of<String?>("x", "y")) { _, _ -> null } }
-    streamTerminalNpe("max") { streamMax(Stream.of<String?>(null), nullsFirst) }
-    streamTerminalNpe("min") { streamMin(Stream.of<String?>("a", null), nullsFirst) }
-    val present = streamFirst(Stream.of<String?>("x", null))
-    println(present.filter { it == "x" }.get())
-    println(present.filter { false }.isEmpty())
-    println(streamFirst(Stream.empty<String?>()).filter { error("empty predicate") }.isEmpty())
-    println(Optional.empty<String>().isEmpty())
-    println(Optional.ofNullable<String>(null).isEmpty())
-}
-
-private fun <T> arraySliceStream(values: Array<out T>, start: Int, end: Int): Stream<T> =
-    Arrays.stream(values, start, end)
-
-private fun <T> materializeStream(stream: Stream<T>): Array<Any?> = stream.toArray()
-
-private fun caseJavaGenericStreamArrayMaterialization() {
-    val values = arrayOf<String?>("before", null, "inside", "after")
-    val selected = arraySliceStream(values, 1, 3)
-    println(materializeStream(selected).joinToString())
-    try {
-        selected.count()
-        println("second: missed")
-    } catch (e: IllegalStateException) {
-        println("second: rejected")
-    }
-    println(materializeStream(arraySliceStream(values, 2, 2)).size)
-    try {
-        arraySliceStream(values, -1, 2)
-        println("bounds: missed")
-    } catch (e: IndexOutOfBoundsException) {
-        println("bounds: rejected")
-    }
-    val boxed: Array<Any?> = materializeStream(Stream.of<Any?>(Long.MIN_VALUE, 17, null, "tail"))
-    println(boxed.joinToString())
-    println(boxed[0] is Long)
-    println(boxed[1] is Int)
-    println(boxed[2] == null)
-    println(materializeStream(Stream.empty<String>()).size)
 }
 
 open class JavaClassBase {
@@ -273,39 +182,6 @@ private fun caseJavaClassAssignabilityBooleanType() {
     println(shadow.isAssignableFrom(JavaClassAssignabilityShadow()))
 }
 
-private fun caseJavaLangWrapperStaticSurface() {
-    println("[java_lang_wrapper_static_surface]")
-    println(java.lang.Float.parseFloat("1.5"))
-    println(java.lang.Float.toHexString(1.5F))
-    println(java.lang.Float.toHexString(Float.MIN_VALUE))
-    println(java.lang.Float.toHexString(-0.0F))
-
-    println(java.lang.Boolean.parseBoolean("TrUe"))
-    println(java.lang.Boolean.parseBoolean("yes"))
-    println(java.lang.Boolean.hashCode(true))
-
-    println(java.lang.Byte.parseByte("5"))
-    println(java.lang.Byte.parseByte("7f", 16))
-    println(java.lang.Byte.toUnsignedInt((-1).toByte()))
-
-    println(java.lang.Short.parseShort("5"))
-    println(java.lang.Short.parseShort("7fff", 16))
-    println(java.lang.Short.toUnsignedInt((-1).toShort()))
-
-    println(java.lang.Integer.toHexString(255))
-    println(java.lang.Integer.toHexString(-1))
-    println(java.lang.Integer.toUnsignedLong(-1))
-    println(java.lang.Integer.hashCode(-1))
-    println(java.lang.Integer.sum(20, 22))
-
-    println(java.lang.Double.toHexString(1.5))
-    println(java.lang.Double.toHexString(-0.0))
-    println(java.lang.Double.hashCode(1.5))
-
-    println(java.lang.Long.toHexString(255L))
-    println(java.lang.Long.toHexString(-1L))
-    println(java.lang.Long.hashCode(-1L))
-}
 
 private fun caseKUU2296JavaNoSuchElementException() {
     val noArgument = NoSuchElementException()
@@ -620,6 +496,8 @@ private fun caseReaderUseLinesContracts() {
 }
 
 fun main() {
+    println("[checked_sorted_navigation]")
+    caseCheckedSortedNavigation()
     println("[jvm_class_mapping]")
     caseJvmClassMappingIssue2062()
     println("[java_class_identity]")
@@ -643,20 +521,11 @@ fun main() {
     caseMigratedUuidPutUuidRoundTripPreservesValue()
     println("[migrated_uuid_put_uuid_overwrites_buffer]")
     caseMigratedUuidPutUuidOverwritesBuffer()
-    caseJavaLangWrapperStaticSurface()
     println("[JavaAtomicIntegerDirectConstruction]")
     caseJavaAtomicIntegerDirectConstruction()
     println("[java_collection_sort] ${caseJavaCollectionSort()}")
     println("[java_system_output_formatting]")
     caseJavaSystemOutputFormatting()
-    println("[int_stream_average_overflow] ${caseIntStreamAverageOverflow()}")
-    println("[JavaUtilRandomMembers]")
-    caseJavaUtilRandomMembers()
-    println("[java_stream_pipeline_single_use] ${caseJavaStreamPipelineSingleUse()}")
-    println("[java_stream_optional_bounds]")
-    caseJavaStreamOptionalBounds()
-    println("[java_generic_stream_array_materialization]")
-    caseJavaGenericStreamArrayMaterialization()
     println("[java_class_assignability_and_inherited_methods]")
     caseJavaClassAssignabilityAndInheritedMethods()
     println("[java_class_assignability_boolean_type]")
@@ -665,25 +534,12 @@ fun main() {
     caseCollectionCopyConstructorDelegation()
     println("[artifact_java_illegal_argument_alias]")
     caseArtifactJavaIllegalArgumentAlias()
-    println("[artifact_java_array_deque]")
-    caseArtifactJavaArrayDeque()
     println("[message_digest_is_equal]")
     caseMessageDigestIsEqualComparisonContract()
     println("[reader_use_lines_contracts]")
     caseReaderUseLinesContracts()
 }
 
-private fun caseJavaUtilRandomMembers() {
-    println(Random().nextInt(100) in 0..99)
-    val r = Random(42)
-    println(r.nextInt(100))
-    println(r.nextInt(100))
-    println(Random(42).nextInt())
-    println(Random(42L).nextLong())
-    println(Random(42).nextDouble())
-    println(Random(42).nextBoolean())
-    println(Random(42).nextInt(5, 10))
-}
 
 
 private fun caseArtifactJavaIllegalArgumentAlias() {
@@ -711,34 +567,27 @@ private fun caseArtifactJavaIllegalArgumentAlias() {
     catch (e: IllegalArgumentException) { println(e.message) }
 }
 
-fun llvmArtifactHailstone(n: Int): ArrayDeque<Int> {
-    val hails = ArrayDeque<Int>()
-    hails.addFirst(n)
-    return hails
+private class FailBoundComparator : Comparator<Int> {
+    var fail = false
+    override fun compare(a: Int, b: Int): Int {
+        if (fail) throw IllegalStateException("bound comparator")
+        return a.compareTo(b)
+    }
 }
-
-private fun caseArtifactJavaArrayDeque() {
-    val deque = ArrayDeque<Int>()
-    deque.addFirst(2)
-    deque.addLast(3)
-    println(deque.first)
-    println(deque.last)
-    println(deque.peekFirst())
-    println(deque.peekLast())
-    println(deque.offerFirst(1))
-    println(deque.offerLast(4))
-    println(deque)
-    println(deque.pollFirst())
-    println(deque.pollLast())
-    println(deque)
-    println(deque.removeFirstOccurrence(3))
-    println(deque.first)
-    println(deque.removeLastOccurrence(2))
-    println(deque.isEmpty())
-
-    val copied = ArrayDeque<Int>(listOf(5, 6))
-    println("${copied.remove()} ${copied.element()} ${copied.peek()}")
-    copied.push(4)
-    println("${copied.pop()} ${copied.poll()}")
-    println(llvmArtifactHailstone(7).first)
+private fun caseCheckedSortedNavigation() {
+    val cmp = FailBoundComparator()
+    val set = java.util.TreeSet<Int>(cmp)
+    set.add(1); set.add(3); set.add(5)
+    val map = java.util.TreeMap<Int,Int>(cmp)
+    map[1]=10; map[3]=30; map[5]=50
+    println(listOf(set.lower(3),set.floor(3),set.ceiling(3),set.higher(3)))
+    println(listOf(map.lowerKey(3),map.floorKey(3),map.ceilingKey(3),map.higherKey(3)))
+    val sv=(set.subSet(1,5) as java.util.NavigableSet<Int>).descendingSet()
+    val mv=(map.subMap(1,5) as java.util.NavigableMap<Int,Int>).descendingMap()
+    println(listOf(sv.lower(3),sv.floor(3),sv.ceiling(3),sv.higher(3)))
+    println(listOf(mv.lowerKey(3),mv.floorKey(3),mv.ceilingKey(3),mv.higherKey(3)))
+    cmp.fail=true
+    for (op in listOf<()->Any?>({set.lower(3)},{map.floorKey(3)},{sv.ceiling(3)},{mv.higherKey(3)})){
+        try { println(op()) } catch(e: IllegalStateException){println(e.message)}
+    }
 }

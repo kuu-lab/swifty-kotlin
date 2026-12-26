@@ -1,4 +1,3 @@
-import Std.Data.HashSet
 import SemaProofs.TypeConstraintBoundPlans
 
 namespace ParserProofs.Runtime.ReceiverConstraintBounds
@@ -11,18 +10,9 @@ structure MergeResult where
   bounds : Array UInt64
 
 -- @describe word
-def run (input : MergeInput) : MergeResult := Id.run do
+def run (input : MergeInput) : MergeResult :=
   let signature := input.bounds.extract 0 input.signatureCount
   let symbol := input.bounds.extract input.signatureCount input.bounds.size
-  let mut signatureSet : Std.HashSet UInt64 := {}
-  for bound in signature do
-    signatureSet := signatureSet.insert bound
-  let mut merged := #[]
-  for bound in signature do
-    merged := merged.push bound
-  for bound in symbol do
-    if !signatureSet.contains bound then
-      merged := merged.push bound
-  return ⟨merged⟩
+  ⟨ParserProofs.ReceiverConstraintFeasibility.mergeBoundsArray signature symbol⟩
 
 end ParserProofs.Runtime.ReceiverConstraintBounds

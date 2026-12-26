@@ -1,4 +1,3 @@
-import Std.Data.HashSet
 import Std.Data.HashSet.Lemmas
 
 section
@@ -289,6 +288,57 @@ private def mergeBoundsFast (signatureBounds symbolBounds : List UInt64) : List 
     intro bound _
     simp
   rw [hfilter]
+
+/-- Array transport for the same proved prefix/filter bound merge. -/
+def mergeBoundsArray (signatureBounds symbolBounds : Array UInt64) : Array UInt64 :=
+  (mergeBounds signatureBounds.toList symbolBounds.toList).toArray
+
+private def mergeBoundsArrayFast (signatureBounds symbolBounds : Array UInt64) : Array UInt64 :=
+  if signatureBounds.isEmpty then symbolBounds
+  else if symbolBounds.isEmpty then signatureBounds
+  else
+    let seen := Std.HashSet.ofArray signatureBounds
+    let capacity := signatureBounds.size + symbolBounds.size
+    let signatureCopy := signatureBounds.foldl (fun merged bound => merged.push bound) (Array.mkEmpty capacity)
+    symbolBounds.foldl (fun merged bound =>
+      if seen.contains bound then merged else merged.push bound) signatureCopy
+
+private theorem mergeArrayFold_eq (seen : Std.HashSet UInt64) (bounds : List UInt64)
+    (merged : Array UInt64) :
+    (bounds.foldl (fun acc bound => if seen.contains bound then acc else acc.push bound) merged).toList =
+      merged.toList ++ bounds.filter (fun bound => !seen.contains bound) := by
+  induction bounds generalizing merged with
+  | nil => simp
+  | cons bound rest ih =>
+    cases h : seen.contains bound with
+    | false =>
+      simp only [List.foldl_cons, h, Bool.false_eq_true, ite_false, ih,
+        Array.toList_push, List.filter_cons, Bool.not_false, ite_true, List.append_assoc,
+        List.singleton_append]
+    | true =>
+      simp only [List.foldl_cons, h, ite_true, ih, List.filter_cons, Bool.not_true,
+        Bool.false_eq_true, ite_false]
+
+@[csimp] private theorem mergeBoundsArray_eq_fast :
+    @mergeBoundsArray = @mergeBoundsArrayFast := by
+  funext signatureBounds symbolBounds
+  by_cases hs : signatureBounds.isEmpty = true
+  · have hs' : signatureBounds = #[] := Array.isEmpty_iff.mp hs
+    subst signatureBounds
+    apply Array.toList_inj.mp
+    simp [mergeBoundsArray, mergeBoundsArrayFast, mergeBounds, List.filter_eq_self]
+  by_cases ht : symbolBounds.isEmpty = true
+  · have ht' : symbolBounds = #[] := Array.isEmpty_iff.mp ht
+    subst symbolBounds
+    simp [mergeBoundsArray, mergeBoundsArrayFast, mergeBounds, hs]
+  apply Array.toList_inj.mp
+  simp only [mergeBoundsArray, mergeBoundsArrayFast, hs, ht, Bool.false_eq_true, ite_false, Array.mkEmpty_eq,
+    List.toList_toArray, mergeBounds, ← Array.foldl_toList, List.foldl_push_eq_append',
+    Array.empty_append, Array.toArray_toList, mergeArrayFold_eq, Std.HashSet.ofArray_eq_ofList]
+  congr 1
+  apply List.filter_congr
+  intro bound _
+  simp
 
 theorem signatureBoundsArePrefix (signatureBounds symbolBounds : List UInt64) :
     (mergeBounds signatureBounds symbolBounds).take signatureBounds.length = signatureBounds := by
