@@ -104,4 +104,43 @@ struct SequenceFlatMapTransformReturnValidationTests {
             "probe.flatMap", "probe.flatMapIndexed",
         ])
     }
+
+    @Test(arguments: ["Iterable", "List"], [false, true])
+    func typedSequenceIterableTransformRejectsWrongSignature(returned: String, indexed: Bool) throws {
+        let member = indexed ? "flatMapIndexed" : "flatMap"
+        let params = indexed ? "Int,Int" : "Int"
+        let wrongParams = indexed ? "String,Int" : "String"
+        for transform in ["(\(params))->\(returned)<Int>?", "(\(wrongParams))->\(returned)<Int>"] {
+            _ = try semaContext(from: """
+                fun invalid(xs: Sequence<Int>, f:\(transform)) = xs.\(member)(f)
+                """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        }
+    }
+
+    @Test(arguments: ["Iterable", "List"], [false, true])
+    func typedSequenceIterableTransformResolvesCanonicalAndLexicalOverloads(returned: String, indexed: Bool) throws {
+        let member = indexed ? "flatMapIndexed" : "flatMap"
+        let params = indexed ? "Int,Int" : "Int"
+        let wrongParams = indexed ? "String,Int" : "String"
+        let invoke = indexed ? #"f("abc",3)"# : #"f("abc")"#
+        let ctx = try semaContext(from: """
+            package probe
+            fun Sequence<Int>.\(member)(f:(\(wrongParams))->\(returned)<Int>): String = "own:" + \(invoke).toList().size
+            fun a(xs:Sequence<Int>, f:(\(params))->\(returned)<Int>): Sequence<Int> = xs.\(member)(f)
+            fun b(xs:Sequence<Int>, f:(\(wrongParams))->\(returned)<Int>): String = xs.\(member)(f)
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+            return ctx.interner.resolve(name) == member
+        }
+        var names: [String] = []
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            names.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
+        }
+        #expect(names.sorted() == ["kotlin.sequences.\(member)", "probe.\(member)"])
+    }
 }
