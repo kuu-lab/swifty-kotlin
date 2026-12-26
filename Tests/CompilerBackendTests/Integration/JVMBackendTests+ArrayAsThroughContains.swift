@@ -24,6 +24,21 @@ extension JVMBackendTests {
             try #require(compiled.exitCode == 0, "\(compiled.stderr)")
             let run = try java(["-Xverify:all", "-cp", app.path + ":" + stdlib.path, "ArrayProbeKt"])
             #expect(run.stdout == "true\nfalse\ntrue\nfalse\n")
+
+            let fixture = "cloneableCoreMetadata.kt"
+            let fixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let fixtureSource = try String(contentsOf: fixtures.appendingPathComponent(fixture), encoding: .utf8)
+            let expected = try String(contentsOf: fixtures.appendingPathComponent("cloneableCoreMetadata.out"), encoding: .utf8)
+            try fixtureSource.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let external = root.appendingPathComponent("cloneable-core.jar").path
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", stdlib.path, fixture, "-d", external], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let ownRun = try java(["-Xverify:all", "-cp", external + ":" + stdlib.path, "CloneableCoreMetadataKt"])
+            #expect(ownRun.exitCode == 0, "\(ownRun.stderr)")
+            #expect(ownRun.stderr.isEmpty)
+            #expect(ownRun.stdout == expected)
         }
     }
 }

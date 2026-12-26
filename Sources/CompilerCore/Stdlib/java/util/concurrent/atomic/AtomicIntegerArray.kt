@@ -71,6 +71,16 @@ public class AtomicIntegerArray {
 
     public fun length(): Int = size
 
+    public fun loadAt(index: Int): Int {
+        checkIndex(index)
+        return __kk_load(index)
+    }
+
+    public fun storeAt(index: Int, value: Int): Unit {
+        checkIndex(index)
+        __kk_store(index, value)
+    }
+
     public operator fun get(index: Int): Int = loadAt(index)
 
     public operator fun set(index: Int, newValue: Int): Unit = storeAt(index, newValue)
@@ -85,6 +95,21 @@ public class AtomicIntegerArray {
     public fun weakCompareAndSet(index: Int, expectedValue: Int, update: Int): Boolean =
         compareAndSet(index, expectedValue, update)
 
+    public fun exchangeAt(index: Int, newValue: Int): Int {
+        checkIndex(index)
+        return __kk_exchange(index, newValue)
+    }
+
+    public fun compareAndExchangeAt(index: Int, expectedValue: Int, update: Int): Int {
+        checkIndex(index)
+        return __kk_compareAndExchange(index, expectedValue, update)
+    }
+
+    public fun compareAndSetAt(index: Int, expectedValue: Int, update: Int): Boolean {
+        checkIndex(index)
+        return __kk_compareAndExchange(index, expectedValue, update) == expectedValue
+    }
+
     public fun getAndAdd(index: Int, delta: Int): Int = fetchAndAddAt(index, delta)
 
     public fun addAndGet(index: Int, delta: Int): Int = addAndFetchAt(index, delta)
@@ -96,6 +121,22 @@ public class AtomicIntegerArray {
     public fun decrementAndGet(index: Int): Int = decrementAndFetchAt(index)
 
     public fun getAndDecrement(index: Int): Int = fetchAndDecrementAt(index)
+
+    public fun fetchAndAddAt(index: Int, delta: Int): Int {
+        checkIndex(index)
+        return __kk_fetchAndAdd(index, delta)
+    }
+
+    public fun addAndFetchAt(index: Int, delta: Int): Int =
+        fetchAndAddAt(index, delta) + delta
+
+    public fun fetchAndIncrementAt(index: Int): Int = fetchAndAddAt(index, 1)
+
+    public fun incrementAndFetchAt(index: Int): Int = addAndFetchAt(index, 1)
+
+    public fun fetchAndDecrementAt(index: Int): Int = fetchAndAddAt(index, -1)
+
+    public fun decrementAndFetchAt(index: Int): Int = addAndFetchAt(index, -1)
 
     public fun getAndUpdate(index: Int, transform: (Int) -> Int): Int {
         while (true) {

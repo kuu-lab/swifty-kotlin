@@ -204,16 +204,15 @@ extension MemberLowerer {
             )
             let resultExprID = arena.appendTemporary(type: sema.types.unitType
             )
-            let setterExtraArgs = buildCustomDelegateSetterArgs(
+            let setterExtraArgs = buildCustomDelegateGetterArgs(
                 propertySymbol: propertySymbol,
-                valueExprID: valueExprID,
                 delegateValue: delegateHandleExprID,
                 ast: shared.ast,
                 sema: sema,
                 arena: arena,
                 interner: interner,
                 body: &body
-            )
+            ) + [valueExprID]
             body.append(dispatchedDelegateMemberCall(
                 symbol: customSetValueSymbol,
                 callee: setValueName,
@@ -444,7 +443,7 @@ extension MemberLowerer {
 
     private func buildCustomDelegateGetterArgs(
         propertySymbol: SymbolID,
-        delegateValue: KIRExprID? = nil,
+        delegateValue: KIRExprID?,
         ast: ASTModule?,
         sema: SemaModule,
         arena: KIRArena,
@@ -458,37 +457,16 @@ extension MemberLowerer {
             thisRefExprID = arena.appendExpr(.null, type: sema.types.nullableAnyType)
             body.append(.constValue(result: thisRefExprID, value: .null))
         }
-        let kPropertyExprID = buildKPropertyStub(
+        let kPropertyExprID = driver.emitKPropertyStubCreate(
             propertySymbol: propertySymbol,
             sema: sema,
             arena: arena,
             interner: interner,
             delegateValue: delegateValue,
             ast: ast,
-            body: &body
+            emit: &body
         )
         return [thisRefExprID, kPropertyExprID]
-    }
-
-    private func buildCustomDelegateSetterArgs(
-        propertySymbol: SymbolID,
-        valueExprID: KIRExprID,
-        delegateValue: KIRExprID? = nil,
-        ast: ASTModule?,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        body: inout KIRLoweringEmitContext
-    ) -> [KIRExprID] {
-        buildCustomDelegateGetterArgs(
-            propertySymbol: propertySymbol,
-            delegateValue: delegateValue,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            body: &body
-        ) + [valueExprID]
     }
 
     /// Unlike a member delegate, whose `thisRef` is the enclosing instance, a
@@ -506,39 +484,17 @@ extension MemberLowerer {
         let thisRefExprID = arena.appendExpr(.null, type: sema.types.nullableAnyType)
         instructions.append(.constValue(result: thisRefExprID, value: .null))
         var body = KIRLoweringEmitContext(instructions)
-        let kPropertyExprID = buildKPropertyStub(
+        let kPropertyExprID = driver.emitKPropertyStubCreate(
             propertySymbol: localSymbol,
             sema: sema,
             arena: arena,
             interner: interner,
             isLocal: true,
             ast: nil,
-            body: &body
+            emit: &body
         )
         instructions = body.instructions
         return [thisRefExprID, kPropertyExprID]
-    }
-
-    private func buildKPropertyStub(
-        propertySymbol: SymbolID,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        isLocal: Bool = false,
-        delegateValue: KIRExprID? = nil,
-        ast: ASTModule? = nil,
-        body: inout KIRLoweringEmitContext
-    ) -> KIRExprID {
-        driver.emitKPropertyStubCreate(
-            propertySymbol: propertySymbol,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            isLocal: isLocal,
-            delegateValue: delegateValue,
-            ast: ast,
-            emit: &body
-        )
     }
 
     func lowerAccessorBody(
@@ -812,6 +768,33 @@ extension MemberLowerer {
         driver.ctx.clearImplicitReceiver()
     }
 
+    private func appendSynthesizedAccessorDecl(
+        symbol: SymbolID,
+        name: String,
+        params: [KIRParameter],
+        returnType: @autoclosure () -> TypeID,
+        body: KIRLoweringEmitContext,
+        arena: KIRArena,
+        interner: StringInterner,
+        allDecls: inout [KIRDeclID]
+    ) {
+        let kirID = arena.appendDecl(
+            .function(
+                KIRFunction(
+                    symbol: symbol,
+                    name: interner.intern(name),
+                    params: params,
+                    returnType: returnType(),
+                    body: body,
+                    isSuspend: false,
+                    isInline: false
+                )
+            )
+        )
+        allDecls.append(kirID)
+        allDecls.append(contentsOf: driver.ctx.drainGeneratedCallableDecls())
+    }
+
     func synthesizeStoredPropertyGetterAccessor(
         propertySymbol: SymbolID,
         ownerSymbol: SymbolID,
@@ -876,21 +859,10 @@ extension MemberLowerer {
         body.append(.returnValue(result))
         body.append(.endBlock)
 
-        let kirID = arena.appendDecl(
-            .function(
-                KIRFunction(
-                    symbol: getterSymbol,
-                    name: interner.intern("get"),
-                    params: params,
-                    returnType: propType,
-                    body: body,
-                    isSuspend: false,
-                    isInline: false
-                )
-            )
+        appendSynthesizedAccessorDecl(
+            symbol: getterSymbol, name: "get", params: params, returnType: propType,
+            body: body, arena: arena, interner: interner, allDecls: &allDecls
         )
-        allDecls.append(kirID)
-        allDecls.append(contentsOf: driver.ctx.drainGeneratedCallableDecls())
     }
 
     func synthesizeStoredPropertySetterAccessor(
@@ -959,21 +931,10 @@ extension MemberLowerer {
             FunctionSignature(receiverType: ownerType, parameterTypes: [propType], returnType: sema.types.unitType),
             for: setterSymbol
         )
-        let kirID = arena.appendDecl(
-            .function(
-                KIRFunction(
-                    symbol: setterSymbol,
-                    name: interner.intern("set"),
-                    params: params,
-                    returnType: sema.types.unitType,
-                    body: body,
-                    isSuspend: false,
-                    isInline: false
-                )
-            )
+        appendSynthesizedAccessorDecl(
+            symbol: setterSymbol, name: "set", params: params, returnType: sema.types.unitType,
+            body: body, arena: arena, interner: interner, allDecls: &allDecls
         )
-        allDecls.append(kirID)
-        allDecls.append(contentsOf: driver.ctx.drainGeneratedCallableDecls())
     }
 
     func synthesizeInterfacePropertyGetterStub(
@@ -1004,21 +965,10 @@ extension MemberLowerer {
             FunctionSignature(receiverType: ownerType, parameterTypes: [], returnType: propType),
             for: getterSymbol
         )
-        let kirID = arena.appendDecl(
-            .function(
-                KIRFunction(
-                    symbol: getterSymbol,
-                    name: interner.intern("get"),
-                    params: params,
-                    returnType: propType,
-                    body: body,
-                    isSuspend: false,
-                    isInline: false
-                )
-            )
+        appendSynthesizedAccessorDecl(
+            symbol: getterSymbol, name: "get", params: params, returnType: propType,
+            body: body, arena: arena, interner: interner, allDecls: &allDecls
         )
-        allDecls.append(kirID)
-        allDecls.append(contentsOf: driver.ctx.drainGeneratedCallableDecls())
     }
 
     /// Without this stub, an abstract interface property's setter has no
@@ -1056,20 +1006,9 @@ extension MemberLowerer {
             FunctionSignature(receiverType: ownerType, parameterTypes: [propType], returnType: sema.types.unitType),
             for: setterSymbol
         )
-        let kirID = arena.appendDecl(
-            .function(
-                KIRFunction(
-                    symbol: setterSymbol,
-                    name: interner.intern("set"),
-                    params: params,
-                    returnType: sema.types.unitType,
-                    body: body,
-                    isSuspend: false,
-                    isInline: false
-                )
-            )
+        appendSynthesizedAccessorDecl(
+            symbol: setterSymbol, name: "set", params: params, returnType: sema.types.unitType,
+            body: body, arena: arena, interner: interner, allDecls: &allDecls
         )
-        allDecls.append(kirID)
-        allDecls.append(contentsOf: driver.ctx.drainGeneratedCallableDecls())
     }
 }

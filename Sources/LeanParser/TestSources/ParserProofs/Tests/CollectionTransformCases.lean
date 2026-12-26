@@ -1,5 +1,5 @@
 import ParserProofs.FoldAccumulator
-import ParserProofs.ToCollectionRewrite
+import ParserProofs.CollectionCallToMember
 import ParserProofs.SequenceCallPlans
 
 section

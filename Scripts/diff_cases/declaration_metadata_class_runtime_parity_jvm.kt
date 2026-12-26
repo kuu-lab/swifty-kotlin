@@ -459,6 +459,8 @@ class Wrapper: Base(), I by Impl(mark(2)) {
     init { println(4) }
 }
 private fun caseOwnedM10StandardDelegatesAndInitializationOrder() {
+    println(Delegates.observable(1) { _, _, _ -> } is kotlin.properties.ObservableProperty<*>)
+    println(Delegates.vetoable(1) { _, _, _ -> true } is kotlin.properties.ObservableProperty<*>)
     val wrapper = Wrapper(); println(wrapper.read()); println(wrapper.value); println(wrapper.value)
     var observed: Int by Delegates.observable(1) { p, old, new -> println(p.name); println(old); println(new) }
     observed = 2; println(observed)

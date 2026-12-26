@@ -31,6 +31,21 @@ extension JVMBackendTests {
                 #expect(execution.stdout == "bcd\nbcd\n")
                 #expect(execution.stderr.isEmpty)
             }
+
+            let fixture = "charSequenceMemberMetadata.kt"
+            let fixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let fixtureSource = try String(contentsOf: fixtures.appendingPathComponent(fixture), encoding: .utf8)
+            let expected = try String(contentsOf: fixtures.appendingPathComponent("charSequenceMemberMetadata.out"), encoding: .utf8)
+            try fixtureSource.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let external = root.appendingPathComponent("char-sequence-member.jar").path
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", own, fixture, "-d", external], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let run = try java(["-Xverify:all", "-cp", external + ":" + own, "CharSequenceMemberMetadataKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stderr.isEmpty)
+            #expect(run.stdout == expected)
         }
     }
 }

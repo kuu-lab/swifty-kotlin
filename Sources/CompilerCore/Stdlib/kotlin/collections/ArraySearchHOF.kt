@@ -101,15 +101,6 @@ public inline fun <T> Array<out T>.indexOfFirst(predicate: (T) -> Boolean): Int 
     return -1
 }
 
-public inline fun <T> Array<out T>.indexOfLast(predicate: (T) -> Boolean): Int {
-    var i = size - 1
-    while (i >= 0) {
-        if (predicate(this[i])) return i
-        i--
-    }
-    return -1
-}
-
 // Exception messages match kotlinc's Array wording
 // ("Array is empty." / "Array contains no element matching the predicate.").
 
@@ -220,52 +211,7 @@ public inline fun <T, R : Any> Array<out T>.firstNotNullOf(transform: (T) -> R?)
     throw NoSuchElementException("No element of the array was transformed to a non-null value.")
 }
 
-public fun <T> Array<out T>.any(): Boolean = this.size != 0
-
-public fun <T> Array<out T>.any(predicate: (T) -> Boolean): Boolean {
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        if (predicate(this[i])) return true
-        i++
-    }
-    return false
-}
-
-public fun <T> Array<out T>.all(predicate: (T) -> Boolean): Boolean {
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        if (!predicate(this[i])) return false
-        i++
-    }
-    return true
-}
-
-public fun <T> Array<out T>.none(): Boolean = this.size == 0
-
-public fun <T> Array<out T>.none(predicate: (T) -> Boolean): Boolean {
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        if (predicate(this[i])) return false
-        i++
-    }
-    return true
-}
-
 public fun <T> Array<out T>.count(): Int = this.size
-
-public fun <T> Array<out T>.count(predicate: (T) -> Boolean): Int {
-    var count = 0
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        if (predicate(this[i])) count++
-        i++
-    }
-    return count
-}
 
 @ExperimentalUnsignedTypes
 public operator fun UByteArray.contains(element: UByte): Boolean {

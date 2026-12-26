@@ -14,16 +14,9 @@ structure ScanInput where
   receiver : Receiver
   arity : UInt64
 
-structure ScanResult where
-  typedFallback : Bool
-  sourceLookup : Bool
-  resultFallback : Bool
-
 -- @describe word ParserProofs.Runtime.RangeMemberFallback.run
-def run (input : ScanInput) : ScanResult :=
-  let decision := eligibility input.receiver
-    ((String.fromUTF8? input.member).getD "") input.arity.toNat
-  ⟨decision.typedFallback, decision.sourceLookup, decision.resultFallback⟩
+def run (input : ScanInput) : ParserProofs.RangeMemberFallback.Eligibility :=
+  eligibility input.receiver ((String.fromUTF8? input.member).getD "") input.arity.toNat
 
 end ParserProofs.Runtime.RangeMemberFallback
 end

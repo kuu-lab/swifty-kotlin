@@ -125,4 +125,22 @@ struct GCRootClearanceCodegenTests {
         #expect(storeCount(toRoot: source, in: ir) == 2)
         #expect(storeCount(toRoot: lastCopy, in: ir) == 3)
     }
+
+    @Test
+    func deadOnlyClearanceRetainsCandidateOrderAndSlotValidation() {
+        let slots: [Int32: Int] = [0: 6, 1: 1, 2: 3, 3: 0]
+        let candidates: [Int32] = [3, 1, 0, 2]
+        #expect(LeanGCRootClearancePlanner.plan(
+            candidates: candidates, live: [], slots: slots, rootCount: 4
+        ) == [3, 1, 2])
+        #expect(LeanGCRootClearancePlanner.plan(
+            candidates: candidates, live: [1], slots: slots, rootCount: 4
+        ) == [3, 2])
+        #expect(LeanGCRootClearancePlanner.plan(
+            candidates: [0, 1], live: [], slots: [0: 0, 1: 0], rootCount: 2
+        ) == [])
+        #expect(LeanGCRootClearancePlanner.plan(
+            candidates: [0], live: [], slots: [0: -1], rootCount: 2
+        ) == nil)
+    }
 }

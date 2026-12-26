@@ -5,6 +5,43 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test
+    func testWorkerCompatibilityBridgesRespectSelectedExtensionOverloads() throws {
+        let ctx = try kirContext(from: """
+        @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
+        package sample
+        import kotlin.native.concurrent.Worker
+        import kotlin.native.concurrent.TransferMode
+        import kotlin.native.concurrent.Future
+        import kotlin.native.concurrent.execute
+        import kotlin.native.concurrent.requestTermination
+        fun Worker.execute(marker: String): String = marker
+        fun Worker.requestTermination(marker: String): String = marker
+        fun customExecute(w: Worker): String = w.execute("local")
+        fun customTermination(w: Worker): String = w.requestTermination("local")
+        fun normalExecute(w: Worker): Future<Int> = w.execute(TransferMode.SAFE, { 1 }) { it + 1 }
+        fun normalTermination(w: Worker): Future<Unit> = w.requestTermination(false)
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        for (custom, normal, name, runtime) in [
+            ("customExecute", "normalExecute", "execute", "kk_worker_execute"),
+            ("customTermination", "normalTermination", "requestTermination", "kk_worker_request_termination"),
+        ] {
+            let extensionSymbol = try #require(sema.symbols.lookup(
+                fqName: ["sample", name].map(ctx.interner.intern)
+            ))
+            let customBody = try findKIRFunctionBody(named: custom, in: module, interner: ctx.interner)
+            #expect(kirCalls(in: customBody).contains {
+                $0.symbol == extensionSymbol && ctx.interner.resolve($0.callee) == name
+            })
+            #expect(!kirCalls(in: customBody).contains { ctx.interner.resolve($0.callee) == runtime })
+            let normalBody = try findKIRFunctionBody(named: normal, in: module, interner: ctx.interner)
+            #expect(kirCalls(in: normalBody).contains { ctx.interner.resolve($0.callee) == runtime })
+        }
+    }
+
+    @Test
     func testNativeConcurrentTopLevelFunctionsRetainBundledBodies() throws {
         let source = """
         @file:Suppress("DEPRECATION_ERROR")
