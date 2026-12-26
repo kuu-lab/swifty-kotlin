@@ -126,8 +126,7 @@ def swift_mask(source):
     return "".join(out)
 
 
-def methods(source):
-    masked = swift_mask(source)
+def methods(masked):
     # Walk braces in the masked file, so a Kotlin literal does not end a method.
     for match in FUNCTION.finditer(masked):
         start = match.start()
@@ -260,7 +259,7 @@ def audit_file(commit, path, source, lookup):
     if not uses:
         return []
     covered, rows = set(), []
-    for name, start, end, body in methods(source):
+    for name, start, end, body in methods(masked):
         marks = [(pos, marker) for pos, marker in uses if start <= pos < end]
         if marks:
             covered.update(pos for pos, _ in marks)
