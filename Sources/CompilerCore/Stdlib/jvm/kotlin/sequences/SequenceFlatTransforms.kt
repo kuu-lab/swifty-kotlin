@@ -56,24 +56,41 @@ public fun <T, R> Sequence<T>.flatMap(transform: (T) -> Iterable<R>): Sequence<R
     return object : Sequence<R> {
         override fun iterator(): Iterator<R> = object : Iterator<R> {
             val sourceIterator = source.iterator()
-            var currentIterator: Iterator<R> = emptySequence<R>().iterator()
+            var currentIterator: Iterator<R>? = null
+            var ready = false
+            var done = false
 
-            fun ensureNext() {
-                while (!currentIterator.hasNext()) {
-                    if (!sourceIterator.hasNext()) return
-                    currentIterator = transform(sourceIterator.next()).iterator()
+            fun ensureNext(): Boolean {
+                val current = currentIterator
+                if (current != null) {
+                    if (current.hasNext()) {
+                        ready = true
+                        return true
+                    }
                 }
+                while (sourceIterator.hasNext()) {
+                    val next = transform(sourceIterator.next()).iterator()
+                    if (next.hasNext()) {
+                        currentIterator = next
+                        ready = true
+                        return true
+                    }
+                }
+                done = true
+                currentIterator = null
+                return false
             }
 
             override fun hasNext(): Boolean {
-                ensureNext()
-                return currentIterator.hasNext()
+                if (done) return false
+                if (ready) return true
+                return ensureNext()
             }
 
             override fun next(): R {
-                ensureNext()
-                if (!currentIterator.hasNext()) throw NoSuchElementException()
-                return currentIterator.next()
+                if (!hasNext()) throw NoSuchElementException()
+                ready = false
+                return currentIterator!!.next()
             }
         }
     }
