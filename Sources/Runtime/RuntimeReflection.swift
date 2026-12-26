@@ -705,23 +705,34 @@ public func __kk_kfunction_get_type(_ kfunctionRaw: Int) -> Int {
 }
 
 
-func __kk_kfunction_call_0(
+private func runtimeKFunctionValidatedCallBox(
     _ kfunctionRaw: Int,
+    expectedArity: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
-) -> Int {
+) -> RuntimeKFunctionBox? {
     guard let box = runtimeKFunctionBox(from: kfunctionRaw) else {
         outThrown?.pointee = runtimeAllocateIllegalArgumentException(
             message: "Invalid KFunction handle.")
-        return runtimeNullSentinelInt
+        return nil
     }
-    guard box.arity == 0 else {
+    guard box.arity == expectedArity else {
         outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-            message: "KFunction expects \(box.arity) argument(s) but call() was invoked with 0.")
-        return runtimeNullSentinelInt
+            message: "KFunction expects \(box.arity) argument(s) but call() was invoked with \(expectedArity).")
+        return nil
     }
     guard box.fnPtr != 0 else {
         outThrown?.pointee = runtimeAllocateUnsupportedOperationException(
             message: "KFunction has no callable function pointer.")
+        return nil
+    }
+    return box
+}
+
+func __kk_kfunction_call_0(
+    _ kfunctionRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    guard let box = runtimeKFunctionValidatedCallBox(kfunctionRaw, expectedArity: 0, outThrown) else {
         return runtimeNullSentinelInt
     }
     if box.closureRaw != 0 {
@@ -739,19 +750,7 @@ func __kk_kfunction_call_1(
     _ arg: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    guard let box = runtimeKFunctionBox(from: kfunctionRaw) else {
-        outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-            message: "Invalid KFunction handle.")
-        return runtimeNullSentinelInt
-    }
-    guard box.arity == 1 else {
-        outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-            message: "KFunction expects \(box.arity) argument(s) but call() was invoked with 1.")
-        return runtimeNullSentinelInt
-    }
-    guard box.fnPtr != 0 else {
-        outThrown?.pointee = runtimeAllocateUnsupportedOperationException(
-            message: "KFunction has no callable function pointer.")
+    guard let box = runtimeKFunctionValidatedCallBox(kfunctionRaw, expectedArity: 1, outThrown) else {
         return runtimeNullSentinelInt
     }
     if box.closureRaw != 0 {
@@ -770,19 +769,7 @@ func __kk_kfunction_call_2(
     _ arg2: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    guard let box = runtimeKFunctionBox(from: kfunctionRaw) else {
-        outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-            message: "Invalid KFunction handle.")
-        return runtimeNullSentinelInt
-    }
-    guard box.arity == 2 else {
-        outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-            message: "KFunction expects \(box.arity) argument(s) but call() was invoked with 2.")
-        return runtimeNullSentinelInt
-    }
-    guard box.fnPtr != 0 else {
-        outThrown?.pointee = runtimeAllocateUnsupportedOperationException(
-            message: "KFunction has no callable function pointer.")
+    guard let box = runtimeKFunctionValidatedCallBox(kfunctionRaw, expectedArity: 2, outThrown) else {
         return runtimeNullSentinelInt
     }
     if box.closureRaw != 0 {
@@ -802,19 +789,7 @@ func __kk_kfunction_call_3(
     _ arg3: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    guard let box = runtimeKFunctionBox(from: kfunctionRaw) else {
-        outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-            message: "Invalid KFunction handle.")
-        return runtimeNullSentinelInt
-    }
-    guard box.arity == 3 else {
-        outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-            message: "KFunction expects \(box.arity) argument(s) but call() was invoked with 3.")
-        return runtimeNullSentinelInt
-    }
-    guard box.fnPtr != 0 else {
-        outThrown?.pointee = runtimeAllocateUnsupportedOperationException(
-            message: "KFunction has no callable function pointer.")
+    guard let box = runtimeKFunctionValidatedCallBox(kfunctionRaw, expectedArity: 3, outThrown) else {
         return runtimeNullSentinelInt
     }
     if box.closureRaw != 0 {
