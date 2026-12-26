@@ -102,6 +102,8 @@
     "kotlin/collections/IterableSortedSelectors.kt",
     "kotlin/collections/ArraySortedWith.kt",
     "kotlin/collections/ArrayFilterIsInstance.kt",
+    "kotlin/collections/IterableFilterIsInstanceTo.kt",
+    "kotlin/sequences/SequenceFilterIsInstanceTo.kt",
     "kotlin/collections/IterableShuffled.kt",
     "kotlin/collections/IterableRunningFolds.kt",
     "kotlin/collections/MapIteration/Maps.kt",
@@ -2586,6 +2588,20 @@
     {
       "path": "kotlin/sequences/SequenceFilterIsInstance.kt",
       "virtualPath": "<kswiftk-jvm>/sequence-filter-is-instance-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/collections/IterableFilterIsInstanceTo.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-filter-is-instance-to-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceFilterIsInstanceTo.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-filter-is-instance-to-common.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"

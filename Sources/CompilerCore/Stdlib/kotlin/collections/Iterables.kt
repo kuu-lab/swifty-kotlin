@@ -584,15 +584,6 @@ public inline fun <reified R> Iterable<*>.filterIsInstance(): List<R> {
     return destination
 }
 
-public inline fun <reified R, C : MutableCollection<in R>> Iterable<*>.filterIsInstanceTo(
-    destination: C
-): C {
-    for (element in this) {
-        if (element is R) destination.add(element)
-    }
-    return destination
-}
-
 public inline fun <T> Iterable<T>.filterNot(predicate: (T) -> Boolean): List<T> {
     val result = mutableListOf<T>()
     for (element in this) {
