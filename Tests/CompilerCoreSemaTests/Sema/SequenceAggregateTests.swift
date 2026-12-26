@@ -445,12 +445,16 @@ struct SequenceNaturalSortResolutionTests {
 }
 
 extension SequenceAggregateReceiverTypeTests {
-    @Test(arguments: ["Sequence", "Set", "Collection", "MutableCollection", "MutableSet", "Bag"], ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"])
+    @Test(arguments: ["Sequence", "Set", "Collection", "MutableCollection", "MutableSet", "Bag", "List", "MutableList", "ListBag"], ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"])
     func typedReductionValuesRequireApplicableCallback(receiver: String, member: String) throws {
         let indexed = member.contains("Indexed")
         let params = indexed ? "Int,Int,Int" : "Int,Int"
         let wrongParams = indexed ? "String,Int,Int" : "String,Int"
-        let declaration = receiver == "Bag" ? "interface Bag<T> : Collection<T>" : ""
+        let declaration = switch receiver {
+        case "Bag": "interface Bag<T> : Collection<T>"
+        case "ListBag": "interface ListBag<T> : List<T>"
+        default: ""
+        }
         for transform in ["(\(wrongParams))->Int", "(\(params))->String"] {
             _ = try semaContext(from: """
                 \(declaration)
@@ -459,7 +463,7 @@ extension SequenceAggregateReceiverTypeTests {
         }
     }
 
-    @Test(arguments: ["Sequence", "Set", "Collection", "MutableCollection", "MutableSet", "Bag"], ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"])
+    @Test(arguments: ["Sequence", "Set", "Collection", "MutableCollection", "MutableSet", "Bag", "List", "MutableList", "ListBag"], ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"])
     func typedReductionValuesPreserveAccumulatorAndLexicalSelection(receiver: String, member: String) throws {
         let indexed = member.contains("Indexed")
         let nullable = member.hasSuffix("OrNull")
@@ -468,7 +472,11 @@ extension SequenceAggregateReceiverTypeTests {
         let wideParams = indexed ? "Int,Any,Int" : "Any,Int"
         let invoke = indexed ? #"f("abc",1,2)"# : #"f("abc",2)"#
         let suffix = nullable ? "?" : ""
-        let declaration = receiver == "Bag" ? "interface Bag<T> : Collection<T>" : ""
+        let declaration = switch receiver {
+        case "Bag": "interface Bag<T> : Collection<T>"
+        case "ListBag": "interface ListBag<T> : List<T>"
+        default: ""
+        }
         let ctx = try semaContext(from: """
             package probe
             \(declaration)
