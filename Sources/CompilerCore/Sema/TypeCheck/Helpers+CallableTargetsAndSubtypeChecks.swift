@@ -564,6 +564,37 @@ extension TypeCheckHelpers {
         )
     }
 
+    // A nullable nominal receiver is not a subtype of an unspecialized
+    // generic receiver until its type variables are solved. Keep this probe
+    // restricted to the same nominal nullable class and real extensions; the
+    // caller still has to solve and verify the receiver subtype constraint.
+    func nullableGenericCallableReferenceReceiver(
+        actual: TypeID,
+        signature: FunctionSignature,
+        targetSymbol: SymbolID,
+        interner: StringInterner,
+        sema: SemaModule
+    ) -> (actual: TypeID, declared: TypeID)? {
+        let types = sema.types
+        guard let declared = signature.receiverType,
+              types.nullability(of: actual) == .nullable,
+              types.nullability(of: declared) == .nullable,
+              case let .classType(actualClass) = types.kind(of: actual),
+              case let .classType(declaredClass) = types.kind(of: declared),
+              actualClass.classSymbol == declaredClass.classSymbol,
+              signature.typeParameterSymbols.contains(where: {
+                  types.typeContainsTypeParam(declared, symbol: $0)
+              }),
+              declaresExtensionReceiver(targetSymbol, sema: sema, interner: interner)
+        else { return nil }
+        let captured = capturingStarProjectedCallableReferenceInputs(
+            in: actual, matching: declared,
+            typeVariables: types.makeTypeVarBySymbol(signature.typeParameterSymbols),
+            sema: sema
+        )
+        return (captured, declared)
+    }
+
     func contextualCallableReferenceBinding(
         for signature: FunctionSignature,
         targetSymbol: SymbolID? = nil,
@@ -586,6 +617,12 @@ extension TypeCheckHelpers {
         // reference still reports a legal instantiation — its type
         // parameters at their declared upper bounds — so the call solver
         // can verify the argument type for real.
+        let nullableReceiverConstraint: (actual: TypeID, declared: TypeID)? = (boundReceiver?.receiverType ?? unboundReceiverType).flatMap { actual in
+            guard let symbol = targetSymbol ?? boundReceiver?.symbol, let interner else { return nil }
+            return nullableGenericCallableReferenceReceiver(
+                actual: actual, signature: signature, targetSymbol: symbol, interner: interner, sema: sema
+            )
+        }
         let defersToEnclosingInference = !enclosingInferenceParameters.isEmpty
             && expectedFunctionType.map {
                 callableReferenceExpectedTypeHasInferenceParameters(
@@ -919,7 +956,15 @@ extension TypeCheckHelpers {
                 )
             }
             let hasBoundEnclosingInstance = boundReceiver.map { isInnerConstructor($0.symbol) } ?? false
-            if let boundReceiver, let receiverType = signature.receiverType,
+            if let nullableReceiverConstraint {
+                constraints += resolver.decomposeSubtypeConstraint(
+                    subtype: nullableReceiverConstraint.actual,
+                    supertype: nullableReceiverConstraint.declared,
+                    typeVarBySymbol: typeVars,
+                    typeSystem: types,
+                    blameRange: nil
+                )
+            } else if let boundReceiver, let receiverType = signature.receiverType,
                !hasBoundEnclosingInstance
             {
                 constraints += resolver.decomposeSubtypeConstraint(
@@ -1081,6 +1126,13 @@ extension TypeCheckHelpers {
                     guard types.isSubtype(argument, substitutedBound) else { return nil }
                 }
             }
+            if let nullableReceiverConstraint {
+                let specializedReceiver = types.substituteTypeParameters(
+                    in: nullableReceiverConstraint.declared,
+                    substitution: solution.substitution, typeVarBySymbol: typeVars
+                )
+                guard types.isSubtype(nullableReceiverConstraint.actual, specializedReceiver) else { return nil }
+            }
             let specializedType = types.substituteTypeParameters(
                 in: inferredType, substitution: solution.substitution, typeVarBySymbol: typeVars
             )
@@ -1140,6 +1192,7 @@ extension TypeCheckHelpers {
             shape: CallableReferenceFunctionShape
         ) -> ContextualCallableReferenceBinding? {
             guard defersToEnclosingInference,
+                  nullableReceiverConstraint == nil,
                   !signature.typeParameterSymbols.isEmpty,
                   expectedFunctionType != nil
             else { return nil }

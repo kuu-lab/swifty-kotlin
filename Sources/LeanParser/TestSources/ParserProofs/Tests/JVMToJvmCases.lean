@@ -1,6 +1,37 @@
 import ParserProofs.JVMToJvm
-import ParserProofs.Runtime.JVMToJvm
-import ParserProofs.Runtime.JVMAnnotationToTailrec
+import ParserProofs.Runtime.JVMClassfileAndCodegenRuntime
+import ParserProofs.Runtime.JVMAnnotationToSignature
+
+section
+namespace ParserProofs.Tests.JVMClassfileAccessSharedTransport
+
+open ParserProofs.Runtime.JVMClassfileAccess
+
+private def frame (xs : List UInt8) : List UInt8 :=
+  ((List.range 8).map fun i => UInt8.ofNat (xs.length / 256 ^ i)) ++ xs
+private def bytes (s : String) : List UInt8 := s.toUTF8.toList
+private def wire (a b c : List UInt8) := frame a ++ frame b ++ frame c
+private def sample := wire (bytes "x/C") (bytes "m") (bytes "()V")
+private def scan (xs : List UInt8) (access flags : UInt64) :=
+  (run ⟨xs.toByteArray, access, flags⟩).words
+
+#guard readU64LE ([255,255,255,255,255,255,255,255,7]) == some (18446744073709551615,[7])
+#guard readU64LE [0,0,0,0,0,0,0] == none
+#guard readBytes (frame [255,0] ++ [9,8]) == some ([255,0],[9,8])
+#guard readBytes ([255,255,255,255,255,255,255,255,7]) == none
+#guard readStrings (sample ++ [255,0]) == some (bytes "x/C",bytes "m",bytes "()V")
+#guard readStrings (sample.take (sample.length - 1)) == none
+#guard scan sample 1 0 == #[1,24576]
+#guard scan (sample ++ [255,0]) 1 0 == #[1,24576]
+#guard scan (wire [255,0] [255,0] [255,0]) 1 0 == #[1,24576]
+#guard scan (wire [] [] []) 0 0 == #[1,28672]
+#guard scan (wire (bytes "x/C") (bytes "m$default") (bytes "()V")) 0x1009 0 == #[1,24577]
+#guard scan (wire (bytes "x/C") (bytes "<clinit>") (bytes "()V")) 0 0 == #[1,4096]
+#guard scan (sample.take (sample.length - 1)) 1 0 == #[0]
+#guard scan [] 1 0 == #[0]
+
+end ParserProofs.Tests.JVMClassfileAccessSharedTransport
+end
 
 section
 

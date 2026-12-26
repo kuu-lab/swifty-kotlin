@@ -1,5 +1,10 @@
-import SemaProofs.NullabilityRules
+import SemaProofs.TypeRelationRules
 
+set_option warningAsError true
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
 namespace ParserProofs.Runtime.DelegateReceiverProjection
 
 inductive ReceiverKind where
@@ -40,7 +45,7 @@ private def decodeNullability (tag : UInt8) : ParserProofs.Nullability :=
   | 1 => .nullable
   | _ => .platformType
 
--- @describe scalar
+-- @describe scalar ParserProofs.Runtime.DelegateReceiverProjection.run
 def run (input : DecisionInput) : DecisionResult :=
   match plan (input.actualIsNominal == 1) (decodeKind input.declaredKind)
       (decodeNullability input.actualNullability) (decodeNullability input.declaredNullability) with
@@ -50,3 +55,58 @@ def run (input : DecisionInput) : DecisionResult :=
   | .checkSubtype => ⟨3⟩
 
 end ParserProofs.Runtime.DelegateReceiverProjection
+end
+
+section
+namespace ParserProofs.Runtime.NullabilitySubtype
+
+structure DecisionInput where
+  lhs : ParserProofs.Nullability
+  rhs : ParserProofs.Nullability
+
+structure DecisionResult where
+  accepted : Bool
+
+-- @describe scalar ParserProofs.Runtime.NullabilitySubtype.run
+def run (input : DecisionInput) : DecisionResult :=
+  ⟨ParserProofs.nullabilitySubtype input.lhs input.rhs⟩
+
+end ParserProofs.Runtime.NullabilitySubtype
+
+namespace ParserProofs.Runtime.SubstituteNullability
+
+structure SubstScalarInput where
+  hasCapture : Bool
+  hasEntry : Bool
+  nullability : ParserProofs.ParamNullability
+  concreteNullable : Bool
+
+structure SubstScalarResult where
+  outcome : ParserProofs.SubstOutcome
+
+-- @describe scalar ParserProofs.Runtime.SubstituteNullability.run
+def run (input : SubstScalarInput) : SubstScalarResult :=
+  ⟨ParserProofs.substituteDecision
+    input.hasCapture input.hasEntry input.nullability input.concreteNullable⟩
+
+end ParserProofs.Runtime.SubstituteNullability
+
+/-
+Record-shaped LubNullability decision for the generated scalar binding.
+-/
+namespace ParserProofs.Runtime.LubNullability
+
+structure DecisionInput where
+  anyMarked : Bool
+  anyCapable : Bool
+  baseCapable : Bool
+
+structure DecisionResult where
+  decision : ParserProofs.LubWrap
+
+-- @describe scalar ParserProofs.Runtime.LubNullability.run
+def run (input : DecisionInput) : DecisionResult :=
+  ⟨ParserProofs.lubWrapDecision input.anyMarked input.anyCapable input.baseCapable⟩
+
+end ParserProofs.Runtime.LubNullability
+end

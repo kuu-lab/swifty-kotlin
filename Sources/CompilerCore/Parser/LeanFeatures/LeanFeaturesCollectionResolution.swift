@@ -119,38 +119,16 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let sequenceBuilderExtensionElementTypesEntry = featureSymbol(
-        "kswiftk_lean_parser_sequence_builder_extension_element_types",
-        as: SequenceBuilderExtensionElementTypes.self
-    )
-
-    private typealias SequenceBuilderExtensionElementTypes = @convention(c) (
-        UInt64,
-        UnsafePointer<UInt64>?,
-        Int,
-        UnsafeMutablePointer<UInt64>?,
-        Int
-    ) -> Int
-
     static func sequenceBuilderExtensionElementTypes(
         builderReceiver: SymbolID,
         events: [UInt64]
     ) -> [TypeID]? {
-        guard let entry = sequenceBuilderExtensionElementTypesEntry else { return nil }
-        var output = [UInt64](repeating: 0, count: events.count)
-        let written = events.withUnsafeBufferPointer { input in
-            output.withUnsafeMutableBufferPointer { destination in
-                entry(
-                    UInt64(UInt32(bitPattern: builderReceiver.rawValue)),
-                    input.baseAddress,
-                    input.count,
-                    destination.baseAddress,
-                    destination.count
-                )
-            }
-        }
-        guard written >= 0, written <= output.count else { return nil }
-        return output.prefix(written).map {
+        guard let result = runScan(SequenceBuilderElementTypeScanInput(
+            words: events,
+            builder: UInt64(UInt32(bitPattern: builderReceiver.rawValue))
+        )), result.valid, result.elementTypes.count <= events.count
+        else { return nil }
+        return result.elementTypes.map {
             TypeID(rawValue: Int32(bitPattern: UInt32(truncatingIfNeeded: $0)))
         }
     }
@@ -580,18 +558,6 @@ extension LeanParser {
             return nil
         }
         return (action, kind, thrownChannel)
-    }
-}
-
-// MARK: - ListGroupingRewrite
-
-extension LeanParser {
-    private static let listGroupingRewriteScalarBinding: ListGroupingRewriteScalar? = {
-        ListGroupingRewriteScalar(resolve: resolveFeatureSymbol)
-    }()
-
-    static func listGroupingRewritePlan(_ input: ListGroupingRewriteInput) -> ListGroupingRewriteResult? {
-        listGroupingRewriteScalarBinding?.call(input)
     }
 }
 

@@ -51,6 +51,51 @@ struct RuntimeArrayDequeCollectionTests {
     }
 
     @Test
+    func wrappedDequeGrowthPreservesOrderAndModificationCount() {
+        func fullWrappedDeque() -> RuntimeArrayDequeBox {
+            let box = RuntimeArrayDequeBox(capacity: 1)
+            for value in 0..<8 {
+                box.pushLast(RuntimeValue(raw: value))
+            }
+            for expected in 0..<3 {
+                #expect(box.popFirst()?.legacyRawValue == expected)
+            }
+            for value in 8..<11 {
+                box.pushLast(RuntimeValue(raw: value))
+            }
+            #expect(box.count == 8)
+            #expect(box.values.map(\.legacyRawValue) == Array(3..<11))
+            return box
+        }
+
+        let back = fullWrappedDeque()
+        let beforeBackGrowth = back.modCount
+        back.pushLast(RuntimeValue(raw: 11))
+        #expect(back.count == 9)
+        #expect(back.values.map(\.legacyRawValue) == Array(3..<12))
+        #expect(back.modCount == beforeBackGrowth + 1)
+
+        let front = fullWrappedDeque()
+        let beforeFrontGrowth = front.modCount
+        front.pushFirst(RuntimeValue(raw: 2))
+        #expect(front.count == 9)
+        #expect(front.values.map(\.legacyRawValue) == Array(2..<11))
+        #expect(front.modCount == beforeFrontGrowth + 1)
+
+        let beforeReplacement = front.modCount
+        front.values = Array(20..<29).map { RuntimeValue(raw: $0) }
+        #expect(front.values.map(\.legacyRawValue) == Array(20..<29))
+        #expect(front.modCount == beforeReplacement)
+        front.values = []
+        #expect(front.count == 0)
+        #expect(front.values.isEmpty)
+        #expect(front.modCount == beforeReplacement + 1)
+        front.pushFirst(RuntimeValue(raw: 42))
+        #expect(front.values.map(\.legacyRawValue) == [42])
+        #expect(front.modCount == beforeReplacement + 2)
+    }
+
+    @Test
     func listViewsShareRingStorageAndMutationCounter() throws {
         let raw = makeDeque(Array(0..<12))
         for _ in 0..<9 {

@@ -90,4 +90,61 @@ extension JVMBackendTests {
         }
     }
 }
+
+extension JVMBackendTests {
+    @Test
+    func durationLogicalSignaturesPreservePublishedLegacyJvmAbi() throws {
+        let own = try ownStdlibLibrary()
+        let official = try m11Runtime()
+        try withWorkspace { root in
+            try "public class Helper {}".write(to: root.appendingPathComponent("Helper.java"), atomically: true, encoding: .utf8)
+            let dependency = root.appendingPathComponent("deps").path
+            let compiled = try jvmTool("javac", ["--release", "8", "-d", dependency, "Helper.java"], root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let source = """
+            import kotlin.time.Duration
+            fun main() {
+                val a = Duration.parse("PT30S")
+                val b = Duration.parse("PT12S")
+                val negative = Duration.parse("-PT30S")
+                println(Duration.ZERO.inWholeSeconds)
+                println(Duration.INFINITE.isInfinite())
+                println(negative.absoluteValue.inWholeSeconds)
+                println(a.compareTo(b))
+                println(b.compareTo(a))
+                println((a + b).inWholeSeconds)
+                val nullable: Duration? = b
+                println(nullable?.plus(a)?.inWholeSeconds)
+                val missing: Duration? = null
+                println(missing?.plus(a)?.inWholeSeconds)
+                println(Duration.parse("PT1M30S").inWholeSeconds)
+                println(Duration.parseIsoStringOrNull("bad") == null)
+            }
+            """
+            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "duration-abi-classes", mode: .jvmClass, classpath: [dependency])
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let abi = try jvmTool("javap", ["-c", "-p", "-classpath", app.path, "MainKt"], root: root)
+            try #require(abi.exitCode == 0, "\(abi.stderr)")
+            // These are public Kotlin/JVM ABI names with exact physical
+            // descriptors, not internal compiler implementation symbols.
+            for signature in [
+                #"getZERO-UwyO8pc":()J"#,
+                #"getINFINITE-UwyO8pc":()J"#,
+                #"getAbsoluteValue-UwyO8pc":(J)J"#,
+                #"compareTo-LRDsOJo":(JJ)I"#,
+                #"plus-LRDsOJo":(JJ)J"#,
+                #"parse-UwyO8pc":(Ljava/lang/String;)J"#,
+                #"parseIsoStringOrNull-FghU774":(Ljava/lang/String;)Lkotlin/time/Duration;"#,
+            ] {
+                #expect(abi.stdout.contains(signature))
+            }
+            for runtime in [official, own.path] {
+                let run = try java(["-Xverify:all", "-cp", [app.path, dependency, runtime].joined(separator: ":"), "MainKt"])
+                #expect(run.exitCode == 0, "\(run.stderr)")
+                #expect(run.stderr.isEmpty)
+                #expect(run.stdout == "0\ntrue\n30\n1\n-1\n42\n42\nnull\n90\ntrue\n")
+            }
+        }
+    }
+}
 #endif

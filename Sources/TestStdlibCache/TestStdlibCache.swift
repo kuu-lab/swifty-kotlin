@@ -89,8 +89,10 @@ public final class TestStdlibCache: @unchecked Sendable {
 
     private func build() throws -> String {
         let fm = FileManager.default
-        let buildURL = URL(fileURLWithPath: fm.currentDirectoryPath)
-            .appendingPathComponent(".build", isDirectory: true)
+        let buildURL = Self.cacheDirectory(
+            currentDirectoryPath: fm.currentDirectoryPath,
+            environment: ProcessInfo.processInfo.environment
+        )
         let imageFingerprint: String?
         var identityFailure: String?
         switch TestStdlibCompilerIdentity.currentWithDiagnostics() {
@@ -118,6 +120,19 @@ public final class TestStdlibCache: @unchecked Sendable {
         ) { outputBase in
             try StdlibArtifactBuilder.build(outputBase: outputBase, target: TargetTriple.hostDefault())
         }
+    }
+
+    /// Opt in to a directory shared by test processes with the same exact
+    /// identity, even when they run from distinct worktree directories. The
+    /// existing content key still includes the loaded compiler image, worker
+    /// context, bundled source hash, host target, and semantic environment.
+    /// Test and CLI artifacts retain separate filename/layout namespaces.
+    static func cacheDirectory(currentDirectoryPath: String, environment: [String: String]) -> URL {
+        let current = URL(fileURLWithPath: currentDirectoryPath, isDirectory: true)
+        if let override = environment["KSWIFTK_STDLIB_CACHE_DIR"], !override.isEmpty {
+            return URL(fileURLWithPath: override, isDirectory: true, relativeTo: current).standardizedFileURL
+        }
+        return current.appendingPathComponent(".build", isDirectory: true)
     }
 
     static func resolveOrBuildArtifact(
@@ -233,32 +248,6 @@ public final class TestStdlibCache: @unchecked Sendable {
         #else
         return nil
         #endif
-    }
-
-    static func currentCompilerFingerprint(
-        compilerImageURL: URL? = currentCompilerImageURL(),
-        fileManager fm: FileManager = .default
-    ) -> String? {
-        guard let compilerImageURL,
-              let before = try? fm.attributesOfItem(atPath: compilerImageURL.path),
-              before[.type] as? FileAttributeType == .typeRegular,
-              let size = before[.size] as? UInt64,
-              let modified = before[.modificationDate] as? Date,
-              let bytes = try? Data(contentsOf: compilerImageURL, options: [.mappedIfSafe]),
-              UInt64(bytes.count) == size
-        else {
-            return nil
-        }
-        let hash = FileFingerprint.compute(for: compilerImageURL.path, contents: bytes).contentHash
-        guard let after = try? fm.attributesOfItem(atPath: compilerImageURL.path),
-              after[.type] as? FileAttributeType == .typeRegular,
-              after[.size] as? UInt64 == size,
-              after[.modificationDate] as? Date == modified,
-              before[.systemFileNumber] as? NSNumber == after[.systemFileNumber] as? NSNumber
-        else {
-            return nil
-        }
-        return "loaded-image-v2|\(compilerImageURL.path)|\(hash)"
     }
 
     static func fullImageFingerprint(imageURL: URL?, context: String?) -> String? {
