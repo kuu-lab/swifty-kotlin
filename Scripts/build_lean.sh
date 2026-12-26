@@ -378,10 +378,15 @@ for index, src in enumerate(all_sources):
     obj_dir = bridge_dir if kind == "bridge" else ir_dir
     h = hashlib.sha256()
     h.update(f"{len(src)}:{src}\0".encode())
-    with open(src, "rb") as f:
-        src_bytes = f.read()
-    h.update(src_bytes)
-    if kind == "bridge":
+    if kind == "ir":
+        with open(src, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+    else:
+        # Bridge keys also need the source text to select referenced prototypes.
+        with open(src, "rb") as f:
+            src_bytes = f.read()
+        h.update(src_bytes)
         if prototypes is None:
             ffi_key = ffi_header
         else:
@@ -417,6 +422,10 @@ done < "$object_plan"
 compile_script="$build_dir/compile_one.sh"
 {
     printf '#!/usr/bin/env bash\nset -euo pipefail\nkind="$1"\nsrc="$2"\nobj="$3"\noutput_tmp="$obj.tmp.$$"\n'
+    # The compiler writes into the persistent cache only through this
+    # process-owned temporary path. Graceful interruption must not strand it.
+    printf '%s\n' 'cleanup_temp() { rm -f "$output_tmp"; }' 'trap cleanup_temp EXIT'
+    printf '%s\n' 'trap "exit 143" TERM' 'trap "exit 130" INT'
     printf 'if [[ "$kind" == ir ]]; then\n    cmd=('
     for arg in "$c_compiler" "${ir_compile_flags[@]}"; do
         printf ' %q' "$arg"
@@ -428,7 +437,7 @@ compile_script="$build_dir/compile_one.sh"
     printf ' )\nfi\n'
     printf 'if "${cmd[@]}" -c "$src" -o "$output_tmp"; then\n'
     printf '    mv "$output_tmp" "$obj"\n'
-    printf 'else\n    status=$?\n    rm -f "$output_tmp"\n    exit "$status"\nfi\n'
+    printf 'else\n    status=$?\n    exit "$status"\nfi\n'
 } > "$compile_script"
 
 if (( missing_count > 0 )); then

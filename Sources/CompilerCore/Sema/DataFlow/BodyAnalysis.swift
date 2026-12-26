@@ -249,13 +249,7 @@ extension DataFlowSemaPhase {
             let suppressesInvisibleAccess = useSiteFileID
                 .flatMap { ast.file(for: $0) }
                 .map { file in
-                    file.annotations.contains { annotation in
-                        KnownCompilerAnnotation.suppress.matches(annotation.name)
-                            && annotation.arguments.contains { argument in
-                                let code = argument.filter { $0 != "\"" && $0 != "'" }
-                                return code == "INVISIBLE_MEMBER" || code == "INVISIBLE_REFERENCE"
-                            }
-                    }
+                    file.suppressesInvisibleAccess
                 } == true
             let resolvedNominal = nominalCandidates.first(where: { candidate in
                 guard !suppressesInvisibleAccess,
@@ -275,13 +269,7 @@ extension DataFlowSemaPhase {
                 if resolved.flags.contains(.importedLibrary) || (isBundledDeclaration && resolved.visibility == .internal)
                     || symbols.jvmPackageAccess[resolved.id] != nil, let usageRange {
                     let fileID = usageRange.start.file
-                    let suppressed = ast.file(for: fileID)?.annotations.contains { annotation in
-                        KnownCompilerAnnotation.suppress.matches(annotation.name)
-                            && annotation.arguments.contains { argument in
-                                let code = argument.filter { $0 != "\"" && $0 != "'" }
-                                return code == "INVISIBLE_MEMBER" || code == "INVISIBLE_REFERENCE"
-                            }
-                    } == true
+                    let suppressed = ast.file(for: fileID)?.suppressesInvisibleAccess == true
                     let checker = VisibilityChecker(
                         symbols: symbols,
                         sourceManager: sourceManager,
@@ -935,7 +923,7 @@ extension DataFlowSemaPhase {
                     return match
                 }
                 guard let decl = ast.arena.decl(match) else { break }
-                candidates = nestedNominalDecls(of: decl)
+                candidates = decl.nestedNominalDecls
             }
         }
         return nil
@@ -949,19 +937,6 @@ extension DataFlowSemaPhase {
         case let .enumEntryDecl(enumEntryDecl): enumEntryDecl.name
         case let .typeAliasDecl(typeAliasDecl): typeAliasDecl.name
         case .funDecl, .propertyDecl: nil
-        }
-    }
-
-    private func nestedNominalDecls(of decl: Decl) -> [DeclID] {
-        switch decl {
-        case let .classDecl(classDecl):
-            classDecl.nestedClasses + classDecl.nestedObjects + (classDecl.companionObject.map { [$0] } ?? [])
-        case let .interfaceDecl(interfaceDecl):
-            interfaceDecl.nestedClasses + interfaceDecl.nestedObjects + (interfaceDecl.companionObject.map { [$0] } ?? [])
-        case let .objectDecl(objectDecl):
-            objectDecl.nestedClasses + objectDecl.nestedObjects
-        default:
-            []
         }
     }
 
@@ -1186,63 +1161,37 @@ extension DataFlowSemaPhase {
         usageRange: SourceRange? = nil,
         allowsTypeParameterArgumentsInTypeBounds: Bool = false
     ) -> [TypeArg] {
+        func resolveArgument(_ innerRef: TypeRefID) -> TypeID {
+            return resolveTypeRef(
+                innerRef,
+                ast: ast,
+                symbols: symbols,
+                types: types,
+                interner: interner,
+                sourceManager: sourceManager,
+                localTypeParameters: localTypeParameters,
+                relativeOwnerFQName: relativeOwnerFQName,
+                currentPackageFQName: currentPackageFQName,
+                imports: imports,
+                diagnostics: diagnostics,
+                recursionDepth: recursionDepth + 1,
+                usageRange: usageRange,
+                allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds
+            ) ?? types.errorType
+        }
+
         var result: [TypeArg] = []
         result.reserveCapacity(argRefs.count)
         for argRef in argRefs {
             switch argRef {
             case let .invariant(innerRef):
-                let resolved = resolveTypeRef(
-                    innerRef,
-                    ast: ast,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner,
-                    sourceManager: sourceManager,
-                    localTypeParameters: localTypeParameters,
-                    relativeOwnerFQName: relativeOwnerFQName,
-                    currentPackageFQName: currentPackageFQName,
-                    imports: imports,
-                    diagnostics: diagnostics,
-                    recursionDepth: recursionDepth + 1,
-                    usageRange: usageRange,
-                    allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds
-                ) ?? types.errorType
+                let resolved = resolveArgument(innerRef)
                 result.append(.invariant(resolved))
             case let .out(innerRef):
-                let resolved = resolveTypeRef(
-                    innerRef,
-                    ast: ast,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner,
-                    sourceManager: sourceManager,
-                    localTypeParameters: localTypeParameters,
-                    relativeOwnerFQName: relativeOwnerFQName,
-                    currentPackageFQName: currentPackageFQName,
-                    imports: imports,
-                    diagnostics: diagnostics,
-                    recursionDepth: recursionDepth + 1,
-                    usageRange: usageRange,
-                    allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds
-                ) ?? types.errorType
+                let resolved = resolveArgument(innerRef)
                 result.append(.out(resolved))
             case let .in(innerRef):
-                let resolved = resolveTypeRef(
-                    innerRef,
-                    ast: ast,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner,
-                    sourceManager: sourceManager,
-                    localTypeParameters: localTypeParameters,
-                    relativeOwnerFQName: relativeOwnerFQName,
-                    currentPackageFQName: currentPackageFQName,
-                    imports: imports,
-                    diagnostics: diagnostics,
-                    recursionDepth: recursionDepth + 1,
-                    usageRange: usageRange,
-                    allowsTypeParameterArgumentsInTypeBounds: allowsTypeParameterArgumentsInTypeBounds
-                ) ?? types.errorType
+                let resolved = resolveArgument(innerRef)
                 result.append(.in(resolved))
             case .star:
                 result.append(.star)

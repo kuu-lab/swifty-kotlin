@@ -720,6 +720,7 @@ extension CallTypeChecker {
                     }
                 } : nil)
                 ?? sema.types.anyType
+            let resultType: TypeID
             switch calleeName {
             case knownNames.arrayList:
                 let arrayListElementType: TypeID = if let explicit = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) {
@@ -738,36 +739,27 @@ extension CallTypeChecker {
                 } else {
                     constructorElementType
                 }
-                let resultType = makeSyntheticListConstructorType(
+                resultType = makeSyntheticListConstructorType(
                     name: resolvedName,
                     symbols: sema.symbols,
                     types: sema.types,
                     interner: interner,
                     elementType: arrayListElementType
                 )
-                sema.bindings.markCollectionExpr(id)
-                sema.bindings.bindExprType(id, type: resultType)
-                return resultType
             case knownNames.hashSet:
-                let resultType = makeSyntheticHashSetType(
+                resultType = makeSyntheticHashSetType(
                     symbols: sema.symbols,
                     types: sema.types,
                     interner: interner,
                     elementType: constructorElementType
                 )
-                sema.bindings.markCollectionExpr(id)
-                sema.bindings.bindExprType(id, type: resultType)
-                return resultType
             case knownNames.linkedHashSet:
-                let resultType = makeSyntheticLinkedHashSetType(
+                resultType = makeSyntheticLinkedHashSetType(
                     symbols: sema.symbols,
                     types: sema.types,
                     interner: interner,
                     elementType: constructorElementType
                 )
-                sema.bindings.markCollectionExpr(id)
-                sema.bindings.bindExprType(id, type: resultType)
-                return resultType
             case knownNames.hashMap, knownNames.linkedHashMap:
                 let inferredMapTypes = inferMapTypeArgumentsFromConstructorArgument(from: argTypes, ctx: ctx)
                 let keyType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
@@ -778,7 +770,7 @@ extension CallTypeChecker {
                     ?? expectedCollectionArgs.dropFirst().first
                     ?? inferredMapTypes?.valueType
                     ?? sema.types.anyType
-                let resultType = calleeName == knownNames.hashMap
+                resultType = calleeName == knownNames.hashMap
                     ? makeSourceBackedHashMapType(
                         symbols: sema.symbols,
                         types: sema.types,
@@ -793,12 +785,12 @@ extension CallTypeChecker {
                         keyType: keyType,
                         valueType: valueType
                     )
-                sema.bindings.markCollectionExpr(id)
-                sema.bindings.bindExprType(id, type: resultType)
-                return resultType
             default:
-                break
+                return nil
             }
+            sema.bindings.markCollectionExpr(id)
+            sema.bindings.bindExprType(id, type: resultType)
+            return resultType
         }
         return nil
     }

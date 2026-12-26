@@ -129,6 +129,56 @@ struct RuntimeWorkerTests {
         }
     }
 
+    @Test func workerQueueModesPreserveAdmissionTimingAndCurrentWorker() {
+        final class Probe: @unchecked Sendable {
+            private let lock = NSLock()
+            private var records: [(Int?, UInt64)] = []
+
+            func append() {
+                lock.lock()
+                defer { lock.unlock() }
+                records.append((RuntimeWorkerBox.currentWorkerHandle(), DispatchTime.now().uptimeNanoseconds))
+            }
+
+            func snapshot() -> [(Int?, UInt64)] {
+                lock.lock()
+                defer { lock.unlock() }
+                return records
+            }
+        }
+
+        let worker = RuntimeWorkerBox(name: "queue-modes")
+        defer { worker.requestTermination(processScheduled: true) }
+        let expected = Int(bitPattern: Unmanaged.passUnretained(worker).toOpaque())
+        let probe = Probe()
+        let immediateDone = DispatchSemaphore(value: 0)
+        let delayedDone = DispatchSemaphore(value: 0)
+        #expect(worker.execute {
+            probe.append()
+            immediateDone.signal()
+        })
+        let deadline = DispatchTime.now() + .milliseconds(25)
+        #expect(worker.executeAfter(deadline: deadline) {
+            probe.append()
+            delayedDone.signal()
+        })
+        #expect(immediateDone.wait(timeout: .now() + .seconds(5)) == .success)
+        #expect(delayedDone.wait(timeout: .now() + .seconds(5)) == .success)
+        _ = worker.processQueue()
+        #expect(!worker.processQueue())
+        let records = probe.snapshot()
+        #expect(records.count == 2)
+        if records.count == 2 {
+            #expect(records[0].0 == expected && records[1].0 == expected)
+            #expect(records[0].1 <= records[1].1)
+            #expect(records[1].1 >= deadline.uptimeNanoseconds)
+        }
+        worker.requestTermination(processScheduled: true)
+        #expect(!worker.execute { probe.append() })
+        #expect(!worker.executeAfter(deadline: .now()) { probe.append() })
+        #expect(probe.snapshot().count == 2)
+    }
+
     @Test func workerExecuteDeclinedAfterTermination() {
         let workerHandle = kk_worker_new(0)
         _ = kk_worker_request_termination(workerHandle, 1)

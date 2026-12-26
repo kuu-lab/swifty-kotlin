@@ -461,6 +461,34 @@ extension JVMClasspathIndex {
                 method("java/lang/reflect/Field", "setBoolean", [object, .boolean], .unit),
                 method("java/lang/reflect/Field", "setInt", [object, .int], .unit),
             ]),
+            ("java/lang/reflect/ParameterizedType", """
+            package java.lang.reflect
+            interface ParameterizedType : Type {
+                fun getRawType(): Type
+                fun getActualTypeArguments(): Array<Type>
+            }
+            """, 0x0601, "java/lang/Object", [
+                method("java/lang/reflect/ParameterizedType", "getRawType", [], .reference("java/lang/reflect/Type", nullable: false), interface: true),
+                method("java/lang/reflect/ParameterizedType", "getActualTypeArguments", [], .reference("[Ljava/lang/reflect/Type;", nullable: false), interface: true),
+            ]),
+            ("java/lang/reflect/WildcardType", """
+            package java.lang.reflect
+            interface WildcardType : Type {
+                fun getUpperBounds(): Array<Type>
+                fun getLowerBounds(): Array<Type>
+            }
+            """, 0x0601, "java/lang/Object", [
+                method("java/lang/reflect/WildcardType", "getUpperBounds", [], .reference("[Ljava/lang/reflect/Type;", nullable: false), interface: true),
+                method("java/lang/reflect/WildcardType", "getLowerBounds", [], .reference("[Ljava/lang/reflect/Type;", nullable: false), interface: true),
+            ]),
+            ("java/lang/reflect/GenericArrayType", """
+            package java.lang.reflect
+            interface GenericArrayType : Type {
+                fun getGenericComponentType(): Type
+            }
+            """, 0x0601, "java/lang/Object", [
+                method("java/lang/reflect/GenericArrayType", "getGenericComponentType", [], .reference("java/lang/reflect/Type", nullable: false), interface: true),
+            ]),
             ("java/lang/reflect/AnnotatedElement", """
             package java.lang.reflect
             interface AnnotatedElement

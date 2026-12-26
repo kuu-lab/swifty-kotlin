@@ -15,6 +15,15 @@ fun defaultStep(): Int {
     return 2
 }
 
+private fun caseSharedArrayFilterIsInstance() {
+    val mixed: Array<Any?> = arrayOf("a", 1, null, "b", 2L, true)
+    println(mixed.filterIsInstance<String>())
+    println(mixed.filterIsInstance<Int>())
+    println(mixed.filterIsInstance<String?>())
+    println(mixed.filterIsInstance<Number>())
+    println(emptyArray<Any>().filterIsInstance<String>())
+}
+
 private fun caseArrayRequireNoNulls() {
     val nullable: Array<Int?> = arrayOf(1, 2)
     val nonNull: Array<Int> = nullable.requireNoNulls()
@@ -3600,8 +3609,42 @@ private fun caseEdgeDataClassArrayPropertyToString() {
     println(ArrayPropertyDisplayTypes.Arrays(intArrayOf(1, 2), arrayOf("x")) == value)
 }
 
+private fun observeCopyOfInitNegative(label: String, block: () -> Unit) {
+    try {
+        block()
+        println("$label:no-throw")
+    } catch (e: Throwable) {
+        println("$label:${e::class.simpleName}:${e.message}")
+    }
+}
+
+@OptIn(ExperimentalStdlibApi::class, ExperimentalUnsignedTypes::class)
+private fun caseCopyOfInitNegativeSizes() {
+    var calls = 0
+    observeCopyOfInitNegative("object") { arrayOf("a").copyOf(-1) { calls++; "tail" } }
+    observeCopyOfInitNegative("byte") { byteArrayOf(1).copyOf(-1) { calls++; 1.toByte() } }
+    observeCopyOfInitNegative("short") { shortArrayOf(1).copyOf(-1) { calls++; 1.toShort() } }
+    observeCopyOfInitNegative("int") { intArrayOf(1).copyOf(-1) { calls++; 1 } }
+    observeCopyOfInitNegative("long") { longArrayOf(1L).copyOf(-1) { calls++; 1L } }
+    observeCopyOfInitNegative("float") { floatArrayOf(1f).copyOf(-1) { calls++; 1f } }
+    observeCopyOfInitNegative("double") { doubleArrayOf(1.0).copyOf(-1) { calls++; 1.0 } }
+    observeCopyOfInitNegative("boolean") { booleanArrayOf(true).copyOf(-1) { calls++; true } }
+    observeCopyOfInitNegative("char") { charArrayOf('a').copyOf(-1) { calls++; 'z' } }
+    observeCopyOfInitNegative("ubyte") { ubyteArrayOf(1.toUByte()).copyOf(-1) { calls++; 1.toUByte() } }
+    observeCopyOfInitNegative("ushort") { ushortArrayOf(1.toUShort()).copyOf(-1) { calls++; 1.toUShort() } }
+    observeCopyOfInitNegative("uint") { uintArrayOf(1u).copyOf(-1) { calls++; 1u } }
+    observeCopyOfInitNegative("ulong") { ulongArrayOf(1uL).copyOf(-1) { calls++; 1uL } }
+    println("negative-init-calls=$calls")
+    val trace = mutableListOf<Int>()
+    println(arrayOf("a").copyOf(3) { index -> trace.add(index); "n$index" }.toList())
+    println(trace)
+    println(intArrayOf(1).copyOf(0) { calls++; 99 }.size)
+    println("empty-init-calls=$calls")
+}
+
 @OptIn(ExperimentalStdlibApi::class)
 private fun caseEdgeArrayCopyContractBoundariesAndOverlap() {
+    caseCopyOfInitNegativeSizes()
     val values = arrayOf(1, 2, 3)
     println(values.copyOf(2).toList())
     println(values.copyOf(5).toList())
@@ -6354,6 +6397,8 @@ private fun caseDeepEqualsCheckedElement() {
 fun main() {
     println("[array_require_no_nulls]")
     caseArrayRequireNoNulls()
+    println("[shared_array_filter_is_instance]")
+    caseSharedArrayFilterIsInstance()
     println("[array_group_by_to]")
     caseArrayGroupByTo()
     println("[stdlib_ksp848_floatarray_constructor]")
