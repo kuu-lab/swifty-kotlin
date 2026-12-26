@@ -86,24 +86,64 @@ struct RuntimeSortedBounds {
            compare(lower, upper) > 0 {
             return false
         }
-        func acceptsEndpoint(_ endpoint: Int, inclusive: Bool) -> Bool {
-            if let lowerBoundRaw {
-                let ordering = compare(endpoint, lowerBoundRaw)
-                if ordering < 0 || (ordering == 0 && inclusive && !lowerBoundInclusive) {
-                    return false
-                }
-            }
-            if let upperBoundRaw {
-                let ordering = compare(endpoint, upperBoundRaw)
-                if ordering > 0 || (ordering == 0 && inclusive && !upperBoundInclusive) {
-                    return false
-                }
-            }
-            return true
-        }
+        return (range.lowerBoundRaw.map { acceptsEndpoint($0, inclusive: true, using: compare) } ?? true)
+            && (range.upperBoundRaw.map { acceptsEndpoint($0, inclusive: false, using: compare) } ?? true)
+    }
 
-        return (range.lowerBoundRaw.map { acceptsEndpoint($0, inclusive: true) } ?? true)
-            && (range.upperBoundRaw.map { acceptsEndpoint($0, inclusive: false) } ?? true)
+    private func acceptsEndpoint(
+        _ endpoint: Int,
+        inclusive: Bool,
+        using compare: (Int, Int) throws -> Int
+    ) rethrows -> Bool {
+        if let lowerBoundRaw {
+            let ordering = try compare(endpoint, lowerBoundRaw)
+            if ordering < 0 || (ordering == 0 && inclusive && !lowerBoundInclusive) {
+                return false
+            }
+        }
+        if let upperBoundRaw {
+            let ordering = try compare(endpoint, upperBoundRaw)
+            if ordering > 0 || (ordering == 0 && inclusive && !upperBoundInclusive) {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Validate requested endpoints before constructing the new effective
+    /// subrange. Requested endpoints already lie within the parent bounds,
+    /// so composing them with inherited bounds needs no extra comparison.
+    static func validating(
+        _ range: RuntimeSortedRange,
+        within existing: RuntimeSortedBounds?,
+        using compare: (Int, Int) throws -> Int
+    ) rethrows -> RuntimeSortedBounds? {
+        let bounds: RuntimeSortedBounds
+        if let existing {
+            if let lower = range.lowerBoundRaw,
+               try !existing.acceptsEndpoint(lower, inclusive: true, using: compare) {
+                return nil
+            }
+            if let upper = range.upperBoundRaw,
+               try !existing.acceptsEndpoint(upper, inclusive: false, using: compare) {
+                return nil
+            }
+            bounds = RuntimeSortedBounds(
+                lowerBoundRaw: range.lowerBoundRaw ?? existing.lowerBoundRaw,
+                lowerBoundInclusive: range.lowerBoundRaw != nil || existing.lowerBoundInclusive,
+                upperBoundRaw: range.upperBoundRaw ?? existing.upperBoundRaw,
+                upperBoundInclusive: range.upperBoundRaw == nil && existing.upperBoundInclusive
+            )
+        } else {
+            bounds = RuntimeSortedBounds(range)
+        }
+        if let lower = bounds.lowerBoundRaw, let upper = bounds.upperBoundRaw {
+            guard try compare(lower, upper) <= 0 else { return nil }
+        } else if let endpoint = bounds.lowerBoundRaw ?? bounds.upperBoundRaw {
+            // Java validates single-bound views even on an empty sorted root.
+            _ = try compare(endpoint, endpoint)
+        }
+        return bounds
     }
 
     private init(
@@ -262,18 +302,29 @@ public func kk_sorted_set_last(_ setRaw: Int, _ outThrown: UnsafeMutablePointer<
 
 private func runtimeSortedSetRangeView(
     setRaw: Int,
-    range: RuntimeSortedRange
-) -> Int {
+    range: RuntimeSortedRange,
+    checked: Bool,
+    invalidMessage: String
+) throws -> Int {
     guard let set = runtimeSetBox(from: setRaw) else {
         return registerRuntimeObject(
             runtimeSortedSetBoxCreate(comparatorRaw: 0),
             typeID: navigableSetRuntimeTypeID
         )
     }
-    return registerRuntimeObject(
-        RuntimeSetBox(rangeViewOf: set, range: range),
-        typeID: navigableSetRuntimeTypeID
-    )
+    let view: RuntimeSetBox
+    if checked {
+        guard let validated = try set.checkedRangeView(range) else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: invalidMessage))
+        }
+        view = validated
+    } else {
+        guard set.acceptsRangeView(range) else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: invalidMessage))
+        }
+        view = RuntimeSetBox(rangeViewOf: set, range: range)
+    }
+    return registerRuntimeObject(view, typeID: navigableSetRuntimeTypeID)
 }
 
 @_cdecl("__kk_sorted_set_head_set")
@@ -284,12 +335,11 @@ public func kk_sorted_set_head_set(
 ) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         let range = RuntimeSortedRange(lowerBoundRaw: nil, upperBoundRaw: toElement)
-        if let set = runtimeSetBox(from: setRaw), !set.acceptsRangeView(range) {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Range endpoint outside existing view"))
-        }
-        return runtimeSortedSetRangeView(
+        return try runtimeSortedSetRangeView(
             setRaw: setRaw,
-            range: range
+            range: range,
+            checked: outThrown != nil,
+            invalidMessage: "Range endpoint outside existing view"
         )
     }
 }
@@ -302,12 +352,11 @@ public func kk_sorted_set_tail_set(
 ) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         let range = RuntimeSortedRange(lowerBoundRaw: fromElement, upperBoundRaw: nil)
-        if let set = runtimeSetBox(from: setRaw), !set.acceptsRangeView(range) {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Range endpoint outside existing view"))
-        }
-        return runtimeSortedSetRangeView(
+        return try runtimeSortedSetRangeView(
             setRaw: setRaw,
-            range: range
+            range: range,
+            checked: outThrown != nil,
+            invalidMessage: "Range endpoint outside existing view"
         )
     }
 }
@@ -321,12 +370,11 @@ public func kk_sorted_set_sub_set(
 ) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         let range = RuntimeSortedRange(lowerBoundRaw: fromElement, upperBoundRaw: toElement)
-        if let set = runtimeSetBox(from: setRaw), !set.acceptsRangeView(range) {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Range endpoints outside existing view"))
-        }
-        return runtimeSortedSetRangeView(
+        return try runtimeSortedSetRangeView(
             setRaw: setRaw,
-            range: range
+            range: range,
+            checked: outThrown != nil,
+            invalidMessage: "Range endpoints outside existing view"
         )
     }
 }
@@ -508,18 +556,29 @@ private func runtimeSortedMapCopyEntries(from mapRaw: Int, into box: RuntimeMapB
 
 private func runtimeSortedMapRangeView(
     mapRaw: Int,
-    range: RuntimeSortedRange
-) -> Int {
+    range: RuntimeSortedRange,
+    checked: Bool,
+    invalidMessage: String
+) throws -> Int {
     guard let map = runtimeMapBox(from: mapRaw) else {
         return registerRuntimeObject(
             RuntimeMapBox(keys: [], values: []),
             typeID: navigableMapRuntimeTypeID
         )
     }
-    return registerRuntimeObject(
-        RuntimeMapBox(rangeViewOf: map, range: range),
-        typeID: navigableMapRuntimeTypeID
-    )
+    let view: RuntimeMapBox
+    if checked {
+        guard let validated = try map.checkedRangeView(range) else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: invalidMessage))
+        }
+        view = validated
+    } else {
+        guard map.acceptsRangeView(range) else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: invalidMessage))
+        }
+        view = RuntimeMapBox(rangeViewOf: map, range: range)
+    }
+    return registerRuntimeObject(view, typeID: navigableMapRuntimeTypeID)
 }
 
 @_cdecl("__kk_sorted_map_sub_map")
@@ -531,12 +590,11 @@ public func kk_sorted_map_sub_map(
 ) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         let range = RuntimeSortedRange(lowerBoundRaw: fromKey, upperBoundRaw: toKey)
-        if let map = runtimeMapBox(from: mapRaw), !map.acceptsRangeView(range) {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Range endpoints outside existing view"))
-        }
-        return runtimeSortedMapRangeView(
+        return try runtimeSortedMapRangeView(
             mapRaw: mapRaw,
-            range: range
+            range: range,
+            checked: outThrown != nil,
+            invalidMessage: "Range endpoints outside existing view"
         )
     }
 }
@@ -549,10 +607,12 @@ public func kk_sorted_map_head_map(
 ) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         let range = RuntimeSortedRange(lowerBoundRaw: nil, upperBoundRaw: toKey)
-        if let map = runtimeMapBox(from: mapRaw), !map.acceptsRangeView(range) {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Range endpoint outside existing view"))
-        }
-        return runtimeSortedMapRangeView(mapRaw: mapRaw, range: range)
+        return try runtimeSortedMapRangeView(
+            mapRaw: mapRaw,
+            range: range,
+            checked: outThrown != nil,
+            invalidMessage: "Range endpoint outside existing view"
+        )
     }
 }
 
@@ -564,10 +624,12 @@ public func kk_sorted_map_tail_map(
 ) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         let range = RuntimeSortedRange(lowerBoundRaw: fromKey, upperBoundRaw: nil)
-        if let map = runtimeMapBox(from: mapRaw), !map.acceptsRangeView(range) {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Range endpoint outside existing view"))
-        }
-        return runtimeSortedMapRangeView(mapRaw: mapRaw, range: range)
+        return try runtimeSortedMapRangeView(
+            mapRaw: mapRaw,
+            range: range,
+            checked: outThrown != nil,
+            invalidMessage: "Range endpoint outside existing view"
+        )
     }
 }
 

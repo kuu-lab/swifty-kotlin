@@ -98,6 +98,28 @@ private func checkedSortedSourceMap(key: Int, value: Int, iterationFailure: Int 
     return (map, iterator)
 }
 
+private let positionCheckedCompare: @convention(c) (Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+    receiver, lhs, rhs, outThrown in
+    let count = kk_array_get(receiver, 1, nil) + 1
+    _ = kk_array_set(receiver, 1, count, nil)
+    if count == kk_array_get(receiver, 0, nil) {
+        outThrown?.pointee = kk_array_get(receiver, 2, nil)
+        return kk_box_int(0)
+    }
+    outThrown?.pointee = 0
+    return kk_box_int(lhs == rhs ? 0 : (lhs < rhs ? -1 : 1))
+}
+private func makePositionCheckedComparator() -> Int {
+    let comparator = kk_object_new(3, 0)
+    _ = kk_array_set(comparator, 0, 0, nil)
+    _ = kk_array_set(comparator, 1, 0, nil)
+    _ = kk_array_set(comparator, 2, kk_illegal_state_exception_new(), nil)
+    runtimeRegisterObjectType(rawValue: comparator, classID: comparatorInterfaceTypeID)
+    _ = kk_object_register_itable_iface(comparator, Int(comparatorInterfaceTypeID), 0)
+    _ = kk_object_register_itable_method(comparator, 0, 0, unsafeBitCast(positionCheckedCompare, to: Int.self))
+    return comparator
+}
+
 private func makeReverseComparator() -> Int {
     let object = kk_object_new(0, 0)
     runtimeRegisterObjectType(rawValue: object, classID: comparatorInterfaceTypeID)
@@ -324,6 +346,96 @@ struct RuntimeSortedCollectionTests {
         _ = runtimeFreezeObject(descendingCopy)
         #expect(kk_is_frozen(reversed) == 1)
         #expect(kk_is_frozen(comparator) == 1)
+    }
+
+    @Test
+    func checkedRangeViewsPropagateComparatorFailuresAndRespectEndpoints() throws {
+        let comparator = makePositionCheckedComparator()
+        let failure = kk_array_get(comparator, 2, nil)
+        let set = makeTreeSet([1, 2, 3, 4, 5], comparatorRaw: comparator)
+        let map = makeTreeMap([(1, 10), (2, 20), (3, 30), (4, 40), (5, 50)], comparatorRaw: comparator)
+        let setBox = try #require(runtimeSetBox(from: set))
+        let mapBox = try #require(runtimeMapBox(from: map))
+        let initialModCounts = (setBox.modCount, mapBox.modCount)
+        var thrown = 0
+        let setRange = kk_sorted_set_sub_set(set, 2, 5, &thrown)
+        #expect(thrown == 0)
+        let mapRange = kk_sorted_map_sub_map(map, 2, 5, &thrown)
+        #expect(thrown == 0)
+        let descendingSet = kk_sorted_set_descending(set)
+        let descendingMap = kk_sorted_map_descending(map)
+
+        func configure(_ position: Int) {
+            _ = kk_array_set(comparator, 1, 0, nil)
+            _ = kk_array_set(comparator, 0, position, nil)
+        }
+        func assertFailed(at position: Int = 1, _ makeView: () -> Int) {
+            configure(position)
+            #expect(makeView() == runtimeNullSentinelInt)
+            #expect(thrown == failure)
+            #expect(kk_array_get(comparator, 1, nil) == position)
+        }
+        assertFailed { kk_sorted_set_head_set(set, 4, &thrown) }
+        assertFailed { kk_sorted_set_tail_set(set, 2, &thrown) }
+        assertFailed { kk_sorted_set_sub_set(set, 2, 4, &thrown) }
+        assertFailed { kk_sorted_map_head_map(map, 4, &thrown) }
+        assertFailed { kk_sorted_map_tail_map(map, 2, &thrown) }
+        assertFailed { kk_sorted_map_sub_map(map, 2, 4, &thrown) }
+        assertFailed(at: 2) { kk_sorted_set_head_set(setRange, 4, &thrown) }
+        assertFailed(at: 2) { kk_sorted_map_tail_map(mapRange, 3, &thrown) }
+        assertFailed { kk_sorted_set_head_set(descendingSet, 3, &thrown) }
+        assertFailed { kk_sorted_map_head_map(descendingMap, 3, &thrown) }
+
+        configure(0)
+        let head = kk_sorted_set_head_set(set, 4, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_array_get(comparator, 1, nil) == 1)
+        #expect(setElements(head) == [1, 2, 3])
+        configure(0)
+        let tail = kk_sorted_map_tail_map(map, 3, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_array_get(comparator, 1, nil) == 1)
+        #expect(mapKeys(tail) == [3, 4, 5])
+        func assertInvalid(_ result: Int) {
+            #expect(result == runtimeNullSentinelInt)
+            #expect(UnsafeMutableRawPointer(bitPattern: thrown).flatMap {
+                tryCast($0, to: RuntimeIllegalArgumentExceptionBox.self)
+            } != nil)
+        }
+        assertInvalid(kk_sorted_set_tail_set(setRange, 5, &thrown))
+        assertInvalid(kk_sorted_map_tail_map(mapRange, 5, &thrown))
+        #expect(setElements(kk_sorted_set_head_set(setRange, 5, &thrown)) == [2, 3, 4])
+        #expect(thrown == 0)
+        #expect(setElements(kk_sorted_set_head_set(setRange, 2, &thrown)).isEmpty)
+        #expect(thrown == 0)
+        #expect(mapKeys(kk_sorted_map_head_map(mapRange, 5, &thrown)) == [2, 3, 4])
+        #expect(thrown == 0)
+        #expect(mapKeys(kk_sorted_map_head_map(mapRange, 2, &thrown)).isEmpty)
+        #expect(thrown == 0)
+        let ds = kk_sorted_set_sub_set(descendingSet, 5, 2, &thrown)
+        #expect(thrown == 0)
+        #expect(setElements(ds) == [5, 4, 3])
+        let dm = kk_sorted_map_sub_map(descendingMap, 5, 2, &thrown)
+        #expect(thrown == 0)
+        #expect(mapKeys(dm) == [5, 4, 3])
+        let setComparator = kk_sorted_set_comparator(ds)
+        let mapComparator = kk_sorted_map_comparator(dm)
+        #expect(runtimeInvokeComparator(setComparator, 5, 3, outThrown: &thrown) < 0)
+        #expect(thrown == 0)
+        #expect(runtimeInvokeComparator(mapComparator, 5, 3, outThrown: &thrown) < 0)
+        #expect(thrown == 0)
+        let descendingSetRange = kk_sorted_set_descending(setRange)
+        let descendingMapRange = kk_sorted_map_descending(mapRange)
+        assertInvalid(kk_sorted_set_tail_set(descendingSetRange, 5, &thrown))
+        assertInvalid(kk_sorted_map_tail_map(descendingMapRange, 5, &thrown))
+        #expect(setElements(kk_sorted_set_head_set(descendingSetRange, 5, &thrown)).isEmpty)
+        #expect(thrown == 0)
+        #expect(mapKeys(kk_sorted_map_head_map(descendingMapRange, 5, &thrown)).isEmpty)
+        #expect(thrown == 0)
+        #expect(setElements(set) == [1, 2, 3, 4, 5])
+        #expect(mapKeys(map) == [1, 2, 3, 4, 5])
+        #expect(setBox.modCount == initialModCounts.0)
+        #expect(mapBox.modCount == initialModCounts.1)
     }
 
     @Test
