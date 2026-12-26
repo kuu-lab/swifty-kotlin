@@ -3161,6 +3161,31 @@ private fun case_list_sort_by_nullable_stable_keys() {
     println(iterable.sortedBy(selector = selector).joinToString(","))
     println(iterable.sortedByDescending(selector = selector).joinToString(","))
     println(unsorted.joinToString(","))
+    for (sizes in listOf(listOf(1, 2), listOf(2, 1), listOf(2, 2), listOf(2, -1))) {
+        val trace = mutableListOf<String>()
+        val backing = mutableListOf("b", "a")
+        var reads = 0
+        val observed: MutableList<String> = object : MutableList<String> by backing {
+            override val size: Int
+                get() {
+                    val read = reads++
+                    trace.add("size")
+                    val reported = if (read < sizes.size) sizes[read] else backing.size
+                    if (reported < 0) error("size failed")
+                    return reported
+                }
+        }
+        val shared = ArraySortSharedKey(trace, false)
+        try {
+            observed.sortBy { value ->
+                trace.add("select:$value")
+                shared
+            }
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+        println("$backing:$trace")
+    }
 }
 
 private fun caseBoxedArrayNumericAggregates() {
