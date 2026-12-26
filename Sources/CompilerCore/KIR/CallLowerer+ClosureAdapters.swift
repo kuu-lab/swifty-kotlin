@@ -91,7 +91,7 @@ extension CallLowerer {
         let captures: [KIRExprID]
         if let callable {
             captures = callable.hasClosureParam
-                ? [makeFunctionValueClosureRawArgument(
+                ? [makeClosureRawOrBoxedArgument(
                     callableInfo: callable, sema: sema, arena: arena,
                     interner: interner, instructions: &instructions
                 )] : callable.captureArguments
@@ -355,22 +355,6 @@ extension CallLowerer {
         arguments = [arguments[0]] + callback
     }
 
-    private func makeClosureRawArgument(
-        callableInfo: KIRCallableValueInfo?,
-        sema: SemaModule,
-        arena: KIRArena,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID {
-        if let callableInfo,
-           let closureRaw = callableInfo.captureArguments.first
-        {
-            return closureRaw
-        }
-        let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-        instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-        return zeroExpr
-    }
-
     /// Builds the single `closureRaw` slot for the `(fnPtr, closureRaw)` ABI:
     /// 2+ captures are packed into a boxed closure object (so the lambda body's
     /// `kk_array_get_inbounds` unpacking has something valid to read), a single
@@ -379,27 +363,27 @@ extension CallLowerer {
     /// collection-HOF-marked lambda must go through this — using
     /// `callableInfo.captureArguments.first` directly silently drops captures
     /// beyond the first once there are 2 or more.
-    private func makeClosureRawOrBoxedArgument(
+    func makeClosureRawOrBoxedArgument(
         callableInfo: KIRCallableValueInfo?,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        guard let callableInfo else {
-            return makeClosureRawArgument(callableInfo: nil, sema: sema, arena: arena, instructions: &instructions)
+        if let callableInfo,
+           let closureRaw = makeBoxedCallableCaptureArguments(
+               callableInfo: callableInfo,
+               sema: sema,
+               arena: arena,
+               interner: interner,
+               instructions: &instructions
+           ).first
+        {
+            return closureRaw
         }
-        let boxedCaptureArguments = makeBoxedCallableCaptureArguments(
-            callableInfo: callableInfo,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
-        if let boxedCaptureArgument = boxedCaptureArguments.first {
-            return boxedCaptureArgument
-        }
-        return makeClosureRawArgument(callableInfo: callableInfo, sema: sema, arena: arena, instructions: &instructions)
+        let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
+        instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+        return zeroExpr
     }
 
     func materializeNominalFunctionValue(
@@ -577,7 +561,7 @@ extension CallLowerer {
             type: sema.types.intType
         )
         instructions.append(.constValue(result: fnPtrExpr, value: .symbolRef(resolvedCallableInfo.symbol)))
-        let closureRaw = makeFunctionValueClosureRawArgument(
+        let closureRaw = makeClosureRawOrBoxedArgument(
             callableInfo: resolvedCallableInfo,
             sema: sema,
             arena: arena,
@@ -1439,28 +1423,6 @@ extension CallLowerer {
         }
 
         return loweredArguments
-    }
-
-    private func makeFunctionValueClosureRawArgument(
-        callableInfo: KIRCallableValueInfo,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID {
-        let boxedCaptureArguments = makeBoxedCallableCaptureArguments(
-            callableInfo: callableInfo,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
-        if let closureRaw = boxedCaptureArguments.first {
-            return closureRaw
-        }
-        let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-        instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-        return zeroExpr
     }
 
     func makeClosureThunkCallableAdapter(
