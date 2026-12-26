@@ -227,6 +227,34 @@ private func kirVtableSlotImplementationSymbol(for symbol: SymbolID, sema: SemaM
         ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: symbol)
 }
 
+private enum FunctionPointerRegistrationPrefix {
+    case one(KIRExprID)
+    case two(KIRExprID, KIRExprID)
+    case three(KIRExprID, KIRExprID, KIRExprID)
+}
+
+private func appendFunctionPointerRegistration<C: RangeReplaceableCollection>(
+    callee: @autoclosure () -> InternedString,
+    leading: FunctionPointerRegistrationPrefix,
+    function: SymbolID,
+    intType: TypeID,
+    arena: KIRArena,
+    instructions: inout C
+) where C.Element == KIRInstruction {
+    let functionExpr = arena.appendExpr(.symbolRef(function), type: intType)
+    instructions.append(.constValue(result: functionExpr, value: .symbolRef(function)))
+    let result = arena.appendTemporary(type: intType)
+    let registrationCallee = callee()
+    let arguments: [KIRExprID] = switch leading {
+    case let .one(first): [first, functionExpr]
+    case let .two(first, second): [first, second, functionExpr]
+    case let .three(first, second, third): [first, second, third, functionExpr]
+    }
+    instructions.append(.call(
+        callee: registrationCallee, arguments: arguments, result: result, canThrow: false
+    ))
+}
+
 func appendObjectVtableMethodRegistrations<C: RangeReplaceableCollection>(
     objectValue: KIRExprID,
     nominalSymbol: SymbolID,
@@ -290,15 +318,10 @@ func appendObjectVtableMethodRegistrations<C: RangeReplaceableCollection>(
             }
             let slotExpr = arena.appendExpr(.intLiteral(Int64(implementation.slot)), type: intType)
             instructions.append(.constValue(result: slotExpr, value: .intLiteral(Int64(implementation.slot))))
-            let methodFnExpr = arena.appendExpr(.symbolRef(registeredSymbol), type: intType)
-            instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(registeredSymbol)))
-            let registerResult = arena.appendTemporary(type: intType)
-            instructions.append(.call(
-                callee: registerCallee,
-                arguments: [objectValue, slotExpr, methodFnExpr],
-                result: registerResult,
-                canThrow: false
-            ))
+            appendFunctionPointerRegistration(
+                callee: registerCallee, leading: .two(objectValue, slotExpr), function: registeredSymbol,
+                intType: intType, arena: arena, instructions: &instructions
+            )
         }
     }
 
@@ -365,15 +388,10 @@ private func appendObjectAnyOverrideRegistration<C: RangeReplaceableCollection>(
     }
 
     let intType = sema.types.intType
-    let methodFnExpr = arena.appendExpr(.symbolRef(implementation), type: intType)
-    instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(implementation)))
-    let registerResult = arena.appendTemporary(type: intType)
-    instructions.append(.call(
-        callee: interner.intern(registrationName),
-        arguments: [objectValue, methodFnExpr],
-        result: registerResult,
-        canThrow: false
-    ))
+    appendFunctionPointerRegistration(
+        callee: interner.intern(registrationName), leading: .one(objectValue), function: implementation,
+        intType: intType, arena: arena, instructions: &instructions
+    )
 }
 
 func appendSamWrapperAnyEqualsHashCodeOverrideRegistrations<C: RangeReplaceableCollection>(
@@ -410,15 +428,10 @@ func appendSamWrapperAnyEqualsHashCodeOverrideRegistrations<C: RangeReplaceableC
         else {
             continue
         }
-        let methodFnExpr = arena.appendExpr(.symbolRef(implementation), type: intType)
-        instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(implementation)))
-        let registerResult = arena.appendTemporary(type: intType)
-        instructions.append(.call(
-            callee: registerCallee,
-            arguments: [objectValue, methodFnExpr],
-            result: registerResult,
-            canThrow: false
-        ))
+        appendFunctionPointerRegistration(
+            callee: registerCallee, leading: .one(objectValue), function: implementation,
+            intType: intType, arena: arena, instructions: &instructions
+        )
     }
 }
 
@@ -645,15 +658,10 @@ func appendObjectAnyToStringRegistration<C: RangeReplaceableCollection>(
     }
 
     let intType = sema.types.intType
-    let bridgeExpr = arena.appendExpr(.symbolRef(bridge), type: intType)
-    instructions.append(.constValue(result: bridgeExpr, value: .symbolRef(bridge)))
-    let registerResult = arena.appendTemporary(type: intType)
-    instructions.append(.call(
-        callee: interner.intern("kk_object_register_any_to_string"),
-        arguments: [objectValue, bridgeExpr],
-        result: registerResult,
-        canThrow: false
-    ))
+    appendFunctionPointerRegistration(
+        callee: interner.intern("kk_object_register_any_to_string"), leading: .one(objectValue), function: bridge,
+        intType: intType, arena: arena, instructions: &instructions
+    )
 }
 
 /// object allocation. ValueClassUnboxingPass removes the heap allocation and
@@ -689,15 +697,10 @@ func appendValueClassAnyToStringRegistration<C: RangeReplaceableCollection>(
     let intType = sema.types.intType
     let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
     instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
-    let bridgeExpr = arena.appendExpr(.symbolRef(bridge), type: intType)
-    instructions.append(.constValue(result: bridgeExpr, value: .symbolRef(bridge)))
-    let registerResult = arena.appendTemporary(type: intType)
-    instructions.append(.call(
-        callee: interner.intern("kk_value_class_register_any_to_string"),
-        arguments: [classIDExpr, bridgeExpr],
-        result: registerResult,
-        canThrow: false
-    ))
+    appendFunctionPointerRegistration(
+        callee: interner.intern("kk_value_class_register_any_to_string"), leading: .one(classIDExpr), function: bridge,
+        intType: intType, arena: arena, instructions: &instructions
+    )
 }
 
 /// Property-accessor keys in `layout.vtableSlots` are synthetic IDs (an
@@ -862,15 +865,10 @@ func appendObjectVtablePropertyAccessorRegistrations<C: RangeReplaceableCollecti
         }
         let slotExpr = arena.appendExpr(.intLiteral(Int64(implementation.slot)), type: intType)
         instructions.append(.constValue(result: slotExpr, value: .intLiteral(Int64(implementation.slot))))
-        let accessorFnExpr = arena.appendExpr(.symbolRef(accessorFn), type: intType)
-        instructions.append(.constValue(result: accessorFnExpr, value: .symbolRef(accessorFn)))
-        let registerResult = arena.appendTemporary(type: intType)
-        instructions.append(.call(
-            callee: registerCallee,
-            arguments: [objectValue, slotExpr, accessorFnExpr],
-            result: registerResult,
-            canThrow: false
-        ))
+        appendFunctionPointerRegistration(
+            callee: registerCallee, leading: .two(objectValue, slotExpr), function: accessorFn,
+            intType: intType, arena: arena, instructions: &instructions
+        )
     }
 }
 
@@ -1590,10 +1588,10 @@ func appendFactoryObjectVtableMethodRegistrations<C: RangeReplaceableCollection>
         )
         let slotExpr = arena.appendExpr(.intLiteral(Int64(slot)), type: intType)
         instructions.append(.constValue(result: slotExpr, value: .intLiteral(Int64(slot))))
-        let methodFnExpr = arena.appendExpr(.symbolRef(bridgeSymbol), type: intType)
-        instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(bridgeSymbol)))
-        let registerResult = arena.appendTemporary(type: intType)
-        instructions.append(.call(callee: registerCallee, arguments: [objectValue, slotExpr, methodFnExpr], result: registerResult, canThrow: false))
+        appendFunctionPointerRegistration(
+            callee: registerCallee, leading: .two(objectValue, slotExpr), function: bridgeSymbol,
+            intType: intType, arena: arena, instructions: &instructions
+        )
     }
 }
 
@@ -1755,16 +1753,10 @@ func appendObjectItableMethodRegistrations<C: RangeReplaceableCollection>(
             let methodSlotExpr = arena.appendExpr(.intLiteral(methodSlot), type: intType)
             instructions.append(.constValue(result: methodSlotExpr, value: .intLiteral(methodSlot)))
 
-            let methodFnExpr = arena.appendExpr(.symbolRef(bridgeSymbol), type: intType)
-            instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(bridgeSymbol)))
-
-            let registerMethodResult = arena.appendTemporary(type: intType)
-            instructions.append(.call(
-                callee: interner.intern("kk_object_register_itable_method"),
-                arguments: [objectValue, ifaceSlotExpr, methodSlotExpr, methodFnExpr],
-                result: registerMethodResult,
-                canThrow: false
-            ))
+            appendFunctionPointerRegistration(
+                callee: interner.intern("kk_object_register_itable_method"), leading: .three(objectValue, ifaceSlotExpr, methodSlotExpr), function: bridgeSymbol,
+                intType: intType, arena: arena, instructions: &instructions
+            )
         }
     }
 
