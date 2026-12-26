@@ -31,7 +31,6 @@ inductive RuntimeBuiltinCalleeDecision where
 def selectRuntimeBuiltinCallee
     (calleeKind : RuntimeBuiltinKind)
     (argumentCount : Nat)
-    (_firstArgumentKind : RuntimeBuiltinArgumentKind)
     (secondArgumentKind : RuntimeBuiltinArgumentKind) : RuntimeBuiltinCalleeDecision :=
   match calleeKind with
   | .other => .noRewrite
@@ -45,27 +44,27 @@ def selectRuntimeBuiltinCallee
 
 theorem primitiveArrayRequiresOneArgument
     (argumentCount : Nat)
-    (first second : RuntimeBuiltinArgumentKind)
+    (second : RuntimeBuiltinArgumentKind)
     (h : argumentCount ≠ 1) :
-    selectRuntimeBuiltinCallee .primitiveArray argumentCount first second = .noRewrite := by
+    selectRuntimeBuiltinCallee .primitiveArray argumentCount second = .noRewrite := by
   simp [selectRuntimeBuiltinCallee, h]
 
 theorem regexArityIsChecked
     (argumentCount : Nat)
-    (first second : RuntimeBuiltinArgumentKind)
+    (second : RuntimeBuiltinArgumentKind)
     (notOne : argumentCount ≠ 1)
     (notTwo : argumentCount ≠ 2) :
-    selectRuntimeBuiltinCallee .regex argumentCount first second = .noRewrite := by
+    selectRuntimeBuiltinCallee .regex argumentCount second = .noRewrite := by
   cases argumentCount <;> simp_all [selectRuntimeBuiltinCallee]
 
-theorem regexSetArgumentSelectsOptions (first : RuntimeBuiltinArgumentKind) :
-    selectRuntimeBuiltinCallee .regex 2 first .setLike = .regexOptions := by
-  cases first <;> decide
+theorem regexSetArgumentSelectsOptions :
+    selectRuntimeBuiltinCallee .regex 2 .setLike = .regexOptions := by
+  decide
 
-theorem regexNonSetArgumentSelectsOption (first second : RuntimeBuiltinArgumentKind)
+theorem regexNonSetArgumentSelectsOption (second : RuntimeBuiltinArgumentKind)
     (h : second ≠ .setLike) :
-    selectRuntimeBuiltinCallee .regex 2 first second = .regexOption := by
-  cases first <;> cases second <;> simp_all [selectRuntimeBuiltinCallee]
+    selectRuntimeBuiltinCallee .regex 2 second = .regexOption := by
+  cases second <;> simp_all [selectRuntimeBuiltinCallee]
 
 end ParserProofs
 

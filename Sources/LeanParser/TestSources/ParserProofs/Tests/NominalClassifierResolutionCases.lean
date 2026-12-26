@@ -1,4 +1,4 @@
-import ParserProofs.QualifiedClassifierPlans
+import SemaProofs.QualifiedClassifierPlans
 import ParserProofs.Runtime.InheritedNestedClassifiers
 import ParserProofs.SemaLookupImport
 
@@ -111,6 +111,21 @@ example :
       999
     ] = ⟨0, #[]⟩ := by
   decide
+
+
+-- Counted readers keep exact order, consume only declared words, and reject truncation.
+#guard (parseCandidates [99] 0).map (fun (xs, rest) => (xs.length, rest)) == some (0, [99])
+#guard (parseCandidates [300, kindClass, 1, 200, 0, 0, visibilityPublic, 1,
+  301, kindClass, 0, 200, 1, 1, visibilityPrivate, 0, 99] 2).map
+  (fun (xs, rest) => (xs.map (·.symbol), rest)) == some ([300, 301], [99])
+#guard (parseCandidates [300, kindClass, 1, 200, 0, 0, visibilityPublic] 1).isNone
+#guard (parseSupers [400, kindClass, 500, kindClass, 99] 2) == some ([(400, kindClass), (500, kindClass)], [99])
+#guard (parseSupers [99] 0) == some ([], [99])
+#guard (parseSupers [400] 1).isNone
+#guard (parseOwners [200, 0, 0, 400, 0, 0, 99] 2).map
+  (fun (xs, rest) => (xs.map (·.symbol), rest)) == some ([200, 400], [99])
+#guard (parseOwners [99] 0).map (fun (xs, rest) => (xs.length, rest)) == some (0, [99])
+#guard (parseOwners [200, 0] 1).isNone
 
 end ParserProofs.Tests.InheritedNestedClassifiers
 

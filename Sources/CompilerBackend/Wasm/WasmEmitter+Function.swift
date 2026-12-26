@@ -612,9 +612,23 @@ final class WasmFunctionEmission {
             offset = ctx.dataOffset(for: bytes)
             ctx.stringOffsetByLiteral[literal] = offset
         }
+        let cached: Int
+        if let existing = ctx.stringHandleGlobalByLiteral[literal] {
+            cached = existing
+        } else {
+            cached = ctx.module.addGlobal(initialValue: 0, name: "$__kk_literal_\(ctx.stringHandleGlobalByLiteral.count)")
+            ctx.stringHandleGlobalByLiteral[literal] = cached
+        }
+        code.globalGet(cached)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
         code.i64Const(offset)
         code.i64Const(Int64(bytes.count))
         code.call(ctx.emittedHelperIndex(for: "__kk_string_literal_from_utf8", argumentCount: 2))
+        code.call(ctx.emittedHelperIndex(for: "__kk_string_intern", argumentCount: 1))
+        code.globalSet(cached)
+        code.end()
+        code.globalGet(cached)
     }
 
     private static func wtf8Bytes(forKotlinLiteral string: String) -> [UInt8] {
@@ -1141,13 +1155,7 @@ final class WasmFunctionEmission {
             code.i64Const(interfaceTypeID)
             code.i64Const(Int64(methodSlot))
             code.call(ctx.emittedHelperIndex(for: "__kk_wasm_itable_lookup", argumentCount: 3))
-            code.localTee(scratchLocal)
-            code.op(WasmOpcode.i64Eqz)
-            code.openIf()
-            code.op(WasmOpcode.unreachable)
-            code.end()
-            code.localGet(scratchLocal)
-            code.op(WasmOpcode.i32WrapI64)
+            trapIfZeroThenWrapToI32()
         }
 
         let arity = 1 + arguments.count
@@ -1156,21 +1164,7 @@ final class WasmFunctionEmission {
         emitCallResult(result: result, canThrow: canThrow, thrownResult: thrownResult)
     }
 
-    /// Pushes `vtable[slot]` of the receiver as a funcref-table index (i32).
-    /// The vtable pointer lives in body slot 1 (base+8); a null vtable or an
-    /// empty slot traps instead of silently calling a wrong table entry.
-    private func emitVtableIndex(receiver: KIRExprID, slot: Int) {
-        resolveValue(receiver)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i64Load(offset: UInt64(WasmModuleContext.WasmLayout.vtableSlotOffset))
-        code.localTee(scratchLocal)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.op(WasmOpcode.unreachable)
-        code.end()
-        code.localGet(scratchLocal)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i64Load(offset: UInt64(slot * 8))
+    private func trapIfZeroThenWrapToI32() {
         code.localTee(scratchLocal)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
@@ -1180,43 +1174,38 @@ final class WasmFunctionEmission {
         code.op(WasmOpcode.i32WrapI64)
     }
 
+    private func pushVtablePointer(_ receiver: KIRExprID) {
+        resolveValue(receiver)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i64Load(offset: UInt64(WasmModuleContext.WasmLayout.vtableSlotOffset))
+        trapIfZeroThenWrapToI32()
+    }
+
+    /// Pushes `vtable[slot]` of the receiver as a funcref-table index (i32).
+    /// The vtable pointer lives in body slot 1 (base+8); a null vtable or an
+    /// empty slot traps instead of silently calling a wrong table entry.
+    private func emitVtableIndex(receiver: KIRExprID, slot: Int) {
+        pushVtablePointer(receiver)
+        code.i64Load(offset: UInt64(slot * 8))
+        trapIfZeroThenWrapToI32()
+    }
+
     /// Pushes `itable[interfaceSlot*stride + methodSlot]` of the receiver as a
     /// funcref-table index (i32). The itable buffer pointer lives in the
     /// vtable header at `vtableItablePtrOffset`; a null vtable, missing itable
     /// buffer, or empty slot traps rather than misdispatching.
     private func emitItableIndex(receiver: KIRExprID, interfaceSlot: Int, methodSlot: Int) {
-        resolveValue(receiver)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i64Load(offset: UInt64(WasmModuleContext.WasmLayout.vtableSlotOffset))
-        code.localTee(scratchLocal)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.op(WasmOpcode.unreachable)
-        code.end()
-        code.localGet(scratchLocal)
-        code.op(WasmOpcode.i32WrapI64)
+        pushVtablePointer(receiver)
         code.i32Const(Int32(WasmModuleContext.WasmLayout.vtableItablePtrOffset))
         code.op(WasmOpcode.i32Add)
         code.i64Load(offset: 0)
-        code.localTee(scratchLocal)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.op(WasmOpcode.unreachable)
-        code.end()
-        code.localGet(scratchLocal)
-        code.op(WasmOpcode.i32WrapI64)
+        trapIfZeroThenWrapToI32()
         code.i64Load(
             offset: UInt64(
                 (interfaceSlot * WasmModuleContext.WasmLayout.itableStride + methodSlot) * 8
             )
         )
-        code.localTee(scratchLocal)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.op(WasmOpcode.unreachable)
-        code.end()
-        code.localGet(scratchLocal)
-        code.op(WasmOpcode.i32WrapI64)
+        trapIfZeroThenWrapToI32()
     }
 }
 

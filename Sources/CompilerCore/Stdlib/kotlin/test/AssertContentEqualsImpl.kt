@@ -103,14 +103,6 @@ internal fun <T> assertArrayContentEquals(
 
 private fun <T> checkReferenceAndNullEquality(
     typeName: String,
-    message: String?,
-    expected: T?,
-    actual: T?,
-    contentToString: (T?) -> String
-): Boolean = checkReferenceAndNullEquality(typeName, { message }, expected, actual, contentToString)
-
-private fun <T> checkReferenceAndNullEquality(
-    typeName: String,
     lazyMessage: () -> String?,
     expected: T?,
     actual: T?,

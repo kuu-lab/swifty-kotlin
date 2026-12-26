@@ -1,5 +1,4 @@
-import ParserProofs.DelegatedPropertyPlanning
-import ParserProofs.PropertyAccessorToStub
+import ParserProofs.PropertyAccessAndDelegationPlans
 import ParserProofs.Runtime.SetterParameter
 import ParserProofs.SemaPropertiesDelegates
 import ParserProofs.ObjectAccessorScan
@@ -29,13 +28,17 @@ namespace ParserProofs.Tests.PropertyAccessorSlots
 
 open ParserProofs.PropertyAccessorSlots
 
-#eval plan [
-  { inheritedGetterSlot := some 0, inheritedSetterSlot := some 1, mutable := true },
-  { inheritedGetterSlot := none, inheritedSetterSlot := none, mutable := true },
-  { inheritedGetterSlot := none, inheritedSetterSlot := none, mutable := false }
-] 2
+example :
+    plan [
+      { inheritedGetterSlot := some 0, inheritedSetterSlot := some 1, mutable := true },
+      { inheritedGetterSlot := none, inheritedSetterSlot := none, mutable := true },
+      { inheritedGetterSlot := none, inheritedSetterSlot := none, mutable := false }
+    ] 2 = { assignments := [⟨0, some 1⟩, ⟨2, some 3⟩, ⟨4, none⟩], nextSlot := 5 } := by
+  decide
 
-#eval freshCount { inheritedGetterSlot := none, inheritedSetterSlot := none, mutable := true }
+example :
+    freshCount { inheritedGetterSlot := none, inheritedSetterSlot := none, mutable := true } = 2 := by
+  decide
 
 end ParserProofs.Tests.PropertyAccessorSlots
 
@@ -49,12 +52,12 @@ namespace ParserProofs.Tests.SetterParameter
 
 open ParserProofs.Runtime.SetterParameter
 
-example : run ⟨#[0, 6]⟩ = ⟨0, 0, #[]⟩ := by native_decide
-example : run ⟨#[1, 2, 6]⟩ = ⟨0, 0, #[]⟩ := by native_decide
+example : run ⟨#[0, 6]⟩ = ⟨0, 0, #[]⟩ := by decide +kernel
+example : run ⟨#[1, 2, 6]⟩ = ⟨0, 0, #[]⟩ := by decide +kernel
 example : run ⟨#[1, 0, 6, 1, 3, 5, 6, 4, 2, 6, 5, 6, 2]⟩ =
-    ⟨10, 0, #[2, 3, 9]⟩ := by native_decide
-example : run ⟨#[1, 6, 0, 5, 2, 6]⟩ = ⟨2, 5, #[]⟩ := by native_decide
-example : run ⟨#[1, 0, 5]⟩ = ⟨0, 3, #[2]⟩ := by native_decide
+    ⟨10, 0, #[2, 3, 9]⟩ := by decide +kernel
+example : run ⟨#[1, 6, 0, 5, 2, 6]⟩ = ⟨2, 5, #[]⟩ := by decide +kernel
+example : run ⟨#[1, 0, 5]⟩ = ⟨0, 3, #[2]⟩ := by decide +kernel
 
 end ParserProofs.Tests.SetterParameter
 

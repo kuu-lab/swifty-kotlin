@@ -1072,7 +1072,7 @@ extension ExprTypeChecker {
                 sema.bindings.markCollectionExpr(id)
                 return lhs
             }
-            if let diagnostic = resolved.diagnostic {
+            guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee else {
                 if let fallbackType = bindComparableUpperBoundOperatorFallback(
                     id,
                     op: op,
@@ -1090,31 +1090,8 @@ extension ExprTypeChecker {
                             "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
                             range: range
                         )
-                    } else {
+                    } else if let diagnostic = resolved.diagnostic {
                         ctx.sema.diagnostics.emit(diagnostic)
-                    }
-                }
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
-            }
-            guard let chosen = resolved.chosenCallee else {
-                if let fallbackType = bindComparableUpperBoundOperatorFallback(
-                    id,
-                    op: op,
-                    lhs: lhs,
-                    rhs: rhs,
-                    candidates: operatorCandidates,
-                    sema: sema
-                ) {
-                    return fallbackType
-                }
-                if lhs != sema.types.errorType, rhs != sema.types.errorType {
-                    if sema.types.nullability(of: lhs) == .nullable, op != .equal, op != .notEqual {
-                        ctx.sema.diagnostics.error(
-                            "KSWIFTK-SEMA-0026",
-                            "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
-                            range: range
-                        )
                     } else {
                         ctx.sema.diagnostics.error(
                             "KSWIFTK-SEMA-0002",
@@ -1366,55 +1343,39 @@ extension ExprTypeChecker {
             return sema.types.errorType
         }
 
+        func promotedArithmeticType() -> TypeID {
+            if lhs == doubleType || rhs == doubleType {
+                return doubleType
+            } else if lhs == floatType || rhs == floatType {
+                return floatType
+            } else if lhs == longType || rhs == longType {
+                return longType
+            } else if lhs == ulongType || rhs == ulongType {
+                return ulongType
+            } else if lhsIsUnsigned || rhsIsUnsigned {
+                return uintType
+            } else {
+                return intType
+            }
+        }
+
         switch op {
         case .add:
             if lhs == charType && (rhs == intType || rhsIsNothingOperand) {
                 type = charType
-            } else if lhs == doubleType || rhs == doubleType {
-                type = doubleType
-            } else if lhs == floatType || rhs == floatType {
-                type = floatType
-            } else if lhs == longType || rhs == longType {
-                type = longType
-            } else if lhs == ulongType || rhs == ulongType {
-                type = ulongType
-            } else if lhsIsUnsigned || rhsIsUnsigned {
-                type = uintType
             } else {
-                type = intType
+                type = promotedArithmeticType()
             }
         case .subtract:
             if lhs == charType && rhs == charType {
                 type = intType
             } else if lhs == charType && rhs == intType {
                 type = charType
-            } else if lhs == doubleType || rhs == doubleType {
-                type = doubleType
-            } else if lhs == floatType || rhs == floatType {
-                type = floatType
-            } else if lhs == longType || rhs == longType {
-                type = longType
-            } else if lhs == ulongType || rhs == ulongType {
-                type = ulongType
-            } else if lhsIsUnsigned || rhsIsUnsigned {
-                type = uintType
             } else {
-                type = intType
+                type = promotedArithmeticType()
             }
         case .multiply, .divide, .modulo:
-            if lhs == doubleType || rhs == doubleType {
-                type = doubleType
-            } else if lhs == floatType || rhs == floatType {
-                type = floatType
-            } else if lhs == longType || rhs == longType {
-                type = longType
-            } else if lhs == ulongType || rhs == ulongType {
-                type = ulongType
-            } else if lhsIsUnsigned || rhsIsUnsigned {
-                type = uintType
-            } else {
-                type = intType
-            }
+            type = promotedArithmeticType()
         case .equal, .notEqual, .identityEqual, .notIdentityEqual, .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
             type = boolType
         case .logicalAnd, .logicalOr:

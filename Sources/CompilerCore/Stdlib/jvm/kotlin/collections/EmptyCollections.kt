@@ -8,7 +8,7 @@ internal object RepositoryEmptyList: java.util.AbstractList<Any?>(), KMappedMark
     override val size: Int get() = 0
     fun size(): Int = 0
     override fun get(index: Int): Any? = throw IndexOutOfBoundsException("Empty list doesn't contain element at index $index.")
-    fun iterator(): Iterator<Any?> = RepositoryEmptyIterator
+    override fun iterator(): Iterator<Any?> = RepositoryEmptyIterator
     override fun listIterator(): java.util.ListIterator<Any?> = RepositoryEmptyIterator
     override fun listIterator(index: Int): java.util.ListIterator<Any?> {
         if (index != 0) throw IndexOutOfBoundsException("Index: $index")
@@ -19,8 +19,8 @@ internal object RepositoryEmptyList: java.util.AbstractList<Any?>(), KMappedMark
         return this as List<Any?>
     }
     fun add(element: Any?): Boolean { readOnlyCollection(); return false }
-    fun add(index: Int, element: Any?) { readOnlyCollection() }
-    fun set(index: Int, element: Any?): Any? { readOnlyCollection(); return null }
+    override fun add(index: Int, element: Any?) { readOnlyCollection() }
+    override fun set(index: Int, element: Any?): Any? { readOnlyCollection(); return null }
     fun remove(element: Any?): Boolean { readOnlyCollection(); return false }
     @kotlin.jvm.JvmName("remove")
     fun removeAt(index: Int): Any? { readOnlyCollection(); return null }
@@ -28,7 +28,7 @@ internal object RepositoryEmptyList: java.util.AbstractList<Any?>(), KMappedMark
     fun addAll(index: Int, elements: Collection<*>): Boolean { readOnlyCollection(); return false }
     fun removeAll(elements: Collection<*>): Boolean { readOnlyCollection(); return false }
     fun retainAll(elements: Collection<*>): Boolean { readOnlyCollection(); return false }
-    fun clear() { readOnlyCollection() }
+    override fun clear() { readOnlyCollection() }
 }
 
 internal object RepositoryEmptySet: java.util.AbstractSet<Any?>(), KMappedMarker, java.io.Serializable {

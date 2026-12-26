@@ -79,17 +79,11 @@ struct SequenceMutableListCompatibilityTests {
         #expect(interner.resolve(callee) == expectedLink)
         #expect(operands == [loweredReceiver])
         #expect(returned == result)
-        if expectedLink == "__kk_collection_toMutableList" {
-            #expect(instructions.count == 1)
-            #expect(!canThrow)
-            #expect(thrownResult == nil)
-        } else {
-            #expect(canThrow)
-            let thrown = try #require(thrownResult)
-            #expect(instructions.contains { instruction in
-                guard case let .rethrow(value) = instruction else { return false }
-                return value == thrown
-            })
-        }
+        #expect(canThrow)
+        let thrown = try #require(thrownResult)
+        #expect(instructions.contains { instruction in
+            guard case let .rethrow(value) = instruction else { return false }
+            return value == thrown
+        })
     }
 }

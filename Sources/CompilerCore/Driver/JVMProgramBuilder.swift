@@ -339,6 +339,17 @@ final class JVMProgramBuilder {
             }
         }
         let jvmPackage = try fileJvmPackageOverride(for: file, context: context)?.components(separatedBy: ".") ?? package
+        if context.options.stdlibOnly, let expected = context.jvmStdlibProducerFacades[file.fileID] {
+            let components = expected.components(separatedBy: "/")
+            guard let expectedName = components.last, components.allSatisfy(isIdentifier),
+                  Array(components.dropLast()) == jvmPackage else {
+                throw JVMFrontendError(message: "Invalid JVM stdlib producer facade " + expected + " for " + filename)
+            }
+            if !jvmNameAnnotations.isEmpty, facade != expectedName {
+                throw JVMFrontendError(message: "JVM stdlib producer facade conflicts with @file:JvmName in " + filename)
+            }
+            facade = expectedName
+        }
         return ((jvmPackage + [facade]).joined(separator: "/"), filename, isMultifileClass)
     }
 
@@ -1141,6 +1152,7 @@ final class JVMFunctionBuilder {
             return try binary(op, lhs, rhs, id)
         case let .unaryExpr(op, operand, _):
             if let call = try inlineCall([], receiver: operand, id: id)
+                ?? textLibraryCall([], receiver: operand, id: id)
                 ?? sourceCall([], receiver: operand, id: id) { return call.value }
             if op == .unaryMinus, case let .intLiteral(n, _) = arena.expr(operand), n == 2_147_483_648,
                try program.expressionType(id) == .int { return try constant(.int(.min), .int) }

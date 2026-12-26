@@ -1,0 +1,280 @@
+#if canImport(Testing)
+@testable import CompilerBackend
+@testable import CompilerCore
+import Foundation
+import Testing
+
+extension JVMBackendTests {
+    @Test
+    func relocatedFileFacadesKeepTheirLogicalKotlinPackageInBothMetadataFormats() throws {
+        let marker = JVMAnnotation(
+            descriptor: JVMMetadata.filePackageAnnotation,
+            values: [("kotlinSourcePackage", .constant(.string("kotlin.collections")))],
+            visible: false
+        )
+        var first = JVMProgram(
+            internalClassName: "kotlin/text/physicalproof/RelocatedProof",
+            sourceFileName: "Relocated.kt", functions: [], hasMain: false, moduleName: "relocation"
+        )
+        first.annotations = [marker]
+        var second = JVMClass(
+            name: "kotlin/text/zzproof/SecondProof", superclass: "java/lang/Object",
+            interfaces: [], access: 0x31, functions: [], properties: []
+        )
+        second.isFileFacade = true
+        second.annotations = [marker]
+        first.classes = [second]
+        let classIndex = JVMClassFile.ClassIndex(first)
+        for bytes in [
+            try JVMClassFile.emit(first, classIndex: classIndex),
+            try JVMClassFile.emit(second, program: first, classIndex: classIndex)
+        ] {
+            #expect(bytes.range(of: Data("kotlin.collections".utf8)) != nil)
+            #expect(bytes.range(of: Data(JVMMetadata.filePackageAnnotation.utf8)) == nil)
+        }
+        var parts = JVMMetadata.Proto()
+        parts.string(1, "kotlin.collections")
+        parts.string(5, "RelocatedProof")
+        parts.int(6, 0)
+        parts.string(5, "SecondProof")
+        parts.int(6, 1)
+        var module = JVMMetadata.Proto()
+        module.data(1, parts.bytes)
+        module.string(3, "kotlin.text.physicalproof")
+        module.string(3, "kotlin.text.zzproof")
+        #expect(Data(JVMMetadata.module(first).dropFirst(20)) == module.bytes)
+    }
+
+    @Test
+    func metadataFlagsAreEncodedIndependentlyOfClassfileAccess() throws {
+        let ownerName = "fixture/FlagOwner"
+        func method(
+            _ name: String, access: UInt16? = nil, parameters: [JVMValueType] = [],
+            parameterNames: [String] = [], result: JVMValueType = .unit,
+            isPrivate: Bool = false, isInternal: Bool = false, isAbstract: Bool = false
+        ) -> JVMFunction {
+            let instance = access.map { $0 & 0x0008 == 0 } ?? false
+            let types = (instance ? [.reference(ownerName, nullable: false)] : []) + parameters
+            var locals = types.enumerated().map { JVMValue(slot: $0.offset, type: $0.element) }
+            var instructions: [JVMInstruction] = [.returnValue(nil)]
+            if result == .int {
+                let value = JVMValue(slot: locals.count, type: .int)
+                locals.append(value)
+                instructions = [.constant(.int(0), value), .returnValue(value)]
+            }
+            if name == "<init>" {
+                var superInit = JVMForeignMethod(owner: "java/lang/Object", name: "<init>", descriptor: "()V",
+                    parameters: [], result: .unit, isStatic: false, isInterface: false, isAbstract: false)
+                superInit.isSpecial = true
+                instructions.insert(.foreignCall(superInit, receiver: locals[0], arguments: [], result: nil), at: 0)
+            }
+            var function = JVMFunction(reference: JVMFunctionReference(name: name, parameters: parameters, result: result),
+                isPrivate: isPrivate, locals: locals, parameterCount: types.count, instructions: isAbstract ? [] : instructions,
+                parameterNames: parameterNames, isInternal: isInternal)
+            function.access = access
+            function.isAbstract = isAbstract
+            function.isConstructor = name == "<init>"
+            return function
+        }
+
+        let marker = JVMAnnotation(descriptor: "Lfixture/Marker;")
+        var hiddenMethod = method("hidden", access: 0x001A, parameters: [.int], parameterNames: ["value"], isPrivate: true)
+        hiddenMethod.annotations = [marker]
+        hiddenMethod.parameterDefaultFlags = [true]
+        hiddenMethod.parameterAnnotations = [[marker]]
+        var callback = method("invoke", parameters: [.reference("kotlin/jvm/functions/Function0", nullable: false)],
+            parameterNames: ["block"], isInternal: true)
+        callback.isInline = true
+        callback.parameterRequiresNoinline = [true]
+        var tagged = method("tagged", parameters: [.int, .int], parameterNames: ["other"])
+        tagged.isInfix = true
+        tagged.isOperator = true
+        tagged.kotlinReceiver = .named("kotlin/Int", [], nullable: false)
+        tagged.parameterAnnotations = [[], [marker]]
+        var suspended = method("suspended")
+        suspended.isSuspend = true
+        var program = JVMProgram(internalClassName: "fixture/FlagsKt", sourceFileName: "Flags.kt",
+            functions: [hiddenMethod, callback, tagged, suspended], hasMain: false, moduleName: "FlagParity")
+        program.typeAliases = [JVMTypeAlias(name: "Alias", modifiers: [.internal], typeParameters: [],
+            underlyingType: .named("kotlin/Int", [], nullable: false), annotations: [marker])]
+
+        let getter = JVMForeignMethod(owner: ownerName, name: "getItem", descriptor: "()I", parameters: [],
+            result: .int, isStatic: false, isInterface: false, isAbstract: false)
+        let setter = JVMForeignMethod(owner: ownerName, name: "setItem", descriptor: "(I)V", parameters: [.int],
+            result: .unit, isStatic: false, isInterface: false, isAbstract: false)
+        var property = JVMProperty(name: "item", type: .int, getter: getter, setter: setter, modifiers: [])
+        property.customSetter = true
+        property.isGetterInline = true
+        property.isMovedFromInterfaceCompanion = true
+        property.annotationsMethod = JVMForeignMethod(owner: ownerName, name: "getItem$annotations", descriptor: "()V",
+            parameters: [], result: .unit, isStatic: true, isInterface: false, isAbstract: false)
+        var primaryConstructor = method("<init>", access: 0x0004, parameters: [.int], parameterNames: ["id"])
+        primaryConstructor.parameterDefaultFlags = [true]
+        primaryConstructor.parameterAnnotations = [[marker]]
+        var secondary = method("<init>", access: 0x0002, parameters: [.boolean], parameterNames: ["ignored"], isPrivate: true)
+        secondary.isSecondaryConstructor = true
+        let ownerMethods = [primaryConstructor, secondary, method("visible", access: 0x0004),
+            method("getItem", access: 0x0011, result: .int),
+            method("setItem", access: 0x0012, parameters: [.int], parameterNames: ["value"], isPrivate: true)]
+        let ownerType = JVMClass(name: ownerName, superclass: "java/lang/Object", interfaces: [], access: 0x0021,
+            functions: ownerMethods, properties: [property])
+        let contractType = JVMClass(name: "fixture/Contract", superclass: "java/lang/Object", interfaces: [], access: 0x0601,
+            functions: [method("abstractFun", access: 0x0401, isAbstract: true)], properties: [])
+        program.classes = [ownerType, contractType]
+
+        func declaration(_ bytecode: Data) throws -> (JVMClassInfo, [String], ProtoFields) {
+            var reader = JVMClassReader(bytes: Array(bytecode))
+            let info = try reader.read()
+            let annotation = try #require(info.annotations.first { $0.descriptor == "Lkotlin/Metadata;" })
+            func strings(_ element: String) throws -> [String] {
+                let value = try #require(annotation.values.first { $0.0 == element }?.1)
+                guard case let .array(entries) = value else { throw JVMClassReader.Invalid() }
+                return try entries.map { entry in
+                    guard case let .constant(.string(string)) = entry else { throw JVMClassReader.Invalid() }
+                    return string
+                }
+            }
+            let chunks = try strings("d1")
+            let limit = chunks.reduce(0) { $0 + $1.utf16.count }
+            let decoded = try LeanParser.decodeKotlinMetadata(chunks, limit: limit)
+            let data = try #require(decoded)
+            var cursor = ProtoCursor(data[...])
+            let size = try Int(cursor.readVarint())
+            _ = try cursor.readBytes(size)
+            return (info, try strings("d2"), try ProtoFields(data[cursor.position...]))
+        }
+
+        func named(_ name: String, in container: ProtoFields, field: Int, names: [String]) throws -> ProtoFields {
+            let records = try container.messages(field)
+            return try #require(records.first { record in
+                guard let index = record.int32(2).map(Int.init), names.indices.contains(index) else { return false }
+                return names[index] == name
+            })
+        }
+
+        let index = JVMClassFile.ClassIndex(program)
+        let (_, packageNames, package) = try declaration(JVMClassFile.emit(program, classIndex: index))
+        let hidden = try named("hidden", in: package, field: 3, names: packageNames)
+        let block = try named("invoke", in: package, field: 3, names: packageNames)
+        let infix = try named("tagged", in: package, field: 3, names: packageNames)
+        let suspend = try named("suspended", in: package, field: 3, names: packageNames)
+        let alias = try named("Alias", in: package, field: 5, names: packageNames)
+        #expect(hidden.int32(9) == 3)
+        #expect(try hidden.message(6)?.int32(1) == 3)
+        #expect(block.int32(9) == 1024)
+        #expect(try block.message(6)?.int32(1) == 8)
+        #expect(infix.int32(9) == 774)
+        #expect(try infix.message(6)?.int32(1) == 1)
+        #expect(suspend.int32(9) == 8198)
+        #expect(alias.int32(1) == 1)
+
+        let (classfile, classNames, owner) = try declaration(JVMClassFile.emit(ownerType, program: program, classIndex: index))
+        let visible = try named("visible", in: owner, field: 9, names: classNames)
+        let item = try named("item", in: owner, field: 10, names: classNames)
+        let constructors = try owner.messages(8)
+        let primary = try #require(constructors.first { $0.int32(1) == 4 })
+        #expect(try primary.message(2)?.int32(1) == 3)
+        #expect(constructors.contains { $0.int32(1) == 18 })
+        #expect(classfile.flags == 0x0021)
+        #expect(classfile.methods.contains { $0.name == "visible" && $0.isProtected && !$0.isFinal })
+        #expect(owner.int32(1) == 22)
+        #expect(visible.int32(9) == 20)
+        #expect(item.int32(11) == 1799)
+        #expect(item.int32(7) == 262)
+        #expect(item.int32(8) == 66)
+        #expect(item.int32(101) == 1)
+
+        let (interfaceFile, interfaceNames, contract) = try declaration(JVMClassFile.emit(contractType, program: program, classIndex: index))
+        let abstract = try named("abstractFun", in: contract, field: 9, names: interfaceNames)
+        #expect(interfaceFile.flags == 0x0601)
+        #expect(contract.int32(1) == 102)
+        #expect(contract.int32(104) == 1)
+        #expect(abstract.int32(9) == 38)
+    }
+}
+
+extension JVMBackendTests {
+    @Test
+    func kotlinMetadataEncodingsPreserveTypesAndDiagnostics() throws {
+        try withWorkspace { root in
+            try """
+                package fixture
+
+                abstract class NullableItems : List<String?>
+                """.write(to: root.appendingPathComponent("NullableItems.kt"), atomically: true, encoding: .utf8)
+            var expectedDiagnostics: [String]?
+            for legacy in [false, true] {
+                let dependency = root.appendingPathComponent(legacy ? "legacy" : "direct")
+                let compiled = try jvmTool(
+                    "kotlinc", ["-J-Dkotlin.jvm.serialization.use8to7=\(legacy)", "NullableItems.kt", "-d", dependency.path],
+                    root: root
+                )
+                try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+
+                let classFile = dependency.appendingPathComponent("fixture/NullableItems.class")
+                var reader = JVMClassReader(bytes: Array(try Data(contentsOf: classFile)))
+                let info = try reader.read()
+                let annotation = try #require(info.annotations.first { $0.descriptor == "Lkotlin/Metadata;" })
+                func strings(_ key: String) -> [String] {
+                    guard case let .array(values) = annotation.values.first(where: { $0.0 == key })?.1 else { return [] }
+                    return values.compactMap { value in
+                        guard case let .constant(.string(string)) = value else { return nil }
+                        return string
+                    }
+                }
+                let chunks = strings("d1")
+                let marker = try #require(chunks.first?.utf16.first)
+                #expect((marker != 0) == legacy)
+                var payload = JVMKotlinMetadataPayload()
+                payload.version = [2]
+                payload.data1 = chunks
+                payload.data2 = strings("d2")
+                let size = chunks.reduce(0) { $0 + $1.utf16.count } - (marker == 0 || marker == 0xFFFF ? 1 : 0)
+                try #require(size > 0)
+                #expect(try LeanParser.decodeKotlinMetadata(chunks, limit: size) != nil)
+                try payload.cacheDecodedPayload(limit: size)
+                let types = try payload.readOnlyCollectionSupertypes(byteLimit: size)
+                #expect(info.kotlinReadOnlyCollectionSupertypes == types)
+                #expect(types["java/util/List"] == "kotlin.collections.List<kotlin.String?>")
+                #expect(try LeanParser.decodeKotlinMetadata(chunks, limit: size - 1) == nil)
+                #expect(throws: JVMClassReader.Invalid.self) {
+                    try payload.readOnlyCollectionSupertypes(byteLimit: size - 1)
+                }
+                try payload.cacheDecodedPayload(limit: size - 1)
+                #expect(throws: JVMClassReader.Invalid.self) {
+                    try payload.readOnlyCollectionSupertypes(byteLimit: size - 1)
+                }
+
+                func consumer(access: String) -> String {
+                    """
+                        import fixture.NullableItems
+                        import java.util.Objects
+
+                        fun probe(items: NullableItems) {
+                            items.forEach { println(it\(access)length) }
+                            println(Objects.requireNonNull("x"))
+                        }
+                        """
+                }
+                let (_, accepted, safeDiagnostics) = try m22Build(
+                    root: root, sources: [("Safe.kt", consumer(access: "?."))],
+                    name: "\(legacy)-safe.jar", classpath: [dependency.path]
+                )
+                try #require(accepted == 0, "\(safeDiagnostics.map(\.message))")
+                let (_, rejected, unsafeDiagnostics) = try m22Build(
+                    root: root, sources: [("Unsafe.kt", consumer(access: "."))],
+                    name: "\(legacy)-unsafe.jar", classpath: [dependency.path]
+                )
+                #expect(rejected != 0)
+                let errors = unsafeDiagnostics.filter { $0.severity == .error }.map { "\($0.code) \($0.message)" }
+                #expect(errors.contains { $0.contains("nullable receiver") })
+                if let expectedDiagnostics {
+                    #expect(errors == expectedDiagnostics)
+                } else {
+                    expectedDiagnostics = errors
+                }
+            }
+        }
+    }
+}
+#endif

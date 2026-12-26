@@ -2,7 +2,11 @@ import Foundation
 import RuntimeCAtomics
 
 
-final class AtomicIntBox {
+final class AtomicIntBox: RuntimeErasedStringRenderable {
+    func runtimeErasedString() -> String {
+        String(load())
+    }
+
     private let storage: UnsafeMutablePointer<Int32>
 
     init(initial: Int) {
@@ -273,7 +277,11 @@ public func __kk_atomic_long_decrementAndFetch(_ receiver: Int) -> Int {
 
 
 /// Boolean values are stored as Int: 1 = true, 0 = false.
-final class AtomicBooleanBox {
+final class AtomicBooleanBox: RuntimeErasedStringRenderable {
+    func runtimeErasedString() -> String {
+        load() ? "true" : "false"
+    }
+
     private let storage: UnsafeMutablePointer<Int>
 
     init(initial: Bool) {
@@ -349,7 +357,11 @@ public func __kk_atomic_bool_compareAndExchange(_ receiver: Int, _ expect: Int, 
 }
 
 
-final class AtomicRefBox {
+final class AtomicRefBox: RuntimeErasedStringRenderable {
+    func runtimeErasedString() -> String {
+        runtimeElementToString(load())
+    }
+
     private let storage: UnsafeMutablePointer<Int>
 
     init(initial: Int) {
