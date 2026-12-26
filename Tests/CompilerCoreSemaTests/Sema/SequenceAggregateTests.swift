@@ -445,20 +445,20 @@ struct SequenceNaturalSortResolutionTests {
 }
 
 extension SequenceAggregateReceiverTypeTests {
-    @Test(arguments: ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"])
-    func typedReductionValuesRequireApplicableCallback(member: String) throws {
+    @Test(arguments: ["Sequence", "Set"], ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"])
+    func typedReductionValuesRequireApplicableCallback(receiver: String, member: String) throws {
         let indexed = member.contains("Indexed")
         let params = indexed ? "Int,Int,Int" : "Int,Int"
         let wrongParams = indexed ? "String,Int,Int" : "String,Int"
         for transform in ["(\(wrongParams))->Int", "(\(params))->String"] {
             _ = try semaContext(from: """
-                fun invalid(xs: Sequence<Int>, f:\(transform)) = xs.\(member)(f)
+                fun invalid(xs: \(receiver)<Int>, f:\(transform)) = xs.\(member)(f)
                 """, expecting: [.error(atLeast: true)], includeStdlib: true)
         }
     }
 
-    @Test(arguments: ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"])
-    func typedReductionValuesPreserveAccumulatorAndLexicalSelection(member: String) throws {
+    @Test(arguments: ["Sequence", "Set"], ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"])
+    func typedReductionValuesPreserveAccumulatorAndLexicalSelection(receiver: String, member: String) throws {
         let indexed = member.contains("Indexed")
         let nullable = member.hasSuffix("OrNull")
         let params = indexed ? "Int,Int,Int" : "Int,Int"
@@ -468,10 +468,10 @@ extension SequenceAggregateReceiverTypeTests {
         let suffix = nullable ? "?" : ""
         let ctx = try semaContext(from: """
             package probe
-            fun Sequence<Int>.\(member)(f:(\(wrongParams))->Int):String = "own:" + \(invoke)
-            fun a(xs:Sequence<Int>, f:(\(params))->Int):Int\(suffix) = xs.\(member)(f)
-            fun b(xs:Sequence<Int>, f:(\(wrongParams))->Int):String = xs.\(member)(f)
-            fun c(xs:Sequence<Int>, f:(\(wideParams))->Any) = xs.\(member)(f)
+            fun \(receiver)<Int>.\(member)(f:(\(wrongParams))->Int):String = "own:" + \(invoke)
+            fun a(xs:\(receiver)<Int>, f:(\(params))->Int):Int\(suffix) = xs.\(member)(f)
+            fun b(xs:\(receiver)<Int>, f:(\(wrongParams))->Int):String = xs.\(member)(f)
+            fun c(xs:\(receiver)<Int>, f:(\(wideParams))->Any) = xs.\(member)(f)
             """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -484,7 +484,8 @@ extension SequenceAggregateReceiverTypeTests {
             targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
             resultTypes.append(try #require(sema.bindings.exprType(for: call)))
         }
-        #expect(targets.sorted() == ["kotlin.sequences.\(member)", "kotlin.sequences.\(member)", "probe.\(member)"])
+        let owner = receiver == "Sequence" ? "kotlin.sequences" : "kotlin.collections"
+        #expect(targets.sorted() == ["\(owner).\(member)", "\(owner).\(member)", "probe.\(member)"])
         #expect(resultTypes.contains(nullable ? sema.types.nullableAnyType : sema.types.anyType))
     }
 }

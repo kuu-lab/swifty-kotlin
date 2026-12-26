@@ -648,7 +648,7 @@ extension CallTypeChecker {
 
     /// Typed named reduction values must preserve the declared S/T accumulator
     /// constraints instead of replacing S with the receiver element type.
-    func requiresDeclaredSequenceReductionValue(
+    func requiresDeclaredReductionValue(
         named name: InternedString, args: [CallArgument], receiverType: TypeID,
         ctx: TypeInferenceContext
     ) -> Bool {
@@ -658,14 +658,22 @@ extension CallTypeChecker {
                 || name == names.reduceIndexed || name == names.reduceIndexedOrNull,
               args.count == 1, case .nameRef = ctx.ast.arena.expr(args[0].expr),
               let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
-              receiver.args.count == 1, owner.fqName == names.kotlinSequenceFQName
+              receiver.args.count == 1
         else { return false }
-        return sema.symbols.lookupAll(fqName: Array(names.kotlinSequenceFQName.dropLast()) + [name]).contains { candidate in
+        let requiredReceiver: [InternedString]
+        if owner.fqName == names.kotlinSequenceFQName {
+            requiredReceiver = names.kotlinSequenceFQName
+        } else if owner.fqName == names.kotlinCollectionsSetFQName {
+            requiredReceiver = names.kotlinCollectionsIterableFQName
+        } else {
+            return false
+        }
+        return sema.symbols.lookupAll(fqName: Array(requiredReceiver.dropLast()) + [name]).contains { candidate in
             guard sema.symbols.isSourceBackedSymbol(candidate),
                   !sema.symbols.isSyntheticStubSymbol(candidate),
                   let signature = sema.symbols.functionSignature(for: candidate),
                   let receiver = signature.receiverType,
-                  resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == names.kotlinSequenceFQName,
+                  resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == requiredReceiver,
                   signature.parameterTypes.count == 1,
                   case .functionType = sema.types.kind(of: signature.parameterTypes[0])
             else { return false }
