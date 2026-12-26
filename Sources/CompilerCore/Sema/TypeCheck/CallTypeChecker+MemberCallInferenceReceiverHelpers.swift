@@ -191,7 +191,7 @@ extension CallTypeChecker {
                     return false
                 }
 
-                if let call, wouldPruneAnnotatedLambdaResult(
+                if let call, wouldPruneCompetingLambdaResults(
                     candidate: candidate, other: other, receiverType: actualReceiver, call: call
                 ) {
                     return false
@@ -297,10 +297,10 @@ extension CallTypeChecker {
         }
     }
 
-    /// Preserve an annotated selector until the ordinary overload
-    /// solver can check the lambda's result. Receiver specificity alone
+    /// Preserve competing selectors until the ordinary overload
+    /// solver can resolve ambiguity or refine the lambda's result. Receiver specificity alone
     /// cannot compare unrelated result types.
-    private func wouldPruneAnnotatedLambdaResult(
+    private func wouldPruneCompetingLambdaResults(
         candidate: SymbolID,
         other: SymbolID,
         receiverType: TypeID,
@@ -310,9 +310,7 @@ extension CallTypeChecker {
         guard call.args.count == 1,
               case .lambdaLiteral = call.ast.arena.expr(call.args[0].expr),
               !isDispatchMemberFunction(candidate, sema: sema),
-              !isDispatchMemberFunction(other, sema: sema),
-              hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: candidate, sema: sema)
-                  || hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: other, sema: sema)
+              !isDispatchMemberFunction(other, sema: sema)
         else { return false }
         func selector(_ symbol: SymbolID) -> FunctionType? {
             guard let signature = sema.symbols.functionSignature(for: symbol),
