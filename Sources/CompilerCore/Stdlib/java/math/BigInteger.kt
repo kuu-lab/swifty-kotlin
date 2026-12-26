@@ -858,6 +858,16 @@ private fun compareMagnitudes(first: String, second: String): Int {
     return 0
 }
 
+private fun reversedText(chars: CharArray, length: Int): String {
+    val result = CharArray(length)
+    var index = 0
+    while (index < length) {
+        result[index] = chars[length - 1 - index]
+        index++
+    }
+    return result.concatToString()
+}
+
 private fun addMagnitudes(first: String, second: String): String {
     val digits = CharArray(maxOf(first.length, second.length) + 1)
     var firstIndex = first.length - 1
@@ -878,13 +888,7 @@ private fun addMagnitudes(first: String, second: String): String {
         carry = sum / 10
         length++
     }
-    val result = CharArray(length)
-    var index = 0
-    while (index < length) {
-        result[index] = digits[length - 1 - index]
-        index++
-    }
-    return result.concatToString()
+    return reversedText(digits, length)
 }
 
 private fun subtractMagnitudes(first: String, second: String): String {
@@ -912,13 +916,7 @@ private fun subtractMagnitudes(first: String, second: String): String {
     while (length > 1 && digits[length - 1] == '0') {
         length--
     }
-    val result = CharArray(length)
-    var index = 0
-    while (index < length) {
-        result[index] = digits[length - 1 - index]
-        index++
-    }
-    return result.concatToString()
+    return reversedText(digits, length)
 }
 
 private fun multiplyByDigit(magnitude: String, digit: Int): String {
@@ -1171,11 +1169,5 @@ private fun toRadixDigits(magnitude: String, radix: Int): String {
             length--
         }
     }
-    val result = CharArray(count)
-    var index = 0
-    while (index < count) {
-        result[index] = chars[count - 1 - index]
-        index++
-    }
-    return result.concatToString()
+    return reversedText(chars, count)
 }
