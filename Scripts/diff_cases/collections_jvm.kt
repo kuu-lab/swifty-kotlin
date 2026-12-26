@@ -2379,6 +2379,44 @@ private fun caseSequenceIfEmpty() {
     }
 }
 
+private open class ArrayNaturalSortedBase(val score: Int, val label: String, private val trace: MutableList<String>) : Comparable<ArrayNaturalSortedBase> {
+    var update: (() -> Unit)? = null
+    override fun compareTo(other: ArrayNaturalSortedBase): Int {
+        trace.add("compare:$label:${other.label}")
+        val action = update
+        if (action != null) { update = null; action() }
+        if (label == "stop" || other.label == "stop") throw IllegalStateException("stop")
+        return score.compareTo(other.score)
+    }
+    override fun toString(): String = label
+}
+private class ArrayNaturalSortedKey(score: Int, label: String, trace: MutableList<String>) : ArrayNaturalSortedBase(score, label, trace)
+
+private fun chooseArrayNaturalSorted(descending: Boolean, values: Array<out ArrayNaturalSortedKey>): Boolean =
+    if (descending) values.isSortedDescending<ArrayNaturalSortedKey>() else values.isSorted<ArrayNaturalSortedKey>()
+
+private fun caseArrayNaturalSorted() {
+    for (descending in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        for (values in listOf(
+            emptyArray<ArrayNaturalSortedKey>(), arrayOf(ArrayNaturalSortedKey(1, "a", trace)),
+            arrayOf(ArrayNaturalSortedKey(1, "a", trace), ArrayNaturalSortedKey(2, "b", trace), ArrayNaturalSortedKey(2, "c", trace)),
+            arrayOf(ArrayNaturalSortedKey(3, "a", trace), ArrayNaturalSortedKey(2, "b", trace), ArrayNaturalSortedKey(1, "c", trace))
+        )) {
+            trace.clear()
+            println("${chooseArrayNaturalSorted(descending, values)}:$trace")
+        }
+        trace.clear()
+        try {
+            chooseArrayNaturalSorted(descending, arrayOf(ArrayNaturalSortedKey(1, "a", trace), ArrayNaturalSortedKey(2, "stop", trace), ArrayNaturalSortedKey(3, "c", trace)))
+        } catch (e: IllegalStateException) { println("${e.message}:$trace") }
+        trace.clear()
+        val values = arrayOf(ArrayNaturalSortedKey(if (descending) 3 else 1, "a", trace), ArrayNaturalSortedKey(2, "b", trace), ArrayNaturalSortedKey(if (descending) 1 else 3, "c", trace))
+        values[if (descending) 1 else 0].update = { values[2] = ArrayNaturalSortedKey(if (descending) 7 else -7, "changed", trace) }
+        println("${chooseArrayNaturalSorted(descending, values)}:$trace:${values.toList()}")
+    }
+}
+
 private fun caseMapOperatorShadowing() {
     val empty = linkedMapOf<String, Int>()
     for (item in empty) println(item)
@@ -6604,6 +6642,8 @@ fun main() {
     caseSequenceIfEmpty()
     println("[map_operator_shadowing]")
     caseMapOperatorShadowing()
+    println("[array_natural_sorted]")
+    caseArrayNaturalSorted()
     println("[list_to_map]")
     case_list_to_map()
     println("[iterable_reversed_snapshot]")
