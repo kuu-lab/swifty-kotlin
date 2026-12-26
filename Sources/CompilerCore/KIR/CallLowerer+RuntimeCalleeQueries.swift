@@ -58,6 +58,7 @@ extension CallLowerer {
         "__kk_sorted_set_last",
         "__kk_sorted_set_poll_first",
         "__kk_sorted_set_poll_last",
+        "__kk_sorted_set_descending_iterator",
         "__kk_sorted_map_first_key",
         "__kk_sorted_map_last_key",
         "__kk_sorted_map_first_entry",
