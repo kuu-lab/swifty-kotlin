@@ -407,66 +407,11 @@ extension CoroutineLoweringPass {
                 return flowExprIDs.insert(result.rawValue).inserted
             }
 
-            var symbolByExprRaw: [Int32: SymbolID] = [:]
-            var ambiguousSymbolExprRaws: Set<Int32> = []
-
-            for instruction in function.body {
-                guard case let .constValue(result, .symbolRef(symbol)) = instruction else {
-                    continue
-                }
-                let raw = result.rawValue
-                if let existing = symbolByExprRaw[raw], existing != symbol {
-                    _ = markAmbiguousSymbolExpr(
-                        raw,
-                        symbolByExprRaw: &symbolByExprRaw,
-                        ambiguousSymbolExprRaws: &ambiguousSymbolExprRaws
-                    )
-                } else if !ambiguousSymbolExprRaws.contains(raw) {
-                    symbolByExprRaw[raw] = symbol
-                }
-            }
-
-            var propagatedSymbols = true
-            while propagatedSymbols {
-                propagatedSymbols = false
-                for instruction in function.body {
-                    guard case let .copy(from, to) = instruction else {
-                        continue
-                    }
-
-                    let fromRaw = from.rawValue
-                    let toRaw = to.rawValue
-                    if ambiguousSymbolExprRaws.contains(fromRaw) {
-                        if markAmbiguousSymbolExpr(
-                            toRaw,
-                            symbolByExprRaw: &symbolByExprRaw,
-                            ambiguousSymbolExprRaws: &ambiguousSymbolExprRaws
-                        ) {
-                            propagatedSymbols = true
-                        }
-                        continue
-                    }
-                    guard let symbol = symbolByExprRaw[fromRaw],
-                          !ambiguousSymbolExprRaws.contains(toRaw)
-                    else {
-                        continue
-                    }
-                    if let existing = symbolByExprRaw[toRaw] {
-                        if existing != symbol,
-                           markAmbiguousSymbolExpr(
-                               toRaw,
-                               symbolByExprRaw: &symbolByExprRaw,
-                               ambiguousSymbolExprRaws: &ambiguousSymbolExprRaws
-                           )
-                        {
-                            propagatedSymbols = true
-                        }
-                    } else {
-                        symbolByExprRaw[toRaw] = symbol
-                        propagatedSymbols = true
-                    }
-                }
-            }
+            let symbolByExprRaw = propagatedSymbolReferences(
+                for: function,
+                interner: ctx.interner,
+                callableRefTagFunctionCallee: nil
+            )
 
             func flowRewriteCalleeTag(_ callee: InternedString) -> LeanFlowRewritePlanner.CalleeTag {
                 if callee == kkFlowCreateName { return .flowCreate }

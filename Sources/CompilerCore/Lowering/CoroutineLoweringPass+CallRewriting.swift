@@ -486,7 +486,7 @@ extension CoroutineLoweringPass {
     func propagatedSymbolReferences(
         for function: KIRFunction,
         interner: StringInterner,
-        callableRefTagFunctionCallee: InternedString
+        callableRefTagFunctionCallee: InternedString?
     ) -> [Int32: SymbolID] {
         var symbolByExprRaw: [Int32: SymbolID] = [:]
         var ambiguousSymbolExprRaws: Set<Int32> = []
@@ -554,6 +554,8 @@ extension CoroutineLoweringPass {
             case let .copy(from, to):
                 edge = (from, to)
             case let .call(_, callee, arguments, result, _, _, _, _):
+                // Copy-only Flow analysis must not follow or inspect callable wrappers.
+                guard let callableRefTagFunctionCallee else { continue }
                 let name = interner.resolve(callee)
                 guard callee == callableRefTagFunctionCallee
                     || name.hasPrefix("kk_function_create_")
