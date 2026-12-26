@@ -336,14 +336,16 @@ struct DeclarationPositionValidator {
             if modifiers.contains(.expect), !conflictCovered.contains(.expect) {
                 emitNotApplicable("expect", to: target, range: decl.range)
             }
+            if modifiers.contains(.lateinit),
+               nominal.kind == .interface || ((nominal.kind == .class || nominal.kind == .enum) && modifiers.contains(.abstract))
+            {
+                diagnostics?.error(
+                    "KSWIFTK-SEMA-0418",
+                    "'lateinit' modifier is not allowed on abstract properties.",
+                    range: decl.range
+                )
+            }
             if nominal.kind == .interface {
-                if modifiers.contains(.lateinit) {
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-0418",
-                        "'lateinit' modifier is not allowed on abstract properties.",
-                        range: decl.range
-                    )
-                }
                 if modifiers.contains(.private), !modifiers.contains(.abstract),
                    isImplicitlyAbstractInterfaceProperty(decl)
                 {
@@ -531,6 +533,13 @@ struct DeclarationPositionValidator {
         let message: String
         switch diagnostic {
         case .none:
+            return
+        case .ordinaryExtensionInitializer:
+            diagnostics?.error(
+                "KSWIFTK-SEMA-EXTENSION-PROPERTY-INITIALIZER",
+                "Extension property cannot be initialized because it has no backing field.",
+                range: decl.initializer.flatMap(astArena.exprRange) ?? decl.range
+            )
             return
         case .extensionNeedsAccessors:
             diagnostics?.error(
@@ -1243,7 +1252,7 @@ struct DeclarationPositionValidator {
         return plan.covered
     }
 
-    private func validateDuplicateTypeParamNames(_ typeParams: [TypeParamDecl], range: SourceRange) {
+    func validateDuplicateTypeParamNames(_ typeParams: [TypeParamDecl], range: SourceRange) {
         guard typeParams.count > 1 else { return }
         let input = DuplicateTypeParameterNamesInput(
             names: typeParams.map { UInt64(UInt32(bitPattern: $0.name.rawValue)) }

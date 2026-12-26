@@ -8,63 +8,52 @@ extension NativeEmitter.FunctionEmissionContext {
         var instructionWords: [UInt64] = [0]
         var referenceEligibilityByExpressionID: [Int32: Bool] = [:]
         for instruction in function.body {
-            switch instruction {
+            let entry: (kind: LeanGCRootFramePlanner.InstructionKind, expressions: [KIRExprID])? = switch instruction {
             case .nop, .beginBlock, .endBlock, .label(_), .jump(_), .returnUnit,
                  .endNonLocalReturnScope, .beginFinallyCleanup(_), .endFinallyCleanup,
                  .beginFinallyGuard, .endFinallyGuard:
-                break
+                nil
             case let .jumpIfEqual(lhs, rhs, _):
-                try appendGCRootFrameInstruction(.jumpIfEqual, expressions: [lhs, rhs],
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.jumpIfEqual, [lhs, rhs])
             case let .constValue(result, _):
-                try appendGCRootFrameInstruction(.constValue, expressions: [result],
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.constValue, [result])
             case let .binary(_, lhs, rhs, result):
-                try appendGCRootFrameInstruction(.binary, expressions: [lhs, rhs, result],
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.binary, [lhs, rhs, result])
             case let .unary(_, operand, result):
-                try appendGCRootFrameInstruction(.unary, expressions: [operand, result],
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.unary, [operand, result])
             case let .nullAssert(operand, result):
-                try appendGCRootFrameInstruction(.nullAssert, expressions: [operand, result],
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.nullAssert, [operand, result])
             case let .call(_, _, arguments, result, _, thrownResult, _, _):
-                try appendGCRootFrameInstruction(.call, expressions: arguments + [result, thrownResult].compactMap { $0 },
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.call, arguments + [result, thrownResult].compactMap { $0 })
             case let .virtualCall(_, _, receiver, arguments, result, _, thrownResult, _):
-                try appendGCRootFrameInstruction(.virtualCall, expressions: [receiver] + arguments + [result, thrownResult].compactMap { $0 },
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.virtualCall, [receiver] + arguments + [result, thrownResult].compactMap { $0 })
             case let .jumpIfNotNull(value, _):
-                try appendGCRootFrameInstruction(.jumpIfNotNull, expressions: [value],
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.jumpIfNotNull, [value])
             case let .copy(from, to):
-                try appendGCRootFrameInstruction(.copy, expressions: [from, to],
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.copy, [from, to])
             case let .storeGlobal(value, _):
-                try appendGCRootFrameInstruction(.storeGlobal, expressions: [value],
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.storeGlobal, [value])
             case let .loadGlobal(result, _):
-                try appendGCRootFrameInstruction(.loadGlobal, expressions: [result],
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.loadGlobal, [result])
             case let .rethrow(value):
-                try appendGCRootFrameInstruction(.rethrow, expressions: [value],
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.rethrow, [value])
             case let .returnValue(value):
-                try appendGCRootFrameInstruction(.returnValue, expressions: [value],
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.returnValue, [value])
             case let .resumeNonLocalReturn(value):
-                try appendGCRootFrameInstruction(.resumeNonLocalReturn, expressions: [value],
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.resumeNonLocalReturn, [value])
             case let .returnIfEqual(lhs, rhs):
-                try appendGCRootFrameInstruction(.returnIfEqual, expressions: [lhs, rhs],
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.returnIfEqual, [lhs, rhs])
             case let .nonLocalReturn(value, _):
-                try appendGCRootFrameInstruction(.nonLocalReturn, expressions: value.map { [$0] } ?? [],
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.nonLocalReturn, value.map { [$0] } ?? [])
             case let .beginNonLocalReturnScope(value, _, _):
-                try appendGCRootFrameInstruction(.beginNonLocalReturnScope, expressions: [value],
-                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+                (.beginNonLocalReturnScope, [value])
             }
+
+            guard let entry else { continue }
+            try appendGCRootFrameInstruction(
+                entry.kind, expressions: entry.expressions,
+                eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords
+            )
         }
         guard !parameterIndices.isEmpty || referenceEligibilityByExpressionID.values.contains(true) else { return }
         guard let rootPlan = LeanGCRootFramePlanner.plan(

@@ -1,8 +1,14 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
-    private func requiresDeclaredListSelectorAggregateShape() -> Bool {
-        guard receiverClassifier.isConcreteListLikeType(receiverType) else { return false }
+    private func requiresDeclaredCollectionSelectorAggregateShape() -> Bool {
+        let isNominalSet: Bool = {
+            guard let (classType, symbol) = resolveClassTypeSymbol(receiverType, sema: sema)
+            else { return false }
+            return classType.args.count == 1 && symbol.fqName == knownNames.kotlinCollectionsSetFQName
+        }()
+        guard receiverClassifier.isConcreteListLikeType(receiverType) || isNominalSet
+        else { return false }
         // sumOf has return-type overloads needing existing selector inference.
         // For sumBy/sumByDouble the declared selector signature suffices for
         // non-lambda values. All three must resolve unusual arity normally.
@@ -80,30 +86,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     // ordinary applicability, not a fabricated Any result.
                     if explicitTypeArgs.count == 2,
                        case .nameRef = ast.arena.expr(args[0].expr),
-                       let (receiverClass, receiverSymbol) = resolveClassTypeSymbol(receiverType, sema: sema),
-                       receiverClass.args.count == 1
+                       hasDeclaredZipTransformOverload()
                     {
-                        let kotlin = interner.intern("kotlin")
-                        let sequencePackage = interner.intern("sequences")
-                        let sequenceFQName = [kotlin, sequencePackage, interner.intern("Sequence")]
-                        let isNominalSequence = receiverSymbol.fqName == sequenceFQName
-                        let isNominalList = receiverSymbol.fqName == knownNames.kotlinCollectionsListFQName
-                        let package = isNominalSequence ? sequencePackage : interner.intern("collections")
-                        if (isNominalList || isNominalSequence),
-                           sema.symbols.lookupAll(fqName: [kotlin, package, calleeName]).contains(where: { candidate in
-                               guard sema.symbols.isSourceBackedSymbol(candidate),
-                                     !sema.symbols.isSyntheticStubSymbol(candidate),
-                                     let signature = sema.symbols.functionSignature(for: candidate),
-                                     signature.typeParameterSymbols.count == 2,
-                                     signature.parameterTypes.count == 1,
-                                     case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[0])
-                               else { return false }
-                               return transform.params.count == 2
-                           })
-                        {
-                            didReturnNil = true
-                            return nil
-                        }
+                        didReturnNil = true
+                        return nil
                     }
                     sema.bindings.bindExprType(id, type: sema.types.anyType)
                     return sema.types.anyType
@@ -116,7 +102,28 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                     sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
                 }
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
+                let actualArgumentType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
+                // A known primitive cannot be a binary transform. An already
+                // typed named function value also needs ordinary applicability
+                // for parameter types/arity and lexical overloads. Contextual
+                // literals and references keep their existing inference path.
+                let requiresDeclaredValueApplicability: Bool = switch sema.types.kind(
+                    of: sema.types.makeNonNullable(actualArgumentType)
+                ) {
+                case .primitive:
+                    true
+                case .functionType:
+                    if case .nameRef = ast.arena.expr(args[0].expr) { true } else { false }
+                default:
+                    false
+                }
+                if explicitTypeArgs.isEmpty,
+                   requiresDeclaredValueApplicability,
+                   hasDeclaredZipTransformOverload(allowNominalSet: true)
+                {
+                    didReturnNil = true
+                    return nil
+                }
                 let bodyType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
                     ?? inferredLambdaReturnType(argExpr: args[0].expr, ast: ast, sema: sema)
                 if isSequenceReceiver {
@@ -149,7 +156,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.sumOf:
-            if requiresDeclaredListSelectorAggregateShape() {
+            if requiresDeclaredCollectionSelectorAggregateShape() {
                 didReturnNil = true
                 return nil
             }
@@ -332,6 +339,30 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             break
         }
         return nil
+    }
+
+    private func hasDeclaredZipTransformOverload(allowNominalSet: Bool = false) -> Bool {
+        guard let (receiverClass, receiverSymbol) = resolveClassTypeSymbol(receiverType, sema: sema),
+              receiverClass.args.count == 1
+        else { return false }
+        let kotlin = interner.intern("kotlin")
+        let sequencePackage = interner.intern("sequences")
+        let sequenceFQName = [kotlin, sequencePackage, interner.intern("Sequence")]
+        let isNominalSequence = receiverSymbol.fqName == sequenceFQName
+        let isNominalList = receiverSymbol.fqName == knownNames.kotlinCollectionsListFQName
+        let isNominalSet = allowNominalSet && receiverSymbol.fqName == knownNames.kotlinCollectionsSetFQName
+        guard isNominalList || isNominalSequence || isNominalSet else { return false }
+        let package = isNominalSequence ? sequencePackage : interner.intern("collections")
+        return sema.symbols.lookupAll(fqName: [kotlin, package, calleeName]).contains { candidate in
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  !sema.symbols.isSyntheticStubSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.typeParameterSymbols.count == 2,
+                  signature.parameterTypes.count == 1,
+                  case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[0])
+            else { return false }
+            return transform.params.count == 2
+        }
     }
 }
 

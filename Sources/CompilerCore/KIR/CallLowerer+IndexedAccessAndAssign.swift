@@ -160,24 +160,10 @@ extension CallLowerer {
            let signature = sema.symbols.functionSignature(for: chosenGet),
            signature.receiverType != nil
         {
-            var loweredIndices: [KIRExprID] = []
-            for (position, indexExpr) in indices.enumerated() {
-                let rawIndexID = driver.lowerExpr(
-                    indexExpr,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers,
-                    instructions: &instructions
-                )
-                let laterIndices = indices.dropFirst(position + 1)
-                let indexID = needsEvaluationOrderFreeze(indexExpr, ast: ast, sema: sema)
-                    && anyExpressionMayMutateState(laterIndices, ast: ast)
-                    ? freezeEvaluationOrderOperand(rawIndexID, arena: arena, instructions: &instructions)
-                    : rawIndexID
-                loweredIndices.append(indexID)
-            }
+            let loweredIndices = lowerIndexedOperands(
+                indices, trailingValueExpr: nil, ast: ast, sema: sema, arena: arena, interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+            )
             let normalized = driver.callSupportLowerer.normalizedCallArguments(
                 providedArguments: loweredIndices,
                 callBinding: callBinding,
@@ -350,6 +336,44 @@ extension CallLowerer {
         exprIDs.contains { expressionMayMutateState($0, ast: ast) }
     }
 
+    func lowerIndexedOperands(
+        _ indices: [ExprID],
+        trailingValueExpr: ExprID?,
+        ast: ASTModule,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        instructions: inout [KIRInstruction]
+    ) -> [KIRExprID] {
+        var loweredIndices: [KIRExprID] = []
+        for (position, indexExpr) in indices.enumerated() {
+            let rawIndexID = driver.lowerExpr(
+                indexExpr,
+                ast: ast,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers,
+                instructions: &instructions
+            )
+            let shouldFreeze: Bool
+            if let trailingValueExpr {
+                let laterOperands = indices.dropFirst(position + 1) + [trailingValueExpr]
+                shouldFreeze = needsEvaluationOrderFreeze(indexExpr, ast: ast, sema: sema)
+                    && anyExpressionMayMutateState(laterOperands, ast: ast)
+            } else {
+                let laterIndices = indices.dropFirst(position + 1)
+                shouldFreeze = needsEvaluationOrderFreeze(indexExpr, ast: ast, sema: sema)
+                    && anyExpressionMayMutateState(laterIndices, ast: ast)
+            }
+            loweredIndices.append(shouldFreeze
+                ? freezeEvaluationOrderOperand(rawIndexID, arena: arena, instructions: &instructions)
+                : rawIndexID)
+        }
+        return loweredIndices
+    }
+
     func lowerIndexedAssignExpr(
         _ exprID: ExprID,
         receiverExpr: ExprID,
@@ -376,24 +400,10 @@ extension CallLowerer {
             ? freezeEvaluationOrderOperand(rawReceiverID, arena: arena, instructions: &instructions)
             : rawReceiverID
         assert(!indices.isEmpty, "indices must not be empty for indexed assign")
-        var loweredIndices: [KIRExprID] = []
-        for (position, indexExpr) in indices.enumerated() {
-            let rawIndexID = driver.lowerExpr(
-                indexExpr,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &instructions
-            )
-            let laterOperands = indices.dropFirst(position + 1) + [valueExpr]
-            let indexID = needsEvaluationOrderFreeze(indexExpr, ast: ast, sema: sema)
-                && anyExpressionMayMutateState(laterOperands, ast: ast)
-                ? freezeEvaluationOrderOperand(rawIndexID, arena: arena, instructions: &instructions)
-                : rawIndexID
-            loweredIndices.append(indexID)
-        }
+        let loweredIndices = lowerIndexedOperands(
+            indices, trailingValueExpr: valueExpr, ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+        )
         let valueID = driver.lowerExpr(
             valueExpr,
             ast: ast,

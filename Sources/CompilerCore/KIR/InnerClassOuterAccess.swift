@@ -351,18 +351,10 @@ func allocateAndRegisterConstructedObject(
             else {
                 continue
             }
-            let captureOffsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: intType)
-            instructions.append(.constValue(
-                result: captureOffsetExpr,
-                value: .intLiteral(Int64(fieldOffset))
-            ))
-            let captureSetResult = arena.appendTemporary(type: sema.types.anyType)
-            instructions.append(.call(
-                callee: interner.intern("kk_array_set"),
-                arguments: [allocatedObj, captureOffsetExpr, captureValue],
-                result: captureSetResult,
-                canThrow: true
-            ))
+            storeInstanceSlot(
+                allocatedObj, offset: Int64(fieldOffset), value: captureValue, offsetType: intType,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
         }
     }
     if sema.symbols.symbol(ownerNominalSymbol)?.flags.contains(.innerClass) == true {
@@ -389,6 +381,22 @@ func allocateAndRegisterConstructedObject(
     return allocatedObj
 }
 
+private func storeInstanceSlot(
+    _ object: KIRExprID, offset: Int64, value: KIRExprID, offsetType: TypeID,
+    sema: SemaModule, arena: KIRArena, interner: StringInterner,
+    instructions: inout [KIRInstruction]
+) {
+    let offsetExpr = arena.appendExpr(.intLiteral(offset), type: offsetType)
+    instructions.append(.constValue(result: offsetExpr, value: .intLiteral(offset)))
+    let storeResult = arena.appendTemporary(type: sema.types.anyType)
+    instructions.append(.call(
+        callee: interner.intern("kk_array_set"),
+        arguments: [object, offsetExpr, value],
+        result: storeResult,
+        canThrow: true
+    ))
+}
+
 func storeOuterInstanceLinkIfNeeded(
     allocatedObject: KIRExprID,
     innerClassSymbol: SymbolID,
@@ -413,15 +421,10 @@ func storeOuterInstanceLinkIfNeeded(
     else {
         return
     }
-    let offsetExpr = arena.appendExpr(.intLiteral(Int64(outerOffset)), type: sema.types.intType)
-    instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(outerOffset))))
-    let storeResult = arena.appendTemporary(type: sema.types.anyType)
-    instructions.append(.call(
-        callee: interner.intern("kk_array_set"),
-        arguments: [allocatedObject, offsetExpr, outerValue],
-        result: storeResult,
-        canThrow: true
-    ))
+    storeInstanceSlot(
+        allocatedObject, offset: Int64(outerOffset), value: outerValue, offsetType: sema.types.intType,
+        sema: sema, arena: arena, interner: interner, instructions: &instructions
+    )
 }
 
 func storeInheritedOuterInstanceLinks(
@@ -477,11 +480,9 @@ func storeInheritedOuterInstanceLinks(
                 interner: interner,
                 instructions: &instructions
             )
-            let ownerType = sema.types.make(.classType(ClassType(
-                classSymbol: outerOwner, args: [], nullability: .nonNull
-            )))
-            let objectRef = arena.appendExpr(.symbolRef(outerOwner), type: ownerType)
-            instructions.append(.constValue(result: objectRef, value: .symbolRef(outerOwner)))
+            let objectRef = emitObjectReference(
+                outerOwner, sema: sema, arena: arena, instructions: &instructions
+            )
             outerValue = objectRef
         }
         if outerValue == nil {
@@ -494,15 +495,10 @@ func storeInheritedOuterInstanceLinks(
             )
         }
         guard let outerValue else { continue }
-        let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-        instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
-        let storeResult = arena.appendTemporary(type: sema.types.anyType)
-        instructions.append(.call(
-            callee: interner.intern("kk_array_set"),
-            arguments: [allocatedObject, offsetExpr, outerValue],
-            result: storeResult,
-            canThrow: true
-        ))
+        storeInstanceSlot(
+            allocatedObject, offset: Int64(fieldOffset), value: outerValue, offsetType: sema.types.intType,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
     }
 }
 

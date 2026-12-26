@@ -12,36 +12,24 @@ extension CollectionLiteralConstructionLoweringPass {
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
         let callKind: LeanSequenceBuilderCallRewritePlanner.CallKind
-        if callee == lookup.kkSequenceBuilderBuildName {
-            callKind = .sequenceBuild
-        } else if callee == lookup.kkIteratorBuilderBuildName {
-            callKind = .iteratorBuild
-        } else if callee == lookup.yieldName {
-            callKind = .sequenceYield
-        } else if callee == lookup.yieldAllName {
-            callKind = .sequenceYieldAll
-        } else {
-            callKind = .other
+        switch callee {
+        case lookup.kkSequenceBuilderBuildName: callKind = .sequenceBuild
+        case lookup.kkIteratorBuilderBuildName: callKind = .iteratorBuild
+        case lookup.yieldName: callKind = .sequenceYield
+        case lookup.yieldAllName: callKind = .sequenceYieldAll
+        default: return false
         }
-        guard callKind != .other else { return false }
 
         let symbolInfo = symbol.flatMap { ctx.sema?.symbols.symbol($0) }
         let signature = symbol.flatMap { ctx.sema?.symbols.functionSignature(for: $0) }
         let expectedFQName: [InternedString]
         switch callKind {
-        case .sequenceYield:
+        case .sequenceYield, .sequenceYieldAll:
             expectedFQName = [
                 ctx.interner.intern("kotlin"),
                 ctx.interner.intern("sequences"),
                 ctx.interner.intern("SequenceScope"),
-                lookup.yieldName,
-            ]
-        case .sequenceYieldAll:
-            expectedFQName = [
-                ctx.interner.intern("kotlin"),
-                ctx.interner.intern("sequences"),
-                ctx.interner.intern("SequenceScope"),
-                lookup.yieldAllName,
+                callee,
             ]
         case .other, .sequenceBuild, .iteratorBuild:
             expectedFQName = []

@@ -31,9 +31,6 @@ public inline fun <T> Collection<T>?.isNullOrEmpty(): Boolean {
     return this == null || this.isEmpty()
 }
 
-@kotlin.internal.InlineOnly
-public inline fun <T> Collection<T>?.orEmpty(): Collection<T> = this ?: emptyList<T>()
-
 @Suppress("EXTENSION_SHADOWED_BY_MEMBER")
 @kotlin.internal.InlineOnly
 public inline fun <@kotlin.internal.OnlyInputTypes T> Collection<T>.containsAll(
