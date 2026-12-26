@@ -651,9 +651,8 @@ extension CallTypeChecker {
             }
             if let nestedOwner = nestedOwnerSymbols.first,
                let nestedOwnerKind = request.sema.symbols.symbol(nestedOwner)?.kind,
-               nestedOwnerKind == .enumClass
-                   || ((nestedOwnerKind == .object || nestedOwnerKind == .annotationClass)
-                       && !request.ast.arena.isExplicitCall(request.id))
+               (nestedOwnerKind == .enumClass || nestedOwnerKind == .object || nestedOwnerKind == .annotationClass),
+               !request.ast.arena.isExplicitCall(request.id)
             {
                 let nestedType = request.sema.types.make(.classType(ClassType(
                     classSymbol: nestedOwner,
