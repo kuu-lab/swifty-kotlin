@@ -147,14 +147,6 @@ public inline fun <K, V> Iterable<K>.associateWith(valueSelector: (K) -> V): Map
     return result as Map<K, V>
 }
 
-public fun <T> Iterable<Iterable<T>>.flatten(): List<T> {
-    val result = mutableListOf<T>()
-    for (element in this) {
-        for (nestedElement in element) result.add(nestedElement)
-    }
-    return result
-}
-
 @Suppress("UNCHECKED_CAST")
 public inline fun <T, K> Iterable<T>.groupBy(keySelector: (T) -> K): Map<K, List<T>> {
     val result = mutableMapOf<K, MutableList<T>>()
@@ -355,9 +347,8 @@ public fun <T> Iterable<T>.last(): T {
     return last as T
 }
 
-private fun checkAverageCountOverflow(count: Int): Int {
+private fun checkAverageCountOverflow(count: Int) {
     if (count < 0) throw ArithmeticException("Count overflow has happened.")
-    return count
 }
 
 @kotlin.jvm.JvmName("averageOfByte")
@@ -733,7 +724,6 @@ public inline fun <T> Iterable<T>.singleOrNull(predicate: (T) -> Boolean): T? {
             found = true
         }
     }
-    if (!found) return null
     return single
 }
 
@@ -863,20 +853,15 @@ internal fun <T, A : Appendable> appendJoinToAppendablePlain(
 ): A {
     buffer.append(prefix.toString())
     var count = 0
-    var hasMore = false
     while (iterator.hasNext()) {
         val element = iterator.next()
+        if (count > 0) buffer.append(separator.toString())
         if (limit >= 0 && count >= limit) {
-            hasMore = true
+            buffer.append(truncated.toString())
             break
         }
-        if (count > 0) buffer.append(separator.toString())
         buffer.append(element.toString())
         count++
-    }
-    if (hasMore) {
-        if (count > 0) buffer.append(separator.toString())
-        buffer.append(truncated.toString())
     }
     buffer.append(postfix.toString())
     return buffer
@@ -894,20 +879,15 @@ internal fun <T, A : Appendable> appendJoinToAppendableTransform(
 ): A {
     buffer.append(prefix.toString())
     var count = 0
-    var hasMore = false
     while (iterator.hasNext()) {
         val element = iterator.next()
+        if (count > 0) buffer.append(separator.toString())
         if (limit >= 0 && count >= limit) {
-            hasMore = true
+            buffer.append(truncated.toString())
             break
         }
-        if (count > 0) buffer.append(separator.toString())
         buffer.append(transform(element).toString())
         count++
-    }
-    if (hasMore) {
-        if (count > 0) buffer.append(separator.toString())
-        buffer.append(truncated.toString())
     }
     buffer.append(postfix.toString())
     return buffer

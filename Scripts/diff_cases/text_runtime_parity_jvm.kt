@@ -332,7 +332,24 @@ private fun caseCharSequenceSumOf() {
     println(sumEscape("ab")); println(sumEscape("ac"))
 }
 
+private class SharedSurrogatePairTrace(private val value: String) : CharSequence {
+    val trace = StringBuilder()
+    override val length: Int get() { trace.append("L;"); return value.length }
+    override fun get(index: Int): Char { trace.append("G$index;"); return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.substring(startIndex, endIndex)
+}
+
+private fun sharedSurrogatePairProbe() {
+    for (value in listOf("", "\uD800", "\uDC00", "\uD800\uDC00", "A\uD800\uDC00", "\uD800A", "\uDC00\uD800")) {
+        for (offset in listOf(Int.MIN_VALUE, -1, 0, 1, 2, Int.MAX_VALUE)) {
+            val source = SharedSurrogatePairTrace(value)
+            println("${source.hasSurrogatePairAt(offset)}:${source.trace}")
+        }
+    }
+}
+
 private fun caseOwnStdlibCharCompanionSurrogateConstants() {
+    sharedSurrogatePairProbe()
     observeOwnStdlibCharCompanionSurrogateConstants(Char.MAX_HIGH_SURROGATE.code)
     observeOwnStdlibCharCompanionSurrogateConstants(Char.MAX_LOW_SURROGATE.code)
     observeOwnStdlibCharCompanionSurrogateConstants(Char.MAX_SURROGATE.code)
@@ -398,7 +415,46 @@ private fun caseCharSequenceComparatorMaximum() {
     println(text.minWith(broad)); println(text.maxWith(broad))
 }
 
+private class SharedVisitTrace(val buffer: StringBuilder) : CharSequence {
+    val trace = StringBuilder()
+    override val length: Int get() { trace.append("L;"); return buffer.length }
+    override fun get(index: Int): Char { trace.append("G$index;"); return buffer[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = buffer.subSequence(startIndex, endIndex)
+}
+
+private fun sharedVisitExit(source: CharSequence): Int {
+    source.forEach { if (it == 'b') return 42 }
+    return -1
+}
+
+private fun sharedVisitIndexedExit(source: CharSequence): Int {
+    source.forEachIndexed { index, value -> if (value == 'b') return index }
+    return -1
+}
+
+private fun sharedVisitProbe() {
+    val first = SharedVisitTrace(StringBuilder("a\uD800\uDC00"))
+    val visited = mutableListOf<Int>()
+    first.forEach { visited.add(it.code); if (it == 'a') first.buffer.append('b') }
+    println("$visited:${first.trace}")
+    val second = SharedVisitTrace(StringBuilder("ab"))
+    val indexed = StringBuilder()
+    second.forEachIndexed { index, value -> indexed.append("$index:$value;"); if (index == 0) second.buffer.append('c') }
+    println("$indexed:${second.trace}")
+    val empty = SharedVisitTrace(StringBuilder())
+    empty.forEach { println("unexpected") }
+    empty.forEachIndexed { _, _ -> println("unexpected") }
+    println(empty.trace)
+    val exit = SharedVisitTrace(StringBuilder("abc"))
+    println("${sharedVisitExit(exit)}:${exit.trace}")
+    val indexedExit = SharedVisitTrace(StringBuilder("abc"))
+    println("${sharedVisitIndexedExit(indexedExit)}:${indexedExit.trace}")
+    val throwing = SharedVisitTrace(StringBuilder("abc"))
+    try { throwing.forEach { if (it == 'b') throw IllegalStateException("callback") } } catch (e: IllegalStateException) { println("${e.message}:${throwing.trace}") }
+}
+
 private fun caseInlineCharFunctions() {
+    sharedVisitProbe()
     checkTextRuntime('5'.isDigit(), "true")
     checkTextRuntime('a'.isLowerCase(), "true")
     checkTextRuntime('A'.isUpperCase(), "true")
@@ -499,7 +555,20 @@ private fun caseCharSequenceZipWithNextPairs() {
     println(text.zipWithNext { a, c -> c.code - a.code })
 }
 
+private fun sharedISOControlProbe() {
+    var count = 0
+    var sum = 0
+    for (code in 0..65535) {
+        val actual = code.toChar().isISOControl()
+        val expected = code <= 0x1F || code in 0x7F..0x9F
+        check(actual == expected)
+        if (actual) { count++; sum += code }
+    }
+    println("$count:$sum")
+}
+
 private fun caseCharIsDefined() {
+    sharedISOControlProbe()
     val results = mutableListOf<String>()
     observeDeclarationParity(results, 'A'.isDefined())
     observeDeclarationParity(results, '\u0378'.isDefined())
@@ -756,6 +825,26 @@ private fun caseOwnedM18TextOperationsUnicodeAndDefaults() {
     println("hello".substring(1)); println("hello".substring(endIndex = 4, startIndex = 1))
     println("hello".take(2)); println("hello".drop(2)); println("hello".takeLast(2)); println("hello".dropLast(2))
     println("\u00a0\u202f hi \t".trim()); println("xyhelloxy".trim('x', 'y'))
+    val trimEmpty = String(charArrayOf())
+    val trimUnchanged = String(charArrayOf('a', 'b'))
+    val trimMixed = "xyax"
+    val trimChars = charArrayOf('x', 'y', 'x')
+    println(trimEmpty.trim(chars = *trimChars) === trimEmpty)
+    println(trimEmpty.trimStart(*trimChars) === trimEmpty)
+    println(trimEmpty.trimEnd(chars = *trimChars) === "")
+    println(trimUnchanged.trim(*trimChars) === trimUnchanged)
+    println(trimUnchanged.trimStart(*trimChars) === trimUnchanged)
+    println(trimUnchanged.trimEnd(*trimChars) === trimUnchanged)
+    println(trimMixed.trim(chars = *trimChars))
+    println(trimMixed.trimStart(*trimChars))
+    println(trimMixed.trimEnd(chars = *trimChars))
+    println("xxxx".trim('x') === "")
+    println("xxxx".trimStart('x') === "")
+    println("xxxx".trimEnd('x') === "")
+    println("\uD800x\uDC00".trim('\uD800', '\uDC00').map { it.code })
+    println("\uD83D\uDE00x".trimStart('\uD83D').map { it.code })
+    println("x\uD83D\uDE00".trimEnd('\uDE00').map { it.code })
+    println("\u0000x\u0000".trim('\u0000').map { it.code })
     println("  hi ".trimStart()); println(" hi  ".trimEnd())
     println("\u00a0\u202f".isBlank()); println("".isEmpty()); println("x".isNotEmpty()); println("x".isNotBlank())
     println("Straße".uppercase()); println("İΣ".lowercase()); println("A😀B".reversed())
@@ -921,7 +1010,27 @@ private fun caseCharSequenceExtrema() {
     val unicode: CharSequence = "😀Z"; println(unicode.min().code); println(unicode.max().code)
 }
 
+private fun sharedDigitToCharProbe() {
+    for (digit in listOf(Int.MIN_VALUE, -1, 0, 9, 10, Int.MAX_VALUE)) {
+        try { println(digit.digitToChar()) } catch (e: IllegalArgumentException) { println(e.message) }
+    }
+    for (radix in 2..36) {
+        val rendered = StringBuilder()
+        for (digit in 0 until radix) rendered.append(digit.digitToChar(radix))
+        println("$radix:$rendered")
+        for (digit in listOf(Int.MIN_VALUE, -1, radix, Int.MAX_VALUE)) {
+            try { println(digit.digitToChar(radix)) } catch (e: IllegalArgumentException) { println(e.message) }
+        }
+    }
+    for (radix in listOf(Int.MIN_VALUE, 0, 1, 37, Int.MAX_VALUE)) {
+        for (digit in listOf(-1, 0, Int.MAX_VALUE)) {
+            try { println(digit.digitToChar(radix)) } catch (e: IllegalArgumentException) { println(e.message) }
+        }
+    }
+}
+
 private fun caseCharConversionAndCategories() {
+    sharedDigitToCharProbe()
     checkTextRuntime('a'.toByte(), "97")
     checkTextRuntime('\u00FF'.toByte(), "-1")
     checkTextRuntime('5'.isDigit(), "true")
