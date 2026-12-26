@@ -6,14 +6,16 @@
     "kotlin/collections/IterableToCollection.kt",
     "kotlin/collections/IterableComparatorExtrema/Collections.kt",
     "kotlin/collections/IterableFlatDestinations.kt",
-    "kotlin/collections/ArrayGetOrNull/Arrays.kt",
+    "kotlin/collections/ArrayGetOrNull/Arrays.kt.tmpl",
     "kotlin/collections/IterableFilterNotNullTo.kt",
     "kotlin/collections/ArraySliceArrayCollection.kt",
+    "kotlin/collections/CollectionNullableEnds.kt",
     "kotlin/collections/ArraySortedSet.kt",
     "kotlin/Pair/Pair.kt",
     "kotlin/collections/ArraySelectorExtrema.kt",
     "kotlin/collections/ArrayMapFilterDestinations.kt",
     "kotlin/collections/ArrayToPrimitiveArrays.kt",
+    "kotlin/text/CharSequenceEmptyQuantifiers.kt",
     "kotlin/collections/ArrayUnzip.kt",
     "kotlin/collections/ArrayPredicateCount.kt",
     "kotlin/collections/IterableUnzip.kt",
@@ -78,6 +80,7 @@
     "kotlin/collections/IterableAssociateDestinations.kt",
     "kotlin/collections/MapOrEmpty/Maps.kt",
     "kotlin/collections/ArrayFolds.kt",
+    "kotlin/collections/CollectionOrEmpty.kt",
     "kotlin/Unit.kt",
     "kotlin/collections/ArrayExplicitRandom.kt",
     "kotlin/collections/IterableIndexedReductions.kt",
@@ -107,6 +110,7 @@
     "kotlin/collections/ArrayMapIndexedNotNull.kt",
     "kotlin/collections/ArrayIterableSlice.kt",
     "kotlin/time/DurationEncoding.kt",
+    "kotlin/time/DurationParsing.kt",
     "kotlin/collections/ArrayAllEqual.kt",
     "kotlin/sequences/SequenceIfEmpty.kt",
     "kotlin/time/DurationUnit.kt",
@@ -982,6 +986,7 @@
       "path": "kotlin/collections/CollectionNullableEnds.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collection-nullable-ends.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
@@ -1359,14 +1364,14 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
-      "path": "kotlin/collections/ArrayGetOrNull/Arrays.kt",
+      "path": "kotlin/collections/ArrayGetOrNull/Arrays.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/array-get-or-null.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
       "commonSource": true
     },
     {
-      "path": "kotlin/collections/ArrayGetOrElse/Arrays.kt",
+      "path": "kotlin/collections/ArrayGetOrElse/Arrays.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/array-get-or-else.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
@@ -1733,6 +1738,13 @@
       "virtualPath": "<kswiftk-jvm>/text-quantifiers.kt",
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/text/StringsKt"
+    },
+    {
+      "path": "kotlin/text/CharSequenceEmptyQuantifiers.kt",
+      "virtualPath": "<kswiftk-jvm>/charsequence-empty-quantifiers.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
@@ -2365,6 +2377,13 @@
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/collections/CollectionOrEmpty.kt",
+      "virtualPath": "<kswiftk-jvm>/collection-or-empty.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
       "path": "kotlin/sequences/SequenceContains.kt",
