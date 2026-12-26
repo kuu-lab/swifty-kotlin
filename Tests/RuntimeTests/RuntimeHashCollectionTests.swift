@@ -5,6 +5,62 @@ import Testing
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeHashCollectionTests {
     @Test
+    func setVarargFactoriesKeepPrefixNullAndCountSemantics() throws {
+        let array = kk_array_new(4)
+        _ = kk_array_set(array, 0, 9, nil)
+        _ = kk_array_set(array, 1, runtimeNullSentinelInt, nil)
+        _ = kk_array_set(array, 2, 9, nil)
+        _ = kk_array_set(array, 3, 4, nil)
+
+        #expect(kk_set_of(array, 0) == emptySetSingletonRaw)
+        let single = try #require(runtimeSetBox(from: kk_set_of(array, 1)))
+        #expect(single.elements == [9])
+        #expect(single.isReadOnly)
+
+        let ordinaryRaw = kk_set_of(array, 2)
+        let ordinary = try #require(runtimeSetBox(from: ordinaryRaw))
+        #expect(ordinary.elements == [9, runtimeNullSentinelInt])
+        #expect(!ordinary.isReadOnly)
+        #expect(runtimeObjectTypeID(rawValue: ordinaryRaw) == linkedHashSetRuntimeTypeID)
+
+        let hashRaw = kk_hash_set_of(array, 99)
+        let hash = try #require(runtimeSetBox(from: hashRaw))
+        #expect(hash.elements == [9, runtimeNullSentinelInt, 4])
+        #expect(!hash.isReadOnly)
+        #expect(runtimeObjectTypeID(rawValue: hashRaw) == hashSetRuntimeTypeID)
+
+        let linkedRaw = kk_linked_hash_set_of(array, 3)
+        let linked = try #require(runtimeSetBox(from: linkedRaw))
+        #expect(linked.elements == [9, runtimeNullSentinelInt])
+        #expect(!linked.isReadOnly)
+        #expect(runtimeObjectTypeID(rawValue: linkedRaw) == linkedHashSetRuntimeTypeID)
+
+        let filtered = try #require(runtimeSetBox(from: kk_set_of_not_null(array, 99)))
+        #expect(filtered.elements == [9, 4])
+        #expect(!filtered.isReadOnly)
+        let filteredSingle = try #require(runtimeSetBox(from: kk_set_of_not_null_single(array, 2)))
+        #expect(filteredSingle.elements == [9])
+        #expect(filteredSingle.isReadOnly)
+        #expect(kk_set_of_not_null_single(0, 1) == emptySetSingletonRaw)
+        let onlyNull = kk_array_new(1)
+        _ = kk_array_set(onlyNull, 0, runtimeNullSentinelInt, nil)
+        #expect(kk_set_of_not_null_single(onlyNull, 1) == emptySetSingletonRaw)
+
+        let invalidSingle = try #require(runtimeSetBox(from: kk_set_of(0, 1)))
+        #expect(invalidSingle.elements.isEmpty)
+        #expect(invalidSingle.isReadOnly)
+        let negativeRaw = kk_set_of(array, -1)
+        let negative = try #require(runtimeSetBox(from: negativeRaw))
+        #expect(negative.elements.isEmpty)
+        #expect(!negative.isReadOnly)
+        #expect(runtimeObjectTypeID(rawValue: negativeRaw) == linkedHashSetRuntimeTypeID)
+        #expect(runtimeSetBox(from: kk_hash_set_of(0, 3))?.elements.isEmpty == true)
+        #expect(runtimeSetBox(from: kk_linked_hash_set_of(array, -1))?.elements.isEmpty == true)
+        #expect(runtimeSetBox(from: kk_set_of_not_null(array, -1))?.elements.isEmpty == true)
+        #expect(kk_set_of_not_null_single(array, -1) == emptySetSingletonRaw)
+    }
+
+    @Test
     func runtimeSetIndexUsesKotlinEqualityAndPreservesInsertionOrder() {
         let first = registerRuntimeObject(RuntimeStringBox("same"))
         let equivalent = registerRuntimeObject(RuntimeStringBox("same"))
@@ -51,6 +107,53 @@ struct RuntimeHashCollectionTests {
         #expect(map.remove(key: equivalent) == 20)
         #expect(map.keys == [7])
         #expect(map.values == [70])
+    }
+
+    @Test
+    func defaultedMapConstructorsPreserveCallbackAndLiveBacking() throws {
+        let probe: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { closure, key, _ in
+            guard let state = runtimeArrayBox(from: closure) else { return -1 }
+            state[0] += 1
+            return key + state[1]
+        }
+        let fn = unsafeBitCast(probe, to: Int.self)
+        let state = RuntimeArrayBox(length: 2)
+        state[1] = 100
+        let closure = registerRuntimeObject(state)
+        let constructors: [((Int, Int, Int) -> Int, Int64)] = [
+            (kk_map_withDefault, mapRuntimeTypeID),
+            (kk_mutable_map_withDefault, mutableMapRuntimeTypeID),
+        ]
+        for (make, typeID) in constructors {
+            let source = RuntimeMapBox(keys: [1], values: [10])
+            let sourceRaw = registerRuntimeObject(source)
+            for raw in [sourceRaw, 0, runtimeNullSentinelInt] {
+                let calls = state[0]
+                let defaultedRaw = make(raw, fn, closure)
+                let defaulted = try #require(runtimeMapBox(from: defaultedRaw))
+                #expect(runtimeObjectTypeID(rawValue: defaultedRaw) == typeID)
+                #expect(defaulted.defaultValueFnPtr == fn)
+                #expect(defaulted.defaultValueClosureRaw == closure)
+                #expect(state[0] == calls)
+                #expect(defaulted.keys == (raw == sourceRaw ? [1] : []))
+                #expect(defaulted.values == (raw == sourceRaw ? [10] : []))
+                #expect(kk_map_has_default(defaultedRaw) == 1)
+                var thrown = 99
+                #expect(kk_map_implicit_default(defaultedRaw, 7, &thrown) == 107)
+                #expect(thrown == 0)
+                #expect(state[0] == calls + 1)
+                if raw == sourceRaw {
+                    _ = source.put(key: 2, value: 20)
+                    #expect(defaulted.keys == [1, 2])
+                    #expect(defaulted.values == [10, 20])
+                    _ = defaulted.put(key: 3, value: 30)
+                    #expect(source.keys == [1, 2, 3])
+                    #expect(source.values == [10, 20, 30])
+                }
+            }
+            let noDefault = make(0, 0, 0)
+            #expect(kk_map_has_default(noDefault) == 0)
+        }
     }
 
     @Test

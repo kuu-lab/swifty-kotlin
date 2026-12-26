@@ -93,43 +93,6 @@ extension LeanParser {
     }
 }
 
-struct ArrayMemberFallbackDecision: Equatable {
-    let isSupported: Bool
-    let hasValidArity: Bool
-    let returnsCollection: Bool
-    let resultKind: UInt8
-}
-
-extension LeanParser {
-    private static let arrayMemberFallbackScalarBinding: ArrayMemberFallbackScalar? = {
-        ArrayMemberFallbackScalar(resolve: resolveFeatureSymbol)
-    }()
-
-    static func arrayMemberFallbackDecision(
-        memberTag: UInt8,
-        argumentCount: Int
-    ) -> ArrayMemberFallbackDecision? {
-        guard let argumentCount = UInt8(exactly: argumentCount),
-              let result = arrayMemberFallbackScalarBinding?.call(ArrayMemberFallbackInput(
-                  memberTag: memberTag,
-                  argumentCount: argumentCount
-              )),
-              result.supported <= 1,
-              result.arityValid <= 1,
-              result.returnsCollection <= 1,
-              result.resultKind <= 8
-        else {
-            return nil
-        }
-        return ArrayMemberFallbackDecision(
-            isSupported: result.supported == 1,
-            hasValidArity: result.arityValid == 1,
-            returnsCollection: result.returnsCollection == 1,
-            resultKind: result.resultKind
-        )
-    }
-}
-
 extension LeanParser {
     /// Closure capture decisions run through the generated word-ABI batch
     /// dispatch: a missing word batch entry or operation key disables only
@@ -243,8 +206,13 @@ extension LeanParser {
         let shouldRetry: Bool
     }
 
-    /// Runs the fixed-width contextual retry gate through the generated word
-    /// ABI. Boolean outputs are validated before they are exposed to Sema.
+    private static let compoundContextualGateScalarBinding =
+        CompoundContextualGateScalar(resolve: resolveFeatureSymbol)
+    private static let compoundContextualDiagnosticScalarBinding =
+        CompoundContextualDiagnosticScalar(resolve: resolveFeatureSymbol)
+
+    /// Runs the contextual retry gate through the generated scalar ABI.
+    /// Boolean outputs are validated before they are exposed to Sema.
     static func compoundContextualGate(
         isInferableNestedCall: Bool,
         originalIsError: Bool,
@@ -252,13 +220,13 @@ extension LeanParser {
         hasCandidates: Bool,
         originalResolutionClean: Bool
     ) -> CompoundContextualGateDecision? {
-        guard let result = runWordBatch([CompoundContextualGateInput(
+        guard let result = compoundContextualGateScalarBinding?.call(CompoundContextualGateInput(
             isInferableNestedCall: isInferableNestedCall ? 1 : 0,
             originalIsError: originalIsError ? 1 : 0,
             originalContainsNothing: originalContainsNothing ? 1 : 0,
             hasCandidates: hasCandidates ? 1 : 0,
             originalResolutionClean: originalResolutionClean ? 1 : 0
-        )])?.first, result.eligible <= 1, result.shouldRetry <= 1 else {
+        )), result.eligible <= 1, result.shouldRetry <= 1 else {
             return nil
         }
         return CompoundContextualGateDecision(
@@ -285,19 +253,19 @@ extension LeanParser {
         return (true, TypeID(rawValue: rawValue))
     }
 
-    /// Runs the retry-diagnostic restoration rule through the generated word ABI.
+    /// Runs the retry-diagnostic restoration rule through the generated scalar ABI.
     static func compoundContextualDiagnosticRestore(
         retryEmittedError: Bool,
         recoveredIsError: Bool,
         recoveredContainsError: Bool,
         hasRemovedDiagnostics: Bool
     ) -> Bool? {
-        guard let result = runWordBatch([CompoundContextualDiagnosticInput(
+        guard let result = compoundContextualDiagnosticScalarBinding?.call(CompoundContextualDiagnosticInput(
             retryEmittedError: retryEmittedError ? 1 : 0,
             recoveredIsError: recoveredIsError ? 1 : 0,
             recoveredContainsError: recoveredContainsError ? 1 : 0,
             hasRemovedDiagnostics: hasRemovedDiagnostics ? 1 : 0
-        )])?.first, result.restore <= 1 else {
+        )), result.restore <= 1 else {
             return nil
         }
         return result.restore == 1
@@ -506,7 +474,7 @@ extension LeanParser {
     static let implicitItLambdaExplicitItFlag: UInt64 = 4
 
     /// Runs the typed Lean graph scan. The input rows use the contract documented
-    /// in `ParserProofs/Runtime/ImplicitItUsage.lean`; node zero is the root.
+    /// in `ParserProofs/Runtime/ImplicitItAndLambdaSnapshotRuntime.lean`; node zero is the root.
     static func implicitItUsage(words: [UInt64]) -> Bool? {
         guard let result = runScan(ImplicitItUsageInput(words: words)), result.valid != 0 else {
             return nil
@@ -590,50 +558,29 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias ListViewMemberPredicate = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UnsafePointer<UInt8>?, Int
-    ) -> UInt8
-    private typealias ListViewNamePredicate = @convention(c) (UnsafePointer<UInt8>?, Int) -> UInt8
-
-    private static let listViewMemberEntry = featureSymbol(
-        "kswiftk_lean_parser_list_view_member_needs_check", as: ListViewMemberPredicate.self
-    )
-    private static let listViewBridgeEntry = featureSymbol(
-        "kswiftk_lean_parser_list_view_bridge_checks_itself", as: ListViewNamePredicate.self
-    )
-    private static let listViewArgumentEntry = featureSymbol(
-        "kswiftk_lean_parser_list_view_argument_needs_check", as: ListViewNamePredicate.self
-    )
-
     static func listViewMemberNeedsCheck(owner: String, member: String) -> Bool {
-        guard let entry = listViewMemberEntry else {
-            preconditionFailure("Lean ListView member classification is unavailable")
-        }
-        var owner = owner
-        var member = member
-        let result = owner.withUTF8 { ownerBytes in
-            member.withUTF8 { memberBytes in
-                entry(ownerBytes.baseAddress, ownerBytes.count, memberBytes.baseAddress, memberBytes.count)
-            }
-        }
-        precondition(result <= 1, "Lean could not classify the ListView member")
-        return result == 1
+        var bytes = Array(owner.utf8)
+        let ownerByteCount = UInt64(bytes.count)
+        bytes.append(contentsOf: member.utf8)
+        guard let result = runScan(ListViewMemberCheckInput(bytes: bytes, ownerByteCount: ownerByteCount)),
+              result.valid
+        else { preconditionFailure("Lean could not classify the ListView member") }
+        return result.needsCheck
     }
 
     static func listViewBridgeChecksItself(_ name: String) -> Bool {
-        classifyListViewABIName(name, with: listViewBridgeEntry)
+        classifyListViewABIName(name, isBridge: true)
     }
 
     static func listViewArgumentNeedsCheck(_ name: String) -> Bool {
-        classifyListViewABIName(name, with: listViewArgumentEntry)
+        classifyListViewABIName(name, isBridge: false)
     }
 
-    private static func classifyListViewABIName(_ name: String, with entry: ListViewNamePredicate?) -> Bool {
-        guard let entry else { preconditionFailure("Lean ListView ABI classification is unavailable") }
-        var name = name
-        let result = name.withUTF8 { entry($0.baseAddress, $0.count) }
-        precondition(result <= 1, "Lean could not classify the ListView ABI name")
-        return result == 1
+    private static func classifyListViewABIName(_ name: String, isBridge: Bool) -> Bool {
+        guard let result = runScan(ListViewABINameCheckInput(bytes: Array(name.utf8), isBridge: isBridge)),
+              result.valid
+        else { preconditionFailure("Lean could not classify the ListView ABI name") }
+        return result.needsCheck
     }
 }
 

@@ -28,9 +28,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         switch calleeName {
         case knownNames.zipWithNext:
             if args.isEmpty {
+                // The declared pair overload has one receiver type parameter.
+                // Resolve explicit arguments against that declaration rather
+                // than silently yielding Any and losing the selected symbol.
                 guard explicitTypeArgs.isEmpty else {
-                    sema.bindings.bindExprType(id, type: sema.types.anyType)
-                    return sema.types.anyType
+                    didReturnNil = true
+                    return nil
                 }
                 if let pairSymbol = sema.symbols.lookupByShortName(interner.intern("Pair")).first {
                     let pairType = sema.types.make(.classType(ClassType(
@@ -71,11 +74,43 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     )
                 }
             } else {
+                // Neither stdlib overload takes multiple value arguments.
+                // A lexical overload may, so ordinary resolution must decide.
                 guard args.count == 1 else {
-                    sema.bindings.bindExprType(id, type: sema.types.anyType)
-                    return sema.types.anyType
+                    didReturnNil = true
+                    return nil
                 }
                 guard explicitTypeArgs.count <= 1 else {
+                    // The declared transform overload has both receiver and
+                    // result type parameters. A named function value needs
+                    // ordinary applicability, not a fabricated Any result.
+                    if explicitTypeArgs.count == 2,
+                       case .nameRef = ast.arena.expr(args[0].expr),
+                       let (receiverClass, receiverSymbol) = resolveClassTypeSymbol(receiverType, sema: sema),
+                       receiverClass.args.count == 1
+                    {
+                        let kotlin = interner.intern("kotlin")
+                        let sequencePackage = interner.intern("sequences")
+                        let sequenceFQName = [kotlin, sequencePackage, interner.intern("Sequence")]
+                        let isNominalSequence = receiverSymbol.fqName == sequenceFQName
+                        let isNominalList = receiverSymbol.fqName == knownNames.kotlinCollectionsListFQName
+                        let package = isNominalSequence ? sequencePackage : interner.intern("collections")
+                        if (isNominalList || isNominalSequence),
+                           sema.symbols.lookupAll(fqName: [kotlin, package, calleeName]).contains(where: { candidate in
+                               guard sema.symbols.isSourceBackedSymbol(candidate),
+                                     !sema.symbols.isSyntheticStubSymbol(candidate),
+                                     let signature = sema.symbols.functionSignature(for: candidate),
+                                     signature.typeParameterSymbols.count == 2,
+                                     signature.parameterTypes.count == 1,
+                                     case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[0])
+                               else { return false }
+                               return transform.params.count == 2
+                           })
+                        {
+                            didReturnNil = true
+                            return nil
+                        }
+                    }
                     sema.bindings.bindExprType(id, type: sema.types.anyType)
                     return sema.types.anyType
                 }

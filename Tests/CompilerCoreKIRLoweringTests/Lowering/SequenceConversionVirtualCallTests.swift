@@ -1,4 +1,5 @@
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Testing
 
 @Suite
@@ -11,10 +12,14 @@ struct SequenceConversionVirtualCallTests {
 
         case chunked, chunkedExpandedTransform, unzip, partition
         case groupBy, associate, associateBy, associateWith
+        case zipWithNext, zipWithNextTransform
+        case zip, zipTransform, zipExpandedTransform
         case plus, plusCollection, plusElement, minus, minusElement
 
         var name: String {
             switch self {
+            case .zipTransform, .zipExpandedTransform: "zip"
+            case .zipWithNextTransform: "zipWithNext"
             case .plusCollection: "plus"
             case .chunkedExpandedTransform: "chunked"
             case .shuffledWithRandom: "shuffled"
@@ -27,7 +32,9 @@ struct SequenceConversionVirtualCallTests {
             switch self {
             case .shuffledWithRandom, .map, .filter, .flatMap, .flatMapIndexed, .chunked,
                  .plus, .plusCollection, .plusElement, .minus, .minusElement, .partition,
-                 .groupBy, .associate, .associateBy, .associateWith: 1
+                 .groupBy, .associate, .associateBy, .associateWith, .zipWithNextTransform, .zip: 1
+            case .zipTransform: 2
+            case .zipExpandedTransform: 3
             case .chunkedExpandedTransform: 3
             default: 0
             }
@@ -52,7 +59,8 @@ struct SequenceConversionVirtualCallTests {
         var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
         switch shape {
         case .asSequence, .chunked, .chunkedExpandedTransform, .unzip, .partition,
-             .groupBy, .associate, .associateBy, .associateWith:
+             .groupBy, .associate, .associateBy, .associateWith, .zipWithNext, .zipWithNextTransform,
+             .zip, .zipTransform, .zipExpandedTransform:
             state.listExprIDs.insert(receiver.rawValue)
         case .requireNoNullsWithoutTracking: break
         default:
@@ -132,6 +140,39 @@ struct SequenceConversionVirtualCallTests {
         ))
         #expect(emitted.isEmpty)
         #expect(!state.listExprIDs.contains(result.rawValue))
+    }
+
+    @Test(arguments: [false, true])
+    func listZipStillLegalizesKnownDirectCalls(hasTransform: Bool) {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let module = KIRModule(files: [], arena: arena)
+        let context = makeKIRContext(interner: interner)
+        let lookup = CollectionLiteralLookupTables(interner: interner)
+        let pass = CollectionLiteralConstructionLoweringPass(
+            sourceBackedPreservation: SourceBackedCallPreservationPolicy()
+        )
+        let receiver = arena.appendTemporary(type: nil)
+        let other = arena.appendTemporary(type: nil)
+        let result = arena.appendTemporary(type: nil)
+        let thrown = arena.appendTemporary(type: nil)
+        let arguments = [receiver, other]
+            + (hasTransform ? [arena.appendTemporary(type: nil), arena.appendTemporary(type: nil)] : [])
+        var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+        state.listExprIDs.insert(receiver.rawValue)
+        var emitted = KIRLoweringEmitContext()
+
+        #expect(pass.rewriteTransformHigherOrderCollectionCall(
+            callee: interner.intern("zip"), arguments: arguments, result: result,
+            canThrow: hasTransform, thrownResult: hasTransform ? thrown : nil,
+            module: module, ctx: context, lookup: lookup, state: &state, loweredBody: &emitted
+        ))
+        let target = hasTransform ? lookup.kkListZipTransformBridgeName : lookup.kkListZipBridgeName
+        #expect(emitted.contains { instruction in
+            guard case let .call(_, callee, args, _, canThrow, thrownResult, _, _) = instruction else { return false }
+            return callee == target && args == arguments && canThrow == hasTransform
+                && thrownResult == (hasTransform ? thrown : nil)
+        })
     }
 
 }
