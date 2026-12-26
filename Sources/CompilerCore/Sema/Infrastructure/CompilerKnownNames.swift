@@ -1674,8 +1674,6 @@ package struct KnownCompilerNames {
             "minOfOrNull",
             "maxWith",
             "minWith",
-            "maxWithOrNull",
-            "minWithOrNull",
             "maxOfWith",
             "minOfWith",
             "maxOfWithOrNull",
