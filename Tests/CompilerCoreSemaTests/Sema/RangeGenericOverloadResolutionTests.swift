@@ -185,4 +185,16 @@ struct RangeGenericOverloadResolutionTests {
         ], includeStdlib: false)
     }
 
+    @Test
+    func bootstrapPredicateExtremaRequireDeclarationsWhenUnwired() throws {
+        _ = try semaContext(from: """
+        fun first() = (1..3).first { it > 1 }
+        fun last() = (1..3 step 2).last { it > 1 }
+        fun firstOrNull() = (1u..3u).firstOrNull { it > 2u }
+        fun lastOrNull() = (1uL..3uL step 2L).lastOrNull { it > 2uL }
+        fun firstWithoutPredicate() = (1..3).first()
+        fun lastWithoutPredicate() = (1uL..3uL step 2L).last()
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 4)], includeStdlib: false)
+    }
+
 }
