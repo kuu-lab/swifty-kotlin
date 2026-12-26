@@ -149,7 +149,31 @@ private func kirDeclaredOverrideProperty(
     return nil
 }
 
+private func kirPropertyAccessor(
+    _ kind: PropertyAccessorKind,
+    for property: SymbolID,
+    sema: SemaModule
+) -> SymbolID {
+    switch kind {
+    case .getter:
+        return sema.symbols.extensionPropertyGetterAccessor(for: property)
+            ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property)
+    case .setter:
+        return sema.symbols.extensionPropertySetterAccessor(for: property)
+            ?? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: property)
+    }
+}
+
 func kirFindOverridePropertyGetter(
+    for interfaceProperty: SymbolID,
+    in nominalSymbol: SymbolID,
+    sema: SemaModule
+) -> SymbolID? {
+    kirFindOverridePropertyAccessor(.getter, for: interfaceProperty, in: nominalSymbol, sema: sema)
+}
+
+private func kirFindOverridePropertyAccessor(
+    _ kind: PropertyAccessorKind,
     for interfaceProperty: SymbolID,
     in nominalSymbol: SymbolID,
     sema: SemaModule
@@ -169,10 +193,9 @@ func kirFindOverridePropertyGetter(
         guard let ownerSym = sema.symbols.symbol(nominal) else { break }
         let overrideFQName = ownerSym.fqName + [propertySym.name]
         if let candidate = kirDeclaredOverrideProperty(fqName: overrideFQName, owner: nominal, sema: sema) {
-            return sema.symbols.extensionPropertyGetterAccessor(for: candidate)
-                ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: candidate)
+            return kirPropertyAccessor(kind, for: candidate, sema: sema)
         }
-        if ownerSym.flags.contains(.synthetic) {
+        if kind == .getter, ownerSym.flags.contains(.synthetic) {
             for candidate in sema.symbols.lookupByShortName(propertySym.name) {
                 guard let receiver = sema.symbols.extensionPropertyReceiverType(for: candidate),
                       case let .classType(receiverClass) = sema.types.kind(of: receiver),
@@ -233,8 +256,7 @@ func kirFindOverridePropertyGetter(
             {
                 continue
             }
-            let accessor = sema.symbols.extensionPropertyGetterAccessor(for: candidate)
-                ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: candidate)
+            let accessor = kirPropertyAccessor(kind, for: candidate, sema: sema)
             if bestDefault == nil || (bestDefault.map {
                 iface != $0.owner && sema.types.isNominalSubtypeSymbol(iface, of: $0.owner)
             } == true) {
@@ -258,8 +280,7 @@ private func kirFindOverridePropertyGetter(
     let overrideFQName = ownerSym.fqName + [propertyName]
     guard let candidate = kirDeclaredOverrideProperty(fqName: overrideFQName, owner: nominalSymbol, sema: sema)
     else { return nil }
-    return sema.symbols.extensionPropertyGetterAccessor(for: candidate)
-        ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: candidate)
+    return kirPropertyAccessor(.getter, for: candidate, sema: sema)
 }
 
 /// dispatch, paired with the itable slot each setter occupies. Setter slots
@@ -291,77 +312,7 @@ func kirFindOverridePropertySetter(
     in nominalSymbol: SymbolID,
     sema: SemaModule
 ) -> SymbolID? {
-    guard let propertySym = sema.symbols.symbol(interfaceProperty) else {
-        return nil
-    }
-    let interfaceOwner = sema.symbols.parentSymbol(for: interfaceProperty)
-
-    var visited: Set<SymbolID> = []
-    var current: SymbolID? = nominalSymbol
-    while let nominal = current, visited.insert(nominal).inserted {
-        guard let ownerSym = sema.symbols.symbol(nominal) else { break }
-        let overrideFQName = ownerSym.fqName + [propertySym.name]
-        if let candidate = kirDeclaredOverrideProperty(fqName: overrideFQName, owner: nominal, sema: sema) {
-            return sema.symbols.extensionPropertySetterAccessor(for: candidate)
-                ?? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: candidate)
-        }
-        current = kirSuperclass(of: nominal, sema: sema)
-    }
-
-    var queue: [SymbolID] = []
-    var visitedNominals: Set<SymbolID> = []
-    var currentNominal: SymbolID? = nominalSymbol
-    while let nominal = currentNominal, visitedNominals.insert(nominal).inserted {
-        for supertype in sema.symbols.directSupertypes(for: nominal) {
-            if sema.symbols.symbol(supertype)?.kind == .interface {
-                queue.append(supertype)
-            }
-        }
-        currentNominal = kirSuperclass(of: nominal, sema: sema)
-    }
-
-    var visitedInterfaces: Set<SymbolID> = []
-    var bestDefault: (owner: SymbolID, accessor: SymbolID)?
-    while !queue.isEmpty {
-        let iface = queue.removeFirst()
-        guard visitedInterfaces.insert(iface).inserted else { continue }
-        for supertype in sema.symbols.directSupertypes(for: iface) {
-            if sema.symbols.symbol(supertype)?.kind == .interface {
-                queue.append(supertype)
-            }
-        }
-        if let interfaceOwner,
-           iface != interfaceOwner,
-           !kirTransitiveInterfaceSupertypes(of: iface, sema: sema).contains(interfaceOwner)
-        {
-            continue
-        }
-        guard let ifaceSym = sema.symbols.symbol(iface) else { continue }
-        let ifacePropertyFQName = ifaceSym.fqName + [propertySym.name]
-        for candidate in sema.symbols.lookupAll(fqName: ifacePropertyFQName) {
-            guard let candidateSym = sema.symbols.symbol(candidate),
-                  candidateSym.kind == .property,
-                  sema.symbols.parentSymbol(for: candidate) == iface
-            else {
-                continue
-            }
-            if candidate != interfaceProperty,
-               candidateSym.visibility == .private
-            {
-                continue
-            }
-            let accessor = sema.symbols.extensionPropertySetterAccessor(for: candidate)
-                ?? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: candidate)
-            if bestDefault == nil || (bestDefault.map {
-                iface != $0.owner && sema.types.isNominalSubtypeSymbol(iface, of: $0.owner)
-            } == true) {
-                bestDefault = (iface, accessor)
-            }
-            break
-        }
-    }
-
-    return bestDefault?.accessor
+    kirFindOverridePropertyAccessor(.setter, for: interfaceProperty, in: nominalSymbol, sema: sema)
 }
 
 func appendObjectItablePropertyGetterRegistrations<C: RangeReplaceableCollection>(
