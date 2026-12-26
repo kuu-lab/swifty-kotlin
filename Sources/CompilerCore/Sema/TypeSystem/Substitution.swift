@@ -316,11 +316,20 @@ public extension TypeSystem {
         substitution: [TypeVarID: TypeID],
         typeVarBySymbol: [SymbolID: TypeVarID]
     ) -> TypeID {
+        // An empty mapping cannot replace any leaf; all composite cases
+        // retain the original TypeID when every child is unchanged.
+        guard !substitution.isEmpty, !typeVarBySymbol.isEmpty else { return type }
         let kind = kind(of: type)
         switch kind {
         case let .typeParam(typeParam):
-            let variable = typeVarBySymbol[typeParam.symbol]
-            let concrete = variable.flatMap { substitution[$0] }
+            // SemaProofs.NullabilityRules.free_variables_preserved and
+            // captures_preserved prove .original for these inputs, regardless
+            // of occurrence/replacement nullability. There is no decision
+            // to ask Lean for until an uncaptured variable has a replacement.
+            guard typeParam.capture == nil,
+                  let variable = typeVarBySymbol[typeParam.symbol],
+                  let concrete = substitution[variable]
+            else { return type }
             let paramNullability: LeanSubstituteNullabilityPlanner.ParamNullability
             switch typeParam.nullability {
             case .nullable: paramNullability = .nullable
@@ -328,25 +337,21 @@ public extension TypeSystem {
             case .nonNull: paramNullability = .nonNull
             }
             let outcome = LeanSubstituteNullabilityPlanner.decide(
-                hasCapture: typeParam.capture != nil,
-                hasEntry: concrete != nil,
+                hasCapture: false,
+                hasEntry: true,
                 nullability: paramNullability,
-                concreteNullable: concrete.map { nullability(of: $0) == .nullable } ?? false
+                concreteNullable: nullability(of: concrete) == .nullable
             )
             switch outcome {
             case .original:
                 return type
             case .wrapNullable:
-                guard let concrete else { return type }
                 return makeNullable(concrete)
             case .useConcretePlain:
-                guard let concrete else { return type }
                 return concrete
             case .adjustToPlatform:
-                guard let concrete else { return type }
                 return withNullability(.platformType, for: concrete)
             case .useConcreteNonNull:
-                guard let concrete else { return type }
                 return concrete
             }
 
