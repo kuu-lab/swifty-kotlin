@@ -195,5 +195,46 @@ struct CollectionDeclarationPrecedenceTests {
             includesNominalListMembers: true
         ) == (ordinaryPrecedence || scenario == .nominalListOnly))
     }
+
+    @Test(arguments: [
+        "listOf(1,2).sum(1)", "listOf(1,2).sum(1,2)",
+        "listOf(1,2).average(1)", "listOf(1,2).average(1,2)",
+        "listOf(1,2).sum { it }", "listOf(1,2).average { it }",
+    ])
+    func listNumericAggregatesRejectValueArguments(call: String) throws {
+        _ = try semaContext(from: "fun invalid() = \(call)",
+            expecting: [.error(atLeast: true)], includeStdlib: true)
+    }
+
+    @Test func listNumericAggregateLexicalOverloadsRemainAvailable() throws {
+        let ctx = try semaContext(from: """
+        package probe
+        fun List<Int>.sum(a: Int): String = "sum:" + a
+        fun List<Int>.average(a: Int, b: Int): String = "avg:" + (a+b)
+        fun List<Int>.sum(f: (Int)->Int): String = "lambda:" + f(2)
+        fun ownSum(): String = listOf(1,2).sum(3)
+        fun ownAverage(): String = listOf(1,2).average(2,3)
+        fun ownLambda(): String = listOf(1,2).sum { it*2 }
+        fun standardSum(): Int = listOf(1,2).sum()
+        fun standardAverage(): Double = listOf(1,2).average()
+        """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var targets: [String] = []
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  ["sum", "average"].contains(ctx.interner.resolve(name))
+            else { continue }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
+        }
+        #expect(targets.sorted() == [
+            "kotlin.collections.average", "kotlin.collections.sum",
+            "probe.average", "probe.sum", "probe.sum",
+        ])
+    }
 }
 #endif
