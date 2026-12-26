@@ -1343,6 +1343,42 @@ private fun case_sequence_zipwithnext() {
 
     val single = sequenceOf(42).zipWithNext().toList()
     println(single)
+    for (transformed in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        var failAcquisition = true
+        val source = Sequence {
+            trace.add("source")
+            if (failAcquisition) {
+                failAcquisition = false
+                error("source failed")
+            }
+            listOf<String?>(null, "a", "b").iterator()
+        }
+        val zipped: Sequence<Any?> = if (transformed) source.zipWithNext { left, right ->
+            trace.add("transform:$left:$right")
+            right
+        } else source.zipWithNext()
+        println(trace)
+        try {
+            val unused = zipped.iterator()
+            val first = zipped.iterator()
+            println(trace)
+            repeat(2) {
+                try {
+                    println(first.hasNext())
+                } catch (e: IllegalStateException) {
+                    println(e.message)
+                }
+            }
+            println(unused.next())
+            println(unused.hasNext())
+            println(unused.next())
+            println(unused.hasNext())
+        } catch (e: IllegalStateException) {
+            println("creation:${e.message}")
+        }
+        println(trace)
+    }
 }
 
 private class CountingSequence(private val values: List<String>) : Sequence<String> {
