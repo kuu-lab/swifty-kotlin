@@ -24,7 +24,7 @@ extension CoroutineLoweringPass {
         _ symbol: SymbolID?,
         _ callee: InternedString,
         arguments: [KIRExprID],
-        constants: [KIRExprID: Int64],
+        constantValue: (KIRExprID) -> Int64?,
         module: KIRModule,
         ctx: KIRContext
     ) -> FlowCallOwnership {
@@ -36,7 +36,7 @@ extension CoroutineLoweringPass {
             let tag: Int64? = if case let .intLiteral(value)? = module.arena.expr(tagExpr) {
                 value
             } else {
-                constants[tagExpr]
+                constantValue(tagExpr)
             }
             guard let tag, tag != RuntimeFlowTag.emit.rawValue, RuntimeFlowTag(rawValue: tag) != nil else {
                 return .borrowed
@@ -53,12 +53,12 @@ extension CoroutineLoweringPass {
     private func isFreshFlowCall(
         _ instruction: KIRInstruction,
         freshFunctions: Set<SymbolID>,
-        constants: [KIRExprID: Int64],
+        constantValue: (KIRExprID) -> Int64?,
         module: KIRModule,
         ctx: KIRContext
     ) -> KIRExprID? {
         guard case let .call(symbol, callee, arguments, result?, _, _, _, _) = instruction else { return nil }
-        switch flowCallOwnership(symbol, callee, arguments: arguments, constants: constants, module: module, ctx: ctx) {
+        switch flowCallOwnership(symbol, callee, arguments: arguments, constantValue: constantValue, module: module, ctx: ctx) {
         case .fresh: return result
         case let .inferred(symbol): return freshFunctions.contains(symbol) ? result : nil
         case .borrowed: return nil
@@ -78,6 +78,20 @@ extension CoroutineLoweringPass {
         }
         for value in mutable { constants.removeValue(forKey: value) }
         return constants
+    }
+
+    // Most bodies never need a recovered integer tag: only a Flow runtime
+    // emit/operator call with a nonliteral tag can consult this analysis.
+    // Keep the exact whole-body write scan, but perform it at most once and
+    // only when that tag is actually queried.
+    private func flowIntegerConstantLookup(_ body: [KIRInstruction]) -> (KIRExprID) -> Int64? {
+        var constants: [KIRExprID: Int64]?
+        return { [self] expression in
+            if constants == nil {
+                constants = flowIntegerConstants(body)
+            }
+            return constants?[expression]
+        }
     }
 
     func freshFlowFunctions(module: KIRModule, ctx: KIRContext) -> Set<SymbolID> {
@@ -138,14 +152,14 @@ extension CoroutineLoweringPass {
 
         let header = words.count
         words.append(contentsOf: [0, 0])
-        let constants = flowIntegerConstants(function.body)
+        let constantValue = flowIntegerConstantLookup(function.body)
         for instruction in function.body {
             switch instruction {
             case let .call(symbol, callee, arguments, result, _, _, _, _):
                 if let result {
                     let value = valueIndex(result)
                     switch flowCallOwnership(
-                        symbol, callee, arguments: arguments, constants: constants, module: module, ctx: ctx
+                        symbol, callee, arguments: arguments, constantValue: constantValue, module: module, ctx: ctx
                     ) {
                     case .fresh:
                         words.append(contentsOf: [0, value])
@@ -309,9 +323,9 @@ extension CoroutineLoweringPass {
         ctx: KIRContext,
         freshFunctions: Set<SymbolID>
     ) -> KIRLoweringEmitContext {
-        let constants = flowIntegerConstants(body.instructions)
+        let constantValue = flowIntegerConstantLookup(body.instructions)
         let roots = Set(body.instructions.compactMap {
-            isFreshFlowCall($0, freshFunctions: freshFunctions, constants: constants, module: module, ctx: ctx)
+            isFreshFlowCall($0, freshFunctions: freshFunctions, constantValue: constantValue, module: module, ctx: ctx)
         })
         guard !roots.isEmpty else { return body }
         guard let aliases = flowAliasFamilies(roots: roots, instructions: body.instructions) else { return body }
@@ -386,7 +400,7 @@ extension CoroutineLoweringPass {
         )
         let rootsInOrder = roots.sorted { $0.rawValue < $1.rawValue }
         let liveOutSites = instructions.enumerated().compactMap { position, indexed -> (root: KIRExprID, values: Set<KIRExprID>)? in
-            guard let root = isFreshFlowCall(indexed.element, freshFunctions: freshFunctions, constants: constants, module: module, ctx: ctx)
+            guard let root = isFreshFlowCall(indexed.element, freshFunctions: freshFunctions, constantValue: constantValue, module: module, ctx: ctx)
             else { return nil }
             return (root, (liveOut[position] ?? []).intersection(allAliases))
         }
@@ -474,7 +488,7 @@ extension CoroutineLoweringPass {
             default: break
             }
             let (emittedInstruction, failure) = explicitFailure(instruction)
-            if let root = isFreshFlowCall(instruction, freshFunctions: freshFunctions, constants: constants, module: module, ctx: ctx), slots[root] != nil {
+            if let root = isFreshFlowCall(instruction, freshFunctions: freshFunctions, constantValue: constantValue, module: module, ctx: ctx), slots[root] != nil {
                 cleanUp(root)
                 result.append(emittedInstruction)
                 if let failure { result.append(.jumpIfNotNull(value: failure, target: exceptionalExit)) }

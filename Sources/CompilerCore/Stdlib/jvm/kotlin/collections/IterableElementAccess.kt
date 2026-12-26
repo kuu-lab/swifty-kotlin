@@ -4,9 +4,6 @@ package kotlin.collections
 
 public fun <T> Iterable<T>.elementAt(index: Int): T {
     if (this is List<*>) {
-        if (index < 0 || index >= this.size) {
-            throw IndexOutOfBoundsException("Index $index out of bounds for length ${this.size}")
-        }
         return this[index] as T
     }
     return elementAtOrElse(index) {
