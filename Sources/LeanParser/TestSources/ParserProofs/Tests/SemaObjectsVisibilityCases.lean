@@ -1,6 +1,7 @@
 import ParserProofs.SemaObjectsVisibility
 import ParserProofs.SemaReceiverExtension
 import ParserProofs.Runtime.UnsignedRandomExtensionVisibility
+import ParserProofs.Runtime.SemaObjectsVisibilityRuntime
 
 section
 namespace ParserProofs.Tests.EntryPointArgumentShape
@@ -26,15 +27,15 @@ open ParserProofs
 
 def r (s e : Nat) : OMRange := { startIndex := s, endIndex := e }
 
-#eval omObjectLiteralMemberRanges [20, 1, 5, 6, 8] [r 0 4, r 4 5] == [r 0 5]
-#eval omObjectLiteralMemberRanges [17, 5, 20, 6, 20 + 512, 20] [r 0 4, r 4 6] == [r 0 6]
-#eval omObjectLiteralMemberRanges [20, 20] [r 0 1, r 1 2] == [r 0 1, r 1 2]
-#eval omNeedsBraceContinuation [20, 15, 0] == true
-#eval omNeedsBraceContinuation [20, 1, 5, 6] == true
-#eval omNeedsBraceContinuation [20, 1, 5, 6, 8] == false
-#eval omIsDanglingContextClause [18, 20, 17, 5, 20, 6, 20 + 512] == true
-#eval omIsDanglingContextClause [17, 5, 20] == false
-#eval omIsDanglingContextClause [20 + 512, 17, 5, 6] == true
+#guard omObjectLiteralMemberRanges [20, 1, 5, 6, 8] [r 0 4, r 4 5] == [r 0 5]
+#guard omObjectLiteralMemberRanges [17, 5, 20, 6, 20 + 512, 20] [r 0 4, r 4 6] == [r 0 6]
+#guard omObjectLiteralMemberRanges [20, 20] [r 0 1, r 1 2] == [r 0 1, r 1 2]
+#guard omNeedsBraceContinuation [20, 15, 0] == true
+#guard omNeedsBraceContinuation [20, 1, 5, 6] == true
+#guard omNeedsBraceContinuation [20, 1, 5, 6, 8] == false
+#guard omIsDanglingContextClause [18, 20, 17, 5, 20, 6, 20 + 512] == true
+#guard omIsDanglingContextClause [17, 5, 20] == false
+#guard omIsDanglingContextClause [20 + 512, 17, 5, 6] == true
 
 end ParserProofs.Tests.ObjectLiteralMemberRanges
 
@@ -193,7 +194,7 @@ namespace ParserProofs.Tests.ExtensionShadowFilter
 
 open ParserProofs.ExtensionShadowFilter
 
-private def row (id : Nat) (bundled : Bool) : ShadowCandidate :=
+private def userRow (id : Nat) : ShadowCandidate :=
   { id := id
     fqName := 1
     receiver := 2
@@ -201,11 +202,10 @@ private def row (id : Nat) (bundled : Bool) : ShadowCandidate :=
     returnType := 4
     typeParamArity := 0
     isSuspend := false
-    isBundled := bundled
+    isBundled := false
     signaturePresent := true }
 
-private def userRow (id : Nat) : ShadowCandidate := row id false
-private def bundledRow (id : Nat) : ShadowCandidate := row id true
+private def bundledRow (id : Nat) : ShadowCandidate := { userRow id with isBundled := true }
 
 -- A user-side twin suppresses the bundled copy regardless of relative order.
 example : survivorIndices [userRow 1, bundledRow 2] = [0] := by decide
@@ -287,5 +287,29 @@ example : (run (withImports #[1, 2, 3, 0, 1])).visible = false := by decide
 example : (run (withImports #[1, 4, 3, 0, 0, 1, 2, 3, 0, 0])).visible = true := by decide
 
 end ParserProofs.Tests.UnsignedRandomExtensionVisibility
+
+end
+
+section
+
+/-! ## Opt-in marker name unprefixed packing -/
+
+namespace ParserProofs.Tests.OptInMarkerNameWire
+
+open ParserProofs.Runtime.OptInMarkerNames
+
+private def empty := run ⟨"no marker".toUTF8⟩
+private def exactWord := run ⟨"abcdefgh::class".toUTF8⟩
+private def partialWord := run ⟨"abcdefghi::class".toUTF8⟩
+private def deduplicated := run ⟨"One::class, Two::class, One::class".toUTF8⟩
+private def invalid := run ⟨ByteArray.mk #[0xFF]⟩
+
+#guard empty.valid && empty.byteCount == 0 && empty.packedBytes.isEmpty
+#guard exactWord.valid && exactWord.byteCount == 8 && exactWord.packedBytes == #[0x6867666564636261]
+#guard partialWord.valid && partialWord.byteCount == 9 && partialWord.packedBytes == #[0x6867666564636261, 0x69]
+#guard deduplicated.valid && deduplicated.byteCount == 7 && deduplicated.packedBytes == #[0x6F77540A656E4F]
+#guard !invalid.valid && invalid.byteCount == 0 && invalid.packedBytes.isEmpty
+
+end ParserProofs.Tests.OptInMarkerNameWire
 
 end

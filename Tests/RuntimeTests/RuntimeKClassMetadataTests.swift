@@ -294,6 +294,21 @@ struct RuntimeKClassMetadataTests {
         #expect(entry?.constructorCount == 2)
     }
 
+    @Test func registerMetadataWithNullNamesUsesFallbackAndPreservesCounts() throws {
+        let token = 0x1262_0600
+        #expect(__kk_kclass_register_metadata(
+            token, 0, 0, runtimeNullSentinelInt, 0, -1, -1, 0
+        ) == 0)
+        let entry = try #require(runtimeKClassMetadataRegistry.lookup(typeToken: token))
+        #expect(entry.qualifiedName == "Unknown")
+        #expect(entry.simpleName == "Unknown")
+        #expect(entry.supertypeDisplayNames.isEmpty)
+        #expect(entry.visibility == "PUBLIC")
+        #expect(entry.fieldCount == -1)
+        #expect(entry.memberCount == -1)
+        #expect(entry.constructorCount == 0)
+    }
+
     @Test func registerMetadataWithNullSupertype() {
         let qualifiedName = makeRuntimeString("Simple")
         let simpleName = makeRuntimeString("Simple")

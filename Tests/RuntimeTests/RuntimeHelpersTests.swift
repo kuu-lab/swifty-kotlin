@@ -40,6 +40,24 @@ struct RuntimeHelpersTests {
         #expect(result == ptr)
     }
 
+    @Test func rawStringLookupUsesNullablePointerNormalizationWithoutRepairingMarkers() throws {
+        #expect(runtimeStringFromRaw(0) == nil)
+        #expect(runtimeStringFromRaw(runtimeNullSentinelInt) == nil)
+
+        let foreign = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+        defer { foreign.deallocate() }
+        #expect(runtimeStringFromRaw(Int(bitPattern: foreign)) == nil)
+        #expect(runtimeStringFromRaw(registerRuntimeObject(RuntimeIntBox(42))) == nil)
+        #expect(runtimeStringFromRaw(runtimeMakeStringRaw("")) == "")
+
+        let units: [UInt16] = [0xD800, 0x0061, 0xDC00]
+        let encoded = runtimeKotlinStringFromUTF16CodeUnits(units)
+        let raw = runtimeMakeStringRaw(encoded)
+        let result = try #require(runtimeStringFromRaw(raw))
+        #expect(Array(result.utf8) == Array(encoded.utf8))
+        #expect(runtimeKotlinStringUTF16CodeUnits(result) == units)
+    }
+
     // MARK: - runtimeAllocateThrowable
 
     @Test func allocateThrowableReturnsNonZeroHandle() {

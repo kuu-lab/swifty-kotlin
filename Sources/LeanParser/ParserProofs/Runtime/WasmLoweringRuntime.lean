@@ -1,4 +1,4 @@
-import ParserProofs.WasmLowering
+import BackendProofs.WasmLowering
 
 set_option warningAsError true
 

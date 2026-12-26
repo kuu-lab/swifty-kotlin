@@ -1,5 +1,5 @@
 import ParserProofs.KIRCore
-import Std.Data.HashSet
+import Std.Data.HashSet.Basic
 import ParserProofs.Runtime.FrontendControlFlowRuntime
 
 set_option warningAsError true
