@@ -1,5 +1,5 @@
 import ParserProofs.FrontendLiterals
-import ParserProofs.ConstantFloatingPointComparison
+import ParserProofs.ConstantEvaluationPlans
 import ParserProofs.PlatformInterop
 import ParserProofs.FrontendOperators
 

@@ -54,6 +54,14 @@ extension CallLowerer {
         "__kk_sorted_map_floor_key",
         "__kk_sorted_map_ceiling_key",
         "__kk_sorted_map_higher_key",
+        "__kk_sorted_set_first",
+        "__kk_sorted_set_last",
+        "__kk_sorted_map_first_key",
+        "__kk_sorted_map_last_key",
+        "__kk_sorted_map_first_entry",
+        "__kk_sorted_map_last_entry",
+        "__kk_sorted_map_poll_first_entry",
+        "__kk_sorted_map_poll_last_entry",
         "__kk_mutable_set_add",
         "__kk_mutable_collection_add_throwing",
         "__kk_mutable_collection_addAll_throwing",
@@ -65,6 +73,7 @@ extension CallLowerer {
         "__kk_mutable_map_clear",
         "__kk_mutable_map_putAll",
         "__kk_enum_entries_get",
+        "__kk_array_contentDeepEquals",
         "__kk_regex_replace_lambda",
         "__kk_sequence_builder_yieldAll_checked",
         "kk_sequence_elementAt",
@@ -73,6 +82,8 @@ extension CallLowerer {
         "kk_iterable_iterator",
         "__kk_collection_toList",
         "__kk_collection_toTypedArray",
+        "__kk_collection_toMutableList",
+        "__kk_collection_toArrayList",
         // KUU-1404: channel send/receive surface terminal status
         // (closed/cancelled) through the outThrown channel as Kotlin
         // exceptions (ClosedSendChannelException /
@@ -131,6 +142,7 @@ extension CallLowerer {
         "kk_iterator_next",
         "kk_list_iterator_next",
         "kk_array_of_nulls",
+        "__kk_array_contentDeepHashCode",
         // KUU-4321: `Throwable.initCause` surfaces the JVM self-cause /
         // overwrite guards (IllegalArgumentException / IllegalStateException)
         // through the outThrown channel.
