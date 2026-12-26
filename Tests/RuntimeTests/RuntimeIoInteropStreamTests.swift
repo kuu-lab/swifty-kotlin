@@ -79,6 +79,25 @@ private let ioDescriptionThunk: @convention(c) (Int, UnsafeMutablePointer<Int>?)
 }
 private let ioNoopThunk: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, _ in 0 }
 
+private final class BufferedOutputRecordingSink: RuntimeOutputStreamSink {
+    var log: [String] = []
+    var flushFailure = 0
+    var closeFailure = 0
+
+    func write(_ data: Data) throws {
+        log.append("write:" + data.map(String.init).joined(separator: ","))
+    }
+    func flush() throws {
+        log.append("flush")
+        if flushFailure != 0 { throw RuntimeKotlinThrownError(thrownRaw: flushFailure) }
+    }
+    func close() { try? closeThrowing() }
+    func closeThrowing() throws {
+        log.append("close")
+        if closeFailure != 0 { throw RuntimeKotlinThrownError(thrownRaw: closeFailure) }
+    }
+}
+
 @Suite(.serialized, .runtimeIsolation(.gcOnly))
 struct RuntimeIoInteropStreamTests {
     private func array(_ values: [Int]) -> Int { runtimeMakeArrayRaw(values) }
@@ -178,6 +197,21 @@ struct RuntimeIoInteropStreamTests {
         #expect(tryCast(object, to: RuntimeOutputStreamBox.self)?.childRefs.contains(stateRaw) == true)
     }
 
+    @Test func byteArrayInputRangeKeepsOverlapAndZeroLengthEOFContract() throws {
+        var thrown = 0
+        let backing = array([1, 2, 3, 4])
+        let stream = __kk_bytearrayinputstream_new(backing, &thrown)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read_range(stream, backing, 0, 0, &thrown) == 0)
+        #expect(__kk_input_stream_read_range(stream, backing, 1, 3, &thrown) == 3)
+        #expect(try values(backing) == [1, 1, 2, 3])
+        #expect(__kk_input_stream_read(stream, &thrown) == 3)
+        #expect(__kk_input_stream_read_range(stream, backing, 0, 0, &thrown) == -1)
+        #expect(__kk_input_stream_read_range(stream, backing, -1, 0, &thrown) == -1)
+        let message = runtimeTestStringValue(__kk_throwable_message(thrown))
+        #expect(message == "Range [-1, -1 + 0) out of bounds for length 4")
+    }
+
     @Test func memoryInputSharesItsArrayAndOutputSnapshotsRemainIsolated() throws {
         let original = array([1, 2, 3])
         let source = try #require(runtimeArrayBox(from: original))
@@ -207,8 +241,10 @@ struct RuntimeIoInteropStreamTests {
         #expect(try values(__kk_bytearray_output_stream_to_byte_array(sink)) == [8, 3, -1])
         _ = __kk_output_stream_write_range(sink, original, -1, 1, &thrown)
         #expect(thrown != 0 && __kk_bytearray_output_stream_size(sink) == 3)
+        #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Range [-1, -1 + 1) out of bounds for length 3")
         thrown = 0
         #expect(__kk_bytearray_output_stream_new(-1, &thrown) == 0 && thrown != 0)
+        #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Negative initial size: -1")
     }
 
     @Test func explicitCharsetsFollowObservedJDKEmptySurrogateAndMalformedGrouping() throws {
@@ -230,6 +266,79 @@ struct RuntimeIoInteropStreamTests {
             let decoded = __kk_bytearray_decodeToString_charset(array(bytes), 0)
             #expect(runtimeStringUTF16CodeUnits(decoded) == expected)
         }
+    }
+
+    @Test func bufferedOutputStreamDefersAndBypassesWrites() throws {
+        var thrown = 0
+        let sink = __kk_bytearray_output_stream_new_default()
+        for size in [0, -1] {
+            #expect(__kk_output_stream_buffered_sized(sink, size, &thrown) == 0)
+            #expect(thrown != 0)
+        }
+        let stream = __kk_output_stream_buffered_sized(sink, 3, &thrown)
+        #expect(thrown == 0 && stream != sink)
+        #expect(__kk_output_stream_buffered_sized(stream, 0, &thrown) == stream && thrown == 0)
+        #expect(__kk_output_stream_buffered(stream) == stream)
+        let box = try #require(runtimeOutputStreamBox(from: stream))
+        #expect(box.childRefs == [sink])
+        for byte in [1, 2, 3] {
+            _ = __kk_output_stream_write_byte(stream, byte, &thrown)
+            #expect(thrown == 0 && __kk_bytearray_output_stream_size(sink) == 0)
+        }
+        _ = __kk_output_stream_write_byte(stream, 4, &thrown)
+        #expect(thrown == 0 && __kk_bytearray_output_stream_size(sink) == 3)
+        _ = __kk_output_stream_flush(stream, &thrown)
+        #expect(thrown == 0)
+        #expect(try values(__kk_bytearray_output_stream_to_byte_array(sink)) == [1, 2, 3, 4])
+        _ = __kk_output_stream_write_bytes(stream, array([5, 6, 7, 8]), &thrown)
+        #expect(thrown == 0)
+        #expect(try values(__kk_bytearray_output_stream_to_byte_array(sink)) == [1, 2, 3, 4, 5, 6, 7, 8])
+        _ = __kk_output_stream_write_byte(stream, 9, &thrown)
+        _ = __kk_output_stream_close_throwing(stream, &thrown)
+        #expect(thrown == 0)
+        #expect(try values(__kk_bytearray_output_stream_to_byte_array(sink)) == Array(1...9))
+        let single = __kk_output_stream_buffered_sized(sink, 1, &thrown)
+        _ = __kk_output_stream_write_byte(single, 10, &thrown)
+        #expect(__kk_bytearray_output_stream_size(sink) == 9)
+        _ = __kk_output_stream_write_bytes(single, array([11]), &thrown)
+        #expect(thrown == 0 && __kk_bytearray_output_stream_size(sink) == 11)
+    }
+
+    @Test func bufferedOutputStreamPreservesBulkCallbackAndCloseErrors() throws {
+        let stateRaw = array([0, 0, 0, 0, 0, 0])
+        let state = try #require(runtimeArrayBox(from: stateRaw))
+        let downstream = __kk_kotlin_sink_output_stream_range(
+            unsafeBitCast(ioObserveRangeThunk, to: Int.self), stateRaw,
+            unsafeBitCast(ioNoopThunk, to: Int.self), stateRaw,
+            unsafeBitCast(ioCloseThunk, to: Int.self), stateRaw,
+            unsafeBitCast(ioNoopThunk, to: Int.self), stateRaw)
+        var thrown = 0
+        let stream = __kk_output_stream_buffered_sized(downstream, 2, &thrown)
+        let bytes = array([1, 2, 3, 4])
+        _ = __kk_output_stream_write_range(stream, bytes, 1, 3, &thrown)
+        #expect(thrown == 0 && state[2] == bytes && state[3] == 1 && state[4] == 3)
+        _ = __kk_output_stream_write_range(stream, bytes, 3, 2, &thrown)
+        #expect(thrown != 0)
+        let closeFailure = runtimeAllocateIOException(message: "close failure")
+        state[1] = closeFailure
+        _ = __kk_output_stream_write_byte(stream, 9, &thrown)
+        _ = __kk_output_stream_close_throwing(stream, &thrown)
+        #expect(thrown == closeFailure && state[5] == 1)
+        _ = __kk_output_stream_close_throwing(stream, &thrown)
+        #expect(thrown == 0 && state[5] == 1)
+
+        let recording = BufferedOutputRecordingSink()
+        let original = runtimeRegisterIoStream(RuntimeOutputStreamBox(sink: recording), fqName: "java.io.OutputStream", input: false)
+        let wrapper = __kk_output_stream_buffered(original)
+        let flushFailure = runtimeAllocateIOException(message: "flush failure")
+        recording.flushFailure = flushFailure
+        recording.closeFailure = closeFailure
+        _ = __kk_output_stream_write_byte(wrapper, 4, &thrown)
+        #expect(recording.log.isEmpty)
+        _ = __kk_output_stream_close_throwing(wrapper, &thrown)
+        #expect(thrown == closeFailure)
+        #expect(recording.log == ["write:4", "flush", "close"])
+        #expect(try values(__kk_throwable_suppressedRaw(closeFailure)) == [flushFailure])
     }
 
     @Test func charsetWriterWrapsMemoryAndCallbackStreamsAndKeepsCloseFailureIdentity() throws {
@@ -335,6 +444,26 @@ struct RuntimeIoInteropStreamTests {
         #expect(kk_unbox_long(__kk_input_stream_copyTo(errorChain, partial, kk_box_int(1), &thrown)) == 1)
         let partialBytes = try values(__kk_bytearray_output_stream_to_byte_array(partial))
         #expect(thrown == failure && partialBytes == [7])
+    }
+
+    @Test
+    func markAndSupportQueriesPreserveCheckedResetBehavior() {
+        var thrown = 0
+        let first = __kk_bytearrayinputstream_new(array([1, 2]), &thrown)
+        #expect(thrown == 0)
+        #expect(kk_unbox_bool(__kk_input_stream_mark_supported(first)) == 1)
+        #expect(__kk_input_stream_mark(first, 2) == 0)
+        #expect(__kk_input_stream_read(first, &thrown) == 1 && thrown == 0)
+        _ = __kk_input_stream_reset(first, &thrown)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read(first, &thrown) == 1 && thrown == 0)
+
+        let second = __kk_bytearrayinputstream_new(array([3]), &thrown)
+        let sequence = __kk_sequence_input_stream_new(first, second)
+        #expect(kk_unbox_bool(__kk_input_stream_mark_supported(sequence)) == 0)
+        #expect(__kk_input_stream_mark(sequence, 2) == 0)
+        _ = __kk_input_stream_reset(sequence, &thrown)
+        #expect(thrown != 0)
     }
 
     @Test(arguments: [

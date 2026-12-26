@@ -2,57 +2,6 @@ import Foundation
 
 extension CallTypeChecker {
 
-    func isSyntheticCharSequenceReceiverType(_ type: TypeID, sema: SemaModule) -> Bool {
-        let nonNullType = sema.types.makeNonNullable(type)
-        if nonNullType == sema.types.stringType {
-            return true
-        }
-        guard let charSequenceType = syntheticCharSequenceType(sema: sema) else {
-            return false
-        }
-        return nonNullType == charSequenceType
-            || sema.types.isSubtype(nonNullType, charSequenceType)
-    }
-
-    func isJavaUtilLocaleType(
-        _ type: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> Bool {
-        guard let symbolID = driver.helpers.nominalSymbol(
-            of: sema.types.makeNonNullable(type),
-            types: sema.types
-        ),
-            let symbol = sema.symbols.symbol(symbolID)
-        else {
-            return false
-        }
-        return symbol.fqName == [
-            interner.intern("java"),
-            interner.intern("util"),
-            interner.intern("Locale"),
-        ]
-    }
-
-    func isSyntheticStringFormatCandidate(
-        _ symbolID: SymbolID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> Bool {
-        guard let symbol = sema.symbols.symbol(symbolID),
-              !sema.symbols.isSourceBackedSymbol(symbolID),
-              symbol.fqName == [
-                  interner.intern("kotlin"),
-                  interner.intern("text"),
-                  interner.intern("format"),
-              ],
-              let signature = sema.symbols.functionSignature(for: symbolID)
-        else {
-            return false
-        }
-        return signature.receiverType == sema.types.stringType
-    }
-
     func tryBindSyntheticStringMemberFallback(
         _ id: ExprID,
         calleeName: InternedString,
@@ -110,127 +59,6 @@ extension CallTypeChecker {
         return finalType
     }
 
-    func tryBindStringSliceFallback(
-        _ request: MemberCallInferenceRequest,
-        receiverType: TypeID,
-        argTypes: [TypeID],
-        existingCandidates: [SymbolID]
-    ) -> TypeID? {
-        let isSubstring = request.calleeName == request.knownNames.substring
-        guard isSubstring || request.calleeName == request.knownNames.subSequence,
-              request.args.count == 1 || (isSubstring && request.args.count == 2),
-              isSyntheticCharSequenceReceiverType(receiverType, sema: request.sema)
-        else { return nil }
-
-        let ctx = request.ctx
-        let nonNullReceiver = ctx.sema.types.makeNonNullable(receiverType)
-        // Structural String uses the ordinary substring and subSequence
-        // declarations. Preserve the nominal CharSequence compatibility tier.
-        if nonNullReceiver == ctx.sema.types.stringType {
-            return nil
-        }
-        var refinedArgTypes = argTypes
-        let rangeType = request.args.count == 1 ? sourceLevelRangeMemberLookupType(
-            receiverExpr: request.args[0].expr, receiverType: argTypes[0],
-            sema: ctx.sema, interner: ctx.interner
-        ) : nil
-        if let rangeType { refinedArgTypes[0] = rangeType }
-        if isSubstring {
-            let nonNullArgs = refinedArgTypes.map(ctx.sema.types.makeNonNullable)
-            guard rangeType != nil || nonNullArgs.allSatisfy({ $0 == ctx.sema.types.intType }) else { return nil }
-        } else if rangeType == nil {
-            return nil
-        }
-
-        let scopedCandidates = ctx.filterByVisibility(ctx.cachedScopeLookup(request.calleeName)).visible.filter { candidate in
-            guard let symbol = ctx.cachedSymbol(candidate),
-                  symbol.kind == .function,
-                  let signature = ctx.sema.symbols.functionSignature(for: candidate),
-                  let declaredReceiver = signature.receiverType
-            else {
-                return false
-            }
-            return extensionSyntheticFallbackReceiverMatches(
-                callSiteReceiver: nonNullReceiver,
-                declaredReceiver: declaredReceiver,
-                sema: ctx.sema
-            )
-        }
-        var normalCandidates = existingCandidates
-        for candidate in scopedCandidates where !normalCandidates.contains(candidate) {
-            normalCandidates.append(candidate)
-        }
-        var memberOwnerFQNames = Set<[InternedString]>()
-        if let receiverNominal = driver.helpers.nominalSymbol(
-            of: nonNullReceiver,
-            types: ctx.sema.types
-        ) {
-            var pendingOwners = [receiverNominal]
-            while let owner = pendingOwners.first {
-                pendingOwners.removeFirst()
-                guard let ownerSymbol = ctx.sema.symbols.symbol(owner),
-                      memberOwnerFQNames.insert(ownerSymbol.fqName).inserted
-                else {
-                    continue
-                }
-                pendingOwners.append(contentsOf: ctx.sema.symbols.directSupertypes(for: owner))
-            }
-        }
-        let concreteMemberCandidates = normalCandidates.filter { candidate in
-            guard let symbol = ctx.sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  symbol.fqName.count > 1
-            else {
-                return false
-            }
-            return memberOwnerFQNames.contains(Array(symbol.fqName.dropLast()))
-        }
-        let candidateGroups = concreteMemberCandidates.isEmpty
-            ? [normalCandidates]
-            : [concreteMemberCandidates, normalCandidates]
-        for candidates in candidateGroups where !candidates.isEmpty {
-            let resolvedArgs = zip(request.args, refinedArgTypes).map { argument, type in
-                CallArg.source(argument, type: type, callRange: request.range, ast: ctx.ast)
-            }
-            let resolved = ctx.resolver.resolveCall(
-                candidates: candidates,
-                call: CallExpr(
-                    range: request.range,
-                    calleeName: request.calleeName,
-                    args: resolvedArgs,
-                    explicitTypeArgs: request.explicitTypeArgs
-                ),
-                expectedType: request.expectedType,
-                implicitReceiverType: receiverType,
-                ctx: ctx.sema
-            )
-            if let chosen = resolved.chosenCallee {
-                let returnType = bindCallAndResolveReturnType(
-                    request.id,
-                    chosen: chosen,
-                    resolved: resolved,
-                    sema: ctx.sema
-                )
-                let finalType = request.safeCall ? ctx.sema.types.makeNullable(returnType) : returnType
-                ctx.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
-            }
-        }
-
-        return tryBindSyntheticStringMemberFallback(
-            request.id,
-            calleeName: request.calleeName,
-            receiverType: receiverType,
-            args: request.args,
-            argTypes: refinedArgTypes,
-            range: request.range,
-            ctx: ctx,
-            expectedType: request.expectedType,
-            explicitTypeArgs: request.explicitTypeArgs,
-            safeCall: request.safeCall
-        )
-    }
-
     func isSyntheticStringMemberCandidate(
         _ symbolID: SymbolID,
         named calleeName: InternedString,
@@ -261,48 +89,6 @@ extension CallTypeChecker {
             )
         }
         return true
-    }
-
-    func bindSyntheticStringMemberDirectlyIfAvailable(
-        _ id: ExprID,
-        calleeName: InternedString,
-        argumentCount: Int,
-        receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) {
-        let normalizedReceiverType = sema.types.makeNonNullable(receiverType)
-        guard isSyntheticStringLikeType(normalizedReceiverType, sema: sema) else {
-            return
-        }
-        let stringMemberFQName = [
-            interner.intern("kotlin"),
-            interner.intern("text"),
-            calleeName,
-        ]
-        guard let chosen = sema.symbols.lookupAll(fqName: stringMemberFQName).first(where: { candidate in
-                  isSyntheticStringMemberCandidate(
-                      candidate,
-                      named: calleeName,
-                      receiverType: normalizedReceiverType,
-                      sema: sema,
-                      interner: interner
-                  )
-                      && (sema.symbols.functionSignature(for: candidate)?.parameterTypes.count ?? Int.max) == argumentCount
-              })
-        else {
-            return
-        }
-        let mapping = Dictionary(uniqueKeysWithValues: (0..<argumentCount).map { ($0, $0) })
-        sema.bindings.bindCall(
-            id,
-            binding: CallBinding(
-                chosenCallee: chosen,
-                substitutedTypeArguments: [],
-                parameterMapping: mapping
-            )
-        )
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
     }
 
     func syntheticCharSequenceType(sema: SemaModule) -> TypeID? {
@@ -608,14 +394,6 @@ extension CallTypeChecker {
         )))
     }
 
-    func numericCompanionConstant(
-        typeName: String,
-        memberName: String) -> (TypeID, KIRExprKind)? {
-        switch (typeName, memberName) {
-        default: return nil
-        }
-    }
-
     func extractCValueCStructContentType(
         _ receiverType: TypeID,
         sema: SemaModule,
@@ -654,22 +432,6 @@ extension CallTypeChecker {
         return contentType
     }
 
-    func makeResultType(
-        elementType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> TypeID? {
-        let knownNames = KnownCompilerNames(interner: interner)
-        guard let resultClassSymbol = sema.symbols.lookup(fqName: knownNames.kotlinResultFQName) else {
-            return nil
-        }
-        return sema.types.make(.classType(ClassType(
-            classSymbol: resultClassSymbol,
-            args: [.invariant(elementType)],
-            nullability: .nonNull
-        )))
-    }
-
     func tryBindComparatorMemberFallback(
         _ id: ExprID,
         calleeName: InternedString,
@@ -692,6 +454,29 @@ extension CallTypeChecker {
         }
 
         let knownNames = KnownCompilerNames(interner: interner)
+        // The compatibility binder uses positional arguments. A visible declared
+        // overload must instead let ordinary resolution validate named arguments
+        // and compute the argument-to-parameter mapping (including reordering).
+        if args.contains(where: { $0.label != nil }),
+           [knownNames.thenBy, knownNames.thenByDescending].contains(calleeName),
+           ctx.filterByVisibility(ctx.cachedScopeLookupMergingChain(calleeName)).visible.contains(where: { candidate in
+               guard sema.symbols.isSourceBackedSymbol(candidate),
+                     !sema.symbols.isSyntheticStubSymbol(candidate),
+                     ctx.cachedSymbol(candidate)?.fqName == [
+                         interner.intern("kotlin"), interner.intern("comparisons"), calleeName,
+                     ],
+                     let signature = sema.symbols.functionSignature(for: candidate),
+                     signature.hasStableParameterNames,
+                     signature.parameterTypes.count == args.count,
+                     let receiver = signature.receiverType
+               else { return false }
+               return resolvedComparatorElementType(of: receiver, sema: sema, interner: interner) != nil
+                   && !ctx.isCandidateBlockedByDslMarker(candidate)
+                   && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+           })
+        {
+            return nil
+        }
         func comparisonsExtension(parameterCount: Int) -> SymbolID? {
             let fqName = [
                 interner.intern("kotlin"),
@@ -710,66 +495,15 @@ extension CallTypeChecker {
             })
         }
 
+        // Comparator-valued operands and stored function values belong to
+        // ordinary overload resolution. Only the established syntactic
+        // lambda/callable-reference thenDescending path remains here.
         if args.count == 1,
-           [knownNames.then, knownNames.thenDescending].contains(calleeName),
+           calleeName == knownNames.thenDescending,
            let argumentExpr = ctx.ast.arena.expr(args[0].expr),
            !argumentExpr.isLambdaOrCallableRef
         {
-            let argumentType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            let comparatorFQName = [
-                interner.intern("kotlin"),
-                interner.intern("Comparator"),
-            ]
-            guard let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName) else {
-                return nil
-            }
-            let expectedComparatorType = sema.types.make(.classType(ClassType(
-                classSymbol: comparatorSymbol,
-                args: [.invariant(comparatorElementType)],
-                nullability: .nonNull
-            )))
-            guard sema.types.isSubtype(argumentType, expectedComparatorType) else {
-                return nil
-            }
-
-            let fqName = [
-                interner.intern("kotlin"),
-                interner.intern("comparisons"),
-                calleeName,
-            ]
-            guard let chosen = sema.symbols.lookupAll(fqName: fqName).first(where: { candidate in
-                guard let signature = sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.count == 1,
-                      let parameterType = signature.parameterTypes.first,
-                      resolvedComparatorElementType(
-                          of: parameterType,
-                          sema: sema,
-                          interner: interner
-                      ) != nil,
-                      let receiver = signature.receiverType,
-                      resolvedComparatorElementType(of: receiver, sema: sema, interner: interner) != nil
-                else {
-                    return false
-                }
-                return true
-            }) else {
-                return nil
-            }
-
-            sema.bindings.bindCall(
-                id,
-                binding: CallBinding(
-                    chosenCallee: chosen,
-                    substitutedTypeArguments: [comparatorElementType],
-                    parameterMapping: [0: 0]
-                )
-            )
-            sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
-
-            let resultType = sema.types.makeNonNullable(receiverType)
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
+            return nil
         }
 
         if args.count == 2, [knownNames.thenBy, knownNames.thenByDescending].contains(calleeName) {
@@ -804,27 +538,6 @@ extension CallTypeChecker {
                     chosenCallee: chosen,
                     substitutedTypeArguments: [comparatorElementType, keyType],
                     parameterMapping: [0: 0, 1: 1]
-                )
-            )
-            sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
-
-            let resultType = sema.types.makeNonNullable(receiverType)
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-        }
-
-        if args.count == 0, calleeName == knownNames.reversed {
-            guard let chosen = comparisonsExtension(parameterCount: 0) else {
-                return nil
-            }
-
-            sema.bindings.bindCall(
-                id,
-                binding: CallBinding(
-                    chosenCallee: chosen,
-                    substitutedTypeArguments: [],
-                    parameterMapping: [:]
                 )
             )
             sema.bindings.bindCallableTarget(id, target: .symbol(chosen))

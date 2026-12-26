@@ -33,6 +33,7 @@ struct SemanticsAndUtilitiesRegressionTests {
 
                     import kotlin.concurrent.atomics.AtomicInt
                     import kotlin.concurrent.atomics.AtomicLong
+                    import kotlin.concurrent.atomics.incrementAndFetch
 
                     fun main() {
                         val intValue = AtomicInt(1)

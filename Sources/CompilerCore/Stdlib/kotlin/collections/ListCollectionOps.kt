@@ -263,15 +263,7 @@ public fun List<Double>.average(): Double {
 public fun <T> Iterable<T>.reversed(): List<T> {
     val result = mutableListOf<T>()
     for (element in this) result.add(element)
-    var left = 0
-    var right = result.size - 1
-    while (left < right) {
-        val temporary = result[left]
-        result[left] = result[right]
-        result[right] = temporary
-        left++
-        right--
-    }
+    result.reverse()
     return result
 }
 

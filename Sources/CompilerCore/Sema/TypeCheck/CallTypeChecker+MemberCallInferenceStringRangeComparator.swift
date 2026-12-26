@@ -6,30 +6,6 @@ extension CallTypeChecker {
         receiverType: TypeID,
         locals: inout LocalBindings
     ) -> TypeID? {
-        if request.sema.bindings.isRangeExpr(request.receiverID),
-           !request.args.isEmpty
-        {
-            if let fallbackType = tryRangeMemberFallback(
-                request.id,
-                calleeName: request.calleeName,
-                isClassNameReceiver: false,
-                safeCall: request.safeCall,
-                receiverID: request.receiverID,
-                args: request.args,
-                ctx: request.ctx,
-                locals: &locals
-            ) {
-                return fallbackType
-            }
-        }
-
-        let stringHOFReceiverType = request.safeCall
-            ? request.sema.types.makeNonNullable(receiverType)
-            : receiverType
-        if let boundType = tryInferStringHOF(request, receiverType: stringHOFReceiverType, locals: &locals) {
-            return boundType
-        }
-
         prepareComparatorMemberCall(request, receiverType: receiverType, locals: &locals)
         return nil
     }

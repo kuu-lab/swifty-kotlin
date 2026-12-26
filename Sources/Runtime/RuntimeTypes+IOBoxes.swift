@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 protocol RuntimeReaderInputStream: AnyObject {
     func readByte() -> Int
@@ -19,7 +20,9 @@ protocol RuntimeReaderCharSource: AnyObject {
     /// a decoded Unicode scalar value; Kotlin-reader sources report a UTF-16
     /// code unit (matching a Kotlin Char / `Reader.read()`).
     func read() -> Int
+    /// Returns a line in the runtime's lossless UTF-16 String representation.
     func readLine() -> String?
+    /// Returns the runtime's lossless UTF-16 String representation.
     func readText() throws -> String
     func ready() -> Bool
     func close()
@@ -92,7 +95,8 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
                 let lineStart = pendingStartIndex
                 let lineEnd = pendingData.index(lineStart, offsetBy: lineLength)
                 readOffset += lineLength + terminatorLength
-                return String(decoding: pendingData[lineStart ..< lineEnd], as: UTF8.self)
+                let line = String(decoding: pendingData[lineStart ..< lineEnd], as: UTF8.self)
+                return runtimeKotlinStringFromUTF16CodeUnits(Array(line.utf16))
             }
 
             if reachedEOF {
@@ -100,7 +104,7 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
                 let line = String(decoding: pendingData[pendingStartIndex...], as: UTF8.self)
                 pendingData.removeAll(keepingCapacity: false)
                 readOffset = 0
-                return line
+                return runtimeKotlinStringFromUTF16CodeUnits(Array(line.utf16))
             }
 
             if !readNextChunk() {
@@ -134,7 +138,7 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
                 pendingData.removeAll(keepingCapacity: false)
             }
         }
-        return String(decoding: data, as: UTF8.self)
+        return KotlinStringSurrogateEncoding.encode(String(decoding: data, as: UTF8.self))
     }
 
     func read() -> Int {
@@ -328,6 +332,35 @@ class RuntimeInputStreamBox: RuntimeChildReferenceProviding, RuntimeReaderInputS
         return Int(byte(at: offset))
     }
 
+    // ByteArrayInputStream.read(ByteArray, offset, count) uses an overlap-safe
+    // copy of the backing array and returns EOF before a zero-length read.
+    var isByteArrayBacked: Bool {
+        arrayRaw.flatMap { runtimeArrayBox(from: $0) } != nil
+    }
+
+    func readByteArrayRange(into destination: RuntimeArrayBox, offset destinationOffset: Int, count: Int) -> Int? {
+        guard let arrayRaw, let source = runtimeArrayBox(from: arrayRaw) else { return nil }
+        if available() == 0 { return -1 }
+        let copied = min(count, available())
+        // Match System.arraycopy for an overlapping copy without a temporary
+        // buffer proportional to the requested read length.
+        if source === destination, destinationOffset > offset, destinationOffset < offset + copied {
+            for index in (0 ..< copied).reversed() {
+                destination[destinationOffset + index] = Int(Int8(truncatingIfNeeded: source[offset + index]))
+            }
+        } else {
+            for index in 0 ..< copied {
+                destination[destinationOffset + index] = Int(Int8(truncatingIfNeeded: source[offset + index]))
+            }
+        }
+        offset += copied
+        return copied
+    }
+
+    // ByteArrayInputStream checks EOF before the zero-length read case.
+    // In-memory byte-array streams are the only native streams whose close is a no-op.
+    func emptyReadResult() -> Int { closeIsNoOp && offset >= end ? -1 : 0 }
+
     func available() -> Int { closed ? 0 : max(0, end - offset) }
 
     func skip(_ count: Int) -> Int {
@@ -445,13 +478,127 @@ final class RuntimeSequenceInputStreamBox: RuntimeChildReferenceProviding, Runti
 
 protocol RuntimeOutputStreamSink: AnyObject {
     func write(_ data: Data) throws
+    func writeByte(_ value: UInt8) throws
     func flush() throws
     func close()
     func closeThrowing() throws
 }
 
 extension RuntimeOutputStreamSink {
+    func writeByte(_ value: UInt8) throws { try write(Data([value])) }
     func closeThrowing() throws { close() }
+}
+
+/// BufferedOutputStream's single-byte and bulk-write policies are distinct:
+/// a full buffer waits until the next write, while a bulk chunk at least as
+/// large as the capacity bypasses the buffer after flushing earlier bytes.
+final class RuntimeBufferedOutputStreamSink: RuntimeOutputStreamSink, RuntimeChildReferenceProviding {
+    private let downstream: RuntimeOutputStreamBox
+    private let downstreamRaw: Int
+    private let capacity: Int
+    private let lock = NSRecursiveLock()
+    private var pending = Data()
+    private var closed = false
+
+    init(downstream: RuntimeOutputStreamBox, downstreamRaw: Int, capacity: Int) {
+        precondition(capacity > 0)
+        self.downstream = downstream
+        self.downstreamRaw = downstreamRaw
+        self.capacity = capacity
+    }
+
+    var childRefs: [Int] { [downstreamRaw] }
+
+    func writeByte(_ value: UInt8) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        if pending.count == capacity { try flushBuffer() }
+        pending.append(value)
+    }
+
+    func write(_ data: Data) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        if data.count >= capacity {
+            try flushBuffer()
+            try downstream.write(data)
+            return
+        }
+        if data.count > capacity - pending.count { try flushBuffer() }
+        pending.append(data)
+    }
+
+    func writeRange(_ arrayRaw: Int, offset: Int, count: Int) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        let array = runtimeArrayBox(from: arrayRaw)
+        let list = runtimeListBox(from: arrayRaw)
+        guard let size = array?.count ?? list?.count else {
+            throw RuntimeKotlinThrownError(thrownRaw: runtimeAllocateIllegalArgumentException(message: "expected ByteArray"))
+        }
+        guard offset >= 0, count >= 0, offset <= size - count else {
+            throw RuntimeKotlinThrownError(thrownRaw: runtimeAllocateIndexOutOfBoundsException(message: "offset/count out of bounds"))
+        }
+        if count == 0 { return }
+        if count >= capacity {
+            try flushBuffer()
+            // Preserve the original range transaction when the downstream
+            // callback supports it; BufferedOutputStream also bypasses its
+            // storage for writes at least as large as its capacity.
+            if try downstream.writeKotlinRange(arrayRaw, offset: offset, count: count) { return }
+            let values = (offset ..< offset + count).map { array?[$0] ?? kk_unbox_int(list?[$0] ?? 0) }
+            try downstream.writeBytes(values)
+            return
+        }
+        let values = (offset ..< offset + count).map { UInt8(truncatingIfNeeded: array?[$0] ?? kk_unbox_int(list?[$0] ?? 0)) }
+        if count > capacity - pending.count { try flushBuffer() }
+        pending.append(contentsOf: values)
+    }
+
+    func flush() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        try flushBuffer()
+        try downstream.flush()
+    }
+
+    func close() { try? closeThrowing() }
+
+    func closeThrowing() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed else { return }
+        closed = true
+
+        // Match FilterOutputStream: close is attempted even on a failed
+        // flush; a close failure takes precedence, with flush suppressed.
+        var flushFailure = 0
+        var pinnedFailure = 0
+        defer { if pinnedFailure != 0 { _ = kk_unpin_object(pinnedFailure) } }
+        do { try flush() }
+        catch {
+            flushFailure = kotlinIOFailure(error)
+            pinnedFailure = kk_pin_object(flushFailure)
+        }
+        do { try downstream.closeThrowing() }
+        catch {
+            let closeFailure = kotlinIOFailure(error)
+            if flushFailure != 0 { _ = __kk_throwable_appendSuppressed(closeFailure, flushFailure) }
+            throw RuntimeKotlinThrownError(thrownRaw: closeFailure)
+        }
+        if flushFailure != 0 { throw RuntimeKotlinThrownError(thrownRaw: flushFailure) }
+    }
+
+    private func flushBuffer() throws {
+        guard !pending.isEmpty else { return }
+        try downstream.write(pending)
+        pending.removeAll(keepingCapacity: true)
+    }
+
+    private func kotlinIOFailure(_ error: Error) -> Int {
+        (error as? RuntimeKotlinThrownError)?.thrownRaw
+            ?? runtimeAllocateIOException(message: error.localizedDescription)
+    }
 }
 
 final class RuntimeFileHandleOutputStreamSink: RuntimeOutputStreamSink {
@@ -574,7 +721,7 @@ final class RuntimeOutputStreamBox: RuntimeChildReferenceProviding {
 
     func writeByte(_ value: Int) throws {
         let byte = UInt8(truncatingIfNeeded: value)
-        try sink.write(Data([byte]))
+        try sink.writeByte(byte)
     }
 
     func writeBytes(_ values: [Int]) throws {
@@ -595,6 +742,10 @@ final class RuntimeOutputStreamBox: RuntimeChildReferenceProviding {
     func closeThrowing() throws { try sink.closeThrowing() }
 
     func writeKotlinRange(_ array: Int, offset: Int, count: Int) throws -> Bool {
+        if let buffered = sink as? RuntimeBufferedOutputStreamSink {
+            try buffered.writeRange(array, offset: offset, count: count)
+            return true
+        }
         guard let callback = sink as? RuntimeKotlinRangeOutputStreamSink else { return false }
         try callback.writeRange(array, offset: offset, count: count)
         return true
@@ -609,6 +760,7 @@ final class RuntimeOutputStreamBox: RuntimeChildReferenceProviding {
     }
 
     var byteArraySink: RuntimeByteArrayOutputStreamSink? { sink as? RuntimeByteArrayOutputStreamSink }
+    var isBufferedOutputStream: Bool { sink is RuntimeBufferedOutputStreamSink }
 
 }
 
