@@ -778,49 +778,31 @@ final class RuntimeStringWriterBox: RuntimeJavaWriter {
 }
 
 final class RuntimeBufferedWriterBox: RuntimeJavaWriter {
-    private let fileHandle: FileHandle?
     private let stream: RuntimeOutputStreamBox?
     private let upstreamWriter: (any RuntimeJavaWriter)?
     private let charsetTag: CharsetTag?
     private var buffer: Data
     private var pendingText: String
     private let bufferSize: Int
-    private let encoding: String.Encoding
     private var closed: Bool
 
-    init(fileHandle: FileHandle, bufferSize: Int = 8192, encoding: String.Encoding = .utf8) {
-        self.fileHandle = fileHandle
-        self.stream = nil
-        self.upstreamWriter = nil
-        self.charsetTag = nil
-        self.buffer = Data()
-        self.pendingText = ""
-        self.bufferSize = max(1, bufferSize)
-        self.encoding = encoding
-        self.closed = false
-    }
-
     init(stream: RuntimeOutputStreamBox, charsetTag: CharsetTag, bufferSize: Int = 8192) {
-        self.fileHandle = nil
         self.stream = stream
         self.upstreamWriter = nil
         self.charsetTag = charsetTag
         self.buffer = Data()
         self.pendingText = ""
         self.bufferSize = max(1, bufferSize)
-        self.encoding = .utf8
         self.closed = false
     }
 
     init(writer: any RuntimeJavaWriter, bufferSize: Int = 8192) {
-        self.fileHandle = nil
         self.stream = nil
         self.upstreamWriter = writer
         self.charsetTag = nil
         self.buffer = Data()
         self.pendingText = ""
         self.bufferSize = max(1, bufferSize)
-        self.encoding = .utf8
         self.closed = false
     }
 
@@ -833,13 +815,8 @@ final class RuntimeBufferedWriterBox: RuntimeJavaWriter {
             }
             return
         }
-        let data: Data
-        if let charsetTag {
-            data = Data(runtimeCharsetEncodedBytes(text, tag: charsetTag).map { UInt8(truncatingIfNeeded: $0) })
-        } else {
-            guard let encoded = text.data(using: encoding) ?? text.data(using: .utf8) else { return }
-            data = encoded
-        }
+        guard let charsetTag else { return }
+        let data = Data(runtimeCharsetEncodedBytes(text, tag: charsetTag).map { UInt8(truncatingIfNeeded: $0) })
         buffer.append(data)
         if buffer.count >= bufferSize {
             try flushBuffer()
@@ -855,7 +832,6 @@ final class RuntimeBufferedWriterBox: RuntimeJavaWriter {
         try flushBuffer()
         if let upstreamWriter { try upstreamWriter.flush() }
         else if let stream { try stream.flush() }
-        else { try fileHandle?.synchronize() }
     }
 
     func close() { try? closeThrowing() }
@@ -866,13 +842,11 @@ final class RuntimeBufferedWriterBox: RuntimeJavaWriter {
         do { try flush() }
         catch {
             try? stream?.closeThrowing()
-            try? fileHandle?.close()
             try? upstreamWriter?.closeThrowing()
             throw error
         }
         if let upstreamWriter { try upstreamWriter.closeThrowing() }
         else if let stream { try stream.closeThrowing() }
-        else { try fileHandle?.close() }
     }
 
     deinit {
@@ -888,7 +862,6 @@ final class RuntimeBufferedWriterBox: RuntimeJavaWriter {
         }
         guard !buffer.isEmpty else { return }
         if let stream { try stream.write(buffer) }
-        else { try fileHandle?.write(contentsOf: buffer) }
         buffer.removeAll(keepingCapacity: true)
     }
 }

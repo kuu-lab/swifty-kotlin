@@ -137,6 +137,25 @@ struct RuntimeBufferedWriterTests {
         #expect(thrown == 0)
     }
 
+    @Test func testFileHandleSinkPreservesWriteFailureAndIdempotentClose() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data().write(to: file)
+        let handle = try FileHandle(forWritingTo: file)
+        let stream = RuntimeOutputStreamBox(sink: RuntimeFileHandleOutputStreamSink(fileHandle: handle))
+        let writer = registerRuntimeObject(RuntimeBufferedWriterBox(stream: stream, charsetTag: .utf8, bufferSize: 1))
+        // Simulate an ordinary underlying I/O failure, not a closed Writer.
+        try handle.close()
+        var thrown = 0
+        _ = __kk_buffered_writer_write(writer, makeStringRaw("x"), &thrown)
+        #expect(runtimeThrowableBox(from: thrown) != nil)
+        _ = __kk_buffered_writer_close_throwing(writer, &thrown)
+        #expect(runtimeThrowableBox(from: thrown) != nil)
+        _ = __kk_buffered_writer_close_throwing(writer, &thrown)
+        #expect(thrown == 0)
+        #expect(try Data(contentsOf: file).isEmpty)
+    }
+
     private func makeStringRaw(_ value: String) -> Int {
         let bytes = Array(value.utf8)
         return bytes.withUnsafeBufferPointer { buffer in
@@ -146,8 +165,8 @@ struct RuntimeBufferedWriterTests {
     }
 
     /// Fixture replacement for the removed `kk_path_bufferedWriter`/`kk_path_writer`
-    /// (CLEANUP-STUB-115): creates/truncates `path` and boxes the result exactly as
-    /// those cdecls did (charset fixed to UTF-8, matching every call site below).
+    /// (CLEANUP-STUB-115): creates/truncates `path`, then uses the production
+    /// UTF-8 buffered output-stream writer with the same real file handle.
     private func openBufferedWriter(_ path: String, bufferSize: Int = 8192) -> Int {
         if !FileManager.default.fileExists(atPath: path) {
             _ = FileManager.default.createFile(atPath: path, contents: Data())
@@ -156,7 +175,8 @@ struct RuntimeBufferedWriterTests {
             return 0
         }
         fileHandle.truncateFile(atOffset: 0)
-        return registerRuntimeObject(RuntimeBufferedWriterBox(fileHandle: fileHandle, bufferSize: bufferSize, encoding: .utf8))
+        let stream = RuntimeOutputStreamBox(sink: RuntimeFileHandleOutputStreamSink(fileHandle: fileHandle))
+        return registerRuntimeObject(RuntimeBufferedWriterBox(stream: stream, charsetTag: .utf8, bufferSize: bufferSize))
     }
 
     /// Fixture replacement for the removed `kk_path_outputStream` (CLEANUP-STUB-115).
