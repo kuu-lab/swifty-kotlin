@@ -42,17 +42,6 @@ public inline fun <T> List<T>.takeWhile(predicate: (T) -> Boolean): List<T> {
     return result
 }
 
-public fun <T> List<T>.takeLastWhile(predicate: (T) -> Boolean): List<T> {
-    var i = size - 1
-    while (i >= 0) {
-        if (!predicate(this[i])) {
-            return subList(i + 1, size)
-        }
-        i--
-    }
-    return toList()
-}
-
 public fun <T> List<T>.drop(n: Int): List<T> {
     require(n >= 0) { "Requested element count $n is less than zero." }
     if (n >= size) return emptyList()

@@ -20,12 +20,6 @@ struct CommonLookupNames {
     let filterNotName: InternedString
     let mapNotNullName: InternedString
     let requireNoNullsName: InternedString
-    let mapToName: InternedString
-    let flatMapToName: InternedString
-    let mapNotNullToName: InternedString
-    let mapIndexedToName: InternedString
-    let mapIndexedNotNullToName: InternedString
-    let flatMapIndexedToName: InternedString
     let forEachName: InternedString
     let flatMapName: InternedString
     let flatMapIndexedName: InternedString
@@ -42,7 +36,6 @@ struct CommonLookupNames {
     let associateByName: InternedString
     let associateWithName: InternedString
     let associateName: InternedString
-    let associateToName: InternedString
     let associateByToName: InternedString
     let associateWithToName: InternedString
     let groupByToName: InternedString
@@ -52,11 +45,8 @@ struct CommonLookupNames {
     let filterValuesName: InternedString
     let zipName: InternedString
     let zipWithNextName: InternedString
-    let unzipName: InternedString
     let onEachName: InternedString
-    let onEachIndexedName: InternedString
     let mapIndexedName: InternedString
-    let mapIndexedNotNullName: InternedString
     let foldIndexedName: InternedString
     let reduceIndexedName: InternedString
     let filterIndexedName: InternedString
@@ -73,11 +63,8 @@ struct CommonLookupNames {
     let flattenName: InternedString
     let chunkedName: InternedString
     let windowedName: InternedString
-    let partitionName: InternedString
     let takeWhileName: InternedString
     let dropWhileName: InternedString
-    let takeLastWhileName: InternedString
-    let dropLastWhileName: InternedString
     let firstOrNullName: InternedString
     let lastOrNullName: InternedString
     let emptyListFQName: [InternedString]
@@ -123,12 +110,6 @@ struct CommonLookupNames {
         filterNotName = interner.intern("filterNot")
         mapNotNullName = interner.intern("mapNotNull")
         requireNoNullsName = interner.intern("requireNoNulls")
-        mapToName = interner.intern("mapTo")
-        flatMapToName = interner.intern("flatMapTo")
-        mapNotNullToName = interner.intern("mapNotNullTo")
-        mapIndexedToName = interner.intern("mapIndexedTo")
-        mapIndexedNotNullToName = interner.intern("mapIndexedNotNullTo")
-        flatMapIndexedToName = interner.intern("flatMapIndexedTo")
         forEachName = interner.intern("forEach")
         flatMapName = interner.intern("flatMap")
         flatMapIndexedName = interner.intern("flatMapIndexed")
@@ -145,7 +126,6 @@ struct CommonLookupNames {
         associateByName = interner.intern("associateBy")
         associateWithName = interner.intern("associateWith")
         associateName = interner.intern("associate")
-        associateToName = interner.intern("associateTo")
         associateByToName = interner.intern("associateByTo")
         associateWithToName = interner.intern("associateWithTo")
         groupByToName = interner.intern("groupByTo")
@@ -155,11 +135,8 @@ struct CommonLookupNames {
         filterValuesName = interner.intern("filterValues")
         zipName = interner.intern("zip")
         zipWithNextName = interner.intern("zipWithNext")
-        unzipName = interner.intern("unzip")
         onEachName = interner.intern("onEach")
-        onEachIndexedName = interner.intern("onEachIndexed")
         mapIndexedName = interner.intern("mapIndexed")
-        mapIndexedNotNullName = interner.intern("mapIndexedNotNull")
         foldIndexedName = interner.intern("foldIndexed")
         reduceIndexedName = interner.intern("reduceIndexed")
         filterIndexedName = interner.intern("filterIndexed")
@@ -176,11 +153,8 @@ struct CommonLookupNames {
         flattenName = interner.intern("flatten")
         chunkedName = interner.intern("chunked")
         windowedName = interner.intern("windowed")
-        partitionName = interner.intern("partition")
         takeWhileName = interner.intern("takeWhile")
         dropWhileName = interner.intern("dropWhile")
-        takeLastWhileName = interner.intern("takeLastWhile")
-        dropLastWhileName = interner.intern("dropLastWhile")
         firstOrNullName = interner.intern("firstOrNull")
         lastOrNullName = interner.intern("lastOrNull")
         let kotlinCollectionsPkg = [interner.intern("kotlin"), interner.intern("collections")]

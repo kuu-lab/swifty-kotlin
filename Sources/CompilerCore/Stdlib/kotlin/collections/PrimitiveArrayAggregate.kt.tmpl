@@ -1,0 +1,78 @@
+//@ file PrimitiveArrayAggregate Int Long Byte Short Char Boolean Float Double
+//@ header
+package kotlin.collections
+
+//@ body
+//@ except Char Boolean
+public fun {{T}}Array.average(): Double = asList().average()
+
+//@ end
+//@ only Int Long Byte Short Char
+public fun {{T}}Array.min(): {{T}} = asList().min()
+
+public fun {{T}}Array.max(): {{T}} = asList().max()
+
+public fun {{T}}Array.minOrNull(): {{T}}? = asList().minOrNull()
+
+public fun {{T}}Array.maxOrNull(): {{T}}? = asList().maxOrNull()
+
+//@ end
+//@ only Float Double
+public fun {{T}}Array.min(): {{T}} = minOrNull() ?: throw NoSuchElementException()
+
+public fun {{T}}Array.max(): {{T}} = maxOrNull() ?: throw NoSuchElementException()
+
+public fun {{T}}Array.minOrNull(): {{T}}? {
+    if (size == 0) return null
+    var result = this[0]
+    var index = 1
+    while (index < size) {
+        result = kotlin.math.min(result, this[index])
+        index++
+    }
+    return result
+}
+
+public fun {{T}}Array.maxOrNull(): {{T}}? {
+    if (size == 0) return null
+    var result = this[0]
+    var index = 1
+    while (index < size) {
+        result = kotlin.math.max(result, this[index])
+        index++
+    }
+    return result
+}
+
+//@ end
+public inline fun <R> {{T}}Array.foldRight(initial: R, operation: ({{T}}, R) -> R): R {
+    var accumulator = initial
+    var index = size - 1
+    while (index >= 0) {
+        accumulator = operation(this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
+public inline fun {{T}}Array.reduceRight(operation: ({{T}}, {{T}}) -> {{T}}): {{T}} {
+    if (size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
+    var accumulator = this[size - 1]
+    var index = size - 2
+    while (index >= 0) {
+        accumulator = operation(this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
+public inline fun {{T}}Array.reduceRightIndexed(operation: (Int, {{T}}, {{T}}) -> {{T}}): {{T}} {
+    if (size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
+    var accumulator = this[size - 1]
+    var index = size - 2
+    while (index >= 0) {
+        accumulator = operation(index, this[index], accumulator)
+        index--
+    }
+    return accumulator
+}

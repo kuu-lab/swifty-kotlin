@@ -42,6 +42,16 @@ struct GoldenHarnessFixtureOwnedRenderingTests {
         )
     }
 
+    @Test
+    func comparisonNormalizationKeepsFirstOccurrenceAndUnmatchedText() {
+        let input = "e@12:33#8 😀 e@12:33 e@12:33#8 x.$tp100_9999999999999999999999999_200. x.$tp200_100. x.$tp200. s-090 s-90"
+        let expected = "e@12:33 😀 e@12:33#1 e@12:33 x.$tp100_9999999999999999999999999_200. x.$tp1_0. x.$tp1. s-0 s-0"
+        #expect(GoldenHarness.normalizedForComparison(suiteName: "Sema", output: input) == expected)
+        #expect(GoldenHarness.normalizedForComparison(
+            suiteName: "Diagnostics", output: "Class#00018 😀 T#18 Class#18 Class#00018"
+        ) == "Class#0 😀 T#1 Class#2 Class#0")
+    }
+
     private func normalized(_ dump: String) -> String {
         GoldenHarness.normalizedForComparison(suiteName: "Sema", output: dump)
     }

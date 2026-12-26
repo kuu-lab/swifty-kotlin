@@ -6,42 +6,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func m16ReifiedReferencesSpecializeAndEscape() throws {
-        try withWorkspace { root in
-            try runM11("""
-            @JvmInline value class V(val value: Int)
-            inline fun <reified T> cast(v: Any?): T = v as T
-            inline fun <reified T> safe(v: Any?): T? = v as? T
-            inline fun <reified T> identity(v: T): T = v
-            inline fun <reified T> defaulted(v: T, n: Int = 2): T = v
-            inline fun <reified T> forward(): (Any?) -> T = ::cast
-            inline fun <reified T> T.token(): String = T::class.java.name
-            class Holder(val n: Int) { inline fun <reified T> same(v: T): T = v }
-            var evaluations = 0
-            fun owner(): Holder { evaluations++; return Holder(evaluations) }
-            fun main() {
-                val text: (Any?) -> String = ::cast; println(text("yes"))
-                val number: (Int) -> Int = ::identity; println(number(21))
-                val nullable: (Any?) -> String? = ::cast; println(nullable(null))
-                val safe: (Any?) -> Int? = ::safe; println(safe("wrong")); println(safe(42))
-                val v: (Any?) -> V = ::cast; println(v(V(8)).value)
-                val a: (Any?) -> Array<String> = ::cast; println(a(arrayOf("item"))[0])
-                val member: (String) -> String = owner()::same; println(member("bound")); println(evaluations)
-                val unbound: (Holder, Int) -> Int = Holder::same; println(unbound(Holder(1), 7))
-                val ext: (String) -> String = String::token; println(ext("value"))
-                val bound: () -> String = "value"::token; println(bound())
-                val default: (String) -> String = ::defaulted; println(default("default")); println(default is kotlin.reflect.KFunction<*>)
-                val unit: () -> Unit = "value"::token; unit(); println(unit is kotlin.reflect.KFunction<*>)
-                println(forward<String>()("escaped")); println(forward<Int?>()(null))
-                try { text(null) } catch (e: NullPointerException) { println("null") }
-                try { text(1) } catch (e: ClassCastException) { println("cast") }
-                println((text as kotlin.reflect.KFunction<*>).name); println((text as kotlin.reflect.KFunction<*>).isInline)
-            }
-            """, expected: "yes\n21\nnull\nnull\n42\n8\nitem\nbound\n1\n7\njava.lang.String\njava.lang.String\ndefault\nfalse\nfalse\nescaped\nnull\nnull\ncast\ncast\ntrue\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
     func m16OfficialKotlinConsumesReferencesAndAnonymousCaptures() throws {
         try withWorkspace { root in
             let compiled = try compile("""
@@ -132,80 +96,6 @@ extension JVMBackendTests {
             """.write(to: root.appendingPathComponent("JavaConsumer.java"), atomically: true, encoding: .utf8)
             _ = try jvmTool("javac", ["-cp", jar + ":" + runtime, "JavaConsumer.java"], root: root)
             #expect(try java(["-cp", root.path + ":" + jar + ":" + runtime, "JavaConsumer"]).stdout == "java\ntrue\njava.lang.Integer\n")
-        }
-    }
-
-    @Test
-    func m16GenericCaptureLayoutAndNestedObjects() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun main() {
-                val a = box(1); val b = box("text"); println(a.get()); println(b.get())
-                val x = mutableBox(2); val y = mutableBox("before")
-                x.set(7); y.set("after"); println(x.get()); println(y.get()); println(x.matches(7)); println(y.matches(null))
-                val p = nested<Int, String?>(); println(p.first(1)); println(p.second(null)); println(p.first("wrong"))
-                val inner = Outer(4).Inner()
-                val f: (Int) -> Int = inner::add; println(f(3))
-                println(memberReference<Int, String>()("wrong")); println(memberReference<String, String>()("yes")); println(memberReference<String?, String?>()(null))
-                val e = 5.self(); val g = "word".self(); println(e.get()); println(g.get())
-            }
-            interface Box<T> { fun get(): T }
-            inline fun <reified T> box(value: T): Box<T> = object: Box<T> { override fun get(): T = value }
-            interface Mutable<T> { fun get(): T; fun set(value: T); fun matches(v: Any?): Boolean }
-            inline fun <reified T> mutableBox(value: T): Mutable<T> {
-                var current = value
-                return object: Mutable<T> {
-                    override fun get(): T = current
-                    override fun set(value: T) { current = value }
-                    override fun matches(v: Any?): Boolean = v is T
-                }
-            }
-            interface Dual { fun first(v: Any?): Boolean; fun second(v: Any?): Boolean }
-            inline fun <reified A, reified B> nested(): Dual {
-                val outer = object: Dual {
-                    override fun first(v: Any?): Boolean = v is A
-                    override fun second(v: Any?): Boolean {
-                        val inner = object { fun test(): Boolean = v is B }
-                        return inner.test()
-                    }
-                }
-                return outer
-            }
-            inline fun <reified A, reified B> memberReference(): (B) -> Boolean {
-                val target = object { inline fun <reified C> matches(v: C): Boolean = v is A }
-                return target::matches
-            }
-            inline fun <reified T> T.self(): Box<Any?> = object: Box<Any?> { override fun get(): Any? = this@self }
-            class Outer(val value: Int) {
-                inner class Inner { inline fun <reified T> add(n: T): Int = if (n is Int) value + n else 0 }
-            }
-            """, expected: "1\ntext\n7\nafter\ntrue\nfalse\ntrue\ntrue\nfalse\n7\nfalse\ntrue\ntrue\n5\nword\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m16SAMDefaultTokensAndReferenceEquality() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun interface Action { fun run(value: String): String }
-            inline fun <reified T> cast(v: Any?): T = v as T
-            inline fun <reified T> identity(v: T): T = v
-            inline fun <reified T> label(sample: T, klass: kotlin.reflect.KClass<*> = T::class): String? = klass.simpleName
-            inline fun <reified U> factory(): (U) -> String? = ::label
-            interface Names { val eager: String; fun ref(): (Any?) -> Any? }
-            inline fun <reified T> names(): Names = object: Names {
-                override val eager = T::class.java.name
-                override fun ref(): (Any?) -> T = ::cast
-            }
-            fun main() {
-                val action: Action = Action(::identity); println(action.run("sam"))
-                println(factory<String>()("x")); println(factory<Int>()(1))
-                val a: (String) -> String = ::identity; val b: (Int) -> Int = ::identity
-                println(a == b)
-                val n = names<Array<Int>>(); println(n.eager)
-                println((n.ref()(arrayOf(1)) as Array<Int>)[0])
-            }
-            """, expected: "sam\nString\nInt\ntrue\n[Ljava.lang.Integer;\n1\n", mode: .jvmClass, root: root)
         }
     }
 

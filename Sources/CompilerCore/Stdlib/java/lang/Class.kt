@@ -29,7 +29,7 @@ private external fun __classGetDeclaredMethods(type: Class<*>): Array<Method>
 @KsSymbolName("__kk_java_class_get_methods")
 private external fun __classGetMethods(type: Class<*>): Array<Method>
 @KsSymbolName("__kk_java_class_is_assignable_from")
-private external fun __classIsAssignableFrom(type: Class<*>, other: Class<*>): Boolean
+private external fun __classIsAssignableFrom(type: Class<*>, other: Class<*>): kotlin.Boolean
 @KsSymbolName("__kk_class_canonical_name")
 private external fun <T> __classCanonicalName(type: Class<T>): String?
 
@@ -125,7 +125,7 @@ public class Class<T> {
         get() = __classSuperclass(this)
 
     public fun getSuperclass(): Class<*>? = __classSuperclass(this)
-    public fun isAssignableFrom(other: Class<*>): Boolean = __classIsAssignableFrom(this, other)
+    public fun isAssignableFrom(other: Class<*>): kotlin.Boolean = __classIsAssignableFrom(this, other)
 
     public val isArray: kotlin.Boolean
         get() = __classIsArray(this)

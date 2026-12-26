@@ -48,8 +48,12 @@ public class HexFormat internal constructor(
         val result = StringBuilder()
         result.append("HexFormat(\n")
         result.append("    upperCase = ").append(upperCase).append(",\n")
-        result.append("    bytes = ").append(bytes.toString()).append(",\n")
-        result.append("    number = ").append(number.toString()).append("\n")
+        result.append("    bytes = ")
+        appendBytesHexFormatDescription(result, bytes, "    ")
+        result.append(",\n")
+        result.append("    number = ")
+        appendNumberHexFormatDescription(result, number, "    ")
+        result.append("\n")
         result.append(")")
         return result.toString()
     }
@@ -64,14 +68,7 @@ public class HexFormat internal constructor(
     ) {
         override fun toString(): String {
             val result = StringBuilder()
-            result.append("BytesHexFormat(\n")
-            result.append("    bytesPerLine = ").append(bytesPerLine).append(",\n")
-            result.append("    bytesPerGroup = ").append(bytesPerGroup).append(",\n")
-            result.append("    groupSeparator = \"").append(groupSeparator).append("\",\n")
-            result.append("    byteSeparator = \"").append(byteSeparator).append("\",\n")
-            result.append("    bytePrefix = \"").append(bytePrefix).append("\",\n")
-            result.append("    byteSuffix = \"").append(byteSuffix).append("\"\n")
-            result.append(")")
+            appendBytesHexFormatDescription(result, this, "")
             return result.toString()
         }
 
@@ -127,20 +124,30 @@ public class HexFormat internal constructor(
     ) {
         override fun toString(): String {
             val result = StringBuilder()
-            result.append("NumberHexFormat(\n")
-            result.append("    prefix = \"").append(prefix).append("\",\n")
-            result.append("    suffix = \"").append(suffix).append("\",\n")
-            result.append("    removeLeadingZeros = ").append(removeLeadingZeros).append(",\n")
-            result.append("    minLength = ").append(minLength).append("\n")
-            result.append(")")
+            appendNumberHexFormatDescription(result, this, "")
             return result.toString()
         }
 
         public class Builder internal constructor() {
             public var prefix: String = ""
+                set(value) {
+                    if (value.contains('\n') || value.contains('\r'))
+                        throw IllegalArgumentException("LF and CR characters are prohibited in prefix, but was $value")
+                    field = value
+                }
             public var suffix: String = ""
+                set(value) {
+                    if (value.contains('\n') || value.contains('\r'))
+                        throw IllegalArgumentException("LF and CR characters are prohibited in suffix, but was $value")
+                    field = value
+                }
             public var removeLeadingZeros: Boolean = false
             public var minLength: Int = 1
+                set(value) {
+                    if (value <= 0)
+                        throw IllegalArgumentException("Non-positive values are prohibited for minLength, but was $value")
+                    field = value
+                }
 
             internal fun build(): NumberHexFormat = NumberHexFormat(
                 prefix = prefix,
@@ -178,6 +185,27 @@ public class HexFormat internal constructor(
         public val UpperCase: HexFormat
             get() = HexFormat(upperCase = true)
     }
+}
+
+// Indent structural fields, not literal separators embedded in property values.
+private fun appendBytesHexFormatDescription(result: StringBuilder, format: HexFormat.BytesHexFormat, indent: String) {
+    result.append("BytesHexFormat(\n")
+    result.append(indent).append("    bytesPerLine = ").append(format.bytesPerLine).append(",\n")
+    result.append(indent).append("    bytesPerGroup = ").append(format.bytesPerGroup).append(",\n")
+    result.append(indent).append("    groupSeparator = \"").append(format.groupSeparator).append("\",\n")
+    result.append(indent).append("    byteSeparator = \"").append(format.byteSeparator).append("\",\n")
+    result.append(indent).append("    bytePrefix = \"").append(format.bytePrefix).append("\",\n")
+    result.append(indent).append("    byteSuffix = \"").append(format.byteSuffix).append("\"\n")
+    result.append(indent).append(")")
+}
+
+private fun appendNumberHexFormatDescription(result: StringBuilder, format: HexFormat.NumberHexFormat, indent: String) {
+    result.append("NumberHexFormat(\n")
+    result.append(indent).append("    prefix = \"").append(format.prefix).append("\",\n")
+    result.append(indent).append("    suffix = \"").append(format.suffix).append("\",\n")
+    result.append(indent).append("    removeLeadingZeros = ").append(format.removeLeadingZeros).append(",\n")
+    result.append(indent).append("    minLength = ").append(format.minLength).append("\n")
+    result.append(indent).append(")")
 }
 
 private fun defaultHexFormat(): HexFormat = HexFormat()

@@ -1,4 +1,4 @@
-import ParserProofs.IntroducedAtWrapper
+import ParserProofs.InlineGenericTypePlans
 
 set_option warningAsError true
 

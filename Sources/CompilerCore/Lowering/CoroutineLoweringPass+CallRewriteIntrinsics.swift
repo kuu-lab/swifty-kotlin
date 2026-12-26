@@ -40,6 +40,19 @@ extension CoroutineLoweringPass {
         if call.callee == rewrite.createCoroutineCallee, hasRealDeclaration(call.symbol, in: rewrite.ctx) {
             return nil
         }
+        // The plain unintercepted name may resolve to a user function.
+        // Only its canonical declaration or an unresolved compatibility
+        // marker can enter the coroutine launcher rewrite.
+        if call.callee == rewrite.createCoroutineUninterceptedCallee,
+           hasRealDeclaration(call.symbol, in: rewrite.ctx),
+           let selected = call.symbol,
+           let sema = rewrite.ctx.sema,
+           let info = sema.symbols.symbol(selected),
+           info.fqName != KnownCompilerNames(interner: rewrite.ctx.interner).kotlinCoroutinesIntrinsicsFQName
+               + [rewrite.createCoroutineUninterceptedCallee]
+        {
+            return nil
+        }
         var call = call
         // A marker call materialized from kklib carries its suspend-function
         // argument as a `(fnPtr, context)` pair — one extra slot versus the
@@ -142,6 +155,19 @@ extension CoroutineLoweringPass {
         functionValueInfoByExprRaw: [Int32: KIRCallableValueInfo],
         using rewrite: SuspendRewriteContext
     ) -> [KIRInstruction]? {
+        // The plain source name is also legal for an unrelated selected
+        // function. It is an intrinsic only for the canonical declaration
+        // (or the old symbol-less marker); explicit ABI markers remain valid.
+        if call.callee == rewrite.startCoroutineUninterceptedOrReturnCallee,
+           hasRealDeclaration(call.symbol, in: rewrite.ctx),
+           let selected = call.symbol,
+           let sema = rewrite.ctx.sema,
+           let info = sema.symbols.symbol(selected),
+           info.fqName != KnownCompilerNames(interner: rewrite.ctx.interner).kotlinCoroutinesIntrinsicsFQName
+               + [rewrite.startCoroutineUninterceptedOrReturnCallee]
+        {
+            return nil
+        }
         var call = call
         var contextArgument: KIRExprID? = nil
         if (call.callee == rewrite.startCoroutineUninterceptedOrReturnWithReceiverCallee

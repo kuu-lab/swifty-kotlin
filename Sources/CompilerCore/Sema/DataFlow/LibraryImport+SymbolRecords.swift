@@ -22,6 +22,7 @@ extension DataFlowSemaPhase {
         let kind: SymbolKind
         let visibility: Visibility
         let constructorVisibilityInherited: Bool
+        let callableBodyOrigin: KotlinCallableBodyOrigin
         let mangledName: String
         let fqName: [InternedString]
         let arity: Int
@@ -91,6 +92,7 @@ extension DataFlowSemaPhase {
             kind: SymbolKind,
             visibility: Visibility = .public,
             constructorVisibilityInherited: Bool = false,
+            callableBodyOrigin: KotlinCallableBodyOrigin = .unknown,
             mangledName: String = "",
             fqName: [InternedString] = [],
             arity: Int = 0,
@@ -159,6 +161,7 @@ extension DataFlowSemaPhase {
             self.kind = kind
             self.visibility = visibility
             self.constructorVisibilityInherited = constructorVisibilityInherited
+            self.callableBodyOrigin = callableBodyOrigin
             self.mangledName = mangledName
             self.fqName = fqName
             self.arity = arity
