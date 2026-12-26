@@ -59,6 +59,19 @@ private func collectionFlowTypeMatches(
 }
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
+    private func bindSelectedBundledSource(
+        _ chosen: SymbolID,
+        typeArguments: @autoclosure () -> [TypeID],
+        parameterMapping: @autoclosure () -> [Int: Int]
+    ) {
+        sema.bindings.bindCall(id, binding: CallBinding(
+            chosenCallee: chosen,
+            substitutedTypeArguments: typeArguments(),
+            parameterMapping: parameterMapping()
+        ))
+        sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+    }
+
     @discardableResult
     func bindBundledSequenceDestinationSourceFunction(
         typeArguments: [TypeID],
@@ -110,12 +123,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }) else {
             return false
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: typeArguments,
+        bindSelectedBundledSource(
+            chosenCallee,
+            typeArguments: typeArguments,
             parameterMapping: parameterMapping
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
+        )
         for arg in args {
             if let expr = ast.arena.expr(arg.expr), expr.isLambdaOrCallableRef {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(arg.expr)
@@ -194,12 +206,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }) else {
             return false
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: typeArguments,
+        bindSelectedBundledSource(
+            chosenCallee,
+            typeArguments: typeArguments,
             parameterMapping: parameterMapping
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
+        )
         return true
     }
 
@@ -355,12 +366,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }) else {
             return false
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: typeArguments,
+        bindSelectedBundledSource(
+            chosenCallee,
+            typeArguments: typeArguments,
             parameterMapping: Dictionary(uniqueKeysWithValues: args.indices.map { ($0, $0) })
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
+        )
         return true
     }
 
@@ -415,12 +425,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         else {
             return nil
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosen,
-            substitutedTypeArguments: [],
+        bindSelectedBundledSource(
+            chosen,
+            typeArguments: [],
             parameterMapping: [:]
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+        )
         return signature.returnType
     }
 
@@ -482,12 +491,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         else {
             return nil
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosen,
-            substitutedTypeArguments: [collectionElementType],
+        bindSelectedBundledSource(
+            chosen,
+            typeArguments: [collectionElementType],
             parameterMapping: [0: 0]
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+        )
         return signature.returnType
     }
 
@@ -580,14 +588,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }) else {
             return false
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: destinationType.map {
+        bindSelectedBundledSource(
+            chosenCallee,
+            typeArguments: destinationType.map {
                 [collectionElementType, resultElementType, $0]
             } ?? [collectionElementType, resultElementType],
             parameterMapping: Dictionary(uniqueKeysWithValues: args.indices.map { ($0, $0) })
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
+        )
         for argument in args {
             if let lambdaExpr = ast.arena.expr(argument.expr), lambdaExpr.isLambdaOrCallableRef {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(argument.expr)
@@ -852,12 +859,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 typeArguments.append(contentsOf: Array(repeating: sema.types.anyType, count: signature.typeParameterSymbols.count - typeArguments.count))
             }
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: typeArguments,
+        bindSelectedBundledSource(
+            chosenCallee,
+            typeArguments: typeArguments,
             parameterMapping: Dictionary(uniqueKeysWithValues: args.indices.map { ($0, $0) })
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
+        )
         return true
     }
 
@@ -934,12 +940,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         guard let chosenCallee = bundledGenericOnEachSourceFunction(typeArgumentCount: typeArguments.count) else {
             return false
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: typeArguments,
+        bindSelectedBundledSource(
+            chosenCallee,
+            typeArguments: typeArguments,
             parameterMapping: [0: 0]
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
+        )
         return true
     }
 
@@ -1002,12 +1007,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         guard let chosenCallee else {
             return
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: typeArguments,
+        bindSelectedBundledSource(
+            chosenCallee,
+            typeArguments: typeArguments,
             parameterMapping: Dictionary(uniqueKeysWithValues: args.indices.map { ($0, $0) })
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
+        )
         for arg in args {
             if let expr = ast.arena.expr(arg.expr), expr.isLambdaOrCallableRef {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(arg.expr)
@@ -1041,12 +1045,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         actualElementType: collectionElementType
                     )
             }) {
-                sema.bindings.bindCall(id, binding: CallBinding(
-                    chosenCallee: chosen,
-                    substitutedTypeArguments: [],
+                bindSelectedBundledSource(
+                    chosen,
+                    typeArguments: [],
                     parameterMapping: [:]
-                ))
-                sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+                )
                 return sema.symbols.functionSignature(for: chosen)?.returnType
             }
         }
@@ -1100,12 +1103,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
                 return selectorType.returnType == selectorReturnType
             }) {
-                sema.bindings.bindCall(id, binding: CallBinding(
-                    chosenCallee: chosen,
-                    substitutedTypeArguments: [collectionElementType],
+                bindSelectedBundledSource(
+                    chosen,
+                    typeArguments: [collectionElementType],
                     parameterMapping: [0: 0]
-                ))
-                sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+                )
                 return sema.symbols.functionSignature(for: chosen)?.returnType
             }
         }
@@ -1184,12 +1186,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         } else {
             []
         }
-        sema.bindings.bindCall(id, binding: CallBinding(
-            chosenCallee: chosenCallee,
-            substitutedTypeArguments: typeArguments,
+        bindSelectedBundledSource(
+            chosenCallee,
+            typeArguments: typeArguments,
             parameterMapping: Dictionary(uniqueKeysWithValues: args.indices.map { ($0, $0) })
-        ))
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
+        )
         for arg in args {
             if let expr = ast.arena.expr(arg.expr), expr.isLambdaOrCallableRef {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(arg.expr)
