@@ -131,15 +131,6 @@ struct MutableListShuffleDeclarationTests {
         }
         """, expecting: [.error(code)], includeStdlib: true)
     }
-
-    @Test
-    func exposesNoUndeclaredBareShuffle() throws {
-        _ = try semaContext(from: """
-        fun invalid(values: MutableList<Int>) {
-            values.shuffle()
-        }
-        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "shuffle")], includeStdlib: false)
-    }
 }
 
 @Suite

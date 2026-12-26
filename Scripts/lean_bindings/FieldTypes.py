@@ -74,6 +74,14 @@ def unsigned_carrier_for_count(count):
     return "UInt64"
 
 
+def register_enum(table, key, prefix, spec):
+    entry = table.get(key)
+    if entry is None:
+        entry = (f"{prefix}_{len(table)}", list(spec["cases"]))
+        table[key] = entry
+    return entry[0]
+
+
 def enum_raw_type(case_count):
     return unsigned_carrier_for_count(case_count)
 
