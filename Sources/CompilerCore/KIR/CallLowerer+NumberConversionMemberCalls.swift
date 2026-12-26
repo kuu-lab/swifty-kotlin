@@ -62,10 +62,8 @@ extension CallLowerer {
         let kindLiteral = Int64(targetKind.rawValue)
         let resultType = sema.bindings.exprTypes[exprID] ?? intType
         func emitConversion(into instructions: inout [KIRInstruction]) -> KIRExprID {
-            let slotExpr = arena.appendExpr(.intLiteral(slotLiteral), type: intType)
-            instructions.append(.constValue(result: slotExpr, value: .intLiteral(slotLiteral)))
-            let kindExpr = arena.appendExpr(.intLiteral(kindLiteral), type: intType)
-            instructions.append(.constValue(result: kindExpr, value: .intLiteral(kindLiteral)))
+            let slotExpr = emitConstant(.intLiteral(slotLiteral), type: intType, arena: arena, into: &instructions)
+            let kindExpr = emitConstant(.intLiteral(kindLiteral), type: intType, arena: arena, into: &instructions)
             let callResult = arena.appendTemporary(type: safeCall ? sema.types.makeNonNullable(resultType) : resultType)
             instructions.append(.call(
                 callee: interner.intern("kk_number_to_primitive"),

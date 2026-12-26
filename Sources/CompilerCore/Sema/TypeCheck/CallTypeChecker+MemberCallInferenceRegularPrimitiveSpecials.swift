@@ -109,19 +109,6 @@ extension CallTypeChecker {
                 }
                 return false
             }()
-            if request.calleeName == request.knownNames.compareTo,
-               isNonNullNothingOperand,
-               receiverForCheck == byteType || receiverForCheck == shortType
-                   || receiverForCheck == intType || receiverForCheck == longType
-                   || receiverForCheck == floatType || receiverForCheck == doubleType
-            {
-                request.ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0003",
-                    "Ambiguous overload resolution.",
-                    range: request.range
-                )
-                return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-            }
             // KUU-3954: Kotlin's primitive arithmetic members take only
             // non-null numeric operands — `x.plus(xn)` where xn: Int? is
             // rejected by kotlinc — but the fast path used to strip operand

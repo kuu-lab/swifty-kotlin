@@ -156,47 +156,12 @@ extension CallTypeChecker {
             })
         }
 
-        let collectionFQName = [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("Collection"),
-        ]
-        let iterableFQName = [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("Iterable"),
-        ]
-        var remainingCandidates = candidates
-        let hasCollectionReceiver = receiverTypes.contains { candidate, receiver in
-            guard potentiallyApplicableCandidates.contains(candidate) else { return false }
-            return driver.helpers.nominalSymbol(of: receiver, types: sema.types)
-                .flatMap { sema.symbols.symbol($0)?.fqName } == collectionFQName
-        }
-        if hasCollectionReceiver,
-           let actualNominal = driver.helpers.nominalSymbol(of: actualReceiver, types: sema.types),
-           sema.types.isNominalSubtypeSymbol(
-               actualNominal,
-               of: sema.symbols.lookup(fqName: collectionFQName) ?? actualNominal
-           )
-        {
-            let filtered = remainingCandidates.filter { candidate in
-                guard let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
-                      let nominal = driver.helpers.nominalSymbol(of: receiver, types: sema.types),
-                      let symbol = sema.symbols.symbol(nominal)
-                else {
-                    return true
-                }
-                return symbol.fqName != iterableFQName
-            }
-            if !filtered.isEmpty { remainingCandidates = filtered }
-        }
-
         let actualNominal = driver.helpers.nominalSymbol(of: actualReceiver, types: sema.types)
         let lessSpecific = Set(receiverTypes.compactMap { candidate, candidateReceiver -> SymbolID? in
-            guard remainingCandidates.contains(candidate), potentiallyApplicableCandidates.contains(candidate) else { return nil }
+            guard potentiallyApplicableCandidates.contains(candidate) else { return nil }
             let candidateNominal = driver.helpers.nominalSymbol(of: candidateReceiver, types: sema.types)
             let hasMoreSpecific = receiverTypes.contains { other, otherReceiver in
-                guard remainingCandidates.contains(other), potentiallyApplicableCandidates.contains(other), candidate != other else { return false }
+                guard potentiallyApplicableCandidates.contains(other), candidate != other else { return false }
                 let nominallyMoreSpecific: Bool = if let actualNominal,
                                                      let candidateNominal,
                                                      let otherNominal = driver.helpers.nominalSymbol(of: otherReceiver, types: sema.types)
@@ -226,7 +191,7 @@ extension CallTypeChecker {
                     return false
                 }
 
-                if let call, wouldPruneAnnotatedGenericLambdaResult(
+                if let call, wouldPruneCompetingLambdaResults(
                     candidate: candidate, other: other, receiverType: actualReceiver, call: call
                 ) {
                     return false
@@ -268,7 +233,7 @@ extension CallTypeChecker {
             }
             return hasMoreSpecific ? candidate : nil
         })
-        let filtered = remainingCandidates.filter { !lessSpecific.contains($0) }
+        let filtered = candidates.filter { !lessSpecific.contains($0) }
         return filtered.isEmpty ? candidates : filtered
     }
 
@@ -332,10 +297,10 @@ extension CallTypeChecker {
         }
     }
 
-    /// Preserve an annotated generic selector until the ordinary overload
-    /// solver can check the lambda's result. Receiver specificity alone
-    /// cannot compare unrelated generic result classifiers.
-    private func wouldPruneAnnotatedGenericLambdaResult(
+    /// Preserve competing selectors until the ordinary overload
+    /// solver can resolve ambiguity or refine the lambda's result. Receiver specificity alone
+    /// cannot compare unrelated result types.
+    private func wouldPruneCompetingLambdaResults(
         candidate: SymbolID,
         other: SymbolID,
         receiverType: TypeID,
@@ -345,9 +310,7 @@ extension CallTypeChecker {
         guard call.args.count == 1,
               case .lambdaLiteral = call.ast.arena.expr(call.args[0].expr),
               !isDispatchMemberFunction(candidate, sema: sema),
-              !isDispatchMemberFunction(other, sema: sema),
-              hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: candidate, sema: sema)
-                  || hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: other, sema: sema)
+              !isDispatchMemberFunction(other, sema: sema)
         else { return false }
         func selector(_ symbol: SymbolID) -> FunctionType? {
             guard let signature = sema.symbols.functionSignature(for: symbol),
@@ -369,15 +332,26 @@ extension CallTypeChecker {
               lhs.params == rhs.params, lhs.receiver == rhs.receiver,
               lhs.contextReceivers == rhs.contextReceivers,
               lhs.isSuspend == rhs.isSuspend, lhs.nullability == rhs.nullability,
-              lhs.throws == rhs.throws,
-              sema.types.typeContainsAnyTypeParam(lhs.returnType),
-              sema.types.typeContainsAnyTypeParam(rhs.returnType),
-              let lhsResult = driver.helpers.nominalSymbol(of: lhs.returnType, types: sema.types),
-              let rhsResult = driver.helpers.nominalSymbol(of: rhs.returnType, types: sema.types),
-              lhsResult != rhsResult
+              lhs.throws == rhs.throws
         else { return false }
-        return !sema.types.isNominalSubtypeSymbol(lhsResult, of: rhsResult)
-            && !sema.types.isNominalSubtypeSymbol(rhsResult, of: lhsResult)
+        let lhsGeneric = sema.types.typeContainsAnyTypeParam(lhs.returnType)
+        let rhsGeneric = sema.types.typeContainsAnyTypeParam(rhs.returnType)
+        if lhsGeneric || rhsGeneric {
+            guard lhsGeneric, rhsGeneric,
+                  let lhsResult = driver.helpers.nominalSymbol(of: lhs.returnType, types: sema.types),
+                  let rhsResult = driver.helpers.nominalSymbol(of: rhs.returnType, types: sema.types),
+                  lhsResult != rhsResult
+            else { return false }
+            return !sema.types.isNominalSubtypeSymbol(lhsResult, of: rhsResult)
+                && !sema.types.isNominalSubtypeSymbol(rhsResult, of: lhsResult)
+        }
+        // Unit coercion is a separate lambda-result contract. Keep fixed
+        // result alternatives only when normal subtyping cannot order them.
+        guard lhs.returnType != sema.types.unitType, rhs.returnType != sema.types.unitType,
+              lhs.returnType != sema.types.errorType, rhs.returnType != sema.types.errorType
+        else { return false }
+        return !sema.types.isSubtype(lhs.returnType, rhs.returnType)
+            && !sema.types.isSubtype(rhs.returnType, lhs.returnType)
     }
 
     private func isDispatchMemberFunction(_ symbolID: SymbolID, sema: SemaModule) -> Bool {
@@ -714,40 +688,6 @@ extension CallTypeChecker {
         }
 
         switch calleeName {
-        case knownNames.first:
-            guard args.isEmpty else {
-                return nil
-            }
-            let firstType = receiverElementType
-            let finalType = safeCall ? sema.types.makeNullable(firstType) : firstType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-
-        case knownNames.collect:
-            guard args.count == 1 else { return nil }
-            let expectsLambdaTypeConstraint = switch ast.arena.expr(args[0].expr) {
-            case .callableRef:
-                false
-            default:
-                true
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [receiverElementType],
-                returnType: sema.types.unitType,
-                isSuspend: true,
-                nullability: .nonNull
-            )))
-            if expectsLambdaTypeConstraint {
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            } else {
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            }
-
-            let resultType = sema.types.unitType
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-
         default:
             return nil
         }

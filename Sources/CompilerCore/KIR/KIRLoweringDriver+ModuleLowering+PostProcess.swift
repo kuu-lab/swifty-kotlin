@@ -44,6 +44,27 @@ extension KIRLoweringDriver {
             startupInitializers = guarded
         }
 
+        // The delegate rewrite only adds KIR expressions/instructions, so
+        // the Sema property/storage map is identical for every function.
+        // Match the original scan gate: no delegate or no function means no scan.
+        let delegateStorage: (properties: [SymbolID: SymbolID], storageSymbols: Set<SymbolID>)?
+        if !delegateStorageSymbolByPropertySymbol.isEmpty,
+           arena.declarations.contains(where: {
+               if case .function = $0 { return true }
+               return false
+           })
+        {
+            var fullStorageMap = delegateStorageSymbolByPropertySymbol
+            for symbol in sema.symbols.allSymbols() where symbol.kind == .property {
+                if let storageSymbol = sema.symbols.delegateStorageSymbol(for: symbol.id) {
+                    fullStorageMap[symbol.id] = storageSymbol
+                }
+            }
+            delegateStorage = (fullStorageMap, Set(fullStorageMap.values))
+        } else {
+            delegateStorage = nil
+        }
+
         arena.transformFunctions { function in
             var updated = function
             if function.symbol == entrySymbol, !startupInitializers.isEmpty {
@@ -54,13 +75,14 @@ extension KIRLoweringDriver {
                 ))
             }
 
-            if !delegateStorageSymbolByPropertySymbol.isEmpty {
+            if let delegateStorage {
                 updated.replaceBody(rewriteDelegateAccesses(
                     body: updated.body,
                     bodyLocations: updated.instructionLocations,
                     sema: sema,
                     arena: arena,
-                    storageMap: delegateStorageSymbolByPropertySymbol, interner: interner
+                    fullStorageMap: delegateStorage.properties,
+                    storageSymbols: delegateStorage.storageSymbols, interner: interner
                 ))
             }
 
@@ -106,19 +128,10 @@ extension KIRLoweringDriver {
         bodyLocations: [SourceRange?],
         sema: SemaModule,
         arena: KIRArena,
-        storageMap: [SymbolID: SymbolID],
+        fullStorageMap: [SymbolID: SymbolID],
+        storageSymbols: Set<SymbolID>,
         interner: StringInterner
     ) -> KIRLoweringEmitContext {
-        var fullStorageMap = storageMap
-        for symbol in sema.symbols.allSymbols() where symbol.kind == .property {
-            if let storageSymbol = sema.symbols.delegateStorageSymbol(for: symbol.id) {
-                fullStorageMap[symbol.id] = storageSymbol
-            }
-        }
-        var propertyByStorageSymbol: [SymbolID: SymbolID] = [:]
-        for (propertySymbol, storageSymbol) in fullStorageMap {
-            propertyByStorageSymbol[storageSymbol] = propertySymbol
-        }
         let getValueName = interner.intern("getValue")
         let setValueName = interner.intern("setValue")
         let getAccessorName = interner.intern("get")
@@ -181,7 +194,7 @@ extension KIRLoweringDriver {
 
             if case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
                let storageSymbol = symbol,
-               propertyByStorageSymbol[storageSymbol] != nil,
+               storageSymbols.contains(storageSymbol),
                callee == getValueName || callee == setValueName
             {
                 result.append(instruction)

@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.InlineTypeSubstitution
+import ParserProofs.Runtime.WordReader
 import ParserProofs.ObjectAccessorScan
 import ParserProofs.Runtime.ObjectAccessorPlanningRuntime
 import ParserProofs.InlineAnalysis
@@ -52,9 +53,37 @@ open ParserProofs.Runtime.InlineTypeSubstitution
 #guard !(run ⟨#[0, 0, 0xffffffffffffffff]⟩).valid
 #guard !(run ⟨#[1, 1, 0, 1, 1]⟩).valid
 
+#guard (run ⟨#[0, 0, 0]⟩).valid
+#guard (run ⟨#[2, 1, 1, 0, 1, 1, 0, 0]⟩).pairs == #[0, 1]
+#guard !(run ⟨#[2, 1, 1, 0, 2, 1, 0, 0]⟩).valid
+#guard (run ⟨#[1, 0, 0, 2, 77, 1, 0xffffffffffffffff]⟩).valid
+#guard !(run ⟨#[1, 0, 0, 2, 77, 2, 0xffffffffffffffff]⟩).valid
+#guard !(run ⟨#[0, 0, 0, 1]⟩).valid
+
 end
 
 section
+
+section
+
+namespace ParserProofs.Tests.WordReader
+
+open ParserProofs.Runtime.WordReader
+
+#guard decodeAll word #[42] == some 42
+#guard decodeAll word #[] == none
+#guard decodeAll word #[42, 0] == none
+#guard decodeAll (index 3) #[2] == some 2
+#guard decodeAll (index 3) #[3] == none
+#guard decodeAll (counted word) #[0] == some []
+#guard decodeAll (counted word) #[2, 99, 42] == some [99, 42]
+#guard decodeAll (counted word) #[2, 99] == none
+#guard decodeAll (counted word) #[1, 99, 42] == none
+#guard decodeAll (counted word) #[0xffffffffffffffff] == none
+
+end ParserProofs.Tests.WordReader
+
+end
 
 /- Original module: InlineAnalysisCases. -/
 

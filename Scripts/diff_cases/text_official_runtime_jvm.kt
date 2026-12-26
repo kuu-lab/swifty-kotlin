@@ -73,7 +73,33 @@ private fun observeM18TextOfficial(value: Any?) {
     println(text)
 }
 
+private class SingleBackwardSearchObserved(private var value: String, private val mode: Int): CharSequence {
+    var trace = ""
+    private var reads = 0
+    override val length: Int get() {
+        val result = value.length
+        trace += "L${value.length};"
+        if (reads++ == 0 && mode == 1) value += "z"
+        if (reads > 1 && mode == 2) error("second length")
+        return result
+    }
+    override fun get(index: Int): Char {
+        trace += "G$index;"
+        return value[index]
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.substring(startIndex, endIndex)
+}
+
 private fun caseM18TextOperationsUnicodeAndDefaults() {
+    for (mode in 0..2) {
+        val p = SingleBackwardSearchObserved("abc", mode)
+        try { println(p.lastIndexOf('z', startIndex = 7)) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(p.trace)
+    }
+    val defaults = SingleBackwardSearchObserved("abc", 0)
+    println(defaults.lastIndexOf('a'))
+    println(defaults.trace)
     val text = "A😀界"; observeM18TextOfficial(text.length); observeM18TextOfficial(text.lastIndex)
     observeM18TextOfficial(text[1].code); observeM18TextOfficial(text[2].code); observeM18TextOfficial(text.get(3))
     for (c in "界A") { observeM18TextOfficial(c.code) }
@@ -298,7 +324,33 @@ private fun caseM19RegexAndSequences() {
 
 fun effect() { observeM19TextOfficial("effect") }
 fun input(n: Int): Int { observeM19TextOfficial("arg$n"); return n }
+private class SingleForwardSearchObserved(private var value: String, private val mode: Int): CharSequence {
+    var trace = ""
+    private var reads = 0
+    override val length: Int get() {
+        trace += "L${value.length};"
+        if (mode == 2 && reads++ > 0) error("second length")
+        return value.length
+    }
+    override fun get(index: Int): Char {
+        trace += "G$index;"
+        val ch = value[index]
+        if (mode == 1 && index == 0) value += "z"
+        return ch
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.substring(startIndex, endIndex)
+}
+
 private fun caseM19BuilderRangesDefaultsAndExceptions() {
+    for (mode in 0..2) {
+        val observed = SingleForwardSearchObserved("abc", mode)
+        try { println(observed.indexOf('z', startIndex = -1)) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(observed.trace)
+    }
+    val defaults = SingleForwardSearchObserved("abc", 0)
+    println(defaults.indexOf('c'))
+    println(defaults.trace)
     val special = StringBuilder("abc")
     observeM19TextOfficial(special.get(index = 0)); special.set(index = 0, value = 'A')
     observeM19TextOfficial(special.subSequence(startIndex = 0, endIndex = 2)); observeM19TextOfficial(special.substring(startIndex = 1))
@@ -324,6 +376,29 @@ private fun caseM19BuilderRangesDefaultsAndExceptions() {
 
 fun limit(): Int { observeM19TextOfficial("limit"); return 2 }
 fun input(): String { observeM19TextOfficial("input"); return "a,b,c" }
+private class GenericContentEqualsObserved(
+    private val label: String,
+    private val value: String,
+    private val log: StringBuilder,
+    private val mode: Int = 0
+) : CharSequence {
+    private var reads = 0
+    override val length: Int get() {
+        reads++
+        log.append("$label.length$reads;")
+        if (mode == 1) error("length-stop")
+        if (mode == 2 && reads == 2) return 1
+        return value.length
+    }
+    override fun get(index: Int): Char {
+        log.append("$label.get$index;")
+        if (mode == 3 && index == 1) error("get-stop")
+        return value[index]
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.subSequence(startIndex, endIndex)
+    override fun toString(): String = "not-content"
+}
+
 private fun caseCharSequenceContentEqualsResolvesWithNullableReceiverAndIgnoreCase() {
     val nullableNull: String? = null
     val nullableA: String? = "abc"
@@ -341,6 +416,39 @@ private fun caseCharSequenceContentEqualsResolvesWithNullableReceiverAndIgnoreCa
     checkTextOfficial("abc".contentEquals("abcd", true), "false")
     checkTextOfficial("\uD801\uDC00".contentEquals("\uD801\uDC28", true), "true")
     checkTextOfficial("\uD801\uDC00".contentEquals("\uD801\uDC28", false), "false")
+    val trace = StringBuilder()
+    val identity: CharSequence? = GenericContentEqualsObserved("self", "abc", trace, 1)
+    try { println(identity contentEquals identity) }
+    catch (e: IllegalStateException) { println(e.message) }
+    try { println(identity.contentEquals(identity, true)) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.toString())
+    trace.clear()
+    val nullText: CharSequence? = null
+    println(identity.contentEquals(nullText))
+    println(nullText.contentEquals(identity, true))
+    println(trace.toString())
+    trace.clear()
+    val left: CharSequence? = GenericContentEqualsObserved("L", "\u0130\uD83D\uDE03", trace)
+    val right: CharSequence? = GenericContentEqualsObserved("R", "i\uD83D\uDE03", trace)
+    println(left.contentEquals(right, true))
+    println(trace.toString())
+    trace.clear()
+    val drift: CharSequence? = GenericContentEqualsObserved("L", "ab", trace, 2)
+    val driftRight: CharSequence? = GenericContentEqualsObserved("R", "ax", trace)
+    println(drift.contentEquals(driftRight))
+    println(trace.toString())
+    trace.clear()
+    val failingLeft: CharSequence? = GenericContentEqualsObserved("L", "ab", trace, 3)
+    val failingRight: CharSequence? = GenericContentEqualsObserved("R", "ab", trace)
+    try { println(failingLeft.contentEquals(failingRight, false)) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(trace.toString())
+    trace.clear()
+    val stringLeft: CharSequence? = "ABC"
+    val customRight: CharSequence? = GenericContentEqualsObserved("R", "abc", trace)
+    println(stringLeft.contentEquals(customRight, true))
+    println(trace.toString())
 }
 
 private class EqualityObserved(val value: String): CharSequence {
@@ -434,13 +542,64 @@ private fun caseStringAndCharSequenceRemoveAffixes() {
     println(probe.slices)
 }
 
+private class BackwardCharSearchObserved(private var value: String, private val mode: Int): CharSequence {
+    var trace = ""
+    override val length: Int get() {
+        trace += "L${value.length};"
+        return value.length
+    }
+    override fun get(index: Int): Char {
+        trace += "G$index;"
+        val ch = value[index]
+        if (mode == 1) value += "z"
+        if (mode == 2 && index == 1) error("read")
+        return ch
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.substring(startIndex, endIndex)
+}
+
 private fun caseLastIndexOfAnyResolvesOnExplicitCharSequenceReceiver() {
+    for (mode in 0..2) {
+        val observed = BackwardCharSearchObserved("abc", mode)
+        try { println(observed.lastIndexOfAny(charArrayOf('x', 'a'), 5, false)) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(observed.trace)
+    }
+    val emptyNeedles = BackwardCharSearchObserved("abc", 0)
+    println(emptyNeedles.lastIndexOfAny(charArrayOf(), 5, false))
+    println(emptyNeedles.trace)
     val text: CharSequence = "Kotlin"
     checkTextOfficial(text.lastIndexOfAny(charArrayOf('t', 'o'), 5, false), "2")
     checkTextOfficial(text.lastIndexOfAny(listOf("ot", "li"), 5, false), "3")
 }
 
+private class ForwardCharSearchObserved(private var value: String, private val mode: Int): CharSequence {
+    var trace = ""
+    private var lengthReads = 0
+    override val length: Int get() {
+        trace += "L${value.length};"
+        if (mode == 2 && lengthReads++ > 0) error("second length")
+        return value.length
+    }
+    override fun get(index: Int): Char {
+        trace += "G$index;"
+        val ch = value[index]
+        if (mode == 1 && index == 0) value += "z"
+        return ch
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.substring(startIndex, endIndex)
+}
+
 private fun caseFindAnyOfAndFindLastAnyOfMatchKotlinRuntime() {
+    for (mode in 0..2) {
+        val observed = ForwardCharSearchObserved("abc", mode)
+        try { println(observed.indexOfAny(charArrayOf('x', 'z'), -1, false)) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(observed.trace)
+    }
+    val emptyNeedles = ForwardCharSearchObserved("abc", 0)
+    println(emptyNeedles.indexOfAny(charArrayOf(), -1, false))
+    println(emptyNeedles.trace)
     val text = "こんにちは世界こんにちは"
     val needles = listOf("世界", "こんにちは")
     checkTextOfficial(text.indexOfAny(charArrayOf('世', '界')), "5")

@@ -5,14 +5,6 @@ import kotlin.random.Random
 // Array is not an Iterable. Reuse the indexed List view without copying the
 // receiver, so callbacks still observe changes to the original array.
 
-public fun <T> Array<out T>.take(n: Int): List<T> = asList().take(n)
-
-public fun <T> Array<out T>.takeLast(n: Int): List<T> = asList().takeLast(n)
-
-public fun <T> Array<out T>.drop(n: Int): List<T> = asList().drop(n)
-
-public fun <T> Array<out T>.dropLast(n: Int): List<T> = asList().dropLast(n)
-
 public fun <T> Array<out T>.elementAt(index: Int): T = this[index]
 
 public fun <T> Array<out T>.elementAtOrNull(index: Int): T? =

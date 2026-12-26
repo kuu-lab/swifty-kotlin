@@ -1,5 +1,8 @@
 package kotlin.sequences
 
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
 import kotlin.internal.KsSymbolName
 import kotlin.random.Random
 
@@ -171,7 +174,9 @@ public fun <T> Sequence<T>.elementAt(index: Int): T {
     return elementAtOrElse(index) { throw IndexOutOfBoundsException("Sequence doesn't contain element at index $index.") }
 }
 
+@OptIn(ExperimentalContracts::class)
 public fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
     if (index < 0) return defaultValue(index)
     val iterator = iterator()
     var count = 0
@@ -263,7 +268,7 @@ public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> {
 
 public fun <T> Sequence<T>.plusElement(element: T): Sequence<T> = plus(element)
 
-public operator fun <T> Sequence<T>.plus(other: Iterable<T>): Sequence<T> {
+public operator fun <T> Sequence<T>.plus(elements: Iterable<T>): Sequence<T> {
     val source = this
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
@@ -271,7 +276,7 @@ public operator fun <T> Sequence<T>.plus(other: Iterable<T>): Sequence<T> {
             var otherIterator: Iterator<T>? = null
 
             fun ensureOtherIterator() {
-                if (otherIterator == null) otherIterator = other.iterator()
+                if (otherIterator == null) otherIterator = elements.iterator()
             }
 
             override fun hasNext(): Boolean {
@@ -290,7 +295,7 @@ public operator fun <T> Sequence<T>.plus(other: Iterable<T>): Sequence<T> {
     }
 }
 
-public operator fun <T> Sequence<T>.plus(other: Sequence<T>): Sequence<T> {
+public operator fun <T> Sequence<T>.plus(elements: Sequence<T>): Sequence<T> {
     val source = this
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
@@ -298,7 +303,7 @@ public operator fun <T> Sequence<T>.plus(other: Sequence<T>): Sequence<T> {
             var otherIterator: Iterator<T>? = null
 
             fun ensureOtherIterator() {
-                if (otherIterator == null) otherIterator = other.iterator()
+                if (otherIterator == null) otherIterator = elements.iterator()
             }
 
             override fun hasNext(): Boolean {
@@ -317,9 +322,9 @@ public operator fun <T> Sequence<T>.plus(other: Sequence<T>): Sequence<T> {
     }
 }
 
-public operator fun <T> Sequence<T>.plus(other: Array<out T>): Sequence<T> {
+public operator fun <T> Sequence<T>.plus(elements: Array<out T>): Sequence<T> {
     val source = this
-    val array = other
+    val array = elements
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
             val sourceIterator = source.iterator()
@@ -419,14 +424,6 @@ public operator fun <T> Sequence<T>.minus(element: T): Sequence<T> {
     }
 }
 
-private fun <T> buildRemovalElements(other: Iterable<T>): MutableList<T> {
-    val elements = mutableListOf<T>()
-    for (e in other) {
-        elements.add(e)
-    }
-    return elements
-}
-
 private fun <T> buildRemovalElements(other: Sequence<T>): MutableList<T> {
     val elements = mutableListOf<T>()
     for (e in other) {
@@ -435,8 +432,17 @@ private fun <T> buildRemovalElements(other: Sequence<T>): MutableList<T> {
     return elements
 }
 
-public operator fun <T> Sequence<T>.minus(elements: Iterable<T>): Sequence<T> =
-    minusRemoving(buildRemovalElements(elements))
+public operator fun <T> Sequence<T>.minus(elements: Iterable<T>): Sequence<T> {
+    val source = this
+    return object : Sequence<T> {
+        override fun iterator(): Iterator<T> {
+            @Suppress("UNCHECKED_CAST")
+            val removal = if (elements is Collection<*>) elements as Collection<T> else elements.toList()
+            if (removal.isEmpty()) return source.iterator()
+            return source.filterNot { item -> removal.contains(item) }.iterator()
+        }
+    }
+}
 
 public operator fun <T> Sequence<T>.minus(elements: Sequence<T>): Sequence<T> {
     val source = this
@@ -444,7 +450,7 @@ public operator fun <T> Sequence<T>.minus(elements: Sequence<T>): Sequence<T> {
         override fun iterator(): Iterator<T> {
             val removalElements = buildRemovalElements(elements)
             if (removalElements.isEmpty()) return source.iterator()
-            return source.minusRemoving(removalElements).iterator()
+            return source.filterNot { item -> removalElements.contains(item) }.iterator()
         }
     }
 }

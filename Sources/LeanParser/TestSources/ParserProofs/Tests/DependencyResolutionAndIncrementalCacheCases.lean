@@ -3,6 +3,7 @@ import ParserProofs.Contracts.IncrementalBuildKeyProofs
 import ParserProofs.IncrementalCache
 import ParserProofs.LinkageAndOverridePlans
 import ParserProofs.Maven
+import ParserProofs.Runtime.ArtifactCacheLifecycleRuntime
 import ParserProofs.Runtime.IncrementalCachePlanningRuntime
 import ParserProofs.Runtime.IncrementalCacheRuntime
 import ParserProofs.Runtime.MavenRuntime
@@ -40,6 +41,16 @@ example : mrSelect #[request [3], request [1] true, request [2] true, request [2
 example : mrSelect #[request [1], request [1]] = some 0 := by decide
 example : mrSelect #[request [0], request [1], request [1]] = some 1 := by decide
 
+private def wireSelect (words : Array UInt64) : UInt64 × UInt64 :=
+  let result := Runtime.MavenRequests.run ⟨words⟩
+  (result.valid, result.position)
+
+#guard wireSelect #[2, 0, 2, 0, 1, 0, 2, 0, 2] == (1, 1)
+#guard wireSelect #[2, 1, 2, 1, 255, 0, 2, 0, 2] == (1, 0)
+#guard wireSelect #[1, 0, 2, 1, 256] == (0, 0)
+#guard wireSelect #[1, 0, 1, 0] == (0, 0)
+#guard wireSelect #[1, 0, 0, 0] == (0, 0)
+
 end ParserProofs.Tests.MavenRequests
 end
 
@@ -60,6 +71,23 @@ theorem knownQualifierRanks :
     (["dev", "rc", "snapshot", "final", "ga", "release", "sp"].map
       fun word => qualifierRank word.toUTF8.data.toList) = [0, 2, 3, 4, 5, 6, 7] := by
   decide
+
+private def wireCompare (words : Array UInt64) : UInt64 × UInt64 :=
+  let result := Runtime.MavenVersion.run ⟨words⟩
+  (result.valid, result.comparison)
+
+#guard wireCompare #[0, 0] == (1, 1)
+#guard wireCompare #[0, 2, 0, 0xFFFFFFFFFFFFFFFF] == (1, 0)
+#guard wireCompare #[2, 0, 0xFFFFFFFFFFFFFFFF, 2, 0, 0] == (1, 2)
+#guard wireCompare #[2, 1, 255, 2, 1, 255] == (1, 1)
+#guard wireCompare #[2, 1, 255, 2, 1, 254] == (1, 2)
+#guard wireCompare #[4, 0, 2, 1, 97, 4, 0, 2, 1, 98] == (1, 0)
+#guard wireCompare #[2, 1, 256, 0] == (0, 0)
+#guard wireCompare #[1, 0, 0] == (0, 0)
+#guard wireCompare #[1, 2, 0] == (0, 0)
+#guard wireCompare #[0, 1, 0] == (0, 0)
+#guard wireCompare #[0, 0, 0] == (0, 0)
+#guard wireCompare #[0xFFFFFFFFFFFFFFFF] == (0, 0)
 
 end ParserProofs.MavenVersion
 end
@@ -104,6 +132,33 @@ section
 namespace ParserProofs.Tests.ManagedCachePrune
 
 open ParserProofs.ManagedCachePrune
+
+private def wireWord (word : UInt64) : ByteArray := Id.run do
+  let mut result := ByteArray.empty
+  for byte in [:8] do
+    result := result.push (word >>> (8 * byte).toUInt64).toUInt8
+  return result
+
+private def wireRow (nameByte : UInt8) (lastUse allocated : UInt64) : ByteArray :=
+  ByteArray.mk (Array.replicate 64 nameByte) ++ wireWord lastUse ++ wireWord allocated
+
+private def wireResult (rows : ByteArray) (byteLimit : UInt64) :
+    UInt64 × UInt64 × UInt64 × Array UInt64 :=
+  let result := ParserProofs.Runtime.ManagedCachePrune.run
+    ⟨rows, (2592000.0 : Float).toBits, byteLimit⟩
+  (result.reclaimLow, result.reclaimHigh, result.mandatoryCount, result.indices)
+
+-- The cutoff is zero; negative time is mandatory, both zero encodings are equal.
+#guard wireResult (wireRow 97 0x8000000000000000 1) 1 == (0, 0, 0, #[])
+#guard wireResult (wireRow 97 0xbff0000000000000 1) 1 == (0, 0, 1, #[0])
+-- All eight allocation bytes and the carry into the high result word are preserved.
+#guard wireResult (wireRow 97 0 0xffffffffffffffff ++ wireRow 98 0 0xffffffffffffffff) 1 ==
+  (0xfffffffffffffffd, 1, 2, #[0, 1, 0, 1])
+-- Input length and UTF-8 validation remain strict.
+#guard wireResult ((wireRow 97 0 1).extract 0 79) 0 == (0, 0, 0, #[])
+#guard wireResult (wireRow 97 0 1 ++ ByteArray.mk #[0]) 0 == (0, 0, 0, #[])
+#guard wireResult (wireRow 255 0 1) 0 == (0, 0, 0, #[])
+
 
 example : (plan 10 8 [⟨"a", 9, 1⟩, ⟨"b", 10, 8⟩, ⟨"c", 11, 9⟩]).mandatory = [0, 2] := by
   decide
@@ -229,16 +284,14 @@ namespace ParserProofs.Tests.IncrementalBuildKey
 
 open ParserProofs.Runtime.IncrementalBuildKey
 
-private def ascii (s : String) : List UInt8 := s.toUTF8.data.toList
-
 -- Four NUL-terminated field records from the original ordering guard.
 -- Only records with marker 1 participate, ordered by their byte payload.
 #guard (run ⟨⟨#[1, 122, 0, 2, 97, 0, 1, 98, 0, 1, 97, 0]⟩, 4, 0, false, false, false⟩).words ==
   #[0, 3, 0, 3, 2, 0]
 
 example :
-    (selectedFlags [ascii "time-phases", ascii "opt-in=A", ascii "jobs=4",
-      ascii "jobs", [], ascii "opt-in=A"]).map Prod.snd = [1, 3, 4, 5] := by decide
+    (selectedFlags [CLIArguments.asciiBytes "time-phases", CLIArguments.asciiBytes "opt-in=A", CLIArguments.asciiBytes "jobs=4",
+      CLIArguments.asciiBytes "jobs", [], CLIArguments.asciiBytes "opt-in=A"]).map Prod.snd = [1, 3, 4, 5] := by decide
 
 end ParserProofs.Tests.IncrementalBuildKey
 
