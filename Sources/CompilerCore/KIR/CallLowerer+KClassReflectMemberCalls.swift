@@ -675,20 +675,10 @@ extension CallLowerer {
         let isLocalOrAnonymous = sema.symbols.isLocalDeclSynthetic(classSymbol)
             || sema.symbols.isObjectLiteralSynthetic(classSymbol)
 
-        func lexicallyContainingSymbols(matching predicate: (SemanticSymbol) -> Bool) -> [SemanticSymbol] {
-            guard let classRange = classInfo?.declSite else { return [] }
-            return sema.symbols.allSymbols().compactMap { candidate -> (SemanticSymbol, Int)? in
-                guard candidate.id != classSymbol,
-                      sema.symbols.parentSymbol(for: candidate.id) != classSymbol,
-                      predicate(candidate),
-                      let candidateRange = candidate.declSite,
-                      candidateRange.contains(classRange)
-                else {
-                    return nil
-                }
-                return (candidate, candidateRange.end.offset - candidateRange.start.offset)
-            }
-            .sorted { lhs, rhs in
+        func lexicallyContainingSymbol(matching predicate: (SemanticSymbol) -> Bool) -> SemanticSymbol? {
+            guard let classRange = classInfo?.declSite else { return nil }
+
+            func isOrderedBefore(_ lhs: (SemanticSymbol, Int), _ rhs: (SemanticSymbol, Int)) -> Bool {
                 if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
                 if lhs.0.kind != rhs.0.kind {
                     if lhs.0.kind == .constructor { return true }
@@ -696,7 +686,24 @@ extension CallLowerer {
                 }
                 return lhs.0.id.rawValue < rhs.0.id.rawValue
             }
-            .map(\.0)
+
+            var best: (SemanticSymbol, Int)?
+            for candidate in sema.symbols.allSymbols() {
+                guard candidate.id != classSymbol,
+                      sema.symbols.parentSymbol(for: candidate.id) != classSymbol,
+                      predicate(candidate),
+                      let candidateRange = candidate.declSite,
+                      candidateRange.contains(classRange)
+                else {
+                    continue
+                }
+                let entry = (candidate, candidateRange.end.offset - candidateRange.start.offset)
+                if let current = best, !isOrderedBefore(entry, current) {
+                    continue
+                }
+                best = entry
+            }
+            return best?.0
         }
 
         func namedEnclosingClass() -> SemanticSymbol? {
@@ -723,8 +730,8 @@ extension CallLowerer {
         var enclosingClassName = namedEnclosingClass()
             .map { $0.fqName.map(interner.resolve).joined(separator: ".") }
         if enclosingClassName == nil, isLocalOrAnonymous {
-            enclosingClassName = lexicallyContainingSymbols(matching: { nominalKinds.contains($0.kind) })
-                .first?.fqName.map(interner.resolve).joined(separator: ".")
+            enclosingClassName = lexicallyContainingSymbol(matching: { nominalKinds.contains($0.kind) })?.fqName
+                .map(interner.resolve).joined(separator: ".")
         }
         if enclosingClassName == nil,
            let fileID = sema.symbols.sourceFileID(for: classSymbol) ?? classInfo?.declSite?.start.file {
@@ -754,9 +761,9 @@ extension CallLowerer {
             currentOwner = sema.symbols.parentSymbol(for: owner)
         }
         if enclosingMember == nil, isLocalOrAnonymous {
-            enclosingMember = lexicallyContainingSymbols(matching: {
+            enclosingMember = lexicallyContainingSymbol(matching: {
                 $0.kind == .function || $0.kind == .constructor
-            }).first
+            })
         }
 
         var memberKind: Int64 = 0

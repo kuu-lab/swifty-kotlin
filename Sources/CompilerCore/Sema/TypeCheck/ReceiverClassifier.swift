@@ -298,14 +298,11 @@ struct ReceiverClassifier {
 
     func isMutableCollectionType(_ type: TypeID) -> Bool {
         for (classType, symbol) in classTypes(of: type) {
-            if (
-                symbol.name == interner.intern("MutableCollection")
-                    || symbol.fqName == [
-                        interner.intern("kotlin"),
-                        interner.intern("collections"),
-                        interner.intern("MutableCollection"),
-                    ]
-            ) && classType.args.count == 1 {
+            if symbol.fqName == [
+                interner.intern("kotlin"),
+                interner.intern("collections"),
+                interner.intern("MutableCollection"),
+            ], classType.args.count == 1 {
                 return true
             }
         }
@@ -317,8 +314,10 @@ struct ReceiverClassifier {
         guard let (classType, symbol) = resolveClassTypeSymbol(type, sema: sema) else {
             return false
         }
+        // Only the actual Kotlin mutable list declaration supplies the
+        // early predicate/member fallback's collection element type.
         return (
-            symbol.name == knownNames.mutableList
+            (symbol.fqName.isEmpty && symbol.name == knownNames.mutableList)
                 || symbol.fqName == knownNames.kotlinCollectionsMutableListFQName
                 || symbol.fqName == knownNames.kotlinCollectionsArrayListFQName
         ) && classType.args.count == 1

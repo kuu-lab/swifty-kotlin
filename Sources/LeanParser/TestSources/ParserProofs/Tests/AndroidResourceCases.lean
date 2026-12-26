@@ -1,6 +1,7 @@
-import ParserProofs.AndroidPackagingPlans
+import ParserProofs.ArchivePackagingPlans
 import ParserProofs.Android
 import ParserProofs.Runtime.AndroidRuntime
+import ParserProofs.Runtime.DescriptionTransport
 import ParserProofs.Runtime.ManifestMergeFFI
 import ParserProofs.AndroidDIPlugins
 
@@ -256,6 +257,14 @@ private def overrideInput : List UInt8 :=
 
 example : canonicalQualifierKey overrideInput = some (bytes "LQa=I2,z=I3") := by decide +kernel
 
+-- Canonical key order is UTF-8 byte order, including prefixes and high bytes.
+private def orderInput : List UInt8 :=
+  ann "LQ" (intElement "é" 1 ++ intElement "aa" 2 ++ intElement "a" 3 ++ intElement "z" 4) 4
+
+example : canonicalQualifierKey orderInput = some (bytes "LQa=I3,aa=I2,z=I4,é=I1") := by decide +kernel
+example : canonicalQualifierKey (orderInput ++ [0]) = none := by decide +kernel
+
+
 theorem array_order_is_preserved :
     text (encodeValue (.array [.int 1, .int 2])) = "[I1,I2]" ∧
     text (encodeValue (.array [.int 2, .int 1])) = "[I2,I1]" := by
@@ -293,5 +302,36 @@ theorem nested_explicit_values_override_defaults :
   decide +kernel
 
 end ParserProofs.Tests.MetroQualifierKey
+
+end
+
+section
+
+/-! ## Android XML serialization byte packing -/
+
+namespace ParserProofs.Tests.AndroidXMLSerializationWire
+
+open ParserProofs.Runtime.AndroidXMLSerialization
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE pushStringFrame)
+
+private def start (name : String) (attributes : List (String × String)) (text : String) : ByteArray :=
+  let head := pushStringFrame (pushU64LE (pushU64LE ByteArray.empty 1) 0) name
+  let fields := attributes.foldl (fun out (key, value) => pushStringFrame (pushStringFrame out key) value)
+    (pushU64LE head attributes.length)
+  pushU64LE (pushStringFrame fields text) 0
+
+private def one (event : ByteArray) : ByteArray := pushU64LE ByteArray.empty 1 ++ event
+private def empty := run ⟨pushU64LE ByteArray.empty 0⟩
+private def simple := run ⟨one (start "x" [] "")⟩
+private def escaped := run ⟨one (start "a" [("k", "&")] "日本語")⟩
+
+#guard empty.words == #[39, 0x6576206C6D783F3C, 0x31223D6E6F697372, 0x6F636E652022302E, 0x7475223D676E6964, 0xA3E3F22382D66]
+#guard simple.words == #[45, 0x6576206C6D783F3C, 0x31223D6E6F697372, 0x6F636E652022302E, 0x7475223D676E6964, 0x3C0A3E3F22382D66, 0xA3E2F2078]
+#guard escaped.words == #[66, 0x6576206C6D783F3C, 0x31223D6E6F697372, 0x6F636E652022302E, 0x7475223D676E6964, 0x3C0A3E3F22382D66, 0x6D6126223D6B2061, 0xE6A597E63E223B70, 0x612F3C9EAAE8AC9C, 0xA3E]
+#guard (run ⟨one (start "x" [] "") ++ ByteArray.mk #[0]⟩).words == #[0]
+#guard (run ⟨ByteArray.empty⟩).words == #[0]
+#guard (run ⟨one (pushU64LE ByteArray.empty 1)⟩).words == #[0]
+
+end ParserProofs.Tests.AndroidXMLSerializationWire
 
 end

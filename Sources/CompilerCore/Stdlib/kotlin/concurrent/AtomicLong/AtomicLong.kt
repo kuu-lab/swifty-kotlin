@@ -90,4 +90,28 @@ public class AtomicLong private constructor() {
         set(value) {
             __kkAtomicLongStore(value)
         }
+
+    public fun getAndUpdate(transform: (Long) -> Long): Long {
+        while (true) {
+            val old = __kkAtomicLongLoad()
+            val newValue = transform(old)
+            if (__kkAtomicLongCompareAndExchange(old, newValue) == old) return old
+        }
+    }
+
+    public fun updateAndGet(transform: (Long) -> Long): Long {
+        while (true) {
+            val old = __kkAtomicLongLoad()
+            val newValue = transform(old)
+            if (__kkAtomicLongCompareAndExchange(old, newValue) == old) return newValue
+        }
+    }
+
+    public fun fetchAndUpdate(transform: (Long) -> Long): Long {
+        while (true) {
+            val old = __kkAtomicLongLoad()
+            val newValue = transform(old)
+            if (__kkAtomicLongCompareAndExchange(old, newValue) == old) return old
+        }
+    }
 }

@@ -77,6 +77,19 @@ public class AtomicInteger {
     @KsSymbolName("__kk_atomic_int_addAndFetch")
     public external fun addAndGet(delta: Int): Int
 
+    public fun lazySet(newValue: Int): Unit = store(newValue)
+
+    public fun weakCompareAndSet(expect: Int, update: Int): Boolean =
+        compareAndSet(expect, update)
+
+    public fun fetchAndUpdate(transform: (Int) -> Int): Int {
+        while (true) {
+            val old = load()
+            val newValue = transform(old)
+            if (compareAndSet(old, newValue)) return old
+        }
+    }
+
     @KsSymbolName("__kk_atomic_int_fetchAndIncrement")
     public external fun fetchAndIncrement(): Int
 

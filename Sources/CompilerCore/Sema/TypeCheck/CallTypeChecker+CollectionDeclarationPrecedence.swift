@@ -12,6 +12,22 @@ extension CallTypeChecker {
     ) -> Bool {
         let sema = ctx.sema
         let knownNames = KnownCompilerNames(interner: ctx.interner)
+        if calleeName == knownNames.sortBy || calleeName == knownNames.sortByDescending {
+            if case .superRef = ctx.ast.arena.expr(receiverID) { return false }
+            guard isNominalMutableListForSelectorSort(
+                receiverType, sema: sema, interner: ctx.interner, knownNames: knownNames
+            ) else { return false }
+            let candidates = collectExtensionCallCandidates(
+                named: calleeName, memberLookupType: receiverType, isSuperCall: false,
+                supertypeSymbols: [], ctx: ctx, locals: locals,
+                sema: sema, interner: ctx.interner
+            )
+            return ctx.filterByVisibility(candidates).visible.contains {
+                sema.symbols.isSourceBackedSymbol($0)
+                    && !sema.symbols.isSyntheticStubSymbol($0)
+                    && !isHiddenByDeprecationOrVersionAnnotation($0, symbols: sema.symbols)
+            }
+        }
         let isComparatorSort = calleeName == knownNames.sortedWith
         let isSelectorSort = calleeName == knownNames.sortedBy || calleeName == knownNames.sortedByDescending
         guard isComparatorSort || isSelectorSort || calleeName == knownNames.sorted || calleeName == knownNames.sortedDescending else {
@@ -22,17 +38,10 @@ extension CallTypeChecker {
             receiverID: receiverID, receiverType: receiverType, ast: ctx.ast
         )
         guard !classification.isArrayReceiver else { return false }
-        let isEagerSelectorSort = calleeName == knownNames.sortedBy && !classification.isSequenceReceiver
-        if isComparatorSort || (isSelectorSort && classification.isSequenceReceiver) {
-            guard classification.isSequenceReceiver else { return false }
-        } else if isEagerSelectorSort {
-            guard classification.isIterableReceiver || classification.isCollectionReceiver else { return false }
-        } else if isSelectorSort {
-            // Eager sortedByDescending has not migrated through this admission.
-            return false
-        } else {
-            guard classification.isSequenceReceiver || classification.isIterableReceiver || classification.isCollectionReceiver else { return false }
-        }
+        let isEagerSelectorSort = isSelectorSort && !classification.isSequenceReceiver
+        guard classification.isSequenceReceiver
+            || (!isComparatorSort && (classification.isIterableReceiver || classification.isCollectionReceiver))
+        else { return false }
         let candidates = collectExtensionCallCandidates(
             named: calleeName, memberLookupType: receiverType, isSuperCall: false,
             supertypeSymbols: [], ctx: ctx, locals: locals,
@@ -61,6 +70,19 @@ extension CallTypeChecker {
         guard candidates.contains(where: { request.sema.symbols.isSourceBackedSymbol($0) }) else {
             return false
         }
+        if (request.calleeName == request.knownNames.sortBy
+            || request.calleeName == request.knownNames.sortByDescending),
+           isNominalMutableListForSelectorSort(
+               lookupReceiverType, sema: request.sema,
+               interner: request.interner, knownNames: request.knownNames
+           ),
+           candidates.contains(where: {
+               request.sema.symbols.isSourceBackedSymbol($0)
+                   && !request.sema.symbols.isSyntheticStubSymbol($0)
+           })
+        {
+            return true
+        }
         let hasTrailingLambdaArg = request.args.last.map {
             request.ast.arena.expr($0.expr)?.isLambdaOrCallableRef ?? false
         } ?? false
@@ -88,7 +110,8 @@ extension CallTypeChecker {
         // A selector-taking sort must use candidate applicability, including
         // argument labels and user extension scope, rather than the HOF's
         // positional binding to the first bundled declaration.
-        if request.calleeName == request.knownNames.sortedBy,
+        if (request.calleeName == request.knownNames.sortedBy
+            || request.calleeName == request.knownNames.sortedByDescending),
            candidates.contains(where: {
                request.sema.symbols.isSourceBackedSymbol($0)
                    && !request.sema.symbols.isSyntheticStubSymbol($0)
@@ -116,5 +139,19 @@ extension CallTypeChecker {
             || isMutableMapIteratorSource
             || isUniqueIteratorSource
             || isListSourceBackedMember
+    }
+
+    private func isNominalMutableListForSelectorSort(
+        _ receiverType: TypeID,
+        sema: SemaModule,
+        interner: StringInterner,
+        knownNames: KnownCompilerNames
+    ) -> Bool {
+        guard let owner = sema.symbols.lookupNominal(fqName: knownNames.kotlinCollectionsMutableListFQName) else {
+            return false
+        }
+        return driver.helpers.allNominalSymbols(
+            of: receiverType, types: sema.types, symbols: sema.symbols, interner: interner
+        ).contains { sema.types.isNominalSubtypeSymbol($0, of: owner) }
     }
 }
