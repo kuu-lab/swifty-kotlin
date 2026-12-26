@@ -4,9 +4,10 @@ import copy
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
-from inventory_executable_tests import inventory, sha
+from inventory_executable_tests import audit_file, inventory, sha, swift_mask
 
 SWIFT = '''@Suite
 struct Examples {
@@ -108,8 +109,38 @@ class InventoryTests(unittest.TestCase):
     def audit(self, receipts=()):
         return inventory(str(self.repo), self.pin, receipts)
 
+    def test_mask_opener_preserves_non_opener_spans(self):
+        from inventory_executable_tests import swift_mask
+
+        pieces = [
+            ("π🚋 / /x # ## # ", False),
+            ('"quoted // /* #"', True),
+            (" /not-a-comment ", False),
+            ('/* "nested" /* # */ */', True),
+            (" #/ ", False),
+            ('// "line-comment"\n', True),
+            (" ## # ", False),
+            ('##"raw // /* # quote"##', True),
+            (" / end", False),
+        ]
+        source = "".join(text for text, _ in pieces)
+        masked = "".join("".join("\n" if c == "\n" else " " for c in text)
+                         if blank else text for text, blank in pieces)
+        self.assertEqual(swift_mask(source), masked)
+
     def rows(self, report):
         return {row["method"]: row for row in report["records"] if row["path"] == ROOT}
+
+    def test_quote_mask_preserves_original_offsets(self):
+        from inventory_executable_tests import swift_mask
+
+        prefix, suffix = "π🚋 code ", " tail"
+        for literal in ('"a\\"b"', '#"raw \\" quote"#', '##"""multi\nline"""##',
+                        '/* nested /* comment */ end */', '// comment\n'):
+            masked = "".join("\n" if c == "\n" else " " for c in literal)
+            self.assertEqual(swift_mask(prefix + literal + suffix), prefix + masked + suffix)
+        for incomplete in ('"unfinished', '##"unfinished#', '/* nested /* unfinished'):
+            self.assertEqual(swift_mask(prefix + incomplete), prefix + " " * len(incomplete))
 
     def test_snapshot_and_narrow_cases(self):
         original = self.audit()
@@ -133,6 +164,14 @@ class InventoryTests(unittest.TestCase):
         for row in original["records"]:
             if row["target"] != "CompilerBackendTests":
                 self.assertEqual(row["status"], "retain-review")
+
+    def test_audit_file_masks_source_once(self):
+        # Marker-positive and marker-negative sources each scan once.
+        for source in (SWIFT, "// assertKotlinOutput()"):
+            with patch("inventory_executable_tests.swift_mask", wraps=swift_mask) as mask:
+                rows = audit_file(self.pin, ROOT, source, lambda _: None)
+                mask.assert_called_once_with(source)
+            self.assertEqual(bool(rows), source == SWIFT)
 
     def receipt(self, row):
         receipt = {k: row[k] for k in ("id", "commit", "method_sha256", "kotlin_source_sha256", "expected_stdout_sha256", "module_name")}

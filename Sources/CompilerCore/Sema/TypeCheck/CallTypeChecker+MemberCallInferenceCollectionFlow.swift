@@ -103,16 +103,6 @@ extension CallTypeChecker {
         } else {
             false
         }
-        if isFlowReceiver, request.calleeName == request.interner.intern("collect") {
-            let flowPackage = [request.interner.intern("kotlinx"), request.interner.intern("coroutines"), request.interner.intern("flow")]
-            if request.sema.bundledIndex.contains(
-                ownerFQName: flowPackage + [request.interner.intern("Flow")], name: request.calleeName, arity: request.args.count
-            ) || request.sema.symbols.lookupAll(fqName: flowPackage + [request.calleeName]).contains(where: {
-                request.sema.symbols.isSourceBackedSymbol($0)
-            }) {
-                return nil
-            }
-        }
         let flowElementType: TypeID = if let firstArg = receiverFlowClassType?.args.first {
             switch firstArg {
             case let .invariant(t), let .out(t), let .in(t):
@@ -130,7 +120,6 @@ extension CallTypeChecker {
         } else {
             request.sema.types.anyType
         }
-        let isFlowHOF = isFlowReceiver && request.knownNames.flowHOFNames.contains(request.calleeName)
         let receiverClassifier = ReceiverClassifier(sema: request.sema, interner: request.interner)
         let receiverClassification = receiverClassifier.classify(
             receiverID: request.receiverID,
@@ -149,6 +138,11 @@ extension CallTypeChecker {
         let isListFactoryReceiver = receiverClassification.isListFactoryReceiver
         let isSyntheticSequenceReceiver = receiverClassification.isSyntheticSequenceReceiver
         let isSequenceReceiver = receiverClassification.isSequenceReceiver
+        if requiresDeclaredSequenceIndexedFoldValue(
+            named: request.calleeName, args: request.args, receiverType: receiverType, ctx: request.ctx
+        ) {
+            return nil
+        }
         let isSetReceiver = receiverClassification.isSetReceiver
         let isEnumEntriesReceiver: Bool = {
             guard let (_, symbol) = resolveClassTypeSymbol(
@@ -397,14 +391,6 @@ extension CallTypeChecker {
         if flow.didReturnNil { return nil }
 
         if flow.didReturnNil { return nil }
-
-        if isFlowHOF,
-           let lambdaArg = request.args.first?.expr,
-           let lambdaExpr = request.ast.arena.expr(lambdaArg),
-           lambdaExpr.isLambdaOrCallableRef
-        {
-            request.sema.bindings.markCollectionHOFLambdaExpr(lambdaArg)
-        }
 
         // KSP-499 Stage 3: a real bundled/user Kotlin declaration for this
         // exact (Flow owner, member name, arity) takes priority over the

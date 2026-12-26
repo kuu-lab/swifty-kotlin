@@ -742,41 +742,6 @@
     "kind": "virtual"
   },
   {
-    "symbol": "__jvmParameterizedTypeRawType",
-    "owner": "java/lang/reflect/ParameterizedType",
-    "name": "getRawType",
-    "descriptor": "()Ljava/lang/reflect/Type;",
-    "kind": "interface"
-  },
-  {
-    "symbol": "__jvmParameterizedTypeArguments",
-    "owner": "java/lang/reflect/ParameterizedType",
-    "name": "getActualTypeArguments",
-    "descriptor": "()[Ljava/lang/reflect/Type;",
-    "kind": "interface"
-  },
-  {
-    "symbol": "__jvmWildcardUpperBounds",
-    "owner": "java/lang/reflect/WildcardType",
-    "name": "getUpperBounds",
-    "descriptor": "()[Ljava/lang/reflect/Type;",
-    "kind": "interface"
-  },
-  {
-    "symbol": "__jvmWildcardLowerBounds",
-    "owner": "java/lang/reflect/WildcardType",
-    "name": "getLowerBounds",
-    "descriptor": "()[Ljava/lang/reflect/Type;",
-    "kind": "interface"
-  },
-  {
-    "symbol": "__jvmGenericArrayComponentType",
-    "owner": "java/lang/reflect/GenericArrayType",
-    "name": "getGenericComponentType",
-    "descriptor": "()Ljava/lang/reflect/Type;",
-    "kind": "interface"
-  },
-  {
     "symbol": "__jvmAtomicReference",
     "owner": "java/util/concurrent/atomic/AtomicReference",
     "name": "<init>",
@@ -1193,13 +1158,6 @@
     "symbol": "__jvmRepeatableContainer",
     "owner": "java/lang/annotation/Repeatable",
     "name": "value",
-    "descriptor": "()Ljava/lang/Class;",
-    "kind": "interface"
-  },
-  {
-    "symbol": "__jvmAnnotationType",
-    "owner": "java/lang/annotation/Annotation",
-    "name": "annotationType",
     "descriptor": "()Ljava/lang/Class;",
     "kind": "interface"
   },

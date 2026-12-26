@@ -298,6 +298,36 @@ struct GenericFunInterfaceParameterLambdaInferenceTests {
 /// call always failed with KSWIFTK-TYPE-0001.
 @Suite
 struct GenericFunctionExpectedTypeConstraintTests {
+    @Test func localGenericParametersMustHaveDistinctNames() throws {
+        let source = """
+        fun bad(): Int {
+            fun <T, T> repeated(): Int = 1
+            return 1
+        }
+        fun badPairs(): Int {
+            fun <A, B, A, B> repeated(): Int = 1
+            return 1
+        }
+        fun <T> good(x: T): T {
+            fun <T> shadow(y: T): T = y
+            return shadow(x)
+        }
+        fun valid(): Int {
+            fun <T, U> local(x: T, y: U): T = x
+            return local(1, "ok")
+        }
+        @Suppress("REDECLARATION")
+        fun quiet(): Int {
+            fun <T, T> repeated(): Int = 1
+            return 1
+        }
+        """
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        let errors = ctx.errorDiagnostics
+        #expect(errors.count == 3)
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0436" })
+    }
+
 
     /// Unqualified `Lazy` must never resolve to the unrelated
     /// `kotlin.properties.Lazy` marker interface, which is not a default

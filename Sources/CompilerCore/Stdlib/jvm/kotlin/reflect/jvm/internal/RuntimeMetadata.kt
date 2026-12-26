@@ -132,12 +132,15 @@ internal class RuntimeMetadata(val owner: Any) {
         }
         return value
     }
-    fun type(node: Proto, inlineKey: Int, idKey: Int): Proto {
+    fun type(node: Proto, inlineKey: Int, idKey: Int): Proto = type(node, inlineKey, idKey, null)
+    fun type(node: Proto, inlineKey: Int, idKey: Int, typeTableOwner: Proto?): Proto {
         if (node.has(inlineKey)) return node.child(inlineKey)
         if (!node.has(idKey)) return Proto(emptyList())
-        val types = if (node.has(30)) node.child(30) else root.child(30)
-        return indexedType(types, node.number(idKey))
+        val owner = if (node.has(30)) node else typeTableOwner
+        return indexedTypeFor(owner, node.number(idKey))
     }
+    fun indexedTypeFor(owner: Proto?, index: Int): Proto =
+        indexedType(if (owner != null && owner.has(30)) owner.child(30) else root.child(30), index)
     fun indexedType(index: Int): Proto = indexedType(root.child(30), index)
     private fun indexedType(types: Proto, index: Int): Proto {
         val values = types.children(1)
@@ -251,7 +254,7 @@ internal fun expandAnnotations(annotations: Array<Annotation>): List<Annotation>
     val repeatableType = __jvmLoadClass("java.lang.annotation.Repeatable", false, null)
     for (annotation in annotations) {
         if (annotation is kotlin.Metadata) continue
-        val type = __jvmAnnotationType(annotation)
+        val type = (annotation as java.lang.annotation.Annotation).annotationType()
         var expanded = false
         for (method in __jvmDeclaredMethods(type)) {
             if ((method as java.lang.reflect.Method).getName() != "value") continue

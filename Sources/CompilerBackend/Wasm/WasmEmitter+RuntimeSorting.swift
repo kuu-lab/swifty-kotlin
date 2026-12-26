@@ -376,7 +376,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64LeS)
         code.brIf(1)
         switch mode {
-        case .comparator:
+        case .comparator, .comparison:
             code.localGet(1)
             code.localGet(arr)
             code.op(WasmOpcode.i32WrapI64)
@@ -389,7 +389,7 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i32Add)
             code.i64Load(offset: 0)
             code.localGet(e)
-            emitHelperCall(&code, ctx: ctx, "__kk_wasm_invoke_comparator", 3)
+            emitHelperCall(&code, ctx: ctx, mode == .comparator ? "__kk_wasm_invoke_comparator" : "kk_function_invoke_2", 3)
         case .selector:
             code.localGet(1)
             code.localGet(arr)
@@ -421,20 +421,6 @@ extension WasmRuntimeHelpers {
             code.localGet(ka)
             code.localGet(kb)
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_compare_values", 2)
-        case .comparison:
-            code.localGet(1)
-            code.localGet(arr)
-            code.op(WasmOpcode.i32WrapI64)
-            code.localGet(j)
-            code.i64Const(-1)
-            code.op(WasmOpcode.i64Add)
-            code.op(WasmOpcode.i32WrapI64)
-            code.i32Const(8)
-            code.op(WasmOpcode.i32Mul)
-            code.op(WasmOpcode.i32Add)
-            code.i64Load(offset: 0)
-            code.localGet(e)
-            emitHelperCall(&code, ctx: ctx, "kk_function_invoke_2", 3)
         }
         code.localSet(c)
         code.globalGet(ctx.thrownGlobal)
