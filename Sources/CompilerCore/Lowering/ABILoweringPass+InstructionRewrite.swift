@@ -173,6 +173,30 @@ extension ABILoweringPass {
                 return false
             }
         }
+        func boxIntoTemporary(
+            _ argument: KIRExprID,
+            sourceType: TypeID,
+            resultType: TypeID,
+            callee: InternedString,
+            into body: inout KIRLoweringEmitContext
+        ) -> KIRExprID {
+            let boxedResult = module.arena.appendTemporary(type: resultType)
+            emitBoxCallWithValueClassTag(
+                boxCallee: callee,
+                value: argument,
+                rawSourceKind: types.kind(of: sourceType),
+                result: boxedResult,
+                resultType: resultType,
+                types: types,
+                symbols: symbols,
+                interner: interner,
+                arena: module.arena,
+                sema: sema,
+                cache: cache,
+                into: &body
+            )
+            return boxedResult
+        }
         // Context parameters are ordinary hidden ABI parameters after any
         // dispatch/extension receiver and before source value parameters.
         // Normalize them separately so they do not shift onto the first
@@ -209,20 +233,9 @@ extension ABILoweringPass {
                 boxTypeParamBoundary: boxTypeParamArguments,
                 preferStaticPrimitive: true
             ) {
-                let boxedResult = module.arena.appendTemporary(type: contextType)
-                emitBoxCallWithValueClassTag(
-                    boxCallee: boxCallee,
-                    value: arguments[argumentIndex],
-                    rawSourceKind: types.kind(of: argumentType),
-                    result: boxedResult,
-                    resultType: contextType,
-                    types: types,
-                    symbols: symbols,
-                    interner: interner,
-                    arena: module.arena,
-                    sema: sema,
-                    cache: cache,
-                    into: &newBody
+                let boxedResult = boxIntoTemporary(
+                    arguments[argumentIndex], sourceType: argumentType, resultType: contextType,
+                    callee: boxCallee, into: &newBody
                 )
                 boxedArguments[argumentIndex] = boxedResult
             }
@@ -289,20 +302,9 @@ extension ABILoweringPass {
                preferStaticPrimitive: true
            )
         {
-            let boxedResult = module.arena.appendTemporary(type: receiverType)
-            emitBoxCallWithValueClassTag(
-                boxCallee: boxCallee,
-                value: arguments[receiverIndex],
-                rawSourceKind: types.kind(of: argType),
-                result: boxedResult,
-                resultType: receiverType,
-                types: types,
-                symbols: symbols,
-                interner: interner,
-                arena: module.arena,
-                sema: sema,
-                cache: cache,
-                into: &newBody
+            let boxedResult = boxIntoTemporary(
+                arguments[receiverIndex], sourceType: argType, resultType: receiverType,
+                callee: boxCallee, into: &newBody
             )
             boxedArguments[receiverIndex] = boxedResult
         }
@@ -327,20 +329,9 @@ extension ABILoweringPass {
                preferStaticPrimitive: true
            )
         {
-            let boxedResult = module.arena.appendTemporary(type: receiverType)
-            emitBoxCallWithValueClassTag(
-                boxCallee: boxCallee,
-                value: arguments[receiverIndex],
-                rawSourceKind: types.kind(of: argType),
-                result: boxedResult,
-                resultType: receiverType,
-                types: types,
-                symbols: symbols,
-                interner: interner,
-                arena: module.arena,
-                sema: sema,
-                cache: cache,
-                into: &newBody
+            let boxedResult = boxIntoTemporary(
+                arguments[receiverIndex], sourceType: argType, resultType: receiverType,
+                callee: boxCallee, into: &newBody
             )
             boxedArguments[receiverIndex] = boxedResult
         }
@@ -388,20 +379,9 @@ extension ABILoweringPass {
                 boxTypeParamBoundary: boxTypeParamArguments,
                 preferStaticPrimitive: true
             ) {
-                let boxedResult = module.arena.appendTemporary(type: paramType)
-                emitBoxCallWithValueClassTag(
-                    boxCallee: boxCallee,
-                    value: arguments[argIndex],
-                    rawSourceKind: types.kind(of: argType),
-                    result: boxedResult,
-                    resultType: paramType,
-                    types: types,
-                    symbols: symbols,
-                    interner: interner,
-                    arena: module.arena,
-                    sema: sema,
-                    cache: cache,
-                    into: &newBody
+                let boxedResult = boxIntoTemporary(
+                    arguments[argIndex], sourceType: argType, resultType: paramType,
+                    callee: boxCallee, into: &newBody
                 )
                 boxedArguments[argIndex] = boxedResult
             }
