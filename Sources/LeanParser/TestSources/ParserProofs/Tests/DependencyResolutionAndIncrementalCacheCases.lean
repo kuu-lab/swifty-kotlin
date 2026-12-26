@@ -3,6 +3,7 @@ import ParserProofs.Contracts.IncrementalBuildKeyProofs
 import ParserProofs.IncrementalCache
 import ParserProofs.LinkageAndOverridePlans
 import ParserProofs.Maven
+import ParserProofs.Runtime.ArtifactCacheLifecycleRuntime
 import ParserProofs.Runtime.IncrementalCachePlanningRuntime
 import ParserProofs.Runtime.IncrementalCacheRuntime
 import ParserProofs.Runtime.MavenRuntime
@@ -104,6 +105,33 @@ section
 namespace ParserProofs.Tests.ManagedCachePrune
 
 open ParserProofs.ManagedCachePrune
+
+private def wireWord (word : UInt64) : ByteArray := Id.run do
+  let mut result := ByteArray.empty
+  for byte in [:8] do
+    result := result.push (word >>> (8 * byte).toUInt64).toUInt8
+  return result
+
+private def wireRow (nameByte : UInt8) (lastUse allocated : UInt64) : ByteArray :=
+  ByteArray.mk (Array.replicate 64 nameByte) ++ wireWord lastUse ++ wireWord allocated
+
+private def wireResult (rows : ByteArray) (byteLimit : UInt64) :
+    UInt64 × UInt64 × UInt64 × Array UInt64 :=
+  let result := ParserProofs.Runtime.ManagedCachePrune.run
+    ⟨rows, (2592000.0 : Float).toBits, byteLimit⟩
+  (result.reclaimLow, result.reclaimHigh, result.mandatoryCount, result.indices)
+
+-- The cutoff is zero; negative time is mandatory, both zero encodings are equal.
+#guard wireResult (wireRow 97 0x8000000000000000 1) 1 == (0, 0, 0, #[])
+#guard wireResult (wireRow 97 0xbff0000000000000 1) 1 == (0, 0, 1, #[0])
+-- All eight allocation bytes and the carry into the high result word are preserved.
+#guard wireResult (wireRow 97 0 0xffffffffffffffff ++ wireRow 98 0 0xffffffffffffffff) 1 ==
+  (0xfffffffffffffffd, 1, 2, #[0, 1, 0, 1])
+-- Input length and UTF-8 validation remain strict.
+#guard wireResult ((wireRow 97 0 1).extract 0 79) 0 == (0, 0, 0, #[])
+#guard wireResult (wireRow 97 0 1 ++ ByteArray.mk #[0]) 0 == (0, 0, 0, #[])
+#guard wireResult (wireRow 255 0 1) 0 == (0, 0, 0, #[])
+
 
 example : (plan 10 8 [⟨"a", 9, 1⟩, ⟨"b", 10, 8⟩, ⟨"c", 11, 9⟩]).mandatory = [0, 2] := by
   decide
