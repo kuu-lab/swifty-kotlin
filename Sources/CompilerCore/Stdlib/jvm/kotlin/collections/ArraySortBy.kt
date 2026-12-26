@@ -2,16 +2,14 @@
 
 package kotlin.collections
 
+import kotlin.comparisons.compareValues
+
 public inline fun <T, R : Comparable<R>> Array<out T>.sortBy(crossinline selector: (T) -> R?) {
     @Suppress("UNCHECKED_CAST")
     val array = this as Array<T>
     java.util.Arrays.sort<T>(array, 0, array.size, object : java.util.Comparator<T> {
         override fun compare(first: T, second: T): Int {
-            val firstKey = selector(first)
-            val secondKey = selector(second)
-            if (firstKey == null) return if (secondKey == null) 0 else -1
-            if (secondKey == null) return 1
-            return firstKey.compareTo(secondKey)
+            return compareValues(selector(first), selector(second))
         }
     })
 }
