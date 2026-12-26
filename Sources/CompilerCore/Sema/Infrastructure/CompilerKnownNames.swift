@@ -1672,10 +1672,6 @@ package struct KnownCompilerNames {
             "minOf",
             "maxOfOrNull",
             "minOfOrNull",
-            "maxOfWith",
-            "minOfWith",
-            "maxOfWithOrNull",
-            "minOfWithOrNull",
         ].map { interner.intern($0) })
         mutableListOnlyCollectionHOFNames = Set([
             "sortBy",
