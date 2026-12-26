@@ -121,6 +121,20 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     }
                 }
             } else {
+                // Source-backed numeric aggregates take no value arguments.
+                // Use ordinary resolution for nonempty calls (including
+                // lambda arguments) so lexical overloads are not swallowed.
+                if (calleeName == knownNames.sum || calleeName == knownNames.average),
+                   receiverClassifier.isConcreteListLikeType(receiverType),
+                   sema.symbols.lookupAll(fqName: [
+                       interner.intern("kotlin"), interner.intern("collections"), calleeName,
+                   ]).contains(where: {
+                       sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
+                   })
+                {
+                    didReturnNil = true
+                    return nil
+                }
                 let lambdaReturnType: TypeID = switch calleeName {
                 case knownNames.filter: sema.types.booleanType
                 case knownNames.forEach: sema.types.unitType
