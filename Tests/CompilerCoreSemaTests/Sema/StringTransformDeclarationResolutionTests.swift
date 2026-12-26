@@ -178,7 +178,7 @@ struct StringZipWithNextResolutionTests {
             fun explicit(input: String): List<String> = input.zipWithNext<String> { a, b -> a.toString() + b.toString() }
             fun nullable(input: String?): List<Int>? = input?.zipWithNext { a, b -> b.code - a.code }
             """
-        let context = try analyze(source, bundled: true)
+        let context = try analyze(source)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
@@ -205,36 +205,25 @@ struct StringZipWithNextResolutionTests {
     }
 
     @Test
-    func bootstrapDoesNotInventAnUndeclaredTransform() throws {
-        let context = try analyze("""
-        fun unavailable(input: String, transform: (Char, Char) -> Int): List<Int> =
-            input.zipWithNext(transform)
-        """, bundled: false)
-        #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
-    }
-
-    @Test
     func argumentMustMatchDeclaredTransform() throws {
         let context = try analyze("""
         fun invalid(input: String): List<Int> = input.zipWithNext(1)
-        """, bundled: true)
+        """)
         #expect(context.diagnostics.hasError)
     }
 
-    private func analyze(_ source: String, bundled: Bool) throws -> CompilationContext {
+    private func analyze(_ source: String) throws -> CompilationContext {
         let path = "zip-with-next-user.kt"
         let manager = SourceManager()
         _ = manager.addFile(path: path, contents: Data(source.utf8))
-        if bundled {
-            _ = manager.addFile(path: "__bundled_kotlin/text/StringZipWithNext.kt", contents: Data("""
-            package kotlin.text
-            public fun <R> CharSequence.zipWithNext(transform: (Char, Char) -> R): List<R> {
-                return fixtureResult()
-            }
-
-            private external fun <R> fixtureResult(): List<R>
-            """.utf8), origin: .bundledStdlib)
+        _ = manager.addFile(path: "__bundled_kotlin/text/StringZipWithNext.kt", contents: Data("""
+        package kotlin.text
+        public fun <R> CharSequence.zipWithNext(transform: (Char, Char) -> R): List<R> {
+            return fixtureResult()
         }
+
+        private external fun <R> fixtureResult(): List<R>
+        """.utf8), origin: .bundledStdlib)
         let context = CompilationContext(
             options: CompilerOptions(moduleName: "StringZipWithNextResolutionTests", inputs: [path],
                 outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),

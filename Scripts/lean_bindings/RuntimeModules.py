@@ -81,11 +81,13 @@ def is_generated_runtime_rel(rel_path: str) -> bool:
 
 def expand_glob(source_dir: str, glob_spec: str) -> list:
     results = []
-    if glob_spec.endswith(".+"):
+    if glob_spec.endswith((".+", ".*")):
         prefix = glob_spec[:-2]
         rel_prefix = prefix.replace(".", "/")
-        root_file = os.path.join(source_dir, rel_prefix + ".lean")
-        if os.path.isfile(root_file):
+        # Lake's .* includes the named module and all descendants; .+
+        # includes descendants only. The required .* root is validated
+        # by the same source-closure check as an imported local module.
+        if glob_spec.endswith(".*"):
             results.append(rel_prefix + ".lean")
         root_dir = os.path.join(source_dir, rel_prefix)
         if os.path.isdir(root_dir):
@@ -94,20 +96,6 @@ def expand_glob(source_dir: str, glob_spec: str) -> list:
                 for filename in sorted(filenames):
                     if filename.endswith(".lean"):
                         full = os.path.join(dirpath, filename)
-                        rel = os.path.relpath(full, source_dir).replace(os.sep, "/")
-                        results.append(rel)
-    elif glob_spec.endswith(".*"):
-        prefix = glob_spec[:-2]
-        rel_prefix = prefix.replace(".", "/")
-        root_file = os.path.join(source_dir, rel_prefix + ".lean")
-        if os.path.isfile(root_file):
-            results.append(rel_prefix + ".lean")
-        root_dir = os.path.join(source_dir, rel_prefix)
-        if os.path.isdir(root_dir):
-            for filename in sorted(os.listdir(root_dir)):
-                if filename.endswith(".lean"):
-                    full = os.path.join(root_dir, filename)
-                    if os.path.isfile(full):
                         rel = os.path.relpath(full, source_dir).replace(os.sep, "/")
                         results.append(rel)
     else:
@@ -158,8 +146,16 @@ def parse_header_imports(path: str) -> list:
 
     def read_token(pos: int):
         end = pos
-        while end < n and identifier_char(text[end]):
-            end += 1
+        while end < n:
+            if text[end] == "«":
+                close = text.find("»", end + 1)
+                if close == -1:
+                    raise RuntimeImportError(f"{path}: unterminated quoted import identifier")
+                end = close + 1
+            elif identifier_char(text[end]):
+                end += 1
+            else:
+                break
         return text[pos:end], end
 
     while True:
@@ -197,6 +193,17 @@ class RuntimeImportError(RuntimeError):
     pass
 
 
+def module_components(module: str) -> list:
+    # A dot inside a quoted Lean name is part of its filename, not a
+    # directory separator (e.g. ParserProofs.«A.B» -> ParserProofs/A.B.lean).
+    parts = [part[1:-1] if part.startswith("«") else part
+             for part in re.findall(r"«[^»]*»|[^.«»]+", module)]
+    if not parts or any(not part or part in (".", "..") or
+                        any(ch in part for ch in "/\\\r\n") for part in parts):
+        raise RuntimeImportError(f"Unsupported module filename in import {module}")
+    return parts
+
+
 def package_dir(source_dir: str, package: str) -> str:
     return os.path.join(source_dir, ".lake", "packages", package)
 
@@ -214,10 +221,7 @@ def resolve_runtime_modules(source_dir: str, target_name: str, exclude_generated
             rel = glob_spec.replace(".", "/") + ".lean"
             if not (exclude_generated and is_generated_runtime_rel(rel)):
                 raise RuntimeImportError(f"{target_name}: missing explicit Lean target module {rel}")
-        for rel in matches:
-            if exclude_generated and is_generated_runtime_rel(rel):
-                continue
-            stack.append(("", rel, None))
+        stack.extend(("", rel, None) for rel in matches)
 
     while stack:
         root, rel, importer = stack.pop()
@@ -234,8 +238,9 @@ def resolve_runtime_modules(source_dir: str, target_name: str, exclude_generated
             raise RuntimeImportError(f"{importer or target_name}: missing local Lean module {rel}")
         visited.add((root, rel))
         for mod in parse_header_imports(full_path):
-            head = mod.split(".", 1)[0]
-            imp_rel = mod.replace(".", "/") + ".lean"
+            parts = module_components(mod)
+            head = parts[0]
+            imp_rel = "/".join(parts) + ".lean"
             if head in PROOF_ONLY_PACKAGE_ROOTS:
                 raise RuntimeImportError(
                     f"{os.path.join(base, rel)} imports {mod}, but {head} is proof-only: "
@@ -285,7 +290,8 @@ def main() -> int:
             if not root:
                 print(f"{base}/{rel}")
         elif args.format == "modules":
-            print(rel[:-5].replace("/", "."))
+            print(".".join(f"«{part}»" if "." in part else part
+                           for part in rel[:-5].split("/")))
     return 0
 
 

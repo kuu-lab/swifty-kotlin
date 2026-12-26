@@ -11,6 +11,11 @@ extension CallTypeChecker {
         locals: LocalBindings
     ) -> TypeID? {
         let extensionPropertyReceiverType = callableReferenceFunctionType ?? memberLookupType
+        let potentiallyNullableMemberReceiver = if case .typeParam = request.sema.types.kind(of: lookupReceiverType) {
+            request.sema.types.canHoldNull(lookupReceiverType)
+        } else {
+            request.sema.types.nullability(of: lookupReceiverType) == .nullable
+        }
         let allowsBackingFieldRefinement: Bool = {
             guard let enclosingClass = request.ctx.enclosingClassSymbol,
                   case .thisRef = request.ast.arena.expr(request.receiverID),
@@ -84,7 +89,7 @@ extension CallTypeChecker {
             // getter. Give a lexically visible nullable extension its normal
             // applicability tier before diagnosing the unsafe member access.
             if !request.safeCall, !isSuperCall,
-               request.sema.types.nullability(of: lookupReceiverType) == .nullable,
+               potentiallyNullableMemberReceiver,
                let extensionType = resolveExtensionPropertyGetter(
                    id: request.id,
                    calleeName: request.calleeName,
@@ -136,7 +141,7 @@ extension CallTypeChecker {
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
             }
             if !request.safeCall, !isSuperCall,
-               request.sema.types.nullability(of: lookupReceiverType) == .nullable
+               potentiallyNullableMemberReceiver
             {
                 request.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0026",

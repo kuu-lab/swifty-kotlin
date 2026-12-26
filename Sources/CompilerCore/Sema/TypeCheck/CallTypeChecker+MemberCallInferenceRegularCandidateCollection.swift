@@ -120,11 +120,11 @@ extension CallTypeChecker {
             if let companionSymbol = classNameReceiverCompanionSymbol {
                 let companionTypeForExtensionLookup = request.sema.types.make(.classType(ClassType(classSymbol: companionSymbol, args: [], nullability: .nonNull)))
 
-                // A zero-argument explicit call is still an invocation, not
-                // a property read. Defer its direct companion property to
-                // callable applicability after collecting function candidates.
+                // Explicit calls are invocations, not property reads.
+                // Defer their direct companion property to callable
+                // applicability after collecting function candidates.
                 var explicitPropertyReceiver: TypeID?
-                if request.args.isEmpty {
+                if request.args.isEmpty || request.ast.arena.isExplicitCall(request.id) {
                     let directPropertyReceivers = [
                         classNameReceiverBlockSymbol.map { ($0, companionTypeForExtensionLookup) },
                         classNameReceiverSourceCompanionSymbol.map { symbol in
@@ -182,7 +182,7 @@ extension CallTypeChecker {
                         return ([], companionReceiverType, propType)
                     }
 
-                    if explicitPropertyReceiver == nil,
+                    if request.args.isEmpty, explicitPropertyReceiver == nil,
                        let sourceCompanion = classNameReceiverSourceCompanionSymbol,
                        sourceCompanion != classNameReceiverBlockSymbol
                     {
@@ -202,7 +202,7 @@ extension CallTypeChecker {
                             return ([], sourceCompanionType, extensionPropertyType)
                         }
                     }
-                    if explicitPropertyReceiver == nil,
+                    if request.args.isEmpty, explicitPropertyReceiver == nil,
                        let ownerReceiverType = companionExtensionReceiverType,
                        let extensionPropertyType = resolveExtensionPropertyGetter(
                            id: request.id,
@@ -412,6 +412,32 @@ extension CallTypeChecker {
                         interner: request.interner
                     )
                 } ?? []
+            // A concrete member must win before package extensions. The
+            // imported package declarations may have the same semantic parent,
+            // so determine ownership from the declaration FQN.
+            let nominalRangeMembers: [SymbolID] = {
+                guard !rangeSourceCandidates.isEmpty, request.args.isEmpty,
+                      request.ast.arena.isExplicitCall(request.id),
+                      let owner = driver.helpers.nominalSymbol(
+                          of: memberLookupType, types: request.sema.types
+                      ),
+                      let ownerFQName = request.sema.symbols.symbol(owner)?.fqName
+                else { return [] }
+                let memberFQName = ownerFQName + [request.calleeName]
+                let members = driver.helpers.collectMemberFunctionCandidates(
+                    named: request.calleeName, receiverType: memberLookupType, sema: request.sema,
+                    interner: request.interner
+                ).filter { candidate in
+                    request.sema.symbols.symbol(candidate)?.fqName == memberFQName
+                        && request.sema.symbols.isSourceBackedSymbol(candidate)
+                        && !request.sema.symbols.isSyntheticStubSymbol(candidate)
+                        && request.sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
+                        && extensionCandidateMatchesCallShape(
+                            candidate, request: request, argumentTypes: argTypes, receiverType: memberLookupType
+                        )
+                }
+                return request.ctx.filterByVisibility(members).0
+            }()
             let rangeReceiverKind = MemberRuntimeDispatch.rangeReceiverKind(
                 receiverExpr: request.receiverID,
                 receiverType: lookupReceiverType,
@@ -609,6 +635,8 @@ extension CallTypeChecker {
                 standardMemberCandidates = primitiveArraySourceCandidates
             } else if !scopedRangeUserCandidates.isEmpty {
                 standardMemberCandidates = scopedRangeUserCandidates
+            } else if !nominalRangeMembers.isEmpty {
+                standardMemberCandidates = nominalRangeMembers
             } else if !rangeSourceCandidates.isEmpty {
                 standardMemberCandidates = rangeSourceCandidates
             } else if !legacyInstantCandidates.isEmpty {

@@ -26,7 +26,7 @@ public enum LeanBoxingDecisionPlanner {
             targetIsPrimitiveNonNull: targetIsPrimitiveNonNull, targetPrimitive: UInt64(targetPrimitive),
             targetIsPrimitiveNullable: targetIsPrimitiveNullable, targetIsNonNullStringStruct: targetIsNonNullStringStruct
         )
-        guard let verdicts = try? LeanParser.wordTransport?.call(input) else {
+        guard let verdicts = LeanParser.bindings?.scalars.boxingDecision.call(input) else {
             preconditionFailure("LeanBoxingDecisionPlanner did not return a valid result")
         }
         return (verdicts.unbox, verdicts.boxForCopy)
