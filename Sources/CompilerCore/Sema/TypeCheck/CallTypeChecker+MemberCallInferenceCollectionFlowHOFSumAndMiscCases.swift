@@ -97,10 +97,22 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
                 }
                 let actualArgumentType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-                // A known primitive value is not a binary transform. Let
-                // ordinary declarations reject it or select a lexical overload.
+                // A known primitive cannot be a binary transform. An already
+                // typed named function value also needs ordinary applicability
+                // for parameter types/arity and lexical overloads. Contextual
+                // literals and references keep their existing inference path.
+                let requiresDeclaredValueApplicability: Bool = switch sema.types.kind(
+                    of: sema.types.makeNonNullable(actualArgumentType)
+                ) {
+                case .primitive:
+                    true
+                case .functionType:
+                    if case .nameRef = ast.arena.expr(args[0].expr) { true } else { false }
+                default:
+                    false
+                }
                 if explicitTypeArgs.isEmpty,
-                   case .primitive = sema.types.kind(of: sema.types.makeNonNullable(actualArgumentType)),
+                   requiresDeclaredValueApplicability,
                    hasDeclaredZipTransformOverload(allowNominalSet: true)
                 {
                     didReturnNil = true
