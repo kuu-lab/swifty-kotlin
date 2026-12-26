@@ -1,6 +1,7 @@
 import ParserProofs.SemaObjectsVisibility
 import ParserProofs.SemaReceiverExtension
 import ParserProofs.Runtime.UnsignedRandomExtensionVisibility
+import ParserProofs.Runtime.SemaObjectsVisibilityRuntime
 
 section
 namespace ParserProofs.Tests.EntryPointArgumentShape
@@ -286,5 +287,29 @@ example : (run (withImports #[1, 2, 3, 0, 1])).visible = false := by decide
 example : (run (withImports #[1, 4, 3, 0, 0, 1, 2, 3, 0, 0])).visible = true := by decide
 
 end ParserProofs.Tests.UnsignedRandomExtensionVisibility
+
+end
+
+section
+
+/-! ## Opt-in marker name unprefixed packing -/
+
+namespace ParserProofs.Tests.OptInMarkerNameWire
+
+open ParserProofs.Runtime.OptInMarkerNames
+
+private def empty := run ⟨"no marker".toUTF8⟩
+private def exactWord := run ⟨"abcdefgh::class".toUTF8⟩
+private def partialWord := run ⟨"abcdefghi::class".toUTF8⟩
+private def deduplicated := run ⟨"One::class, Two::class, One::class".toUTF8⟩
+private def invalid := run ⟨ByteArray.mk #[0xFF]⟩
+
+#guard empty.valid && empty.byteCount == 0 && empty.packedBytes.isEmpty
+#guard exactWord.valid && exactWord.byteCount == 8 && exactWord.packedBytes == #[0x6867666564636261]
+#guard partialWord.valid && partialWord.byteCount == 9 && partialWord.packedBytes == #[0x6867666564636261, 0x69]
+#guard deduplicated.valid && deduplicated.byteCount == 7 && deduplicated.packedBytes == #[0x6F77540A656E4F]
+#guard !invalid.valid && invalid.byteCount == 0 && invalid.packedBytes.isEmpty
+
+end ParserProofs.Tests.OptInMarkerNameWire
 
 end
