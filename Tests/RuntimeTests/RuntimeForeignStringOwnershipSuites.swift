@@ -497,6 +497,53 @@ struct RuntimeProcessStreamAccessTests {
     }
 
     @Test
+    func outputRedirectsPreserveAppendTruncateAndMergedErrorSkip() throws {
+        let shell = try #require(["/bin/sh", "/usr/bin/sh"].first { FileManager.default.isExecutableFile(atPath: $0) })
+        let command = runtimeMakeStringRaw([shell, "-c", "printf out; printf err >&2"].joined(separator: "\0"))
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let out = dir.appendingPathComponent("stdout")
+        let err = dir.appendingPathComponent("stderr")
+        let missing = dir.appendingPathComponent("absent/stderr")
+        func start(_ stdout: String, _ stderr: String, merge: Bool = false) -> Int {
+            let redirects = kk_array_new(3)
+            for (i, spec) in ["D", stdout, stderr].enumerated() {
+                _ = kk_array_set(redirects, i, runtimeMakeStringRaw(spec), nil)
+            }
+            return __kk_process_start_full(command, runtimeNullSentinelInt, runtimeNullSentinelInt,
+                                           redirects, merge ? 1 : 0)
+        }
+        func finish(_ handle: Int) throws {
+            try #require(handle != 0)
+            defer {
+                if __kk_process_is_alive(handle) != 0 {
+                    __kk_process_destroy_forcibly(handle)
+                    _ = __kk_process_wait_for_timeout(handle, 2_000_000_000)
+                }
+            }
+            try #require(__kk_process_wait_for_timeout(handle, 2_000_000_000) == 1)
+            #expect(__kk_process_exit_value(handle) == 0)
+        }
+
+        try Data("old".utf8).write(to: out)
+        try Data("old".utf8).write(to: err)
+        try finish(start("W" + out.path, "A" + err.path))
+        #expect(try String(contentsOf: out, encoding: .utf8) == "out")
+        #expect(try String(contentsOf: err, encoding: .utf8) == "olderr")
+
+        try finish(start("W" + out.path, "R" + missing.path, merge: true))
+        #expect(try String(contentsOf: out, encoding: .utf8) == "outerr")
+        #expect(!FileManager.default.fileExists(atPath: missing.path))
+        try finish(start("D", "W" + err.path))
+        #expect(try String(contentsOf: err, encoding: .utf8) == "err")
+
+        #expect(start("R" + out.path, "D") == 0)
+        #expect(start("W" + out.path, "W" + missing.path) == 0)
+        #expect(try Data(contentsOf: out).isEmpty)
+    }
+
+    @Test
     func processStreamsReturnTheirOwnCachedHandles() throws {
         let executable = try #require(
             ["/usr/bin/true", "/bin/true"].first { FileManager.default.isExecutableFile(atPath: $0) }
