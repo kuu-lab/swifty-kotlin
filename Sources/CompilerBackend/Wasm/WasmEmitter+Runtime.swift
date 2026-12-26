@@ -521,6 +521,11 @@ enum WasmRuntimeHelpers {
         "__kk_buffered_writer_flush": 1,
         "__kk_buffered_writer_close_throwing": 1,
         "__kk_string_toIntOrNull": 1,
+        "__kk_thread_local_new": 0,
+        "__kk_thread_local_has_value": 1,
+        "__kk_thread_local_value": 1,
+        "__kk_thread_local_store": 2,
+        "__kk_thread_local_remove": 1,
         "kk_native_byteArray_getByteAt": 2,
         "kk_native_byteArray_setByteAt": 3,
         "kk_native_byteArray_getShortAt": 2,
@@ -958,6 +963,13 @@ enum WasmRuntimeHelpers {
             emitLoadMetaBody(&code)
             code.op(WasmOpcode.i64Eqz)
             code.i64ExtendFromComparison()
+        case "__kk_thread_local_new":
+            extraLocals = 1
+            emitThreadLocalNewBody(&code, ctx: ctx)
+        case "__kk_thread_local_has_value", "__kk_thread_local_value",
+             "__kk_thread_local_store", "__kk_thread_local_remove":
+            extraLocals = 0
+            emitThreadLocalAccessBody(&code, ctx: ctx, name: name)
         case "kk_op_floor_div", "kk_op_lfloor_div",
              "kk_op_floor_mod", "kk_op_lfloor_mod":
             extraLocals = 1
