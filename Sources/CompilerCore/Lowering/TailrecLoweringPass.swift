@@ -77,11 +77,7 @@ final class TailrecLoweringPass: LoweringPass {
     ) -> [KIRInstruction]? {
         var result = KIRLoweringEmitContext()
         result.instructions.reserveCapacity(body.count + 2)
-        let loopInsertIndex = loopEntryIndex(body: body, params: params)
-        let canonicalParamExprs = canonicalParameterExprs(
-            body: Array(body[..<loopInsertIndex]),
-            params: params
-        )
+        let (loopInsertIndex, canonicalParamExprs) = loopEntryInfo(body: body, params: params)
         result.append(contentsOf: body[..<loopInsertIndex])
         result.append(.label(loopLabel))
 
@@ -111,54 +107,38 @@ final class TailrecLoweringPass: LoweringPass {
             result.append(.jump(loopLabel))
 
             // The rest of this straight-line block can no longer use the call result.
-            instructionIndex += 1
-            while instructionIndex < body.count {
-                switch body[instructionIndex] {
-                case .label, .beginBlock, .endBlock:
-                    break
-                default:
-                    instructionIndex += 1
-                    continue
+            instructionIndex = body[(instructionIndex + 1)...].firstIndex {
+                switch $0 {
+                case .label, .beginBlock, .endBlock: true
+                default: false
                 }
-                break
-            }
+            } ?? body.count
         }
         return TailrecLoweringPlanner.pruneUnreachableJoins(result.instructions)
     }
 
-    private func canonicalParameterExprs(
+    private func loopEntryInfo(
         body: [KIRInstruction],
         params: [KIRParameter]
-    ) -> [SymbolID: KIRExprID] {
+    ) -> (index: Int, canonicalParamExprs: [SymbolID: KIRExprID]) {
         let parameterSymbols = Set(params.map(\.symbol))
-        var result: [SymbolID: KIRExprID] = [:]
-        for instruction in body {
-            guard case let .constValue(exprID, .symbolRef(symbol)) = instruction,
-                  parameterSymbols.contains(symbol),
-                  result[symbol] == nil
-            else {
-                continue
-            }
-            result[symbol] = exprID
-        }
-        return result
-    }
-
-    private func loopEntryIndex(body: [KIRInstruction], params: [KIRParameter]) -> Int {
-        let parameterSymbols = Set(params.map(\.symbol))
+        var canonicalParamExprs: [SymbolID: KIRExprID] = [:]
         var index = 0
         if index < body.count, case .beginBlock = body[index] {
             index += 1
         }
         while index < body.count {
-            guard case let .constValue(_, .symbolRef(symbol)) = body[index],
+            guard case let .constValue(exprID, .symbolRef(symbol)) = body[index],
                   parameterSymbols.contains(symbol)
             else {
                 break
             }
+            if canonicalParamExprs[symbol] == nil {
+                canonicalParamExprs[symbol] = exprID
+            }
             index += 1
         }
-        return index
+        return (index, canonicalParamExprs)
     }
 }
 

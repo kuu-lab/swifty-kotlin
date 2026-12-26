@@ -14,6 +14,8 @@ cat > "$scratch/compiler with spaces" <<'PY'
 import pathlib
 import sys
 import os
+import time
+import json
 
 args = sys.argv[1:]
 assert "--no-incremental" in args and "jobs=8" in args
@@ -27,6 +29,11 @@ assert os.path.isdir(os.environ["KSWIFTK_RUNTIME_CACHE_DIR"])
 if "--no-stdlib" in args:
     assert os.environ["KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS"] == "1"
 output = pathlib.Path(args[args.index("-o") + 1])
+if sys.platform == "linux":
+    (output.parent / "compiler-affinity.json").write_text(json.dumps(sorted(os.sched_getaffinity(0))))
+if os.environ.get("BENCHMARK_FAKE_BLOCK") == "1":
+    (output.parent / "child-started").write_text("ready")
+    time.sleep(30)
 if os.environ.get("BENCHMARK_FAKE_FAIL") == "1":
     print("ordinary compiler failure", file=sys.stderr)
     sys.exit(7)
@@ -37,6 +44,10 @@ else:
     output.write_text("KIR")
 if "time-phases" in args and os.environ.get("BENCHMARK_FAKE_OMIT_PHASE") != "1":
     print("===== Phase Timing Summary =====", file=sys.stderr)
+    if "--stdlib-only" in args:
+        for phase in ["LoadSources", "Lex", "Parse", "BuildAST", "Sema", "BuildKIR", "Lowerings", "Codegen", "Link"]:
+            print(f"{phase}   100.00   11.1%", file=sys.stderr)
+        print("TOTAL   900.00   100.0%", file=sys.stderr)
 print("fixture compiler stdout")
 PY
 chmod +x "$scratch/compiler with spaces"
@@ -80,6 +91,66 @@ if BENCHMARK_FAKE_OMIT_PHASE=1 python3 "$script_dir/benchmark_native_stdlib.py" 
     echo "missing phase summary unexpectedly accepted" >&2
     exit 1
 fi
+# Model an external resource guard terminating only its benchmark process
+# group after the child has started. The initial receipt must survive.
+python3 - "$script_dir/benchmark_native_stdlib.py" "$scratch" "${common[@]}" <<'PY'
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+script, scratch, *common = sys.argv[1:]
+output = Path(scratch) / "terminated"
+process = subprocess.Popen(
+    [sys.executable, script, *common, "--output-dir", str(output)],
+    env=dict(os.environ, BENCHMARK_FAKE_BLOCK="1"), start_new_session=True,
+)
+try:
+    deadline = time.monotonic() + 10
+    while not (output / "child-started").exists():
+        assert process.poll() is None and time.monotonic() < deadline, "fake child did not start"
+        time.sleep(0.01)
+finally:
+    # This is a private, deliberately blocked fake child and its recorder.
+    if process.returncode is None:
+        os.killpg(process.pid, signal.SIGTERM)
+    process.wait(timeout=5)
+assert process.returncode == -signal.SIGTERM
+receipt = json.loads((output / "receipt.json").read_text())
+assert receipt["receipt_stage"] == "started"
+assert receipt["success"] is False and receipt["exit_code"] is None
+assert receipt["artifact_present"] is False and receipt["phase_summary_present"] is False
+assert receipt["provenance"]["compiler"]["sha256"] and receipt["profile"] == "full"
+assert receipt["jobs"] == 8 and receipt["runtime_cache"]["mode"] == "fresh"
+assert not any(key in receipt for key in ("wall_seconds", "user_cpu_seconds", "system_cpu_seconds", "peak_rss_bytes"))
+assert not (output / "receipt.json.tmp").exists()
+PY
+
+# Restrict only the test child; the recorder and fake compiler must observe
+# the same actual inherited mask even if the host has more logical CPUs.
+python3 - "$script_dir/benchmark_native_stdlib.py" "$scratch" "${common[@]}" <<'PY'
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+if sys.platform == "linux":
+    script, scratch, *common = sys.argv[1:]
+    cpu = min(os.sched_getaffinity(0))
+    output = Path(scratch) / "restricted-affinity"
+    subprocess.run(
+        [sys.executable, script, *common, "--output-dir", str(output)],
+        preexec_fn=lambda: os.sched_setaffinity(0, {cpu}), check=True,
+    )
+    receipt = json.loads((output / "receipt.json").read_text())
+    compiler_mask = json.loads((output / "compiler-affinity.json").read_text())
+    assert receipt["host"]["cpu_affinity"] == compiler_mask == [cpu]
+PY
+
 python3 - "$scratch" <<'PY'
 import json
 import pathlib
@@ -89,7 +160,10 @@ root = pathlib.Path(sys.argv[1]).resolve()
 def receipt(name):
     data = (root / name / "receipt.json").read_text()
     assert "secret-sentinel" not in data
-    return json.loads(data)
+    result = json.loads(data)
+    assert result["receipt_stage"] == "finalized"
+    assert not (root / name / "receipt.json.tmp").exists()
+    return result
 
 smoke = receipt("smoke")
 assert smoke["success"] and smoke["exit_code"] == 0
@@ -114,6 +188,8 @@ for cap in [1, 2, 12]:
         "--emit", "library", "-o", str(root / f"cap-{cap}/KSwiftKStdlib.kklib"),
     ]
 assert smoke["peak_rss_bytes"] > 0 and smoke["wall_seconds"] > 0
+if sys.platform == "linux":
+    assert smoke["host"]["cpu_affinity"] == json.loads((root / "smoke/compiler-affinity.json").read_text())
 assert smoke["provenance"]["declared_stdlib_resources"]["files"] == 1
 assert len(smoke["provenance"]["compiler"]["sha256"]) == 64
 assert (root / "smoke/stdout.log").read_text() == "fixture compiler stdout\n"

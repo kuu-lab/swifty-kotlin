@@ -1,4 +1,5 @@
-import ParserProofs.JVMConstantToReified
+import BackendProofs.JVMConstantToReified
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -47,22 +48,16 @@ private def decode (words : Array UInt64) : Option (List Entry) := do
     entries := ⟨crc.toUInt32, size.toUInt32, nameLength.toUInt16⟩ :: entries
   return entries.reverse
 
-private def appendPacked (words : Array UInt64) (bytes : List UInt8) : Array UInt64 := Id.run do
-  let mut words := words
-  let mut chunk := bytes
-  for _ in [0:(bytes.length + 7) / 8] do
-    words := words.push (UInt64.ofNat (readLE (chunk.take 8)))
-    chunk := chunk.drop 8
-  return words
-
 -- @describe word ParserProofs.Runtime.JVMJarRecords.run
 def run (input : ScanInput) : ScanResult := Id.run do
   let some entries := decode input.entries | return ⟨false, #[]⟩
   let some layout := plan entries | return ⟨false, #[]⟩
   let mut records := Array.emptyWithCapacity (10 * entries.length + 3)
   for (entry, offset) in layout.placements do
-    records := appendPacked records (localHeader entry ++ centralHeader entry offset)
-  records := appendPacked records (endRecord entries.length layout.directorySize layout.directoryOffset)
+    records := DescriptionTransport.appendPacked records
+      (localHeader entry ++ centralHeader entry offset).toByteArray
+  records := DescriptionTransport.appendPacked records
+    (endRecord entries.length layout.directorySize layout.directoryOffset).toByteArray
   return ⟨true, records⟩
 
 end ParserProofs.Runtime.JVMJarRecords

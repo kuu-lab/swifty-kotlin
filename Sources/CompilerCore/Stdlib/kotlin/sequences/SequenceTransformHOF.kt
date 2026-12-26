@@ -434,9 +434,6 @@ public fun <T> Sequence<Iterable<T>>.flatten(): Sequence<T> {
     }
 }
 
-public fun <T> Sequence<T>.withIndex(): Sequence<IndexedValue<T>> =
-    mapIndexed<T, IndexedValue<T>> { index, value -> IndexedValue(index, value) }
-
 public fun <T : Any> Sequence<T?>.filterNotNull(): Sequence<T> {
     val source = this
     return object : Sequence<T> {
