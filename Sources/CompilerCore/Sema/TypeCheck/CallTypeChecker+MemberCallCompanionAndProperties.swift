@@ -99,6 +99,36 @@ extension CallTypeChecker {
         return nil
     }
 
+    private func isUserSourceExtensionPropertyDeclaration(_ candidate: SymbolID, sema: SemaModule) -> Bool {
+        guard let sourceFileID = sema.symbols.sourceFileID(for: candidate)
+                ?? sema.symbols.symbol(candidate)?.declSite?.start.file
+        else {
+            return false
+        }
+        return driver.sourceManager?.origin(of: sourceFileID) == .user
+    }
+
+    private func isExtensionPropertyPackageReachable(
+        _ candidate: SymbolID, named calleeName: InternedString, ctx: TypeInferenceContext
+    ) -> Bool {
+        guard let symbol = ctx.sema.symbols.symbol(candidate),
+              let file = ctx.currentASTFile
+        else { return false }
+        let package = Array(symbol.fqName.dropLast())
+        if file.packageFQName == package { return true }
+        return file.imports.contains { item in
+            if item.isWildcard { return item.path == package }
+            return item.path == symbol.fqName && (item.alias == nil || item.alias == calleeName)
+        }
+    }
+
+    // A short-name recovery must not import a top-level user property.
+    // Source-free and bundled member compatibility remain separate.
+    private func requiresUserExtensionPropertyScope(_ candidate: SymbolID, sema: SemaModule) -> Bool {
+        isUserSourceExtensionPropertyDeclaration(candidate, sema: sema)
+            && sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
+    }
+
     func resolveExtensionPropertyGetter(
         id: ExprID,
         calleeName: InternedString,
@@ -137,14 +167,6 @@ extension CallTypeChecker {
         var propertyForGetter: [SymbolID: SymbolID] = [:]
         var deferredReceiverConstraints: [SymbolID: [VariableConstraint]] = [:]
         var invisibleProperties: [SymbolID] = []
-        func isUserSourceDeclaration(_ candidate: SymbolID) -> Bool {
-            guard let sourceFileID = sema.symbols.sourceFileID(for: candidate)
-                    ?? sema.symbols.symbol(candidate)?.declSite?.start.file
-            else {
-                return false
-            }
-            return driver.sourceManager?.origin(of: sourceFileID) == .user
-        }
         func hasDispatchReceiverOrImport(for candidate: SymbolID) -> Bool {
             guard let owner = sema.symbols.parentSymbol(for: candidate),
                   let ownerSymbol = sema.symbols.symbol(owner),
@@ -159,27 +181,16 @@ extension CallTypeChecker {
             return implicitPropertyOwnerReceiver(for: owner, ctx: ctx) != nil
         }
         func isInInvocationScope(_ candidate: SymbolID) -> Bool {
-            // Global recovery must not import an ordinary top-level user
-            // extension property. Keep source-free and bundled compatibility
-            // recovery separate from lexical lookup of user declarations.
-            let requiresUserSourceScope = isUserSourceDeclaration(candidate)
-                && sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
-            guard requireInScope || requiresUserSourceScope else { return true }
+            guard requireInScope || requiresUserExtensionPropertyScope(candidate, sema: sema) else { return true }
             if visible.contains(candidate) { return true }
             if !requireInScope, reachableScopeCandidates.contains(candidate) { return true }
-            guard let symbol = sema.symbols.symbol(candidate) else { return false }
+            guard sema.symbols.symbol(candidate) != nil else { return false }
             if let owner = sema.symbols.parentSymbol(for: candidate),
                let ownerInfo = sema.symbols.symbol(owner),
                ownerInfo.kind == .class || ownerInfo.kind == .interface || ownerInfo.kind == .object {
                 return hasDispatchReceiverOrImport(for: candidate)
             }
-            guard let file = ctx.currentASTFile else { return false }
-            let package = Array(symbol.fqName.dropLast())
-            if file.packageFQName == package { return true }
-            return file.imports.contains { item in
-                if item.isWildcard { return item.path == package }
-                return item.path == symbol.fqName && (item.alias == nil || item.alias == calleeName)
-            }
+            return isExtensionPropertyPackageReachable(candidate, named: calleeName, ctx: ctx)
         }
         func collectGetterCandidate(from candidate: SymbolID, requireSynthetic: Bool) {
             guard let symbol = sema.symbols.symbol(candidate),
@@ -189,7 +200,7 @@ extension CallTypeChecker {
                   hasDispatchReceiverOrImport(for: candidate),
                   isInInvocationScope(candidate),
                   invocationCandidateFilter?(candidate) ?? true,
-                  preferredSourcePackage == nil || isUserSourceDeclaration(candidate)
+                  preferredSourcePackage == nil || isUserSourceExtensionPropertyDeclaration(candidate, sema: sema)
                       || Array(symbol.fqName.dropLast()) == preferredSourcePackage,
                   let receiver = sema.symbols.extensionPropertyReceiverType(for: candidate)
             else {
@@ -341,7 +352,7 @@ extension CallTypeChecker {
                 guard let symbol = sema.symbols.symbol(candidate),
                       symbol.kind == .property,
                       Array(symbol.fqName.dropLast()) == preferredSourcePackage
-                          || isUserSourceDeclaration(candidate)
+                          || isUserSourceExtensionPropertyDeclaration(candidate, sema: sema)
                 else {
                     return false
                 }
@@ -663,6 +674,8 @@ extension CallTypeChecker {
         emitUnresolvedDiagnostics: Bool = true
     ) -> SymbolID? {
         let sema = ctx.sema
+        let scopedCandidates = ctx.cachedScopeLookup(calleeName)
+        let reachableScopeCandidates = Set(ctx.scope.lookupMergingChain(calleeName)).union(scopedCandidates)
         var setterCandidates: [SymbolID] = []
         var propertyForSetter: [SymbolID: SymbolID] = [:]
         var invisibleProperties: [SemanticSymbol] = []
@@ -692,6 +705,9 @@ extension CallTypeChecker {
                   symbol.kind == .property,
                   !requireSynthetic || symbol.flags.contains(.synthetic),
                   !requireCompanionExtension || isCompanionExtension(candidate, ctx: ctx),
+                  !requiresUserExtensionPropertyScope(candidate, sema: sema)
+                      || reachableScopeCandidates.contains(candidate)
+                      || isExtensionPropertyPackageReachable(candidate, named: calleeName, ctx: ctx),
                   let receiver = sema.symbols.extensionPropertyReceiverType(for: candidate),
                   extensionSyntheticFallbackReceiverMatches(
                       callSiteReceiver: receiverType,
@@ -737,7 +753,7 @@ extension CallTypeChecker {
                 propertyForSetter[setterAccessor] = candidate
             }
         }
-        for candidate in ctx.cachedScopeLookup(calleeName) {
+        for candidate in scopedCandidates {
             collectSetterCandidate(from: candidate, requireSynthetic: false)
         }
         if setterCandidates.isEmpty {
