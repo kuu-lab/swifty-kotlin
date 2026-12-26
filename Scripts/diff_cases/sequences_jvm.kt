@@ -304,6 +304,53 @@ private fun case_sequence_flat_transforms() {
     println(sequenceOf(emptyList<Int>(), listOf(1, 2), listOf(3)).flatten().toList())
     println(input.flatMap { sequenceOf(it, -it) }.toList())
     println(input.flatMap { listOf(it, -it) }.toList())
+
+    val trace = mutableListOf<String>()
+    val observedSource = Sequence {
+        object : Iterator<Int> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                trace.add("outer-h:$index")
+                return index < 2
+            }
+            override fun next(): Int {
+                trace.add("outer-n:$index")
+                return index++
+            }
+        }
+    }
+    val observedTransform: (Int) -> Iterable<String?> = { outer ->
+        trace.add("transform:$outer")
+        Iterable {
+            trace.add("inner-init:$outer")
+            object : Iterator<String?> {
+                var consumed = false
+                var firstProbe = true
+                override fun hasNext(): Boolean {
+                    trace.add("inner-h:$outer")
+                    if (outer == 0 && firstProbe) {
+                        firstProbe = false
+                        throw IllegalStateException("first inner probe")
+                    }
+                    return !consumed
+                }
+                override fun next(): String? {
+                    trace.add("inner-n:$outer")
+                    consumed = true
+                    return null
+                }
+            }
+        }
+    }
+    val observed = observedSource.flatMap(observedTransform).iterator()
+    try { observed.hasNext(); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+    println(observed.hasNext())
+    println(observed.hasNext())
+    println(observed.next())
+    println(observed.hasNext())
+    println(observed.hasNext())
+    try { observed.next(); println("unexpected") } catch (_: NoSuchElementException) { println("end") }
+    println(trace)
 }
 
 private fun case_sequence_forEach_flatMap() {
