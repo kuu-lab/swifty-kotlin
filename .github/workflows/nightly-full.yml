@@ -511,10 +511,10 @@ jobs:
             strip --strip-debug "$release_bin_dir/kswiftc"
           fi
           tar -I 'zstd -T0 -1' -cf "$archive_path" -C "$release_bin_dir" .
-          (
-            cd "$RUNNER_TEMP"
-            sha256sum "$archive_name" > "$archive_name.sha256"
-          )
+          python3 Scripts/release_artifact_identity.py create \
+            --directory "$RUNNER_TEMP" --payload "$release_bin_dir" \
+            --revision "$(git rev-parse HEAD)" --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" --llvm-library "$KSWIFTK_LLVM_DYLIB"
           {
             echo "## Release compiler artifact"
             echo
@@ -528,6 +528,7 @@ jobs:
           path: |
             ${{ runner.temp }}/kswiftc-release.tar.zst
             ${{ runner.temp }}/kswiftc-release.tar.zst.sha256
+            ${{ runner.temp }}/kswiftc-release.tar.zst.identity.json
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
