@@ -840,19 +840,23 @@ internal fun <T, A : Appendable> appendJoinToAppendablePlain(
     limit: Int,
     truncated: CharSequence
 ): A {
-    buffer.append(prefix.toString())
+    buffer.append(prefix)
     var count = 0
     while (iterator.hasNext()) {
         val element = iterator.next()
-        if (count > 0) buffer.append(separator.toString())
+        if (count > 0) buffer.append(separator)
         if (limit >= 0 && count >= limit) {
-            buffer.append(truncated.toString())
+            buffer.append(truncated)
             break
         }
-        buffer.append(element.toString())
+        when {
+            element is CharSequence? -> buffer.append(element)
+            element is Char -> buffer.append(element)
+            else -> buffer.append(element.toString())
+        }
         count++
     }
-    buffer.append(postfix.toString())
+    buffer.append(postfix)
     return buffer
 }
 
@@ -866,19 +870,19 @@ internal fun <T, A : Appendable> appendJoinToAppendableTransform(
     truncated: CharSequence,
     transform: (T) -> CharSequence
 ): A {
-    buffer.append(prefix.toString())
+    buffer.append(prefix)
     var count = 0
     while (iterator.hasNext()) {
         val element = iterator.next()
-        if (count > 0) buffer.append(separator.toString())
+        if (count > 0) buffer.append(separator)
         if (limit >= 0 && count >= limit) {
-            buffer.append(truncated.toString())
+            buffer.append(truncated)
             break
         }
-        buffer.append(transform(element).toString())
+        buffer.append(transform(element))
         count++
     }
-    buffer.append(postfix.toString())
+    buffer.append(postfix)
     return buffer
 }
 
