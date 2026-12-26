@@ -247,12 +247,11 @@ extension CallTypeChecker {
     ) -> Bool {
         let sema = ctx.sema
         let names = KnownCompilerNames(interner: ctx.interner)
-        let isNominalSet: Bool = {
-            guard let (classType, symbol) = resolveClassTypeSymbol(
-                sema.types.makeNonNullable(receiverType), sema: sema
-            ) else { return false }
-            return classType.args.count == 1 && symbol.fqName == names.kotlinCollectionsSetFQName
-        }()
+        let nominalReceiver = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema)
+        let isNominalSet = nominalReceiver?.classType.args.count == 1
+            && nominalReceiver?.symbol.fqName == names.kotlinCollectionsSetFQName
+        let isNominalList = nominalReceiver?.classType.args.count == 1
+            && nominalReceiver?.symbol.fqName == names.kotlinCollectionsListFQName
         guard receiverClassifier(sema: sema, interner: ctx.interner).isConcreteListLikeType(receiverType)
             || isNominalSet
         else { return false }
@@ -264,18 +263,28 @@ extension CallTypeChecker {
             switch sema.types.kind(of: sema.types.makeNonNullable(actual)) {
             case .primitive:
                 break
-            case let .functionType(transform) where isNominalSet
+            case let .functionType(transform) where (isNominalSet || isNominalList)
                 && ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == false:
-                // Set<T>.flatMap only declares an Iterable-return transform.
-                // A Sequence-returning function value needs the actual
-                // Iterable<T> sequence overload, including its applicability
-                // checks for receiver, callback parameter and nullability.
+                // Typed flattenable values need actual parameter and result
+                // applicability, not a synthesized callback selection.
                 let sequenceFQName = [
                     ctx.interner.intern("kotlin"), ctx.interner.intern("sequences"),
                     ctx.interner.intern("Sequence"),
                 ]
-                guard resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol.fqName == sequenceFQName
+                guard let actualReturn = resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol.fqName
                 else { return false }
+                let requiredReturn: [InternedString]
+                if isNominalSet && actualReturn == sequenceFQName {
+                    requiredReturn = sequenceFQName
+                } else if case .nameRef = ctx.ast.arena.expr(args[0].expr),
+                          actualReturn == names.kotlinCollectionsIterableFQName
+                              || actualReturn == names.kotlinCollectionsListFQName
+                {
+                    // Nominal List extends Collection/Iterable.
+                    requiredReturn = names.kotlinCollectionsIterableFQName
+                } else {
+                    return false
+                }
                 return candidates.contains { candidate in
                     guard sema.symbols.isSourceBackedSymbol(candidate),
                           !sema.symbols.isSyntheticStubSymbol(candidate),
@@ -285,7 +294,7 @@ extension CallTypeChecker {
                           signature.parameterTypes.count == 1,
                           case let .functionType(parameter) = sema.types.kind(of: signature.parameterTypes[0])
                     else { return false }
-                    return resolveClassTypeSymbol(parameter.returnType, sema: sema)?.symbol.fqName == sequenceFQName
+                    return resolveClassTypeSymbol(parameter.returnType, sema: sema)?.symbol.fqName == requiredReturn
                 }
             default:
                 return false
