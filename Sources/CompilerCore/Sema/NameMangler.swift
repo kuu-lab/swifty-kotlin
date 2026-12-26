@@ -56,12 +56,13 @@ package final class NameMangler {
         unboxValueClasses: Bool = true,
         preservePlatformNullability: Bool = false
     ) -> String {
+        let type: TypeID?
         switch symbol.kind {
         case .function, .constructor:
             guard let signature = symbols.functionSignature(for: symbol.id) else {
                 return "_"
             }
-            let erasedFunctionType = types.make(
+            type = types.make(
                 .functionType(
                     FunctionType(
                         contextReceivers: signature.contextParameterTypes,
@@ -73,44 +74,22 @@ package final class NameMangler {
                     )
                 )
             )
-            return encodeType(
-                erasedFunctionType,
-                symbols: symbols,
-                types: types,
-                nameResolver: nameResolver,
-                unboxValueClasses: unboxValueClasses,
-                preservePlatformNullability: preservePlatformNullability
-            )
-
         case .property, .field, .backingField:
-            guard let propertyType = symbols.propertyType(for: symbol.id) else {
-                return "_"
-            }
-            return encodeType(
-                propertyType,
-                symbols: symbols,
-                types: types,
-                nameResolver: nameResolver,
-                unboxValueClasses: unboxValueClasses,
-                preservePlatformNullability: preservePlatformNullability
-            )
-
+            type = symbols.propertyType(for: symbol.id)
         case .typeAlias:
-            guard let underlyingType = symbols.typeAliasUnderlyingType(for: symbol.id) else {
-                return "_"
-            }
-            return encodeType(
-                underlyingType,
-                symbols: symbols,
-                types: types,
-                nameResolver: nameResolver,
-                unboxValueClasses: unboxValueClasses,
-                preservePlatformNullability: preservePlatformNullability
-            )
-
+            type = symbols.typeAliasUnderlyingType(for: symbol.id)
         default:
-            return "_"
+            type = nil
         }
+        guard let type else { return "_" }
+        return encodeType(
+            type,
+            symbols: symbols,
+            types: types,
+            nameResolver: nameResolver,
+            unboxValueClasses: unboxValueClasses,
+            preservePlatformNullability: preservePlatformNullability
+        )
     }
 
     private func render(name: InternedString, nameResolver: ((InternedString) -> String)?) -> String {
