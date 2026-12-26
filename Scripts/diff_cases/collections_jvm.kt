@@ -3942,6 +3942,42 @@ private fun caseIterableSortedSetOverloads() {
     }
 }
 
+private class MutableSetCopyKey(val key: Int, val label: String) {
+    override fun hashCode(): Int = key
+    override fun equals(other: Any?): Boolean = other is MutableSetCopyKey && other.key == key
+    override fun toString(): String = label
+}
+
+private class MutableSetCopyObserved(
+    private val values: List<MutableSetCopyKey?>,
+    private val declaredSize: Int,
+    private val failSize: Boolean
+) : Collection<MutableSetCopyKey?> {
+    var trace = ""
+    override val size: Int get() {
+        trace += "size;"
+        if (failSize) error("size-stop")
+        return declaredSize
+    }
+    override fun isEmpty(): Boolean = values.isEmpty()
+    override fun contains(element: MutableSetCopyKey?): Boolean = values.contains(element)
+    override fun containsAll(elements: Collection<MutableSetCopyKey?>): Boolean = values.containsAll(elements)
+    override fun iterator(): Iterator<MutableSetCopyKey?> {
+        trace += "iterator;"
+        val delegate = values.iterator()
+        return object : Iterator<MutableSetCopyKey?> {
+            override fun hasNext(): Boolean {
+                trace += "has;"
+                return delegate.hasNext()
+            }
+            override fun next(): MutableSetCopyKey? {
+                trace += "next;"
+                return delegate.next()
+            }
+        }
+    }
+}
+
 private fun caseIterableSetAlgebra() {
     val source: Iterable<String?> = listOf("b", null, "a", "b", "c")
     val other: Iterable<String?> = listOf("a", null, "d", "a")
@@ -3952,6 +3988,33 @@ private fun caseIterableSetAlgebra() {
     println(source union empty)
     println(empty intersect source)
     println(source subtract source)
+    val first = MutableSetCopyKey(1, "first")
+    val same = MutableSetCopyKey(1, "same")
+    val distinct = MutableSetCopyKey(2, "distinct")
+    val rows = listOf(first, same, null, distinct)
+    for (observed in listOf(
+        MutableSetCopyObserved(rows, rows.size, false),
+        MutableSetCopyObserved(rows, -1, false),
+        MutableSetCopyObserved(rows, rows.size, true)
+    )) {
+        val input: Iterable<MutableSetCopyKey?> = observed
+        try {
+            val result = input.toMutableSet()
+            println("$result:${result.first() === first}")
+            result.clear()
+            println("$rows:${result.isEmpty()}")
+        } catch (e: IllegalArgumentException) {
+            println("capacity:${e.message}")
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+        println(observed.trace)
+    }
+    val plain: Iterable<MutableSetCopyKey?> = SearchInput(rows)
+    val plainResult = plain.toMutableSet()
+    println("$plainResult:${plainResult.first() === first}")
+    plainResult.clear()
+    println("$rows:${plainResult.isEmpty()}")
 }
 
 private fun caseArraySortedWith() {

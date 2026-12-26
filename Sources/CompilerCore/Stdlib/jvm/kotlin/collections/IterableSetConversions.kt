@@ -2,7 +2,10 @@
 
 package kotlin.collections
 
+import kotlin.jvm.internal.__jvmCopySet
+
 public fun <T> Iterable<T>.toMutableSet(): MutableSet<T> {
+    if (this is Collection<*>) return __jvmCopySet(this as Collection<T>)
     val result = mutableSetOf<T>()
     for (element in this) result.add(element)
     return result
