@@ -50,6 +50,24 @@ extension JVMBackendTests {
             #expect(javaExecution.exitCode == 0, "\(javaExecution.stderr)")
             #expect(javaExecution.stdout == "1..<4\n")
             #expect(javaExecution.stderr.isEmpty)
+
+            // A stock Kotlin consumer must see primitive members from our
+            // produced built-ins metadata, rather than the generic range extension.
+            let fixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let fixture = "primitiveRangeMetadata.kt"
+            let source = try String(contentsOf: fixtures.appendingPathComponent(fixture), encoding: .utf8)
+            let expected = try String(contentsOf: fixtures.appendingPathComponent("primitiveRangeMetadata.out"), encoding: .utf8)
+            try source.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let own = try ownStdlibLibrary().path
+            let external = root.appendingPathComponent("primitive-ranges.jar").path
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", own, fixture, "-d", external], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let run = try java(["-Xverify:all", "-cp", external + ":" + own, "PrimitiveRangeMetadataKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stderr.isEmpty)
+            #expect(run.stdout == expected)
         }
     }
 

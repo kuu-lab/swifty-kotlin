@@ -31,6 +31,10 @@ extension ControlFlowTypeChecker {
                     || !layout.mutableFlags.isEmpty)
         } ?? false
 
+        if !usesNameBasedDestructuring {
+            diagnoseDuplicateDestructuringBindings(names, range: range, ctx: declCtx)
+        }
+
         for (index, name) in names.enumerated() {
             let entryMutable = layout.flatMap { layout in
                 layout.mutableFlags.indices.contains(index) ? layout.mutableFlags[index] : nil
@@ -78,7 +82,10 @@ extension ControlFlowTypeChecker {
                 sema: sema,
                 interner: interner
             )
-            let candidates = allComponentMembers.filter {
+            let memberVisibility = componentMemberVisibility(
+                allComponentMembers, receiverType: rhsType, range: range, ctx: declCtx
+            )
+            let candidates = memberVisibility.visible.filter {
                 ctx.cachedSymbol($0)?.flags.contains(.operatorFunction) == true
             }
 
@@ -97,7 +104,8 @@ extension ControlFlowTypeChecker {
                 let extensionCandidate = selectComponentOperatorExtension(
                     named: componentName,
                     receiverType: rhsType,
-                    ctx: ctx
+                    ctx: ctx,
+                    allowUnscopedFallback: memberVisibility.invisible.isEmpty
                 )
                 if let candidate = extensionCandidate,
                    let signature = sema.symbols.functionSignature(for: candidate)
@@ -109,11 +117,17 @@ extension ControlFlowTypeChecker {
                         sema: sema
                     )
                     sema.bindings.bindDestructuringComponentCallee(id, index: index, symbol: candidate)
-                } else if allComponentMembers.contains(where: { driver.helpers.isNonOperatorConventionFunction($0, sema: sema) }) {
+                } else if memberVisibility.visible.contains(where: { driver.helpers.isNonOperatorConventionFunction($0, sema: sema) }) {
                     ctx.sema.diagnostics.error(
                         "KSWIFTK-SEMA-0432",
                         "'operator' modifier is required on 'component\(componentIndex)' in '\(driver.helpers.conventionReceiverDisplayName(rhsType, sema: sema, interner: interner))'.",
                         range: range
+                    )
+                    componentType = sema.types.errorType
+                } else if let invisible = memberVisibility.invisible.first {
+                    driver.helpers.emitVisibilityError(
+                        for: invisible, name: interner.resolve(componentName), range: range,
+                        diagnostics: sema.diagnostics
                     )
                     componentType = sema.types.errorType
                 } else {
@@ -178,6 +192,10 @@ extension ControlFlowTypeChecker {
             && (sema.nameBasedDestructuringMode == .complete
                 || layout?.properties.contains { $0 != nil } == true
                 || layout?.mutableFlags.isEmpty == false)
+
+        if !usesNameBasedDestructuring {
+            diagnoseDuplicateDestructuringBindings(names, range: range, ctx: ctx)
+        }
 
         var bodyLocals = locals
 
@@ -250,13 +268,17 @@ extension ControlFlowTypeChecker {
                 sema: sema,
                 interner: interner
             )
-            let candidates = allComponentMembers.filter {
+            let memberVisibility = componentMemberVisibility(
+                allComponentMembers, receiverType: elementType, range: range, ctx: ctx
+            )
+            let candidates = memberVisibility.visible.filter {
                 ctx.cachedSymbol($0)?.flags.contains(.operatorFunction) == true
             }
             let extensionCandidate = selectComponentOperatorExtension(
                 named: componentName,
                 receiverType: elementType,
-                ctx: ctx
+                ctx: ctx,
+                allowUnscopedFallback: memberVisibility.invisible.isEmpty
             )
 
             let componentType: TypeID
@@ -272,11 +294,17 @@ extension ControlFlowTypeChecker {
                     sema: sema
                 )
                 sema.bindings.bindDestructuringComponentCallee(id, index: index, symbol: candidate)
-            } else if allComponentMembers.contains(where: { driver.helpers.isNonOperatorConventionFunction($0, sema: sema) }) {
+            } else if memberVisibility.visible.contains(where: { driver.helpers.isNonOperatorConventionFunction($0, sema: sema) }) {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0432",
                     "'operator' modifier is required on 'component\(componentIndex)' in '\(driver.helpers.conventionReceiverDisplayName(elementType, sema: sema, interner: interner))'.",
                     range: range
+                )
+                componentType = sema.types.errorType
+            } else if let invisible = memberVisibility.invisible.first {
+                driver.helpers.emitVisibilityError(
+                    for: invisible, name: interner.resolve(componentName), range: range,
+                    diagnostics: sema.diagnostics
                 )
                 componentType = sema.types.errorType
             } else {
@@ -311,6 +339,26 @@ extension ControlFlowTypeChecker {
         )
         sema.bindings.bindExprType(id, type: sema.types.unitType)
         return sema.types.unitType
+    }
+
+    /// A missing name is an ignored positional entry, not a binding. An
+    /// escaped underscore is an ordinary interned name and can conflict.
+    private func diagnoseDuplicateDestructuringBindings(
+        _ names: [InternedString?],
+        range: SourceRange,
+        ctx: TypeInferenceContext
+    ) {
+        var seen: Set<InternedString> = []
+        var reported: Set<InternedString> = []
+        for name in names.compactMap({ $0 }) {
+            if !seen.insert(name).inserted, reported.insert(name).inserted {
+                ctx.sema.diagnostics.error(
+                    "KSWIFTK-SEMA-DESTRUCTURING-REDECLARATION",
+                    "Conflicting destructuring declarations: '\(ctx.interner.resolve(name))'.",
+                    range: range
+                )
+            }
+        }
     }
 
     private func inferNameBasedForDestructuringProperty(
@@ -421,36 +469,102 @@ extension ControlFlowTypeChecker {
         }
     }
 
+    /// Positional components are ordinary member calls on the destructured
+    /// value (or loop element), including protected explicit-receiver rules.
+    private func componentMemberVisibility(
+        _ candidates: [SymbolID],
+        receiverType: TypeID,
+        range: SourceRange,
+        ctx: TypeInferenceContext
+    ) -> (visible: [SymbolID], invisible: [SemanticSymbol]) {
+        let sema = ctx.sema
+        let receiverClass = driver.helpers.jvmProtectedReceiverClass(
+            of: receiverType, types: sema.types, symbols: sema.symbols
+        )
+        var visible: [SymbolID] = []
+        var invisible: [SemanticSymbol] = []
+        for candidate in candidates {
+            guard let symbol = ctx.cachedSymbol(candidate) else { continue }
+            if ctx.visibilityChecker.isAccessible(
+                symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol,
+                usageRange: range, receiverClass: receiverClass, receiverIsExplicit: true
+            ) {
+                visible.append(candidate)
+            } else {
+                invisible.append(symbol)
+            }
+        }
+        return (visible, invisible)
+    }
+
     private func selectComponentOperatorExtension(
         named componentName: InternedString,
         receiverType: TypeID,
-        ctx: TypeInferenceContext
+        ctx: TypeInferenceContext,
+        allowUnscopedFallback: Bool
     ) -> SymbolID? {
         let sema = ctx.sema
         let nonNullReceiver = sema.types.makeNonNullable(receiverType)
 
-        return LeanParser.selectComponentOperatorExtension(
-            scoped: ctx.filterByVisibility(ctx.cachedScopeLookup(componentName)).visible,
-            fallback: { sema.symbols.lookupByShortName(componentName) },
-            facts: { candidate in
-                let symbol = ctx.cachedSymbol(candidate)
-                let isFunction = symbol?.kind == .function
-                let isOperator = symbol?.flags.contains(.operatorFunction) == true
-                let receiverMatches: Bool
-                if isFunction, isOperator,
-                   let declaredReceiver = sema.symbols.functionSignature(for: candidate)?.receiverType
-                {
-                    receiverMatches = self.driver.callChecker.extensionSyntheticFallbackReceiverMatches(
-                        callSiteReceiver: nonNullReceiver,
-                        declaredReceiver: declaredReceiver,
-                        sema: sema
-                    )
-                } else {
-                    receiverMatches = false
-                }
-                return (isFunction, isOperator, receiverMatches)
+        let facts: (SymbolID) -> LeanParser.ComponentExtensionFacts = { candidate in
+            let symbol = ctx.cachedSymbol(candidate)
+            let isFunction = symbol?.kind == .function
+            let isOperator = symbol?.flags.contains(.operatorFunction) == true
+            let receiverMatches: Bool
+            if isFunction, isOperator,
+               let declaredReceiver = sema.symbols.functionSignature(for: candidate)?.receiverType
+            {
+                receiverMatches = self.driver.callChecker.extensionSyntheticFallbackReceiverMatches(
+                    callSiteReceiver: nonNullReceiver,
+                    declaredReceiver: declaredReceiver,
+                    sema: sema
+                )
+            } else {
+                receiverMatches = false
             }
+            return (isFunction, isOperator, receiverMatches)
+        }
+        // Use the ordinary applicable-value scope tower. It promotes
+        // explicit imports over same-package declarations and walks outward
+        // only when the nearer tier has no applicable visible candidate.
+        // A physical scope-chain merge would lose that import ordering.
+        let scoped = ctx.valueScopeLookup(componentName, matching: { candidate in
+            let candidateFacts = facts(candidate)
+            guard candidateFacts.isFunction, candidateFacts.isOperator, candidateFacts.receiverMatches,
+                  let symbol = ctx.cachedSymbol(candidate),
+                  !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+            else { return false }
+            return ctx.visibilityChecker.isAccessible(
+                symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+            )
+        }).matches
+        if let lexical = LeanParser.selectComponentOperatorExtension(
+            scoped: scoped, fallback: { [] }, facts: facts
+        ) {
+            return lexical
+        }
+        guard allowUnscopedFallback else { return nil }
+        return LeanParser.selectComponentOperatorExtension(
+            scoped: [],
+            fallback: { self.componentOperatorBootstrapCandidates(named: componentName, ctx: ctx) },
+            facts: facts
         )
+    }
+
+    /// Package/default-import scopes intentionally omit runtime-only
+    /// synthetic operator extensions. Preserve their legacy bootstrap
+    /// recovery, including runtime stubs imported from a stdlib artifact,
+    /// but never bypass lexical imports for a real declaration.
+    private func componentOperatorBootstrapCandidates(
+        named componentName: InternedString,
+        ctx: TypeInferenceContext
+    ) -> [SymbolID] {
+        let symbols = ctx.sema.symbols
+        let stubs = symbols.lookupByShortName(componentName).filter { candidate in
+            symbols.isSyntheticStubSymbol(candidate)
+                && (!symbols.isSourceBackedSymbol(candidate) || symbols.isImportedStdlibSymbol(candidate))
+        }
+        return ctx.filterByVisibility(stubs).visible
     }
 
     private func effectiveUpperBound(for symbol: SymbolID, sema: SemaModule) -> TypeID {

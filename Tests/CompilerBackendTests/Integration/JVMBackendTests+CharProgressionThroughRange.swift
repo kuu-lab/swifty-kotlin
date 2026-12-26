@@ -60,6 +60,22 @@ extension JVMBackendTests {
             let reference = try java(args + [app.path + ":" + (try m11Runtime()), "CharRangeProbeKt"])
             let run = try java(args + [app.path + ":" + stdlib.path, "CharRangeProbeKt"])
             #expect(run.stdout == reference.stdout)
+
+            let fixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let fixture = "primitiveUntilABI.kt"
+            let fixtureSource = try String(contentsOf: fixtures.appendingPathComponent(fixture), encoding: .utf8)
+            let expected = try String(contentsOf: fixtures.appendingPathComponent("primitiveUntilABI.out"), encoding: .utf8)
+            try fixtureSource.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let external = root.appendingPathComponent("primitive-until.jar").path
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", stdlib.path, fixture, "-d", external], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let externalRun = try java(["-Xverify:all", "-cp", external + ":" + stdlib.path, "PrimitiveUntilABIKt"])
+            #expect(externalRun.exitCode == 0, "\(externalRun.stderr)")
+            #expect(externalRun.stderr.isEmpty)
+            #expect(externalRun.stdout == expected)
+            try assertJVMOutputInWorkspace(fixtureSource, root: root, expected: expected, moduleName: "PrimitiveUntilABI", inputName: fixture, classpath: [stdlib.path], mainClass: "PrimitiveUntilABIKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
         }
     }
 }

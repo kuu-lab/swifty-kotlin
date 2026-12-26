@@ -1,0 +1,439 @@
+import Foundation
+@testable import CompilerCore
+import Testing
+@testable import CompilerTestSupport
+
+/// Source-backed `async(start = CoroutineStart.X)` must pass X to the async
+/// bridge, whose Deferred handle carries the block's result.
+@Suite
+struct AsyncStartModeLoweringTests {
+    /// Scan the whole module: the builder lives in the lowered runBlocking
+    /// lambda, and its receiver requires the continuation-aware scope bridge.
+    private func launcherStartModes(startMode: String) throws -> [Int64] {
+        let source = """
+        import kotlinx.coroutines.*
+
+        fun main() = runBlocking {
+            val deferred = async(start = CoroutineStart.\(startMode)) {
+                println("body")
+                7
+            }
+            println(deferred.await())
+        }
+        """
+        let ctx = makeContextFromSource(source, includeStdlib: true)
+        try runToKIR(ctx)
+        try LoweringPhase().run(ctx)
+
+        #expect(
+            !ctx.diagnostics.hasError,
+            """
+            Expected no errors for CoroutineStart.\(startMode), \
+            got: \(ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" })
+            """
+        )
+
+        let sema = try #require(ctx.sema)
+        let asyncFQName = ["kotlinx", "coroutines", "async"].map(ctx.interner.intern)
+        let owners = sema.symbols.lookupAll(fqName: asyncFQName).filter {
+            sema.symbols.symbol($0)?.kind == .function
+        }
+        let owner = try #require(owners.count == 1 ? owners.first : nil)
+        #expect(sema.symbols.isSourceBackedSymbol(owner))
+        let signature = try #require(sema.symbols.functionSignature(for: owner))
+        #expect(signature.receiverType != nil)
+        #expect(signature.valueParameterHasDefaultValues == [true, true, false])
+        let module = try #require(ctx.kir)
+        return try LoweringTestRuntime.coroutineStartModes(
+            for: "coroutine_scope_async_with_cont",
+            legacyOperationPrefix: "kxmini_async", allowedLegacyOperations: ["kxmini_async_await"],
+            in: module, interner: ctx.interner
+        )
+    }
+
+    @Test(arguments: [
+        ("DEFAULT", Int64(0)),
+        ("ATOMIC", Int64(2)),
+        ("LAZY", Int64(1)),
+        ("UNDISPATCHED", Int64(3)),
+    ])
+    func testStartModeSelectsItsRuntimeLauncher(startMode: String, expected: Int64) throws {
+        let modes = try launcherStartModes(startMode: startMode)
+        #expect(
+            modes == [expected],
+            "CoroutineStart.\(startMode) must reach exactly one async builder with start \(expected); got: \(modes)"
+        )
+    }
+
+    /// The capture-bearing shape must preserve the mode on the same
+    /// continuation-aware bridge as the receiver-only shape.
+    @Test(arguments: [
+        ("DEFAULT", Int64(0)),
+        ("ATOMIC", Int64(2)),
+        ("LAZY", Int64(1)),
+        ("UNDISPATCHED", Int64(3)),
+    ])
+    func testCapturingBlockSelectsWithContVariant(startMode: String, expected: Int64) throws {
+        let source = """
+        import kotlinx.coroutines.*
+
+        fun main() = runBlocking {
+            val captured = 7
+            val deferred = async(start = CoroutineStart.\(startMode)) {
+                println(captured)
+                captured
+            }
+            println(deferred.await())
+        }
+        """
+        let ctx = try kirContext(from: source, includeStdlib: true)
+        try LoweringPhase().run(ctx)
+
+        #expect(
+            !ctx.diagnostics.hasError,
+            """
+            Expected no errors for capturing CoroutineStart.\(startMode), \
+            got: \(ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" })
+            """
+        )
+
+        let module = try #require(ctx.kir)
+        let modes = try LoweringTestRuntime.coroutineStartModes(
+            for: "coroutine_scope_async_with_cont",
+            legacyOperationPrefix: "kxmini_async", allowedLegacyOperations: ["kxmini_async_await"],
+            in: module, interner: ctx.interner
+        )
+        #expect(
+            modes == [expected],
+            "Capturing CoroutineStart.\(startMode) must preserve start \(expected); got: \(modes)"
+        )
+    }
+}
+
+@Suite
+struct CoroutineReachabilityTests {
+
+    @Test
+    func resumeLabelsFollowSourceOrderAndSkipUnreachableBlocks() {
+        let callee = StringInterner().intern("suspendPoint")
+        let suspendPoint = KIRInstruction.call(callee: callee, arguments: [], result: nil, canThrow: false)
+        let condition = KIRExprID(rawValue: 0)
+        let expected = KIRExprID(rawValue: 1)
+        let body: [KIRInstruction] = [
+            .jumpIfEqual(lhs: condition, rhs: expected, target: 30),
+            suspendPoint,
+            .jump(40),
+            .label(20),
+            suspendPoint,
+            .returnUnit,
+            .label(30),
+            suspendPoint,
+            .jump(40),
+            .label(40),
+            suspendPoint,
+            .jumpIfEqual(lhs: condition, rhs: expected, target: 30),
+            .returnUnit,
+        ]
+        let states = CoroutineLoweringPass().buildSuspendStateBlocks(
+            originalBody: body,
+            suspendFunctionSymbols: [],
+            suspendFunctionNames: [callee],
+            runtimeSuspendCallNames: []
+        )
+
+        #expect(states.map(\.resumeLabel) == [0, 1, 2, 3, 4, 5, 6, 7])
+        #expect(states.map { $0.instructions.map(\.sourceIndex) } == [[0], [1], [2], [6, 7], [8], [9, 10], [11], [12]])
+    }
+}
+
+@Suite
+struct CoroutineScopeAsyncLoweringTests {
+    @Test(arguments: ["DEFAULT", "LAZY", "ATOMIC", "UNDISPATCHED"])
+    func sourceBuilderUsesReceiverContinuationAndTypedAwait(start: String) throws {
+        let source = """
+        import kotlinx.coroutines.*
+        fun main() = runBlocking {
+            val scope = CoroutineScope(SupervisorJob())
+            val captured = 41
+            val deferred = scope.async(start = CoroutineStart.\(start)) { captured + 1 }
+            val result: Int = deferred.await()
+            println(result + 1)
+            scope.cancel()
+        }
+        """
+        let ctx = try kirContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        try LoweringPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let callees = findAllKIRFunctions(in: module).flatMap {
+            extractCallees(from: $0.body, interner: ctx.interner)
+        }
+        #expect(!callees.contains(LoweringTestRuntime.name("coroutine_scope_launch")))
+    }
+    @Test
+    func launchContextUsesReceiverContinuation() throws {
+        let ctx = try kirContext(from: """
+        import kotlin.coroutines.*
+        import kotlinx.coroutines.*
+        fun main() = runBlocking {
+            val context: CoroutineContext = CoroutineName("child")
+            val captured = 41
+            launch(context, CoroutineStart.LAZY) { println(captured + 1) }.join()
+            this.launch(context) { println(this.coroutineContext.job.isActive) }.join()
+            val block: suspend CoroutineScope.() -> Unit = { println(captured) }
+            this.launch(context, block = block).join()
+        }
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        try LoweringPhase().run(ctx)
+        let module = try #require(ctx.kir)
+        let callees = findAllKIRFunctions(in: module).flatMap {
+            extractCallees(from: $0.body, interner: ctx.interner)
+        }
+        #expect(!callees.contains(LoweringTestRuntime.name("coroutine_scope_launch")))
+    }
+
+}
+
+/// Source-backed `launch(start = CoroutineStart.X)` must pass X to the launch
+/// bridge, preserving eager, lazy, atomic and undispatched start modes.
+///
+/// Lowering used to route *any* `CoroutineStart`-typed first argument to the
+/// lazy launcher and never read the value, so `DEFAULT`, `ATOMIC` and
+/// `UNDISPATCHED` all compiled to a body that did not start until something
+/// joined it.
+@Suite
+struct CoroutineStartModeLoweringTests {
+    /// Scan the whole module: the builder lives in the lowered runBlocking
+    /// lambda, and its receiver requires the continuation-aware scope bridge.
+    private func launcherStartModes(startMode: String) throws -> [Int64] {
+        let source = """
+        import kotlinx.coroutines.*
+
+        fun main() = runBlocking {
+            val job = launch(start = CoroutineStart.\(startMode)) {
+                println("body")
+            }
+            job.join()
+        }
+        """
+        let ctx = makeContextFromSource(source, includeStdlib: true)
+        try runToKIR(ctx)
+        try LoweringPhase().run(ctx)
+
+        #expect(
+            !ctx.diagnostics.hasError,
+            """
+            Expected no errors for CoroutineStart.\(startMode), \
+            got: \(ctx.diagnostics.diagnostics.map(\.code))
+            """
+        )
+
+        let module = try #require(ctx.kir)
+        return try LoweringTestRuntime.coroutineStartModes(
+            for: "coroutine_scope_launch_context_with_cont", legacyOperationPrefix: "kxmini_launch",
+            in: module, interner: ctx.interner
+        )
+    }
+
+    @Test(arguments: [
+        ("DEFAULT", Int64(0)),
+        ("ATOMIC", Int64(2)),
+        ("LAZY", Int64(1)),
+        ("UNDISPATCHED", Int64(3)),
+    ])
+    func testStartModeSelectsItsRuntimeLauncher(startMode: String, expected: Int64) throws {
+        let modes = try launcherStartModes(startMode: startMode)
+        #expect(
+            modes == [expected],
+            "CoroutineStart.\(startMode) must reach exactly one launch builder with start \(expected); got: \(modes)"
+        )
+    }
+}
+
+@Suite
+struct NestedWithContextLoweringTests {
+    @Test
+    func clonedBlockReferencesUseRuntimeEntryPoints() throws {
+        let source = """
+        import kotlinx.coroutines.*
+        fun main() {
+            runBlocking {
+                val prefix = "nested"
+                println(withContext(Dispatchers.Default) {
+                    withContext(Dispatchers.IO) { prefix }
+                })
+            }
+        }
+        """
+        let ctx = try loweringContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let functions = findAllKIRFunctions(in: module)
+        let adapters = functions.filter {
+            guard let operation = LoweringTestRuntime.operation(of: ctx.interner.resolve($0.name)),
+                  operation.hasPrefix("suspend_") else { return false }
+            let originalName = String(operation.dropFirst("suspend_".count))
+            return LoweringTestRuntime.operation(of: originalName)?.hasPrefix("coroutine_block_adapter_") == true
+        }
+        #expect(!adapters.isEmpty)
+        let callees = functions.flatMap { extractCallees(from: $0.body, interner: ctx.interner) }
+        #expect(!callees.contains("withContext"))
+    }
+}
+
+@Suite
+struct SafeCoroutineOrdinaryFallbackTests {
+    @Test
+    func safeAndOrdinaryUseTheSameNominalCompatibilityDispatch() throws {
+        let cases: [(String, String, Int, String)] = [
+            ("Deferred", "await", 0, "kk_kxmini_async_await"),
+            ("Job", "join", 0, "kk_job_join"),
+            ("Job", "awaitCompletion", 0, "kk_job_await_completion"),
+            ("Job", "cancel", 0, "kk_job_cancel"),
+            ("Job", "cancel", 1, "kk_job_cancel_with_cause"),
+            ("Job", "complete", 0, "kk_job_complete"),
+            ("Job", "completeExceptionally", 1, "kk_job_complete_exceptionally"),
+            ("Job", "isActive", 0, "kk_job_is_active"),
+            ("Job", "isCompleted", 0, "kk_job_is_completed"),
+            ("Job", "isCancelled", 0, "kk_job_is_cancelled"),
+        ]
+        for (owner, name, arity, expectedLink) in cases {
+            let fixture = makeKIRDirectLoweringFixture()
+            let nominal = defineSemanticSymbol(in: fixture, kind: .interface,
+                                               fqName: ["kotlinx", "coroutines", owner])
+            let receiverType = fixture.types.make(.classType(ClassType(
+                classSymbol: nominal, nullability: .nullable
+            )))
+            let receiver = appendTypedExpr(.nameRef(fixture.interner.intern("receiver"), makeRange()),
+                                           type: receiverType, fixture: fixture)
+            let receiverID = fixture.kirArena.appendTemporary(type: receiverType)
+            let args = (0..<arity).map { _ in
+                CallArgument(expr: appendTypedExpr(.nullLiteral(makeRange()),
+                                                  type: fixture.types.nullableAnyType, fixture: fixture))
+            }
+            let callee = fixture.interner.intern(name)
+            let expr = appendSafeMemberExpr(receiver: receiver, callee: callee, args: args,
+                                            type: fixture.types.nullableAnyType, fixture: fixture)
+            let ordinary = fixture.driver.callLowerer.loweredMemberCalleeName(
+                chosenCallee: nil, fallback: callee, receiverExpr: receiver,
+                argumentCount: arity + 1, sourceArgumentCount: arity,
+                sema: fixture.sema, interner: fixture.interner
+            )
+            #expect(fixture.interner.resolve(ordinary) == expectedLink)
+            var emit = KIRLoweringEmitContext()
+            _ = fixture.driver.callLowerer.lowerSafeMemberCallExpr(
+                expr, receiverExpr: receiver, calleeName: callee, args: args,
+                shared: fixture.makeShared(), emit: &emit, precomputedReceiverID: receiverID
+            )
+            let callIndex = try #require(emit.instructions.firstIndex {
+                guard case let .call(_, actual, _, _, _, _, _, _) = $0 else { return false }
+                return actual == ordinary
+            })
+            guard case let .call(_, _, loweredArgs, _, _, _, _, _) = emit.instructions[callIndex] else {
+                Issue.record("Expected ordinary compatibility call")
+                continue
+            }
+            #expect(loweredArgs.count == arity + 1)
+            #expect(loweredArgs.first == receiverID)
+            #expect(loweredArgs.filter { $0 == receiverID }.count == 1)
+            let nullGuard = try #require(emit.instructions.firstIndex {
+                if case let .jumpIfNotNull(value, _) = $0 { return value == receiverID }
+                return false
+            })
+            #expect(nullGuard < callIndex)
+            if let argument = loweredArgs.dropFirst().first {
+                let argumentEvaluation = try #require(emit.instructions.firstIndex {
+                    if case let .constValue(result, _) = $0 { return result == argument }
+                    return false
+                })
+                #expect(nullGuard < argumentEvaluation && argumentEvaluation < callIndex)
+            }
+        }
+    }
+
+    @Test(arguments: ["Job", "Deferred", "Other"])
+    func unrelatedReceiverDoesNotAcquireCoroutineABIFromMemberSpelling(_ owner: String) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let nominal = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["example", owner])
+        let receiverType = fixture.types.make(.classType(ClassType(
+            classSymbol: nominal, nullability: .nullable
+        )))
+        let receiver = appendTypedExpr(.nameRef(fixture.interner.intern("receiver"), makeRange()),
+                                       type: receiverType, fixture: fixture)
+        let callee = fixture.interner.intern("cancel")
+        let expr = appendSafeMemberExpr(receiver: receiver, callee: callee, args: [],
+                                        type: fixture.types.nullableAnyType, fixture: fixture)
+        let ordinary = fixture.driver.callLowerer.loweredMemberCalleeName(
+            chosenCallee: nil, fallback: callee, receiverExpr: receiver, argumentCount: 0,
+            sourceArgumentCount: 0, sema: fixture.sema, interner: fixture.interner
+        )
+        #expect(ordinary == callee)
+        var emit = KIRLoweringEmitContext()
+        _ = fixture.driver.callLowerer.lowerSafeMemberCallExpr(
+            expr, receiverExpr: receiver, calleeName: callee, args: [],
+            shared: fixture.makeShared(), emit: &emit,
+            precomputedReceiverID: fixture.kirArena.appendTemporary(type: receiverType)
+        )
+        let callees = extractCallees(from: emit.instructions, interner: fixture.interner)
+        #expect(!callees.contains("kk_job_cancel"))
+        #expect(callees.contains("cancel"))
+    }
+}
+
+@Suite
+struct CoroutineSymbolPropagationOrderTests {
+    @Test
+    func reverseOrderEdgesAndAmbiguityReachTheSameFixedPoint() {
+        let interner = StringInterner()
+        let marker = interner.intern("callableRefTag")
+        let create = interner.intern("kk_function_create_0")
+        let suspendCreate = interner.intern("kk_suspend_function_create")
+        let functionPointer = interner.intern("kk_function_value_fn_ptr")
+        let unrelated = interner.intern("ordinaryFunction")
+        let first = SymbolID(rawValue: 101)
+        let second = SymbolID(rawValue: 102)
+        func expr(_ raw: Int32) -> KIRExprID { KIRExprID(rawValue: raw) }
+
+        let body: [KIRInstruction] = [
+            // Consumer-before-producer chains need multiple ordered rounds.
+            .call(callee: functionPointer, arguments: [expr(4)], result: expr(5), canThrow: false),
+            .copy(from: expr(3), to: expr(4)),
+            .call(callee: create, arguments: [expr(2)], result: expr(3), canThrow: false),
+            .copy(from: expr(1), to: expr(2)),
+            // A conflicting pair must invalidate the previously propagated
+            // destination and every downstream alias.
+            .copy(from: expr(8), to: expr(9)),
+            .call(callee: marker, arguments: [expr(1)], result: expr(8), canThrow: false),
+            .call(callee: suspendCreate, arguments: [expr(6)], result: expr(8), canThrow: false),
+            .copy(from: expr(10), to: expr(11)),
+            // Non-bridges or malformed calls do not contribute edges.
+            .call(callee: unrelated, arguments: [expr(1)], result: expr(12), canThrow: false),
+            .call(callee: create, arguments: [], result: expr(13), canThrow: false),
+            .call(callee: marker, arguments: [expr(1)], result: nil, canThrow: false),
+            .constValue(result: expr(1), value: .symbolRef(first)),
+            .constValue(result: expr(6), value: .symbolRef(second)),
+            .constValue(result: expr(9), value: .symbolRef(first)),
+            .constValue(result: expr(10), value: .symbolRef(first)),
+            .constValue(result: expr(10), value: .symbolRef(second)),
+            .constValue(result: expr(11), value: .symbolRef(first)),
+        ]
+        func function(_ body: [KIRInstruction]) -> KIRFunction {
+            KIRFunction(
+                symbol: SymbolID(rawValue: 100), name: interner.intern("probe"), params: [],
+                returnType: .invalid, body: body, isSuspend: false, isInline: false
+            )
+        }
+        let pass = CoroutineLoweringPass()
+        let resolved = pass.propagatedSymbolReferences(
+            for: function(body), interner: interner, callableRefTagFunctionCallee: marker
+        )
+        #expect(resolved == [1: first, 2: first, 3: first, 4: first, 5: first, 6: second])
+        let seedless = pass.propagatedSymbolReferences(
+            for: function(Array(body.prefix(5))), interner: interner,
+            callableRefTagFunctionCallee: marker
+        )
+        #expect(seedless.isEmpty)
+    }
+}
