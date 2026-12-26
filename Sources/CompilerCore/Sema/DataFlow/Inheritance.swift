@@ -1793,6 +1793,11 @@ extension DataFlowSemaPhase {
                     delegatedTypeArgs: delegatedTypeArgs,
                     types: types
                 )
+                func substitute(_ type: TypeID) -> TypeID {
+                    substituteDelegationType(
+                        type, substitution: substitution, typeVarBySymbol: typeVarBySymbol, types: types
+                    )
+                }
                 let interfaceMembers = symbols.children(ofFQName: ownerSym.fqName)
                     .compactMap { symbols.symbol($0) }
                     .filter { symbols.parentSymbol(for: $0.id) == ownerInterface }
@@ -1816,22 +1821,10 @@ extension DataFlowSemaPhase {
                             for: memberSym, signature: ifaceSig,
                             extensionReceiverType: symbols.memberExtensionOwnerSymbol(for: memberSym.id) == nil
                                 ? nil
-                                : ifaceSig.receiverType.map {
-                                    substituteDelegationType(
-                                        $0, substitution: substitution, typeVarBySymbol: typeVarBySymbol, types: types
-                                    )
-                                },
-                            parameterTypes: ifaceSig.parameterTypes.map {
-                                substituteDelegationType(
-                                    $0, substitution: substitution, typeVarBySymbol: typeVarBySymbol, types: types
-                                )
-                            },
+                                : ifaceSig.receiverType.map(substitute),
+                            parameterTypes: ifaceSig.parameterTypes.map(substitute),
                             methodUpperBounds: methodTypeParameterBounds(ifaceSig, types: types).map { bounds in
-                                bounds.map {
-                                    substituteDelegationType(
-                                        $0, substitution: substitution, typeVarBySymbol: typeVarBySymbol, types: types
-                                    )
-                                }
+                                bounds.map(substitute)
                             }
                         )
                         guard !seenMethodKeys.contains(where: { key.matches($0, types: types) }) else { continue }
@@ -1847,11 +1840,7 @@ extension DataFlowSemaPhase {
                     case .property:
                         guard let propertyType = symbols.propertyType(for: memberSym.id)
                         else { continue }
-                        let propertyReceiverType = symbols.extensionPropertyReceiverType(for: memberSym.id).map {
-                            substituteDelegationType(
-                                $0, substitution: substitution, typeVarBySymbol: typeVarBySymbol, types: types
-                            )
-                        }
+                        let propertyReceiverType = symbols.extensionPropertyReceiverType(for: memberSym.id).map(substitute)
                         let propertyKey = DelegationPropertyKey(
                             name: memberSym.name,
                             extensionReceiverType: propertyReceiverType
