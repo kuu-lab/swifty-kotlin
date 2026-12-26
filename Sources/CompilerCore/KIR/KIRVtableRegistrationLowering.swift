@@ -131,6 +131,45 @@ final class KIRNominalDispatchCache {
     }
 }
 
+private func kirResolveVtableSlots<Result>(
+    slots: [SymbolID: Int],
+    isVirtual: (SymbolID) -> Bool,
+    candidateDistance: (SymbolID) -> Int?,
+    makeResult: (Int, SymbolID, SymbolID) -> Result
+) -> [Result] {
+    let virtualSlots = Set(slots.compactMap { symbol, slot in
+        isVirtual(symbol) ? slot : nil
+    })
+    guard !virtualSlots.isEmpty else {
+        return []
+    }
+
+    var candidatesBySlot: [Int: [(distance: Int, symbol: SymbolID)]] = [:]
+    for (symbol, slot) in slots where virtualSlots.contains(slot) {
+        guard let distance = candidateDistance(symbol) else { continue }
+        candidatesBySlot[slot, default: []].append((distance, symbol))
+    }
+
+    return candidatesBySlot.compactMap { slot, candidates in
+        // The closest declaration supplies the implementation; the root-most
+        // declaration retains the slot ABI, even for specialized overrides.
+        guard let implementation = candidates.min(by: { lhs, rhs in
+            lhs.distance == rhs.distance
+                ? lhs.symbol.rawValue > rhs.symbol.rawValue
+                : lhs.distance < rhs.distance
+        }),
+            let dispatch = candidates.max(by: { lhs, rhs in
+                lhs.distance == rhs.distance
+                    ? lhs.symbol.rawValue < rhs.symbol.rawValue
+                    : lhs.distance < rhs.distance
+            })
+        else {
+            return nil
+        }
+        return makeResult(slot, dispatch.symbol, implementation.symbol)
+    }
+}
+
 func kirVtableImplementations(
     for nominalSymbol: SymbolID,
     sema: SemaModule
@@ -139,61 +178,41 @@ func kirVtableImplementations(
         return []
     }
 
-    let virtualSlots = Set(layout.vtableSlots.compactMap { methodSymbol, slot -> Int? in
-        guard let owner = sema.symbols.parentSymbol(for: methodSymbol),
-              let ownerInfo = sema.symbols.symbol(owner),
-              ownerInfo.flags.contains(.abstractType)
-                  || ownerInfo.flags.contains(.openType)
-                  || !sema.symbols.directSubtypes(of: owner).isEmpty,
-              let symbol = sema.symbols.symbol(methodSymbol),
-              symbol.kind == .function || symbol.kind == .property
-        else {
-            return nil
-        }
-        return slot
-    })
-    guard !virtualSlots.isEmpty else {
-        return []
-    }
-
-    var candidatesBySlot: [Int: [(distance: Int, method: SymbolID)]] = [:]
-    for (methodSymbol, slot) in layout.vtableSlots where virtualSlots.contains(slot) {
-        guard let methodInfo = sema.symbols.symbol(methodSymbol),
-              methodInfo.kind == .function || methodInfo.kind == .property,
-              let owner = sema.symbols.parentSymbol(for: methodSymbol),
-              let distance = kirNominalDistance(from: nominalSymbol, to: owner, sema: sema)
-        else {
-            continue
-        }
-        candidatesBySlot[slot, default: []].append((distance, methodSymbol))
-    }
-
-    return candidatesBySlot
-        .compactMap { slot, candidates in
-            // The most-derived declaration is the function pointer stored in
-            // the vtable. Keep the root-most declaration as the ABI contract:
-            // an override such as `ProbeMutableMap.put(String, Int)` may have
-            // a more specific native representation than the generic
-            // `AbstractMutableMap.put(K, V)` slot it replaces.
-            guard let implementation = candidates.min(by: { lhs, rhs in
-                lhs.distance == rhs.distance
-                    ? lhs.method.rawValue > rhs.method.rawValue
-                    : lhs.distance < rhs.distance
-            }),
-                let dispatchMethod = candidates.max(by: { lhs, rhs in
-                    lhs.distance == rhs.distance
-                        ? lhs.method.rawValue < rhs.method.rawValue
-                        : lhs.distance < rhs.distance
-                })
+    return kirResolveVtableSlots(
+        slots: layout.vtableSlots,
+        isVirtual: { methodSymbol in
+            guard let owner = sema.symbols.parentSymbol(for: methodSymbol),
+                  let ownerInfo = sema.symbols.symbol(owner),
+                  ownerInfo.flags.contains(.abstractType)
+                      || ownerInfo.flags.contains(.openType)
+                      || !sema.symbols.directSubtypes(of: owner).isEmpty,
+                  let symbol = sema.symbols.symbol(methodSymbol),
+                  symbol.kind == .function || symbol.kind == .property
+            else {
+                return false
+            }
+            return true
+        },
+        candidateDistance: { methodSymbol in
+            guard let methodInfo = sema.symbols.symbol(methodSymbol),
+                  methodInfo.kind == .function || methodInfo.kind == .property,
+                  let owner = sema.symbols.parentSymbol(for: methodSymbol),
+                  let distance = kirNominalDistance(from: nominalSymbol, to: owner, sema: sema)
             else {
                 return nil
             }
+            return distance
+        },
+        makeResult: { slot, dispatch, selected -> (slot: Int, dispatchMethod: SymbolID, implementation: SymbolID) in
+            // A specialized override such as ProbeMutableMap.put(String, Int)
+            // may use a different representation from the root slot ABI.
             return (
                 slot: slot,
-                dispatchMethod: dispatchMethod.method,
-                implementation: kirVtableSlotImplementationSymbol(for: implementation.method, sema: sema)
+                dispatchMethod: dispatch,
+                implementation: kirVtableSlotImplementationSymbol(for: selected, sema: sema)
             )
         }
+    )
         .sorted { lhs, rhs in
             if lhs.slot != rhs.slot { return lhs.slot < rhs.slot }
             return lhs.implementation.rawValue < rhs.implementation.rawValue
@@ -696,69 +715,50 @@ func kirVtablePropertyAccessorImplementations(
         return []
     }
 
-    let virtualSlots = Set(layout.vtableSlots.compactMap { accessorSymbol, slot -> Int? in
-        guard let decoded = SyntheticSymbolScheme.decodedPropertyAccessor(accessorSymbol),
-              let owner = sema.symbols.parentSymbol(for: decoded.property),
-              let ownerInfo = sema.symbols.symbol(owner),
-              ownerInfo.flags.contains(.abstractType)
-                  || ownerInfo.flags.contains(.openType)
-                  || !sema.symbols.directSubtypes(of: owner).isEmpty
-        else {
-            return nil
-        }
-        return slot
-    })
-    guard !virtualSlots.isEmpty else {
-        return []
-    }
-
-    var candidatesBySlot: [Int: [(distance: Int, accessor: SymbolID)]] = [:]
-    for (accessorSymbol, slot) in layout.vtableSlots where virtualSlots.contains(slot) {
-        guard let decoded = SyntheticSymbolScheme.decodedPropertyAccessor(accessorSymbol),
-              let owner = sema.symbols.parentSymbol(for: decoded.property),
-              let distance = kirNominalDistance(from: nominalSymbol, to: owner, sema: sema)
-        else {
-            continue
-        }
-        candidatesBySlot[slot, default: []].append((distance, accessorSymbol))
-    }
-
-    return candidatesBySlot
-        .compactMap { slot, candidates in
-            // Keep the root-most declaration as the slot ABI contract and the
-            // closest declaration as the function pointer to dispatch to.
-            guard let dispatchAccessor = candidates.max(by: { lhs, rhs in
-                lhs.distance == rhs.distance
-                    ? lhs.accessor.rawValue < rhs.accessor.rawValue
-                    : lhs.distance < rhs.distance
-            }),
-                let implementationAccessor = candidates.min(by: { lhs, rhs in
-                    lhs.distance == rhs.distance
-                        ? lhs.accessor.rawValue > rhs.accessor.rawValue
-                        : lhs.distance < rhs.distance
-                })
+    return kirResolveVtableSlots(
+        slots: layout.vtableSlots,
+        isVirtual: { accessorSymbol in
+            guard let decoded = SyntheticSymbolScheme.decodedPropertyAccessor(accessorSymbol),
+                  let owner = sema.symbols.parentSymbol(for: decoded.property),
+                  let ownerInfo = sema.symbols.symbol(owner),
+                  ownerInfo.flags.contains(.abstractType)
+                      || ownerInfo.flags.contains(.openType)
+                      || !sema.symbols.directSubtypes(of: owner).isEmpty
+            else {
+                return false
+            }
+            return true
+        },
+        candidateDistance: { accessorSymbol in
+            guard let decoded = SyntheticSymbolScheme.decodedPropertyAccessor(accessorSymbol),
+                  let owner = sema.symbols.parentSymbol(for: decoded.property),
+                  let distance = kirNominalDistance(from: nominalSymbol, to: owner, sema: sema)
             else {
                 return nil
             }
-            let implementation: SymbolID = switch SyntheticSymbolScheme.decodedPropertyAccessor(implementationAccessor.accessor) {
+            return distance
+        },
+        makeResult: { slot, dispatch, selected -> (slot: Int, dispatchAccessor: SymbolID, implementation: SymbolID) in
+            let implementation: SymbolID = switch SyntheticSymbolScheme.decodedPropertyAccessor(selected) {
             case let .some(decoded):
                 switch decoded.kind {
                 case .getter:
                     sema.symbols.extensionPropertyGetterAccessor(for: decoded.property)
-                        ?? implementationAccessor.accessor
+                        ?? selected
                 case .setter:
                     sema.symbols.extensionPropertySetterAccessor(for: decoded.property)
-                        ?? implementationAccessor.accessor
+                        ?? selected
                 }
             case .none:
-                implementationAccessor.accessor
+                selected
             }
             return (
                 slot: slot,
-                dispatchAccessor: dispatchAccessor.accessor,
+                dispatchAccessor: dispatch,
                 implementation: implementation
             )
         }
+    )
         .sorted { lhs, rhs in
             if lhs.slot != rhs.slot { return lhs.slot < rhs.slot }
             return lhs.implementation.rawValue < rhs.implementation.rawValue
