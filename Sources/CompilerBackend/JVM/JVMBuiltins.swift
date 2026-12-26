@@ -228,11 +228,7 @@ enum JVMBuiltins {
                 root.function("get", own, [("index", int)], flags: 262),
                 root.function("set", root.type("kotlin/Unit"), [("index", int), ("value", own)], flags: 262),
             ]
-            // Only these specialized iterator classes and physical array
-            // iterator targets are present in the bundled JVM implementation.
-            if ["Char", "Int", "Long"].contains(name) {
-                arrayFunctions.append(root.function("iterator", root.type("kotlin/collections/" + name + "Iterator"), flags: 262))
-            }
+            arrayFunctions.append(root.function("iterator", root.type("kotlin/collections/" + name + "Iterator"), flags: 262))
             root.declaration("kotlin/" + name + "Array", supertypes: [any], functions: arrayFunctions,
                              properties: [root.property("size", int)], constructor: [("size", int)],
                              secondaryConstructors: [[("size", int), ("init", root.type("kotlin/Function1", [int, own]))]])
