@@ -1,5 +1,6 @@
 import Foundation
 import CompilerCore
+import RuntimeABI
 
 final class WasmFunctionEmission {
     let ctx: WasmModuleContext
@@ -15,6 +16,7 @@ final class WasmFunctionEmission {
 
     var intervals: [LabelInterval] = []
     var activeStack: [Int32] = []
+    private var boxedEnumArrayResults: Set<KIRExprID> = []
 
     init(ctx: WasmModuleContext, function: KIRFunction) {
         self.ctx = ctx
@@ -160,13 +162,7 @@ final class WasmFunctionEmission {
                     )
 
                 case let .jumpIfNotNull(value, target):
-                    resolveValue(value)
-                    code.i64Const(0)
-                    code.op(WasmOpcode.i64Ne)
-                    resolveValue(value)
-                    code.i64Const(WasmModuleContext.WasmLayout.nullSentinel)
-                    code.op(WasmOpcode.i64Ne)
-                    code.op(WasmOpcode.i32And)
+                    emitNotNullCondition(value)
                     code.openIf()
                     try emitDispatcherJump(
                         to: target,
@@ -255,6 +251,15 @@ final class WasmFunctionEmission {
         }
 
         var boundaries: [Int] = []
+        let arrayGet = ctx.interner.intern("kk_array_get")
+        let enumArrayFactory = ctx.interner.intern("kk_enum_make_values_array")
+        let arraySize = ctx.interner.intern("kk_array_size")
+        let arraySizeAlias = ctx.interner.intern("__kk_array_size")
+        var boxedEnumArrays: Set<KIRExprID> = []
+        var arrayReads: [KIRExprID: [KIRExprID]] = [:]
+        var copies: [KIRExprID: [KIRExprID]] = [:]
+        var safeArrayUses: [KIRExprID: Int] = [:]
+        boxedEnumArrayResults.removeAll(keepingCapacity: true)
         for (pos, instruction) in function.body.enumerated() {
             var isControlFlowBoundary = false
             switch instruction {
@@ -269,9 +274,22 @@ final class WasmFunctionEmission {
                  let .nullAssert(operand, result):
                 recordUse(operand, at: pos)
                 recordDef(result, at: pos)
-            case let .call(_, _, arguments, result, _, thrownResult, _, _):
+            case let .call(symbol, callee, arguments, result, _, thrownResult, _, _):
                 for arg in arguments { recordUse(arg, at: pos) }
-                if let result { recordDef(result, at: pos) }
+                if let result {
+                    recordDef(result, at: pos)
+                    if let receiver = arguments.first, symbol == nil, callee == arrayGet, arguments.count == 2 {
+                        arrayReads[receiver, default: []].append(result)
+                    } else if (symbol == nil && callee == enumArrayFactory && arguments.count == 3)
+                        || (arguments.isEmpty && returnsBoxedEnumValues(symbol, callee: callee, factory: enumArrayFactory)) {
+                        boxedEnumArrays.insert(result)
+                    }
+                }
+                if let receiver = arguments.first, symbol == nil,
+                   (callee == arrayGet && arguments.count == 2)
+                    || ((callee == arraySize || callee == arraySizeAlias) && arguments.count == 1) {
+                    safeArrayUses[receiver, default: 0] += 1
+                }
                 if let thrownResult { recordDef(thrownResult, at: pos) }
             case let .virtualCall(_, _, receiver, arguments, result, _, thrownResult, _):
                 recordUse(receiver, at: pos)
@@ -281,6 +299,7 @@ final class WasmFunctionEmission {
             case let .copy(from, to):
                 recordUse(from, at: pos)
                 recordDef(to, at: pos)
+                copies[from, default: []].append(to)
             case let .storeGlobal(value, _),
                  let .rethrow(value),
                  let .returnValue(value),
@@ -311,6 +330,39 @@ final class WasmFunctionEmission {
             }
         }
 
+        // Array<E> alone does not identify the physical element representation:
+        // ordinary Array constructors can write raw ordinals. Follow the known
+        // boxed-array producer only through single-definition aliases whose
+        // complete use graph is read-only. Any escape, write, or phi can
+        // invalidate the proof of boxed elements for the entire array.
+        if !boxedEnumArrays.isEmpty {
+            let definitionCounts = Dictionary(grouping: definitions, by: \.expression).mapValues(\.count)
+            let useCounts = Dictionary(grouping: uses, by: \.expression).mapValues(\.count)
+            for producer in boxedEnumArrays {
+                var aliases: Set<KIRExprID> = []
+                var work = [producer]
+                var valid = true
+                while let array = work.popLast() {
+                    guard aliases.insert(array).inserted else { continue }
+                    let destinations = copies[array] ?? []
+                    guard definitionCounts[array.rawValue] == 1,
+                          useCounts[array.rawValue, default: 0] == safeArrayUses[array, default: 0] + destinations.count
+                    else {
+                        valid = false
+                        break
+                    }
+                    work.append(contentsOf: destinations)
+                }
+                if valid {
+                    for alias in aliases {
+                        for value in arrayReads[alias] ?? [] where definitionCounts[value.rawValue] == 1 {
+                            boxedEnumArrayResults.insert(value)
+                        }
+                    }
+                }
+            }
+        }
+
         // Lean extends the closed live intervals across loops/control-flow
         // boundaries and reuses dead local slots without overlapping them.
         let loopIntervals = intervals.filter(\.isLoop).map { (open: $0.open, close: $0.close) }
@@ -326,6 +378,50 @@ final class WasmFunctionEmission {
         localIndexByExpr = plan.localByExpression
         scratchLocal = plan.scratchLocal
         nextLocal = plan.nextLocal
+    }
+
+    private func returnsBoxedEnumValues(
+        _ symbol: SymbolID?, callee: InternedString, factory: InternedString
+    ) -> Bool {
+        guard let symbol, let symbols = ctx.symbols, ctx.functionIndexBySymbol[symbol] != nil,
+              let declaration = symbols.symbol(symbol), declaration.flags.contains(.synthetic),
+              declaration.name == callee,
+              let owner = symbols.parentSymbol(for: symbol), symbols.symbol(owner)?.kind == .enumClass,
+              let body = arena.function(for: symbol)?.body, body.count >= 2,
+              case let .returnValue(returned) = body[body.count - 1],
+              case let .call(nil, runtime, arguments, result?, false, nil, _, _) = body[body.count - 2],
+              runtime == factory, arguments.count == 3, result == returned
+        else { return false }
+        // The unlabelled return can only be reached through the preceding
+        // factory call: KIR branches target labels, not arbitrary positions.
+        // Bail out on any earlier explicit exit.
+        return !body.dropLast().contains {
+            switch $0 {
+            case .returnUnit, .returnValue, .returnIfEqual, .nonLocalReturn, .resumeNonLocalReturn, .rethrow: true
+            default: false
+            }
+        }
+    }
+
+    private func emitBoxedEnumOrdinal(_ argument: KIRExprID) {
+        // The producer is a proven boxed enum-array read, not an arbitrary Int
+        // or an already unboxed enum value. Read the enum payload, preserving
+        // either null representation without touching memory.
+        resolveValue(argument)
+        code.localSet(scratchLocal)
+        code.localGet(scratchLocal)
+        code.op(WasmOpcode.i64Eqz)
+        code.localGet(scratchLocal)
+        code.i64Const(WasmModuleContext.WasmLayout.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf(result: .i64)
+        code.localGet(scratchLocal)
+        code.elseBranch()
+        code.localGet(scratchLocal)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i64Load(offset: 16)
+        code.end()
     }
 
     private func branchDepth(to label: Int32) throws -> Int {
@@ -380,6 +476,42 @@ final class WasmFunctionEmission {
         case .unit, nil:
             code.i64Const(0)
         }
+    }
+
+    private func isRawNullableScalar(_ value: KIRExprID) -> Bool {
+        guard let types = ctx.types, let type = arena.exprType(value),
+              case let .primitive(primitive, .nullable) = types.kind(of: type)
+        else { return false }
+        return !primitive.rawValueCollidesWithNullSentinel
+    }
+
+    private func emitNotNullCondition(_ value: KIRExprID) {
+        if isRawNullableScalar(value) {
+            // These concrete nullable scalar lanes carry their ordinary raw
+            // values (including 0 / false), with a disjoint i64 null word.
+            resolveValue(value)
+            code.i64Const(WasmModuleContext.WasmLayout.nullSentinel)
+            code.op(WasmOpcode.i64Ne)
+            return
+        }
+
+        // Erased, boxed, nominal and platform lanes can still use either
+        // null representation. Do not classify those from their low bits.
+        resolveValue(value)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64Ne)
+        resolveValue(value)
+        code.i64Const(WasmModuleContext.WasmLayout.nullSentinel)
+        code.op(WasmOpcode.i64Ne)
+        code.op(WasmOpcode.i32And)
+    }
+
+    private func rawNullableScalarComparedWithLiteralNull(
+        _ lhs: KIRExprID, _ rhs: KIRExprID
+    ) -> KIRExprID? {
+        if arena.expr(lhs) == .null, isRawNullableScalar(rhs) { return rhs }
+        if arena.expr(rhs) == .null, isRawNullableScalar(lhs) { return lhs }
+        return nil
     }
 
     private func nullRepresentation(for id: KIRExprID) -> Int64 {
@@ -468,21 +600,64 @@ final class WasmFunctionEmission {
         }
     }
 
-    /// Materializes a flat String object {data, length, byteCount, hash} whose
-    /// UTF-8 bytes live in an active data segment.
+    /// Convert the Swift-side private-use escape representation to canonical
+    /// Wasm WTF-8; isolated Kotlin UTF-16 units remain recoverable at runtime.
     private func emitStringLiteral(_ literal: InternedString) {
-        let offset = stringOffset(for: literal)
         let string = ctx.interner.resolve(literal)
+        let bytes = Self.wtf8Bytes(forKotlinLiteral: string)
+        let offset: Int64
+        if let existing = ctx.stringOffsetByLiteral[literal] {
+            offset = existing
+        } else {
+            offset = ctx.dataOffset(for: bytes)
+            ctx.stringOffsetByLiteral[literal] = offset
+        }
+        let cached: Int
+        if let existing = ctx.stringHandleGlobalByLiteral[literal] {
+            cached = existing
+        } else {
+            cached = ctx.module.addGlobal(initialValue: 0, name: "$__kk_literal_\(ctx.stringHandleGlobalByLiteral.count)")
+            ctx.stringHandleGlobalByLiteral[literal] = cached
+        }
+        code.globalGet(cached)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
         code.i64Const(offset)
-        code.i64Const(Int64(Array(string.utf8).count))
+        code.i64Const(Int64(bytes.count))
         code.call(ctx.emittedHelperIndex(for: "__kk_string_literal_from_utf8", argumentCount: 2))
+        code.call(ctx.emittedHelperIndex(for: "__kk_string_intern", argumentCount: 1))
+        code.globalSet(cached)
+        code.end()
+        code.globalGet(cached)
     }
 
-    private func stringOffset(for literal: InternedString) -> Int64 {
-        if let existing = ctx.stringOffsetByLiteral[literal] { return existing }
-        let offset = ctx.dataOffset(for: Array(ctx.interner.resolve(literal).utf8))
-        ctx.stringOffsetByLiteral[literal] = offset
-        return offset
+    private static func wtf8Bytes(forKotlinLiteral string: String) -> [UInt8] {
+        guard string.unicodeScalars.contains(where: { $0.value == 0xE800 }) else {
+            return Array(string.utf8)
+        }
+        let units = KotlinStringSurrogateEncoding.utf16CodeUnits(string)
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(string.utf8.count)
+        var index = 0
+        while index < units.count {
+            var scalar = UInt32(units[index])
+            index += 1
+            if (0xD800 ... 0xDBFF).contains(scalar), index < units.count,
+               (0xDC00 ... 0xDFFF).contains(units[index])
+            {
+                scalar = 0x10000 + ((scalar - 0xD800) << 10) + UInt32(units[index]) - 0xDC00
+                index += 1
+            }
+            if let unicodeScalar = UnicodeScalar(scalar) {
+                bytes.append(contentsOf: String(unicodeScalar).utf8)
+            } else {
+                // This range is exactly the isolated-surrogate case.
+                bytes.append(UInt8(0xE0 | (scalar >> 12)))
+                bytes.append(UInt8(0x80 | ((scalar >> 6) & 0x3F)))
+                bytes.append(UInt8(0x80 | (scalar & 0x3F)))
+            }
+        }
+        return bytes
     }
 
     private func emitCallResult(result: KIRExprID?, canThrow: Bool, thrownResult: KIRExprID?) {
@@ -668,13 +843,7 @@ final class WasmFunctionEmission {
             code.brIf(try branchDepth(to: target))
 
         case let .jumpIfNotNull(value, target):
-            resolveValue(value)
-            code.i64Const(0)
-            code.op(WasmOpcode.i64Ne)
-            resolveValue(value)
-            code.i64Const(WasmModuleContext.WasmLayout.nullSentinel)
-            code.op(WasmOpcode.i64Ne)
-            code.op(WasmOpcode.i32And)
+            emitNotNullCondition(value)
             code.brIf(try branchDepth(to: target))
         }
     }
@@ -703,6 +872,154 @@ final class WasmFunctionEmission {
         }
     }
 
+    /// The Char ABI also has callers routed from Comparable and boxed
+    /// values. Only the resolved Char extension with concrete non-null
+    /// scalar operands can use the unsigned code-unit comparison directly.
+    private func emitStaticallyTypedCharCompare(
+        symbol: SymbolID?, arguments: [KIRExprID], result: KIRExprID?
+    ) -> Bool {
+        guard arguments.count == 2, let symbol, let result,
+              let types = ctx.types, let symbols = ctx.symbols,
+              let declaration = symbols.symbol(symbol), declaration.kind == .function,
+              declaration.fqName.map(ctx.interner.resolve) == ["kotlin", "text", "compareTo"],
+              symbols.externalLinkNameIfKnown(for: symbol) == "kk_char_compareTo",
+              let signature = symbols.functionSignature(for: symbol),
+              signature.receiverType == types.charType,
+              signature.parameterTypes == [types.charType], signature.returnType == types.intType,
+              arena.exprType(arguments[0]) == types.charType,
+              arena.exprType(arguments[1]) == types.charType,
+              arena.exprType(result) == types.intType
+        else { return false }
+
+        func emitCodeUnit(_ operand: KIRExprID) {
+            resolveValue(operand)
+            code.i64Const(0xFFFF)
+            code.op(WasmOpcode.i64And)
+        }
+        emitCodeUnit(arguments[0])
+        emitCodeUnit(arguments[1])
+        code.op(WasmOpcode.i64LtU)
+        code.openIf(result: .i64)
+        code.i64Const(-1)
+        code.elseBranch()
+        emitCodeUnit(arguments[0])
+        emitCodeUnit(arguments[1])
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.end()
+        return true
+    }
+
+    /// Inline only compiler-generated comparisons of concrete non-null
+    /// scalar values whose KIR type agrees with the constant ABI kind.
+    /// The general primitive runtime entry also has boxed callers; leave
+    /// their existing resolution untouched instead of treating them as raw.
+    private func emitStaticallyTypedPrimitiveCompare(_ arguments: [KIRExprID]) -> Bool {
+        guard arguments.count == 3, let types = ctx.types,
+              let lhsType = arena.exprType(arguments[0]),
+              let rhsType = arena.exprType(arguments[1]),
+              let kindType = arena.exprType(arguments[2]),
+              case .primitive(.int, .nonNull) = types.kind(of: kindType),
+              case let .primitive(lhs, .nonNull) = types.kind(of: lhsType),
+              case let .primitive(rhs, .nonNull) = types.kind(of: rhsType),
+              case let .intLiteral(kind) = arena.expr(arguments[2])
+        else { return false }
+
+        // Integer compareTo overloads select the signed widest ABI kind.
+        // Both operands are independently normalized to their declared width.
+        func signedInteger(_ type: PrimitiveType) -> Bool {
+            switch type {
+            case .byte, .short, .int, .long: true
+            default: false
+            }
+        }
+        if signedInteger(lhs), signedInteger(rhs) {
+            guard kind == (lhs == .long || rhs == .long ? 1 : 0) else { return false }
+        } else {
+            guard lhs == rhs else { return false }
+            switch (lhs, kind) {
+            case (.ubyte, 0), (.ushort, 0), (.uint, 2), (.ulong, 3),
+                 (.boolean, 4), (.float, 6), (.double, 7):
+                break
+            default:
+                return false
+            }
+        }
+
+        func emitKey(_ expression: KIRExprID, type: PrimitiveType) {
+            resolveValue(expression)
+            switch type {
+            case .byte, .short:
+                // Restore the signed storage width before comparing as i64.
+                let shift: Int64 = type == .byte ? 56 : 48
+                code.i64Const(shift)
+                code.op(WasmOpcode.i64Shl)
+                code.i64Const(shift)
+                code.op(WasmOpcode.i64ShrS)
+            case .ubyte, .ushort:
+                code.i64Const(type == .ubyte ? 0xFF : 0xFFFF)
+                code.op(WasmOpcode.i64And)
+            case .int:
+                code.op(WasmOpcode.i32WrapI64)
+                code.op(WasmOpcode.i64ExtendI32S)
+            case .uint:
+                code.op(WasmOpcode.i32WrapI64)
+                code.op(WasmOpcode.i64ExtendI32U)
+            case .float, .double:
+                emitFloatingCompareKey(isFloat: type == .float)
+            default:
+                break
+            }
+        }
+        let signed = signedInteger(lhs) && signedInteger(rhs)
+        emitKey(arguments[0], type: lhs)
+        emitKey(arguments[1], type: rhs)
+        code.op(signed ? WasmOpcode.i64LtS : WasmOpcode.i64LtU)
+        code.openIf(result: .i64)
+        code.i64Const(-1)
+        code.elseBranch()
+        emitKey(arguments[0], type: lhs)
+        emitKey(arguments[1], type: rhs)
+        code.op(signed ? WasmOpcode.i64GtS : WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.end()
+        return true
+    }
+
+    /// Map canonical IEEE floating encodings to an unsigned total-order
+    /// key: negatives reversed, -0 before +0, and all NaNs after infinity.
+    private func emitFloatingCompareKey(isFloat: Bool) {
+        let sign: Int64 = isFloat ? 0x8000_0000 : Int64.min
+        let magnitude: Int64 = isFloat ? 0x7FFF_FFFF : Int64.max
+        let mask: Int64 = isFloat ? 0xFFFF_FFFF : -1
+        let infinity: Int64 = isFloat ? 0x7F80_0000 : 0x7FF0_0000_0000_0000
+        let canonicalNaN: Int64 = isFloat ? 0x7FC0_0000 : 0x7FF8_0000_0000_0000
+        code.i64Const(mask)
+        code.op(WasmOpcode.i64And)
+        code.localTee(scratchLocal)
+        code.i64Const(magnitude)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(infinity)
+        code.op(WasmOpcode.i64GtU)
+        code.openIf()
+        code.i64Const(canonicalNaN)
+        code.localSet(scratchLocal)
+        code.end()
+        code.localGet(scratchLocal)
+        code.i64Const(sign)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        code.localGet(scratchLocal)
+        code.i64Const(sign)
+        code.op(WasmOpcode.i64Or)
+        code.elseBranch()
+        code.localGet(scratchLocal)
+        code.i64Const(mask)
+        code.op(WasmOpcode.i64Xor)
+        code.end()
+    }
+
     private func emitCall(
         symbol: SymbolID?,
         callee: InternedString,
@@ -713,9 +1030,54 @@ final class WasmFunctionEmission {
     ) {
         let name = ctx.interner.resolve(callee)
 
+        if name == "kk_char_compareTo", !canThrow, thrownResult == nil,
+           emitStaticallyTypedCharCompare(symbol: symbol, arguments: arguments, result: result)
+        {
+            emitCallResult(result: result, canThrow: false, thrownResult: nil)
+            return
+        }
+
+        if name == "kk_primitive_compareTo", symbol == nil, !canThrow, thrownResult == nil,
+           emitStaticallyTypedPrimitiveCompare(arguments)
+        {
+            emitCallResult(result: result, canThrow: false, thrownResult: nil)
+            return
+        }
+
+        // Like Native, keep the unspecialized reified template valid and
+        // non-executable. Concrete consumers expand the marker in KIR.
+        // The retained enumValues symbol names the Kotlin declaration, not
+        // a Wasm callable with the hidden-token-only marker signature.
+        if name == "$reifiedEnumValues", let symbol,
+           ctx.symbols?.symbol(symbol)?.fqName == KnownCompilerNames(interner: ctx.interner).kotlinEnumValuesFQName {
+            code.op(WasmOpcode.unreachable)
+            return
+        }
+
         if arguments.count == 1, let constant = ctx.primitiveCompanionGetterConstant(for: symbol) {
             emitExprValue(constant, for: result ?? arguments[0])
             emitCallResult(result: result, canThrow: false, thrownResult: thrownResult)
+            return
+        }
+
+        if symbol == nil, !canThrow, thrownResult == nil,
+           (name == "kk_structural_eq" || name == "kk_structural_ne"),
+           arguments.count == 2,
+           let nullableScalar = rawNullableScalarComparedWithLiteralNull(arguments[0], arguments[1])
+        {
+            // Structural equality canonicalizes null to a reference zero.
+            // This concrete scalar slot instead uses a disjoint null word.
+            emitNotNullCondition(nullableScalar)
+            if name == "kk_structural_eq" { code.op(WasmOpcode.i32Eqz) }
+            code.i64ExtendFromComparison()
+            emitCallResult(result: result, canThrow: false, thrownResult: nil)
+            return
+        }
+
+        if symbol == nil, (name == "kk_unbox_int" || name == "kk_unbox_int_static"),
+           arguments.count == 1, boxedEnumArrayResults.contains(arguments[0]) {
+            emitBoxedEnumOrdinal(arguments[0])
+            emitCallResult(result: result, canThrow: canThrow, thrownResult: thrownResult)
             return
         }
 
@@ -793,13 +1155,7 @@ final class WasmFunctionEmission {
             code.i64Const(interfaceTypeID)
             code.i64Const(Int64(methodSlot))
             code.call(ctx.emittedHelperIndex(for: "__kk_wasm_itable_lookup", argumentCount: 3))
-            code.localTee(scratchLocal)
-            code.op(WasmOpcode.i64Eqz)
-            code.openIf()
-            code.op(WasmOpcode.unreachable)
-            code.end()
-            code.localGet(scratchLocal)
-            code.op(WasmOpcode.i32WrapI64)
+            trapIfZeroThenWrapToI32()
         }
 
         let arity = 1 + arguments.count
@@ -808,21 +1164,7 @@ final class WasmFunctionEmission {
         emitCallResult(result: result, canThrow: canThrow, thrownResult: thrownResult)
     }
 
-    /// Pushes `vtable[slot]` of the receiver as a funcref-table index (i32).
-    /// The vtable pointer lives in body slot 1 (base+8); a null vtable or an
-    /// empty slot traps instead of silently calling a wrong table entry.
-    private func emitVtableIndex(receiver: KIRExprID, slot: Int) {
-        resolveValue(receiver)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i64Load(offset: UInt64(WasmModuleContext.WasmLayout.vtableSlotOffset))
-        code.localTee(scratchLocal)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.op(WasmOpcode.unreachable)
-        code.end()
-        code.localGet(scratchLocal)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i64Load(offset: UInt64(slot * 8))
+    private func trapIfZeroThenWrapToI32() {
         code.localTee(scratchLocal)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
@@ -832,43 +1174,38 @@ final class WasmFunctionEmission {
         code.op(WasmOpcode.i32WrapI64)
     }
 
+    private func pushVtablePointer(_ receiver: KIRExprID) {
+        resolveValue(receiver)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i64Load(offset: UInt64(WasmModuleContext.WasmLayout.vtableSlotOffset))
+        trapIfZeroThenWrapToI32()
+    }
+
+    /// Pushes `vtable[slot]` of the receiver as a funcref-table index (i32).
+    /// The vtable pointer lives in body slot 1 (base+8); a null vtable or an
+    /// empty slot traps instead of silently calling a wrong table entry.
+    private func emitVtableIndex(receiver: KIRExprID, slot: Int) {
+        pushVtablePointer(receiver)
+        code.i64Load(offset: UInt64(slot * 8))
+        trapIfZeroThenWrapToI32()
+    }
+
     /// Pushes `itable[interfaceSlot*stride + methodSlot]` of the receiver as a
     /// funcref-table index (i32). The itable buffer pointer lives in the
     /// vtable header at `vtableItablePtrOffset`; a null vtable, missing itable
     /// buffer, or empty slot traps rather than misdispatching.
     private func emitItableIndex(receiver: KIRExprID, interfaceSlot: Int, methodSlot: Int) {
-        resolveValue(receiver)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i64Load(offset: UInt64(WasmModuleContext.WasmLayout.vtableSlotOffset))
-        code.localTee(scratchLocal)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.op(WasmOpcode.unreachable)
-        code.end()
-        code.localGet(scratchLocal)
-        code.op(WasmOpcode.i32WrapI64)
+        pushVtablePointer(receiver)
         code.i32Const(Int32(WasmModuleContext.WasmLayout.vtableItablePtrOffset))
         code.op(WasmOpcode.i32Add)
         code.i64Load(offset: 0)
-        code.localTee(scratchLocal)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.op(WasmOpcode.unreachable)
-        code.end()
-        code.localGet(scratchLocal)
-        code.op(WasmOpcode.i32WrapI64)
+        trapIfZeroThenWrapToI32()
         code.i64Load(
             offset: UInt64(
                 (interfaceSlot * WasmModuleContext.WasmLayout.itableStride + methodSlot) * 8
             )
         )
-        code.localTee(scratchLocal)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.op(WasmOpcode.unreachable)
-        code.end()
-        code.localGet(scratchLocal)
-        code.op(WasmOpcode.i32WrapI64)
+        trapIfZeroThenWrapToI32()
     }
 }
 

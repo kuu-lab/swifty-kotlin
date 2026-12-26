@@ -15,8 +15,19 @@ extension BundledStdlibExecutionTests {
 
             fun main() {
                 val companion: Worker.Companion = Worker.Companion
+                val threadId: ULong = Worker.current.platformThreadId
+                println(threadId == Worker.current.platformThreadId)
                 println(Worker.Companion.current.id == Worker.current.id)
                 println(Worker.Companion.activeWorkers.size == Worker.activeWorkers.size)
+                val processed: Boolean = Worker.current.processQueue()
+                println(processed)
+                println(Worker.current.park(0, false))
+                try {
+                    Worker.current.park(-2, false)
+                    println("invalid-returned")
+                } catch (failure: IllegalArgumentException) {
+                    println("invalid-timeout")
+                }
                 val worker = Worker.Companion.start(name = "explicit-companion")
                 try {
                     val pointer = worker.asCPointer()
@@ -29,7 +40,7 @@ extension BundledStdlibExecutionTests {
                 }
             }
             """,
-            expectedOutput: "true\ntrue\nexplicit-companion\ntrue\ntrue\n",
+            expectedOutput: "true\ntrue\ntrue\nfalse\nfalse\ninvalid-timeout\nexplicit-companion\ntrue\ntrue\n",
             allowDefaultStdlibLibrary: useArtifact
         )
     }
@@ -166,13 +177,35 @@ extension BundledStdlibExecutionTests {
 
             import kotlin.native.concurrent.Worker
 
+            import kotlin.native.concurrent.executeAfter
+
+            fun Worker.forward(delay: Long, operation: () -> Unit) {
+                executeAfter(operation = operation, afterMicroseconds = delay)
+            }
+
             fun main() {
                 val worker = Worker.start()
-                worker.executeAfter(0L) { println("ran") }
-                worker.requestTermination(true)
+                try {
+                    try {
+                        worker.executeAfter(operation = { println("unexpected explicit operation") }, afterMicroseconds = -1L)
+                        println("missing explicit exception")
+                    } catch (failure: IllegalArgumentException) {
+                        println(failure.message)
+                    }
+                    try {
+                        worker.forward(-2L) { println("unexpected implicit operation") }
+                        println("missing implicit exception")
+                    } catch (failure: IllegalArgumentException) {
+                        println(failure.message)
+                    }
+                    // Preserve the original positive trailing-lambda path.
+                    worker.executeAfter(0L) { println("ran") }
+                } finally {
+                    worker.requestTermination(true).result
+                }
             }
             """,
-            expectedOutput: "ran\n"
+            expectedOutput: "Timeout parameter must be non-negative\nTimeout parameter must be non-negative\nran\n"
         )
     }
 }

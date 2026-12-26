@@ -8,6 +8,10 @@ extension CallTypeChecker {
         if request.calleeName == request.knownNames.withDefault {
             adjustment = 0
         } else if request.calleeName == request.knownNames.coerceIn {
+            // JVM has an ordinary implementation of the nominal range
+            // overload. Only the Native-family scalar range bridge needs to
+            // adjust candidates based on the expression representation.
+            guard driver.compilationContext?.options.emit.isJVM != true else { return candidates }
             adjustment = 1
         } else {
             return candidates

@@ -15,19 +15,12 @@ extension CallLowerer {
            let type = binding.substitutedTypeArguments.first,
            case let .typeParam(parameter) = sema.types.kind(of: type),
            sema.bindings.stdlibSpecialCallKind(for: exprID) == .enumValues {
-            let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: parameter.symbol)
-            let token: KIRExprID
-            if let capturedToken = driver.ctx.localValue(for: tokenSymbol) {
-                token = capturedToken
-            } else {
-                token = arena.appendExpr(.symbolRef(tokenSymbol), type: sema.types.intType)
-                instructions.append(.constValue(result: token, value: .symbolRef(tokenSymbol)))
-            }
+            let token = lowerReifiedTypeToken(
+                parameter.symbol, tokenType: sema.types.intType, arena: arena, instructions: &instructions
+            )
             let result = arena.appendTemporary(type: sema.bindings.exprTypes[exprID])
-            instructions.append(.call(
-                symbol: binding.chosenCallee, callee: interner.intern("$reifiedEnumValues"),
-                arguments: [token], result: result, canThrow: false
-            ))
+            emitReifiedEnumValues(symbol: binding.chosenCallee, token: token, result: result,
+                                  interner: interner, instructions: &instructions)
             return result
         }
         guard sema.bindings.stdlibSpecialCallKind(for: exprID) == .enumValues else { return nil }
@@ -50,6 +43,35 @@ extension CallLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
         guard sema.bindings.stdlibSpecialCallKind(for: exprID) == .enumEntries else { return nil }
+        if let binding = sema.bindings.callBindings[exprID],
+           sema.wellKnownSymbols.enumIntrinsic(for: binding.chosenCallee) == .enumEntries,
+           let type = binding.substitutedTypeArguments.first,
+           case let .typeParam(parameter) = sema.types.kind(of: type),
+           let values = sema.symbols.lookupAll(fqName: KnownCompilerNames(interner: interner).kotlinEnumValuesFQName)
+               .first(where: { sema.wellKnownSymbols.enumIntrinsic(for: $0) == .enumValues })
+        {
+            let token = lowerReifiedTypeToken(
+                parameter.symbol, tokenType: sema.types.intType, arena: arena, instructions: &instructions
+            )
+            let array = arena.appendTemporary(type: sema.types.anyType)
+            emitReifiedEnumValues(symbol: values, token: token, result: array,
+                                  interner: interner, instructions: &instructions)
+            let count = arena.appendTemporary(type: sema.types.intType)
+            instructions.append(.call(callee: interner.intern("__kk_array_size"), arguments: [array],
+                                      result: count, canThrow: false))
+
+            // The encoded nominal token's unsigned payload is the same stable
+            // class ID used by the concrete enum's generated entries property.
+            let shift = arena.appendExpr(.intLiteral(RuntimeTypeCheckToken.payloadShift), type: sema.types.intType)
+            instructions.append(.constValue(result: shift, value: .intLiteral(RuntimeTypeCheckToken.payloadShift)))
+            let classID = arena.appendTemporary(type: sema.types.longType)
+            instructions.append(.call(callee: interner.intern("kk_op_ushr"), arguments: [token, shift],
+                                      result: classID, canThrow: false))
+            let result = arena.appendTemporary(type: sema.bindings.exprTypes[exprID])
+            instructions.append(.call(callee: interner.intern("kk_enum_make_entries_list_cached"),
+                                      arguments: [array, count, classID], result: result, canThrow: false))
+            return result
+        }
         return lowerEnumEntryCollectionCallExpr(
             exprID,
             args: args,
@@ -58,6 +80,27 @@ extension CallLowerer {
             interner: interner,
             instructions: &instructions
         )
+    }
+
+    func lowerReifiedTypeToken(
+        _ parameter: SymbolID, tokenType: @autoclosure () -> TypeID,
+        arena: KIRArena, instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: parameter)
+        if let capturedToken = driver.ctx.localValue(for: tokenSymbol) {
+            return capturedToken
+        }
+        let token = arena.appendExpr(.symbolRef(tokenSymbol), type: tokenType())
+        instructions.append(.constValue(result: token, value: .symbolRef(tokenSymbol)))
+        return token
+    }
+
+    private func emitReifiedEnumValues(
+        symbol: SymbolID, token: KIRExprID, result: KIRExprID, interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) {
+        instructions.append(.call(symbol: symbol, callee: interner.intern("$reifiedEnumValues"),
+                                  arguments: [token], result: result, canThrow: false))
     }
 
     private func lowerEnumEntryCollectionCallExpr(
@@ -106,9 +149,10 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        guard sema.bindings.stdlibSpecialCallKind(for: exprID) == .enumValueOf else { return nil }
-        let callBinding = sema.bindings.callBindings[exprID]
-        let enumTypeArgument = callBinding?.substitutedTypeArguments.first
+        guard let callBinding = sema.bindings.callBindings[exprID],
+              sema.wellKnownSymbols.enumIntrinsic(for: callBinding.chosenCallee) == .enumValueOf
+        else { return nil }
+        let enumTypeArgument = callBinding.substitutedTypeArguments.first
             .flatMap { resolveConcreteEnumTypeArgument($0, sema: sema) }
         let valueOfName = interner.intern("valueOf")
         let companionTargetSymbol = enumTypeArgument.flatMap {
@@ -124,7 +168,7 @@ extension CallLowerer {
             sema.symbols.lookupAll(fqName: $0.fqName + [valueOfName]).first
         }
         let plan = LeanParser.enumStdlibExpansionPlan(EnumStdlibExpansionInput(
-            stdlibKind: enumStdlibKindCode(sema.bindings.stdlibSpecialCallKind(for: exprID)),
+            stdlibKind: enumStdlibKindCode(.enumValueOf),
             argumentCount: UInt64(args.count),
             concreteEnumTypeArgument: enumTypeArgument != nil,
             hasCompanionTarget: companionTargetSymbol != nil,
@@ -252,43 +296,34 @@ func emitEnumLazyInitGuard(
     ) else {
         preconditionFailure("Lean enum lazy-init guard decision failed")
     }
+    let initializer: (symbol: SymbolID, callee: InternedString)
     switch choice {
     case .none:
-        break
+        return
     case let .enumEnsureInit(symbol):
-        instructions.append(.call(
-            symbol: symbol,
-            callee: ensureInitName,
-            arguments: [],
-            result: arena.appendTemporary(type: sema.types.unitType),
-            canThrow: true
-        ))
+        initializer = (symbol, ensureInitName)
     case let .localCompanionInit(symbol):
         guard let lazyInitName else {
             preconditionFailure("Lean selected a missing local companion initializer")
         }
-        instructions.append(.call(
-            symbol: symbol,
-            callee: lazyInitName,
-            arguments: [],
-            result: arena.appendTemporary(type: sema.types.unitType),
-            canThrow: true
-        ))
+        initializer = (symbol, lazyInitName)
     case let .importedCompanionInit(symbol):
         guard let importedInfo = sema.symbols.symbol(symbol) else {
             preconditionFailure("Lean selected an unknown imported companion initializer")
         }
-        instructions.append(.call(
-            symbol: symbol,
-            callee: importedInfo.name,
-            arguments: [],
-            result: arena.appendTemporary(type: sema.types.unitType),
-            canThrow: true
-        ))
+        initializer = (symbol, importedInfo.name)
     case let .forwardReferenceMarker(symbol):
         let marker = arena.appendExpr(.symbolRef(symbol), type: sema.types.anyType)
         instructions.append(.constValue(result: marker, value: .symbolRef(symbol)))
+        return
     }
+    instructions.append(.call(
+        symbol: initializer.symbol,
+        callee: initializer.callee,
+        arguments: [],
+        result: arena.appendTemporary(type: sema.types.unitType),
+        canThrow: true
+    ))
 }
 
 func emitEnumEntryCollection(
@@ -303,19 +338,9 @@ func emitEnumEntryCollection(
 ) -> KIRExprID {
     let intType = sema.types.intType
 
-    let fieldOffsets = sema.symbols.nominalLayout(for: nominalSymbol.id)?.fieldOffsets ?? [:]
-    let entries = sema.symbols.children(of: nominalSymbol.id)
-        .compactMap { sema.symbols.symbol($0) }
-        .filter { $0.kind == .field }
-        .sorted(by: {
-            let lhsOffset = $0.declSite?.start.offset ?? Int.max
-            let rhsOffset = $1.declSite?.start.offset ?? Int.max
-            if lhsOffset != rhsOffset { return lhsOffset < rhsOffset }
-            let lhsFieldOffset = fieldOffsets[$0.id] ?? Int.max
-            let rhsFieldOffset = fieldOffsets[$1.id] ?? Int.max
-            if lhsFieldOffset != rhsFieldOffset { return lhsFieldOffset < rhsFieldOffset }
-            return $0.id.rawValue < $1.id.rawValue
-        })
+    // The same declaration order and ownership drive the ordinary
+    // entries/values/name helpers and the reified collection producers.
+    let entries = sema.symbols.orderedEnumEntrySymbols(owner: nominalSymbol.id)
 
     // Kotlin runs the enum's `<clinit>` — entry and companion init blocks —
     // the first time any enum API is touched, including these entry-point

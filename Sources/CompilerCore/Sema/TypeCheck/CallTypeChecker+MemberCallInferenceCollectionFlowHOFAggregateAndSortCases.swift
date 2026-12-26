@@ -2,8 +2,16 @@
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFAggregateAndSortCases(locals: inout LocalBindings) -> TypeID? {
+        if checker.requiresDeclaredReductionValue(named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
+            didReturnNil = true
+            return nil
+        }
         switch calleeName {
-        case knownNames.foldIndexed, knownNames.foldRight, knownNames.foldRightIndexed:
+        case knownNames.foldIndexed:
+            if checker.requiresDeclaredSequenceIndexedFoldValue(named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 2 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -15,15 +23,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             let initialType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
             let accumulatorType = inferFoldAccumulatorType(initialType: initialType, locals: &locals)
             foldAccumulatorType = accumulatorType
-            let isRightFold = calleeName == knownNames.foldRight || calleeName == knownNames.foldRightIndexed
-            var parameters = isRightFold
-                ? [collectionElementType, accumulatorType]
-                : [accumulatorType, collectionElementType]
-            if calleeName == knownNames.foldIndexed || calleeName == knownNames.foldRightIndexed {
-                parameters.insert(sema.types.intType, at: 0)
-            }
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: parameters,
+                params: [sema.types.intType, accumulatorType, collectionElementType],
                 returnType: accumulatorType
             )))
             if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
@@ -31,7 +32,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
             _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
             resultType = accumulatorType
-            if isSequenceReceiver && !isRightFold {
+            if isSequenceReceiver {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType, accumulatorType]
             }
 
@@ -231,491 +232,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
-        case knownNames.scan, knownNames.runningFold:
-            guard args.count == 2 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "\(calleeStr)() expects 2 arguments (initial value and a lambda), but \(args.count) were supplied.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let initialType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [initialType, collectionElementType],
-                returnType: initialType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
-            }
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            if isSequenceReceiver {
-                resultType = makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: initialType
-                )
-            } else if let listSymbol = sema.symbols.lookupByShortName(interner.intern("List")).first {
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(initialType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                resultType = sema.types.anyType
-            }
-            if isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType, initialType]
-            }
-
-        case knownNames.runningFoldIndexed, knownNames.scanIndexed:
-            guard args.count == 2 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "\(calleeStr)() expects 2 arguments (initial value and a lambda), but \(args.count) were supplied.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let initialType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType, initialType, collectionElementType],
-                returnType: initialType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
-            }
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            if isSequenceReceiver {
-                resultType = makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: initialType
-                )
-            } else if let listSymbol = sema.symbols.lookupByShortName(interner.intern("List")).first {
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(initialType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                resultType = sema.types.anyType
-            }
-            if isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType, initialType]
-            }
-
-        case knownNames.runningReduce:
-            guard args.count == 1 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "runningReduce() expects 1 argument (a lambda), but \(args.count) were supplied.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let isIterableRunningReduce = !isSequenceReceiver
-                && !receiverClassifier.isConcreteListLikeType(receiverType)
-            let accumulatorType: TypeID = if isIterableRunningReduce,
-                                              let annotations = driver.exprChecker.resolveLambdaParamAnnotations(
-                                                  args[0].expr,
-                                                  ctx: ctx,
-                                                  paramCount: 2
-                                              ),
-                                              let annotated = annotations[0]
-            {
-                annotated
-            } else {
-                collectionElementType
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [accumulatorType, collectionElementType],
-                returnType: accumulatorType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            if isSequenceReceiver {
-                resultType = makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: collectionElementType
-                )
-            } else if let listSymbol = sema.symbols.lookupByShortName(interner.intern("List")).first {
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(accumulatorType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                resultType = sema.types.anyType
-            }
-            let sourceTypeArguments = isIterableRunningReduce
-                ? [accumulatorType, collectionElementType]
-                : [collectionElementType]
-            let didBindSource = isIterableRunningReduce
-                ? bindBundledIterableSourceFunction(typeArguments: sourceTypeArguments)
-                : bindBundledListSourceFunction(typeArguments: sourceTypeArguments)
-            if didBindSource {
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            }
-            if isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
-            }
-
-        case knownNames.runningReduceIndexed:
-            guard args.count == 1 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "runningReduceIndexed() expects 1 argument (a lambda), but \(args.count) were supplied.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let isIterableRunningReduce = !isSequenceReceiver
-                && !receiverClassifier.isConcreteListLikeType(receiverType)
-            let accumulatorType: TypeID = if isIterableRunningReduce,
-                                              let annotations = driver.exprChecker.resolveLambdaParamAnnotations(
-                                                  args[0].expr,
-                                                  ctx: ctx,
-                                                  paramCount: 3
-                                              ),
-                                              let annotated = annotations[1]
-            {
-                annotated
-            } else {
-                collectionElementType
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType, accumulatorType, collectionElementType],
-                returnType: accumulatorType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            if isSequenceReceiver {
-                resultType = makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: collectionElementType
-                )
-            } else if let listSymbol = sema.symbols.lookupByShortName(interner.intern("List")).first {
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(accumulatorType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                resultType = sema.types.anyType
-            }
-            let sourceTypeArguments = isIterableRunningReduce
-                ? [accumulatorType, collectionElementType]
-                : [collectionElementType]
-            let didBindSource = isIterableRunningReduce
-                ? bindBundledIterableSourceFunction(typeArguments: sourceTypeArguments)
-                : bindBundledListSourceFunction(typeArguments: sourceTypeArguments)
-            if didBindSource {
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            }
-            if isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
-            }
-
-        case knownNames.associateByTo, knownNames.associateWithTo, knownNames.groupByTo:
-            guard args.count == 2 || (args.count == 3 && calleeName != knownNames.associateWithTo) else {
-                sema.bindings.bindExprType(id, type: sema.types.anyType)
-                return sema.types.anyType
-            }
-            var destType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: expectedType)
-            var nonNullableDestType = sema.types.makeNonNullable(destType)
-
-            if let mutableMapSymbol = lookupStdlibSymbol("MutableMap", symbols: sema.symbols, interner: interner) {
-                let shapeBoundArguments: [TypeArg] = if case let .classType(destClassType) = sema.types.kind(
-                    of: nonNullableDestType
-                ), destClassType.args.count >= 2 {
-                    destClassType.args.prefix(2).map { argument in
-                        switch argument {
-                        case let .invariant(type), let .out(type), let .in(type): .in(type)
-                        case .star: .in(sema.types.nothingType)
-                        }
-                    }
-                } else {
-                    [.in(sema.types.nothingType), .in(sema.types.nothingType)]
-                }
-                let destinationShapeBound = sema.types.make(.classType(ClassType(
-                    classSymbol: mutableMapSymbol,
-                    args: shapeBoundArguments,
-                    nullability: .nonNull
-                )))
-                guard sema.types.isSubtype(nonNullableDestType, destinationShapeBound) else {
-                    let actualTypeName = sema.types.displayName(
-                        of: destType,
-                        symbols: sema.symbols,
-                        interner: interner
-                    )
-                    let requiredTypeName = sema.types.displayName(
-                        of: destinationShapeBound,
-                        symbols: sema.symbols,
-                        interner: interner
-                    )
-                    ctx.sema.diagnostics.emit(Diagnostic(
-                        severity: .error,
-                        code: "KSWIFTK-SEMA-0473",
-                        message: "Type mismatch: destination has type '\(actualTypeName)', but '\(requiredTypeName)' is required for '\(calleeStr)'.",
-                        primaryRange: ast.arena.exprRange(args[0].expr) ?? range,
-                        secondaryRanges: []
-                    ))
-                    return sema.types.errorType
-                }
-            }
-            let destKeyType: TypeID
-            let destValueType: TypeID
-            if let destClassType = resolveClassType(nonNullableDestType, sema: sema),
-               destClassType.args.count >= 2
-            {
-                destKeyType = switch destClassType.args[0] {
-                case let .invariant(id), let .out(id), let .in(id): id
-                case .star: sema.types.nullableAnyType
-                }
-                destValueType = switch destClassType.args[1] {
-                case let .invariant(id), let .out(id), let .in(id): id
-                case .star: sema.types.nullableAnyType
-                }
-            } else {
-                destKeyType = sema.types.nullableAnyType
-                destValueType = sema.types.nullableAnyType
-            }
-            let destinationNeedsDeferredInference = isInferableNestedCallExpr(args[0].expr, ast: ast)
-                && (typeContainsNothingType(destKeyType, sema: sema)
-                    || typeContainsNothingType(destValueType, sema: sema))
-
-            let firstLambdaReturnType: TypeID = destinationNeedsDeferredInference
-                ? sema.types.nullableAnyType
-                : ((calleeName == knownNames.associateWithTo) ? destValueType : destKeyType)
-            let firstLambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: firstLambdaReturnType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
-            }
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: firstLambdaExpectedType)
-            let firstLambdaReturn = inferredLambdaReturnType(
-                argExpr: args[1].expr, ast: ast, sema: sema
-            )
-
-            var valueType: TypeID = destValueType
-            if args.count == 3 {
-                let secondLambdaExpectedReturn: TypeID
-                if destinationNeedsDeferredInference {
-                    secondLambdaExpectedReturn = sema.types.nullableAnyType
-                } else if calleeName == knownNames.groupByTo {
-                    secondLambdaExpectedReturn = extractListElementType(destValueType, sema: sema, interner: interner)
-                } else {
-                    secondLambdaExpectedReturn = destValueType
-                }
-                let secondLambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                    params: [collectionElementType],
-                    returnType: secondLambdaExpectedReturn,
-                    isSuspend: false,
-                    nullability: .nonNull
-                )))
-                if let lambdaExpr = ast.arena.expr(args[2].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.markCollectionHOFLambdaExpr(args[2].expr)
-                }
-                _ = driver.inferExpr(args[2].expr, ctx: ctx, locals: &locals, expectedType: secondLambdaExpectedType)
-                valueType = inferredLambdaReturnType(
-                    argExpr: args[2].expr, ast: ast, sema: sema
-                )
-            }
-
-            if destinationNeedsDeferredInference,
-               let mapSymbol = lookupStdlibSymbol("MutableMap", symbols: sema.symbols, interner: interner) {
-                let keyType = calleeName == knownNames.associateWithTo ? collectionElementType : firstLambdaReturn
-                let inferredValueType = args.count == 3 ? valueType : collectionElementType
-                let mapValueType: TypeID
-                if calleeName == knownNames.associateWithTo {
-                    mapValueType = firstLambdaReturn
-                } else if calleeName == knownNames.groupByTo,
-                          let listSymbol = lookupStdlibSymbol("MutableList", symbols: sema.symbols, interner: interner) {
-                    mapValueType = sema.types.make(.classType(ClassType(
-                        classSymbol: listSymbol,
-                        args: [.invariant(inferredValueType)],
-                        nullability: .nonNull
-                    )))
-                } else {
-                    mapValueType = inferredValueType
-                }
-                let boundType = sema.types.make(.classType(ClassType(
-                    classSymbol: mapSymbol,
-                    args: [.invariant(keyType), .invariant(mapValueType)],
-                    nullability: .nonNull
-                )))
-                if let destinationExpectedType = concreteNestedCallExpectedType(
-                    originalArgumentType: nonNullableDestType,
-                    boundType: boundType,
-                    sema: sema
-                ) {
-                    let firstPassDestinationDiagnostics: [Diagnostic] = ast.arena
-                        .exprRange(args[0].expr)
-                        .map { ctx.sema.diagnostics.removeErrorDiagnostics(containedIn: $0) }
-                        ?? []
-                    let reinferDiagnosticsCheckpoint = ctx.sema.diagnostics.checkpoint()
-                    let reinferredType = driver.inferExpr(
-                        args[0].expr,
-                        ctx: ctx,
-                        locals: &locals,
-                        expectedType: destinationExpectedType
-                    )
-                    if reinferredType != sema.types.errorType,
-                       !typeContainsNothingType(reinferredType, sema: sema)
-                    {
-                        destType = reinferredType
-                        nonNullableDestType = sema.types.makeNonNullable(destType)
-                    } else {
-                        ctx.sema.diagnostics.rollback(to: reinferDiagnosticsCheckpoint)
-                        for diagnostic in firstPassDestinationDiagnostics {
-                            ctx.sema.diagnostics.emit(diagnostic)
-                        }
-                    }
-                }
-            }
-
-            let producedLambdaReturn: (ExprID) -> TypeID? = { argExpr in
-                if case let .lambdaLiteral(_, bodyExpr, _, _) = self.ast.arena.expr(argExpr) {
-                    return self.sema.bindings.exprType(for: bodyExpr)
-                }
-                if let argType = self.sema.bindings.exprType(for: argExpr),
-                   case let .functionType(functionType) = self.sema.types.kind(of: argType)
-                {
-                    return functionType.returnType
-                }
-                return nil
-            }
-            let receiverDeclaresElementArgument = collectionElementType != sema.types.anyType
-                || (resolveClassType(receiverType, sema: sema).map { !$0.args.isEmpty } ?? false)
-            let requiredKeyType: TypeID?
-            let requiredValueType: TypeID?
-            let requiredGroupElementType: TypeID?
-            switch calleeName {
-            case knownNames.associateWithTo:
-                requiredKeyType = receiverDeclaresElementArgument ? collectionElementType : nil
-                requiredValueType = producedLambdaReturn(args[1].expr)
-                requiredGroupElementType = nil
-            case knownNames.associateByTo:
-                requiredKeyType = producedLambdaReturn(args[1].expr)
-                requiredValueType = args.count == 3
-                    ? producedLambdaReturn(args[2].expr)
-                    : (receiverDeclaresElementArgument ? collectionElementType : nil)
-                requiredGroupElementType = nil
-            default:
-                requiredKeyType = producedLambdaReturn(args[1].expr)
-                requiredValueType = nil
-                requiredGroupElementType = args.count == 3
-                    ? producedLambdaReturn(args[2].expr)
-                    : (receiverDeclaresElementArgument ? collectionElementType : nil)
-            }
-            var requiredBoundViolation = false
-            var requiredBoundForMessage: TypeID?
-            if let requiredKeyType,
-               !typeContainsNothingType(nonNullableDestType, sema: sema),
-               let mutableMapSymbol = lookupStdlibSymbol("MutableMap", symbols: sema.symbols, interner: interner)
-            {
-                if calleeName == knownNames.groupByTo {
-                    if let requiredGroupElementType,
-                       let mutableListSymbol = lookupStdlibSymbol("MutableList", symbols: sema.symbols, interner: interner)
-                    {
-                        let messageListType = sema.types.make(.classType(ClassType(
-                            classSymbol: mutableListSymbol,
-                            args: [.invariant(requiredGroupElementType)],
-                            nullability: .nonNull
-                        )))
-                        requiredBoundForMessage = sema.types.make(.classType(ClassType(
-                            classSymbol: mutableMapSymbol,
-                            args: [.in(requiredKeyType), .invariant(messageListType)],
-                            nullability: .nonNull
-                        )))
-                        let keyAndShapeBound = sema.types.make(.classType(ClassType(
-                            classSymbol: mutableMapSymbol,
-                            args: [.in(requiredKeyType), .in(sema.types.nothingType)],
-                            nullability: .nonNull
-                        )))
-                        requiredBoundViolation = !sema.types.isSubtype(nonNullableDestType, keyAndShapeBound)
-                            || !groupByDestinationValueAccepts(
-                                nonNullableDestType,
-                                producedElementType: requiredGroupElementType,
-                                mutableMapSymbol: mutableMapSymbol,
-                                mutableListSymbol: mutableListSymbol
-                            )
-                    }
-                } else if let requiredValueType {
-                    let requiredBound = sema.types.make(.classType(ClassType(
-                        classSymbol: mutableMapSymbol,
-                        args: [.in(requiredKeyType), .in(requiredValueType)],
-                        nullability: .nonNull
-                    )))
-                    requiredBoundForMessage = requiredBound
-                    requiredBoundViolation = !sema.types.isSubtype(nonNullableDestType, requiredBound)
-                }
-            }
-            if requiredBoundViolation, let requiredBoundForMessage {
-                let actualTypeName = sema.types.displayName(
-                    of: destType,
-                    symbols: sema.symbols,
-                    interner: interner
-                )
-                let requiredTypeName = sema.types.displayName(
-                    of: requiredBoundForMessage,
-                    symbols: sema.symbols,
-                    interner: interner
-                )
-                ctx.sema.diagnostics.emit(Diagnostic(
-                    severity: .error,
-                    code: "KSWIFTK-TYPE-0001",
-                    message: "Type mismatch: destination has type '\(actualTypeName)', but '\(requiredTypeName)' is required for '\(calleeStr)'.",
-                    primaryRange: ast.arena.exprRange(args[0].expr) ?? range,
-                    secondaryRanges: []
-                ))
-                for argumentIndex in [1, 2] where argumentIndex < args.count {
-                    if let lambdaExpr = ast.arena.expr(args[argumentIndex].expr),
-                       lambdaExpr.isLambdaOrCallableRef
-                    {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[argumentIndex].expr)
-                    }
-                }
-                return sema.types.errorType
-            }
-
-            resultType = destType
-
-            let toTypeArgs: [TypeID] = args.count == 3
-                ? [collectionElementType, firstLambdaReturn, valueType, nonNullableDestType]
-                : [collectionElementType, firstLambdaReturn, nonNullableDestType]
-            let didBindSource = bindBundledListSourceFunction(typeArguments: toTypeArgs)
-                || bindBundledIterableSourceFunction(typeArguments: toTypeArgs)
-            if didBindSource {
-                if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[1].expr)
-                }
-                if args.count == 3,
-                   let lambdaExpr = ast.arena.expr(args[2].expr),
-                   lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[2].expr)
-                }
-            }
-
         case knownNames.sortedBy, knownNames.sortedByDescending, knownNames.sortBy, knownNames.sortByDescending:
             let isInPlaceMutation = calleeName == knownNames.sortBy || calleeName == knownNames.sortByDescending
             guard args.count == 1 else {
@@ -793,10 +309,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedIterableAggregateTypeArguments = [collectionElementType, selectorType]
             }
 
-        case knownNames.sort, knownNames.sorted, knownNames.sortedDescending:
-            let isInPlaceMutation = calleeName == knownNames.sort
+        case knownNames.sorted, knownNames.sortedDescending:
             guard args.isEmpty else {
-                let failedType = isInPlaceMutation ? sema.types.unitType : sema.types.anyType
+                let failedType = sema.types.anyType
                 sema.bindings.bindExprType(id, type: failedType)
                 return failedType
             }
@@ -812,7 +327,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                         "Type argument does not satisfy upper bound constraint.",
                         range: ast.arena.exprRange(id)
                     )
-                    let failedType = isInPlaceMutation ? sema.types.unitType : (safeCall ? sema.types.nullableAnyType : sema.types.anyType)
+                    let failedType = safeCall ? sema.types.nullableAnyType : sema.types.anyType
                     sema.bindings.bindExprType(id, type: failedType)
                     return failedType
                 }
@@ -820,18 +335,15 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             if !bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
                 _ = bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
             }
-            if isInPlaceMutation {
-                resultType = sema.types.unitType
-            } else if isSequenceReceiver {
+            if isSequenceReceiver {
                 resultType = receiverType
             } else {
                 resultType = listResultType
             }
 
-        case knownNames.sortedWith, knownNames.sortedArrayWith, knownNames.sortWith:
-            let isInPlaceMutation = calleeName == knownNames.sortWith
+        case knownNames.sortedWith where isSequenceReceiver, knownNames.sortedArrayWith:
             guard args.count == 1 else {
-                let failedType = isInPlaceMutation ? sema.types.unitType : sema.types.anyType
+                let failedType = sema.types.anyType
                 sema.bindings.bindExprType(id, type: failedType)
                 return failedType
             }
@@ -864,66 +376,32 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 } else {
                     _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: nil)
                 }
-            } else if (calleeName == knownNames.sortedWith || calleeName == knownNames.sortWith),
-                      receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver
-            {
-                let argExpr = ast.arena.expr(args[0].expr)
-                if argExpr?.isLambdaOrCallableRef == true {
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: functionExpectedType)
-                    _ = bindBundledListSourceFunction(
-                        typeArguments: [collectionElementType],
-                        matchingParameterType: functionExpectedType
-                    )
-                } else if case .nameRef = argExpr {
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: nil)
-                    let argType = sema.bindings.exprType(for: args[0].expr) ?? sema.types.anyType
-                    let argKind = sema.types.kind(of: argType)
-                    if case .functionType = argKind {
-                        _ = bindBundledListSourceFunction(
-                            typeArguments: [collectionElementType],
-                            matchingParameterType: functionExpectedType
-                        )
-                    } else {
-                        _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
-                        _ = bindBundledListSourceFunction(
-                            typeArguments: [collectionElementType],
-                            matchingParameterType: comparatorExpectedType ?? sema.types.nothingType
-                        )
-                    }
-                } else {
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
-                    _ = bindBundledListSourceFunction(
-                        typeArguments: [collectionElementType],
-                        matchingParameterType: comparatorExpectedType ?? sema.types.nothingType
-                    )
-                }
-            } else if calleeName == knownNames.sortedWith, !isSequenceReceiver {
-                let argExpr = ast.arena.expr(args[0].expr)
-                if argExpr?.isLambdaOrCallableRef == true {
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: comparatorExpectedType)
-                } else {
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: nil)
-                }
-                if isComparatorTypedArgument(args[0].expr) {
-                    sourceBackedIterableAggregateTypeArguments = [collectionElementType]
-                }
-            } else {
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: nil)
             }
-            if isInPlaceMutation {
-                resultType = sema.types.unitType
-            } else if calleeName == knownNames.sortedArrayWith {
-                resultType = receiverType
-            } else if isSequenceReceiver {
-                resultType = receiverType
-            } else {
-                resultType = listResultType
-            }
-            if !isInPlaceMutation, isSequenceReceiver {
+            resultType = receiverType
+            if isSequenceReceiver {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
             }
 
         case knownNames.maxWith, knownNames.minWith, knownNames.maxWithOrNull, knownNames.minWithOrNull:
+            // A non-lambda comparator or unusual arity needs actual overload
+            // applicability, not the collection element result shortcut.
+            // Keep contextual SAM-lambda inference and bootstrap compatibility.
+            let isNominalSet: Bool = {
+                guard let (classType, symbol) = resolveClassTypeSymbol(receiverType, sema: sema)
+                else { return false }
+                return classType.args.count == 1 && symbol.fqName == knownNames.kotlinCollectionsSetFQName
+            }()
+            if receiverClassifier.isConcreteListLikeType(receiverType) || isNominalSet,
+               (args.count != 1 || ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true),
+               sema.symbols.lookupAll(fqName: [
+                   interner.intern("kotlin"), interner.intern("collections"), calleeName,
+               ]).contains(where: {
+                   sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
+               })
+            {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 let failedType = (calleeName == knownNames.maxWithOrNull || calleeName == knownNames.minWithOrNull)
                     ? sema.types.makeNullable(sema.types.errorType)
@@ -960,6 +438,26 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 : collectionElementType
 
         case knownNames.maxOfWith, knownNames.minOfWith, knownNames.maxOfWithOrNull, knownNames.minOfWithOrNull:
+            // Source selection must constrain the comparator and selector
+            // together. Do not force a selector result for a scalar comparator
+            // or an unrelated lexical overload. Preserve the special context
+            // for comparator SAM literals and the source-free bootstrap.
+            let isNominalSet: Bool = {
+                guard let (classType, symbol) = resolveClassTypeSymbol(receiverType, sema: sema)
+                else { return false }
+                return classType.args.count == 1 && symbol.fqName == knownNames.kotlinCollectionsSetFQName
+            }()
+            if receiverClassifier.isConcreteListLikeType(receiverType) || isNominalSet,
+               (args.count != 2 || ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true),
+               sema.symbols.lookupAll(fqName: [
+                   interner.intern("kotlin"), interner.intern("collections"), calleeName,
+               ]).contains(where: {
+                   sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
+               })
+            {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 2 else {
                 let failedType = (calleeName == knownNames.maxOfWithOrNull || calleeName == knownNames.minOfWithOrNull)
                     ? sema.types.makeNullable(sema.types.errorType)
@@ -1033,53 +531,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         return nil
     }
 
-    func groupByDestinationValueAccepts(
-        _ destinationType: TypeID,
-        producedElementType: TypeID,
-        mutableMapSymbol: SymbolID,
-        mutableListSymbol: SymbolID
-    ) -> Bool {
-        guard case let .classType(destinationClass) = sema.types.kind(of: destinationType),
-              let mapArguments = sema.types.liftedNominalSupertypeArgs(
-                  from: destinationClass,
-                  to: mutableMapSymbol
-              ),
-              mapArguments.count >= 2
-        else {
-            return true
-        }
-        let mapValueType: TypeID?
-        switch mapArguments[1] {
-        case let .invariant(id), let .out(id), let .in(id):
-            mapValueType = id
-        case .star:
-            mapValueType = nil
-        }
-        guard let mapValueType else {
-            return false
-        }
-        guard case let .classType(valueClass) = sema.types.kind(
-            of: sema.types.makeNonNullable(mapValueType)
-        ) else {
-            return true
-        }
-        guard valueClass.classSymbol == mutableListSymbol,
-              valueClass.args.count == 1
-        else {
-            return false
-        }
-        let listElementType: TypeID?
-        switch valueClass.args[0] {
-        case let .invariant(id), let .out(id), let .in(id):
-            listElementType = id
-        case .star:
-            listElementType = nil
-        }
-        guard let listElementType else {
-            return false
-        }
-        return sema.types.isSubtype(producedElementType, listElementType)
-    }
 }
 
 // swiftlint:enable cyclomatic_complexity file_length function_body_length

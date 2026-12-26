@@ -2,7 +2,14 @@ package kotlin.reflect.jvm.internal
 import kotlin.jvm.internal.*
 import kotlin.reflect.*
 
-internal class RuntimeType(private val metadata: RuntimeMetadata, private val type: Proto, private val parameters: List<Proto> = emptyList()): KType {
+internal class RuntimeType(
+    private val metadata: RuntimeMetadata,
+    private val type: Proto,
+    private val parameters: List<Proto>,
+    private val typeTableOwner: Proto?
+): KType {
+    constructor(metadata: RuntimeMetadata, type: Proto, parameters: List<Proto> = emptyList()) :
+        this(metadata, type, parameters, null)
     internal val hasTypeArguments: Boolean get() = type.children(2).isNotEmpty()
     override val annotations: List<Annotation> get() = emptyList()
     override val isMarkedNullable: Boolean get() = type.number(3) != 0
@@ -10,11 +17,22 @@ internal class RuntimeType(private val metadata: RuntimeMetadata, private val ty
         if (type.has(6)) {
             return ClassReference(loadMetadataType(metadata.string(type.number(6)), metadata.owner) as java.lang.Class<Any>)
         }
-        if (type.has(7)) {
-            val id = type.number(7)
-            val node = parameters.firstOrNull { it.number(1) == id }
-                ?: if (metadata.isClass) metadata.root.children(5).firstOrNull { it.number(1) == id } else null
-            if (node != null) return RuntimeTypeParameter(metadata, node)
+        if (type.has(7) || type.has(9)) {
+            // Own metadata can use parameter IDs; official Kotlin also
+            // encodes references by type_parameter_name. Respect the nearest
+            // callable parameter scope before falling back to the class.
+            fun matches(parameter: Proto): Boolean = if (type.has(7)) {
+                parameter.number(1) == type.number(7)
+            } else {
+                metadata.string(parameter.number(2)) == metadata.string(type.number(9))
+            }
+            val node = parameters.firstOrNull { matches(it) }
+            if (node != null) return RuntimeTypeParameter(metadata, node, parameters, typeTableOwner)
+            if (metadata.isClass) {
+                val classParameters = metadata.root.children(5)
+                val classParameter = classParameters.firstOrNull { matches(it) }
+                if (classParameter != null) return RuntimeTypeParameter(metadata, classParameter, classParameters)
+            }
         }
         return null
     }
@@ -25,12 +43,12 @@ internal class RuntimeType(private val metadata: RuntimeMetadata, private val ty
                 // Proto.number defaults to 0 (IN) for absent fields, but an
                 // omitted projection kind means INV in Kotlin metadata.
                 val projection = if (argument.has(1)) argument.number(1) else 2
-                val nested = metadata.type(argument, 2, 3)
+                val nested = metadata.type(argument, 2, 3, typeTableOwner)
                 result.add(when (projection) {
-                    0 -> KTypeProjection.contravariant(RuntimeType(metadata, nested, parameters))
-                    1 -> KTypeProjection.covariant(RuntimeType(metadata, nested, parameters))
+                    0 -> KTypeProjection.contravariant(RuntimeType(metadata, nested, parameters, typeTableOwner))
+                    1 -> KTypeProjection.covariant(RuntimeType(metadata, nested, parameters, typeTableOwner))
                     3 -> KTypeProjection.STAR
-                    else -> KTypeProjection.invariant(RuntimeType(metadata, nested, parameters))
+                    else -> KTypeProjection.invariant(RuntimeType(metadata, nested, parameters, typeTableOwner))
                 })
             }
             return result
@@ -38,14 +56,32 @@ internal class RuntimeType(private val metadata: RuntimeMetadata, private val ty
     override fun equals(other: Any?): Boolean =
         (other is RuntimeType || other is RuntimeClassType) && runtimeTypeEquals(this, other as KType)
     override fun hashCode(): Int = runtimeTypeHash(this)
-    override fun toString(): String = renderRuntimeType(metadata, type, parameters)
+    override fun toString(): String = renderRuntimeType(metadata, type, parameters, typeTableOwner)
 }
-internal class RuntimeTypeParameter(private val metadata: RuntimeMetadata, private val node: Proto): KTypeParameter {
+internal class RuntimeTypeParameter(
+    private val metadata: RuntimeMetadata,
+    private val node: Proto,
+    private val parameters: List<Proto>,
+    private val typeTableOwner: Proto? = null
+): KTypeParameter {
+    constructor(metadata: RuntimeMetadata, node: Proto) : this(metadata, node, emptyList(), null)
     override val name: String get() = metadata.string(node.number(2))
     override val isReified: Boolean get() = node.number(3) != 0
+    override val variance: KVariance get() = when (node.number(4, 2)) {
+        0 -> KVariance.IN
+        1 -> KVariance.OUT
+        else -> KVariance.INVARIANT
+    }
     override val upperBounds: List<KType> get() {
         val result = mutableListOf<KType>()
-        for (bound in node.children(5)) result.add(RuntimeType(metadata, bound))
+        for (bound in node.children(5)) result.add(RuntimeType(metadata, bound, parameters, typeTableOwner))
+        for (id in node.packed(6)) {
+            result.add(RuntimeType(metadata, metadata.indexedTypeFor(typeTableOwner, id), parameters, typeTableOwner))
+        }
+        // Kotlin metadata omits the implicit nullable Any upper bound.
+        if (result.isEmpty()) {
+            result.add(RuntimeClassType(__jvmLoadClass("java.lang.Object", false, null), true))
+        }
         return result
     }
     override fun equals(other: Any?): Boolean =
@@ -99,37 +135,32 @@ internal class RuntimeClassType(
     }
 }
 internal fun javaRuntimeType(type: Any): KType {
-    if (isJavaReflectionType(type, "java.lang.reflect.ParameterizedType")) {
-        val rawType = __jvmParameterizedTypeRawType(type) as java.lang.Class<Any>
-        val arguments = __jvmParameterizedTypeArguments(type).map { javaRuntimeProjection(it) }
+    if (type is java.lang.reflect.ParameterizedType) {
+        val rawType = type.getRawType() as java.lang.Class<Any>
+        val arguments = type.getActualTypeArguments().map { javaRuntimeProjection(it) }
         return RuntimeClassType(rawType, false, arguments)
     }
-    if (isJavaReflectionType(type, "java.lang.reflect.TypeVariable")) return RuntimeJavaType(type)
-    if (isJavaReflectionType(type, "java.lang.reflect.GenericArrayType")) {
-        val component = __jvmGenericArrayComponentType(type)
+    if (type is java.lang.reflect.TypeVariable<*>) return RuntimeJavaType(type)
+    if (type is java.lang.reflect.GenericArrayType) {
+        val component = type.getGenericComponentType()
         val array = __jvmLoadClass("[Ljava.lang.Object;", false, null)
-        return RuntimeClassType(array, false, listOf(KTypeProjection.covariant(javaRuntimeType(component))))
+        return RuntimeClassType(array, false, listOf(KTypeProjection.invariant(javaRuntimeType(component))))
     }
-    if (!isJavaReflectionType(type, "java.lang.Class")) {
+    if (type !is java.lang.Class<*>) {
         return RuntimeClassType(__jvmLoadClass("java.lang.Object", false, null))
     }
     if (__jvmClassName(type) == "void") return RuntimeClassType(Unit::class.java)
-    if (!__jvmClassIsArray(type)) return RuntimeClassType(type)
+    if (!(type as java.lang.Class<*>).isArray()) return RuntimeClassType(type)
     val component = __jvmComponentType(type)
     if (__jvmClassIsPrimitive(component)) return RuntimeClassType(type)
-    return RuntimeClassType(type, false, listOf(KTypeProjection.covariant(javaRuntimeType(component))))
+    return RuntimeClassType(type, false, listOf(KTypeProjection.invariant(javaRuntimeType(component))))
 }
-private fun isJavaReflectionType(type: Any, name: String): Boolean =
-    __jvmClassInstance(__jvmLoadClass(name, false, null), type)
 private fun javaRuntimeProjection(type: Any): KTypeProjection {
-    if (isJavaReflectionType(type, "java.lang.reflect.WildcardType")) {
-        val lower = __jvmWildcardLowerBounds(type)
+    if (type is java.lang.reflect.WildcardType) {
+        val lower = type.getLowerBounds()
         if (lower.isNotEmpty()) return KTypeProjection.contravariant(javaRuntimeType(lower[0]))
-        val upper = __jvmWildcardUpperBounds(type)
-        if (upper.isEmpty() || upper.size == 1 &&
-            __jvmClassInstance(__jvmLoadClass("java.lang.Class", false, null), upper[0]) &&
-            __jvmClassName(upper[0]) == "java.lang.Object"
-        ) return KTypeProjection.STAR
+        val upper = type.getUpperBounds()
+        if (upper.isEmpty() || upper.size == 1 && upper[0] == Any::class.java) return KTypeProjection.STAR
         return KTypeProjection.covariant(javaRuntimeType(upper[0]))
     }
     return KTypeProjection.invariant(javaRuntimeType(type))
@@ -145,9 +176,11 @@ private class RuntimeJavaType(private val type: Any): KType {
     override fun toString(): String = classifier.toString()
 }
 private class RuntimeJavaTypeParameter(private val type: Any): KTypeParameter {
-    override val name: String get() = __jvmTypeVariableName(type)
+    private val variable: java.lang.reflect.TypeVariable<*> get() = type as java.lang.reflect.TypeVariable<*>
+    override val variance: KVariance get() = KVariance.INVARIANT
+    override val name: String get() = variable.getName()
     override val isReified: Boolean get() = false
-    override val upperBounds: List<KType> get() = __jvmTypeVariableBounds(type).map { javaRuntimeType(it) }
+    override val upperBounds: List<KType> get() = variable.getBounds().map { javaRuntimeType(it) }
     override fun equals(other: Any?): Boolean = other is RuntimeJavaTypeParameter && type == other.type
     override fun hashCode(): Int = runtimeTypeHash(name)
     override fun toString(): String = name
@@ -158,9 +191,9 @@ internal class RuntimeParameter(private val key: RuntimeCallable, override val i
     override fun hashCode(): Int = key.hashCode() * 31 + index
 }
 internal fun adaptArgument(value: Any?, target: Any): Any? {
-    if (value == null || __jvmClassInstance(target, value)) return value
-    for (method in __jvmDeclaredMethods(__jvmClassOf(value))) {
-        if (__jvmMethodName(method) == "unbox-impl") return __jvmMethodInvoke(method, value, arrayOf<Any?>())
+    if (value == null || (target as java.lang.Class<*>).isInstance(value)) return value
+    for (method in (__jvmClassOf(value) as java.lang.Class<*>).getDeclaredMethods()) {
+        if ((method as java.lang.reflect.Method).getName() == "unbox-impl") return __jvmMethodInvoke(method, value, arrayOf<Any?>())
     }
     return value
 }
@@ -178,8 +211,8 @@ internal fun boxResult(value: Any?, metadata: RuntimeMetadata, type: Proto): Any
     if (name == "kotlin/Unit" && type.number(3) == 0) return Unit
     val klass = loadMetadataType(name, metadata.owner)
     if ((RuntimeMetadata(klass).root.number(1) and 8192) == 0 || value == null && type.number(3) != 0) return value
-    if (value != null && __jvmClassInstance(klass, value)) return value
-    for (method in __jvmDeclaredMethods(klass)) if (__jvmMethodName(method) == "box-impl") return invokeMethod(method, null, arrayOf(value))
+    if (value != null && (klass as java.lang.Class<*>).isInstance(value)) return value
+    for (method in (klass as java.lang.Class<*>).getDeclaredMethods()) if ((method as java.lang.reflect.Method).getName() == "box-impl") return invokeMethod(method, null, arrayOf(value))
     return value
 }
 open class RuntimeCallable(
@@ -206,34 +239,35 @@ open class RuntimeCallable(
     override val isSuspend: Boolean get() = (node.number(9) and 8192) != 0
     override val returnType: KType get() {
         if (displayName == "<init>") return RuntimeClassType(ownerClass, metadata)
-        if (metadata.strings.isEmpty()) return javaRuntimeType(__jvmMethodReturn(method))
-        return RuntimeType(metadata, metadata.type(node, 3, 7), node.children(4))
+        if (metadata.strings.isEmpty()) return javaRuntimeType((method as java.lang.reflect.Method).getReturnType())
+        return RuntimeType(metadata, metadata.type(node, 3, 7), node.children(4), node)
     }
     override val typeParameters: List<KTypeParameter> get() {
         val result = mutableListOf<KTypeParameter>()
-        for (parameter in node.children(4)) result.add(RuntimeTypeParameter(metadata, parameter))
+        val parameters = node.children(4)
+        for (parameter in parameters) result.add(RuntimeTypeParameter(metadata, parameter, parameters, node))
         return result
     }
-    override val annotations: List<Annotation> get() = if (__jvmClassIsAnnotation(ownerClass) && displayName == "<init>") emptyList() else visibleAnnotations(method)
+    override val annotations: List<Annotation> get() = if ((ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>") emptyList() else visibleAnnotations(method)
     override val parameters: List<KParameter> get() {
         val result = mutableListOf<KParameter>()
-        if (__jvmClassIsAnnotation(ownerClass) && displayName == "<init>") {
+        if ((ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>") {
             val result = mutableListOf<KParameter>()
             for (parameter in node.children(2)) {
                 val name = metadata.string(parameter.number(2))
                 var optional = false
-                for (method in __jvmDeclaredMethods(ownerClass)) if (__jvmMethodName(method) == name) optional = __jvmMethodDefault(method) != null
+                for (method in (ownerClass as java.lang.Class<*>).getDeclaredMethods()) if ((method as java.lang.reflect.Method).getName() == name) optional = (method as java.lang.reflect.Method).getDefaultValue() != null
                 result.add(RuntimeParameter(this, result.size, name, optional, emptyList()))
             }
             return result
         }
         val method = method
-        val instance = !constructor && (__jvmExecutableModifiers(method) and 8) == 0
+        val instance = !constructor && ((method as java.lang.reflect.Executable).getModifiers() and 8) == 0
         if (instance && !bound) result.add(RuntimeParameter(this, 0, null, false, emptyList()))
         val declarations = node.children(if (displayName == "<init>") 2 else 6)
-        val annotations = __jvmExecutableParamAnnotations(method)
+        val annotations = (method as java.lang.reflect.Executable).getParameterAnnotations()
         if (node.bytes.isEmpty()) {
-            val parameterTypes = __jvmExecutableParams(method)
+            val parameterTypes = (method as java.lang.reflect.Executable).getParameterTypes()
             var parameterIndex = 0
             while (parameterIndex < parameterTypes.size) {
                 result.add(RuntimeParameter(this, result.size, null, false, if (parameterIndex < annotations.size) expandAnnotations(annotations[parameterIndex]) else emptyList()))
@@ -258,7 +292,7 @@ open class RuntimeCallable(
     }
     override fun call(vararg args: Any?): Any? = callArray(args)
     open fun callArray(args: Array<out Any?>, unwrapException: Boolean = false): Any? {
-        if (__jvmClassIsAnnotation(ownerClass) && displayName == "<init>") {
+        if ((ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>") {
             val values = mutableMapOf<String, Any?>()
             val parameters = parameters
             if (args.size != parameters.size) throw IllegalArgumentException("Wrong annotation constructor arity")
@@ -266,8 +300,8 @@ open class RuntimeCallable(
             return constructAnnotation(ownerClass, values)
         }
         val method = method
-        val instance = !constructor && (__jvmExecutableModifiers(method) and 8) == 0
-        val parameterTypes = __jvmExecutableParams(method)
+        val instance = !constructor && ((method as java.lang.reflect.Executable).getModifiers() and 8) == 0
+        val parameterTypes = (method as java.lang.reflect.Executable).getParameterTypes()
         val receiverCount = if (instance && !bound) 1 else 0
         val boundCount = if (bound && !instance && !constructor) 1 else 0
         val arity = parameterTypes.size + receiverCount - boundCount
@@ -280,7 +314,7 @@ open class RuntimeCallable(
         while (index < parameterTypes.size) { actual[index] = adaptArgument(args[offset++], parameterTypes[index]); index++ }
         val value: Any? = if (constructor) __jvmConstructorInvoke(method, actual) else if (unwrapException) invokeMethod(method, receiver, actual) else __jvmMethodInvoke(method, receiver, actual)
         if (displayName == "<init>" && !constructor) {
-            for (box in __jvmDeclaredMethods(ownerClass)) if (__jvmMethodName(box) == "box-impl") return invokeMethod(box, null, arrayOf(value))
+            for (box in (ownerClass as java.lang.Class<*>).getDeclaredMethods()) if ((box as java.lang.reflect.Method).getName() == "box-impl") return invokeMethod(box, null, arrayOf(value))
         }
         return if (constructor) value else boxResult(value, metadata, resultType())
     }
@@ -304,7 +338,7 @@ open class RuntimeCallable(
         return callArray(actual)
     }
     override fun callBy(args: Map<KParameter, Any?>): Any? {
-        if (__jvmClassIsAnnotation(ownerClass) && displayName == "<init>") {
+        if ((ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>") {
             val values = mutableMapOf<String, Any?>()
             for (parameter in parameters) if (args.containsKey(parameter)) values[parameter.name!!] = args[parameter]
             return constructAnnotation(ownerClass, values)
@@ -322,8 +356,8 @@ open class RuntimeCallable(
     }
     private fun callDefault(args: Map<KParameter, Any?>, parameters: List<KParameter>, values: Array<Any?>): Any? {
         val method = method
-        val originalTypes = __jvmExecutableParams(method)
-        val instance = !constructor && (__jvmExecutableModifiers(method) and 8) == 0
+        val originalTypes = (method as java.lang.reflect.Executable).getParameterTypes()
+        val instance = !constructor && ((method as java.lang.reflect.Executable).getModifiers() and 8) == 0
         val receiverOffset = if (instance && !bound) 1 else 0
         val extensionOffset = if (node.has(5)) 1 else 0
         val valueParameters = node.children(if (displayName == "<init>") 2 else 6)
@@ -368,8 +402,8 @@ open class RuntimeCallable(
             }
         } else {
             val name = signatureString.substringBefore("(") + "$" + "default"
-            for (candidate in __jvmDeclaredMethods(ownerClass)) {
-                if (__jvmMethodName(candidate) == name && executableDescriptor(candidate) == expectedDescriptor) {
+            for (candidate in (ownerClass as java.lang.Class<*>).getDeclaredMethods()) {
+                if ((candidate as java.lang.reflect.Method).getName() == name && executableDescriptor(candidate) == expectedDescriptor) {
                     __jvmSetAccessible(candidate, true)
                     return boxResult(__jvmMethodInvoke(candidate, null, actual), metadata, resultType())
                 }

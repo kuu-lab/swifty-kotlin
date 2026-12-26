@@ -1,6 +1,5 @@
 import Init.Data.List.Sort.Lemmas
 import ParserProofs.ObjectAccessorScan
-import Std.Data.HashSet
 import Std.Data.HashSet.Lemmas
 
 set_option warningAsError true
@@ -221,7 +220,7 @@ theorem matches_iff (candidate : CandidateHeader) (name : UInt32) :
       candidate.name = name ∧ candidate.isFunction = true ∧ candidate.isOperator = true := by
   simp [CandidateHeader.matches, and_assoc]
 
-private partial def matchingMember
+private def matchingMember
     (headerAt : UInt64 → IO (Option CandidateHeader))
     (arityAt ownerAt : UInt64 → IO UInt64)
     (owner name : UInt32) (arity index : UInt64) : IO Bool := do
@@ -229,24 +228,60 @@ private partial def matchingMember
   if header.matches name then
     if (← arityAt index) == arity then
       if (← ownerAt index) == owner.toUInt64 then return true
-  matchingMember headerAt arityAt ownerAt owner name arity (index + 1)
+  -- The host's candidate array always reports none at its first missing index.
+  -- Stop rather than wrap the machine index if a callback violates that contract.
+  if nextInRange : index < 0xffffffffffffffff then
+    matchingMember headerAt arityAt ownerAt owner name arity (index + 1)
+  else return false
+termination_by UInt64.size - index.toNat
+decreasing_by
+  have indexLt : index.toNat < 0xffffffffffffffff :=
+    UInt64.lt_iff_toNat_lt.mp nextInRange
+  have nextWithin : index.toNat + 1 < 2 ^ 64 := by omega
+  simp only [UInt64.toNat_add]
+  change 2 ^ 64 - ((index.toNat + 1) % 2 ^ 64) < 2 ^ 64 - index.toNat
+  rw [Nat.mod_eq_of_lt nextWithin]
+  omega
 
-private partial def walk
+-- A traversal can visit each UInt32 owner at most once.
+private theorem ownerSetSizeLe (owners : Std.HashSet UInt32) : owners.size ≤ UInt32.size := by
+  have distinct : owners.toList.Nodup := by
+    simpa [List.Nodup] using (Std.HashSet.distinct_toList (m := owners))
+  have represented : owners.toList ⊆ (List.range UInt32.size).map UInt32.ofNat := by
+    intro x _
+    exact List.mem_map.mpr ⟨x.toNat, List.mem_range.mpr x.toNat_lt_size, UInt32.ofNat_toNat (x := x)⟩
+  simpa using distinct.length_le_of_subset represented
+
+private def walk
     (parents : Array UInt32 → UInt32 → IO (Array UInt32))
     (memberHeader : UInt32 → UInt32 → UInt64 → IO (Option CandidateHeader))
     (memberArity memberOwner : UInt32 → UInt32 → UInt64 → IO UInt64)
     (name : UInt32) (arity : UInt64)
     (stack : Array UInt32) (visited : Std.HashSet UInt32) : IO Bool := do
-  let some current := stack.back? | return false
-  let rest := stack.pop
-  if visited.contains current then
-    return ← walk parents memberHeader memberArity memberOwner name arity rest visited
-  if ← matchingMember
-    (memberHeader current name) (memberArity current name) (memberOwner current name)
-    current name arity 0
-  then return true
-  let pending ← parents rest current
-  walk parents memberHeader memberArity memberOwner name arity pending (visited.insert current)
+  if _positive : 0 < stack.size then
+    let current := stack[stack.size - 1]'(by omega)
+    let rest := stack.pop
+    if _alreadyVisited : visited.contains current then
+      return ← walk parents memberHeader memberArity memberOwner name arity rest visited
+    if ← matchingMember
+      (memberHeader current name) (memberArity current name) (memberOwner current name)
+      current name arity 0
+    then return true
+    let pending ← parents rest current
+    walk parents memberHeader memberArity memberOwner name arity pending (visited.insert current)
+  else return false
+termination_by (UInt32.size - visited.size, stack.size)
+decreasing_by
+  · apply Prod.Lex.right
+    simp only [Array.size_pop]
+    omega
+  · apply Prod.Lex.left
+    have newOwner : current ∉ visited := by simpa using _alreadyVisited
+    have insertedSize : (visited.insert current).size = visited.size + 1 := by
+      simp [Std.HashSet.size_insert, newOwner]
+    have within := ownerSetSizeLe (visited.insert current)
+    rw [insertedSize] at within ⊢
+    omega
 
 def inheritsOperator
     (parents : Array UInt32 → UInt32 → IO (Array UInt32))
@@ -613,42 +648,20 @@ def parseCandidates (bytes : List UInt8) : Nat → List Candidate
 def eligible (candidate : Candidate) : Bool :=
   candidate.hasBinding && candidate.hasKirBody
 
-def firstWhere (predicate : Candidate → Bool) : List Candidate → Nat → Option Nat
-  | [], _ => none
-  | candidate :: rest, index =>
-    if predicate candidate then some index else firstWhere predicate rest (index + 1)
-
 def choose (candidates : List Candidate) (explicit : Option (List UInt8)) : Option Nat :=
   match explicit with
-  | some fqName =>
-    firstWhere (fun candidate => eligible candidate && candidate.fqName == fqName) candidates 0
+  | some fqName => candidates.findIdx? fun c => eligible c && c.fqName == fqName
   | none =>
-    match firstWhere (fun candidate => eligible candidate && candidate.isScript) candidates 0 with
-    | some index => some index
-    | none => firstWhere (fun candidate => eligible candidate && candidate.name == asciiBytes "main") candidates 0
+    candidates.findIdx? (fun c => eligible c && c.isScript) <|>
+      candidates.findIdx? (fun c => eligible c && c.name == asciiBytes "main")
 
-private theorem firstWhere_append_first (pred : Candidate → Bool)
-    (pre post : List Candidate) (candidate : Candidate) (start : Nat)
+private theorem findIdx_append_first (pred : Candidate → Bool)
+    (pre post : List Candidate) (candidate : Candidate)
     (hPre : ∀ c ∈ pre, pred c = false)
     (hHit : pred candidate = true) :
-    firstWhere pred (pre ++ candidate :: post) start = some (start + pre.length) := by
-  induction pre generalizing start with
-  | nil => simp [firstWhere, hHit]
-  | cons head tail ih =>
-    have hHead : pred head = false := hPre head (by simp)
-    have hTail : ∀ c ∈ tail, pred c = false := fun c hc => hPre c (by simp [hc])
-    simp [firstWhere, hHead, ih (start + 1) hTail, Nat.add_assoc, Nat.add_comm 1]
-
-private theorem firstWhere_none_of_all_false (pred : Candidate → Bool)
-    (candidates : List Candidate) (start : Nat)
-    (hAll : ∀ c ∈ candidates, pred c = false) :
-    firstWhere pred candidates start = none := by
-  induction candidates generalizing start with
-  | nil => rfl
-  | cons head tail ih =>
-    have hHead : pred head = false := hAll head (by simp)
-    have hTail : ∀ c ∈ tail, pred c = false := fun c hc => hAll c (by simp [hc])
-    simp [firstWhere, hHead, ih (start + 1) hTail]
+    (pre ++ candidate :: post).findIdx? pred = some pre.length := by
+  rw [List.findIdx?_append, List.findIdx?_eq_none_iff.mpr hPre, List.findIdx?_cons]
+  simp [hHit]
 
 theorem script_wins_over_main
     (pre post : List Candidate) (scriptCand : Candidate)
@@ -657,7 +670,7 @@ theorem script_wins_over_main
     (hScript : scriptCand.isScript = true) :
     choose (pre ++ scriptCand :: post) none = some pre.length := by
   unfold choose
-  rw [firstWhere_append_first (fun c => eligible c && c.isScript) pre post scriptCand 0
+  rw [findIdx_append_first (fun c => eligible c && c.isScript) pre post scriptCand
     hPre (by simp [hElig, hScript])]
   simp
 
@@ -669,10 +682,9 @@ theorem first_main_in_file_order_wins
     (hMain : mainCand.name = asciiBytes "main") :
     choose (pre ++ mainCand :: post) none = some pre.length := by
   unfold choose
-  rw [firstWhere_none_of_all_false (fun c => eligible c && c.isScript)
-    (pre ++ mainCand :: post) 0 hNoScript]
-  rw [firstWhere_append_first (fun c => eligible c && c.name == asciiBytes "main")
-    pre post mainCand 0 hPre (by simp [hElig, hMain])]
+  rw [List.findIdx?_eq_none_iff.mpr hNoScript]
+  rw [findIdx_append_first (fun c => eligible c && c.name == asciiBytes "main")
+    pre post mainCand hPre (by simp [hElig, hMain])]
   simp
 
 theorem explicit_exact_name_selects_only_match
@@ -683,16 +695,15 @@ theorem explicit_exact_name_selects_only_match
     choose (pre ++ cand :: post) (some fqName) = some pre.length := by
   unfold choose
   dsimp only
-  rw [firstWhere_append_first (fun c => eligible c && c.fqName == fqName)
-    pre post cand 0 hPre (by simp [hElig, hFq])]
-  simp
+  rw [findIdx_append_first (fun c => eligible c && c.fqName == fqName)
+    pre post cand hPre (by simp [hElig, hFq])]
 
 theorem explicit_missing_does_not_fall_back
     (candidates : List Candidate) (fqName : List UInt8)
     (hNone : ∀ c ∈ candidates, eligible c = false ∨ c.fqName ≠ fqName) :
     choose candidates (some fqName) = none := by
   unfold choose
-  apply firstWhere_none_of_all_false
+  apply List.findIdx?_eq_none_iff.mpr
   intro c hc
   rcases hNone c hc with h | h <;> simp [h]
 
@@ -1006,59 +1017,19 @@ structure ParameterPlan where
   omitted : List Nat
   deriving Repr, DecidableEq
 
-def positionsFrom (bytes : List UInt8) (index : Nat) : List Nat :=
-  match bytes with
-  | [] => []
-  | byte :: rest =>
-    if byte != 0 then
-      index :: positionsFrom rest (index + 1)
-    else
-      positionsFrom rest (index + 1)
-
 def defaultPositions (bytes : List UInt8) : List Nat :=
-  positionsFrom bytes 0
-
-def omittedFrom (bytes : List UInt8) (threshold index : Nat) : List Nat :=
-  match bytes with
-  | [] => []
-  | byte :: rest =>
-    if byte != 0 && threshold ≤ index then
-      index :: omittedFrom rest threshold (index + 1)
-    else
-      omittedFrom rest threshold (index + 1)
-
-def omittedIndices (bytes : List UInt8) (threshold : Nat) : List Nat :=
-  omittedFrom bytes threshold 0
-
-def containsNat (values : List Nat) (needle : Nat) : Bool :=
-  values.contains needle
-
-def keptFrom (bytes : List UInt8) (omitted : List Nat) (index : Nat) : List Nat :=
-  match bytes with
-  | [] => []
-  | _ :: rest =>
-    if containsNat omitted index then
-      keptFrom rest omitted (index + 1)
-    else
-      index :: keptFrom rest omitted (index + 1)
-
-def keptIndices (bytes : List UInt8) (omitted : List Nat) : List Nat :=
-  keptFrom bytes omitted 0
+  bytes.zipIdx.filterMap fun (byte, index) => if byte != 0 then some index else none
 
 /-- One wrapper plan: every default-valued position at or after `threshold` is
     omitted, and all other value-parameter positions are kept in source order. -/
 def planAt (bytes : List UInt8) (threshold : Nat) : ParameterPlan :=
-  let omitted := omittedIndices bytes threshold
-  ⟨keptIndices bytes omitted, omitted⟩
-
-def plansForThresholds (bytes : List UInt8) : List Nat → List ParameterPlan
-  | [] => []
-  | threshold :: rest => planAt bytes threshold :: plansForThresholds bytes rest
+  let omitted := (defaultPositions bytes).filter (threshold ≤ ·)
+  ⟨(List.range bytes.length).filter (!omitted.contains ·), omitted⟩
 
 /-- Wrapper plans in production order: rightmost default position first, then
     progressively earlier positions. -/
 def overloadPlans (bytes : List UInt8) : List ParameterPlan :=
-  plansForThresholds bytes (defaultPositions bytes).reverse
+  (defaultPositions bytes).reverse.map (planAt bytes)
 
 def encodePlan (plan : ParameterPlan) : List Nat :=
   [plan.kept.length, plan.omitted.length] ++ plan.kept ++ plan.omitted
@@ -1069,85 +1040,24 @@ def encodePlans (plans : List ParameterPlan) : List Nat :=
 def encodeOverloadPlans (bytes : List UInt8) : List Nat :=
   encodePlans (overloadPlans bytes)
 
-private theorem mem_keptFrom_iff (bytes : List UInt8) (omitted : List Nat) (start idx : Nat) :
-    idx ∈ keptFrom bytes omitted start ↔
-      start ≤ idx ∧ idx < start + bytes.length ∧ idx ∉ omitted := by
-  induction bytes generalizing start with
-  | nil =>
-    simp [keptFrom]
-    omega
-  | cons _ rest ih =>
-    unfold keptFrom
-    by_cases hIn : containsNat omitted start = true
-    · simp only [hIn, ↓reduceIte, ih (start + 1)]
-      have hMem : start ∈ omitted := by simpa [containsNat] using hIn
-      constructor
-      · rintro ⟨hGe, hLt, hNot⟩
-        exact ⟨by omega, by simp; omega, hNot⟩
-      · rintro ⟨hGe, hLt, hNot⟩
-        have hNe : idx ≠ start := fun h => hNot (h ▸ hMem)
-        exact ⟨by omega, by simp at hLt; omega, hNot⟩
-    · simp only [hIn, Bool.false_eq_true, ↓reduceIte, List.mem_cons, ih (start + 1)]
-      have hNotMem : start ∉ omitted := by simpa [containsNat] using hIn
-      constructor
-      · rintro (rfl | ⟨hGe, hLt, hNot⟩)
-        · exact ⟨Nat.le_refl _, by simp, hNotMem⟩
-        · exact ⟨by omega, by simp; omega, hNot⟩
-      · rintro ⟨hGe, hLt, hNot⟩
-        by_cases hEq : idx = start
-        · exact Or.inl hEq
-        · exact Or.inr ⟨by omega, by simp at hLt; omega, hNot⟩
-
-private theorem mem_omittedFrom_iff (bytes : List UInt8) (threshold start idx : Nat) :
-    idx ∈ omittedFrom bytes threshold start ↔
-      ∃ b, bytes[idx - start]? = some b ∧ start ≤ idx ∧ b ≠ 0 ∧ threshold ≤ idx := by
-  induction bytes generalizing start with
-  | nil =>
-    simp [omittedFrom]
-  | cons byte rest ih =>
-    unfold omittedFrom
-    by_cases hCond : (byte != 0 && decide (threshold ≤ start)) = true
-    · simp only [hCond, ↓reduceIte, List.mem_cons, ih (start + 1)]
-      have hByte : byte ≠ 0 := by simp at hCond; exact hCond.1
-      have hThr : threshold ≤ start := by simp at hCond; exact hCond.2
-      constructor
-      · rintro (rfl | ⟨b, hAt, hGe, hB, hT⟩)
-        · exact ⟨byte, by simp, Nat.le_refl _, hByte, hThr⟩
-        · refine ⟨b, ?_, by omega, hB, hT⟩
-          have hSub : idx - start = (idx - (start + 1)) + 1 := by omega
-          rw [hSub]
-          exact hAt
-      · rintro ⟨b, hAt, hGe, hB, hT⟩
-        by_cases hEq : idx = start
-        · exact Or.inl hEq
-        · right
-          refine ⟨b, ?_, by omega, hB, hT⟩
-          have hSub : idx - start = (idx - (start + 1)) + 1 := by omega
-          rw [hSub] at hAt
-          exact hAt
-    · simp only [hCond, Bool.false_eq_true, ↓reduceIte, ih (start + 1)]
-      constructor
-      · rintro ⟨b, hAt, hGe, hB, hT⟩
-        refine ⟨b, ?_, by omega, hB, hT⟩
-        have hSub : idx - start = (idx - (start + 1)) + 1 := by omega
-        rw [hSub]
-        exact hAt
-      · rintro ⟨b, hAt, hGe, hB, hT⟩
-        have hNe : idx ≠ start := by
-          intro hEq
-          subst hEq
-          simp at hAt
-          subst hAt
-          simp [hB, hT] at hCond
-        refine ⟨b, ?_, by omega, hB, hT⟩
-        have hSub : idx - start = (idx - (start + 1)) + 1 := by omega
-        rw [hSub] at hAt
-        exact hAt
+private theorem mem_defaultPositions (bytes : List UInt8) (idx : Nat) :
+    idx ∈ defaultPositions bytes ↔ ∃ b, bytes[idx]? = some b ∧ b ≠ 0 := by
+  simp only [defaultPositions, List.mem_filterMap, Prod.exists]
+  constructor
+  · rintro ⟨b, i, member, hit⟩
+    split at hit
+    · simp only [Option.some.injEq] at hit
+      subst i
+      exact ⟨b, List.mk_mem_zipIdx_iff_getElem?.mp member, by simpa using ‹(b != 0) = true›⟩
+    · contradiction
+  · rintro ⟨b, atIndex, nonzero⟩
+    exact ⟨b, idx, List.mk_mem_zipIdx_iff_getElem?.mpr atIndex, by simp [nonzero]⟩
 
 theorem planAt_partitions_positions (bytes : List UInt8) (threshold idx : Nat)
     (hLt : idx < bytes.length) :
     (idx ∈ (planAt bytes threshold).kept ↔ idx ∉ (planAt bytes threshold).omitted) := by
-  simp [planAt, keptIndices, mem_keptFrom_iff, hLt]
+  simp [planAt, hLt]
+  grind
 
 theorem required_parameters_are_always_kept (bytes : List UInt8) (threshold idx : Nat)
     (hReq : bytes[idx]? = some 0) :
@@ -1158,37 +1068,24 @@ theorem required_parameters_are_always_kept (bytes : List UInt8) (threshold idx 
     · simp [List.getElem?_eq_none (Nat.le_of_not_lt h)] at hReq
   rw [planAt_partitions_positions bytes threshold idx hLt]
   intro hOm
-  simp only [planAt, omittedIndices, mem_omittedFrom_iff, Nat.sub_zero] at hOm
-  rcases hOm with ⟨b, hAt, _, hNe, _⟩
-  rw [hReq] at hAt
-  injection hAt with hEq
-  exact hNe hEq.symm
-
-theorem plansForThresholds_length (bytes : List UInt8) (thresholds : List Nat) :
-    (plansForThresholds bytes thresholds).length = thresholds.length := by
-  induction thresholds with
-  | nil => rfl
-  | cons _ rest ih => simp [plansForThresholds, ih]
+  have member : idx ∈ defaultPositions bytes := (List.mem_filter.mp hOm).1
+  obtain ⟨b, atIndex, nonzero⟩ := (mem_defaultPositions bytes idx).mp member
+  rw [hReq] at atIndex
+  exact nonzero (Option.some.inj atIndex).symm
 
 theorem overloadPlans_length (bytes : List UInt8) :
     (overloadPlans bytes).length = (defaultPositions bytes).length := by
-  simp [overloadPlans, plansForThresholds_length]
-
-private theorem positionsFrom_eq_nil_of_all_zero (bytes : List UInt8) (start : Nat)
-    (hZero : ∀ b ∈ bytes, b = 0) :
-    positionsFrom bytes start = [] := by
-  induction bytes generalizing start with
-  | nil => rfl
-  | cons b rest ih =>
-    have hb : b = 0 := hZero b (by simp)
-    have hRest : ∀ x ∈ rest, x = 0 := fun x hx => hZero x (by simp [hx])
-    simp [positionsFrom, hb, ih (start + 1) hRest]
+  simp [overloadPlans]
 
 theorem no_defaults_has_no_wrappers (bytes : List UInt8)
     (hZero : ∀ b ∈ bytes, b = 0) :
     overloadPlans bytes = [] := by
-  simp [overloadPlans, defaultPositions, positionsFrom_eq_nil_of_all_zero bytes 0 hZero,
-    plansForThresholds]
+  have hEmpty : defaultPositions bytes = [] := by
+    apply List.eq_nil_iff_forall_not_mem.mpr
+    intro idx h
+    obtain ⟨b, atIndex, nonzero⟩ := (mem_defaultPositions bytes idx).mp h
+    exact nonzero (hZero b (List.mem_of_getElem? atIndex))
+  simp [overloadPlans, hEmpty]
 
 theorem encodeOverloadPlans_head (bytes : List UInt8) :
     (encodeOverloadPlans bytes).head? = some (defaultPositions bytes).length := by

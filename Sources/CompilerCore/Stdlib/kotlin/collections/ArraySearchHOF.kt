@@ -2,7 +2,7 @@ package kotlin.collections
 
 import kotlin.internal.__valuesEqual
 
-public operator fun <T> Array<T>.contains(element: T): Boolean {
+public operator fun <@kotlin.internal.OnlyInputTypes T> Array<out T>.contains(element: T): Boolean {
     var i = 0
     val sz = this.size
     while (i < sz) {
@@ -72,7 +72,7 @@ public operator fun ShortArray.contains(element: Short): Boolean {
     return false
 }
 
-public fun <T> Array<T>.indexOf(element: T): Int {
+public fun <@kotlin.internal.OnlyInputTypes T> Array<out T>.indexOf(element: T): Int {
     var i = 0
     val sz = this.size
     while (i < sz) {
@@ -82,7 +82,7 @@ public fun <T> Array<T>.indexOf(element: T): Int {
     return -1
 }
 
-public fun <T> Array<T>.lastIndexOf(element: T): Int {
+public fun <@kotlin.internal.OnlyInputTypes T> Array<out T>.lastIndexOf(element: T): Int {
     var i = this.size - 1
     while (i >= 0) {
         if (__valuesEqual(this[i], element)) return i
@@ -101,19 +101,10 @@ public inline fun <T> Array<out T>.indexOfFirst(predicate: (T) -> Boolean): Int 
     return -1
 }
 
-public inline fun <T> Array<out T>.indexOfLast(predicate: (T) -> Boolean): Int {
-    var i = size - 1
-    while (i >= 0) {
-        if (predicate(this[i])) return i
-        i--
-    }
-    return -1
-}
-
 // Exception messages match kotlinc's Array wording
 // ("Array is empty." / "Array contains no element matching the predicate.").
 
-public fun <T> Array<T>.find(predicate: (T) -> Boolean): T? {
+public fun <T> Array<out T>.find(predicate: (T) -> Boolean): T? {
     var i = 0
     val sz = this.size
     while (i < sz) {
@@ -124,7 +115,7 @@ public fun <T> Array<T>.find(predicate: (T) -> Boolean): T? {
     return null
 }
 
-public fun <T> Array<T>.findLast(predicate: (T) -> Boolean): T? {
+public fun <T> Array<out T>.findLast(predicate: (T) -> Boolean): T? {
     var i = this.size - 1
     while (i >= 0) {
         val element = this[i]
@@ -134,12 +125,12 @@ public fun <T> Array<T>.findLast(predicate: (T) -> Boolean): T? {
     return null
 }
 
-public fun <T> Array<T>.first(): T {
+public fun <T> Array<out T>.first(): T {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")
     return this[0]
 }
 
-public fun <T> Array<T>.first(predicate: (T) -> Boolean): T {
+public fun <T> Array<out T>.first(predicate: (T) -> Boolean): T {
     var i = 0
     val sz = this.size
     while (i < sz) {
@@ -150,12 +141,12 @@ public fun <T> Array<T>.first(predicate: (T) -> Boolean): T {
     throw NoSuchElementException("Array contains no element matching the predicate.")
 }
 
-public fun <T> Array<T>.firstOrNull(): T? {
+public fun <T> Array<out T>.firstOrNull(): T? {
     if (this.size == 0) return null
     return this[0]
 }
 
-public fun <T> Array<T>.firstOrNull(predicate: (T) -> Boolean): T? {
+public fun <T> Array<out T>.firstOrNull(predicate: (T) -> Boolean): T? {
     var i = 0
     val sz = this.size
     while (i < sz) {
@@ -166,12 +157,12 @@ public fun <T> Array<T>.firstOrNull(predicate: (T) -> Boolean): T? {
     return null
 }
 
-public fun <T> Array<T>.last(): T {
+public fun <T> Array<out T>.last(): T {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")
     return this[this.size - 1]
 }
 
-public fun <T> Array<T>.last(predicate: (T) -> Boolean): T {
+public fun <T> Array<out T>.last(predicate: (T) -> Boolean): T {
     var i = this.size - 1
     while (i >= 0) {
         val element = this[i]
@@ -181,12 +172,12 @@ public fun <T> Array<T>.last(predicate: (T) -> Boolean): T {
     throw NoSuchElementException("Array contains no element matching the predicate.")
 }
 
-public fun <T> Array<T>.lastOrNull(): T? {
+public fun <T> Array<out T>.lastOrNull(): T? {
     if (this.size == 0) return null
     return this[this.size - 1]
 }
 
-public fun <T> Array<T>.lastOrNull(predicate: (T) -> Boolean): T? {
+public fun <T> Array<out T>.lastOrNull(predicate: (T) -> Boolean): T? {
     var i = this.size - 1
     while (i >= 0) {
         val element = this[i]
@@ -220,52 +211,7 @@ public inline fun <T, R : Any> Array<out T>.firstNotNullOf(transform: (T) -> R?)
     throw NoSuchElementException("No element of the array was transformed to a non-null value.")
 }
 
-public fun <T> Array<T>.any(): Boolean = this.size != 0
-
-public fun <T> Array<T>.any(predicate: (T) -> Boolean): Boolean {
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        if (predicate(this[i])) return true
-        i++
-    }
-    return false
-}
-
-public fun <T> Array<T>.all(predicate: (T) -> Boolean): Boolean {
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        if (!predicate(this[i])) return false
-        i++
-    }
-    return true
-}
-
-public fun <T> Array<T>.none(): Boolean = this.size == 0
-
-public fun <T> Array<T>.none(predicate: (T) -> Boolean): Boolean {
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        if (predicate(this[i])) return false
-        i++
-    }
-    return true
-}
-
-public fun <T> Array<T>.count(): Int = this.size
-
-public fun <T> Array<T>.count(predicate: (T) -> Boolean): Int {
-    var count = 0
-    var i = 0
-    val sz = this.size
-    while (i < sz) {
-        if (predicate(this[i])) count++
-        i++
-    }
-    return count
-}
+public fun <T> Array<out T>.count(): Int = this.size
 
 @ExperimentalUnsignedTypes
 public operator fun UByteArray.contains(element: UByte): Boolean {

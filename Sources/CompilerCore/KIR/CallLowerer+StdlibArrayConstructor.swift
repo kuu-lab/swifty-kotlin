@@ -117,6 +117,7 @@ extension CallLowerer {
         instructions.append(.jumpIfEqual(lhs: conditionExpr, rhs: falseExpr, target: exitLabel))
 
         var lambdaResultExpr: KIRExprID?
+        var deferredResultHasDeclaredOrdinalABI = false
         if plan.deferInitializer {
             guard case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[initializerIndex].expr) else {
                 preconditionFailure("Lean deferred an array initializer that is not a lambda literal")
@@ -127,6 +128,7 @@ extension CallLowerer {
             )
             let previousLocalValue = driver.ctx.localValue(for: lambdaParamSymbol)
             driver.ctx.setLocalValue(indexExpr, for: lambdaParamSymbol)
+            let bodyStart = instructions.count
             let bodyResult = driver.lowerExpr(
                 bodyExpr,
                 ast: ast,
@@ -137,6 +139,21 @@ extension CallLowerer {
                 instructions: &instructions
             )
             lambdaResultExpr = bodyResult
+            // A nominal expression alone is not a raw ordinal: casts and
+            // already-erased flows can preserve a boxed handle.
+            if let resultType = arena.exprType(bodyResult),
+               case let .classType(nominal) = sema.types.kind(of: resultType),
+               nominal.nullability == .nonNull,
+               sema.symbols.symbol(nominal.classSymbol)?.kind == .enumClass,
+               let last = instructions[bodyStart...].last,
+               case let .call(target?, _, _, result?, _, _, _, _) = last,
+               result == bodyResult,
+               sema.symbols.isSourceBackedSymbol(target),
+               sema.symbols.externalLinkNameIfKnown(for: target) == nil,
+               sema.symbols.functionSignature(for: target)?.returnType == resultType
+            {
+                deferredResultHasDeclaredOrdinalABI = true
+            }
             if let previousLocalValue {
                 driver.ctx.setLocalValue(previousLocalValue, for: lambdaParamSymbol)
             } else {
@@ -144,81 +161,39 @@ extension CallLowerer {
             }
         } else {
             guard let actionExpr = evaluated[initializerIndex] else { return nil }
-            let actionResult = arena.appendTemporary(type: anyType)
-            if let callableInfo = driver.ctx.callableValueInfo(for: actionExpr) {
-                // The index lands in the callee's first declared parameter
-                // (or receiver, for an extension-function reference): a raw
-                // Int for `(Int) -> X` callees, but an erased `Any`-slot box
-                // for contravariant ones such as `(Any) -> Int`.
-                let needsBoxedIndex: Bool
-                if let signature = sema.symbols.functionSignature(for: callableInfo.symbol),
-                   let firstParam = signature.receiverType ?? signature.parameterTypes.first {
-                    if case .primitive(.int, _) = sema.types.kind(of: sema.types.makeNonNullable(firstParam)) {
-                        needsBoxedIndex = false
-                    } else {
-                        needsBoxedIndex = true
-                    }
-                } else {
-                    needsBoxedIndex = false
-                }
-                let indexArg: KIRExprID
-                if needsBoxedIndex {
-                    indexArg = boxValueForAnySlot(
-                        indexExpr,
-                        sourceType: intType,
-                        types: sema.types,
-                        symbols: sema.symbols,
-                        interner: interner,
-                        arena: arena,
-                        requireNonNull: true,
-                        sema: sema,
-                        into: &instructions
-                    )
-                } else {
-                    indexArg = indexExpr
-                }
-                instructions.append(.call(
-                    symbol: callableInfo.symbol,
-                    callee: callableInfo.callee,
-                    arguments: callableInfo.captureArguments + [indexArg],
-                    result: actionResult,
-                    canThrow: true
-                ))
-            } else {
-                // A plain function-typed value (parameter, property, ...)
-                // carries no KIRCallableValueInfo fast path; dispatch it
-                // through the generic runtime invoke so the initializer
-                // actually runs instead of silently leaving zero-init slots.
-                // kk_function_invoke's argument slot is an erased `Any`
-                // value, so the raw Int index must be boxed first — an init
-                // whose declared parameter is broader than Int (e.g.
-                // `(Any) -> Int`, accepted via parameter contravariance)
-                // would otherwise see a bare integer and `is`/member checks
-                // on it would misbehave. Mirrors the invoke-operator path.
-                let boxedIndex = boxValueForAnySlot(
-                    indexExpr,
-                    sourceType: intType,
-                    types: sema.types,
-                    symbols: sema.symbols,
-                    interner: interner,
-                    arena: arena,
-                    requireNonNull: true,
-                    sema: sema,
-                    into: &instructions
-                )
-                instructions.append(.call(
-                    callee: interner.intern("kk_function_invoke"),
-                    arguments: [actionExpr, boxedIndex],
-                    result: actionResult,
-                    canThrow: true
-                ))
-            }
-            lambdaResultExpr = actionResult
+            lambdaResultExpr = emitArrayInitializerCall(
+                actionExpr, index: indexExpr, indexType: intType, resultType: anyType,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
         }
 
         if let lambdaResult = lambdaResultExpr {
+            let storedValue: KIRExprID
+            if deferredResultHasDeclaredOrdinalABI,
+               let component = referenceArrayElementType(
+                   sema.bindings.exprTypes[exprID], sema: sema, interner: interner
+               ),
+               case .any = sema.types.kind(of: component),
+               let resultType = arena.exprType(lambdaResult),
+               case let .classType(enumType) = sema.types.kind(of: resultType),
+               enumType.nullability == .nonNull,
+               let enumSymbol = sema.symbols.symbol(enumType.classSymbol),
+               enumSymbol.kind == .enumClass,
+               enumBoxingHasOrdinalNameHelper(enumSymbol, symbols: sema.symbols, interner: interner)
+            {
+                // A deferred expression is lowered at its concrete type.
+                // Array<Any?> stores an erased object, not that enum's
+                // ordinal. Opaque callback results use their own invoke ABI.
+                storedValue = boxValueForAnySlot(
+                    lambdaResult, sourceType: resultType, types: sema.types,
+                    symbols: sema.symbols, interner: interner, arena: arena,
+                    sema: sema, into: &instructions
+                )
+            } else {
+                storedValue = lambdaResult
+            }
             let setResult = arena.appendTemporary(type: anyType)
-            instructions.append(.call(callee: arraySetCallee, arguments: [arrayExpr, indexExpr, lambdaResult], result: setResult, canThrow: false))
+            instructions.append(.call(callee: arraySetCallee, arguments: [arrayExpr, indexExpr, storedValue], result: setResult, canThrow: false))
         }
 
         let nextIndexBoxedExpr = arena.appendTemporary(type: intType)
@@ -298,5 +273,87 @@ extension CallLowerer {
             preconditionFailure("Lean array constructor call planning is unavailable")
         }
         return result.selected ? result : nil
+    }
+
+    func emitArrayInitializerCall(
+        _ actionExpr: KIRExprID,
+        index indexExpr: KIRExprID,
+        indexType: TypeID,
+        resultType: TypeID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let actionResult = arena.appendTemporary(type: resultType)
+        if let callableInfo = driver.ctx.callableValueInfo(for: actionExpr) {
+            // The index lands in the callee's first declared parameter
+            // (or receiver, for an extension-function reference): a raw
+            // Int for `(Int) -> X` callees, but an erased `Any`-slot box
+            // for contravariant ones such as `(Any) -> Int`.
+            let needsBoxedIndex: Bool
+            if let signature = sema.symbols.functionSignature(for: callableInfo.symbol),
+               let firstParam = signature.receiverType ?? signature.parameterTypes.first {
+                if case .primitive(.int, _) = sema.types.kind(of: sema.types.makeNonNullable(firstParam)) {
+                    needsBoxedIndex = false
+                } else {
+                    needsBoxedIndex = true
+                }
+            } else {
+                needsBoxedIndex = false
+            }
+            let indexArg: KIRExprID
+            if needsBoxedIndex {
+                indexArg = boxValueForAnySlot(
+                    indexExpr,
+                    sourceType: indexType,
+                    types: sema.types,
+                    symbols: sema.symbols,
+                    interner: interner,
+                    arena: arena,
+                    requireNonNull: true,
+                    sema: sema,
+                    into: &instructions
+                )
+            } else {
+                indexArg = indexExpr
+            }
+            instructions.append(.call(
+                symbol: callableInfo.symbol,
+                callee: callableInfo.callee,
+                arguments: callableInfo.captureArguments + [indexArg],
+                result: actionResult,
+                canThrow: true
+            ))
+        } else {
+            // A plain function-typed value (parameter, property, ...)
+            // carries no KIRCallableValueInfo fast path; dispatch it
+            // through the generic runtime invoke so the initializer
+            // actually runs instead of silently leaving zero-init slots.
+            // kk_function_invoke's argument slot is an erased `Any`
+            // value, so the raw Int index must be boxed first — an init
+            // whose declared parameter is broader than Int (e.g.
+            // `(Any) -> Int`, accepted via parameter contravariance)
+            // would otherwise see a bare integer and `is`/member checks
+            // on it would misbehave. Mirrors the invoke-operator path.
+            let boxedIndex = boxValueForAnySlot(
+                indexExpr,
+                sourceType: indexType,
+                types: sema.types,
+                symbols: sema.symbols,
+                interner: interner,
+                arena: arena,
+                requireNonNull: true,
+                sema: sema,
+                into: &instructions
+            )
+            instructions.append(.call(
+                callee: interner.intern("kk_function_invoke"),
+                arguments: [actionExpr, boxedIndex],
+                result: actionResult,
+                canThrow: true
+            ))
+        }
+        return actionResult
     }
 }

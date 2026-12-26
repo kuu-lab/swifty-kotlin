@@ -2,21 +2,40 @@ import Foundation
 
 package enum JVMStdlibCatalog {
     private static let rangeFunctionIdentifiers: Set<String> = ["reversed", "step", "contains", "all"]
-    private static let rangeTypeIdentifiers: Set<String> = ["ClosedRange", "IntRange", "CharRange", "IntProgression", "CharProgression"]
+    private static let rangeTypeIdentifiers: Set<String> = ["ClosedRange", "IntRange", "LongRange", "CharRange", "IntProgression", "LongProgression", "CharProgression"]
 
-    struct Manifest: Decodable {
+    struct Manifest: Decodable, Sendable {
         let schemaVersion: Int
         let commonSources: [String]
         let requiredLazyClassNames: Set<String>?
         let runtimeClassAliases: [String: String]?
         let declarations: [Declaration]
+
+        /// Only real common producer units inherit consumer ABI ownership.
+        /// Multiple declaration entries for one source must agree on its facade.
+        func producerCommonSourceFacades() throws -> [String: String] {
+            let producerPaths = Set(commonSources)
+            var facades: [String: String] = [:]
+            for declaration in declarations where declaration.commonSource == true
+                && producerPaths.contains(declaration.path) {
+                guard let facade = declaration.runtimeFacade else { continue }
+                if let previous = facades[declaration.path], previous != facade {
+                    throw JVMFrontendError(message: "Conflicting JVM stdlib producer facades for " + declaration.path)
+                }
+                facades[declaration.path] = facade
+            }
+            return facades
+        }
     }
-    struct Declaration: Decodable {
+    struct Declaration: Decodable, Sendable {
         let path: String
         let virtualPath: String
         let excludeFromStdlibBuild: Bool
         let commonSource: Bool?
         let runtimeFacade: String?
+        /// The producer supplies ordinary public facade methods for the
+        /// inline declarations in this file, not just inline bodies.
+        let publicInlineFacadeReferences: Bool?
         let onlyForStdlibBuild: Bool?
         let appendForConsumers: String?
         let consumerIdentifiers: Set<String>?
@@ -26,6 +45,12 @@ package enum JVMStdlibCatalog {
         return URL(fileURLWithPath: resources).appendingPathComponent("Stdlib")
     }
     static func manifest() throws -> Manifest {
+        try bundledManifest.get()
+    }
+
+    // Bundle.module is fixed for the process. Use the same decoded catalog for
+    // declaration injection and code emission, including callable references.
+    private static let bundledManifest: Result<Manifest, Error> = Result {
         let root = try resourceRoot().appendingPathComponent("jvm")
         let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: root.appendingPathComponent("manifest.json")))
         guard manifest.schemaVersion == 1 else { throw JVMFrontendError(message: "Unsupported JVM stdlib source manifest version.") }
@@ -38,19 +63,65 @@ package enum JVMStdlibCatalog {
         return try Data(contentsOf: resourceRoot().appendingPathComponent(commonSource ? path : "jvm/" + path))
     }
 
-    package static func runtimeSourceFingerprint() throws -> String {
-        let root = try resourceRoot()
+    static func readDeclaration(_ declaration: Declaration) throws -> Data {
+        let source = try read(declaration.path, commonSource: declaration.commonSource == true)
+        guard declaration.path.hasSuffix(BundledStdlibTemplate.fileSuffix) else { return source }
+        let expanded = try BundledStdlibTemplate.expand(source, at: declaration.path)
+        // Each JVM manifest entry owns one virtual path and one facade.
+        guard expanded.count == 1, let expansion = expanded.first else {
+            throw JVMFrontendError(message: "JVM declaration template must expand to one source: " + declaration.path)
+        }
+        return expansion.contents
+    }
+
+    static func isSourceFile(_ url: URL) -> Bool {
+        url.pathExtension == "kt" || url.lastPathComponent.hasSuffix(BundledStdlibTemplate.fileSuffix)
+    }
+
+    static func platformImplementationSources(at directory: URL) throws -> [(path: String, contents: Data)] {
+        guard let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) else {
+            throw JVMFrontendError(message: "Missing JVM stdlib implementation directory.")
+        }
+        let resources = enumerator.compactMap { $0 as? URL }.filter(Self.isSourceFile).sorted { $0.path < $1.path }
+        var sources: [(path: String, contents: Data)] = []
+        var claimedPaths: Set<String> = []
+        func append(path: String, contents: Data) throws {
+            guard claimedPaths.insert(path).inserted else {
+                throw JVMFrontendError(message: "Duplicate JVM stdlib implementation path: " + path)
+            }
+            sources.append((path, contents))
+        }
+        for url in resources {
+            let contents = try Data(contentsOf: url)
+            if url.pathExtension == "kt" {
+                try append(path: url.path, contents: contents)
+            } else {
+                for output in try BundledStdlibTemplate.expand(contents, at: url.path) {
+                    try append(path: output.relativePath + ".kt", contents: output.contents)
+                }
+            }
+        }
+        guard !sources.isEmpty else { throw JVMFrontendError(message: "Empty JVM stdlib implementation profile.") }
+        return sources.sorted { $0.path < $1.path }
+    }
+
+    static func runtimePlatformFingerprintParts(at root: URL) throws -> [String] {
         let jvm = root.appendingPathComponent("jvm")
         guard let files = FileManager.default.enumerator(at: jvm, includingPropertiesForKeys: nil) else {
             throw JVMFrontendError(message: "Missing JVM stdlib resources.")
         }
-        let sources = files.compactMap { $0 as? URL }.filter { $0.pathExtension == "kt" }
+        let sources = files.compactMap { $0 as? URL }.filter(Self.isSourceFile)
         var parts = [FileFingerprint.sha256Hex(try Data(contentsOf: jvm.appendingPathComponent("manifest.json")))]
         let rootDepth = root.pathComponents.count
         for source in sources.sorted(by: { $0.path < $1.path }) {
             parts.append(source.pathComponents.dropFirst(rootDepth).joined(separator: "/"))
             parts.append(FileFingerprint.sha256Hex(try Data(contentsOf: source)))
         }
+        return parts
+    }
+
+    package static func runtimeSourceFingerprint() throws -> String {
+        var parts = try runtimePlatformFingerprintParts(at: resourceRoot())
         let catalog = try manifest()
         let common = Set(catalog.commonSources + catalog.declarations.filter { $0.commonSource == true }.map(\.path))
         for path in common.sorted() {
@@ -86,7 +157,7 @@ package enum JVMStdlibCatalog {
             }
             if let identifiers = declaration.consumerIdentifiers,
                !ctx.options.stdlibOnly, identifiers.isDisjoint(with: referencedIdentifiers) { continue }
-            var source = try read(declaration.path, commonSource: declaration.commonSource == true)
+            var source = try readDeclaration(declaration)
             if !ctx.options.stdlibOnly, let extra = declaration.appendForConsumers {
                 let content = String(decoding: try read(extra), as: UTF8.self)
                 source.append(Data(content.split(separator: "\n", omittingEmptySubsequences: false).dropFirst().joined(separator: "\n").utf8))
@@ -114,7 +185,6 @@ package enum JVMStdlibCatalog {
     private static func isKotlinPathDeclaration(_ path: String) -> Bool {
         path.hasPrefix("kotlin/io/path/")
             || path == "declarations/KotlinIoPath.kt"
-            || path == "declarations/PathPredicates.kt"
     }
 
     private static func sourceReferences(to identifiers: Set<String>, in ctx: CompilationContext) -> Set<String> {
@@ -133,7 +203,7 @@ package enum JVMStdlibCatalog {
             var hasMembershipOperator = false
             var beginsForHeader = false
             var forHeaderParentheses: [Bool] = []
-            var hasCharacterRangeOperator = false
+            var literalRangeTypes: Set<String> = []
             let tokens = lexer.lexAll()
             for (index, token) in tokens.enumerated() {
                 switch token.kind {
@@ -156,8 +226,13 @@ package enum JVMStdlibCatalog {
                     beginsForHeader = false
                 case .symbol(.dotDot), .symbol(.dotDotLt):
                     if identifiers.contains("rangeTo") { fileReferences.insert("rangeTo") }
-                    if index > 0, case .charLiteral = tokens[index - 1].kind {
-                        hasCharacterRangeOperator = true
+                    let operands = [index - 1, index + 1].filter(tokens.indices.contains)
+                    for operand in operands {
+                        switch tokens[operand].kind {
+                        case .charLiteral: literalRangeTypes.insert("CharRange")
+                        case .longLiteral: literalRangeTypes.insert("LongRange")
+                        default: break
+                        }
                     }
                     beginsForHeader = false
                 default:
@@ -171,8 +246,8 @@ package enum JVMStdlibCatalog {
             ) != nil
             let usesDescendingRangeFunctions = hasDescendingRange
                 && (!fileReferences.isDisjoint(with: rangeFunctionIdentifiers) || hasMembershipOperator)
-            if hasCharacterRangeOperator && fileReferences.contains("step") && identifiers.contains("CharRange") {
-                fileReferences.insert("CharRange")
+            if !fileReferences.isDisjoint(with: rangeFunctionIdentifiers) {
+                fileReferences.formUnion(literalRangeTypes.intersection(identifiers))
             }
             let hasRangeContext = hasRangeType || hasKotlinRangesImport || usesDescendingRangeFunctions
                 || fileReferences.contains("rangeTo")

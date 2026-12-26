@@ -2,20 +2,6 @@ package kotlin.text
 
 private const val JVM_RADIX_DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
 
-private fun intToStringRadix(value: Int, radix: Int): String {
-    checkRadix(radix)
-    if (value == 0) return "0"
-    val negative = value < 0
-    var number = if (negative) value else -value
-    var result = ""
-    while (number != 0) {
-        val digit = -(number % radix)
-        result = JVM_RADIX_DIGITS[digit].toString() + result
-        number /= radix
-    }
-    return if (negative) "-$result" else result
-}
-
 private fun longToStringRadix(value: Long, radix: Int): String {
     checkRadix(radix)
     if (value == 0L) return "0"
@@ -47,11 +33,11 @@ private fun ulongToStringRadix(value: ULong, radix: Int): String {
     return result
 }
 
-public fun Byte.toString(radix: Int): String = intToStringRadix(this.toInt(), radix)
+public fun Byte.toString(radix: Int): String = longToStringRadix(this.toLong(), radix)
 
-public fun Short.toString(radix: Int): String = intToStringRadix(this.toInt(), radix)
+public fun Short.toString(radix: Int): String = longToStringRadix(this.toLong(), radix)
 
-public fun Int.toString(radix: Int): String = intToStringRadix(this, radix)
+public fun Int.toString(radix: Int): String = longToStringRadix(this.toLong(), radix)
 
 public fun Long.toString(radix: Int): String = longToStringRadix(this, radix)
 

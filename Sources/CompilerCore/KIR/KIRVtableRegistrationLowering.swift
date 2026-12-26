@@ -131,6 +131,45 @@ final class KIRNominalDispatchCache {
     }
 }
 
+private func kirResolveVtableSlots<Result>(
+    slots: [SymbolID: Int],
+    isVirtual: (SymbolID) -> Bool,
+    candidateDistance: (SymbolID) -> Int?,
+    makeResult: (Int, SymbolID, SymbolID) -> Result
+) -> [Result] {
+    let virtualSlots = Set(slots.compactMap { symbol, slot in
+        isVirtual(symbol) ? slot : nil
+    })
+    guard !virtualSlots.isEmpty else {
+        return []
+    }
+
+    var candidatesBySlot: [Int: [(distance: Int, symbol: SymbolID)]] = [:]
+    for (symbol, slot) in slots where virtualSlots.contains(slot) {
+        guard let distance = candidateDistance(symbol) else { continue }
+        candidatesBySlot[slot, default: []].append((distance, symbol))
+    }
+
+    return candidatesBySlot.compactMap { slot, candidates in
+        // The closest declaration supplies the implementation; the root-most
+        // declaration retains the slot ABI, even for specialized overrides.
+        guard let implementation = candidates.min(by: { lhs, rhs in
+            lhs.distance == rhs.distance
+                ? lhs.symbol.rawValue > rhs.symbol.rawValue
+                : lhs.distance < rhs.distance
+        }),
+            let dispatch = candidates.max(by: { lhs, rhs in
+                lhs.distance == rhs.distance
+                    ? lhs.symbol.rawValue < rhs.symbol.rawValue
+                    : lhs.distance < rhs.distance
+            })
+        else {
+            return nil
+        }
+        return makeResult(slot, dispatch.symbol, implementation.symbol)
+    }
+}
+
 func kirVtableImplementations(
     for nominalSymbol: SymbolID,
     sema: SemaModule
@@ -139,61 +178,41 @@ func kirVtableImplementations(
         return []
     }
 
-    let virtualSlots = Set(layout.vtableSlots.compactMap { methodSymbol, slot -> Int? in
-        guard let owner = sema.symbols.parentSymbol(for: methodSymbol),
-              let ownerInfo = sema.symbols.symbol(owner),
-              ownerInfo.flags.contains(.abstractType)
-                  || ownerInfo.flags.contains(.openType)
-                  || !sema.symbols.directSubtypes(of: owner).isEmpty,
-              let symbol = sema.symbols.symbol(methodSymbol),
-              symbol.kind == .function || symbol.kind == .property
-        else {
-            return nil
-        }
-        return slot
-    })
-    guard !virtualSlots.isEmpty else {
-        return []
-    }
-
-    var candidatesBySlot: [Int: [(distance: Int, method: SymbolID)]] = [:]
-    for (methodSymbol, slot) in layout.vtableSlots where virtualSlots.contains(slot) {
-        guard let methodInfo = sema.symbols.symbol(methodSymbol),
-              methodInfo.kind == .function || methodInfo.kind == .property,
-              let owner = sema.symbols.parentSymbol(for: methodSymbol),
-              let distance = kirNominalDistance(from: nominalSymbol, to: owner, sema: sema)
-        else {
-            continue
-        }
-        candidatesBySlot[slot, default: []].append((distance, methodSymbol))
-    }
-
-    return candidatesBySlot
-        .compactMap { slot, candidates in
-            // The most-derived declaration is the function pointer stored in
-            // the vtable. Keep the root-most declaration as the ABI contract:
-            // an override such as `ProbeMutableMap.put(String, Int)` may have
-            // a more specific native representation than the generic
-            // `AbstractMutableMap.put(K, V)` slot it replaces.
-            guard let implementation = candidates.min(by: { lhs, rhs in
-                lhs.distance == rhs.distance
-                    ? lhs.method.rawValue > rhs.method.rawValue
-                    : lhs.distance < rhs.distance
-            }),
-                let dispatchMethod = candidates.max(by: { lhs, rhs in
-                    lhs.distance == rhs.distance
-                        ? lhs.method.rawValue < rhs.method.rawValue
-                        : lhs.distance < rhs.distance
-                })
+    return kirResolveVtableSlots(
+        slots: layout.vtableSlots,
+        isVirtual: { methodSymbol in
+            guard let owner = sema.symbols.parentSymbol(for: methodSymbol),
+                  let ownerInfo = sema.symbols.symbol(owner),
+                  ownerInfo.flags.contains(.abstractType)
+                      || ownerInfo.flags.contains(.openType)
+                      || !sema.symbols.directSubtypes(of: owner).isEmpty,
+                  let symbol = sema.symbols.symbol(methodSymbol),
+                  symbol.kind == .function || symbol.kind == .property
+            else {
+                return false
+            }
+            return true
+        },
+        candidateDistance: { methodSymbol in
+            guard let methodInfo = sema.symbols.symbol(methodSymbol),
+                  methodInfo.kind == .function || methodInfo.kind == .property,
+                  let owner = sema.symbols.parentSymbol(for: methodSymbol),
+                  let distance = kirNominalDistance(from: nominalSymbol, to: owner, sema: sema)
             else {
                 return nil
             }
+            return distance
+        },
+        makeResult: { slot, dispatch, selected -> (slot: Int, dispatchMethod: SymbolID, implementation: SymbolID) in
+            // A specialized override such as ProbeMutableMap.put(String, Int)
+            // may use a different representation from the root slot ABI.
             return (
                 slot: slot,
-                dispatchMethod: dispatchMethod.method,
-                implementation: kirVtableSlotImplementationSymbol(for: implementation.method, sema: sema)
+                dispatchMethod: dispatch,
+                implementation: kirVtableSlotImplementationSymbol(for: selected, sema: sema)
             )
         }
+    )
         .sorted { lhs, rhs in
             if lhs.slot != rhs.slot { return lhs.slot < rhs.slot }
             return lhs.implementation.rawValue < rhs.implementation.rawValue
@@ -206,6 +225,34 @@ private func kirVtableSlotImplementationSymbol(for symbol: SymbolID, sema: SemaM
     }
     return sema.symbols.extensionPropertyGetterAccessor(for: symbol)
         ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: symbol)
+}
+
+private enum FunctionPointerRegistrationPrefix {
+    case one(KIRExprID)
+    case two(KIRExprID, KIRExprID)
+    case three(KIRExprID, KIRExprID, KIRExprID)
+}
+
+private func appendFunctionPointerRegistration<C: RangeReplaceableCollection>(
+    callee: @autoclosure () -> InternedString,
+    leading: FunctionPointerRegistrationPrefix,
+    function: SymbolID,
+    intType: TypeID,
+    arena: KIRArena,
+    instructions: inout C
+) where C.Element == KIRInstruction {
+    let functionExpr = arena.appendExpr(.symbolRef(function), type: intType)
+    instructions.append(.constValue(result: functionExpr, value: .symbolRef(function)))
+    let result = arena.appendTemporary(type: intType)
+    let registrationCallee = callee()
+    let arguments: [KIRExprID] = switch leading {
+    case let .one(first): [first, functionExpr]
+    case let .two(first, second): [first, second, functionExpr]
+    case let .three(first, second, third): [first, second, third, functionExpr]
+    }
+    instructions.append(.call(
+        callee: registrationCallee, arguments: arguments, result: result, canThrow: false
+    ))
 }
 
 func appendObjectVtableMethodRegistrations<C: RangeReplaceableCollection>(
@@ -271,15 +318,10 @@ func appendObjectVtableMethodRegistrations<C: RangeReplaceableCollection>(
             }
             let slotExpr = arena.appendExpr(.intLiteral(Int64(implementation.slot)), type: intType)
             instructions.append(.constValue(result: slotExpr, value: .intLiteral(Int64(implementation.slot))))
-            let methodFnExpr = arena.appendExpr(.symbolRef(registeredSymbol), type: intType)
-            instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(registeredSymbol)))
-            let registerResult = arena.appendTemporary(type: intType)
-            instructions.append(.call(
-                callee: registerCallee,
-                arguments: [objectValue, slotExpr, methodFnExpr],
-                result: registerResult,
-                canThrow: false
-            ))
+            appendFunctionPointerRegistration(
+                callee: registerCallee, leading: .two(objectValue, slotExpr), function: registeredSymbol,
+                intType: intType, arena: arena, instructions: &instructions
+            )
         }
     }
 
@@ -293,29 +335,29 @@ func appendObjectVtableMethodRegistrations<C: RangeReplaceableCollection>(
         interner: interner,
         instructions: &instructions
     )
-    appendObjectAnyEqualsOverrideRegistration(
-        objectValue: objectValue,
-        nominalSymbol: nominalSymbol,
-        sema: sema,
-        cache: cache,
-        arena: arena,
-        interner: interner,
+    appendObjectAnyOverrideRegistration(
+        objectValue: objectValue, nominalSymbol: nominalSymbol,
+        memberName: "equals", parameterCount: 1, returnType: sema.types.booleanType,
+        registrationName: "kk_object_register_equals_override",
+        sema: sema, cache: cache, arena: arena, interner: interner,
         instructions: &instructions
     )
-    appendObjectAnyHashCodeOverrideRegistration(
-        objectValue: objectValue,
-        nominalSymbol: nominalSymbol,
-        sema: sema,
-        cache: cache,
-        arena: arena,
-        interner: interner,
+    appendObjectAnyOverrideRegistration(
+        objectValue: objectValue, nominalSymbol: nominalSymbol,
+        memberName: "hashCode", parameterCount: 0, returnType: sema.types.intType,
+        registrationName: "kk_object_register_hashcode_override",
+        sema: sema, cache: cache, arena: arena, interner: interner,
         instructions: &instructions
     )
 }
 
-private func appendObjectAnyHashCodeOverrideRegistration<C: RangeReplaceableCollection>(
+private func appendObjectAnyOverrideRegistration<C: RangeReplaceableCollection>(
     objectValue: KIRExprID,
     nominalSymbol: SymbolID,
+    memberName: String,
+    parameterCount: Int,
+    returnType: TypeID,
+    registrationName: String,
     sema: SemaModule,
     cache: KIRNominalDispatchCache,
     arena: KIRArena,
@@ -324,81 +366,32 @@ private func appendObjectAnyHashCodeOverrideRegistration<C: RangeReplaceableColl
 ) where C.Element == KIRInstruction {
     let anyFQName = [interner.intern("kotlin"), interner.intern("Any")]
     guard let anySymbol = sema.symbols.lookup(fqName: anyFQName),
-          let anyHashCode = sema.symbols.lookupAll(
-              fqName: anyFQName + [interner.intern("hashCode")]
+          let anyMember = sema.symbols.lookupAll(
+              fqName: anyFQName + [interner.intern(memberName)]
           ).first(where: { sema.symbols.parentSymbol(for: $0) == anySymbol })
     else {
         return
     }
     let implementation = cache.itableImplementation(
-        for: anyHashCode,
+        for: anyMember,
         in: nominalSymbol,
         sema: sema,
         interner: interner
     )
-    guard implementation != anyHashCode,
+    guard implementation != anyMember,
           sema.symbols.symbol(implementation)?.flags.contains(.overrideMember) == true,
           let signature = sema.symbols.functionSignature(for: implementation),
-          signature.parameterTypes.isEmpty,
-          signature.returnType == sema.types.intType
+          signature.parameterTypes.count == parameterCount,
+          signature.returnType == returnType
     else {
         return
     }
 
     let intType = sema.types.intType
-    let methodFnExpr = arena.appendExpr(.symbolRef(implementation), type: intType)
-    instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(implementation)))
-    let registerResult = arena.appendTemporary(type: intType)
-    instructions.append(.call(
-        callee: interner.intern("kk_object_register_hashcode_override"),
-        arguments: [objectValue, methodFnExpr],
-        result: registerResult,
-        canThrow: false
-    ))
-}
-
-private func appendObjectAnyEqualsOverrideRegistration<C: RangeReplaceableCollection>(
-    objectValue: KIRExprID,
-    nominalSymbol: SymbolID,
-    sema: SemaModule,
-    cache: KIRNominalDispatchCache,
-    arena: KIRArena,
-    interner: StringInterner,
-    instructions: inout C
-) where C.Element == KIRInstruction {
-    let anyFQName = [interner.intern("kotlin"), interner.intern("Any")]
-    guard let anySymbol = sema.symbols.lookup(fqName: anyFQName),
-          let anyEquals = sema.symbols.lookupAll(
-              fqName: anyFQName + [interner.intern("equals")]
-          ).first(where: { sema.symbols.parentSymbol(for: $0) == anySymbol })
-    else {
-        return
-    }
-    let implementation = cache.itableImplementation(
-        for: anyEquals,
-        in: nominalSymbol,
-        sema: sema,
-        interner: interner
+    appendFunctionPointerRegistration(
+        callee: interner.intern(registrationName), leading: .one(objectValue), function: implementation,
+        intType: intType, arena: arena, instructions: &instructions
     )
-    guard implementation != anyEquals,
-          sema.symbols.symbol(implementation)?.flags.contains(.overrideMember) == true,
-          let signature = sema.symbols.functionSignature(for: implementation),
-          signature.parameterTypes.count == 1,
-          signature.returnType == sema.types.booleanType
-    else {
-        return
-    }
-
-    let intType = sema.types.intType
-    let methodFnExpr = arena.appendExpr(.symbolRef(implementation), type: intType)
-    instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(implementation)))
-    let registerResult = arena.appendTemporary(type: intType)
-    instructions.append(.call(
-        callee: interner.intern("kk_object_register_equals_override"),
-        arguments: [objectValue, methodFnExpr],
-        result: registerResult,
-        canThrow: false
-    ))
 }
 
 func appendSamWrapperAnyEqualsHashCodeOverrideRegistrations<C: RangeReplaceableCollection>(
@@ -435,15 +428,10 @@ func appendSamWrapperAnyEqualsHashCodeOverrideRegistrations<C: RangeReplaceableC
         else {
             continue
         }
-        let methodFnExpr = arena.appendExpr(.symbolRef(implementation), type: intType)
-        instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(implementation)))
-        let registerResult = arena.appendTemporary(type: intType)
-        instructions.append(.call(
-            callee: registerCallee,
-            arguments: [objectValue, methodFnExpr],
-            result: registerResult,
-            canThrow: false
-        ))
+        appendFunctionPointerRegistration(
+            callee: registerCallee, leading: .one(objectValue), function: implementation,
+            intType: intType, arena: arena, instructions: &instructions
+        )
     }
 }
 
@@ -670,15 +658,10 @@ func appendObjectAnyToStringRegistration<C: RangeReplaceableCollection>(
     }
 
     let intType = sema.types.intType
-    let bridgeExpr = arena.appendExpr(.symbolRef(bridge), type: intType)
-    instructions.append(.constValue(result: bridgeExpr, value: .symbolRef(bridge)))
-    let registerResult = arena.appendTemporary(type: intType)
-    instructions.append(.call(
-        callee: interner.intern("kk_object_register_any_to_string"),
-        arguments: [objectValue, bridgeExpr],
-        result: registerResult,
-        canThrow: false
-    ))
+    appendFunctionPointerRegistration(
+        callee: interner.intern("kk_object_register_any_to_string"), leading: .one(objectValue), function: bridge,
+        intType: intType, arena: arena, instructions: &instructions
+    )
 }
 
 /// object allocation. ValueClassUnboxingPass removes the heap allocation and
@@ -714,15 +697,10 @@ func appendValueClassAnyToStringRegistration<C: RangeReplaceableCollection>(
     let intType = sema.types.intType
     let classIDExpr = arena.appendExpr(.intLiteral(classID), type: intType)
     instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classID)))
-    let bridgeExpr = arena.appendExpr(.symbolRef(bridge), type: intType)
-    instructions.append(.constValue(result: bridgeExpr, value: .symbolRef(bridge)))
-    let registerResult = arena.appendTemporary(type: intType)
-    instructions.append(.call(
-        callee: interner.intern("kk_value_class_register_any_to_string"),
-        arguments: [classIDExpr, bridgeExpr],
-        result: registerResult,
-        canThrow: false
-    ))
+    appendFunctionPointerRegistration(
+        callee: interner.intern("kk_value_class_register_any_to_string"), leading: .one(classIDExpr), function: bridge,
+        intType: intType, arena: arena, instructions: &instructions
+    )
 }
 
 /// Property-accessor keys in `layout.vtableSlots` are synthetic IDs (an
@@ -740,69 +718,50 @@ func kirVtablePropertyAccessorImplementations(
         return []
     }
 
-    let virtualSlots = Set(layout.vtableSlots.compactMap { accessorSymbol, slot -> Int? in
-        guard let decoded = SyntheticSymbolScheme.decodedPropertyAccessor(accessorSymbol),
-              let owner = sema.symbols.parentSymbol(for: decoded.property),
-              let ownerInfo = sema.symbols.symbol(owner),
-              ownerInfo.flags.contains(.abstractType)
-                  || ownerInfo.flags.contains(.openType)
-                  || !sema.symbols.directSubtypes(of: owner).isEmpty
-        else {
-            return nil
-        }
-        return slot
-    })
-    guard !virtualSlots.isEmpty else {
-        return []
-    }
-
-    var candidatesBySlot: [Int: [(distance: Int, accessor: SymbolID)]] = [:]
-    for (accessorSymbol, slot) in layout.vtableSlots where virtualSlots.contains(slot) {
-        guard let decoded = SyntheticSymbolScheme.decodedPropertyAccessor(accessorSymbol),
-              let owner = sema.symbols.parentSymbol(for: decoded.property),
-              let distance = kirNominalDistance(from: nominalSymbol, to: owner, sema: sema)
-        else {
-            continue
-        }
-        candidatesBySlot[slot, default: []].append((distance, accessorSymbol))
-    }
-
-    return candidatesBySlot
-        .compactMap { slot, candidates in
-            // Keep the root-most declaration as the slot ABI contract and the
-            // closest declaration as the function pointer to dispatch to.
-            guard let dispatchAccessor = candidates.max(by: { lhs, rhs in
-                lhs.distance == rhs.distance
-                    ? lhs.accessor.rawValue < rhs.accessor.rawValue
-                    : lhs.distance < rhs.distance
-            }),
-                let implementationAccessor = candidates.min(by: { lhs, rhs in
-                    lhs.distance == rhs.distance
-                        ? lhs.accessor.rawValue > rhs.accessor.rawValue
-                        : lhs.distance < rhs.distance
-                })
+    return kirResolveVtableSlots(
+        slots: layout.vtableSlots,
+        isVirtual: { accessorSymbol in
+            guard let decoded = SyntheticSymbolScheme.decodedPropertyAccessor(accessorSymbol),
+                  let owner = sema.symbols.parentSymbol(for: decoded.property),
+                  let ownerInfo = sema.symbols.symbol(owner),
+                  ownerInfo.flags.contains(.abstractType)
+                      || ownerInfo.flags.contains(.openType)
+                      || !sema.symbols.directSubtypes(of: owner).isEmpty
+            else {
+                return false
+            }
+            return true
+        },
+        candidateDistance: { accessorSymbol in
+            guard let decoded = SyntheticSymbolScheme.decodedPropertyAccessor(accessorSymbol),
+                  let owner = sema.symbols.parentSymbol(for: decoded.property),
+                  let distance = kirNominalDistance(from: nominalSymbol, to: owner, sema: sema)
             else {
                 return nil
             }
-            let implementation: SymbolID = switch SyntheticSymbolScheme.decodedPropertyAccessor(implementationAccessor.accessor) {
+            return distance
+        },
+        makeResult: { slot, dispatch, selected -> (slot: Int, dispatchAccessor: SymbolID, implementation: SymbolID) in
+            let implementation: SymbolID = switch SyntheticSymbolScheme.decodedPropertyAccessor(selected) {
             case let .some(decoded):
                 switch decoded.kind {
                 case .getter:
                     sema.symbols.extensionPropertyGetterAccessor(for: decoded.property)
-                        ?? implementationAccessor.accessor
+                        ?? selected
                 case .setter:
                     sema.symbols.extensionPropertySetterAccessor(for: decoded.property)
-                        ?? implementationAccessor.accessor
+                        ?? selected
                 }
             case .none:
-                implementationAccessor.accessor
+                selected
             }
             return (
                 slot: slot,
-                dispatchAccessor: dispatchAccessor.accessor,
+                dispatchAccessor: dispatch,
                 implementation: implementation
             )
         }
+    )
         .sorted { lhs, rhs in
             if lhs.slot != rhs.slot { return lhs.slot < rhs.slot }
             return lhs.implementation.rawValue < rhs.implementation.rawValue
@@ -906,15 +865,10 @@ func appendObjectVtablePropertyAccessorRegistrations<C: RangeReplaceableCollecti
         }
         let slotExpr = arena.appendExpr(.intLiteral(Int64(implementation.slot)), type: intType)
         instructions.append(.constValue(result: slotExpr, value: .intLiteral(Int64(implementation.slot))))
-        let accessorFnExpr = arena.appendExpr(.symbolRef(accessorFn), type: intType)
-        instructions.append(.constValue(result: accessorFnExpr, value: .symbolRef(accessorFn)))
-        let registerResult = arena.appendTemporary(type: intType)
-        instructions.append(.call(
-            callee: registerCallee,
-            arguments: [objectValue, slotExpr, accessorFnExpr],
-            result: registerResult,
-            canThrow: false
-        ))
+        appendFunctionPointerRegistration(
+            callee: registerCallee, leading: .two(objectValue, slotExpr), function: accessorFn,
+            intType: intType, arena: arena, instructions: &instructions
+        )
     }
 }
 
@@ -1058,33 +1012,39 @@ func itableBridgeSymbolForMethod(
         else { return nil }
         return RuntimeABISpec.byName[linkName]
     }()
-    // Nested singleton initializers register dispatch before their member bodies
-    // are lowered. Ordinary source object methods already have their final ABI
-    // in Sema, so their erasure bridges can reference the forthcoming definition.
-    // The same holds for a forward-declared class instantiated before its
-    // declaration is reached: `makeIt(): Iterator<String> = SimpleIter()` with
-    // `SimpleIter` declared later registers the construction-site itable while
-    // the member bodies are not in the arena yet — without this, a method
-    // needing ABI adaptation (e.g. a `String` return, flat aggregate vs the
-    // interface slot's representation) was registered raw and the dispatch
-    // invoked the implementation with the wrong ABI (KUU-4585).
-    // Varargs, reified tokens, and member extensions alter the KIR parameter list.
-    let hasForwardObjectSignature: Bool = {
+    // Registration can precede lowering an object's methods, including
+    // implementations inherited from a source superclass declared later.
+    // Imported compiled Kotlin bodies likewise have a source ABI even though
+    // there is no local KIR function. The declaration tells us the ABI for
+    // ordinary members. Additional lowering (varargs, reified tokens, member
+    // extensions, coroutine/context parameters) can change the call shape.
+    let hasRecoverableSourceSignature: Bool = {
         guard [.object, .class].contains(sema.symbols.symbol(nominalSymbol)?.kind),
-              sema.symbols.parentSymbol(for: implementation) == nominalSymbol,
               let implementationInfo = sema.symbols.symbol(implementation),
               implementationInfo.kind == .function,
               !implementationInfo.flags.contains(.abstractType),
-              !implementationInfo.flags.contains(.synthetic),
               !implementationInfo.flags.contains(.memberExtension),
-              sema.symbols.externalLinkName(for: implementation) == nil,
               !implSig.valueParameterIsVararg.contains(true),
               implSig.reifiedTypeParameterIndices.isEmpty,
+              let owner = sema.symbols.parentSymbol(for: implementation),
+              [.object, .class].contains(sema.symbols.symbol(owner)?.kind),
               let receiverType = implSig.receiverType,
               case let .classType(receiverClass) = sema.types.kind(of: receiverType),
-              receiverClass.classSymbol == nominalSymbol
+              receiverClass.classSymbol == owner,
+              owner == nominalSymbol || sema.types.isNominalSubtypeSymbol(nominalSymbol, of: owner)
         else { return false }
-        return true
+        let linkName = sema.symbols.externalLinkName(for: implementation)
+        let isUnlinkedSource = linkName == nil && !implementationInfo.flags.contains(.synthetic)
+        // Keep the existing direct forward-registration case. Recover a new
+        // inherited or imported signature only for the ordinary call ABI.
+        if owner == nominalSymbol, isUnlinkedSource { return true }
+        guard !implSig.isSuspend, !interfaceSig.isSuspend,
+              implSig.contextParameterTypes.isEmpty, interfaceSig.contextParameterTypes.isEmpty
+        else { return false }
+        if implementationInfo.flags.contains(.importedLibrary) {
+            return linkName?.isEmpty == false && CallLowerer.isSourceBackedLinkName(linkName)
+        }
+        return implementationInfo.declSite != nil && isUnlinkedSource
     }()
     // A `__kk_*`-linked dispatch slot speaks the raw runtime ABI, so an
     // imported Kotlin implementation (no KIR body, no runtime spec, no
@@ -1099,7 +1059,7 @@ func itableBridgeSymbolForMethod(
         else { return nil }
         return RuntimeABISpec.byName[linkName]
     }()
-    guard implementationFn != nil || implementationSignature != nil || hasForwardObjectSignature
+    guard implementationFn != nil || implementationSignature != nil || hasRecoverableSourceSignature
         || implementationRuntimeSpec != nil || interfaceRuntimeSpec != nil
     else {
         return implementation
@@ -1628,10 +1588,10 @@ func appendFactoryObjectVtableMethodRegistrations<C: RangeReplaceableCollection>
         )
         let slotExpr = arena.appendExpr(.intLiteral(Int64(slot)), type: intType)
         instructions.append(.constValue(result: slotExpr, value: .intLiteral(Int64(slot))))
-        let methodFnExpr = arena.appendExpr(.symbolRef(bridgeSymbol), type: intType)
-        instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(bridgeSymbol)))
-        let registerResult = arena.appendTemporary(type: intType)
-        instructions.append(.call(callee: registerCallee, arguments: [objectValue, slotExpr, methodFnExpr], result: registerResult, canThrow: false))
+        appendFunctionPointerRegistration(
+            callee: registerCallee, leading: .two(objectValue, slotExpr), function: bridgeSymbol,
+            intType: intType, arena: arena, instructions: &instructions
+        )
     }
 }
 
@@ -1793,16 +1753,10 @@ func appendObjectItableMethodRegistrations<C: RangeReplaceableCollection>(
             let methodSlotExpr = arena.appendExpr(.intLiteral(methodSlot), type: intType)
             instructions.append(.constValue(result: methodSlotExpr, value: .intLiteral(methodSlot)))
 
-            let methodFnExpr = arena.appendExpr(.symbolRef(bridgeSymbol), type: intType)
-            instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(bridgeSymbol)))
-
-            let registerMethodResult = arena.appendTemporary(type: intType)
-            instructions.append(.call(
-                callee: interner.intern("kk_object_register_itable_method"),
-                arguments: [objectValue, ifaceSlotExpr, methodSlotExpr, methodFnExpr],
-                result: registerMethodResult,
-                canThrow: false
-            ))
+            appendFunctionPointerRegistration(
+                callee: interner.intern("kk_object_register_itable_method"), leading: .three(objectValue, ifaceSlotExpr, methodSlotExpr), function: bridgeSymbol,
+                intType: intType, arena: arena, instructions: &instructions
+            )
         }
     }
 
@@ -1907,9 +1861,9 @@ func kirFindOverrideMethod(
     }
 
     // Interface default implementations live on the interface itself
-    // (`Ranked.compareTo` for `Comparable.compareTo`). Prefer the closest
-    // owner so a residual `Comparable.compareTo` does not win over Ranked.
-    var bestDefault: (distance: Int, symbol: SymbolID)?
+    // (`Ranked.compareTo` for `Comparable.compareTo`). Prefer an actual
+    // descendant override, even when its inheritance path is longer.
+    var bestDefault: (owner: SymbolID, distance: Int, symbol: SymbolID)?
     let interfaceSupertypes = transitiveInterfaces
         ?? kirTransitiveInterfaceSupertypes(of: nominalSymbol, sema: sema)
     // A candidate can implement `interfaceMethod` only from the interface
@@ -1935,11 +1889,15 @@ func kirFindOverrideMethod(
         }
         let distance = kirNominalDistance(from: nominalSymbol, to: interfaceSymbol, sema: sema) ?? Int.max
         if let currentBest = bestDefault {
-            if distance < currentBest.distance {
-                bestDefault = (distance, found)
+            let overridesBest = interfaceSymbol != currentBest.owner
+                && sema.types.isNominalSubtypeSymbol(interfaceSymbol, of: currentBest.owner)
+            let bestOverridesCandidate = interfaceSymbol != currentBest.owner
+                && sema.types.isNominalSubtypeSymbol(currentBest.owner, of: interfaceSymbol)
+            if overridesBest || (!bestOverridesCandidate && distance < currentBest.distance) {
+                bestDefault = (interfaceSymbol, distance, found)
             }
         } else {
-            bestDefault = (distance, found)
+            bestDefault = (interfaceSymbol, distance, found)
         }
     }
     return bestDefault?.symbol

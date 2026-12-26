@@ -1,8 +1,8 @@
-#if canImport(Testing)
 @testable import CompilerCore
-import Testing
 @testable import CompilerTestSupport
+import Testing
 
+#if canImport(Testing)
 @Suite
 struct ConstantCollectorTests {
     let collector = ConstantCollector()
@@ -44,13 +44,9 @@ struct ConstantCollectorTests {
         try Self._sharedPosCtx.get()
     }
 
-    private static let _sharedNegCtx = Result<CompilationContext, any Error> {
+    private func sharedNegCtx() throws -> CompilationContext {
         let ctx = try semaContext(from: Self.sharedNegSources, includeStdlib: true)
         return ctx
-    }
-
-    private func sharedNegCtx() throws -> CompilationContext {
-        try Self._sharedNegCtx.get()
     }
 
     private func buildSourceByFileID(ctx: CompilationContext) -> [Int32: String] {
@@ -256,7 +252,8 @@ struct ConstantCollectorTests {
         ], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let declID = try #require(ast.sortedFiles.first?.topLevelDecls.first)
+        let inputFile = try #require(ast.sortedFiles.first { ctx.sourceManager.origin(of: $0.fileID) == .user })
+        let declID = try #require(inputFile.topLevelDecls.first)
         let propertySymbol = try #require(sema.bindings.declSymbols[declID])
         let mapping = collector.collectPropertyConstantInitializers(
             ast: ast,
@@ -278,7 +275,8 @@ struct ConstantCollectorTests {
         ], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let declID = try #require(ast.sortedFiles.first?.topLevelDecls.first)
+        let inputFile = try #require(ast.sortedFiles.first { ctx.sourceManager.origin(of: $0.fileID) == .user })
+        let declID = try #require(inputFile.topLevelDecls.first)
         let propertySymbol = try #require(sema.bindings.declSymbols[declID])
         let mapping = collector.collectPropertyConstantInitializers(
             ast: ast,
@@ -291,3 +289,37 @@ struct ConstantCollectorTests {
     }
 }
 #endif
+
+extension ConstantCollectorTests {
+    @Test
+    func kirReadsOfFoldedFloatingPointPropertiesUseIEEE754() throws {
+        let ctx = try kirContext(from: """
+        val zeroEquality = -0.0f == 0.0f
+        val zeroOrder = -0.0 < 0.0
+        val nanInequality = (0.0f / 0.0f) != (0.0f / 0.0f)
+        val nanOrder = (0.0 / 0.0) >= (0.0 / 0.0)
+        val infinityOrder = (-1.0f / 0.0f) < -1.0f
+
+        fun readZeroEquality() = zeroEquality
+        fun readZeroOrder() = zeroOrder
+        fun readNaNInequality() = nanInequality
+        fun readNaNOrder() = nanOrder
+        fun readInfinityOrder() = infinityOrder
+        """, includeStdlib: false)
+        let kir = try #require(ctx.kir)
+        for (name, expected) in [
+            ("readZeroEquality", true),
+            ("readZeroOrder", false),
+            ("readNaNInequality", true),
+            ("readNaNOrder", false),
+            ("readInfinityOrder", true),
+        ] {
+            let body = try findKIRFunctionBody(named: name, in: kir, interner: ctx.interner)
+            let result = try #require(body.compactMap { instruction -> KIRExprID? in
+                guard case let .returnValue(value) = instruction else { return nil }
+                return value
+            }.first)
+            #expect(kir.arena.expr(result) == .boolLiteral(expected), "Incorrect folded return value for \(name)")
+        }
+    }
+}
