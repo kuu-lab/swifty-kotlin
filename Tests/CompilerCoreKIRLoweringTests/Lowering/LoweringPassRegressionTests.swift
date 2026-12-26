@@ -44,7 +44,6 @@ struct LoweringPassRegressionTests {
         case structuralEq = "kk_structural_eq"
         case structuralNe = "kk_structural_ne"
         case suspendCoroutine = "kk_suspend_coroutine"
-        case tagValueClassBoxWithPayload = "kk_tag_value_class_box_with_payload"
         case withTimeoutOrNull = "kk_with_timeout_or_null"
 
         var name: String {
@@ -517,6 +516,7 @@ struct LoweringPassRegressionTests {
             """,
             """
             package sample3
+            import kotlinx.coroutines.*
             suspend fun delayedValue_3(): Int {
                 delay(1)
                 return 42
@@ -535,6 +535,7 @@ struct LoweringPassRegressionTests {
             """,
             """
             package sample5
+            import kotlinx.coroutines.*
             suspend fun delayedValue_5(v: Int): Int = v
 
             suspend fun outerSuspendHost(value: Int): Int {
@@ -542,10 +543,11 @@ struct LoweringPassRegressionTests {
                 return localSuspendBridge(value)
             }
 
-            fun main_sample5(): Any? = runBlocking(outerSuspendHost)
+            fun main_sample5(): Any? = runBlocking { outerSuspendHost(42) }
             """,
             """
             package sample6
+            import kotlinx.coroutines.*
             import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 
             suspend fun probe(): Any? {
@@ -553,7 +555,7 @@ struct LoweringPassRegressionTests {
                     cont
                 }
             }
-            fun main_sample6(): Any? = runBlocking(probe)
+            fun main_sample6(): Any? = runBlocking { probe() }
             """,
             """
             package sample7

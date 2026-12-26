@@ -165,7 +165,6 @@ extension LoweringPassRegressionTests {
         """
         let callees = try loweredCallees(for: source, function: "sentinelNullableReturn", includeStdlib: false)
         #expect(!callees.contains(RuntimeCall.boxLongNonnullStatic.name))
-        #expect(!callees.contains(RuntimeCall.tagValueClassBoxWithPayload.name))
     }
 
     @Test

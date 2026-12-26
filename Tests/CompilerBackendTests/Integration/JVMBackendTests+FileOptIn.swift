@@ -6,16 +6,77 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func fileOptInEnablesExperimentalCalls() throws {
-        try withWorkspace { root in
-            try runM4("""
-            @file:OptIn(ExampleExperimental::class)
-            @RequiresOptIn annotation class ExampleExperimental
-            @ExampleExperimental fun checked(): Int = 42
-            fun main() { println(checked()) }
-            """, expected: "42\n", mode: .jvmClass, root: root)
+    func bundledContractMarkersRequireTheirIndependentOptIns() {
+        let source = """
+        import kotlin.contracts.ExperimentalContracts
+        import kotlin.contracts.ExperimentalExtendedContracts
+
+        @ExperimentalContracts fun one() = 1
+        @ExperimentalExtendedContracts fun two() = 2
+
+        @OptIn(ExperimentalContracts::class)
+        fun partiallyOptedIn() = one() + two()
+
+        fun noOptIn() = one()
+        """
+        let path = "MarkerNegative.kt"
+        let options = CompilerOptions(
+            moduleName: "ContractMarkerDiagnostics", inputs: [path], outputPath: "/dev/null",
+            emit: .jvmClass, target: .hostDefault(), includeStdlib: false
+        )
+        let frontend = CompilerDriver().runFrontend(options: options, inMemorySources: [path: Data(source.utf8)])
+        let errors = frontend.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 2)
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-OPT-IN" })
+        #expect(errors.contains { $0.message.contains("'kotlin.contracts.ExperimentalContracts'") })
+        #expect(errors.contains { $0.message.contains("'kotlin.contracts.ExperimentalExtendedContracts'") })
+    }
+
+    @Test
+    func mapNullAwareLookupKeepsOptInAndInlineContracts() {
+        let scenarios: [(source: String, code: String, count: Int)] = [
+            ("""
+            fun main() {
+                val values = mutableMapOf<String, Int?>()
+                values.getOrElseIfNull("x") { 1 }
+                values.getOrElseIfMissing("x") { 2 }
+                values.getOrPutIfNull("x") { 3 }
+                values.getOrPutIfMissing("x") { 4 }
+            }
+            """, "KSWIFTK-SEMA-OPT-IN", 4),
+            ("""
+            @file:OptIn(ExperimentalStdlibApi::class)
+            fun badNull(values: MutableMap<String, Int?>): Int {
+                values.getOrPutIfNull("x") { return 1 }
+                return 2
+            }
+            fun badMissing(values: MutableMap<String, Int?>): Int {
+                values.getOrPutIfMissing("x") { return 3 }
+                return 4
+            }
+            """, "KSWIFTK-SEMA-0042", 2),
+            ("""
+            @file:OptIn(ExperimentalStdlibApi::class)
+            fun bad(values: Map<String, Int?>): Int {
+                val assigned: Int
+                values.getOrElseIfMissing("x") { assigned = 1; 2 }
+                return assigned
+            }
+            """, "KSWIFTK-SEMA-0031", 1)
+        ]
+        for (index, scenario) in scenarios.enumerated() {
+            let path = "MapNullAwareDiagnostic\(index).kt"
+            let options = CompilerOptions(
+                moduleName: "MapNullAwareDiagnostics", inputs: [path], outputPath: "/dev/null",
+                emit: .jvmClass, target: .hostDefault(), includeStdlib: false
+            )
+            let frontend = CompilerDriver().runFrontend(options: options, inMemorySources: [path: Data(scenario.source.utf8)])
+            let errors = frontend.diagnostics.filter { $0.severity == .error }
+            #expect(errors.count == scenario.count)
+            #expect(errors.allSatisfy { $0.code == scenario.code })
         }
     }
+
 
     @Test
     func fileOptInIsLimitedToItsFileAndMarkers() throws {
@@ -96,4 +157,106 @@ extension JVMBackendTests {
         }
     }
 }
+
+extension JVMBackendTests {
+    @Test
+    func ownedStdlibExportsPublicOptInAnnotationForJavaAndKotlinConsumers() throws {
+        let library = try ownStdlibLibrary()
+        let official = try m11Runtime()
+        try withWorkspace { root in
+            // This is a public annotation ABI contract, not a callee-name pin.
+            try """
+            import java.util.Arrays;
+            import java.util.stream.Collectors;
+            public class OptInConsumer {
+                public static void main(String[] args) throws Exception {
+                    Class<?> marker = kotlin.OptIn.class;
+                    System.out.println(marker.isAnnotation());
+                    System.out.println(marker.getDeclaredMethod("markerClass").getGenericReturnType().getTypeName());
+                    System.out.println(marker.getDeclaredMethods().length);
+                    System.out.println(marker.getAnnotation(java.lang.annotation.Retention.class).value());
+                    System.out.println(Arrays.stream(marker.getAnnotation(java.lang.annotation.Target.class).value()).map(Enum::name).sorted().collect(Collectors.joining(",")));
+                    System.out.println(marker.getAnnotation(kotlin.annotation.Retention.class).value());
+                    System.out.println(Arrays.stream(marker.getAnnotation(kotlin.annotation.Target.class).allowedTargets()).map(Enum::name).sorted().collect(Collectors.joining(",")));
+                }
+            }
+            """.write(to: root.appendingPathComponent("OptInConsumer.java"), atomically: true, encoding: .utf8)
+            let javaCompile = try jvmTool("javac", ["--release", "8", "-cp", library.path, "OptInConsumer.java"], root: root)
+            try #require(javaCompile.exitCode == 0, "\(javaCompile.stderr)")
+            let reference = try java(["-cp", root.path + ":" + official, "OptInConsumer"])
+            let owned = try java(["-cp", root.path + ":" + library.path, "OptInConsumer"])
+            #expect(reference.exitCode == 0, "\(reference.stderr)")
+            #expect(owned.exitCode == 0, "\(owned.stderr)")
+            #expect(reference.stderr.isEmpty)
+            #expect(owned.stderr.isEmpty)
+            #expect(owned.stdout == reference.stdout)
+            #expect(owned.stdout == """
+            true
+            java.lang.Class<? extends java.lang.annotation.Annotation>[]
+            1
+            SOURCE
+            CONSTRUCTOR,LOCAL_VARIABLE,METHOD,PARAMETER,TYPE
+            SOURCE
+            CLASS,CONSTRUCTOR,EXPRESSION,FILE,FUNCTION,LOCAL_VARIABLE,PROPERTY,PROPERTY_GETTER,PROPERTY_SETTER,TYPEALIAS,VALUE_PARAMETER
+
+            """)
+
+            let annotation = try javap(["-v", "-classpath", library.path, "kotlin.OptIn"])
+            try #require(annotation.exitCode == 0, "\(annotation.stderr)")
+            #expect(annotation.stdout.contains("kotlin.SinceKotlin("))
+            #expect(annotation.stdout.contains(#"version="1.3""#))
+
+            let fileSource = """
+            @file:OptIn(MarkerOne::class, MarkerTwo::class)
+            @RequiresOptIn(level = RequiresOptIn.Level.ERROR)
+            @Retention(AnnotationRetention.BINARY)
+            annotation class MarkerOne
+            @RequiresOptIn(level = RequiresOptIn.Level.ERROR)
+            @Retention(AnnotationRetention.BINARY)
+            annotation class MarkerTwo
+            @MarkerOne @MarkerTwo fun experimentalBoth() = 42
+            fun fromFile() = experimentalBoth()
+            """
+            let declarationSource = """
+            @OptIn(MarkerOne::class, MarkerTwo::class)
+            fun fromPositional() = experimentalBoth()
+            @OptIn(markerClass = [MarkerOne::class, MarkerTwo::class])
+            fun fromNamed() = experimentalBoth()
+            fun main() { println(fromFile()); println(fromPositional()); println(fromNamed()) }
+            """
+            try fileSource.write(to: root.appendingPathComponent("Consumer.kt"), atomically: true, encoding: .utf8)
+            try declarationSource.write(to: root.appendingPathComponent("Declaration.kt"), atomically: true, encoding: .utf8)
+            let candidate = try compile(fileSource, root: root, mode: .jvmClass, inputName: "Consumer.kt", classpath: [library.path], additionalSources: [("Declaration.kt", declarationSource)])
+            try #require(candidate.0 == 0, "\(candidate.1.map(\.message))")
+            let stock = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Consumer.kt", "Declaration.kt", "-d", "stock.jar"], root: root)
+            try #require(stock.exitCode == 0, "\(stock.stderr)")
+            let classes = root.appendingPathComponent("classes")
+            #expect(!FileManager.default.fileExists(atPath: classes.appendingPathComponent("kotlin/OptIn.class").path))
+            for artifact in [classes.path, root.appendingPathComponent("stock.jar").path] {
+                let execution = try java(["-cp", artifact + ":" + library.path, "DeclarationKt"])
+                #expect(execution.exitCode == 0, "\(execution.stderr)")
+                #expect(execution.stdout == "42\n42\n42\n")
+                #expect(execution.stderr.isEmpty)
+                for facade in ["ConsumerKt", "DeclarationKt"] {
+                    let inspection = try javap(["-v", "-classpath", artifact, facade])
+                    try #require(inspection.exitCode == 0, "\(inspection.stderr)")
+                    #expect(!inspection.stdout.contains("kotlin.OptIn("))
+                }
+            }
+
+            let rejectedSource = """
+            @OptIn(MarkerOne::class)
+            fun missingSecond() = experimentalBoth()
+            """
+            try rejectedSource.write(to: root.appendingPathComponent("Rejected.kt"), atomically: true, encoding: .utf8)
+            let rejectedCandidate = try compile(fileSource, root: root, mode: .jvmClass, inputName: "Consumer.kt", classpath: [library.path], additionalSources: [("Rejected.kt", rejectedSource)])
+            #expect(rejectedCandidate.0 != 0)
+            #expect(rejectedCandidate.1.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.message.contains("MarkerTwo") })
+            let rejectedStock = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Consumer.kt", "Rejected.kt", "-d", "rejected-stock.jar"], root: root)
+            #expect(rejectedStock.exitCode != 0)
+            #expect(rejectedStock.stderr.contains("MarkerTwo"))
+        }
+    }
+}
+
 #endif

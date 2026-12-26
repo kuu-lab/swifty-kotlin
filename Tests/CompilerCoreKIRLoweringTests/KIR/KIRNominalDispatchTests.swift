@@ -5,6 +5,55 @@ import Testing
 @Suite
 struct KIRInterfacePropertyDispatchTests {
     @Test
+    func bothAccessorsSkipPrivateAndStaticDirectProperties() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let symbols = fixture.symbols
+        let sema = fixture.sema
+        let iface = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["I"])
+        let base = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Base"])
+        let middle = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Middle"])
+        let leaf = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Leaf"])
+        let direct = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Direct"])
+        let fallback = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["Fallback"])
+        symbols.setDirectSupertypes([iface], for: base)
+        symbols.setDirectSupertypes([base], for: middle)
+        symbols.setDirectSupertypes([middle], for: leaf)
+        symbols.setDirectSupertypes([leaf], for: direct)
+        symbols.setDirectSupertypes([iface], for: fallback)
+        let propertyName = fixture.interner.intern("value")
+
+        func property(owner: SymbolID, visibility: Visibility = .public, flags: SymbolFlags = []) throws -> SymbolID {
+            let fqName = try #require(symbols.symbol(owner)?.fqName)
+            let symbol = symbols.define(
+                kind: .property, name: propertyName, fqName: fqName + [propertyName],
+                declSite: nil, visibility: visibility, flags: flags
+            )
+            symbols.setParentSymbol(owner, for: symbol)
+            return symbol
+        }
+        let requirement = try property(owner: iface)
+        let valid = try property(owner: base)
+        _ = try property(owner: middle, flags: [.static])
+        _ = try property(owner: leaf, visibility: .private)
+        let nearest = try property(owner: direct)
+        _ = try property(owner: fallback, visibility: .private)
+
+        let getter = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["Base", "explicitGet"])
+        let setter = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["Base", "explicitSet"])
+        symbols.setExtensionPropertyGetterAccessor(getter, for: valid)
+        symbols.setExtensionPropertySetterAccessor(setter, for: valid)
+
+        #expect(kirFindOverridePropertyGetter(for: requirement, in: leaf, sema: sema) == getter)
+        #expect(kirFindOverridePropertySetter(for: requirement, in: leaf, sema: sema) == setter)
+        for (owner, selected) in [(direct, nearest), (fallback, requirement)] {
+            #expect(kirFindOverridePropertyGetter(for: requirement, in: owner, sema: sema)
+                    == SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: selected))
+            #expect(kirFindOverridePropertySetter(for: requirement, in: owner, sema: sema)
+                    == SyntheticSymbolScheme.propertySetterAccessorSymbol(for: selected))
+        }
+    }
+
+    @Test
     func continuationContextRetainsRuntimeFallbackGetterSlot() throws {
         let ctx = try semaContext(from: "import kotlin.coroutines.*\nfun read(c: Continuation<Int>): CoroutineContext = c.context\n", includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
