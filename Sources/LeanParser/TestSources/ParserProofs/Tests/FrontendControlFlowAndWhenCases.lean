@@ -837,3 +837,28 @@ end TypeArguments.FFI
 
 end
 end
+
+section
+namespace ParserProofs.Tests.ControlFlowBlocksWire
+
+open ParserProofs.Runtime.ControlFlowBlocks
+
+-- Malformed and empty wire inputs, including a maximal declared count.
+#guard (run ⟨#[]⟩).output == #[0, 0]
+#guard (run ⟨#[0]⟩).output == #[0, 0]
+#guard (run ⟨#[2, 1, 0]⟩).output == #[0, 0]
+#guard (run ⟨#[0, 0, 0]⟩).output == #[0, 0]
+#guard (run ⟨#[18446744073709551615]⟩).output == #[0, 0]
+-- Preserve branch-target order, duplicate-target suppression and last duplicate label.
+#guard (run ⟨#[1, 0, 0]⟩).output == #[1, 0, 0]
+#guard (run ⟨#[2, 3, 8, 1, 8]⟩).output == #[2, 1, 0, 1, 0, 1]
+#guard (run ⟨#[3, 3, 7, 0, 0, 1, 7]⟩).output == #[3, 3, 0, 1, 2, 0, 2, 0, 1, 1, 2]
+#guard (run ⟨#[4, 1, 9, 3, 9, 1, 9, 4, 0]⟩).output == #[2, 1, 0, 0, 1, 1, 0, 1]
+#guard (run ⟨#[3, 2, 99, 0, 0, 4, 0]⟩).output == #[2, 0, 0, 1, 1]
+#guard (run ⟨#[3, 3, 99, 0, 0, 4, 0]⟩).output == #[2, 1, 0, 1, 1, 0, 1]
+#guard (run ⟨#[3, 4, 0, 1, 5, 2, 5]⟩).output == #[2, 1, 0, 1, 1, 1, 1]
+#guard (run ⟨#[4, 1, 5, 0, 0, 1, 5, 2, 5]⟩).output == #[2, 2, 0, 0, 1, 1, 0, 1, 1, 1]
+#guard (run ⟨#[3, 5, 8, 99, 123, 1, 7]⟩).output == #[2, 1, 0, 0, 1, 0, 1]
+
+end ParserProofs.Tests.ControlFlowBlocksWire
+end
