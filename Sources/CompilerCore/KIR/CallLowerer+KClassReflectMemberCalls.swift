@@ -185,25 +185,10 @@ extension CallLowerer {
             instructions: &instructions
         )
 
-        let valueArgs: [KIRExprID] = memberName == "isInstance"
-            ? args.map {
-                driver.lowerExpr(
-                    $0.expr,
-                    ast: ast, sema: sema, arena: arena, interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers,
-                    instructions: &instructions
-                )
-            }
-            : []
-
-        return lowerKClassRuntimeMemberCall(
-            exprID,
-            kclassExpr: kclassExpr,
-            memberName: memberName,
-            valueArgs: valueArgs,
-            sema: sema,
-            arena: arena,
-            interner: interner,
+        return lowerKClassMemberWithArguments(
+            exprID, kclassExpr: kclassExpr, memberName: memberName, args: args,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
     }
@@ -377,6 +362,26 @@ extension CallLowerer {
             instructions: &instructions
         )
 
+        return lowerKClassMemberWithArguments(
+            exprID, kclassExpr: kclassExpr, memberName: memberName, args: args,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
+    }
+
+    private func lowerKClassMemberWithArguments(
+        _ exprID: ExprID,
+        kclassExpr: KIRExprID,
+        memberName: String,
+        args: [CallArgument],
+        ast: ASTModule,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
         let valueArgs: [KIRExprID] = memberName == "isInstance"
             ? args.map {
                 driver.lowerExpr(
@@ -538,12 +543,16 @@ extension CallLowerer {
             ))
         }
 
+        func javaMethodVisibilityFlags(for child: SemanticSymbol) -> Int64 {
+            child.visibility == .public || child.visibility == .internal ? 2 : 0
+        }
+
         for childID in sema.symbols.declaredChildren(of: owner.id) {
             guard let child = sema.symbols.symbol(childID) else { continue }
             switch child.kind {
             case .function:
                 guard let signature = sema.symbols.functionSignature(for: childID) else { continue }
-                let visibilityFlags: Int64 = child.visibility == .public || child.visibility == .internal ? 2 : 0
+                let visibilityFlags = javaMethodVisibilityFlags(for: child)
                 register(
                     name: interner.resolve(child.name),
                     signature: descriptor(parameterTypes: signature.parameterTypes, returnType: signature.returnType),
@@ -551,7 +560,7 @@ extension CallLowerer {
                 )
             case .property:
                 guard let propertyType = sema.symbols.propertyType(for: childID) else { continue }
-                let visibilityFlags: Int64 = child.visibility == .public || child.visibility == .internal ? 2 : 0
+                let visibilityFlags = javaMethodVisibilityFlags(for: child)
                 let propertyName = interner.resolve(child.name)
                 let getterName: String
                 if propertyName.hasPrefix("is"),
@@ -689,20 +698,10 @@ extension CallLowerer {
         let isLocalOrAnonymous = sema.symbols.isLocalDeclSynthetic(classSymbol)
             || sema.symbols.isObjectLiteralSynthetic(classSymbol)
 
-        func lexicallyContainingSymbols(matching predicate: (SemanticSymbol) -> Bool) -> [SemanticSymbol] {
-            guard let classRange = classInfo?.declSite else { return [] }
-            return sema.symbols.allSymbols().compactMap { candidate -> (SemanticSymbol, Int)? in
-                guard candidate.id != classSymbol,
-                      sema.symbols.parentSymbol(for: candidate.id) != classSymbol,
-                      predicate(candidate),
-                      let candidateRange = candidate.declSite,
-                      candidateRange.contains(classRange)
-                else {
-                    return nil
-                }
-                return (candidate, candidateRange.end.offset - candidateRange.start.offset)
-            }
-            .sorted { lhs, rhs in
+        func lexicallyContainingSymbol(matching predicate: (SemanticSymbol) -> Bool) -> SemanticSymbol? {
+            guard let classRange = classInfo?.declSite else { return nil }
+
+            func isOrderedBefore(_ lhs: (SemanticSymbol, Int), _ rhs: (SemanticSymbol, Int)) -> Bool {
                 if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
                 if lhs.0.kind != rhs.0.kind {
                     if lhs.0.kind == .constructor { return true }
@@ -710,7 +709,24 @@ extension CallLowerer {
                 }
                 return lhs.0.id.rawValue < rhs.0.id.rawValue
             }
-            .map(\.0)
+
+            var best: (SemanticSymbol, Int)?
+            for candidate in sema.symbols.allSymbols() {
+                guard candidate.id != classSymbol,
+                      sema.symbols.parentSymbol(for: candidate.id) != classSymbol,
+                      predicate(candidate),
+                      let candidateRange = candidate.declSite,
+                      candidateRange.contains(classRange)
+                else {
+                    continue
+                }
+                let entry = (candidate, candidateRange.end.offset - candidateRange.start.offset)
+                if let current = best, !isOrderedBefore(entry, current) {
+                    continue
+                }
+                best = entry
+            }
+            return best?.0
         }
 
         func namedEnclosingClass() -> SemanticSymbol? {
@@ -737,8 +753,8 @@ extension CallLowerer {
         var enclosingClassName = namedEnclosingClass()
             .map { $0.fqName.map(interner.resolve).joined(separator: ".") }
         if enclosingClassName == nil, isLocalOrAnonymous {
-            enclosingClassName = lexicallyContainingSymbols(matching: { nominalKinds.contains($0.kind) })
-                .first?.fqName.map(interner.resolve).joined(separator: ".")
+            enclosingClassName = lexicallyContainingSymbol(matching: { nominalKinds.contains($0.kind) })?.fqName
+                .map(interner.resolve).joined(separator: ".")
         }
         if enclosingClassName == nil,
            let fileID = sema.symbols.sourceFileID(for: classSymbol) ?? classInfo?.declSite?.start.file {
@@ -768,9 +784,9 @@ extension CallLowerer {
             currentOwner = sema.symbols.parentSymbol(for: owner)
         }
         if enclosingMember == nil, isLocalOrAnonymous {
-            enclosingMember = lexicallyContainingSymbols(matching: {
+            enclosingMember = lexicallyContainingSymbol(matching: {
                 $0.kind == .function || $0.kind == .constructor
-            }).first
+            })
         }
 
         var memberMetadata: (kind: Int64, name: String, signature: String)? = nil

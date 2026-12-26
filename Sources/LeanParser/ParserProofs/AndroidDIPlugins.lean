@@ -481,11 +481,6 @@ namespace ParserProofs.MetroQualifierKey
 def commaByte : UInt8 := 0x2C
 def equalsByte : UInt8 := 0x3D
 def minusByte : UInt8 := 0x2D
-def zeroByte : UInt8 := 0x30
-
-def digitByte (digit : Nat) : UInt8 :=
-  UInt8.ofNat (0x30 + digit)
-
 def decimalDigits (value : Nat) : List UInt8 :=
   (toString value).toUTF8.data.toList
 
@@ -518,9 +513,6 @@ mutual
     | mk (name : List UInt8) (value : QValue)
     deriving Repr
 end
-
-def elementName : QElement → List UInt8
-  | .mk name _ => name
 
 def readBE32Bytes (b0 b1 b2 b3 : UInt8) : Nat :=
   b0.toNat * 16777216 + b1.toNat * 65536 + b2.toNat * 256 + b3.toNat
@@ -615,37 +607,6 @@ end
 def parseAnnotation (bytes : List UInt8) : Option (List UInt8 × List QElement × List UInt8) :=
   parseAnnotationFuel (2 * bytes.length + 2) bytes
 
-def byteListLess : List UInt8 → List UInt8 → Bool
-  | [], [] => false
-  | [], _ :: _ => true
-  | _ :: _, [] => false
-  | x :: xs, y :: ys =>
-    if x == y then byteListLess xs ys else x < y
-
-def insertElement (element : QElement) : List QElement → List QElement
-  | [] => [element]
-  | x :: rest =>
-    if byteListLess (elementName element) (elementName x) then
-      element :: x :: rest
-    else
-      x :: insertElement element rest
-
-def sortElements : List QElement → List QElement
-  | [] => []
-  | x :: rest => insertElement x (sortElements rest)
-
-def replaceOrAppendElement (element : QElement) : List QElement → List QElement
-  | [] => [element]
-  | x :: rest =>
-    if elementName x == elementName element then
-      element :: rest
-    else
-      x :: replaceOrAppendElement element rest
-
-def mergeElements : List QElement → List QElement → List QElement
-  | [], acc => acc
-  | x :: rest, acc => mergeElements rest (replaceOrAppendElement x acc)
-
 def intercalateComma : List (List UInt8) → List UInt8
   | [] => []
   | [x] => x
@@ -655,7 +616,7 @@ private def insertEncodedPair (pair : List UInt8 × List UInt8) :
     List (List UInt8 × List UInt8) → List (List UInt8 × List UInt8)
   | [] => [pair]
   | x :: rest =>
-    if byteListLess pair.1 x.1 then
+    if pair.1.lex x.1 then
       pair :: x :: rest
     else
       x :: insertEncodedPair pair rest
@@ -709,8 +670,6 @@ end
 def encodeAnnotation (descriptor : List UInt8) (elements : List QElement) : List UInt8 :=
   encodeValue (.annotation descriptor elements)
 
-private def utf8Bytes (text : String) : List UInt8 := text.toUTF8.toList
-
 /-- Canonicalize a serialized qualifier annotation. Input elements are already
     in default-then-explicit order; replacement of a duplicate key here is what
     makes an explicit value override the default before deterministic sorting. -/
@@ -721,33 +680,34 @@ def canonicalQualifierKey (bytes : List UInt8) : Option (List UInt8) := do
   else
     none
 
-theorem replaceOrAppendElement_overrides_matching_key
-    (pre post : List QElement) (oldElem newElem : QElement)
-    (hPre : ∀ x ∈ pre, elementName x ≠ elementName newElem)
-    (hMatch : elementName oldElem = elementName newElem) :
-    replaceOrAppendElement newElem (pre ++ oldElem :: post) = pre ++ newElem :: post := by
+theorem replaceOrAppendEncodedPair_overrides_matching_key
+    (pre post : List (List UInt8 × List UInt8)) (oldPair newPair : List UInt8 × List UInt8)
+    (hPre : ∀ x ∈ pre, x.1 ≠ newPair.1)
+    (hMatch : oldPair.1 = newPair.1) :
+    replaceOrAppendEncodedPair newPair (pre ++ oldPair :: post) = pre ++ newPair :: post := by
   induction pre with
   | nil =>
-    simp [replaceOrAppendElement, hMatch]
+    simp [replaceOrAppendEncodedPair, hMatch]
   | cons head tail ih =>
-    have hHead : elementName head ≠ elementName newElem := hPre head (by simp)
-    have hTail : ∀ x ∈ tail, elementName x ≠ elementName newElem := fun x hx => hPre x (by simp [hx])
-    simp [replaceOrAppendElement, hHead, ih hTail]
+    have hHead : head.1 ≠ newPair.1 := hPre head (by simp)
+    have hTail : ∀ x ∈ tail, x.1 ≠ newPair.1 := fun x hx => hPre x (by simp [hx])
+    simp [replaceOrAppendEncodedPair, hHead, ih hTail]
 
-private theorem insertElement_length (element : QElement) (elements : List QElement) :
-    (insertElement element elements).length = elements.length + 1 := by
+private theorem insertEncodedPair_length (pair : List UInt8 × List UInt8)
+    (elements : List (List UInt8 × List UInt8)) :
+    (insertEncodedPair pair elements).length = elements.length + 1 := by
   induction elements with
   | nil => rfl
   | cons x rest ih =>
-    unfold insertElement
+    unfold insertEncodedPair
     split <;> simp [ih]
 
-theorem sortElements_length (elements : List QElement) :
-    (sortElements elements).length = elements.length := by
+theorem sortEncodedPairs_length (elements : List (List UInt8 × List UInt8)) :
+    (sortEncodedPairs elements).length = elements.length := by
   induction elements with
   | nil => rfl
   | cons x rest ih =>
-    simp [sortElements, insertElement_length, ih]
+    simp [sortEncodedPairs, insertEncodedPair_length, ih]
 
 theorem canonicalQualifierKey_rejects_trailing_bytes
     (bytes desc tail : List UInt8) (elems : List QElement)

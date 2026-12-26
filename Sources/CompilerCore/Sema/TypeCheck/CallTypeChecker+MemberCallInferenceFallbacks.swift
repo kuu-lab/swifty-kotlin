@@ -394,14 +394,6 @@ extension CallTypeChecker {
         )))
     }
 
-    func numericCompanionConstant(
-        typeName: String,
-        memberName: String) -> (TypeID, KIRExprKind)? {
-        switch (typeName, memberName) {
-        default: return nil
-        }
-    }
-
     func extractCValueCStructContentType(
         _ receiverType: TypeID,
         sema: SemaModule,

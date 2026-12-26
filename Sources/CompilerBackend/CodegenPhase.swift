@@ -190,21 +190,6 @@ public final class CodegenPhase: CompilerPhase {
         if bitcodePath != nil {
             try fm.createDirectory(atPath: outputDir + "/bitcode", withIntermediateDirectories: true)
         }
-        // Bundled stdlib functions appear in every source-backed compilation unit. Use
-        // linkonce_odr there so the linker can deduplicate them. A stdlib artifact is the
-        // provider of those symbols, however; keeping its definitions externally visible
-        // prevents an O2 global-DCE pass from removing entry points that only consumers call.
-        let bundledFileIDs = Set(ctx.sourceManager.fileIDs()
-            .filter { ctx.sourceManager.origin(of: $0)?.isBundledStdlib == true }
-            .map(\.rawValue))
-        let bundledSymbolIDs: Set<SymbolID> = ctx.sema.map { sema in
-            Set(sema.symbols.allSymbols()
-                .filter { sym in
-                    guard let declSite = sym.declSite else { return false }
-                    return bundledFileIDs.contains(declSite.start.file.rawValue)
-                }
-                .map(\.id))
-        } ?? []
         let relativeObjectPaths: [String]
         if ctx.options.target.isWasm {
             // On wasm the artifact's .o is never linked (`LinkPhase` bypasses
@@ -223,7 +208,12 @@ public final class CodegenPhase: CompilerPhase {
                 fileFacadeNamesByFileID: fileFacadeNamesByFileID,
                 reflectionMetadataRecords: reflectionMetadataRecords,
                 reflectionMetadataSymbolPrefix: reflectionMetadataSymbolPrefix,
-                linkOnceODRSymbols: ctx.options.stdlibOnly ? [] : bundledSymbolIDs,
+                linkOnceODRSymbols: Self.libraryLinkOnceODRSymbols(
+                    stdlibOnly: ctx.options.stdlibOnly,
+                    sourceManager: ctx.sourceManager,
+                    symbols: ctx.sema?.symbols
+                ),
+                reportPartitionPlan: ctx.options.frontendFlags.contains("report-native-partition-plan"),
                 bitcodeOutputPath: bitcodePath
             )
             ctx.storeGeneratedObjectPath(outputDir + "/" + (relativeObjectPaths.first ?? "objects/\(ctx.options.moduleName)_0.o"))
@@ -293,6 +283,28 @@ public final class CodegenPhase: CompilerPhase {
         try manifestString.write(to: URL(fileURLWithPath: manifestPath), atomically: true, encoding: .utf8)
     }
 
+    // Bundled stdlib functions appear in every source-backed compilation unit.
+    // Use linkonce_odr there so the linker can deduplicate them. The stdlib
+    // artifact itself provides those symbols, so its definitions must remain
+    // externally visible. Do not build the discarded set for that producer.
+    static func libraryLinkOnceODRSymbols(
+        stdlibOnly: Bool,
+        sourceManager: SourceManager,
+        symbols: SymbolTable?
+    ) -> Set<SymbolID> {
+        guard !stdlibOnly, let symbols else { return [] }
+        let bundledFileIDs = Set(sourceManager.fileIDs()
+            .filter { sourceManager.origin(of: $0)?.isBundledStdlib == true }
+            .map(\.rawValue))
+        return Set(symbols.allSymbols()
+            .lazy
+            .filter { sym in
+                guard let declSite = sym.declSite else { return false }
+                return bundledFileIDs.contains(declSite.start.file.rawValue)
+            }
+            .map(\.id))
+    }
+
     private func makeBackend(ctx: CompilationContext) throws -> LLVMBackend {
         return try LLVMBackend(
             target: ctx.options.target,
@@ -303,6 +315,7 @@ public final class CodegenPhase: CompilerPhase {
             phaseTimer: ctx.phaseTimer,
             parallelJobs: ctx.options.codegenWorkers,
             maxInstructionsPerObjectPartition: ctx.options.codegenPartitionInstructions,
+            profileLinuxLLVMProcessLock: ctx.options.frontendFlags.contains("time-llvm-lock"),
             session: session ?? LLVMBackendSession()
         )
     }
@@ -384,6 +397,14 @@ public final class CodegenPhase: CompilerPhase {
         let mangler = NameMangler()
         let functionLinkNamesBySymbol = functionLinkInfo.functionLinkNamesBySymbol
         var calleeEncodingCache = InlineCalleeEncodingCache(interner: ctx.interner)
+        let isWasm = ctx.options.target.isWasm
+        // Keep default and Wasm writes synchronous. Opt-in Native payload
+        // batches retain canonical serial planning and at most two writers.
+        var payloadWriter: InlineKIRPayloadWriter? = !isWasm
+            && ctx.options.frontendJobs > 1
+            && ctx.options.frontendFlags.contains("inline-kir-parallel-writes")
+            ? InlineKIRPayloadWriter(directory: URL(fileURLWithPath: outputDir))
+            : nil
 
         func writeKirbin(function: KIRFunction, mangled: String) throws {
             let fileName = MetadataEncoder.inlineKIRFileName(for: mangled)
@@ -420,13 +441,16 @@ public final class CodegenPhase: CompilerPhase {
             """
             // emitLibrary recreated this directory and has not published its
             // manifest. Each body need not create and rename a temporary file.
-            try content.write(to: URL(fileURLWithPath: filePath), atomically: false, encoding: .utf8)
+            if payloadWriter != nil {
+                try payloadWriter?.append(name: fileName, content: content)
+            } else {
+                try content.write(to: URL(fileURLWithPath: filePath), atomically: false, encoding: .utf8)
+            }
         }
 
         var initBodyFunctions: [KIRFunction] = []
         var standaloneBodyFunctions: [KIRFunction] = []
         var serializedSymbols: Set<SymbolID> = []
-        let isWasm = ctx.options.target.isWasm
         for decl in module.arena.declarations {
             // Native artifacts only serialize inline functions. Do not resolve
             // a name for every other function in a full stdlib module.
@@ -486,6 +510,8 @@ public final class CodegenPhase: CompilerPhase {
                 }
             }
         }
+
+        try payloadWriter?.finish()
 
         // On wasm the artifact's .o is never linked, so functions that
         // init-family or standalone bodies call (object constructors, direct
