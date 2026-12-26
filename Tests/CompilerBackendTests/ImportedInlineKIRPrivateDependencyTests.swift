@@ -172,7 +172,27 @@ struct ImportedInlineKIRPrivateDependencyTests {
         let answer = try #require(records.first { $0.fqName == "inlinefixture.answer" })
         let inlineBody = library.appendingPathComponent("inline-kir")
             .appendingPathComponent(MetadataEncoder.inlineKIRFileName(for: answer.mangledName))
-        #expect(FileManager.default.fileExists(atPath: inlineBody.path))
+        let bodyBytes = try Data(contentsOf: inlineBody)
+        let body = try #require(String(data: bodyBytes, encoding: .utf8))
+        let answerName = Data("answer".utf8).base64EncodedString()
+        #expect(body.hasPrefix("version=2\nnameB64=\(answerName)\n"))
+        #expect(body.contains("\nbody:\n"))
+        let seedName = Data("inlinefixture.seed".utf8).base64EncodedString()
+        #expect(body.contains(" symbolFQNameB64=\(seedName)"))
+        #expect(Data(body.utf8) == bodyBytes)
+
+        // Even when the payload files exist, an unpublished (or interrupted)
+        // library must never be admitted by the consumer without its manifest.
+        let manifest = library.appendingPathComponent("manifest.json")
+        let unpublishedManifest = directory.appendingPathComponent("unpublished.json")
+        try FileManager.default.moveItem(at: manifest, to: unpublishedManifest)
+        let diagnostics = DiagnosticEngine()
+        let unpublished = DataFlowSemaPhase().resolveLibraryManifestInfo(
+            libraryDir: library.path, currentTarget: .wasmWASI, diagnostics: diagnostics
+        )
+        #expect(!unpublished.isValid)
+        #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LIB-0015" })
+        try FileManager.default.moveItem(at: unpublishedManifest, to: manifest)
 
         let consumerSource = directory.appendingPathComponent("Main.kt")
         try """
@@ -227,7 +247,7 @@ struct ImportedInlineKIRPrivateDependencyTests {
                 let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
                 defer { try? FileManager.default.removeItem(atPath: output) }
                 let context = makeCompilationContext(
-                    inputs: [path], emit: .executable, outputPath: output, searchPaths: [libraryPath]
+                    inputs: [path], emit: .executable, outputPath: output, searchPaths: [libraryPath], includeStdlib: true
                 )
                 try runToLowering(context)
                 try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
@@ -243,7 +263,7 @@ struct ImportedInlineKIRPrivateDependencyTests {
                 import dependencies.*
                 fun invalid() { println(\(access)) }
                 """) { path in
-                    let context = makeCompilationContext(inputs: [path], searchPaths: [libraryPath])
+                    let context = makeCompilationContext(inputs: [path], searchPaths: [libraryPath], includeStdlib: true)
                     try runSema(context)
                     #expect(context.diagnostics.hasError, "Implementation dependencies must remain inaccessible")
                 }
@@ -284,7 +304,7 @@ struct ImportedInlineKIRPrivateDependencyTests {
                 let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
                 defer { try? FileManager.default.removeItem(atPath: output) }
                 let context = makeCompilationContext(
-                    inputs: [path], emit: .executable, outputPath: output, searchPaths: [libraryPath]
+                    inputs: [path], emit: .executable, outputPath: output, searchPaths: [libraryPath], includeStdlib: true
                 )
                 try runToLowering(context)
                 try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
@@ -299,7 +319,7 @@ struct ImportedInlineKIRPrivateDependencyTests {
             import privateabi.render
             fun invalid(): String = render(0)
             """) { path in
-                let context = makeCompilationContext(inputs: [path], searchPaths: [libraryPath])
+                let context = makeCompilationContext(inputs: [path], searchPaths: [libraryPath], includeStdlib: true)
                 try runSema(context)
                 #expect(context.diagnostics.hasError, "The helper must remain inaccessible to source consumers")
             }

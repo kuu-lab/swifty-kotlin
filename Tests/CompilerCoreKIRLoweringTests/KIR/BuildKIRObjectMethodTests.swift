@@ -257,6 +257,64 @@ extension BuildKIRRegressionTests {
 }
 
 extension BuildKIRRegressionTests {
+    @Test
+    func objectAnyOverrideRegistrationKeepsIndependentSlots() throws {
+        let ctx = try kirContext(from: """
+        object Both {
+            override fun equals(other: Any?): Boolean = false
+            override fun hashCode(): Int = 42
+        }
+        object EqualsOnly {
+            override fun equals(other: Any?): Boolean = false
+        }
+        object HashOnly {
+            override fun hashCode(): Int = 42
+        }
+        object Neither {}
+        fun main() {
+            val both: Any = Both
+            val equals: Any = EqualsOnly
+            val hashCode: Any = HashOnly
+            val neither: Any = Neither
+        }
+        """, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        let functions = findAllKIRFunctions(in: module)
+        for (name, hasEquals, hasHashCode) in [
+            ("Both", true, true), ("EqualsOnly", true, false),
+            ("HashOnly", false, true), ("Neither", false, false),
+        ] {
+            let owner = try #require(ctx.symbol(name))
+            let initializer = try #require(functions.first { function in
+                kirCalls(to: .objectNew, in: function.body, interner: ctx.interner).contains { call in
+                    guard let result = call.result else { return false }
+                    return function.body.contains(.storeGlobal(value: result, symbol: owner))
+                }
+            })
+            let objectValue = try #require(kirCalls(to: .objectNew, in: initializer.body, interner: ctx.interner).compactMap(\.result).first {
+                initializer.body.contains(.storeGlobal(value: $0, symbol: owner))
+            })
+            let slots: [(String, String, Bool)] = [
+                ("equals", "kk_object_register_equals_override", hasEquals),
+                ("hashCode", "kk_object_register_hashcode_override", hasHashCode),
+            ]
+            let registrations = kirCalls(in: initializer.body).filter { call in
+                call.arguments.first == objectValue &&
+                    slots.contains { ctx.interner.resolve(call.callee) == $0.1 }
+            }
+            #expect(registrations.map { ctx.interner.resolve($0.callee) } == slots.filter { $0.2 }.map { $0.1 })
+            for (registration, slot) in zip(registrations, slots.filter { $0.2 }) {
+                try #require(registration.arguments.count == 2)
+                #expect(registration.arguments.first == objectValue)
+                #expect(!registration.canThrow)
+                let method = try #require(sema.symbols.lookup(fqName: [name, slot.0].map(ctx.interner.intern)))
+                let pointer = registration.arguments[1]
+                #expect(initializer.body[..<registration.index].contains(.constValue(result: pointer, value: .symbolRef(method))))
+            }
+        }
+    }
+
     @Test func samWrapperEqualsHashCodeRegisterErasedOverrides() throws {
         let ctx = try kirContext(from: """
         fun interface E {

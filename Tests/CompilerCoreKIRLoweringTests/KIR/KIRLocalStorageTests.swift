@@ -551,16 +551,16 @@ struct LocalLateinitTests {
                                     fqName: [interner.intern("U")], declSite: nil, visibility: .private)
         let firstType = types.make(.typeParam(TypeParamType(symbol: first, nullability: .nonNull)))
         let secondType = types.make(.typeParam(TypeParamType(symbol: second, nullability: .nonNull)))
-        #expect(!lateinitLocalTypeIsDefinitelyNonNull(firstType, sema: sema))
+        #expect(!lateinitTypeIsDefinitelyNonNull(firstType, sema: sema))
         symbols.setTypeParameterUpperBounds([firstType], for: first)
-        #expect(!lateinitLocalTypeIsDefinitelyNonNull(firstType, sema: sema))
+        #expect(!lateinitTypeIsDefinitelyNonNull(firstType, sema: sema))
         symbols.setTypeParameterUpperBounds([secondType], for: first)
         symbols.setTypeParameterUpperBounds([firstType], for: second)
-        #expect(!lateinitLocalTypeIsDefinitelyNonNull(firstType, sema: sema))
+        #expect(!lateinitTypeIsDefinitelyNonNull(firstType, sema: sema))
         symbols.setTypeParameterUpperBounds([firstType, types.anyType], for: second)
-        #expect(lateinitLocalTypeIsDefinitelyNonNull(firstType, sema: sema))
+        #expect(lateinitTypeIsDefinitelyNonNull(firstType, sema: sema))
         let nullableFirst = types.make(.typeParam(TypeParamType(symbol: first, nullability: .nullable)))
-        #expect(!lateinitLocalTypeIsDefinitelyNonNull(nullableFirst, sema: sema))
+        #expect(!lateinitTypeIsDefinitelyNonNull(nullableFirst, sema: sema))
     }
 }
 #endif

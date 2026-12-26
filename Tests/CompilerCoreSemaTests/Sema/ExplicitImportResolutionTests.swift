@@ -394,6 +394,121 @@ struct ExplicitImportResolutionTests {
     }
 
     @Test
+    func bundledExceptionConstructorAndUseBindingsFromArtifact() throws {
+        let source = """
+        package golden.sema
+
+        // KSP-795: AutoCloseable.closeFinally preserves the primary exception and
+        // suppresses a close exception when use() closes a failing resource.
+
+        class ThrowingResource(private val throwOnClose: Boolean) : AutoCloseable {
+            override fun close() {
+                if (throwOnClose) throw IllegalStateException("close")
+            }
+        }
+
+        fun useWithoutPrimary(): String {
+            return try {
+                ThrowingResource(true).use { "body" }
+            } catch (e: Throwable) {
+                e.message ?: "null"
+            }
+        }
+
+        fun useWithPrimary(): Throwable {
+            return try {
+                ThrowingResource(true).use {
+                    throw IllegalStateException("primary")
+                }
+            } catch (e: Throwable) {
+                e
+            }
+        }
+
+        fun useWithNullReceiver(): String {
+            val resource: AutoCloseable? = null
+            return resource.use { if (it == null) "null" else "resource" }
+        }
+
+
+        fun fromNoArg(): IllegalArgumentException = IllegalArgumentException()
+
+        fun fromMessage(message: String?): IllegalArgumentException = IllegalArgumentException(message)
+
+        fun fromCause(cause: Throwable?): IllegalArgumentException = IllegalArgumentException(cause)
+
+        fun fromMessageCause(message: String?, cause: Throwable?): IllegalArgumentException =
+            IllegalArgumentException(message, cause)
+
+        fun main() {
+            val message: String? = "argument"
+            val exceptionCause: Throwable? = Exception("cause")
+            println(fromNoArg().message ?: "null")
+            println(fromMessage(message).message ?: "null")
+            println(fromCause(exceptionCause).cause?.message ?: "null")
+            println(fromMessageCause(message, exceptionCause).cause?.message ?: "null")
+        }
+
+
+        fun noSuchElementExceptionNoArg(): NoSuchElementException = NoSuchElementException()
+
+        fun noSuchElementExceptionMessage(message: String?): NoSuchElementException =
+            NoSuchElementException(message)
+
+        fun catchNoSuchElementException(): String =
+            try {
+                throw NoSuchElementException("empty")
+            } catch (e: NoSuchElementException) {
+                e.message ?: "null"
+            }
+        """
+        let ctx = try context(source: source, useArtifact: true)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let throwableSymbol = try #require(ctx.symbol("kotlin.Throwable"))
+        let throwable = sema.types.make(.classType(ClassType(
+            classSymbol: throwableSymbol, args: [], nullability: .nonNull
+        )))
+        let string = sema.types.stringType
+        let nullableString = sema.types.makeNullable(string)
+        let nullableThrowable = sema.types.makeNullable(throwable)
+        let constructors: [String: [TypeID]] = [
+            "IllegalArgumentException()": [],
+            "IllegalArgumentException(message)": [nullableString],
+            "IllegalArgumentException(cause)": [nullableThrowable],
+            "IllegalArgumentException(message, cause)": [nullableString, nullableThrowable],
+            "NoSuchElementException()": [],
+            "NoSuchElementException(message)": [nullableString],
+            "NoSuchElementException(\"empty\")": [nullableString],
+        ]
+        var observedConstructors: Set<String> = []
+        var useResults: [TypeID] = []
+        for (expression, binding) in sema.bindings.callBindings {
+            guard let range = ast.arena.exprRange(expression),
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  let symbol = sema.symbols.symbol(binding.chosenCallee)
+            else { continue }
+            let spelling = String(ctx.sourceManager.slice(range))
+            if let expected = constructors[spelling] {
+                let signature = try #require(sema.symbols.functionSignature(for: symbol.id))
+                #expect(symbol.kind == .constructor)
+                #expect(signature.parameterTypes == expected)
+                observedConstructors.insert(spelling)
+            }
+            let fqName = symbol.fqName.map(ctx.interner.resolve).joined(separator: ".")
+            if fqName == "kotlin.use" {
+                useResults.append(try #require(sema.bindings.exprTypes[expression]))
+            }
+        }
+        #expect(observedConstructors == Set(constructors.keys))
+        #expect(useResults.count == 3)
+        #expect(useResults.filter { $0 == string }.count == 2)
+        #expect(useResults.filter { $0 == throwable }.count == 1)
+    }
+
+    @Test
     func unknownJavaUtilExceptionImportRemainsUnresolved() throws {
         let source = """
         import java.util.KUU2296UnknownException
@@ -423,6 +538,57 @@ struct ExplicitImportResolutionTests {
         let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0027")
         #expect(diagnostics.count == 1, "Expected the object wildcard import to be rejected: \(ctx.diagnostics.diagnostics)")
         #expect(diagnostics.first?.message == "Cannot import on demand from object 'Holder'.")
+    }
+
+    @Test
+    func explicitlyImportedMathConstantsResolveInArtifactMode() throws {
+        let source = """
+        package golden.sema
+
+        import kotlin.math.E
+        import kotlin.math.PI
+
+        fun readE(): Double = E
+        fun readPI(): Double = PI
+        fun copyE(): Double { val copied = E; return copied }
+        fun copyPI(): Double { val copied = PI; return copied }
+        fun rawBitsE(): Long = E.toRawBits()
+        fun rawBitsPI(): Long = PI.toRawBits()
+        """
+        let ctx = try context(source: source, useArtifact: true)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+
+        var constantReferences: [String: Int] = [:]
+        var rawBitsCalls = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(id, in: ctx) else { continue }
+            switch ast.arena.expr(id) {
+            case let .nameRef(name, _):
+                let spelling = ctx.interner.resolve(name)
+                guard spelling == "E" || spelling == "PI" else { continue }
+                let target = try #require(sema.bindings.identifierSymbol(for: id))
+                let declaration = try #require(sema.symbols.symbol(target))
+                #expect(declaration.kind == .property)
+                #expect(declaration.fqName.map(ctx.interner.resolve) == ["kotlin", "math", spelling])
+                #expect(sema.bindings.exprType(for: id) == sema.types.doubleType)
+                constantReferences[spelling, default: 0] += 1
+            case let .memberCall(receiver, name, _, _, _) where ctx.interner.resolve(name) == "toRawBits":
+                let target = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+                let declaration = try #require(sema.symbols.symbol(target))
+                #expect(declaration.fqName.map(ctx.interner.resolve) == ["kotlin", "toRawBits"])
+                #expect(sema.bindings.exprType(for: receiver) == sema.types.doubleType)
+                #expect(sema.bindings.exprType(for: id) == sema.types.longType)
+                rawBitsCalls += 1
+            default:
+                break
+            }
+        }
+        #expect(constantReferences == ["E": 3, "PI": 3])
+        #expect(rawBitsCalls == 2)
     }
 
     /// KUU-4008: `import java.lang.Math.*` must contribute the JDK static

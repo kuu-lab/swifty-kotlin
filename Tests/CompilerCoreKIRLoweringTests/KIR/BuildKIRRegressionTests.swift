@@ -141,8 +141,11 @@ struct BuildKIRRegressionTests {
         let source = """
         inline fun add(a: Int, b: Int) = a + b
         suspend fun susp(v: Int) = v
-        fun chooser(flag: Boolean, n: Int) = when (flag) { true -> n + 1, false -> n - 1, else -> n }
-        fun main() {
+        fun chooser(flag: Boolean, n: Int) = when (flag) {
+            true -> n + 1
+            false -> n - 1
+        }
+        suspend fun main() {
             add(1, 2)
             susp(3)
             chooser(true, 4)

@@ -41,6 +41,9 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         decimalValue = randomPrimeDecimal(bitLength, random)
     }
 
+    private fun signedInteger(negative: Boolean, magnitude: String): BigInteger =
+        if (magnitude == "0") ZERO else BigInteger(if (negative) "-" + magnitude else magnitude)
+
     public fun add(other: BigInteger): BigInteger {
         val leftNegative = decimalValue[0] == '-'
         val rightNegative = other.decimalValue[0] == '-'
@@ -48,10 +51,7 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         val rightMagnitude = magnitudeOf(other.decimalValue)
         if (leftNegative == rightNegative) {
             val sum = addMagnitudes(leftMagnitude, rightMagnitude)
-            if (sum == "0") {
-                return ZERO
-            }
-            return BigInteger(if (leftNegative) "-" + sum else sum)
+            return signedInteger(leftNegative, sum)
         }
         val order = compareMagnitudes(leftMagnitude, rightMagnitude)
         if (order == 0) {
@@ -63,7 +63,7 @@ public class BigInteger : Number(), Comparable<BigInteger> {
             subtractMagnitudes(rightMagnitude, leftMagnitude)
         }
         val negative = if (order > 0) leftNegative else rightNegative
-        return BigInteger(if (negative) "-" + difference else difference)
+        return signedInteger(negative, difference)
     }
 
     public fun subtract(other: BigInteger): BigInteger = add(other.negate())
@@ -93,11 +93,8 @@ public class BigInteger : Number(), Comparable<BigInteger> {
             magnitudeOf(decimalValue),
             magnitudeOf(divisor.decimalValue)
         )[0]
-        if (quotient == "0") {
-            return ZERO
-        }
         val negative = (decimalValue[0] == '-') != (divisor.decimalValue[0] == '-')
-        return BigInteger(if (negative) "-" + quotient else quotient)
+        return signedInteger(negative, quotient)
     }
 
     public fun remainder(divisor: BigInteger): BigInteger {
@@ -108,10 +105,7 @@ public class BigInteger : Number(), Comparable<BigInteger> {
             magnitudeOf(decimalValue),
             magnitudeOf(divisor.decimalValue)
         )[1]
-        if (remainder == "0") {
-            return ZERO
-        }
-        return BigInteger(if (decimalValue[0] == '-') "-" + remainder else remainder)
+        return signedInteger(decimalValue[0] == '-', remainder)
     }
 
     public fun divideAndRemainder(divisor: BigInteger): Array<BigInteger> {
@@ -123,10 +117,8 @@ public class BigInteger : Number(), Comparable<BigInteger> {
             magnitudeOf(divisor.decimalValue)
         )
         val negative = (decimalValue[0] == '-') != (divisor.decimalValue[0] == '-')
-        val quotient = if (results[0] == "0") ZERO else
-            BigInteger(if (negative) "-" + results[0] else results[0])
-        val remainder = if (results[1] == "0") ZERO else
-            BigInteger(if (decimalValue[0] == '-') "-" + results[1] else results[1])
+        val quotient = signedInteger(negative, results[0])
+        val remainder = signedInteger(decimalValue[0] == '-', results[1])
         return arrayOf(quotient, remainder)
     }
 
@@ -685,19 +677,7 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         if (decimalValue[0] != '-') {
             return bits
         }
-        index = 0
-        while (index < width) {
-            bits[index] = 1 - bits[index]
-            index++
-        }
-        var carry = 1
-        index = 0
-        while (index < width && carry != 0) {
-            val value = bits[index] + carry
-            bits[index] = value and 1
-            carry = value shr 1
-            index++
-        }
+        negateBits(bits)
         return bits
     }
 }
@@ -870,6 +850,16 @@ private fun compareMagnitudes(first: String, second: String): Int {
     return 0
 }
 
+private fun reversedText(chars: CharArray, length: Int): String {
+    val result = CharArray(length)
+    var index = 0
+    while (index < length) {
+        result[index] = chars[length - 1 - index]
+        index++
+    }
+    return result.concatToString()
+}
+
 private fun addMagnitudes(first: String, second: String): String {
     val digits = CharArray(maxOf(first.length, second.length) + 1)
     var firstIndex = first.length - 1
@@ -890,13 +880,7 @@ private fun addMagnitudes(first: String, second: String): String {
         carry = sum / 10
         length++
     }
-    val result = CharArray(length)
-    var index = 0
-    while (index < length) {
-        result[index] = digits[length - 1 - index]
-        index++
-    }
-    return result.concatToString()
+    return reversedText(digits, length)
 }
 
 private fun subtractMagnitudes(first: String, second: String): String {
@@ -924,13 +908,7 @@ private fun subtractMagnitudes(first: String, second: String): String {
     while (length > 1 && digits[length - 1] == '0') {
         length--
     }
-    val result = CharArray(length)
-    var index = 0
-    while (index < length) {
-        result[index] = digits[length - 1 - index]
-        index++
-    }
-    return result.concatToString()
+    return reversedText(digits, length)
 }
 
 private fun multiplyByDigit(magnitude: String, digit: Int): String {
@@ -967,7 +945,6 @@ private fun divideMagnitudes(dividend: String, divisor: String): Array<String> {
     }
     var remainder = "0"
     val quotient = CharArray(dividend.length)
-    var quotientLength = 0
     var index = 0
     while (index < dividend.length) {
         remainder = if (remainder == "0") {
@@ -987,20 +964,13 @@ private fun divideMagnitudes(dividend: String, divisor: String): Array<String> {
                 high = mid - 1
             }
         }
-        quotient[quotientLength] = ('0'.code + digit).toChar()
-        quotientLength++
+        quotient[index] = ('0'.code + digit).toChar()
         if (digit != 0) {
             remainder = subtractMagnitudes(remainder, multiplyByDigit(divisor, digit))
         }
         index++
     }
-    val result = CharArray(quotientLength)
-    var resultIndex = 0
-    while (resultIndex < quotientLength) {
-        result[resultIndex] = quotient[resultIndex]
-        resultIndex++
-    }
-    return arrayOf(canonicalMagnitude(result.concatToString()), remainder)
+    return arrayOf(canonicalMagnitude(quotient.concatToString()), remainder)
 }
 
 private fun digitsToMagnitude(digits: IntArray, length: Int): String {
@@ -1059,32 +1029,28 @@ private fun bitsToMagnitude(bits: IntArray): String {
     return digitsToMagnitude(digits, length)
 }
 
+private fun negateBits(bits: IntArray) {
+    var carry = 1
+    var index = 0
+    while (index < bits.size) {
+        val value = (1 - bits[index]) + carry
+        bits[index] = value and 1
+        carry = value shr 1
+        index++
+    }
+}
+
 private fun signedBitsToDecimal(bits: IntArray): String {
     if (bits.isEmpty() || bits[bits.size - 1] == 0) {
         return bitsToMagnitude(bits)
     }
-    val inverted = IntArray(bits.size)
-    var index = 0
-    while (index < bits.size) {
-        inverted[index] = 1 - bits[index]
-        index++
-    }
-    var carry = 1
-    index = 0
-    while (index < inverted.size && carry != 0) {
-        val value = inverted[index] + carry
-        inverted[index] = value and 1
-        carry = value shr 1
-        index++
-    }
+    val inverted = bits.copyOf()
+    negateBits(inverted)
     val magnitude = bitsToMagnitude(inverted)
     return if (magnitude == "0") "0" else "-" + magnitude
 }
 
-private fun twosComplementToDecimal(bytes: ByteArray): String {
-    if (bytes.isEmpty()) {
-        throw NumberFormatException("Zero length BigInteger")
-    }
+private fun bytesToBits(bytes: ByteArray): IntArray {
     val bits = IntArray(bytes.size * 8)
     var index = 0
     while (index < bits.size) {
@@ -1092,6 +1058,14 @@ private fun twosComplementToDecimal(bytes: ByteArray): String {
         bits[index] = (byte ushr (index % 8)) and 1
         index++
     }
+    return bits
+}
+
+private fun twosComplementToDecimal(bytes: ByteArray): String {
+    if (bytes.isEmpty()) {
+        throw NumberFormatException("Zero length BigInteger")
+    }
+    val bits = bytesToBits(bytes)
     return signedBitsToDecimal(bits)
 }
 
@@ -1099,13 +1073,7 @@ private fun signMagnitudeToDecimal(signum: Int, magnitude: ByteArray): String {
     if (signum < -1 || signum > 1) {
         throw NumberFormatException("Invalid signum value")
     }
-    val bits = IntArray(magnitude.size * 8)
-    var index = 0
-    while (index < bits.size) {
-        val byte = magnitude[magnitude.size - 1 - index / 8].toInt()
-        bits[index] = (byte ushr (index % 8)) and 1
-        index++
-    }
+    val bits = bytesToBits(magnitude)
     val result = bitsToMagnitude(bits)
     if (result == "0") {
         return "0"
@@ -1185,11 +1153,5 @@ private fun toRadixDigits(magnitude: String, radix: Int): String {
             length--
         }
     }
-    val result = CharArray(count)
-    var index = 0
-    while (index < count) {
-        result[index] = chars[count - 1 - index]
-        index++
-    }
-    return result.concatToString()
+    return reversedText(chars, count)
 }

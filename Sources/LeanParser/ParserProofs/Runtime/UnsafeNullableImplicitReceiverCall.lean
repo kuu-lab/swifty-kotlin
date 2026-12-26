@@ -18,7 +18,7 @@ structure Input where
 structure Result where
   action : UnsafeAction
 
--- @describe word
+-- @describe scalar
 def run (input : Input) : Result :=
   let facts : UnsafeFacts := {
     supplyingNullability := input.supplyingNullability

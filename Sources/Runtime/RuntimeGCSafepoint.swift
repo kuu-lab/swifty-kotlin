@@ -118,15 +118,14 @@ final class RuntimeGCSafepointCoordinator: @unchecked Sendable {
         condition.lock()
         defer { condition.unlock() }
         let depth = abs(state)
-        let existing = mutators[id]
-        if existing == nil {
-            waitForResetIfInactive(id)
-        }
-        let mutator = existing ?? Mutator(depth: depth + 1, parked: true)
-        if existing == nil {
-            mutators[id] = mutator
-        } else {
+        let mutator: Mutator
+        if let existing = mutators[id] {
+            mutator = existing
             mutator.depth = depth + 1
+        } else {
+            waitForResetIfInactive(id)
+            mutator = Mutator(depth: depth + 1, parked: true)
+            mutators[id] = mutator
         }
         waitForOtherCollector(id, mutator: mutator)
         mutator.parked = false
