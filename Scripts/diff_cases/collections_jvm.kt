@@ -3543,7 +3543,59 @@ private fun caseSequenceRunningReductions() {
     }
 }
 
+private class MapListObserved(private val source: Map<String, Int?>, private val mode: Int): Map<String, Int?> {
+    var trace = ""
+    private var sizeReads = 0
+    override val size: Int get() {
+        trace += "size;"
+        if (sizeReads++ > 0 && mode == 4) error("second size")
+        if (mode == 1) return 1
+        if (mode == 2) return 2
+        return source.size
+    }
+    override val entries: Set<Map.Entry<String, Int?>> get() {
+        trace += "entries;"
+        return object: AbstractSet<Map.Entry<String, Int?>>() {
+            override val size: Int get() = source.entries.size
+            override fun iterator(): Iterator<Map.Entry<String, Int?>> {
+                trace += "iterator;"
+                val delegate = source.entries.iterator()
+                var hasReads = 0
+                return object: Iterator<Map.Entry<String, Int?>> {
+                    override fun hasNext(): Boolean {
+                        trace += "has;"
+                        if (hasReads++ > 0 && mode == 3) error("second has")
+                        return delegate.hasNext()
+                    }
+                    override fun next(): Map.Entry<String, Int?> {
+                        trace += "next;"
+                        return delegate.next()
+                    }
+                }
+            }
+        }
+    }
+    override val keys: Set<String> get() = source.keys
+    override val values: Collection<Int?> get() = source.values
+    override fun get(key: String): Int? = source[key]
+    override fun isEmpty(): Boolean = source.isEmpty()
+    override fun containsKey(key: String): Boolean = source.containsKey(key)
+    override fun containsValue(value: Int?): Boolean = source.containsValue(value)
+}
+
 private fun caseMapEntryToPair() {
+    for (mode in 0..4) {
+        val data: Map<String, Int?> = when (mode) {
+            1, 4 -> linkedMapOf("a" to null, "b" to 2)
+            2 -> emptyMap()
+            else -> mapOf("a" to null)
+        }
+        val observed = MapListObserved(data, mode)
+        val source: Map<String, Int?> = observed
+        try { println(source.toList()) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(observed.trace)
+    }
     val values = linkedMapOf("a" to 1, "b" to 2)
     for (entry in values.entries) {
         val item = entry.toPair()
