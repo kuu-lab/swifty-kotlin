@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Focused regression tests: exact Git snapshot, conservative classification, receipts."""
+import copy
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+
+from inventory_executable_tests import audit_file, inventory, sha, swift_mask
+
+SWIFT = '''@Suite
+struct Examples {
+    @Test
+    func literal() throws {
+        let source = """
+        fun main() { println(42) }
+        """
+        try assertKotlinOutput(source, moduleName: "Literal", expected: "42\\n")
+    }
+
+    @Test func shared() throws {
+        let source = try diffCaseSource("shared.kt", file: #filePath)
+        try assertKotlinOutput(source, moduleName: "Fixture", expected: "42\\n")
+    }
+
+    @Test
+    func sourceOnly() throws {
+        let source = """
+        fun main() { println(42) }
+        """
+        try assertKotlinOutput(source, moduleName: "SourceOnly", expected: "42\\n", allowDefaultStdlibLibrary: false)
+    }
+
+    @Test(arguments: [0, 2])
+    func matrix(opt: Int) throws {
+        try assertKotlinOutput("fun main() {}", moduleName: "Matrix", expected: "")
+    }
+
+    @Test
+    func mixed() throws {
+        let source = try diffCaseSource("shared.kt")
+        try assertKotlinOutput(source, moduleName: "Fixture", expected: "42\\n")
+        #expect(abiCalls.contains("example"))
+    }
+
+    @Test
+    func missingFixture() throws {
+        let source = try diffCaseSource("missing.kt")
+        try assertKotlinOutput(source, moduleName: "Fixture", expected: "42\\n")
+    }
+
+    @Test
+    func missingModuleName() throws {
+        let source = try diffCaseSource("shared.kt")
+        try assertKotlinOutput(source, expected: "42\\n")
+    }
+
+    @Test
+    func ignored() {
+        // assertKotlinOutput("example")
+        let string = "diffCaseSource"
+        /* runRuntimeParity */
+    }
+
+    @Test
+    func multilineExpected() throws {
+        try assertKotlinOutput(
+            """
+            fun main() { println(42) }
+            """,
+            moduleName: "Multiline",
+            expected: """
+            42
+            """ + "\\n"
+        )
+    }
+}
+'''
+ROOT = "Tests/CompilerBackendTests/Examples.swift"
+FIXTURE = "Tests/SharedFixtures/Kotlin/shared.kt"
+DESTINATION = "Scripts/diff_cases/test.kt"
+KOTLIN = "fun main() { println(42) }"
+
+
+class InventoryTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = Path(self.tmp.name)
+        self.git("init", "-q")
+        self.write(ROOT, SWIFT)
+        self.write(FIXTURE, KOTLIN)
+        self.write(DESTINATION, KOTLIN)
+        self.write("Tests/CompilerBackendTests/Fixtures/not_a_test.swift", SWIFT)
+        self.write("Tests/CompilerCoreTests/Contract.swift", SWIFT)
+        self.git("add", ".")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
+        self.pin = self.git("rev-parse", "HEAD").strip()
+
+    def git(self, *args):
+        return subprocess.check_output(["git", "-C", str(self.repo), *args], text=True)
+
+    def write(self, path, body):
+        target = self.repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(body, encoding="utf-8")
+
+    def audit(self, receipts=()):
+        return inventory(str(self.repo), self.pin, receipts)
+
+    def rows(self, report):
+        return {row["method"]: row for row in report["records"] if row["path"] == ROOT}
+
+    def test_quote_mask_preserves_original_offsets(self):
+        from inventory_executable_tests import swift_mask
+
+        prefix, suffix = "π🚋 code ", " tail"
+        for literal in ('"a\\"b"', '#"raw \\" quote"#', '##"""multi\nline"""##',
+                        '/* nested /* comment */ end */', '// comment\n'):
+            masked = "".join("\n" if c == "\n" else " " for c in literal)
+            self.assertEqual(swift_mask(prefix + literal + suffix), prefix + masked + suffix)
+        for incomplete in ('"unfinished', '##"unfinished#', '/* nested /* unfinished'):
+            self.assertEqual(swift_mask(prefix + incomplete), prefix + " " * len(incomplete))
+
+    def test_snapshot_and_narrow_cases(self):
+        original = self.audit()
+        self.write(ROOT, "worktree changed but not committed")
+        self.assertEqual(original, self.audit())
+        rows = self.rows(original)
+        self.assertEqual(set(rows), {"literal", "shared", "sourceOnly", "matrix", "mixed", "missingFixture", "missingModuleName", "multilineExpected"})
+        self.assertEqual(original["swift_files_scanned"], 2)
+        for name in ("literal", "shared", "multilineExpected"):
+            self.assertEqual(rows[name]["status"], "needs-receipt")
+            self.assertEqual(rows[name]["kotlin_source_sha256"], sha(KOTLIN))
+            self.assertEqual(rows[name]["expected_stdout_sha256"], sha("42\n"))
+        self.assertEqual(rows["shared"]["fixture_path"], FIXTURE)
+        self.assertIsNone(rows["literal"]["fixture_path"])
+        self.assertEqual(rows["literal"]["module_name"], "Literal")
+        self.assertEqual(rows["literal"]["stdlib_profile"], "compiler-default-unresolved")
+        self.assertEqual(rows["shared"]["module_name"], "Fixture")
+        self.assertEqual(rows["multilineExpected"]["module_name"], "Multiline")
+        for name in ("sourceOnly", "matrix", "mixed", "missingFixture", "missingModuleName"):
+            self.assertEqual(rows[name]["status"], "retain-review")
+        for row in original["records"]:
+            if row["target"] != "CompilerBackendTests":
+                self.assertEqual(row["status"], "retain-review")
+
+    def test_audit_file_masks_source_once(self):
+        # Marker-positive and marker-negative sources each scan once.
+        for source in (SWIFT, "// assertKotlinOutput()"):
+            with patch("inventory_executable_tests.swift_mask", wraps=swift_mask) as mask:
+                rows = audit_file(self.pin, ROOT, source, lambda _: None)
+                mask.assert_called_once_with(source)
+            self.assertEqual(bool(rows), source == SWIFT)
+
+    def receipt(self, row):
+        receipt = {k: row[k] for k in ("id", "commit", "method_sha256", "kotlin_source_sha256", "expected_stdout_sha256", "module_name")}
+        receipt.update(destination=DESTINATION, destination_sha256=sha(KOTLIN),
+                       owner="reviewed fixture", backend="native", stock_version="2.4.20",
+                       jdk_major=21, compiler_commit=row["commit"], target_triple="x86_64-unknown-linux",
+                       destination_case="main", stdlib_profile="full",
+                       compiler_sha256="a" * 64, stdlib_artifact_sha256="b" * 64,
+                       stock_compiler_sha256="c" * 64, stock_runtime_sha256="d" * 64)
+        receipt["runs"] = []
+        for lane in ("stock", "original", "destination"):
+            for opt in (0, 2):
+                receipt["runs"].append(dict(lane=lane, optimization=opt, exit=0, compile_exit=0,
+                                            case_stdout_sha256=sha("42\n"), stderr_sha256=sha(""),
+                                            stdlib_mode="artifact", stdlib_profile="full", module_name=row["module_name"], stdlib_artifact_sha256="b" * 64,
+                                            whole_suite_passed=True, destination_case="main",
+                                            target_triple="x86_64-unknown-linux",
+                                            compiler_sha256=("c" if lane == "stock" else "a") * 64,
+                                            runtime_sha256="d" * 64))
+        return receipt
+
+    def test_receipts_fail_closed(self):
+        row = self.rows(self.audit())["literal"]
+        receipt = self.receipt(row)
+        self.assertEqual(self.rows(self.audit([receipt]))["literal"]["status"], "receipt-matched")
+        for key in ("commit", "method_sha256", "kotlin_source_sha256", "expected_stdout_sha256",
+                    "destination_sha256", "compiler_sha256", "stock_runtime_sha256", "owner",
+                    "compiler_commit", "jdk_major", "target_triple", "destination_case", "module_name", "stdlib_profile"):
+            invalid = copy.deepcopy(receipt)
+            invalid[key] = ""
+            self.assertNotEqual(self.rows(self.audit([invalid]))["literal"]["status"], "receipt-matched", key)
+        for key, value in (("exit", 1), ("compile_exit", 1), ("stderr_sha256", sha("failure")), ("stdlib_artifact_sha256", "e" * 64),
+                           ("whole_suite_passed", False), ("stdlib_mode", "source"), ("optimization", 1),
+                           ("compiler_sha256", "e" * 64), ("target_triple", "arm64-apple-darwin"),
+                           ("destination_case", "other"), ("stdlib_profile", "minimal")):
+            invalid = copy.deepcopy(receipt)
+            invalid["runs"][-1][key] = value
+            self.assertNotEqual(self.rows(self.audit([invalid]))["literal"]["status"], "receipt-matched", key)
+        invalid = copy.deepcopy(receipt)
+        invalid["runs"][2]["module_name"] = "DifferentModule"
+        self.assertNotEqual(self.rows(self.audit([invalid]))["literal"]["status"], "receipt-matched")
+        invalid = copy.deepcopy(receipt)
+        invalid["runs"][2]["stdlib_profile"] = "minimal"
+        self.assertNotEqual(self.rows(self.audit([invalid]))["literal"]["status"], "receipt-matched")
+        invalid = copy.deepcopy(receipt)
+        invalid["runs"].pop()
+        self.assertNotEqual(self.rows(self.audit([invalid]))["literal"]["status"], "receipt-matched")
+        with self.assertRaisesRegex(ValueError, "duplicate receipt"):
+            self.audit([receipt, receipt])
+        invalid = copy.deepcopy(receipt)
+        invalid["id"] = "absent"
+        self.assertEqual(self.audit([invalid])["unmatched_receipt_ids"], ["absent"])
+
+
+if __name__ == "__main__":
+    unittest.main()

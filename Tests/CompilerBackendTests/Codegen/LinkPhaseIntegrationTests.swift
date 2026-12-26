@@ -44,7 +44,8 @@ struct LinkPhaseIntegrationTests {
                     moduleName: "StoredValuesApp",
                     emit: .executable,
                     outputPath: outputPath,
-                    searchPaths: [libraryPath]
+                    searchPaths: [libraryPath],
+                    includeStdlib: true
                 )
                 try runToKIR(ctx)
                 try LoweringPhase().run(ctx)
@@ -90,7 +91,8 @@ struct LinkPhaseIntegrationTests {
                     moduleName: "ObjectHandleInitApp",
                     emit: .executable,
                     outputPath: outputPath,
-                    searchPaths: [libraryPath]
+                    searchPaths: [libraryPath],
+                    includeStdlib: true
                 )
                 try runToKIR(ctx)
                 try LoweringPhase().run(ctx)
@@ -285,6 +287,7 @@ struct LinkPhaseIntegrationTests {
                 moduleName: "PrelinkedRuntimeLink",
                 emit: .executable,
                 outputPath: outputPath,
+                includeStdlib: true,
                 stdlibLibraryPath: stdlibPath
             )
             try runToKIR(ctx)
@@ -342,7 +345,8 @@ struct LinkPhaseIntegrationTests {
                     moduleName: "ExternalLazyInitApp",
                     emit: .executable,
                     outputPath: outputPath,
-                    searchPaths: [libraryPath]
+                    searchPaths: [libraryPath],
+                    includeStdlib: true
                 )
                 try runToKIR(appCtx)
                 try LoweringPhase().run(appCtx)
@@ -370,7 +374,8 @@ struct LinkPhaseIntegrationTests {
                 inputs: [libraryPath],
                 moduleName: "ExtDemo",
                 emit: .library,
-                outputPath: libraryBase
+                outputPath: libraryBase,
+                includeStdlib: true
             )
             try runToKIR(libraryCtx)
             try LoweringPhase().run(libraryCtx)
@@ -394,7 +399,8 @@ struct LinkPhaseIntegrationTests {
                     moduleName: "CrossModuleApp",
                     emit: .executable,
                     outputPath: outputPath,
-                    searchPaths: [libraryBase + ".kklib"]
+                    searchPaths: [libraryBase + ".kklib"],
+                    includeStdlib: true
                 )
                 try runToKIR(appCtx)
                 try LoweringPhase().run(appCtx)
@@ -412,7 +418,7 @@ struct LinkPhaseIntegrationTests {
     func testLinkPhaseReportsMissingMainAndCanLinkExecutable() throws {
         try withTemporaryFile(contents: "fun notMain() = 0") { path in
             let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "NoMain", emit: .executable, outputPath: out)
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "NoMain", emit: .executable, outputPath: out, includeStdlib: true)
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
             try CodegenPhase().run(ctx)
@@ -470,7 +476,8 @@ struct LinkPhaseIntegrationTests {
                 inputs: [path],
                 moduleName: "MemberLocalMain",
                 emit: .executable,
-                outputPath: outputPath
+                outputPath: outputPath,
+                includeStdlib: true
             )
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
@@ -492,7 +499,7 @@ struct LinkPhaseIntegrationTests {
         """
         try withTemporaryFile(contents: source) { path in
             let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "TopLevelThrow", emit: .executable, outputPath: out)
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "TopLevelThrow", emit: .executable, outputPath: out, includeStdlib: true)
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
             try CodegenPhase().run(ctx)
@@ -535,7 +542,7 @@ struct LinkPhaseIntegrationTests {
         try withTemporaryFile(contents: source) { path in
             let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
             defer { try? FileManager.default.removeItem(atPath: out) }
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "UncaughtReport", emit: .executable, outputPath: out)
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "UncaughtReport", emit: .executable, outputPath: out, includeStdlib: true)
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
             try CodegenPhase().run(ctx)
@@ -578,7 +585,7 @@ struct LinkPhaseIntegrationTests {
         try withTemporaryFile(contents: source) { path in
             let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
             defer { try? FileManager.default.removeItem(atPath: out) }
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "UncaughtChains", emit: .executable, outputPath: out)
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "UncaughtChains", emit: .executable, outputPath: out, includeStdlib: true)
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
             try CodegenPhase().run(ctx)
@@ -628,7 +635,7 @@ struct LinkPhaseIntegrationTests {
         try withTemporaryFile(contents: source) { path in
             let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
             defer { try? FileManager.default.removeItem(atPath: out) }
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "UncaughtCircular", emit: .executable, outputPath: out)
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "UncaughtCircular", emit: .executable, outputPath: out, includeStdlib: true)
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
             try CodegenPhase().run(ctx)
@@ -681,7 +688,7 @@ struct LinkPhaseIntegrationTests {
         try withTemporaryFile(contents: source) { path in
             let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
             defer { try? FileManager.default.removeItem(atPath: out) }
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "UncaughtFormat", emit: .executable, outputPath: out)
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "UncaughtFormat", emit: .executable, outputPath: out, includeStdlib: true)
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
             try CodegenPhase().run(ctx)
@@ -769,7 +776,8 @@ struct LinkPhaseIntegrationTests {
                     inputs: [path],
                     moduleName: testCase.module,
                     emit: .executable,
-                    outputPath: out
+                    outputPath: out,
+                    includeStdlib: true
                 )
                 try runToKIR(ctx)
                 try LoweringPhase().run(ctx)
@@ -829,7 +837,8 @@ struct LinkPhaseIntegrationTests {
                 inputs: [path],
                 moduleName: "CoroutineMainExitStatus",
                 emit: .executable,
-                outputPath: out
+                outputPath: out,
+                includeStdlib: true
             )
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
@@ -922,7 +931,8 @@ struct LinkPhaseIntegrationTests {
                 moduleName: "App",
                 emit: .executable,
                 outputPath: outputPath,
-                searchPaths: [libraryDir.path, workspaceDir.path]
+                searchPaths: [libraryDir.path, workspaceDir.path],
+                includeStdlib: true
             )
             try runToKIR(appCtx)
             try LoweringPhase().run(appCtx)
@@ -943,13 +953,13 @@ struct LinkPhaseIntegrationTests {
 
     @Test
     func testLinkPhaseSkipsForObjectEmitMode() throws {
-        let objectCtx = makeCompilationContext(inputs: [], moduleName: "SkipLink", emit: .object)
+        let objectCtx = makeCompilationContext(inputs: [], moduleName: "SkipLink", emit: .object, includeStdlib: true)
         try LinkPhase().run(objectCtx)
     }
 
     @Test
     func testLinkPhaseFailsWhenObjectIsMissingForExecutable() throws {
-        let missingObjectCtx = makeCompilationContext(inputs: [], moduleName: "MissingObj", emit: .executable)
+        let missingObjectCtx = makeCompilationContext(inputs: [], moduleName: "MissingObj", emit: .executable, includeStdlib: true)
         #expect(throws: (any Error).self) {
             try LinkPhase().run(missingObjectCtx)
         }
@@ -960,7 +970,7 @@ struct LinkPhaseIntegrationTests {
         let tempObjectURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".o")
         try Data().write(to: tempObjectURL)
 
-        let noKirCtx = makeCompilationContext(inputs: [], moduleName: "NoKir", emit: .executable)
+        let noKirCtx = makeCompilationContext(inputs: [], moduleName: "NoKir", emit: .executable, includeStdlib: true)
         noKirCtx.generatedObjectPath = tempObjectURL.path
         #expect(throws: (any Error).self) {
             try LinkPhase().run(noKirCtx)
@@ -1059,7 +1069,8 @@ struct LinkPhaseIntegrationTests {
                 inputs: [path],
                 moduleName: "ExtensionOutput",
                 emit: .executable,
-                outputPath: outputPath
+                outputPath: outputPath,
+                includeStdlib: true
             )
 
             try runToKIR(ctx)
@@ -1093,7 +1104,8 @@ struct LinkPhaseIntegrationTests {
                 inputs: [path],
                 moduleName: "ObjectSuffixOutput",
                 emit: .executable,
-                outputPath: outputPath
+                outputPath: outputPath,
+                includeStdlib: true
             )
 
             try runToKIR(ctx)
@@ -1231,7 +1243,8 @@ struct LinkPhaseIntegrationTests {
                 inputs: [path],
                 moduleName: "StringFormatBoxes",
                 emit: .executable,
-                outputPath: outputPath
+                outputPath: outputPath,
+                includeStdlib: true
             )
 
             try runToKIR(ctx)
@@ -1263,7 +1276,8 @@ struct LinkPhaseIntegrationTests {
                 inputs: [path],
                 moduleName: "StringFormatScientific",
                 emit: .executable,
-                outputPath: outputPath
+                outputPath: outputPath,
+                includeStdlib: true
             )
 
             try runToKIR(ctx)

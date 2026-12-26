@@ -1,12 +1,101 @@
+// DIFF_EXPECT_STDERR_EMPTY
 import java.util.ArrayDeque
 import java.io.SequenceInputStream
 import java.io.IOException
 import java.util.LinkedList
 
+private class ReadTextFailAfterRead : java.io.Reader() {
+    var calls = 0
+    var closed = false
+    override fun read(cbuf: CharArray, off: Int, len: Int): Int {
+        calls++
+        if (calls == 1) { cbuf[off] = 'x'; return 1 }
+        throw IOException("Reader failure")
+    }
+    override fun close() { closed = true }
+}
+private fun caseReaderReadTextChecked() {
+    val reader = java.io.StringReader("hello")
+    println(reader.readText())
+    println(reader.readText() == "")
+    reader.close()
+    try { reader.readText(); println("closed-accepted") } catch (e: IOException) { println("closed") }
+    val wrapped = java.io.BufferedReader(java.io.StringReader("α😀β"))
+    println(wrapped.readText())
+    wrapped.close()
+    try { wrapped.readText(); println("closed-accepted") } catch (e: IOException) { println("closed") }
+    val failure = ReadTextFailAfterRead()
+    try { failure.readText(); println("failure-accepted") } catch (e: IOException) { println(e.message) }
+    println(failure.calls)
+    println(failure.closed)
+}
+
+private class CatchIdentityScope {
+    class Throwable : kotlin.Exception("shadow")
+}
+private typealias CatchIdentityBuiltin = kotlin.Throwable
+
+private fun caseNominalThrowableCatchIdentity() {
+    fun select(own: Boolean): String = try {
+        if (own) throw CatchIdentityScope.Throwable()
+        throw IllegalStateException("other")
+    } catch (error: CatchIdentityScope.Throwable) {
+        "shadow"
+    } catch (error: CatchIdentityBuiltin) {
+        "builtin"
+    }
+    println(select(true))
+    println(select(false))
+}
+
 fun caseCaughtExceptionClass(): String = try {
     throw IllegalArgumentException("bad input")
 } catch (failure: IllegalArgumentException) {
     failure.javaClass.simpleName
+}
+
+private inline fun <R> withReturningTryAndCleanup(block: () -> R, finish: (Throwable?) -> Unit): R {
+    var primary: Throwable? = null
+    try { return block() }
+    catch (failure: Throwable) { primary = failure; throw failure }
+    finally { finish(primary) }
+}
+private class InlineCleanupFailure(val failure: Throwable) {
+    fun close() { throw failure }
+}
+private fun closeDuringInlineCleanup(marker: InlineCleanupFailure, primary: Throwable?) {
+    if (primary != null) {
+        try { marker.close() }
+        catch (_: Throwable) {}
+        return
+    }
+    marker.close()
+}
+private fun caseThrowFromInlineReturnCleanup() {
+    val failure = Throwable("close")
+    val marker = InlineCleanupFailure(failure)
+    try { withReturningTryAndCleanup({ "body" }) { closeDuringInlineCleanup(marker, it) } }
+    catch (caught: Throwable) { println(if (caught === failure) "caught" else "bad") }
+}
+
+private class CancellationCatchScope {
+    class CancellationException : kotlin.Exception("shadow")
+}
+private typealias BuiltinCancellationCatch = kotlin.coroutines.cancellation.CancellationException
+
+private fun caseNominalCancellationCatchIdentity() {
+    fun select(own: Boolean): String = try {
+        if (own) throw CancellationCatchScope.CancellationException()
+        throw BuiltinCancellationCatch("cancel")
+    } catch (error: CancellationCatchScope.CancellationException) {
+        "shadow"
+    } catch (error: BuiltinCancellationCatch) {
+        "builtin"
+    } catch (error: kotlin.Throwable) {
+        "other"
+    }
+    println(select(true))
+    println(select(false))
 }
 
 private fun caseMigratedPlatformCallResultsCarryJvmCheckNotNullMessage() {
@@ -318,6 +407,62 @@ private inline fun invokeThrowableCallback(callback: (String) -> Unit) {
     callback("value")
 }
 
+class Return(val value:Int):RuntimeException(null,null,false,false)
+class KotloxReturn(val value: Any?) : RuntimeException(null, null, false, false)
+class DisabledSuppression(message: String?, cause: Throwable?) :
+    RuntimeException(message, cause, false, true)
+class DisabledStackTrace(message: String?, cause: Throwable?) :
+    RuntimeException(message, cause, true, false)
+class EnabledOptions(message: String?, cause: Throwable?) :
+    RuntimeException(message, cause, true, true)
+class CauseOnly(cause: Throwable?) : RuntimeException(cause)
+class TwoArgument(message: String?, cause: Throwable?) : RuntimeException(message, cause)
+
+private fun caseRuntimeExceptionConstructorOptions() {
+    try {
+        throw Return(3)
+    } catch (e: Return) {
+        println(e.value)
+        println(e.message)
+    }
+
+    try {
+        throw KotloxReturn(3)
+    } catch (e: KotloxReturn) {
+        println(e.value)
+        println(e.message)
+    }
+
+    val cause = IllegalArgumentException("root cause")
+    val disabledSuppression = DisabledSuppression("disabled", cause)
+    disabledSuppression.addSuppressed(IllegalStateException("ignored"))
+    println(disabledSuppression.message)
+    println(disabledSuppression.cause === cause)
+    println(disabledSuppression.getSuppressed().size)
+    println(disabledSuppression.getStackTrace().size > 0)
+
+    val disabledStackTrace = DisabledStackTrace("no stack", cause)
+    disabledStackTrace.addSuppressed(IllegalStateException("kept"))
+    println(disabledStackTrace.message)
+    println(disabledStackTrace.cause === cause)
+    println(disabledStackTrace.getSuppressed().size)
+    println(disabledStackTrace.getStackTrace().size)
+
+    val enabledOptions = EnabledOptions("enabled", cause)
+    enabledOptions.addSuppressed(IllegalStateException("kept"))
+    println(enabledOptions.message)
+    println(enabledOptions.getSuppressed().size)
+    println(enabledOptions.getStackTrace().size > 0)
+
+    val causeOnly = CauseOnly(cause)
+    println(causeOnly.message == cause.toString())
+    println(causeOnly.cause === cause)
+
+    val twoArgument = TwoArgument("two argument", cause)
+    println(twoArgument.message)
+    println(twoArgument.cause === cause)
+}
+
 private fun caseThrowableMessageAndCauseVirtualDispatch() {
     println("[throwable_message_and_cause_virtual_dispatch]")
     try {
@@ -482,6 +627,24 @@ private fun caseThrowingCallInCatchBodyRunsFinallyBeforeOuterCatch() {
     println("done")
 }
 
+private fun <R> useThroughCallback(resource: java.io.Closeable, block: (java.io.Closeable) -> R): R =
+    resource.use(block)
+
+private fun caseCloseableCallbackSuppression() {
+    val primary = Throwable("callback")
+    val close = Throwable("close")
+    val resource = object : java.io.Closeable {
+        override fun close() { throw close }
+    }
+    try {
+        useThroughCallback(resource) { throw primary }
+    } catch (caught: Throwable) {
+        val suppressed = caught.suppressed
+        println(if (caught === primary) "primary" else "wrong failure")
+        println(if (suppressed.size == 1 && suppressed[0] === close) "close suppressed" else "missing suppression")
+    }
+}
+
 private fun caseAutoCloseableFactory() {
     var closed = 0
     val resource: AutoCloseable = AutoCloseable {
@@ -504,6 +667,7 @@ private fun caseNullableAutoCloseableUse() {
         if (resource == null) "missing" else "bad"
     }
     println(missingResult)
+    println(missing?.use { "unexpected safe block" } ?: "safe skipped")
     println("closed:" + closed)
 
     val present: AutoCloseable? = AutoCloseable {
@@ -555,11 +719,29 @@ private fun caseAutoCloseableCloseFinallyExceptions() {
     }
 }
 
+private class LocalUseResource : AutoCloseable {
+    var closed = false
+    override fun close() { closed = true }
+}
+
+private fun LocalUseResource.use(action: (LocalUseResource) -> String): String =
+    "local:" + action(this)
+
+private fun caseLocalUseExtension() {
+    val resource = LocalUseResource()
+    println(resource.use(action = { if (it.closed) "closed" else "open" }))
+    println(if (resource.closed) "automatically closed" else "left open")
+}
+
 private class NamedThrowable(message: String?) : Throwable(message)
 private class NoArgThrowable : Throwable()
 private class MessageCauseThrowable(message: String?, cause: Throwable?) : Throwable(message, cause)
 private class OverridingThrowable : Throwable("base") {
     override fun toString(): String = "override"
+}
+
+class CodedException(val code: Int) : Exception() {
+    override val message: String get() = "code=$code"
 }
 
 private fun caseArtifactThrowableSubclassToString() {
@@ -571,6 +753,10 @@ private fun caseArtifactThrowableSubclassToString() {
     val overriddenAny: Any = OverridingThrowable()
 
     println(NamedThrowable("subclass").toString())
+    val codedAsAny: Any = CodedException(4)
+    println(codedAsAny.toString())
+    val codedAsThrowable: Throwable = CodedException(5)
+    println(codedAsThrowable.toString())
     println(noArgAny.toString())
     println(noArgAny is Throwable)
     println(messageCause.toString())
@@ -581,7 +767,50 @@ private fun caseArtifactThrowableSubclassToString() {
     println(overriddenAny.toString())
 }
 
+inline fun fixtureCapturedInvokeBlock(block: () -> Int): Int = block()
+inline fun fixtureCapturedNested(block: () -> Int): Int = fixtureCapturedInvokeBlock(block)
+
+fun fixtureCapturedCapturedResult(): Int {
+    val captured = 5
+    try {
+        return fixtureCapturedNested { captured + 2 }
+    } finally {
+        println("finally")
+    }
+}
+
+fun fixtureCapturedCaughtResult(): Int {
+    try {
+        return fixtureCapturedNested { throw IllegalStateException("boom") }
+    } catch (e: IllegalStateException) {
+        println("caught")
+        return -1
+    } finally {
+        println("finally")
+    }
+}
+
+private fun caseFixtureInlineCapturedTryFinally() {
+    println(fixtureCapturedCapturedResult())
+    println(fixtureCapturedCaughtResult())
+}
+
+// KUU-564: A Nothing-valued runCatching result must infer the fallback type.
+private fun caseResultNothingFallback() {
+    println(runCatching { error("boom") }.getOrElse { -2 })
+    println(runCatching { error("boom") }.onFailure { println("onf " + it.message) }.getOrElse { -4 })
+}
+
 fun main() {
+    println("[result_nothing_get_or_else]")
+    caseResultNothingFallback()
+    caseCapturedCallbackExceptions()
+    println("[inline_captured_try_finally]")
+    caseFixtureInlineCapturedTryFinally()
+    println("[throw_from_inline_return_cleanup]")
+    caseThrowFromInlineReturnCleanup()
+    println("[nominal_cancellation_catch_identity]")
+    caseNominalCancellationCatchIdentity()
     println("[artifact_throwable_subclass_to_string]")
     caseArtifactThrowableSubclassToString()
     println("[catch_sibling_discrimination_basic]")
@@ -621,11 +850,15 @@ fun main() {
     caseCapturedRequirementMessage()
     caseKuu4545ErasedCreateFailureToString()
     caseThrowableMessageAndCauseVirtualDispatch()
+    println("[runtime_exception_constructor_options]")
+    caseRuntimeExceptionConstructorOptions()
     println("[inline_function_internal_catch_lambda_exception]")
     caseInlineFunctionInternalCatchLambdaException()
     println("[kuu995_non_null_assertion_catch]")
     caseKuu995NonNullAssertionCatch()
     println("[caught_exception_class] ${caseCaughtExceptionClass()}")
+    println("[nominal_throwable_catch_identity]")
+    caseNominalThrowableCatchIdentity()
     println("[inline_function_try_catch_with_sequential_catch_body_calls_runs_all_statements]")
     caseInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements()
     println("[catch_finally_order] ${caseCatchAndFinallyOrder()}")
@@ -633,13 +866,19 @@ fun main() {
     caseNestedTryFinallyInnerBeforeOuterCatch()
     println("[throwing_call_in_catch_body_runs_finally_before_outer_catch]")
     caseThrowingCallInCatchBodyRunsFinallyBeforeOuterCatch()
+    println("[closeable_callback_suppression]")
+    caseCloseableCallbackSuppression()
     println("[auto_closeable_factory]")
     caseAutoCloseableFactory()
     println("[nullable_auto_closeable_use]")
     caseNullableAutoCloseableUse()
     println("[buffered_reader_auto_closeable_use] ${caseBufferedReaderAutoCloseableUse()}")
+    println("[reader_read_text_checked]")
+    caseReaderReadTextChecked()
     println("[auto_closeable_close_finally_exceptions]")
     caseAutoCloseableCloseFinallyExceptions()
+    println("[local_use_extension]")
+    caseLocalUseExtension()
 }
 
 private inline fun <reified T> castOrNullLogged(value: Any?): T? {
@@ -654,4 +893,49 @@ private inline fun <reified T> castOrNullLogged(value: Any?): T? {
 
 private fun caseInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements() {
     println(castOrNullLogged<String>(42))
+}
+
+private class CapturedExceptionCaseBuilder {
+    private val names: MutableSet<String> = HashSet()
+    var count: Int = 0
+    fun element(name: String, suffix: String = "") {
+        require(names.add(name + suffix)) { "duplicate:$name$suffix" }
+        count += 1
+    }
+    fun fail(message: String = "method") { throw IllegalArgumentException(message) }
+}
+private fun capturedExceptionCaseBuild(vararg values: Int, action: CapturedExceptionCaseBuilder.() -> Unit = {}): Int {
+    val builder = CapturedExceptionCaseBuilder()
+    builder.action()
+    return builder.count
+}
+private fun capturedExceptionCaseInvokePlain(action: () -> Int): Int = action()
+private fun capturedExceptionCaseInvokeUnary(value: Int, action: (Int) -> Int): Int = action(value)
+private fun capturedExceptionCaseInvokeReceiver(action: CapturedExceptionCaseBuilder.() -> Int): Int = CapturedExceptionCaseBuilder().action()
+private fun caseCapturedCallbackExceptions() {
+    val captured = "x"
+    var finalized = false
+    try { capturedExceptionCaseBuild(1) { element(captured); element(captured) }; error("accepted duplicate") }
+    catch (e: IllegalArgumentException) { println("captured:source:default:require"); println(e.message) }
+    finally { finalized = true }
+    println(finalized)
+    try { capturedExceptionCaseBuild { element(captured); element(captured) }; error("accepted empty vararg duplicate") }
+    catch (e: IllegalArgumentException) { println("captured:empty-vararg"); println(e.message) }
+    try { capturedExceptionCaseBuild(1) { fail(captured) }; error("accepted throwing method") }
+    catch (e: IllegalArgumentException) { println("captured:explicit-method"); println(e.message) }
+    try { capturedExceptionCaseBuild(1) { element("plain"); element("plain") }; error("accepted noncaptured duplicate") }
+    catch (e: IllegalArgumentException) { println("noncaptured:source:require"); println(e.message) }
+    try { capturedExceptionCaseInvokePlain { error(captured) }; error("accepted throwing plain lambda") }
+    catch (e: IllegalStateException) { println("captured:plain"); println(e.message) }
+    try { capturedExceptionCaseInvokeUnary(1) { CapturedExceptionCaseBuilder().fail(captured); it }; error("accepted throwing unary lambda") }
+    catch (e: IllegalArgumentException) { println("captured:unary:source"); println(e.message) }
+    try { listOf(1).map { CapturedExceptionCaseBuilder().fail(captured); it }; error("accepted throwing collection lambda") }
+    catch (e: IllegalArgumentException) { println("captured:collection:source"); println(e.message) }
+    println(capturedExceptionCaseBuild(1, 2, 3) { element(captured); element("second") })
+    val seed = 7
+    println(capturedExceptionCaseInvokePlain { seed + 2 })
+    println(capturedExceptionCaseInvokeUnary(3) { it + seed })
+    println(capturedExceptionCaseInvokeReceiver { seed + 2 })
+    println(listOf(1, 2).map { it + seed }.joinToString())
+    println("normal:captured:side-effects:collections")
 }

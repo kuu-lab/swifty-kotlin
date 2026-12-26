@@ -3,6 +3,10 @@ private let comparableRuntimeTypeID: Int64 = runtimeStableNominalTypeID(fqName: 
 private let comparatorRuntimeTypeID: Int64 = runtimeStableNominalTypeID(fqName: "kotlin.Comparator")
 
 func runtimeCompareValues(_ lhs: Int, _ rhs: Int) -> Int {
+    runtimeCompareValues(lhs, rhs, outThrown: nil)
+}
+
+func runtimeCompareValues(_ lhs: Int, _ rhs: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
     // KUU-3621: a receiver carrying a registered Comparable.compareTo itable
     // entry — a nominal class, or an interface-implementing value class that
     // stays boxed for polymorphic dispatch — must invoke that override before
@@ -13,7 +17,7 @@ func runtimeCompareValues(_ lhs: Int, _ rhs: Int) -> Int {
     // user implementation. Operands without a Comparable itable entry
     // (primitive boxes, strings, plain objects) return nil here and fall
     // through to the existing fallbacks unchanged.
-    if let comparableResult = runtimeCompareComparableValues(lhs: lhs, rhs: rhs) {
+    if let comparableResult = runtimeCompareComparableValues(lhs: lhs, rhs: rhs, outThrown: outThrown) {
         return comparableResult
     }
     if lhs == rhs {
@@ -57,7 +61,7 @@ func runtimeCompareValues(_ lhs: RuntimeValue, _ rhs: RuntimeValue) -> Int {
 }
 
 @inline(__always)
-private func runtimeCompareIntegers(_ lhs: Int, _ rhs: Int) -> Int {
+private func runtimeCompareIntegers<T: BinaryInteger>(_ lhs: T, _ rhs: T) -> Int {
     if lhs == rhs {
         return 0
     }
@@ -84,6 +88,21 @@ private func runtimeStringFromRuntimeValue(_ value: RuntimeValue) -> String? {
 }
 
 @inline(__always)
+private func runtimeResolveComparableMethod(_ lhs: Int) -> (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int)? {
+    var compareToFnPtr = kk_itable_lookup_dynamic(lhs, Int(comparableRuntimeTypeID), 0)
+    if compareToFnPtr == 0 {
+        compareToFnPtr = kk_itable_lookup(lhs, 0, 0)
+    }
+    guard compareToFnPtr != 0 else {
+        return nil
+    }
+    return unsafeBitCast(
+        compareToFnPtr,
+        to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
+    )
+}
+
+@inline(__always)
 func runtimeInvokeComparable(
     lhs: Int,
     rhs: Int,
@@ -97,22 +116,14 @@ func runtimeInvokeComparable(
 
     // Dispatch even when rhs has a different Comparable type. The selected
     // implementation's bridge owns the parameter check and propagates CCE.
-    var compareToFnPtr = kk_itable_lookup_dynamic(lhs, Int(comparableRuntimeTypeID), 0)
-    if compareToFnPtr == 0 {
-        compareToFnPtr = kk_itable_lookup(lhs, 0, 0)
-    }
-    guard compareToFnPtr != 0 else {
+    guard let compareToFn = runtimeResolveComparableMethod(lhs) else {
         return nil
     }
-    let compareToFn = unsafeBitCast(
-        compareToFnPtr,
-        to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-    )
     return maybeUnbox(compareToFn(lhs, rhs, outThrown))
 }
 
 @inline(__always)
-func runtimeCompareComparableValues(lhs: Int, rhs: Int) -> Int? {
+func runtimeCompareComparableValues(lhs: Int, rhs: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
     guard let lhsTypeID = runtimeObjectTypeID(rawValue: lhs),
           let rhsTypeID = runtimeObjectTypeID(rawValue: rhs),
           runtimeIsAssignable(sourceTypeID: lhsTypeID, targetTypeID: comparableRuntimeTypeID),
@@ -130,23 +141,19 @@ func runtimeCompareComparableValues(lhs: Int, rhs: Int) -> Int? {
     // interface slot from the object's own registration so classes that
     // implement several interfaces dispatch to the right table; hand-built
     // runtime objects without that registration keep using slot 0.
-    var compareToFnPtr = kk_itable_lookup_dynamic(lhs, Int(comparableRuntimeTypeID), 0)
-    if compareToFnPtr == 0 {
-        compareToFnPtr = kk_itable_lookup(lhs, 0, 0)
-    }
-    guard compareToFnPtr != 0 else {
+    guard let compareToFn = runtimeResolveComparableMethod(lhs) else {
         return nil
     }
     // Compiler-emitted members follow the (receiver, args..., outThrown) ABI
     // and may return a boxed Int, so pass the thrown channel explicitly and
     // normalize the result instead of treating it as a bare Int.
-    let compareToFn = unsafeBitCast(
-        compareToFnPtr,
-        to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-    )
     var thrown = 0
     let result = compareToFn(lhs, rhs, &thrown)
     if thrown != 0 {
+        if let outThrown {
+            outThrown.pointee = thrown
+            return 0
+        }
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: Comparable.compareTo threw during a runtime comparison")
     }
     return maybeUnbox(result)
@@ -156,11 +163,11 @@ func runtimeCompareComparableValues(lhs: Int, rhs: Int) -> Int? {
 /// natural ordering for objects without a registered Comparator itable (e.g.
 /// raw closure boxes), and `comparatorRaw == 0` means no comparator was
 /// supplied at all.
-func runtimeInvokeComparator(_ comparatorRaw: Int, _ lhs: Int, _ rhs: Int) -> Int {
-    guard comparatorRaw != 0 else { return runtimeCompareValues(lhs, rhs) }
+func runtimeInvokeComparator(_ comparatorRaw: Int, _ lhs: Int, _ rhs: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
+    guard comparatorRaw != 0 else { return runtimeCompareValues(lhs, rhs, outThrown: outThrown) }
     let compareFnPtr = kk_itable_lookup_dynamic(comparatorRaw, Int(comparatorRuntimeTypeID), 0)
     guard compareFnPtr != 0 else {
-        return runtimeCompareValues(lhs, rhs)
+        return runtimeCompareValues(lhs, rhs, outThrown: outThrown)
     }
     let compareFn = unsafeBitCast(
         compareFnPtr,
@@ -169,6 +176,10 @@ func runtimeInvokeComparator(_ comparatorRaw: Int, _ lhs: Int, _ rhs: Int) -> In
     var thrown = 0
     let result = compareFn(comparatorRaw, lhs, rhs, &thrown)
     if thrown != 0 {
+        if let outThrown {
+            outThrown.pointee = thrown
+            return 0
+        }
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: Comparator.compare threw during a sorted-collection comparison")
     }
     return maybeUnbox(result)
@@ -267,15 +278,9 @@ func runtimeCompareScalarValues(_ lhs: Int, _ rhs: Int) -> Int? {
     case let (.unsignedInteger(lhsValue), .floating(rhsValue)):
         return runtimeCompareFloatingValues(Double(lhsValue), rhsValue)
     case let (.integer(lhsValue), .integer(rhsValue)):
-        if lhsValue == rhsValue {
-            return 0
-        }
-        return lhsValue < rhsValue ? -1 : 1
+        return runtimeCompareIntegers(lhsValue, rhsValue)
     case let (.unsignedInteger(lhsValue), .unsignedInteger(rhsValue)):
-        if lhsValue == rhsValue {
-            return 0
-        }
-        return lhsValue < rhsValue ? -1 : 1
+        return runtimeCompareIntegers(lhsValue, rhsValue)
     // Mixed signed/unsigned integers only arise when comparing values of
     // statically-incompatible Kotlin types (e.g. Long vs ULong through a
     // type-erased Comparable); there is no principled ordering, so fall
@@ -318,20 +323,17 @@ private func runtimePrimitiveIntValue(_ raw: Int) -> Int {
 
 @inline(__always)
 private func runtimePrimitiveFloatValue(_ raw: Int, kind: RuntimePrimitiveCompareKind) -> Double {
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: raw) else {
-        return kind == .float ? Double(kk_bits_to_float(raw)) : kk_bits_to_double(raw)
-    }
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: pointer))
-    }
-    guard isObjectPointer else {
-        return kind == .float ? Double(kk_bits_to_float(raw)) : kk_bits_to_double(raw)
-    }
-    if let floatBox = tryCast(pointer, to: RuntimeFloatBox.self) {
-        return Double(floatBox.value)
-    }
-    if let doubleBox = tryCast(pointer, to: RuntimeDoubleBox.self) {
-        return doubleBox.value
+    if let pointer = UnsafeMutableRawPointer(bitPattern: raw),
+       runtimeStorage.withGCLock({ state in
+           state.objectPointers.contains(UInt(bitPattern: pointer))
+       })
+    {
+        if let floatBox = tryCast(pointer, to: RuntimeFloatBox.self) {
+            return Double(floatBox.value)
+        }
+        if let doubleBox = tryCast(pointer, to: RuntimeDoubleBox.self) {
+            return doubleBox.value
+        }
     }
     return kind == .float ? Double(kk_bits_to_float(raw)) : kk_bits_to_double(raw)
 }
@@ -342,13 +344,11 @@ func runtimeComparePrimitiveValues(_ lhs: Int, _ rhs: Int, kind: RuntimePrimitiv
     case .int, .long, .boolean, .char:
         let lhsValue = runtimePrimitiveIntValue(lhs)
         let rhsValue = runtimePrimitiveIntValue(rhs)
-        if lhsValue == rhsValue { return 0 }
-        return lhsValue < rhsValue ? -1 : 1
+        return runtimeCompareIntegers(lhsValue, rhsValue)
     case .uint, .ulong:
         let lhsValue = UInt(bitPattern: runtimePrimitiveIntValue(lhs))
         let rhsValue = UInt(bitPattern: runtimePrimitiveIntValue(rhs))
-        if lhsValue == rhsValue { return 0 }
-        return lhsValue < rhsValue ? -1 : 1
+        return runtimeCompareIntegers(lhsValue, rhsValue)
     case .float, .double:
         return runtimeCompareFloatingValues(
             runtimePrimitiveFloatValue(lhs, kind: kind),

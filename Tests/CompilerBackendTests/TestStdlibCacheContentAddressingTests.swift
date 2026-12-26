@@ -1,4 +1,5 @@
 #if canImport(Testing)
+@testable import CompilerBackend
 @testable import TestStdlibCache
 import Dispatch
 import Foundation
@@ -37,6 +38,36 @@ private final class LockedBox<Value>: @unchecked Sendable {
 
 @Suite
 struct TestStdlibCacheContentAddressingTests {
+    @Test
+    func testStdlibEnvironmentIgnoresCIAndShardingNoise() {
+        let base: [String: String] = [
+            "KSWIFTK_KIR_VERIFY": "1",
+            "KSWIFTK_LLVM_DYLIB": "/opt/llvm/lib/libLLVM.so",
+            "LD_LIBRARY_PATH": "/opt/llvm/lib",
+            "GITHUB_JOB": "build-debug-tests",
+            "RUNNER_NAME": "runner-a",
+            "KSWIFTK_GOLDEN_SHARD_INDEX": "0",
+        ]
+        let nextJob: [String: String] = [
+            "KSWIFTK_KIR_VERIFY": "1",
+            "KSWIFTK_LLVM_DYLIB": "/opt/llvm/lib/libLLVM.so",
+            "LD_LIBRARY_PATH": "/opt/llvm/lib",
+            "GITHUB_JOB": "verify-core",
+            "RUNNER_NAME": "runner-b",
+            "KSWIFTK_GOLDEN_SHARD_INDEX": "7",
+        ]
+        #expect(
+            TestStdlibCompilerIdentity.environmentFingerprint(base)
+                == TestStdlibCompilerIdentity.environmentFingerprint(nextJob)
+        )
+        var changedCompilerFlag = nextJob
+        changedCompilerFlag["KSWIFTK_KIR_VERIFY"] = "0"
+        #expect(
+            TestStdlibCompilerIdentity.environmentFingerprint(base)
+                != TestStdlibCompilerIdentity.environmentFingerprint(changedCompilerFlag)
+        )
+    }
+
     private func withTempBuildDirectory(_ body: (URL) throws -> Void) throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("TestStdlibCacheContentAddressingTests-\(UUID().uuidString)")
@@ -52,6 +83,44 @@ struct TestStdlibCacheContentAddressingTests {
     }
 
     @Test
+    func configuredRootReusesExactIdentityAcrossDifferentWorkingDirectories() throws {
+        try withTempBuildDirectory { root in
+            let first = root.appendingPathComponent("first", isDirectory: true)
+            let second = root.appendingPathComponent("second", isDirectory: true)
+            let shared = root.appendingPathComponent("shared", isDirectory: true)
+            let environment = ["KSWIFTK_STDLIB_CACHE_DIR": shared.path]
+            #expect(TestStdlibCache.cacheDirectory(currentDirectoryPath: first.path, environment: [:]) == first.appendingPathComponent(".build", isDirectory: true))
+            #expect(TestStdlibCache.cacheDirectory(currentDirectoryPath: first.path, environment: ["KSWIFTK_STDLIB_CACHE_DIR": ""]) == first.appendingPathComponent(".build", isDirectory: true))
+            #expect(TestStdlibCache.cacheDirectory(currentDirectoryPath: first.path, environment: ["KSWIFTK_STDLIB_CACHE_DIR": "../shared"]) == shared)
+            let key = try TestStdlibCache.contentKey(manifestHash: "same-sources", compilerFingerprint: "same-loaded-image")
+            var builds = 0
+
+            func resolve(_ workingDirectory: URL, _ environment: [String: String], _ contentKey: String) throws -> String {
+                let directory = TestStdlibCache.cacheDirectory(currentDirectoryPath: workingDirectory.path, environment: environment)
+                return try TestStdlibCache.resolveOrBuildArtifact(buildDirectory: directory, contentKey: contentKey) {
+                    builds += 1
+                    return try fakeBuild(outputBase: $0, marker: "build-\(builds)")
+                }
+            }
+
+            #expect(try resolve(first, [:], key) != resolve(second, [:], key))
+            #expect(builds == 2)
+
+            let sharedArtifact = try resolve(first, environment, key)
+            #expect(try resolve(second, environment, key) == sharedArtifact)
+            #expect(builds == 3)
+            #expect(try String(contentsOfFile: sharedArtifact + "/marker.txt", encoding: .utf8) == "build-3")
+
+            let changedSource = try TestStdlibCache.contentKey(manifestHash: "changed-sources", compilerFingerprint: "same-loaded-image")
+            let changedCompiler = try TestStdlibCache.contentKey(manifestHash: "same-sources", compilerFingerprint: "changed-loaded-image")
+            #expect(try resolve(second, environment, changedSource) != sharedArtifact)
+            #expect(try resolve(second, environment, changedCompiler) != sharedArtifact)
+            #expect(builds == 5)
+            #expect(try String(contentsOfFile: sharedArtifact + "/marker.txt", encoding: .utf8) == "build-3")
+        }
+    }
+
+    @Test
     func identicalImageContentsReuseFingerprintButSameMetadataChangesDoNot() throws {
         try withTempBuildDirectory { buildDir in
             let fm = FileManager.default
@@ -60,15 +129,15 @@ struct TestStdlibCacheContentAddressingTests {
             try fm.createDirectory(at: buildDir, withIntermediateDirectories: true)
             try Data("compiler-a".utf8).write(to: image)
             try fm.setAttributes([.modificationDate: originalTime], ofItemAtPath: image.path)
-            let first = try #require(TestStdlibCache.currentCompilerFingerprint(compilerImageURL: image))
+            let first = try #require(TestStdlibCache.fullImageFingerprint(imageURL: image, context: "test"))
 
             try fm.setAttributes([.modificationDate: originalTime.addingTimeInterval(10)], ofItemAtPath: image.path)
-            let touched = try #require(TestStdlibCache.currentCompilerFingerprint(compilerImageURL: image))
+            let touched = try #require(TestStdlibCache.fullImageFingerprint(imageURL: image, context: "test"))
             #expect(touched == first)
 
             try Data("compiler-b".utf8).write(to: image)
             try fm.setAttributes([.modificationDate: originalTime], ofItemAtPath: image.path)
-            let changed = try #require(TestStdlibCache.currentCompilerFingerprint(compilerImageURL: image))
+            let changed = try #require(TestStdlibCache.fullImageFingerprint(imageURL: image, context: "test"))
             #expect(changed != first)
 
             let firstKey = try TestStdlibCache.contentKey(manifestHash: "same-stdlib", compilerFingerprint: first)
@@ -76,6 +145,10 @@ struct TestStdlibCacheContentAddressingTests {
             let changedKey = try TestStdlibCache.contentKey(manifestHash: "same-stdlib", compilerFingerprint: changed)
             #expect(firstKey == touchedKey)
             #expect(firstKey != changedKey)
+            let otherContext = try #require(TestStdlibCache.fullImageFingerprint(imageURL: image, context: "other-test"))
+            let otherContextKey = try TestStdlibCache.contentKey(manifestHash: "same-stdlib", compilerFingerprint: otherContext)
+            #expect(otherContext != changed)
+            #expect(otherContextKey != changedKey)
 
             var builds = 0
             func resolve(_ key: String) throws -> String {
@@ -104,8 +177,10 @@ struct TestStdlibCacheContentAddressingTests {
         } else {
             #expect(name.hasPrefix("CompilerBackendTests") || name.hasPrefix("KSwiftKPackageTests"))
         }
-        let fingerprint = try #require(TestStdlibCache.currentCompilerFingerprint())
+        let fingerprint = try #require(TestStdlibCache.fullImageFingerprint(imageURL: image, context: "test"))
+        #expect(fingerprint.hasPrefix("loaded-image-v3|"))
         #expect(fingerprint.contains(image.path))
+        #expect(fingerprint.hasSuffix("|test"))
         _ = try TestStdlibCache.contentKey(manifestHash: "unchanged-kotlin", compilerFingerprint: fingerprint)
     }
 
@@ -125,7 +200,7 @@ struct TestStdlibCacheContentAddressingTests {
             try Data("compiler-before".utf8).write(to: image)
             try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)], ofItemAtPath: image.path)
 
-            let before = try #require(TestStdlibCache.currentCompilerFingerprint(compilerImageURL: image))
+            let before = try #require(TestStdlibCache.fullImageFingerprint(imageURL: image, context: "test"))
             let beforeKey = try TestStdlibCache.contentKey(manifestHash: "unchanged-kotlin", compilerFingerprint: before)
             var buildCount = 0
             let beforeArtifact = try TestStdlibCache.resolveOrBuildArtifact(buildDirectory: buildDir, contentKey: beforeKey) {
@@ -137,7 +212,7 @@ struct TestStdlibCacheContentAddressingTests {
 
             try Data("compiler-after!".utf8).write(to: image)
             try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_700_000_001)], ofItemAtPath: image.path)
-            let after = try #require(TestStdlibCache.currentCompilerFingerprint(compilerImageURL: image))
+            let after = try #require(TestStdlibCache.fullImageFingerprint(imageURL: image, context: "test"))
             let afterKey = try TestStdlibCache.contentKey(manifestHash: "unchanged-kotlin", compilerFingerprint: after)
             #expect(beforeKey != afterKey)
             let afterArtifact = try TestStdlibCache.resolveOrBuildArtifact(buildDirectory: buildDir, contentKey: afterKey) {
@@ -164,9 +239,11 @@ struct TestStdlibCacheContentAddressingTests {
             let staleImage = buildDir.appendingPathComponent("debug/KSwiftKPackageTests.xctest")
             try FileManager.default.createDirectory(at: staleImage.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data("stale-aggregate".utf8).write(to: staleImage)
-            #expect(TestStdlibCache.currentCompilerFingerprint(compilerImageURL: nil) == nil)
+            #expect(TestStdlibCache.fullImageFingerprint(imageURL: nil, context: "test") == nil)
+            #expect(TestStdlibCache.fullImageFingerprint(imageURL: staleImage, context: nil) == nil)
+            #expect(TestStdlibCache.fullImageFingerprint(imageURL: staleImage, context: "") == nil)
             let missingImage = buildDir.appendingPathComponent("out/Products/Debug/missing")
-            let fingerprint = TestStdlibCache.currentCompilerFingerprint(compilerImageURL: missingImage)
+            let fingerprint = TestStdlibCache.fullImageFingerprint(imageURL: missingImage, context: "test")
             #expect(fingerprint == nil)
             let legacyPath = try TestStdlibCache.resolveOrBuildArtifact(
                 buildDirectory: buildDir, contentKey: "aa49fee9d5845dca"

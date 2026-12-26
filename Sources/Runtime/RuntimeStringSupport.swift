@@ -1,12 +1,6 @@
 import Foundation
 import RuntimeABI
 
-private func base64StringFromRaw(_ raw: Int) -> String? {
-    if raw == runtimeNullSentinelInt { return nil }
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: raw) else { return nil }
-    return extractString(from: ptr)
-}
-
 final class RuntimeBase64EncodingOutputStreamSink: RuntimeOutputStreamSink {
     private let downstream: RuntimeOutputStreamBox
     private let alphabet: [UInt8]
@@ -20,9 +14,11 @@ final class RuntimeBase64EncodingOutputStreamSink: RuntimeOutputStreamSink {
     }
 
     func write(_ data: Data) throws {
-        let buf = pending + Array(data)
+        let buf = pending.isEmpty ? Array(data) : pending + Array(data)
         var idx = 0
         var encoded: [UInt8] = []
+        let (encodedCount, overflow) = (buf.count / 3).multipliedReportingOverflow(by: 4)
+        if !overflow { encoded.reserveCapacity(encodedCount) }
         while idx + 2 < buf.count {
             let b0 = buf[idx]
             let b1 = buf[idx + 1]
@@ -84,7 +80,7 @@ private func makeBase64EncodingOutputStream(
 
 @_cdecl("__kk_output_stream_encodingWith")
 public func kk_output_stream_encodingWith(_ streamRaw: Int, _ alphabetRaw: Int, _ addPaddingRaw: Int) -> Int {
-    let alphabet = Array((base64StringFromRaw(alphabetRaw) ?? "").utf8)
+    let alphabet = Array((runtimeStringFromRaw(alphabetRaw) ?? "").utf8)
     let addPadding = addPaddingRaw != 0
     guard let encodingStream = makeBase64EncodingOutputStream(
         from: streamRaw,
@@ -113,14 +109,16 @@ public func kk_simple_date_format_parse(_ patternRaw: Int, _ sourceRaw: Int) -> 
     guard let date = formatter.date(from: source) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: SimpleDateFormat.parse could not parse the input")
     }
-    let epochMilliseconds = date.timeIntervalSince1970 * 1_000
+    // A parsed date carries integral milliseconds; recover the nearest
+    // millisecond after Foundation Date's floating-point conversion.
+    let epochMilliseconds = (date.timeIntervalSince1970 * 1_000).rounded()
     guard epochMilliseconds.isFinite,
           epochMilliseconds >= Double(Int.min),
           epochMilliseconds < Double(Int.max)
     else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: SimpleDateFormat.parse result is outside the supported range")
     }
-    return Int(epochMilliseconds.rounded(.towardZero))
+    return Int(epochMilliseconds)
 }
 
 /// kind: 0=date, 1=time, 2=date+time; style: 0=short, 1=medium, 2=long, 3=full.
@@ -304,10 +302,6 @@ private struct RuntimeWeakLiteralBox {
 
 private struct LiteralByteKey: Hashable {
     let bytes: [UInt8]
-
-    static func == (lhs: LiteralByteKey, rhs: LiteralByteKey) -> Bool {
-        lhs.bytes == rhs.bytes
-    }
 
     func hash(into hasher: inout Hasher) {
         bytes.withUnsafeBytes { hasher.combine(bytes: $0) }

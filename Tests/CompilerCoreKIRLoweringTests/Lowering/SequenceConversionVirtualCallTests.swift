@@ -74,7 +74,8 @@ struct SequenceConversionVirtualCallTests {
         case .mapIndexed, .mapIndexedNotNull, .onEachIndexed, .listFlatMapIndexed:
             let callee = interner.intern(shape.name)
             #expect(lookup.collectionHOFRuntimeName(ownerKind: .list, callee: callee, arity: 1) == nil)
-            #expect(lookup.collectionHOFRuntimeName(ownerKind: .sequence, callee: callee, arity: 1) != nil)
+            // Both List and Sequence now resolve these operations through ordinary declarations.
+            #expect(lookup.collectionHOFRuntimeName(ownerKind: .sequence, callee: callee, arity: 1) == nil)
         default:
             break
         }
@@ -243,10 +244,19 @@ struct SequenceConversionVirtualCallTests {
         let thrown = arena.appendTemporary(type: nil)
         var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
         state.listExprIDs.insert(receiver.rawValue)
-        if !isForEach { state.listExprIDs.insert(arg.rawValue) }
-        let expected = isForEach
-            ? lookup.collectionHOFRuntimeName(ownerKind: .list, callee: callee, arity: 1)
-            : lookup.kkCollectionToCollectionName
+        if !isForEach {
+            state.listExprIDs.insert(arg.rawValue)
+            var emitted = KIRLoweringEmitContext()
+            #expect(!pass.rewriteVirtualCallInstruction(
+                symbol: nil, callee: callee, receiver: receiver, arguments: [arg], result: result,
+                origCanThrow: false, origThrownResult: nil,
+                context: context, state: &state, loweredBody: &emitted
+            ))
+            #expect(emitted.isEmpty)
+            #expect(!state.listExprIDs.contains(result.rawValue))
+            return
+        }
+        let expected = lookup.collectionHOFRuntimeName(ownerKind: .list, callee: callee, arity: 1)
         #expect(expected != nil)
         var emitted = KIRLoweringEmitContext()
         #expect(pass.rewriteVirtualCallInstruction(

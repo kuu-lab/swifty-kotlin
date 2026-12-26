@@ -1,4 +1,4 @@
-import ParserProofs.SubtypeDecomposition
+import SemaProofs.TypeRelationRules
 
 namespace ParserProofs.Runtime.SubtypeDecomposition
 

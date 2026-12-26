@@ -1,5 +1,19 @@
 
 extension CallTypeChecker {
+    private func implicitExtensionPropertyDispatchEntry(
+        for owner: SymbolID,
+        ctx: TypeInferenceContext
+    ) -> (type: TypeID, symbol: SymbolID?)? {
+        let sema = ctx.sema
+        return ctx.implicitReceiverMemberLookupEntries().first { entry in
+            driver.helpers.allNominalSymbols(
+                of: entry.type, types: sema.types, symbols: sema.symbols, interner: ctx.interner
+            ).contains { root in
+                root == owner || sema.types.isNominalSubtypeSymbol(root, of: owner)
+            }
+        }
+    }
+
     func receiverQualifierIsTypeAlias(
         receiverID: ExprID,
         ctx: TypeInferenceContext
@@ -26,7 +40,8 @@ extension CallTypeChecker {
     func resolveClassNameMemberValue(
         ownerNominalSymbol: SymbolID,
         memberName: InternedString,
-        sema: SemaModule
+        sema: SemaModule,
+        isExplicitCall: Bool
     ) -> (symbol: SymbolID, type: TypeID)? {
         guard let owner = sema.symbols.symbol(ownerNominalSymbol) else {
             return nil
@@ -58,6 +73,11 @@ extension CallTypeChecker {
             }
             switch candidateSymbol.kind {
             case .field:
+                // Explicit enum-entry calls require a real operator invoke;
+                // a field read must not stand in for that invocation.
+                if isExplicitCall, sema.symbols.enumOwnerSymbol(for: candidateSymbol) != nil {
+                    continue
+                }
                 if let fieldType = sema.symbols.propertyType(for: candidate) {
                     return (candidate, fieldType)
                 }
@@ -136,19 +156,17 @@ extension CallTypeChecker {
             if visible.contains(candidate) || reachableScopeCandidates.contains(candidate) {
                 return true
             }
-            let ownerType = sema.types.make(.classType(ClassType(
-                classSymbol: owner, args: [], nullability: .nonNull
-            )))
-            let receiverTypes = ctx.implicitReceiverMemberLookupEntries().map(\.type)
-            return receiverTypes.contains { receiver in
-                if sema.types.isSubtype(receiver, ownerType) { return true }
-                guard case let .classType(type) = sema.types.kind(of: sema.types.makeNonNullable(receiver)) else { return false }
-                return sema.types.isNominalSubtypeSymbol(type.classSymbol, of: owner)
-            }
+            return implicitPropertyOwnerReceiver(for: owner, ctx: ctx) != nil
         }
         func isInInvocationScope(_ candidate: SymbolID) -> Bool {
-            guard requireInScope else { return true }
+            // Global recovery must not import an ordinary top-level user
+            // extension property. Keep source-free and bundled compatibility
+            // recovery separate from lexical lookup of user declarations.
+            let requiresUserSourceScope = isUserSourceDeclaration(candidate)
+                && sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
+            guard requireInScope || requiresUserSourceScope else { return true }
             if visible.contains(candidate) { return true }
+            if !requireInScope, reachableScopeCandidates.contains(candidate) { return true }
             guard let symbol = sema.symbols.symbol(candidate) else { return false }
             if let owner = sema.symbols.parentSymbol(for: candidate),
                let ownerInfo = sema.symbols.symbol(owner),
@@ -416,6 +434,10 @@ extension CallTypeChecker {
             sema: sema,
             interner: ctx.interner
         )
+        getterCandidates = preferNominalPropertyReceiverOverBareTypeParameter(
+            getterCandidates, propertyForGetter: propertyForGetter, receiverType: receiverType,
+            calleeName: calleeName, range: range, ctx: ctx
+        )
         propertyForGetter = propertyForGetter.filter { getter, _ in getterCandidates.contains(getter) }
         if getterCandidates.count == 1,
            let getter = getterCandidates.first,
@@ -472,17 +494,7 @@ extension CallTypeChecker {
             ctx: ctx
         )[chosen]
         let memberExtensionDispatchReceiver = sema.symbols.memberExtensionOwnerSymbol(for: chosen).flatMap { owner in
-            ctx.implicitReceiverMemberLookupEntries().first { entry in
-                let roots = driver.helpers.allNominalSymbols(
-                    of: entry.type,
-                    types: sema.types,
-                    symbols: sema.symbols,
-                    interner: ctx.interner
-                )
-                return roots.contains { root in
-                    root == owner || sema.types.isNominalSubtypeSymbol(root, of: owner)
-                }
-            }?.symbol
+            implicitExtensionPropertyDispatchEntry(for: owner, ctx: ctx)?.symbol
         }
         let dispatchReceiver = importedDispatchReceiver ?? memberExtensionDispatchReceiver
 
@@ -547,13 +559,7 @@ extension CallTypeChecker {
            let owner = sema.symbols.parentSymbol(for: property),
            let info = sema.symbols.symbol(owner),
            info.kind == .class || info.kind == .interface || info.kind == .object {
-            let ownerType = sema.types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
-            let dispatchTypes = ctx.implicitReceiverMemberLookupEntries().map(\.type)
-            if let dispatchType = dispatchTypes.first(where: { receiver in
-                if sema.types.isSubtype(receiver, ownerType) { return true }
-                guard case let .classType(type) = sema.types.kind(of: sema.types.makeNonNullable(receiver)) else { return false }
-                return sema.types.isNominalSubtypeSymbol(type.classSymbol, of: owner)
-            }) {
+            if let dispatchType = implicitPropertyOwnerReceiver(for: owner, ctx: ctx) {
                 returnType = driver.helpers.resolveMemberPropertyType(
                     returnType, receiverType: dispatchType, ownerSymbol: owner, sema: sema
                 )
@@ -565,6 +571,84 @@ extension CallTypeChecker {
             substitution: resolved.substitutedTypeArguments,
             typeVarBySymbol: typeVarBySymbol
         )
+    }
+
+    private func implicitPropertyOwnerReceiver(
+        for owner: SymbolID,
+        ctx: TypeInferenceContext
+    ) -> TypeID? {
+        let sema = ctx.sema
+        let ownerType = sema.types.make(.classType(ClassType(
+            classSymbol: owner, args: [], nullability: .nonNull
+        )))
+        let receiverTypes = ctx.implicitReceiverMemberLookupEntries().map(\.type)
+        return receiverTypes.first { receiver in
+            if sema.types.isSubtype(receiver, ownerType) { return true }
+            guard case let .classType(type) = sema.types.kind(of: sema.types.makeNonNullable(receiver)) else { return false }
+            return sema.types.isNominalSubtypeSymbol(type.classSymbol, of: owner)
+        }
+    }
+
+    /// A viable Foo<T> getter is narrower than a getter on an unconstrained
+    /// declaration parameter even when both instantiate to the same receiver.
+    /// Keep this comparison within one declaration/visibility tier.
+    private func preferNominalPropertyReceiverOverBareTypeParameter(
+        _ getters: [SymbolID],
+        propertyForGetter: [SymbolID: SymbolID],
+        receiverType: TypeID,
+        calleeName: InternedString,
+        range: SourceRange,
+        ctx: TypeInferenceContext
+    ) -> [SymbolID] {
+        guard getters.count > 1 else { return getters }
+        let sema = ctx.sema
+        let types = sema.types
+        let symbols = sema.symbols
+        func nominalReceiver(_ getter: SymbolID) -> TypeID? {
+            guard let receiver = symbols.functionSignature(for: getter)?.receiverType else { return nil }
+            switch types.kind(of: types.makeNonNullable(receiver)) {
+            case .classType, .kClassType: return receiver
+            default: return nil
+            }
+        }
+        let nominalGetters = getters.filter { nominalReceiver($0) != nil }
+        guard !nominalGetters.isEmpty else { return getters }
+        let fallback = getters.filter { getter in
+            guard let signature = symbols.functionSignature(for: getter),
+                  let receiver = signature.receiverType,
+                  case let .typeParam(parameter) = types.kind(of: types.makeNonNullable(receiver)),
+                  let index = signature.typeParameterSymbols.firstIndex(of: parameter.symbol)
+            else { return false }
+            let declared = signature.typeParameterUpperBoundsList.indices.contains(index)
+                ? signature.typeParameterUpperBoundsList[index] : []
+            let stored = symbols.typeParameterUpperBounds(for: parameter.symbol)
+            return (declared + stored).allSatisfy { $0 == types.anyType || $0 == types.nullableAnyType }
+        }
+        guard !fallback.isEmpty else { return getters }
+        let call = CallExpr(
+            range: range, calleeName: calleeName, args: [],
+            dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
+        )
+        let actual = resolvedBuilderInferenceType(receiverType, ctx: ctx)
+        let viable = Set(ctx.resolver.probeCall(
+            candidates: getters, call: call, expectedType: nil,
+            implicitReceiverType: actual, ctx: sema
+        ).viableCandidates.map(\.symbol))
+        let dominated = Set(fallback.filter { generic in
+            guard viable.contains(generic), let property = propertyForGetter[generic],
+                  let symbol = symbols.symbol(property)
+            else { return false }
+            let receiver = symbols.functionSignature(for: generic)?.receiverType
+            return nominalGetters.contains { nominal in
+                guard viable.contains(nominal), let other = propertyForGetter[nominal],
+                      symbols.symbol(other)?.fqName == symbol.fqName,
+                      symbols.parentSymbol(for: other) == symbols.parentSymbol(for: property),
+                      let receiver, let otherReceiver = nominalReceiver(nominal)
+                else { return false }
+                return types.canHoldNull(receiver) || !types.canHoldNull(otherReceiver)
+            }
+        })
+        return getters.filter { !dominated.contains($0) }
     }
 
     func resolveExtensionPropertySetter(
@@ -619,13 +703,7 @@ extension CallTypeChecker {
                 return
             }
             if let owner = sema.symbols.memberExtensionOwnerSymbol(for: candidate) {
-                let hasReceiver = ctx.implicitReceiverMemberLookupEntries().contains { entry in
-                    driver.helpers.allNominalSymbols(
-                        of: entry.type, types: sema.types, symbols: sema.symbols, interner: ctx.interner
-                    ).contains { root in
-                        root == owner || sema.types.isNominalSubtypeSymbol(root, of: owner)
-                    }
-                }
+                let hasReceiver = implicitExtensionPropertyDispatchEntry(for: owner, ctx: ctx) != nil
                 let hasImportedReceiver = importedObjectDispatchReceiverOwners(
                     named: calleeName, candidates: [setterAccessor], ctx: ctx
                 )[setterAccessor] != nil
@@ -851,13 +929,7 @@ extension CallTypeChecker {
             let property = sema.symbols.accessorOwnerProperty(for: candidate)
                 ?? sema.symbols.parentSymbol(for: candidate)
             let dispatchReceiver = owner.flatMap { owner in
-                ctx.implicitReceiverMemberLookupEntries().first { entry in
-                    driver.helpers.allNominalSymbols(
-                        of: entry.type, types: sema.types, symbols: sema.symbols, interner: ctx.interner
-                    ).contains { root in
-                        root == owner || sema.types.isNominalSubtypeSymbol(root, of: owner)
-                    }
-                }?.type
+                implicitExtensionPropertyDispatchEntry(for: owner, ctx: ctx)?.type
             }
             let dispatchSubstituted: TypeID
             if owner != nil, let property {

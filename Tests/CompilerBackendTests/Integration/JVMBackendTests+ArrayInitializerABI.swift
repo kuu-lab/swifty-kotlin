@@ -5,13 +5,55 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+
+    @Test
+    func arraySizePropertyInvocationPreservesArrayLengthAndEvaluationOrder() throws {
+        try withWorkspace { root in
+            let result = try compile("""
+            operator fun Int.invoke(delta: Int): Int = this + delta
+            fun source(): IntArray { print("R"); return IntArray(3) }
+            fun argument(): Int { print("A"); return 40 }
+            fun main() {
+                println(source().size(argument()))
+            }
+            """, root: root, mode: .jvmClass)
+            try #require(result.0 == 0, "\(result.1.map(\.message))")
+
+            let bytecode = try jvmTool("javap", ["-c", "-classpath", "classes", "HelloKt"], root: root).stdout
+            #expect(bytecode.contains("arraylength"))
+            let execution = try java(["-cp", root.appendingPathComponent("classes").path, "HelloKt"])
+            #expect(execution.exitCode == 0)
+            #expect(execution.stderr.isEmpty)
+            #expect(execution.stdout == "RA43\n")
+        }
+    }
     @Test
     func arrayConstructorsInlineAndPreserveReifiedComponents() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
-        let source = try String(contentsOf: fixtures.appendingPathComponent("arrayConstructorInlineAndReifiedContracts.kt"), encoding: .utf8)
-        let expected = try String(contentsOf: fixtures.appendingPathComponent("arrayConstructorInlineAndReifiedContracts.out"), encoding: .utf8)
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Scripts/diff_cases")
+        let markedSource = try String(contentsOf: fixtures.appendingPathComponent("array_constructor_reified_contracts_jvm.kt"), encoding: .utf8)
+        // Keep the exact original input for the official-runtime compiler contract.
+        try #require(markedSource.hasPrefix("// DIFF_JVM\n"))
+        let headerEnd = try #require(markedSource.range(of: "\n\n"))
+        let source = String(markedSource[headerEnd.upperBound...])
+        let expected = try String(contentsOf: fixtures.appendingPathComponent("array_constructor_reified_contracts_jvm.out"), encoding: .utf8)
         try withWorkspace { root in
             try runM11(source, expected: expected, mode: .jvmClass, root: root)
+
+            let fixture = "primitiveArrayConstructorMetadata.kt"
+            let ownFixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let fixtureSource = try String(contentsOf: ownFixtures.appendingPathComponent(fixture), encoding: .utf8)
+            let fixtureExpected = try String(contentsOf: ownFixtures.appendingPathComponent("primitiveArrayConstructorMetadata.out"), encoding: .utf8)
+            try fixtureSource.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let own = try ownStdlibLibrary().path
+            let external = root.appendingPathComponent("primitive-array-constructor.jar").path
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", own, fixture, "-d", external], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let run = try java(["-Xverify:all", "-cp", external + ":" + own, "PrimitiveArrayConstructorMetadataKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stderr.isEmpty)
+            #expect(run.stdout == fixtureExpected)
         }
     }
 
