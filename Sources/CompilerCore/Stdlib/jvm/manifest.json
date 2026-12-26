@@ -112,6 +112,7 @@
     "kotlin/collections/IterableRunningFolds.kt",
     "kotlin/collections/MapIteration/Maps.kt",
     "kotlin/sequences/SequenceShuffled.kt",
+    "kotlin/sequences/SequenceNaturalSortedSet.kt",
     "kotlin/collections/MapForEach/Maps.kt",
     "kotlin/collections/MapObservation.kt",
     "kotlin/collections/IterableObservation.kt",
@@ -2305,6 +2306,13 @@
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceNaturalSortedSet.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-natural-sorted-set-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "declarations/SequenceIdentity.kt",
