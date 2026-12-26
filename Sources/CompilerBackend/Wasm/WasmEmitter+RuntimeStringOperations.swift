@@ -1377,13 +1377,18 @@ extension WasmRuntimeHelpers {
         emitWrapString(&code, ctx: ctx, dataLocal: buffer, charLenLocal: byteIndex, byteLenLocal: byteIndex, scratchLocal: output)
     }
 
-    /// Ordinary encodeToByteArray(startIndex, endIndex) consumes a checked
-    /// UTF-16 span. Count the exact bytes first, then fill fresh signed
-    /// ByteArray storage, pairing surrogates only within the selected span.
-    static func emitStringEncodeUTF8RangeBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+    /// Encode a checked UTF-16 span as UTF-8 or the complete String using its
+    /// explicit Charset tag. Count the exact bytes first, then fill fresh
+    /// signed ByteArray storage, pairing surrogates only within the span.
+    static func emitStringEncodeUTF16SpanBody(
+        _ code: inout WasmCode, ctx: WasmModuleContext, explicitCharset: Bool = false
+    ) {
         let length = 3, startCursor = 4, cursor = 5, index = 6, record = 7
         let scalar = 8, following = 9, width = 10, byteCount = 11
         let array = 12, written = 13, shift = 14
+        // In the explicit-charset ABI the second word is the tag. Save it
+        // and reuse the UTF-16 span machinery for the complete string.
+        let tag = 15
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.i64Const(L.stringTypeID)
         code.op(WasmOpcode.i64Ne)
@@ -1394,6 +1399,14 @@ extension WasmRuntimeHelpers {
         code.i64Const(-1)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
         code.localSet(length)
+        if explicitCharset {
+            code.localGet(1)
+            code.localSet(tag)
+            code.i64Const(0)
+            code.localSet(1)
+            code.localGet(length)
+            code.localSet(2)
+        }
         // The ordinary Kotlin wrapper diagnoses bounds before entering this
         // nonthrowing ABI; defensively trap on invalid raw bridge inputs.
         code.localGet(1)
@@ -1500,9 +1513,98 @@ extension WasmRuntimeHelpers {
             code.i64Const(0x7FF)
             code.op(WasmOpcode.i64LeU)
             code.openIf()
-            code.i64Const(63)
+            if explicitCharset {
+                code.localGet(tag)
+                code.i64Const(2)
+                code.op(WasmOpcode.i64LeU)
+                code.openIf(result: .i64)
+                code.i64Const(63)
+                code.elseBranch()
+                // UTF-16/UTF-32 and Native's unknown-tag UTF-8 fallback
+                // replace malformed UTF-16 with U+FFFD.
+                code.i64Const(0xFFFD)
+                code.end()
+            } else {
+                code.i64Const(63)
+            }
             code.localSet(scalar)
             code.end()
+            if explicitCharset {
+                code.openBlock()
+                // ISO-8859-1 / US-ASCII: one byte per scalar, with '?' for
+                // anything not representable (a surrogate pair is one scalar).
+                code.localGet(tag)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Sub)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64LeU)
+                code.openIf()
+                code.localGet(scalar)
+                code.localGet(tag)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Eq)
+                code.openIf(result: .i64)
+                code.i64Const(255)
+                code.elseBranch()
+                code.i64Const(127)
+                code.end()
+                code.op(WasmOpcode.i64GtU)
+                code.openIf()
+                code.i64Const(63)
+                code.localSet(scalar)
+                code.end()
+                code.i64Const(1)
+                code.localSet(width)
+                code.br(1)
+                code.end()
+                // UTF-16: represent a supplementary scalar as a packed
+                // high/low code-unit pair, then emit two or four bytes.
+                code.localGet(tag)
+                code.i64Const(3)
+                code.op(WasmOpcode.i64Sub)
+                code.i64Const(2)
+                code.op(WasmOpcode.i64LeU)
+                code.openIf()
+                code.i64Const(2)
+                code.localSet(width)
+                code.localGet(scalar)
+                code.i64Const(0x10000)
+                code.op(WasmOpcode.i64GeU)
+                code.openIf()
+                code.localGet(scalar)
+                code.i64Const(0x10000)
+                code.op(WasmOpcode.i64Sub)
+                code.localTee(following)
+                code.i64Const(10)
+                code.op(WasmOpcode.i64ShrU)
+                code.i64Const(0xD800)
+                code.op(WasmOpcode.i64Add)
+                code.i64Const(16)
+                code.op(WasmOpcode.i64Shl)
+                code.localGet(following)
+                code.i64Const(0x3FF)
+                code.op(WasmOpcode.i64And)
+                code.i64Const(0xDC00)
+                code.op(WasmOpcode.i64Add)
+                code.op(WasmOpcode.i64Or)
+                code.localSet(scalar)
+                code.i64Const(4)
+                code.localSet(width)
+                code.end()
+                code.br(1)
+                code.end()
+                // UTF-32: one four-byte word per scalar.
+                code.localGet(tag)
+                code.i64Const(6)
+                code.op(WasmOpcode.i64Sub)
+                code.i64Const(2)
+                code.op(WasmOpcode.i64LeU)
+                code.openIf()
+                code.i64Const(4)
+                code.localSet(width)
+                code.br(1)
+                code.end()
+            }
             code.i64Const(1)
             code.localSet(width)
             for threshold: Int64 in [0x80, 0x800, 0x10000] {
@@ -1516,6 +1618,7 @@ extension WasmRuntimeHelpers {
                 code.localSet(width)
                 code.end()
             }
+            if explicitCharset { code.end() }
         }
         func startPass(_ code: inout WasmCode) {
             code.localGet(startCursor)
@@ -1533,6 +1636,24 @@ extension WasmRuntimeHelpers {
         func finishPass(_ code: inout WasmCode) {
             code.br(0)
             code.end()
+            code.end()
+        }
+        // Java UTF-16 emits a BOM only for a nonempty input. UTF-16BE,
+        // UTF-16LE, and all UTF-32 variants never add one.
+        func emitBOMCondition(_ code: inout WasmCode) {
+            code.localGet(tag)
+            code.i64Const(3)
+            code.op(WasmOpcode.i64Eq)
+            code.localGet(length)
+            code.op(WasmOpcode.i64Eqz)
+            code.op(WasmOpcode.i32Eqz)
+            code.op(WasmOpcode.i32And)
+        }
+        if explicitCharset {
+            emitBOMCondition(&code)
+            code.openIf()
+            code.i64Const(2)
+            code.localSet(byteCount)
             code.end()
         }
         startPass(&code)
@@ -1572,7 +1693,68 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.i64Add)
             code.localSet(written)
         }
+        if explicitCharset {
+            emitBOMCondition(&code)
+            code.openIf()
+            writeByte(&code) { $0.i64Const(0xFE) }
+            writeByte(&code) { $0.i64Const(0xFF) }
+            code.end()
+        }
         startPass(&code)
+        if explicitCharset {
+            code.openBlock()
+            code.localGet(tag)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Sub)
+            code.i64Const(7)
+            code.op(WasmOpcode.i64LeU)
+            code.openIf()
+            code.localGet(width)
+            code.localSet(shift)
+            code.openBlock()
+            code.openLoop()
+            code.localGet(shift)
+            code.op(WasmOpcode.i64Eqz)
+            code.brIf(1)
+            code.localGet(shift)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Sub)
+            code.localSet(shift)
+            writeByte(&code) {
+                $0.localGet(scalar)
+                $0.localGet(tag)
+                $0.i64Const(5)
+                $0.op(WasmOpcode.i64Eq)
+                $0.openIf(result: .i64)
+                // UTF-16LE reverses bytes within each UTF-16 code unit.
+                $0.localGet(shift)
+                $0.i64Const(1)
+                $0.op(WasmOpcode.i64Xor)
+                $0.elseBranch()
+                $0.localGet(tag)
+                $0.i64Const(8)
+                $0.op(WasmOpcode.i64Eq)
+                $0.openIf(result: .i64)
+                // UTF-32LE reverses all four bytes.
+                $0.i64Const(3)
+                $0.localGet(shift)
+                $0.op(WasmOpcode.i64Sub)
+                $0.elseBranch()
+                $0.localGet(shift)
+                $0.end()
+                $0.end()
+                $0.i64Const(8)
+                $0.op(WasmOpcode.i64Mul)
+                $0.op(WasmOpcode.i64ShrU)
+                $0.i64Const(255)
+                $0.op(WasmOpcode.i64And)
+            }
+            code.br(0)
+            code.end()
+            code.end()
+            code.br(1)
+            code.end()
+        }
         code.localGet(width)
         code.i64Const(1)
         code.op(WasmOpcode.i64Eq)
@@ -1628,6 +1810,7 @@ extension WasmRuntimeHelpers {
         code.end()
         code.end()
         code.end()
+        if explicitCharset { code.end() }
         finishPass(&code)
         code.localGet(array)
     }
@@ -3084,95 +3267,6 @@ extension WasmRuntimeHelpers {
         code.end()
     }
 
-    // Native uses the host's UnicodeScalar.Properties.numericValue. Keep
-    // that same data source for Wasm, including fractions, historic scripts
-    // and supplementary scalars; decimal/radix classification stays separate.
-    // Sparse records {UInt32 scalar, Int32 result}, sorted by scalar.
-    private static let unicodeCharNumericData: [UInt8] = {
-        var records: [UInt8] = []
-        func appendWord(_ word: UInt32) {
-            for shift in [0, 8, 16, 24] {
-                records.append(UInt8(truncatingIfNeeded: word >> shift))
-            }
-        }
-        for raw in 0...0x10FFFF {
-            guard let scalar = UnicodeScalar(raw), let value = scalar.properties.numericValue else {
-                continue
-            }
-            let result: Int32
-            if value.isFinite, value >= 0, value == value.rounded(), value <= Double(Int32.max) {
-                result = Int32(value)
-            } else {
-                result = -2
-            }
-            appendWord(UInt32(raw))
-            appendWord(UInt32(bitPattern: result))
-        }
-        return records
-    }()
-
-    static func emitCharNumericValueBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
-        let offset = ctx.dataOffset(for: unicodeCharNumericData)
-        let low = 1, high = 2, mid = 3, address = 4, scalar = 5
-        code.localGet(0)
-        code.i64Const(0x10FFFF)
-        code.op(WasmOpcode.i64GtU)
-        code.openIf()
-        code.i64Const(-1)
-        code.op(WasmOpcode.return)
-        code.end()
-        code.i64Const(Int64(unicodeCharNumericData.count / 8))
-        code.localSet(high)
-        // Half-open binary search over the compact static table.
-        code.openBlock()
-        code.openLoop()
-        code.localGet(low)
-        code.localGet(high)
-        code.op(WasmOpcode.i64GeU)
-        code.brIf(1)
-        code.localGet(low)
-        code.localGet(high)
-        code.op(WasmOpcode.i64Add)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64ShrU)
-        code.localTee(mid)
-        code.i64Const(8)
-        code.op(WasmOpcode.i64Mul)
-        code.i64Const(offset)
-        code.op(WasmOpcode.i64Add)
-        code.localTee(address)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Load(offset: 0)
-        code.op(WasmOpcode.i64ExtendI32U)
-        code.localSet(scalar)
-        code.localGet(0)
-        code.localGet(scalar)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.localGet(address)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Load(offset: 4)
-        code.op(WasmOpcode.i64ExtendI32S)
-        code.op(WasmOpcode.return)
-        code.end()
-        code.localGet(0)
-        code.localGet(scalar)
-        code.op(WasmOpcode.i64LtU)
-        code.openIf()
-        code.localGet(mid)
-        code.localSet(high)
-        code.elseBranch()
-        code.localGet(mid)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(low)
-        code.end()
-        code.br(0)
-        code.end()
-        code.end()
-        code.i64Const(-1)
-    }
-
     static func emitCharCaseBody(_ code: inout WasmCode, upper: Bool) {
         code.localGet(0)
         code.i64Const(upper ? 97 : 65)
@@ -3195,20 +3289,7 @@ extension WasmRuntimeHelpers {
     ) {
         let c = argumentCount, buf = argumentCount + 1
         let len = argumentCount + 2, cl = argumentCount + 3, obj = argumentCount + 4
-        code.localGet(0)
-        code.i64Const(upper ? 97 : 65)
-        code.op(WasmOpcode.i64GeU)
-        code.localGet(0)
-        code.i64Const(upper ? 122 : 90)
-        code.op(WasmOpcode.i64LeU)
-        code.op(WasmOpcode.i32And)
-        code.openIf(result: .i64)
-        code.localGet(0)
-        code.i64Const(32)
-        code.op(upper ? WasmOpcode.i64Sub : WasmOpcode.i64Add)
-        code.elseBranch()
-        code.localGet(0)
-        code.end()
+        emitCharCaseBody(&code, upper: upper)
         code.localSet(c)
         code.i64Const(4)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)

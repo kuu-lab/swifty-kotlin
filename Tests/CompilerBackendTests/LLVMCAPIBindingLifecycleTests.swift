@@ -1,4 +1,5 @@
 @testable import CompilerBackend
+import CompilerCore
 import Foundation
 import Testing
 
@@ -11,6 +12,72 @@ struct LLVMCAPIBindingsLoadingTests {
             libraryPath: "/opt/llvm/lib/libLLVM.dylib",
             lookup: { absent.contains($0) ? nil : presentSymbol }
         )
+    }
+
+    @Test
+    func linuxLLVMLockProfileIsOptInAndSharesRegistrationLock() throws {
+        enum ProbeError: Error { case expected }
+        let linux = TargetTriple(arch: "x86_64", vendor: "unknown", os: "linux-gnu", osVersion: nil)
+        let other = TargetTriple(arch: "arm64", vendor: "apple", os: "macosx", osVersion: nil)
+        let profile = LinuxLLVMProcessLockProfile()
+        var evaluatedLabels = 0
+        func label() -> String {
+            evaluatedLabels += 1
+            return "unused"
+        }
+        #expect(CodegenCriticalSection.withLinuxLLVMProcessLock(target: linux, label: label()) { 7 } == 7)
+        #expect(CodegenCriticalSection.withLinuxLLVMProcessLock(target: other, profile: profile, label: label()) { 8 } == 8)
+        #expect(evaluatedLabels == 0)
+        #expect(profile.snapshot().samples.isEmpty)
+
+        // The uninstrumented registration holder must block the instrumented
+        // object operations on the very same process lock.
+        let queue = DispatchQueue(label: "llvm-lock-profile-test", attributes: .concurrent)
+        let group = DispatchGroup()
+        let entered = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
+        queue.async(group: group) {
+            CodegenCriticalSection.withLLVMTargetRegistrationLock {
+                entered.signal()
+                _ = release.wait(timeout: .now() + 5)
+            }
+        }
+        try #require(entered.wait(timeout: .now() + 5) == .success)
+        for index in 0..<2 {
+            queue.async(group: group) {
+                CodegenCriticalSection.withLinuxLLVMProcessLock(
+                    target: linux, profile: profile, label: "partition-\(index)"
+                ) {}
+            }
+        }
+        let deadline = DispatchTime.now() + 3
+        while profile.snapshot().pending < 2, DispatchTime.now() < deadline {
+            Thread.sleep(forTimeInterval: 0.001)
+        }
+        #expect(profile.snapshot().pending == 2)
+        #expect(profile.snapshot().samples.isEmpty)
+        release.signal()
+        try #require(group.wait(timeout: .now() + 5) == .success)
+
+        #expect(throws: ProbeError.self) {
+            try CodegenCriticalSection.withLinuxLLVMProcessLock(
+                target: linux, profile: profile, label: "throw"
+            ) { throw ProbeError.expected }
+        }
+        #expect(CodegenCriticalSection.withLinuxLLVMProcessLock(target: linux) { 9 } == 9)
+        let result = profile.snapshot()
+        #expect(result.pending == 0)
+        #expect(result.peak == 2)
+        #expect(Set(result.samples.map(\.label)) == ["partition-0", "partition-1", "throw"])
+        let ordered = result.samples.sorted { $0.acquired < $1.acquired }
+        for sample in ordered {
+            #expect(sample.waitStart <= sample.acquired)
+            #expect(sample.acquired <= sample.released)
+        }
+        for (first, next) in zip(ordered, ordered.dropFirst()) {
+            #expect(first.released <= next.acquired)
+        }
     }
 
     @Test

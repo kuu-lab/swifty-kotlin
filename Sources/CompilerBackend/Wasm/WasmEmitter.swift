@@ -69,9 +69,36 @@ enum WasmStaticDataLayoutError: Error, CustomStringConvertible {
     }
 }
 
+public enum WasmStubReason: String, Sendable {
+    case unknownCallee
+    case targetUnavailable
+    case hostImportUnavailable
+    case invalidArity
+    case implementationUnavailable
+}
+
+public struct WasmStubRecord: Equatable, Sendable {
+    public let callee: String
+    public let argumentCount: Int
+    public let target: TargetTriple
+    public let reason: WasmStubReason
+
+    static func precedes(_ lhs: Self, _ rhs: Self) -> Bool {
+        if lhs.callee != rhs.callee { return lhs.callee < rhs.callee }
+        if lhs.argumentCount != rhs.argumentCount { return lhs.argumentCount < rhs.argumentCount }
+        return lhs.reason.rawValue < rhs.reason.rawValue
+    }
+
+    var diagnosticSummary: String {
+        let targetName = "\(target.arch)-\(target.vendor)-\(target.os)\(target.osVersion ?? "")"
+        return "\(callee)/\(argumentCount) [target=\(targetName), reason=\(reason.rawValue)]"
+    }
+}
+
 public struct WasmEmissionResult: Sendable {
     public let bytes: [UInt8]
-    public let stubbedCallees: [String]
+    public let unresolvedCallees: [WasmStubRecord]
+    public var stubbedCallees: [String] { unresolvedCallees.map(\.callee) }
 }
 
 final class WasmModuleContext {
@@ -81,6 +108,7 @@ final class WasmModuleContext {
     let symbols: SymbolTable?
     let types: TypeSystem?
     let isWASI: Bool
+    let target: TargetTriple
 
     var functionIndexBySymbol: [SymbolID: Int] = [:]
     var functionIndexByNameArity: [String: Int] = [:]
@@ -94,9 +122,11 @@ final class WasmModuleContext {
     var paramIndexBySymbolByFunction: [SymbolID: [Int32: Int]] = [:]
 
     var thrownGlobal = -1
+    var assertionsEnabledGlobal = -1
     var heapGlobal = -1
     var edgeHeadGlobal = -1
     var dataEndGlobal = -1
+    var forceCheckedShutdownGlobal = -1
 
     var fdWriteImport = -1
     var procExitImport = -1
@@ -107,7 +137,7 @@ final class WasmModuleContext {
     var stringHandleGlobalByLiteral: [InternedString: Int] = [:]
     var unicodeCharPropertiesOffset: Int64?
 
-    var stubbedCallees: [String] = []
+    private(set) var unresolvedCallees: [WasmStubRecord] = []
     var notes: [String] = []
     var clockTimeGetImport: Int?
     var randomGetImport: Int?
@@ -115,12 +145,16 @@ final class WasmModuleContext {
     var fdReadImport: Int?
     var typeEdgeEpochGlobal = -1
 
-    init(kir: KIRModule, interner: StringInterner, symbols: SymbolTable?, types: TypeSystem?, isWASI: Bool) {
+    init(
+        kir: KIRModule, interner: StringInterner, symbols: SymbolTable?,
+        types: TypeSystem?, isWASI: Bool, target: TargetTriple? = nil
+    ) {
         self.kir = kir
         self.interner = interner
         self.symbols = symbols
         self.types = types
         self.isWASI = isWASI
+        self.target = target ?? (isWASI ? .wasmWASI : .wasmJS)
     }
 
     enum WasmLayout {
@@ -184,7 +218,7 @@ final class WasmModuleContext {
         static let enumEntryTypeID: Int64 = -9_018
         /// Token-keyed metadata registry record produced by
         /// `$__kk_wasm_token_record`: `{token@16, s0@24, s1@32, s2@40, s3@48,
-        /// enumEntries@56, castName@64, pad@72, regHead@80}`. The s* slots are domain-local: for a
+        /// enumEntries@56, castName@64, enumBoxHead@72, regHead@80}`. The s* slots are domain-local: for a
         /// typeToken record s0 caches the KClass/KTypeParameter box, s1 the
         /// value-class toString fn, s2 the enum values array; for an
         /// object-handle record s0/s1/s2 hold the toString/equals/hashCode
@@ -192,6 +226,7 @@ final class WasmModuleContext {
         static let metaRecordTypeID: Int64 = -9_019
         static let metaRecordEnumEntriesOffset: Int64 = 56
         static let metaRecordCastNameOffset: Int64 = 64
+        static let metaRecordEnumBoxHeadOffset: Int64 = 72
         /// Registration node in a record's regHead list:
         /// `{kind@16, argc@24, a0@32..a7@88, next@96}`.
         static let regEntryTypeID: Int64 = -9_020
@@ -234,6 +269,8 @@ final class WasmModuleContext {
         static let closedFloatRangeTypeID: Int64 = -9_033
         static let openDoubleRangeTypeID: Int64 = -9_034
         static let openFloatRangeTypeID: Int64 = -9_035
+        // Private handle behind java.lang.ThreadLocal's source Long field.
+        static let threadLocalBoxTypeID: Int64 = -9_036
         static let valueClassBoxMarker: Int64 = -9_030
         static let valueClassBoxMarkerOffset: Int64 = metaOffset
         static let valueClassBoxPayloadOffset: Int64 = 16
@@ -1212,40 +1249,67 @@ final class WasmModuleContext {
         )
     }
 
+    // Distinguish a supported WASI target whose import was not registered
+    // from a target that does not offer that WASI capability.
+    var unavailableHostReason: WasmStubReason {
+        isWASI ? .hostImportUnavailable : .targetUnavailable
+    }
+
     func emittedHelperIndex(for name: String, argumentCount: Int) -> Int {
         let key = "\(name)/\(argumentCount)"
         if let existing = helperIndexByName[key] { return existing }
         if let arity = WasmRuntimeHelpers.wasiClockBridgeArities[name],
            clockTimeGetImport == nil || arity != argumentCount
         {
-            return stubIndex(for: name, argumentCount: argumentCount)
+            return stubIndex(
+                for: name, argumentCount: argumentCount,
+                reason: argumentCount != arity ? .invalidArity : unavailableHostReason
+            )
         }
         if WasmRuntimeHelpers.instantAccessorOffsets[name] != nil, !isWASI || argumentCount != 1 {
-            return stubIndex(for: name, argumentCount: argumentCount)
+            return stubIndex(
+                for: name, argumentCount: argumentCount,
+                reason: argumentCount != 1 ? .invalidArity : .targetUnavailable
+            )
         }
         if name == WasmRuntimeHelpers.wasiRandomSeedBridge,
            randomGetImport == nil || argumentCount != 0
         {
-            return stubIndex(for: name, argumentCount: argumentCount)
+            return stubIndex(
+                for: name, argumentCount: argumentCount,
+                reason: argumentCount != 0 ? .invalidArity : unavailableHostReason
+            )
         }
         if name == WasmRuntimeHelpers.wasiCloseBridge,
            fdCloseImport == nil || argumentCount != 1
         {
-            return stubIndex(for: name, argumentCount: argumentCount)
+            return stubIndex(
+                for: name, argumentCount: argumentCount,
+                reason: argumentCount != 1 ? .invalidArity : unavailableHostReason
+            )
         }
         if name == WasmRuntimeHelpers.wasiReadBridge,
            fdReadImport == nil || argumentCount != 4
         {
-            return stubIndex(for: name, argumentCount: argumentCount)
+            return stubIndex(
+                for: name, argumentCount: argumentCount,
+                reason: argumentCount != 4 ? .invalidArity : unavailableHostReason
+            )
         }
         if name == WasmRuntimeHelpers.wasiWriteBridge, !isWASI || argumentCount != 4 {
-            return stubIndex(for: name, argumentCount: argumentCount)
+            return stubIndex(
+                for: name, argumentCount: argumentCount,
+                reason: argumentCount != 4 ? .invalidArity : .targetUnavailable
+            )
         }
         guard WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: argumentCount) else {
-            return stubIndex(for: name, argumentCount: argumentCount)
+            return stubIndex(
+                for: name, argumentCount: argumentCount,
+                reason: WasmRuntimeHelpers.isEmittedHelperName(name) ? .invalidArity : .unknownCallee
+            )
         }
         if name == "__kk_kclass_register_cast_name", argumentCount != 2 {
-            return stubIndex(for: name, argumentCount: argumentCount)
+            return stubIndex(for: name, argumentCount: argumentCount, reason: .invalidArity)
         }
         // Pre-register the function index so helpers that call each other
         // transitively (e.g. `kk_any_to_string` → collection renderers →
@@ -1255,17 +1319,19 @@ final class WasmModuleContext {
             name: "$\(name)"
         )
         helperIndexByName[key] = index
+        var failureReason: WasmStubReason = .implementationUnavailable
         if let body = WasmRuntimeHelpers.emittedBody(
             for: name,
             argumentCount: argumentCount,
-            context: self
+            context: self,
+            failureReason: &failureReason
         ) {
             module.setBody(body, forFunctionIndex: index)
         } else {
             // A recognized helper may be unavailable for this target (for
             // example, WASI console output in a non-WASI module). Report the
             // same zero-return fallback as an unrecognized runtime callee.
-            stubbedCallees.append(name)
+            recordStub(name, argumentCount: argumentCount, reason: failureReason)
             var body = WasmCode()
             body.u(0)
             body.i64Const(0)
@@ -1275,12 +1341,20 @@ final class WasmModuleContext {
         return index
     }
 
-    func stubIndex(for name: String, argumentCount: Int) -> Int {
+    private func recordStub(_ name: String, argumentCount: Int, reason: WasmStubReason) {
+        unresolvedCallees.append(WasmStubRecord(
+            callee: name, argumentCount: argumentCount, target: target, reason: reason
+        ))
+    }
+
+    func stubIndex(
+        for name: String, argumentCount: Int, reason: WasmStubReason = .unknownCallee
+    ) -> Int {
         let key = "\(name)/\(argumentCount)"
         if let existing = stubIndexByNameArity[key] { return existing }
         let index = module.addFunction(type: .i64Signature(argumentCount), name: "$stub_\(name)")
         stubIndexByNameArity[key] = index
-        stubbedCallees.append(name)
+        recordStub(name, argumentCount: argumentCount, reason: reason)
         var code = WasmCode()
         code.i64Const(0)
         var body = WasmCode()
@@ -1302,14 +1376,16 @@ public struct WasmEmitter {
         types: TypeSystem?,
         entrySymbol: SymbolID?,
         target: TargetTriple,
-        diagnostics: DiagnosticEngine?
+        diagnostics: DiagnosticEngine?,
+        assertionsMode: AssertionsMode = .jvm
     ) throws -> WasmEmissionResult {
         let ctx = WasmModuleContext(
             kir: kir,
             interner: interner,
             symbols: symbols,
             types: types,
-            isWASI: target.isWASI || (!target.isWasmJS && target.isWasm)
+            isWASI: target.isWASI || (!target.isWasmJS && target.isWasm),
+            target: target
         )
 
         let functions = ctx.emitFunctions()
@@ -1376,12 +1452,19 @@ public struct WasmEmitter {
             )
         }
         ctx.thrownGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_thrown")
+        // The Native entry point forces this state when requested. Wasm has
+        // no process environment for default-mode opt-in; use JVM's off default.
+        ctx.assertionsEnabledGlobal = ctx.module.addGlobal(
+            initialValue: assertionsMode.forcedState == true ? 1 : 0,
+            name: "$__kk_assertions_enabled"
+        )
         ctx.heapGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_heap")
         ctx.edgeHeadGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_type_edges")
         ctx.typeEdgeEpochGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_type_edge_epoch")
         // Filled in after all bodies are emitted: the data segments grow as
         // string literals are discovered, so the heap base is only known then.
         ctx.dataEndGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_data_end")
+        ctx.forceCheckedShutdownGlobal = ctx.module.addGlobal(initialValue: 0, name: "$__kk_debugging_force_checked_shutdown")
 
         var emissionErrors: [Error] = []
         for function in functions {
@@ -1443,14 +1526,16 @@ public struct WasmEmitter {
         ctx.module.memoryMinPages = heap.pages
         ctx.module.exportMemoryName = exports.memoryName
 
-        if !ctx.stubbedCallees.isEmpty {
+        let unresolvedCallees = ctx.unresolvedCallees.sorted(by: WasmStubRecord.precedes)
+        if !unresolvedCallees.isEmpty {
             let dumpAll = ProcessInfo.processInfo.environment["KSWIFTK_WASM_ALL_STUBS"] != nil
-            let preview = dumpAll
-                ? ctx.stubbedCallees.sorted().joined(separator: ", ")
-                : ctx.stubbedCallees.prefix(8).joined(separator: ", ")
+            let previewRecords = dumpAll ? unresolvedCallees : Array(ctx.unresolvedCallees.prefix(8))
+            let preview = previewRecords.map(\.callee).joined(separator: ", ")
+            let details = previewRecords.sorted(by: WasmStubRecord.precedes)
+                .map(\.diagnosticSummary).joined(separator: ", ")
             diagnostics?.warning(
                 "KSWIFTK-WASM-0001",
-                "\(ctx.stubbedCallees.count) runtime callee(s) have no wasm implementation yet and were stubbed to return 0: \(preview)\(ctx.stubbedCallees.count > 8 ? ", ..." : "")",
+                "\(unresolvedCallees.count) runtime callee(s) have no wasm implementation yet and were stubbed to return 0: \(preview)\(unresolvedCallees.count > 8 ? ", ..." : ""); unresolved calls: \(details)",
                 range: nil
             )
         }
@@ -1460,7 +1545,7 @@ public struct WasmEmitter {
 
         return WasmEmissionResult(
             bytes: ctx.module.encode(),
-            stubbedCallees: ctx.stubbedCallees.sorted()
+            unresolvedCallees: unresolvedCallees
         )
     }
 

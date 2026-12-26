@@ -1,7 +1,35 @@
 import ParserProofs.Callable
-import ParserProofs.Runtime.CallableReferencePlanningRuntime
+import Init.Data.String.Lemmas.Intercalate
+import ParserProofs.Runtime.CallableReferenceToRuntime
+import ParserProofs.Runtime.DescriptionTransport
 import ParserProofs.Runtime.SemaLookupImportRuntime
-import ParserProofs.Runtime.CallableRuntime
+
+section
+
+/-! ## Callable reference branch byte readers -/
+
+namespace ParserProofs.Tests.CallableReferenceBranchWire
+
+open ParserProofs.Runtime.CallableReferenceBranchAdaptation
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE)
+
+private def bytes (words : List Nat) := words.foldl pushU64LE ByteArray.empty
+private def valid := bytes [1,1,1,1,0,1,1,3,0,11,0,12,2,13]
+
+#guard (run ⟨valid⟩).words == #[1,1,0,13,2,12,11]
+#guard (run ⟨valid ++ ByteArray.mk #[0]⟩).words == #[0]
+#guard (run ⟨valid.extract 0 (valid.size - 1)⟩).words == #[0]
+#guard (run ⟨bytes [2,0,0,0]⟩).words == #[0]
+#guard (run ⟨bytes [1,1,1,1,2,1,1,0]⟩).words == #[0]
+#guard (run ⟨bytes [1,1,1,1,0,2,1,0]⟩).words == #[0]
+#guard (run ⟨bytes [1,1,1,1,0,1,2,0]⟩).words == #[0]
+#guard (run ⟨bytes [1,1,1,1,0,1,1,1,2,0xFFFFFFFFFFFFFFFF]⟩).words ==
+  #[1,1,0,0xFFFFFFFFFFFFFFFF,0]
+#guard (run ⟨bytes [1,1,1,1,0,1,1,1,0xFFFFFFFFFFFFFFFF,0]⟩).words == #[0]
+
+end ParserProofs.Tests.CallableReferenceBranchWire
+
+end
 
 section
 
@@ -94,6 +122,48 @@ example : propertyForm
 
 end ParserProofs.Tests.CallableReferenceDescription
 
+end
+
+section
+namespace ParserProofs.Tests.CallableCoreHelpers
+open ParserProofs.CallableReferenceDescription
+
+private theorem foldl_prefix (items : List String) (pre acc : String) :
+    items.foldl (fun rendered item => rendered ++ ", " ++ item) (pre ++ acc) =
+      pre ++ items.foldl (fun rendered item => rendered ++ ", " ++ item) acc := by
+  induction items generalizing acc with
+  | nil => rfl
+  | cons first rest ih =>
+    simp only [List.foldl_cons]
+    simpa only [String.append_assoc] using ih (acc ++ ", " ++ first)
+
+private theorem intercalate_eq_foldl (rest : List String) (first : String) :
+    String.intercalate ", " (first :: rest) =
+      rest.foldl (fun rendered item => rendered ++ ", " ++ item) first := by
+  induction rest generalizing first with
+  | nil => simp
+  | cons head tail ih =>
+    rw [String.intercalate_cons_cons, ih head, List.foldl_cons]
+    exact (foldl_prefix tail (first ++ ", ") head).symm
+
+private def legacyCommaJoin : List String → String
+  | [] => ""
+  | first :: rest => rest.foldl (fun rendered item => rendered ++ ", " ++ item) first
+
+-- The replacement preserves every possible list of strings, not only the fixtures.
+private theorem intercalate_eq_legacy (items : List String) :
+    String.intercalate ", " items = legacyCommaJoin items := by
+  cases items with
+  | nil => rfl
+  | cons first rest => exact intercalate_eq_foldl rest first
+
+#guard commaJoin [] == ""
+#guard commaJoin [""] == ""
+#guard commaJoin ["", ""] == ", "
+#guard commaJoin ["Int", "", "資料", "é🙂", "A, B"] == "Int, , 資料, é🙂, A, B"
+#guard commaJoin ["Map<String, Int>", "List<🙂>"] == "Map<String, Int>, List<🙂>"
+
+end ParserProofs.Tests.CallableCoreHelpers
 end
 
 section
@@ -292,5 +362,45 @@ example (incoming existing context : UInt8) :
       compare incoming existing context := rfl
 
 end ParserProofs.Tests.CallableConflictScalar
+
+end
+
+
+section
+
+/-! ## TextReferenceSelection wire readers -/
+
+namespace ParserProofs.Tests.TextReferenceSelectionWire
+
+open ParserProofs.Runtime.TextReferenceSelection
+open ParserProofs.Runtime.DescriptionTransport (pushStringFrame pushU64LE)
+
+private def parameter (descriptor : String) (variadic fallback : Nat) : ByteArray :=
+  pushU64LE (pushU64LE (pushStringFrame ByteArray.empty descriptor) variadic) fallback
+
+private def candidate (name : String) (parameters : List ByteArray) : ByteArray :=
+  parameters.foldl (· ++ ·)
+    (pushU64LE (pushStringFrame (pushStringFrame ByteArray.empty name) "String") parameters.length)
+
+example : readParameters ByteArray.empty 7 0 = some ([], 7) := by decide +kernel
+
+example :
+    let bytes := ByteArray.mk #[0xAA] ++ parameter "I" 0 1 ++ parameter "Z" 1 0
+    readParameters bytes 1 2 = some ([⟨"I", false, true⟩, ⟨"Z", true, false⟩], 51) := by
+  decide +kernel
+
+example : readParameters (parameter "I" 0 1) 0 2 = none := by decide +kernel
+
+example : readCandidates ByteArray.empty 19 0 = some ([], 19) := by decide +kernel
+
+example :
+    let bytes := candidate "f" [] ++ candidate "g" [parameter "I" 0 1]
+    readCandidates (bytes ++ ByteArray.mk #[0xFF]) 0 2 =
+      some ([⟨"f", "String", []⟩, ⟨"g", "String", [⟨"I", false, true⟩]⟩], 87) := by
+  decide +kernel
+
+example : readCandidates (candidate "f" []) 0 2 = none := by decide +kernel
+
+end ParserProofs.Tests.TextReferenceSelectionWire
 
 end

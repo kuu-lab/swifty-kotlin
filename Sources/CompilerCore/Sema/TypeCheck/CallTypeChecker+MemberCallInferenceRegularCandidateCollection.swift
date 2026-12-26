@@ -101,27 +101,11 @@ extension CallTypeChecker {
 
         var allCandidates: [SymbolID]
         if isClassNameReceiver {
-            let classNameReceiverBlockSymbol: SymbolID? = {
-                guard let ownerNominal = classNameReceiverNominalSymbol else { return nil }
-                if let actualOwner = request.sema.symbols.actualSymbol(for: ownerNominal),
-                   let blockCompanion = companionBlockSymbol(for: actualOwner, sema: request.sema, interner: request.interner)
-                {
-                    return blockCompanion
-                }
-                if let blockCompanion = companionBlockSymbol(for: ownerNominal, sema: request.sema, interner: request.interner) {
-                    return blockCompanion
-                }
-                return nil
-            }()
-            let classNameReceiverSourceCompanionSymbol: SymbolID? = {
-                guard let ownerNominal = classNameReceiverNominalSymbol else { return nil }
-                if let actualOwner = request.sema.symbols.actualSymbol(for: ownerNominal),
-                   let companion = request.sema.symbols.companionObjectSymbol(for: actualOwner)
-                {
-                    return companion
-                }
-                return request.sema.symbols.companionObjectSymbol(for: ownerNominal)
-            }()
+            let companions = classNameCompanionSymbols(
+                owner: classNameReceiverNominalSymbol, request: request
+            )
+            let classNameReceiverBlockSymbol = companions.block
+            let classNameReceiverSourceCompanionSymbol = companions.source
             let classNameReceiverCompanionSymbol = classNameReceiverBlockSymbol
                 ?? classNameReceiverSourceCompanionSymbol
             let companionExtensionReceiverType = classNameReceiverNominalSymbol.flatMap { owner in
@@ -136,11 +120,11 @@ extension CallTypeChecker {
             if let companionSymbol = classNameReceiverCompanionSymbol {
                 let companionTypeForExtensionLookup = request.sema.types.make(.classType(ClassType(classSymbol: companionSymbol, args: [], nullability: .nonNull)))
 
-                // A zero-argument explicit call is still an invocation, not
-                // a property read. Defer its direct companion property to
-                // callable applicability after collecting function candidates.
+                // Explicit calls are invocations, not property reads.
+                // Defer their direct companion property to callable
+                // applicability after collecting function candidates.
                 var explicitPropertyReceiver: TypeID?
-                if request.args.isEmpty {
+                if request.args.isEmpty || request.ast.arena.isExplicitCall(request.id) {
                     let directPropertyReceivers = [
                         classNameReceiverBlockSymbol.map { ($0, companionTypeForExtensionLookup) },
                         classNameReceiverSourceCompanionSymbol.map { symbol in
@@ -198,7 +182,7 @@ extension CallTypeChecker {
                         return ([], companionReceiverType, propType)
                     }
 
-                    if explicitPropertyReceiver == nil,
+                    if request.args.isEmpty, explicitPropertyReceiver == nil,
                        let sourceCompanion = classNameReceiverSourceCompanionSymbol,
                        sourceCompanion != classNameReceiverBlockSymbol
                     {
@@ -218,7 +202,7 @@ extension CallTypeChecker {
                             return ([], sourceCompanionType, extensionPropertyType)
                         }
                     }
-                    if explicitPropertyReceiver == nil,
+                    if request.args.isEmpty, explicitPropertyReceiver == nil,
                        let ownerReceiverType = companionExtensionReceiverType,
                        let extensionPropertyType = resolveExtensionPropertyGetter(
                            id: request.id,
@@ -239,36 +223,9 @@ extension CallTypeChecker {
                     }
                 }
 
-                var companionCandidates: [SymbolID] = []
-                var selectedCompanionReceiverType: TypeID?
-                if classNameReceiverBlockSymbol != nil {
-                    companionCandidates = driver.helpers.collectMemberFunctionCandidates(
-                        named: request.calleeName,
-                        receiverType: companionTypeForExtensionLookup,
-                        sema: request.sema,
-                        interner: request.interner
-                    )
-                    if !companionCandidates.isEmpty {
-                        selectedCompanionReceiverType = companionTypeForExtensionLookup
-                    }
-                }
-                if companionCandidates.isEmpty,
-                   let sourceCompanion = classNameReceiverSourceCompanionSymbol,
-                   sourceCompanion != classNameReceiverBlockSymbol
-                {
-                    let sourceCompanionType = request.sema.types.make(.classType(ClassType(
-                        classSymbol: sourceCompanion, args: [], nullability: .nonNull
-                    )))
-                    companionCandidates = driver.helpers.collectMemberFunctionCandidates(
-                        named: request.calleeName,
-                        receiverType: sourceCompanionType,
-                        sema: request.sema,
-                        interner: request.interner
-                    )
-                    if !companionCandidates.isEmpty {
-                        selectedCompanionReceiverType = sourceCompanionType
-                    }
-                }
+                let directMembers = directClassNameCompanionMembers(companions: companions, request: request)
+                var companionCandidates = directMembers.candidates
+                var selectedCompanionReceiverType = directMembers.receiverType
                 if companionCandidates.isEmpty {
                     companionCandidates = collectWorkerMemberCandidates(
                         named: request.calleeName,
@@ -455,6 +412,32 @@ extension CallTypeChecker {
                         interner: request.interner
                     )
                 } ?? []
+            // A concrete member must win before package extensions. The
+            // imported package declarations may have the same semantic parent,
+            // so determine ownership from the declaration FQN.
+            let nominalRangeMembers: [SymbolID] = {
+                guard !rangeSourceCandidates.isEmpty, request.args.isEmpty,
+                      request.ast.arena.isExplicitCall(request.id),
+                      let owner = driver.helpers.nominalSymbol(
+                          of: memberLookupType, types: request.sema.types
+                      ),
+                      let ownerFQName = request.sema.symbols.symbol(owner)?.fqName
+                else { return [] }
+                let memberFQName = ownerFQName + [request.calleeName]
+                let members = driver.helpers.collectMemberFunctionCandidates(
+                    named: request.calleeName, receiverType: memberLookupType, sema: request.sema,
+                    interner: request.interner
+                ).filter { candidate in
+                    request.sema.symbols.symbol(candidate)?.fqName == memberFQName
+                        && request.sema.symbols.isSourceBackedSymbol(candidate)
+                        && !request.sema.symbols.isSyntheticStubSymbol(candidate)
+                        && request.sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
+                        && extensionCandidateMatchesCallShape(
+                            candidate, request: request, argumentTypes: argTypes, receiverType: memberLookupType
+                        )
+                }
+                return request.ctx.filterByVisibility(members).0
+            }()
             let rangeReceiverKind = MemberRuntimeDispatch.rangeReceiverKind(
                 receiverExpr: request.receiverID,
                 receiverType: lookupReceiverType,
@@ -652,6 +635,8 @@ extension CallTypeChecker {
                 standardMemberCandidates = primitiveArraySourceCandidates
             } else if !scopedRangeUserCandidates.isEmpty {
                 standardMemberCandidates = scopedRangeUserCandidates
+            } else if !nominalRangeMembers.isEmpty {
+                standardMemberCandidates = nominalRangeMembers
             } else if !rangeSourceCandidates.isEmpty {
                 standardMemberCandidates = rangeSourceCandidates
             } else if !legacyInstantCandidates.isEmpty {
@@ -783,7 +768,10 @@ extension CallTypeChecker {
                     }
                     // Extension lookup follows the declaration's package, not
                     // the receiver used as its semantic parent after import.
-                    return primitiveProbePackages.contains(Array(declaration.fqName.dropLast()))
+                    // Primitive-array registry entries are also actual
+                    // extension declarations, not receiver members.
+                    return primitiveArraySourceCandidates.contains(candidate)
+                        || primitiveProbePackages.contains(Array(declaration.fqName.dropLast()))
                 }
                 // A deprecated HIDDEN member cannot shadow a visible extension.
                 // Keep it when no extension applies so a standalone use still
@@ -927,13 +915,6 @@ extension CallTypeChecker {
         return (allCandidates, companionReceiverType, nil)
     }
 
-    private func companionBlockSymbol(
-        for owner: SymbolID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> SymbolID? {
-        sema.symbols.companionBlockObjectSymbol(for: owner, interner: interner)
-    }
 
     func companionExtensionFunctionCandidates(
         named name: InternedString,

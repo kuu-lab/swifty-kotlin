@@ -1,5 +1,8 @@
 package kotlin.sequences
 
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
 import kotlin.internal.KsSymbolName
 import kotlin.random.Random
 
@@ -7,29 +10,9 @@ public inline fun <T> Sequence<T>.forEach(action: (T) -> Unit): Unit {
     for (element in this) action(element)
 }
 
-public inline fun <T> Sequence<T>.forEachIndexed(action: (index: Int, T) -> Unit): Unit {
-    var index = 0
-    for (item in this) action(checkIndexOverflow(index++), item)
-}
+public inline fun <T> Sequence<T>.find(predicate: (T) -> Boolean): T? = this.firstOrNull(predicate)
 
-public inline fun <T> Sequence<T>.find(predicate: (T) -> Boolean): T? {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (predicate(element)) return element
-    }
-    return null
-}
-
-public inline fun <T> Sequence<T>.findLast(predicate: (T) -> Boolean): T? {
-    var last: T? = null
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (predicate(element)) last = element
-    }
-    return last
-}
+public inline fun <T> Sequence<T>.findLast(predicate: (T) -> Boolean): T? = this.lastOrNull(predicate)
 
 public fun <T> Sequence<T>.first(): T {
     val iterator = iterator()
@@ -191,7 +174,9 @@ public fun <T> Sequence<T>.elementAt(index: Int): T {
     return elementAtOrElse(index) { throw IndexOutOfBoundsException("Sequence doesn't contain element at index $index.") }
 }
 
+@OptIn(ExperimentalContracts::class)
 public fun <T> Sequence<T>.elementAtOrElse(index: Int, defaultValue: (Int) -> T): T {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
     if (index < 0) return defaultValue(index)
     val iterator = iterator()
     var count = 0
@@ -227,30 +212,6 @@ public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: 
 }
 
 
-public inline fun <S, T : S> Sequence<T>.reduceIndexed(operation: (index: Int, acc: S, T) -> S): S {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) throw UnsupportedOperationException("Empty sequence can't be reduced.")
-    var index = 1
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
-}
-
-public inline fun <S, T : S> Sequence<T>.reduceIndexedOrNull(operation: (index: Int, acc: S, T) -> S): S? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var index = 1
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
-}
-
 @KsSymbolName("kk_sequence_to_list")
 public fun <T> Sequence<T>.toList(): List<T> {
     val result = mutableListOf<T>()
@@ -262,12 +223,6 @@ public fun <T> Sequence<T>.toMutableList(): MutableList<T> {
     val result = mutableListOf<T>()
     for (element in this) result.add(element)
     return result
-}
-
-@KsSymbolName("kk_sequence_toCollection")
-public fun <T, C : MutableCollection<in T>> Sequence<T>.toCollection(destination: C): C {
-    for (element in this) destination.add(element)
-    return destination
 }
 
 public fun <T> Sequence<T>.toSet(): Set<T> {
@@ -283,21 +238,12 @@ public fun <T> Sequence<T>.toMutableSet(): MutableSet<T> {
     return result
 }
 
-@KsSymbolName("kk_sequence_toHashSet")
-public fun <T> Sequence<T>.toHashSet(): MutableSet<T> = toMutableSet()
-
 // KUU-1361: `kk_sequence_toSortedSet` now produces a sorted runtime box
 // carrying the java.util.TreeSet identity, so the declared return type can
 // match JVM (`SortedSet`).
 @KsSymbolName("kk_sequence_toSortedSet")
 public fun <T : Comparable<T>> Sequence<T>.toSortedSet(): java.util.SortedSet<T> =
     java.util.TreeSet(toMutableList())
-
-public fun <T> Sequence<T>.toSortedSet(comparator: Comparator<in T>): java.util.SortedSet<T> {
-    val result = java.util.TreeSet<T>(comparator)
-    for (element in this) result.add(element)
-    return result
-}
 
 public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> {
     val source = this
@@ -322,7 +268,7 @@ public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> {
 
 public fun <T> Sequence<T>.plusElement(element: T): Sequence<T> = plus(element)
 
-public operator fun <T> Sequence<T>.plus(other: Iterable<T>): Sequence<T> {
+public operator fun <T> Sequence<T>.plus(elements: Iterable<T>): Sequence<T> {
     val source = this
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
@@ -330,7 +276,7 @@ public operator fun <T> Sequence<T>.plus(other: Iterable<T>): Sequence<T> {
             var otherIterator: Iterator<T>? = null
 
             fun ensureOtherIterator() {
-                if (otherIterator == null) otherIterator = other.iterator()
+                if (otherIterator == null) otherIterator = elements.iterator()
             }
 
             override fun hasNext(): Boolean {
@@ -349,7 +295,7 @@ public operator fun <T> Sequence<T>.plus(other: Iterable<T>): Sequence<T> {
     }
 }
 
-public operator fun <T> Sequence<T>.plus(other: Sequence<T>): Sequence<T> {
+public operator fun <T> Sequence<T>.plus(elements: Sequence<T>): Sequence<T> {
     val source = this
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
@@ -357,7 +303,7 @@ public operator fun <T> Sequence<T>.plus(other: Sequence<T>): Sequence<T> {
             var otherIterator: Iterator<T>? = null
 
             fun ensureOtherIterator() {
-                if (otherIterator == null) otherIterator = other.iterator()
+                if (otherIterator == null) otherIterator = elements.iterator()
             }
 
             override fun hasNext(): Boolean {
@@ -376,9 +322,9 @@ public operator fun <T> Sequence<T>.plus(other: Sequence<T>): Sequence<T> {
     }
 }
 
-public operator fun <T> Sequence<T>.plus(other: Array<out T>): Sequence<T> {
+public operator fun <T> Sequence<T>.plus(elements: Array<out T>): Sequence<T> {
     val source = this
-    val array = other
+    val array = elements
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
             val sourceIterator = source.iterator()
@@ -478,14 +424,6 @@ public operator fun <T> Sequence<T>.minus(element: T): Sequence<T> {
     }
 }
 
-private fun <T> buildRemovalElements(other: Iterable<T>): MutableList<T> {
-    val elements = mutableListOf<T>()
-    for (e in other) {
-        elements.add(e)
-    }
-    return elements
-}
-
 private fun <T> buildRemovalElements(other: Sequence<T>): MutableList<T> {
     val elements = mutableListOf<T>()
     for (e in other) {
@@ -494,8 +432,17 @@ private fun <T> buildRemovalElements(other: Sequence<T>): MutableList<T> {
     return elements
 }
 
-public operator fun <T> Sequence<T>.minus(elements: Iterable<T>): Sequence<T> =
-    minusRemoving(buildRemovalElements(elements))
+public operator fun <T> Sequence<T>.minus(elements: Iterable<T>): Sequence<T> {
+    val source = this
+    return object : Sequence<T> {
+        override fun iterator(): Iterator<T> {
+            @Suppress("UNCHECKED_CAST")
+            val removal = if (elements is Collection<*>) elements as Collection<T> else elements.toList()
+            if (removal.isEmpty()) return source.iterator()
+            return source.filterNot { item -> removal.contains(item) }.iterator()
+        }
+    }
+}
 
 public operator fun <T> Sequence<T>.minus(elements: Sequence<T>): Sequence<T> {
     val source = this
@@ -503,7 +450,7 @@ public operator fun <T> Sequence<T>.minus(elements: Sequence<T>): Sequence<T> {
         override fun iterator(): Iterator<T> {
             val removalElements = buildRemovalElements(elements)
             if (removalElements.isEmpty()) return source.iterator()
-            return source.minusRemoving(removalElements).iterator()
+            return source.filterNot { item -> removalElements.contains(item) }.iterator()
         }
     }
 }
@@ -566,15 +513,6 @@ public fun <T> Sequence<T>.minus(predicate: (T) -> Boolean): Sequence<T> {
     }
 }
 
-public fun <T> Sequence<T>.ifEmpty(defaultValue: () -> Sequence<T>): Sequence<T> = sequence {
-    val iterator = this@ifEmpty.iterator()
-    if (iterator.hasNext()) {
-        yieldAll(iterator)
-    } else {
-        yieldAll(defaultValue())
-    }
-}
-
 // These checks use the iterator directly: materializing the sequence reads
 // past the first decisive element, including for the zero-argument checks.
 public fun <T> Sequence<T>.any(): Boolean = this.iterator().hasNext()
@@ -621,22 +559,8 @@ public fun <T> Sequence<T>.constrainOnce(): Sequence<T> {
 // A stateful but lazy sequence: buffer on the first traversal, then choose
 // one element at a time. Each iterator owns a new buffer, and the supplied
 // random instance is shared just as in Kotlin's ordinary Sequence API.
+@SinceKotlin("1.4")
 public fun <T> Sequence<T>.shuffled(): Sequence<T> = shuffled(Random.Default)
-
-public fun <T> Sequence<T>.shuffled(random: Random): Sequence<T> = sequence {
-    val buffer = this@shuffled.toMutableList()
-    while (buffer.isNotEmpty()) {
-        val index = if (random === Random.Default) Random.Default.nextInt(buffer.size) else random.nextInt(buffer.size)
-        val last = buffer.removeAt(buffer.size - 1)
-        if (index < buffer.size) {
-            val selected = buffer[index]
-            buffer[index] = last
-            yield(selected)
-        } else {
-            yield(last)
-        }
-    }
-}
 
 public fun <T> Sequence<T>?.orEmpty(): Sequence<T> = this ?: emptySequence()
 
