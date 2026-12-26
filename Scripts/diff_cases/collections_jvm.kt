@@ -4184,6 +4184,11 @@ private fun escapeIterableGroupDestination(values: Iterable<Int>, destination: M
     return -1
 }
 
+private fun escapeSequenceValueGroupDestination(destination: MutableMap<Int, MutableList<String>>): Int {
+    sequenceOf(1, 2).groupByTo(destination, { it }, { return it })
+    return -1
+}
+
 private fun caseIterableGroupDestinations() {
     val values: Iterable<String?> = listOf("ab", null, "c", "de")
     val bucket = mutableListOf<String?>("seed")
@@ -4200,6 +4205,22 @@ private fun caseIterableGroupDestinations() {
     val escape = linkedMapOf<Int, MutableList<Int>>()
     val escaped = escapeIterableGroupDestination(listOf(-1, 2, 4), escape)
     println("escape=$escaped:$escape")
+    val transformedDestination = mutableMapOf<Int, MutableList<String>>(0 to mutableListOf("seed"))
+    val transformTrace = mutableListOf<String>()
+    val transformedResult = sequenceOf(1, 2, 3).groupByTo(transformedDestination, { it % 2 }, { value ->
+        transformTrace.add("$value:${transformedDestination[value % 2]}")
+        "v$value"
+    })
+    println("sequence groupByTo=$transformedDestination:${transformedResult === transformedDestination}:$transformTrace")
+    val failedDestination = mutableMapOf<Int, MutableList<String>>()
+    try {
+        sequenceOf(1, 2).groupByTo(failedDestination, { it }, { throw IllegalStateException("value-stop") })
+    } catch (error: IllegalStateException) {
+        println("${error.message}:$failedDestination")
+    }
+    val escapedDestination = mutableMapOf<Int, MutableList<String>>()
+    val escapedValue = escapeSequenceValueGroupDestination(escapedDestination)
+    println("sequence escape=$escapedValue:$escapedDestination")
 }
 
 private fun caseCollectionRequiredEnds() {
