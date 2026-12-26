@@ -5,7 +5,7 @@ import Testing
 @Suite
 struct StringRegexExtensionBindingTests {
     @Test(arguments: ["option", "options", "contains"])
-    func selectedKotlinExtensionUsesOrdinaryCallAndRetainsUnboundBridge(_ overload: String) throws {
+    func selectedKotlinExtensionUsesOrdinaryCallWithoutFabricatingUnboundBridge(_ overload: String) throws {
         let fixture = makeKIRDirectLoweringFixture()
         let interner = fixture.interner
         let range = makeRange()
@@ -53,25 +53,24 @@ struct StringRegexExtensionBindingTests {
             )
             let last = try #require(instructions.last)
             guard case let .call(symbol, name, args, returned, canThrow, thrown, _, _) = last else {
-                Issue.record("Expected extension or fallback to produce a direct call")
+                Issue.record("Expected extension or unresolved name to produce a direct call")
                 return (nil, calleeName)
             }
-            #expect(args.count == 2)
-            #expect(args.first == loweredReceiver)
+            if symbol != nil {
+                #expect(args.count == 2)
+                #expect(args.first == loweredReceiver)
+            }
             #expect(returned == result)
             #expect(!canThrow)
             #expect(thrown == nil)
             return (symbol, name)
         }
 
-        let (fallbackSymbol, fallbackName) = try lower()
-        let expectedBridge = switch overload {
-        case "option": "__kk_string_toRegex_with_option_flat"
-        case "options": "__kk_string_toRegex_with_options_flat"
-        default: "__kk_string_contains_regex_flat"
-        }
-        #expect(fallbackSymbol == nil)
-        #expect(interner.resolve(fallbackName) == expectedBridge)
+        // This deliberately malformed direct KIR fixture has no Sema binding.
+        // Do not invent an executable runtime ABI for an unresolved call.
+        let (unboundSymbol, unboundName) = try lower()
+        #expect(unboundSymbol == nil)
+        #expect(unboundName == calleeName)
 
         let source = fixture.symbols.define(
             kind: .function, name: calleeName,
@@ -87,5 +86,36 @@ struct StringRegexExtensionBindingTests {
             #expect(boundSymbol == source)
             #expect(boundName == calleeName)
         }
+    }
+
+    @Test
+    func missingRegexDeclarationsRemainSemaErrorsWithoutStdlib() throws {
+        _ = try semaContext(from: """
+        class RegexOption
+        class Regex
+        fun missingOption(s: String, option: RegexOption) = s.toRegex(option)
+        fun missingContains(s: String, regex: Regex) = s.contains(regex)
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 2)], includeStdlib: false)
+    }
+
+    @Test
+    func localStringExtensionLowersOrdinarilyWithoutStdlib() throws {
+        let ctx = try kirContext(from: """
+        fun String.toRegex(value: Int): Int = value + 1
+        fun local(s: String): Int = s.toRegex(8)
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let target = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("toRegex")]).first {
+            sema.symbols.functionSignature(for: $0)?.receiverType == sema.types.stringType
+        })
+        let kir = try #require(ctx.kir)
+        let caller = try #require(kir.arena.declarations.compactMap { decl -> KIRFunction? in
+            guard case let .function(function) = decl else { return nil }
+            return function
+        }.first { ctx.interner.resolve($0.name) == "local" })
+        #expect(caller.body.contains { instruction in
+            guard case let .call(symbol, _, args, _, _, _, _, _) = instruction else { return false }
+            return symbol == target && args.count == 2
+        })
     }
 }

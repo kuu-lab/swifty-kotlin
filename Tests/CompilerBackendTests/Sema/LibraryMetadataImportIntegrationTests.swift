@@ -25,12 +25,13 @@ struct LibraryMetadataImportIntegrationTests {
             actual fun platformAnswer(): Int = 42
             """
             try withTemporaryFile(contents: appSource) { appPath in
-                let appCtx = makeCompilationContext(
+                let appCtx = CompilerTestSupport.makeCompilationContext(
                     inputs: [appPath],
                     moduleName: "PlatformApp",
                     emit: .kirDump,
                     searchPaths: [libraryPath],
-                    includeStdlib: false
+                    includeStdlib: false,
+                    allowDefaultStdlibLibrary: true
                 )
                 try runSema(appCtx)
 
@@ -186,7 +187,7 @@ struct LibraryMetadataImportIntegrationTests {
             }
             """
             try withTemporaryFile(contents: platformSource) { platformPath in
-                let platformCtx = makeCompilationContext(
+                let platformCtx = CompilerTestSupport.makeCompilationContext(
                     inputs: [platformPath],
                     moduleName: "CounterPlatform",
                     emit: .kirDump,
@@ -235,7 +236,7 @@ struct LibraryMetadataImportIntegrationTests {
             }
             """
             try withTemporaryFile(contents: platformSource) { platformPath in
-                let platformCtx = makeCompilationContext(
+                let platformCtx = CompilerTestSupport.makeCompilationContext(
                     inputs: [platformPath],
                     moduleName: "CounterPlatform",
                     emit: .kirDump,
@@ -606,7 +607,7 @@ struct LibraryMetadataImportIntegrationTests {
             try withTemporaryFile(contents: appSource) { appPath in
                 let appCtx = makeCompilationContext(
                     inputs: [appPath], moduleName: "TargetProbeApp",
-                    emit: .kirDump, searchPaths: [libraryPath]
+                    emit: .kirDump, searchPaths: [libraryPath], includeStdlib: true
                 )
                 try runToKIR(appCtx)
 
@@ -649,7 +650,7 @@ struct LibraryMetadataImportIntegrationTests {
             try withTemporaryFile(contents: appSource) { appPath in
                 let appCtx = makeCompilationContext(
                     inputs: [appPath], moduleName: "TargetShadowProbeApp",
-                    emit: .kirDump, searchPaths: [libraryPath]
+                    emit: .kirDump, searchPaths: [libraryPath], includeStdlib: true
                 )
                 try runToKIR(appCtx)
 
@@ -698,7 +699,7 @@ struct LibraryMetadataImportIntegrationTests {
             try withTemporaryFile(contents: appSource) { appPath in
                 let appCtx = makeCompilationContext(
                     inputs: [appPath], moduleName: "VarianceApp",
-                    emit: .executable, searchPaths: [libraryPath]
+                    emit: .executable, searchPaths: [libraryPath], includeStdlib: true
                 )
                 try runSema(appCtx)
                 let errors = appCtx.diagnostics.diagnostics.filter { $0.severity == .error }
@@ -738,7 +739,8 @@ struct LibraryMetadataImportIntegrationTests {
                     inputs: [appPath],
                     moduleName: "UnsafeVarianceApp",
                     emit: .kirDump,
-                    searchPaths: [libraryPath]
+                    searchPaths: [libraryPath],
+                    includeStdlib: true
                 )
                 try runSema(ctx)
 
@@ -764,7 +766,8 @@ struct LibraryMetadataImportIntegrationTests {
                     inputs: [appPath],
                     moduleName: "App",
                     emit: .kirDump,
-                    searchPaths: [libraryPath]
+                    searchPaths: [libraryPath],
+                    includeStdlib: true
                 )
                 try runToKIR(appCtx)
 
@@ -806,7 +809,8 @@ struct LibraryMetadataImportIntegrationTests {
                     moduleName: "App",
                     emit: .executable,
                     outputPath: outputPath,
-                    searchPaths: [libraryPath]
+                    searchPaths: [libraryPath],
+                    includeStdlib: true
                 )
                 try runToKIR(appCtx)
                 try LoweringPhase().run(appCtx)
@@ -870,7 +874,8 @@ struct LibraryMetadataImportIntegrationTests {
                     inputs: [appPath],
                     moduleName: "App",
                     emit: .kirDump,
-                    searchPaths: [libraryPath]
+                    searchPaths: [libraryPath],
+                    includeStdlib: true
                 )
                 try runToKIR(appCtx)
                 try LoweringPhase().run(appCtx)
@@ -976,7 +981,8 @@ struct LibraryMetadataImportIntegrationTests {
                     inputs: [appPath],
                     moduleName: "ImportedEnumOrderApp",
                     emit: .kirDump,
-                    searchPaths: [libraryPath]
+                    searchPaths: [libraryPath],
+                    includeStdlib: true
                 )
                 try runToKIR(appCtx)
                 try LoweringPhase().run(appCtx)
@@ -1038,7 +1044,8 @@ struct LibraryMetadataImportIntegrationTests {
                     inputs: [path],
                     moduleName: "VTableImport",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runToKIR(ctx)
 
@@ -1087,7 +1094,8 @@ struct LibraryMetadataImportIntegrationTests {
                     inputs: [path],
                     moduleName: "VTableOverrideImport",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runToKIR(ctx)
 
@@ -1130,7 +1138,8 @@ struct LibraryMetadataImportIntegrationTests {
                     inputs: [path],
                     moduleName: "LayoutHintImport",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runToKIR(ctx)
 
@@ -1194,7 +1203,8 @@ struct LibraryMetadataImportIntegrationTests {
                     inputs: [appPath],
                     moduleName: "GenericApp",
                     emit: .kirDump,
-                    searchPaths: [libraryPath]
+                    searchPaths: [libraryPath],
+                    includeStdlib: true
                 )
                 try runToKIR(appCtx)
 
@@ -1225,7 +1235,8 @@ struct LibraryMetadataImportIntegrationTests {
                     inputs: [appPath],
                     moduleName: "DuplicateNominalApp",
                     emit: .kirDump,
-                    searchPaths: [libraryPath]
+                    searchPaths: [libraryPath],
+                    includeStdlib: true
                 )
                 try runToKIR(appCtx)
 
@@ -1289,7 +1300,8 @@ struct LibraryMetadataImportIntegrationTests {
                     inputs: [appPath],
                     moduleName: "MetaExportContextImport",
                     emit: .kirDump,
-                    searchPaths: [libraryPath]
+                    searchPaths: [libraryPath],
+                    includeStdlib: true
                 )
                 try runSema(importCtx)
 
@@ -1333,7 +1345,8 @@ struct LibraryMetadataImportIntegrationTests {
                     inputs: [path],
                     moduleName: "PlatformWarn",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runSema(ctx)
 
@@ -1363,7 +1376,8 @@ struct LibraryMetadataImportIntegrationTests {
                     inputs: [path],
                     moduleName: "PlatformWarnSuppressed",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runSema(ctx)
 
@@ -1391,7 +1405,8 @@ struct LibraryMetadataImportIntegrationTests {
                     inputs: [path],
                     moduleName: "PlatformNullable",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runSema(ctx)
 
@@ -1420,7 +1435,8 @@ struct LibraryMetadataImportIntegrationTests {
                     inputs: [path],
                     moduleName: "CollectionMetaApp",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runSema(ctx)
                 assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)

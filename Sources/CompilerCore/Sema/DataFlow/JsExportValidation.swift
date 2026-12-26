@@ -23,34 +23,17 @@ extension DataFlowSemaPhase {
         }
 
         for file in ast.sortedFiles {
-            for annotation in file.annotations {
-                if let annotationSymbol = resolveAnnotationSymbol(
-                    named: annotation.name,
-                    in: file,
-                    symbols: symbols,
-                    interner: interner
-                ), isJsExportAnnotationClass(annotationSymbol, symbols: symbols, interner: interner) {
-                    validateExperimentalAnnotationOptIn(
-                        for: annotation,
-                        in: file,
-                        scopeSymbol: nil,
-                        range: file.range,
-                        symbols: symbols,
-                        bindings: bindings,
-                        diagnostics: diagnostics,
-                        interner: interner,
-                        globalOptInMarkerNames: globalOptInMarkerNames
-                    )
-                }
-                validateJsExportAnnotationArguments(
-                    annotation,
-                    in: file,
-                    range: file.range,
-                    symbols: symbols,
-                    diagnostics: diagnostics,
-                    interner: interner
-                )
-            }
+            validateJsExportAnnotations(
+                file.annotations,
+                in: file,
+                scopeSymbol: nil,
+                range: file.range,
+                symbols: symbols,
+                bindings: bindings,
+                diagnostics: diagnostics,
+                interner: interner,
+                globalOptInMarkerNames: globalOptInMarkerNames
+            )
 
             let exportsFileDeclarations = file.annotations.contains { annotation in
                 guard let annotationSymbol = resolveAnnotationSymbol(
@@ -101,34 +84,17 @@ extension DataFlowSemaPhase {
             return
         }
 
-        for annotation in decl.annotations {
-            if let annotationSymbol = resolveAnnotationSymbol(
-                named: annotation.name,
-                in: file,
-                symbols: symbols,
-                interner: interner
-            ), isJsExportAnnotationClass(annotationSymbol, symbols: symbols, interner: interner) {
-                validateExperimentalAnnotationOptIn(
-                    for: annotation,
-                    in: file,
-                    scopeSymbol: bindings.declSymbols[declID],
-                    range: jsExportAnnotationOwnerRange(for: decl),
-                    symbols: symbols,
-                    bindings: bindings,
-                    diagnostics: diagnostics,
-                    interner: interner,
-                    globalOptInMarkerNames: globalOptInMarkerNames
-                )
-            }
-            validateJsExportAnnotationArguments(
-                annotation,
-                in: file,
-                range: jsExportAnnotationOwnerRange(for: decl),
-                symbols: symbols,
-                diagnostics: diagnostics,
-                interner: interner
-            )
-        }
+        validateJsExportAnnotations(
+            decl.annotations,
+            in: file,
+            scopeSymbol: bindings.declSymbols[declID],
+            range: jsExportAnnotationOwnerRange(for: decl),
+            symbols: symbols,
+            bindings: bindings,
+            diagnostics: diagnostics,
+            interner: interner,
+            globalOptInMarkerNames: globalOptInMarkerNames
+        )
 
         if let symbolID = bindings.declSymbols[declID] {
             let kind: JsExportDeclarationKind = switch decl {
@@ -175,6 +141,47 @@ extension DataFlowSemaPhase {
                 diagnostics: diagnostics,
                 interner: interner,
                 globalOptInMarkerNames: globalOptInMarkerNames
+            )
+        }
+    }
+
+    private func validateJsExportAnnotations(
+        _ annotations: [AnnotationNode],
+        in file: ASTFile,
+        scopeSymbol: @autoclosure () -> SymbolID?,
+        range: @autoclosure () -> SourceRange?,
+        symbols: SymbolTable,
+        bindings: BindingTable,
+        diagnostics: DiagnosticEngine,
+        interner: StringInterner,
+        globalOptInMarkerNames: [String]
+    ) {
+        for annotation in annotations {
+            if let annotationSymbol = resolveAnnotationSymbol(
+                named: annotation.name,
+                in: file,
+                symbols: symbols,
+                interner: interner
+            ), isJsExportAnnotationClass(annotationSymbol, symbols: symbols, interner: interner) {
+                validateExperimentalAnnotationOptIn(
+                    for: annotation,
+                    in: file,
+                    scopeSymbol: scopeSymbol(),
+                    range: range(),
+                    symbols: symbols,
+                    bindings: bindings,
+                    diagnostics: diagnostics,
+                    interner: interner,
+                    globalOptInMarkerNames: globalOptInMarkerNames
+                )
+            }
+            validateJsExportAnnotationArguments(
+                annotation,
+                in: file,
+                range: range(),
+                symbols: symbols,
+                diagnostics: diagnostics,
+                interner: interner
             )
         }
     }
@@ -596,14 +603,7 @@ extension DataFlowSemaPhase {
     }
 
     private func jsExportTypeArgumentChildren(_ arguments: [TypeArg]) -> [JsExportChildSpec] {
-        arguments.map { argument in
-            switch argument {
-            case let .invariant(type), let .out(type), let .in(type):
-                (type: type, allowUnit: false)
-            case .star:
-                (type: nil, allowUnit: false)
-            }
-        }
+        arguments.map { (type: exportedTypeArgument($0), allowUnit: false) }
     }
 
     private func appendJsExportUInt16LE(_ value: Int, to bytes: inout [UInt8]) {
@@ -625,6 +625,27 @@ extension DataFlowSemaPhase {
         }
         var nestedVisited = visited
         nestedVisited.insert(type)
+
+        func exportable(_ nestedType: TypeID, allowUnit: Bool) -> Bool {
+            isJavaScriptExportableTypeLegacy(
+                nestedType,
+                allowUnit: allowUnit,
+                symbols: symbols,
+                types: types,
+                externalTypes: externalTypes,
+                interner: interner,
+                visited: nestedVisited
+            )
+        }
+
+        func allExportableArguments(_ arguments: [TypeArg]) -> Bool {
+            arguments.allSatisfy { argument in
+                guard let argumentType = exportedTypeArgument(argument) else {
+                    return false
+                }
+                return exportable(argumentType, allowUnit: false)
+            }
+        }
 
         switch types.kind(of: type) {
         case .unit:
@@ -649,20 +670,7 @@ extension DataFlowSemaPhase {
                 return true
             }
             if joinedName == "kotlin.Array" {
-                return classType.args.allSatisfy { argument in
-                    guard let argumentType = exportedTypeArgument(argument) else {
-                        return false
-                    }
-                    return isJavaScriptExportableTypeLegacy(
-                        argumentType,
-                        allowUnit: false,
-                        symbols: symbols,
-                        types: types,
-                        externalTypes: externalTypes,
-                        interner: interner,
-                        visited: nestedVisited
-                    )
-                }
+                return allExportableArguments(classType.args)
             }
             let isExported = symbols.annotations(for: classType.classSymbol).contains {
                 $0.annotationFQName == KnownCompilerAnnotation.jsExport.qualifiedName
@@ -670,43 +678,13 @@ extension DataFlowSemaPhase {
             guard isExported || externalTypes.contains(classType.classSymbol) else {
                 return false
             }
-            return classType.args.allSatisfy { argument in
-                guard let argumentType = exportedTypeArgument(argument) else {
-                    return false
-                }
-                return isJavaScriptExportableTypeLegacy(
-                    argumentType,
-                    allowUnit: false,
-                    symbols: symbols,
-                    types: types,
-                    externalTypes: externalTypes,
-                    interner: interner,
-                    visited: nestedVisited
-                )
-            }
+            return allExportableArguments(classType.args)
         case let .functionType(functionType):
             let allTypes = functionType.contextReceivers
                 + (functionType.receiver.map { [$0] } ?? [])
                 + functionType.params
-            return allTypes.allSatisfy {
-                isJavaScriptExportableTypeLegacy(
-                    $0,
-                    allowUnit: false,
-                    symbols: symbols,
-                    types: types,
-                    externalTypes: externalTypes,
-                    interner: interner,
-                    visited: nestedVisited
-                )
-            } && isJavaScriptExportableTypeLegacy(
-                functionType.returnType,
-                allowUnit: true,
-                symbols: symbols,
-                types: types,
-                externalTypes: externalTypes,
-                interner: interner,
-                visited: nestedVisited
-            )
+            return allTypes.allSatisfy { exportable($0, allowUnit: false) }
+                && exportable(functionType.returnType, allowUnit: true)
         }
     }
 

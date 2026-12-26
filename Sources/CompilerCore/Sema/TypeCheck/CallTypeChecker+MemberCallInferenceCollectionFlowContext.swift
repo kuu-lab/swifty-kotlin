@@ -34,7 +34,6 @@ extension CallTypeChecker {
         let isIterableFilterFamilyHOF: Bool
         let isCollectionHOF: Bool
         let isSourceBackedGenericOnEach: Bool
-        let isIterableDropFamily: Bool
 
         var collectionElementType: TypeID
         var collectionMapTypes: (key: TypeID, value: TypeID)
@@ -68,8 +67,7 @@ extension CallTypeChecker {
             calleeStr: String,
             isIterableFilterFamilyHOF: Bool,
             isCollectionHOF: Bool,
-            isSourceBackedGenericOnEach: Bool,
-            isIterableDropFamily: Bool
+            isSourceBackedGenericOnEach: Bool
         ) {
             self.checker = checker
             self.driver = driver
@@ -105,7 +103,6 @@ extension CallTypeChecker {
             self.isIterableFilterFamilyHOF = isIterableFilterFamilyHOF
             self.isCollectionHOF = isCollectionHOF
             self.isSourceBackedGenericOnEach = isSourceBackedGenericOnEach
-            self.isIterableDropFamily = isIterableDropFamily
             collectionElementType = sema.types.errorType
             collectionMapTypes = (key: sema.types.errorType, value: sema.types.errorType)
             listResultType = sema.types.errorType
@@ -241,5 +238,28 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             declaredReceiver: declaredReceiver,
             sema: sema
         )
+    }
+}
+
+
+extension CallTypeChecker {
+    /// The bare Native bootstrap can still use its runtime bridge. Once the
+    /// bundled destination declaration exists, neither early nor late recovery
+    /// should bypass its argument mapping or generic constraints.
+    func hasBundledToCollectionDeclaration(
+        isSequenceReceiver: Bool, ctx: TypeInferenceContext
+    ) -> Bool {
+        let names = KnownCompilerNames(interner: ctx.interner)
+        let package = isSequenceReceiver ? names.kotlinSequencesPackage : names.kotlinCollectionsPackage
+        let receiver = package + [ctx.interner.intern(isSequenceReceiver ? "Sequence" : "Iterable")]
+        return ctx.sema.symbols.lookupAll(fqName: package + [names.toCollection]).contains { candidate in
+            guard ctx.sema.symbols.isSourceBackedSymbol(candidate),
+                  let signature = ctx.sema.symbols.functionSignature(for: candidate),
+                  signature.parameterTypes.count == 1,
+                  let type = signature.receiverType,
+                  let owner = driver.helpers.nominalSymbol(of: type, types: ctx.sema.types)
+            else { return false }
+            return ctx.sema.symbols.symbol(owner)?.fqName == receiver
+        }
     }
 }

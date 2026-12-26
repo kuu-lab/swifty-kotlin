@@ -35,6 +35,12 @@ struct SuspensionContext {
     var lambdas: [ExprID] = []
 }
 
+/// The receivers and DSL hiding belong to one lookup pass, not two walks.
+struct ImplicitReceiverLookupTower {
+    let entries: [(type: TypeID, symbol: SymbolID?)]
+    let hiddenReceiverTypes: Set<TypeID>
+}
+
 struct TypeInferenceContext: CustomStringConvertible {
     let ast: ASTModule
     let sema: SemaModule
@@ -689,6 +695,17 @@ struct TypeInferenceContext: CustomStringConvertible {
         return false
     }
 
+    private func usableScopeCandidates(
+        _ results: [SymbolID],
+        hasAdditionalDispatchReceiver: (SymbolID) -> Bool = { _ in false }
+    ) -> [SymbolID] {
+        return results.filter {
+            !isExpectDeclarationSupersededByActual($0, among: results)
+                && !isImportedSymbolShadowedBySource($0)
+                && (isScopeMemberVisibleFromReceivers($0) || hasAdditionalDispatchReceiver($0))
+        }
+    }
+
     /// `expect`/`actual` pairs are intentionally allowed to coexist in the same
     /// scope (KSwiftK has no separate common/platform module compilation), so a
     /// linked `expect` declaration is filtered out here once its `actual` is
@@ -711,11 +728,7 @@ struct TypeInferenceContext: CustomStringConvertible {
         } else {
             scope.lookup(name)
         }
-        return results.filter {
-            !isExpectDeclarationSupersededByActual($0, among: results)
-                && !isImportedSymbolShadowedBySource($0)
-                && (isScopeMemberVisibleFromReceivers($0) || hasAdditionalDispatchReceiver($0))
-        }
+        return usableScopeCandidates(results, hasAdditionalDispatchReceiver: hasAdditionalDispatchReceiver)
     }
 
     func cachedScopeLookup(
@@ -723,11 +736,7 @@ struct TypeInferenceContext: CustomStringConvertible {
         matching predicate: (SymbolID) -> Bool
     ) -> [SymbolID] {
         let results = scope.lookup(name, matching: predicate)
-        return results.filter {
-            !isExpectDeclarationSupersededByActual($0, among: results)
-                && !isImportedSymbolShadowedBySource($0)
-                && isScopeMemberVisibleFromReceivers($0)
-        }
+        return usableScopeCandidates(results)
     }
 
     /// Merging-chain variant of `cachedScopeLookup`: collects candidates from
@@ -738,11 +747,7 @@ struct TypeInferenceContext: CustomStringConvertible {
     /// (KUU-4462).
     func cachedScopeLookupMergingChain(_ name: InternedString) -> [SymbolID] {
         let results = scope.lookupMergingChain(name)
-        return results.filter {
-            !isExpectDeclarationSupersededByActual($0, among: results)
-                && !isImportedSymbolShadowedBySource($0)
-                && isScopeMemberVisibleFromReceivers($0)
-        }
+        return usableScopeCandidates(results)
     }
 
     func valueScopeLookup(_ name: InternedString) -> (matches: [SymbolID], inheritedInterfaces: Set<SymbolID>) {
@@ -1069,16 +1074,21 @@ struct TypeInferenceContext: CustomStringConvertible {
     }
 
     func dslHiddenImplicitReceiverTypes() -> Set<TypeID> {
+        implicitReceiverLookupTower().hiddenReceiverTypes
+    }
+
+    func implicitReceiverLookupTower() -> ImplicitReceiverLookupTower {
+        let entries = implicitReceiverMemberLookupEntries()
         var hidden: Set<TypeID> = []
         var nearerMarkers: Set<String> = []
-        for entry in implicitReceiverMemberLookupEntries() {
+        for entry in entries {
             let markers = collectDslMarkerAnnotations(for: entry.type)
             if !nearerMarkers.isDisjoint(with: markers) {
                 hidden.insert(entry.type)
             }
             nearerMarkers.formUnion(markers)
         }
-        return hidden
+        return ImplicitReceiverLookupTower(entries: entries, hiddenReceiverTypes: hidden)
     }
 
     var description: String {

@@ -5,7 +5,7 @@ import Testing
 
 extension BuildKIRRegressionTests {
 
-    private static let _sharedNativePlatformMemoryModelKIRCtx = Result<CompilationContext, any Error> {
+    private func sharedNativePlatformMemoryModelKIRCtx() throws -> CompilationContext {
         // Keep this synthetic object-property fixture isolated; combining it with the other native bridge fixtures drops the runtime call from KIR.
         let source = """
         @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
@@ -21,11 +21,7 @@ extension BuildKIRRegressionTests {
         return ctx
     }
 
-    private func sharedNativePlatformMemoryModelKIRCtx() throws -> CompilationContext {
-        try Self._sharedNativePlatformMemoryModelKIRCtx.get()
-    }
-
-    private static let _sharedNativePlatformAllAPIsKIRCtx = Result<CompilationContext, any Error> {
+    private func sharedNativePlatformAllAPIsKIRCtx() throws -> CompilationContext {
         let source = """
         @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
         @file:Suppress("DEPRECATION")
@@ -53,10 +49,6 @@ extension BuildKIRRegressionTests {
         try runToKIR(ctx)
 
         return ctx
-    }
-
-    private func sharedNativePlatformAllAPIsKIRCtx() throws -> CompilationContext {
-        try Self._sharedNativePlatformAllAPIsKIRCtx.get()
     }
 
     @Test func testNativePlatformMemoryModelUsesTheCurrentConstant() throws {

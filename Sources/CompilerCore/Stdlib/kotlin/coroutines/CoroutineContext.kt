@@ -22,6 +22,8 @@ public interface CoroutineContext {
     @KsSymbolName("__kk_context_minusKey_dispatch")
     public fun minusKey(key: Key<*>): CoroutineContext
 
+    public interface Key<E : Element>
+
     public interface Element : CoroutineContext {
         public val key: CoroutineContext.Key<*>
 

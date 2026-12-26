@@ -83,6 +83,22 @@ extension JVMBackendTests {
             let reference = try java(["-cp", ([root.appendingPathComponent("reference.jar").path, enums, runtime]).joined(separator: ":"), "MainKt"])
             #expect(reference.exitCode == 0, "\(reference.stderr)")
             #expect(reference.stdout == run.stdout)
+
+            let fixture = "enumCoreMetadata.kt"
+            let fixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let fixtureSource = try String(contentsOf: fixtures.appendingPathComponent(fixture), encoding: .utf8)
+            let expected = try String(contentsOf: fixtures.appendingPathComponent("enumCoreMetadata.out"), encoding: .utf8)
+            try fixtureSource.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let own = try ownStdlibLibrary().path
+            let external = root.appendingPathComponent("enum-core.jar").path
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", own, fixture, "-d", external], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let ownRun = try java(["-Xverify:all", "-cp", external + ":" + own, "EnumCoreMetadataKt"])
+            #expect(ownRun.exitCode == 0, "\(ownRun.stderr)")
+            #expect(ownRun.stderr.isEmpty)
+            #expect(ownRun.stdout == expected)
         }
     }
 }

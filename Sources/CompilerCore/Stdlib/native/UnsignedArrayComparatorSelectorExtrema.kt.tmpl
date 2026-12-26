@@ -1,0 +1,54 @@
+//@ file UnsignedArrayComparatorSelectorExtrema UByte UShort UInt ULong
+//@ header
+@file:OptIn(kotlin.ExperimentalUnsignedTypes::class)
+
+package kotlin.collections
+
+//@ body
+@SinceKotlin("1.4")
+public inline fun <R> {{T}}Array.maxOfWith(comparator: Comparator<in R>, selector: ({{T}}) -> R): R {
+    if (size == 0) throw NoSuchElementException()
+    var best = selector(this[0])
+    var i = 1
+    while (i < size) {
+        val value = selector(this[i++])
+        if (comparator.compare(best, value) < 0) best = value
+    }
+    return best
+}
+
+@SinceKotlin("1.4")
+public inline fun <R> {{T}}Array.maxOfWithOrNull(comparator: Comparator<in R>, selector: ({{T}}) -> R): R? {
+    if (size == 0) return null
+    var best = selector(this[0])
+    var i = 1
+    while (i < size) {
+        val value = selector(this[i++])
+        if (comparator.compare(best, value) < 0) best = value
+    }
+    return best
+}
+
+@SinceKotlin("1.4")
+public inline fun <R> {{T}}Array.minOfWith(comparator: Comparator<in R>, selector: ({{T}}) -> R): R {
+    if (size == 0) throw NoSuchElementException()
+    var best = selector(this[0])
+    var i = 1
+    while (i < size) {
+        val value = selector(this[i++])
+        if (comparator.compare(best, value) > 0) best = value
+    }
+    return best
+}
+
+@SinceKotlin("1.4")
+public inline fun <R> {{T}}Array.minOfWithOrNull(comparator: Comparator<in R>, selector: ({{T}}) -> R): R? {
+    if (size == 0) return null
+    var best = selector(this[0])
+    var i = 1
+    while (i < size) {
+        val value = selector(this[i++])
+        if (comparator.compare(best, value) > 0) best = value
+    }
+    return best
+}

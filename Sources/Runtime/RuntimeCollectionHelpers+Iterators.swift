@@ -215,12 +215,7 @@ private let runtimeListIteratorHasPreviousThunk: @convention(c) (Int, UnsafeMuta
 }
 
 private let runtimeListIteratorPreviousThunk: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, outThrown in
-    runtimeThrowingBridge(outThrown) {
-        guard let iter = runtimeListIteratorBox(from: raw), listIteratorCanGoBack(iter) else {
-            throw RuntimeThrownHandle(runtimeAllocateNoSuchElementException(message: nil))
-        }
-        return kk_list_iterator_previous(raw)
-    }
+    kk_list_iterator_previous(raw, outThrown)
 }
 
 private let runtimeListIteratorNextIndexThunk: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, outThrown in
@@ -359,7 +354,7 @@ private let runtimeListIteratorRemoveThunk: @convention(c) (Int, UnsafeMutablePo
 
 private func registerRuntimeListIteratorItables(raw: Int, box: RuntimeListIteratorBox) {
     registerIteratorItable(raw: raw, hasNext: runtimeListIteratorHasNextThunk, next: runtimeListIteratorNextThunk)
-    if box.removeAction != nil {
+    if box.supportsRemove {
         // KSP-1064: `registerListIteratorItable` below always claims ifaceSlot 1
         // for this same object's `ListIterator` itable. `MutableIterator`'s
         // default ifaceSlot (1) would collide with it — both tables would then
@@ -425,7 +420,7 @@ private func registerRuntimeCollectionBoxIdentity(raw: Int, box: AnyObject) {
     case is RuntimeMapBox:
         typeID = mapRuntimeTypeID
     case let iterator as RuntimeListIteratorBox:
-        typeID = iterator.removeAction == nil ? runtimeIteratorInterfaceTypeID : runtimeMutableIteratorInterfaceTypeID
+        typeID = iterator.supportsRemove ? runtimeMutableIteratorInterfaceTypeID : runtimeIteratorInterfaceTypeID
         registerRuntimeListIteratorItables(raw: raw, box: iterator)
     case is RuntimeRangeIteratorBox:
         typeID = runtimeIteratorInterfaceTypeID

@@ -31,7 +31,6 @@ enum TopLevelFunctionReachability {
         }
         var input = ReachabilityInput()
         if userFiles.contains(where: { !$0.scriptBody.isEmpty }) {
-            input.hasMain = false
             return input
         }
 
@@ -44,7 +43,7 @@ enum TopLevelFunctionReachability {
             for declID in file.topLevelDecls {
                 guard let decl = ast.arena.decl(declID) else { continue }
                 guard case let .funDecl(function) = decl else {
-                    input.rootNames.formUnion(identifiers(in: sourceManager.slice(declRange(of: decl))))
+                    input.rootNames.formUnion(identifiers(in: sourceManager.slice(decl.range)))
                     continue
                 }
                 let name = interner.resolve(function.name)
@@ -110,15 +109,10 @@ enum TopLevelFunctionReachability {
 
     private static func identifiers(in text: Substring) -> Set<String> {
         var result = Set<String>()
-        forEachIdentifier(in: text) { result.insert($0) }
-        return result
-    }
-
-    private static func forEachIdentifier(in text: Substring, _ body: (String) -> Void) {
         var current: [UInt8] = []
         func flush() {
             if !current.isEmpty {
-                body(String(decoding: current, as: UTF8.self))
+                result.insert(String(decoding: current, as: UTF8.self))
                 current.removeAll(keepingCapacity: true)
             }
         }
@@ -131,17 +125,6 @@ enum TopLevelFunctionReachability {
             if isIdentifierByte { current.append(byte) } else { flush() }
         }
         flush()
-    }
-
-    private static func declRange(of decl: Decl) -> SourceRange {
-        switch decl {
-        case let .classDecl(decl): decl.range
-        case let .interfaceDecl(decl): decl.range
-        case let .funDecl(decl): decl.range
-        case let .propertyDecl(decl): decl.range
-        case let .typeAliasDecl(decl): decl.range
-        case let .objectDecl(decl): decl.range
-        case let .enumEntryDecl(decl): decl.range
-        }
+        return result
     }
 }
