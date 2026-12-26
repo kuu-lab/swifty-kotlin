@@ -145,24 +145,41 @@ public fun <T> Sequence<Iterable<T>>.flatten(): Sequence<T> {
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
             val sourceIterator = source.iterator()
-            var currentIterator: Iterator<T> = emptySequence<T>().iterator()
+            var currentIterator: Iterator<T>? = null
+            var ready = false
+            var done = false
 
-            fun ensureNext() {
-                while (!currentIterator.hasNext()) {
-                    if (!sourceIterator.hasNext()) return
-                    currentIterator = sourceIterator.next().iterator()
+            fun ensureNext(): Boolean {
+                val current = currentIterator
+                if (current != null) {
+                    if (current.hasNext()) {
+                        ready = true
+                        return true
+                    }
                 }
+                while (sourceIterator.hasNext()) {
+                    val next = sourceIterator.next().iterator()
+                    if (next.hasNext()) {
+                        currentIterator = next
+                        ready = true
+                        return true
+                    }
+                }
+                done = true
+                currentIterator = null
+                return false
             }
 
             override fun hasNext(): Boolean {
-                ensureNext()
-                return currentIterator.hasNext()
+                if (done) return false
+                if (ready) return true
+                return ensureNext()
             }
 
             override fun next(): T {
-                ensureNext()
-                if (!currentIterator.hasNext()) throw NoSuchElementException()
-                return currentIterator.next()
+                if (!hasNext()) throw NoSuchElementException()
+                ready = false
+                return currentIterator!!.next()
             }
         }
     }
