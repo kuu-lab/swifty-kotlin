@@ -17,6 +17,26 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
         val simple = kotlinName(name)
         return if (simple != null) "kotlin.$simple" else name.replace("$", ".")
     }
+    override val visibility: KVisibility? get() {
+        if (__jvmClassIsLocal(jClass) || __jvmClassIsAnonymous(jClass)) return null
+        val info = metadata
+        if (info.isClass) {
+            return when ((info.root.number(1, 6) and 14) ushr 1) {
+                0 -> KVisibility.INTERNAL
+                1, 4 -> KVisibility.PRIVATE
+                2 -> KVisibility.PROTECTED
+                3 -> KVisibility.PUBLIC
+                else -> null
+            }
+        }
+        val modifiers = __jvmClassModifiers(jClass)
+        return when {
+            (modifiers and 1) != 0 -> KVisibility.PUBLIC
+            (modifiers and 2) != 0 -> KVisibility.PRIVATE
+            (modifiers and 4) != 0 -> KVisibility.PROTECTED
+            else -> null
+        }
+    }
     override val annotations: List<Annotation> get() = visibleAnnotations(jClass)
     override val members: Collection<KCallable<*>> get() {
         val result = mutableListOf<KCallable<*>>()
@@ -98,7 +118,7 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
             }
             if (!hasSerializable) result.add(javaRuntimeType(__jvmLoadClass("java.io.Serializable", false, null)))
         }
-        if (__jvmClassIsInterface(reflectionClass) && result.none { it.classifier == ClassReference(__jvmLoadClass("java.lang.Object", false, null) as java.lang.Class<Any>) }) {
+        if ((reflectionClass as java.lang.Class<*>).isInterface() && result.none { it.classifier == ClassReference(__jvmLoadClass("java.lang.Object", false, null) as java.lang.Class<Any>) }) {
             result.add(javaRuntimeType(__jvmLoadClass("java.lang.Object", false, null)))
         }
         if (isPrimitive && (primitiveName == "char" || primitiveName == "boolean")) {
@@ -115,11 +135,11 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
     }
     override val objectInstance: T? get() {
         if ((flags and 448) != 320 && !isCompanion) return null
-        for (memberField in __jvmDeclaredFields(jClass)) if (__jvmFieldName(memberField) == "INSTANCE") return __jvmFieldGet(memberField, null) as T?
+        for (memberField in __jvmDeclaredFields(jClass)) if ((memberField as java.lang.reflect.Field).getName() == "INSTANCE") return (memberField as java.lang.reflect.Field).get(null) as T?
         if (isCompanion) {
             val outerName = __jvmClassName(jClass).substringBeforeLast("$")
             val outer = __jvmLoadClass(outerName, false, __jvmClassLoader(jClass))
-            for (memberField in __jvmDeclaredFields(outer)) if (__jvmFieldName(memberField) == __jvmClassSimpleName(jClass)) return __jvmFieldGet(memberField, null) as T?
+            for (memberField in __jvmDeclaredFields(outer)) if ((memberField as java.lang.reflect.Field).getName() == __jvmClassSimpleName(jClass)) return (memberField as java.lang.reflect.Field).get(null) as T?
         }
         return null
     }
@@ -179,7 +199,7 @@ private fun collectMembers(owner: Any, inherited: Boolean, result: MutableList<K
     }
     // Bridges are not separate Kotlin members, but suppress overridden ancestors.
     for (method in __jvmDeclaredMethods(owner)) {
-        if ((__jvmExecutableModifiers(method) and 10) == 0) signatures.add(memberKey(__jvmMethodName(method) + executableDescriptor(method)))
+        if (((method as java.lang.reflect.Executable).getModifiers() and 10) == 0) signatures.add(memberKey((method as java.lang.reflect.Method).getName() + executableDescriptor(method)))
     }
     val parent = __jvmClassSuperclass(owner)
     if (parent != null) collectMembers(parent, true, result, signatures, visited)

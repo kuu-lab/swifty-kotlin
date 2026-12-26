@@ -52,7 +52,8 @@ extension CallTypeChecker {
         ))
         guard hasRangeEvidence || eligibility.typedFallback else { return nil }
 
-        if (typedReceiver == .intRange || typedReceiver == .longRange || typedReceiver?.isUIntRangeLike == true),
+        if (typedReceiver == .intRange || typedReceiver == .longRange
+            || typedReceiver?.isUIntRangeLike == true || typedReceiver?.isULongRangeLike == true),
            calleeName == knownNames.contains,
            args.contains(where: { argument in
                guard let label = argument.label else { return false }
@@ -91,13 +92,7 @@ extension CallTypeChecker {
                 isSuperCall: false, supertypeSymbols: [], ctx: ctx, locals: locals,
                 sema: sema, interner: interner
             )
-            let (visible, _) = ctx.filterByVisibility(candidates)
-            if visible.contains(where: { candidate in
-                sema.symbols.isSourceBackedSymbol(candidate)
-                    && !sema.symbols.isSyntheticStubSymbol(candidate)
-                    && !ctx.isImportedSymbolShadowedBySource(candidate)
-                    && !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
-            }) {
+            if hasVisibleRangeSourceDeclaration(in: candidates, ctx: ctx) {
                 return nil
             }
         }
@@ -132,14 +127,11 @@ extension CallTypeChecker {
             // The regular candidate collector already sees this declaration.
             // Let it infer callback parameter and return types as well.
             if let candidate = declared.first,
-               isBundledRangeSourceMember(calleeName, interner: interner),
                let receiverType,
-               let lookupType = sourceLevelRangeMemberLookupType(
-                   receiverExpr: receiverID, receiverType: receiverType, sema: sema, interner: interner
-               ),
-               collectRangeSourceExtensionCandidates(
-                   named: calleeName, receiverType: lookupType, sema: sema, interner: interner
-               ).contains(candidate)
+               declaredRangeSourceLookup(
+                   named: calleeName, receiverExpr: receiverID, receiverType: receiverType,
+                   rangesPackage: knownNames.kotlinRangesPackage, ctx: ctx
+               )?.candidates.contains(candidate) == true
             {
                 return nil
             }
@@ -536,6 +528,28 @@ extension CallTypeChecker {
             interner.intern("ranges"),
             containsName,
         ]).first(where: matches)
+    }
+
+    func applicableWideRangeContainsMember(
+        _ request: MemberCallInferenceRequest,
+        receiverType: TypeID,
+        kind: MemberDispatchReceiverKind
+    ) -> SymbolID? {
+        guard request.explicitTypeArgs.isEmpty else { return nil }
+        let member = switch kind {
+        case .longRange:
+            longRangeContainsMemberSymbol(receiverType: receiverType, sema: request.sema, interner: request.interner)
+        case .ulongRange:
+            ulongRangeContainsMemberSymbol(receiverType: receiverType, sema: request.sema, interner: request.interner)
+        default:
+            nil as SymbolID?
+        }
+        guard let member,
+              let signature = request.sema.symbols.functionSignature(for: member),
+              parameterMappingForCallArguments(request.args, in: signature, callRange: request.range, ctx: request.ctx) != nil,
+              request.ctx.filterByVisibility([member]).0.contains(member)
+        else { return nil }
+        return member
     }
 
     func ulongRangeContainsMemberSymbol(

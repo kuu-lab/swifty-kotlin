@@ -1,4 +1,4 @@
-import ParserProofs.NullabilityRules
+import SemaProofs.TypeRelationRules
 
 namespace ParserProofs.Runtime.NullabilitySubtype
 

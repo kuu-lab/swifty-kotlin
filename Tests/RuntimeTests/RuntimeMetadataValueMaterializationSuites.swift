@@ -1,0 +1,225 @@
+@testable import Runtime
+import Testing
+
+@Suite(.runtimeIsolation(.metadataOnly))
+struct RuntimeEnumTests {
+    @Test
+    func enumNameReadsDeclaredNameFromTaggedBox() {
+        let first = kk_enum_box_ordinal(0, runtimeMakeStringRaw("FIRST"), 91_201)
+        let second = kk_enum_box_ordinal(1, runtimeMakeStringRaw("SECOND"), 91_201)
+        let other = kk_enum_box_ordinal(1, runtimeMakeStringRaw("OTHER"), 91_202)
+        #expect(extractString(from: UnsafeMutableRawPointer(bitPattern: kk_enum_name(first))) == "FIRST")
+        #expect(extractString(from: UnsafeMutableRawPointer(bitPattern: kk_enum_name(second))) == "SECOND")
+        #expect(extractString(from: UnsafeMutableRawPointer(bitPattern: kk_enum_name(other))) == "OTHER")
+        #expect(kk_unbox_int(first) == 0)
+        #expect(kk_unbox_int(second) == 1)
+
+        let clone = runtimeClonePrimitiveBox(second) as? RuntimeIntBox
+        #expect(clone?.enumEntryName == "SECOND")
+        #expect(clone?.renderedString == "SECOND")
+        let values = kk_array_new(1)
+        _ = kk_array_set(values, 0, second, nil)
+        let token = (Int64(91_201) << RuntimeTypeTokenEncoding.payloadShift)
+            | RuntimeTypeTokenEncoding.nominalBase
+        _ = kk_enum_register_values(Int(token), values, 1)
+        let restored = kk_array_get(kk_enum_values_for_token(Int(token)), 0, nil)
+        #expect(extractString(from: UnsafeMutableRawPointer(bitPattern: kk_enum_name(restored))) == "SECOND")
+        #expect(extractString(from: kk_any_member_to_string(restored)) == "SECOND")
+    }
+
+    @Test
+    func emptyEnumEntriesUseDistinctStableCacheKeys() {
+        let firstEnumID = 91_001
+        let secondEnumID = 91_002
+
+        let firstEntries = kk_enum_make_entries_list_cached(kk_array_new(0), 0, firstEnumID)
+        let firstEntriesAgain = kk_enum_make_entries_list_cached(kk_array_new(0), 0, firstEnumID)
+        let secondEntries = kk_enum_make_entries_list_cached(kk_array_new(0), 0, secondEnumID)
+
+        #expect(firstEntries == firstEntriesAgain)
+        #expect(firstEntries != secondEntries)
+    }
+
+    @Test
+    func enumBoxEqualityIncludesEnumClassIdentity() {
+        let firstEnumEntry = kk_enum_box_ordinal(0, 0, 91_101)
+        let sameEnumEntry = kk_enum_box_ordinal(0, 0, 91_101)
+        let otherEnumEntry = kk_enum_box_ordinal(0, 0, 91_102)
+
+        #expect(kk_unbox_bool(kk_any_member_equals(firstEnumEntry, sameEnumEntry)) == 1)
+        #expect(kk_unbox_bool(kk_any_member_equals(firstEnumEntry, otherEnumEntry)) == 0)
+        #expect(kk_unbox_bool(kk_any_member_equals(firstEnumEntry, kk_box_int(0))) == 0)
+    }
+
+    @Test
+    func enumEntryHashCodeMatchesAcrossDirectAndBoxedRepresentations() {
+        let enumClassID = 91_301
+        let firstDirectHash = kk_enum_hash_code(0, enumClassID)
+        let secondDirectHash = kk_enum_hash_code(1, enumClassID)
+        let firstBox = kk_enum_box_ordinal(0, 0, enumClassID)
+        let secondBox = kk_enum_box_ordinal(1, 0, enumClassID)
+
+        #expect(firstDirectHash != 0)
+        #expect(secondDirectHash != 1)
+        #expect(kk_enum_hash_code(0, enumClassID) == firstDirectHash)
+        #expect(kk_any_member_hashCode(firstBox) == firstDirectHash)
+        #expect(kk_any_member_hashCode(secondBox) == secondDirectHash)
+    }
+
+    @Test
+    func enumCompareToReturnsOrdinalDifferenceForRawAndBoxedValues() {
+        let first = kk_enum_box_ordinal(0, runtimeMakeStringRaw("FIRST"), 91_401)
+        let last = kk_enum_box_ordinal(2, runtimeMakeStringRaw("LAST"), 91_401)
+
+        #expect(kk_enum_compareTo(0, 2) == -2)
+        #expect(kk_enum_compareTo(2, 0) == 2)
+        #expect(kk_enum_compareTo(1, 1) == 0)
+        #expect(kk_enum_compareTo(first, last) == -2)
+        #expect(kk_enum_compareTo(last, first) == 2)
+    }
+}
+
+private func reflectedAnnotationFactory(_ thrown: UnsafeMutablePointer<Int>?) -> Int {
+    thrown?.pointee = 0
+    return kk_object_new(0, 73101)
+}
+
+private func throwingAnnotationFactory(_ thrown: UnsafeMutablePointer<Int>?) -> Int {
+    thrown?.pointee = runtimeAllocateIllegalArgumentException(message: "annotation factory")
+    return runtimeNullSentinelInt
+}
+
+@Suite(.runtimeIsolation(.metadataOnly))
+struct RuntimeTypedAnnotationFactoryTests {
+    private func klass(_ name: String) -> (Int, Int) {
+        let token = Int(truncatingIfNeeded: (runtimeStableNominalTypeID(fqName: name) << 9) | 6)
+        _ = __kk_kclass_register_metadata(token, runtimeMakeStringRaw(name), runtimeMakeStringRaw(name), 0, 0, 0, 0, 0)
+        return (token, __kk_kclass_create(token, 0))
+    }
+
+    @Test func materializesActualObjectsAndPreservesRecordsAcrossRegistration() throws {
+        let (token, value) = klass("sample.TaggedFactory")
+        let bridge: KKThunkEntryPoint = reflectedAnnotationFactory
+        for _ in 0..<2 {
+            _ = __kk_kclass_register_annotation_factory(token, runtimeMakeStringRaw("sample.Named"), 0, 0,
+                                                        unsafeBitCast(bridge, to: Int.self))
+        }
+        _ = klass("sample.TaggedFactory")
+        var thrown = 0
+        for _ in 0..<2 {
+            let list = try #require(runtimeReflectionObject(from: __kk_kclass_get_annotations_typed(value, &thrown),
+                                                            as: RuntimeListBox.self))
+            #expect(thrown == 0)
+            #expect(list.elements.count == 1)
+            #expect(runtimeReflectionObject(from: try #require(list.elements.first), as: RuntimeObjectBox.self) != nil)
+        }
+        let found = __kk_kclass_find_annotation_typed(value, (73101 << 9) | 6, &thrown)
+        #expect(runtimeReflectionObject(from: found, as: RuntimeObjectBox.self) != nil)
+        #expect(__kk_kclass_find_annotation_typed(value, (73102 << 9) | 6, &thrown) == runtimeNullSentinelInt)
+        // The pre-existing ABI retains its legacy record representation.
+        let legacy = try #require(runtimeReflectionObject(from: __kk_kclass_get_annotations(value), as: RuntimeListBox.self))
+        #expect(runtimeReflectionObject(from: try #require(legacy.elements.first), as: RuntimeAnnotationBox.self) != nil)
+    }
+
+    @Test func factoryExceptionsReachBothReflectionOperations() {
+        let (token, value) = klass("sample.ThrowingFactory")
+        let bridge: KKThunkEntryPoint = throwingAnnotationFactory
+        _ = __kk_kclass_register_annotation_factory(token, runtimeMakeStringRaw("sample.Throwing"), 0, 0,
+                                                    unsafeBitCast(bridge, to: Int.self))
+        var thrown = 0
+        #expect(__kk_kclass_get_annotations_typed(value, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown != 0)
+        thrown = 0
+        #expect(__kk_kclass_find_annotation_typed(value, (73101 << 9) | 6, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown != 0)
+    }
+
+    @Test func legacyMetadataReregistrationDoesNotAccumulateAnnotations() throws {
+        let (token, value) = klass("sample.LegacyFactory")
+        for _ in 0..<3 {
+            _ = klass("sample.LegacyFactory")
+            _ = __kk_kclass_register_single_annotation(token, runtimeMakeStringRaw("sample.Legacy"), 0, 0)
+            let list = try #require(runtimeReflectionObject(from: __kk_kclass_get_annotations(value), as: RuntimeListBox.self))
+            #expect(list.elements.count == 1)
+        }
+    }
+
+    @Test func factoryAndLegacyRegistrationsShareTheSameAnnotationValue() throws {
+        let (token, value) = klass("sample.MixedFactory")
+        let bridge: KKThunkEntryPoint = reflectedAnnotationFactory
+        let name = runtimeMakeStringRaw("sample.Named")
+        _ = __kk_kclass_register_single_annotation(token, name, 0, 0)
+        _ = __kk_kclass_register_annotation_factory(token, name, 0, 0, unsafeBitCast(bridge, to: Int.self))
+        _ = klass("sample.MixedFactory")
+        _ = __kk_kclass_register_single_annotation(token, name, 0, 0)
+        var thrown = 0
+        let list = try #require(runtimeReflectionObject(from: __kk_kclass_get_annotations_typed(value, &thrown), as: RuntimeListBox.self))
+        #expect(thrown == 0 && list.elements.count == 1)
+        #expect(runtimeReflectionObject(from: try #require(list.elements.first), as: RuntimeObjectBox.self) != nil)
+        // A repeatable occurrence with different arguments remains distinct.
+        runtimeKClassMetadataRegistry.appendAnnotations(typeToken: token,
+            annotations: [RuntimeAnnotationRecord(annotationFQName: "sample.Named", arguments: ["different"])])
+        #expect(runtimeKClassMetadataRegistry.lookup(typeToken: token)?.annotations.count == 2)
+    }
+
+    @Test func callableAnnotationRegistrationPreservesEncodedArgumentsAndFactoryReplacement() throws {
+        let raw = registerRuntimeObject(RuntimeFunctionValueBox(fnPtr: 0, closureRaw: 0, arity: 0))
+        _ = kk_callable_ref_tag_kfunction(raw, runtimeMakeStringRaw("encodedAnnotations"), 0, 0, 0)
+        let empty = registerRuntimeObject(RuntimeListBox(elements: []))
+        _ = __kk_kcallable_register(raw, 0, 0, empty, empty, 1, 0, 0, empty)
+        let bridge: KKThunkEntryPoint = reflectedAnnotationFactory
+        let factory = unsafeBitCast(bridge, to: Int.self)
+
+        let args = runtimeMakeStringRaw("a||b|")
+        let argsName = runtimeMakeStringRaw("sample.Args")
+        #expect(__kk_kcallable_register_single_annotation(raw, argsName, args, 1) == 0)
+        #expect(__kk_kcallable_register_single_annotation(raw, argsName, args, 1) == 0)
+        #expect(__kk_kcallable_register_single_annotation(raw, runtimeMakeStringRaw("sample.CountZero"), args, 0) == 0)
+        #expect(__kk_kcallable_register_annotation_factory(raw, runtimeMakeStringRaw("sample.Empty"), 0, 2, factory) == 0)
+
+        let mixed = runtimeMakeStringRaw("sample.Mixed")
+        let encoded = runtimeMakeStringRaw("value=7")
+        #expect(__kk_kcallable_register_single_annotation(raw, mixed, encoded, 1) == 0)
+        #expect(__kk_kcallable_register_annotation_factory(raw, mixed, encoded, 1, factory) == 0)
+        #expect(__kk_kcallable_register_single_annotation(raw, mixed, encoded, 1) == 0)
+        #expect(__kk_kcallable_register_annotation_factory(raw, mixed, encoded, 1, factory) == 0)
+        #expect(__kk_kcallable_register_single_annotation(raw, mixed, runtimeMakeStringRaw("value=8"), 1) == 0)
+
+        let hidden = runtimeMakeStringRaw("kotlin.Metadata")
+        #expect(__kk_kcallable_register_single_annotation(raw, hidden, args, 1) == 0)
+        #expect(__kk_kcallable_register_annotation_factory(raw, hidden, args, 1, factory) == 0)
+        #expect(__kk_kcallable_register_single_annotation(0, argsName, args, 1) == 0)
+        #expect(__kk_kcallable_register_annotation_factory(0, argsName, args, 1, factory) == 0)
+
+        #expect(__kk_kcallable_register_single_annotation(raw, 0, runtimeMakeStringRaw(""), 1) == 0)
+        #expect(__kk_kcallable_register_annotation_factory(raw, 0, runtimeMakeStringRaw(""), -1, factory) == 0)
+
+        let records = runtimeStorage.withDelegateLock { $0.callableRefMetadataByValue[raw]?.annotations ?? [] }
+        #expect(records.map(\.annotationFQName) == [
+            "sample.Args", "sample.Args", "sample.CountZero", "sample.Empty", "sample.Mixed", "sample.Mixed", "Unknown",
+        ])
+        #expect(records.map(\.arguments) == [["a", "", "b", ""], ["a", "", "b", ""], [], [], ["value=7"], ["value=8"], []])
+        #expect(records.map(\.factory) == [0, 0, 0, factory, factory, 0, factory])
+    }
+
+    @Test func callableFactoriesPropagateExceptionsAndKeepLegacyRecords() throws {
+        let raw = registerRuntimeObject(RuntimeFunctionValueBox(fnPtr: 0, closureRaw: 0, arity: 0))
+        _ = kk_callable_ref_tag_kfunction(raw, runtimeMakeStringRaw("marked"), 0, 0, 0)
+        let empty = registerRuntimeObject(RuntimeListBox(elements: []))
+        _ = __kk_kcallable_register(raw, 0, 0, empty, empty, 1, 0, 0, empty)
+        let bridge: KKThunkEntryPoint = reflectedAnnotationFactory
+        _ = __kk_kcallable_register_annotation_factory(raw, runtimeMakeStringRaw("sample.Named"), 0, 0,
+                                                       unsafeBitCast(bridge, to: Int.self))
+        _ = __kk_kcallable_register_single_annotation(raw, runtimeMakeStringRaw("sample.Named"), 0, 0)
+        var thrown = 0
+        let list = try #require(runtimeReflectionObject(from: __kk_kcallable_get_annotations_typed(raw, &thrown),
+                                                        as: RuntimeListBox.self))
+        #expect(thrown == 0 && list.elements.count == 1)
+        #expect(runtimeReflectionObject(from: try #require(list.elements.first), as: RuntimeObjectBox.self) != nil)
+        let throwing: KKThunkEntryPoint = throwingAnnotationFactory
+        _ = __kk_kcallable_register_annotation_factory(raw, runtimeMakeStringRaw("sample.Throwing"), 0, 0,
+                                                       unsafeBitCast(throwing, to: Int.self))
+        #expect(__kk_kcallable_get_annotations_typed(raw, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown != 0)
+    }
+}

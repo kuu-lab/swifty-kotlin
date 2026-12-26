@@ -1,5 +1,5 @@
 import ParserProofs.Enum
-import Batteries.Data.List.Basic
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -24,19 +24,13 @@ structure ScanResult where
   helperByteCount : UInt64
   packedBytes : Array UInt64
 
-def packChunk (chunk : List UInt8) : UInt64 :=
-  UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
-
-def packBytes (bytes : List UInt8) : Array UInt64 :=
-  ((bytes.toChunks 8).map packChunk).toArray
-
 -- @describe word ParserProofs.Runtime.EnumConstructorPropertyParse.run
 def run (input : ScanInput) : ScanResult :=
   match parsePlaceholder input.bytes.toList input.argumentCount.toNat input.symbolIsNil with
   | none => ⟨false, 0, 0, 0, 0, #[]⟩
   | some parsed =>
     let helper := stableHelperName parsed.access parsed.propertyBytes
-    let packed := packBytes (parsed.propertyBytes ++ helper)
+    let packed := DescriptionTransport.appendPacked #[] (parsed.propertyBytes ++ helper).toByteArray
     ⟨true, accessCode parsed.access, UInt32.ofNat parsed.classIDBits,
       UInt64.ofNat parsed.propertyBytes.length, UInt64.ofNat helper.length, packed⟩
 
@@ -96,41 +90,34 @@ theorem user_declared_is_preserved (input : Input) (userDeclared : input.isSynth
 
 end ParserProofs.Runtime.EnumEntriesRewrite
 
-namespace ParserProofs.Runtime.EnumEntryConstructorInitializationFFI
+namespace ParserProofs.Runtime.EnumEntryConstructorInitialization
 
 open ParserProofs
 
-@[extern "kswiftk_lean_enum_entry_initialization_read"]
-opaque readWord (context : USize) (index : UInt64) : UInt64
+structure Input where
+  words : Array UInt64
 
-@[extern "kswiftk_lean_enum_entry_initialization_write"]
-opaque writeWord (context : USize) (word : UInt64) : IO Unit
+structure Result where
+  valid : Bool
+  indices : Array UInt64
 
-private def readParameters (context : USize) (count : Nat) : IO (List EnumEntryConstructorParameter) := do
+-- @describe word ParserProofs.Runtime.EnumEntryConstructorInitialization.run
+def run (input : Input) : Result := Id.run do
+  let some count := input.words[0]? | return ⟨false, #[]⟩
+  let parameterCount := count.toNat
+  if input.words.size != 1 + 3 * parameterCount then return ⟨false, #[]⟩
   let mut parameters := []
-  for index in [0:count] do
+  for index in [0:parameterCount] do
     let base := 1 + 3 * index
     parameters := {
-      supplied := (readWord context (UInt64.ofNat base)).toNat != 0
-      isVararg := (readWord context (UInt64.ofNat (base + 1))).toNat != 0
-      hasDefault := (readWord context (UInt64.ofNat (base + 2))).toNat != 0
+      supplied := input.words[base]! != 0
+      isVararg := input.words[base + 1]! != 0
+      hasDefault := input.words[base + 2]! != 0
     } :: parameters
-  return parameters.reverse
+  let order := enumEntryConstructorDefaultEvaluationOrder parameters.reverse
+  return ⟨true, order.toArray.map UInt64.ofNat⟩
 
-@[export kswiftk_lean_enum_entry_initialization_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let failure : UInt64 := 18446744073709551615
-  if inputCount == 0 then return failure
-  let parameterCount := (readWord context 0).toNat
-  if inputCount.toNat != 1 + 3 * parameterCount then return failure
-  let parameters ← readParameters context parameterCount
-  let evaluationOrder := enumEntryConstructorDefaultEvaluationOrder parameters
-  writeWord context (UInt64.ofNat evaluationOrder.length)
-  for index in evaluationOrder do
-    writeWord context (UInt64.ofNat index)
-  return UInt64.ofNat (evaluationOrder.length + 1)
-
-end ParserProofs.Runtime.EnumEntryConstructorInitializationFFI
+end ParserProofs.Runtime.EnumEntryConstructorInitialization
 
 /-
 Record-shaped enum header scan for the generated word binding.
