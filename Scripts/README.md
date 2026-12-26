@@ -334,6 +334,17 @@ Each run creates a previously nonexistent directory, with `receipt.json`,
 `stdout.log`, `stderr.log`, a fresh runtime cache, and the measured artifact.
 The tool does not remove pre-existing files or caches. Use
 `--warm-runtime-cache PATH` deliberately to reuse an existing runtime cache.
+Explicit warm-cache runs record deterministic initial and final content
+identities outside the child timing interval, including regular file bytes,
+relative file/directory names and contained symlink targets. An empty explicit
+cache is recorded as empty, not proof of a warm cache hit. A successful producer
+may legitimately populate or change its cache; those snapshots must not be
+treated as the same initial warm state merely because the path matches.
+Missing, escaping, dangling, special-file or observably changing cache entries
+cannot establish a snapshot. A failed final snapshot retains the measured
+receipt but cannot establish a successful warm-cache measurement. It does not
+clear, lock or synchronize the cache; use an isolated cache without concurrent
+writers. The fresh-only comparator and fresh receipt shape are unchanged.
 Fresh runtime cache does not mean cold OS page cache; it also does not clear
 unrelated process or system caches. Explicit-jobs runs disable incremental
 compilation. The `--cli-default` mode preserves the packaged producer CLI
@@ -393,6 +404,28 @@ and jobs. Report wall/user/system CPU and peak RSS alongside phase timings.
 Do not compare failed producers, different machine types, or mixed release/debug
 binaries as an optimization result. The tool deliberately does not dump the
 process environment or credentials.
+
+Aggregate at least three completed matched serial/capped observations, with
+alternating run order to help reduce ordering effects. The pair arguments
+always place the serial receipt first and capped receipt second, regardless
+of their actual execution order:
+
+```bash
+python3 Scripts/aggregate_native_codegen_benchmarks.py \
+  --pair serial-first "$SCRATCH/a1/receipt.json" "$SCRATCH/b1/receipt.json" \
+  --pair capped-first "$SCRATCH/a2/receipt.json" "$SCRATCH/b2/receipt.json" \
+  --pair serial-first "$SCRATCH/a3/receipt.json" "$SCRATCH/b3/receipt.json"
+```
+
+Each pair must pass the existing strict comparator, all pairs must use the
+same recorded controls and phase sets, and no receipt, log, output directory
+or fresh cache identity may be reused. Reports include serial/capped
+median/min/max for process metrics and top-level phases and the distribution
+of **paired** percentage changes (not a ratio of medians). Undefined changes
+with a zero serial denominator are excluded from that percentage distribution
+and the count is reported. Run order is caller-declared: receipt files do not
+prove chronology, host load, actual loader identity, product equivalence or
+causal speedup. Cross-revision comparisons are separate.
 
 For the existing Nightly Full Verification workflow, the manual
 `native_stdlib_benchmark` input defaults to **off**. Scheduled and ordinary

@@ -28,14 +28,7 @@ final class RuntimeMutexHandle: @unchecked Sendable {
     }
 
     func tryLock() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        if isHeld || !waiters.isEmpty {
-            return false
-        }
-        isHeld = true
-        owner = 0
-        return true
+        tryLock(owner: 0) == .acquired
     }
 
     enum TryLockOutcome {

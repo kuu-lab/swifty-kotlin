@@ -1,4 +1,5 @@
 import ParserProofs.Callable
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -55,24 +56,6 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-def readWord (bytes : ByteArray) (position : Nat) : Option (UInt64 × Nat) :=
-  if position + 8 <= bytes.size then
-    let value : Nat :=
-      (bytes.get! position).toNat +
-      (bytes.get! (position + 1)).toNat * 256 +
-      (bytes.get! (position + 2)).toNat * 65536 +
-      (bytes.get! (position + 3)).toNat * 16777216 +
-      (bytes.get! (position + 4)).toNat * 4294967296 +
-      (bytes.get! (position + 5)).toNat * 1099511627776 +
-      (bytes.get! (position + 6)).toNat * 281474976710656 +
-      (bytes.get! (position + 7)).toNat * 72057594037927936
-    some (UInt64.ofNat value, position + 8)
-  else
-    none
-
-def flag (word : UInt64) : Option Bool :=
-  if word == 0 then some false else if word == 1 then some true else none
-
 def decodePathNode (tag expression : UInt64) : Option PathNode :=
   match tag.toNat with
   | 0 => some (.block expression.toNat)
@@ -86,22 +69,19 @@ def decodePath (bytes : ByteArray) (position count : Nat) : Option (List PathNod
   let mut cursor := position
   let mut reversed : List PathNode := []
   for _ in [0:count] do
-    let some (tag, afterTag) := readWord bytes cursor | return none
-    let some (expression, afterExpression) := readWord bytes afterTag | return none
-    let some node := decodePathNode tag expression | return none
+    let some (tag, afterTag) := DescriptionTransport.readU64 bytes cursor | return none
+    let some (expression, afterExpression) := DescriptionTransport.readU64 bytes afterTag | return none
+    let some node := decodePathNode tag.toUInt64 expression.toUInt64 | return none
     reversed := node :: reversed
     cursor := afterExpression
   return some (reversed.reverse, cursor)
 
 def decodeBranch (bytes : ByteArray) (position : Nat) : Option (BranchFacts × Nat) := do
-  let (sameTypeWord, afterSameType) ← readWord bytes position
-  let sameType ← flag sameTypeWord
-  let (functionTypeWord, afterFunctionType) ← readWord bytes afterSameType
-  let isFunctionType ← flag functionTypeWord
-  let (subtypeWord, afterSubtype) ← readWord bytes afterFunctionType
-  let isSubtype ← flag subtypeWord
-  let (pathCountWord, afterPathCount) ← readWord bytes afterSubtype
-  let (path, finish) ← decodePath bytes afterPathCount pathCountWord.toNat
+  let (sameType, afterSameType) ← DescriptionTransport.readBool bytes position
+  let (isFunctionType, afterFunctionType) ← DescriptionTransport.readBool bytes afterSameType
+  let (isSubtype, afterSubtype) ← DescriptionTransport.readBool bytes afterFunctionType
+  let (pathCountWord, afterPathCount) ← DescriptionTransport.readU64 bytes afterSubtype
+  let (path, finish) ← decodePath bytes afterPathCount pathCountWord
   return (⟨sameType, isFunctionType, isSubtype, path⟩, finish)
 
 def decodeBranches (bytes : ByteArray) (position count : Nat) : Option (List BranchFacts × Nat) := Id.run do
@@ -114,14 +94,13 @@ def decodeBranches (bytes : ByteArray) (position count : Nat) : Option (List Bra
   return some (reversed.reverse, cursor)
 
 def parseInput (bytes : ByteArray) : Option (Bool × Nat × Nat × List BranchFacts) := do
-  let (resultIsFunctionWord, afterResultKind) ← readWord bytes 0
-  let resultIsFunction ← flag resultIsFunctionWord
-  let (expressionCountWord, afterExpressionCount) ← readWord bytes afterResultKind
-  let (typeCountWord, afterTypeCount) ← readWord bytes afterExpressionCount
-  let (branchCountWord, afterBranchCount) ← readWord bytes afterTypeCount
-  let (branches, finish) ← decodeBranches bytes afterBranchCount branchCountWord.toNat
+  let (resultIsFunction, afterResultKind) ← DescriptionTransport.readBool bytes 0
+  let (expressionCountWord, afterExpressionCount) ← DescriptionTransport.readU64 bytes afterResultKind
+  let (typeCountWord, afterTypeCount) ← DescriptionTransport.readU64 bytes afterExpressionCount
+  let (branchCountWord, afterBranchCount) ← DescriptionTransport.readU64 bytes afterTypeCount
+  let (branches, finish) ← decodeBranches bytes afterBranchCount branchCountWord
   if finish != bytes.size then none else
-  return (resultIsFunction, expressionCountWord.toNat, typeCountWord.toNat, branches)
+  return (resultIsFunction, expressionCountWord, typeCountWord, branches)
 
 def encodePlans (selected : List Plan) : Array UInt64 := Id.run do
   let mut words := #[1, UInt64.ofNat selected.length]
