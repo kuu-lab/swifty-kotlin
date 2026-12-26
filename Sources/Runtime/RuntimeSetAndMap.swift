@@ -677,6 +677,9 @@ public func kk_mutable_map_putAll(
             runtimeCopySourceMapEntries(map, from: otherMapRaw, outThrown: outThrown)
             return 0
         }
+        if outThrown != nil, try map.copyMatchingSortedSource(other) {
+            return 0
+        }
         let otherKeys = other.keyValues
         let otherValues = other.entryValues
         for key in otherKeys where !map.acceptsInsertion(rawKey: key.legacyRawValue) {
@@ -941,7 +944,7 @@ public func kk_map_keys(_ mapRaw: Int) -> Int {
     }
     let view = RuntimeSetBox(mapKeysOf: mapRaw)
     if map.sorted {
-        view.enableSorted(comparatorRaw: map.comparatorRaw, invertCompare: map.invertCompare)
+        view.enableSorted(comparatorRaw: map.exposedComparatorRaw())
         return registerRuntimeObject(view, typeID: navigableSetRuntimeTypeID)
     }
     return registerRuntimeObject(

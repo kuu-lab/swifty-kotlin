@@ -485,11 +485,6 @@ private func runtimeSortedMapBoxCreate(comparatorRaw: Int) -> RuntimeMapBox {
     return box
 }
 
-private func runtimeSortedMapComparatorRaw(_ mapRaw: Int) -> Int {
-    guard let map = runtimeMapBox(from: mapRaw), map.sorted else { return 0 }
-    return map.comparatorRaw
-}
-
 private func runtimeSortedMapCopyEntries(from mapRaw: Int, into box: RuntimeMapBox) {
     if let source = runtimeMapBox(from: mapRaw) {
         let keys = source.keys
@@ -591,10 +586,22 @@ public func kk_tree_map_new_map(_ mapRaw: Int) -> Int {
 }
 
 @_cdecl("__kk_tree_map_new_sorted_map")
-public func kk_tree_map_new_sorted_map(_ mapRaw: Int) -> Int {
-    let box = runtimeSortedMapBoxCreate(comparatorRaw: runtimeSortedMapComparatorRaw(mapRaw))
-    runtimeSortedMapCopyEntries(from: mapRaw, into: box)
-    return registerRuntimeObject(box, typeID: treeMapRuntimeTypeID)
+public func kk_tree_map_new_sorted_map(
+    _ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
+        if let source = runtimeMapBox(from: mapRaw), source.sorted {
+            let box = runtimeSortedMapBoxCreate(comparatorRaw: source.exposedComparatorRaw())
+            if try !box.copyMatchingSortedSource(source) {
+                runtimeSortedMapCopyEntries(from: mapRaw, into: box)
+            }
+            return registerRuntimeObject(box, typeID: treeMapRuntimeTypeID)
+        }
+        // Legacy compatibility for non-runtime sorted-map representations.
+        let box = runtimeSortedMapBoxCreate(comparatorRaw: 0)
+        runtimeSortedMapCopyEntries(from: mapRaw, into: box)
+        return registerRuntimeObject(box, typeID: treeMapRuntimeTypeID)
+    }
 }
 
 @_cdecl("__kk_tree_map_init")
@@ -610,10 +617,11 @@ public func kk_tree_map_init(_ mapRaw: Int, _ comparatorRaw: Int) -> Int {
 
 @_cdecl("__kk_sorted_map_comparator")
 public func kk_sorted_map_comparator(_ mapRaw: Int) -> Int {
-    guard let map = runtimeMapBox(from: mapRaw), map.sorted, map.comparatorRaw != 0 else {
+    guard let map = runtimeMapBox(from: mapRaw), map.sorted else {
         return runtimeNullSentinelInt
     }
-    return map.comparatorRaw
+    let comparator = map.exposedComparatorRaw()
+    return comparator == 0 ? runtimeNullSentinelInt : comparator
 }
 
 @_cdecl("__kk_sorted_map_first_key")
@@ -792,6 +800,6 @@ public func kk_sorted_map_descending_key_set(_ mapRaw: Int) -> Int {
         return registerRuntimeObject(RuntimeSetBox(elements: []), typeID: navigableSetRuntimeTypeID)
     }
     let keysView = RuntimeSetBox(mapKeysOf: mapRaw)
-    keysView.enableSorted(comparatorRaw: map.comparatorRaw, invertCompare: map.invertCompare)
+    keysView.enableSorted(comparatorRaw: map.exposedComparatorRaw())
     return registerRuntimeObject(RuntimeSetBox(descendingViewOf: keysView), typeID: navigableSetRuntimeTypeID)
 }
