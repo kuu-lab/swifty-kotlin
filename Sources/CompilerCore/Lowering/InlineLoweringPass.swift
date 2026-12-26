@@ -92,13 +92,13 @@ final class InlineLoweringPass: LoweringPass {
 
     func run(module: KIRModule, ctx: KIRContext) throws {
         lambdaCaptureArgsByExpr.removeAll(keepingCapacity: true)
-        nonLocalReturnTargets = Set(module.arena.declarations.flatMap { declaration -> [KIRReturnTarget] in
-            guard case let .function(function) = declaration else { return [] }
-            return function.body.compactMap { instruction in
-                if case let .nonLocalReturn(_, target) = instruction { return target }
-                return nil
+        var targets: Set<KIRReturnTarget> = []
+        for case let .function(function) in module.arena.declarations {
+            for case let .nonLocalReturn(_, target?) in function.body {
+                targets.insert(target)
             }
-        })
+        }
+        nonLocalReturnTargets = targets
         let unitType = ctx.sema?.types.unitType
         _ = stats.takeSplit()
         let index = InlineExpansionIndex(
