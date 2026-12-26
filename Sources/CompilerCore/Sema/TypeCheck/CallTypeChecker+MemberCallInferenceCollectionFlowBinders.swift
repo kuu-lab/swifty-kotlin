@@ -451,32 +451,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             else {
                 return false
             }
-            let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-            let substitution: [TypeVarID: TypeID] = [TypeVarID(rawValue: 0): collectionElementType]
-            let substitutedReceiver = sema.types.substituteTypeParameters(
-                in: signatureReceiver,
-                substitution: substitution,
-                typeVarBySymbol: typeVarBySymbol
+            return sumOfSelectorMatches(
+                signature,
+                signatureReceiver: signatureReceiver,
+                collectionElementType: collectionElementType,
+                selectorReturnType: selectorReturnType
             )
-            guard extractIterableOrSequenceElementType(
-                substitutedReceiver,
-                sema: sema,
-                interner: interner
-            ) == collectionElementType else {
-                return false
-            }
-            let substitutedParam = sema.types.substituteTypeParameters(
-                in: signature.parameterTypes[0],
-                substitution: substitution,
-                typeVarBySymbol: typeVarBySymbol
-            )
-            guard case let .functionType(selectorType) = sema.types.kind(of: substitutedParam),
-                  selectorType.params.count == 1,
-                  selectorType.params[0] == collectionElementType
-            else {
-                return false
-            }
-            return selectorType.returnType == selectorReturnType
         }
         guard let chosen,
               let signature = sema.symbols.functionSignature(for: chosen)
@@ -489,6 +469,40 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             parameterMapping: [0: 0]
         )
         return signature.returnType
+    }
+
+    private func sumOfSelectorMatches(
+        _ signature: FunctionSignature,
+        signatureReceiver: TypeID,
+        collectionElementType: TypeID,
+        selectorReturnType: TypeID
+    ) -> Bool {
+        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+        let substitution: [TypeVarID: TypeID] = [TypeVarID(rawValue: 0): collectionElementType]
+        let substitutedReceiver = sema.types.substituteTypeParameters(
+            in: signatureReceiver,
+            substitution: substitution,
+            typeVarBySymbol: typeVarBySymbol
+        )
+        guard extractIterableOrSequenceElementType(
+            substitutedReceiver,
+            sema: sema,
+            interner: interner
+        ) == collectionElementType else {
+            return false
+        }
+        let substitutedParam = sema.types.substituteTypeParameters(
+            in: signature.parameterTypes[0],
+            substitution: substitution,
+            typeVarBySymbol: typeVarBySymbol
+        )
+        guard case let .functionType(selectorType) = sema.types.kind(of: substitutedParam),
+              selectorType.params.count == 1,
+              selectorType.params[0] == collectionElementType
+        else {
+            return false
+        }
+        return selectorType.returnType == selectorReturnType
     }
 
     func bindBundledIterableSumOfSource(locals: inout LocalBindings) -> TypeID? {
@@ -1050,32 +1064,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 else {
                     return false
                 }
-                let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-                let substitution: [TypeVarID: TypeID] = [TypeVarID(rawValue: 0): collectionElementType]
-                let substitutedReceiver = sema.types.substituteTypeParameters(
-                    in: signatureReceiver,
-                    substitution: substitution,
-                    typeVarBySymbol: typeVarBySymbol
+                return sumOfSelectorMatches(
+                    signature,
+                    signatureReceiver: signatureReceiver,
+                    collectionElementType: collectionElementType,
+                    selectorReturnType: selectorReturnType
                 )
-                guard extractIterableOrSequenceElementType(
-                    substitutedReceiver,
-                    sema: sema,
-                    interner: interner
-                ) == collectionElementType else {
-                    return false
-                }
-                let substitutedParam = sema.types.substituteTypeParameters(
-                    in: signature.parameterTypes[0],
-                    substitution: substitution,
-                    typeVarBySymbol: typeVarBySymbol
-                )
-                guard case let .functionType(selectorType) = sema.types.kind(of: substitutedParam),
-                      selectorType.params.count == 1,
-                      selectorType.params[0] == collectionElementType
-                else {
-                    return false
-                }
-                return selectorType.returnType == selectorReturnType
             }) {
                 bindSelectedBundledSource(
                     chosen,
