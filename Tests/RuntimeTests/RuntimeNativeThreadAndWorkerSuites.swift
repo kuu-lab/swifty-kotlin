@@ -164,6 +164,36 @@ struct RuntimeThreadLocalTests {
         #expect(__kk_thread_local_value(receiver) == runtimeNullSentinelInt)
     }
 
+    @Test func repeatedRemovalKeepsOtherReceiverAndCleansBothIndexes() throws {
+        let first = __kk_thread_local_new()
+        let second = __kk_thread_local_new()
+        let firstKey = UInt(bitPattern: first)
+        let secondKey = UInt(bitPattern: second)
+        _ = __kk_thread_local_store(first, 100)
+        _ = __kk_thread_local_store(second, 200)
+        let owner = try #require(runtimeStorage.withThreadLocalLock { state in
+            state.threadLocalValues[firstKey]?.keys.first
+        })
+        for _ in 0..<2 {
+            #expect(__kk_thread_local_remove(first) == 0)
+            #expect(__kk_thread_local_has_value(first) == 0)
+            #expect(__kk_thread_local_value(first) == runtimeNullSentinelInt)
+            #expect(__kk_thread_local_value(second) == 200)
+            runtimeStorage.withThreadLocalLock { state in
+                #expect(state.threadLocalValues[firstKey] == nil)
+                #expect(state.threadLocalValues[secondKey]?[owner] == 200)
+                #expect(state.threadLocalReceiversByOwner[owner]?.contains(firstKey) == false)
+                #expect(state.threadLocalReceiversByOwner[owner]?.contains(secondKey) == true)
+            }
+        }
+        #expect(__kk_thread_local_remove(second) == 0)
+        runtimeStorage.withThreadLocalLock { state in
+            #expect(state.threadLocalValues[firstKey] == nil)
+            #expect(state.threadLocalValues[secondKey] == nil)
+            #expect(state.threadLocalReceiversByOwner[owner] == nil)
+        }
+    }
+
     @Test func removingValueReleasesItsGCRoot() {
         withThreadLocalDummyTypeInfo { info in
             let object = kk_alloc(16, info)

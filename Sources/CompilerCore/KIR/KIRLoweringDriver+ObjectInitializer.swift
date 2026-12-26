@@ -725,7 +725,7 @@ extension KIRLoweringDriver {
         return selectedIndex.map { candidates[$0] }
     }
 
-    private func emitObjectBodyInitializers(
+    func emitObjectBodyInitializers(
         _ objectDecl: ObjectDecl,
         shared: KIRLoweringSharedContext,
         body: inout KIRLoweringEmitContext
@@ -758,6 +758,7 @@ extension KIRLoweringDriver {
                 let targetSymbol = sema.symbols.backingFieldSymbol(for: propertySymbol) ?? propertySymbol
                 // Initialization writes storage directly, without invoking a
                 // virtual getter or setter synthesized for this property.
+                // In particular, a companion initializer has no setter receiver.
                 body.append(.storeGlobal(value: initializerValue, symbol: targetSymbol))
             case let .initBlock(index):
                 guard index < objectDecl.initBlocks.count else { continue }

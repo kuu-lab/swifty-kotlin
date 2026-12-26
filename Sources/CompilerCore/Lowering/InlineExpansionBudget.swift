@@ -37,20 +37,40 @@ final class InlineExpansionBudget {
     ) -> [UInt64]? {
         let includesAncestry = operation == .enter || operation == .leave
         let inputAncestry = includesAncestry ? ancestry : []
-        let scalarValues: [Int] = [
-            Int(operation.rawValue),
-            limits.work, limits.instructions, limits.expressions, limits.nesting,
-            work, nesting, arena.map { $0.expressions.count - initialExpressionCount } ?? 0,
-            Int(UInt32(bitPattern: symbol?.rawValue ?? 0)), bodyCount, isInline ? 1 : 0, count, outputCount, inputAncestry.count,
-        ]
-        var input: [UInt64] = []
-        input.reserveCapacity(scalarValues.count + inputAncestry.count)
-        for value in scalarValues {
-            guard let word = UInt64(exactly: value) else { return nil }
-            input.append(word)
-        }
-        for active in inputAncestry {
-            input.append(UInt64(UInt32(bitPattern: active.rawValue)))
+        let expressionDelta = arena.map { $0.expressions.count - initialExpressionCount } ?? 0
+        let symbolBits = Int(UInt32(bitPattern: symbol?.rawValue ?? 0))
+        // Preserve the original exact conversions before entering Lean. The
+        // fixed header occupies 14 words; fill it directly instead of
+        // allocating an intermediate [Int] on every instruction budget check.
+        guard let workLimit = UInt64(exactly: limits.work),
+              let instructionLimit = UInt64(exactly: limits.instructions),
+              let expressionLimit = UInt64(exactly: limits.expressions),
+              let nestingLimit = UInt64(exactly: limits.nesting),
+              let currentWork = UInt64(exactly: work),
+              let currentNesting = UInt64(exactly: nesting),
+              let delta = UInt64(exactly: expressionDelta),
+              let symbolWord = UInt64(exactly: symbolBits),
+              let bodyWords = UInt64(exactly: bodyCount),
+              let countWord = UInt64(exactly: count),
+              let outputWord = UInt64(exactly: outputCount)
+        else { return nil }
+        var input = [UInt64](repeating: 0, count: 14 + inputAncestry.count)
+        input[0] = operation.rawValue
+        input[1] = workLimit
+        input[2] = instructionLimit
+        input[3] = expressionLimit
+        input[4] = nestingLimit
+        input[5] = currentWork
+        input[6] = currentNesting
+        input[7] = delta
+        input[8] = symbolWord
+        input[9] = bodyWords
+        input[10] = isInline ? 1 : 0
+        input[11] = countWord
+        input[12] = outputWord
+        input[13] = UInt64(inputAncestry.count)
+        for (offset, active) in inputAncestry.enumerated() {
+            input[14 + offset] = UInt64(UInt32(bitPattern: active.rawValue))
         }
         return LeanInlineExpansionBudget.evaluate(input)
     }

@@ -968,6 +968,10 @@ extension CallLowerer {
         if sourceCalleeName == knownNames.withContext
             || sourceCalleeName == knownNames.withTimeout
             || sourceCalleeName == knownNames.withTimeoutOrNull,
+           chosen.map({ symbol in
+               sema.symbols.symbol(symbol)?.fqName
+                   == [interner.intern("kotlinx"), interner.intern("coroutines"), sourceCalleeName]
+           }) ?? true,
            finalArgIDs.count >= 2,
            let callableInfo = driver.ctx.callableValueInfo(for: finalArgIDs[1]),
            !callableInfo.captureArguments.isEmpty
@@ -980,6 +984,17 @@ extension CallLowerer {
            finalArgIDs.count == 1
         {
             instructions.append(.copy(from: finalArgIDs[0], to: result))
+            return result
+        }
+        // A declared floating-point addition still needs the same operand
+        // promotion as its binary syntax before calling the primitive ABI.
+        if let chosen,
+           sema.symbols.symbol(chosen)?.flags.contains(.compilerDefinedMember) == true,
+           let linkName = sema.symbols.externalLinkName(for: chosen),
+           linkName == "kk_op_fadd" || linkName == "kk_op_dadd",
+           finalArgIDs.count == 2
+        {
+            instructions.append(.binary(op: .add, lhs: finalArgIDs[0], rhs: finalArgIDs[1], result: result))
             return result
         }
         let defaultStubOwner = chosen.map { driver.callSupportLowerer.defaultStubOwnerSymbol(for: $0, sema: sema, callBinding: callBinding) }
