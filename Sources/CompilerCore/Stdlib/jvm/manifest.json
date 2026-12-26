@@ -88,6 +88,7 @@
     "kotlin/collections/IterableIndexedReductions.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
     "kotlin/collections/ArrayMapIndexedAndNotNull.kt",
+    "kotlin/sequences/SequenceIndexedDestinations.kt",
     "kotlin/io/encoding/Base64.kt",
     "kotlin/collections/ArrayIndexOfLast.kt",
     "kotlin/collections/IterableFilterIndexed.kt",
@@ -2303,6 +2304,14 @@
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt",
       "publicInlineFacadeReferences": true
+    },
+    {
+      "path": "kotlin/sequences/SequenceIndexedDestinations.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-indexed-destinations-common.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "kotlin/sequences/SequenceElementAccess.kt",

@@ -4452,6 +4452,61 @@ private fun escapeIterableFilterDestination(values: Iterable<Int>, destination: 
     return -1
 }
 
+private fun caseSequenceIndexedDestinations() {
+    for (kind in 0..2) {
+        for (source in listOf(emptyArray<String?>(), arrayOf("a", null, "b"), arrayOf("a", "stop", "never"))) {
+            val trace = mutableListOf<String>()
+            val sequence = Sequence {
+                trace.add("iterator")
+                object : Iterator<String?> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        trace.add("has:$index")
+                        return index < source.size
+                    }
+                    override fun next(): String? {
+                        trace.add("pull:$index")
+                        return source[index++]
+                    }
+                }
+            }
+            val destination = mutableListOf<Any?>("prefix")
+            try {
+                val transform: (Int, String?) -> String? = { index, value ->
+                    trace.add("callback:$index:$value")
+                    if (value == "stop") throw IllegalStateException("callback:stop")
+                    value
+                }
+                val result = when (kind) {
+                    0 -> sequence.mapIndexedTo(destination, transform)
+                    1 -> sequence.filterIndexedTo(destination) { index, value ->
+                        transform(index, value)
+                        index % 2 == 0
+                    }
+                    else -> sequence.mapIndexedNotNullTo(destination, transform)
+                }
+                println("$kind:${result === destination}:$result:$trace")
+            } catch (e: IllegalStateException) {
+                println("$kind:${e.message}:$destination:$trace")
+            }
+        }
+    }
+    for (kind in 0..2) {
+        val destination = mutableListOf<Any?>()
+        println("${escapeSequenceIndexedDestination(kind, destination)}:$destination")
+    }
+}
+
+private fun escapeSequenceIndexedDestination(kind: Int, destination: MutableList<Any?>): Int {
+    val sequence = sequenceOf("a", "stop", "never")
+    when (kind) {
+        0 -> sequence.mapIndexedTo(destination) { index, value -> if (value == "stop") return index; value }
+        1 -> sequence.filterIndexedTo(destination) { index, value -> if (value == "stop") return index; true }
+        else -> sequence.mapIndexedNotNullTo(destination) { index, value -> if (value == "stop") return index; value }
+    }
+    return -1
+}
+
 private fun caseIterableFilterDestinations() {
     val values: Iterable<Int?> = listOf(3, null, 2, 3)
     val destination = mutableListOf<Any?>(0)
@@ -5259,6 +5314,8 @@ fun main() {
     caseOrdinaryIterableWithIndex()
     println("[iterable_element_access]")
     caseIterableElementAccess()
+    println("[sequence_indexed_destinations]")
+    caseSequenceIndexedDestinations()
     println("[iterable_filter_destinations]")
     caseIterableFilterDestinations()
     println("[collection_map_observation]")
