@@ -148,6 +148,7 @@ enum JVMBuiltins {
         root.declaration("kotlin/Unit", flags: 326, supertypes: [any])
         root.declaration("kotlin/Comparable", flags: 102, parameters: [("T", 0)], supertypes: [any], functions: [root.function("compareTo", int, [("other", root.parameterType(0))], flags: 294)])
         let enumParameter = root.parameterType(0)
+        let enumCompanion = try companion("Enum")
         root.declaration("kotlin/Enum", flags: 38, parameters: [("E", 2)],
                          parameterBounds: [0: root.type("kotlin/Enum", [enumParameter])],
                          supertypes: [root.type("kotlin/Comparable", [enumParameter])],
@@ -160,7 +161,8 @@ enum JVMBuiltins {
                          ],
                          properties: [root.property("name", root.type("kotlin/String"), flags: 518, getterFlags: 6),
                                       root.property("ordinal", int, flags: 518, getterFlags: 6)],
-                         constructor: [("name", root.type("kotlin/String")), ("ordinal", int)])
+                         constructor: [("name", root.type("kotlin/String")), ("ordinal", int)],
+                         nestedClasses: enumCompanion.map { [$0] } ?? [], companion: enumCompanion)
         let conversions = ["Byte", "Short", "Int", "Long", "Float", "Double"]
         root.declaration("kotlin/Number", flags: 38, supertypes: [any], functions: conversions.map { root.function("to" + $0, root.type("kotlin/" + $0)) }, constructor: [])
         for name in ["Byte", "Short", "Int", "Long", "Float", "Double", "Char", "Boolean"] {
