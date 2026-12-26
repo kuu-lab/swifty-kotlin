@@ -3,6 +3,17 @@
 /// being able to freely shadow it with a real user-declared extension.
 extension CallLowerer {
 
+    private static let kclassAnyMemberCallees: [String: String] = [
+        "sealedSubclasses": "__kk_kclass_sealed_subclasses",
+        "constructors": "__kk_kclass_constructors",
+        "members": "__kk_kclass_members",
+        "nestedClasses": "__kk_kclass_nested_classes",
+        "typeParameters": "__kk_kclass_type_parameters",
+        "supertypes": "__kk_kclass_supertypes",
+        "visibility": "__kk_kclass_visibility",
+        "properties": "__kk_kclass_properties",
+    ]
+
     func lowerKClassReifiedTypeNameHint(
         exprID: ExprID,
         sema: SemaModule,
@@ -248,21 +259,18 @@ extension CallLowerer {
             return result
         }
 
+        if let callee = Self.kclassAnyMemberCallees[memberName] {
+            return emitRuntimeCall(
+                callee: callee, arguments: [kclassExpr],
+                fallbackType: sema.types.anyType
+            )
+        }
+
         switch memberName {
         case "objectInstance":
             return emitRuntimeCall(
                 callee: "__kk_kclass_object_instance", arguments: [kclassExpr],
                 fallbackType: sema.types.makeNullable(sema.types.anyType), canThrow: true
-            )
-        case "sealedSubclasses":
-            return emitRuntimeCall(
-                callee: "__kk_kclass_sealed_subclasses", arguments: [kclassExpr],
-                fallbackType: sema.types.anyType
-            )
-        case "constructors":
-            return emitRuntimeCall(
-                callee: "__kk_kclass_constructors", arguments: [kclassExpr],
-                fallbackType: sema.types.anyType
             )
         case "simpleName":
             return emitRuntimeCall(
@@ -285,31 +293,6 @@ extension CallLowerer {
                 callee: "__kk_kclass_is_" + memberName.dropFirst(2).lowercased(),
                 arguments: [kclassExpr],
                 fallbackType: sema.types.booleanType
-            )
-        case "members":
-            return emitRuntimeCall(
-                callee: "__kk_kclass_members", arguments: [kclassExpr],
-                fallbackType: sema.types.anyType
-            )
-        case "nestedClasses":
-            return emitRuntimeCall(
-                callee: "__kk_kclass_nested_classes", arguments: [kclassExpr],
-                fallbackType: sema.types.anyType
-            )
-        case "typeParameters":
-            return emitRuntimeCall(
-                callee: "__kk_kclass_type_parameters", arguments: [kclassExpr],
-                fallbackType: sema.types.anyType
-            )
-        case "supertypes":
-            return emitRuntimeCall(
-                callee: "__kk_kclass_supertypes", arguments: [kclassExpr],
-                fallbackType: sema.types.anyType
-            )
-        case "visibility":
-            return emitRuntimeCall(
-                callee: "__kk_kclass_visibility", arguments: [kclassExpr],
-                fallbackType: sema.types.anyType
             )
         case "findAnnotation":
             let searchType = sema.bindings.findAnnotationSearchType(for: exprID)
@@ -342,13 +325,6 @@ extension CallLowerer {
                 callee: "__kk_kclass_find_associated_object",
                 arguments: [kclassExpr, keyNameExpr],
                 fallbackType: sema.types.makeNullable(sema.types.anyType)
-            )
-
-        case "properties":
-            return emitRuntimeCall(
-                callee: "__kk_kclass_properties",
-                arguments: [kclassExpr],
-                fallbackType: sema.types.anyType
             )
 
         default:
