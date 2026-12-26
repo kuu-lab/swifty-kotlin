@@ -81,6 +81,65 @@ struct RuntimeABIExternalLinkValidationTests {
         )
     }
 
+    @Test func testBareLegacyNumericAtomicCASMatchesPhysicalRuntimeABI() throws {
+        let ctx = try loweringContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.AtomicInt as LegacyInt
+            import kotlin.concurrent.AtomicLong as LegacyLong
+            import kotlin.concurrent.atomics.AtomicInt
+            import kotlin.concurrent.atomics.AtomicLong
+            fun legacyInt(a: LegacyInt, before: Int, after: Int): Boolean =
+                a.compareAndSet(expect = before, update = after)
+            fun legacyLong(a: LegacyLong, before: Long, after: Long): Boolean =
+                a.compareAndSet(expect = before, update = after)
+            fun canonicalInt(a: AtomicInt, before: Int, after: Int): Boolean =
+                a.compareAndSet(expect = before, update = after)
+            fun canonicalLong(a: AtomicLong, before: Long, after: Long): Boolean =
+                a.compareAndSet(expect = before, update = after)
+            """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        for (kind, type, link) in [
+            ("Int", sema.types.intType, "kk_atomic_int_compareAndSet"),
+            ("Long", sema.types.longType, "kk_atomic_long_compareAndSet"),
+        ] {
+            let spec = try #require(RuntimeABISpec.byName[link])
+            #expect(!spec.isThrowing)
+            #expect(spec.parameters.map(\.type) == Array(repeating: RuntimeABICType.intptr, count: 3))
+            #expect(spec.returnType == .intptr)
+            #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(link))
+            for (package, function) in [
+                (["kotlin", "concurrent"], "legacy" + kind),
+                (["kotlin", "concurrent", "atomics"], "canonical" + kind),
+            ] {
+                let fqName = (package + ["Atomic" + kind, "compareAndSet"]).map(ctx.interner.intern)
+                let members = sema.symbols.lookupAll(fqName: fqName).filter {
+                    sema.symbols.symbol($0)?.kind == .function
+                }
+                let member = try #require(members.count == 1 ? members.first : nil)
+                #expect(sema.symbols.isSyntheticStubSymbol(member))
+                #expect(sema.symbols.externalLinkName(for: member) == link)
+                let signature = try #require(sema.symbols.functionSignature(for: member))
+                #expect(signature.parameterTypes == [type, type])
+                #expect(signature.returnType == sema.types.booleanType)
+                #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve) == ["expect", "update"])
+                let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
+                let calls = body.filter {
+                    guard case let .call(symbol, callee, args, _, canThrow, thrownResult, _, _) = $0,
+                        (symbol == member || ctx.interner.resolve(callee) == link)
+                    else { return false }
+                    #expect(ctx.interner.resolve(callee) == link)
+                    #expect(args.count == 3)
+                    #expect(!canThrow)
+                    #expect(thrownResult == nil)
+                    return true
+                }
+                #expect(calls.count == 1)
+            }
+        }
+    }
+
     @Test(arguments: ["suspend () -> T", "suspend CoroutineScope.() -> T"])
     func testTimeoutLauncherUsesPackedChildContinuationABI(blockType: String) throws {
         let declarations = bundledKsSymbolNameDeclarations(in: """

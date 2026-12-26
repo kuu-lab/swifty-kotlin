@@ -16,6 +16,9 @@ private external fun __kkLoadAt(array: AtomicLongArray, index: Int): Long
 @KsSymbolName("__kk_atomic_long_array_exchange")
 private external fun __kkExchangeAt(array: AtomicLongArray, index: Int, newValue: Long): Long
 
+@KsSymbolName("__kk_atomic_long_array_fetchAndAdd")
+private external fun __kkFetchAndAddAt(array: AtomicLongArray, index: Int, delta: Long): Long
+
 @SinceKotlin("2.1")
 @ExperimentalAtomicApi
 public class AtomicLongArray private constructor() {
@@ -45,6 +48,25 @@ public class AtomicLongArray private constructor() {
         }
         return __kkExchangeAt(this, index, newValue)
     }
+
+    public fun fetchAndAddAt(index: Int, delta: Long): Long =
+        __kkFetchAndAddChecked(index, delta)
+
+    internal fun __kkFetchAndAddChecked(index: Int, delta: Long): Long {
+        val length = this.size
+        if (index < 0 || index >= length) {
+            throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
+        }
+        return __kkFetchAndAddAt(this, index, delta)
+    }
+
+    public fun addAndFetchAt(index: Int, delta: Long): Long =
+        __kkFetchAndAddChecked(index, delta) + delta
+
+    public fun fetchAndIncrementAt(index: Int): Long = fetchAndAddAt(index, 1L)
+    public fun incrementAndFetchAt(index: Int): Long = addAndFetchAt(index, 1L)
+    public fun fetchAndDecrementAt(index: Int): Long = fetchAndAddAt(index, -1L)
+    public fun decrementAndFetchAt(index: Int): Long = addAndFetchAt(index, -1L)
 
     public override fun toString(): String {
         val builder = StringBuilder()

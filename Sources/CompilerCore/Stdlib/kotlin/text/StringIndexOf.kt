@@ -302,21 +302,20 @@ public fun CharSequence.findLastAnyOf(strings: Collection<String>, startIndex: I
     findLastAnyOfImpl(this.toString().toList(), strings, startIndex, ignoreCase)
 
 public inline fun CharSequence.indexOfFirst(predicate: (Char) -> Boolean): Int {
-    val selfChars = this.toString().toList()
+    val size = this.length
     var i = 0
-    while (i < selfChars.size) {
-        if (predicate(selfChars[i])) return i
+    while (i < size) {
+        if (predicate(this[i])) return i
         i++
     }
     return -1
 }
 
 public inline fun CharSequence.indexOfLast(predicate: (Char) -> Boolean): Int {
-    val selfChars = this.toString().toList()
-    var i = selfChars.size - 1
-    while (i >= 0) {
-        if (predicate(selfChars[i])) return i
+    var i = this.length
+    while (i > 0) {
         i--
+        if (predicate(this[i])) return i
     }
     return -1
 }

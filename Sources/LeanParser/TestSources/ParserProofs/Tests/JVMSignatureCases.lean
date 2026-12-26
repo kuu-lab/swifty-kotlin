@@ -1,8 +1,9 @@
 import ParserProofs.MethodDescriptor
-import ParserProofs.Runtime.JVMPropertySignature
-import ParserProofs.JVMMetadata
-import ParserProofs.Runtime.JVMSignatureVariables
+import ParserProofs.Runtime.JVMAnnotationToSignature
+import ParserProofs.JVMMetadataPlans
 import ParserProofs.JVMGenericSignaturePlans
+import ParserProofs.CompactMetadataWire
+import ParserProofs.Runtime.MetadataConstValue
 
 section
 
@@ -129,5 +130,70 @@ example : adapt (utf8 "(LBox<-[Ljava/util/List<TR;>;>;)V") [listType] ⟨utf8 "V
 example : adapt (utf8 "()V") [listType] ⟨utf8 "V", none⟩ [] (utf8 "V") 0 none = none := by native_decide
 
 end ParserProofs.JVMValueGenericSignature.Tests
+
+end
+
+section
+
+/- Original module: MetadataConstValue. -/
+
+namespace ParserProofs.Tests.MetadataConstValue
+
+open ParserProofs.MetadataConstValue
+
+private def rejects (encoded : String) : Bool := (decode encoded.toUTF8.data.toList).isNone
+
+theorem rejects_noncanonical_bool (payload : List UInt8) (notFalse : payload ≠ [48])
+    (notTrue : payload ≠ [49]) : decode (Tag.bool.prefix ++ payload) = none := by
+  apply rejects_invalid_payload
+  unfold decodePayload
+  split <;> simp_all
+
+example : rejects "z:1" = true := by decide
+example : rejects "i:" = true := by decide
+example : rejects "l:-9223372036854775809" = true := by decide
+example : rejects "ul:18446744073709551616" = true := by decide
+example : rejects "c:4294967296" = true := by decide
+example : rejects "s:AA=" = true := by decide
+example : rejects "s:AA==AAAA" = true := by decide
+example : rejects "s:/w==" = true := by decide
+
+open ParserProofs.Runtime.MetadataConstValue in
+#guard packBytes ByteArray.empty == #[]
+
+open ParserProofs.Runtime.MetadataConstValue in
+#guard packBytes ⟨#[255]⟩ == #[255]
+
+open ParserProofs.Runtime.MetadataConstValue in
+#guard packBytes ⟨#[0, 1, 2, 3, 4, 5, 6, 255]⟩ == #[0xFF06050403020100]
+
+open ParserProofs.Runtime.MetadataConstValue in
+#guard packBytes ⟨#[0, 1, 2, 3, 4, 5, 6, 255, 128]⟩ == #[0xFF06050403020100, 128]
+
+#guard
+  let result := ParserProofs.Runtime.MetadataConstEncode.run ⟨ByteArray.empty, 7, 1⟩
+  result.valid && result.byteCount == 3 && result.packedBytes == #[0x313A62]
+
+#guard
+  let result := ParserProofs.Runtime.MetadataConstEncode.run ⟨ByteArray.empty, 8, 0⟩
+  result.valid && result.byteCount == 2 && result.packedBytes == #[0x3A73]
+
+#guard
+  let result := ParserProofs.Runtime.MetadataConstEncode.run ⟨ByteArray.empty, 9, 0⟩
+  !result.valid && result.byteCount == 0 && result.packedBytes.isEmpty
+
+#guard
+  let result := ParserProofs.Runtime.MetadataConstDecode.run ⟨"s:YWJj".toUTF8⟩
+  result.valid && result.tag == 8 && result.word == 0 && result.byteCount == 3 && result.packedBytes == #[0x636261]
+
+#guard
+  let result := ParserProofs.Runtime.MetadataConstDecode.run ⟨"i:1".toUTF8⟩
+  result.valid && result.tag == 0 && result.word == 1 && result.byteCount == 0 && result.packedBytes.isEmpty
+
+#guard
+  let result := ParserProofs.Runtime.MetadataConstDecode.run ⟨"b:2".toUTF8⟩
+  !result.valid && result.tag == 0 && result.word == 0 && result.byteCount == 0 && result.packedBytes.isEmpty
+
+end ParserProofs.Tests.MetadataConstValue
 
 end
