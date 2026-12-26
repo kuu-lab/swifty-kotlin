@@ -7,35 +7,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             return nil
         }
         switch calleeName {
-        case knownNames.foldIndexed:
-            if checker.requiresDeclaredSequenceIndexedFoldValue(named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
-                didReturnNil = true
-                return nil
-            }
-            guard args.count == 2 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "No viable overload found for call.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let initialType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            let accumulatorType = inferFoldAccumulatorType(initialType: initialType, locals: &locals)
-            foldAccumulatorType = accumulatorType
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType, accumulatorType, collectionElementType],
-                returnType: accumulatorType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
-            }
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            resultType = accumulatorType
-            if isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType, accumulatorType]
-            }
-
         case knownNames.reduceRight:
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(

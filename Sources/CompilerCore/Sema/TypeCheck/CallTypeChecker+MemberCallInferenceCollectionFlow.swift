@@ -138,6 +138,11 @@ extension CallTypeChecker {
         let isListFactoryReceiver = receiverClassification.isListFactoryReceiver
         let isSyntheticSequenceReceiver = receiverClassification.isSyntheticSequenceReceiver
         let isSequenceReceiver = receiverClassification.isSequenceReceiver
+        if requiresDeclaredSequenceIndexedFoldValue(
+            named: request.calleeName, args: request.args, receiverType: receiverType, ctx: request.ctx
+        ) {
+            return nil
+        }
         let isSetReceiver = receiverClassification.isSetReceiver
         let isEnumEntriesReceiver: Bool = {
             guard let (_, symbol) = resolveClassTypeSymbol(

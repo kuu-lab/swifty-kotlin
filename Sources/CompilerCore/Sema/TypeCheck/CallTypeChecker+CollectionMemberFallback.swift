@@ -995,10 +995,6 @@ extension CallTypeChecker {
             }
         }
 
-        if memberName == knownNames.foldIndexed, argCount == 2 {
-            return lambdaExpectation(at: 1, params: [sema.types.intType, sema.types.anyType, sema.types.anyType], returns: sema.types.anyType)
-        }
-
         if memberName == knownNames.reduceRight || memberName == knownNames.reduce || memberName == knownNames.reduceOrNull, argCount == 1 {
             return lambdaExpectation(at: 0, params: [sema.types.anyType, sema.types.anyType], returns: sema.types.anyType)
         }

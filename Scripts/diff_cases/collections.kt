@@ -2088,6 +2088,11 @@ private fun case_list_indexed_ops() {
     val setWeighted = setOf(10, 20, 30).foldIndexed(0) { index, acc, value -> acc + value * index }
     println(setWeighted) // 0*10 + 1*20 + 2*30 = 80
 
+    val widened: Number = nums.foldIndexed<Int, Number>(initial = 0L, operation = { index, acc, value ->
+        if (index == 0) value else acc
+    })
+    println(widened)
+
     // reduceIndexed
     val reduced = nums.reduceIndexed { index, acc, value -> acc + value * index }
     println(reduced) // 10 + 20*1 + 30*2 + 40*3 + 50*4 = 10+20+60+120+200 = 410
