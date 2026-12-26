@@ -77,6 +77,71 @@ extension BuildKIRRegressionTests {
 }
 
 extension BuildKIRRegressionTests {
+    private func expectMapMinusSelections(
+        in body: [KIRInstruction], context ctx: CompilationContext, keyOnly: Bool
+    ) throws {
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        func nominalName(_ type: TypeID) -> String? {
+            guard case let .classType(nominal) = sema.types.kind(of: type) else { return nil }
+            return sema.symbols.symbol(nominal.classSymbol)?.fqName.map(ctx.interner.resolve).joined(separator: ".")
+        }
+        let expressions = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let expression = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(expression, in: ctx),
+                  case let .binary(op, _, _, _) = ast.arena.expr(expression), op == .subtract
+            else { return nil }
+            return expression
+        }
+        try #require(expressions.count == 2)
+        var expectedCallees: [SymbolID: Int] = [:]
+        var overloadKinds: [String] = []
+        var actualTypeArguments: Set<[TypeID]> = []
+        for expression in expressions {
+            let binding = try #require(sema.bindings.callBinding(for: expression))
+            let selected = binding.chosenCallee
+            let declaration = try #require(sema.symbols.symbol(selected))
+            let signature = try #require(sema.symbols.functionSignature(for: selected))
+            #expect(declaration.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "minus"])
+            #expect(sema.symbols.isSourceBackedSymbol(selected))
+            #expect(!sema.symbols.isSyntheticStubSymbol(selected))
+            let receiver = try #require(signature.receiverType)
+            #expect(nominalName(receiver) == "kotlin.collections.Map")
+            #expect(nominalName(signature.returnType) == "kotlin.collections.Map")
+            try #require(signature.parameterTypes.count == 1)
+            let parameter = try #require(signature.parameterTypes.first)
+            if case let .typeParam(key) = sema.types.kind(of: parameter) {
+                #expect(key.symbol == signature.typeParameterSymbols.first)
+                overloadKinds.append("key")
+            } else {
+                overloadKinds.append(try #require(nominalName(parameter)))
+            }
+            #expect(binding.parameterMapping == [0: 0])
+            #expect(binding.substitutedTypeArguments.count == 2)
+            actualTypeArguments.insert(binding.substitutedTypeArguments)
+            let resultType = try #require(sema.bindings.exprType(for: expression))
+            #expect(nominalName(resultType) == "kotlin.collections.Map")
+            if case let .classType(result) = sema.types.kind(of: resultType) {
+                #expect(result.args == binding.substitutedTypeArguments.map(TypeArg.invariant))
+            }
+            expectedCallees[selected, default: 0] += 1
+        }
+        let stringInt = [sema.types.stringType, sema.types.intType]
+        let intString = [sema.types.intType, sema.types.stringType]
+        #expect(overloadKinds.sorted() == (keyOnly ? ["key", "key"] : ["kotlin.Array", "kotlin.sequences.Sequence"]))
+        #expect(actualTypeArguments == (keyOnly ? Set([stringInt, intString]) : Set([stringInt])))
+        #expect(expectedCallees.count == (keyOnly ? 1 : 2))
+        var actualCallees: [SymbolID: Int] = [:]
+        for instruction in body {
+            guard case let .call(symbol?, _, arguments, result, _, _, _, _) = instruction,
+                  expectedCallees[symbol] != nil else { continue }
+            #expect(arguments.count == 2)
+            #expect(result != nil)
+            actualCallees[symbol, default: 0] += 1
+        }
+        #expect(actualCallees == expectedCallees)
+    }
+
     @Test func testMapMinusKeyLowersToMapRuntimeOperator() throws {
         let source = """
         fun main() {
@@ -96,6 +161,7 @@ extension BuildKIRRegressionTests {
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
 
+        try expectMapMinusSelections(in: body, context: ctx, keyOnly: true)
         #expect(callees.contains("minus"), "Expected Map.minus(key) to lower to bundled source minus, got: \(callees)")
         #expect(!callees.contains("kk_map_minus"), "Map.minus(key) must not use legacy kk_map_minus, got: \(callees)")
         #expect(!callees.contains(runtimeCallee(.opSub)), "Map.minus(key) must not fall back to generic subtraction, got: \(callees)")
@@ -117,6 +183,7 @@ extension BuildKIRRegressionTests {
         let callees = extractCallees(from: body, interner: ctx.interner)
         let sourceMinusCalls = callees.filter { $0 == "minus" }
 
+        try expectMapMinusSelections(in: body, context: ctx, keyOnly: false)
         #expect(sourceMinusCalls.count >= 2, "Expected Sequence and Array Map.minus calls to remain source-backed, got: \(callees)")
         #expect(!callees.contains("kk_map_minus"), "Map.minus(Sequence/Array) must not use legacy kk_map_minus, got: \(callees)")
     }
@@ -568,6 +635,72 @@ extension BuildKIRRegressionTests {
                     }
                     return false
                 })
+            }
+        }
+    }
+}
+
+
+extension BuildKIRRegressionTests {
+    @Test func testBareSequenceReductionReceiverAndCallbackABI() throws {
+        let ctx = try kirContext(from: """
+        fun reduceDirect(v: Sequence<Int>): Int = v.reduce { a,b -> a+b }
+        fun reduceCaptured(v: Sequence<Int>, x:Int): Int = v.reduce { a,b -> a+b+x }
+        fun reduceOpaque(v: Sequence<Int>, op:(Int,Int)->Int): Int = v.reduce(op)
+        fun reduceSafe(v: Sequence<Int>?): Int? = v?.reduce { a,b -> a+b }
+        fun reduceSafeCaptured(v: Sequence<Int>?, x:Int): Int? = v?.reduce { a,b -> a+b+x }
+        fun reduceSafeOpaque(v: Sequence<Int>?, op:(Int,Int)->Int): Int? = v?.reduce(op)
+        fun nullableDirect(v: Sequence<Int>): Int? = v.reduceOrNull { a,b -> a+b }
+        fun nullableCaptured(v: Sequence<Int>, x:Int): Int? = v.reduceOrNull { a,b -> a+b+x }
+        fun nullableOpaque(v: Sequence<Int>, op:(Int,Int)->Int): Int? = v.reduceOrNull(op)
+        fun nullableSafe(v: Sequence<Int>?): Int? = v?.reduceOrNull { a,b -> a+b }
+        fun nullableSafeCaptured(v: Sequence<Int>?, x:Int): Int? = v?.reduceOrNull { a,b -> a+b+x }
+        fun nullableSafeOpaque(v: Sequence<Int>?, op:(Int,Int)->Int): Int? = v?.reduceOrNull(op)
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        for (prefix, abiName) in [("reduce", "kk_sequence_reduce"),
+                                  ("nullable", "kk_sequence_reduceOrNull")] {
+            let abi = try #require(RuntimeABISpec.byName[abiName])
+            #expect(abi.isThrowing)
+            #expect(abi.parameters.last?.isThrownResult == true)
+            for suffix in ["Direct", "Captured", "Opaque", "Safe", "SafeCaptured", "SafeOpaque"] {
+                let name = prefix + suffix
+                let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+                let calls = body.enumerated().compactMap { index, instruction -> (Int, [KIRExprID], Bool)? in
+                    guard case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction,
+                          ctx.interner.resolve(callee) == abi.name else { return nil }
+                    return (index, arguments, canThrow)
+                }
+                #expect(calls.count == 1)
+                let call = try #require(calls.first)
+                #expect(call.1.count == abi.parameters.count - 1)
+                #expect(call.2)
+                if suffix.hasPrefix("Safe") {
+                    let check = try #require(body.firstIndex(where: {
+                        if case .jumpIfNotNull = $0 { return true }
+                        return false
+                    }))
+                    #expect(check < call.0)
+                    if case let .jumpIfNotNull(value, _) = body[check] {
+                        #expect(call.1.first == value, "Receiver must be the value guarded by the safe call")
+                    }
+                }
+                if suffix.hasSuffix("Opaque"), call.1.count == 3 {
+                    let extraction = body.compactMap { instruction -> (String, KIRExprID)? in
+                        guard case let .call(_, callee, _, result?, _, _, _, _) = instruction else { return nil }
+                        return (ctx.interner.resolve(callee), result)
+                    }
+                    #expect(extraction.contains { $0.0 == "kk_function_value_fn_ptr" && $0.1 == call.1[1] })
+                    #expect(extraction.contains { $0.0 == "kk_function_value_closure_raw" && $0.1 == call.1[2] })
+                }
+                if suffix.hasSuffix("Captured"), call.1.count == 3 {
+                    #expect(!body.contains { instruction in
+                        if case let .constValue(result, .intLiteral(value)) = instruction {
+                            return result == call.1[2] && value == 0
+                        }
+                        return false
+                    })
+                }
             }
         }
     }

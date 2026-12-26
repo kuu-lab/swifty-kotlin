@@ -182,9 +182,9 @@ private fun case_sequence_scalar_extrema() {
     println(emptySequence<Double>().minOrNull())
     println(emptySequence<Float>().maxOrNull())
     try { emptySequence<Double>().min(); println("unexpected") }
-    catch (_: NoSuchElementException) { println("empty-double") }
+    catch (error: NoSuchElementException) { println("empty-double"); println(error.message) }
     try { emptySequence<Float>().max(); println("unexpected") }
-    catch (_: NoSuchElementException) { println("empty-float") }
+    catch (error: NoSuchElementException) { println("empty-float"); println(error.message) }
     val marks = mutableListOf<String>()
     val ranks = sequenceOf(ScalarExtremeRank(2, "first-max"), ScalarExtremeRank(1, "first-min"), ScalarExtremeRank(2, "second-max"), ScalarExtremeRank(1, "second-min")).onEach { marks.add(it.name) }
     println(ranks.min())
@@ -193,7 +193,13 @@ private fun case_sequence_scalar_extrema() {
     println(ranks.maxOrNull())
     println(marks)
     try { emptySequence<String>().max(); println("unexpected") }
-    catch (_: NoSuchElementException) { println("empty-comparable") }
+    catch (error: NoSuchElementException) { println("empty-comparable"); println(error.message) }
+    try { emptySequence<Double>().max(); println("unexpected") }
+    catch (error: NoSuchElementException) { println("empty-double-max"); println(error.message) }
+    try { emptySequence<Float>().min(); println("unexpected") }
+    catch (error: NoSuchElementException) { println("empty-float-min"); println(error.message) }
+    try { emptySequence<String>().min(); println("unexpected") }
+    catch (error: NoSuchElementException) { println("empty-comparable-min"); println(error.message) }
 }
 
 private fun case_sequence_distinct_reiterate() {
@@ -308,6 +314,18 @@ private fun case_sequence_forEach_flatMap() {
     println(result)
 }
 
+// Deliberately asymmetric equality exposes which operand owns Sequence.contains' comparison.
+private class SequenceContainsDirectional(
+    val label: String, private val accepts: Boolean, private val equalityCalls: MutableList<String>
+) {
+    override fun equals(other: Any?): Boolean {
+        equalityCalls.add(label)
+        return other is SequenceContainsDirectional && accepts
+    }
+
+    override fun hashCode(): Int = 0
+}
+
 private fun case_sequence_contains() {
     val trace = mutableListOf<String>()
     val input = sequenceOf("a","b","c").onEach { trace.add(it) }
@@ -318,6 +336,18 @@ private fun case_sequence_contains() {
     println(trace)
     println(null in sequenceOf<String?>("present", null))
     println("no" in emptySequence<String>())
+
+    val equalityCalls = mutableListOf<String>()
+    val pulled = mutableListOf<String>()
+    val accepts = SequenceContainsDirectional("accepts", true, equalityCalls)
+    val rejects = SequenceContainsDirectional("rejects", false, equalityCalls)
+    val asymmetric = sequenceOf(rejects, accepts).onEach { pulled.add(it.label) }
+    println(asymmetric.contains(element = accepts))
+    println(equalityCalls)
+    println(pulled)
+    equalityCalls.clear()
+    println(rejects in sequenceOf(accepts))
+    println(equalityCalls)
 }
 
 private fun case_sequence_generator_unbounded() {
@@ -768,6 +798,14 @@ private fun caseSequenceSortedSelectors() {
     println("${escapeSequenceSortedBy(values)}:${escapeSequenceSortedByDescending(values)}")
 }
 
+private class SequenceSortSharedKey(private val trace: MutableList<String>, private val fail: Boolean) : Comparable<SequenceSortSharedKey> {
+    override fun compareTo(other: SequenceSortSharedKey): Int {
+        trace.add("compare")
+        if (fail) error("compare:shared")
+        return 0
+    }
+}
+
 private fun case_sequence_sorted_by_descending() {
     println(sequenceOf("cc", "a", "bbb").sortedByDescending { it.length }.toList())
     println(sequenceOf(1, 2, 3).sortedByDescending {
@@ -777,6 +815,28 @@ private fun case_sequence_sorted_by_descending() {
             else -> "carrot"
         }
     }.toList())
+    for (descending in listOf(false, true)) {
+        for (fail in listOf(false, true)) {
+            val trace = mutableListOf<String>()
+            val key = SequenceSortSharedKey(trace, fail)
+            val source = Sequence {
+                trace.add("iterator")
+                listOf("b", "a").iterator()
+            }
+            val selector: (String) -> SequenceSortSharedKey = { value -> trace.add("select:$value"); key }
+            val sorted = if (descending) source.sortedByDescending(selector) else source.sortedBy(selector)
+            println(trace)
+            repeat(2) {
+                try {
+                    println(sorted.toList())
+                } catch (e: IllegalStateException) {
+                    println(e.message)
+                }
+                println(trace)
+                trace.clear()
+            }
+        }
+    }
 }
 
 private fun escapeSequenceSelectorExtrema(source: Sequence<String>, mode: Int): String {
@@ -933,7 +993,8 @@ private fun escapeSequenceAggregate(input: Sequence<Int>, kind: Int): String {
         3 -> input.first { return "first" }
         4 -> input.fold(1) { _, _ -> return "fold" }
         5 -> input.forEach { return "forEach" }
-        else -> input.indexOfLast { return "indexOfLast" }
+        6 -> input.indexOfLast { return "indexOfLast" }
+        else -> input.indexOfFirst { return "indexOfFirst" }
     }
     return "unexpected"
 }
@@ -955,6 +1016,16 @@ private fun case_sequence_inline_aggregates() {
     println(numbers.lastOrNull { it % 2 == 1 })
     println(numbers.indexOfFirst { it > 2 })
     println(numbers.indexOfLast { it % 2 == 0 })
+
+    val indexEvents = mutableListOf<String>()
+    val indexed = sequenceOf<Int?>(1, null, 2, null).onEach { indexEvents.add("pull:$it") }
+    println(indexed.indexOfFirst { indexEvents.add("predicate:$it"); it == null })
+    println(indexEvents)
+    indexEvents.clear()
+    println(indexed.indexOfLast { indexEvents.add("predicate:$it"); it == null })
+    println(indexEvents)
+    println(emptySequence<Int>().indexOfFirst { true })
+    println(sequenceOf(1, 2).indexOfLast { it == 3 })
     println(numbers.partition { it % 2 == 0 })
     println(numbers.groupBy { it % 2 })
     println(numbers.groupBy({ it % 2 }, { "n$it" }))
@@ -967,7 +1038,7 @@ private fun case_sequence_inline_aggregates() {
     println(numbers.sumByDouble { it.toDouble() })
     try { emptySequence<Int>().first { true }; println("unexpected") }
     catch (_: NoSuchElementException) { println("empty-first") }
-    for (kind in 0..6) println(escapeSequenceAggregate(numbers, kind))
+    for (kind in 0..7) println(escapeSequenceAggregate(numbers, kind))
 }
 
 private fun escapeFindLast(source: Sequence<Int>, visits: MutableList<Int>): String {
@@ -1380,6 +1451,42 @@ private fun case_sequence_views_laziness_and_once() {
     println(mapped.toList())
     println("${shortSource.iteratorCalls}/${shortSource.nextCalls}")
     println(rejectSecond(shortOnce))
+    sharedSequenceViewProbe()
+}
+
+private class SharedSequenceViewProbe(private val values: MutableList<String?>) : Sequence<String?> {
+    var acquisitions = 0
+    var pulls = 0
+    override fun iterator(): Iterator<String?> {
+        acquisitions++
+        val delegate = values.iterator()
+        return object : Iterator<String?> {
+            override fun hasNext(): Boolean = delegate.hasNext()
+            override fun next(): String? { pulls++; return delegate.next() }
+        }
+    }
+}
+
+private fun sharedSequenceViewProbe() {
+    val values = mutableListOf<String?>("a", null)
+    val source = SharedSequenceViewProbe(values)
+    val view = source.asIterable()
+    println("${source.acquisitions}/${source.pulls}")
+    values.add("b")
+    println(view.toList())
+    values.add("c")
+    println(view.toList())
+    println("${source.acquisitions}/${source.pulls}")
+    val empty = emptySequence<String?>().asIterable().iterator()
+    println(empty.hasNext())
+    try { empty.next() } catch (_: NoSuchElementException) { println("exhausted") }
+    val once = sequenceOf("one").constrainOnce().asIterable()
+    println(once.toList())
+    try { once.iterator() } catch (_: IllegalStateException) { println("second rejected") }
+    val throwing = object : Sequence<Int> { override fun iterator(): Iterator<Int> = throw IllegalStateException("acquire") }
+    val delayed = throwing.asIterable()
+    println("created")
+    try { delayed.iterator() } catch (e: IllegalStateException) { println(e.message) }
 }
 
 private class GroupingSequenceTrace : Sequence<String> {

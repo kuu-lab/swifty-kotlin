@@ -317,14 +317,46 @@ private func runtimeFlowInvokeEmitter(_ flow: RuntimeFlowHandle, outThrown: inou
     }
 }
 
+// The caller owns the Flow lock (and, for registration/final retirement,
+// the GC lock). Local, unregistered FlowState fixtures can exercise these
+// bookkeeping transitions without touching either global state table.
+extension FlowState {
+    mutating func registerHandle(_ handle: AnyObject, key: UInt) {
+        flowHandles[key] = handle
+        flowRetainCounts[key] = 1
+    }
+
+    mutating func retainHandle(_ key: UInt) -> Bool {
+        guard flowHandles[key] != nil else { return false }
+        flowRetainCounts[key, default: 0] += 1
+        return true
+    }
+
+    // The nonescaping callback only removes the corresponding membership
+    // while both locks are held. It must not reenter the Flow state.
+    // Return the retired object so the caller retains it through lock release
+    // and subsequent metadata cleanup.
+    mutating func releaseHandle(_ key: UInt, beforeFinalRemove: () -> Void) -> AnyObject? {
+        guard let count = flowRetainCounts[key] else { return nil }
+        let nextCount = count - 1
+        if nextCount <= 0 {
+            beforeFinalRemove()
+            flowRetainCounts.removeValue(forKey: key)
+            return flowHandles.removeValue(forKey: key)
+        } else {
+            flowRetainCounts[key] = nextCount
+            return nil
+        }
+    }
+}
+
 private let runtimeFlowTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.coroutines.flow.Flow")
 
 private func runtimeRegisterFlowHandle(_ flow: RuntimeFlowHandle) -> Int {
     let ptr = UnsafeMutableRawPointer(Unmanaged.passUnretained(flow).toOpaque())
     let key = UInt(bitPattern: ptr)
     runtimeStorage.withFlowAndGCLocks { flowState, gcState in
-        flowState.flowHandles[key] = flow
-        flowState.flowRetainCounts[key] = 1
+        flowState.registerHandle(flow, key: key)
         gcState.objectPointers.insert(key)
         gcState.borrowedObjectPointers.insert(key)
     }
@@ -2194,10 +2226,9 @@ public func __kk_flow_retain(_ flowHandle: Int) -> Int {
     }
     let key = UInt(bitPattern: ptr)
     return runtimeStorage.withFlowLock { state in
-        guard state.flowHandles[key] != nil else {
+        guard state.retainHandle(key) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_flow_retain received unregistered flow handle")
         }
-        state.flowRetainCounts[key, default: 0] += 1
         return flowHandle
     }
 }
@@ -2209,19 +2240,10 @@ public func __kk_flow_release(_ flowHandle: Int) -> Int {
     }
     let key = UInt(bitPattern: ptr)
     let retired = runtimeStorage.withFlowAndGCLocks { flowState, gcState -> AnyObject? in
-        guard let count = flowState.flowRetainCounts[key] else {
-            return nil
-        }
-        let nextCount = count - 1
-        if nextCount <= 0 {
+        return flowState.releaseHandle(key) {
             gcState.objectPointers.remove(key)
             gcState.borrowedObjectPointers.remove(key)
             gcState.retainedObjectHeapFields.removeValue(forKey: key)
-            flowState.flowRetainCounts.removeValue(forKey: key)
-            return flowState.flowHandles.removeValue(forKey: key)
-        } else {
-            flowState.flowRetainCounts[key] = nextCount
-            return nil
         }
     }
     if let retired {

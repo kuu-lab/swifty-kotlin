@@ -231,21 +231,11 @@ private def decodeCandidateRequest (words : Array UInt64) :
       none
   | _ => none
 
-private def decodeOutcomes : List UInt64 → Option (List VisibilityOutcome)
-  | [] => some []
-  | word :: rest => do
-    let outcome ← decodeOutcome word
-    let outcomes ← decodeOutcomes rest
-    some (outcome :: outcomes)
-
-private def decodeVisibilityRequest (words : Array UInt64) : Option (List VisibilityOutcome) :=
-  match words.toList with
-  | countWord :: rest =>
-    if countWord.toNat != rest.length then
-      none
-    else
-      decodeOutcomes rest
-  | _ => none
+private def decodeVisibilityRequest (words : Array UInt64) : Option (List VisibilityOutcome) := do
+  let countWord ← words[0]?
+  guard (countWord.toNat == words.size - 1)
+  if countWord == 0 then some []
+  else (·.toList) <$> (words.extract 1 words.size).mapM decodeOutcome
 
 private def encodeCandidatePlan : CandidatePlan → Array UInt64
   | .candidates indices =>

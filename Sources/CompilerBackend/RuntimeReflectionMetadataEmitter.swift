@@ -54,27 +54,18 @@ struct RuntimeReflectionMetadataEmitter {
         let wordCount = (byteCount + 7) / 8
         let namePrefix = metadataSymbolPrefix(symbolPrefix)
 
-        if let sizeGlobal = bindings.addGlobal(
-            module: module,
-            type: int64Type,
-            name: "\(namePrefix)kk_reflection_metadata_size"
-        ) {
-            bindings.setExternalLinkage(sizeGlobal)
-            if let sizeValue = bindings.constInt(int64Type, value: UInt64(byteCount)) {
-                bindings.setInitializer(sizeGlobal, value: sizeValue)
+        func emitWordGlobal(_ suffix: String, _ value: UInt64) {
+            guard let global = bindings.addGlobal(
+                module: module, type: int64Type, name: "\(namePrefix)kk_reflection_metadata_\(suffix)"
+            ) else { return }
+            bindings.setExternalLinkage(global)
+            if let constant = bindings.constInt(int64Type, value: value) {
+                bindings.setInitializer(global, value: constant)
             }
         }
 
-        if let countGlobal = bindings.addGlobal(
-            module: module,
-            type: int64Type,
-            name: "\(namePrefix)kk_reflection_metadata_words"
-        ) {
-            bindings.setExternalLinkage(countGlobal)
-            if let countValue = bindings.constInt(int64Type, value: UInt64(wordCount)) {
-                bindings.setInitializer(countGlobal, value: countValue)
-            }
-        }
+        emitWordGlobal("size", UInt64(byteCount))
+        emitWordGlobal("words", UInt64(wordCount))
 
         // Emit the whole blob as a single [byteCount x i8] constant global.
         // LLVMConstStringInContext accepts an explicit length (embedded NULs
@@ -105,8 +96,16 @@ struct RuntimeReflectionMetadataEmitter {
             }
         }
 
-        var words: [UInt64] = []
-        words.reserveCapacity(wordCount)
+        forEachMetadataWord(data) { index, word in
+            emitWordGlobal("w\(index)", word)
+        }
+    }
+
+    /// Stream the little-endian fallback words in their original order, with
+    /// the final partial word zero-padded. No temporary word array is needed.
+    static func forEachMetadataWord(_ data: Data, emit: (Int, UInt64) -> Void) {
+        let byteCount = data.count
+        let wordCount = (byteCount + 7) / 8
         for wordIdx in 0 ..< wordCount {
             var word: UInt64 = 0
             for byteIdx in 0 ..< 8 {
@@ -115,21 +114,9 @@ struct RuntimeReflectionMetadataEmitter {
                     word |= UInt64(data[offset]) << (byteIdx * 8)
                 }
             }
-            words.append(word)
-        }
-
-        for (i, word) in words.enumerated() {
-            let name = "\(namePrefix)kk_reflection_metadata_w\(i)"
-            if let wordGlobal = bindings.addGlobal(module: module, type: int64Type, name: name) {
-                bindings.setExternalLinkage(wordGlobal)
-                if let wordValue = bindings.constInt(int64Type, value: word) {
-                    bindings.setInitializer(wordGlobal, value: wordValue)
-                }
-            }
+            emit(wordIdx, word)
         }
     }
-
-
 
     private static func metadataSymbolPrefix(_ moduleName: String?) -> String {
         guard let moduleName, !moduleName.isEmpty else { return "" }

@@ -47,6 +47,7 @@ final class LLVMBackend {
     private let phaseTimer: PhaseTimer?
     private let parallelJobs: Int
     private let maxInstructionsPerObjectPartition: Int
+    private let profileLinuxLLVMProcessLock: Bool
 
     init(
         target: TargetTriple,
@@ -57,6 +58,7 @@ final class LLVMBackend {
         phaseTimer: PhaseTimer? = nil,
         parallelJobs: Int = 1,
         maxInstructionsPerObjectPartition: Int = CompilerOptions.defaultCodegenPartitionInstructions,
+        profileLinuxLLVMProcessLock: Bool = false,
         session: LLVMBackendSession = LLVMBackendSession()
     ) throws {
         self.target = target
@@ -64,6 +66,7 @@ final class LLVMBackend {
         self.phaseTimer = phaseTimer
         self.parallelJobs = parallelJobs
         self.maxInstructionsPerObjectPartition = maxInstructionsPerObjectPartition
+        self.profileLinuxLLVMProcessLock = profileLinuxLLVMProcessLock
         self.optLevel = optLevel
         self.debugInfo = debugInfo
         self.diagnostics = diagnostics
@@ -183,6 +186,7 @@ final class LLVMBackend {
         reflectionMetadataSymbolPrefix: String? = nil,
         linkOnceODRSymbols: Set<SymbolID> = [],
         serialPartitions: Bool = false,
+        reportPartitionPlan: Bool = false,
         bitcodeOutputPath: String? = nil
     ) throws -> [String] {
         var relativeObjectPaths: [String] = []
@@ -210,9 +214,16 @@ final class LLVMBackend {
                     relativeObjectPaths = try emitter.emitPartitionedObjects(
                         outputObjectsDir: outputObjectsDir,
                         moduleName: moduleName,
-                        serial: serialPartitions
+                        serial: serialPartitions,
+                        reportPlan: reportPartitionPlan
                     )
                 } else {
+                    if reportPartitionPlan {
+                        NativeObjectPartitionPlanReceipt.write(NativeObjectPartitionPlanReceipt.unavailableLine(
+                            target: emitter.targetTripleString(), opt: optLevel.rawValue,
+                            reason: bitcodeOutputPath == nil ? "worker-count" : "bitcode"
+                        ))
+                    }
                     let objectPath = outputObjectsDir + "/\(moduleName)_0.o"
                     try emitter.emitObject(outputPath: objectPath, bitcodeOutputPath: bitcodeOutputPath)
                     relativeObjectPaths = ["objects/\(moduleName)_0.o"]
@@ -252,7 +263,8 @@ final class LLVMBackend {
             linkOnceODRSymbols: linkOnceODRSymbols,
             parallelJobs: parallelJobs,
             maxInstructionsPerObjectPartition: maxInstructionsPerObjectPartition,
-            phaseTimer: phaseTimer
+            phaseTimer: phaseTimer,
+            profileLinuxLLVMProcessLock: profileLinuxLLVMProcessLock
         )
     }
 

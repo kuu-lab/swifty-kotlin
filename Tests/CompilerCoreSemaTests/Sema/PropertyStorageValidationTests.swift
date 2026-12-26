@@ -204,6 +204,35 @@ struct LateinitIsInitializedLeanTests {
         )
     }
 
+    @Test func rejectsDirectLateinitValueClassPropertiesWithoutRejectingReferenceOrGenericStorage() throws {
+        let marker = """
+        package kotlin.jvm
+        annotation class JvmInline
+        """
+        _ = try semaContext(from: [marker, """
+        import kotlin.jvm.JvmInline
+        @JvmInline value class Word(val value: Int)
+        @JvmInline value class Label(val value: String)
+        lateinit var top: Word
+        class Owner { lateinit var item: Label }
+        typealias Alias = Word
+        class Aliased { lateinit var item: Alias }
+        lateinit var nullable: Word?
+        """], expecting: [
+            .error("KSWIFTK-SEMA-LATEINIT", containing: "property types that are value classes", count: 4),
+            .error("KSWIFTK-SEMA-LATEINIT", containing: "property type must be non-null"),
+        ], includeStdlib: false)
+        _ = try semaContext(from: [marker, """
+        import kotlin.jvm.JvmInline
+        @JvmInline value class Word(val value: Int)
+        class Box(val value: Word)
+        lateinit var top: Box
+        class Owner<T: Any> { lateinit var item: T }
+        class Normal { lateinit var item: String }
+        class Generic<T: Word> { lateinit var item: T }
+        """], includeStdlib: false)
+    }
+
     @Test func preservesOrdinaryMemberResolution() throws {
         _ = try semaContext(from: """
         class Status {
@@ -213,6 +242,42 @@ struct LateinitIsInitializedLeanTests {
 
         fun noArguments(status: Status): Int = status.isInitialized()
         fun oneArgument(status: Status): Int = status.isInitialized(2)
+        """, includeStdlib: false)
+    }
+
+    @Test func rejectsCustomLateinitAccessorsButKeepsVisibilityOnlySetters() throws {
+        _ = try semaContext(from: """
+        lateinit var top: String
+            get() = "x"
+            set(value) {}
+        class Read {
+            lateinit var x: String
+                get() = "x"
+        }
+        class Write {
+            lateinit var x: String
+                set(value) { field = value }
+        }
+        class Both {
+            lateinit var x: String
+                get() = "x"
+                set(value) {}
+        }
+        """, expecting: [
+            .error("KSWIFTK-SEMA-LATEINIT", containing: "custom getter or setter", count: 4),
+        ], includeStdlib: false)
+
+        _ = try semaContext(from: """
+        lateinit var top: String
+        class Plain {
+            lateinit var x: String
+                private set
+            fun assign(input: String) { x = input }
+        }
+        open class Protected {
+            lateinit var x: String
+                protected set
+        }
         """, includeStdlib: false)
     }
 
