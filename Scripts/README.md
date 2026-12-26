@@ -97,6 +97,26 @@ and discovery/listing invocations are unchanged.
 Swift Testing. Without a worker override, the runner keeps its default width.
 Limiting workers reduces concurrent CPU load; it does not skip test cases.
 
+For memory-constrained local/CI verification, opt in to a caller-owned memory
+budget in MiB and a conservative estimated cost per worker, for example:
+
+```bash
+KSWIFTK_VERIFY_MEMORY_BUDGET_MIB=4096 KSWIFTK_VERIFY_MEMORY_PER_WORKER_MIB=1536 bash Scripts/swift_test.sh
+```
+
+Both settings must be positive integers (up to 999999999); a budget smaller
+than one worker is rejected before invoking Swift. The wrappers cap automatic
+jobs at the smaller of detected CPU count and the integer budget divided by
+the per-worker estimate (or use that budget cap if CPU detection fails).
+`swift_build.sh`, `build_swift_tests.sh` and `swift_test.sh` support this opt-in;
+Swift Testing also receives the automatic width unless an explicit override or
+`--no-parallel` is present. Explicit SwiftPM jobs and existing worker overrides
+take precedence, and selected test-target builds honor `SWIFT_TEST_BUILD_JOBS`
+(or `SWIFT_BUILD_JOBS` as fallback) in budget mode. The budget is an estimate,
+not a global process/memory limit; reserve memory for other jobs and account for
+frontend threads and concurrent invocations separately. Without either setting,
+the wrappers' previous job and test-width behavior is unchanged.
+
 For a focused test, anchor and escape the module prefix when it is known:
 
 ```bash

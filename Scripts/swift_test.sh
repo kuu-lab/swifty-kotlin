@@ -4,6 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 source "$SCRIPT_DIR/lib/common.sh"
+kswiftk_verification_worker_cap verification_cap || exit $?
 
 workers_override="${SWIFT_TEST_WORKERS:-}"
 build_jobs_override="${SWIFT_TEST_BUILD_JOBS:-}"
@@ -89,6 +90,11 @@ for arg in "$@"; do
     previous_arg="$arg"
 done
 
+if [[ -n "$verification_cap" ]]; then
+    has_jobs_flag=false
+    if kswiftk_has_explicit_jobs_flag "$@"; then has_jobs_flag=true; fi
+fi
+
 declare -a command=(swift test)
 
 # Keep fast-build flags consistent with build_swift_tests.sh so SwiftPM does
@@ -165,7 +171,7 @@ resolve_worker_count() {
         return
     fi
     if [[ "$default_workers_detected" == false ]]; then
-        default_workers="$(detect_workers)"
+        default_workers="$(kswiftk_verification_default_workers "$verification_cap")"
         default_workers_detected=true
     fi
     __out="$default_workers"
@@ -190,6 +196,11 @@ if [[ "$supports_parallel_flags" == true ]]; then
             exit 1
         fi
         export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$workers_override"
+    elif [[ -n "$verification_cap" && "$has_no_parallel_flag" == false \
+        && "$has_swift_testing_width_flag" == false \
+        && -z "${SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH:-}" ]]; then
+        resolve_worker_count workers ""
+        export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$workers"
     fi
 
     if [[ "$has_parallel_flag" == false ]]; then
