@@ -604,6 +604,7 @@ enum WasmRuntimeHelpers {
         "kk_char_toIntOrNull": 1,
         "kk_char_compareTo": 2,
         "__kk_kclass_nested_classes": 1,
+        "__kk_kclass_sealed_subclasses": 1,
         "__kk_kclass_companion_object": 1,
         "__kk_debugging_is_thread_state_runnable": 0,
         "__kk_debugging_force_checked_shutdown_get": 0,
@@ -1917,20 +1918,17 @@ enum WasmRuntimeHelpers {
         case "__kk_kclass_register_object":
             extraLocals = 0
             emitTokenRegisterBody(&code, ctx: ctx, kind: 2, argumentCount: argumentCount)
-        case "__kk_kclass_register_sealed_subclass":
-            extraLocals = 0
-            emitTokenRegisterBody(&code, ctx: ctx, kind: 3, argumentCount: argumentCount)
-        case "__kk_kclass_nested_classes":
+        case "__kk_kclass_nested_classes", "__kk_kclass_sealed_subclasses":
             guard argumentCount == 1 else { return nil }
             extraLocals = 6
-            emitNestedKClassListBody(&code, ctx: ctx)
-        case "__kk_kclass_register_nested_class":
+            emitKClassListBody(&code, ctx: ctx, sealed: name == "__kk_kclass_sealed_subclasses")
+        case "__kk_kclass_register_nested_class", "__kk_kclass_register_sealed_subclass":
             if argumentCount == 3 {
                 extraLocals = 2
-                emitRegisterNestedKClassBody(&code, ctx: ctx)
+                emitRegisterKClassListEntryBody(&code, ctx: ctx, sealed: name == "__kk_kclass_register_sealed_subclass")
             } else {
                 extraLocals = 0
-                emitTokenRegisterBody(&code, ctx: ctx, kind: 4, argumentCount: argumentCount)
+                emitTokenRegisterBody(&code, ctx: ctx, kind: name == "__kk_kclass_register_sealed_subclass" ? 3 : 4, argumentCount: argumentCount)
             }
         case "__kk_kclass_companion_object":
             guard argumentCount == 1 else { return nil }
