@@ -1027,36 +1027,13 @@ final class KlibBodyLowerer {
     ) -> KIRExprID {
         let resultType = decodeType(expression.typeIndex) ?? types.anyType
         switch expression.kind {
-        case .constNull:
-            let expr = arena.appendExpr(.null, type: resultType)
-            body.append(.constValue(result: expr, value: .null))
-            return expr
-        case .constBool(let value):
-            let expr = arena.appendExpr(.boolLiteral(value), type: resultType)
-            body.append(.constValue(result: expr, value: .boolLiteral(value)))
-            return expr
-        case .constChar(let value):
-            let bits = UInt32(bitPattern: value)
-            let expr = arena.appendExpr(.charLiteral(bits), type: resultType)
-            body.append(.constValue(result: expr, value: .charLiteral(bits)))
-            return expr
-        case .constByte(let value), .constShort(let value), .constInt(let value):
-            let expr = arena.appendExpr(.intLiteral(Int64(value)), type: resultType)
-            body.append(.constValue(result: expr, value: .intLiteral(Int64(value))))
-            return expr
-        case .constLong(let value):
-            let expr = arena.appendExpr(.longLiteral(value), type: resultType)
-            body.append(.constValue(result: expr, value: .longLiteral(value)))
-            return expr
-        case .constFloat(let bits):
-            let value = Double(Float(bitPattern: bits))
-            let expr = arena.appendExpr(.floatLiteral(value), type: resultType)
-            body.append(.constValue(result: expr, value: .floatLiteral(value)))
-            return expr
-        case .constDouble(let bits):
-            let value = Double(bitPattern: bits)
-            let expr = arena.appendExpr(.doubleLiteral(value), type: resultType)
-            body.append(.constValue(result: expr, value: .doubleLiteral(value)))
+        case .constNull, .constBool, .constChar, .constByte, .constShort, .constInt,
+             .constLong, .constFloat, .constDouble:
+            guard let value = literalValue(expression) else {
+                preconditionFailure("missing KLIB literal mapping")
+            }
+            let expr = arena.appendExpr(value, type: resultType)
+            body.append(.constValue(result: expr, value: value))
             return expr
         case .constString(let index):
             let text: String
@@ -1732,7 +1709,7 @@ final class KlibBodyLowerer {
         }
     }
 
-    private func defaultFieldInitializerValue(_ expression: KlibIrExpression) -> KIRExprKind? {
+    private func literalValue(_ expression: KlibIrExpression) -> KIRExprKind? {
         switch expression.kind {
         case .constNull:
             .null
@@ -1748,11 +1725,18 @@ final class KlibBodyLowerer {
             .floatLiteral(Double(Float(bitPattern: bits)))
         case let .constDouble(bits):
             .doubleLiteral(Double(bitPattern: bits))
-        case let .typeOp(op, _, argument) where op == .implicitCast || op == .implicitIntegerCoercion:
-            defaultFieldInitializerValue(argument)
         default:
             nil
         }
+    }
+
+    private func defaultFieldInitializerValue(_ expression: KlibIrExpression) -> KIRExprKind? {
+        if case let .typeOp(op, _, argument) = expression.kind,
+           op == .implicitCast || op == .implicitIntegerCoercion
+        {
+            return defaultFieldInitializerValue(argument)
+        }
+        return literalValue(expression)
     }
 
 
