@@ -1323,6 +1323,37 @@ private fun caseAsListViewsStorageWhileToMutableListCopiesIt() {
     println(copy)
 }
 
+private fun reportFixedArrayViewRemoveOrNull(list: MutableList<String>) {
+    try {
+        println("firstOrNull:${list.removeFirstOrNull()}")
+    } catch (e: UnsupportedOperationException) {
+        println("firstOrNull:UnsupportedOperationException")
+    }
+    try {
+        println("lastOrNull:${list.removeLastOrNull()}")
+    } catch (e: UnsupportedOperationException) {
+        println("lastOrNull:UnsupportedOperationException")
+    }
+}
+
+private fun caseFixedSizeObjectArrayView() {
+    val backing = arrayOf("x", "y")
+    val list = backing.asList() as MutableList<String>
+    println(list.set(0, "a"))
+    println(backing.contentToString())
+    backing[1] = "b"
+    println(list)
+    reportFixedArrayViewRemoveOrNull(list)
+    reportFixedArrayViewRemoveOrNull(emptyArray<String>().asList() as MutableList<String>)
+    try {
+        listOf("z").toCollection(list)
+        println("iterable:unexpected")
+    } catch (e: UnsupportedOperationException) {
+        println("iterable:UnsupportedOperationException")
+    }
+    println(backing.contentToString())
+}
+
 private fun caseArrayAnyAllNoneCapturingAndEmpty() {
     val arr = arrayOf(1, 2, 3, 4, 5)
     val threshold = 3
@@ -1995,6 +2026,14 @@ private fun caseCodegenArrayAsIterableAndSumOfOverloads() {
     println(values.sumOf { it.length.toDouble() })
     println(values.sumOf { it.length.toUInt() })
     println(values.sumOf { it.length.toULong() })
+    println(booleanArrayOf(true, false, true).sumOf { if (it) 1L else 0L })
+    println(byteArrayOf(1, 2, 3).sumOf { it.toDouble() })
+    println(shortArrayOf(1, 2, 3).sumOf { it.toInt() })
+    println(intArrayOf(1, 2, 3).sumOf { it.toUInt() })
+    println(longArrayOf(1L, 2L, 3L).sumOf { it.toULong() })
+    println(floatArrayOf(1f, 2f, 3f).sumOf { it.toDouble() })
+    println(doubleArrayOf(1.0, 2.0, 3.0).sumOf { it.toLong() })
+    println(doubleArrayOf().sumOf { it.toUInt() })
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
@@ -2538,6 +2577,15 @@ private fun caseCollectionSlice() {
     printSlices(listOf(10, 20, 30, 40, 50))
     println(listOf("a", "b", "c").slice(0..1))
     println(listOf("a", "b", "c").slice(listOf(2, 0)))
+    println(byteArrayOf(1, 2, 3).slice(1..2))
+    println(shortArrayOf(1, 2, 3).slice(listOf(2, 0)))
+    println(intArrayOf(1, 2, 3).slice(2..1))
+    println(longArrayOf(1L, 2L, 3L).elementAtOrNull(3))
+    println(charArrayOf('a', 'b').random(Random(7)) in listOf('a', 'b'))
+    println(booleanArrayOf(false, true).takeLast(1))
+    println(floatArrayOf(-0.0f, 2f, Float.NaN).slice(0..1))
+    println(doubleArrayOf(1.0, Double.NaN, 3.0).indexOfFirst { it.isNaN() })
+    println(longArrayOf().randomOrNull(Random(7)))
 }
 
 private fun caseExplicitByteAndShortArrayElements() {
@@ -3877,6 +3925,7 @@ private fun caseEdgeUnsignedCollectionToPrimitiveArrayConversions() {
     println(ulongs[1])
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
 private fun caseEdgePrimitiveArrayFill() {
     val arr = IntArray(4)
     println(arr[0])
@@ -3889,6 +3938,30 @@ private fun caseEdgePrimitiveArrayFill() {
     bools.fill(true)
     println(bools[0])
     println(bools[2])
+
+    val bytes = ubyteArrayOf(0u, 1u, 2u, 3u)
+    val shorts = ushortArrayOf(0u, 1u, 2u, 3u)
+    val ints = uintArrayOf(0u, 1u, 2u, 3u)
+    val longs = ulongArrayOf(0uL, 1uL, 2uL, 3uL)
+    bytes.fill(UByte.MAX_VALUE, 1, 3)
+    shorts.fill(UShort.MAX_VALUE, 1, 3)
+    ints.fill(UInt.MAX_VALUE, 1, 3)
+    longs.fill(ULong.MAX_VALUE, 1, 3)
+    println(bytes.toList())
+    println(shorts.toList())
+    println(ints.toList())
+    println(longs.toList())
+    longs.fill(0uL, 2, 2)
+    println(longs.toList())
+    try { bytes.fill(9u, 3, 2); println("reversed-range: accepted") }
+    catch (e: IllegalArgumentException) { println("reversed-range: rejected") }
+    try { shorts.fill(9u, -1, 2); println("negative: accepted") }
+    catch (e: IndexOutOfBoundsException) { println("negative: rejected") }
+    try { ints.fill(9u, 1, 5); println("past-end: accepted") }
+    catch (e: IndexOutOfBoundsException) { println("past-end: rejected") }
+    println(bytes.toList())
+    println(shorts.toList())
+    println(ints.toList())
 }
 
 private fun caseEdgePrimitiveArrayCopyOf() {
@@ -5599,6 +5672,37 @@ private fun unsignedArrayDropWhileNonLocal(): String {
     return "missed"
 }
 
+private class SignedRangeCountingRandom: Random() {
+    var calls=0
+    override fun nextBits(bitCount: Int): Int { calls++; return 0 }
+}
+private class SignedRangeFailingRandom(val invalid: Boolean): Random() {
+    override fun nextBits(bitCount: Int): Int {
+        if(invalid) throw IllegalArgumentException("invalid random")
+        throw IllegalStateException("random")
+    }
+}
+private fun caseSignedRangeRandomOrNullCallbacksAndBounds() {
+    for (seed in listOf(0, 42, -17)) {
+        for (range in listOf(1..100, -50..50, 0..255, -1..0, Int.MIN_VALUE..Int.MAX_VALUE, (Int.MAX_VALUE-3)..Int.MAX_VALUE, Int.MIN_VALUE..(Int.MIN_VALUE+3), Int.MIN_VALUE..Int.MIN_VALUE, 1..0)) {
+            val r = Random(seed); println(range.randomOrNull(r)); println(r.nextInt())
+        }
+        for (range in listOf(1L..100L, -50L..50L, 0L..255L, -1L..0L, Long.MIN_VALUE..Long.MAX_VALUE, (Long.MAX_VALUE-3L)..Long.MAX_VALUE, Long.MIN_VALUE..(Long.MIN_VALUE+3L), Long.MIN_VALUE..Long.MIN_VALUE, 1L..0L)) {
+            val r = Random(seed); println(range.randomOrNull(r)); println(r.nextInt())
+        }
+        for (range in listOf('a'..'z', Char.MIN_VALUE..Char.MAX_VALUE, '\uFFFC'..'\uFFFF', 'a'..'a', 'z'..'a')) {
+            val r = Random(seed); println(range.randomOrNull(r)?.code); println(r.nextInt())
+        }
+    }
+    val r = SignedRangeCountingRandom()
+    println((1..100).randomOrNull(r));println((1L..100L).randomOrNull(r));println(('a'..'z').randomOrNull(r));println(r.calls)
+    for (invalid in listOf(false,true)) {
+        for (block in listOf<() -> Any?>({ (1..100).randomOrNull(SignedRangeFailingRandom(invalid)) }, { (1L..100L).randomOrNull(SignedRangeFailingRandom(invalid)) }, { ('a'..'z').randomOrNull(SignedRangeFailingRandom(invalid)) })) {
+            try { block(); println("accepted") } catch(e: IllegalStateException) { println(e.message) } catch(e: IllegalArgumentException) { println(e.message) }
+        }
+    }
+}
+
 private fun caseEdgeRangeRandomOrNullAndEmptyExceptions() {
     val r = Random(42)
     println((1..0).randomOrNull() == null)
@@ -5787,6 +5891,21 @@ private fun caseCollectionMemberRewriteRanges() {
     println(unsignedNonEmpty.isEmpty())
     println(unsignedEmpty.count())
     println(unsignedNonEmpty.count())
+
+    // Wide signed endpoints with a sparse progression: every count is
+    // small enough for Int, but endpoint subtraction may exceed Int.MAX_VALUE.
+    println(IntProgression.fromClosedRange(Int.MIN_VALUE, Int.MAX_VALUE, Int.MAX_VALUE).count())
+    println(IntProgression.fromClosedRange(Int.MAX_VALUE, Int.MIN_VALUE, -Int.MAX_VALUE).count())
+    println(IntProgression.fromClosedRange(Int.MIN_VALUE, Int.MAX_VALUE, 1073741824).count())
+    println(IntProgression.fromClosedRange(Int.MAX_VALUE, Int.MIN_VALUE, -1073741824).count())
+    println(IntProgression.fromClosedRange(Int.MIN_VALUE, 0, Int.MAX_VALUE).count())
+    println(IntProgression.fromClosedRange(0, Int.MIN_VALUE, -Int.MAX_VALUE).count())
+    println(IntProgression.fromClosedRange(Int.MIN_VALUE, Int.MAX_VALUE, 2147483646).count())
+    println(IntProgression.fromClosedRange(Int.MAX_VALUE, Int.MIN_VALUE, -2147483646).count())
+    println(IntProgression.fromClosedRange(1, 7, 2).count())
+    println(IntProgression.fromClosedRange(7, 1, -2).count())
+    println(IntProgression.fromClosedRange(5, 1, 2).count())
+    println(IntProgression.fromClosedRange(Int.MIN_VALUE, Int.MIN_VALUE, 1).count())
 }
 
 fun compareUInts(a: UInt, b: UInt) = a compareTo b
@@ -6094,6 +6213,19 @@ private fun caseMigratedComparableCoercion() {
     println(Float.NaN.coerceIn(1.0f..10.0f).isNaN())
     println(catchesIllegalArgument { 9.9f.coerceIn(1.0f..Float.NaN) })
     println(catchesIllegalArgument { 9.9f.coerceIn(10.0f..1.0f) })
+    println((-2).coerceIn(0, 9))
+    println(12L.coerceIn(0L..9L))
+    println(9.9.coerceAtMost(4.0))
+    println((-2f).coerceAtLeast(0f))
+    println(12.toByte().coerceIn(0.toByte(), 9.toByte()))
+    println((-2).toShort().coerceAtLeast(0.toShort()))
+    println(255u.toUByte().coerceAtMost(9u.toUByte()))
+    println(65535u.toUShort().coerceIn(0u.toUShort(), 9u.toUShort()))
+    println(UInt.MAX_VALUE.coerceIn(0u..9u))
+    println(ULong.MAX_VALUE.coerceIn(0uL..9uL))
+    println(Double.NaN.coerceIn(0.0, 9.0).isNaN())
+    println(catchesIllegalArgument { 3.coerceIn(9, 0) })
+    println(catchesIllegalArgument { 3u.coerceIn(9u..0u) })
 }
 
 private fun caseFixtureStdlibKsp848FloatarrayConstructor() {
@@ -6194,6 +6326,29 @@ private fun caseSignedExplicitRangeRandom() {
             try { block(); println("accepted") } catch(e: IllegalStateException){println("state:" + e.message)} catch(e: IllegalArgumentException){println("arg:" + e.message)} catch(e: NoSuchElementException){println("empty:" + e.message)}
         }
     }
+}
+
+private class DeepEqualsThrowingElement {
+    override fun equals(other: Any?): Boolean { throw IllegalStateException("deep equals callback") }
+    override fun hashCode(): Int = 1
+}
+
+private class DeepEqualsNullElement {
+    override fun equals(other: Any?): Boolean = other == null
+    override fun hashCode(): Int = 0
+}
+
+private fun caseDeepEqualsCheckedElement() {
+    val left = arrayOf(arrayOf<Any?>(DeepEqualsThrowingElement()))
+    for (right in listOf(arrayOf(arrayOf<Any?>(DeepEqualsThrowingElement())), arrayOf(arrayOf<Any?>(null)))) {
+        try {
+            println(left.contentDeepEquals(right))
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+    }
+    println(left.contentDeepEquals(left))
+    println(arrayOf(arrayOf<Any?>(DeepEqualsNullElement())).contentDeepEquals(arrayOf(arrayOf<Any?>(null))))
 }
 
 fun main() {
@@ -6422,6 +6577,8 @@ fun main() {
     caseEdgeRangeRandomEdgeCases()
     println("[edge_range_random_or_null_and_empty_exceptions]")
     caseEdgeRangeRandomOrNullAndEmptyExceptions()
+    println("[signed_range_random_or_null_callbacks_and_bounds]")
+    caseSignedRangeRandomOrNullCallbacksAndBounds()
 
     println("[long_array_sequence_preserves_wide_elements]")
     caseLongArraySequencePreservesWideElements()
@@ -6508,6 +6665,8 @@ fun main() {
     caseGenericArrayToMutableListStillWorks()
     println("[as_list_views_storage_while_to_mutable_list_copies_it]")
     caseAsListViewsStorageWhileToMutableListCopiesIt()
+    println("[fixed_size_object_array_view]")
+    caseFixedSizeObjectArrayView()
     println("[portable_array_flat_map]")
     casePortableArrayFlatMap()
     println("[unsigned_array_take_count]")
@@ -6686,6 +6845,8 @@ fun main() {
     caseUnsignedZipArrays()
     println("[seeded_range_random_and_random_or_null]")
     caseSeededRangeRandomAndRandomOrNull()
+    println("[deep_hash_checked_element]")
+    caseDeepHashCheckedElement()
     println("[unsigned_random_range_source_contracts]")
     caseUnsignedRandomRangeSourceContracts()
     caseVirtualDispatch()
@@ -6696,6 +6857,8 @@ fun main() {
     caseDefaultRangeMaxima()
     println("[signed_explicit_range_random]")
     caseSignedExplicitRangeRandom()
+    println("[deep_equals_checked_element]")
+    caseDeepEqualsCheckedElement()
 }
 
 private class DeepStringThrowingElement {
@@ -6733,4 +6896,27 @@ private fun primitiveArrayReduceNonLocalReturn(): String {
         element
     }
     return "miss"
+}
+
+private class DeepHashThrowingElement {
+    override fun hashCode(): Int { throw IllegalStateException("deep hash callback") }
+}
+
+private class DeepHashCountingElement {
+    var calls = 0
+    override fun hashCode(): Int { calls++; return 7 }
+}
+
+private fun caseDeepHashCheckedElement() {
+    val counting = DeepHashCountingElement()
+    try {
+        println(arrayOf(arrayOf<Any?>(DeepHashThrowingElement(), counting)).contentDeepHashCode())
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    println(counting.calls)
+    println(arrayOf(arrayOf<Any?>(counting, counting)).contentDeepHashCode())
+    println(counting.calls)
+    println(arrayOf(arrayOf<Any?>(null, counting)).contentDeepHashCode())
+    println(counting.calls)
 }

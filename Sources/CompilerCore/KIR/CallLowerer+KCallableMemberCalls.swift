@@ -65,6 +65,10 @@ extension CallLowerer {
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
         }
+        // This nominal bootstrap bridge owns only name and returnType.
+        // Other reflective metadata belongs to the selected interface getter
+        // or the existing KFunction member-specific runtime route below.
+        guard calleeStr == "name" || calleeStr == "returnType" else { return nil }
         guard isKCallableReceiverType(receiverType, sema: sema, interner: interner) else { return nil }
         guard let propertySymbol = sema.bindings.identifierSymbol(for: exprID),
               !sema.symbols.isSourceBackedSymbol(propertySymbol)
