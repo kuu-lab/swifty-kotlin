@@ -996,6 +996,7 @@ extension CallLowerer {
             let operation: KIRBinaryOp? = switch linkName {
             case "kk_op_fadd", "kk_op_dadd": .add
             case "kk_op_fsub", "kk_op_dsub": .subtract
+            case "kk_op_fmul", "kk_op_dmul": .multiply
             default: nil
             }
             if let operation {

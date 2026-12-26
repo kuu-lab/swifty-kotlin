@@ -91,7 +91,7 @@ extension DataFlowSemaPhase {
         }
     }
 
-    func registerSyntheticSignedAdditiveOperators(
+    func registerSyntheticSignedArithmeticOperators(
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
@@ -104,6 +104,7 @@ extension DataFlowSemaPhase {
         let operations = [
             ("plus", "kk_op_add", "kk_op_fadd", "kk_op_dadd"),
             ("minus", "kk_op_sub", "kk_op_fsub", "kk_op_dsub"),
+            ("times", "kk_op_mul", "kk_op_fmul", "kk_op_dmul"),
         ]
         for (receiverIndex, (name, receiver)) in arithmeticTypes.enumerated() {
             let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)

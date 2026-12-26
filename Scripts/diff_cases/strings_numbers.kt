@@ -2427,6 +2427,21 @@ private fun case_implicit_numeric_subtraction_promotes_both_operands() {
     println(safeSubtractDoubleForPrimitivePromotion(null, 2.5))
 }
 
+private fun Byte.multiplyFloatForPrimitivePromotion(other: Float): Float = times(other = other)
+private fun Float.multiplyDoubleForPrimitivePromotion(other: Double): Double = times(other = other)
+private fun Double.multiplyIntForPrimitivePromotion(other: Int): Double = times(other = other)
+
+private fun safeMultiplyFloatForPrimitivePromotion(value: Int?, other: Float): Float? =
+    value?.times(other = other)
+
+private fun case_implicit_numeric_multiplication_promotes_both_operands() {
+    println(3.toByte().multiplyFloatForPrimitivePromotion(1.25f))
+    println(16777216.0f.multiplyDoubleForPrimitivePromotion(1.000000059604644775390625))
+    println(1.5.multiplyIntForPrimitivePromotion(4))
+    println(safeMultiplyFloatForPrimitivePromotion(2, 2.5f))
+    println(safeMultiplyFloatForPrimitivePromotion(null, 2.5f))
+}
+
 fun main() {
     println("[generic_string_empty_blank_extensions]")
     caseGenericStringEmptyBlankExtensions()
@@ -2653,6 +2668,8 @@ fun main() {
     case_implicit_numeric_addition_promotes_both_operands()
     println("[implicit_numeric_subtraction_promotes_both_operands]")
     case_implicit_numeric_subtraction_promotes_both_operands()
+    println("[implicit_numeric_multiplication_promotes_both_operands]")
+    case_implicit_numeric_multiplication_promotes_both_operands()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")

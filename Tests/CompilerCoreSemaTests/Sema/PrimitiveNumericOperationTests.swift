@@ -78,8 +78,8 @@ struct PrimitiveBitFunctionTypeTests {
         ("Byte", "Short", "Int"), ("Short", "Float", "Float"), ("Int", "Long", "Long"),
         ("Long", "Float", "Float"), ("Float", "Double", "Double"), ("Double", "Byte", "Double"),
     ])
-    func signedAdditiveOperatorsSelectPromotedPrimitiveMembers(receiver: String, operand: String, result: String) throws {
-        for operatorName in ["plus", "minus"] {
+    func signedArithmeticOperatorsSelectPromotedPrimitiveMembers(receiver: String, operand: String, result: String) throws {
+        for operatorName in ["plus", "minus", "times"] {
             let context = try semaContext(from: """
             fun \(receiver).probe(rhs: \(operand)): \(result) = \(operatorName)(other = rhs)
             """, includeStdlib: false)

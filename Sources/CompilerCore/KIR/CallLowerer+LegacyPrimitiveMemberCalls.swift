@@ -186,14 +186,14 @@ extension CallLowerer {
     ) -> Bool {
         guard let chosenCallee, let symbol = sema.symbols.symbol(chosenCallee) else { return false }
         if let op = explicitFloatingOrCharArithmeticOp(name),
-           op == .add || op == .subtract,
+           op == .add || op == .subtract || op == .multiply,
            let receiver = sema.symbols.functionSignature(for: chosenCallee)?.receiverType
         {
             let nonNullReceiver = sema.types.makeNonNullable(receiver)
             if sema.types.isSigned(nonNullReceiver)
                 || nonNullReceiver == sema.types.floatType || nonNullReceiver == sema.types.doubleType
             {
-                // Declared signed additive operators own their ABI; keep the raw route
+                // Declared signed arithmetic operators own their ABI; keep the raw route
                 // only for numeric operators that still need the fallback.
                 return symbol.flags.contains(.compilerDefinedMember) || sema.symbols.isSourceBackedSymbol(chosenCallee)
             }
