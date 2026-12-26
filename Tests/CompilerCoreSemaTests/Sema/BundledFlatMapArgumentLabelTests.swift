@@ -83,6 +83,24 @@ struct BundledFlatMapArgumentLabelTests {
         }
     }
 
+    @Test(arguments: ["", "f, f", "*spread"])
+    func malformedArityOrSpreadDoesNotCreateUnboundCall(arguments: String) throws {
+        let source = """
+        fun bad(xs: List<Int>, f: (Int) -> Iterable<Int>, spread: Array<(Int) -> Iterable<Int>>) =
+            xs.flatMap(\(arguments))
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let library = addBundledDeclaration(ctx)
+            try? runSema(ctx)
+            #expect(ctx.diagnostics.hasError)
+            let sema = try #require(ctx.sema)
+            #expect(!sema.bindings.callBindings.values.contains {
+                sema.symbols.sourceFileID(for: $0.chosenCallee) == library
+            })
+        }
+    }
+
     private func addBundledDeclaration(_ ctx: CompilationContext) -> FileID {
         let declaration = """
         package kotlin.collections

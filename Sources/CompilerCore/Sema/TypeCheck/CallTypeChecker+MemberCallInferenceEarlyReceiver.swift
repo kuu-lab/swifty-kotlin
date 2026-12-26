@@ -122,8 +122,10 @@ extension CallTypeChecker {
         receiverType: TypeID
     ) -> Bool {
         guard request.calleeName == request.knownNames.flatMap,
-              request.args.count == 1,
-              request.args[0].label != nil || !request.explicitTypeArgs.isEmpty
+              request.ast.arena.isExplicitCall(request.id),
+              request.args.count != 1
+                  || request.args.contains(where: { $0.label != nil || $0.isSpread })
+                  || !request.explicitTypeArgs.isEmpty
         else { return false }
         let receiver = request.safeCall ? request.sema.types.makeNonNullable(receiverType) : receiverType
         let candidates = request.sema.symbols.lookupAll(
