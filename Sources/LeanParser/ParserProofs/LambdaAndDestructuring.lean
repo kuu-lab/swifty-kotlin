@@ -798,9 +798,6 @@ def closeIndex (input : Input) : Option Nat :=
     | .openBracket => outerClose input.read opening .closeBracket 1 0 (input.count - 1)
     | _ => none
 
-private def inputFromKinds (kinds : List Kind) : Input :=
-  ⟨kinds.length, fun index => (kinds[index]?).getD .other⟩
-
 end ParserProofs.LambdaDestructuringClose
 
 end
