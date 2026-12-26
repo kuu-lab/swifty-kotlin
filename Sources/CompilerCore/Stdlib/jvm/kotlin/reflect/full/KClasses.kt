@@ -30,7 +30,7 @@ fun <T: Any> createInstance(type: KClass<T>): T {
 private fun isClassSubclassOf(subclass: java.lang.Class<*>, base: java.lang.Class<*>): Boolean {
     val normalizedSubclass = normalizedClass(subclass) as java.lang.Class<*>
     val normalizedBase = normalizedClass(base) as java.lang.Class<*>
-    if (__jvmClassIsArray(normalizedSubclass) && __jvmClassIsArray(normalizedBase)) {
+    if ((normalizedSubclass as java.lang.Class<*>).isArray() && (normalizedBase as java.lang.Class<*>).isArray()) {
         return normalizedSubclass == normalizedBase
     }
     return normalizedBase.isAssignableFrom(normalizedSubclass)

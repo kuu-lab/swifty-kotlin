@@ -1,4 +1,4 @@
-import SemaProofs.NullabilityRules
+import SemaProofs.TypeRelationRules
 
 set_option warningAsError true
 
