@@ -92,10 +92,10 @@ public fun CharSequence.replaceRange(
     endIndex: Int,
     replacement: CharSequence
 ): CharSequence {
-    val length = this.length
     if (endIndex < startIndex) {
         throw IndexOutOfBoundsException("End index ($endIndex) is less than start index ($startIndex).")
     }
+    val length = this.length
     if (startIndex < 0 || startIndex > length) {
         throw IndexOutOfBoundsException("Range [0, $startIndex) out of bounds for length $length")
     }
@@ -554,8 +554,7 @@ public fun CharSequence.findLast(predicate: (Char) -> Boolean): Char? {
 
 public inline fun <S : CharSequence> S.onEach(action: (Char) -> Unit): S {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         action(this[i])
         i++
     }
@@ -672,8 +671,7 @@ public inline fun CharSequence.sumOf(selector: (Char) -> ULong): ULong {
 
 public inline fun <S : CharSequence> S.onEachIndexed(action: (index: Int, Char) -> Unit): S {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         action(i, this[i])
         i++
     }
@@ -1034,23 +1032,6 @@ public fun CharSequence.maxWithOrNull(comparator: Comparator<in Char>): Char? {
         if (comparator.compare(max, e) < 0) max = e
     }
     return max
-}
-
-public inline fun CharSequence.forEach(action: (Char) -> Unit): Unit {
-    // Read length and get through the CharSequence interface on every iteration.
-    var index = 0
-    while (index < this.length) {
-        action(this[index])
-        index++
-    }
-}
-
-public inline fun CharSequence.forEachIndexed(action: (index: Int, Char) -> Unit): Unit {
-    var index = 0
-    while (index < this.length) {
-        action(index, this[index])
-        index++
-    }
 }
 
 // KSP-1388: Keep the indexed walk in Kotlin so String, StringBuilder, and

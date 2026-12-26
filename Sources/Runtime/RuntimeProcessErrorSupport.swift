@@ -282,19 +282,25 @@ public func __kk_lazy_sync_unlock(_ handle: Int) -> Int {
     return 0
 }
 
-@_cdecl("__kk_process_args_from_argv")
-public func __kk_process_args_from_argv(_ argc: Int32, _ argvRaw: UnsafeRawPointer?) -> Int {
-    let count = argc > 1 && argvRaw != nil ? Int(argc) - 1 : 0
+func runtimeMakeProcessArgumentArray(count: Int, argumentAt: (Int) -> String) -> Int {
     let box = RuntimeArrayBox(length: count)
     box.installComponentTypeIfAbsent(__kk_array_component_type(2, 0))
-    if let argvRaw, count > 0 {
-        let argv = argvRaw.assumingMemoryBound(to: UnsafePointer<UInt8>?.self)
-        for index in 0..<count {
-            let text = argv[index + 1].map { String(decodingCString: $0, as: UTF8.self) } ?? ""
-            box[index] = registerRuntimeObject(RuntimeStringBox(KotlinStringSurrogateEncoding.encode(text)))
-        }
+    for index in 0..<count {
+        let text = argumentAt(index)
+        box[index] = registerRuntimeObject(RuntimeStringBox(KotlinStringSurrogateEncoding.encode(text)))
     }
     let raw = registerRuntimeObject(box)
     runtimeRegisterArrayType(rawValue: raw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.Array"))
     return raw
+}
+
+@_cdecl("__kk_process_args_from_argv")
+public func __kk_process_args_from_argv(_ argc: Int32, _ argvRaw: UnsafeRawPointer?) -> Int {
+    guard argc > 1, let argvRaw else {
+        return runtimeMakeProcessArgumentArray(count: 0) { _ in "" }
+    }
+    let argv = argvRaw.assumingMemoryBound(to: UnsafePointer<UInt8>?.self)
+    return runtimeMakeProcessArgumentArray(count: Int(argc) - 1) { index in
+        argv[index + 1].map { String(decodingCString: $0, as: UTF8.self) } ?? ""
+    }
 }
