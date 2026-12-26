@@ -291,43 +291,34 @@ func emitEnumLazyInitGuard(
     ) else {
         preconditionFailure("Lean enum lazy-init guard decision failed")
     }
+    let initializer: (symbol: SymbolID, callee: InternedString)
     switch choice {
     case .none:
-        break
+        return
     case let .enumEnsureInit(symbol):
-        instructions.append(.call(
-            symbol: symbol,
-            callee: ensureInitName,
-            arguments: [],
-            result: arena.appendTemporary(type: sema.types.unitType),
-            canThrow: true
-        ))
+        initializer = (symbol, ensureInitName)
     case let .localCompanionInit(symbol):
         guard let lazyInitName else {
             preconditionFailure("Lean selected a missing local companion initializer")
         }
-        instructions.append(.call(
-            symbol: symbol,
-            callee: lazyInitName,
-            arguments: [],
-            result: arena.appendTemporary(type: sema.types.unitType),
-            canThrow: true
-        ))
+        initializer = (symbol, lazyInitName)
     case let .importedCompanionInit(symbol):
         guard let importedInfo = sema.symbols.symbol(symbol) else {
             preconditionFailure("Lean selected an unknown imported companion initializer")
         }
-        instructions.append(.call(
-            symbol: symbol,
-            callee: importedInfo.name,
-            arguments: [],
-            result: arena.appendTemporary(type: sema.types.unitType),
-            canThrow: true
-        ))
+        initializer = (symbol, importedInfo.name)
     case let .forwardReferenceMarker(symbol):
         let marker = arena.appendExpr(.symbolRef(symbol), type: sema.types.anyType)
         instructions.append(.constValue(result: marker, value: .symbolRef(symbol)))
+        return
     }
+    instructions.append(.call(
+        symbol: initializer.symbol,
+        callee: initializer.callee,
+        arguments: [],
+        result: arena.appendTemporary(type: sema.types.unitType),
+        canThrow: true
+    ))
 }
 
 func emitEnumEntryCollection(
