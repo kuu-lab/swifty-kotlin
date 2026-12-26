@@ -278,6 +278,50 @@ struct BundledFlatMapArgumentLabelTests {
         }
     }
 
+    @Test
+    func contextualLambdaWithinOneReceiverOwnerResolvesActualOverloads() throws {
+        let source = """
+        fun iterable(x: Int): Iterable<String> = null!!
+        fun sequence(x: Int): Sequence<String> = null!!
+        fun fromCollectionIterable(xs: Collection<Int>): List<String> = xs.flatMap { iterable(it) }
+        fun fromCollectionSequence(xs: Collection<Int>): List<String> = xs.flatMap { sequence(it) }
+        fun fromIterableIterable(xs: Iterable<Int>): List<String> = xs.flatMap { iterable(it) }
+        fun fromIterableSequence(xs: Iterable<Int>): List<String> = xs.flatMap { sequence(it) }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let iterableLibrary = addBundledDeclaration(ctx)
+            let sequenceLibrary = ctx.sourceManager.addFile(
+                path: "__bundled_kotlin/collections/FlatMapSequenceLambdaFixture.kt",
+                contents: Data("""
+                package kotlin.collections
+                @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+                @OverloadResolutionByLambdaReturnType
+                inline fun <T, R> Iterable<T>.flatMap(transform: (T) -> Sequence<R>): List<R> = null!!
+                """.utf8), origin: .bundledStdlib
+            )
+            _ = ctx.sourceManager.addFile(
+                path: "__bundled_kotlin/collections/FlatMapListLambdaFixture.kt",
+                contents: Data("""
+                package kotlin.collections
+                inline fun <T, R> List<T>.flatMap(transform: (T) -> Iterable<R>): List<R> = null!!
+                """.utf8), origin: .bundledStdlib
+            )
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let bindings = sema.bindings.callBindings.values.filter {
+                [iterableLibrary, sequenceLibrary].contains(sema.symbols.sourceFileID(for: $0.chosenCallee))
+            }
+            #expect(bindings.count == 4)
+            #expect(bindings.filter { sema.symbols.sourceFileID(for: $0.chosenCallee) == sequenceLibrary }.count == 2)
+            #expect(bindings.allSatisfy {
+                $0.parameterMapping == [0: 0]
+                    && $0.substitutedTypeArguments == [sema.types.intType, sema.types.stringType]
+            })
+        }
+    }
+
     private func addBundledDeclaration(_ ctx: CompilationContext) -> FileID {
         let declaration = """
         package kotlin.collections
