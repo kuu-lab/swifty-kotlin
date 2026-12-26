@@ -51,7 +51,10 @@ extension CallLowerer {
         let symbolElement = receiverSymbol.flatMap(bindings.floatingPointRangeElementType(forSymbol:))
         let isFloatingRange = expressionElement != nil || symbolElement != nil
             || (nominalOpenEndRange && (nominalElement == types.floatType || nominalElement == types.doubleType))
-        if memberName == "contains", isFloatingRange,
+        let runtimeRange = closedElement != nil && MemberRuntimeDispatch.rangeReceiverKind(
+            receiverExpr: receiverExpr, receiverType: receiverType, sema: sema, interner: interner
+        ) != nil
+        if memberName == "contains", isFloatingRange || runtimeRange,
            let callee, signature?.receiverType != nil,
            !Self.isNominalRangeMember(callee, owner: calleeParent),
            callee.fqName != rangesPackage + [callee.name]
@@ -72,9 +75,6 @@ extension CallLowerer {
             return nil
         }
         let propertyOwner = property.flatMap(symbols.parentSymbol(for:)).flatMap(symbols.symbol)
-        let runtimeRange = closedElement != nil && MemberRuntimeDispatch.rangeReceiverKind(
-            receiverExpr: receiverExpr, receiverType: receiverType, sema: sema, interner: interner
-        ) != nil
         let input = ClosedRangeInterfaceDispatchInput(
             member: member.operation,
             expressionRange: bindings.isRangeExpr(receiverExpr),
