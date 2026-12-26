@@ -100,12 +100,17 @@ extension CollectionLiteralConstructionLoweringPass {
                         ? lookup.kkSequenceMaxOrNullName
                         : lookup.kkSequenceMinOrNullName
                 }
-                let hofResult = module.arena.appendTemporary(type: nil
+                appendCallWithTrackedResult(
+                    callee: kkName,
+                    arguments: [receiverID],
+                    result: result,
+                    canThrow: canThrow,
+                    thrownResult: thrownResult,
+                    trackedAs: nil,
+                    module: module,
+                    state: &state,
+                    loweredBody: &loweredBody
                 )
-                loweredBody.append(.call(callee: kkName, arguments: [receiverID], result: hofResult, canThrow: canThrow, thrownResult: thrownResult))
-                if let result {
-                    loweredBody.append(.copy(from: hofResult, to: result))
-                }
                 return true
             }
         }
@@ -143,44 +148,25 @@ extension CollectionLiteralConstructionLoweringPass {
     ))
 
     switch plan.action {
-    case .sequenceToList:
+    case .sequenceToList, .arrayToList, .rangeToList, .charRangeToList:
         guard plan.tracksList else { return false }
-        appendCallWithTrackedResult(
-            callee: lookup.kkSequenceToListName,
-            arguments: [receiverID],
-            result: result,
-            canThrow: true,
-            thrownResult: nil,
-            trackedAs: .list,
-            module: module,
-            state: &state,
-            loweredBody: &loweredBody
-        )
-        return true
-    case .arrayToList:
-        guard plan.tracksList else { return false }
-        appendCallWithTrackedResult(
-            callee: lookup.kkArrayToListName,
-            arguments: [receiverID],
-            result: result,
-            canThrow: false,
-            thrownResult: nil,
-            trackedAs: .list,
-            module: module,
-            state: &state,
-            loweredBody: &loweredBody
-        )
-        return true
-    case .rangeToList, .charRangeToList:
-        guard plan.tracksList else { return false }
-        let toListResult = module.arena.appendTemporary(type: nil)
-        let callee = plan.action == .charRangeToList ? lookup.kkCharRangeToListName : lookup.kkRangeToListName
-        loweredBody.append(.call(callee: callee, arguments: [receiverID], result: toListResult, canThrow: false))
-        if let result {
-            state.listExprIDs.insert(result.rawValue)
-            state.listExprIDs.insert(toListResult.rawValue)
-            loweredBody.append(.copy(from: toListResult, to: result))
+        let runtimeCallee: InternedString = switch plan.action {
+        case .sequenceToList: lookup.kkSequenceToListName
+        case .arrayToList: lookup.kkArrayToListName
+        case .charRangeToList: lookup.kkCharRangeToListName
+        default: lookup.kkRangeToListName
         }
+        appendCallWithTrackedResult(
+            callee: runtimeCallee,
+            arguments: [receiverID],
+            result: result,
+            canThrow: plan.action == .sequenceToList,
+            thrownResult: nil,
+            trackedAs: .list,
+            module: module,
+            state: &state,
+            loweredBody: &loweredBody
+        )
         return true
     case .rangeReversed:
         guard plan.tracksRange else { return false }

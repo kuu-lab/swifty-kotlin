@@ -1,8 +1,8 @@
 import Init.Data.Array.Find
 import Init.Data.List.Nat.Range
 import Init.Data.List.Sort.Lemmas
-import Std.Data.HashMap
-import Std.Data.HashSet
+import Std.Data.HashMap.Lemmas
+import Std.Data.HashSet.Lemmas
 
 section
 
