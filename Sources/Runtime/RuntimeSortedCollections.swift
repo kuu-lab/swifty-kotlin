@@ -125,10 +125,7 @@ private func runtimeSortedSetBoxCreate(comparatorRaw: Int) -> RuntimeSetBox {
     return box
 }
 
-private func runtimeSortedSetComparatorRaw(_ setRaw: Int) -> Int {
-    guard let set = runtimeSetBox(from: setRaw), set.sorted else { return 0 }
-    return set.comparatorRaw
-}
+
 
 /// Binary-search a navigable bound over `set`'s iteration order. The values
 /// array and `sortedCompare` are already reversed on descending views, so a
@@ -194,14 +191,25 @@ public func kk_tree_set_new_collection(
 }
 
 @_cdecl("__kk_tree_set_new_sorted_set")
-public func kk_tree_set_new_sorted_set(_ setRaw: Int) -> Int {
-    let box = runtimeSortedSetBoxCreate(comparatorRaw: runtimeSortedSetComparatorRaw(setRaw))
-    if let values = runtimeIterableValues(from: setRaw) {
-        for value in values {
-            box.insert(value: value)
+public func kk_tree_set_new_sorted_set(
+    _ setRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
+        if let source = runtimeSetBox(from: setRaw), source.sorted {
+            let box = runtimeSortedSetBoxCreate(comparatorRaw: source.exposedComparatorRaw())
+            _ = try box.insertAllSortedChecked(from: setRaw)
+            return registerRuntimeObject(box, typeID: treeSetRuntimeTypeID)
         }
+        let box = runtimeSortedSetBoxCreate(comparatorRaw: 0)
+        if outThrown != nil {
+            _ = try box.insertAllSortedChecked(from: setRaw)
+        } else if let values = runtimeIterableValues(from: setRaw) {
+            for value in values {
+                box.insert(value: value)
+            }
+        }
+        return registerRuntimeObject(box, typeID: treeSetRuntimeTypeID)
     }
-    return registerRuntimeObject(box, typeID: treeSetRuntimeTypeID)
 }
 
 @_cdecl("__kk_tree_set_init")
@@ -217,10 +225,11 @@ public func kk_tree_set_init(_ setRaw: Int, _ comparatorRaw: Int) -> Int {
 
 @_cdecl("__kk_sorted_set_comparator")
 public func kk_sorted_set_comparator(_ setRaw: Int) -> Int {
-    guard let set = runtimeSetBox(from: setRaw), set.sorted, set.comparatorRaw != 0 else {
+    guard let set = runtimeSetBox(from: setRaw), set.sorted else {
         return runtimeNullSentinelInt
     }
-    return set.comparatorRaw
+    let comparator = set.exposedComparatorRaw()
+    return comparator == 0 ? runtimeNullSentinelInt : comparator
 }
 
 @_cdecl("__kk_sorted_set_first")
