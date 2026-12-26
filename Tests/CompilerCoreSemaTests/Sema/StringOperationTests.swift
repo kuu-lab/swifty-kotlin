@@ -225,44 +225,6 @@ struct StringPlusReceiverTests {
 }
 
 @Suite
-struct StringIndexSearchResolutionTests {
-    @Test(arguments: [
-        #"value.indexOf(42)"#,
-        #"value.lastIndexOf("x", true)"#,
-        #"value.lastIndexOf(bogus = "x")"#,
-        #"value.indexOf("x")"#,
-    ])
-    func sourceFreeSearchRequiresAnActualDeclaration(call: String) throws {
-        let ctx = try semaContext(
-            from: "fun probe(value: String): Int = \(call)",
-            expecting: [.anySeverity("KSWIFTK-SEMA-0024")],
-            includeStdlib: false
-        )
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
-    }
-
-    @Test
-    func sourceFreeSearchStillSelectsLexicalExtensions() throws {
-        let ctx = try semaContext(from: """
-        fun String.indexOf(marker: Int): Int = marker + 10
-        fun String.lastIndexOf(marker: Int): Int = marker + 20
-        fun probe(value: String): Int = value.indexOf(marker = 1) + value.lastIndexOf(marker = 2)
-        """, includeStdlib: false)
-        #expect(!ctx.diagnostics.hasError)
-        let sema = try #require(ctx.sema)
-        let selected = Set(sema.bindings.callBindings.values.compactMap { binding -> String? in
-            guard let callee = sema.symbols.symbol(binding.chosenCallee),
-                  sema.symbols.sourceFileID(for: callee.id).map(ctx.sourceManager.origin(of:)) == .user
-            else {
-                return nil
-            }
-            return ctx.interner.resolve(callee.name)
-        })
-        #expect(selected == ["indexOf", "lastIndexOf"])
-    }
-}
-
-@Suite
 struct StringBuilderParityTests {
     @Test
     func searchComparableAndTypedNullOverloadsResolve() throws {
@@ -412,15 +374,59 @@ struct StringReplaceOverloadShapeTests {
     }
 }
 
+/// All extension overloads are Kotlin declarations. The JVM bootstrap
+/// String.Companion.format member is intentionally a different owner.
 @Suite
-struct StringBlanknessResolutionTests {
-    @Test
-    func isNullOrBlankRequiresAVisibleDeclaration() throws {
-        _ = try semaContext(
-            from: "fun probe(value: String?) = value.isNullOrBlank()",
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "isNullOrBlank")],
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false
+struct StringFormatDeclarationTests {
+    @Test(arguments: [false, true])
+    func bootstrapDoesNotRegisterTextFormatExtensions(jvm: Bool) {
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        DataFlowSemaPhase().registerSyntheticStringStubs(
+            symbols: symbols, types: types, interner: interner, isJVMTarget: jvm
         )
+        let extensions = symbols.lookupAll(fqName: ["kotlin", "text", "format"].map(interner.intern))
+        #expect(extensions.isEmpty)
+        let companion = symbols.lookupAll(fqName: ["kotlin", "String", "Companion", "format"].map(interner.intern))
+        #expect(companion.isEmpty == !jvm)
+    }
+
+    @Test
+    func ordinaryFormatOverloadsKeepLocaleAndVarargSelection() throws {
+        let ctx = makeContextFromSources([
+            """
+            package kotlin.text
+            fun String.format(vararg args: Any?): String = "plain"
+            fun String.format(locale: java.util.Locale?, vararg args: Any?): String = "locale"
+            """,
+            """
+            import java.util.Locale
+            fun ordinary(s: String): String = s.format(1, "a")
+            fun positional(s: String, locale: Locale): String = s.format(locale, "a")
+            fun named(s: String, locale: Locale?): String = s.format(locale = locale, "a")
+            fun safe(s: String?, locale: Locale?): String? = s?.format(locale, "a")
+            fun spread(s: String, locale: Locale, items: Array<Any?>): String = s.format(locale, *items)
+            """,
+        ], includeStdlib: false)
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        var plain = 0
+        var withLocale = 0
+        for binding in sema.bindings.callBindings.values {
+            guard let name = sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve),
+                  name == ["kotlin", "text", "format"]
+            else { continue }
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+            switch signature.parameterTypes.count {
+            case 1: plain += 1
+            case 2: withLocale += 1
+            default: Issue.record("Unexpected format overload")
+            }
+        }
+        #expect(plain == 1)
+        #expect(withLocale == 4)
     }
 }

@@ -1,4 +1,5 @@
 import ParserProofs.Hashing
+import ParserProofs.Runtime.DescriptionTransport
 import Std.Data.HashMap
 
 /-
@@ -93,9 +94,33 @@ end ParserProofs.Runtime.ContentAddressedHeaderEncode
 
 namespace ParserProofs.Runtime.ContentAddressedKey
 
-@[export kswiftk_lean_content_addressed_key_encode]
-def encode (parts : Array ByteArray) : ByteArray :=
-  ParserProofs.ContentAddressedKey.encode parts
+structure Input where
+  bytes : ByteArray
+  partCount : UInt64
+
+structure Result where
+  valid : Bool
+  byteCount : UInt64
+  packedBytes : Array UInt64
+
+private def decode (input : Input) : Option (Array ByteArray) := do
+  let mut offset := 0
+  let mut parts := #[]
+  for _ in [:input.partCount.toNat] do
+    let (length, start) ← DescriptionTransport.readU64 input.bytes offset
+    let stop := start + length
+    if stop > input.bytes.size then failure
+    parts := parts.push ⟨input.bytes.data.extract start stop⟩
+    offset := stop
+  if offset != input.bytes.size then none else some parts
+
+-- @describe word ParserProofs.Runtime.ContentAddressedKey.run
+def run (input : Input) : Result :=
+  match decode input with
+  | none => ⟨false, 0, #[]⟩
+  | some parts =>
+    let bytes := ParserProofs.ContentAddressedKey.encode parts
+    ⟨true, bytes.size.toUInt64, DescriptionTransport.appendPacked #[] bytes⟩
 
 end ParserProofs.Runtime.ContentAddressedKey
 
@@ -162,7 +187,6 @@ def run (input : ScanInput) : ScanResult := Id.run do
   out := out.push (UInt64.ofNat labelCount)
 
   let mut exprMap : Std.HashMap Nat Nat := {}
-  let mut exprNext : Nat := 0
   for i in [0:exprCount] do
     let off := i * 4
     if off + 4 > totalBytes then
@@ -179,16 +203,14 @@ def run (input : ScanInput) : ScanResult := Id.run do
         out := out.push (UInt64.ofNat num)
         out := out.push 0
       | none =>
-        let num := exprNext
+        let num := exprMap.size
         exprMap := exprMap.insert raw num
-        exprNext := exprNext + 1
         out := out.push 0
         out := out.push (UInt64.ofNat num)
         out := out.push 1
 
   let labelBase := exprCount * 4
   let mut labelMap : Std.HashMap Nat Nat := {}
-  let mut labelNext : Nat := 0
   for i in [0:labelCount] do
     let off := labelBase + i * 4
     if off + 4 > totalBytes then
@@ -199,9 +221,8 @@ def run (input : ScanInput) : ScanResult := Id.run do
       out := out.push (UInt64.ofNat num)
       out := out.push 0
     | none =>
-      let num := labelNext
+      let num := labelMap.size
       labelMap := labelMap.insert raw num
-      labelNext := labelNext + 1
       out := out.push (UInt64.ofNat num)
       out := out.push 1
 

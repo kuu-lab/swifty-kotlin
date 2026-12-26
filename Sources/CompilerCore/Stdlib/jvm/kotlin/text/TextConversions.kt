@@ -147,7 +147,7 @@ fun String.trimIndent(): String {
     return result.joinToString("\n")
 }
 fun String.replaceIndent(newIndent: String = ""): String {
-    val lines = splitStrings(this, arrayOf("\r\n", "\n", "\r"), false, 0)
+    val lines = lines()
     var minimumIndent = Int.MAX_VALUE
     for (line in lines) {
         if (!line.isBlank()) {
@@ -172,20 +172,7 @@ fun String.replaceIndent(newIndent: String = ""): String {
     }
     return result.toString()
 }
-fun String.trimMargin(marginPrefix: String = "|"): String {
-    if (marginPrefix.isBlank()) throw IllegalArgumentException("marginPrefix must be non-blank string.")
-    val lines = lines()
-    val result = mutableListOf<String>()
-    var i = 0
-    for (line in lines) {
-        if (!((i == 0 || i == lines.size - 1) && line.isBlank())) {
-            val width = indentWidth(line)
-            result.add(if (line.startsWith(marginPrefix, width)) line.drop(width + marginPrefix.length) else line)
-        }
-        i++
-    }
-    return result.joinToString("\n")
-}
+fun String.trimMargin(marginPrefix: String = "|"): String = replaceIndentByMargin("", marginPrefix)
 
 fun String.prependIndent(indent: String = "    "): String {
     val result = mutableListOf<String>()
