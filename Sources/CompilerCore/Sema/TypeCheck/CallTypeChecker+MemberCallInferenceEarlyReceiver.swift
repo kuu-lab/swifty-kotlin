@@ -274,9 +274,14 @@ extension CallTypeChecker {
                 guard let actualReturn = resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol.fqName
                 else { return false }
                 let requiredReturn: [InternedString]
-                if isNominalSet && actualReturn == sequenceFQName {
+                let isNamedTransform: Bool = if case .nameRef = ctx.ast.arena.expr(args[0].expr) {
+                    true
+                } else {
+                    false
+                }
+                if actualReturn == sequenceFQName && (isNominalSet || (isNominalList && isNamedTransform)) {
                     requiredReturn = sequenceFQName
-                } else if case .nameRef = ctx.ast.arena.expr(args[0].expr),
+                } else if isNamedTransform,
                           actualReturn == names.kotlinCollectionsIterableFQName
                               || actualReturn == names.kotlinCollectionsListFQName
                 {
