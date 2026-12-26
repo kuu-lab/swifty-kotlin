@@ -313,7 +313,7 @@ final class KlibBodyLowerer {
                 type: propertyType
             ))
         }
-        return emitCallableBody(
+        return [emitCallableBody(
             base: function.base,
             symbol: accessorSymbol,
             params: params,
@@ -322,7 +322,7 @@ final class KlibBodyLowerer {
             isSuspend: false,
             isInline: function.base.base.flags.isInline,
             isTailrec: false
-        )
+        )]
     }
 
     private func emitCallable(_ base: KlibFunctionBase) -> [KIRDeclID] {
@@ -373,7 +373,7 @@ final class KlibBodyLowerer {
 
         var declarations: [KIRDeclID] = []
         if let bodyIndex = base.bodyIndex {
-            declarations = emitCallableBody(
+            declarations.append(emitCallableBody(
                 base: base,
                 symbol: symbol,
                 params: params,
@@ -382,7 +382,7 @@ final class KlibBodyLowerer {
                 isSuspend: signature.isSuspend || base.base.flags.isSuspend,
                 isInline: base.base.flags.isInline,
                 isTailrec: base.base.flags.isTailrec
-            )
+            ))
         }
         if base.regularParameters.contains(where: { $0.defaultValueIndex != nil }) {
             declarations.append(emitDefaultStub(base: base, symbol: symbol, signature: signature, params: params))
@@ -523,7 +523,7 @@ final class KlibBodyLowerer {
         isInline: Bool,
         isTailrec: Bool,
         captures: [(signatureIndex: Int, parameter: KIRParameter, isCell: Bool)] = []
-    ) -> [KIRDeclID] {
+    ) -> KIRDeclID {
         valueExprs = [:]
         mutableValues = []
         mutableCells = [:]
@@ -594,7 +594,7 @@ final class KlibBodyLowerer {
             isTailrec: isTailrec
         )))
         currentCallableSymbol = nil
-        return [kirID]
+        return kirID
     }
 
     private func translateLambda(
@@ -694,13 +694,12 @@ final class KlibBodyLowerer {
             }
             withFinallyStackDepth(0) {
                 driver.ctx.withExceptionHandlerStackDepth(0) {
-                    for declaration in emitCallableBody(
+                    let declaration = emitCallableBody(
                         base: function.base, symbol: symbol, params: parameters, returnType: returnType,
                         bodyIndex: bodyIndex, isSuspend: false, isInline: false, isTailrec: false,
                         captures: captureParameters
-                    ) {
-                        driver.ctx.appendGeneratedCallableDecl(declaration)
-                    }
+                    )
+                    driver.ctx.appendGeneratedCallableDecl(declaration)
                 }
             }
         }
@@ -810,7 +809,7 @@ final class KlibBodyLowerer {
             case .enumEntry:
                 break
             case .field(let field) where field.base.flags.isStaticField:
-                emitStaticField(field)
+                emitTopLevelField(field)
             default:
                 break
             }
@@ -841,10 +840,6 @@ final class KlibBodyLowerer {
         let value = translateExpression(initExpr, into: &initContext)
         initContext.append(.storeGlobal(value: value, symbol: fieldSymbol))
         topLevelInit.appendRelocatingLabels(contentsOf: initContext)
-    }
-
-    private func emitStaticField(_ field: KlibField) {
-        emitTopLevelField(field)
     }
 
     /// Creates the global slot for a declaration owned by *this* klib module.
@@ -891,7 +886,7 @@ final class KlibBodyLowerer {
         let eagerSymbol = driver.ctx.allocateSyntheticGeneratedSymbol()
         let eagerName = interner.intern("__klib_object_init_\(objectSymbol.rawValue)")
         var eager: KIRLoweringEmitContext = [.beginBlock]
-        let (allocated, _) = emitObjectAllocation(
+        let allocated = emitObjectAllocation(
             classSymbol: objectSymbol, objectType: objectType, into: &eager
         )
         eager.append(.storeGlobal(value: allocated, symbol: objectSymbol))
@@ -1533,7 +1528,7 @@ final class KlibBodyLowerer {
             )
         }
 
-        let (allocated, _) = emitObjectAllocation(
+        let allocated = emitObjectAllocation(
             classSymbol: classSymbol, objectType: objectType, into: &body
         )
         let lowered = lowerArguments(split.regular, signature: signature, into: &body)
@@ -1618,7 +1613,7 @@ final class KlibBodyLowerer {
         classSymbol: SymbolID,
         objectType: TypeID,
         into body: inout KIRLoweringEmitContext
-    ) -> (allocated: KIRExprID, classIDExpr: KIRExprID) {
+    ) -> KIRExprID {
         let intType = types.intType
         let layout = symbols.nominalLayout(for: classSymbol)
         let slotCount = Int64(max(layout?.instanceSizeWords ?? 1, 1))
@@ -1691,7 +1686,7 @@ final class KlibBodyLowerer {
                 )
             }
         }
-        return (allocated, classIDExpr)
+        return allocated
     }
 
     private func emitInstanceInitializers(
