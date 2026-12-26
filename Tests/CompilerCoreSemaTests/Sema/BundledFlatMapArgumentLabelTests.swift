@@ -45,6 +45,44 @@ struct BundledFlatMapArgumentLabelTests {
         }
     }
 
+    @Test(arguments: ["Int", "Int, Int, Int", "String, Int"])
+    func invalidExplicitTypeArgumentsDoNotAcquireBundledBinding(typeArguments: String) throws {
+        let source = """
+        fun bad(xs: List<Int>, f: (Int) -> Iterable<Int>) =
+            xs.flatMap<\(typeArguments)>(f)
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let library = addBundledDeclaration(ctx)
+            try? runSema(ctx)
+            #expect(ctx.diagnostics.hasError)
+            let sema = try #require(ctx.sema)
+            #expect(!sema.bindings.callBindings.values.contains {
+                sema.symbols.sourceFileID(for: $0.chosenCallee) == library
+            })
+        }
+    }
+
+    @Test
+    func correctExplicitTypeArgumentsResolveBundledDeclaration() throws {
+        let source = """
+        fun good(xs: List<Int>, f: (Int) -> Iterable<Int>): List<Int> =
+            xs.flatMap<Int, Int>(f)
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let library = addBundledDeclaration(ctx)
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let binding = try #require(sema.bindings.callBindings.values.first {
+                sema.symbols.sourceFileID(for: $0.chosenCallee) == library
+            })
+            #expect(binding.parameterMapping == [0: 0])
+            #expect(binding.substitutedTypeArguments == [sema.types.intType, sema.types.intType])
+        }
+    }
+
     private func addBundledDeclaration(_ ctx: CompilationContext) -> FileID {
         let declaration = """
         package kotlin.collections
