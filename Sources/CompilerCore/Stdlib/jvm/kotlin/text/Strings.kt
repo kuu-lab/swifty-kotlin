@@ -16,8 +16,6 @@ import kotlin.jvm.internal.__jvmStringFormatLocale
 import kotlin.jvm.internal.__jvmIndexOf
 import kotlin.jvm.internal.__jvmLastIndexOf
 import kotlin.jvm.internal.__jvmStringRegionMatches
-import kotlin.jvm.internal.__jvmUpperChar
-import kotlin.jvm.internal.__jvmLowerChar
 import kotlin.jvm.internal.__jvmEqualsIgnoreCase
 import kotlin.sequences.Sequence
 
@@ -26,18 +24,8 @@ public fun String.format(locale: java.util.Locale?, vararg args: Any?): String =
     __jvmStringFormatLocale(locale, this, args)
 
 @JvmName("minWithOrThrow")
-public fun CharSequence.minWith(comparator: Comparator<in Char>): Char {
-    if (this.length == 0) throw NoSuchElementException()
-    var min = this[0]
-    val end = this.length
-    var i = 1
-    while (i < end) {
-        val value = this[i]
-        if (comparator.compare(min, value) > 0) min = value
-        i++
-    }
-    return min
-}
+public fun CharSequence.minWith(comparator: Comparator<in Char>): Char =
+    minWithOrNull(comparator) ?: throw NoSuchElementException()
 
 public fun CharSequence.minWithOrNull(comparator: Comparator<in Char>): Char? {
     if (this.length == 0) return null
@@ -135,43 +123,36 @@ public fun String?.toBoolean(): Boolean = this != null && __jvmEqualsIgnoreCase(
 public fun String.toByte(radix: Int = 10): Byte = __jvmParseByte(this, checkRadix(radix))
 public fun String.toByteOrNull(radix: Int = 10): Byte? {
     checkRadix(radix)
-    try { return __jvmParseByte(this, checkRadix(radix)) } catch (error: NumberFormatException) { return null }
+    try { return __jvmParseByte(this, radix) } catch (error: NumberFormatException) { return null }
 }
 
 public fun String.toShort(radix: Int = 10): Short = __jvmParseShort(this, checkRadix(radix))
 public fun String.toShortOrNull(radix: Int = 10): Short? {
     checkRadix(radix)
-    try { return __jvmParseShort(this, checkRadix(radix)) } catch (error: NumberFormatException) { return null }
+    try { return __jvmParseShort(this, radix) } catch (error: NumberFormatException) { return null }
 }
 
 public fun String.toInt(radix: Int = 10): Int = __jvmParseInt(this, checkRadix(radix))
 public fun String.toIntOrNull(radix: Int = 10): Int? {
     checkRadix(radix)
-    try { return __jvmParseInt(this, checkRadix(radix)) } catch (error: NumberFormatException) { return null }
+    try { return __jvmParseInt(this, radix) } catch (error: NumberFormatException) { return null }
 }
 
 public fun String.toLong(radix: Int = 10): Long = __jvmParseLong(this, checkRadix(radix))
 public fun String.toLongOrNull(radix: Int = 10): Long? {
     checkRadix(radix)
-    try { return __jvmParseLong(this, checkRadix(radix)) } catch (error: NumberFormatException) { return null }
+    try { return __jvmParseLong(this, radix) } catch (error: NumberFormatException) { return null }
 }
 
 public fun String.toFloat(): Float = __jvmParseFloat(this)
 
 public fun String.toDouble(): Double = __jvmParseDouble(this)
 
-private fun charsEqual(a: Char, b: Char, ignoreCase: Boolean): Boolean {
-    if (a == b) return true
-    if (!ignoreCase) return false
-    val upperA = __jvmUpperChar(a)
-    val upperB = __jvmUpperChar(b)
-    return upperA == upperB || __jvmLowerChar(upperA) == __jvmLowerChar(upperB)
-}
 private fun regionMatches(value: CharSequence, offset: Int, other: CharSequence, ignoreCase: Boolean): Boolean {
     if (offset < 0 || offset > value.length - other.length) return false
     var i = 0
     while (i < other.length) {
-        if (!charsEqual(value[offset + i], other[i], ignoreCase)) return false
+        if (!value[offset + i].equals(other[i], ignoreCase)) return false
         i++
     }
     return true
@@ -207,7 +188,7 @@ public fun CharSequence.indexOf(char: Char, startIndex: Int = 0, ignoreCase: Boo
     var i = if (startIndex < 0) 0 else startIndex
     val end = this.length - 1
     while (i <= end) {
-        if (charsEqual(char, this[i], ignoreCase)) return i
+        if (char.equals(this[i], ignoreCase)) return i
         i++
     }
     return -1
@@ -217,7 +198,7 @@ public fun CharSequence.indexOfAny(chars: CharArray, startIndex: Int = 0, ignore
     while (index < length) {
         val candidate = this[index]
         for (char in chars) {
-            if (charsEqual(candidate, char, ignoreCase)) return index
+            if (candidate.equals(char, ignoreCase)) return index
         }
         index++
     }
@@ -230,7 +211,7 @@ private fun textSearchCharsMatchAt(value: CharSequence, pos: Int, chars: CharArr
     if (pos < 0 || pos >= value.length) return false
     var i = 0
     while (i < chars.size) {
-        if (charsEqual(value[pos], chars[i], ignoreCase)) return true
+        if (value[pos].equals(chars[i], ignoreCase)) return true
         i++
     }
     return false
@@ -269,7 +250,7 @@ public fun CharSequence.lastIndexOf(string: String, startIndex: Int = this.lengt
 public fun CharSequence.lastIndexOf(char: Char, startIndex: Int = this.length - 1, ignoreCase: Boolean = false): Int {
     var i = if (startIndex < this.length) startIndex else this.length - 1
     while (i >= 0) {
-        if (charsEqual(this[i], char, ignoreCase)) return i
+        if (this[i].equals(char, ignoreCase)) return i
         i--
     }
     return -1
@@ -375,7 +356,7 @@ public fun String.replace(oldChar: Char, newChar: Char, ignoreCase: Boolean = fa
     var index = 0
     while (index < this.length) {
         val char = this[index]
-        result.append(if (charsEqual(char, oldChar, ignoreCase)) newChar else char)
+        result.append(if (char.equals(oldChar, ignoreCase)) newChar else char)
         index++
     }
     return result.toString()

@@ -56,6 +56,7 @@ struct NativeEmitter {
     }
 
     let phaseTimer: PhaseTimer?
+    let profileLinuxLLVMProcessLock: Bool
     let target: TargetTriple
     let optLevel: OptimizationLevel
     let debugInfo: Bool
@@ -99,9 +100,11 @@ struct NativeEmitter {
         linkOnceODRSymbols: Set<SymbolID> = [],
         parallelJobs: Int = 1,
         maxInstructionsPerObjectPartition: Int = CompilerOptions.defaultCodegenPartitionInstructions,
-        phaseTimer: PhaseTimer? = nil
+        phaseTimer: PhaseTimer? = nil,
+        profileLinuxLLVMProcessLock: Bool = false
     ) {
         self.phaseTimer = phaseTimer
+        self.profileLinuxLLVMProcessLock = profileLinuxLLVMProcessLock
         self.target = target
         self.optLevel = optLevel
         self.debugInfo = debugInfo
@@ -515,6 +518,29 @@ struct NativeEmitter {
         }
     }
 
+    // Opt in with -Xfrontend time-phases -Xfrontend time-llvm-lock.
+    func makeLinuxLLVMProcessLockProfile() -> LinuxLLVMProcessLockProfile? {
+        guard profileLinuxLLVMProcessLock, phaseTimer != nil, target.os.hasPrefix("linux") else { return nil }
+        return LinuxLLVMProcessLockProfile()
+    }
+
+    func reportLinuxLLVMProcessLockProfile(
+        _ profile: LinuxLLVMProcessLockProfile, logicalWorkers: Int, objectPartitions: Int
+    ) {
+        func escaped(_ value: String) -> String {
+            value.addingPercentEncoding(
+                withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._/"))
+            ) ?? "unavailable"
+        }
+        // The loaded path is provenance, not a content digest. Paired
+        // benchmarks must also pin the actual LLVM library bytes.
+        profile.report(identity: [
+            "target=\(escaped(targetTripleString()))", "llvmPath=\(escaped(bindings.libraryPath))",
+            "configuredJobs=\(parallelJobs)", "logicalWorkers=\(logicalWorkers)",
+            "objectPartitions=\(objectPartitions)", "partitionInstructions=\(maxInstructionsPerObjectPartition)",
+        ].joined(separator: "\t"))
+    }
+
     func emitObject(outputPath: String, bitcodeOutputPath: String? = nil) throws {
         let built = try withSubPhaseTiming("emit", timer: phaseTimer) {
             try buildModule()
@@ -529,7 +555,15 @@ struct NativeEmitter {
             }
         }
 
-        try CodegenCriticalSection.withLinuxLLVMProcessLock(target: target) {
+        let lockProfile = makeLinuxLLVMProcessLockProfile()
+        defer {
+            if let lockProfile {
+                reportLinuxLLVMProcessLockProfile(lockProfile, logicalWorkers: 1, objectPartitions: 1)
+            }
+        }
+        try CodegenCriticalSection.withLinuxLLVMProcessLock(
+            target: target, profile: lockProfile, label: "serial\tworker=0\tpartition=0\topt=\(optLevel.rawValue)"
+        ) {
             let targetMachine = try withSubPhaseTiming("initTarget", timer: phaseTimer) {
                 try configuredTargetMachine(for: built.module)
             }

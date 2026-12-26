@@ -1,3 +1,5 @@
+//@ file AssertContains Byte Short Int Long Boolean Char UByte UShort UInt ULong
+//@ header
 /*
  * Copyright 2010-2021 JetBrains s.r.o. and Kotlin Programming Language contributors.
  * Licensed under the Apache License, Version 2.0.
@@ -57,127 +59,27 @@ public fun <@OnlyInputTypes T> assertContains(array: Array<T>, element: T, lazyM
     assertArrayContains(array, element, lazyMessage, Array<T>::contains, Array<T>::contentToString)
 }
 
+//@ body
+//@ only Int Boolean Char UByte
+
+//@ end
 @SinceKotlin("1.5")
-public fun assertContains(array: ByteArray, element: Byte, message: String? = null) {
-    assertArrayContains(array, element, { message }, ByteArray::contains, ByteArray::contentToString)
-}
-
-@SinceKotlin("2.4")
-@ExperimentalKotlinTestApi
-public fun assertContains(array: ByteArray, element: Byte, lazyMessage: () -> String) {
-    assertArrayContains(array, element, lazyMessage, ByteArray::contains, ByteArray::contentToString)
-}
-
-@SinceKotlin("1.5")
-public fun assertContains(array: ShortArray, element: Short, message: String? = null) {
-    assertArrayContains(array, element, { message }, ShortArray::contains, ShortArray::contentToString)
-}
-
-@SinceKotlin("2.4")
-@ExperimentalKotlinTestApi
-public fun assertContains(array: ShortArray, element: Short, lazyMessage: () -> String) {
-    assertArrayContains(array, element, lazyMessage, ShortArray::contains, ShortArray::contentToString)
-}
-
-
-@SinceKotlin("1.5")
-public fun assertContains(array: IntArray, element: Int, message: String? = null) {
-    assertArrayContains(array, element, { message }, IntArray::contains, IntArray::contentToString)
-}
-
-@SinceKotlin("2.4")
-@ExperimentalKotlinTestApi
-public fun assertContains(array: IntArray, element: Int, lazyMessage: () -> String) {
-    assertArrayContains(array, element, lazyMessage, IntArray::contains, IntArray::contentToString)
-}
-
-@SinceKotlin("1.5")
-public fun assertContains(array: LongArray, element: Long, message: String? = null) {
-    assertArrayContains(array, element, { message }, LongArray::contains, LongArray::contentToString)
-}
-
-@SinceKotlin("2.4")
-@ExperimentalKotlinTestApi
-public fun assertContains(array: LongArray, element: Long, lazyMessage: () -> String) {
-    assertArrayContains(array, element, lazyMessage, LongArray::contains, LongArray::contentToString)
-}
-
-
-@SinceKotlin("1.5")
-public fun assertContains(array: BooleanArray, element: Boolean, message: String? = null) {
-    assertArrayContains(array, element, { message }, BooleanArray::contains, BooleanArray::contentToString)
-}
-
-@SinceKotlin("2.4")
-@ExperimentalKotlinTestApi
-public fun assertContains(array: BooleanArray, element: Boolean, lazyMessage: () -> String) {
-    assertArrayContains(array, element, lazyMessage, BooleanArray::contains, BooleanArray::contentToString)
-}
-
-
-@SinceKotlin("1.5")
-public fun assertContains(array: CharArray, element: Char, message: String? = null) {
-    assertArrayContains(array, element, { message }, CharArray::contains, CharArray::contentToString)
-}
-
-@SinceKotlin("2.4")
-@ExperimentalKotlinTestApi
-public fun assertContains(array: CharArray, element: Char, lazyMessage: () -> String) {
-    assertArrayContains(array, element, lazyMessage, CharArray::contains, CharArray::contentToString)
-}
-
-
-@SinceKotlin("1.5")
+//@ only UByte UShort UInt ULong
 @OptIn(ExperimentalUnsignedTypes::class)
-public fun assertContains(array: UByteArray, element: UByte, message: String? = null) {
-    assertArrayContains(array, element, { message }, UByteArray::contains, UByteArray::contentToString)
+//@ end
+public fun assertContains(array: {{T}}Array, element: {{T}}, message: String? = null) {
+    assertArrayContains(array, element, { message }, {{T}}Array::contains, {{T}}Array::contentToString)
 }
 
 @SinceKotlin("2.4")
 @ExperimentalKotlinTestApi
+//@ only UByte UShort UInt ULong
 @OptIn(ExperimentalUnsignedTypes::class)
-public fun assertContains(array: UByteArray, element: UByte, lazyMessage: () -> String) {
-    assertArrayContains(array, element, lazyMessage, UByteArray::contains, UByteArray::contentToString)
+//@ end
+public fun assertContains(array: {{T}}Array, element: {{T}}, lazyMessage: () -> String) {
+    assertArrayContains(array, element, lazyMessage, {{T}}Array::contains, {{T}}Array::contentToString)
 }
-
-@SinceKotlin("1.5")
-@OptIn(ExperimentalUnsignedTypes::class)
-public fun assertContains(array: UShortArray, element: UShort, message: String? = null) {
-    assertArrayContains(array, element, { message }, UShortArray::contains, UShortArray::contentToString)
-}
-
-@SinceKotlin("2.4")
-@ExperimentalKotlinTestApi
-@OptIn(ExperimentalUnsignedTypes::class)
-public fun assertContains(array: UShortArray, element: UShort, lazyMessage: () -> String) {
-    assertArrayContains(array, element, lazyMessage, UShortArray::contains, UShortArray::contentToString)
-}
-
-@SinceKotlin("1.5")
-@OptIn(ExperimentalUnsignedTypes::class)
-public fun assertContains(array: UIntArray, element: UInt, message: String? = null) {
-    assertArrayContains(array, element, { message }, UIntArray::contains, UIntArray::contentToString)
-}
-
-@SinceKotlin("2.4")
-@ExperimentalKotlinTestApi
-@OptIn(ExperimentalUnsignedTypes::class)
-public fun assertContains(array: UIntArray, element: UInt, lazyMessage: () -> String) {
-    assertArrayContains(array, element, lazyMessage, UIntArray::contains, UIntArray::contentToString)
-}
-
-@SinceKotlin("1.5")
-@OptIn(ExperimentalUnsignedTypes::class)
-public fun assertContains(array: ULongArray, element: ULong, message: String? = null) {
-    assertArrayContains(array, element, { message }, ULongArray::contains, ULongArray::contentToString)
-}
-
-@SinceKotlin("2.4")
-@ExperimentalKotlinTestApi
-@OptIn(ExperimentalUnsignedTypes::class)
-public fun assertContains(array: ULongArray, element: ULong, lazyMessage: () -> String) {
-    assertArrayContains(array, element, lazyMessage, ULongArray::contains, ULongArray::contentToString)
-}
+//@ only ULong
 
 @kotlin.internal.InlineOnly
 private inline fun <@OnlyInputTypes A, E> assertArrayContains(
@@ -350,3 +252,4 @@ private fun assertContainsImpl(charSequence: CharSequence, regex: Regex, lazyMes
         charSequence.contains(regex)
     )
 }
+//@ end

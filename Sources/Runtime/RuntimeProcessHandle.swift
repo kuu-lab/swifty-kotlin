@@ -226,14 +226,7 @@ public func __kk_process_info_arguments(_ pid: Int) -> Int {
     guard let arguments = runtimeProcessArguments(pid_t(truncatingIfNeeded: pid)),
           !arguments.isEmpty
     else { return runtimeNullSentinelInt }
-    let box = RuntimeArrayBox(length: arguments.count - 1)
-    box.installComponentTypeIfAbsent(__kk_array_component_type(2, 0))
-    for (index, argument) in arguments.dropFirst().enumerated() {
-        box[index] = registerRuntimeObject(RuntimeStringBox(KotlinStringSurrogateEncoding.encode(argument)))
-    }
-    let raw = registerRuntimeObject(box)
-    runtimeRegisterArrayType(rawValue: raw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.Array"))
-    return raw
+    return runtimeMakeProcessArgumentArray(count: arguments.count - 1) { arguments[$0 + 1] }
 }
 
 /// Epoch milliseconds; 0 means unknown so Kotlin reports an empty Optional.

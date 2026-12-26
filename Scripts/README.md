@@ -256,6 +256,25 @@ toolchain, or relevant build settings change. Nightly provides the artifact
 paired with its compiler in the same verified archive.
 `DIFF_KSWIFTC_FLAGS`, `DIFF_COMPILE_TIMEOUT`, and `DIFF_RUN_TIMEOUT` configure
 candidate flags and process timeouts.
+
+To verify a source-backed Native case independently of cached/fresh artifacts,
+opt in with `DIFF_NATIVE_STDLIB_MODE=source`. The runner uses
+`--stdlib-from-source` for each candidate compile, does not build or discover a
+default stdlib artifact, and rejects `DIFF_STDLIB_LIBRARY` and conflicting
+stdlib options in `DIFF_KSWIFTC_FLAGS`. The default remains `artifact`, and
+this mode is Native-only. For example, reuse the exact BUG-214 SharedFixture
+and original module identity without duplicating the Swift ABI/diagnostic test:
+
+```bash
+for opt in O0 O2; do
+  DIFF_NATIVE_STDLIB_MODE=source DIFF_KSWIFTC_FLAGS="-$opt -m Bug214PairTripleDoubleABI" \
+    bash Scripts/diff_kotlinc.sh Tests/SharedFixtures/Kotlin/bug_214_pair_double.kt || exit
+done
+```
+
+The same fixture is expected to print `1.0` three times and then
+`[1, s, 1.0]`. This is an opt-in parity command, not a claim of equivalence
+to the original Swift test or the cached/fresh artifact lanes.
 For repeated local Native runs with spare memory/CPU, set
 `DIFF_PARALLEL_NATIVE_COMPILE=1` to overlap the independent official and
 candidate compiles for each ordinary execution case. Both compilers still run
@@ -315,6 +334,17 @@ Each run creates a previously nonexistent directory, with `receipt.json`,
 `stdout.log`, `stderr.log`, a fresh runtime cache, and the measured artifact.
 The tool does not remove pre-existing files or caches. Use
 `--warm-runtime-cache PATH` deliberately to reuse an existing runtime cache.
+Explicit warm-cache runs record deterministic initial and final content
+identities outside the child timing interval, including regular file bytes,
+relative file/directory names and contained symlink targets. An empty explicit
+cache is recorded as empty, not proof of a warm cache hit. A successful producer
+may legitimately populate or change its cache; those snapshots must not be
+treated as the same initial warm state merely because the path matches.
+Missing, escaping, dangling, special-file or observably changing cache entries
+cannot establish a snapshot. A failed final snapshot retains the measured
+receipt but cannot establish a successful warm-cache measurement. It does not
+clear, lock or synchronize the cache; use an isolated cache without concurrent
+writers. The fresh-only comparator and fresh receipt shape are unchanged.
 Fresh runtime cache does not mean cold OS page cache; it also does not clear
 unrelated process or system caches. Explicit-jobs runs disable incremental
 compilation. The `--cli-default` mode preserves the packaged producer CLI
@@ -322,6 +352,24 @@ defaults (including its default incremental policy) and is recorded separately.
 A failed compile retains its entry and exit status in the receipt; a zero exit
 without an artifact (or without phase timing when requested) is not reported
 as a successful measurement.
+
+A successful Native producer receipt also records `artifact_tree_identity`:
+a versioned SHA-256 snapshot of all regular file contents and relative
+file/directory names inside the generated `.kklib`, calculated after the child
+timing interval. It retains the existing manifest-only `artifact_identity`
+for the timing comparator. Symlink/special-file artifacts cannot produce a
+successful full-tree snapshot. To check whether the artifact next to an
+existing receipt still matches that snapshot:
+
+```bash
+python3 Scripts/verify_native_stdlib_artifact.py "$SCRATCH/native-j8-serial-codegen/receipt.json"
+```
+
+Legacy manifest-only receipts are not full-tree evidence. A matching snapshot
+does not prove manifest schema validity, external link inputs, actual loader
+identity, or product parity. `product_validation: not-run` precisely
+distinguishes the measurement from independent source/fresh artifact O0/O2
+consumer validation.
 
 For a small instrumentation check without building the stdlib, use the same
 explicit-jobs arguments with `--fixture path/to/small.kt`; this emits KIR without stdlib and
@@ -356,6 +404,28 @@ and jobs. Report wall/user/system CPU and peak RSS alongside phase timings.
 Do not compare failed producers, different machine types, or mixed release/debug
 binaries as an optimization result. The tool deliberately does not dump the
 process environment or credentials.
+
+Aggregate at least three completed matched serial/capped observations, with
+alternating run order to help reduce ordering effects. The pair arguments
+always place the serial receipt first and capped receipt second, regardless
+of their actual execution order:
+
+```bash
+python3 Scripts/aggregate_native_codegen_benchmarks.py \
+  --pair serial-first "$SCRATCH/a1/receipt.json" "$SCRATCH/b1/receipt.json" \
+  --pair capped-first "$SCRATCH/a2/receipt.json" "$SCRATCH/b2/receipt.json" \
+  --pair serial-first "$SCRATCH/a3/receipt.json" "$SCRATCH/b3/receipt.json"
+```
+
+Each pair must pass the existing strict comparator, all pairs must use the
+same recorded controls and phase sets, and no receipt, log, output directory
+or fresh cache identity may be reused. Reports include serial/capped
+median/min/max for process metrics and top-level phases and the distribution
+of **paired** percentage changes (not a ratio of medians). Undefined changes
+with a zero serial denominator are excluded from that percentage distribution
+and the count is reported. Run order is caller-declared: receipt files do not
+prove chronology, host load, actual loader identity, product equivalence or
+causal speedup. Cross-revision comparisons are separate.
 
 For the existing Nightly Full Verification workflow, the manual
 `native_stdlib_benchmark` input defaults to **off**. Scheduled and ordinary

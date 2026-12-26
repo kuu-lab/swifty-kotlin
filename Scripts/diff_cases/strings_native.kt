@@ -486,6 +486,64 @@ private fun case_string_index_of_last_uses_runtime_helper() {
     println("abcabc".indexOfLast { it == 'z' })
     println("hello".indexOfLast { it == 'l' })
     println("".indexOfLast { it == 'a' })
+    class IndexedLastText(initial: String, private val rendered: String?, private val atGet: String?) : CharSequence {
+        var value = initial
+        private val initialLength = initial.length
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            val char = value[index]
+            if (index == initialLength - 1 && atGet != null) value = atGet
+            return char
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+        override fun toString(): String {
+            events.add("toString")
+            return rendered ?: error("rendered")
+        }
+    }
+    val lastInputs = listOf(
+        Triple("az", "aa", null), Triple("aa", "za", null), Triple("az", null, null),
+        Triple("ab", "ab", "zab"), Triple("abc", "abc", "a"),
+        Triple("", "z", null), Triple("\u0000a", "aa", null), Triple("\uD800x", "x", null)
+    )
+    for ((initial, rendered, atGet) in lastInputs) {
+        val receiver = IndexedLastText(initial, rendered, atGet)
+        try {
+            println(receiver.indexOfLast { char ->
+                receiver.events.add("predicate:${char.code}")
+                char == 'z' || char == '\u0000' || char == '\uD800'
+            })
+        } catch (_: IndexOutOfBoundsException) { println("last:index-error") }
+        catch (error: IllegalStateException) { println(error.message) }
+        println(receiver.events)
+    }
+    for (replacement in listOf("abz", "a", "")) {
+        val receiver = IndexedLastText("ab", "ab", null)
+        try {
+            println(receiver.indexOfLast { char ->
+                receiver.events.add("predicate:${char.code}")
+                if (char == 'b') receiver.value = replacement
+                char == 'z'
+            })
+        } catch (_: IndexOutOfBoundsException) { println("last:index-error") }
+        println(receiver.events)
+    }
+    val failure = IndexedLastText("ab", "ab", null)
+    try {
+        failure.indexOfLast { char ->
+            failure.events.add("predicate:${char.code}")
+            error("last:callback")
+        }
+    } catch (error: IllegalStateException) { println(error.message) }
+    println(failure.events)
+    fun indexedLastNonlocal(): String {
+        "ab".indexOfLast { if (it == 'b') return "last:nonlocal"; false }
+        return "missed"
+    }
+    println(indexedLastNonlocal())
 }
 
 private fun case_string_remove_prefix_suffix_surrounding() {
@@ -2536,6 +2594,31 @@ private fun caseEdgeStringHOFAggregates() {
     println("hello".count { it == 'l' })
     println("hello".count { it == 'z' })
     println("".count { it == 'a' })
+    val nulOnly: CharSequence = "\u0000"
+    val nulMixed: CharSequence = "\u0000a\u0000"
+    println(nulOnly.max().code)
+    println(nulMixed.max().code)
+    val empty: CharSequence = ""
+    println(empty.maxOrNull())
+    try { empty.max(); println("unexpected") }
+    catch (error: NoSuchElementException) { println("max-empty:${error.message}") }
+
+    class TracedExtremaText(private val value: String) : CharSequence {
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    val maxText = TracedExtremaText("baab")
+    println(maxText.max())
+    println(maxText.events)
+    val maxNullableText = TracedExtremaText("baab")
+    println(maxNullableText.maxOrNull())
+    println(maxNullableText.events)
 }
 
 private fun caseEdgeStringHOFFindFindLast() {
@@ -2545,6 +2628,54 @@ private fun caseEdgeStringHOFFindFindLast() {
     println("hello".findLast { it == 'l' })
     println("hello".findLast { it == 'z' })
     println("".findLast { it == 'a' })
+    class FindText(initial: String) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (pair in listOf("ab" to "abz", "abc" to "a", "abc" to "abc", "" to "z", "\u0000a" to "\u0000a")) {
+        for (reverse in listOf(false, true)) {
+            val receiver = FindText(pair.first)
+            var calls = 0
+            val predicate: (Char) -> Boolean = { char ->
+                receiver.events.add("predicate:${char.code}")
+                if (calls++ == 0) receiver.value = pair.second
+                char == 'z' || char == '\u0000'
+            }
+            try {
+                val found = if (reverse) receiver.findLast(predicate) else receiver.find(predicate)
+                println(found?.code)
+            } catch (_: IndexOutOfBoundsException) { println("find:index-error") }
+            println(receiver.events)
+        }
+    }
+    for (reverse in listOf(false, true)) {
+        val receiver = FindText("ab")
+        val predicate: (Char) -> Boolean = { char ->
+            receiver.events.add("predicate:${char.code}")
+            error("find:callback")
+        }
+        try {
+            if (reverse) receiver.findLast(predicate) else receiver.find(predicate)
+        } catch (error: IllegalStateException) { println(error.message) }
+        println(receiver.events)
+    }
+    fun findReturn(): String {
+        "ab".find { if (it == 'a') return "find:nonlocal"; false }
+        return "missed"
+    }
+    fun findLastReturn(): String {
+        "ab".findLast { if (it == 'b') return "findLast:nonlocal"; false }
+        return "missed"
+    }
+    println(findReturn())
+    println(findLastReturn())
 }
 
 class Solver {
@@ -2627,6 +2758,37 @@ private fun caseEdgeStringHOFNullable() {
     } catch (e: NoSuchElementException) {
         println(e.message)
     }
+    val minNul: CharSequence = "\u0000"
+    val minMixed: CharSequence = "\u0000a\u0000"
+    println(minNul.min().code)
+    println(minMixed.min().code)
+    val minEmpty: CharSequence = ""
+    println(minEmpty.minOrNull())
+    try { minEmpty.min(); println("unexpected") }
+    catch (error: NoSuchElementException) { println("min-empty:${error.message}") }
+    class MutableMinText(initial: String, private val mutate: String) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            val c = value[index]
+            if (index == 1) value = mutate
+            return c
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (pair in listOf("cd" to "cda", "cde" to "c", "baab" to "baab")) {
+        val required = MutableMinText(pair.first, pair.second)
+        try { println("min:${required.min().code}") }
+        catch (_: IndexOutOfBoundsException) { println("min:index-error") }
+        println(required.events)
+        val nullable = MutableMinText(pair.first, pair.second)
+        try { println("minOrNull:${nullable.minOrNull()?.code}") }
+        catch (_: IndexOutOfBoundsException) { println("minOrNull:index-error") }
+        println(nullable.events)
+    }
 }
 
 private fun caseEdgeStringHOFPartition() {
@@ -2648,6 +2810,62 @@ private fun caseEdgeStringHOFReduce() {
     println("abc".reduce { acc, c -> if (acc == 'b') acc else c })
     println("x".reduce { acc, c -> acc })
     println("abc".reduce { acc, c -> acc })
+    class ForwardText(initial: String, private val atZero: String?) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            val char = value[index]
+            if (index == 0 && atZero != null) value = atZero
+            return char
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    val scenarios = listOf(
+        Triple("ab", "abz", null), Triple("abc", "a", null), Triple("abc", "", null),
+        Triple("ab", null, "abz"), Triple("abc", null, "a"), Triple("abc", null, null),
+        Triple("\u0000", null, null), Triple("a\u0000", null, null), Triple("", "z", null)
+    )
+    for ((initial, atZero, atCallback) in scenarios) {
+        for (nullable in listOf(false, true)) {
+            val receiver = ForwardText(initial, atZero)
+            var calls = 0
+            val operation: (Char, Char) -> Char = { acc, char ->
+                receiver.events.add("op:${acc.code}:${char.code}")
+                if (calls++ == 0 && atCallback != null) receiver.value = atCallback
+                char
+            }
+            try {
+                val result = if (nullable) receiver.reduceOrNull(operation) else receiver.reduce(operation)
+                println(result?.code)
+            } catch (_: IndexOutOfBoundsException) { println("reduce:index-error") }
+            catch (error: UnsupportedOperationException) { println(error.message) }
+            println(receiver.events)
+        }
+    }
+    for (nullable in listOf(false, true)) {
+        val receiver = ForwardText("ab", null)
+        val operation: (Char, Char) -> Char = { acc, char ->
+            receiver.events.add("op:${acc.code}:${char.code}")
+            error("reduce:callback")
+        }
+        try {
+            if (nullable) receiver.reduceOrNull(operation) else receiver.reduce(operation)
+        } catch (error: IllegalStateException) { println(error.message) }
+        println(receiver.events)
+    }
+    fun reduceForwardReturn(): String {
+        "ab".reduce { _, _ -> return "reduce:nonlocal" }
+        return "missed"
+    }
+    fun reduceForwardNullableReturn(): String {
+        "ab".reduceOrNull { _, _ -> return "reduceOrNull:nonlocal" }
+        return "missed"
+    }
+    println(reduceForwardReturn())
+    println(reduceForwardNullableReturn())
 }
 
 private fun caseEdgeStringHOFTakeDropWhile() {
@@ -2907,6 +3125,58 @@ private fun caseEdgeKotlinTextReduceRightIndexedOrNullEdgeCases() {
     println(EdgeKotlinTextReduceRightIndexedOrNullEdgeCasesreduceFromSequence("abc") ?: 'x')
     println("abcd".reduceRightIndexedOrNull { index, ch, acc -> if (index == 0) ch else acc } ?: 'x')
     println("".reduceRightIndexedOrNull { index, ch, acc -> if (index == 0) ch else acc } ?: 'x')
+    class IndexedRightText(initial: String) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (pair in listOf("abc" to "abcz", "abcd" to "a", "abc" to "abc", "\u0000" to "", "\u0000a" to "\u0000a", "" to "z")) {
+        for (nullable in listOf(false, true)) {
+            val receiver = IndexedRightText(pair.first)
+            var calls = 0
+            val operation: (Int, Char, Char) -> Char = { index, char, acc ->
+                receiver.events.add("op:$index:${char.code}:${acc.code}")
+                if (calls++ == 0) receiver.value = pair.second
+                char
+            }
+            try {
+                val result = if (nullable) receiver.reduceRightIndexedOrNull(operation) else receiver.reduceRightIndexed(operation)
+                println(result?.code)
+            } catch (_: IndexOutOfBoundsException) {
+                println("reduceRightIndexed:index-error")
+            } catch (error: UnsupportedOperationException) {
+                println(error.message)
+            }
+            println(receiver.events)
+        }
+    }
+    for (nullable in listOf(false, true)) {
+        val receiver = IndexedRightText("ab")
+        val operation: (Int, Char, Char) -> Char = { index, char, acc ->
+            receiver.events.add("op:$index:${char.code}:${acc.code}")
+            error("reduceRightIndexed:callback")
+        }
+        try {
+            if (nullable) receiver.reduceRightIndexedOrNull(operation) else receiver.reduceRightIndexed(operation)
+        } catch (error: IllegalStateException) { println(error.message) }
+        println(receiver.events)
+    }
+    fun reduceRightIndexedReturn(): String {
+        "ab".reduceRightIndexed { _, _, _ -> return "reduceRightIndexed:nonlocal" }
+        return "missed"
+    }
+    fun reduceRightIndexedNullableReturn(): String {
+        "ab".reduceRightIndexedOrNull { _, _, _ -> return "reduceRightIndexedOrNull:nonlocal" }
+        return "missed"
+    }
+    println(reduceRightIndexedReturn())
+    println(reduceRightIndexedNullableReturn())
 }
 
 fun EdgeKotlinTextReduceRightOrNullEdgeCasesreduceFromSequence(value: CharSequence): Char? {
@@ -2917,6 +3187,58 @@ private fun caseEdgeKotlinTextReduceRightOrNullEdgeCases() {
     println(EdgeKotlinTextReduceRightOrNullEdgeCasesreduceFromSequence("abc") ?: 'x')
     println("abcd".reduceRightOrNull { ch, acc -> if (ch == 'a') ch else acc } ?: 'x')
     println("".reduceRightOrNull { ch, acc -> if (ch == 'a') ch else acc } ?: 'x')
+    class RightText(initial: String) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (pair in listOf("abc" to "abcz", "abcd" to "a", "abc" to "abc", "\u0000" to "", "\u0000a" to "\u0000a", "" to "z")) {
+        for (nullable in listOf(false, true)) {
+            val receiver = RightText(pair.first)
+            var calls = 0
+            val operation: (Char, Char) -> Char = { char, acc ->
+                receiver.events.add("op:${char.code}:${acc.code}")
+                if (calls++ == 0) receiver.value = pair.second
+                char
+            }
+            try {
+                val result = if (nullable) receiver.reduceRightOrNull(operation) else receiver.reduceRight(operation)
+                println(result?.code)
+            } catch (_: IndexOutOfBoundsException) {
+                println("reduceRight:index-error")
+            } catch (error: UnsupportedOperationException) {
+                println(error.message)
+            }
+            println(receiver.events)
+        }
+    }
+    for (nullable in listOf(false, true)) {
+        val receiver = RightText("ab")
+        val operation: (Char, Char) -> Char = { char, acc ->
+            receiver.events.add("op:${char.code}:${acc.code}")
+            error("reduceRight:callback")
+        }
+        try {
+            if (nullable) receiver.reduceRightOrNull(operation) else receiver.reduceRight(operation)
+        } catch (error: IllegalStateException) { println(error.message) }
+        println(receiver.events)
+    }
+    fun reduceRightReturn(): String {
+        "ab".reduceRight { _, _ -> return "reduceRight:nonlocal" }
+        return "missed"
+    }
+    fun reduceRightNullableReturn(): String {
+        "ab".reduceRightOrNull { _, _ -> return "reduceRightOrNull:nonlocal" }
+        return "missed"
+    }
+    println(reduceRightReturn())
+    println(reduceRightNullableReturn())
 }
 
 fun EdgeKotlinTextSumByEdgeCasessumFromSequence(value: CharSequence): Int {
@@ -3018,6 +3340,44 @@ private fun caseEdgeKotlinTextReplaceRangeEdgeCases() {
         println("${e::class.simpleName}")
         println("oob-replaceRange-end")
     }
+    val accessTrace = mutableListOf<String>()
+    fun poison(role: String): CharSequence = object : CharSequence {
+        override val length: Int
+            get() { accessTrace.add("$role:length"); throw IllegalStateException("$role:length") }
+        override fun get(index: Int): Char {
+            accessTrace.add("$role:get:$index")
+            throw IllegalStateException("$role:get")
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+            accessTrace.add("$role:subSequence")
+            throw IllegalStateException("$role:subSequence")
+        }
+        override fun toString(): String {
+            accessTrace.add("$role:toString")
+            throw IllegalStateException("$role:toString")
+        }
+    }
+    val poisonedSource = poison("source")
+    val poisonedReplacement = poison("replacement")
+    fun observeReversed(action: () -> CharSequence) {
+        accessTrace.clear()
+        try {
+            action()
+            println("unexpected")
+        } catch (error: IndexOutOfBoundsException) {
+            println(error.message)
+        } catch (error: IllegalStateException) {
+            println(error.message)
+        }
+        println(accessTrace)
+    }
+    observeReversed { poisonedSource.replaceRange(4, 2, poisonedReplacement) }
+    observeReversed { poisonedSource.replaceRange(4..1, poisonedReplacement) }
+    val utf16: CharSequence = "A😀B"
+    println(utf16.replaceRange(1, 3, StringBuilder("X")).toString())
+    println(utf16.replaceRange(1..2, "X").toString())
+    println(utf16.replaceRange(1, 1, "!").toString())
+    println(utf16.replaceRange(3..2, "!").toString())
 }
 
 fun marker(value: String) {
@@ -3104,6 +3464,63 @@ private fun caseEdgeKotlinTextIndexOfFirstPredicateEdgeCases() {
 
     // via function parameter (CharSequence receiver)
     println(findInParam("hello world"))
+    class IndexedFirstText(initial: String, private val rendered: String?, private val atGet: String?) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            val char = value[index]
+            if (index == 0 && atGet != null) value = atGet
+            return char
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+        override fun toString(): String {
+            events.add("toString")
+            return rendered ?: error("rendered")
+        }
+    }
+    val firstInputs = listOf(
+        Triple("az", "aa", null), Triple("aa", "za", null), Triple("az", null, null),
+        Triple("ab", "ab", "abz"), Triple("abc", "abc", "a"),
+        Triple("", "z", null), Triple("\u0000a", "aa", null), Triple("\uD800x", "x", null)
+    )
+    for ((initial, rendered, atGet) in firstInputs) {
+        val receiver = IndexedFirstText(initial, rendered, atGet)
+        try {
+            println(receiver.indexOfFirst { char ->
+                receiver.events.add("predicate:${char.code}")
+                char == 'z' || char == '\u0000' || char == '\uD800'
+            })
+        } catch (_: IndexOutOfBoundsException) { println("first:index-error") }
+        catch (error: IllegalStateException) { println(error.message) }
+        println(receiver.events)
+    }
+    for (replacement in listOf("abz", "a")) {
+        val receiver = IndexedFirstText("ab", "ab", null)
+        try {
+            println(receiver.indexOfFirst { char ->
+                receiver.events.add("predicate:${char.code}")
+                if (char == 'a') receiver.value = replacement
+                char == 'z'
+            })
+        } catch (_: IndexOutOfBoundsException) { println("first:index-error") }
+        println(receiver.events)
+    }
+    val failure = IndexedFirstText("ab", "ab", null)
+    try {
+        failure.indexOfFirst { char ->
+            failure.events.add("predicate:${char.code}")
+            error("first:callback")
+        }
+    } catch (error: IllegalStateException) { println(error.message) }
+    println(failure.events)
+    fun indexedFirstNonlocal(): String {
+        "ab".indexOfFirst { if (it == 'a') return "first:nonlocal"; false }
+        return "missed"
+    }
+    println(indexedFirstNonlocal())
 }
 
 fun firstAny(value: CharSequence, chars: CharArray, start: Int, ignore: Boolean): Int {
@@ -4370,6 +4787,62 @@ private fun caseTextReduceOrNull() {
     println(reduceEdgeCharSequenceOrNull("abc") ?: 'x')
     println("abcd".reduceOrNull { acc, ch -> if (acc == 'a') acc else ch } ?: 'x')
     println("".reduceOrNull { acc, ch -> acc } ?: 'x')
+    class IndexedForwardText(initial: String, private val atZero: String?) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            val char = value[index]
+            if (index == 0 && atZero != null) value = atZero
+            return char
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    val scenarios = listOf(
+        Triple("ab", "abz", null), Triple("abc", "a", null), Triple("abc", "", null),
+        Triple("ab", null, "abz"), Triple("abc", null, "a"), Triple("abc", null, null),
+        Triple("\u0000", null, null), Triple("a\u0000", null, null), Triple("", "z", null)
+    )
+    for ((initial, atZero, atCallback) in scenarios) {
+        for (nullable in listOf(false, true)) {
+            val receiver = IndexedForwardText(initial, atZero)
+            var calls = 0
+            val operation: (Int, Char, Char) -> Char = { index, acc, char ->
+                receiver.events.add("op:$index:${acc.code}:${char.code}")
+                if (calls++ == 0 && atCallback != null) receiver.value = atCallback
+                char
+            }
+            try {
+                val result = if (nullable) receiver.reduceIndexedOrNull(operation) else receiver.reduceIndexed(operation)
+                println(result?.code)
+            } catch (_: IndexOutOfBoundsException) { println("reduceIndexed:index-error") }
+            catch (error: UnsupportedOperationException) { println(error.message) }
+            println(receiver.events)
+        }
+    }
+    for (nullable in listOf(false, true)) {
+        val receiver = IndexedForwardText("ab", null)
+        val operation: (Int, Char, Char) -> Char = { index, acc, char ->
+            receiver.events.add("op:$index:${acc.code}:${char.code}")
+            error("reduceIndexed:callback")
+        }
+        try {
+            if (nullable) receiver.reduceIndexedOrNull(operation) else receiver.reduceIndexed(operation)
+        } catch (error: IllegalStateException) { println(error.message) }
+        println(receiver.events)
+    }
+    fun reduceIndexedForwardReturn(): String {
+        "ab".reduceIndexed { _, _, _ -> return "reduceIndexed:nonlocal" }
+        return "missed"
+    }
+    fun reduceIndexedForwardNullableReturn(): String {
+        "ab".reduceIndexedOrNull { _, _, _ -> return "reduceIndexedOrNull:nonlocal" }
+        return "missed"
+    }
+    println(reduceIndexedForwardReturn())
+    println(reduceIndexedForwardNullableReturn())
 }
 
 private fun caseTextIndexOfAnyDefaults() {
@@ -4399,7 +4872,20 @@ private fun caseCharCodePropertyAndSameNamedExtension() {
 
 private fun classifyISOControl(c: Char): Boolean = c.isISOControl()
 
+private fun sharedISOControlProbe() {
+    var count = 0
+    var sum = 0
+    for (code in 0..65535) {
+        val actual = code.toChar().isISOControl()
+        val expected = code <= 0x1F || code in 0x7F..0x9F
+        check(actual == expected)
+        if (actual) { count++; sum += code }
+    }
+    println("$count:$sum")
+}
+
 private fun caseCharISOControlBoundaries() {
+    sharedISOControlProbe()
     println(classifyISOControl('\u0000'))
     println(classifyISOControl('\u001f'))
     println(classifyISOControl(' '))
@@ -4422,12 +4908,124 @@ private fun caseCharSequenceComparatorMinimum() {
     val source: CharSequence = "cab"
     val empty: CharSequence = ""
     val absent: CharSequence? = null
+    class ComparatorMaxText(initial: String, private val atZero: String?) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            val char = value[index]
+            if (index == 0 && atZero != null) value = atZero
+            return char
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    val maxScenarios = listOf(
+        Triple("cd", "cdz", null), Triple("cde", "c", null),
+        Triple("cd", null, "cdz"), Triple("cde", null, "c"),
+        Triple("bacb", null, null), Triple("\u0000", null, null),
+        Triple("a\u0000", null, null), Triple("", "z", null)
+    )
+    for ((initial, atZero, atCompare) in maxScenarios) {
+        for (nullable in listOf(false, true)) {
+            val receiver = ComparatorMaxText(initial, atZero)
+            var calls = 0
+            val comparator = Comparator<Char> { current, element ->
+                receiver.events.add("cmp:${current.code}:${element.code}")
+                if (calls++ == 0 && atCompare != null) receiver.value = atCompare
+                current.compareTo(element)
+            }
+            try {
+                val result = if (nullable) receiver.maxWithOrNull(comparator) else receiver.maxWith(comparator)
+                println(result?.code)
+            } catch (_: IndexOutOfBoundsException) { println("maxWith:index-error") }
+            catch (error: NoSuchElementException) { println("maxWith:empty:${error.message}") }
+            println(receiver.events)
+        }
+    }
+    for (nullable in listOf(false, true)) {
+        val receiver = ComparatorMaxText("baC", null)
+        val ties = Comparator<Char> { current, element ->
+            receiver.events.add("cmp:${current.code}:${element.code}")
+            0
+        }
+        println((if (nullable) receiver.maxWithOrNull(ties) else receiver.maxWith(ties))?.code)
+        println(receiver.events)
+        val failure = ComparatorMaxText("ab", null)
+        val throwing = Comparator<Char> { current, element ->
+            failure.events.add("cmp:${current.code}:${element.code}")
+            error("maxWith:callback")
+        }
+        try {
+            if (nullable) failure.maxWithOrNull(throwing) else failure.maxWith(throwing)
+        } catch (error: IllegalStateException) { println(error.message) }
+        println(failure.events)
+    }
+    val wideMax = Comparator<Any> { current, element -> current.toString().compareTo(element.toString()) }
+    val wideText: CharSequence = "cab"
+    println(wideText.maxWith(wideMax))
+    println(wideText.maxWithOrNull(wideMax))
     println(source.minWith(narrow))
     println(source.minWithOrNull(wide))
     println("cab".minWith(wide))
     println(empty.minWithOrNull(narrow))
     println(absent?.minWith(wide))
     println(selectedLocalMin(source, narrow))
+    class ComparatorMinText(initial: String, private val atZero: String?) : CharSequence {
+        var value = initial
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            val char = value[index]
+            if (index == 0 && atZero != null) value = atZero
+            return char
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    val scenarios = listOf(
+        Triple("cd", "cda", null), Triple("cde", "c", null),
+        Triple("cd", null, "cda"), Triple("cde", null, "c"),
+        Triple("bacb", null, null), Triple("\u0000", null, null),
+        Triple("a\u0000", null, null), Triple("", "z", null)
+    )
+    for ((initial, atZero, atCompare) in scenarios) {
+        for (nullable in listOf(false, true)) {
+            val receiver = ComparatorMinText(initial, atZero)
+            var calls = 0
+            val comparator = Comparator<Char> { current, element ->
+                receiver.events.add("cmp:${current.code}:${element.code}")
+                if (calls++ == 0 && atCompare != null) receiver.value = atCompare
+                current.compareTo(element)
+            }
+            try {
+                val result = if (nullable) receiver.minWithOrNull(comparator) else receiver.minWith(comparator)
+                println(result?.code)
+            } catch (_: IndexOutOfBoundsException) { println("minWith:index-error") }
+            catch (error: NoSuchElementException) { println("minWith:empty:${error.message}") }
+            println(receiver.events)
+        }
+    }
+    for (nullable in listOf(false, true)) {
+        val receiver = ComparatorMinText("baC", null)
+        val ties = Comparator<Char> { current, element ->
+            receiver.events.add("cmp:${current.code}:${element.code}")
+            0
+        }
+        println((if (nullable) receiver.minWithOrNull(ties) else receiver.minWith(ties))?.code)
+        println(receiver.events)
+        val failure = ComparatorMinText("ab", null)
+        val throwing = Comparator<Char> { current, element ->
+            failure.events.add("cmp:${current.code}:${element.code}")
+            error("minWith:callback")
+        }
+        try {
+            if (nullable) failure.minWithOrNull(throwing) else failure.minWith(throwing)
+        } catch (error: IllegalStateException) { println(error.message) }
+        println(failure.events)
+    }
 }
 
 private fun caseBitCountFunctionsExecuteThroughBundledKotlin() {
