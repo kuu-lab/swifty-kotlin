@@ -73,6 +73,35 @@ struct CatchTypeResolutionLeanTests {
         #expect(ctx.sourceManager.slice(nonThrowable) == "catch (e: Alias.NonThrowable) {}")
     }
 
+    @Test(arguments: [
+        ("T : Throwable", "T", ["KSWIFTK-SEMA-REIFIED"]),
+        ("T", "T", ["KSWIFTK-SEMA-0413", "KSWIFTK-SEMA-REIFIED"]),
+        ("T : Throwable?", "T", ["KSWIFTK-SEMA-0413", "KSWIFTK-SEMA-REIFIED"]),
+        ("reified T : Throwable", "T?", ["KSWIFTK-SEMA-0413"]),
+        ("T : Throwable", "T?", ["KSWIFTK-SEMA-0413", "KSWIFTK-SEMA-REIFIED"]),
+    ])
+    func catchTypeParametersRequireReificationAndNonNullability(
+        parameter: String, caught: String, codes: [String]
+    ) throws {
+        let inline = parameter.hasPrefix("reified ") ? "inline " : ""
+        let ctx = try semaContext(
+            from: "\(inline)fun <\(parameter)> probe(): Int = try { 1 } catch (e: \(caught)) { 2 }",
+            expecting: codes.map { .error($0) },
+            includeStdlib: false
+        )
+        #expect(ctx.errorDiagnostics.map(\.code) == codes)
+    }
+
+    @Test(arguments: [
+        "inline fun <reified T : Throwable> probe(): Int = try { 1 } catch (e: T) { 2 }",
+        "fun probe(): Int = try { 1 } catch (e: Throwable) { 2 }",
+        "typealias T = Throwable; fun probe(): Int = try { 1 } catch (e: T) { 2 }",
+    ])
+    func reifiedAndNominalCatchTypesRemainValid(source: String) throws {
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+    }
+
     @Test func missingCatchTypeRecoversWithAny() throws {
         let ctx = try semaContext(
             from: "fun probe() { try {} catch (e) {} }",

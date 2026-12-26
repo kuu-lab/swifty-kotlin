@@ -25,7 +25,7 @@ final class JVMCodegenPhase: CompilerPhase {
             if ctx.options.stdlibOnly {
                 let coverage = try JVMStdlibCoverage.report(program, classFiles: [(program.internalClassName + ".class", classFile)] + classes)
                 classes.append(("META-INF/kswiftk-stdlib-coverage.json", coverage))
-                classes += JVMBuiltins.resources()
+                classes += (try JVMBuiltins.resources(for: program))
                 let sources = ctx.sourceManager.fileIDs().filter { ctx.sourceManager.origin(of: $0) == .user }.map { file in
                     let path = ctx.sourceManager.path(of: file)
                     return path.components(separatedBy: "/Stdlib/").last ?? path
@@ -164,7 +164,7 @@ final class JVMCodegenPhase: CompilerPhase {
         let classFile = try JVMClassFile.emit(program, target: options.jvmTarget, classIndex: classIndex)
         let classes = try emitClasses(program.classes, in: program, target: options.jvmTarget, classIndex: classIndex)
         return [(program.internalClassName + ".class", classFile)] + classes
-            + JVMBuiltins.resources() + [moduleEntry(for: program)]
+            + (try JVMBuiltins.resources(for: program)) + [moduleEntry(for: program)]
     }
 
     private func emitClasses(

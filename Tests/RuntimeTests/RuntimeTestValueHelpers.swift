@@ -138,3 +138,37 @@ func runtimeTestListElements(_ listRaw: Int) -> [Int] {
         kk_list_get(listRaw, index)
     }
 }
+
+/// File-backed fixture for exercising production OutputStream sink bridges.
+final class RuntimeFileHandleOutputStreamSink: RuntimeOutputStreamSink {
+    private let fileHandle: FileHandle
+    private var closed: Bool
+
+    init(fileHandle: FileHandle) {
+        self.fileHandle = fileHandle
+        self.closed = false
+    }
+
+    func write(_ data: Data) throws {
+        guard !closed else { return }
+        try fileHandle.write(contentsOf: data)
+    }
+
+    func flush() throws {
+        guard !closed else { return }
+        try fileHandle.synchronize()
+    }
+
+    func close() {
+        guard !closed else { return }
+        try? fileHandle.close()
+        closed = true
+    }
+
+    func closeThrowing() throws {
+        guard !closed else { return }
+        defer { closed = true }
+        try fileHandle.close()
+    }
+
+}

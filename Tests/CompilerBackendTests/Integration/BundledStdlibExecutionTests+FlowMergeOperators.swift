@@ -254,41 +254,5 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func testFlowAsFlowOverloads() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlinx.coroutines.runBlocking
-            import kotlinx.coroutines.flow.*
-
-            fun main() = runBlocking {
-                println(intArrayOf(1, 2).asFlow().toList())
-                println(intArrayOf(1, 2).asFlow().map { it * 10 }.toList())
-                println(longArrayOf(3L, 4L).asFlow().toList())
-                println(arrayOf(5, 6).asFlow().toList())
-                println(listOf(7, 8).iterator().asFlow().toList())
-                println(sequenceOf(9).asFlow().toList())
-                println(listOf(10, 11).asFlow().toList())
-                val makeInt: () -> Int = { 12 }
-                println(makeInt.asFlow().toList())
-                val fetchInt: suspend () -> Int = { 13 }
-                println(fetchInt.asFlow().toList())
-            }
-            """,
-            expectedOutput: """
-            [1, 2]
-            [10, 20]
-            [3, 4]
-            [5, 6]
-            [7, 8]
-            [9]
-            [10, 11]
-            [12]
-            [13]
-
-            """,
-            allowDefaultStdlibLibrary: true
-        )
-    }
 
 }

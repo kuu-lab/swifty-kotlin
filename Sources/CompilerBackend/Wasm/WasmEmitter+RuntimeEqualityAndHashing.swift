@@ -620,6 +620,23 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
     }
 
+    /// Wasm's stable identity is its existing raw identity word. The public
+    /// native identityHashCode ABI additionally maps both null representations
+    /// to zero. No heap-address guessing or structural hashing is needed.
+    static func emitNativeIdentityHashBody(_ code: inout WasmCode) {
+        code.localGet(0)
+        code.op(WasmOpcode.i64Eqz)
+        code.localGet(0)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf(result: .i64)
+        code.i64Const(0)
+        code.elseBranch()
+        emitIdentityHashBody(&code)
+        code.end()
+    }
+
     static func emitObjToStringBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext
@@ -697,12 +714,22 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
         code.op(WasmOpcode.return)
         code.end()
-        // String: h = 31*h + byte (JVM folds UTF-16 chars; our storage is
-        // UTF-8 — equal strings still hash equal, only the value differs).
+        // Match the Kotlin String hash by folding UTF-16 code units and
+        // narrowing the result to the signed Int ABI.
         code.localGet(tidL)
         code.i64Const(L.stringTypeID)
         code.op(WasmOpcode.i64Eq)
         code.openIf()
+        let record = argumentCount + 5
+        func beginHashStep(_ code: inout WasmCode) {
+            code.localGet(hL)
+            code.i64Const(31)
+            code.op(WasmOpcode.i64Mul)
+        }
+        func endHashStep(_ code: inout WasmCode) {
+            code.op(WasmOpcode.i64Add)
+            code.localSet(hL)
+        }
         emitLoadAt(&code, baseLocal: 0, byteOffset: 0)
         code.localSet(dL)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
@@ -715,28 +742,51 @@ extension WasmRuntimeHelpers {
         code.openLoop()
         code.localGet(iL)
         code.localGet(lenL)
-        code.op(WasmOpcode.i64GeS)
+        code.op(WasmOpcode.i64GeU)
         code.brIf(1)
-        code.localGet(hL)
-        code.i64Const(31)
-        code.op(WasmOpcode.i64Mul)
         code.localGet(dL)
-        code.op(WasmOpcode.i32WrapI64)
+        code.localGet(lenL)
         code.localGet(iL)
-        code.op(WasmOpcode.i32WrapI64)
-        code.op(WasmOpcode.i32Add)
-        code.i32Load8U()
-        code.op(WasmOpcode.i64ExtendI32U)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(hL)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_read_wtf8_scalar", 3)
+        code.localTee(record)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        // Malformed legacy bytes have no valid UTF-16 code unit. Continue
+        // deterministically one byte at a time without reading beyond them.
+        code.i64Const((1 << 32) | 0xFFFD)
+        code.localSet(record)
+        code.end()
+        code.localGet(record)
+        code.i64Const(32)
+        code.op(WasmOpcode.i64ShrU)
+        code.i64Const(4)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        beginHashStep(&code)
+        emitUTF16Surrogate(&code, record: record, low: false)
+        endHashStep(&code)
+        beginHashStep(&code)
+        emitUTF16Surrogate(&code, record: record, low: true)
+        endHashStep(&code)
+        code.elseBranch()
+        beginHashStep(&code)
+        code.localGet(record)
+        code.i64Const(0xFFFF_FFFF)
+        code.op(WasmOpcode.i64And)
+        endHashStep(&code)
+        code.end()
         code.localGet(iL)
-        code.i64Const(1)
+        code.localGet(record)
+        code.i64Const(32)
+        code.op(WasmOpcode.i64ShrU)
         code.op(WasmOpcode.i64Add)
         code.localSet(iL)
         code.br(0)
         code.end()
         code.end()
         code.localGet(hL)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i64ExtendI32S)
         code.op(WasmOpcode.return)
         code.end()
         code.localGet(tidL)

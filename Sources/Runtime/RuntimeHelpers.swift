@@ -522,11 +522,13 @@ func runtimeAllocateTimeoutCancellationException(timeoutMillis: Int) -> Int {
     ))
 }
 
-func tryCast<T: AnyObject>(_ ptr: UnsafeMutableRawPointer, to _: T.Type) -> T? {
+func runtimeObjectAtRegisteredPointer(_ ptr: UnsafeMutableRawPointer) -> AnyObject {
     let normalized = runtimePrimitiveBoxBasePointer(from: Int(bitPattern: ptr)) ?? ptr
-    let unmanaged = Unmanaged<AnyObject>.fromOpaque(normalized)
-    let anyObject = unmanaged.takeUnretainedValue()
-    return anyObject as? T
+    return Unmanaged<AnyObject>.fromOpaque(normalized).takeUnretainedValue()
+}
+
+func tryCast<T: AnyObject>(_ ptr: UnsafeMutableRawPointer, to _: T.Type) -> T? {
+    runtimeObjectAtRegisteredPointer(ptr) as? T
 }
 
 /// Kotlin `StringBuilder.appendRange` and `CharSequence` use UTF-16 code unit indexing.

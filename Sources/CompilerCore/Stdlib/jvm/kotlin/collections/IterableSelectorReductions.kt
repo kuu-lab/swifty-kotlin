@@ -3,6 +3,7 @@
 package kotlin.collections
 
 public inline fun <T> Iterable<T>.count(predicate: (T) -> Boolean): Int {
+    if (this is Collection<*> && isEmpty()) return 0
     var count = 0
     for (element in this) {
         if (predicate(element)) {

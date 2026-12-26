@@ -19,11 +19,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 // anything that is not a real scope, so a Kotlin-object TestScope would
 // crash on the first builder call.
 //
-// `testScheduler`, `currentTime` and `backgroundScope` are registered as
-// synthetic member *properties* on the handle type (upstream declares them
-// `val TestScope.x` extensions), routing through the same `kk_` bridge as
-// `isActive`. Extension properties also use the bound implicit receiver,
-// including when it is captured by a nested lambda.
+// `testScheduler` and `backgroundScope` are still synthetic member
+// properties on the handle type. The upstream currentTime extension below
+// owns its real package declaration and forwards the same clock ABI.
+// Extension properties also use the bound implicit receiver, including
+// when it is captured by a nested lambda.
 // `backgroundScope` is degraded to an alias of the
 // test scope itself (`__kk_identity` returns the same handle) until scopes
 // grow a separately cancellable child list.
@@ -34,6 +34,13 @@ private external fun kkTestScopeNewWithContext(context: CoroutineContext): TestS
 @ExperimentalCoroutinesApi
 public fun TestScope(context: CoroutineContext = EmptyCoroutineContext): TestScope =
     kkTestScopeNewWithContext(context)
+
+@KsSymbolName("kk_test_scope_current_time")
+private external fun readTestScopeCurrentTime(scope: TestScope): Long
+
+@ExperimentalCoroutinesApi
+public val TestScope.currentTime: Long
+    get() = readTestScopeCurrentTime(this)
 
 @ExperimentalCoroutinesApi
 public fun TestScope.advanceTimeBy(delayTimeMillis: Long) {
