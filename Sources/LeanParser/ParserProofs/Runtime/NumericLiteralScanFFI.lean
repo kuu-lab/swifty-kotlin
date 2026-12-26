@@ -1,4 +1,4 @@
-import ParserProofs.NumericLiteralScan
+import ParserProofs.LiteralScanAndTemplatePlans
 
 set_option warningAsError true
 

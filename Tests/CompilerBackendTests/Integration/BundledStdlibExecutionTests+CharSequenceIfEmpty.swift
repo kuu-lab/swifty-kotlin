@@ -3,10 +3,6 @@ import Testing
 extension BundledStdlibExecutionTests {
     @Test
     func testCharSequenceIfEmptyAvoidsGetWithSourceInjection() throws {
-        try assertCharSequenceIfEmpty(allowDefaultStdlibLibrary: false)
-    }
-
-    private func assertCharSequenceIfEmpty(allowDefaultStdlibLibrary: Bool) throws {
         try compileAndRunKotlin(
             """
             class CountingCharSequence(private val value: String) : CharSequence {
@@ -54,7 +50,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "true\n1\n0\ntrue\n1\n0\ntrue\ntrue\n",
             moduleName: "CharSequenceIfEmptyLengthOnly",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }

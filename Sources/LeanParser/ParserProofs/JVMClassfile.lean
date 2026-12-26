@@ -1,7 +1,7 @@
 import Init.Data.Array.BinSearch
 import Init.Data.Array.QSort
 import Init.Omega
-import Std.Data.HashSet
+import Std.Data.HashSet.Lemmas
 
 set_option warningAsError true
 

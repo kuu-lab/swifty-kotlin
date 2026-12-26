@@ -1,8 +1,51 @@
-private func runtimeKCallableVisibilityOrdinal(_ visibility: Visibility) -> Int64 {
-    Int64(visibility.kCallableOrdinal)
-}
-
 extension KIRLoweringDriver {
+
+    private func emitCallableVisibility(
+        _ visibility: Visibility, on handle: KIRExprID, intType: TypeID,
+        arena: KIRArena, interner: StringInterner, body: inout KIRLoweringEmitContext
+    ) {
+        let ordinal = Int64(visibility.kCallableOrdinal)
+        let expr = arena.appendExpr(.intLiteral(ordinal), type: intType)
+        body.append(.constValue(result: expr, value: .intLiteral(ordinal)))
+        body.append(.call(
+            callee: interner.intern("__kk_kcallable_set_visibility"),
+            arguments: [handle, expr], result: nil, canThrow: false
+        ))
+    }
+
+    private func emitCallableReturnType(
+        _ kType: KIRExprID, on handle: KIRExprID,
+        interner: StringInterner, body: inout KIRLoweringEmitContext
+    ) {
+        body.append(.call(
+            callee: interner.intern("__kk_kcallable_register_return_type"),
+            arguments: [handle, kType], result: nil, canThrow: false
+        ))
+    }
+
+    private func emitCallableReferenceDescription(
+        name: InternedString, targetSymbol: SymbolID, signature: FunctionSignature,
+        on handle: KIRExprID, sema: SemaModule, arena: KIRArena,
+        interner: StringInterner, body: inout KIRLoweringEmitContext
+    ) {
+        let functionType = sema.types.make(.functionType(FunctionType(
+            contextReceivers: signature.contextReceiverTypes,
+            receiver: signature.receiverType,
+            params: signature.parameterTypes,
+            returnType: signature.returnType,
+            isSuspend: signature.isSuspend
+        )))
+        lambdaLowerer.emitFunctionDescription(
+            value: handle,
+            description: lambdaLowerer.functionReferenceDescription(
+                name: name, type: functionType, targetSymbol: targetSymbol,
+                sema: sema, interner: interner
+            ),
+            identity: false,
+            sema: sema, arena: arena, interner: interner,
+            instructions: &body.instructions
+        )
+    }
 
     func lowerConstructor(
         ctorSymbol: SymbolID,
@@ -672,9 +715,7 @@ extension KIRLoweringDriver {
 
             if let slotSymbol = ctx.enumEntryStorageSlots[fieldSymbol] {
                 let slotType = sema.symbols.propertyType(for: fieldSymbol) ?? sema.types.anyType
-                let slotRef = arena.appendExpr(.symbolRef(slotSymbol), type: slotType)
-                body.append(.constValue(result: slotRef, value: .symbolRef(slotSymbol)))
-                body.append(.copy(from: delegateValue, to: slotRef))
+                emitEnumSlotStore(delegateValue, to: slotSymbol, type: slotType, arena: arena, body: &body)
                 continue
             }
 
@@ -822,8 +863,9 @@ extension KIRLoweringDriver {
             return
         }
 
+        guard prop.explicitBackingField != nil || prop.initializer != nil else { return }
+        let targetSymbol = sema.symbols.backingFieldSymbol(for: propSymbol) ?? propSymbol
         if let explicitField = prop.explicitBackingField {
-            let targetSymbol = sema.symbols.backingFieldSymbol(for: propSymbol) ?? propSymbol
             let backingFieldType = sema.symbols.propertyType(for: targetSymbol) ?? sema.types.anyType
             if let initializer = explicitField.initializer,
                !isDefaultFieldInitializer(initializer, fieldType: backingFieldType, shared: shared)
@@ -838,22 +880,9 @@ extension KIRLoweringDriver {
                     shared: shared, body: &body
                 )
             }
-            if let initExpr = prop.initializer {
-                let propType = sema.symbols.propertyType(for: propSymbol) ?? sema.types.anyType
-                if !isDefaultFieldInitializer(initExpr, fieldType: propType, shared: shared) {
-                    let propInitValue = lowerPropertyInitializerValue(initExpr, shared: shared, emit: &body)
-                    emitFieldStore(
-                        propSymbol: propSymbol, targetSymbol: targetSymbol,
-                        value: propInitValue, valueType: propType,
-                        shared: shared, body: &body
-                    )
-                }
-            }
-            return
         }
 
         guard let initExpr = prop.initializer else { return }
-        let targetSymbol = sema.symbols.backingFieldSymbol(for: propSymbol) ?? propSymbol
         let propType = sema.symbols.propertyType(for: propSymbol) ?? sema.types.anyType
         guard !isDefaultFieldInitializer(initExpr, fieldType: propType, shared: shared) else { return }
         let initValue = lowerPropertyInitializerValue(
@@ -908,22 +937,31 @@ extension KIRLoweringDriver {
         )
     }
 
+    private func emitNullFieldSentinel(
+        propSymbol: SymbolID, targetSymbol: SymbolID, valueType: TypeID,
+        shared: KIRLoweringSharedContext, body: inout KIRLoweringEmitContext
+    ) {
+        let nullExpr = shared.arena.appendExpr(.null, type: valueType)
+        body.append(.constValue(result: nullExpr, value: .null))
+        emitFieldStore(
+            propSymbol: propSymbol, targetSymbol: targetSymbol,
+            value: nullExpr, valueType: valueType,
+            shared: shared, body: &body
+        )
+    }
+
     private func emitLateinitFieldSentinels(
         classDecl: ClassDecl,
         shared: KIRLoweringSharedContext,
         body: inout KIRLoweringEmitContext
     ) {
         let sema = shared.sema
-        let arena = shared.arena
         for propSymbol in lateinitSentinelPropertySymbols(classDecl.memberProperties, shared: shared) {
             let targetSymbol = sema.symbols.backingFieldSymbol(for: propSymbol) ?? propSymbol
             let propType = sema.symbols.propertyType(for: propSymbol) ?? sema.types.anyType
-            let nullExpr = arena.appendExpr(.null, type: propType)
-            body.append(.constValue(result: nullExpr, value: .null))
-            emitFieldStore(
+            emitNullFieldSentinel(
                 propSymbol: propSymbol, targetSymbol: targetSymbol,
-                value: nullExpr, valueType: propType,
-                shared: shared, body: &body
+                valueType: propType, shared: shared, body: &body
             )
         }
     }
@@ -936,21 +974,26 @@ extension KIRLoweringDriver {
         body: inout KIRLoweringEmitContext
     ) {
         let sema = shared.sema
-        let arena = shared.arena
         for propSymbol in nullInitializerPropertySymbols(classDecl.memberProperties, shared: shared) {
             let targetSymbol = sema.symbols.backingFieldSymbol(for: propSymbol) ?? propSymbol
             let fieldType = sema.symbols.propertyType(for: propSymbol) ?? sema.types.anyType
             guard KIRDefaultFieldInitializer.isDefaultValue(.null, for: fieldType, types: sema.types) else {
                 continue
             }
-            let nullExpr = arena.appendExpr(.null, type: fieldType)
-            body.append(.constValue(result: nullExpr, value: .null))
-            emitFieldStore(
+            emitNullFieldSentinel(
                 propSymbol: propSymbol, targetSymbol: targetSymbol,
-                value: nullExpr, valueType: fieldType,
-                shared: shared, body: &body
+                valueType: fieldType, shared: shared, body: &body
             )
         }
+    }
+
+    func emitEnumSlotStore(
+        _ value: KIRExprID, to slotSymbol: SymbolID, type: TypeID,
+        arena: KIRArena, body: inout KIRLoweringEmitContext
+    ) {
+        let slotRef = arena.appendExpr(.symbolRef(slotSymbol), type: type)
+        body.append(.constValue(result: slotRef, value: .symbolRef(slotSymbol)))
+        body.append(.copy(from: value, to: slotRef))
     }
 
     private func emitFieldStore(
@@ -964,9 +1007,7 @@ extension KIRLoweringDriver {
         let sema = shared.sema
         let arena = shared.arena
         if let slotSymbol = ctx.enumEntryStorageSlots[propSymbol] {
-            let slotRef = arena.appendExpr(.symbolRef(slotSymbol), type: valueType)
-            body.append(.constValue(result: slotRef, value: .symbolRef(slotSymbol)))
-            body.append(.copy(from: value, to: slotRef))
+            emitEnumSlotStore(value, to: slotSymbol, type: valueType, arena: arena, body: &body)
             return
         }
         if let receiverID = ctx.activeImplicitReceiverExprID(),
@@ -1036,16 +1077,7 @@ extension KIRLoweringDriver {
                     classDecl: classDecl, shared: shared, body: &body
                 )
             }
-            switch secondaryCtor.body {
-            case let .block(exprIDs, _):
-                for exprID in exprIDs {
-                    _ = lowerExpr(exprID, shared: shared, emit: &body)
-                }
-            case let .expr(exprID, _):
-                _ = lowerExpr(exprID, shared: shared, emit: &body)
-            case .unit:
-                break
-            }
+            emitInitBlock(secondaryCtor.body, shared: shared, body: &body)
             break
         }
     }
@@ -1357,47 +1389,17 @@ extension KIRLoweringDriver {
                 result: nil,
                 canThrow: false
             ))
-            let kotlinVisibilityOrdinal = runtimeKCallableVisibilityOrdinal(
-                constructorInfo?.visibility ?? .public
+            emitCallableVisibility(
+                constructorInfo?.visibility ?? .public, on: registrationResult, intType: intType,
+                arena: arena, interner: interner, body: &body
             )
-            let kotlinVisibilityExpr = arena.appendExpr(.intLiteral(kotlinVisibilityOrdinal), type: intType)
-            body.append(.constValue(result: kotlinVisibilityExpr, value: .intLiteral(kotlinVisibilityOrdinal)))
-            body.append(.call(
-                callee: interner.intern("__kk_kcallable_set_visibility"),
-                arguments: [registrationResult, kotlinVisibilityExpr],
-                result: nil,
-                canThrow: false
-            ))
             if let ctorReturnTypeKType {
-                body.append(.call(
-                    callee: interner.intern("__kk_kcallable_register_return_type"),
-                    arguments: [registrationResult, ctorReturnTypeKType],
-                    result: nil,
-                    canThrow: false
-                ))
+                emitCallableReturnType(ctorReturnTypeKType, on: registrationResult, interner: interner, body: &body)
             }
 
-            let ctorFunctionType = sema.types.make(.functionType(FunctionType(
-                contextReceivers: signature.contextReceiverTypes,
-                receiver: signature.receiverType,
-                params: signature.parameterTypes,
-                returnType: signature.returnType,
-                isSuspend: signature.isSuspend
-            )))
-            lambdaLowerer.emitFunctionDescription(
-                value: registrationResult,
-                description: lambdaLowerer.functionReferenceDescription(
-                    name: ctorNameInterned,
-                    type: ctorFunctionType,
-                    targetSymbol: ctorSymbol,
-                    sema: sema,
-                    interner: interner
-                ),
-                identity: false,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &body.instructions
+            emitCallableReferenceDescription(
+                name: ctorNameInterned, targetSymbol: ctorSymbol, signature: signature, on: registrationResult,
+                sema: sema, arena: arena, interner: interner, body: &body
             )
 
             let reflectedParameterTypes = (ownerInfo.kind == .enumClass
@@ -1748,15 +1750,10 @@ extension KIRLoweringDriver {
                         memberCallableMetadataRegistered = true
                     }
                 }
-                let fnVisibilityOrdinal = runtimeKCallableVisibilityOrdinal(childSym.visibility)
-                let fnVisibilityExpr = arena.appendExpr(.intLiteral(fnVisibilityOrdinal), type: intType)
-                body.append(.constValue(result: fnVisibilityExpr, value: .intLiteral(fnVisibilityOrdinal)))
-                body.append(.call(
-                    callee: interner.intern("__kk_kcallable_set_visibility"),
-                    arguments: [kfunctionResult, fnVisibilityExpr],
-                    result: nil,
-                    canThrow: false
-                ))
+                emitCallableVisibility(
+                    childSym.visibility, on: kfunctionResult, intType: intType,
+                    arena: arena, interner: interner, body: &body
+                )
                 // KUU-4423: pin a real KType for `returnType` on handles that
                 // skipped callable-metadata registration — the string
                 // descriptor fallback builds a classifier-less KType that
@@ -1772,34 +1769,11 @@ extension KIRLoweringDriver {
                         interner: interner,
                         instructions: &body.instructions
                     )
-                    body.append(.call(
-                        callee: interner.intern("__kk_kcallable_register_return_type"),
-                        arguments: [kfunctionResult, returnTypeKType],
-                        result: nil,
-                        canThrow: false
-                    ))
+                    emitCallableReturnType(returnTypeKType, on: kfunctionResult, interner: interner, body: &body)
                 }
-                let memberFunctionType = sema.types.make(.functionType(FunctionType(
-                    contextReceivers: signature.contextReceiverTypes,
-                    receiver: signature.receiverType,
-                    params: signature.parameterTypes,
-                    returnType: signature.returnType,
-                    isSuspend: signature.isSuspend
-                )))
-                lambdaLowerer.emitFunctionDescription(
-                    value: kfunctionResult,
-                    description: lambdaLowerer.functionReferenceDescription(
-                        name: fnNameInterned,
-                        type: memberFunctionType,
-                        targetSymbol: childID,
-                        sema: sema,
-                        interner: interner
-                    ),
-                    identity: false,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &body.instructions
+                emitCallableReferenceDescription(
+                    name: fnNameInterned, targetSymbol: childID, signature: signature, on: kfunctionResult,
+                    sema: sema, arena: arena, interner: interner, body: &body
                 )
                 let identityArity = Int64(
                     (childSym.flags.contains(.memberExtension) ? 2 : (signature.receiverType == nil ? 0 : 1))
@@ -1918,15 +1892,10 @@ extension KIRLoweringDriver {
                         instructions: &body.instructions
                     )
                 }
-                let propVisibilityOrdinal = runtimeKCallableVisibilityOrdinal(childSym.visibility)
-                let propVisibilityExpr = arena.appendExpr(.intLiteral(propVisibilityOrdinal), type: intType)
-                body.append(.constValue(result: propVisibilityExpr, value: .intLiteral(propVisibilityOrdinal)))
-                body.append(.call(
-                    callee: interner.intern("__kk_kcallable_set_visibility"),
-                    arguments: [kpropResult, propVisibilityExpr],
-                    result: nil,
-                    canThrow: false
-                ))
+                emitCallableVisibility(
+                    childSym.visibility, on: kpropResult, intType: intType,
+                    arena: arena, interner: interner, body: &body
+                )
                 if let propTypeID = sema.symbols.propertyType(for: childID) {
                     let propReturnTypeKType = lowerKTypeExpr(
                         for: propTypeID,
@@ -1935,12 +1904,7 @@ extension KIRLoweringDriver {
                         interner: interner,
                         instructions: &body.instructions
                     )
-                    body.append(.call(
-                        callee: interner.intern("__kk_kcallable_register_return_type"),
-                        arguments: [kpropResult, propReturnTypeKType],
-                        result: nil,
-                        canThrow: false
-                    ))
+                    emitCallableReturnType(propReturnTypeKType, on: kpropResult, interner: interner, body: &body)
                 }
                 if let propTypeID = sema.symbols.propertyType(for: childID) {
                     lambdaLowerer.emitFunctionDescription(

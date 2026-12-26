@@ -772,6 +772,30 @@ extension DeclTypeChecker {
         }
     }
 
+    private func insertEnumStaticMembers(
+        of ownerSymbol: SymbolID,
+        fqName: @autoclosure () -> [InternedString],
+        into scope: ClassMemberScope,
+        ctx: TypeInferenceContext
+    ) {
+        let sema = ctx.sema
+        let valuesName = ctx.interner.intern("values")
+        for valuesSymbol in sema.symbols.lookupAll(fqName: fqName() + [valuesName]) {
+            guard let values = sema.symbols.symbol(valuesSymbol),
+                  values.kind == .function,
+                  values.flags.contains([.synthetic, .static]),
+                  sema.symbols.parentSymbol(for: valuesSymbol) == ownerSymbol
+            else {
+                continue
+            }
+            scope.insert(valuesSymbol)
+        }
+        for child in sema.symbols.declaredChildren(of: ownerSymbol) {
+            guard let childInfo = sema.symbols.symbol(child), childInfo.kind == .field else { continue }
+            scope.insert(child)
+        }
+    }
+
     private func enclosingClassifierScopeForObject(
         ownerSymbol: SymbolID,
         ctx: TypeInferenceContext
@@ -792,21 +816,7 @@ extension DeclTypeChecker {
             thisType: nil
         )
         if parent.kind == .enumClass {
-            let valuesName = ctx.interner.intern("values")
-            for valuesSymbol in sema.symbols.lookupAll(fqName: parent.fqName + [valuesName]) {
-                guard let values = sema.symbols.symbol(valuesSymbol),
-                      values.kind == .function,
-                      values.flags.contains([.synthetic, .static]),
-                      sema.symbols.parentSymbol(for: valuesSymbol) == parentSymbol
-                else {
-                    continue
-                }
-                classifiers.insert(valuesSymbol)
-            }
-            for child in sema.symbols.declaredChildren(of: parentSymbol) {
-                guard let childInfo = sema.symbols.symbol(child), childInfo.kind == .field else { continue }
-                classifiers.insert(child)
-            }
+            insertEnumStaticMembers(of: parentSymbol, fqName: parent.fqName, into: classifiers, ctx: ctx)
         }
         return classifiers
     }
@@ -964,25 +974,7 @@ extension DeclTypeChecker {
         if let owner = sema.symbols.symbol(ownerSymbol),
            owner.kind == .enumClass
         {
-            let valuesName = ctx.interner.intern("values")
-            for valuesSymbol in sema.symbols.lookupAll(fqName: owner.fqName + [valuesName]) {
-                guard let values = sema.symbols.symbol(valuesSymbol),
-                      values.kind == .function,
-                      values.flags.contains([.synthetic, .static]),
-                      sema.symbols.parentSymbol(for: valuesSymbol) == ownerSymbol
-                else {
-                    continue
-                }
-                classScope.insert(valuesSymbol)
-            }
-
-            for childSymbol in sema.symbols.declaredChildren(of: ownerSymbol) {
-                if let child = sema.symbols.symbol(childSymbol),
-                   child.kind == .field
-                {
-                    classScope.insert(childSymbol)
-                }
-            }
+            insertEnumStaticMembers(of: ownerSymbol, fqName: owner.fqName, into: classScope, ctx: ctx)
         }
 
         return classScope

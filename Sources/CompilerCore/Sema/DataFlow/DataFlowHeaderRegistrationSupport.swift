@@ -245,10 +245,17 @@ extension DataFlowSemaPhase {
         diagnostics: DiagnosticEngine,
         precompiledFiles: Set<FileID> = []
     ) {
-        for pending in symbols.typeParametersPendingBoundConflictCheck() {
+        for pending in symbols.typeParametersPendingDeclaredBoundCheck() {
             if let site = pending.declSite, precompiledFiles.contains(site.start.file) { continue }
             guard let typeParamInfo = symbols.symbol(pending.symbol) else {
                 continue
+            }
+            if let declaredBounds = pending.declaredBounds {
+                Self.checkRepeatedNominalUpperBounds(
+                    typeParamName: typeParamInfo.name, bounds: declaredBounds,
+                    declSite: pending.declSite, symbols: symbols, types: types,
+                    interner: interner, diagnostics: diagnostics
+                )
             }
             Self.checkConflictingClassUpperBounds(
                 typeParamName: typeParamInfo.name,
@@ -272,6 +279,47 @@ extension DataFlowSemaPhase {
                 range: pending.range,
                 allowsTypeParameterArguments: pending.allowsTypeParameterArguments
             )
+        }
+    }
+
+    /// Kotlin rejects a second bound of the same nominal classifier even
+    /// when type arguments or use-site nullability differ. Do not confuse
+    /// another type parameter or a structural function/captured type with
+    /// a nominal classifier; those require different diagnostic policies.
+    static func checkRepeatedNominalUpperBounds(
+        typeParamName: InternedString,
+        bounds: [TypeID],
+        declSite: SourceRange?,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner,
+        diagnostics: DiagnosticEngine
+    ) {
+        enum Classifier: Hashable {
+            case nominal(SymbolID)
+            case builtin(TypeID)
+        }
+        var seen: Set<Classifier> = []
+        var reported: Set<Classifier> = []
+        for bound in bounds {
+            let classifier: Classifier
+            switch types.kind(of: bound) {
+            case let .classType(classType):
+                classifier = .nominal(classType.classSymbol)
+            case .primitive, .stringStruct, .any, .nothing, .unit, .nullableUnit, .platformUnit:
+                classifier = .builtin(types.makeNonNullable(bound))
+            default:
+                continue
+            }
+            if !seen.insert(classifier).inserted, reported.insert(classifier).inserted {
+                let parameterName = interner.resolve(typeParamName)
+                let boundName = types.displayName(of: bound, symbols: symbols, interner: interner)
+                diagnostics.error(
+                    "KSWIFTK-SEMA-REPEATED-BOUND",
+                    "Type parameter '\(parameterName)' already has this bound: '\(boundName)'.",
+                    range: declSite
+                )
+            }
         }
     }
 

@@ -470,7 +470,11 @@ private func kk_array_asList(_ arrayRaw: Int, functionName: String, elementKind:
     guard let array = runtimeArrayBox(from: arrayRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in \(functionName)")
     }
-    return registerRuntimeObject(RuntimeListBox(arrayViewOf: array, elementKind: elementKind))
+    let view = RuntimeListBox(arrayViewOf: array, elementKind: elementKind)
+    if elementKind == nil {
+        return registerRuntimeObject(view, typeID: runtimeListViewTypeID(mutable: true, randomAccess: true))
+    }
+    return registerRuntimeObject(view)
 }
 
 @_cdecl("__kk_array_asList")

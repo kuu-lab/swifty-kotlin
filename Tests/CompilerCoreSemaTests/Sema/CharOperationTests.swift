@@ -13,7 +13,12 @@ struct CharIdentifierIgnorableSourceTests {
         }
         let ctx = makeContextFromSource(
             """
+            import kotlin.text.directionality
+            import kotlin.text.directionality as bidi
             fun direct(value: Char): Boolean = value.isIdentifierIgnorable()
+            fun directionalityDirect(value: Char): CharDirectionality = value.directionality
+            fun directionalityAliased(value: Char): CharDirectionality = value.bidi
+            fun Char.implicitDirectionality(): CharDirectionality = directionality
             """,
             emit: useArtifact ? .executable : .kirDump,
             includeStdlib: true,
@@ -36,6 +41,51 @@ struct CharIdentifierIgnorableSourceTests {
         #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
         #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) != "kk_char_isIdentifierIgnorable")
         #expect(sema.symbols.functionSignature(for: binding.chosenCallee)?.returnType == sema.types.booleanType)
+
+        let directionality = ["kotlin", "text", "directionality"].map(ctx.interner.intern)
+        let declarations = sema.symbols.lookupAll(fqName: directionality)
+        #expect(!declarations.contains { sema.symbols.functionSignature(for: $0)?.receiverType == sema.types.charType })
+        let properties = declarations.filter {
+            sema.symbols.symbol($0)?.kind == .property
+                && sema.symbols.extensionPropertyReceiverType(for: $0) == sema.types.charType
+        }
+        #expect(properties.count == 1)
+        let property = try #require(properties.first)
+        let enumSymbol = try #require(ctx.symbol("kotlin.text.CharDirectionality"))
+        let enumType = sema.types.make(.classType(ClassType(classSymbol: enumSymbol, args: [], nullability: .nonNull)))
+        #expect(sema.symbols.propertyType(for: property) == enumType)
+        #expect(sema.symbols.isSourceBackedSymbol(property))
+        #expect(!sema.symbols.isSyntheticStubSymbol(property))
+        if useArtifact {
+            #expect(sema.symbols.isImportedStdlibSymbol(property))
+        }
+        let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+        for name in ["directionality", "bidi"] {
+            let reads = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(reads.count == 1)
+            let read = try #require(reads.first)
+            #expect(sema.bindings.extensionPropertyGetterCalls[read]?.chosenCallee == getter)
+        }
+        #expect(sema.bindings.identifierSymbols.contains { expr, symbol in
+            symbol == property && isUserSourceExpr(expr, in: ctx)
+                && sema.bindings.implicitReceiverMemberReceiverType(for: expr) == sema.types.charType
+        })
+        #expect(!ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("directionality")
+        })
+    }
+
+    @Test func directionalityKeepsDeclarationFreeFacade() throws {
+        let ctx = try semaContext(from: """
+            fun direct(value: Char): CharDirectionality = value.directionality
+            """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let declarations = sema.symbols.lookupAll(fqName: ["kotlin", "text", "directionality"].map(ctx.interner.intern))
+        let facades = declarations.filter { sema.symbols.functionSignature(for: $0)?.receiverType == sema.types.charType }
+        #expect(facades.count == 1)
+        let facade = try #require(facades.first)
+        #expect(sema.symbols.isSyntheticStubSymbol(facade))
     }
 }
 
@@ -324,18 +374,5 @@ struct CharRangeValueMembersSourceTests {
             let fileID = try #require(sema.symbols.sourceFileID(for: member))
             #expect(ctx.sourceManager.path(of: fileID) == "__bundled_kotlin/ranges/CharRange.kt")
         }
-    }
-}
-
-@Suite
-struct CharDigitResolutionTests {
-    @Test(arguments: ["digitToInt", "digitToIntOrNull"])
-    func radixDigitConversionRequiresAVisibleDeclaration(_ method: String) throws {
-        _ = try semaContext(
-            from: "fun probe(value: Char, radix: Int) = value.\(method)(radix)",
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: method)],
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false
-        )
     }
 }

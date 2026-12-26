@@ -35,6 +35,78 @@ extension JVMBackendTests {
             #expect(result.stdout == "6999995\n-6999995\n0\n-Infinity\nInfinity\nundefined\n")
         }
     }
+    @Test
+    func durationSubtractionAndNegationUseStaticValueClassAbi() throws {
+        let own = try ownStdlibLibrary()
+        let official = try m11Runtime()
+        try withWorkspace { root in
+            try "public class Helper {}".write(to: root.appendingPathComponent("Helper.java"), atomically: true, encoding: .utf8)
+            let dependency = root.appendingPathComponent("deps").path
+            let javac = try jvmTool("javac", ["--release", "8", "-d", dependency, "Helper.java"], root: root)
+            try #require(javac.exitCode == 0, "\(javac.stderr)")
+            let source = """
+            import kotlin.time.Duration
+            class LocalValue(val raw: Int) { operator fun unaryMinus() = LocalValue(raw + 10) }
+            fun primitiveUnary(x: Int, y: Long, z: Double, flag: Boolean) {
+                println(-x)
+                println(-y)
+                println(-z)
+                println(!flag)
+            }
+            fun main() {
+                val a = Duration.parse("PT30S")
+                val b = Duration.parse("PT12S")
+                println((a - b).inWholeSeconds)
+                println(a.minus(b).inWholeSeconds)
+                println(a.unaryMinus().inWholeSeconds)
+                println((-a).inWholeSeconds)
+                println((-Duration.ZERO).inWholeSeconds)
+                println((-Duration.INFINITE).isInfinite())
+                val nullable: Duration? = a
+                println(nullable?.minus(b)?.inWholeSeconds)
+                println(nullable?.unaryMinus()?.inWholeSeconds)
+                val missing: Duration? = null
+                println(missing?.unaryMinus()?.inWholeSeconds)
+                primitiveUnary(3, 4L, 1.5, true)
+                println((-LocalValue(2)).raw)
+                try {
+                    Duration.INFINITE - Duration.INFINITE
+                    println("wrong")
+                } catch (_: IllegalArgumentException) {
+                    println("undefined")
+                }
+            }
+            """
+            // Dependency-only declarations and explicit owned classfile
+            // imports must choose the same static Kotlin ABI.
+            for explicitOwn in [false, true] {
+                let classpath = [dependency] + (explicitOwn ? [own.path] : [])
+                let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: explicitOwn ? "duration-operator-owned" : "duration-operator-legacy", mode: .jvmClass, classpath: classpath)
+                try #require(exit == 0, "\(diagnostics.map(\.message))")
+                let abi = try jvmTool("javap", ["-c", "-p", "-classpath", app.path, "MainKt"], root: root)
+                try #require(abi.exitCode == 0, "\(abi.stderr)")
+                #expect(abi.stdout.contains(#"kotlin/time/Duration."minus-LRDsOJo":(JJ)J"#))
+                #expect(abi.stdout.contains(#"kotlin/time/Duration."unaryMinus-UwyO8pc":(J)J"#))
+                #expect(!abi.stdout.contains("kotlin/time/Duration.minus:(J)J"))
+                #expect(!abi.stdout.contains("kotlin/time/Duration.unaryMinus:()J"))
+                #expect(!abi.stdout.contains("kotlin/time/Duration.unaryMinus:()Lkotlin/time/Duration;"))
+                for runtime in [official, own.path] {
+                    let run = try java(["-Xverify:all", "-cp", [app.path, dependency, runtime].joined(separator: ":"), "MainKt"])
+                    #expect(run.exitCode == 0, "\(run.stderr)")
+                    #expect(run.stderr.isEmpty)
+                    #expect(run.stdout == "18\n18\n-30\n-30\n0\ntrue\n18\n-30\nnull\n-3\n-4\n-1.5\nfalse\n12\nundefined\n")
+                }
+            }
+            let rejected = """
+            class NonOperator { fun unaryMinus(): Int = 42 }
+            fun invalid() = -NonOperator()
+            """
+            let (_, failure, errors) = try m22Build(root: root, sources: [("Reject.kt", rejected)], name: "reject.jar", classpath: [dependency])
+            #expect(failure != 0)
+            #expect(errors.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-0002" })
+        }
+    }
+
 }
 
 extension JVMBackendTests {
