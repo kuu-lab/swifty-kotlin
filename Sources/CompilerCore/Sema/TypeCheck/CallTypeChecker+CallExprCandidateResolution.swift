@@ -20,17 +20,42 @@ extension CallTypeChecker {
         }
     }
 
+    private func availableImplicitContextTypes(in ctx: TypeInferenceContext) -> [TypeID] {
+        ctx.contextReceiverTypes
+            + ctx.implicitReceiverStack.map(\.type)
+            + ctx.outerReceiverTypes.map(\.type)
+            + (ctx.implicitReceiverType.map { [$0] } ?? [])
+            + ctx.implicitReceiverMemberLookupEntries().map(\.type)
+    }
+
+    private func isContextParameterAvailable(
+        _ requiredType: TypeID,
+        index: Int,
+        explicitlyProvided: [Int: Int],
+        availableTypes: [TypeID],
+        sema: SemaModule
+    ) -> Bool {
+        if explicitlyProvided.values.contains(index) {
+            return true
+        }
+        if sema.types.typeContainsAnyTypeParam(requiredType) {
+            return !availableTypes.isEmpty
+        }
+        return availableTypes.contains { availableType in
+            sema.types.isSubtype(
+                sema.types.makeNonNullable(availableType),
+                sema.types.makeNonNullable(requiredType)
+            )
+        }
+    }
+
     func contextApplicableCallCandidates(
         _ candidates: [SymbolID],
         ctx: TypeInferenceContext,
         argumentLabels: [InternedString?] = []
     ) -> [SymbolID] {
         let sema = ctx.sema
-        let availableContextTypes = ctx.contextReceiverTypes
-            + ctx.implicitReceiverStack.map(\.type)
-            + ctx.outerReceiverTypes.map(\.type)
-            + (ctx.implicitReceiverType.map { [$0] } ?? [])
-            + ctx.implicitReceiverMemberLookupEntries().map(\.type)
+        let availableContextTypes = availableImplicitContextTypes(in: ctx)
         return candidates.filter { candidate in
             guard let signature = sema.symbols.functionSignature(for: candidate) else {
                 return true
@@ -43,18 +68,10 @@ extension CallTypeChecker {
                 return false
             }
             return signature.contextParameterTypes.enumerated().allSatisfy { contextIndex, requiredType in
-                if explicitContextArguments.values.contains(contextIndex) {
-                    return true
-                }
-                if sema.types.typeContainsAnyTypeParam(requiredType) {
-                    return !availableContextTypes.isEmpty
-                }
-                return availableContextTypes.contains { availableType in
-                    sema.types.isSubtype(
-                        sema.types.makeNonNullable(availableType),
-                        sema.types.makeNonNullable(requiredType)
-                    )
-                }
+                isContextParameterAvailable(
+                    requiredType, index: contextIndex, explicitlyProvided: explicitContextArguments,
+                    availableTypes: availableContextTypes, sema: sema
+                )
             }
         }
     }
@@ -65,11 +82,7 @@ extension CallTypeChecker {
         argumentLabels: [InternedString?] = []
     ) -> TypeID? {
         let sema = ctx.sema
-        let availableContextTypes = ctx.contextReceiverTypes
-            + ctx.implicitReceiverStack.map(\.type)
-            + ctx.outerReceiverTypes.map(\.type)
-            + (ctx.implicitReceiverType.map { [$0] } ?? [])
-            + ctx.implicitReceiverMemberLookupEntries().map(\.type)
+        let availableContextTypes = availableImplicitContextTypes(in: ctx)
         return candidates.compactMap { candidate -> TypeID? in
             guard let signature = sema.symbols.functionSignature(for: candidate),
                   let explicitlyProvided = ctx.resolver.explicitContextParameterArgumentMapping(
@@ -81,16 +94,10 @@ extension CallTypeChecker {
                 return nil
             }
             return signature.contextParameterTypes.enumerated().first { index, requiredType in
-                guard !explicitlyProvided.values.contains(index) else { return false }
-                if sema.types.typeContainsAnyTypeParam(requiredType) {
-                    return availableContextTypes.isEmpty
-                }
-                return !availableContextTypes.contains { availableType in
-                    sema.types.isSubtype(
-                        sema.types.makeNonNullable(availableType),
-                        sema.types.makeNonNullable(requiredType)
-                    )
-                }
+                !isContextParameterAvailable(
+                    requiredType, index: index, explicitlyProvided: explicitlyProvided,
+                    availableTypes: availableContextTypes, sema: sema
+                )
             }?.element
         }.first
     }

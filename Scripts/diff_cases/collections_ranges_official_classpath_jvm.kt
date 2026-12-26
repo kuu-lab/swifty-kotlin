@@ -16,6 +16,15 @@ private class GenericClampRank(val rank: Int) : Comparable<GenericClampRank> {
 private fun <T : Comparable<T>> clampGeneric(value: T, minimum: T): T =
     value.coerceAtLeast(minimumValue = minimum)
 private fun GenericClampRank.coerceAtLeast(label: String): String = "$label:$rank"
+private class CompareValuesSelfObserved(private val fail: Boolean) : Comparable<CompareValuesSelfObserved> {
+    var calls = 0
+    override fun compareTo(other: CompareValuesSelfObserved): Int {
+        calls++
+        if (fail) error("self compare")
+        return 0
+    }
+}
+
 private fun caseGenericCoerceAtLeast() {
     val low = GenericClampRank(-5)
     val minimum = GenericClampRank(3)
@@ -29,6 +38,22 @@ private fun caseGenericCoerceAtLeast() {
     println(clampGeneric("z", "b"))
     println(high.coerceAtLeast(label = "lexical"))
     println(2.coerceAtLeast(3))
+    val same = CompareValuesSelfObserved(false)
+    println(kotlin.comparisons.compareValues(same, same))
+    println(same.calls)
+    println(kotlin.comparisons.compareValuesBy(1, 2) { same })
+    println(same.calls)
+    println(kotlin.comparisons.compareValues<CompareValuesSelfObserved>(null, null))
+    println(kotlin.comparisons.compareValues(null, same))
+    println(kotlin.comparisons.compareValues(same, null))
+    println(same.calls)
+    val throwing = CompareValuesSelfObserved(true)
+    try {
+        println(kotlin.comparisons.compareValues(throwing, throwing))
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    println(throwing.calls)
 }
 
 private val rowsClosedFloatingPointRangesSupportContains = mutableListOf<String>()

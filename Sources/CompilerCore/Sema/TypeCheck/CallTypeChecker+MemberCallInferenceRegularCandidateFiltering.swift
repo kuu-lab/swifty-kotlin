@@ -6,9 +6,9 @@ extension CallTypeChecker {
         request: MemberCallInferenceRequest,
         lookupReceiverType: TypeID
     ) {
-        // These List calls deliberately use ordinary source applicability.
+        // These List and nominal Set calls deliberately use ordinary source applicability.
         // Retain Iterable.forEach so function-valued arguments can select it.
-        if requiresDeclaredListCallbackShape(
+        if requiresDeclaredCollectionCallbackShape(
             named: request.calleeName, args: request.args,
             receiverType: lookupReceiverType, ctx: request.ctx
         ) {
@@ -113,15 +113,39 @@ extension CallTypeChecker {
         // treating only zero-parameter declarations as applicable.
         func nullableExtensionAcceptsCall(_ candidate: SymbolID) -> Bool {
             guard let signature = request.sema.symbols.functionSignature(for: candidate),
-                  let declaredReceiver = signature.receiverType,
-                  request.sema.types.nullability(of: declaredReceiver) == .nullable
+                  let declaredReceiver = signature.receiverType
             else {
                 return false
             }
-            return request.sema.types.isSubtype(receiverType, declaredReceiver)
-                && extensionCandidateMatchesCallShape(
-                    candidate, request: request, argumentTypes: argTypes, receiverType: lookupReceiverType
-                )
+            let explicitlyNullable = request.sema.types.nullability(of: declaredReceiver) == .nullable
+            // A bare T may also infer a nullable argument when its bounds
+            // allow it. Do not relax nullability for nonnullable nominal types.
+            let isTypeParameter = if case .typeParam = request.sema.types.kind(of: declaredReceiver) {
+                true
+            } else {
+                false
+            }
+            guard explicitlyNullable || isTypeParameter,
+                  extensionCandidateMatchesCallShape(
+                      candidate, request: request, argumentTypes: argTypes, receiverType: lookupReceiverType
+                  )
+            else { return false }
+            if explicitlyNullable, request.sema.types.isSubtype(receiverType, declaredReceiver) {
+                return true
+            }
+            // A generic receiver such as T? or List<T>? needs a substitution
+            // before subtype comparison. Probe the ordinary overload solver
+            // without binding the call or emitting speculative diagnostics.
+            guard request.sema.types.typeContainsAnyTypeParam(declaredReceiver) else { return false }
+            return !request.ctx.resolver.probeCall(
+                candidates: [candidate],
+                call: CallExpr(
+                    range: request.range, calleeName: request.calleeName, args: [],
+                    dispatchReceiverTypes: request.ctx.implicitReceiverMemberLookupEntries().map(\.type)
+                ),
+                expectedType: nil, implicitReceiverType: receiverType,
+                ctx: request.sema
+            ).viableCandidates.isEmpty
         }
         let applicableNullableExtensionCandidates: [SymbolID] = nullableAnyFallbackShape
             ? collectExtensionCallCandidates(

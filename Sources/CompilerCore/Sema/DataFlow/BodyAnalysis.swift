@@ -249,13 +249,7 @@ extension DataFlowSemaPhase {
             let suppressesInvisibleAccess = useSiteFileID
                 .flatMap { ast.file(for: $0) }
                 .map { file in
-                    file.annotations.contains { annotation in
-                        KnownCompilerAnnotation.suppress.matches(annotation.name)
-                            && annotation.arguments.contains { argument in
-                                let code = argument.filter { $0 != "\"" && $0 != "'" }
-                                return code == "INVISIBLE_MEMBER" || code == "INVISIBLE_REFERENCE"
-                            }
-                    }
+                    file.suppressesInvisibleAccess
                 } == true
             let resolvedNominal = nominalCandidates.first(where: { candidate in
                 guard !suppressesInvisibleAccess,
@@ -275,13 +269,7 @@ extension DataFlowSemaPhase {
                 if resolved.flags.contains(.importedLibrary) || (isBundledDeclaration && resolved.visibility == .internal)
                     || symbols.jvmPackageAccess[resolved.id] != nil, let usageRange {
                     let fileID = usageRange.start.file
-                    let suppressed = ast.file(for: fileID)?.annotations.contains { annotation in
-                        KnownCompilerAnnotation.suppress.matches(annotation.name)
-                            && annotation.arguments.contains { argument in
-                                let code = argument.filter { $0 != "\"" && $0 != "'" }
-                                return code == "INVISIBLE_MEMBER" || code == "INVISIBLE_REFERENCE"
-                            }
-                    } == true
+                    let suppressed = ast.file(for: fileID)?.suppressesInvisibleAccess == true
                     let checker = VisibilityChecker(
                         symbols: symbols,
                         sourceManager: sourceManager,

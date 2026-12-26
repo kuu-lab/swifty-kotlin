@@ -50,13 +50,7 @@ extension CallLowerer {
             canThrow: true,
             thrownResult: thrownResult
         ))
-        let continueLabel = driver.ctx.makeLoopLabel()
-        let rethrowLabel = driver.ctx.makeLoopLabel()
-        instructions.append(.jumpIfNotNull(value: thrownResult, target: rethrowLabel))
-        instructions.append(.jump(continueLabel))
-        instructions.append(.label(rethrowLabel))
-        instructions.append(.rethrow(value: thrownResult))
-        instructions.append(.label(continueLabel))
+        driver.ctx.emitRethrowIfThrown(thrownResult, into: &instructions)
 
         let suspendedExpr = arena.appendTemporary(type: sema.types.anyType
         )

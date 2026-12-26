@@ -474,15 +474,26 @@ public func __kk_bytearray_decodeToString_charset(_ arrRaw: Int, _ charsetId: In
                 offset = 4
             }
         }
-        var units: [UInt32] = []
+        var units: [UInt16] = []
         while offset + 3 < bytes.count {
             let part = bytes[offset...offset + 3]
             let ordered = littleEndian ? Array(part.reversed()) : Array(part)
-            units.append(ordered.reduce(0) { ($0 << 8) | UInt32($1) })
+            let scalar = ordered.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+            // JDK UTF-32 preserves isolated surrogate code units. Build
+            // Kotlin's lossless UTF-16 representation rather than passing
+            // them through Swift's validating UTF-32 initializer.
+            if scalar <= 0xFFFF {
+                units.append(UInt16(scalar))
+            } else if scalar <= 0x10FFFF {
+                units.append(UInt16(0xD800 + ((scalar - 0x10000) >> 10)))
+                units.append(UInt16(0xDC00 + ((scalar - 0x10000) & 0x3FF)))
+            } else {
+                units.append(0xFFFD)
+            }
             offset += 4
         }
         if offset < bytes.count { units.append(0xfffd) }
-        decoded = String(decoding: units, as: UTF32.self)
+        return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.fromUTF16CodeUnits(units))
     default:
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_bytearray_decodeToString_charset unsupported charset ID \(charsetId)")
     }
