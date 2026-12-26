@@ -1,6 +1,7 @@
 import ParserProofs.JVMClassfile
-import ParserProofs.PhysicalValueClassPlans
+import BackendProofs.PhysicalValueClassPlans
 import ParserProofs.StdlibRuntimeSupport
+import ParserProofs.Runtime.DescriptionTransport
 
 namespace ParserProofs.Runtime.BoxingDecision
 
@@ -8,9 +9,21 @@ structure Verdict where
   unbox : Bool
   boxForCopy : Bool
 
--- @describe word ParserProofs.Runtime.BoxingDecision.run
-def run (input : ParserProofs.BoxInput) : Verdict :=
-  ⟨ParserProofs.needsUnboxing input, ParserProofs.needsBoxingForCopy input⟩
+structure Input where
+  sourceCategory : UInt64
+  sourcePrimitive : UInt64
+  targetIsPrimitiveNonNull : Bool
+  targetPrimitive : UInt64
+  targetIsPrimitiveNullable : Bool
+  targetIsNonNullStringStruct : Bool
+
+-- @describe scalar ParserProofs.Runtime.BoxingDecision.run
+def run (input : Input) : Verdict :=
+  let model : ParserProofs.BoxInput :=
+    ⟨input.sourceCategory.toNat, input.sourcePrimitive.toNat,
+      input.targetIsPrimitiveNonNull, input.targetPrimitive.toNat,
+      input.targetIsPrimitiveNullable, input.targetIsNonNullStringStruct⟩
+  ⟨ParserProofs.needsUnboxing model, ParserProofs.needsBoxingForCopy model⟩
 
 end ParserProofs.Runtime.BoxingDecision
 
@@ -46,12 +59,8 @@ def readText (bytes : List UInt8) : Option (Text × List UInt8) := do
   let (length, rest) ← readU32 bytes
   takeBytes rest length
 
-def readTextList (bytes : List UInt8) : Nat → Option (List Text × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-      let (text, rest) ← readText bytes
-      let (texts, remaining) ← readTextList rest count
-      some (text :: texts, remaining)
+def readTextList (bytes : List UInt8) (count : Nat) : Option (List Text × List UInt8) :=
+  DescriptionTransport.readMany readText count bytes
 
 def readTextListPrefixed (bytes : List UInt8) : Option (List Text × List UInt8) := do
   let (count, rest) ← readU32 bytes
@@ -62,12 +71,8 @@ def readBasenameNominal (bytes : List UInt8) : Option (BasenameNominal × List U
   let (nominal, remaining) ← readText rest
   some (⟨basename, nominal⟩, remaining)
 
-def readBasenameNominals (bytes : List UInt8) : Nat → Option (List BasenameNominal × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-      let (entry, rest) ← readBasenameNominal bytes
-      let (entries, remaining) ← readBasenameNominals rest count
-      some (entry :: entries, remaining)
+def readBasenameNominals (bytes : List UInt8) (count : Nat) : Option (List BasenameNominal × List UInt8) :=
+  DescriptionTransport.readMany readBasenameNominal count bytes
 
 def readOptionalText (bytes : List UInt8) : Option (Option Text × List UInt8) := do
   let (present, rest) ← readU8 bytes
@@ -107,24 +112,16 @@ def readRow (bytes : List UInt8) : Option (Row × List UInt8) := do
       firstShellTypeParameter := firstShellTypeParameter
     } : Row), rest)
 
-def readRows (bytes : List UInt8) : Nat → Option (List Row × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-      let (row, rest) ← readRow bytes
-      let (rows, remaining) ← readRows rest count
-      some (row :: rows, remaining)
+def readRows (bytes : List UInt8) (count : Nat) : Option (List Row × List UInt8) :=
+  DescriptionTransport.readMany readRow count bytes
 
 def readNominalDecl (bytes : List UInt8) : Option (NominalDecl × List UInt8) := do
   let (kind, rest) ← readU8 bytes
   let (name, remaining) ← readText rest
   some (⟨kind, name⟩, remaining)
 
-def readNominalDecls (bytes : List UInt8) : Nat → Option (List NominalDecl × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-      let (decl, rest) ← readNominalDecl bytes
-      let (decls, remaining) ← readNominalDecls rest count
-      some (decl :: decls, remaining)
+def readNominalDecls (bytes : List UInt8) (count : Nat) : Option (List NominalDecl × List UInt8) :=
+  DescriptionTransport.readMany readNominalDecl count bytes
 
 def readSourceFile (bytes : List UInt8) : Option (SourceFile × List UInt8) := do
   let (packageFQName, rest) ← readTextListPrefixed bytes
@@ -144,12 +141,8 @@ def readSourceFile (bytes : List UInt8) : Option (SourceFile × List UInt8) := d
       decls := decls
     } : SourceFile), rest)
 
-def readSourceFiles (bytes : List UInt8) : Nat → Option (List SourceFile × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-      let (file, rest) ← readSourceFile bytes
-      let (files, remaining) ← readSourceFiles rest count
-      some (file :: files, remaining)
+def readSourceFiles (bytes : List UInt8) (count : Nat) : Option (List SourceFile × List UInt8) :=
+  DescriptionTransport.readMany readSourceFile count bytes
 
 def parseInput (bytes : List UInt8) : Option (List Row × List SourceFile) := do
   let (version, rest) ← readU32 bytes
@@ -338,11 +331,16 @@ private def decodeProjection (word : UInt64) : Option Projection :=
   | 4 => some .star
   | _ => none
 
-@[export kswiftk_lean_array_component_project]
-def project (word : UInt64) (anyType : UInt32) : UInt64 :=
-  match decodeProjection word with
-  | none => 0
-  | some projection => ((1 : UInt64) <<< 32) ||| (elementType anyType projection).toUInt64
+structure Input where
+  word : UInt64
+  anyType : UInt32
+
+structure Result where
+  element : Option UInt32
+
+-- @describe scalar ParserProofs.Runtime.RuntimeArrayComponentFFI.run
+def run (input : Input) : Result :=
+  ⟨(decodeProjection input.word).map (elementType input.anyType)⟩
 
 @[export kswiftk_lean_array_component_plan]
 def compute (context : USize) (input anyType : UInt32) (useReified : Bool) : IO Unit := do
@@ -685,31 +683,19 @@ private def decodeDecision (read : UInt64 → UInt64) (count : Nat) : Option Dec
   if versionPresent > 1 then none
   let rawVersion := (read 1).toNat
   let version := if versionPresent == 1 then some rawVersion else none
-  let mut cursor := 2
-  let some (moduleName, afterModuleName) := readOptionalUnits read count cursor | none
-  cursor := afterModuleName
-  let some (libraryKind, afterLibraryKind) := readOptionalUnits read count cursor | none
-  cursor := afterLibraryKind
-  let some (kotlinVersion, afterKotlinVersion) := readOptionalUnits read count cursor | none
-  cursor := afterKotlinVersion
-  let some (expectedKotlinVersion, afterExpectedKotlinVersion) := readOptionalUnits read count cursor | none
-  cursor := afterExpectedKotlinVersion
-  let some (compilerVersion, afterCompilerVersion) := readOptionalUnits read count cursor | none
-  cursor := afterCompilerVersion
-  let some (expectedCompilerVersion, afterExpectedCompilerVersion) := readOptionalUnits read count cursor | none
-  cursor := afterExpectedCompilerVersion
-  let some (target, afterTarget) := readOptionalUnits read count cursor | none
-  cursor := afterTarget
-  let some (expectedTarget, afterExpectedTarget) := readOptionalUnits read count cursor | none
-  cursor := afterExpectedTarget
-  let some (rawProfile, afterProfile) := readOptionalUnits read count cursor | none
-  cursor := afterProfile
-  let some (requestedProfile, afterRequestedProfile) := readOptionalUnits read count cursor | none
-  cursor := afterRequestedProfile
-  let some (stdlibManifestHash, afterHash) := readOptionalUnits read count cursor | none
-  cursor := afterHash
-  let some (expectedManifestHash, afterExpectedHash) := readOptionalUnits read count cursor | none
-  if afterExpectedHash != count then none
+  let (moduleName, cursor) ← readOptionalUnits read count 2
+  let (libraryKind, cursor) ← readOptionalUnits read count cursor
+  let (kotlinVersion, cursor) ← readOptionalUnits read count cursor
+  let (expectedKotlinVersion, cursor) ← readOptionalUnits read count cursor
+  let (compilerVersion, cursor) ← readOptionalUnits read count cursor
+  let (expectedCompilerVersion, cursor) ← readOptionalUnits read count cursor
+  let (target, cursor) ← readOptionalUnits read count cursor
+  let (expectedTarget, cursor) ← readOptionalUnits read count cursor
+  let (rawProfile, cursor) ← readOptionalUnits read count cursor
+  let (requestedProfile, cursor) ← readOptionalUnits read count cursor
+  let (stdlibManifestHash, cursor) ← readOptionalUnits read count cursor
+  let (expectedManifestHash, cursor) ← readOptionalUnits read count cursor
+  if cursor != count then none
   let some expectedKotlinVersion := expectedKotlinVersion | none
   let some expectedCompilerVersion := expectedCompilerVersion | none
   let some expectedTarget := expectedTarget | none
@@ -1058,35 +1044,15 @@ Record-shaped value class read plan decision for the generated scalar binding.
 
 namespace ParserProofs.Runtime.ValueClassReadPlan
 
-structure ReadPlanInput where
-  executingConstructorThis : Bool
-  valueClassReceiver : Bool
-  nullableUnderlyingReceiver : Bool
-  nullableUnderlyingRepresentation : Bool
-  primitivePayloadUnbox : Bool
-  nullableReferenceBackedReceiver : Bool
-  nonNullValueClassReceiver : Bool
-  receiverAlreadyRawPayload : Bool
-
 structure ReadPlanResult where
   action : ParserProofs.ValueClassReadPlan.ReadAction
   usesZeroClassID : Bool
 
 -- @describe scalar ParserProofs.Runtime.ValueClassReadPlan.run
-def run (input : ReadPlanInput) : ReadPlanResult :=
-  let semantic : ParserProofs.ValueClassReadPlan.Input := {
-    executingConstructorThis := input.executingConstructorThis
-    valueClassReceiver := input.valueClassReceiver
-    nullableUnderlyingReceiver := input.nullableUnderlyingReceiver
-    nullableUnderlyingRepresentation := input.nullableUnderlyingRepresentation
-    primitivePayloadUnbox := input.primitivePayloadUnbox
-    nullableReferenceBackedReceiver := input.nullableReferenceBackedReceiver
-    nonNullValueClassReceiver := input.nonNullValueClassReceiver
-    receiverAlreadyRawPayload := input.receiverAlreadyRawPayload
-  }
+def run (input : ParserProofs.ValueClassReadPlan.Input) : ReadPlanResult :=
   {
-    action := ParserProofs.ValueClassReadPlan.readAction semantic
-    usesZeroClassID := ParserProofs.ValueClassReadPlan.usesZeroClassID semantic
+    action := ParserProofs.ValueClassReadPlan.readAction input
+    usesZeroClassID := ParserProofs.ValueClassReadPlan.usesZeroClassID input
   }
 
 end ParserProofs.Runtime.ValueClassReadPlan

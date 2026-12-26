@@ -1,4 +1,4 @@
-import ParserProofs.WasmSections
+import BackendProofs.WasmSections
 import ParserProofs.Runtime.LeanBatch
 
 set_option warningAsError true
@@ -7,44 +7,63 @@ namespace ParserProofs.Runtime.WasmCodeDataSectionsFFI
 
 open ParserProofs.WasmCodeDataSections
 
-private def readBodies (lengths : Array UInt64) (payload : ByteArray) :
-    Option (List (Option ByteArray)) := do
-  let mut start := 0
-  let mut bodies := []
-  for length in lengths do
-    if length == 0xFFFFFFFFFFFFFFFF then
-      bodies := none :: bodies
-    else
-      let stop := start + length.toNat
-      if stop > payload.size then return ← none
-      bodies := some (payload.extract start stop) :: bodies
-      start := stop
-  if start != payload.size then return ← none
-  return bodies.reverse
+structure Input where
+  words : Array UInt64
+  sectionID : UInt8
+  payloadCount : UInt64
 
-private def readSegments (words : Array UInt64) (payload : ByteArray) :
-    Option (List (Int × ByteArray)) := do
-  if words.size % 2 != 0 then return ← none
-  let mut start := 0
-  let mut segments := []
-  for h : i in [:words.size / 2] do
-    have pairIndex : i < words.size / 2 := h.upper
-    let offset := (words[2 * i]'(by omega)).toInt64.toInt
-    let stop := start + (words[2 * i + 1]'(by omega)).toNat
-    if stop > payload.size then return ← none
-    segments := (offset, payload.extract start stop) :: segments
-    start := stop
-  if start != payload.size then return ← none
-  return segments.reverse
+structure Result where
+  valid : Bool
+  frames : Array UInt64
 
--- Code words contain one length per function (UINT64_MAX denotes a missing body).
--- Data words contain pairs of signed offset bits and byte length. Payloads are packed in order.
-@[export kswiftk_lean_wasm_code_data_encode]
-def encode (sectionID : UInt8) (words : Array UInt64) (payload : ByteArray) : Option ByteArray :=
-  match sectionID with
-  | 10 => (readBodies words payload).map encodeCode
-  | 11 => (readSegments words payload).map fun segments => (encodeData segments).getD ByteArray.empty
-  | _ => none
+private def appendRow (output : Array UInt64) (headerBytes : List UInt8) (payloadLength : Nat) :
+    Array UInt64 := Id.run do
+  if payloadLength <= 0xffff && headerBytes.length <= 5 then
+    let mut packed := UInt64.ofNat payloadLength ||| (UInt64.ofNat headerBytes.length <<< 16)
+    let mut shift : UInt64 := 24
+    for byte in headerBytes do
+      packed := packed ||| (byte.toUInt64 <<< shift)
+      shift := shift + 8
+    return output.push packed
+  let mut words := output.push 0xffffffffffffffff |>.push (UInt64.ofNat payloadLength) |>.push (UInt64.ofNat headerBytes.length)
+  for byte in headerBytes do
+    words := words.push byte.toUInt64
+  return words
+
+-- Compact rows use 16 payload-length bits, 8 prefix-length bits, and up
+-- to five inline prefix bytes. UINT64_MAX selects a wide row with separate
+-- payload length, prefix length, and byte words.
+-- Each row identifies the framing bytes to emit, then how many bytes from
+-- the original payload to append. Invalid lengths never consume a slice.
+-- @describe word ParserProofs.Runtime.WasmCodeDataSectionsFFI.run
+def run (input : Input) : Result := Id.run do
+  let words := input.words
+  let total := input.payloadCount.toNat
+  let mut consumed := 0
+  let mut frames := #[]
+  match input.sectionID with
+  | 10 =>
+    frames := appendRow #[] (sectionPrefix words.size) 0
+    for length in words do
+      if length == 0xffffffffffffffff then
+        frames := appendRow frames (bodyPrefix none) 0
+      else
+        consumed := consumed + length.toNat
+        if consumed > total then return ⟨false, #[]⟩
+        frames := appendRow frames (bodyPrefix (some length.toNat)) length.toNat
+  | 11 =>
+    if words.size % 2 != 0 then return ⟨false, #[]⟩
+    if !words.isEmpty then
+      frames := appendRow #[] (sectionPrefix (words.size / 2)) 0
+      for i in [:words.size / 2] do
+        let offset := words[2 * i]!.toInt64.toInt
+        let length := words[2 * i + 1]!.toNat
+        consumed := consumed + length
+        if consumed > total then return ⟨false, #[]⟩
+        frames := appendRow frames (segmentPrefix offset length) length
+  | _ => return ⟨false, #[]⟩
+  if consumed != total then return ⟨false, #[]⟩
+  return ⟨true, frames⟩
 
 end ParserProofs.Runtime.WasmCodeDataSectionsFFI
 
@@ -119,29 +138,33 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.WasmModuleSectionsFFI
 
-namespace ParserProofs.Runtime.WasmStorageSectionsFFI
+namespace ParserProofs.Runtime.WasmStorageSections
 
 open ParserProofs.WasmStorageSections
 
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  words : Array UInt64
+
 /- Input words: table function count, memory minimum pages, then (mutable, i64 bits) pairs. -/
-@[export kswiftk_lean_wasm_storage_sections_compute]
-def compute (context inputCount : USize) : IO Unit := do
-  let wordCount := inputCount.toNat
-  if wordCount < 2 || wordCount % 2 != 0 then
-    throw (IO.userError "Invalid Wasm storage sections input length")
-  let functionCount := (← LeanBatch.read context 0).toNat
-  let minPages := (← LeanBatch.read context 1).toNat
+-- @describe word ParserProofs.Runtime.WasmStorageSections.run
+def run (input : Input) : Result := Id.run do
+  let wordCount := input.words.size
+  if wordCount < 2 || wordCount % 2 != 0 then return ⟨false, #[]⟩
+  let functionCount := input.words[0]!.toNat
+  let minPages := input.words[1]!.toNat
   let mut globals : List Global := []
   for index in [1:wordCount / 2] do
-    let flag ← LeanBatch.read context (2 * index).toUSize
-    if flag > 1 then
-      throw (IO.userError "Invalid Wasm global mutability")
-    let bits ← LeanBatch.read context (2 * index + 1).toUSize
+    let flag := input.words[2 * index]!
+    if flag > 1 then return ⟨false, #[]⟩
+    let bits := input.words[2 * index + 1]!
     globals := ⟨flag == 1, bits.toInt64.toInt⟩ :: globals
-  for byte in encode functionCount minPages globals.reverse do
-    LeanBatch.append context (UInt64.ofNat byte)
+  return ⟨true, (encode functionCount minPages globals.reverse).toArray.map UInt64.ofNat⟩
 
-end ParserProofs.Runtime.WasmStorageSectionsFFI
+end ParserProofs.Runtime.WasmStorageSections
 
 namespace ParserProofs.Runtime.WasmStaticDataLayoutFFI
 

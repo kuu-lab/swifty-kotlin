@@ -6,13 +6,7 @@ extension CallTypeChecker {
     }
 
     func isLambdaOrCallableRefArg(_ exprID: ExprID, ast: ASTModule) -> Bool {
-        guard let argExpr = ast.arena.expr(exprID) else { return false }
-        switch argExpr {
-        case .lambdaLiteral, .callableRef:
-            return true
-        default:
-            return false
-        }
+        ast.arena.expr(exprID)?.isLambdaOrCallableRef == true
     }
 
     func shouldUseBuiltinFlowFactorySpecialHandling(

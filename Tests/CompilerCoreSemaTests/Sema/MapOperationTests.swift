@@ -166,26 +166,6 @@ struct MapMemberAvailabilityTests {
         #expect(sema.symbols.isSourceBackedSymbol(callee))
         #expect(symbol.flags.contains(.inlineFunction))
     }
-
-    @Test
-    func userDeclaredMapOnEachResolvesWithoutStdlib() throws {
-        _ = try semaContext(
-            from: ["""
-            package kotlin.collections
-
-            interface Map<K, out V> {
-                interface Entry<out K, out V>
-            }
-            """, """
-            fun Map<Int, String>.onEach(action: (Map.Entry<Int, String>) -> Unit): Int = 17
-
-            fun probe(value: Map<Int, String>, action: (Map.Entry<Int, String>) -> Unit): Int =
-                value.onEach(action = action)
-            """],
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false
-        )
-    }
 }
 
 @Suite

@@ -1,5 +1,5 @@
 import ParserProofs.Android
-import Batteries.Data.List.Basic
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -321,14 +321,6 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
 
 end ParserProofs.Runtime.AndroidXMLAttributeOrderFFI
 
-namespace ParserProofs.Runtime.AndroidXMLEscapeFFI
-
-@[export kswiftk_lean_android_xml_escape_compute]
-def compute (input : ByteArray) : ByteArray :=
-  ParserProofs.AndroidXMLEscape.escape input
-
-end ParserProofs.Runtime.AndroidXMLEscapeFFI
-
 /-
 Byte-array Android XML serialization for the generated word binding.
 Input is a flat preorder event stream with explicit depths and child counts.
@@ -390,17 +382,10 @@ def parseEvents (bytes : List UInt8) : Option (List XMLEvent) := do
   | some (events, []) => some events
   | _ => none
 
-def packChunk (chunk : List UInt8) : UInt64 :=
-  UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
-
-def packOutput (bytes : List UInt8) : Array UInt64 :=
-  let packed := ((bytes.toChunks 8).map packChunk).toArray
-  #[UInt64.ofNat bytes.length] ++ packed
-
 -- @describe word ParserProofs.Runtime.AndroidXMLSerialization.run
 def run (input : ScanInput) : ScanResult :=
   match parseEvents input.bytes.toList with
-  | some events => ⟨packOutput (serializeEvents events)⟩
+  | some events => ⟨DescriptionTransport.packByteArray (serializeEvents events).toByteArray⟩
   | none => ⟨#[0]⟩
 
 end ParserProofs.Runtime.AndroidXMLSerialization
