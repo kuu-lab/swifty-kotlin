@@ -129,6 +129,30 @@ Timing scopes record elapsed work even if that work throws. Without a phase
 timer, the scopes execute their body directly without reading the clock,
 building timing labels or allocating timing records.
 
+For a bounded or potentially stalled run, opt in to synchronous progress
+markers without changing the summary:
+
+```sh
+KSWIFTK_TIME_PHASES_STREAM=1 timeout 600 kswiftc --stdlib-only --profile minimal \
+  --emit library -Xfrontend time-phases -Xfrontend jobs=2 -o /tmp/stdlib.kklib \
+  2>phase-progress.log
+```
+
+The environment flag takes effect only where a phase timer is already installed
+(e.g. with `-Xfrontend time-phases`). Each stderr line starts with
+`kswiftk-phase` and contains tab-separated event, top-level phase, scope name,
+monotonic timestamp in nanoseconds and elapsed nanoseconds (or `-` for a
+start). Completed manually recorded sub-phases emit an end marker only.
+Accumulated per-invocation timings are deliberately not streamed; their totals
+remain in the final summary. An unmatched begin marker identifies the active
+timed scope when the process was stopped, even though the final summary could
+not be printed. Default stdout, stderr and summary behavior are unchanged.
+Compare wall time using the same compiler binary/configuration, resource tree,
+input, profile, cache state and CPU allocation; streaming I/O is diagnostic
+overhead, not a compilation optimization. The nightly packaging path builds
+a Swift release host compiler; a debug host compiler (even with Kotlin `-O2`)
+is not a comparable production baseline.
+
 ## Bundled Stdlib Injection Cost
 
 The injection cost is the paired full-phase difference, not one bundled-source

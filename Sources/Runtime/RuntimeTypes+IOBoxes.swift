@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 protocol RuntimeReaderInputStream: AnyObject {
     func readByte() -> Int
@@ -19,7 +20,9 @@ protocol RuntimeReaderCharSource: AnyObject {
     /// a decoded Unicode scalar value; Kotlin-reader sources report a UTF-16
     /// code unit (matching a Kotlin Char / `Reader.read()`).
     func read() -> Int
+    /// Returns a line in the runtime's lossless UTF-16 String representation.
     func readLine() -> String?
+    /// Returns the runtime's lossless UTF-16 String representation.
     func readText() throws -> String
     func ready() -> Bool
     func close()
@@ -92,7 +95,8 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
                 let lineStart = pendingStartIndex
                 let lineEnd = pendingData.index(lineStart, offsetBy: lineLength)
                 readOffset += lineLength + terminatorLength
-                return String(decoding: pendingData[lineStart ..< lineEnd], as: UTF8.self)
+                let line = String(decoding: pendingData[lineStart ..< lineEnd], as: UTF8.self)
+                return runtimeKotlinStringFromUTF16CodeUnits(Array(line.utf16))
             }
 
             if reachedEOF {
@@ -100,7 +104,7 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
                 let line = String(decoding: pendingData[pendingStartIndex...], as: UTF8.self)
                 pendingData.removeAll(keepingCapacity: false)
                 readOffset = 0
-                return line
+                return runtimeKotlinStringFromUTF16CodeUnits(Array(line.utf16))
             }
 
             if !readNextChunk() {
@@ -134,7 +138,7 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
                 pendingData.removeAll(keepingCapacity: false)
             }
         }
-        return String(decoding: data, as: UTF8.self)
+        return KotlinStringSurrogateEncoding.encode(String(decoding: data, as: UTF8.self))
     }
 
     func read() -> Int {
@@ -260,27 +264,15 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
     }
 
     private func locateLineTerminator() -> (lineLength: Int, terminatorLength: Int)? {
-        let startIndex = pendingStartIndex
-        var index = startIndex
-        while index < pendingData.endIndex {
-            let byte = pendingData[index]
-            if byte == 0x0A {
-                return (pendingData.distance(from: startIndex, to: index), 1)
-            }
-            if byte == 0x0D {
-                let nextIndex = pendingData.index(after: index)
-                if nextIndex < pendingData.endIndex {
-                    let lineLength = pendingData.distance(from: startIndex, to: index)
-                    return (lineLength, pendingData[nextIndex] == 0x0A ? 2 : 1)
-                }
-                if reachedEOF {
-                    return (pendingData.distance(from: startIndex, to: index), 1)
-                }
-                return nil
-            }
-            index = pendingData.index(after: index)
+        let start = pendingStartIndex
+        guard let index = pendingData[start...].firstIndex(where: { $0 == 0x0A || $0 == 0x0D }) else { return nil }
+        let lineLength = index - start
+        if pendingData[index] == 0x0A { return (lineLength, 1) }
+        let next = index + 1
+        if next < pendingData.endIndex {
+            return (lineLength, pendingData[next] == 0x0A ? 2 : 1)
         }
-        return nil
+        return reachedEOF ? (lineLength, 1) : nil
     }
 }
 
@@ -327,6 +319,35 @@ class RuntimeInputStreamBox: RuntimeChildReferenceProviding, RuntimeReaderInputS
         defer { offset += 1 }
         return Int(byte(at: offset))
     }
+
+    // ByteArrayInputStream.read(ByteArray, offset, count) uses an overlap-safe
+    // copy of the backing array and returns EOF before a zero-length read.
+    var isByteArrayBacked: Bool {
+        arrayRaw.flatMap { runtimeArrayBox(from: $0) } != nil
+    }
+
+    func readByteArrayRange(into destination: RuntimeArrayBox, offset destinationOffset: Int, count: Int) -> Int? {
+        guard let arrayRaw, let source = runtimeArrayBox(from: arrayRaw) else { return nil }
+        if available() == 0 { return -1 }
+        let copied = min(count, available())
+        // Match System.arraycopy for an overlapping copy without a temporary
+        // buffer proportional to the requested read length.
+        if source === destination, destinationOffset > offset, destinationOffset < offset + copied {
+            for index in (0 ..< copied).reversed() {
+                destination[destinationOffset + index] = Int(Int8(truncatingIfNeeded: source[offset + index]))
+            }
+        } else {
+            for index in 0 ..< copied {
+                destination[destinationOffset + index] = Int(Int8(truncatingIfNeeded: source[offset + index]))
+            }
+        }
+        offset += copied
+        return copied
+    }
+
+    // ByteArrayInputStream checks EOF before the zero-length read case.
+    // In-memory byte-array streams are the only native streams whose close is a no-op.
+    func emptyReadResult() -> Int { closeIsNoOp && offset >= end ? -1 : 0 }
 
     func available() -> Int { closed ? 0 : max(0, end - offset) }
 
@@ -1022,22 +1043,7 @@ final class RuntimeKotlinReaderCharSource: RuntimeReaderCharSource, RuntimeChild
             rawValue: bufferRaw,
             typeID: runtimeStableNominalTypeID(fqName: "kotlin.CharArray")
         )
-        let entry = kk_vtable_lookup(readerRaw, RuntimeIoStreamVTableSlot.readerReadChars)
-        guard let fnPtr = UnsafeRawPointer(bitPattern: entry) else {
-            reachedEOF = true
-            return
-        }
-        let readRange = unsafeBitCast(
-            fnPtr,
-            to: (@convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-        )
-        var failure = 0
-        let count = readRange(readerRaw, bufferRaw, 0, buffer.count, &failure)
-        if failure != 0 {
-            thrown = failure
-            reachedEOF = true
-            return
-        }
+        let count = readRangeInto(bufferRaw: bufferRaw, offset: 0, length: buffer.count, outThrown: nil)
         if count <= 0 {
             reachedEOF = true
             return

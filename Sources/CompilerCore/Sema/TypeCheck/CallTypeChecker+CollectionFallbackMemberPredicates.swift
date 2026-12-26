@@ -171,9 +171,6 @@ extension CallTypeChecker {
                         && (isAddAllArrayArgument || isAddAllSequenceArgument || isAddAllIterableArgument)
                 )
         }
-        if memberName == knownNames.putAll {
-            return isMutableMapReceiver
-        }
         if memberName == knownNames.requireNoNulls {
             return !isMapReceiver && (isNominalIterableReceiver || isListReceiver || isSetReceiver || isSequenceReceiver)
         }
@@ -288,7 +285,7 @@ extension CallTypeChecker {
              knownNames.maxWith, knownNames.maxWithOrNull,
              knownNames.minWith, knownNames.minWithOrNull:
             return argCount == 1
-        case knownNames.toCollection, knownNames.filterNotNullTo:
+        case knownNames.toCollection:
             return argCount == 1
         case knownNames.reduceTo:
             return argCount == 2
@@ -316,7 +313,7 @@ extension CallTypeChecker {
             return isMutableMapReceiver && argCount == 1
         case knownNames.minus:
             return (isListReceiver || isSetReceiver) && argCount == 1
-        case knownNames.foldRight, knownNames.foldIndexed, knownNames.foldRightIndexed:
+        case knownNames.foldIndexed:
             return argCount == 2
         case knownNames.reduceRight, knownNames.reduceRightIndexed, knownNames.reduceRightIndexedOrNull, knownNames.reduceRightOrNull, knownNames.reduceIndexed:
             return argCount == 1
@@ -327,7 +324,9 @@ extension CallTypeChecker {
         case knownNames.count:
             return argCount == 0 || argCount == 1
         default:
-            return true
+            // A cataloged Sequence fallback cannot borrow an unregistered arity.
+            // Real overloads with other signatures use normal resolution.
+            return !isSequenceReceiver || surfaceSpecs.isEmpty
         }
     }
 
@@ -607,5 +606,32 @@ extension CallTypeChecker {
             nullability: .nonNull
         )))
         return sema.types.isSubtype(argumentType, randomType)
+    }
+
+    /// Typed named reduction values must preserve the declared S/T accumulator
+    /// constraints instead of replacing S with the receiver element type.
+    func requiresDeclaredSequenceReductionValue(
+        named name: InternedString, args: [CallArgument], receiverType: TypeID,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        let names = KnownCompilerNames(interner: ctx.interner)
+        guard name == names.reduce || name == names.reduceOrNull
+                || name == names.reduceIndexed || name == names.reduceIndexedOrNull,
+              args.count == 1, case .nameRef = ctx.ast.arena.expr(args[0].expr),
+              let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
+              receiver.args.count == 1, owner.fqName == names.kotlinSequenceFQName
+        else { return false }
+        return sema.symbols.lookupAll(fqName: Array(names.kotlinSequenceFQName.dropLast()) + [name]).contains { candidate in
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  !sema.symbols.isSyntheticStubSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  let receiver = signature.receiverType,
+                  resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == names.kotlinSequenceFQName,
+                  signature.parameterTypes.count == 1,
+                  case .functionType = sema.types.kind(of: signature.parameterTypes[0])
+            else { return false }
+            return true
+        }
     }
 }

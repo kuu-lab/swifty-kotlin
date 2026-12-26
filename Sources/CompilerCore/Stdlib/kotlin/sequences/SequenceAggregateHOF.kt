@@ -232,28 +232,6 @@ public inline fun <T, R : Comparable<R>> Sequence<T>.maxOfOrNull(selector: (T) -
     return bestKey
 }
 
-public fun <T> Sequence<T>.minWith(comparator: Comparator<in T>): T {
-    val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
-    var best = iterator.next()
-    while (iterator.hasNext()) {
-        val elem = iterator.next()
-        if (comparator.compare(best, elem) > 0) best = elem
-    }
-    return best
-}
-
-public fun <T> Sequence<T>.maxWith(comparator: Comparator<in T>): T {
-    val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
-    var best = iterator.next()
-    while (iterator.hasNext()) {
-        val elem = iterator.next()
-        if (comparator.compare(best, elem) < 0) best = elem
-    }
-    return best
-}
-
 // KSP-1353/KSP-1354: maxOf delegates pairwise comparisons to
 // kk_max_double/kk_max_float directly, the same way Iterables.kt's own
 // maxOf(Double|Float) does; minOf goes through the comparisonMinOf import
@@ -564,28 +542,22 @@ public fun <T> Sequence<T>.count(predicate: (T) -> Boolean): Int {
 // filter.
 @SinceKotlin("1.4")
 public fun Sequence<Double>.maxOrNull(): Double? {
-    val elements = this.toList()
-    if (elements.isEmpty()) return null
-    var max = elements[0]
-    var i = 1
-    val sz = elements.size
-    while (i < sz) {
-        max = kk_max_double(max, elements[i])
-        i += 1
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var max = iterator.next()
+    while (iterator.hasNext()) {
+        max = kk_max_double(max, iterator.next())
     }
     return max
 }
 
 @SinceKotlin("1.4")
 public fun Sequence<Float>.maxOrNull(): Float? {
-    val elements = this.toList()
-    if (elements.isEmpty()) return null
-    var max = elements[0]
-    var i = 1
-    val sz = elements.size
-    while (i < sz) {
-        max = kk_max_float(max, elements[i])
-        i += 1
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var max = iterator.next()
+    while (iterator.hasNext()) {
+        max = kk_max_float(max, iterator.next())
     }
     return max
 }
@@ -622,28 +594,22 @@ public fun <T : Comparable<T>> Sequence<T>.max(): T = maxOrNull() ?: throw NoSuc
 // through the receiver element-type filter.
 @SinceKotlin("1.4")
 public fun Sequence<Double>.minOrNull(): Double? {
-    val elements = this.toList()
-    if (elements.isEmpty()) return null
-    var min = elements[0]
-    var i = 1
-    val sz = elements.size
-    while (i < sz) {
-        min = comparisonMinOf(min, elements[i])
-        i += 1
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var min = iterator.next()
+    while (iterator.hasNext()) {
+        min = comparisonMinOf(min, iterator.next())
     }
     return min
 }
 
 @SinceKotlin("1.4")
 public fun Sequence<Float>.minOrNull(): Float? {
-    val elements = this.toList()
-    if (elements.isEmpty()) return null
-    var min = elements[0]
-    var i = 1
-    val sz = elements.size
-    while (i < sz) {
-        min = comparisonMinOf(min, elements[i])
-        i += 1
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var min = iterator.next()
+    while (iterator.hasNext()) {
+        min = comparisonMinOf(min, iterator.next())
     }
     return min
 }
@@ -672,27 +638,7 @@ public fun <T : Comparable<T>> Sequence<T>.minOrNull(): T? {
 public fun <T : Comparable<T>> Sequence<T>.min(): T = minOrNull() ?: throw NoSuchElementException("Sequence is empty.")
 
 public fun Sequence<Int>.sum(): Int {
-    val elements = this.toList()
     var sum = 0
-    var i = 0
-    val sz = elements.size
-    while (i < sz) {
-        sum += elements[i]
-        i += 1
-    }
+    for (element in this) sum += element
     return sum
-}
-
-// KUU-1413: accumulate in Double like the Iterable counterpart (and the other
-// Sequence averages in SequenceConversionsAndSetOps.kt) so large Int inputs do
-// not overflow the running sum before the division.
-public fun Sequence<Int>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        if (count < 0) throw ArithmeticException("Count overflow has happened.")
-    }
-    return if (count == 0) Double.NaN else sum / count
 }

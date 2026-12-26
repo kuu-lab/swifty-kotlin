@@ -141,6 +141,35 @@ final class FlowLoweringPass: LoweringPass {
                 return expr
             }
 
+            func emitTerminalIfApplicable(
+                callee: InternedString,
+                flow: @autoclosure () -> KIRExprID?,
+                result: KIRExprID?
+            ) -> Bool {
+                let runtimeCallee: InternedString
+                let canThrow: Bool
+                if callee == toListName {
+                    runtimeCallee = kkFlowToListName
+                    canThrow = false
+                } else if callee == firstName {
+                    runtimeCallee = kkFlowFirstName
+                    canThrow = false
+                } else if callee == singleName {
+                    runtimeCallee = kkFlowSingleName
+                    canThrow = true
+                } else {
+                    return false
+                }
+                guard let flow = flow(), flowExprIDs.contains(flow.rawValue) else { return false }
+                loweredBody.append(.call(
+                    callee: runtimeCallee,
+                    arguments: [flow, appendIntConstant(0)],
+                    result: result,
+                    canThrow: canThrow
+                ))
+                return true
+            }
+
             // KSP-499 Stage 3: a call to a *source-level* operator name
             // (map/filter/toList/collect/flow/...) that Sema already resolved
             // to a real declared symbol, including an imported bundled
@@ -160,6 +189,20 @@ final class FlowLoweringPass: LoweringPass {
                 kkFlowToListName, kkFlowFirstName,
                 kkFlowSingleName,
             ]
+            func emitFlowOperator(
+                tagValue: Int64,
+                flow: KIRExprID,
+                payload: KIRExprID,
+                result: KIRExprID?
+            ) {
+                let tag = appendIntConstant(tagValue)
+                loweredBody.append(.call(callee: kkFlowEmitName, arguments: [flow, payload, tag], result: result, canThrow: false))
+                if let result {
+                    flowExprIDs.insert(result.rawValue)
+                    activeFlowExpr = result
+                }
+            }
+
             func shouldSkipSourceLevelRewrite(symbol: SymbolID?, callee: InternedString) -> Bool {
                 guard !kkFlowBridgeNames.contains(callee),
                       let symbol, let sema = ctx.sema,
@@ -172,6 +215,31 @@ final class FlowLoweringPass: LoweringPass {
                 }
                 return sema.symbols.isSourceBackedSymbol(symbol)
                     && CallLowerer.isSourceBackedLinkName(sema.symbols.externalLinkName(for: symbol))
+            }
+
+            func trackBridgeResult(callee: InternedString, arguments: [KIRExprID], result: KIRExprID?) {
+                if callee == kkFlowCreateName,
+                   let result
+                {
+                    flowExprIDs.insert(result.rawValue)
+                    activeFlowExpr = result
+                } else if callee == kkFlowEmitName,
+                          arguments.count == 3,
+                          let result,
+                          let tagExpr = module.arena.expr(arguments[2]),
+                          case let .intLiteral(tag) = tagExpr
+                {
+                    if tag == RuntimeFlowTag.map.rawValue
+                        || tag == RuntimeFlowTag.filter.rawValue
+                        || tag == RuntimeFlowTag.take.rawValue
+                        || tag == RuntimeFlowTag.catchHandler.rawValue
+                        || tag == RuntimeFlowTag.retry.rawValue
+                        || tag == RuntimeFlowTag.retryWhen.rawValue
+                    {
+                        flowExprIDs.insert(result.rawValue)
+                        activeFlowExpr = result
+                    }
+                }
             }
 
             for (index, instruction) in function.body.enumerated() {
@@ -238,12 +306,7 @@ final class FlowLoweringPass: LoweringPass {
                         default:
                             RuntimeFlowTag.map.rawValue
                         }
-                        let tag = appendIntConstant(tagValue)
-                        loweredBody.append(.call(callee: kkFlowEmitName, arguments: [flowExpr, arguments[0], tag], result: result, canThrow: false))
-                        if let result {
-                            flowExprIDs.insert(result.rawValue)
-                            activeFlowExpr = result
-                        }
+                        emitFlowOperator(tagValue: tagValue, flow: flowExpr, payload: arguments[0], result: result)
                         continue
                     }
 
@@ -310,13 +373,7 @@ final class FlowLoweringPass: LoweringPass {
                         default:
                             RuntimeFlowTag.take.rawValue
                         }
-                        let tag = appendIntConstant(tagValue)
-                        let payload = arguments[1]
-                        loweredBody.append(.call(callee: kkFlowEmitName, arguments: [arguments[0], payload, tag], result: result, canThrow: false))
-                        if let result {
-                            flowExprIDs.insert(result.rawValue)
-                            activeFlowExpr = result
-                        }
+                        emitFlowOperator(tagValue: tagValue, flow: arguments[0], payload: arguments[1], result: result)
                         continue
                     }
 
@@ -338,67 +395,11 @@ final class FlowLoweringPass: LoweringPass {
                         continue
                     }
 
-                    if callee == toListName,
-                       arguments.count == 1,
-                       flowExprIDs.contains(arguments[0].rawValue)
-                    {
-                        loweredBody.append(.call(
-                            callee: kkFlowToListName,
-                            arguments: [arguments[0], appendIntConstant(0)],
-                            result: result,
-                            canThrow: false
-                        ))
+                    if emitTerminalIfApplicable(callee: callee, flow: arguments.count == 1 ? arguments[0] : nil, result: result) {
                         continue
                     }
 
-                    if callee == firstName,
-                       arguments.count == 1,
-                       flowExprIDs.contains(arguments[0].rawValue)
-                    {
-                        loweredBody.append(.call(
-                            callee: kkFlowFirstName,
-                            arguments: [arguments[0], appendIntConstant(0)],
-                            result: result,
-                            canThrow: false
-                        ))
-                        continue
-                    }
-
-                    if callee == singleName,
-                       arguments.count == 1,
-                       flowExprIDs.contains(arguments[0].rawValue)
-                    {
-                        loweredBody.append(.call(
-                            callee: kkFlowSingleName,
-                            arguments: [arguments[0], appendIntConstant(0)],
-                            result: result,
-                            canThrow: true
-                        ))
-                        continue
-                    }
-
-                    if callee == kkFlowCreateName,
-                       let result
-                    {
-                        flowExprIDs.insert(result.rawValue)
-                        activeFlowExpr = result
-                    } else if callee == kkFlowEmitName,
-                              arguments.count == 3,
-                              let result,
-                              let tagExpr = module.arena.expr(arguments[2]),
-                              case let .intLiteral(tag) = tagExpr
-                    {
-                        if tag == RuntimeFlowTag.map.rawValue
-                            || tag == RuntimeFlowTag.filter.rawValue
-                            || tag == RuntimeFlowTag.take.rawValue
-                            || tag == RuntimeFlowTag.catchHandler.rawValue
-                            || tag == RuntimeFlowTag.retry.rawValue
-                            || tag == RuntimeFlowTag.retryWhen.rawValue
-                        {
-                            flowExprIDs.insert(result.rawValue)
-                            activeFlowExpr = result
-                        }
-                    }
+                    trackBridgeResult(callee: callee, arguments: arguments, result: result)
 
                     loweredBody.append(.call(
                         symbol: symbol,
@@ -477,12 +478,7 @@ final class FlowLoweringPass: LoweringPass {
                         default:
                             RuntimeFlowTag.take.rawValue
                         }
-                        let tag = appendIntConstant(tagValue)
-                        loweredBody.append(.call(callee: kkFlowEmitName, arguments: [receiver, arguments[0], tag], result: result, canThrow: false))
-                        if let result {
-                            flowExprIDs.insert(result.rawValue)
-                            activeFlowExpr = result
-                        }
+                        emitFlowOperator(tagValue: tagValue, flow: receiver, payload: arguments[0], result: result)
                         continue
                     }
 
@@ -502,67 +498,11 @@ final class FlowLoweringPass: LoweringPass {
                         continue
                     }
 
-                    if callee == toListName,
-                       arguments.isEmpty,
-                       flowExprIDs.contains(receiver.rawValue)
-                    {
-                        loweredBody.append(.call(
-                            callee: kkFlowToListName,
-                            arguments: [receiver, appendIntConstant(0)],
-                            result: result,
-                            canThrow: false
-                        ))
+                    if emitTerminalIfApplicable(callee: callee, flow: arguments.isEmpty ? receiver : nil, result: result) {
                         continue
                     }
 
-                    if callee == firstName,
-                       arguments.isEmpty,
-                       flowExprIDs.contains(receiver.rawValue)
-                    {
-                        loweredBody.append(.call(
-                            callee: kkFlowFirstName,
-                            arguments: [receiver, appendIntConstant(0)],
-                            result: result,
-                            canThrow: false
-                        ))
-                        continue
-                    }
-
-                    if callee == singleName,
-                       arguments.isEmpty,
-                       flowExprIDs.contains(receiver.rawValue)
-                    {
-                        loweredBody.append(.call(
-                            callee: kkFlowSingleName,
-                            arguments: [receiver, appendIntConstant(0)],
-                            result: result,
-                            canThrow: true
-                        ))
-                        continue
-                    }
-
-                    if callee == kkFlowCreateName,
-                       let result
-                    {
-                        flowExprIDs.insert(result.rawValue)
-                        activeFlowExpr = result
-                    } else if callee == kkFlowEmitName,
-                              arguments.count == 3,
-                              let result,
-                              let tagExpr = module.arena.expr(arguments[2]),
-                              case let .intLiteral(tag) = tagExpr
-                    {
-                        if tag == RuntimeFlowTag.map.rawValue
-                            || tag == RuntimeFlowTag.filter.rawValue
-                            || tag == RuntimeFlowTag.take.rawValue
-                            || tag == RuntimeFlowTag.catchHandler.rawValue
-                            || tag == RuntimeFlowTag.retry.rawValue
-                            || tag == RuntimeFlowTag.retryWhen.rawValue
-                        {
-                            flowExprIDs.insert(result.rawValue)
-                            activeFlowExpr = result
-                        }
-                    }
+                    trackBridgeResult(callee: callee, arguments: arguments, result: result)
 
                     loweredBody.append(.virtualCall(
                         symbol: symbol,

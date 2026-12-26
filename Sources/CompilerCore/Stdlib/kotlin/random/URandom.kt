@@ -7,14 +7,6 @@
 
 package kotlin.random
 
-import kotlin.internal.KsSymbolName
-
-@KsSymbolName("__kk_random_nextUInt_uintRange")
-private external fun __kk_random_nextUInt_uintRange(random: Random, range: UIntRange): UInt
-
-@KsSymbolName("__kk_random_nextULong_ulongRange")
-private external fun __kk_random_nextULong_ulongRange(random: Random, range: ULongRange): ULong
-
 public fun Random.nextUInt(): UInt = nextInt().toUInt()
 
 public fun Random.nextUInt(until: UInt): UInt = nextUInt(0u, until)
@@ -27,7 +19,14 @@ public fun Random.nextUInt(from: UInt, until: UInt): UInt {
     return signedResult.toUInt()
 }
 
-public fun Random.nextUInt(range: UIntRange): UInt = __kk_random_nextUInt_uintRange(this, range)
+public fun Random.nextUInt(range: UIntRange): UInt {
+    require(!range.isEmpty()) { "Cannot get random in empty range: $range" }
+    return when {
+        range.last < UInt.MAX_VALUE -> nextUInt(range.first, range.last + 1u)
+        range.first > UInt.MIN_VALUE -> nextUInt(range.first - 1u, range.last) + 1u
+        else -> nextUInt()
+    }
+}
 
 public fun Random.nextULong(): ULong = nextLong().toULong()
 
@@ -41,7 +40,14 @@ public fun Random.nextULong(from: ULong, until: ULong): ULong {
     return signedResult.toULong()
 }
 
-public fun Random.nextULong(range: ULongRange): ULong = __kk_random_nextULong_ulongRange(this, range)
+public fun Random.nextULong(range: ULongRange): ULong {
+    require(!range.isEmpty()) { "Cannot get random in empty range: $range" }
+    return when {
+        range.last < ULong.MAX_VALUE -> nextULong(range.first, range.last + 1uL)
+        range.first > ULong.MIN_VALUE -> nextULong(range.first - 1uL, range.last) + 1uL
+        else -> nextULong()
+    }
+}
 
 @ExperimentalUnsignedTypes
 public fun Random.nextUBytes(array: UByteArray): UByteArray {
