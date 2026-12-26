@@ -2,10 +2,12 @@ import Foundation
 
 /// Builds the `message` text of a filesystem exception the same way
 /// `kotlin.io.FileSystemException` does: `file[ -> other][: reason]`.
+/// File paths are host text; reason is already the runtime's lossless String.
 func runtimeFileSystemExceptionMessage(file: String, other: String?, reason: String?) -> String {
-    var text = file
+    var text = runtimeKotlinStringFromUTF16CodeUnits(Array(file.utf16))
     if let other {
-        text += " -> \(other)"
+        let encodedOther = runtimeKotlinStringFromUTF16CodeUnits(Array(other.utf16))
+        text += " -> \(encodedOther)"
     }
     if let reason {
         text += ": \(reason)"
@@ -90,7 +92,9 @@ func runtimeAllocateFileSystemException(file: String, other: String? = nil, reas
     registerRuntimeObject(RuntimeFileSystemExceptionBox(
         fileRaw: runtimeFileHandle(path: file),
         otherRaw: other.map { runtimeFileHandle(path: $0) } ?? 0,
-        reason: reason
+        // Runtime callers supply host error text; Kotlin constructors
+        // already pass the encoded reason directly to the box.
+        reason: reason.map { runtimeKotlinStringFromUTF16CodeUnits(Array($0.utf16)) }
     ))
 }
 

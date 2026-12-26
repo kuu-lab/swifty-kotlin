@@ -109,19 +109,6 @@ extension CallTypeChecker {
                 }
                 return false
             }()
-            if request.calleeName == request.knownNames.compareTo,
-               isNonNullNothingOperand,
-               receiverForCheck == byteType || receiverForCheck == shortType
-                   || receiverForCheck == intType || receiverForCheck == longType
-                   || receiverForCheck == floatType || receiverForCheck == doubleType
-            {
-                request.ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0003",
-                    "Ambiguous overload resolution.",
-                    range: request.range
-                )
-                return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
-            }
             // KUU-3954: Kotlin's primitive arithmetic members take only
             // non-null numeric operands — `x.plus(xn)` where xn: Int? is
             // rejected by kotlinc — but the fast path used to strip operand
@@ -184,22 +171,8 @@ extension CallTypeChecker {
                     driver.exprChecker.collectScopedOperatorExtensionCandidates(
                         names: [request.calleeName], receiverType: receiverForCheck, argumentType: rawRhsType, ctx: request.ctx
                     ).isEmpty ? request.sema.types.stringType : nil
-                } else if rejectsArithmeticOperand(rawRhsType) {
-                    nil
                 } else if isUnsignedInteger(receiverForCheck) {
                     unsignedOperandResultType(rawRhsType)
-                } else if isUnsignedInteger(rawRhsType) {
-                    nil
-                } else if receiverForCheck == doubleType || rawRhsType == doubleType {
-                    doubleType
-                } else if receiverForCheck == floatType || rawRhsType == floatType {
-                    floatType
-                } else if receiverForCheck == longType || rawRhsType == longType {
-                    longType
-                } else if (receiverForCheck == intType || receiverForCheck == byteType || receiverForCheck == shortType)
-                    && (rawRhsType == intType || rawRhsType == byteType || rawRhsType == shortType)
-                {
-                    intType
                 } else {
                     nil
                 }
@@ -358,7 +331,12 @@ extension CallTypeChecker {
             anyFallbackReceiverType == request.sema.types.anyType || anyFallbackReceiverType == request.sema.types.nullableAnyType
         }
 
-        if request.calleeName == request.knownNames.hashCode, request.args.isEmpty, allowsAnyFallback {
+        // Direct nullable calls may select a visible nullable extension.
+        // Keep non-null member and safe-call compatibility, but let the
+        // ordinary extension resolver handle nullable direct applicability.
+        if request.calleeName == request.knownNames.hashCode, request.args.isEmpty, allowsAnyFallback,
+           request.safeCall || request.sema.types.nullability(of: lookupReceiverType) != .nullable
+        {
             let finalType = request.safeCall ? request.sema.types.makeNullable(request.sema.types.intType) : request.sema.types.intType
             request.sema.bindings.bindExprType(request.id, type: finalType)
             return finalType
@@ -372,13 +350,11 @@ extension CallTypeChecker {
         }
 
         if request.calleeName == request.knownNames.equals, request.args.count == 1, allowsAnyFallback {
+            // A direct nullable receiver cannot invoke Any.equals, but it
+            // can select a lexical nullable extension with the same name.
+            // Let ordinary candidate resolution decide before diagnosing.
             if !request.safeCall, request.sema.types.nullability(of: lookupReceiverType) == .nullable {
-                request.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0026",
-                    "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
-                    range: request.range
-                )
-                return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+                return nil
             }
             let finalType = request.safeCall ? request.sema.types.makeNullable(request.sema.types.booleanType) : request.sema.types.booleanType
             request.sema.bindings.bindExprType(request.id, type: finalType)

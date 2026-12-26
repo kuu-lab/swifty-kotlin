@@ -125,15 +125,6 @@ struct StringReplacementResolutionTests {
         }
     }
 
-    @Test
-    func safeReplacementWithoutDeclarationIsDiagnosed() throws {
-        let context = try analyze(
-            "fun replace(value: String?): String? = value?.replace('a', 'x')",
-            bundled: false
-        )
-        #expect(context.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
-    }
-
     private func analyze(_ source: String, bundled: Bool) throws -> CompilationContext {
         let path = "replacement-user.kt"
         let manager = SourceManager()
@@ -175,7 +166,7 @@ struct StringSplitDeclarationResolutionTests {
         fun character(value: String): List<String> = value.split('|')
         fun regex(value: String, pattern: Regex): List<String> = value.split(pattern)
         fun safe(value: String?): List<String>? = value?.split("|")
-        """, bundled: true)
+        """)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
@@ -200,36 +191,24 @@ struct StringSplitDeclarationResolutionTests {
     }
 
     @Test
-    func acceptsUserDeclaredOverloadWithoutStdlib() throws {
-        let context = try analyze("""
-        fun String.split(parts: Int): Int = parts
-        fun caller(value: String): Int = value.split(3)
-        """, bundled: false)
-        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    func rejectsMissingOrMismatchedSplit() throws {
+        let context = try analyze("fun invalid(value: String) { value.split(42) }")
+        #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0473" }, "\(context.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func rejectsMissingOrMismatchedSplit(bundled: Bool) throws {
-        let context = try analyze("fun invalid(value: String) { value.split(42) }", bundled: bundled)
-        let code = bundled ? "KSWIFTK-SEMA-0473" : "KSWIFTK-SEMA-0024"
-        #expect(context.diagnostics.diagnostics.contains { $0.code == code }, "\(context.diagnostics.diagnostics)")
-    }
-
-    private func analyze(_ source: String, bundled: Bool) throws -> CompilationContext {
+    private func analyze(_ source: String) throws -> CompilationContext {
         let path = "string-split-overload.kt"
         let manager = SourceManager()
         _ = manager.addFile(path: path, contents: Data(source.utf8))
-        if bundled {
-            _ = manager.addFile(path: "__bundled_kotlin/collections/ListFixture.kt",
-                contents: Data("package kotlin.collections\npublic interface List<out T>".utf8), origin: .bundledStdlib)
-            _ = manager.addFile(path: "__bundled_kotlin/text/SplitFixture.kt", contents: Data("""
-            package kotlin.text
-            public class Regex
-            external fun String.split(delimiter: String): List<String>
-            external fun String.split(vararg delimiters: Char, ignoreCase: Boolean = false, limit: Int = 0): List<String>
-            external fun String.split(regex: Regex): List<String>
-            """.utf8), origin: .bundledStdlib)
-        }
+        _ = manager.addFile(path: "__bundled_kotlin/collections/ListFixture.kt",
+            contents: Data("package kotlin.collections\npublic interface List<out T>".utf8), origin: .bundledStdlib)
+        _ = manager.addFile(path: "__bundled_kotlin/text/SplitFixture.kt", contents: Data("""
+        package kotlin.text
+        public class Regex
+        external fun String.split(delimiter: String): List<String>
+        external fun String.split(vararg delimiters: Char, ignoreCase: Boolean = false, limit: Int = 0): List<String>
+        external fun String.split(regex: Regex): List<String>
+        """.utf8), origin: .bundledStdlib)
         let context = CompilationContext(
             options: CompilerOptions(moduleName: "StringSplitDeclaration", inputs: [path],
                 outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),

@@ -60,6 +60,26 @@ struct RuntimeFloatingPointToStringTests {
     }
 
     @Test
+    func testScientificMantissaReusesSignAndFractionRules() {
+        let doubles: [(Double, String)] = [
+            (-12_300_000.0, "-1.23E7"), (-10_000_000.0, "-1.0E7"),
+            (12_300_000.0, "1.23E7"), (-0.000125, "-1.25E-4"),
+            (0.000125, "1.25E-4"), (-0.001, "-0.001"),
+            (9_999_999.0, "9999999.0"), (-0.0, "-0.0"),
+            (Double.leastNonzeroMagnitude, "4.9E-324"),
+        ]
+        for (value, expected) in doubles { #expect(runtimeFormatFloatingPoint(value) == expected) }
+        let floats: [(Float, String)] = [
+            (-12_300_000.0, "-1.23E7"), (-10_000_000.0, "-1.0E7"),
+            (12_300_000.0, "1.23E7"), (-0.000125, "-1.25E-4"),
+            (0.000125, "1.25E-4"), (-0.001, "-0.001"),
+            (9_999_999.0, "9999999.0"), (-0.0, "-0.0"),
+            (Float.leastNonzeroMagnitude, "1.4E-45"),
+        ]
+        for (value, expected) in floats { #expect(runtimeFormatFloatingPoint(value) == expected) }
+    }
+
+    @Test
     func testDoubleSpecialValues() {
         #expect(runtimeFormatFloatingPoint(Double.nan) == "NaN")
         #expect(runtimeFormatFloatingPoint(Double.infinity) == "Infinity")

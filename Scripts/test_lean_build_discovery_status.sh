@@ -71,10 +71,19 @@ PY
 cat > "$tools/Generate.py" <<'PY'
 from pathlib import Path
 import sys
-out = Path(sys.argv[-1])
-if "--enum-codes" in sys.argv:
+if sys.argv[1] == "--enum-codes":
+    out = Path(sys.argv[-1])
     names = ["GeneratedEnumCodes.lean", "GeneratedEnumCodes.swift"]
 else:
+    out = Path(sys.argv[1])
+    if len(sys.argv) == 4:
+        directives = Path(sys.argv[3])
+        if (sys.argv[2] != "--expected-directives"
+                or directives != out / "describe-directives.txt"
+                or not directives.is_file()):
+            raise SystemExit("unexpected generator directive contract")
+    elif len(sys.argv) != 2:
+        raise SystemExit("unexpected generator arguments")
     names = ["Generated.swift", "Scalar.swift", "TypedDispatch.c", "TypedScalar.c", "TypedScalar.lean"]
     names += [f"TypedDispatch{i}.lean" for i in range(8)]
 for name in names:
@@ -114,3 +123,119 @@ for stage in ir bridge; do
   fi
 done
 echo 'PASS: partial IR and bridge discovery failures propagate before downstream stages'
+
+# A successful discovery proceeds to actual worker dispatch. Capture xargs
+# without running a native compiler/linker, and verify autodetection cannot
+# accidentally select xargs' unlimited "-P 0" mode.
+mkdir -p "$source/.lake/build/ir/ParserProofs/Runtime"
+touch "$source/.lake/build/ir/ParserProofs/Runtime/Run.c"
+cat > "$tools/FFIHeader.py" <<'PYFIXTURE'
+from pathlib import Path
+import sys
+def generated_prototype_lines(_): return {}
+def referenced_prototype_key(*_): return ""
+if __name__ == "__main__":
+    out = Path(sys.argv[sys.argv.index("--output")+1])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.touch()
+PYFIXTURE
+cat > "$bin/nproc" <<'STUB'
+#!/bin/bash
+echo 0
+STUB
+cat > "$bin/sysctl" <<'STUB'
+#!/bin/bash
+echo 3
+STUB
+cat > "$bin/xargs" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" > "$TEST_XARGS"
+exit 44
+STUB
+chmod +x "$bin/nproc" "$bin/sysctl" "$bin/xargs"
+status=0
+PATH="$bin:$PATH" LEAN="$prefix/bin/lean" TEST_PREFIX="$prefix" TEST_FAIL=none \
+  TEST_XARGS="$tmp/xargs" bash "$repo/Scripts/build_lean.sh" >"$tmp/log-jobs" 2>&1 || status=$?
+if [[ "$status" != 44 ]] || ! grep -Fq -- '-P 3 ' "$tmp/xargs"; then
+    cat "$tmp/log-jobs" >&2
+    cat "$tmp/xargs" >&2
+    echo "FAIL: unsuccessful worker detection must fall back to a positive count (status=$status)" >&2
+    exit 1
+fi
+echo 'PASS: invalid nproc output falls back to sysctl without unlimited C workers'
+
+# Restore actual worker dispatch after the isolated xargs capture above.
+rm "$bin/xargs"
+cat > "$bin/fixture-cc" <<'PY'
+#!/usr/bin/env python3
+import os, pathlib, sys, time
+if sys.argv[1:] == ["--version"]:
+    print("fixture C compiler")
+    sys.exit(0)
+output = pathlib.Path(sys.argv[sys.argv.index("-o") + 1])
+output.write_bytes(b"partial fixture object")
+marker = pathlib.Path(os.environ["TEST_OBJECT_STARTED"])
+pending = marker.with_suffix(".tmp")
+pending.write_text(str(output.resolve()))
+pending.replace(marker)
+if os.environ["TEST_FAIL"] == "compile-fail":
+    sys.exit(7)
+time.sleep(30)
+PY
+chmod +x "$bin/fixture-cc"
+
+# Exercise the actual generated compile worker with a partial object. The
+# fake compiler and build run in their own process group, never the CI group.
+python3 - "$repo" "$prefix" "$bin" "$tmp" <<'PY'
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+repo, prefix, bin_dir, tmp = map(Path, sys.argv[1:])
+def run(mode):
+    marker = tmp / ("object-started-" + mode)
+    env = dict(os.environ, PATH=str(bin_dir) + ":" + os.environ["PATH"],
+               LEAN=str(prefix / "bin/lean"), CC=str(bin_dir / "fixture-cc"),
+               TEST_PREFIX=str(prefix), TEST_FAIL=mode,
+               TEST_AFTER_IR=str(tmp / ("after-ir-" + mode)),
+               TEST_AFTER_BRIDGE=str(tmp / ("after-bridge-" + mode)),
+               TEST_OBJECT_STARTED=str(marker), LEAN_BUILD_JOBS="1")
+    log = (tmp / ("log-" + mode)).open("wb")
+    process = subprocess.Popen(["bash", str(repo / "Scripts/build_lean.sh")],
+                               env=env, stdout=log, stderr=log, start_new_session=True)
+    try:
+        deadline = time.monotonic() + 10
+        while not marker.exists():
+            if process.poll() is not None or time.monotonic() >= deadline:
+                raise AssertionError((tmp / ("log-" + mode)).read_text())
+            time.sleep(0.01)
+        owned = Path(marker.read_text())
+        if mode in ("compile", "compile-int"):
+            assert owned.is_file()
+            unrelated = owned.with_name("unrelated.o.tmp.99999")
+            unrelated.write_bytes(b"other producer temporary")
+            os.killpg(process.pid, signal.SIGINT if mode == "compile-int" else signal.SIGTERM)
+        status = process.wait(timeout=5)
+        assert status != 0
+        if mode in ("compile", "compile-int"):
+            # The build and worker get the signal together; allow the worker's
+            # EXIT trap to finish before asserting against its owned path.
+            deadline = time.monotonic() + 2
+            while owned.exists() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert unrelated.read_bytes() == b"other producer temporary"
+        assert not owned.exists(), f"stranded partial object: {owned}"
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGTERM)
+            process.wait(timeout=5)
+        log.close()
+
+run("compile-fail")
+run("compile")
+run("compile-int")
+PY
+echo 'PASS: failed/interrupted compile workers remove only their own partial object'
