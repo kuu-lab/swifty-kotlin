@@ -123,6 +123,49 @@ extension CollectionDestinationResolutionTests {
             "probe.\(member)", "probe.\(member)",
         ])
     }
+
+    @Test(arguments: ["List", "Set"], [false, true])
+    func destinationSequenceTransformValueRejectsWrongSignature(receiver: String, indexed: Bool) throws {
+        let member = indexed ? "flatMapIndexedTo" : "flatMapTo"
+        let params = indexed ? "Int,Int" : "Int"
+        let wrongParams = indexed ? "String,Int" : "String"
+        for transform in ["(\(params))->Sequence<Int>?", "(\(wrongParams))->Sequence<Int>"] {
+            _ = try semaContext(from: """
+                fun invalid(xs: \(receiver)<Int>, dest: MutableList<Int>, f:\(transform)) =
+                    xs.\(member)(dest,f)
+                """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        }
+    }
+
+    @Test(arguments: ["List", "Set"], [false, true])
+    func destinationSequenceTransformValueBindsSequenceOverload(receiver: String, indexed: Bool) throws {
+        let member = indexed ? "flatMapIndexedTo" : "flatMapTo"
+        let params = indexed ? "Int,Int" : "Int"
+        let ctx = try semaContext(from: """
+            fun check(xs: \(receiver)<Int>, dest: MutableList<Int>, f:(\(params))->Sequence<Int>): MutableList<Int> =
+                xs.\(member)(dest,f)
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+            return ctx.interner.resolve(name) == member
+        }
+        #expect(calls.count == 1)
+        let call = try #require(calls.first)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+        let receiverType = try #require(signature.receiverType)
+        let owner = try #require(resolveClassTypeSymbol(receiverType, sema: sema)?.symbol)
+        #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "Iterable"])
+        let parameter = try #require(signature.parameterTypes.last)
+        guard case let .functionType(transform) = sema.types.kind(of: parameter) else {
+            Issue.record("Expected Sequence transform")
+            return
+        }
+        let returned = try #require(resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol)
+        #expect(returned.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", "Sequence"])
+    }
 }
 
 @Suite
