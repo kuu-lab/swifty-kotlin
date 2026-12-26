@@ -553,23 +553,26 @@ extension OverloadResolver {
         resultIsDiscarded: Bool,
         ctx: SemaModule
     ) -> ResolvedCall {
-        let evaluation = evaluateCandidates(
-            candidates,
-            call: call,
-            expectedType: expectedType,
-            implicitReceiverType: implicitReceiverType,
-            candidateArgumentTypes: candidateArgumentTypes,
-            ignoredLambdaReturnTypeArgumentIndices: [],
-            resultIsDiscarded: resultIsDiscarded,
-            ctx: ctx
-        )
-        let resolved = selectResult(
-            from: evaluation,
-            call: call,
-            typeSystem: ctx.types,
-            preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
-            preferInferredArguments: preferInferredArguments
-        )
+        func attempt(_ call: CallExpr) -> ResolvedCall {
+            let evaluation = evaluateCandidates(
+                candidates,
+                call: call,
+                expectedType: expectedType,
+                implicitReceiverType: implicitReceiverType,
+                candidateArgumentTypes: candidateArgumentTypes,
+                ignoredLambdaReturnTypeArgumentIndices: [],
+                resultIsDiscarded: resultIsDiscarded,
+                ctx: ctx
+            )
+            return selectResult(
+                from: evaluation,
+                call: call,
+                typeSystem: ctx.types,
+                preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
+                preferInferredArguments: preferInferredArguments
+            )
+        }
+        let resolved = attempt(call)
         guard resolved.diagnostic?.code == "KSWIFTK-SEMA-0003" else {
             return resolved
         }
@@ -585,23 +588,7 @@ extension OverloadResolver {
             return resolved
         }
         let recoveredCall = call.replacingArgumentTypes(errorArgumentTypes)
-        let recovery = evaluateCandidates(
-            candidates,
-            call: recoveredCall,
-            expectedType: expectedType,
-            implicitReceiverType: implicitReceiverType,
-            candidateArgumentTypes: candidateArgumentTypes,
-            ignoredLambdaReturnTypeArgumentIndices: [],
-            resultIsDiscarded: resultIsDiscarded,
-            ctx: ctx
-        )
-        let recovered = selectResult(
-            from: recovery,
-            call: recoveredCall,
-            typeSystem: ctx.types,
-            preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
-            preferInferredArguments: preferInferredArguments
-        )
+        let recovered = attempt(recoveredCall)
         return recovered.diagnostic == nil ? recovered : resolved
     }
 

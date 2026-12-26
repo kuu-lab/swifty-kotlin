@@ -172,182 +172,71 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
-        if let uIntVarSymbol = symbols.lookup(fqName: cinteropPkg + [interner.intern("UIntVar")]) {
-            let uIntVarType = types.make(.classType(ClassType(
-                classSymbol: uIntVarSymbol,
-                args: [],
-                nullability: .nonNull
+        // Bundled linked declarations own these complete array/result
+        // signatures. Keep bootstrap fallbacks only for missing declarations.
+        let index = BundledSyntheticStubRegistration.bundledIndex
+        let cValuesOwner = cinteropPkg + [interner.intern("CValues")]
+        let arrayConversions = [
+            ("UIntArray", "UIntVar", "kk_uIntArray_toCValues"),
+            ("ULongArray", "ULongVar", "kk_uLongArray_toCValues"),
+            ("UByteArray", "UByteVar", "kk_uByteArray_toCValues"),
+        ]
+        for (arrayName, elementName, link) in arrayConversions {
+            let elementFQName = cinteropPkg + [interner.intern(elementName)]
+            guard let elementSymbol = symbols.lookup(fqName: elementFQName) else { continue }
+            let elementType = types.make(.classType(ClassType(
+                classSymbol: elementSymbol, args: [], nullability: .nonNull
             )))
-            let uIntArrayReceiverType = syntheticClassType(
-                packagePath: ["kotlin"],
-                name: "UIntArray",
-                symbols: symbols,
-                types: types,
-                interner: interner
+            let receiverType = syntheticClassType(
+                packagePath: ["kotlin"], name: arrayName,
+                symbols: symbols, types: types, interner: interner
             )
-            let uIntArrayToCValuesReturnType = types.make(.classType(ClassType(
-                classSymbol: cValuesSymbol,
-                args: [.invariant(uIntVarType)],
-                nullability: .nonNull
+            let resultType = types.make(.classType(ClassType(
+                classSymbol: cValuesSymbol, args: [.invariant(elementType)], nullability: .nonNull
             )))
-            registerSyntheticNativeTopLevelFunction(
-                named: "toCValues",
-                packageFQName: cinteropPkg,
-                receiverType: uIntArrayReceiverType,
-                parameters: [],
-                returnType: uIntArrayToCValuesReturnType,
-                externalLinkName: "kk_uIntArray_toCValues",
-                symbols: symbols,
-                interner: interner
+            let signature = BundledLinkedConcreteExtensionSignature(
+                packageFQName: cinteropPkg, name: interner.intern("toCValues"),
+                receiver: BundledLinkedNominalType([interner.intern("kotlin"), interner.intern(arrayName)]),
+                result: BundledLinkedNominalType(
+                    cValuesOwner, arguments: [BundledLinkedNominalType(elementFQName)]
+                ),
+                link: link
             )
-        }
-
-        if let uLongVarSymbol = symbols.lookup(fqName: cinteropPkg + [interner.intern("ULongVar")]) {
-            let uLongVarType = types.make(.classType(ClassType(
-                classSymbol: uLongVarSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-            let uLongArrayReceiverType = syntheticClassType(
-                packagePath: ["kotlin"],
-                name: "ULongArray",
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-            let uLongArrayToCValuesReturnType = types.make(.classType(ClassType(
-                classSymbol: cValuesSymbol,
-                args: [.invariant(uLongVarType)],
-                nullability: .nonNull
-            )))
-            registerSyntheticNativeTopLevelFunction(
-                named: "toCValues",
-                packageFQName: cinteropPkg,
-                receiverType: uLongArrayReceiverType,
-                parameters: [],
-                returnType: uLongArrayToCValuesReturnType,
-                externalLinkName: "kk_uLongArray_toCValues",
-                symbols: symbols,
-                interner: interner
+            registerLinkedConcreteExtensionFallback(
+                signature, receiverType: receiverType, resultType: resultType,
+                bundledIndex: index, symbols: symbols, interner: interner
             )
         }
-        if let intVarSymbolForUtf32 = symbols.lookup(fqName: cinteropPkg + [interner.intern("IntVar")]) {
-            let intVarTypeForUtf32 = types.make(.classType(ClassType(
-                classSymbol: intVarSymbolForUtf32,
-                args: [],
-                nullability: .nonNull
+        // Explicit signatures distinguish concrete CPointer overloads even
+        // before the imported metadata has materialized.
+        let decoderIndex = BundledSyntheticStubRegistration.bundledIndex
+        let pointerOwner = cinteropPkg + [interner.intern("CPointer")]
+        let result = BundledLinkedNominalType([interner.intern("kotlin"), interner.intern("String")])
+        let decoders = [
+            ("toKStringFromUtf32", "IntVar", "kk_cpointer_toKStringFromUtf32"),
+            ("toKString", "ShortVar", "kk_cpointer_toKStringFromUtf16"),
+            ("toKStringFromUtf16", "UShortVar", "kk_cpointer_toKStringFromUtf16"),
+            ("toKString", "UShortVar", "kk_cpointer_toKStringFromUtf16"),
+        ]
+        for (spelling, elementName, link) in decoders {
+            let elementFQName = cinteropPkg + [interner.intern(elementName)]
+            guard let elementSymbol = symbols.lookup(fqName: elementFQName) else { continue }
+            let elementType = types.make(.classType(ClassType(
+                classSymbol: elementSymbol, args: [], nullability: .nonNull
             )))
-            let toKStringFromUtf32ReceiverType = types.make(.classType(ClassType(
-                classSymbol: cPointerSymbol,
-                args: [.invariant(intVarTypeForUtf32)],
-                nullability: .nonNull
+            let receiverType = types.make(.classType(ClassType(
+                classSymbol: cPointerSymbol, args: [.invariant(elementType)], nullability: .nonNull
             )))
-            registerSyntheticNativeTopLevelFunction(
-                named: "toKStringFromUtf32",
-                packageFQName: cinteropPkg,
-                receiverType: toKStringFromUtf32ReceiverType,
-                parameters: [],
-                returnType: types.stringType,
-                externalLinkName: "kk_cpointer_toKStringFromUtf32",
-                symbols: symbols,
-                interner: interner
+            let signature = BundledLinkedConcreteExtensionSignature(
+                packageFQName: cinteropPkg, name: interner.intern(spelling),
+                receiver: BundledLinkedNominalType(
+                    pointerOwner, arguments: [BundledLinkedNominalType(elementFQName)]
+                ),
+                result: result, link: link
             )
-        }
-
-        if let shortVarSymbolForToKString = symbols.lookup(fqName: cinteropPkg + [interner.intern("ShortVar")]) {
-            let shortVarTypeForToKString = types.make(.classType(ClassType(
-                classSymbol: shortVarSymbolForToKString,
-                args: [],
-                nullability: .nonNull
-            )))
-            let toKStringShortVarReceiverType = types.make(.classType(ClassType(
-                classSymbol: cPointerSymbol,
-                args: [.invariant(shortVarTypeForToKString)],
-                nullability: .nonNull
-            )))
-            registerSyntheticNativeTopLevelFunction(
-                named: "toKString",
-                packageFQName: cinteropPkg,
-                receiverType: toKStringShortVarReceiverType,
-                parameters: [],
-                returnType: types.stringType,
-                externalLinkName: "kk_cpointer_toKStringFromUtf16",
-                symbols: symbols,
-                interner: interner
-            )
-        }
-
-        if let uShortVarSymbolForUtf16 = symbols.lookup(fqName: cinteropPkg + [interner.intern("UShortVar")]) {
-            let uShortVarTypeForUtf16 = types.make(.classType(ClassType(
-                classSymbol: uShortVarSymbolForUtf16,
-                args: [],
-                nullability: .nonNull
-            )))
-            let toKStringFromUtf16UShortReceiverType = types.make(.classType(ClassType(
-                classSymbol: cPointerSymbol,
-                args: [.invariant(uShortVarTypeForUtf16)],
-                nullability: .nonNull
-            )))
-            registerSyntheticNativeTopLevelFunction(
-                named: "toKStringFromUtf16",
-                packageFQName: cinteropPkg,
-                receiverType: toKStringFromUtf16UShortReceiverType,
-                parameters: [],
-                returnType: types.stringType,
-                externalLinkName: "kk_cpointer_toKStringFromUtf16",
-                symbols: symbols,
-                interner: interner
-            )
-        }
-        if let uShortVarSymbolForToKString = symbols.lookup(fqName: cinteropPkg + [interner.intern("UShortVar")]) {
-            let uShortVarTypeForToKString = types.make(.classType(ClassType(
-                classSymbol: uShortVarSymbolForToKString,
-                args: [],
-                nullability: .nonNull
-            )))
-            let toKStringUShortVarReceiverType = types.make(.classType(ClassType(
-                classSymbol: cPointerSymbol,
-                args: [.invariant(uShortVarTypeForToKString)],
-                nullability: .nonNull
-            )))
-            registerSyntheticNativeTopLevelFunction(
-                named: "toKString",
-                packageFQName: cinteropPkg,
-                receiverType: toKStringUShortVarReceiverType,
-                parameters: [],
-                returnType: types.stringType,
-                externalLinkName: "kk_cpointer_toKStringFromUtf16",
-                symbols: symbols,
-                interner: interner
-            )
-        }
-        if let uByteVarSymbol = symbols.lookup(fqName: cinteropPkg + [interner.intern("UByteVar")]) {
-            let uByteVarType = types.make(.classType(ClassType(
-                classSymbol: uByteVarSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-            let uByteArrayReceiverType = syntheticClassType(
-                packagePath: ["kotlin"],
-                name: "UByteArray",
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-            let uByteArrayToCValuesReturnType = types.make(.classType(ClassType(
-                classSymbol: cValuesSymbol,
-                args: [.invariant(uByteVarType)],
-                nullability: .nonNull
-            )))
-            registerSyntheticNativeTopLevelFunction(
-                named: "toCValues",
-                packageFQName: cinteropPkg,
-                receiverType: uByteArrayReceiverType,
-                parameters: [],
-                returnType: uByteArrayToCValuesReturnType,
-                externalLinkName: "kk_uByteArray_toCValues",
-                symbols: symbols,
-                interner: interner
+            registerLinkedConcreteExtensionFallback(
+                signature, receiverType: receiverType, resultType: types.stringType,
+                bundledIndex: decoderIndex, symbols: symbols, interner: interner
             )
         }
     }

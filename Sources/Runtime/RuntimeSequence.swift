@@ -1138,13 +1138,13 @@ private func runtimeSequenceTransformElement(
         let index = state.takeCounts[stepIndex, default: 0]
         state.takeCounts[stepIndex] = index + 1
         var thrown = 0
-        let keep = lambda(closureRaw, index, element, &thrown) != 0
+        let predicateResult = lambda(closureRaw, index, element, &thrown)
         if thrown != 0 {
             outThrown?.pointee = thrown
             state.stop = true
             return
         }
-        if keep {
+        if runtimeCollectionBool(predicateResult) {
             runtimeSequenceTransformElement(
                 element,
                 steps: steps,
@@ -1175,6 +1175,7 @@ private func runtimeSequenceTransformElement(
             return
         }
         guard let subElements = runtimeSequenceSourceElementsOrThrow(from: subRaw, caller: #function, outThrown: outThrown) else {
+            state.stop = true
             return
         }
         for subElem in subElements {
@@ -1200,6 +1201,7 @@ private func runtimeSequenceTransformElement(
             return
         }
         guard let subElements = runtimeSequenceSourceElementsOrThrow(from: subRaw, caller: #function, outThrown: outThrown) else {
+            state.stop = true
             return
         }
         for subElem in subElements {

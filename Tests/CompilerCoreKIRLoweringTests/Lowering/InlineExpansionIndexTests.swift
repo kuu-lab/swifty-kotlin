@@ -64,16 +64,16 @@ struct InlineExpansionIndexTests {
         )
 
         // Module `inline` declaration: expansion target, module origin, not bodyless.
-        #expect(index.origin(of: inlineDecl.symbol) == .module)
+        #expect(index.origins[inlineDecl.symbol] == .module)
         #expect(index.isExpansionTarget(inlineDecl.symbol))
         #expect(!index.isBodyless(inlineDecl.symbol))
 
         // Module `isInlineOnly`: expansion target, module origin, bodyless.
-        #expect(index.origin(of: bodylessDecl.symbol) == .module)
+        #expect(index.origins[bodylessDecl.symbol] == .module)
         #expect(index.isBodyless(bodylessDecl.symbol))
 
         // Imported inline body: expansion target, imported origin, bodyless.
-        #expect(index.origin(of: imported.symbol) == .imported)
+        #expect(index.origins[imported.symbol] == .imported)
         #expect(index.isExpansionTarget(imported.symbol))
         #expect(index.isBodyless(imported.symbol))
         // ...but never enters the module-declared table used by lambda resolution.
@@ -84,7 +84,7 @@ struct InlineExpansionIndexTests {
         for function in [lambdaBody, regularDecl] {
             #expect(index.allFunctionsBySymbol[function.symbol]?.symbol == function.symbol)
             #expect(!index.isExpansionTarget(function.symbol))
-            #expect(index.origin(of: function.symbol) == nil)
+            #expect(index.origins[function.symbol] == nil)
             #expect(!index.isBodyless(function.symbol))
         }
     }
@@ -111,7 +111,7 @@ struct InlineExpansionIndexTests {
         // the module's own declaration.
         #expect(index.inlineFunctionsBySymbol[SymbolID(rawValue: 9)]?.isInline == true)
         #expect(index.allFunctionsBySymbol[SymbolID(rawValue: 9)]?.isInline == false)
-        #expect(index.origin(of: SymbolID(rawValue: 9)) == .imported)
+        #expect(index.origins[SymbolID(rawValue: 9)] == .imported)
         #expect(index.isBodyless(SymbolID(rawValue: 9)))
         // The frozen original for scheduling is the module declaration.
         #expect(index.originalBodies[SymbolID(rawValue: 9)]?.isInline == false)

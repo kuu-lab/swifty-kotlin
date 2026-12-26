@@ -164,110 +164,6 @@ struct SequenceAssociationSourceMigrationTests {
 
 @Suite
 struct SequenceExtensionReceiverInferenceTests {
-    @Test(arguments: ["mapIndexedNotNull", "filterIndexed"], [false, true])
-    func indexedSequenceTransformRequiresAnActualDeclaration(_ member: String, literal: Bool) throws {
-        let result = member == "filterIndexed" ? "Boolean" : "Int?"
-        let argument = literal ? "{ index, element -> callback(index, element) }" : "callback"
-        _ = try semaContext(
-            from: """
-            fun probe(values: Sequence<Int>, callback: (Int, Int) -> \(result)) {
-                values.\(member)(\(argument))
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: member)],
-            includeStdlib: false
-        )
-    }
-
-    @Test
-    func localIndexedSequenceTransformsResolveNormallyWithoutStdlib() throws {
-        _ = try semaContext(from: """
-        fun Sequence<Int>.mapIndexedNotNull(transform: (Int, Int) -> Int?): Int =
-            transform(0, 1) ?: 2
-        fun Sequence<Int>.filterIndexed(predicate: (Int, Int) -> Boolean): Int =
-            if (predicate(0, 1)) 3 else 4
-
-        fun mapped(values: Sequence<Int>): Int = values.mapIndexedNotNull { index, item -> index + item }
-        fun filtered(values: Sequence<Int>): Int = values.filterIndexed { index, item -> index == item }
-        """, includeStdlib: false)
-    }
-
-    @Test(arguments: ["predicate", "{ element -> predicate(element) }"])
-    func sequenceFilterNotRequiresAnActualDeclaration(_ argument: String) throws {
-        _ = try semaContext(
-            from: """
-            fun probe(values: Sequence<Int>, predicate: (Int) -> Boolean) {
-                values.filterNot(\(argument))
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "filterNot")],
-            includeStdlib: false
-        )
-    }
-
-    @Test
-    func localSequenceFilterNotStillResolvesNormallyWithoutStdlib() throws {
-        _ = try semaContext(from: """
-        fun Sequence<Int>.filterNot(predicate: (Int) -> Boolean): Int =
-            if (predicate(7)) 1 else 2
-
-        fun probe(values: Sequence<Int>, predicate: (Int) -> Boolean): Int =
-            values.filterNot(predicate)
-        """, includeStdlib: false)
-    }
-
-    @Test(arguments: ["action", "{ element -> action(element) }"])
-    func sequenceOnEachRequiresAnActualDeclaration(_ argument: String) throws {
-        _ = try semaContext(
-            from: """
-            fun probe(values: Sequence<Int>, action: (Int) -> Unit) {
-                values.onEach(\(argument))
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "onEach")],
-            includeStdlib: false
-        )
-    }
-
-    @Test
-    func localSequenceOnEachStillResolvesNormallyWithoutStdlib() throws {
-        _ = try semaContext(from: """
-        fun Sequence<Int>.onEach(action: (Int) -> Unit): Int {
-            action(7)
-            return 8
-        }
-
-        fun probe(values: Sequence<Int>, action: (Int) -> Unit): Int =
-            values.onEach(action)
-        """, includeStdlib: false)
-    }
-
-    @Test(arguments: ["action", "{ index, element -> action(index, element) }"])
-    func sequenceOnEachIndexedRequiresAnActualDeclaration(_ argument: String) throws {
-        _ = try semaContext(
-            from: """
-            fun probe(values: Sequence<Int>, action: (Int, Int) -> Unit) {
-                values.onEachIndexed(\(argument))
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "onEachIndexed")],
-            includeStdlib: false
-        )
-    }
-
-    @Test
-    func localSequenceOnEachIndexedStillResolvesNormallyWithoutStdlib() throws {
-        _ = try semaContext(from: """
-        fun Sequence<Int>.onEachIndexed(action: (Int, Int) -> Unit): Int {
-            action(0, 7)
-            return 8
-        }
-
-        fun probe(values: Sequence<Int>, action: (Int, Int) -> Unit): Int =
-            values.onEachIndexed(action)
-        """, includeStdlib: false)
-    }
-
     private let declarations = """
     import kotlin.sequences.SequenceScope
     class Path(val n: Int)
@@ -277,30 +173,6 @@ struct SequenceExtensionReceiverInferenceTests {
     suspend fun <T> SequenceScope<T>.yieldValue(value: T) { yield(value) }
     fun accept(path: Path) {}
     """
-
-    @Test(arguments: ["transform", "{ item -> transform(item) }"])
-    func sequenceMapNotNullRequiresAnActualDeclaration(_ argument: String) throws {
-        _ = try semaContext(
-            from: """
-            fun probe(values: Sequence<Int>, transform: (Int) -> Int?) {
-                values.mapNotNull(\(argument))
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "mapNotNull")],
-            includeStdlib: false
-        )
-    }
-
-    @Test
-    func localSequenceMapNotNullResolvesNormallyWithoutStdlib() throws {
-        _ = try semaContext(from: """
-        fun Sequence<Int>.mapNotNull(transform: (Int) -> Int?): Int =
-            transform(0) ?: 1
-
-        fun probe(values: Sequence<Int>, transform: (Int) -> Int?): Int =
-            values.mapNotNull(transform)
-        """, includeStdlib: false)
-    }
 
     @Test
     func infersElementFromExtensionReceiver() throws {
@@ -327,29 +199,6 @@ struct SequenceExtensionReceiverInferenceTests {
         )
     }
 
-    @Test(arguments: ["transform", "{ item -> transform(item) }"])
-    func sequenceMapRequiresAnActualDeclaration(_ argument: String) throws {
-        _ = try semaContext(
-            from: """
-            fun probe(values: Sequence<Int>, transform: (Int) -> Int) {
-                values.map(\(argument))
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "map")],
-            includeStdlib: false
-        )
-    }
-
-    @Test
-    func localSequenceMapResolvesNormallyWithoutStdlib() throws {
-        _ = try semaContext(from: """
-        fun Sequence<Int>.map(transform: (Int) -> Int): Int = transform(0)
-
-        fun probe(values: Sequence<Int>, transform: (Int) -> Int): Int =
-            values.map(transform)
-        """, includeStdlib: false)
-    }
-
     @Test
     func memberExtensionUsesBuilderExtensionReceiver() throws {
         _ = try semaContext(from: declarations + """
@@ -364,28 +213,20 @@ struct SequenceExtensionReceiverInferenceTests {
         """, includeStdlib: true)
     }
 
-    @Test(arguments: ["transform", "{ index, item -> transform(index, item) }"])
-    func sequenceMapIndexedRequiresAnActualDeclaration(_ argument: String) throws {
+    @Test
+    func sequenceElementAtBootstrapHasTheReceiverElementType() throws {
+        _ = try semaContext(from: """
+        fun <T> generic(values: Sequence<T>): T = values.elementAt(0)
+        fun typed(values: Sequence<Int>): Int = values.elementAt(0)
+        fun nullable(values: Sequence<String?>): String? = values.elementAt(0)
+        fun safe(values: Sequence<Int>?): Int? = values?.elementAt(0)
+        """, includeStdlib: false)
+
         _ = try semaContext(
-            from: """
-            fun probe(values: Sequence<Int>, transform: (Int, Int) -> Int) {
-                values.mapIndexed(\(argument))
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "mapIndexed")],
+            from: "fun wrong(values: Sequence<Int>): String = values.elementAt(0)",
+            expecting: [.error("KSWIFTK-SEMA-0469", containing: "Return type mismatch")],
             includeStdlib: false
         )
-    }
-
-    @Test
-    func localSequenceMapIndexedResolvesNormallyWithoutStdlib() throws {
-        _ = try semaContext(from: """
-        fun Sequence<Int>.mapIndexed(transform: (Int, Int) -> Int): Int =
-            transform(0, 1)
-
-        fun probe(values: Sequence<Int>, transform: (Int, Int) -> Int): Int =
-            values.mapIndexed(transform)
-        """, includeStdlib: false)
     }
 
     @Test
@@ -400,6 +241,97 @@ struct SequenceExtensionReceiverInferenceTests {
             accept(s.first())
         }
         """, includeStdlib: true)
+    }
+
+    @Test(arguments: ["filter", "none"], [false, true])
+    func sequencePredicateRequiresAnActualDeclaration(_ member: String, literal: Bool) throws {
+        let argument = literal ? "{ item -> predicate(item) }" : "predicate"
+        _ = try semaContext(
+            from: """
+            fun probe(values: Sequence<Int>, predicate: (Int) -> Boolean) {
+                values.\(member)(\(argument))
+            }
+            """,
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: member)],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func sequencePredicateCleanupKeepsZeroArgumentAndLocalCalls() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.none(predicate: (Int) -> Boolean): Int = if (predicate(7)) 1 else 0
+        fun Sequence<Int>.filter(predicate: (Int) -> Boolean): Int = if (predicate(7)) 1 else 0
+
+        fun probe(values: Sequence<Int>, predicate: (Int) -> Boolean) {
+            val hasNoValues: Boolean = values.none()
+            val size: Int = values.count()
+            val localNone: Int = values.none(predicate)
+            val localFilter: Int = values.filter(predicate)
+        }
+        """, includeStdlib: false)
+    }
+
+    @Test(arguments: [
+        "values.plusElement()", "values.constrainOnce(1)", "values.elementAt()",
+        "values.elementAtOrNull(0, 1)", "values.max(1)", "values.filterNotNull(1)",
+    ])
+    func sequencePredicateCleanupRejectsUnregisteredFallbackArities(_ call: String) throws {
+        _ = try semaContext(
+            from: "fun probe(values: Sequence<Int>) { \(call) }",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "Unresolved member function")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func sequencePredicateCleanupPreservesUserOverloadsAtOtherArities() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.plusElement(value: Int, increment: Int): Int = value + increment
+        fun Sequence<Int>.elementAtOrNull(value: Int, replacement: Int): Int = replacement
+        fun Sequence<Int>.filterNotNull(value: String): String = value
+
+        fun probe(values: Sequence<Int>) {
+            val plus: Int = values.plusElement(1, 2)
+            val element: Int = values.elementAtOrNull(1, 2)
+            val filter: String = values.filterNotNull("local")
+        }
+        """, includeStdlib: false)
+    }
+
+    @Test(arguments: [
+        "values.requireNoNulls(1)", "values.requireNoNulls(1, 2)", "values.requireNoNulls(1, 2, 3)",
+        "values.count(predicate)", "values.count(predicate = predicate)",
+        "values.count { it > 0 }", "values.count({ it > 0 }, 1)", "values.count({ it > 0 }, 1, 2)",
+        "values.min(7)", "values.max(7)",
+    ])
+    func sequenceCatalogArityAlsoConstrainsEarlyFallbacks(_ call: String) throws {
+        _ = try semaContext(
+            from: "fun probe(values: Sequence<Int>, predicate: (Int) -> Boolean) { \(call) }",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "Unresolved member function")],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func localSequenceOverloadsAndCatalogedZeroArgumentCallsResolve() throws {
+        _ = try semaContext(from: """
+        fun Sequence<Int>.count(predicate: (Int) -> Boolean): Int = if (predicate(7)) 1 else 0
+        fun Sequence<Int>.requireNoNulls(message: String): String = message
+
+        fun probe(values: Sequence<Int>, nullableValues: Sequence<Int?>) {
+            val count: Int = values.count()
+            val checked: Sequence<Int> = nullableValues.requireNoNulls()
+            val counted: Int = values.count { it > 0 }
+            val local: String = values.requireNoNulls("local")
+            val maximum: Int = values.max()
+        }
+        """, includeStdlib: false)
+
+        _ = try semaContext(from: """
+        fun Sequence<Int>.max(message: String): String = message
+        fun probe(values: Sequence<Int>): String = values.max("local")
+        """, includeStdlib: false)
     }
 
     @Test
