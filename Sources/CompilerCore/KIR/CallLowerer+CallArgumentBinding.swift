@@ -98,14 +98,9 @@ extension CallLowerer {
                 guard let parameter = sourceParameter else {
                     preconditionFailure("Lean forwarded a missing reified source type parameter")
                 }
-                let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: parameter.symbol)
-                let tokenExpr: KIRExprID
-                if let capturedToken = driver.ctx.localValue(for: tokenSymbol) {
-                    tokenExpr = capturedToken
-                } else {
-                    tokenExpr = arena.appendExpr(.symbolRef(tokenSymbol), type: intType)
-                    instructions.append(.constValue(result: tokenExpr, value: .symbolRef(tokenSymbol)))
-                }
+                let tokenExpr = lowerReifiedTypeToken(
+                    parameter.symbol, tokenType: intType, arena: arena, instructions: &instructions
+                )
                 if tokenAction == .forwardNullableParameter {
                     arguments.append(RuntimeTypeCheckToken.emitNullableToken(
                         tokenExpr, sema: sema, interner: interner, arena: arena, instructions: &instructions
@@ -193,13 +188,11 @@ extension CallLowerer {
         return order.map { providedArguments[$0] }
     }
 
-    func recoverMemberCallBinding(
+    /// Reuse an already selected declaration without running nominal fallback lookup.
+    func recoverSelectedMemberCallBinding(
         exprID: ExprID,
-        receiverExpr: ExprID,
-        calleeName: InternedString,
-        argumentExprs: [ExprID],
-        sema: SemaModule,
-        interner: StringInterner
+        argumentCount: Int,
+        sema: SemaModule
     ) -> CallBinding? {
         let existingBinding = sema.bindings.callBindings[exprID]
         if let existing = existingBinding,
@@ -215,7 +208,7 @@ extension CallLowerer {
         {
             let parameterMapping = normalizedParameterMapping(
                 existingBinding?.parameterMapping,
-                argumentCount: argumentExprs.count
+                argumentCount: argumentCount
             )
             return CallBinding(
                 chosenCallee: symbol,
@@ -223,7 +216,23 @@ extension CallLowerer {
                 parameterMapping: parameterMapping
             )
         }
+        return nil
+    }
 
+    func recoverMemberCallBinding(
+        exprID: ExprID,
+        receiverExpr: ExprID,
+        calleeName: InternedString,
+        argumentExprs: [ExprID],
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> CallBinding? {
+        if let selected = recoverSelectedMemberCallBinding(
+            exprID: exprID, argumentCount: argumentExprs.count, sema: sema
+        ) {
+            return selected
+        }
+        let existingBinding = sema.bindings.callBindings[exprID]
         guard let receiverType = sema.bindings.exprTypes[receiverExpr] else {
             return nil
         }

@@ -20,11 +20,3 @@ uint64_t kswiftk_lean_parser_nominal_invoke_select_tier(const void *state, nomin
     lean_object *result = kswiftk_lean_nominal_invoke_select_tier((size_t)&callbacks);
     return kswiftk_lean_bridge_unpack_uint64(result);
 }
-
-uint8_t kswiftk_lean_parser_nominal_invoke_lambda_matches_arity(uint64_t arity, uint64_t expected,
-                                                             uint8_t has_expected, uint8_t accepts_unknown) {
-    if (!kswiftk_lean_bridge_prepare_thread()) {
-        return UINT8_MAX;
-    }
-    return kswiftk_lean_nominal_invoke_lambda_matches_arity(arity, expected, has_expected, accepts_unknown);
-}

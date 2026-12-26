@@ -68,7 +68,6 @@ kswiftk_build_with_retry() {
 # SWIFT_BUILD_SYSTEM (default: native).
 build_targets="${SWIFT_TEST_BUILD_TARGETS:-}"
 build_default_products="${SWIFT_BUILD_DEFAULT_PRODUCTS:-}"
-build_system="${SWIFT_BUILD_SYSTEM:-}"
 
 declare -a swift_build_args=("$@")
 
@@ -80,23 +79,42 @@ declare -a swift_build_args=("$@")
 # "error: index store path does not exist".
 if [[ "${KSWIFTK_CI_FAST_BUILD:-}" == "1" ]]; then
     echo "build_swift_tests.sh: enabling fast build flags." >&2
-    kswiftk_append_fast_build_flags swift_build_args "$SCRIPT_DIR/.." build
+    kswiftk_append_fast_build_flags swift_build_args "$SCRIPT_DIR/.."
 fi
+kswiftk_append_debug_info_flags swift_build_args "$@"
+kswiftk_append_linux_linker_flags swift_build_args build "$@"
 
 # Make sure any selected build system is applied to every invocation.
 kswiftk_append_build_system_flag swift_build_args
+
+# Product naming must use the effective backend, including an explicit CLI
+# flag. The environment override has already been appended to these arguments.
+build_system=""
+previous_arg=""
+for arg in "${swift_build_args[@]}"; do
+    [[ "$arg" != -- ]] || break
+    case "$previous_arg" in
+        --build-system) build_system="$arg"; previous_arg=""; continue ;;
+        -Xswiftc|-Xcc|-Xcxx|-Xlinker) previous_arg=""; continue ;;
+    esac
+    case "$arg" in
+        --build-system=*) build_system="${arg#--build-system=}" ;;
+    esac
+    previous_arg="$arg"
+done
 
 # Keep compiler flags identical to the ones swift_test.sh appends so the
 # incremental cache is not invalidated between build and test invocations.
 kswiftk_append_testing_plugin_path swift_build_args
 
 # Enable swiftbuild's integrated compilation cache if requested.
-kswiftk_setup_compile_cache_env
+kswiftk_setup_compile_cache_env "${swift_build_args[@]}"
 
 # Append compilation-caching flags if requested. This must match the flags used
 # by any later `swift test --skip-build` invocation so the incremental cache is
 # not invalidated.
 kswiftk_append_compile_cache_flags swift_build_args
+kswiftk_append_frontend_thread_flags swift_build_args
 
 if [[ "$build_default_products" == "1" ]]; then
     echo "build_swift_tests.sh: building default products." >&2

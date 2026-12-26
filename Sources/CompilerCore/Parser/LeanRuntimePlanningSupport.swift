@@ -35,9 +35,21 @@ public enum LeanInlineThrowRoutePlanner {
     }
 
     public static func plan(kinds: [Kind]) -> [Action] {
-        let words = [UInt64(kinds.count)] + kinds.map(\.rawValue)
+        planStreaming(kinds: kinds)
+    }
+
+    // Keep the existing count-prefixed wire format. A lazy instruction-kind
+    // collection can now fill it directly without a separate array of kinds.
+    static func planStreaming<Kinds: Collection>(kinds: Kinds) -> [Action] where Kinds.Element == Kind {
+        let count = kinds.count
+        var words: [UInt64] = []
+        words.reserveCapacity(count + 1)
+        words.append(UInt64(count))
+        for kind in kinds {
+            words.append(kind.rawValue)
+        }
         guard let result = LeanParser.runScan(InlineThrowRouteInput(words: words)),
-              result.valid != 0, result.actions.count == kinds.count
+              result.valid != 0, result.actions.count == count
         else {
             preconditionFailure("LeanInlineThrowRoutePlanner did not return a valid result")
         }

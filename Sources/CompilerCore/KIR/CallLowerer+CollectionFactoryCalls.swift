@@ -1,6 +1,6 @@
 extension CallLowerer {
     func tryLowerCollectionFactoryCall(
-        args: [CallArgument],
+        args providedArgs: [CallArgument],
         loweredArgIDs: [KIRExprID],
         chosenCallee: SymbolID?,
         boundType: TypeID?,
@@ -11,6 +11,26 @@ extension CallLowerer {
     ) -> KIRExprID? {
         guard let factory = sema.wellKnownSymbols.collectionFactory(for: chosenCallee) else {
             return nil
+        }
+
+        // These declared factory signatures have at most one value slot.
+        // A named vararg supplies that slot's whole array even without an
+        // explicit '*'. The selected singleton overload still treats a
+        // named array element as one element. Share this normalization
+        // across list, set and pair-map factory emission.
+        let args = if providedArgs.contains(where: { $0.label != nil }),
+                      chosenCallee.flatMap({ sema.symbols.functionSignature(for: $0) })?
+                          .valueParameterIsVararg == [true] {
+            providedArgs.map { argument in
+                CallArgument(
+                    label: argument.label,
+                    isSpread: argument.isSpread || argument.label != nil,
+                    isTrailingLambda: argument.isTrailingLambda,
+                    expr: argument.expr
+                )
+            }
+        } else {
+            providedArgs
         }
 
         // KUU-4037: `listOf<T>`/`setOf<T>` declare the stored element type in
@@ -46,37 +66,11 @@ extension CallLowerer {
                 emitNoArgCall("__kk_emptyList", result: result, interner: interner, instructions: &instructions)
                 return result
             }
-            // A named vararg holds the whole array. Only the selected vararg
-            // overload expands it; listOf(element = array) remains one element.
-            let hasVarargParameter = chosenCallee.flatMap {
-                sema.symbols.functionSignature(for: $0)
-            }?.valueParameterIsVararg == [true]
-            let packedArgs = args.map { argument in
-                CallArgument(
-                    label: argument.label,
-                    isSpread: argument.isSpread || (hasVarargParameter && argument.label != nil),
-                    isTrailingLambda: argument.isTrailingLambda,
-                    expr: argument.expr
-                )
-            }
-            let packed = emitPackedCollectionFactoryArguments(
-                args: packedArgs,
-                loweredArgIDs: loweredArgIDs,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions,
-                elementFunctionType: elementFunctionType
+            return emitPackedCollectionFactoryCall(
+                "__kk_list_of", args: args, loweredArgIDs: loweredArgIDs, result: result,
+                sema: sema, arena: arena, interner: interner,
+                instructions: &instructions, elementFunctionType: elementFunctionType
             )
-            emitRuntimeCollectionFactory(
-                "__kk_list_of",
-                array: packed.array,
-                count: packed.count,
-                result: result,
-                interner: interner,
-                instructions: &instructions
-            )
-            return result
 
         case .mutableListOf, .arrayListOf:
             // Both declare a mutable result (`MutableList` / `ArrayList`), so they
@@ -96,24 +90,11 @@ extension CallLowerer {
                 )
                 return result
             }
-            let packed = emitPackedCollectionFactoryArguments(
-                args: args,
-                loweredArgIDs: loweredArgIDs,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions,
-                elementFunctionType: elementFunctionType
+            return emitPackedCollectionFactoryCall(
+                "__kk_array_list_of", args: args, loweredArgIDs: loweredArgIDs, result: result,
+                sema: sema, arena: arena, interner: interner,
+                instructions: &instructions, elementFunctionType: elementFunctionType
             )
-            emitRuntimeCollectionFactory(
-                "__kk_array_list_of",
-                array: packed.array,
-                count: packed.count,
-                result: result,
-                interner: interner,
-                instructions: &instructions
-            )
-            return result
 
         case .emptySet, .setOf, .setOfNotNull:
             if loweredArgIDs.isEmpty {
@@ -175,24 +156,11 @@ extension CallLowerer {
                 )
                 return result
             }
-            let packed = emitPackedCollectionFactoryArguments(
-                args: args,
-                loweredArgIDs: loweredArgIDs,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions,
-                elementFunctionType: elementFunctionType
+            return emitPackedCollectionFactoryCall(
+                runtimeCallee, args: args, loweredArgIDs: loweredArgIDs, result: result,
+                sema: sema, arena: arena, interner: interner,
+                instructions: &instructions, elementFunctionType: elementFunctionType
             )
-            emitRuntimeCollectionFactory(
-                runtimeCallee,
-                array: packed.array,
-                count: packed.count,
-                result: result,
-                interner: interner,
-                instructions: &instructions
-            )
-            return result
 
         case .emptyMap, .mapOf:
             if loweredArgIDs.isEmpty {
@@ -204,7 +172,6 @@ extension CallLowerer {
                 spreadCallee: "__kk_map_of_pairs",
                 loweredArgIDs: loweredArgIDs,
                 args: args,
-                spreadFlags: args.map(\.isSpread),
                 result: result,
                 sema: sema,
                 arena: arena,
@@ -237,7 +204,6 @@ extension CallLowerer {
                 spreadCallee: spreadCallee,
                 loweredArgIDs: loweredArgIDs,
                 args: args,
-                spreadFlags: args.map(\.isSpread),
                 result: result,
                 sema: sema,
                 arena: arena,
@@ -246,6 +212,29 @@ extension CallLowerer {
             )
 
         }
+    }
+
+    private func emitPackedCollectionFactoryCall(
+        _ callee: String,
+        args: [CallArgument],
+        loweredArgIDs: [KIRExprID],
+        result: KIRExprID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction],
+        elementFunctionType: FunctionType? = nil
+    ) -> KIRExprID {
+        let packed = emitPackedCollectionFactoryArguments(
+            args: args, loweredArgIDs: loweredArgIDs,
+            sema: sema, arena: arena, interner: interner,
+            instructions: &instructions, elementFunctionType: elementFunctionType
+        )
+        emitRuntimeCollectionFactory(
+            callee, array: packed.array, count: packed.count, result: result,
+            interner: interner, instructions: &instructions
+        )
+        return result
     }
 
     private func emitPackedCollectionFactoryArguments(
@@ -401,13 +390,7 @@ extension CallLowerer {
         }).first else {
             return nil
         }
-        let erasedFunctionType = FunctionType(
-            receiver: concreteFunctionType.receiver.map { _ in sema.types.anyType },
-            params: concreteFunctionType.params.map { _ in sema.types.anyType },
-            returnType: sema.types.anyType,
-            isSuspend: concreteFunctionType.isSuspend,
-            isCallableReference: concreteFunctionType.isCallableReference
-        )
+        let erasedFunctionType = concreteFunctionType.erasedForCallableValueABI(to: sema.types.anyType)
         return materializeFunctionValueArgument(
             loweredArgID: argID,
             argExprID: sourceArgExprID,
@@ -425,31 +408,18 @@ extension CallLowerer {
         spreadCallee: String,
         loweredArgIDs: [KIRExprID],
         args: [CallArgument],
-        spreadFlags: [Bool],
         result: KIRExprID,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
         instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        if spreadFlags.contains(true) {
-            let packed = emitPackedCollectionFactoryArguments(
-                args: args,
-                loweredArgIDs: loweredArgIDs,
-                sema: sema,
-                arena: arena,
-                interner: interner,
+    ) -> KIRExprID {
+        if args.contains(where: \.isSpread) {
+            return emitPackedCollectionFactoryCall(
+                spreadCallee, args: args, loweredArgIDs: loweredArgIDs, result: result,
+                sema: sema, arena: arena, interner: interner,
                 instructions: &instructions
             )
-            emitRuntimeCollectionFactory(
-                spreadCallee,
-                array: packed.array,
-                count: packed.count,
-                result: result,
-                interner: interner,
-                instructions: &instructions
-            )
-            return result
         }
 
         let intType = sema.types.intType

@@ -1,5 +1,5 @@
-import Std.Data.HashMap
-import Std.Data.HashSet
+import Std.Data.HashMap.Basic
+import Std.Data.HashSet.Basic
 
 namespace ParserProofs.Runtime.JVMInnerClasses
 

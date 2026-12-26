@@ -112,19 +112,19 @@ public abstract class AbstractList<out E> protected constructor() : AbstractColl
     }
 }
 
-private fun abstractListCheckElementIndex(index: Int, size: Int) {
+internal fun abstractListCheckElementIndex(index: Int, size: Int) {
     if (index < 0 || index >= size) {
         throw IndexOutOfBoundsException("index: $index, size: $size")
     }
 }
 
-private fun abstractListCheckPositionIndex(index: Int, size: Int) {
+internal fun abstractListCheckPositionIndex(index: Int, size: Int) {
     if (index < 0 || index > size) {
         throw IndexOutOfBoundsException("index: $index, size: $size")
     }
 }
 
-private fun abstractListCheckRangeIndexes(fromIndex: Int, toIndex: Int, size: Int) {
+internal fun abstractListCheckRangeIndexes(fromIndex: Int, toIndex: Int, size: Int) {
     if (fromIndex < 0 || toIndex > size) {
         throw IndexOutOfBoundsException("fromIndex: $fromIndex, toIndex: $toIndex, size: $size")
     }
@@ -133,7 +133,7 @@ private fun abstractListCheckRangeIndexes(fromIndex: Int, toIndex: Int, size: In
     }
 }
 
-private fun abstractListOrderedHashCode(collection: Collection<*>): Int {
+internal fun abstractListOrderedHashCode(collection: Collection<*>): Int {
     var hashCode = 1
     for (element in collection) {
         hashCode = 31 * hashCode + (element?.hashCode() ?: 0)
@@ -141,7 +141,7 @@ private fun abstractListOrderedHashCode(collection: Collection<*>): Int {
     return hashCode
 }
 
-private fun abstractListOrderedEquals(collection: Collection<*>, other: Collection<*>): Boolean {
+internal fun abstractListOrderedEquals(collection: Collection<*>, other: Collection<*>): Boolean {
     if (collection.size != other.size) return false
 
     val otherIterator = other.iterator()

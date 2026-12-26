@@ -109,6 +109,75 @@ private let firstNullableEvenTimesTen: @convention(c) (Int, Int, UnsafeMutablePo
 @Suite(.runtimeIsolation(.gcOnly, resetAdditionalState: { gHOFState.reset() }))
 struct RuntimeCollectionHOFTests {
     @Test
+    func testChunkedAndWindowedPreserveWindowOrderAndPartialBounds() {
+        let source = runtimeTestMakeList([1, 2, 3, 4, 5])
+        let identity = unsafeBitCast(identityMapValue, to: Int.self)
+        let cases: [(Int, Int, Int, [[Int]])] = [
+            (2, 2, 1, [[1, 2], [3, 4], [5]]),
+            (3, 1, 0, [[1, 2, 3], [2, 3, 4], [3, 4, 5]]),
+            (3, 2, 1, [[1, 2, 3], [3, 4, 5], [5]]),
+            (2, 3, 1, [[1, 2], [4, 5]]),
+            (Int.max, Int.max, 1, [[1, 2, 3, 4, 5]]),
+            (2, Int.max, 0, [[1, 2]]),
+        ]
+        for (size, step, partial, expected) in cases {
+            var thrown = 123
+            let plain = kk_list_bridge_windowed(source, size, step, partial, &thrown)
+            #expect(thrown == 0)
+            #expect(runtimeTestListElements(plain).map(runtimeTestListElements) == expected)
+            thrown = 123
+            let transformed = kk_list_bridge_windowed_transform(source, size, step, partial, identity, 0, &thrown)
+            #expect(thrown == 0)
+            #expect(runtimeTestListElements(transformed).map(runtimeTestListElements) == expected)
+        }
+        for size in [1, 2, 5, Int.max] {
+            var thrown = 123
+            let expected = kk_list_bridge_windowed(source, size, size, 1, &thrown)
+            #expect(thrown == 0)
+            thrown = 123
+            let chunks = kk_list_bridge_chunked(source, size, &thrown)
+            #expect(thrown == 0)
+            #expect(runtimeTestListElements(chunks).map(runtimeTestListElements)
+                == runtimeTestListElements(expected).map(runtimeTestListElements))
+            thrown = 123
+            let transformed = kk_list_bridge_chunked_transform(source, size, identity, 0, &thrown)
+            #expect(thrown == 0)
+            #expect(runtimeTestListElements(transformed).map(runtimeTestListElements)
+                == runtimeTestListElements(expected).map(runtimeTestListElements))
+        }
+        let empty = runtimeTestMakeList([])
+        var thrown = 123
+        #expect(runtimeTestListElements(kk_list_bridge_chunked(empty, 2, &thrown)).isEmpty)
+        #expect(thrown == 0)
+        #expect(runtimeTestListElements(kk_list_bridge_windowed_transform(empty, 2, 1, 1, identity, 0, &thrown)).isEmpty)
+        #expect(thrown == 0)
+    }
+
+    @Test
+    func testChunkedAndWindowedPreserveCallbackThrowAndShortCircuit() {
+        let source = runtimeTestMakeList([1, 2, 3, 4, 5])
+        let callback: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, value, outThrown in
+            gHOFState.addCall()
+            if gHOFState.callsSnapshot() == 2 {
+                outThrown?.pointee = runtimeAllocateThrowable(message: "second window")
+            }
+            return value
+        }
+        let fn = unsafeBitCast(callback, to: Int.self)
+        var thrown = 123
+        let chunked = kk_list_bridge_chunked_transform(source, 2, fn, 0, &thrown)
+        #expect(chunked == runtimeExceptionCaughtSentinel)
+        #expect(throwableBox(from: thrown)?.message == "second window")
+        #expect(gHOFState.callsSnapshot() == 2)
+        gHOFState.reset()
+        thrown = 123
+        let windowed = kk_list_bridge_windowed_transform(source, 2, 2, 1, fn, 0, &thrown)
+        #expect(windowed == runtimeExceptionCaughtSentinel)
+        #expect(throwableBox(from: thrown)?.message == "second window")
+        #expect(gHOFState.callsSnapshot() == 2)
+    }
+
+    @Test
     func testListWindowedRejectsNonPositiveSizeAndStep() {
         let source = runtimeTestMakeList([1, 2, 3])
 
@@ -143,6 +212,49 @@ struct RuntimeCollectionHOFTests {
 
         _ = kk_list_forEach(source, unsafeBitCast(forEachCapture, to: Int.self), closure, nil as UnsafeMutablePointer<Int>?)
         #expect(gHOFState.sumSnapshot() == 21)
+    }
+
+    @Test
+    func sortedByEvaluatesKeysOnceInInputOrderAndPreservesStableTies() {
+        let source = runtimeTestMakeList([22, 12, 21, 11, 23, 13])
+        let trace = runtimeTestMakeArray([0, 0, 0, 0, 0, 0])
+        let callback: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { closureRaw, value, outThrown in
+            let index = gHOFState.callsSnapshot()
+            gHOFState.addCall()
+            _ = kk_array_set(closureRaw, index, value, outThrown)
+            return kk_box_int(value / 10)
+        }
+        let fn = unsafeBitCast(callback, to: Int.self)
+        var thrown = 123
+        let sorted = kk_list_sortedBy(source, fn, trace, &thrown)
+        #expect(thrown == 123)
+        #expect(runtimeTestListElements(sorted) == [12, 11, 13, 22, 21, 23])
+        #expect(runtimeTestListElements(source) == [22, 12, 21, 11, 23, 13])
+        #expect(runtimeArrayBox(from: trace)?.elements == [22, 12, 21, 11, 23, 13])
+        #expect(gHOFState.callsSnapshot() == 6)
+
+        let empty = kk_list_sortedBy(runtimeTestMakeList([]), fn, trace, &thrown)
+        #expect(runtimeTestListElements(empty).isEmpty)
+        #expect(gHOFState.callsSnapshot() == 6)
+        #expect(thrown == 123)
+    }
+
+    @Test
+    func sortedByStopsOnThrowingKeyAndPreservesThrownHandle() {
+        let source = runtimeTestMakeList([22, 12, 21, 11])
+        let callback: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, value, outThrown in
+            gHOFState.addCall()
+            if gHOFState.callsSnapshot() == 2 {
+                outThrown?.pointee = runtimeAllocateThrowable(message: "second sortedBy key")
+            }
+            return kk_box_int(value / 10)
+        }
+        var thrown = 123
+        let sorted = kk_list_sortedBy(source, unsafeBitCast(callback, to: Int.self), 0, &thrown)
+        #expect(sorted == runtimeExceptionCaughtSentinel)
+        #expect(throwableBox(from: thrown)?.message == "second sortedBy key")
+        #expect(gHOFState.callsSnapshot() == 2)
+        #expect(runtimeTestListElements(source) == [22, 12, 21, 11])
     }
 
     @Test

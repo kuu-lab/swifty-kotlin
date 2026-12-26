@@ -18,7 +18,8 @@ extension CallTypeChecker {
            let staticMember = resolveClassNameMemberValue(
                ownerNominalSymbol: ownerSymbol,
                memberName: request.calleeName,
-               sema: request.sema
+               sema: request.sema,
+               isExplicitCall: request.ast.arena.isExplicitCall(request.id)
            ),
            !(receiverViaTypeAlias
                && request.sema.symbols.symbol(staticMember.symbol)?.kind == .object),
@@ -170,6 +171,17 @@ extension CallTypeChecker {
                         ctx: request.sema
                     )
                     if let diagnostic = resolved.diagnostic {
+                        // An inapplicable static overload is not a competing
+                        // callable at this call site. Let the ordinary companion
+                        // tier resolve it, but only when that tier has a viable
+                        // direct member (or an ambiguity to report). Keep the
+                        // original static diagnostic otherwise.
+                        if companionMemberCanFollowInapplicableStaticMethod(
+                            diagnosticCode: diagnostic.code, owner: ownerSymbol,
+                            call: call, request: request
+                        ) {
+                            return nil
+                        }
                         request.ctx.sema.diagnostics.emit(diagnostic)
                         return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
                     }
@@ -507,10 +519,9 @@ extension CallTypeChecker {
             }
             if request.args.isEmpty, let nestedOwner = nestedOwnerSymbols.first,
                let nestedOwnerKind = request.sema.symbols.symbol(nestedOwner)?.kind,
-               nestedOwnerKind == .enumClass
-                   || ((nestedOwnerKind == .class || nestedOwnerKind == .object
-                        || nestedOwnerKind == .interface || nestedOwnerKind == .annotationClass)
-                       && !request.ast.arena.isExplicitCall(request.id))
+               (nestedOwnerKind == .enumClass || nestedOwnerKind == .class || nestedOwnerKind == .object
+                   || nestedOwnerKind == .interface || nestedOwnerKind == .annotationClass),
+               !request.ast.arena.isExplicitCall(request.id)
             {
                 if let nestedSymbol = request.sema.symbols.symbol(nestedOwner),
                    !request.ctx.visibilityChecker.isAccessible(
@@ -581,6 +592,14 @@ extension CallTypeChecker {
                         && request.sema.symbols.parentSymbol(for: candidate) == expandedOwner
                 }
             }
+            // An enum constructor is only callable by enum entry
+            // initialization, never by an ordinary qualified expression.
+            // Leave enum companion invoke and outer factory candidates to
+            // their existing applicability paths instead.
+            nestedCtorCandidates.removeAll { candidate in
+                guard let parent = request.sema.symbols.parentSymbol(for: candidate) else { return false }
+                return request.sema.symbols.symbol(parent)?.kind == .enumClass
+            }
             if !nestedCtorCandidates.isEmpty {
                 let hasFactoryFunctionCandidates: Bool = {
                     let factoryOwner = owner.kind == .object
@@ -618,7 +637,9 @@ extension CallTypeChecker {
                         )
                     }
                 }()
-                let (visibleNested, invisibleNested) = request.ctx.filterByVisibility(nestedCtorCandidates)
+                let (visibleNested, invisibleNested) = request.ctx.filterByVisibility(
+                    nestedCtorCandidates, usageRange: request.range
+                )
                 if visibleNested.isEmpty, let firstInvisible = invisibleNested.first {
                     if hasFactoryFunctionCandidates {
                         return nil

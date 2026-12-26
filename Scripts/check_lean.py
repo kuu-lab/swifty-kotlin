@@ -12,10 +12,12 @@ import sys
 import tempfile
 import time
 
+from lean_bindings.RuntimeModules import parse_header_imports
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MANIFEST = REPO_ROOT / "Scripts" / "lean_checks.tsv"
 MODULE_RE = re.compile(r"^\^([A-Za-z_][A-Za-z0-9_]*)\\\.")
-ORACLE_IMPORT_RE = re.compile(r"^import\s+(ParserProofs\.\S+)", re.MULTILINE)
+LOCAL_ORACLE_MODULE_ROOTS = {"ParserProofs", "BackendProofs", "SemaProofs", "KIRProofs"}
 
 
 @dataclass(frozen=True)
@@ -33,6 +35,13 @@ class CheckGroup:
     filters: tuple[str, ...]
     oracles: tuple[tuple[str, str], ...]
     env: tuple[tuple[str, str], ...]
+
+
+def oracle_relative_path(formal_file: str) -> Path:
+    path = Path(formal_file)
+    if path.is_absolute() or ".." in path.parts or path.suffix != ".lean":
+        raise ValueError(f"invalid relative Lean oracle path: {formal_file!r}")
+    return path.with_suffix(".json")
 
 
 def parse_manifest(path: Path = DEFAULT_MANIFEST) -> list[LeanCheck]:
@@ -53,8 +62,15 @@ def parse_manifest(path: Path = DEFAULT_MANIFEST) -> list[LeanCheck]:
         if not match:
             raise ValueError(f"{path}:{lineno}: unable to determine test module from filter: {test_filter}")
         module = match.group(1)
+        # Dry runs and the Nightly grouped runner must reject malformed rows,
+        # rather than silently relying on a later combined-filter invocation.
+        try:
+            re.compile(test_filter)
+        except re.error as exc:
+            raise ValueError(f"{path}:{lineno}: invalid test filter: {exc}") from exc
         oracles: list[tuple[str, str]] = []
         env_pairs: list[tuple[str, str]] = []
+        bindings: dict[str, tuple[str, str]] = {}
         for attr in parts[2:]:
             attr = attr.strip()
             if not attr:
@@ -64,15 +80,24 @@ def parse_manifest(path: Path = DEFAULT_MANIFEST) -> list[LeanCheck]:
                 if ":" not in spec:
                     raise ValueError(f"{path}:{lineno}: invalid oracle spec {attr!r}")
                 formal_file, env_var = spec.split(":", 1)
+                try:
+                    oracle_relative_path(formal_file)
+                except ValueError as exc:
+                    raise ValueError(f"{path}:{lineno}: {exc}") from exc
                 oracles.append((formal_file, env_var))
+                key, binding = env_var, ("oracle", formal_file)
             elif attr.startswith("env="):
                 spec = attr[len("env="):]
                 if "=" not in spec:
                     raise ValueError(f"{path}:{lineno}: invalid env spec {attr!r}")
                 key, value = spec.split("=", 1)
                 env_pairs.append((key, value))
+                binding = ("env", value)
             else:
                 raise ValueError(f"{path}:{lineno}: unknown attribute {attr!r}")
+            previous = bindings.setdefault(key, binding)
+            if previous != binding:
+                raise ValueError(f"{path}:{lineno}: conflicting assignments for environment variable {key!r}")
         checks.append(
             LeanCheck(
                 scope=scope,
@@ -139,7 +164,6 @@ def group_checks(checks: list[LeanCheck], *, per_module: bool) -> list[CheckGrou
     groups: list[tuple[str, tuple[tuple[str, str], ...], dict[str, str], list[str]]] = []
     for check in checks:
         target_module = check.module if per_module else ""
-        placed = False
         for mod, env_pairs, oracle_map, filters in groups:
             if mod != target_module or env_pairs != check.env:
                 continue
@@ -148,9 +172,8 @@ def group_checks(checks: list[LeanCheck], *, per_module: bool) -> list[CheckGrou
             for fname, var in check.oracles:
                 oracle_map[var] = fname
             filters.append(check.test_filter)
-            placed = True
             break
-        if not placed:
+        else:
             oracle_map = {var: fname for fname, var in check.oracles}
             groups.append((target_module, check.env, oracle_map, [check.test_filter]))
     return [
@@ -195,7 +218,6 @@ def generate_oracles(
     work_dir: Path,
     skip_build: bool,
     base_env: dict[str, str],
-    selected_imports_only: bool = False,
 ) -> dict[str, Path]:
     if not formal_files:
         return {}
@@ -217,22 +239,21 @@ def generate_oracles(
     lake_bin = str(Path(lean_prefix) / "bin" / "lake")
 
     oracle_modules: list[str] = []
-    seen_mods: set[str] = set()
     formal_dir = repo_root / "Tests" / "Formal"
     if formal_dir.is_dir():
-        import_sources = (formal_dir / fname for fname in sorted(formal_files)) if selected_imports_only else sorted(formal_dir.glob("*.lean"))
-        for lean_file in import_sources:
-            for mod in ORACLE_IMPORT_RE.findall(lean_file.read_text(encoding="utf-8")):
-                if mod not in seen_mods:
-                    seen_mods.add(mod)
-                    oracle_modules.append(mod)
+        oracle_modules = list(dict.fromkeys(
+            mod for fname in sorted(formal_files)
+            for mod in parse_header_imports(str(formal_dir / fname))
+            if mod.split(".", 1)[0] in LOCAL_ORACLE_MODULE_ROOTS
+        ))
 
     build_cmd = [lake_bin, "build", *oracle_modules] if oracle_modules else [lake_bin, "build"]
     subprocess.run(build_cmd, cwd=lean_parser_dir, env=lean_env, check=True)
 
     outputs: dict[str, Path] = {}
     for formal_file in sorted(formal_files):
-        out_path = work_dir / f"{Path(formal_file).stem}.json"
+        out_path = work_dir / oracle_relative_path(formal_file)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
         proc = subprocess.run(
             [lake_bin, "env", lean_bin, "--run", f"../../Tests/Formal/{formal_file}"],
             cwd=lean_parser_dir,
@@ -241,16 +262,33 @@ def generate_oracles(
             text=True,
             check=True,
         )
+        if not proc.stdout.strip():
+            raise ValueError(f"missing or empty Lean oracle: {formal_file}")
         out_path.write_text(proc.stdout, encoding="utf-8")
         outputs[formal_file] = out_path
     return outputs
 
 
 def verify_discovered_filters(
-    checks: list[LeanCheck], *, args: list[str], repo_root: Path, env: dict[str, str]
+    checks: list[LeanCheck], *, args: list[str], repo_root: Path, env: dict[str, str],
+    per_module: bool = False,
 ) -> bool:
+    # swiftbuild has per-target test products rather than a PackageTests
+    # bundle. List each selected product once, just as execution does below.
+    if per_module:
+        by_module: dict[str, list[LeanCheck]] = {}
+        for check in checks:
+            by_module.setdefault(check.module, []).append(check)
+        for module, module_checks in sorted(by_module.items()):
+            if not verify_discovered_filters(
+                module_checks, args=args, repo_root=repo_root,
+                env={**env, "SWIFT_TEST_PRODUCT": module},
+            ):
+                return False
+        return True
     # A combined filter can pass while an individual filter matches no tests.
-    # Verify each original filter against the actual pruned test bundle.
+    # Verify each original filter against the actual built test bundle.
+    started = time.monotonic()
     proc = subprocess.run(
         ["bash", "Scripts/swift_test.sh", *args, "--list-tests"],
         cwd=repo_root,
@@ -259,16 +297,15 @@ def verify_discovered_filters(
         stdout=subprocess.PIPE,
         check=False,
     )
+    elapsed = time.monotonic() - started
+    print(f"check_lean: discovery elapsed={elapsed:.2f}s", file=sys.stderr)
     if proc.returncode:
         return False
     tests = proc.stdout.splitlines()
-    missing = []
-    for check in checks:
-        pattern = re.compile(check.test_filter)
-        if not any(pattern.search(test) for test in tests):
-            missing.append(check.test_filter)
+    missing = [check.test_filter for check in checks
+               if not any(map(re.compile(check.test_filter).search, tests))]
     if missing:
-        print("error: PR test bundle does not cover these Lean FFI filters:", file=sys.stderr)
+        print("error: built test bundle does not cover these Lean regression filters:", file=sys.stderr)
         for test_filter in missing:
             print(f"  {test_filter}", file=sys.stderr)
         return False
@@ -306,6 +343,21 @@ def main(argv: list[str] | None = None) -> int:
 
     modules_raw = env.get("LEAN_CHECK_MODULES", "")
     modules = {m.strip() for m in modules_raw.split(",") if m.strip()} if modules_raw else None
+    if modules_raw and not modules:
+        print("error: LEAN_CHECK_MODULES must contain at least one module", file=sys.stderr)
+        return 2
+    if modules is not None:
+        unknown_modules = modules - {check.module for check in checks}
+        if unknown_modules:
+            print(f"error: unknown Lean check modules: {', '.join(sorted(unknown_modules))}", file=sys.stderr)
+            return 2
+    if not any((scope == "all" or check.scope == scope)
+               and (modules is None or check.module in modules)
+               for check in checks):
+        print(f"error: no Lean regression checks selected for scope {scope}", file=sys.stderr)
+        return 2
+    # An actual shard may be empty; unlike an empty scope/module selection,
+    # that is intentional when more shards than checks are configured.
     selected = select_checks(checks, scope=scope, modules=modules, shard=shard)
     per_module = use_swiftbuild_product(env)
     groups = group_checks(selected, per_module=per_module)
@@ -323,12 +375,22 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     skip_build = "--skip-build" in args
-    if scope == "ffi" and skip_build and "KSWIFTK_CI_TEST_SOURCES_JSON" in env:
-        if not verify_discovered_filters(selected, args=args, repo_root=repo_root, env=env):
-            return 1
-    needed_oracles = {fname for group in groups for fname, _ in group.oracles}
     oracle_output = env.get("LEAN_CHECK_WRITE_ORACLES")
     oracle_input = env.get("LEAN_CHECK_READ_ORACLES")
+    verify_discovery = env.get("LEAN_CHECK_VERIFY_DISCOVERY") == "1"
+    if verify_discovery and not skip_build:
+        print("error: LEAN_CHECK_VERIFY_DISCOVERY requires --skip-build", file=sys.stderr)
+        return 2
+    # A full Nightly bundle can hide an absent manifest row just as the
+    # pruned PR FFI bundle can. Oracle-only generation has no Swift consumer.
+    if skip_build and not oracle_output and (
+        verify_discovery or (scope == "ffi" and "KSWIFTK_CI_TEST_SOURCES_JSON" in env)
+    ):
+        if not verify_discovered_filters(
+            selected, args=args, repo_root=repo_root, env=env, per_module=per_module
+        ):
+            return 1
+    needed_oracles = {fname for group in groups for fname, _ in group.oracles}
     if oracle_output or oracle_input:
         if not skip_build or (oracle_output and oracle_input):
             print("error: oracle artifact mode requires --skip-build and exactly one direction", file=sys.stderr)
@@ -340,8 +402,7 @@ def main(argv: list[str] | None = None) -> int:
         directory = Path(oracle_output)
         directory.mkdir(parents=True, exist_ok=False)
         generate_oracles(needed_oracles, repo_root=repo_root, lean_bin=lean_bin,
-                         work_dir=directory, skip_build=True, base_env=env,
-                         selected_imports_only=True)
+                         work_dir=directory, skip_build=True, base_env=env)
         (directory / "commit").write_text(head + "\n", encoding="utf-8")
         return 0
     if not skip_build:
@@ -355,12 +416,12 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory(prefix="kswiftk-lean-tests.") as tmp:
         if oracle_input:
             directory = Path(oracle_input).resolve()
-            oracle_paths = {fname: directory / f"{Path(fname).stem}.json" for fname in needed_oracles}
+            oracle_paths = {fname: directory / oracle_relative_path(fname) for fname in needed_oracles}
             try:
                 if (directory / "commit").read_text(encoding="utf-8").strip() != head:
                     raise ValueError("Lean oracle artifact does not match checkout HEAD")
                 for path in oracle_paths.values():
-                    if not path.is_file() or path.stat().st_size == 0:
+                    if not path.is_file() or not path.read_text(encoding="utf-8").strip():
                         raise ValueError(f"missing or empty Lean oracle: {path}")
             except (OSError, ValueError) as exc:
                 print(f"error: {exc}", file=sys.stderr)
@@ -373,14 +434,12 @@ def main(argv: list[str] | None = None) -> int:
                 work_dir=Path(tmp),
                 skip_build=skip_build,
                 base_env=env,
-                selected_imports_only=True,
             )
         for group in groups:
             label = f"{group.module or 'all'} ({len(group.filters)} checks)"
             print(f"check_lean: {label}", file=sys.stderr)
             run_env = env.copy()
-            for key, value in group.env:
-                run_env[key] = value
+            run_env.update(group.env)
             for fname, var in group.oracles:
                 run_env[var] = str(oracle_paths[fname])
             if per_module and group.module:
