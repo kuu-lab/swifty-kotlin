@@ -1,6 +1,7 @@
 import ParserProofs.JVMClassfile
-import ParserProofs.PhysicalValueClassPlans
+import BackendProofs.PhysicalValueClassPlans
 import ParserProofs.StdlibRuntimeSupport
+import ParserProofs.Runtime.DescriptionTransport
 
 namespace ParserProofs.Runtime.BoxingDecision
 
@@ -8,9 +9,21 @@ structure Verdict where
   unbox : Bool
   boxForCopy : Bool
 
--- @describe word ParserProofs.Runtime.BoxingDecision.run
-def run (input : ParserProofs.BoxInput) : Verdict :=
-  ⟨ParserProofs.needsUnboxing input, ParserProofs.needsBoxingForCopy input⟩
+structure Input where
+  sourceCategory : UInt64
+  sourcePrimitive : UInt64
+  targetIsPrimitiveNonNull : Bool
+  targetPrimitive : UInt64
+  targetIsPrimitiveNullable : Bool
+  targetIsNonNullStringStruct : Bool
+
+-- @describe scalar ParserProofs.Runtime.BoxingDecision.run
+def run (input : Input) : Verdict :=
+  let model : ParserProofs.BoxInput :=
+    ⟨input.sourceCategory.toNat, input.sourcePrimitive.toNat,
+      input.targetIsPrimitiveNonNull, input.targetPrimitive.toNat,
+      input.targetIsPrimitiveNullable, input.targetIsNonNullStringStruct⟩
+  ⟨ParserProofs.needsUnboxing model, ParserProofs.needsBoxingForCopy model⟩
 
 end ParserProofs.Runtime.BoxingDecision
 
@@ -46,12 +59,8 @@ def readText (bytes : List UInt8) : Option (Text × List UInt8) := do
   let (length, rest) ← readU32 bytes
   takeBytes rest length
 
-def readTextList (bytes : List UInt8) : Nat → Option (List Text × List UInt8)
-  | 0 => some ([], bytes)
-  | count + 1 => do
-      let (text, rest) ← readText bytes
-      let (texts, remaining) ← readTextList rest count
-      some (text :: texts, remaining)
+def readTextList (bytes : List UInt8) (count : Nat) : Option (List Text × List UInt8) :=
+  DescriptionTransport.readMany readText count bytes
 
 def readTextListPrefixed (bytes : List UInt8) : Option (List Text × List UInt8) := do
   let (count, rest) ← readU32 bytes
@@ -338,11 +347,16 @@ private def decodeProjection (word : UInt64) : Option Projection :=
   | 4 => some .star
   | _ => none
 
-@[export kswiftk_lean_array_component_project]
-def project (word : UInt64) (anyType : UInt32) : UInt64 :=
-  match decodeProjection word with
-  | none => 0
-  | some projection => ((1 : UInt64) <<< 32) ||| (elementType anyType projection).toUInt64
+structure Input where
+  word : UInt64
+  anyType : UInt32
+
+structure Result where
+  element : Option UInt32
+
+-- @describe scalar ParserProofs.Runtime.RuntimeArrayComponentFFI.run
+def run (input : Input) : Result :=
+  ⟨(decodeProjection input.word).map (elementType input.anyType)⟩
 
 @[export kswiftk_lean_array_component_plan]
 def compute (context : USize) (input anyType : UInt32) (useReified : Bool) : IO Unit := do
@@ -1058,35 +1072,15 @@ Record-shaped value class read plan decision for the generated scalar binding.
 
 namespace ParserProofs.Runtime.ValueClassReadPlan
 
-structure ReadPlanInput where
-  executingConstructorThis : Bool
-  valueClassReceiver : Bool
-  nullableUnderlyingReceiver : Bool
-  nullableUnderlyingRepresentation : Bool
-  primitivePayloadUnbox : Bool
-  nullableReferenceBackedReceiver : Bool
-  nonNullValueClassReceiver : Bool
-  receiverAlreadyRawPayload : Bool
-
 structure ReadPlanResult where
   action : ParserProofs.ValueClassReadPlan.ReadAction
   usesZeroClassID : Bool
 
 -- @describe scalar ParserProofs.Runtime.ValueClassReadPlan.run
-def run (input : ReadPlanInput) : ReadPlanResult :=
-  let semantic : ParserProofs.ValueClassReadPlan.Input := {
-    executingConstructorThis := input.executingConstructorThis
-    valueClassReceiver := input.valueClassReceiver
-    nullableUnderlyingReceiver := input.nullableUnderlyingReceiver
-    nullableUnderlyingRepresentation := input.nullableUnderlyingRepresentation
-    primitivePayloadUnbox := input.primitivePayloadUnbox
-    nullableReferenceBackedReceiver := input.nullableReferenceBackedReceiver
-    nonNullValueClassReceiver := input.nonNullValueClassReceiver
-    receiverAlreadyRawPayload := input.receiverAlreadyRawPayload
-  }
+def run (input : ParserProofs.ValueClassReadPlan.Input) : ReadPlanResult :=
   {
-    action := ParserProofs.ValueClassReadPlan.readAction semantic
-    usesZeroClassID := ParserProofs.ValueClassReadPlan.usesZeroClassID semantic
+    action := ParserProofs.ValueClassReadPlan.readAction input
+    usesZeroClassID := ParserProofs.ValueClassReadPlan.usesZeroClassID input
   }
 
 end ParserProofs.Runtime.ValueClassReadPlan

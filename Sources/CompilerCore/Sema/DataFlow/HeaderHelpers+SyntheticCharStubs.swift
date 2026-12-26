@@ -26,26 +26,8 @@ private let syntheticCharMemberSpecs: [SyntheticFunctionStubSpec] = [
         returnType: .nullable(.double)
     ),
     SyntheticFunctionStubSpec(
-        name: "isISOControl",
-        externalLinkName: "kk_char_isISOControl",
-        receiverType: .char,
-        returnType: .boolean
-    ),
-    SyntheticFunctionStubSpec(
         name: "isTitleCase",
         externalLinkName: "kk_char_isTitleCase",
-        receiverType: .char,
-        returnType: .boolean
-    ),
-    SyntheticFunctionStubSpec(
-        name: "isJavaIdentifierPart",
-        externalLinkName: "kk_char_isJavaIdentifierPart",
-        receiverType: .char,
-        returnType: .boolean
-    ),
-    SyntheticFunctionStubSpec(
-        name: "isJavaIdentifierStart",
-        externalLinkName: "kk_char_isJavaIdentifierStart",
         receiverType: .char,
         returnType: .boolean
     ),

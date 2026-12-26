@@ -61,7 +61,9 @@ internal enum BundledStdlibTemplate {
         for line in sourceLines {
             guard line.hasPrefix("//@") else {
                 var flags: UInt64 = 0
-                if line.replacingOccurrences(of: placeholder, with: "").contains("{{") { flags |= 1 }
+                // Without an ASCII opening brace there can be no placeholder.
+                if line.utf8.contains(0x7b),
+                   line.replacingOccurrences(of: placeholder, with: "").contains("{{") { flags |= 1 }
                 if line.isEmpty || line.hasPrefix("//") { flags |= 2 }
                 parsed.append(ParsedLine(cls: 0, types: [], flags: flags, fileName: nil, fileTypes: []))
                 continue
@@ -179,6 +181,7 @@ internal enum BundledStdlibTemplate {
                         let inSet = entry.mask & (1 << UInt64(typePos)) != 0
                         if inSet != entry.keeps { return nil }
                     }
+                    guard entry.text.utf8.contains(0x7b) else { return entry.text }
                     return entry.text.replacingOccurrences(of: placeholder, with: type)
                 }
                 while lines.last == "" { lines.removeLast() }

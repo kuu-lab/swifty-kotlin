@@ -152,7 +152,12 @@ final class LambdaLowerer {
                 calleeInfo = nil
             }
             guard let calleeInfo else { continue }
-            if suspendIndicatorNames.contains(interner.resolve(calleeInfo.callee)) {
+            let calleeName = interner.resolve(calleeInfo.callee)
+            // The unqualified source spelling is also legal for an ordinary
+            // user declaration. Only the symbol-less form is a marker;
+            // symbol-backed calls rely on their actual suspend identity below.
+            if suspendIndicatorNames.contains(calleeName),
+               calleeName != "suspendCoroutineUninterceptedOrReturn" || calleeInfo.symbol == nil {
                 return true
             }
             if let symbol = calleeInfo.symbol {
