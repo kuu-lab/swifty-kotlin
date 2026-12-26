@@ -239,7 +239,8 @@ private func runtimeDecodeUTF8Bytes(
         return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.encode(result.decoded))
     }
     if throwOnInvalidSequence {
-        if let decoded = String(data: Data(bytes), encoding: .utf8) {
+        // Kotlin decodes a leading UTF-8 BOM as U+FEFF, not metadata.
+        if let decoded = String(validating: bytes, as: UTF8.self) {
             return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.encode(decoded))
         }
         outThrown?.pointee = runtimeAllocateMalformedInputException()
@@ -347,7 +348,7 @@ public func __kk_byteArray_toKString(
 // encoding as one malformed sequence. Swift String(decoding:) replaces its
 // individual bytes, so the ordinary JVM-style UTF-8 decode and explicit Java Charset boundaries
 // share this decoder. Native CInterop toKString keeps its existing policy.
-private func runtimeDecodeJavaCharsetUTF8(_ bytes: [UInt8]) -> String {
+func runtimeDecodeJavaCharsetUTF8(_ bytes: [UInt8]) -> String {
     runtimeDecodeJavaUTF8(bytes, stopOnMalformed: false).decoded
 }
 

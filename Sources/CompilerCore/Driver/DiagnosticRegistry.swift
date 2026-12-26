@@ -111,6 +111,7 @@ enum DiagnosticRegistry {
         "UPPER_BOUND_VIOLATED_IN_TYPE_OPERATOR_OR_PARAMETER_BOUNDS_ERROR": ["KSWIFTK-SEMA-BOUND"],
         "IMPLICIT_NOTHING_RETURN_TYPE": ["KSWIFTK-SEMA-IMPLICIT-NOTHING-RETURN"],
         "UNCHECKED_CAST": ["KSWIFTK-SEMA-UNCHECKED-CAST"],
+        "IMPLICIT_NOTHING_PROPERTY_TYPE": ["KSWIFTK-SEMA-IMPLICIT-NOTHING-PROPERTY"],
         // kotlinc reports every non-exhaustive `when` error as NO_ELSE_IN_WHEN:
         // sealed subjects name the missing branches (KSWIFTK-SEMA-0071) while
         // enum/Boolean/subject-less and other closed-domain subjects take the
@@ -145,7 +146,7 @@ enum DiagnosticRegistry {
         "CANNOT_CHECK_FOR_ERASED": ["KSWIFTK-SEMA-ERASED-TYPE"],
         "REDECLARATION": ["KSWIFTK-TYPE-0002"],
         "ANNOTATION_TARGET": ["KSWIFTK-SEMA-ANNOTATION-TARGET"],
-        "INAPPLICABLE_OPERATOR_MODIFIER": ["KSWIFTK-SEMA-OPERATOR-RESULT-TYPE"],
+        "INAPPLICABLE_OPERATOR_MODIFIER": ["KSWIFTK-SEMA-OPERATOR-RESULT-TYPE", "KSWIFTK-SEMA-OPERATOR-EQUALS-OVERRIDE"],
         "NON_REPEATABLE_ANNOTATION": ["KSWIFTK-SEMA-ANNOTATION-NOT-REPEATABLE"],
         "ANNOTATION_ARGUMENT_MUST_BE_CONST": ["KSWIFTK-SEMA-ANNOTATION-ARGUMENT-CONST"],
         // kotlinc K2 position-specific type-mismatch names (verified against
@@ -175,6 +176,7 @@ enum DiagnosticRegistry {
         ],
         "DATA_CLASS_COPY_VISIBILITY": ["KSWIFTK-SEMA-DATA-COPY-VISIBILITY"],
         "USELESS_VARARG_ON_PARAMETER": ["KSWIFTK-SEMA-USELESS-ANONYMOUS-VARARG"],
+        "ILLEGAL_INLINE_PARAMETER_MODIFIER": ["KSWIFTK-SEMA-ILLEGAL-INLINE-PARAMETER-MODIFIER"],
         "NOT_YET_SUPPORTED_LOCAL_INLINE_FUNCTION": ["KSWIFTK-SEMA-0400"],
     ]
 
@@ -885,6 +887,12 @@ enum DiagnosticRegistry {
             codeActions: [DiagnosticCodeAction(title: "Remove 'final' modifier from base declaration")]
         ),
         DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-IMPLICIT-NOTHING-PROPERTY",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Property type 'Nothing' needs to be specified explicitly."
+        ),
+        DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-INFER",
             pass: "SEMA",
             defaultSeverity: .error,
@@ -1250,6 +1258,12 @@ enum DiagnosticRegistry {
             summary: "An inner-class supertype requires a receiver of the containing class."
         ),
         DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-OPERATOR-EQUALS-OVERRIDE",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Equality operator must override 'equals()' in Any."
+        ),
+        DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0440",
             pass: "SEMA",
             defaultSeverity: .error,
@@ -1326,6 +1340,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "An inline parameter cannot be inlined in a context where non-local returns are not allowed."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-ILLEGAL-INLINE-PARAMETER-MODIFIER",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Modifier is only allowed for function parameters of an inline function."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0451",
