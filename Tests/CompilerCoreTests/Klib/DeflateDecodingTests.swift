@@ -318,3 +318,28 @@ struct DeflateHuffmanTests {
         return try table.decode(reader: &reader)
     }
 }
+
+extension DeflateHuffmanTests {
+    @Test func generatedDirectDecodePreservesTagsAndRejectsShortBuffers() {
+        switch LeanParser.decodeDeflateHuffman(counts: [0, 1], word: 0, available: 1, maxLength: 1) {
+        case .symbol(let index, let width):
+            #expect(index == 0)
+            #expect(width == 1)
+        default: Issue.record("expected one-bit symbol")
+        }
+        switch LeanParser.decodeDeflateHuffman(counts: [0, 1], word: 1, available: 1, maxLength: 1) {
+        case .noMatch(let width): #expect(width == 1)
+        default: Issue.record("expected no matching code")
+        }
+        switch LeanParser.decodeDeflateHuffman(counts: [0, 1], word: 0, available: 0, maxLength: 1) {
+        case .truncated(let width): #expect(width == 0)
+        default: Issue.record("expected truncated code")
+        }
+        switch LeanParser.decodeDeflateHuffman(counts: [0], word: 0, available: 0, maxLength: 0) {
+        case .empty: break
+        default: Issue.record("expected empty table")
+        }
+        #expect(LeanParser.decodeDeflateHuffman(counts: [], word: 0, available: 0, maxLength: 0) == nil)
+        #expect(LeanParser.decodeDeflateHuffman(counts: [0], word: 0, available: 1, maxLength: 1) == nil)
+    }
+}
