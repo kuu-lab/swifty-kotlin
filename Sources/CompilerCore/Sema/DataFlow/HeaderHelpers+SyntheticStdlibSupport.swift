@@ -91,7 +91,7 @@ extension DataFlowSemaPhase {
         }
     }
 
-    func registerSyntheticSignedAddition(
+    func registerSyntheticSignedAdditiveOperators(
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
@@ -101,25 +101,30 @@ extension DataFlowSemaPhase {
             ("Byte", types.byteType), ("Short", types.shortType), ("Int", types.intType),
             ("Long", types.longType), ("Float", types.floatType), ("Double", types.doubleType),
         ]
+        let operations = [
+            ("plus", "kk_op_add", "kk_op_fadd", "kk_op_dadd"),
+            ("minus", "kk_op_sub", "kk_op_fsub", "kk_op_dsub"),
+        ]
         for (receiverIndex, (name, receiver)) in arithmeticTypes.enumerated() {
             let owner = ensureClassSymbol(named: name, in: kotlinPkg, symbols: symbols, interner: interner)
             for (operandIndex, (_, operand)) in arithmeticTypes.enumerated() {
                 let (_, result) = arithmeticTypes[max(2, receiverIndex, operandIndex)]
-                let link = result == types.doubleType ? "kk_op_dadd" : result == types.floatType ? "kk_op_fadd" : "kk_op_add"
-                registerSyntheticFunctionStub(
-                    named: "plus",
-                    ownerFQName: kotlinPkg + [interner.intern(name)],
-                    parentSymbol: owner,
-                    receiverType: receiver,
-                    parameters: [(name: "other", type: operand, hasDefault: false, isVararg: false)],
-                    returnType: result,
-                    externalLinkName: link,
-                    flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
-                    matchReturnType: true,
-                    types: types,
-                    symbols: symbols,
-                    interner: interner
-                )
+                for (operation, integralLink, floatLink, doubleLink) in operations {
+                    registerSyntheticFunctionStub(
+                        named: operation,
+                        ownerFQName: kotlinPkg + [interner.intern(name)],
+                        parentSymbol: owner,
+                        receiverType: receiver,
+                        parameters: [(name: "other", type: operand, hasDefault: false, isVararg: false)],
+                        returnType: result,
+                        externalLinkName: result == types.doubleType ? doubleLink : result == types.floatType ? floatLink : integralLink,
+                        flags: [.synthetic, .operatorFunction, .compilerDefinedMember],
+                        matchReturnType: true,
+                        types: types,
+                        symbols: symbols,
+                        interner: interner
+                    )
+                }
             }
         }
     }

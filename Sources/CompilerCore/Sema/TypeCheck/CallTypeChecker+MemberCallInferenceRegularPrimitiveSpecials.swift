@@ -182,26 +182,8 @@ extension CallTypeChecker {
                     return finalType
                 }
             case request.knownNames.minus:
-                let resultType: TypeID? = if !isNumericReceiver {
-                    nil
-                } else if receiverForCheck == charType || rejectsArithmeticOperand(rawRhsType) {
-                    nil
-                } else if isUnsignedInteger(receiverForCheck) {
-                    unsignedOperandResultType(rawRhsType)
-                } else if isUnsignedInteger(rawRhsType) {
-                    nil
-                } else if receiverForCheck == doubleType || rawRhsType == doubleType {
-                    doubleType
-                } else if receiverForCheck == floatType || rawRhsType == floatType {
-                    floatType
-                } else if receiverForCheck == longType || rawRhsType == longType {
-                    longType
-                } else if (receiverForCheck == intType || receiverForCheck == byteType || receiverForCheck == shortType)
-                    && (rawRhsType == intType || rawRhsType == byteType || rawRhsType == shortType) {
-                    intType
-                } else {
-                    nil
-                }
+                let resultType = isPrimitiveReceiver && isUnsignedInteger(receiverForCheck)
+                    ? unsignedOperandResultType(rawRhsType) : nil
                 if let resultType {
                     let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
                     request.sema.bindings.bindExprType(request.id, type: finalType)
