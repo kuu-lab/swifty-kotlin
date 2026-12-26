@@ -603,14 +603,7 @@ extension DataFlowSemaPhase {
     }
 
     private func jsExportTypeArgumentChildren(_ arguments: [TypeArg]) -> [JsExportChildSpec] {
-        arguments.map { argument in
-            switch argument {
-            case let .invariant(type), let .out(type), let .in(type):
-                (type: type, allowUnit: false)
-            case .star:
-                (type: nil, allowUnit: false)
-            }
-        }
+        arguments.map { (type: exportedTypeArgument($0), allowUnit: false) }
     }
 
     private func appendJsExportUInt16LE(_ value: Int, to bytes: inout [UInt8]) {
@@ -632,6 +625,27 @@ extension DataFlowSemaPhase {
         }
         var nestedVisited = visited
         nestedVisited.insert(type)
+
+        func exportable(_ nestedType: TypeID, allowUnit: Bool) -> Bool {
+            isJavaScriptExportableTypeLegacy(
+                nestedType,
+                allowUnit: allowUnit,
+                symbols: symbols,
+                types: types,
+                externalTypes: externalTypes,
+                interner: interner,
+                visited: nestedVisited
+            )
+        }
+
+        func allExportableArguments(_ arguments: [TypeArg]) -> Bool {
+            arguments.allSatisfy { argument in
+                guard let argumentType = exportedTypeArgument(argument) else {
+                    return false
+                }
+                return exportable(argumentType, allowUnit: false)
+            }
+        }
 
         switch types.kind(of: type) {
         case .unit:
@@ -656,20 +670,7 @@ extension DataFlowSemaPhase {
                 return true
             }
             if joinedName == "kotlin.Array" {
-                return classType.args.allSatisfy { argument in
-                    guard let argumentType = exportedTypeArgument(argument) else {
-                        return false
-                    }
-                    return isJavaScriptExportableTypeLegacy(
-                        argumentType,
-                        allowUnit: false,
-                        symbols: symbols,
-                        types: types,
-                        externalTypes: externalTypes,
-                        interner: interner,
-                        visited: nestedVisited
-                    )
-                }
+                return allExportableArguments(classType.args)
             }
             let isExported = symbols.annotations(for: classType.classSymbol).contains {
                 $0.annotationFQName == KnownCompilerAnnotation.jsExport.qualifiedName
@@ -677,43 +678,13 @@ extension DataFlowSemaPhase {
             guard isExported || externalTypes.contains(classType.classSymbol) else {
                 return false
             }
-            return classType.args.allSatisfy { argument in
-                guard let argumentType = exportedTypeArgument(argument) else {
-                    return false
-                }
-                return isJavaScriptExportableTypeLegacy(
-                    argumentType,
-                    allowUnit: false,
-                    symbols: symbols,
-                    types: types,
-                    externalTypes: externalTypes,
-                    interner: interner,
-                    visited: nestedVisited
-                )
-            }
+            return allExportableArguments(classType.args)
         case let .functionType(functionType):
             let allTypes = functionType.contextReceivers
                 + (functionType.receiver.map { [$0] } ?? [])
                 + functionType.params
-            return allTypes.allSatisfy {
-                isJavaScriptExportableTypeLegacy(
-                    $0,
-                    allowUnit: false,
-                    symbols: symbols,
-                    types: types,
-                    externalTypes: externalTypes,
-                    interner: interner,
-                    visited: nestedVisited
-                )
-            } && isJavaScriptExportableTypeLegacy(
-                functionType.returnType,
-                allowUnit: true,
-                symbols: symbols,
-                types: types,
-                externalTypes: externalTypes,
-                interner: interner,
-                visited: nestedVisited
-            )
+            return allTypes.allSatisfy { exportable($0, allowUnit: false) }
+                && exportable(functionType.returnType, allowUnit: true)
         }
     }
 
