@@ -287,6 +287,68 @@ private fun case_sequence_factories_source_backed() {
 }
 
 private fun case_sequence_flat_transforms() {
+    for (failAt in listOf("none", "outer-init", "transform:0:0", "inner-h:0:0", "inner-n:0:0", "inner-h:0:1")) {
+        val trace = mutableListOf<String>()
+        var failed = false
+        val record: (String) -> Unit = { event ->
+            trace.add(event)
+            if (!failed && event == failAt) {
+                failed = true
+                throw IllegalStateException(event)
+            }
+        }
+        val source = Sequence {
+            record("outer-init")
+            object : Iterator<Int> {
+                var index = 0
+                override fun hasNext(): Boolean {
+                    record("outer-h:$index")
+                    return index < 2
+                }
+                override fun next(): Int {
+                    val current = index++
+                    record("outer-n:$current")
+                    return current
+                }
+            }
+        }
+        val transform: (Int, Int) -> Sequence<String?> = { index, value ->
+            record("transform:$index:$value")
+            Sequence {
+                record("inner-init:$value")
+                object : Iterator<String?> {
+                    var position = 0
+                    override fun hasNext(): Boolean {
+                        record("inner-h:$value:$position")
+                        return position < 2
+                    }
+                    override fun next(): String? {
+                        val current = position++
+                        record("inner-n:$value:$current")
+                        return if (current == 0) null else "$value:$current"
+                    }
+                }
+            }
+        }
+        try {
+            val cursor = source.flatMapIndexed(transform).iterator()
+            trace.add("created")
+            for (op in "hhnhnnhhhnhnnhnh") {
+                try {
+                    if (op == 'h') trace.add("has:${cursor.hasNext()}")
+                    else trace.add("next:${cursor.next()}")
+                } catch (e: IllegalStateException) {
+                    trace.add("failure:${e.message}")
+                } catch (_: NoSuchElementException) {
+                    trace.add("end")
+                }
+            }
+        } catch (e: IllegalStateException) {
+            trace.add("creation failure:${e.message}")
+        }
+        println(trace)
+    }
+
     var visits = 0
     val input = sequenceOf(1, 2, 3)
     val toSequence: (Int) -> Sequence<String> = { n -> visits++; if (n == 1) emptySequence() else sequenceOf("s$n", "e$n") }
