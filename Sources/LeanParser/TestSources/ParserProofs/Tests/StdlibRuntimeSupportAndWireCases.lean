@@ -234,6 +234,16 @@ example :
 
 example : readMany (readU64 ByteArray.empty) 0x10000000 0 = none := by decide +kernel
 
+example :
+    ParserProofs.Runtime.BundledPredeclare.readTextList [0xFF] 0 = some ([], [0xFF]) := by decide
+
+example :
+    ParserProofs.Runtime.BundledPredeclare.readTextList
+      [1,0,0,0,65,2,0,0,0,66,67,0xFF] 2 = some ([[65], [66,67]], [0xFF]) := by decide
+
+example :
+    ParserProofs.Runtime.BundledPredeclare.readTextList [1,0,0,0,65,2,0,0,0,66] 2 = none := by decide
+
 example : readStrings ByteArray.empty 0 0 = some ([], 0) := by decide +kernel
 
 example :
@@ -243,6 +253,16 @@ example :
 example : readStrings (pushU64LE ByteArray.empty 0) 0 0x10000000 = none := by decide +kernel
 
 example : readStringList (pushU64LE ByteArray.empty 0x10000000) 0 = none := by decide +kernel
+
+example : appendPacked #[] ByteArray.empty = #[] := by decide +kernel
+example : appendPacked #[7, 42] ByteArray.empty = #[7, 42] := by decide +kernel
+example : appendPacked #[7, 42] (ByteArray.mk #[0xFF]) = #[7, 42, 0xFF] := by decide +kernel
+example : appendPacked #[] (ByteArray.mk #[1,2,3,4,5,6,7,8]) =
+    #[0x0807060504030201] := by decide +kernel
+example : appendPacked #[0xFFFFFFFFFFFFFFFF] (ByteArray.mk #[1,2,3,4,5,6,7,8,9]) =
+    #[0xFFFFFFFFFFFFFFFF, 0x0807060504030201, 9] := by decide +kernel
+example : appendPacked (appendPacked #[7] (ByteArray.mk #[1,2])) (ByteArray.mk #[3]) =
+    #[7, 0x0201, 3] := by decide +kernel
 
 example : packByteArray ByteArray.empty = #[0] := by decide +kernel
 example : packByteArray (ByteArray.mk #[0x42]) = #[1, 0x42] := by decide +kernel

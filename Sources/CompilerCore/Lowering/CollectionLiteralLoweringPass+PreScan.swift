@@ -124,7 +124,11 @@ extension CollectionLiteralLoweringSupport {
         if let result, lookup.stringProducingCallees.contains(callee) {
             state.stringExprIDs.insert(result.rawValue)
         }
-        if let result, lookup.sequenceRuntimeBridgeReturningNames.contains(callee) {
+        if let result,
+           lookup.sequenceRuntimeBridgeReturningNames.contains(callee)
+               || (lookup.sequenceTextProducerNames.contains(callee)
+                   && !selectedCallReturnsUntrackedNominal(symbol: symbol, sema: sema, lookup: lookup))
+        {
             state.sequenceExprIDs.insert(result.rawValue)
         }
         // KUU-3850: The public `kotlin.sequences` factories cannot join the
@@ -241,7 +245,9 @@ extension CollectionLiteralLoweringSupport {
                     || callee == lookup.kkTreeSetNewCollectionName
                     || callee == lookup.kkTreeSetNewSortedSetName {
             state.setExprIDs.insert(result.rawValue)
-        } else if lookup.mapFactoryNames.contains(callee) || mutableMapConstructorName != nil
+        } else if (lookup.mapFactoryNames.contains(callee)
+                    && isStdlibCollectionFactory(symbol: symbol, lookup: lookup, sema: sema))
+                    || mutableMapConstructorName != nil
                     || callee == lookup.kkMapOfName
                     || callee == lookup.treeMapName
                     || callee == lookup.sortedMapOfName

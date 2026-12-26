@@ -76,10 +76,6 @@ inductive OwnerArgument where
   | parameter (symbol : UInt32)
   deriving Repr, DecidableEq
 
-private def isStar : OwnerArgument → Bool
-  | .star => true
-  | _ => false
-
 structure Plan where
   aliasBoundTargets : Array (Option Nat)
   constructorIndices : Array Nat
@@ -96,7 +92,7 @@ def remapReified (classCount aliasCount index : Nat) : Option Nat :=
 def specialize (classCount parameterCount : Nat) (aliasSymbols : Array UInt32)
     (ownerArguments : Array OwnerArgument) (reified : Array Nat) : Option Plan :=
   if ownerArguments.size ≠ classCount || classCount > parameterCount
-      || ownerArguments.any isStar then
+      || ownerArguments.contains .star then
     none
   else
     some {
@@ -115,10 +111,7 @@ theorem starRejected (classCount parameterCount : Nat) (aliasSymbols : Array UIn
     (ownerArguments : Array OwnerArgument) (reified : Array Nat)
     (hasStar : OwnerArgument.star ∈ ownerArguments) :
     specialize classCount parameterCount aliasSymbols ownerArguments reified = none := by
-  obtain ⟨index, within, star⟩ := Array.mem_iff_getElem.mp hasStar
-  have found : ownerArguments.any isStar = true :=
-    Array.any_eq_true.mpr ⟨index, within, by simp [star, isStar]⟩
-  simp [specialize, found]
+  simp [specialize, hasStar]
 
 theorem aliasBoundTargetsInOwnerOrder (classCount parameterCount : Nat) (aliasSymbols : Array UInt32)
     (ownerArguments : Array OwnerArgument) (reified : Array Nat) (plan : Plan)
@@ -608,33 +601,6 @@ def resultRoute (input : NullAssertInput) : NullAssertResultRoute :=
   else
     .copyOperand
 
-def encodeNullAssertInput (input : NullAssertInput) : UInt64 :=
-  (if input.probeCannotBeNull then 1 else 0) +
-  (if input.hasMessage then 2 else 0) +
-  (if input.hasPrimitiveUnbox then 4 else 0) +
-  (if input.hasValueClassUnbox then 8 else 0)
-
-def decodeNullAssertInput (flags : UInt64) : NullAssertInput := {
-  probeCannotBeNull := flags &&& 1 != 0
-  hasMessage := flags &&& 2 != 0
-  hasPrimitiveUnbox := flags &&& 4 != 0
-  hasValueClassUnbox := flags &&& 8 != 0
-}
-
-def encodeProbeRoute : ProbeRoute → UInt64
-  | .skipProbe => 0
-  | .notnull => 1
-  | .notnullMsg => 2
-
-def encodeResultRoute : NullAssertResultRoute → UInt64
-  | .copyOperand => 0
-  | .primitiveUnbox => 1
-  | .valueClassUnbox => 2
-
-def encodeNullAssertDecision (input : NullAssertInput) : UInt64 :=
-  encodeProbeRoute (probeRoute input) +
-  encodeResultRoute (resultRoute input) * 4
-
 theorem non_nullable_operand_skips_probe (input : NullAssertInput)
     (h : input.probeCannotBeNull = true) :
     probeRoute input = .skipProbe := by
@@ -671,13 +637,6 @@ theorem plain_copy_without_unboxes (input : NullAssertInput)
     (hp : input.hasPrimitiveUnbox = false) (hv : input.hasValueClassUnbox = false) :
     resultRoute input = .copyOperand := by
   simp [resultRoute, hp, hv]
-
-theorem encode_decode_input_roundtrip (input : NullAssertInput) :
-    decodeNullAssertInput (encodeNullAssertInput input) = input := by
-  cases input with
-  | mk c m p v =>
-    cases c <;> cases m <;> cases p <;> cases v <;>
-      decide
 
 end ParserProofs
 

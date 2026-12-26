@@ -853,12 +853,8 @@ final class ControlFlowTypeChecker {
                     targetIndex = loopLabelStack.count - 1
                 }
                 return targetIndex == 0
-            case .forExpr(_, let iterable, let body, let label, _):
-                if visit(iterable, loopLabelStack: loopLabelStack) { return true }
-                var nestedStack = loopLabelStack
-                nestedStack.append(label)
-                return visit(body, loopLabelStack: nestedStack)
-            case .whileExpr(let condition, let body, let label, _):
+            case .forExpr(_, let condition, let body, let label, _),
+                 .whileExpr(let condition, let body, let label, _):
                 if visit(condition, loopLabelStack: loopLabelStack) { return true }
                 var nestedStack = loopLabelStack
                 nestedStack.append(label)
@@ -905,20 +901,21 @@ final class ControlFlowTypeChecker {
                 }
                 if let trailingExpr, visit(trailingExpr, loopLabelStack: loopLabelStack) { return true }
                 return false
-            case .returnExpr(let value, _, _):
+            case .returnExpr(let value, _, _),
+                 .localDecl(_, _, _, let value, _, _, _):
                 if let value, visit(value, loopLabelStack: loopLabelStack) { return true }
                 return false
-            case .throwExpr(let value, _):
-                return visit(value, loopLabelStack: loopLabelStack)
-            case .localDecl(_, _, _, let initializer, _, _, _):
-                if let initializer, visit(initializer, loopLabelStack: loopLabelStack) { return true }
-                return false
-            case .localAssign(_, let value, _):
+            case .throwExpr(let value, _),
+                 .localAssign(_, let value, _),
+                 .compoundAssign(_, _, let value, _),
+                 .destructuringDecl(_, _, let value, _):
                 return visit(value, loopLabelStack: loopLabelStack)
             case .memberAssign(let receiver, _, let value, _),
-                 .safeMemberAssign(let receiver, _, let value, _):
+                 .safeMemberAssign(let receiver, _, let value, _),
+                 .memberCompoundAssign(_, let receiver, _, let value, _):
                 return visit(receiver, loopLabelStack: loopLabelStack) || visit(value, loopLabelStack: loopLabelStack)
-            case .indexedAssign(let receiver, let indices, let value, _):
+            case .indexedAssign(let receiver, let indices, let value, _),
+                 .indexedCompoundAssign(_, let receiver, let indices, let value, _):
                 if visit(receiver, loopLabelStack: loopLabelStack) { return true }
                 for index in indices {
                     if visit(index, loopLabelStack: loopLabelStack) { return true }
@@ -942,25 +939,12 @@ final class ControlFlowTypeChecker {
             case .indexedAccess(let receiver, let indices, _):
                 if visit(receiver, loopLabelStack: loopLabelStack) { return true }
                 return indices.contains { visit($0, loopLabelStack: loopLabelStack) }
-            case .binary(_, let lhs, let rhs, _):
+            case .binary(_, let lhs, let rhs, _),
+                 .inExpr(let lhs, let rhs, _), .notInExpr(let lhs, let rhs, _):
                 return visit(lhs, loopLabelStack: loopLabelStack) || visit(rhs, loopLabelStack: loopLabelStack)
             case .unaryExpr(_, let operand, _), .isCheck(let operand, _, _, _),
                  .asCast(let operand, _, _, _), .nullAssert(let operand, _):
                 return visit(operand, loopLabelStack: loopLabelStack)
-            case .compoundAssign(_, _, let value, _):
-                return visit(value, loopLabelStack: loopLabelStack)
-            case .indexedCompoundAssign(_, let receiver, let indices, let value, _):
-                if visit(receiver, loopLabelStack: loopLabelStack) { return true }
-                for index in indices {
-                    if visit(index, loopLabelStack: loopLabelStack) { return true }
-                }
-                return visit(value, loopLabelStack: loopLabelStack)
-            case .memberCompoundAssign(_, let receiver, _, let value, _):
-                return visit(receiver, loopLabelStack: loopLabelStack) || visit(value, loopLabelStack: loopLabelStack)
-            case .inExpr(let lhs, let rhs, _), .notInExpr(let lhs, let rhs, _):
-                return visit(lhs, loopLabelStack: loopLabelStack) || visit(rhs, loopLabelStack: loopLabelStack)
-            case .destructuringDecl(_, _, let initializer, _):
-                return visit(initializer, loopLabelStack: loopLabelStack)
             case .stringTemplate(let parts, _):
                 for part in parts {
                     if case .expression(let expression) = part,

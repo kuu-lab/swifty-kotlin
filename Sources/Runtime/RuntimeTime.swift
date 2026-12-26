@@ -231,25 +231,21 @@ public func kk_foundation_date_to_kotlin_instant(_ dateRaw: Int) -> Int {
     return registerRuntimeInstantBox(runtimeInstantFromEpochMilliseconds(jsDate.epochMilliseconds))
 }
 
-public func kk_clock_gettime_monotonic_ns() -> Int {
+private func runtimeClockGettimeMonotonicNanoseconds() -> Int64 {
     var ts = timespec()
     clock_gettime(CLOCK_MONOTONIC, &ts)
-    let ns = runtimeSaturatingAdd(
+    return runtimeSaturatingAdd(
         saturatingMultiply(Int64(ts.tv_sec), 1_000_000_000),
         Int64(ts.tv_nsec)
     )
-    if ns > Int64(Int.max) { return Int.max }
-    if ns < Int64(Int.min) { return Int.min }
-    return Int(ns)
+}
+
+public func kk_clock_gettime_monotonic_ns() -> Int {
+    Int(clamping: runtimeClockGettimeMonotonicNanoseconds())
 }
 
 public func kk_clock_monotonic_mark_now() -> Int {
-    var ts = timespec()
-    clock_gettime(CLOCK_MONOTONIC, &ts)
-    let ns = runtimeSaturatingAdd(
-        saturatingMultiply(Int64(ts.tv_sec), 1_000_000_000),
-        Int64(ts.tv_nsec)
-    )
+    let ns = runtimeClockGettimeMonotonicNanoseconds()
     return registerRuntimeObject(RuntimeTimeMarkBox(uptimeNanoseconds: ns))
 }
 
