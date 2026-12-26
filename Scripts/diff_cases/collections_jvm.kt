@@ -5809,6 +5809,55 @@ private fun caseObjectArrayCountSnapshots() {
     }
 }
 
+private class RetainEmptyObserved(
+    initial: List<Int?>,
+    private val mode: Int
+) : MutableCollection<Int?> {
+    val values = initial.toMutableList()
+    var trace = ""
+    override val size: Int get() = values.size
+    override fun isEmpty(): Boolean {
+        trace += "empty;"
+        if (mode == 1) return true
+        if (mode == 2) return false
+        return values.isEmpty()
+    }
+    override fun clear() {
+        trace += "clear;"
+        if (mode == 3) {
+            if (!values.isEmpty()) values.removeAt(0)
+            error("clear-stop")
+        }
+        values.clear()
+    }
+    override fun retainAll(elements: Collection<Int?>): Boolean {
+        trace += "retain;"
+        return values.retainAll(elements)
+    }
+    override fun contains(element: Int?): Boolean = values.contains(element)
+    override fun containsAll(elements: Collection<Int?>): Boolean = values.containsAll(elements)
+    override fun iterator(): MutableIterator<Int?> = values.iterator()
+    override fun add(element: Int?): Boolean = values.add(element)
+    override fun addAll(elements: Collection<Int?>): Boolean = values.addAll(elements)
+    override fun remove(element: Int?): Boolean = values.remove(element)
+    override fun removeAll(elements: Collection<Int?>): Boolean = values.removeAll(elements)
+}
+
+private fun observedRetainSequence(trace: StringBuilder, fail: Boolean): Sequence<Int?> =
+    object : Sequence<Int?> {
+        override fun iterator(): Iterator<Int?> {
+            trace.append("iterator;")
+            return object : Iterator<Int?> {
+                override fun hasNext(): Boolean {
+                    trace.append("has;")
+                    if (fail) error("source-stop")
+                    return false
+                }
+                override fun next(): Int? = error("unexpected next")
+            }
+        }
+    }
+
 private fun caseMutableCollectionBulkFiltering() {
     val removed: MutableCollection<Int?> = arrayListOf(1, null, 2, 3, 2, 4, 5, 6)
     val iterable: Iterable<Int?> = SearchInput(listOf(null, 2))
@@ -5828,6 +5877,30 @@ private fun caseMutableCollectionBulkFiltering() {
     println(retained)
     println(retained.retainAll(elements = emptyArray<Int?>()))
     println(retained)
+    for (mode in 0..3) {
+        val observed = RetainEmptyObserved(if (mode == 2) emptyList<Int?>() else listOf(1, null), mode)
+        val destination: MutableCollection<Int?> = observed
+        try { println(destination.retainAll(elements = emptyArray<Int?>())) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println("${observed.trace}:${observed.values}")
+    }
+    for (fail in listOf(false, true)) {
+        val trace = StringBuilder()
+        val observed = RetainEmptyObserved(listOf(1, null), 0)
+        val destination: MutableCollection<Int?> = observed
+        try { println(destination.retainAll(elements = observedRetainSequence(trace, fail))) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println("$trace:${observed.trace}:${observed.values}")
+    }
+    val iterableControl = RetainEmptyObserved(listOf(1, null), 0)
+    val iterableDestination: MutableCollection<Int?> = iterableControl
+    val iterableEmpty: Iterable<Int?> = emptyList()
+    println(iterableDestination.retainAll(elements = iterableEmpty))
+    println("${iterableControl.trace}:${iterableControl.values}")
+    val nonemptyControl = RetainEmptyObserved(listOf(1, null), 0)
+    val nonemptyDestination: MutableCollection<Int?> = nonemptyControl
+    println(nonemptyDestination.retainAll(elements = arrayOf<Int?>(null)))
+    println("${nonemptyControl.trace}:${nonemptyControl.values}")
 }
 
 private fun caseIterableMinusOverloads() {
