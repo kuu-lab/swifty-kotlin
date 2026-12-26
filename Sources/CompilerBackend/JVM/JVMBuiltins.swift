@@ -138,7 +138,13 @@ enum JVMBuiltins {
         // protected open Object.clone member exposed by Kotlin built-ins.
         root.declaration("kotlin/Cloneable", flags: 102, supertypes: [any],
                          functions: [root.function("clone", any, flags: 20)])
-        root.declaration("kotlin/Throwable", flags: 22, supertypes: [any], properties: [root.property("message", root.type("kotlin/String", nullable: true)), root.property("cause", root.type("kotlin/Throwable", nullable: true))])
+        let throwableMessage = root.type("kotlin/String", nullable: true)
+        let throwableCause = root.type("kotlin/Throwable", nullable: true)
+        root.declaration("kotlin/Throwable", flags: 22, supertypes: [any],
+                         properties: [root.property("message", throwableMessage, flags: 534, getterFlags: 22),
+                                      root.property("cause", throwableCause, flags: 534, getterFlags: 22)],
+                         constructor: [("message", throwableMessage), ("cause", throwableCause)],
+                         secondaryConstructors: [[("message", throwableMessage)], [("cause", throwableCause)], []])
         root.declaration("kotlin/Unit", flags: 326, supertypes: [any])
         root.declaration("kotlin/Comparable", flags: 102, parameters: [("T", 0)], supertypes: [any], functions: [root.function("compareTo", int, [("other", root.parameterType(0))], flags: 294)])
         let enumParameter = root.parameterType(0)
