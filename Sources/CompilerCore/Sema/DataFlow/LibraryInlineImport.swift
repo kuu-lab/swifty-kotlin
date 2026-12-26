@@ -265,10 +265,10 @@ extension DataFlowSemaPhase {
         let pairs = parseInlineKeyValuePairs(parts.dropFirst())
 
         if opcode == "select" {
-            guard let conditionRaw = pairs["condition"], let condition = Int32(conditionRaw),
-                  let thenRaw = pairs["then"], let thenValue = Int32(thenRaw),
-                  let elseRaw = pairs["else"], let elseValue = Int32(elseRaw),
-                  let resultRaw = pairs["result"], let result = Int32(resultRaw)
+            guard let condition = parseImportedExprID(pairs["condition"]),
+                  let thenValue = parseImportedExprID(pairs["then"]),
+                  let elseValue = parseImportedExprID(pairs["else"]),
+                  let result = parseImportedExprID(pairs["result"])
             else {
                 return nil
             }
@@ -278,13 +278,13 @@ extension DataFlowSemaPhase {
             let falseExprID = KIRExprID(rawValue: exprCounter)
             exprCounter += 1
             return [
-                .constValue(result: KIRExprID(rawValue: result), value: .unit),
+                .constValue(result: result, value: .unit),
                 .constValue(result: falseExprID, value: .boolLiteral(false)),
-                .jumpIfEqual(lhs: KIRExprID(rawValue: condition), rhs: falseExprID, target: elseLabel),
-                .copy(from: KIRExprID(rawValue: thenValue), to: KIRExprID(rawValue: result)),
+                .jumpIfEqual(lhs: condition, rhs: falseExprID, target: elseLabel),
+                .copy(from: thenValue, to: result),
                 .jump(endLabel),
                 .label(elseLabel),
-                .copy(from: KIRExprID(rawValue: elseValue), to: KIRExprID(rawValue: result)),
+                .copy(from: elseValue, to: result),
                 .label(endLabel),
             ]
         }
@@ -300,6 +300,10 @@ extension DataFlowSemaPhase {
             return nil
         }
         return [instruction]
+    }
+
+    private static func parseImportedExprID(_ raw: String?) -> KIRExprID? {
+        raw.flatMap { Int32($0) }.map(KIRExprID.init(rawValue:))
     }
 
     private static func parseImportedLabelID(_ raw: String?) -> Int32? {
@@ -339,19 +343,19 @@ extension DataFlowSemaPhase {
             guard let target = parseImportedLabelID(pairs["target"]) else { return nil }
             return .jump(target)
         case "jumpIfEqual":
-            guard let lhsRaw = pairs["lhs"], let lhs = Int32(lhsRaw),
-                  let rhsRaw = pairs["rhs"], let rhs = Int32(rhsRaw),
+            guard let lhs = parseImportedExprID(pairs["lhs"]),
+                  let rhs = parseImportedExprID(pairs["rhs"]),
                   let target = parseImportedLabelID(pairs["target"])
             else {
                 return nil
             }
             return .jumpIfEqual(
-                lhs: KIRExprID(rawValue: lhs),
-                rhs: KIRExprID(rawValue: rhs),
+                lhs: lhs,
+                rhs: rhs,
                 target: target
             )
         case "const":
-            guard let resultRaw = pairs["result"], let result = Int32(resultRaw),
+            guard let result = parseImportedExprID(pairs["result"]),
                   let valueToken = pairs["value"],
                   let value = parseImportedInlineExprKind(
                       token: valueToken,
@@ -362,65 +366,65 @@ extension DataFlowSemaPhase {
             else {
                 return nil
             }
-            return .constValue(result: KIRExprID(rawValue: result), value: value)
+            return .constValue(result: result, value: value)
         case "binary":
             guard let opRaw = pairs["op"], let op = parseBinaryOp(opRaw),
-                  let lhsRaw = pairs["lhs"], let lhs = Int32(lhsRaw),
-                  let rhsRaw = pairs["rhs"], let rhs = Int32(rhsRaw),
-                  let resultRaw = pairs["result"], let result = Int32(resultRaw)
+                  let lhs = parseImportedExprID(pairs["lhs"]),
+                  let rhs = parseImportedExprID(pairs["rhs"]),
+                  let result = parseImportedExprID(pairs["result"])
             else {
                 return nil
             }
             return .binary(
                 op: op,
-                lhs: KIRExprID(rawValue: lhs),
-                rhs: KIRExprID(rawValue: rhs),
-                result: KIRExprID(rawValue: result)
+                lhs: lhs,
+                rhs: rhs,
+                result: result
             )
         case "unary":
             guard let opRaw = pairs["op"], let op = parseUnaryOp(opRaw),
-                  let operandRaw = pairs["operand"], let operand = Int32(operandRaw),
-                  let resultRaw = pairs["result"], let result = Int32(resultRaw)
+                  let operand = parseImportedExprID(pairs["operand"]),
+                  let result = parseImportedExprID(pairs["result"])
             else {
                 return nil
             }
             return .unary(
                 op: op,
-                operand: KIRExprID(rawValue: operand),
-                result: KIRExprID(rawValue: result)
+                operand: operand,
+                result: result
             )
         case "copy":
-            guard let fromRaw = pairs["from"], let from = Int32(fromRaw),
-                  let toRaw = pairs["to"], let to = Int32(toRaw)
+            guard let from = parseImportedExprID(pairs["from"]),
+                  let to = parseImportedExprID(pairs["to"])
             else {
                 return nil
             }
             return .copy(
-                from: KIRExprID(rawValue: from),
-                to: KIRExprID(rawValue: to)
+                from: from,
+                to: to
             )
         case "nullAssert":
-            guard let operandRaw = pairs["operand"], let operand = Int32(operandRaw),
-                  let resultRaw = pairs["result"], let result = Int32(resultRaw)
+            guard let operand = parseImportedExprID(pairs["operand"]),
+                  let result = parseImportedExprID(pairs["result"])
             else {
                 return nil
             }
             return .nullAssert(
-                operand: KIRExprID(rawValue: operand),
-                result: KIRExprID(rawValue: result)
+                operand: operand,
+                result: result
             )
         case "jumpIfNotNull":
-            guard let valueRaw = pairs["value"], let value = Int32(valueRaw),
+            guard let value = parseImportedExprID(pairs["value"]),
                   let target = parseImportedLabelID(pairs["target"])
             else {
                 return nil
             }
             return .jumpIfNotNull(
-                value: KIRExprID(rawValue: value),
+                value: value,
                 target: target
             )
         case "storeGlobal":
-            guard let valueRaw = pairs["value"], let value = Int32(valueRaw),
+            guard let value = parseImportedExprID(pairs["value"]),
                   let symbol = parseImportedSymbol(
                       pairs: pairs,
                       resolver: resolver
@@ -429,11 +433,11 @@ extension DataFlowSemaPhase {
                 return nil
             }
             return .storeGlobal(
-                value: KIRExprID(rawValue: value),
+                value: value,
                 symbol: symbol
             )
         case "loadGlobal":
-            guard let resultRaw = pairs["result"], let result = Int32(resultRaw),
+            guard let result = parseImportedExprID(pairs["result"]),
                   let symbol = parseImportedSymbol(
                       pairs: pairs,
                       resolver: resolver
@@ -442,21 +446,21 @@ extension DataFlowSemaPhase {
                 return nil
             }
             return .loadGlobal(
-                result: KIRExprID(rawValue: result),
+                result: result,
                 symbol: symbol
             )
         case "rethrow":
-            guard let valueRaw = pairs["value"], let value = Int32(valueRaw) else {
+            guard let value = parseImportedExprID(pairs["value"]) else {
                 return nil
             }
-            return .rethrow(value: KIRExprID(rawValue: value))
+            return .rethrow(value: value)
         case "beginFinallyGuard":
             return .beginFinallyGuard
         case "beginNonLocalReturnScope":
-            guard let valueRaw = pairs["value"], let value = Int32(valueRaw),
+            guard let value = parseImportedExprID(pairs["value"]),
                   let targetRaw = pairs["target"], let target = Int32(targetRaw)
             else { return nil }
-            return .beginNonLocalReturnScope(value: KIRExprID(rawValue: value), target: target, function: returnTarget("functionB64"))
+            return .beginNonLocalReturnScope(value: value, target: target, function: returnTarget("functionB64"))
         case "endNonLocalReturnScope":
             return .endNonLocalReturnScope
         case "beginFinallyCleanup":
@@ -465,32 +469,32 @@ extension DataFlowSemaPhase {
         case "endFinallyCleanup":
             return .endFinallyCleanup
         case "resumeNonLocalReturn":
-            guard let valueRaw = pairs["value"], let value = Int32(valueRaw) else { return nil }
-            return .resumeNonLocalReturn(KIRExprID(rawValue: value))
+            guard let value = parseImportedExprID(pairs["value"]) else { return nil }
+            return .resumeNonLocalReturn(value)
         case "endFinallyGuard":
             return .endFinallyGuard
         case "returnUnit":
             return .returnUnit
         case "returnValue":
-            guard let valueRaw = pairs["value"], let value = Int32(valueRaw) else {
+            guard let value = parseImportedExprID(pairs["value"]) else {
                 return nil
             }
-            return .returnValue(KIRExprID(rawValue: value))
+            return .returnValue(value)
         case "returnIfEqual":
-            guard let lhsRaw = pairs["lhs"], let lhs = Int32(lhsRaw),
-                  let rhsRaw = pairs["rhs"], let rhs = Int32(rhsRaw)
+            guard let lhs = parseImportedExprID(pairs["lhs"]),
+                  let rhs = parseImportedExprID(pairs["rhs"])
             else {
                 return nil
             }
             return .returnIfEqual(
-                lhs: KIRExprID(rawValue: lhs),
-                rhs: KIRExprID(rawValue: rhs)
+                lhs: lhs,
+                rhs: rhs
             )
         case "nonLocalReturn":
-            guard let valueRaw = pairs["value"], let value = Int32(valueRaw) else {
+            guard let value = parseImportedExprID(pairs["value"]) else {
                 return nil
             }
-            return .nonLocalReturn(KIRExprID(rawValue: value), target: returnTarget("targetB64"))
+            return .nonLocalReturn(value, target: returnTarget("targetB64"))
         case "nonLocalReturnUnit":
             return .nonLocalReturn(nil, target: returnTarget("targetB64"))
         case "call":
@@ -556,7 +560,7 @@ extension DataFlowSemaPhase {
         case "virtualCall":
             guard let calleeEncoded = pairs["calleeB64"],
                   let calleeName = decodeBase64String(calleeEncoded),
-                  let receiverRaw = pairs["receiver"], let receiver = Int32(receiverRaw),
+                  let receiver = parseImportedExprID(pairs["receiver"]),
                   let dispatch = parseImportedInlineDispatchKind(pairs["dispatch"] ?? "")
             else {
                 return nil
@@ -592,7 +596,7 @@ extension DataFlowSemaPhase {
             return .virtualCall(
                 symbol: callSymbol,
                 callee: interner.intern(calleeName),
-                receiver: KIRExprID(rawValue: receiver),
+                receiver: receiver,
                 arguments: args,
                 result: result,
                 canThrow: canThrow,
