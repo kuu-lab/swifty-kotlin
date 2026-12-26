@@ -3822,6 +3822,68 @@ private fun escapeSequenceFlatDestination(destination: MutableList<Any>): String
     return "miss"
 }
 
+private class SequenceJoinTraceBuffer(private val trace: MutableList<String>) : Appendable {
+    override fun append(value: CharSequence?): Appendable {
+        val text = if (value == null) "<null>" else if (value is StringBuilder) "StringBuilder:$value" else "String:$value"
+        trace.add("text:$text")
+        return this
+    }
+    override fun append(value: Char): Appendable {
+        trace.add("char:$value")
+        return this
+    }
+    override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable {
+        trace.add("slice:$value:$startIndex:$endIndex")
+        return this
+    }
+}
+
+private fun sequenceJoinTraced(trace: MutableList<String>, values: Array<Any?>): Sequence<Any?> =
+    object : Sequence<Any?> {
+        override fun iterator(): Iterator<Any?> {
+            trace.add("iterator")
+            return object : Iterator<Any?> {
+                var index = 0
+                override fun hasNext(): Boolean {
+                    trace.add("has:$index")
+                    return index < values.size
+                }
+                override fun next(): Any? {
+                    trace.add("pull:$index")
+                    return values[index++]
+                }
+            }
+        }
+    }
+
+private fun caseSequenceSharedJoinTo() {
+    for (limit in listOf(-1, 0, 1, 3, 4)) for (transformed in listOf(false, true)) {
+        val trace = mutableListOf<String>()
+        val buffer = SequenceJoinTraceBuffer(trace)
+        val transform: ((Any?) -> CharSequence)? = if (transformed) { value ->
+            trace.add("transform:$value")
+            StringBuilder("($value)")
+        } else null
+        val result = sequenceJoinTraced(trace, arrayOf<Any?>(StringBuilder("a"), 'b', null, 4))
+            .joinTo(buffer, StringBuilder("|"), StringBuilder("["), StringBuilder("]"), limit, StringBuilder("..."), transform)
+        println("$limit:$transformed:${result === buffer}:$trace")
+    }
+    val trace = mutableListOf<String>()
+    val buffer = SequenceJoinTraceBuffer(trace)
+    try {
+        sequenceJoinTraced(trace, arrayOf<Any?>("a", "stop", "never")).joinTo(buffer, ",", "[", "]", -1, "...") { value ->
+            trace.add("callback:$value")
+            if (value == "stop") throw IllegalStateException("stop")
+            value.toString()
+        }
+    } catch (e: IllegalStateException) {
+        println("${e.message}:$trace")
+    }
+    val text = StringBuilder()
+    println(sequenceOf(1, 2, 3).joinTo(buffer = text, limit = 1) === text)
+    println(text)
+}
+
 private fun caseJvmSequenceMinusOperators() {
     val source = sequenceOf<String?>("b", "a", null, "b", "c", null)
     val nullable: String? = null
@@ -5369,6 +5431,8 @@ fun main() {
     caseJvmSequenceMinusOperators()
     println("[sequence_associate_with_destination]")
     caseSequenceAssociateWithDestination()
+    println("[sequence_shared_join_to]")
+    caseSequenceSharedJoinTo()
     println("[sequence_minus_laziness]")
     caseJvmSequenceMinusLaziness()
     println("[shared_sequence_running_folds]")
