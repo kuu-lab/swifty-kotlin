@@ -446,6 +446,11 @@ extension JVMBackendTests {
              println(IntArray(0).javaClass.name)
              fun <T:Any> generic(value:T):Class<T> = value.javaClass
              println(generic(1).name)
+             val type = String::class
+             println(type.java.name)
+             println(type.java.kotlin == type)
+             println(Int::class.java.name)
+             println(Int::class.java.kotlin == Int::class)
             }
             """
             try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
@@ -453,7 +458,7 @@ extension JVMBackendTests {
             try #require(compilation.exitCode == 0, "\(compilation.stderr)")
             let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
             #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == "int\njava.lang.Integer\njava.lang.String\n[Ljava.lang.String;\n[I\njava.lang.Integer\n")
+            #expect(execution.stdout == "int\njava.lang.Integer\njava.lang.String\n[Ljava.lang.String;\n[I\njava.lang.Integer\njava.lang.String\ntrue\nint\ntrue\n")
             #expect(execution.stderr.isEmpty)
         }
     }

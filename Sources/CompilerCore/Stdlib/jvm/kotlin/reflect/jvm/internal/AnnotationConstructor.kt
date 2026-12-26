@@ -1,7 +1,7 @@
 package kotlin.reflect.jvm.internal
 import kotlin.jvm.internal.*
 import kotlin.reflect.KClass
-import kotlin.jvm.getJavaClass
+import kotlin.jvm.java
 internal fun constructAnnotation(type: Any, arguments: Map<String, Any?>): Any {
     val values = mutableMapOf<String, Any?>()
     for (method in __jvmDeclaredMethods(type)) {
@@ -9,13 +9,13 @@ internal fun constructAnnotation(type: Any, arguments: Map<String, Any?>): Any {
         val value = if (arguments.containsKey(name)) arguments[name] else (method as java.lang.reflect.Method).getDefaultValue()
         if (value == null) throw IllegalArgumentException("Missing annotation argument: $name")
         val resultType = (method as java.lang.reflect.Method).getReturnType()
-        values[name] = if (value is KClass<*>) getJavaClass(value)
+        values[name] = if (value is KClass<*>) value.java
         else if (value is Array<*> && (resultType as java.lang.Class<*>).isArray() && __jvmClassName(__jvmComponentType(resultType)) == "java.lang.Class") {
             val classes = arrayOfNulls<java.lang.Class<*>>(value.size)
             var index = 0
             while (index < value.size) {
                 val element = value[index]
-                classes[index] = if (element is KClass<*>) getJavaClass(element) else element as java.lang.Class<*>
+                classes[index] = if (element is KClass<*>) element.java else element as java.lang.Class<*>
                 index++
             }
             classes
