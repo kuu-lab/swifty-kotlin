@@ -28,6 +28,35 @@ struct GenericFunctionValueOverloadResolutionTests {
             fun <R> Child.same(value: (Int)->Box<R>): Int = 2
             fun sameControl(x: Child): Int = x.same { Box("ok") }
             """, includeStdlib: false)
+        #expect(try selectedExtensionReceiverNames(ctx) == ["Base", "Child", "Base", "Base", "Base", "Child"])
+    }
+
+    @Test
+    func collectionReceiverOverloadsUseOrdinarySpecificityAndLambdaRefinement() throws {
+        let ctx = try semaContext(from: """
+            class Box<T>(val value:T)
+            class Bag<T>(val value:T)
+            @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+            @OverloadResolutionByLambdaReturnType
+            fun <T,R> Iterable<T>.choose(value: (Int)->Box<R>): R = value(1).value
+            fun <T,R> Collection<T>.choose(value: (Int)->Bag<R>): R = value(1).value
+            fun check(x: Collection<Int>): String = x.choose { Box("ok") }
+            fun control(x: Collection<Int>): Int = x.choose { Bag(2) }
+            fun list(x: List<Int>): String = x.choose { Box("list") }
+            fun iterable(x: Iterable<Int>): String = x.choose { Box("iterable") }
+            fun <T> Iterable<T>.same(value: Int): String = "iterable"
+            fun <T> Collection<T>.same(value: Int): Int = value
+            fun sameCollection(x: Collection<Int>): Int = x.same(1)
+            fun sameList(x: List<Int>): Int = x.same(2)
+            fun sameIterable(x: Iterable<Int>): String = x.same(1)
+            fun typed(x: Collection<Int>, value: (Int)->Box<String>): String = x.choose(value)
+            fun safe(x: Collection<Int>?): String? = x?.choose { Box("safe") }
+            fun named(x: Collection<Int>): String = x.choose(value={Box("named")})
+            """, includeStdlib: false)
+        #expect(try selectedExtensionReceiverNames(ctx) == ["Iterable", "Collection", "Iterable", "Iterable", "Collection", "Collection", "Iterable", "Iterable", "Iterable", "Iterable"])
+    }
+
+    private func selectedExtensionReceiverNames(_ ctx: CompilationContext) throws -> [String] {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
@@ -49,7 +78,7 @@ struct GenericFunctionValueOverloadResolutionTests {
             }
             return ctx.interner.resolve(try #require(sema.symbols.symbol(owner.classSymbol)?.name))
         }
-        #expect(owners == ["Base", "Child", "Base", "Base", "Base", "Child"])
+        return owners
     }
 
     @Test
