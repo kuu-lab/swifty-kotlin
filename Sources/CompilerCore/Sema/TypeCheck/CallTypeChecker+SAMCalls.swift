@@ -5,7 +5,7 @@ extension CallTypeChecker {
               case let .call(callee, typeArgs, args, _) = expr,
               typeArgs.isEmpty,
               args.count == 1,
-              isSamConvertibleArgument(args[0].expr, ast: ctx.ast),
+              isLambdaOrCallableRefArg(args[0].expr, ast: ctx.ast),
               let qualifiedName = qualifiedCalleePath(for: callee, ast: ctx.ast),
               let calleeName = qualifiedName.last
         else {
@@ -32,7 +32,7 @@ extension CallTypeChecker {
               case let .call(_, typeArgs, args, _) = expr,
               typeArgs.isEmpty,
               args.count == 1,
-              isSamConvertibleArgument(args[0].expr, ast: ctx.ast),
+              isLambdaOrCallableRefArg(args[0].expr, ast: ctx.ast),
               inferableSamConstructorSymbol(exprID, ctx: ctx) != nil
         else {
             return nil
@@ -54,7 +54,7 @@ extension CallTypeChecker {
         inferredNonSamArgTypes: inout [Int: TypeID]
     ) -> TypeID? {
         let samArgIndices = args.enumerated().compactMap { index, argument in
-            isSamConvertibleArgument(argument.expr, ast: ctx.ast) ? index : nil
+            isLambdaOrCallableRefArg(argument.expr, ast: ctx.ast) ? index : nil
         }
         if samArgIndices.isEmpty {
             return inferSamConstructorFromFunctionValue(
@@ -496,7 +496,7 @@ extension CallTypeChecker {
         explicitTypeArgs: [TypeID]
     ) -> TypeID? {
         let argIsFunctionValue = args.count == 1
-            && !isSamConvertibleArgument(args[0].expr, ast: ctx.ast)
+            && !isLambdaOrCallableRefArg(args[0].expr, ast: ctx.ast)
             && (argTypes.first.map { argType in
                 if case .functionType = ctx.sema.types.kind(of: ctx.sema.types.makeNonNullable(argType)) {
                     return true
@@ -519,7 +519,7 @@ extension CallTypeChecker {
         guard args.count == 1,
               args[0].label == nil,
               !args[0].isSpread,
-              isSamConvertibleArgument(args[0].expr, ast: ctx.ast) || argIsFunctionValue,
+              isLambdaOrCallableRefArg(args[0].expr, ast: ctx.ast) || argIsFunctionValue,
               let classifier = ctx.cachedSymbol(classifierSymbol),
               classifier.kind == .interface,
               classifier.flags.contains(.funInterface),
@@ -1025,15 +1025,4 @@ extension CallTypeChecker {
         return inferredArgs
     }
 
-    private func isSamConvertibleArgument(_ exprID: ExprID, ast: ASTModule) -> Bool {
-        guard let expr = ast.arena.expr(exprID) else {
-            return false
-        }
-        switch expr {
-        case .lambdaLiteral, .callableRef:
-            return true
-        default:
-            return false
-        }
-    }
 }
