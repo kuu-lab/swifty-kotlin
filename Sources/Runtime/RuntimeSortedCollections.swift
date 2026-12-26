@@ -177,14 +177,20 @@ public func kk_tree_set_new(_ comparatorRaw: Int) -> Int {
 }
 
 @_cdecl("__kk_tree_set_new_collection")
-public func kk_tree_set_new_collection(_ collectionRaw: Int) -> Int {
-    let box = runtimeSortedSetBoxCreate(comparatorRaw: 0)
-    if let values = runtimeIterableValues(from: collectionRaw) {
-        for value in values {
-            box.insert(value: value)
+public func kk_tree_set_new_collection(
+    _ collectionRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
+        let box = runtimeSortedSetBoxCreate(comparatorRaw: 0)
+        if outThrown != nil {
+            _ = try box.insertAllSortedChecked(from: collectionRaw)
+        } else if let values = runtimeIterableValues(from: collectionRaw) {
+            for value in values {
+                box.insert(value: value)
+            }
         }
+        return registerRuntimeObject(box, typeID: treeSetRuntimeTypeID)
     }
-    return registerRuntimeObject(box, typeID: treeSetRuntimeTypeID)
 }
 
 @_cdecl("__kk_tree_set_new_sorted_set")
@@ -363,7 +369,18 @@ public func kk_sorted_set_higher(
 }
 
 @_cdecl("__kk_sorted_set_poll_first")
-public func kk_sorted_set_poll_first(_ setRaw: Int) -> Int {
+public func kk_sorted_set_poll_first(
+    _ setRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    if let outThrown {
+        return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
+            guard let set = runtimeSetBox(from: setRaw),
+                  let value = try set.pollNavigationValue(first: true) else {
+                return runtimeNullSentinelInt
+            }
+            return value.legacyRawValue
+        }
+    }
     guard let set = runtimeSetBox(from: setRaw), let first = set.values.first else {
         return runtimeNullSentinelInt
     }
@@ -372,7 +389,18 @@ public func kk_sorted_set_poll_first(_ setRaw: Int) -> Int {
 }
 
 @_cdecl("__kk_sorted_set_poll_last")
-public func kk_sorted_set_poll_last(_ setRaw: Int) -> Int {
+public func kk_sorted_set_poll_last(
+    _ setRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    if let outThrown {
+        return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
+            guard let set = runtimeSetBox(from: setRaw),
+                  let value = try set.pollNavigationValue(first: false) else {
+                return runtimeNullSentinelInt
+            }
+            return value.legacyRawValue
+        }
+    }
     guard let set = runtimeSetBox(from: setRaw), let last = set.values.last else {
         return runtimeNullSentinelInt
     }
@@ -392,13 +420,47 @@ public func kk_sorted_set_descending(_ setRaw: Int) -> Int {
 }
 
 @_cdecl("__kk_sorted_set_descending_iterator")
-public func kk_sorted_set_descending_iterator(_ setRaw: Int) -> Int {
+public func kk_sorted_set_descending_iterator(
+    _ setRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    if let outThrown {
+        return runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
+            guard let set = runtimeSetBox(from: setRaw) else {
+                return runtimeRegisterSortedDescendingIterator(RuntimeListIteratorBox(values: []))
+            }
+            let descending = try Array(set.navigationIndexedValues().reversed())
+            var remainingIndices = descending.map { $0.0 }
+            let iterator = RuntimeListIteratorBox(
+                values: descending.map { $0.1 },
+                checkedRemoveAction: { position in
+                    guard remainingIndices.indices.contains(position) else {
+                        throw RuntimeThrownHandle(runtimeAllocateConcurrentModificationException(message: nil))
+                    }
+                    let index = remainingIndices[position]
+                    guard try set.removeNavigationValue(atRootIndex: index) != nil else {
+                        throw RuntimeThrownHandle(runtimeAllocateConcurrentModificationException(message: nil))
+                    }
+                    remainingIndices.remove(at: position)
+                    for i in remainingIndices.indices where remainingIndices[i] > index {
+                        remainingIndices[i] -= 1
+                    }
+                },
+                isBackingReadOnly: { set.isEffectivelyReadOnly },
+                currentModCount: { set.modCount }
+            )
+            return runtimeRegisterSortedDescendingIterator(iterator)
+        }
+    }
     let descending = runtimeSetBox(from: setRaw).map { Array($0.elements.reversed()) } ?? []
     let iteratorBox = RuntimeListIteratorBox(elements: descending) { index in
         guard descending.indices.contains(index),
               let set = runtimeSetBox(from: setRaw) else { return }
         _ = set.remove(rawValue: descending[index])
     }
+    return runtimeRegisterSortedDescendingIterator(iteratorBox)
+}
+
+private func runtimeRegisterSortedDescendingIterator(_ iteratorBox: RuntimeListIteratorBox) -> Int {
     let reflectedName = "java.util.TreeMap.NavigableSubMap.DescendingSubMapKeyIterator"
     iteratorBox.reflectedClassID = runtimeStableNominalTypeID(fqName: reflectedName)
     iteratorBox.reflectedClassName = reflectedName

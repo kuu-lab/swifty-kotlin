@@ -570,6 +570,8 @@ final class RuntimeListIteratorBox {
     var index: Int
     var lastReturnedIndex: Int
     let removeAction: ((Int) -> Void)?
+    let checkedRemoveAction: ((Int) throws -> Void)?
+    var supportsRemove: Bool { removeAction != nil || checkedRemoveAction != nil }
     let setAction: ((Int, RuntimeValue) -> Void)?
     let addAction: ((Int, RuntimeValue) -> Void)?
     let isBackingReadOnly: (() -> Bool)?
@@ -597,6 +599,7 @@ final class RuntimeListIteratorBox {
         index = 0
         lastReturnedIndex = -1
         self.removeAction = removeAction
+        self.checkedRemoveAction = nil
         self.setAction = setAction
         self.addAction = addAction
         self.isBackingReadOnly = isBackingReadOnly
@@ -610,6 +613,7 @@ final class RuntimeListIteratorBox {
     init(
         values: [RuntimeValue],
         removeAction: ((Int) -> Void)? = nil,
+        checkedRemoveAction: ((Int) throws -> Void)? = nil,
         setAction: ((Int, RuntimeValue) -> Void)? = nil,
         addAction: ((Int, RuntimeValue) -> Void)? = nil,
         isBackingReadOnly: (() -> Bool)? = nil,
@@ -622,6 +626,7 @@ final class RuntimeListIteratorBox {
         index = 0
         lastReturnedIndex = -1
         self.removeAction = removeAction
+        self.checkedRemoveAction = checkedRemoveAction
         self.setAction = setAction
         self.addAction = addAction
         self.isBackingReadOnly = isBackingReadOnly
@@ -652,6 +657,22 @@ final class RuntimeListIteratorBox {
         if let currentModCount {
             expectedModCount = currentModCount()
         }
+        return true
+    }
+
+    /// Checked mutation runs before the local iterator snapshot is advanced.
+    /// Existing nonthrowing iterator actions retain their original behavior.
+    func removeLastReturnedChecked() throws -> Bool {
+        guard let checkedRemoveAction else { return removeLastReturned() }
+        guard lastReturnedIndex >= 0, lastReturnedIndex < values.count else { return false }
+        guard isInSyncWithBackingCollection() else {
+            throw RuntimeThrownHandle(runtimeAllocateConcurrentModificationException(message: nil))
+        }
+        try checkedRemoveAction(lastReturnedIndex)
+        values.remove(at: lastReturnedIndex)
+        index = lastReturnedIndex
+        lastReturnedIndex = -1
+        if let currentModCount { expectedModCount = currentModCount() }
         return true
     }
 

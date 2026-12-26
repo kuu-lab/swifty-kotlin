@@ -893,8 +893,6 @@ extension CallTypeChecker {
                 ? sema.types.make(.primitive(.boolean, .nonNull))
                 : memberName == knownNames.sumOf || memberName == knownNames.sumBy
                 ? sema.types.intType
-                : memberName == knownNames.sumByDouble
-                ? sema.types.doubleType
                 : memberName == knownNames.sortedBy || memberName == knownNames.sortedByDescending
                 ? sema.types.nullableAnyType
                 : memberName == knownNames.sortBy || memberName == knownNames.sortByDescending
@@ -995,11 +993,7 @@ extension CallTypeChecker {
             }
         }
 
-        if memberName == knownNames.foldIndexed, argCount == 2 {
-            return lambdaExpectation(at: 1, params: [sema.types.intType, sema.types.anyType, sema.types.anyType], returns: sema.types.anyType)
-        }
-
-        if memberName == knownNames.reduceRight || memberName == knownNames.reduce || memberName == knownNames.reduceOrNull, argCount == 1 {
+        if memberName == knownNames.reduce || memberName == knownNames.reduceOrNull, argCount == 1 {
             return lambdaExpectation(at: 0, params: [sema.types.anyType, sema.types.anyType], returns: sema.types.anyType)
         }
 
@@ -1007,19 +1001,8 @@ extension CallTypeChecker {
             return lambdaExpectation(at: 0, params: [sema.types.intType, sema.types.anyType, sema.types.anyType], returns: sema.types.anyType)
         }
 
-        if memberName == knownNames.reduceRightIndexed
-            || memberName == knownNames.reduceRightIndexedOrNull
-            || memberName == knownNames.reduceRightOrNull
-            || memberName == knownNames.reduceIndexedOrNull, argCount == 1
-        {
-            let params: [TypeID] = if memberName == knownNames.reduceIndexedOrNull
-                || memberName == knownNames.reduceRightIndexed
-                || memberName == knownNames.reduceRightIndexedOrNull
-            {
-                [sema.types.intType, receiverElementType, receiverElementType]
-            } else {
-                [receiverElementType, receiverElementType]
-            }
+        if memberName == knownNames.reduceIndexedOrNull, argCount == 1 {
+            let params: [TypeID] = [sema.types.intType, receiverElementType, receiverElementType]
             return lambdaExpectation(at: 0, params: params, returns: receiverElementType)
         }
 

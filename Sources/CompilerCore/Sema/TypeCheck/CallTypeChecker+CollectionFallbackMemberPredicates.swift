@@ -105,6 +105,18 @@ extension CallTypeChecker {
         }
     }
 
+    // Nil means the Sequence catalog does not own this member's fallback.
+    func sequenceCatalogAcceptsFallbackArity(
+        memberName: InternedString,
+        argCount: Int,
+        interner: StringInterner
+    ) -> Bool? {
+        let specs = stdlibSurfaceSpecsForCollectionFallback(
+            memberName: memberName, ownerKinds: [.sequence], interner: interner
+        )
+        return specs.isEmpty ? nil : specs.contains { $0.arity.accepts(argCount) }
+    }
+
     func stdlibSurfaceSpecForCollectionFallback(
         memberName: InternedString,
         argCount: Int,
@@ -285,6 +297,13 @@ extension CallTypeChecker {
             ownerKinds: surfaceOwnerKinds,
             interner: interner
         )
+        if isSequenceReceiver,
+           let acceptsArity = sequenceCatalogAcceptsFallbackArity(
+               memberName: memberName, argCount: argCount, interner: interner
+           )
+        {
+            return acceptsArity
+        }
         if surfaceSpecs.contains(where: { $0.arity.accepts(argCount) }) {
             return true
         }
@@ -351,9 +370,7 @@ extension CallTypeChecker {
             return isMutableMapReceiver && argCount == 1
         case knownNames.minus:
             return (isListReceiver || isSetReceiver) && argCount == 1
-        case knownNames.foldIndexed:
-            return argCount == 2
-        case knownNames.reduceRight, knownNames.reduceRightIndexed, knownNames.reduceRightIndexedOrNull, knownNames.reduceRightOrNull, knownNames.reduceIndexed:
+        case knownNames.reduceIndexed:
             return argCount == 1
         case knownNames.windowed:
             return argCount == 1 || argCount == 2 || argCount == 3 || argCount == 4
@@ -362,9 +379,7 @@ extension CallTypeChecker {
         case knownNames.count:
             return argCount == 0 || argCount == 1
         default:
-            // A cataloged Sequence fallback cannot borrow an unregistered arity.
-            // Real overloads with other signatures use normal resolution.
-            return !isSequenceReceiver || surfaceSpecs.isEmpty
+            return true
         }
     }
 
@@ -648,7 +663,7 @@ extension CallTypeChecker {
 
     /// Typed named reduction values must preserve the declared S/T accumulator
     /// constraints instead of replacing S with the receiver element type.
-    func requiresDeclaredSequenceReductionValue(
+    func requiresDeclaredReductionValue(
         named name: InternedString, args: [CallArgument], receiverType: TypeID,
         ctx: TypeInferenceContext
     ) -> Bool {
@@ -658,14 +673,27 @@ extension CallTypeChecker {
                 || name == names.reduceIndexed || name == names.reduceIndexedOrNull,
               args.count == 1, case .nameRef = ctx.ast.arena.expr(args[0].expr),
               let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
-              receiver.args.count == 1, owner.fqName == names.kotlinSequenceFQName
+              receiver.args.count == 1
         else { return false }
-        return sema.symbols.lookupAll(fqName: Array(names.kotlinSequenceFQName.dropLast()) + [name]).contains { candidate in
+        let requiredReceiver: [InternedString]
+        if owner.fqName == names.kotlinSequenceFQName {
+            requiredReceiver = names.kotlinSequenceFQName
+        } else if let collection = sema.symbols.lookupNominal(fqName: names.kotlinCollectionsCollectionFQName),
+                  receiver.classSymbol == collection || sema.types.isNominalSubtypeSymbol(receiver.classSymbol, of: collection)
+        {
+            // All left-reduction collection receivers inherit the generic Iterable
+            // accumulator contract; ordinary resolution selects any more specific
+            // applicable overload. Right reductions are not part of this gate.
+            requiredReceiver = names.kotlinCollectionsIterableFQName
+        } else {
+            return false
+        }
+        return sema.symbols.lookupAll(fqName: Array(requiredReceiver.dropLast()) + [name]).contains { candidate in
             guard sema.symbols.isSourceBackedSymbol(candidate),
                   !sema.symbols.isSyntheticStubSymbol(candidate),
                   let signature = sema.symbols.functionSignature(for: candidate),
                   let receiver = signature.receiverType,
-                  resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == names.kotlinSequenceFQName,
+                  resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == requiredReceiver,
                   signature.parameterTypes.count == 1,
                   case .functionType = sema.types.kind(of: signature.parameterTypes[0])
             else { return false }

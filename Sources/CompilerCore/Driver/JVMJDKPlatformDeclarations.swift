@@ -197,6 +197,10 @@ extension JVMClasspathIndex {
                 method("java/lang/System", "arraycopy", [object, .int, object, .int, .int], .unit, staticMember: true),
                 method("java/lang/System", "exit", [.int], .unit, staticMember: true),
             ]),
+            ("java/lang/ClassLoader", """
+            package java.lang
+            abstract class ClassLoader protected constructor()
+            """, 0x0401, "java/lang/Object", []),
             ("java/lang/StackTraceElement", """
             package java.lang
             class StackTraceElement {
@@ -448,7 +452,11 @@ extension JVMClasspathIndex {
             ]),
             ("java/lang/Void", """
             package java.lang
-            class Void private constructor()
+            class Void private constructor() {
+                companion object {
+                    val TYPE: java.lang.Class<Void> get() = null!!
+                }
+            }
             """, 0x0011, "java/lang/Object", []),
             ("java/lang/reflect/Field", """
             package java.lang.reflect
@@ -750,6 +758,9 @@ extension JVMClasspathIndex {
             if name == "java/lang/String" {
                 info.fields = [JVMForeignField(name: "CASE_INSENSITIVE_ORDER", descriptor: "Ljava/util/Comparator;", access: 0x0019)]
             }
+            if name == "java/lang/Void" {
+                info.fields = [JVMForeignField(name: "TYPE", descriptor: "Ljava/lang/Class;", access: 0x0019)]
+            }
             if name == "java/util/Locale" {
                 info.fields = ["ROOT", "US", "JAPAN", "JAPANESE", "ENGLISH"].map { JVMForeignField(name: $0, descriptor: "Ljava/util/Locale;", access: 0x0019) }
             }
@@ -759,17 +770,28 @@ extension JVMClasspathIndex {
             classes[name] = info
         }
         let className = "java/lang/Class"
-        let classPredicates = ["isArray", "isInterface"].map { method(className, $0, [], .boolean) }
+        let classMembers = ["isArray", "isInterface", "isAnnotation"].map { method(className, $0, [], .boolean) } + [
+            method(className, "getClassLoader", [], .reference("java/lang/ClassLoader", nullable: true)),
+            method(className, "getComponentType", [], .reference("java/lang/Class", nullable: true)),
+            method(className, "isInstance", [object], .boolean),
+            method(className, "getDeclaredMethods", [], .reference("[Ljava/lang/reflect/Method;", nullable: false)),
+            method(className, "getDeclaredFields", [], .reference("[Ljava/lang/reflect/Field;", nullable: false)),
+            method(className, "getDeclaredClasses", [], .reference("[Ljava/lang/Class;", nullable: false)),
+            method(className, "getSuperclass", [], .reference("java/lang/Class", nullable: true)),
+            method(className, "getGenericSuperclass", [], .reference("java/lang/reflect/Type", nullable: true)),
+            method(className, "getInterfaces", [], .reference("[Ljava/lang/Class;", nullable: false)),
+            method(className, "getGenericInterfaces", [], .reference("[Ljava/lang/reflect/Type;", nullable: false)),
+        ]
         if var info = classes[className] {
-            for predicate in classPredicates where !info.methods.contains(where: {
-                $0.name == predicate.name && $0.descriptor == predicate.descriptor
+            for member in classMembers where !info.methods.contains(where: {
+                $0.name == member.name && $0.descriptor == member.descriptor
             }) {
-                info.methods.append(predicate)
+                info.methods.append(member)
             }
             classes[className] = info
         } else {
             classes[className] = JVMClassInfo(name: className, flags: 0x0011, superclass: "java/lang/Object",
-                interfaces: [], methods: classPredicates)
+                interfaces: [], methods: classMembers)
         }
         let randomName = "java/util/Random"
         if classes[randomName] == nil {

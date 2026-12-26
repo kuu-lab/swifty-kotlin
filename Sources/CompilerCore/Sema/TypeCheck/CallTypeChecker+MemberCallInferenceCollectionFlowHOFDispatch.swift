@@ -84,32 +84,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 resultType = sema.types.anyType
             }
 
-            if ["foldIndexed"].contains(calleeStr), args.count == 2 {
-                let initialType = foldAccumulatorType ?? sema.bindings.exprTypes[args[0].expr] ?? sema.types.anyType
-                if bindBundledListSourceFunction(typeArguments: [collectionElementType, initialType]) {
-                    if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[1].expr)
-                    }
-                } else if isSetReceiver, bindBundledSetSourceFunction(locals: &locals) {
-                    if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[1].expr)
-                    }
-                } else if !isSequenceReceiver, isCollectionReceiver,
-                          bindBundledIterableSourceFunction(typeArguments: [collectionElementType, initialType]) {
-                    if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[1].expr)
-                    }
-                } else if !isSequenceReceiver, isCollectionReceiver,
-                          bindBundledSequenceSourceIfAvailable(
-                              resultType: resultType,
-                              overrideTypeArguments: [collectionElementType, initialType],
-                              allowIterableReceiver: true
-                          , locals: &locals) {
-                    if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[1].expr)
-                    }
-                }
-            } else if (calleeStr == "reduce" || calleeStr == "reduceOrNull" || calleeStr == "reduceIndexed" || calleeStr == "reduceIndexedOrNull"), args.count == 1 {
+            if (calleeStr == "reduce" || calleeStr == "reduceOrNull" || calleeStr == "reduceIndexed" || calleeStr == "reduceIndexedOrNull"), args.count == 1 {
                 if calleeStr == "reduce", isListReceiver,
                    bindBundledIterableSourceFunction(
                        typeArguments: [collectionElementType, collectionElementType],

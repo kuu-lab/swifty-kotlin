@@ -1,8 +1,14 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
-    private func requiresDeclaredListSelectorAggregateShape() -> Bool {
-        guard receiverClassifier.isConcreteListLikeType(receiverType) else { return false }
+    private func requiresDeclaredCollectionSelectorAggregateShape() -> Bool {
+        let isNominalSet: Bool = {
+            guard let (classType, symbol) = resolveClassTypeSymbol(receiverType, sema: sema)
+            else { return false }
+            return classType.args.count == 1 && symbol.fqName == knownNames.kotlinCollectionsSetFQName
+        }()
+        guard receiverClassifier.isConcreteListLikeType(receiverType) || isNominalSet
+        else { return false }
         // sumOf has return-type overloads needing existing selector inference.
         // For sumBy/sumByDouble the declared selector signature suffices for
         // non-lambda values. All three must resolve unusual arity normally.
@@ -150,7 +156,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.sumOf, knownNames.sumBy:
-            if requiresDeclaredListSelectorAggregateShape() {
+            if requiresDeclaredCollectionSelectorAggregateShape() {
                 didReturnNil = true
                 return nil
             }
@@ -292,35 +298,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 {
                     didBindSource = true
                 }
-                if didBindSource,
-                   let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef
-                {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            }
-
-        case knownNames.sumByDouble:
-            if requiresDeclaredListSelectorAggregateShape() {
-                didReturnNil = true
-                return nil
-            }
-            guard args.count == 1 else {
-                sema.bindings.bindExprType(id, type: sema.types.anyType)
-                return sema.types.anyType
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: sema.types.doubleType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            resultType = sema.types.doubleType
-            if isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType]
-            } else {
-                let didBindSource = bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
                 if didBindSource,
                    let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef
                 {

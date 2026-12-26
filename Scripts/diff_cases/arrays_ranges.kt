@@ -299,6 +299,41 @@ private fun caseUIntRangeMembershipAndAggregates() {
     println(maxR.toList())
 }
 
+private fun UIntRange.contains(scopedMarker: UInt): Boolean = scopedMarker == 7u
+
+private fun caseUIntRangeScopedMembership() {
+    val range: UIntRange = 1u..4u
+    val marker: UInt = 7u
+    val missing: UIntRange? = null
+    println("[uint_range_scoped_membership] ${range.contains(scopedMarker = marker)}/" +
+        "${(1u..4u).contains(scopedMarker = 7u)}/${range.contains(value = 7u)}/" +
+        "${missing?.contains(scopedMarker = marker)}")
+}
+
+private fun caseScopedCrossWidthMembership() {
+    operator fun IntRange.contains(value: Byte): Boolean = value.toInt() == 7
+    val positive: Byte = 7
+    val negative: Byte = 3
+    val rx = 1..4
+    println("[range_scoped_cross_width_operator] ${positive in rx}/${negative in rx}")
+}
+
+private fun caseScopedWideRangeAndProgressionOperators() {
+    operator fun ULongRange.contains(value: UInt): Boolean = value == 7u
+    operator fun LongRange.contains(value: Short): Boolean = value == 7.toShort()
+    operator fun IntProgression.contains(value: Int): Boolean = value == 7
+    val signed = 1L..4L
+    val unsigned = 1uL..4uL
+    val progression: IntProgression = 1..9 step 2
+    val positive: Short = 7
+    val negative: Short = 2
+    val upositive: UInt = 7u
+    val unegative: UInt = 2u
+    println("[range_scoped_signed_operator] ${positive in signed}/${negative !in signed}/${2 in signed}")
+    println("[range_scoped_unsigned_operator] ${upositive in unsigned}/${unegative !in unsigned}/${2u in unsigned}")
+    println("[progression_scoped_operator] ${7 in progression}/${3 !in progression}")
+}
+
 private fun caseUnsignedComparisonHighBitSetULong() {
     val small: ULong = 5uL
     val big: ULong = 17663719463477156090uL
@@ -1343,6 +1378,40 @@ private fun reportFixedArrayViewRemoveOrNull(list: MutableList<String>) {
     } catch (e: UnsupportedOperationException) {
         println("lastOrNull:UnsupportedOperationException")
     }
+}
+
+private open class SharedSortKey(val rank: Int) : Comparable<SharedSortKey> {
+    override fun compareTo(other: SharedSortKey): Int = rank.compareTo(other.rank)
+}
+private class SharedSortChild(rank: Int) : SharedSortKey(rank)
+private fun caseSharedArraySortedBy() {
+    val original = arrayOf("bb", null, "a", "cc", "d")
+    var calls = 0
+    val captured = 7
+    val sorted = original.sortedBy { value ->
+        calls += 1
+        if (value == null) null else SharedSortChild(value.length + captured)
+    }
+    println(sorted)
+    println(original.toList())
+    println(calls > 0)
+    var thrown = false
+    try { arrayOf("a", "stop").sortedBy { if (it == "stop") throw IllegalStateException("stop"); it.length } }
+    catch (e: IllegalStateException) { thrown = e.message == "stop" }
+    println(thrown)
+    val larger = Array(24) { "x".repeat(it % 4) + ":$it" }
+    val large = larger.sortedBy { it.substringBefore(":").length + captured }
+    println(large)
+    val mutable = sorted as MutableList<String?>
+    mutable[0] = "changed"
+    println(sorted)
+    try {
+        mutable.add("extra")
+        println("unexpected")
+    } catch (e: UnsupportedOperationException) {
+        println("fixed")
+    }
+    println(original.toList())
 }
 
 private fun caseFixedSizeObjectArrayView() {
@@ -6712,6 +6781,8 @@ fun main() {
     caseAsListViewsStorageWhileToMutableListCopiesIt()
     println("[fixed_size_object_array_view]")
     caseFixedSizeObjectArrayView()
+    println("[shared_array_sorted_by]")
+    caseSharedArraySortedBy()
     println("[portable_array_flat_map]")
     casePortableArrayFlatMap()
     println("[unsigned_array_take_count]")
@@ -6836,6 +6907,9 @@ fun main() {
     caseIntRangeStepReturnsProgression()
     println("[u_int_range_membership_and_aggregates]")
     caseUIntRangeMembershipAndAggregates()
+    caseScopedCrossWidthMembership()
+    caseScopedWideRangeAndProgressionOperators()
+    caseUIntRangeScopedMembership()
     println("[UnsignedComparisonHighBitSetULong]")
     caseUnsignedComparisonHighBitSetULong()
     println("[UnsignedComparisonULongMaxValueBoundary]")

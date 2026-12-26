@@ -1053,6 +1053,7 @@ package struct KnownCompilerNames {
             [java, util, javaConcurrent, javaAtomic, atomicBooleanName], // Ordinary Native members.
             [java, util, javaConcurrent, javaAtomic, interner.intern("AtomicIntegerArray")], // Ordinary checked Native members.
             [java, util, javaConcurrent, javaAtomic, interner.intern("AtomicLongArray")],
+            [java, util, javaConcurrent, javaAtomic, interner.intern("AtomicReferenceArray")], // Ordinary checked Native members.
             [kotlin, kotlinConcurrent, atomicArrayName],
             [kotlin, kotlinConcurrent, atomicIntArrayName], // Ordinary legacy members.
             [kotlin, kotlinConcurrent, atomicLongArrayName],
@@ -1480,12 +1481,7 @@ package struct KnownCompilerNames {
             "indexOfLast",
             "count",
             "iterator",
-            "foldIndexed",
             "reduce",
-            "reduceRight",
-            "reduceRightIndexed",
-            "reduceRightIndexedOrNull",
-            "reduceRightOrNull",
             "reduceOrNull",
             "reduceIndexed",
             "reduceIndexedOrNull",
@@ -1624,11 +1620,6 @@ package struct KnownCompilerNames {
             "flatMapIndexed",
             "reduce",
             "reduceOrNull",
-            "reduceRight",
-            "reduceRightOrNull",
-            "reduceRightIndexed",
-            "reduceRightIndexedOrNull",
-            "foldIndexed",
             "reduceIndexed",
             "reduceIndexedOrNull",
             "sortedBy",
@@ -1646,7 +1637,6 @@ package struct KnownCompilerNames {
             "mapValuesTo",
             "sumOf",
             "sumBy",
-            "sumByDouble",
             "maxWith",
             "maxWithOrNull",
             "minWith",
@@ -1674,14 +1664,6 @@ package struct KnownCompilerNames {
             "minOf",
             "maxOfOrNull",
             "minOfOrNull",
-            "maxWith",
-            "minWith",
-            "maxWithOrNull",
-            "minWithOrNull",
-            "maxOfWith",
-            "minOfWith",
-            "maxOfWithOrNull",
-            "minOfWithOrNull",
         ].map { interner.intern($0) })
         mutableListOnlyCollectionHOFNames = Set([
             "sortBy",
@@ -1724,12 +1706,7 @@ package struct KnownCompilerNames {
         iterableSourceHOFNames = Set([
             "reduce",
             "reduceIndexed",
-            "reduceRight",
-            "reduceRightIndexed",
-            "reduceRightOrNull",
-            "reduceRightIndexedOrNull",
             "sumBy",
-            "sumByDouble",
         ].map { interner.intern($0) })
         // Names shared with generic Array are handled by arraySourceBackedNames,
         // whose exact-receiver candidates already outrank this primitive tier.
