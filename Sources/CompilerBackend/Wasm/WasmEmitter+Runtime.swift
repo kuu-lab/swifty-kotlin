@@ -593,6 +593,18 @@ enum WasmRuntimeHelpers {
         "__kk_input_stream_mark_supported": 1,
         "__kk_input_stream_close_throwing": 1,
         "kk_char_toDoubleOrNull": 1,
+        "kk_atomic_int_create": 1,
+        "__kk_atomic_int_load": 1,
+        "__kk_atomic_int_store": 2,
+        "__kk_atomic_int_exchange": 2,
+        "kk_atomic_int_compareAndSet": 3,
+        "__kk_atomic_int_compareAndExchange": 3,
+        "__kk_atomic_int_fetchAndAdd": 2,
+        "__kk_atomic_int_addAndFetch": 2,
+        "__kk_atomic_int_fetchAndIncrement": 1,
+        "__kk_atomic_int_fetchAndDecrement": 1,
+        "__kk_atomic_int_incrementAndFetch": 1,
+        "__kk_atomic_int_decrementAndFetch": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_encodeToByteArray_range_flat": 3,
         "__kk_builder_list_new": 1,
@@ -2078,6 +2090,22 @@ enum WasmRuntimeHelpers {
         case "__kk_string_builder_toString":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        case "kk_atomic_int_create":
+            extraLocals = 1
+            emitAtomicIntNewBody(&code, ctx: ctx)
+        case "__kk_atomic_int_load",
+             "__kk_atomic_int_store",
+             "__kk_atomic_int_exchange",
+             "kk_atomic_int_compareAndSet",
+             "__kk_atomic_int_compareAndExchange",
+             "__kk_atomic_int_fetchAndAdd",
+             "__kk_atomic_int_addAndFetch",
+             "__kk_atomic_int_fetchAndIncrement",
+             "__kk_atomic_int_fetchAndDecrement",
+             "__kk_atomic_int_incrementAndFetch",
+             "__kk_atomic_int_decrementAndFetch":
+            extraLocals = 2
+            emitAtomicIntAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         // `LazyImpl` field words mirror the class layout
         // `initializer@2, mode@3, lock@4, cached@5, computed@6` (byte 16...48).
         case "kk_atomic_bool_create":
