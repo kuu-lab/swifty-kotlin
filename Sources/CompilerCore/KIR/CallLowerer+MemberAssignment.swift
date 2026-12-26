@@ -823,17 +823,11 @@ extension CallLowerer {
             let getterSymbol = sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol)
                 ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
             let result = arena.appendTemporary(type: propType)
-            let getterArguments = propertyAccessorArguments(
-                for: getterSymbol, arguments: [receiverID], callExprID: exprID,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            appendPropertyGetterCall(
+                getterSymbol: getterSymbol, receiver: receiverID, callExprID: exprID,
+                result: result, sema: sema, arena: arena, interner: interner,
+                instructions: &instructions
             )
-            instructions.append(.call(
-                symbol: getterSymbol,
-                callee: interner.intern("get"),
-                arguments: getterArguments,
-                result: result,
-                canThrow: false
-            ))
             currentValue = result
         } else if let fieldOffset {
             let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
@@ -1452,17 +1446,11 @@ extension CallLowerer {
             let getterSymbol = sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol)
                 ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
             let result = arena.appendTemporary(type: propType)
-            let getterArguments = propertyAccessorArguments(
-                for: getterSymbol, arguments: [effectiveReceiverID], callExprID: exprID,
-                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            appendPropertyGetterCall(
+                getterSymbol: getterSymbol, receiver: effectiveReceiverID, callExprID: exprID,
+                result: result, sema: sema, arena: arena, interner: interner,
+                instructions: &instructions
             )
-            instructions.append(.call(
-                symbol: getterSymbol,
-                callee: interner.intern("get"),
-                arguments: getterArguments,
-                result: result,
-                canThrow: false
-            ))
             targetExprID = result
         } else if let fieldOffset {
             let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
