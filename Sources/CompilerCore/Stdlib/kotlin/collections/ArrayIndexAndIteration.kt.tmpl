@@ -1,3 +1,5 @@
+//@ file ArrayIndexAndIteration Int Long Byte Short Boolean Char Double Float UByte UShort UInt ULong
+//@ header
 package kotlin.collections
 
 public inline fun <T> Array<out T>.isEmpty(): Boolean = this.size == 0
@@ -68,189 +70,40 @@ public operator fun <T> Array<out T>.iterator(): Iterator<T> {
     }
 }
 
-public operator fun IntArray.iterator(): IntIterator {
+//@ body
+//@ only UByte UShort UInt ULong
+@ExperimentalUnsignedTypes
+public operator fun {{T}}Array.iterator(): Iterator<{{T}}> {
     val array = this
-    return object : IntIterator() {
+    return object : Iterator<{{T}}> {
+//@ else
+public operator fun {{T}}Array.iterator(): {{T}}Iterator {
+    val array = this
+    return object : {{T}}Iterator() {
+//@ end
         private var index = 0
 
         override fun hasNext(): Boolean = index < array.size
 
-        override fun nextInt(): Int {
+//@ only UByte UShort UInt ULong
+        override fun next(): {{T}} {
+//@ else
+        override fun next{{T}}(): {{T}} {
+//@ end
             if (!hasNext()) throw NoSuchElementException()
             return array[index++]
         }
     }
 }
+//@ only Int Long
 
-public fun IntArray.asSequence(): Sequence<Int> {
-    if (this.size == 0) return emptySequence<Int>()
+public fun {{T}}Array.asSequence(): Sequence<{{T}}> {
+    if (this.size == 0) return emptySequence<{{T}}>()
     val source = this
     return Sequence { source.iterator() }
 }
-
-public operator fun LongArray.iterator(): LongIterator {
-    val array = this
-    return object : LongIterator() {
-        private var index = 0
-
-        override fun hasNext(): Boolean = index < array.size
-
-        override fun nextLong(): Long {
-            if (!hasNext()) throw NoSuchElementException()
-            return array[index++]
-        }
-    }
-}
-
-public fun LongArray.asSequence(): Sequence<Long> {
-    if (this.size == 0) return emptySequence<Long>()
-    val source = this
-    return Sequence { source.iterator() }
-}
-
-public operator fun ByteArray.iterator(): ByteIterator {
-    val array = this
-    return object : ByteIterator() {
-        private var index = 0
-
-        override fun hasNext(): Boolean = index < array.size
-
-        override fun nextByte(): Byte {
-            if (!hasNext()) throw NoSuchElementException()
-            return array[index++]
-        }
-    }
-}
-
-public operator fun ShortArray.iterator(): ShortIterator {
-    val array = this
-    return object : ShortIterator() {
-        private var index = 0
-
-        override fun hasNext(): Boolean = index < array.size
-
-        override fun nextShort(): Short {
-            if (!hasNext()) throw NoSuchElementException()
-            return array[index++]
-        }
-    }
-}
-
-public operator fun BooleanArray.iterator(): BooleanIterator {
-    val array = this
-    return object : BooleanIterator() {
-        private var index = 0
-
-        override fun hasNext(): Boolean = index < array.size
-
-        override fun nextBoolean(): Boolean {
-            if (!hasNext()) throw NoSuchElementException()
-            return array[index++]
-        }
-    }
-}
-
-public operator fun CharArray.iterator(): CharIterator {
-    val array = this
-    return object : CharIterator() {
-        private var index = 0
-
-        override fun hasNext(): Boolean = index < array.size
-
-        override fun nextChar(): Char {
-            if (!hasNext()) throw NoSuchElementException()
-            return array[index++]
-        }
-    }
-}
-
-public operator fun DoubleArray.iterator(): DoubleIterator {
-    val array = this
-    return object : DoubleIterator() {
-        private var index = 0
-
-        override fun hasNext(): Boolean = index < array.size
-
-        override fun nextDouble(): Double {
-            if (!hasNext()) throw NoSuchElementException()
-            return array[index++]
-        }
-    }
-}
-
-public operator fun FloatArray.iterator(): FloatIterator {
-    val array = this
-    return object : FloatIterator() {
-        private var index = 0
-
-        override fun hasNext(): Boolean = index < array.size
-
-        override fun nextFloat(): Float {
-            if (!hasNext()) throw NoSuchElementException()
-            return array[index++]
-        }
-    }
-}
-
-@ExperimentalUnsignedTypes
-public operator fun UByteArray.iterator(): Iterator<UByte> {
-    val array = this
-    return object : Iterator<UByte> {
-        private var index = 0
-
-        override fun hasNext(): Boolean = index < array.size
-
-        override fun next(): UByte {
-            if (!hasNext()) throw NoSuchElementException()
-            return array[index++]
-        }
-    }
-}
-
-@ExperimentalUnsignedTypes
-public operator fun UShortArray.iterator(): Iterator<UShort> {
-    val array = this
-    return object : Iterator<UShort> {
-        private var index = 0
-
-        override fun hasNext(): Boolean = index < array.size
-
-        override fun next(): UShort {
-            if (!hasNext()) throw NoSuchElementException()
-            return array[index++]
-        }
-    }
-}
-
-@ExperimentalUnsignedTypes
-public operator fun UIntArray.iterator(): Iterator<UInt> {
-    val array = this
-    return object : Iterator<UInt> {
-        private var index = 0
-
-        override fun hasNext(): Boolean = index < array.size
-
-        override fun next(): UInt {
-            if (!hasNext()) throw NoSuchElementException()
-            return array[index++]
-        }
-    }
-}
-
-@ExperimentalUnsignedTypes
-public operator fun ULongArray.iterator(): Iterator<ULong> {
-    val array = this
-    return object : Iterator<ULong> {
-        private var index = 0
-
-        override fun hasNext(): Boolean = index < array.size
-
-        override fun next(): ULong {
-            if (!hasNext()) throw NoSuchElementException()
-            return array[index++]
-        }
-    }
-}
+//@ end
+//@ only ULong
 
 public fun <T> Array<out T>.withIndex(): Iterable<IndexedValue<T>> {
     val array = this
@@ -448,3 +301,4 @@ public operator fun UByteArray.component3(): UByte = this[2]
 public operator fun UByteArray.component4(): UByte = this[3]
 
 public operator fun UByteArray.component5(): UByte = this[4]
+//@ end
