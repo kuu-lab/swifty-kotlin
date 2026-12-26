@@ -4,6 +4,58 @@ import Testing
 
 @Suite
 struct ForLoopNominalReceiverTests {
+    @Test
+    func positionalComponentsUseVisibleMembersBeforeLexicalExtensions() throws {
+        let ctx = try semaContext(from: """
+        class P { private operator fun component1(): String = "member" }
+        operator fun P.component1(): Int = 1
+        fun direct(p: P): Int { val (x) = p; return x }
+        fun lambda(): (P) -> Int = { (x) -> x }
+        fun loop(xs: Array<P>): Int { for ((x) in xs) return x; return 0 }
+        class PublicP { operator fun component1(): String = "member" }
+        operator fun PublicP.component1(): Int = 1
+        fun publicControl(p: PublicP): String { val (x) = p; return x }
+        class PrivateP {
+            private operator fun component1(): Int = 1
+            fun own(): Int { val (x) = this; return x }
+        }
+        open class Base { protected operator fun component1(): Int = 1 }
+        class Child : Base() {
+            fun own(c: Child): Int { val (x) = c; return x }
+        }
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let owner = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("P")]).first)
+        let extensionSymbol = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("component1")]).first { candidate in
+            guard let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.returnType == sema.types.intType,
+                  let receiverType = signature.receiverType,
+                  case let .classType(classType) = sema.types.kind(of: receiverType)
+            else { return false }
+            return classType.classSymbol == owner
+        })
+        let selected = sema.bindings.destructuringComponentCallees.values.flatMap { $0.values }
+        #expect(selected.filter { $0 == extensionSymbol }.count == 3)
+        let publicMember = try #require(sema.symbols.lookupAll(fqName: ["PublicP", "component1"].map(ctx.interner.intern)).first)
+        #expect(selected.contains(publicMember))
+    }
+
+    @Test
+    func inaccessibleComponentsUseOrdinaryVisibilityDiagnostics() throws {
+        let ctx = try semaContext(from: """
+        class NoExtension { private operator fun component1(): Int = 1 }
+        fun bad(p: NoExtension): Int { val (x) = p; return x }
+        class NonOperator { private fun component1(): Int = 1 }
+        fun badNonOperator(p: NonOperator): Int { val (x) = p; return x }
+        open class Base { protected operator fun component1(): Int = 1 }
+        class Child : Base() {
+            fun bad(b: Base): Int { val (x) = b; return x }
+        }
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0040", severity: .error).count == 2)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0041", severity: .error).count == 1)
+    }
+
     @Test(arguments: [false, true])
     func arbitraryGenericArgumentsDoNotProvideIterator(useStdlib: Bool) throws {
         let ctx = try semaContext(from: """

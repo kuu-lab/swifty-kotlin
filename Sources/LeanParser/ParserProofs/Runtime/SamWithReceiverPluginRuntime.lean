@@ -1,4 +1,5 @@
-import ParserProofs.SamWithReceiverSelection
+import ParserProofs.CompilerPluginSelectionPlans
+import ParserProofs.Runtime.DescriptionTransport
 
 namespace ParserProofs.Runtime.PluginSelection
 
@@ -17,17 +18,10 @@ def readString (bytes : ByteArray) (position : Nat) : Option (String × Nat) := 
     let text ← String.fromUTF8? (bytes.extract start finish)
     some (text, finish)
 
-private def readRows (readRow : Nat → Option (α × Nat)) :
-    Nat → Nat → List α → Option (List α × Nat)
-  | 0, position, rows => some (rows.reverse, position)
-  | count + 1, position, rows => do
-    let (row, next) ← readRow position
-    readRows readRow count next (row :: rows)
-
 def readCounted (bytes : ByteArray) (readRow : Nat → Option (α × Nat))
     (position : Nat) : Option (List α × Nat) := do
   let (count, start) ← readWord bytes position
-  readRows readRow count start []
+  DescriptionTransport.readMany readRow count start
 
 def readAnnotations (bytes : ByteArray) (position : Nat) : Option (List String × Nat) :=
   readCounted bytes (readString bytes) position
