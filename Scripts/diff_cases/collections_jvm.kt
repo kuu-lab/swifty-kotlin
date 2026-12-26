@@ -1191,6 +1191,29 @@ private fun case_iterable_list_copy_routes() {
     println(collectionCopy.joinToString(","))
     println(snapshot.joinToString(","))
     println(values.joinToString(","))
+    for (randomAccess in listOf(false, true)) {
+        for (count in listOf(0, 1, 2, 3, 4)) {
+            val trace = mutableListOf<String>()
+            val backing = listOf<String?>(null, "second", "third")
+            open class ObservedDropList : AbstractList<String?>() {
+                override val size: Int get() { trace.add("size"); return backing.size }
+                override fun isEmpty(): Boolean { trace.add("empty"); return false }
+                override fun get(index: Int): String? { trace.add("get:$index"); return backing[index] }
+                override fun iterator(): Iterator<String?> {
+                    trace.add("iterator")
+                    return backing.iterator()
+                }
+                override fun listIterator(index: Int): ListIterator<String?> {
+                    trace.add("cursor:$index")
+                    return backing.listIterator(index)
+                }
+            }
+            val observed: Iterable<String?> = if (randomAccess)
+                object : ObservedDropList(), java.util.RandomAccess {}
+            else ObservedDropList()
+            println("${observed.drop(count)}:$trace")
+        }
+    }
 }
 
 private fun case_list_iterator() {
