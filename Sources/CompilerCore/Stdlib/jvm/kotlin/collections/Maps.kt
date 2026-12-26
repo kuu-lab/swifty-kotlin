@@ -76,18 +76,17 @@ public fun <K, V> kotlin.sequences.Sequence<Pair<K, V>>.toMap(): Map<K, V> = thi
 
 @Suppress("UNCHECKED_CAST")
 public fun <K, V> Map<out K, V>.toList(): List<Pair<K, V>> {
-    val size = this.size
     if (size == 0) return emptyList<Pair<K, V>>()
     val entries = __jvmMapEntries(this).iterator()
-    if (size == 1) {
-        val entry = entries.next()
-        return listOf(Pair(__jvmMapEntryKey(entry) as K, __jvmMapEntryValue(entry) as V))
-    }
-    val result = mutableListOf<Pair<K, V>>()
-    while (entries.hasNext()) {
+    if (!entries.hasNext()) return emptyList<Pair<K, V>>()
+    val first = entries.next()
+    if (!entries.hasNext()) return listOf(Pair(__jvmMapEntryKey(first) as K, __jvmMapEntryValue(first) as V))
+    val result = java.util.ArrayList<Pair<K, V>>(size)
+    result.add(Pair(__jvmMapEntryKey(first) as K, __jvmMapEntryValue(first) as V))
+    do {
         val entry = entries.next()
         result.add(Pair(__jvmMapEntryKey(entry) as K, __jvmMapEntryValue(entry) as V))
-    }
+    } while (entries.hasNext())
     return result
 }
 
