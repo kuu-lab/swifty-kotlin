@@ -135,6 +135,7 @@ struct InheritedLiteralAndMemberScopeExecutionTests {
         try expected.write(to: directory.appendingPathComponent("execution.expected"))
         let frontend = makeCompilationContext(
             inputs: [input.path], searchPaths: [producerArtifact.path],
+            includeStdlib: true,
             stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false
         )
         try runSema(frontend)
@@ -176,6 +177,7 @@ struct InheritedLiteralAndMemberScopeExecutionTests {
         try rejectedSource.write(to: rejected)
         let rejectedFrontend = makeCompilationContext(
             inputs: [rejected.path], searchPaths: [producerArtifact.path],
+            includeStdlib: true,
             stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false
         )
         try runSema(rejectedFrontend)

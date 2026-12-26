@@ -11,27 +11,47 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        let experimentalTimeSymbol = ensureAnnotationClassSymbol(
-            named: "ExperimentalTime",
+        // Clock.kt owns now() and the System object (including its itable).
+        // Keep the nominal interface and Companion bootstrap anchors, before
+        // the rest of the time surface, without re-registering Instant (the
+        // preceding Instant bucket already owns that anchor).
+        let clockSymbol = ensureInterfaceSymbol(
+            named: "Clock",
             in: kotlinTimePkg,
             symbols: symbols,
             interner: interner
         )
-        ensureExperimentalTimeRequiresOptInMarker(
-            experimentalTimeSymbol,
-            symbols: symbols
-        )
-        let experimentalTimeType = types.make(.classType(ClassType(
-            classSymbol: experimentalTimeSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        registerSyntheticExperimentalTimeConstructor(
-            ownerSymbol: experimentalTimeSymbol,
-            ownerType: experimentalTimeType,
+        _ = ensureSyntheticCompanionSymbol(
+            ownerSymbol: clockSymbol,
             symbols: symbols,
             interner: interner
         )
+
+        // Source metadata and the ordinary annotation constructor take precedence.
+        // The synthetic form remains exclusively for declaration-free consumers.
+        if !bundledIndex.containsNominal(fqName: kotlinTimePkg + [interner.intern("ExperimentalTime")]) {
+            let experimentalTimeSymbol = ensureAnnotationClassSymbol(
+                named: "ExperimentalTime",
+                in: kotlinTimePkg,
+                symbols: symbols,
+                interner: interner
+            )
+            ensureExperimentalTimeRequiresOptInMarker(
+                experimentalTimeSymbol,
+                symbols: symbols
+            )
+            let experimentalTimeType = types.make(.classType(ClassType(
+                classSymbol: experimentalTimeSymbol,
+                args: [],
+                nullability: .nonNull
+            )))
+            registerSyntheticExperimentalTimeConstructor(
+                ownerSymbol: experimentalTimeSymbol,
+                ownerType: experimentalTimeType,
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         let instantSymbol = ensureClassSymbol(
             named: "Instant",
@@ -44,12 +64,6 @@ extension DataFlowSemaPhase {
             args: [],
             nullability: .nonNull
         )))
-        let clockSymbol = ensureInterfaceSymbol(
-            named: "Clock",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
         let clockType = types.make(.classType(ClassType(
             classSymbol: clockSymbol,
             args: [],
@@ -148,36 +162,6 @@ extension DataFlowSemaPhase {
                 flags: [.synthetic, .abstractType, .overrideMember]
             )
         }
-
-        let abstractDoubleTimeSourceSymbol = ensureClassSymbol(
-            named: "AbstractDoubleTimeSource",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.insertFlags([.abstractType, .synthetic], for: abstractDoubleTimeSourceSymbol)
-        symbols.setDirectSupertypes([withComparableMarksSymbol], for: abstractDoubleTimeSourceSymbol)
-        types.setNominalDirectSupertypes([withComparableMarksSymbol], for: abstractDoubleTimeSourceSymbol)
-
-        let abstractLongTimeSourceSymbol = ensureClassSymbol(
-            named: "AbstractLongTimeSource",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.insertFlags([.abstractType, .synthetic], for: abstractLongTimeSourceSymbol)
-        symbols.setDirectSupertypes([withComparableMarksSymbol], for: abstractLongTimeSourceSymbol)
-        types.setNominalDirectSupertypes([withComparableMarksSymbol], for: abstractLongTimeSourceSymbol)
-
-        let testTimeSourceSymbol = ensureClassSymbol(
-            named: "TestTimeSource",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.insertFlags([.synthetic], for: testTimeSourceSymbol)
-        symbols.setDirectSupertypes([abstractLongTimeSourceSymbol], for: testTimeSourceSymbol)
-        types.setNominalDirectSupertypes([abstractLongTimeSourceSymbol], for: testTimeSourceSymbol)
 
         let monotonicFQName = ensureExperimentalTimeNestedObject(
             named: "Monotonic",

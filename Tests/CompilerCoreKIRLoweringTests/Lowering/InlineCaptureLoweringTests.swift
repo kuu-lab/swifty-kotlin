@@ -471,6 +471,7 @@ struct InlineTypeSubstitutionTests {
             InlineTypeSubstitution.build(
                 inlineTarget: inlineTarget,
                 arguments: [boxArgument, functionArgument],
+                resultType: nil,
                 module: module,
                 ctx: ctx
             )

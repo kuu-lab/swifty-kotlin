@@ -1,29 +1,31 @@
 import Foundation
 @testable import CompilerBackend
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Testing
 
 @Suite(.serialized)
 struct BoundedMethodDelegationArtifactTests {
     private let expectedOutput = "impl:text\nimpl:number\nimpl:text\nimpl:number\ntext\n7\ncontrol\n9\nimpl:text\nexplicit\noverride:number\n11\nimpl:text\ninterface\noverride:number\n13\nbase:text\ninherited\nchild:number\n17\ngeneric:impl\ngeneric:impl\ngeneric:override\ngeneric:override\nmultiple:override\nmultiple:override\nany:override\nnull\nany:override\nnull\n"
 
-    @Test(arguments: [false, true], [0, 2])
-    func sourceAndStdlibArtifactDispatchToEachBound(fromSource: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func sourceDispatchToEachBound(optimization: Int) throws {
         let level = try #require(OptimizationLevel(rawValue: optimization))
         try assertKotlinOutput(
-            diffCaseSource("class_delegation_bound_overloads.kt"),
+            CompilerTestSupport.repositoryFileSource("Scripts/diff_cases/class_delegation_bound_overloads.kt"),
             moduleName: "BoundedDelegation", expected: expectedOutput,
-            optLevel: level, allowDefaultStdlibLibrary: !fromSource
+            optLevel: level, allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func inheritedClassImplementationBeatsAbstractInterface(fromSource: Bool, optimization: Int) throws {
+    // Cached-stdlib execution is covered in classes_delegation.kt.
+    @Test(arguments: [0, 2])
+    func inheritedClassImplementationBeatsAbstractInterface(optimization: Int) throws {
         try assertKotlinOutput(
             diffCaseSource("class_delegation_inherited_bound.kt"),
             moduleName: "InheritedBoundDelegation", expected: "base:generic\n7\nbase:generic\n9\n",
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            allowDefaultStdlibLibrary: !fromSource
+            allowDefaultStdlibLibrary: false
         )
     }
 
@@ -34,7 +36,7 @@ struct BoundedMethodDelegationArtifactTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let stdlib = try testStdlibArtifactPath()
-        let source = try diffCaseSource("class_delegation_bound_overloads.kt")
+        let source = try CompilerTestSupport.repositoryFileSource("Scripts/diff_cases/class_delegation_bound_overloads.kt")
         let main = try #require(source.range(of: "fun main() {"))
         let api = directory.appendingPathComponent("api.kt").path
         let library = directory.appendingPathComponent("BoundedAPI").path

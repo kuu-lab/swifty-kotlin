@@ -115,9 +115,7 @@ extension CallLowerer {
         instructions.append(.jump(conditionLabel))
         instructions.append(.label(exitLabel))
 
-        let unitExpr = arena.appendExpr(.unit, type: unitType)
-        instructions.append(.constValue(result: unitExpr, value: .unit))
-        return unitExpr
+        return emitConstant(.unit, type: unitType, arena: arena, into: &instructions)
     }
 
     private func isBundledRepeatCall(

@@ -7,6 +7,8 @@ import kotlin.sequences.sequence
 import kotlin.sequences.iterator
 import kotlin.sequences.sequence as seq
 import kotlin.sequences.iterator as iter
+import kotlin.sequences.flatMapIndexed
+import kotlin.sequences.flatMapIndexed as indexedExpand
 
 private val officialSequenceResults = mutableListOf<String>()
 
@@ -241,6 +243,37 @@ private fun caseM21RestrictedReceiverTypesAndFunctionValues() {
     observeSequenceOfficial(sequence { yield(intArrayOf(3)); yieldAll(listOf(intArrayOf(4))) }.map { it[0] }.toList())
 }
 
+private fun caseSequenceFlatMapIndexedOverloads() {
+    val trace = mutableListOf<String>()
+    val input = sequenceOf(1, 2)
+    val fromSequence = input.indexedExpand(transform = { i, value ->
+        trace.add("sequence:$i")
+        sequenceOf(value, value + i)
+    })
+    val fromIterable = input.flatMapIndexed(transform = { i, value ->
+        trace.add("iterable:$i")
+        listOf(value, value - i)
+    })
+    println(trace)
+    println(fromSequence.toList())
+    println(fromIterable.toList())
+    println(trace)
+    val typed: (Int, Int) -> Iterable<Int> = { i, value -> listOf(i + value) }
+    println(input.indexedExpand(typed).toList())
+    val absent: Sequence<Int>? = null
+    println(absent?.flatMapIndexed(typed)?.toList())
+
+    val throwing = input.flatMapIndexed { i, value ->
+        if (i == 1) throw IllegalStateException("indexed")
+        sequenceOf(value)
+    }
+    try {
+        println(throwing.toList())
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+}
+
 fun main() {
     println("[m19MutableSequencesAndHigherOrderVariants]")
     officialSequenceResults.clear()
@@ -323,4 +356,6 @@ fun main() {
     check(officialSequenceResults == listOf(
         "[7, 7]", "[2, 10]", "[1, 2, 3]", "[x, y]", "[5, 6]", "[7, 8]", "[9]", "[10]", "[11, 12]", "[13]", "[1, 2]", "[3, 4]"
     ))
+    println("[sequence_flat_map_indexed]")
+    caseSequenceFlatMapIndexedOverloads()
 }

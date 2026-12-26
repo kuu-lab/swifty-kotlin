@@ -1,4 +1,4 @@
-import ParserProofs.UnnamedInternalFunctionResolution
+import BackendProofs.NativeObjectEmissionPlans
 
 namespace ParserProofs.Runtime.UnnamedInternalFunctionResolution
 

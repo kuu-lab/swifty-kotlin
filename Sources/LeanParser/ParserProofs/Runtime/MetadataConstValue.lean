@@ -1,4 +1,5 @@
-import ParserProofs.MetadataConstantEncoding
+import ParserProofs.CompactMetadataWire
+import ParserProofs.Runtime.DescriptionTransport
 
 namespace ParserProofs.Runtime.MetadataConstValue
 
@@ -28,12 +29,54 @@ private def toOutput : Value → UInt8 × UInt64 × ByteArray
   | .bool value => (7, if value then 1 else 0, ByteArray.empty)
   | .string value => (8, 0, byteArray value.val)
 
-@[export kswiftk_lean_metadata_const_encode]
 def encodeValue (tag : UInt8) (word : UInt64) (bytes : ByteArray) : Option ByteArray :=
   (fromInput tag word bytes).map (byteArray ∘ encode)
 
-@[export kswiftk_lean_metadata_const_decode]
 def decodeValue (bytes : ByteArray) : Option (UInt8 × UInt64 × ByteArray) :=
   (decode bytes.data.toList).map toOutput
 
+def packBytes (bytes : ByteArray) : Array UInt64 :=
+  ParserProofs.Runtime.DescriptionTransport.appendPacked #[] bytes
+
 end ParserProofs.Runtime.MetadataConstValue
+
+namespace ParserProofs.Runtime.MetadataConstEncode
+
+structure Input where
+  bytes : ByteArray
+  tag : UInt8
+  word : UInt64
+
+structure Result where
+  valid : Bool
+  byteCount : UInt64
+  packedBytes : Array UInt64
+
+-- @describe word ParserProofs.Runtime.MetadataConstEncode.run
+def run (input : Input) : Result :=
+  match ParserProofs.Runtime.MetadataConstValue.encodeValue input.tag input.word input.bytes with
+  | none => ⟨false, 0, #[]⟩
+  | some bytes => ⟨true, bytes.size.toUInt64, ParserProofs.Runtime.MetadataConstValue.packBytes bytes⟩
+
+end ParserProofs.Runtime.MetadataConstEncode
+
+namespace ParserProofs.Runtime.MetadataConstDecode
+
+structure Input where
+  bytes : ByteArray
+
+structure Result where
+  valid : Bool
+  tag : UInt8
+  word : UInt64
+  byteCount : UInt64
+  packedBytes : Array UInt64
+
+-- @describe word ParserProofs.Runtime.MetadataConstDecode.run
+def run (input : Input) : Result :=
+  match ParserProofs.Runtime.MetadataConstValue.decodeValue input.bytes with
+  | none => ⟨false, 0, 0, 0, #[]⟩
+  | some (tag, word, bytes) =>
+    ⟨true, tag, word, bytes.size.toUInt64, ParserProofs.Runtime.MetadataConstValue.packBytes bytes⟩
+
+end ParserProofs.Runtime.MetadataConstDecode

@@ -1,4 +1,4 @@
-import ParserProofs.ManifestMerge
+import ParserProofs.ArchivePackagingPlans
 import Init.Omega
 
 /-!
@@ -18,12 +18,6 @@ value reports the number of words written.
 namespace ParserProofs.Runtime.ManifestMergeFFI
 
 open ParserProofs
-
-@[extern "kswiftk_lean_manifest_merge_read"]
-opaque readWord (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_manifest_merge_write"]
-opaque writeWord (context : USize) (word : UInt64) : IO Unit
 
 -- A successful tree consumes its header and leaves an in-bounds cursor.
 -- Forest parsing may consume zero words. The phase distinguishes a forest's
@@ -67,7 +61,7 @@ decreasing_by simp_wf; omega
 end
 
 /-- Serialize a tree pre-order into the output. -/
-def writeTree (write : UInt64 → IO Unit) (node : MMNode) : IO Unit := do
+def writeTree {m : Type → Type} [Monad m] (write : UInt64 → m Unit) (node : MMNode) : m Unit := do
   write (UInt64.ofNat node.keyId)
   write (UInt64.ofNat node.nameId)
   write (UInt64.ofNat node.attrs.length)
@@ -93,34 +87,41 @@ decreasing_by
   simp_all
   omega
 
-@[export kswiftk_lean_manifest_merge_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let failure : UInt64 := 18446744073709551615
-  if inputCount < 8 then
-    return failure
-  let readF := fun (i : Fin inputCount.toNat) => readWord context (UInt64.ofNat i.val)
-  let fuel := (readWord context 0).toNat
-  let removalCount := (readWord context 1).toNat
+private def merge (words : Array UInt64) : Option MMNode := do
+  if words.size < 8 then return ← none
+  let readF := fun (i : Fin words.size) => words[i]
+  let fuel := words[0]!.toNat
+  let removalCount := words[1]!.toNat
   let mut idx := 2
   let mut removals : List (List Nat) := []
+  -- The old callback flagged out-of-bounds reads; reject before iterating
+  -- over untrusted length fields instead of walking past the end.
+  if removalCount > words.size - idx then return ← none
   for _ in [0:removalCount] do
-    let len := (readWord context (UInt64.ofNat idx)).toNat
+    let len := (← words[idx]?).toNat
     idx := idx + 1
-    let mut path : List Nat := []
-    for _ in [0:len] do
-      path := (readWord context (UInt64.ofNat idx)).toNat :: path
-      idx := idx + 1
-    removals := path.reverse :: removals
-  if inputCount < UInt64.ofNat (idx + 3) then
-    return failure
-  match parseTree inputCount.toNat readF idx with
-  | none => return failure
-  | some (child, afterChild) =>
-    match parseTree inputCount.toNat readF afterChild.val with
-    | none => return failure
-    | some (parent, _) =>
-      let merged := mmMergeChild fuel child parent [] removals.reverse
-      writeTree (fun w => writeWord context w) merged
-      return UInt64.ofNat (treeWords merged)
+    if len > words.size - idx then return ← none
+    let path := (words.extract idx (idx + len)).toList.map UInt64.toNat
+    idx := idx + len
+    removals := path :: removals
+  let (child, afterChild) ← parseTree words.size readF idx
+  let (parent, _) ← parseTree words.size readF afterChild.val
+  return mmMergeChild fuel child parent [] removals.reverse
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  output : Array UInt64
+
+-- @describe word ParserProofs.Runtime.ManifestMergeFFI.run
+def run (input : Input) : Result :=
+  match merge input.words with
+  | none => ⟨false, #[]⟩
+  | some merged =>
+    let (_, output) := (writeTree (m := StateM (Array UInt64))
+      (fun word => modify (·.push word)) merged).run #[]
+    ⟨true, output⟩
 
 end ParserProofs.Runtime.ManifestMergeFFI

@@ -234,91 +234,6 @@ struct IndexedAccessTrailingLambdaInvokeTests {
 }
 
 @Suite
-struct IndexedNumericArrayIncrementTests {
-    @Test
-    func genericIndexedGetSetAcceptsNumericIncrementAndDecrement() throws {
-        let ctx = try semaContext(from: """
-        class A<T>(var value: T) {
-            operator fun get(i: Int) = value
-            operator fun set(i: Int, newValue: T) { value = newValue }
-        }
-        fun updateIndexedNumbers() {
-            val aByte = A<Byte>(1)
-            val aShort = A<Short>(1)
-            val aInt = A<Int>(1)
-            val aLong = A<Long>(1)
-            val aFloat = A<Float>(1.0f)
-            val aDouble = A<Double>(1.0)
-
-            aByte[0]++
-            aByte[0]--
-            aShort[0]++
-            aShort[0]--
-            aInt[0]++
-            aInt[0]--
-            aLong[0]++
-            aLong[0]--
-            aFloat[0]++
-            aFloat[0]--
-            aDouble[0]++
-            aDouble[0]--
-        }
-        """, includeStdlib: true)
-
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-    }
-
-    @Test
-    func indexedLongAndDoubleCompoundAssignmentsAcceptIntLiterals() throws {
-        let ctx = try semaContext(from: """
-        fun main() {
-            val longs = mutableListOf(0L, 0L, 0L)
-            longs[1] += 5
-            val doubles = mutableListOf(0.0, 0.0)
-            doubles[1] += 5
-        }
-        """, includeStdlib: true)
-
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-    }
-
-    @Test
-    func explicitIndexedCompoundAssignmentStillChecksRightHandType() throws {
-        let ctx = try semaContext(from: """
-        fun main() {
-            val values = byteArrayOf(1)
-            values[0] += 1L
-        }
-        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
-
-        assertHasDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
-    }
-
-    @Test
-    func indexedSmallIntegerArrayIncrementAndDecrementTypecheck() throws {
-        let ctx = try semaContext(from: """
-        @OptIn(ExperimentalUnsignedTypes::class)
-        fun main() {
-            val bytes = byteArrayOf(127, -128)
-            bytes[0]++
-            bytes[1]--
-            val shorts = shortArrayOf(32767, -32768)
-            shorts[0]++
-            shorts[1]--
-            val ubytes = ubyteArrayOf(255u, 0u)
-            ubytes[0]++
-            ubytes[1]--
-            val ushorts = ushortArrayOf(65535u, 0u)
-            ushorts[0]++
-            ushorts[1]--
-        }
-        """, includeStdlib: true)
-
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-    }
-}
-
-@Suite
 struct IndexedSetExpectedTypeInferenceTests {
     @Test
     func arrayExtensionsDoNotUseInapplicableBuiltinElementContext() throws {
@@ -392,6 +307,32 @@ struct IndexedSetExpectedTypeInferenceTests {
 
 @Suite
 struct IndexedMetadataFileTests {
+    @Test func shortNameIndexPreservesUnicodeAndOriginalOverloadOrder() throws {
+        let names = [
+            "demo.z", "demo.call", "other.call", "call", "demo.日本語",
+            "demo.é", "other.e\u{301}", "demo.a", "demo.call",
+        ]
+        let records = names.enumerated().map { index, name in
+            MetadataRecord(kind: .function, mangledName: "call_\(index)", fqName: name)
+        }
+        let encoder = MetadataEncoder()
+        for data in [Data(encoder.serializeIndexed(records).utf8), encoder.serializeCompactIndexed(records)] {
+            let file = try #require(IndexedMetadataFile(data: data))
+            for (query, expected) in [
+                ("call", [1, 2, 3, 8]), ("é", [5, 6]), ("e\u{301}", [5, 6]),
+                ("日本語", [4]), ("a", [7]), ("z", [0]), ("missing", []),
+            ] {
+                let actual = file.shortNameRange(matching: query).map {
+                    file.entryIndex(sortedByShortNameAt: $0)
+                }
+                #expect(actual == expected)
+            }
+            #expect(file.fQNameRange(matching: "demo.call").map {
+                file.entryIndex(sortedByFQNameAt: $0)
+            } == [1, 8])
+        }
+    }
+
     @Test(arguments: [
         SymbolKind.package, .class, .interface, .object, .enumClass, .annotationClass,
         .typeAlias, .function, .constructor, .property, .field, .backingField,

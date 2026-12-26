@@ -13,7 +13,11 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext,
         locals: LocalBindings
     ) -> (candidates: [SymbolID], excludedMembers: Set<SymbolID>, knownApplicableMembers: Set<SymbolID>) {
-        let original = scopeCallCandidatesConsideringImplicitReceivers(named: name, ctx: ctx)
+        let ordinary = scopeCallCandidatesConsideringImplicitReceivers(named: name, ctx: ctx)
+        let original = applicableImplicitExtensionTier(
+            ordinary, named: name, args: args, range: range,
+            explicitTypeArgs: explicitTypeArgs, ctx: ctx, locals: locals
+        ) ?? ordinary
         guard locals[name] == nil,
               let activeReceiver = ctx.implicitReceiverType ?? ctx.implicitReceiverMemberLookupEntries().first?.type
         else {
@@ -129,7 +133,7 @@ extension CallTypeChecker {
             let excluded = symbolSet(excludedOrder)
             // Keep lexical/import tiers. Do not search the global short-name
             // table, which would admit missing imports or private declarations.
-            let next = ctx.scope.lookup(name, matching: { candidate in
+            let retryScope = ctx.scope.lookup(name, matching: { candidate in
                 guard let symbol = ctx.cachedSymbol(candidate) else { return false }
                 return LeanParser.memberApplicabilityScopeAdmission(
                     excluded: excluded.contains(candidate),
@@ -140,6 +144,14 @@ extension CallTypeChecker {
                     )
                 )
             })
+            // Once rejected nominal members have been excluded, a lexical
+            // extension retry follows the same applicable import tiers as
+            // a call that had no nominal member candidate.
+            let applicableExtensions = applicableImplicitExtensionTier(
+                retryScope, named: name, args: args, range: range,
+                explicitTypeArgs: explicitTypeArgs, ctx: ctx, locals: locals, excluding: excluded
+            )
+            let next = applicableExtensions ?? retryScope
             let nextUnblocked = next.filter { !ctx.isCandidateBlockedByDslMarker($0) }
             let visibleNext = Set(ctx.filterByVisibility(nextUnblocked).visible)
             let retry = LeanParser.memberApplicabilityScopeRetry(
@@ -148,7 +160,14 @@ extension CallTypeChecker {
                 excluded: excludedOrder
             )
             if retry.action == .final {
-                return (symbolIDs(retry.final), symbolSet(retry.excluded), symbolSet(retry.known))
+                let selected = symbolIDs(retry.final)
+                // Individually viable scope extensions settle the tier just as
+                // a viable nominal member does. An ambiguity within that tier
+                // must not trigger lower-tier recovery.
+                let known = symbolSet(retry.known).union(
+                    selected.filter(Set(applicableExtensions ?? []).contains)
+                )
+                return (selected, symbolSet(retry.excluded), known)
             }
             guard retry.action == .probe, retry.receiver < receiverEntries.count else {
                 preconditionFailure("Lean member-applicability retry returned an invalid plan")
@@ -157,6 +176,72 @@ extension CallTypeChecker {
             receiver = receiverEntries[retry.receiver].type
             excludedOrder = retry.excluded
         }
+    }
+
+    private func applicableImplicitExtensionTier(
+        _ original: [SymbolID],
+        named name: InternedString,
+        args: [CallArgument],
+        range: SourceRange,
+        explicitTypeArgs: [TypeID],
+        ctx: TypeInferenceContext,
+        locals: LocalBindings,
+        excluding excluded: Set<SymbolID> = []
+    ) -> [SymbolID]? {
+        guard explicitTypeArgs.isEmpty, locals[name] == nil,
+              !original.isEmpty, original.allSatisfy({ isScopeExtensionCandidate($0, ctx: ctx) }),
+              let file = ctx.currentASTFile
+        else { return nil }
+        let explicitImports = file.imports.filter { !$0.isWildcard && ($0.alias ?? $0.path.last) == name }
+        guard !explicitImports.isEmpty else { return nil }
+        let sema = ctx.sema
+        let imported = explicitImports.flatMap { sema.symbols.lookupAll(fqName: $0.path) }
+        guard !imported.isEmpty, imported.allSatisfy({ isScopeExtensionCandidate($0, ctx: ctx) }) else {
+            return nil
+        }
+
+        // Boolean and String inputs have a fixed final type. Leave numeric
+        // literals, contextual arguments and potentially narrowed local
+        // types to ordinary argument preparation rather than pretyping them.
+        var callArgs: [CallArg] = []
+        for argument in args {
+            guard !argument.isSpread, !argument.isTrailingLambda else { return nil }
+            let type: TypeID
+            switch ctx.ast.arena.expr(argument.expr) {
+            case .boolLiteral:
+                type = sema.types.booleanType
+            case .stringLiteral:
+                type = sema.types.stringType
+            case let .nameRef(localName, _):
+                guard let known = locals[localName]?.type,
+                      known == sema.types.booleanType || known == sema.types.stringType
+                else { return nil }
+                type = known
+            default:
+                return nil
+            }
+            callArgs.append(CallArg.source(argument, type: type, callRange: range, ast: ctx.ast))
+        }
+        let call = CallExpr(range: range, calleeName: name, args: callArgs)
+        for entry in ctx.implicitReceiverMemberLookupEntries() {
+            let tier = ctx.valueScopeLookup(name, matching: { candidate in
+                guard !excluded.contains(candidate),
+                      isScopeExtensionCandidate(candidate, ctx: ctx),
+                      let symbol = ctx.cachedSymbol(candidate),
+                      !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
+                      !ctx.isCandidateBlockedByDslMarker(candidate),
+                      ctx.visibilityChecker.isAccessible(
+                          symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                      )
+                else { return false }
+                return !ctx.resolver.probeCall(
+                    candidates: [candidate], call: call, expectedType: nil,
+                    implicitReceiverType: entry.type, ctx: sema
+                ).viableCandidates.isEmpty
+            }).matches
+            if !tier.isEmpty { return tier }
+        }
+        return nil
     }
 
     private func isRegularNominalScopeMember(_ candidate: SymbolID, ctx: TypeInferenceContext) -> Bool {
