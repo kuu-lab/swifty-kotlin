@@ -194,7 +194,7 @@ extension DataFlowSemaPhase {
             let resultType = types.make(.classType(ClassType(
                 classSymbol: cValuesSymbol, args: [.invariant(elementType)], nullability: .nonNull
             )))
-            let signature = BundledLinkedZeroArgExtensionSignature(
+            let signature = BundledLinkedConcreteExtensionSignature(
                 packageFQName: cinteropPkg, name: interner.intern("toCValues"),
                 receiver: BundledLinkedNominalType([interner.intern("kotlin"), interner.intern(arrayName)]),
                 result: BundledLinkedNominalType(
@@ -202,7 +202,7 @@ extension DataFlowSemaPhase {
                 ),
                 link: link
             )
-            registerLinkedZeroArgExtensionFallback(
+            registerLinkedConcreteExtensionFallback(
                 signature, receiverType: receiverType, resultType: resultType,
                 bundledIndex: index, symbols: symbols, interner: interner
             )
@@ -227,14 +227,14 @@ extension DataFlowSemaPhase {
             let receiverType = types.make(.classType(ClassType(
                 classSymbol: cPointerSymbol, args: [.invariant(elementType)], nullability: .nonNull
             )))
-            let signature = BundledLinkedZeroArgExtensionSignature(
+            let signature = BundledLinkedConcreteExtensionSignature(
                 packageFQName: cinteropPkg, name: interner.intern(spelling),
                 receiver: BundledLinkedNominalType(
                     pointerOwner, arguments: [BundledLinkedNominalType(elementFQName)]
                 ),
                 result: result, link: link
             )
-            registerLinkedZeroArgExtensionFallback(
+            registerLinkedConcreteExtensionFallback(
                 signature, receiverType: receiverType, resultType: types.stringType,
                 bundledIndex: decoderIndex, symbols: symbols, interner: interner
             )
