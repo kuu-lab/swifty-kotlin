@@ -1,5 +1,5 @@
 import ParserProofs.FrontendLexer
-import ParserProofs.NumericLiteralScan
+import ParserProofs.LiteralScanAndTemplatePlans
 import ParserProofs.Runtime.FrontendLexerRuntime
 import ParserProofs.Runtime.FrontendLiteralsRuntime
 import ParserProofs.Runtime.TypeArgumentsFFI
@@ -66,17 +66,17 @@ end ParserProofs.Tests.BlockCommentScan
 
 namespace ParserProofs
 
-#eval decide (usdScanWords [] = false)
-#eval decide (usdScanWords [usdLParen, usdRParen] = false)
-#eval decide (usdScanWords [usdLParen] = true)
-#eval decide (usdScanWords [usdLBracket] = true)
-#eval decide (usdScanWords [usdLBrace] = true)
-#eval decide (usdScanWords [usdTemplateStart] = true)
-#eval decide (usdScanWords [usdTemplateStart, usdTemplateEnd] = false)
-#eval decide (usdScanWords [usdRParen, usdRBracket, usdRBrace, usdTemplateEnd] = false)
-#eval decide (usdScanWords [usdLessThan, usdGreaterThan] = false)
-#eval decide (usdScanWords [usdLessThan, usdLParen, usdGreaterThan] = true)
-#eval decide (usdScanWords [usdLParen, usdLBrace, usdRBrace, usdRParen] = false)
+#guard decide (usdScanWords [] = false)
+#guard decide (usdScanWords [usdLParen, usdRParen] = false)
+#guard decide (usdScanWords [usdLParen] = true)
+#guard decide (usdScanWords [usdLBracket] = true)
+#guard decide (usdScanWords [usdLBrace] = true)
+#guard decide (usdScanWords [usdTemplateStart] = true)
+#guard decide (usdScanWords [usdTemplateStart, usdTemplateEnd] = false)
+#guard decide (usdScanWords [usdRParen, usdRBracket, usdRBrace, usdTemplateEnd] = false)
+#guard decide (usdScanWords [usdLessThan, usdGreaterThan] = false)
+#guard decide (usdScanWords [usdLessThan, usdLParen, usdGreaterThan] = true)
+#guard decide (usdScanWords [usdLParen, usdLBrace, usdRBrace, usdRParen] = false)
 
 theorem usd_template_close_position_consumes_full_input :
     usdScanWords [usdTemplateStart, 0, usdTemplateEnd] = false := by
@@ -360,13 +360,13 @@ namespace ParserProofs.Tests.KotlinStringEscapeDecoding
 open ParserProofs.KotlinStringEscapeDecoding
 
 example : decode ⟨#[0x5C, 0x75, 0x44, 0x38, 0x30, 0x30, 0x5C, 0x75, 0x44, 0x43, 0x30, 0x30]⟩ =
-    #[⟨0, 12, some 0x10000⟩] := by native_decide
+    #[⟨0, 12, some 0x10000⟩] := by decide +kernel
 
 example : decode ⟨#[0x5C, 0x75, 0x44, 0x38, 0x30, 0x30, 0x5C, 0x75, 0x44, 0x38, 0x30, 0x30]⟩ =
-    #[⟨0, 6, some 0xD800⟩, ⟨6, 12, some 0xD800⟩] := by native_decide
+    #[⟨0, 6, some 0xD800⟩, ⟨6, 12, some 0xD800⟩] := by decide +kernel
 
 example : decode ⟨#[0x5C, 0x75, 0x30, 0x5C, 0x6E, 0x5C]⟩ =
-    #[⟨3, 5, some 0x0A⟩] := by native_decide
+    #[⟨3, 5, some 0x0A⟩] := by decide +kernel
 
 end ParserProofs.Tests.KotlinStringEscapeDecoding
 

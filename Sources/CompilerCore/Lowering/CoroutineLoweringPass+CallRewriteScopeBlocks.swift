@@ -6,8 +6,18 @@ extension CoroutineLoweringPass {
         functionValueInfoByExprRaw: [Int32: KIRCallableValueInfo],
         using rewrite: SuspendRewriteContext
     ) -> [KIRInstruction]? {
-        guard call.callee == rewrite.withContextCallee,
-              call.arguments.count >= 2,
+        guard call.callee == rewrite.withContextCallee else { return nil }
+        // A user member or extension can have this name and a suspend
+        // callback as its argument; its receiver is not a dispatcher.
+        if hasRealDeclaration(call.symbol, in: rewrite.ctx),
+           let selected = call.symbol,
+           let sema = rewrite.ctx.sema,
+           let info = sema.symbols.symbol(selected),
+           info.fqName != ["kotlinx", "coroutines", "withContext"].map(rewrite.ctx.interner.intern)
+        {
+            return nil
+        }
+        guard call.arguments.count >= 2,
               let referencedSymbol = symbolReference(
                   for: call.arguments[1],
                   module: rewrite.module,

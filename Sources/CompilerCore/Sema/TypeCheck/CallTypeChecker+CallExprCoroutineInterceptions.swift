@@ -400,6 +400,7 @@ extension CallTypeChecker {
     func resolveWithContextExpectedLambdaType(
         calleeName: InternedString?,
         args: [CallArgument],
+        candidates: [SymbolID],
         expectedType: TypeID?,
         ctx: TypeInferenceContext
     ) -> TypeID? {
@@ -408,25 +409,28 @@ extension CallTypeChecker {
         let interner = ctx.interner
         let knownNames = KnownCompilerNames(interner: interner)
 
-        let withContextExpectedLambdaType: TypeID? = if let calleeName,
-                                                        calleeName == knownNames.withContext
-                                                            || calleeName == knownNames.withTimeout
-                                                            || calleeName == knownNames.withTimeoutOrNull,
-                                                        args.count >= 2,
-                                                        let secondArgExpr = ast.arena.expr(args[1].expr),
-                                                        case .lambdaLiteral = secondArgExpr
-        {
-            sema.types.make(.functionType(FunctionType(
-                receiver: coroutineScopeType(sema: sema, interner: interner),
-                params: [],
-                returnType: expectedType ?? sema.types.nullableAnyType,
-                isSuspend: true,
-                nullability: .nonNull
-            )))
-        } else {
-            nil
-        }
+        guard let calleeName,
+              calleeName == knownNames.withContext
+                  || calleeName == knownNames.withTimeout
+                  || calleeName == knownNames.withTimeoutOrNull,
+              args.count >= 2,
+              case .lambdaLiteral = ast.arena.expr(args[1].expr)
+        else { return nil }
 
-        return withContextExpectedLambdaType
+        // A lexical declaration or function-valued variable may share this
+        // spelling. Only a uniformly canonical coroutine candidate tier may
+        // impose the special suspend CoroutineScope lambda expectation.
+        let canonicalName = [interner.intern("kotlinx"), interner.intern("coroutines"), calleeName]
+        guard !candidates.isEmpty,
+              candidates.allSatisfy({ sema.symbols.symbol($0)?.fqName == canonicalName })
+        else { return nil }
+
+        return sema.types.make(.functionType(FunctionType(
+            receiver: coroutineScopeType(sema: sema, interner: interner),
+            params: [],
+            returnType: expectedType ?? sema.types.nullableAnyType,
+            isSuspend: true,
+            nullability: .nonNull
+        )))
     }
 }

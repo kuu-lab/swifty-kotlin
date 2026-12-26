@@ -9,14 +9,6 @@ package kotlin.collections
 
 import kotlin.comparisons.compareValues
 
-@SinceKotlin("2.4")
-public inline fun <T, R : Comparable<R>> Iterable<T>.isSortedBy(selector: (T) -> R?): Boolean =
-    iterator().isSortedBySelector(false, selector)
-
-@SinceKotlin("2.4")
-public inline fun <T, R : Comparable<R>> Iterable<T>.isSortedByDescending(selector: (T) -> R?): Boolean =
-    iterator().isSortedBySelector(true, selector)
-
 internal fun <T> Iterator<T>.isSortedWithComparator(comparator: Comparator<in T>): Boolean {
     if (!hasNext()) return true
     var previous = next()

@@ -22,7 +22,6 @@ def run (input : Input) : Result :=
   ⟨ParserProofs.selectRuntimeBuiltinCallee
     input.calleeKind
     input.argumentCount.toNat
-    input.firstArgumentKind
     input.secondArgumentKind⟩
 
 end ParserProofs.Runtime.RuntimeBuiltinCallee

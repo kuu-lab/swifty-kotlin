@@ -29,7 +29,7 @@ func runtimeParseKotlinInteger<T: FixedWidthInteger>(
     guard let first = scalars.first else { return nil }
     var negative = false
     if first.value < 0x30 {
-        guard scalars.count > 1 else { return nil }
+        guard scalars.index(after: scalars.startIndex) != scalars.endIndex else { return nil }
         if first == "-", T.isSigned {
             negative = true
         } else if first != "+" {
@@ -109,31 +109,33 @@ private func runtimeStringIntegerOrNullRadix<T: FixedWidthInteger>(
     }
 }
 
-public func __kk_string_toInt(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
-    return runtimeThrowingBridge(outThrown) {
-        guard let value = runtimeParseKotlinInteger(source, radix: 10, as: Int32.self) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
-                message: "For input string: \"\(source)\""
-            ))
-        }
-        return Int(value)
-    }
-}
-
-public func __kk_string_toInt_radix(_ strRaw: Int, _ radix: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
+private func runtimeStringToSignedInteger<T: FixedWidthInteger & SignedInteger>(
+    _ strRaw: Int,
+    radix: Int = 10,
+    as _: T.Type,
+    caller: StaticString,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    let source = runtimeStringFromRawOrPanic(strRaw, caller: caller)
     return runtimeThrowingBridge(outThrown) {
         guard (2 ... 36).contains(radix) else {
             throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "radix \(radix) was not in valid range 2..36"))
         }
-        guard let value = runtimeParseKotlinInteger(source, radix: radix, as: Int32.self) else {
+        guard let value = runtimeParseKotlinInteger(source, radix: radix, as: T.self) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
                 message: runtimeNumberFormatInputMessage(source, radix: radix)
             ))
         }
-        return Int(value)
+        return Int(truncatingIfNeeded: value)
     }
+}
+
+public func __kk_string_toInt(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeStringToSignedInteger(strRaw, as: Int32.self, caller: #function, outThrown)
+}
+
+public func __kk_string_toInt_radix(_ strRaw: Int, _ radix: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeStringToSignedInteger(strRaw, radix: radix, as: Int32.self, caller: #function, outThrown)
 }
 
 @_cdecl("__kk_string_toIntOrNull")
@@ -319,15 +321,7 @@ private func runtimeParseFloat(_ trimmed: String) -> Float? {
 }
 
 public func __kk_string_toLong(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
-    return runtimeThrowingBridge(outThrown) {
-        guard let value = runtimeParseKotlinInteger(source, radix: 10, as: Int64.self) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
-                message: "For input string: \"\(source)\""
-            ))
-        }
-        return Int(truncatingIfNeeded: value)
-    }
+    runtimeStringToSignedInteger(strRaw, as: Int64.self, caller: #function, outThrown)
 }
 
 public func __kk_string_toLongOrNull(_ strRaw: Int) -> Int {
@@ -339,18 +333,7 @@ public func __kk_string_toLongOrNull(_ strRaw: Int) -> Int {
 }
 
 public func __kk_string_toLong_radix(_ strRaw: Int, _ radix: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
-    return runtimeThrowingBridge(outThrown) {
-        guard (2 ... 36).contains(radix) else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "radix \(radix) was not in valid range 2..36"))
-        }
-        guard let value = runtimeParseKotlinInteger(source, radix: radix, as: Int64.self) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
-                message: runtimeNumberFormatInputMessage(source, radix: radix)
-            ))
-        }
-        return Int(truncatingIfNeeded: value)
-    }
+    runtimeStringToSignedInteger(strRaw, radix: radix, as: Int64.self, caller: #function, outThrown)
 }
 
 public func __kk_string_toLongOrNull_radix(
