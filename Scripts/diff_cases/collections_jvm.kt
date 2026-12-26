@@ -79,6 +79,38 @@ private fun caseArrayEmptyQuantifiers() {
     println(arrayEmptyQuantifiers(values))
 }
 
+private fun caseSequenceWithIndexLazy() {
+    val trace = mutableListOf<String>()
+    val values = arrayOf<String?>("a", null, "b")
+    val indexed = Sequence {
+        trace.add("iterator")
+        object : Iterator<String?> {
+            var index = 0
+            override fun hasNext(): Boolean {
+                trace.add("has:$index")
+                return index < values.size
+            }
+            override fun next(): String? {
+                trace.add("pull:$index")
+                if (index >= values.size) throw NoSuchElementException("source:end")
+                return values[index++]
+            }
+        }
+    }.withIndex()
+    println("lazy:$trace")
+    val iterator = indexed.iterator()
+    println("${iterator.hasNext()}:${iterator.hasNext()}:${iterator.next()}:$trace")
+    values[1] = "changed"
+    println("${iterator.next()}:$trace")
+    val independent = indexed.iterator()
+    println("${independent.next()}:${iterator.next()}:$trace")
+    try {
+        iterator.next()
+    } catch (e: NoSuchElementException) {
+        println("${e.message}:$trace")
+    }
+}
+
 private fun caseArrayIndexedObservation() {
     val trace = mutableListOf<String>()
     val values: Array<out String?> = arrayOf("a", null, "a")
@@ -5294,6 +5326,8 @@ fun main() {
     caseArraySliceArrayCollection()
     println("[ordinary_nested_array_flatten]")
     caseOrdinaryNestedArrayFlatten()
+    println("[sequence_with_index_lazy]")
+    caseSequenceWithIndexLazy()
     println("[array_indexed_observation]")
     caseArrayIndexedObservation()
     println("[array_empty_quantifiers]")

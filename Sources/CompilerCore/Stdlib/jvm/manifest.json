@@ -80,6 +80,7 @@
     "kotlin/MustUseReturnValues.kt",
     "kotlin/collections/IterableAssociateDestinations.kt",
     "kotlin/collections/MapOrEmpty/Maps.kt",
+    "kotlin/sequences/SequenceWithIndex.kt",
     "kotlin/collections/ArrayFolds.kt",
     "kotlin/collections/CollectionOrEmpty.kt",
     "kotlin/Unit.kt",
@@ -2316,6 +2317,13 @@
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt",
       "publicInlineFacadeReferences": true
+    },
+    {
+      "path": "kotlin/sequences/SequenceWithIndex.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-with-index-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
       "path": "kotlin/sequences/SequenceNaturalSorting.kt",
