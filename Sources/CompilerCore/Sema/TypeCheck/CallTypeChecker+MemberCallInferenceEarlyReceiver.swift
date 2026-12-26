@@ -123,7 +123,7 @@ extension CallTypeChecker {
         locals: LocalBindings
     ) -> Bool {
         guard request.calleeName == request.knownNames.flatMap,
-              request.ast.arena.isExplicitCall(request.id)
+              !request.args.isEmpty || request.ast.arena.isExplicitCall(request.id)
         else { return false }
         // A typed callback already provides sufficient information for the
         // ordinary resolver to establish lexical applicability without
@@ -134,6 +134,37 @@ extension CallTypeChecker {
             locals: locals, allowsTypedFunctionArguments: true
         ) {
             return true
+        }
+        // A source extension in the ordinary lexical tier must also own
+        // contextual lambda inference. Compare only candidate call shape
+        // here; let the normal resolver diagnose the selected lambda body.
+        if request.ctx.builderInference == nil, request.args.count == 1,
+           case .lambdaLiteral = request.ast.arena.expr(request.args[0].expr)
+        {
+            let receiver = request.safeCall
+                ? request.sema.types.makeNonNullable(receiverType) : receiverType
+            var candidates = request.ctx.scope.lookupMergingChain(request.calleeName)
+            if let local = locals[request.calleeName] {
+                candidates.append(local.symbol)
+            }
+            if request.ctx.filterByVisibility(candidates).visible.contains(where: { candidate in
+                guard let symbol = request.sema.symbols.symbol(candidate),
+                      let site = symbol.declSite,
+                      driver.sourceManager?.origin(of: site.start.file) == .user,
+                      !request.ctx.isCandidateBlockedByDslMarker(candidate),
+                      !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: request.sema.symbols),
+                      let declaredReceiver = request.sema.symbols.functionSignature(for: candidate)?.receiverType,
+                      extensionSyntheticFallbackReceiverMatches(
+                          callSiteReceiver: receiver, declaredReceiver: declaredReceiver, sema: request.sema
+                      )
+                else { return false }
+                return extensionCandidateMatchesCallShape(
+                    candidate, request: request, argumentTypes: [request.sema.types.anyType],
+                    receiverType: receiver
+                )
+            }) {
+                return true
+            }
         }
         guard request.args.count != 1
                   || request.args.contains(where: { $0.label != nil || $0.isSpread })
