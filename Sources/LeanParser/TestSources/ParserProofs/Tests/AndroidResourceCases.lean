@@ -3,6 +3,7 @@ import ParserProofs.Android
 import ParserProofs.Runtime.AndroidRuntime
 import ParserProofs.Runtime.ManifestMergeFFI
 import ParserProofs.AndroidDIPlugins
+import ParserProofs.Runtime.AndroidDIPluginsRuntime
 
 section
 
@@ -80,6 +81,36 @@ example :
   decide +kernel
 
 end ParserProofs.Tests.AndroidResourceOverlay
+
+end
+
+section
+
+namespace ParserProofs.Tests.HiltClasspathWire
+
+open ParserProofs.Runtime.HiltViewModelClasspath
+
+private def word (n : Nat) : List UInt8 :=
+  (List.range 8).map (fun i => UInt8.ofNat (n / 256^i))
+private def frame (xs : List UInt8) : List UInt8 := word xs.length ++ xs
+private def classRow (present status : Nat) (owner : List UInt8) : List UInt8 :=
+  word present ++ word status ++ frame owner ++ word 0
+private def emptyRow : List UInt8 := classRow 0 0 []
+private def validInput : List UInt8 :=
+  word 1 ++ word 0 ++ classRow 1 99 "資料é".toUTF8.toList ++ emptyRow ++ emptyRow
+private def scan (xs : List UInt8) : ScanResult := run ⟨xs.toByteArray⟩
+
+#guard (scan validInput).wellFormed == 1
+#guard (scan validInput).rejection == 1
+#guard (scan (word 1 ++ word 2 ++ emptyRow ++ emptyRow ++ emptyRow)).wellFormed == 0
+#guard (scan (word 2 ++ word 0 ++ emptyRow ++ emptyRow ++ emptyRow)).wellFormed == 0
+#guard (scan (word 1 ++ word 0 ++ classRow 2 0 [] ++ emptyRow ++ emptyRow)).wellFormed == 0
+#guard (scan (word 1 ++ word 0 ++ classRow 1 3 [255] ++ emptyRow ++ emptyRow)).wellFormed == 0
+#guard (scan (validInput ++ [0])).wellFormed == 0
+#guard (List.range validInput.length).all (fun length => (scan (validInput.take length)).wellFormed == 0)
+#guard (scan (word 1 ++ word 0 ++ word 0 ++ word 0 ++ frame [] ++ word 18446744073709551615)).wellFormed == 0
+
+end ParserProofs.Tests.HiltClasspathWire
 
 end
 
