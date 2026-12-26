@@ -103,16 +103,6 @@ extension CallTypeChecker {
         } else {
             false
         }
-        if isFlowReceiver, request.calleeName == request.interner.intern("collect") {
-            let flowPackage = [request.interner.intern("kotlinx"), request.interner.intern("coroutines"), request.interner.intern("flow")]
-            if request.sema.bundledIndex.contains(
-                ownerFQName: flowPackage + [request.interner.intern("Flow")], name: request.calleeName, arity: request.args.count
-            ) || request.sema.symbols.lookupAll(fqName: flowPackage + [request.calleeName]).contains(where: {
-                request.sema.symbols.isSourceBackedSymbol($0)
-            }) {
-                return nil
-            }
-        }
         let flowElementType: TypeID = if let firstArg = receiverFlowClassType?.args.first {
             switch firstArg {
             case let .invariant(t), let .out(t), let .in(t):
