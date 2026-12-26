@@ -169,9 +169,17 @@ public fun CharSequence?.contentEquals(other: CharSequence?, ignoreCase: Boolean
     if (other == null) return false
     val left: CharSequence = value
     val right: CharSequence = other
+    if (left is String && (!ignoreCase || right is String)) {
+        if (left.length != right.length) return false
+        if (ignoreCase && right is String) return __jvmEqualsIgnoreCase(left, right)
+        return regionMatches(left, 0, right, ignoreCase)
+    }
+    if (left === right) return true
     if (left.length != right.length) return false
-    if (ignoreCase && left is String && right is String) return __jvmEqualsIgnoreCase(left, right)
-    return regionMatches(left, 0, right, ignoreCase)
+    for (i in 0 until left.length) {
+        if (!left[i].equals(right[i], ignoreCase)) return false
+    }
+    return true
 }
 
 public fun CharSequence.indexOf(string: String, startIndex: Int = 0, ignoreCase: Boolean = false): Int {
