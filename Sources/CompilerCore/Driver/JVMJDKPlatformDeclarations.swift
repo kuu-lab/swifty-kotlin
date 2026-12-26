@@ -87,6 +87,14 @@ extension JVMClasspathIndex {
         }
         arraysSource += "\n                }\n            }\n"
         let declarations: [(String, String, UInt16, String?, [JVMForeignMethod])] = [
+            ("java/lang/Object", """
+            package java.lang
+            open class Object {
+                external fun getClass(): java.lang.Class<*>
+            }
+            """, 0x0001, nil, [
+                method("java/lang/Object", "getClass", [], .reference("java/lang/Class", nullable: false)),
+            ]),
             ("java/lang/String", """
             package java.lang
             class String(value: kotlin.String) {
@@ -191,8 +199,12 @@ extension JVMClasspathIndex {
             ]),
             ("java/lang/StackTraceElement", """
             package java.lang
-            class StackTraceElement private constructor()
-            """, 0x0011, "java/lang/Object", []),
+            class StackTraceElement {
+                constructor(declaringClass: kotlin.String, methodName: kotlin.String, fileName: kotlin.String?, lineNumber: Int)
+            }
+            """, 0x0011, "java/lang/Object", [
+                method("java/lang/StackTraceElement", "<init>", [.string, .string, .reference("java/lang/String", nullable: true), .int], .reference("java/lang/StackTraceElement", nullable: false)),
+            ]),
             ("java/io/File", """
             package java.io
             class File {
@@ -434,14 +446,38 @@ extension JVMClasspathIndex {
             package java.lang.reflect
             class Field private constructor() {
                 var isAccessible: Boolean get() = false set(value) {}
+                external fun getName(): kotlin.String
+                external fun getModifiers(): Int
+                external fun get(receiver: Any?): Any?
                 external fun setBoolean(receiver: Any?, value: Boolean)
                 external fun setInt(receiver: Any?, value: Int)
             }
             """, 0x0011, "java/lang/reflect/AccessibleObject", [
                 method("java/lang/reflect/Field", "isAccessible", [], .boolean),
                 method("java/lang/reflect/Field", "setAccessible", [.boolean], .unit),
+                method("java/lang/reflect/Field", "getName", [], .string),
+                method("java/lang/reflect/Field", "getModifiers", [], .int),
+                method("java/lang/reflect/Field", "get", [object], object),
                 method("java/lang/reflect/Field", "setBoolean", [object, .boolean], .unit),
                 method("java/lang/reflect/Field", "setInt", [object, .int], .unit),
+            ]),
+            ("java/lang/reflect/AnnotatedElement", """
+            package java.lang.reflect
+            interface AnnotatedElement
+            """, 0x0601, "java/lang/Object", []),
+            ("java/lang/reflect/GenericDeclaration", """
+            package java.lang.reflect
+            interface GenericDeclaration : AnnotatedElement
+            """, 0x0601, "java/lang/Object", []),
+            ("java/lang/reflect/TypeVariable", """
+            package java.lang.reflect
+            interface TypeVariable<D : GenericDeclaration> : Type, AnnotatedElement {
+                fun getName(): kotlin.String
+                fun getBounds(): Array<Type>
+            }
+            """, 0x0601, "java/lang/Object", [
+                method("java/lang/reflect/TypeVariable", "getName", [], .string, interface: true),
+                method("java/lang/reflect/TypeVariable", "getBounds", [], .reference("[Ljava/lang/reflect/Type;", nullable: false), interface: true),
             ]),
             ("java/util/Locale", """
             package java.util
@@ -531,6 +567,7 @@ extension JVMClasspathIndex {
                 method("java/util/TreeSet", "comparator", [], .reference("java/util/Comparator", nullable: true)),
                 method("java/util/TreeSet", "first", [], object),
                 method("java/util/TreeSet", "last", [], object),
+                method("java/util/TreeSet", "add", [object], .boolean),
                 method("java/util/TreeSet", "headSet", [object], .reference("java/util/SortedSet", nullable: false)),
                 method("java/util/TreeSet", "tailSet", [object], .reference("java/util/SortedSet", nullable: false)),
                 method("java/util/TreeSet", "subSet", [object, object], .reference("java/util/SortedSet", nullable: false)),
@@ -581,6 +618,18 @@ extension JVMClasspathIndex {
                 method("java/util/Collections", "reverse", [.reference("java/util/List", nullable: false)], .unit, staticMember: true),
                 method("java/util/Collections", "shuffle", [.reference("java/util/List", nullable: false)], .unit, staticMember: true),
             ]),
+            ("java/lang/reflect/Executable", """
+            package java.lang.reflect
+            abstract class Executable private constructor() {
+                abstract fun getParameterTypes(): Array<java.lang.Class<*>>
+                abstract fun getParameterAnnotations(): Array<Array<Annotation>>
+                abstract fun getModifiers(): Int
+            }
+            """, 0x0401, "java/lang/reflect/AccessibleObject", [
+                method("java/lang/reflect/Executable", "getParameterTypes", [], .reference("[Ljava/lang/Class;", nullable: false)),
+                method("java/lang/reflect/Executable", "getParameterAnnotations", [], .reference("[[Ljava/lang/annotation/Annotation;", nullable: false)),
+                method("java/lang/reflect/Executable", "getModifiers", [], .int),
+            ]),
             ("java/security/InvalidParameterException", """
             package java.security
             open class InvalidParameterException: kotlin.IllegalArgumentException {
@@ -617,6 +666,23 @@ extension JVMClasspathIndex {
                 method("java/nio/charset/Charset", "availableCharsets", [], .reference("java/util/SortedMap", nullable: false), staticMember: true),
             ]),
         ]
+        let reflectionMethodName = "java/lang/reflect/Method"
+        let methodMembers = [
+            method(reflectionMethodName, "getName", [], .string),
+            method(reflectionMethodName, "getReturnType", [], .reference("java/lang/Class", nullable: false)),
+            method(reflectionMethodName, "getDefaultValue", [], object),
+        ]
+        if var info = classes[reflectionMethodName] {
+            for member in methodMembers where !info.methods.contains(where: {
+                $0.name == member.name && $0.descriptor == member.descriptor
+            }) {
+                info.methods.append(member)
+            }
+            classes[reflectionMethodName] = info
+        } else {
+            classes[reflectionMethodName] = JVMClassInfo(name: reflectionMethodName, flags: 0x0011,
+                superclass: "java/lang/reflect/Executable", interfaces: [], methods: methodMembers)
+        }
         let appendableName = "java/lang/Appendable"
         let appendable: JVMValueType = .reference(appendableName, nullable: false)
         let characters: JVMValueType = .reference("java/lang/CharSequence", nullable: true)
@@ -655,6 +721,19 @@ extension JVMClasspathIndex {
             let file = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .residualStdlib)
             sourceClasses[file] = info
             classes[name] = info
+        }
+        let className = "java/lang/Class"
+        let classPredicates = ["isArray", "isInterface"].map { method(className, $0, [], .boolean) }
+        if var info = classes[className] {
+            for predicate in classPredicates where !info.methods.contains(where: {
+                $0.name == predicate.name && $0.descriptor == predicate.descriptor
+            }) {
+                info.methods.append(predicate)
+            }
+            classes[className] = info
+        } else {
+            classes[className] = JVMClassInfo(name: className, flags: 0x0011, superclass: "java/lang/Object",
+                interfaces: [], methods: classPredicates)
         }
         let randomName = "java/util/Random"
         if classes[randomName] == nil {
@@ -801,6 +880,10 @@ extension JVMClasspathIndex {
                     method("java/util/AbstractList", "isEmpty", [], .boolean),
                     method("java/util/AbstractList", "contains", [object], .boolean),
                     method("java/util/AbstractList", "get", [.int], object),
+                    method("java/util/AbstractList", "set", [.int, object], object),
+                    method("java/util/AbstractList", "add", [.int, object], .unit),
+                    method("java/util/AbstractList", "iterator", [], iterator),
+                    method("java/util/AbstractList", "clear", [], .unit),
                     method("java/util/AbstractList", "listIterator", [], listIterator),
                     method("java/util/AbstractList", "listIterator", [.int], listIterator),
                 ]),
@@ -837,17 +920,6 @@ extension JVMClasspathIndex {
             }
         }
 
-        // The bundled `kotlin.Comparator` declaration erases to the JDK
-        // interface (`builtinName` maps it to java/util/Comparator) and is
-        // never lowered into a classfile. Binding its source file to the
-        // platform import profile registers `compare` as an imported method
-        // like other JDK-backed declarations, which SAM conversion and member
-        // calls rely on.
-        let comparatorPath = "<kswiftk-jvm>/comparator.kt"
-        if let file = ctx.sourceManager.fileIDs().first(where: { ctx.sourceManager.path(of: $0) == comparatorPath }),
-           let info = classes["java/util/Comparator"] {
-            sourceClasses[file] = info
-        }
     }
 
     func bindJDKFileMembers(in ctx: CompilationContext, sema: SemaModule) throws {

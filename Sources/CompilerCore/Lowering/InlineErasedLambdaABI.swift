@@ -206,7 +206,10 @@ enum InlineErasedLambdaABI {
         }
     }
 
-    private static func nonNullPrimitiveKind(of type: TypeID?, ctx: KIRContext) -> PrimitiveType? {
+    private static func resolvedPrimitive(
+        of type: TypeID?,
+        ctx: KIRContext
+    ) -> (kind: PrimitiveType, nullability: Nullability)? {
         guard let type, let types = ctx.sema?.types,
               let symbols = ctx.sema?.symbols
         else {
@@ -217,11 +220,15 @@ enum InlineErasedLambdaABI {
             types: types,
             symbols: symbols
         )
-        guard case let .primitive(primitive, .nonNull) = resolvedKind
-        else {
-            return nil
-        }
-        return primitive
+        guard case let .primitive(primitive, nullability) = resolvedKind else { return nil }
+        return (primitive, nullability)
+    }
+
+    private static func nonNullPrimitiveKind(of type: TypeID?, ctx: KIRContext) -> PrimitiveType? {
+        guard let resolved = resolvedPrimitive(of: type, ctx: ctx),
+              resolved.nullability == .nonNull
+        else { return nil }
+        return resolved.kind
     }
 
     /// A nullable primitive kind whose raw representation can collide with the
@@ -233,40 +240,15 @@ enum InlineErasedLambdaABI {
         of type: TypeID?,
         ctx: KIRContext
     ) -> PrimitiveType? {
-        guard let type, let types = ctx.sema?.types,
-              let symbols = ctx.sema?.symbols
-        else {
-            return nil
-        }
-        let resolvedKind = resolveValueClassKind(
-            types.kind(of: type),
-            types: types,
-            symbols: symbols
-        )
-        guard case let .primitive(primitive, .nullable) = resolvedKind,
-              primitive == .long || primitive == .ulong || primitive == .double
-        else {
-            return nil
-        }
-        return primitive
+        guard let resolved = resolvedPrimitive(of: type, ctx: ctx),
+              resolved.nullability == .nullable,
+              resolved.kind == .long || resolved.kind == .ulong || resolved.kind == .double
+        else { return nil }
+        return resolved.kind
     }
 
     private static func primitiveKind(of type: TypeID?, ctx: KIRContext) -> PrimitiveType? {
-        guard let type, let types = ctx.sema?.types,
-              let symbols = ctx.sema?.symbols
-        else {
-            return nil
-        }
-        let resolvedKind = resolveValueClassKind(
-            types.kind(of: type),
-            types: types,
-            symbols: symbols
-        )
-        guard case let .primitive(primitive, _) = resolvedKind
-        else {
-            return nil
-        }
-        return primitive
+        resolvedPrimitive(of: type, ctx: ctx)?.kind
     }
 
     static func unboxErasedLambdaArguments(
