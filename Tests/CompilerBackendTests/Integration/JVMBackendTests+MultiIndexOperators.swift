@@ -9,7 +9,7 @@ extension JVMBackendTests {
     func m11MultiIndexOperatorsPreserveEvaluationOrderAndJavaABI() throws {
         let mode: EmitMode = .jvmClass
         try withWorkspace { root in
-            try runM11("""
+            let source = """
             var events = ""
             var receiverCount = 0
 
@@ -87,9 +87,12 @@ extension JVMBackendTests {
                 println(receiverCount)
                 println(sharedGrid.total)
             }
-            """, expected: "12\nR12G\n1\nR12VS\n1\n6\n101\nR1g\n1\nR1Vs\n1\n4\n", mode: .jvmClass, root: root)
+            """
+            let compiled = try compile(source, root: root, mode: mode)
+            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
 
             let runtime = try m11Runtime()
+            _ = try jvmTool("kotlinc", ["-Xcontext-parameters", "hello.kt", "-cp", runtime, "-d", "reference.jar"], root: root)
             let artifact = mode == .jvmJar
                 ? root.appendingPathComponent("hello.jar").path
                 : root.appendingPathComponent("classes").path

@@ -2,7 +2,6 @@
 private enum NativeConcurrentRegistrationStep: CaseIterable {
     case topLevelNominalAnchors
     case continuationTypes
-    case freezingException
     case worker
     case future
     case markerAnnotations
@@ -21,26 +20,6 @@ extension DataFlowSemaPhase {
         )
         let nativeConcurrentPkgSymbol = symbols.lookup(fqName: nativeConcurrentPkg)
 
-        // TransferMode is source-backed. Keep only the early nominal anchor
-        // because Worker.execute is registered before bundled headers are collected.
-        _ = ensureNativeConcurrentEnum(
-            named: "TransferMode",
-            entries: [],
-            in: nativeConcurrentPkg,
-            pkgSymbol: nativeConcurrentPkgSymbol,
-            symbols: symbols,
-            interner: interner
-        )
-        // FutureState is source-backed. Keep only its early nominal anchor here
-        // because Worker/Future registration runs before bundled headers are collected.
-        _ = ensureNativeConcurrentEnum(
-            named: "FutureState",
-            entries: [],
-            in: nativeConcurrentPkg,
-            pkgSymbol: nativeConcurrentPkgSymbol,
-            symbols: symbols,
-            interner: interner
-        )
         for step in NativeConcurrentRegistrationStep.allCases {
             registerNativeConcurrentStep(
                 step,
@@ -73,14 +52,6 @@ extension DataFlowSemaPhase {
             )
         case .continuationTypes:
             registerNativeConcurrentContinuationTypes(
-                packageFQName: packageFQName,
-                pkgSymbol: pkgSymbol,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
-        case .freezingException:
-            registerNativeConcurrentFreezingException(
                 packageFQName: packageFQName,
                 pkgSymbol: pkgSymbol,
                 symbols: symbols,
@@ -164,6 +135,11 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
+        // The ordinary annotation owns constructor and metadata when supplied.
+        // Keep the bootstrap only for genuine no-stdlib worker consumers.
+        guard !BundledSyntheticStubRegistration.bundledIndex.containsNominal(
+            fqName: packageFQName + [interner.intern("ObsoleteWorkersApi")]
+        ) else { return }
         let obsoleteWorkersApiSymbol = ensureAnnotationClassSymbol(
             named: "ObsoleteWorkersApi",
             in: packageFQName,
@@ -423,76 +399,6 @@ extension DataFlowSemaPhase {
 extension DataFlowSemaPhase {
 
 
-    private func registerNativeConcurrentExceptionClass(
-        named name: String,
-        packageFQName: [InternedString],
-        pkgSymbol: SymbolID?,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> (symbol: SymbolID, type: TypeID, fqName: [InternedString]) {
-        let exceptionName = interner.intern(name)
-        let exceptionFQName = packageFQName + [exceptionName]
-        let exceptionSymbol: SymbolID
-        if let existing = symbols.lookup(fqName: exceptionFQName), symbols.symbol(existing)?.kind == .class {
-            exceptionSymbol = existing
-        } else {
-            exceptionSymbol = symbols.define(
-                kind: .class,
-                name: exceptionName,
-                fqName: exceptionFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-        }
-        if let pkgSymbol {
-            symbols.setParentSymbol(pkgSymbol, for: exceptionSymbol)
-        }
-
-        let exceptionType = types.make(.classType(ClassType(
-            classSymbol: exceptionSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(exceptionType, for: exceptionSymbol)
-
-        let runtimeExceptionSymbol = nativeConcurrentClassSymbol(
-            packagePath: ["kotlin"],
-            name: "RuntimeException",
-            symbols: symbols,
-            interner: interner
-        )
-        symbols.setDirectSupertypes([runtimeExceptionSymbol], for: exceptionSymbol)
-        types.setNominalDirectSupertypes([runtimeExceptionSymbol], for: exceptionSymbol)
-        return (exceptionSymbol, exceptionType, exceptionFQName)
-    }
-
-    func registerNativeConcurrentFreezingException(
-        packageFQName: [InternedString],
-        pkgSymbol: SymbolID?,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let exceptionFQName = packageFQName + [interner.intern("FreezingException")]
-        guard !BundledSyntheticStubRegistration.bundledIndex.containsNominal(fqName: exceptionFQName) else {
-            return
-        }
-        _ = registerNativeConcurrentExceptionClass(
-            named: "FreezingException",
-            packageFQName: packageFQName,
-            pkgSymbol: pkgSymbol,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-    }
-}
-
-extension DataFlowSemaPhase {
-
-
     func registerNativeConcurrentWorker(
         packageFQName: [InternedString],
         pkgSymbol: SymbolID?,
@@ -532,13 +438,16 @@ extension DataFlowSemaPhase {
             to: workerSymbol,
             symbols: symbols
         )
-        registerNativeConcurrentWorkerConstructor(
-            ownerSymbol: workerSymbol,
-            ownerType: workerType,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
+        let bundledIndex = BundledSyntheticStubRegistration.bundledIndex
+        if !bundledIndex.contains(ownerFQName: workerFQName, name: interner.intern("<init>"), arity: 1) {
+            registerNativeConcurrentWorkerConstructor(
+                ownerSymbol: workerSymbol,
+                ownerType: workerType,
+                symbols: symbols,
+                types: types,
+                interner: interner
+            )
+        }
 
         let companionName = interner.intern("Companion")
         let companionFQName = workerFQName + [companionName]
@@ -564,14 +473,16 @@ extension DataFlowSemaPhase {
         )))
         symbols.setPropertyType(companionType, for: companionSymbol)
 
-        registerNativeConcurrentReadOnlyProperty(
-            ownerSymbol: workerSymbol,
-            name: "isTerminated",
-            propertyType: types.booleanType,
-            getterLinkName: "kk_worker_is_terminated",
-            symbols: symbols,
-            interner: interner
-        )
+        if !bundledIndex.contains(ownerFQName: workerFQName, name: interner.intern("isTerminated"), arity: 0) {
+            registerNativeConcurrentReadOnlyProperty(
+                ownerSymbol: workerSymbol,
+                name: "isTerminated",
+                propertyType: types.booleanType,
+                getterLinkName: "kk_worker_is_terminated",
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
     }
 
@@ -719,18 +630,22 @@ extension DataFlowSemaPhase {
 
         // The runtime creates handles with kk_future_new(); this constructor
         // wraps an existing handle and therefore has no runtime link.
-        registerNativeConcurrentConstructor(
-            ownerSymbol: futureSymbol,
-            ownerType: futureType,
-            visibility: .internal,
-            annotations: [MetadataAnnotationRecord(annotationFQName: "kotlin.PublishedApi")],
-            parameters: [(name: "id", type: types.intType)],
-            defaultValues: [false],
-            typeParameterSymbols: [typeParamSymbol],
-            classTypeParameterCount: 1,
-            symbols: symbols,
-            interner: interner
-        )
+        if !BundledSyntheticStubRegistration.bundledIndex.contains(
+            ownerFQName: futureFQName, name: interner.intern("<init>"), arity: 1
+        ) {
+            registerNativeConcurrentConstructor(
+                ownerSymbol: futureSymbol,
+                ownerType: futureType,
+                visibility: .internal,
+                annotations: [MetadataAnnotationRecord(annotationFQName: "kotlin.PublishedApi")],
+                parameters: [(name: "id", type: types.intType)],
+                defaultValues: [false],
+                typeParameterSymbols: [typeParamSymbol],
+                classTypeParameterCount: 1,
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
     }
 }

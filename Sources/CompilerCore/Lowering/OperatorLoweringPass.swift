@@ -155,22 +155,7 @@ final class OperatorLoweringPass: LoweringPass {
         guard case let .primitive(primitiveType, .nonNull) = typeKind else {
             return nil
         }
-        switch primitiveType {
-        case .int, .byte, .short, .ubyte, .ushort, .uint:
-            return interner.intern("kk_unbox_int")
-        case .long:
-            return interner.intern("kk_unbox_long")
-        case .ulong:
-            return interner.intern("kk_unbox_ulong")
-        case .boolean:
-            return interner.intern("kk_unbox_bool")
-        case .char:
-            return interner.intern("kk_unbox_char")
-        case .float:
-            return interner.intern("kk_unbox_float")
-        case .double:
-            return interner.intern("kk_unbox_double")
-        }
+        return BoxingCalleeTable.unboxCalleeName(for: primitiveType).map { interner.intern($0) }
     }
 
     private func lowerBinaryInstruction(

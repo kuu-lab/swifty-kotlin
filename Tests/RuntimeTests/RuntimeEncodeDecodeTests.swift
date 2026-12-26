@@ -173,6 +173,30 @@ struct RuntimeEncodeDecodeTests {
     }
 
     @Test
+    func defaultUTF8EncodingUsesJDKReplacementForIsolatedSurrogates() {
+        let source = runtimeKotlinStringFromUTF16CodeUnits([0xD800, 65, 0xD83D, 0xDE00, 0xDC00])
+        let expected = [63, 65, -16, -97, -104, -128, 63]
+        withFlatString(source) { data, length, byteCount, hash in
+            // Default whole and source-backed range APIs must agree with
+            // explicit UTF-8 charset handling, not insert three-byte U+FFFD.
+            #expect(extractListElements(__kk_string_toByteArray_flat(data, length, byteCount, hash)) == expected)
+            #expect(extractListElements(__kk_string_encodeToByteArray_flat(data, length, byteCount, hash)) == expected)
+            #expect(extractListElements(__kk_string_encodeToByteArray_charset_flat(
+                data, length, byteCount, hash, __kk_charset_utf_8()
+            )) == expected)
+            let cases: [(Int, Int, [Int])] = [
+                (0, length, expected), (2, 3, [63]), (3, 4, [63]),
+                (2, 4, [-16, -97, -104, -128]), (1, 2, [65]), (3, 3, []),
+            ]
+            for (start, end, bytes) in cases {
+                let result = __kk_string_encodeToByteArray_range_flat(data, length, byteCount, hash, start, end)
+                #expect(runtimeArrayBox(from: result) != nil)
+                #expect(extractListElements(result) == bytes)
+            }
+        }
+    }
+
+    @Test
     func testFlatStringEncodeToByteArrayRuntimeAPIsUseFlattenedStringFields() {
         withFlatString("H\u{00E9}") { data, length, byteCount, hash in
             let expected = [72, -61, -87]
@@ -369,6 +393,45 @@ struct RuntimeEncodeDecodeTests {
         var thrown = 0
         let byteArray = makeListRaw([65, 66, 67])
         _ = __kk_bytearray_decodeToString_range(byteArray, 2, 4, &thrown)
+        #expect(thrown != 0)
+    }
+
+    @Test
+    func testStrictUtf8DecodePreservesBomCodeUnits() throws {
+        let valid: [([Int], Int, Int, [UInt16])] = [
+            ([], 0, 0, []),
+            ([0xef, 0xbb, 0xbf], 0, 3, [0xfeff]),
+            ([0xef, 0xbb, 0xbf, 65], 0, 4, [0xfeff, 65]),
+            ([65, 0xef, 0xbb, 0xbf, 66], 0, 5, [65, 0xfeff, 66]),
+            ([65, 0xef, 0xbb, 0xbf, 66], 1, 5, [0xfeff, 66]),
+            ([0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf], 0, 6, [0xfeff, 0xfeff]),
+            ([0xee, 0xa0, 0x80, 0xee, 0x80, 0x80, 0xf0, 0x9f, 0x98, 0x80],
+             0, 10, [0xe800, 0xe000, 0xd83d, 0xde00]),
+        ]
+        for (bytes, start, end, expected) in valid {
+            for raw in [makeListRaw(bytes), makeArrayRaw(bytes)] {
+                for strict in [0, 1] {
+                    var thrown = 0
+                    let range = __kk_bytearray_decodeToString_range_throw(raw, start, end, strict, &thrown)
+                    #expect(thrown == 0)
+                    #expect(runtimeStringUTF16CodeUnits(range) == expected, "bytes=\(bytes), strict=\(strict)")
+                    let cString = __kk_byteArray_toKString(raw, start, end, strict, &thrown)
+                    #expect(thrown == 0)
+                    #expect(runtimeStringUTF16CodeUnits(cString) == expected, "bytes=\(bytes), strict=\(strict)")
+                }
+            }
+        }
+
+        for bytes in [[0xef, 0xbb], [0xed, 0xa0, 0x80], [0xc3, 0x28]] {
+            let raw = makeArrayRaw(bytes)
+            var thrown = 0
+            _ = __kk_bytearray_decodeToString_range_throw(raw, 0, bytes.count, 1, &thrown)
+            try expectMalformedInputException(thrown)
+            _ = __kk_byteArray_toKString(raw, 0, bytes.count, 1, &thrown)
+            try expectMalformedInputException(thrown)
+        }
+        var thrown = 0
+        _ = __kk_bytearray_decodeToString_range_throw(makeArrayRaw([65]), 0, 2, 1, &thrown)
         #expect(thrown != 0)
     }
 

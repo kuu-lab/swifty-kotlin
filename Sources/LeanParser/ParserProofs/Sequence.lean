@@ -452,11 +452,6 @@ theorem pairMask_testBit (i : Nat) :
   have shape : provenancePairMask = 2 ^ 4 ||| 2 ^ 5 := rfl
   rw [shape, Nat.testBit_or, Nat.testBit_two_pow, Nat.testBit_two_pow]
 
-private theorem decide_eq_false_of_ne (n i : Nat) (h : i ≠ n) : decide (n = i) = false := by
-  cases value : decide (n = i) with
-  | false => rfl
-  | true => exact absurd (of_decide_eq_true value).symm h
-
 -- MARK: - Resolution invariants
 
 /-- Resolution never leaves a contradictory pair behind. -/
@@ -487,8 +482,8 @@ theorem resolveProvenance_preserves_testBit (facts i : Nat) (h4 : i ≠ 4) (h5 :
   unfold resolveProvenance
   by_cases both : (facts.testBit 4 && facts.testBit 5) = true
   · simp only [both, reduceIte]
-    rw [Nat.testBit_xor, pairMask_testBit, decide_eq_false_of_ne 4 i h4,
-      decide_eq_false_of_ne 5 i h5]
+    rw [Nat.testBit_xor, pairMask_testBit, decide_eq_false (Ne.symm h4),
+      decide_eq_false (Ne.symm h5)]
     cases facts.testBit i <;> rfl
   · have guard : (facts.testBit 4 && facts.testBit 5) = false := by
       cases value : (facts.testBit 4 && facts.testBit 5) with
@@ -626,15 +621,10 @@ def terminalBySimpleName (name : List UInt8) : Option Terminal :=
   else if name == asciiBytes "count" then some .count
   else none
 
-def terminalByFQName (name : List UInt8) : Option Terminal :=
-  if name == asciiBytes "kotlin.sequences.first" || name == asciiBytes "kotlin.collections.first" then some .first
-  else if name == asciiBytes "kotlin.sequences.firstOrNull" || name == asciiBytes "kotlin.collections.firstOrNull" then some .firstOrNull
-  else if name == asciiBytes "kotlin.sequences.last" || name == asciiBytes "kotlin.collections.last" then some .last
-  else if name == asciiBytes "kotlin.sequences.lastOrNull" || name == asciiBytes "kotlin.collections.lastOrNull" then some .lastOrNull
-  else if name == asciiBytes "kotlin.sequences.single" || name == asciiBytes "kotlin.collections.single" then some .single
-  else if name == asciiBytes "kotlin.sequences.singleOrNull" || name == asciiBytes "kotlin.collections.singleOrNull" then some .singleOrNull
-  else if name == asciiBytes "kotlin.sequences.count" || name == asciiBytes "kotlin.collections.count" then some .count
-  else none
+def terminalByFQName (name : List UInt8) : Option Terminal := do
+  let simpleName ← (asciiBytes "kotlin.sequences.").isPrefixOf? name <|>
+    (asciiBytes "kotlin.collections.").isPrefixOf? name
+  terminalBySimpleName simpleName
 
 def terminalForInput (input : Input) : Option Terminal := do
   let (calleeName, declarationFQName) ← splitNames input.names
