@@ -384,11 +384,36 @@ private func runtimeFormatString(_ template: String, values arguments: [RuntimeV
         return scalars.count > 1 && scalars.contains { $0.value < 0x80 }
     }
     let splitClusters = originalCharacters.contains(where: containsClusteredASCII)
-    let characters: [Character] = splitClusters
-        ? originalCharacters.flatMap { character in
-            containsClusteredASCII(character) ? character.unicodeScalars.map(Character.init) : [character]
+    var tokenByteOffsets: [Int]?
+    let characters: [Character]
+    if splitClusters {
+        // Keep original UTF-8 boundaries so literal spans can be rebuilt
+        // from a contiguous byte slice rather than joining Characters.
+        var tokens: [Character] = []
+        var offsets: [Int] = []
+        tokens.reserveCapacity(originalCharacters.count)
+        offsets.reserveCapacity(originalCharacters.count + 1)
+        var byteOffset = 0
+        for character in originalCharacters {
+            if containsClusteredASCII(character) {
+                for scalar in character.unicodeScalars {
+                    offsets.append(byteOffset)
+                    tokens.append(Character(scalar))
+                    byteOffset += scalar.utf8.count
+                }
+            } else {
+                offsets.append(byteOffset)
+                tokens.append(character)
+                byteOffset += character.utf8.count
+            }
         }
-        : originalCharacters
+        offsets.append(byteOffset)
+        characters = tokens
+        tokenByteOffsets = offsets
+    } else {
+        characters = originalCharacters
+        tokenByteOffsets = nil
+    }
     // Formatter validates the entire template before consuming any arguments.
     var validationCursor = 0
     while validationCursor < characters.count {
@@ -419,13 +444,15 @@ private func runtimeFormatString(_ template: String, values arguments: [RuntimeV
 
     while cursor < characters.count {
         guard characters[cursor] == "%" else {
-            if splitClusters {
-                // Re-form literal grapheme clusters for the existing UTF-8
-                // output budget; splitting format syntax must not split a
-                // literal grapheme just because the remaining budget is small.
+            if let offsets = tokenByteOffsets {
+                // Decode the original contiguous literal bytes, re-forming
+                // exactly the same grapheme clusters for the output budget.
                 let literalStart = cursor
                 while cursor < characters.count, characters[cursor] != "%" { cursor += 1 }
-                for ch in String(characters[literalStart ..< cursor]) { appendLiteral(ch) }
+                let bytes = template.utf8
+                let start = bytes.index(bytes.startIndex, offsetBy: offsets[literalStart])
+                let end = bytes.index(bytes.startIndex, offsetBy: offsets[cursor])
+                for ch in String(decoding: bytes[start ..< end], as: UTF8.self) { appendLiteral(ch) }
             } else {
                 appendLiteral(characters[cursor])
                 cursor += 1

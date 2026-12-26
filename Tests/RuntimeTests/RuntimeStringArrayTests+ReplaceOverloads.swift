@@ -687,6 +687,30 @@ extension RuntimeStringArrayTests {
     }
 
     @Test
+    func testStringFormatReformsMixedClusterLiteralByteSlices() {
+        let args = makeRuntimeArray([rawFromRuntimeString("abc")])
+        let template = "\u{0600}%s\u{0301}🏳️‍🌈|%%\u{0301}🇯🇵"
+        let expected = "\u{0600}abc\u{0301}🏳️‍🌈|%\u{0301}🇯🇵"
+        var thrown = 0
+        let actual = flatStringReturnValue(template, intArg: args, using: __kk_string_format_flat, outThrown: &thrown)
+        #expect(thrown == 0)
+        #expect(Array(actual.utf16) == Array(expected.utf16))
+
+        let limit = runtimeFormatMaxOutputBudget
+        // The literal combining grapheme fits exactly; the later argument
+        // is omitted by the existing output cap.
+        let prefix = String(repeating: "x", count: limit - 3)
+        let fits = flatStringReturnValue(prefix + "a\u{0301}%s", intArg: args, using: __kk_string_format_flat)
+        #expect(Array(fits.utf8) == Array((prefix + "a\u{0301}").utf8))
+
+        // Here the percent conversion fills the budget before its following
+        // literal mark. Preserve the earlier corrected split-token behavior.
+        let almostFull = String(repeating: "x", count: limit - 1)
+        let capped = flatStringReturnValue(almostFull + "%%\u{0301}", intArg: args, using: __kk_string_format_flat)
+        #expect(Array(capped.utf8) == Array((almostFull + "%").utf8))
+    }
+
+    @Test
     func testStringFormatSupportsStringIntAndDoubleSpecifiers() {
         let args = makeRuntimeArray([
             rawFromRuntimeString("age"),
