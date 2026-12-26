@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.ClassInitializationRuntime
 import ParserProofs.AssignmentCallPlans
 import ParserProofs.Runtime.FlowFactRuntime
 import ParserProofs.Runtime.SemaObjectsVisibilityRuntime
@@ -210,4 +211,41 @@ end ParserProofs.Tests.TopLevelFunctionReachability
 
 end
 
+end
+
+section
+namespace ParserProofs.Tests.SupertypeCompanionReachability
+
+open ParserProofs.SupertypeCompanionInit
+
+private def graph : Graph := #[
+  ⟨.classLike, false, [], [1, 2, 3]⟩,
+  ⟨.classLike, false, [], [2]⟩,
+  ⟨.interface, true, [false], []⟩,
+  ⟨.classLike, true, [], []⟩]
+
+private def cycle : Graph := #[
+  ⟨.classLike, false, [], [1]⟩,
+  ⟨.classLike, false, [], [0, 2, 2]⟩,
+  ⟨.classLike, true, [], []⟩]
+
+#guard plan graph 99 == [2, 3]
+#guard plan graph 3 == [2]
+#guard plan cycle 99 == [2]
+#guard plan #[⟨.classLike, false, [], [99]⟩] 99 == []
+#guard plan #[] 0 == []
+
+private def wireGraph : Array UInt64 := #[1,0,0,3,1,2,3, 1,0,0,1,2, 2,1,1,0,0, 1,1,0,0]
+
+#guard
+  let r := ParserProofs.Runtime.SupertypeCompanionInit.run ⟨wireGraph, 99, 4⟩
+  r.valid == 1 && r.order == #[2,3]
+#guard
+  let r := ParserProofs.Runtime.SupertypeCompanionInit.run ⟨wireGraph, 3, 4⟩
+  r.valid == 1 && r.order == #[2]
+#guard
+  let r := ParserProofs.Runtime.SupertypeCompanionInit.run ⟨wireGraph.push 0, 99, 4⟩
+  r.valid == 0 && r.order.isEmpty
+
+end ParserProofs.Tests.SupertypeCompanionReachability
 end
