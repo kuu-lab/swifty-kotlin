@@ -56,15 +56,7 @@ public class Regex {
     public fun findAll(input: CharSequence): Sequence<MatchResult> = findAll(input, 0)
 
     public fun findAll(input: CharSequence, startIndex: Int): Sequence<MatchResult> {
-        val source = input.regexInputString()
-        require(startIndex >= 0 && startIndex <= source.length) {
-            "Start index out of bounds: $startIndex"
-        }
-        var first = find(source)
-        while (first != null && first.range.first < startIndex) {
-            first = first.next()
-        }
-        if (first == null) return emptySequence<MatchResult>()
+        val first = find(input, startIndex) ?: return emptySequence<MatchResult>()
         return generateSequence<MatchResult>(first) { it.next() }
     }
 
@@ -86,10 +78,10 @@ public class Regex {
         matchAt(input, index) != null
 
     public fun replace(input: CharSequence, replacement: String): String =
-        regexReplace(this, input.regexInputString(), replacement)
+        __kk_replace_regex(input.regexInputString(), this, replacement)
 
     public fun replaceFirst(input: CharSequence, replacement: String): String =
-        regexReplaceFirst(this, input.regexInputString(), replacement)
+        __kk_replaceFirst_regex(input.regexInputString(), this, replacement)
 
     public fun replace(
         input: CharSequence,
@@ -131,13 +123,7 @@ private external fun __kkRegexContainsMatchIn(regex: Regex, input: String): Bool
 @KsSymbolName("__kk_regex_matches_flat")
 private external fun __kkRegexMatches(regex: Regex, input: String): Boolean
 
-private fun regexReplace(regex: Regex, input: String, replacement: String): String =
-    __kk_replace_regex(input, regex, replacement)
-
-private fun regexReplaceFirst(regex: Regex, input: String, replacement: String): String =
-    __kk_replaceFirst_regex(input, regex, replacement)
-
-private fun regexSplit(regex: Regex, input: String, limit: Int = 0): List<String> {
+private fun regexSplit(regex: Regex, input: String, limit: Int): List<String> {
     requireNonNegativeLimit(limit)
     if (limit == 0) {
         return __kk_split_regex(input, regex)
