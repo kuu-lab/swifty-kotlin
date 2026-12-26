@@ -1175,6 +1175,7 @@ private func runtimeSequenceTransformElement(
             return
         }
         guard let subElements = runtimeSequenceSourceElementsOrThrow(from: subRaw, caller: #function, outThrown: outThrown) else {
+            state.stop = true
             return
         }
         for subElem in subElements {
@@ -1200,6 +1201,7 @@ private func runtimeSequenceTransformElement(
             return
         }
         guard let subElements = runtimeSequenceSourceElementsOrThrow(from: subRaw, caller: #function, outThrown: outThrown) else {
+            state.stop = true
             return
         }
         for subElem in subElements {
