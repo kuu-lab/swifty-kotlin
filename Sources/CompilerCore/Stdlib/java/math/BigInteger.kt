@@ -685,19 +685,7 @@ public class BigInteger : Number(), Comparable<BigInteger> {
         if (decimalValue[0] != '-') {
             return bits
         }
-        index = 0
-        while (index < width) {
-            bits[index] = 1 - bits[index]
-            index++
-        }
-        var carry = 1
-        index = 0
-        while (index < width && carry != 0) {
-            val value = bits[index] + carry
-            bits[index] = value and 1
-            carry = value shr 1
-            index++
-        }
+        negateBits(bits)
         return bits
     }
 }
@@ -1059,24 +1047,23 @@ private fun bitsToMagnitude(bits: IntArray): String {
     return digitsToMagnitude(digits, length)
 }
 
+private fun negateBits(bits: IntArray) {
+    var carry = 1
+    var index = 0
+    while (index < bits.size) {
+        val value = (1 - bits[index]) + carry
+        bits[index] = value and 1
+        carry = value shr 1
+        index++
+    }
+}
+
 private fun signedBitsToDecimal(bits: IntArray): String {
     if (bits.isEmpty() || bits[bits.size - 1] == 0) {
         return bitsToMagnitude(bits)
     }
-    val inverted = IntArray(bits.size)
-    var index = 0
-    while (index < bits.size) {
-        inverted[index] = 1 - bits[index]
-        index++
-    }
-    var carry = 1
-    index = 0
-    while (index < inverted.size && carry != 0) {
-        val value = inverted[index] + carry
-        inverted[index] = value and 1
-        carry = value shr 1
-        index++
-    }
+    val inverted = bits.copyOf()
+    negateBits(inverted)
     val magnitude = bitsToMagnitude(inverted)
     return if (magnitude == "0") "0" else "-" + magnitude
 }
