@@ -124,6 +124,26 @@ struct RangeMembershipOverloadResolutionTests {
     }
 
     @Test
+    func rejectsTypeArgumentsOnNongenericWideRangeMembership() throws {
+        _ = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class LongRange {
+                operator fun contains(value: Long): Boolean = true
+            }
+            class ULongRange {
+                operator fun contains(value: ULong): Boolean = true
+            }
+            """,
+            """
+            fun signed(r: LongRange, n: Long): Boolean = r.contains<String>(n)
+            fun unsigned(r: ULongRange, n: ULong): Boolean = r.contains<String>(n)
+            fun safe(r: ULongRange?, n: ULong): Boolean? = r?.contains<String>(n)
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0002", count: 3)])
+    }
+
+    @Test
     func rejectsAnUnknownUnsignedMembershipLabel() throws {
         _ = try semaContext(from: [
             """
