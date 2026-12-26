@@ -330,7 +330,7 @@ private func runtimePropertyAccessorInvoke3(_ raw: Int, _ a: Int, _ b: Int, _ c:
     return invokeCallable(metadata, values: [a, b, c], mask: 0, outThrown: thrown)
 }
 
-private func callableArguments(_ raw: Int) -> [Int]? {
+func callableArguments(_ raw: Int) -> [Int]? {
     if let list = runtimeReflectionObject(from: raw, as: RuntimeListBox.self) { return list.elements }
     return runtimeArrayBox(from: raw)?.elements
 }

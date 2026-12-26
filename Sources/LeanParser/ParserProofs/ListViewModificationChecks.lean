@@ -1,4 +1,4 @@
-import Std.Data.HashSet
+import Std.Data.HashSet.Basic
 
 /-! Pure decisions for placing list-view modification checks and matching their exceptional continuation. -/
 

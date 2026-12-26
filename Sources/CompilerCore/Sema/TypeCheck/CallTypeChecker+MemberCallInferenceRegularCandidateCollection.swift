@@ -101,27 +101,11 @@ extension CallTypeChecker {
 
         var allCandidates: [SymbolID]
         if isClassNameReceiver {
-            let classNameReceiverBlockSymbol: SymbolID? = {
-                guard let ownerNominal = classNameReceiverNominalSymbol else { return nil }
-                if let actualOwner = request.sema.symbols.actualSymbol(for: ownerNominal),
-                   let blockCompanion = companionBlockSymbol(for: actualOwner, sema: request.sema, interner: request.interner)
-                {
-                    return blockCompanion
-                }
-                if let blockCompanion = companionBlockSymbol(for: ownerNominal, sema: request.sema, interner: request.interner) {
-                    return blockCompanion
-                }
-                return nil
-            }()
-            let classNameReceiverSourceCompanionSymbol: SymbolID? = {
-                guard let ownerNominal = classNameReceiverNominalSymbol else { return nil }
-                if let actualOwner = request.sema.symbols.actualSymbol(for: ownerNominal),
-                   let companion = request.sema.symbols.companionObjectSymbol(for: actualOwner)
-                {
-                    return companion
-                }
-                return request.sema.symbols.companionObjectSymbol(for: ownerNominal)
-            }()
+            let companions = classNameCompanionSymbols(
+                owner: classNameReceiverNominalSymbol, request: request
+            )
+            let classNameReceiverBlockSymbol = companions.block
+            let classNameReceiverSourceCompanionSymbol = companions.source
             let classNameReceiverCompanionSymbol = classNameReceiverBlockSymbol
                 ?? classNameReceiverSourceCompanionSymbol
             let companionExtensionReceiverType = classNameReceiverNominalSymbol.flatMap { owner in
@@ -136,10 +120,11 @@ extension CallTypeChecker {
             if let companionSymbol = classNameReceiverCompanionSymbol {
                 let companionTypeForExtensionLookup = request.sema.types.make(.classType(ClassType(classSymbol: companionSymbol, args: [], nullability: .nonNull)))
 
-                // When args are present this is a function call, so skip the
-                // property short-circuit to avoid shadowing a companion function
-                // of the same name.
-                if request.args.isEmpty {
+                // Explicit calls are invocations, not property reads.
+                // Defer their direct companion property to callable
+                // applicability after collecting function candidates.
+                var explicitPropertyReceiver: TypeID?
+                if request.args.isEmpty || request.ast.arena.isExplicitCall(request.id) {
                     let directPropertyReceivers = [
                         classNameReceiverBlockSymbol.map { ($0, companionTypeForExtensionLookup) },
                         classNameReceiverSourceCompanionSymbol.map { symbol in
@@ -161,7 +146,11 @@ extension CallTypeChecker {
                             sema: request.sema
                         ).map { ($0, receiverType) }
                     }
-                    if let (propResult, propertyReceiverType) = directProperty {
+                    if let (_, propertyReceiverType) = directProperty,
+                       request.ast.arena.isExplicitCall(request.id)
+                    {
+                        explicitPropertyReceiver = propertyReceiverType
+                    } else if let (propResult, propertyReceiverType) = directProperty {
                         let propSymbol = propResult.symbol
                         let propType = propResult.type
                         if let propSym = request.sema.symbols.symbol(propSymbol),
@@ -193,7 +182,8 @@ extension CallTypeChecker {
                         return ([], companionReceiverType, propType)
                     }
 
-                    if let sourceCompanion = classNameReceiverSourceCompanionSymbol,
+                    if request.args.isEmpty, explicitPropertyReceiver == nil,
+                       let sourceCompanion = classNameReceiverSourceCompanionSymbol,
                        sourceCompanion != classNameReceiverBlockSymbol
                     {
                         let sourceCompanionType = request.sema.types.make(.classType(ClassType(
@@ -212,7 +202,8 @@ extension CallTypeChecker {
                             return ([], sourceCompanionType, extensionPropertyType)
                         }
                     }
-                    if let ownerReceiverType = companionExtensionReceiverType,
+                    if request.args.isEmpty, explicitPropertyReceiver == nil,
+                       let ownerReceiverType = companionExtensionReceiverType,
                        let extensionPropertyType = resolveExtensionPropertyGetter(
                            id: request.id,
                            calleeName: request.calleeName,
@@ -232,36 +223,9 @@ extension CallTypeChecker {
                     }
                 }
 
-                var companionCandidates: [SymbolID] = []
-                var selectedCompanionReceiverType: TypeID?
-                if classNameReceiverBlockSymbol != nil {
-                    companionCandidates = driver.helpers.collectMemberFunctionCandidates(
-                        named: request.calleeName,
-                        receiverType: companionTypeForExtensionLookup,
-                        sema: request.sema,
-                        interner: request.interner
-                    )
-                    if !companionCandidates.isEmpty {
-                        selectedCompanionReceiverType = companionTypeForExtensionLookup
-                    }
-                }
-                if companionCandidates.isEmpty,
-                   let sourceCompanion = classNameReceiverSourceCompanionSymbol,
-                   sourceCompanion != classNameReceiverBlockSymbol
-                {
-                    let sourceCompanionType = request.sema.types.make(.classType(ClassType(
-                        classSymbol: sourceCompanion, args: [], nullability: .nonNull
-                    )))
-                    companionCandidates = driver.helpers.collectMemberFunctionCandidates(
-                        named: request.calleeName,
-                        receiverType: sourceCompanionType,
-                        sema: request.sema,
-                        interner: request.interner
-                    )
-                    if !companionCandidates.isEmpty {
-                        selectedCompanionReceiverType = sourceCompanionType
-                    }
-                }
+                let directMembers = directClassNameCompanionMembers(companions: companions, request: request)
+                var companionCandidates = directMembers.candidates
+                var selectedCompanionReceiverType = directMembers.receiverType
                 if companionCandidates.isEmpty {
                     companionCandidates = collectWorkerMemberCandidates(
                         named: request.calleeName,
@@ -351,6 +315,30 @@ extension CallTypeChecker {
                 if let selectedCompanionReceiverType {
                     companionReceiverType = selectedCompanionReceiverType
                     request.sema.bindings.bindExprType(request.receiverID, type: selectedCompanionReceiverType)
+                }
+                if let propertyReceiverType = explicitPropertyReceiver {
+                    let memberFunctions = driver.helpers.collectMemberFunctionCandidates(
+                        named: request.calleeName,
+                        receiverType: selectedCompanionReceiverType ?? propertyReceiverType,
+                        sema: request.sema, interner: request.interner
+                    )
+                    let applicableMemberFunction = memberFunctions.contains { candidate in
+                        companionCandidates.contains(candidate)
+                            && extensionCandidateMatchesCallShape(
+                                candidate, request: request, argumentTypes: argTypes,
+                                receiverType: selectedCompanionReceiverType ?? propertyReceiverType
+                            )
+                    }
+                    if !applicableMemberFunction {
+                        var invocationLocals = locals
+                        if let result = tryInferCallableMemberPropertyInvocation(
+                            request, memberLookupType: propertyReceiverType, argTypes: argTypes,
+                            isClassNameReceiver: false, locals: &invocationLocals
+                        ) {
+                            request.sema.bindings.bindExprType(request.receiverID, type: propertyReceiverType)
+                            return ([], propertyReceiverType, result)
+                        }
+                    }
                 }
                 allCandidates = companionCandidates
             } else {
@@ -753,12 +741,8 @@ extension CallTypeChecker {
                         argTypes: argTypes, sema: request.sema
                     )
             }
-            let inapplicableReflectiveCallBy = callableReferenceFunctionType != nil
-                && request.calleeName == request.knownNames.callBy
-                ? request.sema.symbols.lookup(fqName: ["kotlin", "reflect", "KCallable", "callBy"].map(request.interner.intern)) : nil
             let memberCandidates = unfilteredMemberCandidates.filter {
-                $0 != inapplicableReflectiveCallBy
-                    && (!request.ast.arena.isExplicitCall(request.id) || !isSyntheticCharPropertyFacadeFunction($0, ctx: request.ctx))
+                (!request.ast.arena.isExplicitCall(request.id) || !isSyntheticCharPropertyFacadeFunction($0, ctx: request.ctx))
                     && (!request.ast.arena.isInfixCall(request.id) || request.sema.symbols.symbol($0)?.flags.contains(.infixFunction) == true)
             }
             // KUU-4345: for primitive receivers the member probe also surfaces
@@ -776,20 +760,45 @@ extension CallTypeChecker {
                     request.knownNames.kotlinTextPackage,
                 ]
                 func isPrimitiveProbePseudoMember(_ candidate: SymbolID) -> Bool {
-                    guard let parent = request.sema.symbols.parentSymbol(for: candidate),
-                          let parentSymbol = request.sema.symbols.symbol(parent),
-                          parentSymbol.kind == .package,
-                          request.sema.symbols.functionSignature(for: candidate)?.receiverType != nil
+                    guard let declaration = request.sema.symbols.symbol(candidate),
+                          request.sema.symbols.functionSignature(for: candidate)?.receiverType != nil,
+                          request.sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
                     else {
                         return false
                     }
-                    return primitiveProbePackages.contains(parentSymbol.fqName)
+                    // Extension lookup follows the declaration's package, not
+                    // the receiver used as its semantic parent after import.
+                    // Primitive-array registry entries are also actual
+                    // extension declarations, not receiver members.
+                    return primitiveArraySourceCandidates.contains(candidate)
+                        || primitiveProbePackages.contains(Array(declaration.fqName.dropLast()))
+                }
+                // A deprecated HIDDEN member cannot shadow a visible extension.
+                // Keep it when no extension applies so a standalone use still
+                // receives the established hidden-deprecation diagnostic.
+                let allMembersHidden = memberCandidates.allSatisfy {
+                    isHiddenByDeprecationOrVersionAnnotation($0, symbols: request.sema.symbols)
                 }
                 guard !memberCandidates.isEmpty,
                       !isSuperCall,
-                      memberCandidates.allSatisfy(isPrimitiveProbePseudoMember)
+                      allMembersHidden || memberCandidates.allSatisfy(isPrimitiveProbePseudoMember)
                 else {
                     return memberCandidates
+                }
+                func isPotentialExtensionReplacement(_ candidate: SymbolID) -> Bool {
+                    if allMembersHidden {
+                        let sema = request.sema
+                        guard let declaration = sema.symbols.symbol(candidate),
+                              !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
+                              request.ctx.visibilityChecker.isAccessible(
+                                  declaration, fromFile: request.ctx.currentFileID,
+                                  enclosingClass: request.ctx.enclosingClassSymbol
+                              )
+                        else { return false }
+                    }
+                    return extensionCandidateMatchesCallShape(
+                        candidate, request: request, argumentTypes: argTypes, receiverType: memberLookupType
+                    )
                 }
                 let scopedExtensionCandidates = collectExtensionCallCandidates(
                     named: request.calleeName,
@@ -800,18 +809,10 @@ extension CallTypeChecker {
                     locals: locals,
                     sema: request.sema,
                     interner: request.interner,
-                    callShapeMatches: {
-                        self.extensionCandidateMatchesCallShape(
-                            $0, request: request, argumentTypes: argTypes, receiverType: memberLookupType
-                        )
-                    },
+                    callShapeMatches: isPotentialExtensionReplacement,
                     requiresInfix: request.ast.arena.isInfixCall(request.id)
                 )
-                let applicableScopedCandidates = scopedExtensionCandidates.filter {
-                    self.extensionCandidateMatchesCallShape(
-                        $0, request: request, argumentTypes: argTypes, receiverType: memberLookupType
-                    )
-                }
+                let applicableScopedCandidates = scopedExtensionCandidates.filter(isPotentialExtensionReplacement)
                 return applicableScopedCandidates.isEmpty ? memberCandidates : applicableScopedCandidates
             }()
             if !effectiveMemberCandidates.isEmpty {
@@ -888,13 +889,6 @@ extension CallTypeChecker {
         if request.ast.arena.isExplicitCall(request.id) {
             allCandidates.removeAll { isSyntheticCharPropertyFacadeFunction($0, ctx: request.ctx) }
         }
-        if allCandidates.isEmpty,
-           callableReferenceFunctionType != nil,
-           request.calleeName == request.knownNames.callBy,
-           let member = request.sema.symbols.lookup(fqName: ["kotlin", "reflect", "KCallable", "callBy"].map(request.interner.intern))
-        {
-            allCandidates = [member]
-        }
         if request.ast.arena.isInfixCall(request.id), allCandidates.isEmpty {
             allCandidates = driver.helpers.collectMemberFunctionCandidates(
                 named: request.calleeName, receiverType: memberLookupType,
@@ -921,13 +915,6 @@ extension CallTypeChecker {
         return (allCandidates, companionReceiverType, nil)
     }
 
-    private func companionBlockSymbol(
-        for owner: SymbolID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> SymbolID? {
-        sema.symbols.companionBlockObjectSymbol(for: owner, interner: interner)
-    }
 
     func companionExtensionFunctionCandidates(
         named name: InternedString,

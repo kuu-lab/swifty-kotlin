@@ -235,28 +235,9 @@ extension DataFlowSemaPhase {
     }
 }
 
-enum OverrideVisibilityComparison: UInt8 {
-    case equal = 0
-    case narrower = 1
-    case wider = 2
-    case incomparable = 3
-
-    static func compare(_ child: Visibility, _ base: Visibility) -> Self {
-        requireLeanResult(compareInLean(child, base))
-    }
-
-    static func compareInLean(_ child: Visibility, _ base: Visibility) -> Self? {
-        guard let comparison = LeanParser.compareOverrideVisibility(
-            leanVisibility(child), leanVisibility(base)
-        ) else {
-            return nil
-        }
-        return switch comparison {
-        case .equal: .equal
-        case .narrower: .narrower
-        case .wider: .wider
-        case .incomparable: .incomparable
-        }
+enum OverrideVisibilityComparison {
+    static func compare(_ child: Visibility, _ base: Visibility) -> LeanBindings.OverrideVisibility.Comparison {
+        requireLeanResult(LeanParser.compareOverrideVisibility(leanVisibility(child), leanVisibility(base)))
     }
 
     private static func leanVisibility(_ visibility: Visibility) -> LeanBindings.OverrideVisibility.Visibility {
