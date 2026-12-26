@@ -95,10 +95,11 @@ public fun <K, V> Map<out K, V>.toMutableMap(): MutableMap<K, V> = __jvmCopyMap(
 
 @Suppress("UNCHECKED_CAST")
 public fun <K, V> Map<out K, V>.toMap(): Map<K, V> {
-    if (this.size == 0) return emptyMap<K, V>()
-    if (this.size == 1) {
-        val key = this.keys.iterator().next()
-        return __jvmSingletonMap(key, this[key] as V)
+    val count = this.size
+    if (count == 0) return emptyMap<K, V>()
+    if (count == 1) {
+        val entry = __jvmMapEntries(this).iterator().next()
+        return __jvmSingletonMap(__jvmMapEntryKey(entry) as K, __jvmMapEntryValue(entry) as V)
     }
     return __jvmCopyMap(this)
 }
