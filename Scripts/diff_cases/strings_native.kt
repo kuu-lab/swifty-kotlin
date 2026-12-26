@@ -1049,6 +1049,70 @@ private fun case_string_firstnotnullof() {
     } catch (e: NoSuchElementException) {
         println("firstNotNullOf none: ${e.message}")
     }
+    class FirstNotNullText(var value: String) : CharSequence {
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (input in listOf("", "abz", "\u0000\uD800\uDC00", "zzz")) {
+        for (required in listOf(true, false)) {
+            val receiver = FirstNotNullText(input)
+            val transform: (Char) -> Int? = { c ->
+                receiver.events.add("transform:${c.code}")
+                if (c == 'z' || c.code == 0) c.code else null
+            }
+            try {
+                val result: Int? = if (required) receiver.firstNotNullOf(transform) else receiver.firstNotNullOfOrNull(transform)
+                println(result)
+            } catch (e: NoSuchElementException) { println("missing:${e.message}") }
+            println(receiver.events)
+        }
+    }
+    for (replacement in listOf("abz", "a", "")) {
+        for (required in listOf(true, false)) {
+            val receiver = FirstNotNullText("ab")
+            var calls = 0
+            val transform: (Char) -> String? = { c ->
+                receiver.events.add("transform:${c.code}")
+                if (calls++ == 0) receiver.value = replacement
+                if (c == 'z') c.toString() else null
+            }
+            try {
+                println(if (required) receiver.firstNotNullOf(transform) else receiver.firstNotNullOfOrNull(transform))
+            } catch (e: NoSuchElementException) { println("missing:${e.message}") }
+              catch (_: IndexOutOfBoundsException) { println("firstNotNullOf:index-error") }
+            println(receiver.events)
+        }
+    }
+    for (required in listOf(true, false)) {
+        val receiver = FirstNotNullText("ab")
+        val transform: (Char) -> Int? = { c ->
+            receiver.events.add("transform:${c.code}")
+            if (c == 'b') error("firstNotNullOf:callback")
+            null
+        }
+        try { if (required) receiver.firstNotNullOf(transform) else receiver.firstNotNullOfOrNull(transform) }
+        catch (e: IllegalStateException) { println("${e.message}:${receiver.events}") }
+    }
+    val result: Pair<Char, Int> = "ab".firstNotNullOf { c -> if (c == 'a') c to c.code else null }
+    println(result)
+    val zero: Char? = "\u0000a".firstNotNullOfOrNull { c -> if (c.code == 0) c else null }
+    println(zero?.code)
+    fun firstNotNullOfNonlocal(): String {
+        "ab".firstNotNullOf<Int> { if (it == 'b') return "firstNotNullOf:return"; null }
+        return "missed"
+    }
+    fun firstNotNullOfOrNullNonlocal(): String {
+        "ab".firstNotNullOfOrNull<Int> { if (it == 'b') return "firstNotNullOfOrNull:return"; null }
+        return "missed"
+    }
+    println(firstNotNullOfNonlocal())
+    println(firstNotNullOfOrNullNonlocal())
 }
 
 private fun case_string_format_byte_short_hex() {
