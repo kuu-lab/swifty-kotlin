@@ -264,15 +264,19 @@ public func kk_job_cancel_with_cause(_ jobHandle: Int, _ cause: Int) -> Int {
     return 0
 }
 
-/// The optional cause is accepted for API compatibility, but the current runtime
-/// cancellation model is flag-based and does not preserve a custom cause.
 @_cdecl("kk_context_cancel")
 public func kk_context_cancel(_ contextRaw: Int, _ causeRaw: Int) -> Int {
-    _ = causeRaw
-    _ = kk_job_cancel(contextRaw)
+    func cancelJob(_ raw: Int) {
+        if causeRaw == 0 || causeRaw == runtimeNullSentinelInt || raw == 0 {
+            _ = kk_job_cancel(raw)
+        } else {
+            _ = kk_job_cancel_with_cause(raw, causeRaw)
+        }
+    }
+    cancelJob(contextRaw)
     let context = resolveToCoroutineContext(contextRaw)
     if context.jobHandleRaw != 0 && context.jobHandleRaw != contextRaw {
-        _ = kk_job_cancel(context.jobHandleRaw)
+        cancelJob(context.jobHandleRaw)
     }
     return 0
 }

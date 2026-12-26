@@ -1,4 +1,4 @@
-import ParserProofs.WasmSections
+import BackendProofs.WasmSections
 import ParserProofs.Runtime.LeanBatch
 
 set_option warningAsError true
@@ -138,29 +138,33 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.WasmModuleSectionsFFI
 
-namespace ParserProofs.Runtime.WasmStorageSectionsFFI
+namespace ParserProofs.Runtime.WasmStorageSections
 
 open ParserProofs.WasmStorageSections
 
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  valid : Bool
+  words : Array UInt64
+
 /- Input words: table function count, memory minimum pages, then (mutable, i64 bits) pairs. -/
-@[export kswiftk_lean_wasm_storage_sections_compute]
-def compute (context inputCount : USize) : IO Unit := do
-  let wordCount := inputCount.toNat
-  if wordCount < 2 || wordCount % 2 != 0 then
-    throw (IO.userError "Invalid Wasm storage sections input length")
-  let functionCount := (← LeanBatch.read context 0).toNat
-  let minPages := (← LeanBatch.read context 1).toNat
+-- @describe word ParserProofs.Runtime.WasmStorageSections.run
+def run (input : Input) : Result := Id.run do
+  let wordCount := input.words.size
+  if wordCount < 2 || wordCount % 2 != 0 then return ⟨false, #[]⟩
+  let functionCount := input.words[0]!.toNat
+  let minPages := input.words[1]!.toNat
   let mut globals : List Global := []
   for index in [1:wordCount / 2] do
-    let flag ← LeanBatch.read context (2 * index).toUSize
-    if flag > 1 then
-      throw (IO.userError "Invalid Wasm global mutability")
-    let bits ← LeanBatch.read context (2 * index + 1).toUSize
+    let flag := input.words[2 * index]!
+    if flag > 1 then return ⟨false, #[]⟩
+    let bits := input.words[2 * index + 1]!
     globals := ⟨flag == 1, bits.toInt64.toInt⟩ :: globals
-  for byte in encode functionCount minPages globals.reverse do
-    LeanBatch.append context (UInt64.ofNat byte)
+  return ⟨true, (encode functionCount minPages globals.reverse).toArray.map UInt64.ofNat⟩
 
-end ParserProofs.Runtime.WasmStorageSectionsFFI
+end ParserProofs.Runtime.WasmStorageSections
 
 namespace ParserProofs.Runtime.WasmStaticDataLayoutFFI
 

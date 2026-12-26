@@ -616,6 +616,8 @@ public func kk_list_iterator(_ listRaw: Int) -> Int {
                 list.withMutableValues { $0.insert(value, at: index) }
             },
             isBackingReadOnly: { list.isEffectivelyReadOnly },
+            isBackingFixedSize: { list.isEffectivelyFixedSize },
+            isBackingDirectArrayView: list.isArrayStorageView,
             currentModCount: { list.modCount },
             currentValue: { list.value(at: $0) }
         )
@@ -711,6 +713,8 @@ public func kk_list_iterator_at(_ listRaw: Int, _ index: Int, _ outThrown: Unsaf
                 list.withMutableValues { $0.insert(value, at: addIndex) }
             },
             isBackingReadOnly: { list.isEffectivelyReadOnly },
+            isBackingFixedSize: { list.isEffectivelyFixedSize },
+            isBackingDirectArrayView: list.isArrayStorageView,
             currentModCount: { list.modCount },
             currentValue: { list.value(at: $0) }
         )
@@ -826,7 +830,13 @@ func runtimeListIteratorRemove(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer
         guard let iter = runtimeListIteratorBox(from: iterRaw) else {
             return 0
         }
-        guard iter.isBackingReadOnly?() != true else {
+        // Arrays.asList itself rejects remove unconditionally; derived list
+        // iterators validate their last returned position before delegating.
+        if iter.isBackingFixedSize?() == true, !iter.isBackingDirectArrayView,
+           !(iter.values.indices.contains(iter.lastReturnedIndex)) {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalStateException(message: nil))
+        }
+        guard iter.isBackingReadOnly?() != true, iter.isBackingFixedSize?() != true else {
             throw RuntimeThrownHandle(runtimeAllocateUnsupportedOperationException(message: nil))
         }
         guard try iter.removeLastReturnedChecked() else {
@@ -856,7 +866,7 @@ func runtimeListIteratorAdd(_ iterRaw: Int, _ elem: Int, _ outThrown: UnsafeMuta
         guard let iter = runtimeListIteratorBox(from: iterRaw) else {
             return 0
         }
-        guard iter.isBackingReadOnly?() != true else {
+        guard iter.isBackingReadOnly?() != true, iter.isBackingFixedSize?() != true else {
             throw RuntimeThrownHandle(runtimeAllocateUnsupportedOperationException(message: nil))
         }
         iter.addBeforeNext(runtimeValueFromCollectionABI(elem))
@@ -976,6 +986,7 @@ public func kk_mutable_collection_add_throwing(
     runtimeThrowingBridge(outThrown) {
         guard runtimeCheckMutableCollection(collectionRaw, outThrown) else { return 0 }
         if let list = runtimeListBox(from: collectionRaw) {
+            guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }
             list.withMutableValues { values in
                 values.append(runtimeValueFromCollectionABI(elem))
             }
@@ -1008,6 +1019,7 @@ public func kk_mutable_collection_remove_throwing(
             if list.isMapValuesView {
                 return kk_box_bool(list.removeMapBackedValue(at: index) ? 1 : 0)
             }
+            guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }
             list.withMutableValues { $0.remove(at: index) }
             return kk_box_bool(1)
         }
@@ -1038,6 +1050,7 @@ public func kk_mutable_collection_clear_throwing(
     runtimeThrowingBridge(outThrown) {
         guard runtimeCheckMutableCollection(collectionRaw, outThrown) else { return 0 }
         if let list = runtimeListBox(from: collectionRaw) {
+            guard list.count == 0 || !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }
             list.values = []
             return 0
         }
@@ -1068,7 +1081,10 @@ public func kk_mutable_collection_removeAll_throwing(
 ) -> Int {
     runtimeThrowingBridge(outThrown) {
         guard runtimeCheckMutableCollection(collectionRaw, outThrown) else { return 0 }
-        if runtimeListBox(from: collectionRaw) != nil {
+        if let list = runtimeListBox(from: collectionRaw) {
+            if let result = runtimeCheckFixedSizeListFilter(list, elementsRaw, retain: false, outThrown) {
+                return result
+            }
             return kk_mutable_list_removeAll(collectionRaw, elementsRaw)
         }
         if runtimeSetBox(from: collectionRaw) != nil {
@@ -1097,7 +1113,10 @@ public func kk_mutable_collection_retainAll_throwing(
 ) -> Int {
     runtimeThrowingBridge(outThrown) {
         guard runtimeCheckMutableCollection(collectionRaw, outThrown) else { return 0 }
-        if runtimeListBox(from: collectionRaw) != nil {
+        if let list = runtimeListBox(from: collectionRaw) {
+            if let result = runtimeCheckFixedSizeListFilter(list, elementsRaw, retain: true, outThrown) {
+                return result
+            }
             return kk_mutable_list_retainAll(collectionRaw, elementsRaw)
         }
         if runtimeSetBox(from: collectionRaw) != nil {
@@ -1145,6 +1164,7 @@ public func kk_mutable_collection_addAll_throwing(
             if values.isEmpty {
                 return kk_box_bool(0)
             }
+            guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }
             list.withMutableValues { $0.append(contentsOf: values) }
             return kk_box_bool(1)
         }
@@ -1200,6 +1220,7 @@ public func kk_mutable_list_add(
         }
         guard runtimeCheckListView(list, outThrown: outThrown) else { return kk_box_bool(0) }
         guard !runtimeThrowIfReadOnlyList(list, outThrown) else { return kk_box_bool(0) }
+        guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }
         list.withMutableValues { values in
             values.append(runtimeValueFromCollectionABI(elem))
         }
@@ -1270,6 +1291,7 @@ public func kk_mutable_list_remove_dispatch(
         guard let index = list.values.firstIndex(where: { list.elementsEqual($0.legacyRawValue, elem) }) else {
             return kk_box_bool(0)
         }
+        guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }
         list.withMutableValues { $0.remove(at: index) }
         return kk_box_bool(1)
     }
@@ -1296,6 +1318,7 @@ public func kk_mutable_list_removeAt(
             return outThrown == nil ? runtimeNullSentinelInt : 0
         }
         guard !runtimeThrowIfReadOnlyList(list, outThrown) else { return 0 }
+        if list.isArrayStorageView, runtimeThrowIfFixedSizeList(list, outThrown) { return 0 }
         guard list.indices.contains(index) else {
             runtimeSetThrown(
                 outThrown,
@@ -1304,6 +1327,7 @@ public func kk_mutable_list_removeAt(
             return outThrown == nil ? runtimeNullSentinelInt : 0
         }
         guard runtimeCheckListView(list, outThrown: outThrown) else { return 0 }
+        guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }
         return list.withMutableValues { $0.remove(at: index).legacyRawValue }
     }
 }
@@ -1316,6 +1340,7 @@ public func kk_mutable_list_removeFirst(_ listRaw: Int, _ outThrown: UnsafeMutab
         else {
             throw RuntimeThrownHandle(runtimeAllocateNoSuchElementException(message: nil))
         }
+        guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }
         return list.withMutableValues { $0.removeFirst().legacyRawValue }
     }
 }
@@ -1323,7 +1348,8 @@ public func kk_mutable_list_removeFirst(_ listRaw: Int, _ outThrown: UnsafeMutab
 @_cdecl("__kk_mutable_list_removeFirstOrNull")
 public func kk_mutable_list_removeFirstOrNull(_ listRaw: Int) -> Int {
     guard let list = runtimeListBox(from: listRaw),
-          list.count > 0
+          list.count > 0,
+          !list.isEffectivelyFixedSize
     else {
         return runtimeNullSentinelInt
     }
@@ -1338,6 +1364,7 @@ public func kk_mutable_list_removeLast(_ listRaw: Int, _ outThrown: UnsafeMutabl
         else {
             throw RuntimeThrownHandle(runtimeAllocateNoSuchElementException(message: nil))
         }
+        guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }
         return list.withMutableValues { $0.removeLast().legacyRawValue }
     }
 }
@@ -1345,7 +1372,8 @@ public func kk_mutable_list_removeLast(_ listRaw: Int, _ outThrown: UnsafeMutabl
 @_cdecl("__kk_mutable_list_removeLastOrNull")
 public func kk_mutable_list_removeLastOrNull(_ listRaw: Int) -> Int {
     guard let list = runtimeListBox(from: listRaw),
-          list.count > 0
+          list.count > 0,
+          !list.isEffectivelyFixedSize
     else {
         return runtimeNullSentinelInt
     }
@@ -1383,12 +1411,14 @@ public func kk_mutable_list_add_at(_ listRaw: Int, _ index: Int, _ element: Int,
             throw RuntimeThrownHandle(runtimeAllocateThrowable(message: "MutableList reference is null."))
         }
         guard !runtimeThrowIfReadOnlyList(list, outThrown) else { return 0 }
+        if list.isArrayStorageView, runtimeThrowIfFixedSizeList(list, outThrown) { return 0 }
         guard (0...list.count).contains(index) else {
             throw RuntimeThrownHandle(runtimeAllocateIndexOutOfBoundsException(
                 message: "Index: \(index), Size: \(list.count)"
             ))
         }
         guard runtimeCheckListView(list, outThrown: outThrown) else { return 0 }
+        guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }
         list.withMutableValues { values in
             values.insert(runtimeValueFromCollectionABI(element), at: index)
         }
@@ -1431,6 +1461,7 @@ public func kk_mutable_list_addAll_at(
         guard let newValues = runtimeCollectionOrArrayValues(from: collectionRaw), !newValues.isEmpty else {
             return kk_box_bool(0)
         }
+        guard !runtimeThrowIfFixedSizeList(list, outThrown) else { return 0 }
         list.withMutableValues { $0.insert(contentsOf: newValues, at: index) }
         return kk_box_bool(1)
     }
@@ -1621,7 +1652,13 @@ public func kk_iterable_last(_ iterableRaw: Int, _ outThrown: UnsafeMutablePoint
 }
 
 @_cdecl("__kk_collection_toMutableList")
-public func kk_collection_toMutableList(_ collRaw: Int) -> Int {
+public func kk_collection_toMutableList(_ collRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
+    if let outThrown {
+        guard let values = runtimeCheckedCollectionConversionValues(from: collRaw, outThrown: outThrown) else {
+            return runtimeNullSentinelInt
+        }
+        return registerRuntimeObject(RuntimeListBox(values: values))
+    }
     if let values = runtimeCollectionOrArrayValues(from: collRaw) ?? runtimeIterableValues(from: collRaw) {
         return registerRuntimeObject(RuntimeListBox(values: values))
     }
@@ -1629,8 +1666,16 @@ public func kk_collection_toMutableList(_ collRaw: Int) -> Int {
 }
 
 @_cdecl("__kk_collection_toArrayList")
-public func kk_collection_toArrayList(_ collRaw: Int) -> Int {
-    let values = runtimeCollectionOrArrayValues(from: collRaw) ?? runtimeIterableValues(from: collRaw) ?? []
+public func kk_collection_toArrayList(_ collRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
+    let values: [RuntimeValue]
+    if let outThrown {
+        guard let checked = runtimeCheckedCollectionConversionValues(from: collRaw, outThrown: outThrown) else {
+            return runtimeNullSentinelInt
+        }
+        values = checked
+    } else {
+        values = runtimeCollectionOrArrayValues(from: collRaw) ?? runtimeIterableValues(from: collRaw) ?? []
+    }
     return registerRuntimeObject(RuntimeListBox(values: values), typeID: arrayListRuntimeTypeID)
 }
 

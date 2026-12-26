@@ -11,6 +11,7 @@ package struct BundledDeclarationIndex: Sendable {
 
     private let keys: Set<BundledMemberKey>
     private let topLevelFunctionExtensions: Set<BundledMemberKey>
+    private let linkedConcreteExtensions: Set<BundledLinkedConcreteExtensionSignature>
     private let sourceLinkedInterfaceProperties: [BundledMemberKey: Set<String>]
     private let nominalFQNames: Set<[InternedString]>
     private let importedMemberIndex: PrecomputedBundledMemberIndex?
@@ -18,12 +19,14 @@ package struct BundledDeclarationIndex: Sendable {
     init(
         keys: Set<BundledMemberKey> = [],
         topLevelFunctionExtensions: Set<BundledMemberKey> = [],
+        linkedConcreteExtensions: Set<BundledLinkedConcreteExtensionSignature> = [],
         nominalFQNames: Set<[InternedString]> = [],
         sourceLinkedInterfaceProperties: [BundledMemberKey: Set<String>] = [:],
         importedMemberIndex: PrecomputedBundledMemberIndex? = nil
     ) {
         self.keys = keys
         self.topLevelFunctionExtensions = topLevelFunctionExtensions
+        self.linkedConcreteExtensions = linkedConcreteExtensions
         self.nominalFQNames = nominalFQNames
         self.sourceLinkedInterfaceProperties = sourceLinkedInterfaceProperties
         self.importedMemberIndex = importedMemberIndex
@@ -55,6 +58,10 @@ package struct BundledDeclarationIndex: Sendable {
         topLevelFunctionExtensions.contains(BundledMemberKey(ownerFQName: ownerFQName, name: name, arity: arity))
     }
 
+    func containsSourceLinkedConcreteExtension(_ signature: BundledLinkedConcreteExtensionSignature) -> Bool {
+        linkedConcreteExtensions.contains(signature)
+    }
+
     func containsNominal(fqName: [InternedString]) -> Bool {
         nominalFQNames.contains(fqName)
     }
@@ -70,6 +77,7 @@ package struct BundledDeclarationIndex: Sendable {
         self = BundledDeclarationIndex(
             keys: keys.union([key]),
             topLevelFunctionExtensions: topLevelFunctionExtensions,
+            linkedConcreteExtensions: linkedConcreteExtensions,
             nominalFQNames: nominalFQNames,
             sourceLinkedInterfaceProperties: sourceLinkedInterfaceProperties,
             importedMemberIndex: importedMemberIndex
@@ -86,6 +94,7 @@ package struct BundledDeclarationIndex: Sendable {
         self = BundledDeclarationIndex(
             keys: merged,
             topLevelFunctionExtensions: topLevelFunctionExtensions,
+            linkedConcreteExtensions: linkedConcreteExtensions,
             nominalFQNames: nominalFQNames,
             sourceLinkedInterfaceProperties: sourceLinkedInterfaceProperties,
             importedMemberIndex: precomputedMemberIndex ?? importedMemberIndex
@@ -127,12 +136,13 @@ package struct BundledDeclarationIndex: Sendable {
     }
 
     static func build(ast: ASTModule, sourceManager: SourceManager, interner: StringInterner) -> BundledDeclarationIndex {
-        let (sourceKeys, extensions) = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner)
+        let (sourceKeys, extensions, linkedExtensions) = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner)
         var keys = sourceKeys
         addListIterableAliases(to: &keys, interner: interner)
         return BundledDeclarationIndex(
             keys: keys,
             topLevelFunctionExtensions: extensions,
+            linkedConcreteExtensions: linkedExtensions,
             nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager),
             sourceLinkedInterfaceProperties: buildSourceLinkedInterfaceProperties(ast: ast, sourceManager: sourceManager)
         )
@@ -147,12 +157,13 @@ package struct BundledDeclarationIndex: Sendable {
         includeUserSources: Bool = false
     ) -> BundledDeclarationIndex {
         let extraFiles = includeUserSources ? Set(sourceManager.fileIDs().filter { sourceManager.origin(of: $0) == .user }) : []
-        let (sourceKeys, extensions) = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner, extraFiles: extraFiles)
+        let (sourceKeys, extensions, linkedExtensions) = buildKeys(ast: ast, sourceManager: sourceManager, interner: interner, extraFiles: extraFiles)
         var keys = sourceKeys
         addListIterableAliases(to: &keys, interner: interner)
         return BundledDeclarationIndex(
             keys: keys,
             topLevelFunctionExtensions: extensions,
+            linkedConcreteExtensions: linkedExtensions,
             nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager, extraFiles: extraFiles),
             sourceLinkedInterfaceProperties: buildSourceLinkedInterfaceProperties(ast: ast, sourceManager: sourceManager)
         )
@@ -305,6 +316,9 @@ package struct BundledDeclarationIndex: Sendable {
                 continue
             }
             guard contains(key) else { continue }
+            if Self.isDistinctLinkedInterfaceOverload(symbol, symbols: symbols, sourceManager: sourceManager) {
+                continue
+            }
             if Self.isCompilerDefinedPrimitiveMemberWithBundledExtension(
                 symbol,
                 key: key,
@@ -606,6 +620,46 @@ package struct BundledDeclarationIndex: Sendable {
         }
     }
 
+    // A partial bundled interface can own one concrete overload while an older
+    // library/bare fallback supplies another. Name and arity alone cannot make
+    // these two distinct signatures duplicates, even when they share an ABI.
+    private static func isDistinctLinkedInterfaceOverload(
+        _ symbol: SemanticSymbol,
+        symbols: SymbolTable,
+        sourceManager: SourceManager?
+    ) -> Bool {
+        guard symbol.kind == .function, symbol.declSite == nil,
+              let owner = symbols.parentSymbol(for: symbol.id),
+              symbols.symbol(owner)?.kind == .interface,
+              let fallback = symbols.functionSignature(for: symbol.id),
+              fallback.typeParameterSymbols.isEmpty, fallback.contextReceiverTypes.isEmpty,
+              fallback.contextParameterTypes.isEmpty,
+              let link = symbols.externalLinkName(for: symbol.id), !link.isEmpty
+        else { return false }
+
+        let ordinary = symbols.lookupAll(fqName: symbol.fqName).filter { id in
+            guard id != symbol.id, let candidate = symbols.symbol(id), candidate.kind == .function,
+                  !symbols.isSyntheticStubSymbol(id), symbols.parentSymbol(for: id) == owner
+            else { return false }
+            return symbols.isImportedStdlibSymbol(id)
+                || (candidate.declSite.map { sourceManager?.origin(of: $0.start.file)?.isBundledStdlib == true } ?? false)
+        }
+        return !ordinary.isEmpty && ordinary.allSatisfy { id in
+            guard let signature = symbols.functionSignature(for: id),
+                  symbols.externalLinkName(for: id) == link
+            else { return false }
+            return signature.receiverType == fallback.receiverType
+                && signature.returnType == fallback.returnType
+                && signature.parameterTypes.count == fallback.parameterTypes.count
+                && signature.parameterTypes != fallback.parameterTypes
+                && signature.typeParameterSymbols.isEmpty
+                && signature.contextReceiverTypes.isEmpty && signature.contextParameterTypes.isEmpty
+                && signature.isSuspend == fallback.isSuspend && signature.canThrow == fallback.canThrow
+                && signature.valueParameterHasDefaultValues == fallback.valueParameterHasDefaultValues
+                && signature.valueParameterIsVararg == fallback.valueParameterIsVararg
+        }
+    }
+
     private static func isSyntheticAliasForSourceBackedMember(
         _ symbol: SemanticSymbol,
         symbols: SymbolTable
@@ -737,10 +791,10 @@ package struct BundledDeclarationIndex: Sendable {
         sourceManager: SourceManager,
         interner: StringInterner,
         extraFiles: Set<FileID> = []
-    ) -> (Set<BundledMemberKey>, Set<BundledMemberKey>) {
+    ) -> (Set<BundledMemberKey>, Set<BundledMemberKey>, Set<BundledLinkedConcreteExtensionSignature>) {
         let bundledFileIDs = bundledFileIDs(in: sourceManager).union(extraFiles)
         guard !bundledFileIDs.isEmpty else {
-            return ([], [])
+            return ([], [], [])
         }
         let bundledFiles = ast.sortedFiles.filter {
             bundledFileIDs.contains($0.fileID)
@@ -763,6 +817,7 @@ package struct BundledDeclarationIndex: Sendable {
 
         var keys: Set<BundledMemberKey> = []
         var extensions: Set<BundledMemberKey> = []
+        var linkedExtensions: Set<BundledLinkedConcreteExtensionSignature> = []
         for file in bundledFiles {
             let topLevelNominalNames = topLevelNominalNamesByPackage[file.packageFQName] ?? []
             // The dedicated String representation is still kotlin.String.
@@ -783,6 +838,14 @@ package struct BundledDeclarationIndex: Sendable {
                 }
             }
             for declID in file.topLevelDecls {
+                // Never let includeUserSources grant ownership of reserved
+                // external ABI declarations to a user file.
+                if sourceManager.origin(of: file.fileID)?.isBundledStdlib == true,
+                   let signature = BundledLinkedConcreteExtensionSignature(
+                       declaration: declID, packageFQName: file.packageFQName, ast: ast
+                   ) {
+                    linkedExtensions.insert(signature)
+                }
                 collectBundledTopLevelDecl(
                     declID: declID,
                     packageFQName: file.packageFQName,
@@ -797,7 +860,7 @@ package struct BundledDeclarationIndex: Sendable {
                 )
             }
         }
-        return (keys, extensions)
+        return (keys, extensions, linkedExtensions)
     }
 
     private static func buildFromSymbols(

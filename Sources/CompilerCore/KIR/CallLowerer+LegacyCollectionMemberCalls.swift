@@ -1,96 +1,6 @@
+import RuntimeABI
+
 extension CallLowerer {
-
-    func lowerLegacyReduceRightOrNullFallback(
-        receiverExpr: ExprID,
-        calleeNameStr: String,
-        args: [CallArgument],
-        sema: SemaModule,
-        interner: StringInterner,
-        chosenBase64Callee: SymbolID?,
-        loweredReceiverID: KIRExprID,
-        normalizedArgIDs: [KIRExprID],
-        result: KIRExprID,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        // BUG-167: reduceRightOrNull's bundled Kotlin-source declaration
-        // (ListAggregateHOF.kt) is scoped to `List<T>` specifically (its body
-        // needs indexed access), so bindBundledListSourceFunction
-        // (CallTypeChecker+MemberCallInferenceCollectionFlow.swift) only binds
-        // a chosenCallee for genuine List receivers there — a concrete Set
-        // receiver reaches KIR with chosenBase64Callee == nil, and (unlike an
-        // Iterable-typed variable, which the useIterableRuntimeForCollectionFallback
-        // branch below already covers) had no other fallback here, so it fell
-        // all the way through to a bare-Kotlin-name "give up" call and
-        // produced an unresolved `_reduceRightOrNull` link error.
-        // kk_sequence_reduceRightOrNull already reads its receiver through
-        // runtimeCollectionElements (List- and Set-compatible), so any
-        // concrete collection Sema didn't already bind can use it directly.
-        if args.count == 1,
-           chosenBase64Callee == nil,
-           calleeNameStr == "reduceRightOrNull"
-        {
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            // isConcreteCollectionLikeType (via isCollectionLikeSymbol) also
-            // matches Sequence receivers -- Sequence must be excluded here so
-            // it keeps going through the dedicated
-            // useSequenceRuntimeForCollectionFallback dispatch below (which
-            // correctly picks kk_sequence_reduceRightOrNull), rather than
-            // being misrouted to kk_sequence_reduceRightOrNull and panicking on
-            // an "invalid list handle" (a Sequence handle is not a List
-            // handle).
-            if isConcreteCollectionLikeType(nonNullReceiverType, sema: sema, interner: interner),
-               !isSequenceLikeType(nonNullReceiverType, sema: sema, interner: interner)
-            {
-                instructions.append(.call(
-                    callee: interner.intern("kk_sequence_reduceRightOrNull"),
-                    arguments: [loweredReceiverID] + normalizedArgIDs,
-                    result: result,
-                    canThrow: true
-                ))
-                return result
-            }
-        }
-        return nil
-    }
-
-    func lowerLegacySingleArgListMemberCall(
-        receiverExpr: ExprID,
-        calleeNameStr: String,
-        args: [CallArgument],
-        sema: SemaModule,
-        interner: StringInterner,
-        chosenBase64Callee: SymbolID?,
-        loweredReceiverID: KIRExprID,
-        normalizedArgIDs: [KIRExprID],
-        result: KIRExprID,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        guard args.count == 1 else { return nil }
-        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        if isConcreteListLikeType(nonNullReceiverType, sema: sema, interner: interner) {
-            let isSourceBackedListCall = chosenBase64Callee.map {
-                sema.symbols.symbol($0)?.kind == .function && sema.symbols.isSourceBackedSymbol($0)
-            } ?? false
-            if !isSourceBackedListCall {
-            let calleeStr = calleeNameStr
-            let primitiveSelectorKind = collectionSelectorPrimitiveCompareKind(of: args.first?.expr, sema: sema)
-            let runtimeCallee: String? = switch calleeStr {
-            case "sortedBy":
-                primitiveSelectorKind == nil ? "kk_list_sortedBy" : nil
-            default:
-                nil
-            }
-            if let runtimeCallee {
-                let callArguments = [loweredReceiverID] + normalizedArgIDs
-                instructions.append(.call(callee: interner.intern(runtimeCallee), arguments: callArguments, result: result, canThrow: true))
-                return result
-            }
-            }
-        }
-        return nil
-    }
 
     func lowerLegacyListWindowChunkCall(
         receiverExpr: ExprID,
@@ -132,7 +42,9 @@ extension CallLowerer {
                     return nil
                 }
                 // The Kotlin windowed declaration owns validation and callback invocation.
-                if calleeNameStr == "windowed",
+                // Both Kotlin chunked overloads own their validation; the transform
+                // wrapper then calls the same runtime bridge.
+                if calleeNameStr == "windowed" || calleeNameStr == "chunked",
                    let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
                    !sema.symbols.isSyntheticStubSymbol(chosenCallee)
                 {
@@ -141,9 +53,11 @@ extension CallLowerer {
 
                 func appendBridgeCall(
                     _ name: String,
-                    _ runtimeArguments: [KIRExprID],
-                    canThrow: Bool = false
+                    _ runtimeArguments: [KIRExprID]
                 ) -> KIRExprID {
+                    let spec = RuntimeABISpec.byName[name]
+                    let canThrow = spec?.isThrowing == true
+                        && spec?.parameters.last?.isThrownResult == true
                     let thrownResult = canThrow ? arena.appendTemporary(type: sema.types.nullableAnyType) : nil
                     instructions.append(.call(
                         callee: interner.intern(name),
@@ -225,17 +139,9 @@ extension CallLowerer {
                             windowedArguments.partial, fnPtrExpr, envPtrExpr]
                 }
 
-                // Both Kotlin chunked overloads own their validation. The
-                // transform wrapper then calls the same runtime bridge.
-                if calleeNameStr == "chunked",
-                   let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
-                   !sema.symbols.isSyntheticStubSymbol(chosenCallee)
-                {
-                    return nil
-                }
-
                 switch calleeNameStr {
-                case "chunked" where hasHOFLambdaArg && normalizedArgIDs.count == 2:
+                case "chunked" where hasHOFLambdaArg && normalizedArgIDs.count == 2,
+                     "zip" where hasHOFLambdaArg && normalizedArgIDs.count == 2:
                     let (fnPtrExpr, envPtrExpr) = splitErasedTransformBridgeArgument(
                         normalizedArgIDs[1],
                         argExprID: args[1].expr,
@@ -245,9 +151,8 @@ extension CallLowerer {
                         instructions: &instructions
                     )
                     return appendBridgeCall(
-                        "__kk_list_chunked_transform",
-                        [loweredReceiverID, normalizedArgIDs[0], fnPtrExpr, envPtrExpr],
-                        canThrow: true
+                        calleeNameStr == "chunked" ? "__kk_list_chunked_transform" : "__kk_list_zip_transform",
+                        [loweredReceiverID, normalizedArgIDs[0], fnPtrExpr, envPtrExpr]
                     )
                 case "windowed" where !hasHOFLambdaArg && (1...3).contains(args.count):
                     guard let windowedArguments = windowedRuntimeValueArguments(valueArgumentCount: args.count) else {
@@ -256,8 +161,7 @@ extension CallLowerer {
                     return appendBridgeCall(
                         "__kk_list_windowed",
                         [loweredReceiverID, windowedArguments.size, windowedArguments.step,
-                         windowedArguments.partial],
-                        canThrow: true
+                         windowedArguments.partial]
                     )
                 case "windowed" where hasHOFLambdaArg:
                     guard let runtimeArguments = windowedTransformRuntimeArguments() else {
@@ -265,22 +169,7 @@ extension CallLowerer {
                     }
                     return appendBridgeCall(
                         "__kk_list_windowed_transform",
-                        runtimeArguments,
-                        canThrow: true
-                    )
-                case "zip" where hasHOFLambdaArg && normalizedArgIDs.count == 2:
-                    let (fnPtrExpr, envPtrExpr) = splitErasedTransformBridgeArgument(
-                        normalizedArgIDs[1],
-                        argExprID: args[1].expr,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        instructions: &instructions
-                    )
-                    return appendBridgeCall(
-                        "__kk_list_zip_transform",
-                        [loweredReceiverID, normalizedArgIDs[0], fnPtrExpr, envPtrExpr],
-                        canThrow: true
+                        runtimeArguments
                     )
                 case "zipWithNext" where hasHOFLambdaArg && normalizedArgIDs.count == 1:
                     let (fnPtrExpr, envPtrExpr) = splitErasedTransformBridgeArgument(
@@ -293,41 +182,11 @@ extension CallLowerer {
                     )
                     return appendBridgeCall(
                         "__kk_list_zipWithNextTransform",
-                        [loweredReceiverID, fnPtrExpr, envPtrExpr],
-                        canThrow: true
+                        [loweredReceiverID, fnPtrExpr, envPtrExpr]
                     )
                 default:
                     break
                 }
-            }
-        }
-        return nil
-    }
-
-    func lowerLegacyZeroArgArrayConversionCall(
-        receiverExpr: ExprID,
-        calleeNameStr: String,
-        args: [CallArgument],
-        sema: SemaModule,
-        interner: StringInterner,
-        isSourceBackedArrayCopyCall: Bool,
-        loweredReceiverID: KIRExprID,
-        result: KIRExprID,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        guard args.isEmpty else { return nil }
-        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        if isConcreteArrayLikeType(nonNullReceiverType, sema: sema, interner: interner) {
-            let runtimeCallee: String? = switch calleeNameStr {
-            case "copyOf":
-                isSourceBackedArrayCopyCall ? nil : "__kk_array_copyOf"
-            default:
-                nil
-            }
-            if let runtimeCallee {
-                instructions.append(.call(callee: interner.intern(runtimeCallee), arguments: [loweredReceiverID], result: result, canThrow: false))
-                return result
             }
         }
         return nil

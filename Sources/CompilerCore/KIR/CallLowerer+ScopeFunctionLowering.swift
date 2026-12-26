@@ -1,5 +1,57 @@
 extension CallLowerer {
 
+    private func makeScopeExceptionSlots(
+        sema: SemaModule,
+        arena: KIRArena,
+        instructions: inout [KIRInstruction]
+    ) -> (exceptionSlot: KIRExprID, exceptionTypeSlot: KIRExprID) {
+        let intType = sema.types.make(.primitive(.int, .nonNull))
+
+        let exceptionSlot = arena.appendTemporary(type: sema.types.nullableAnyType)
+        let exceptionTypeSlot = arena.appendTemporary(type: intType)
+        let nullExceptionValue = arena.appendExpr(.null, type: sema.types.nullableAnyType)
+        let zeroTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
+        instructions.append(.constValue(result: nullExceptionValue, value: .null))
+        instructions.append(.constValue(result: zeroTypeToken, value: .intLiteral(0)))
+        instructions.append(.copy(from: nullExceptionValue, to: exceptionSlot))
+        instructions.append(.copy(from: zeroTypeToken, to: exceptionTypeSlot))
+        return (exceptionSlot, exceptionTypeSlot)
+    }
+
+    private func scopeCallableArguments(
+        _ info: KIRCallableValueInfo,
+        argument: KIRExprID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> [KIRExprID] {
+        var closureRawArg: KIRExprID? = nil
+        if info.hasClosureParam {
+            if info.captureArguments.isEmpty {
+                let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
+                instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+                closureRawArg = zeroExpr
+            } else if info.captureArguments.count == 1 {
+                closureRawArg = info.captureArguments[0]
+            } else {
+                let boxedArgs = makeBoxedCallableCaptureArguments(
+                    callableInfo: info,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner,
+                    instructions: &instructions
+                )
+                closureRawArg = boxedArgs[0]
+            }
+        }
+
+        if let closureRawArg {
+            return [closureRawArg, argument]
+        }
+        return info.captureArguments + [argument]
+    }
+
     func tryScopeFunctionLowering(
         _ exprID: ExprID,
         receiverExpr: ExprID,
@@ -162,16 +214,9 @@ extension CallLowerer {
             let result = arena.appendTemporary(type: boundType
             )
 
-            let intType = sema.types.make(.primitive(.int, .nonNull))
-
-            let exceptionSlot = arena.appendTemporary(type: sema.types.nullableAnyType)
-            let exceptionTypeSlot = arena.appendTemporary(type: intType)
-            let nullExceptionValue = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-            let zeroTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
-            instructions.append(.constValue(result: nullExceptionValue, value: .null))
-            instructions.append(.constValue(result: zeroTypeToken, value: .intLiteral(0)))
-            instructions.append(.copy(from: nullExceptionValue, to: exceptionSlot))
-            instructions.append(.copy(from: zeroTypeToken, to: exceptionTypeSlot))
+            let (exceptionSlot, exceptionTypeSlot) = makeScopeExceptionSlots(
+                sema: sema, arena: arena, instructions: &instructions
+            )
 
             let finallyLabel = driver.ctx.makeLoopLabel()
             let rethrowLabel = driver.ctx.makeLoopLabel()
@@ -185,33 +230,11 @@ extension CallLowerer {
             instructions.append(.copy(from: notReturning, to: returningNonLocally))
             instructions.append(.beginNonLocalReturnScope(value: nonLocalReturnValue, target: nonLocalReturnLabel))
 
-            var closureRawArg: KIRExprID? = nil
-            if info.hasClosureParam {
-                if info.captureArguments.isEmpty {
-                    let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                    instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                    closureRawArg = zeroExpr
-                } else if info.captureArguments.count == 1 {
-                    closureRawArg = info.captureArguments[0]
-                } else {
-                    let boxedArgs = makeBoxedCallableCaptureArguments(
-                        callableInfo: info,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        instructions: &instructions
-                    )
-                    closureRawArg = boxedArgs[0]
-                }
-            }
-
+            let callArgs = scopeCallableArguments(
+                info, argument: pinnedResult, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions
+            )
             var blockInstructions: [KIRInstruction] = []
-            let callArgs: [KIRExprID]
-            if let closureRawArg {
-                callArgs = [closureRawArg, pinnedResult]
-            } else {
-                callArgs = info.captureArguments + [pinnedResult]
-            }
             blockInstructions.append(.call(symbol: info.symbol, callee: info.callee, arguments: callArgs, result: result, canThrow: true))
 
             instructions.append(.beginFinallyGuard)
@@ -305,16 +328,9 @@ extension CallLowerer {
         instructions.append(.call(callee: interner.intern("kk_memscope_new"), arguments: [], result: scopeResult, canThrow: false))
 
         let result = arena.appendTemporary(type: boundType)
-        let intType = sema.types.make(.primitive(.int, .nonNull))
-
-        let exceptionSlot = arena.appendTemporary(type: sema.types.nullableAnyType)
-        let exceptionTypeSlot = arena.appendTemporary(type: intType)
-        let nullExceptionValue = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-        let zeroTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
-        instructions.append(.constValue(result: nullExceptionValue, value: .null))
-        instructions.append(.constValue(result: zeroTypeToken, value: .intLiteral(0)))
-        instructions.append(.copy(from: nullExceptionValue, to: exceptionSlot))
-        instructions.append(.copy(from: zeroTypeToken, to: exceptionTypeSlot))
+        let (exceptionSlot, exceptionTypeSlot) = makeScopeExceptionSlots(
+            sema: sema, arena: arena, instructions: &instructions
+        )
 
         let finallyLabel = driver.ctx.makeLoopLabel()
         let rethrowLabel = driver.ctx.makeLoopLabel()
@@ -322,27 +338,10 @@ extension CallLowerer {
 
         var blockInstructions: [KIRInstruction] = []
         if let info = driver.ctx.callableValueInfo(for: loweredLambdaID) {
-            var closureRawArg: KIRExprID? = nil
-            if info.hasClosureParam {
-                if info.captureArguments.isEmpty {
-                    let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                    blockInstructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                    closureRawArg = zeroExpr
-                } else if info.captureArguments.count == 1 {
-                    closureRawArg = info.captureArguments[0]
-                } else {
-                    let boxedArgs = makeBoxedCallableCaptureArguments(
-                        callableInfo: info,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        instructions: &blockInstructions
-                    )
-                    closureRawArg = boxedArgs[0]
-                }
-            }
-            let callArgs: [KIRExprID] = closureRawArg.map { [$0, scopeResult] }
-                ?? info.captureArguments + [scopeResult]
+            let callArgs = scopeCallableArguments(
+                info, argument: scopeResult, sema: sema, arena: arena,
+                interner: interner, instructions: &blockInstructions
+            )
             blockInstructions.append(.call(symbol: info.symbol, callee: info.callee, arguments: callArgs, result: result, canThrow: true))
         } else {
             blockInstructions.append(.call(

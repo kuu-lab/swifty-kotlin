@@ -26,9 +26,18 @@ public fun <T> MutableCollection<in T>.retainAll(elements: Iterable<T>): Boolean
 }
 
 public fun <T> MutableCollection<in T>.retainAll(elements: Array<out T>): Boolean {
-    return this.retainAll(__jvmArrayList(elements))
+    if (elements.size != 0) return this.retainAll(__jvmArrayList(elements))
+    return retainNothing()
 }
 
 public fun <T> MutableCollection<in T>.retainAll(elements: kotlin.sequences.Sequence<T>): Boolean {
-    return this.retainAll(elements.toList())
+    val retained = elements.toList()
+    if (!retained.isEmpty()) return this.retainAll(retained)
+    return retainNothing()
+}
+
+private fun MutableCollection<*>.retainNothing(): Boolean {
+    val result = !isEmpty()
+    clear()
+    return result
 }
