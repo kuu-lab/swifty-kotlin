@@ -1,4 +1,4 @@
-import ParserProofs.DeflateBitReader
+import ParserProofs.DeflatePlans
 
 namespace ParserProofs.Runtime.DeflateBitReaderFFI
 

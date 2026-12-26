@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 import java.util.ArrayDeque
 import java.io.SequenceInputStream
 import java.io.IOException
@@ -29,6 +30,24 @@ private fun caseReaderReadTextChecked() {
     println(failure.closed)
 }
 
+private class CatchIdentityScope {
+    class Throwable : kotlin.Exception("shadow")
+}
+private typealias CatchIdentityBuiltin = kotlin.Throwable
+
+private fun caseNominalThrowableCatchIdentity() {
+    fun select(own: Boolean): String = try {
+        if (own) throw CatchIdentityScope.Throwable()
+        throw IllegalStateException("other")
+    } catch (error: CatchIdentityScope.Throwable) {
+        "shadow"
+    } catch (error: CatchIdentityBuiltin) {
+        "builtin"
+    }
+    println(select(true))
+    println(select(false))
+}
+
 fun caseCaughtExceptionClass(): String = try {
     throw IllegalArgumentException("bad input")
 } catch (failure: IllegalArgumentException) {
@@ -57,6 +76,26 @@ private fun caseThrowFromInlineReturnCleanup() {
     val marker = InlineCleanupFailure(failure)
     try { withReturningTryAndCleanup({ "body" }) { closeDuringInlineCleanup(marker, it) } }
     catch (caught: Throwable) { println(if (caught === failure) "caught" else "bad") }
+}
+
+private class CancellationCatchScope {
+    class CancellationException : kotlin.Exception("shadow")
+}
+private typealias BuiltinCancellationCatch = kotlin.coroutines.cancellation.CancellationException
+
+private fun caseNominalCancellationCatchIdentity() {
+    fun select(own: Boolean): String = try {
+        if (own) throw CancellationCatchScope.CancellationException()
+        throw BuiltinCancellationCatch("cancel")
+    } catch (error: CancellationCatchScope.CancellationException) {
+        "shadow"
+    } catch (error: BuiltinCancellationCatch) {
+        "builtin"
+    } catch (error: kotlin.Throwable) {
+        "other"
+    }
+    println(select(true))
+    println(select(false))
 }
 
 private fun caseMigratedPlatformCallResultsCarryJvmCheckNotNullMessage() {
@@ -368,6 +407,62 @@ private inline fun invokeThrowableCallback(callback: (String) -> Unit) {
     callback("value")
 }
 
+class Return(val value:Int):RuntimeException(null,null,false,false)
+class KotloxReturn(val value: Any?) : RuntimeException(null, null, false, false)
+class DisabledSuppression(message: String?, cause: Throwable?) :
+    RuntimeException(message, cause, false, true)
+class DisabledStackTrace(message: String?, cause: Throwable?) :
+    RuntimeException(message, cause, true, false)
+class EnabledOptions(message: String?, cause: Throwable?) :
+    RuntimeException(message, cause, true, true)
+class CauseOnly(cause: Throwable?) : RuntimeException(cause)
+class TwoArgument(message: String?, cause: Throwable?) : RuntimeException(message, cause)
+
+private fun caseRuntimeExceptionConstructorOptions() {
+    try {
+        throw Return(3)
+    } catch (e: Return) {
+        println(e.value)
+        println(e.message)
+    }
+
+    try {
+        throw KotloxReturn(3)
+    } catch (e: KotloxReturn) {
+        println(e.value)
+        println(e.message)
+    }
+
+    val cause = IllegalArgumentException("root cause")
+    val disabledSuppression = DisabledSuppression("disabled", cause)
+    disabledSuppression.addSuppressed(IllegalStateException("ignored"))
+    println(disabledSuppression.message)
+    println(disabledSuppression.cause === cause)
+    println(disabledSuppression.getSuppressed().size)
+    println(disabledSuppression.getStackTrace().size > 0)
+
+    val disabledStackTrace = DisabledStackTrace("no stack", cause)
+    disabledStackTrace.addSuppressed(IllegalStateException("kept"))
+    println(disabledStackTrace.message)
+    println(disabledStackTrace.cause === cause)
+    println(disabledStackTrace.getSuppressed().size)
+    println(disabledStackTrace.getStackTrace().size)
+
+    val enabledOptions = EnabledOptions("enabled", cause)
+    enabledOptions.addSuppressed(IllegalStateException("kept"))
+    println(enabledOptions.message)
+    println(enabledOptions.getSuppressed().size)
+    println(enabledOptions.getStackTrace().size > 0)
+
+    val causeOnly = CauseOnly(cause)
+    println(causeOnly.message == cause.toString())
+    println(causeOnly.cause === cause)
+
+    val twoArgument = TwoArgument("two argument", cause)
+    println(twoArgument.message)
+    println(twoArgument.cause === cause)
+}
+
 private fun caseThrowableMessageAndCauseVirtualDispatch() {
     println("[throwable_message_and_cause_virtual_dispatch]")
     try {
@@ -645,6 +740,10 @@ private class OverridingThrowable : Throwable("base") {
     override fun toString(): String = "override"
 }
 
+class CodedException(val code: Int) : Exception() {
+    override val message: String get() = "code=$code"
+}
+
 private fun caseArtifactThrowableSubclassToString() {
     val cause = Throwable("cause")
     val messageCause = MessageCauseThrowable("message", cause)
@@ -654,6 +753,10 @@ private fun caseArtifactThrowableSubclassToString() {
     val overriddenAny: Any = OverridingThrowable()
 
     println(NamedThrowable("subclass").toString())
+    val codedAsAny: Any = CodedException(4)
+    println(codedAsAny.toString())
+    val codedAsThrowable: Throwable = CodedException(5)
+    println(codedAsThrowable.toString())
     println(noArgAny.toString())
     println(noArgAny is Throwable)
     println(messageCause.toString())
@@ -692,12 +795,22 @@ private fun caseFixtureInlineCapturedTryFinally() {
     println(fixtureCapturedCaughtResult())
 }
 
+// KUU-564: A Nothing-valued runCatching result must infer the fallback type.
+private fun caseResultNothingFallback() {
+    println(runCatching { error("boom") }.getOrElse { -2 })
+    println(runCatching { error("boom") }.onFailure { println("onf " + it.message) }.getOrElse { -4 })
+}
+
 fun main() {
+    println("[result_nothing_get_or_else]")
+    caseResultNothingFallback()
     caseCapturedCallbackExceptions()
     println("[inline_captured_try_finally]")
     caseFixtureInlineCapturedTryFinally()
     println("[throw_from_inline_return_cleanup]")
     caseThrowFromInlineReturnCleanup()
+    println("[nominal_cancellation_catch_identity]")
+    caseNominalCancellationCatchIdentity()
     println("[artifact_throwable_subclass_to_string]")
     caseArtifactThrowableSubclassToString()
     println("[catch_sibling_discrimination_basic]")
@@ -737,11 +850,15 @@ fun main() {
     caseCapturedRequirementMessage()
     caseKuu4545ErasedCreateFailureToString()
     caseThrowableMessageAndCauseVirtualDispatch()
+    println("[runtime_exception_constructor_options]")
+    caseRuntimeExceptionConstructorOptions()
     println("[inline_function_internal_catch_lambda_exception]")
     caseInlineFunctionInternalCatchLambdaException()
     println("[kuu995_non_null_assertion_catch]")
     caseKuu995NonNullAssertionCatch()
     println("[caught_exception_class] ${caseCaughtExceptionClass()}")
+    println("[nominal_throwable_catch_identity]")
+    caseNominalThrowableCatchIdentity()
     println("[inline_function_try_catch_with_sequential_catch_body_calls_runs_all_statements]")
     caseInlineFunctionTryCatchWithSequentialCatchBodyCallsRunsAllStatements()
     println("[catch_finally_order] ${caseCatchAndFinallyOrder()}")

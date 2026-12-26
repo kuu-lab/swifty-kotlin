@@ -28,8 +28,8 @@ public extension RuntimeABISpec {
         atomicABI.nt("__kk_atomic_long_fetchAndDecrement", "receiver"),
         atomicABI.nt("__kk_atomic_long_incrementAndFetch", "receiver"),
         atomicABI.nt("__kk_atomic_long_decrementAndFetch", "receiver"),
-        atomicABI.th("kk_atomic_int_array_create", "size"),
-        atomicABI.th("kk_atomic_int_array_size", "receiver"),
+        atomicABI.nt("kk_atomic_int_array_create", "size"),
+        atomicABI.nt("kk_atomic_int_array_size", "receiver"),
         atomicABI.nt("__kk_atomic_int_array_load", "receiver index"),
         atomicABI.nt("__kk_atomic_int_array_store", "receiver index value"),
         atomicABI.nt("__kk_atomic_int_array_exchange", "receiver index newValue"),
@@ -37,8 +37,8 @@ public extension RuntimeABISpec {
 
         atomicABI.nt("__kk_atomic_int_array_fetchAndAdd", "receiver index delta"),
         atomicABI.nt("__kk_atomic_int_array_addAndFetch", "receiver index delta"),
-        atomicABI.th("kk_atomic_long_array_create", "size"),
-        atomicABI.th("kk_atomic_long_array_size", "receiver"),
+        atomicABI.nt("kk_atomic_long_array_create", "size"),
+        atomicABI.nt("kk_atomic_long_array_size", "receiver"),
         atomicABI.nt("__kk_atomic_long_array_load", "receiver index"),
         atomicABI.nt("__kk_atomic_long_array_store", "receiver index value"),
         atomicABI.nt("__kk_atomic_long_array_exchange", "receiver index newValue"),
@@ -162,12 +162,12 @@ public extension RuntimeABISpec {
         coroutineABI.nt("__kk_flow_to_list", "flowHandle continuation"),
         coroutineABI.nt("__kk_flow_first", "flowHandle continuation"),
         coroutineABI.th("__kk_flow_single", "flowHandle continuation outThrown"),
-        coroutineABI.th("__kk_flow_zip", "lhsHandle rhsHandle transformFnPtr continuation"),
-        coroutineABI.th("__kk_flow_combine", "lhsHandle rhsHandle transformFnPtr continuation"),
-        coroutineABI.th("__kk_flow_merge", "lhsHandle rhsHandle continuation"),
-        coroutineABI.th("__kk_flow_flat_map_concat", "flowHandle transformFnPtr continuation"),
-        coroutineABI.th("__kk_flow_flat_map_merge", "flowHandle transformFnPtr continuation"),
-        coroutineABI.th("__kk_flow_flat_map_latest", "flowHandle transformFnPtr continuation"),
+        coroutineABI.nt("__kk_flow_zip", "lhsHandle rhsHandle transformFnPtr continuation"),
+        coroutineABI.nt("__kk_flow_combine", "lhsHandle rhsHandle transformFnPtr continuation"),
+        coroutineABI.nt("__kk_flow_merge", "lhsHandle rhsHandle continuation"),
+        coroutineABI.nt("__kk_flow_flat_map_concat", "flowHandle transformFnPtr continuation"),
+        coroutineABI.nt("__kk_flow_flat_map_merge", "flowHandle transformFnPtr continuation"),
+        coroutineABI.nt("__kk_flow_flat_map_latest", "flowHandle transformFnPtr continuation"),
         // flatMapLatestRuntime forwards the suspend transform as a single boxed
         // function value (resolved through runtimeFunctionValueBox /
         // runtimeInvokeSuspendFunction) — no (fnPtr, env) pair is emitted, so
@@ -176,7 +176,7 @@ public extension RuntimeABISpec {
         coroutineABI.nt("kk_dispatcher_main"),
         coroutineABI.nt("__kk_dispatcher_named", "kind"),
         coroutineABI.th("__kk_dispatcher_immediate", "dispatcher getterSlot outThrown"),
-        coroutineABI.th("__kk_dispatcher_limited_parallelism", "dispatcher parallelism nameRaw"),
+        coroutineABI.nt("__kk_dispatcher_limited_parallelism", "dispatcher parallelism nameRaw"),
         coroutineABI.nt("__kk_dispatcher_immediate_or_self", "dispatcher"),
         coroutineABI.nt("__kk_dispatcher_is_unconfined", "dispatcher"),
         coroutineABI.nt("__kk_dispatcher_is_dispatch_needed", "dispatcher"),
@@ -207,10 +207,10 @@ public extension RuntimeABISpec {
         coroutineABI.nt("kk_context_get_dispatcher", "contextRaw"),
         coroutineABI.th("__kk_continuation_intercepted", "continuationRaw interceptorKey outThrown"),
         coroutineABI.th("__kk_start_coroutine_cancellable", "functionRaw completionRaw outThrown", ret: .void),
-        coroutineABI.th("kk_continuation_interceptor_intercept_continuation", "interceptorRaw continuationRaw"),
+        coroutineABI.nt("kk_continuation_interceptor_intercept_continuation", "interceptorRaw continuationRaw"),
         coroutineABI.th("kk_with_context_full", "contextRaw blockFnPtr continuation outThrown"),
         coroutineABI.th("__kk_channel_await_close", "handle outThrown"),
-        coroutineABI.th("kk_channel_create", "capacity"),
+        coroutineABI.nt("kk_channel_create", "capacity"),
         coroutineABI.th("kk_channel_send", "handle value continuation outThrown"),
         coroutineABI.nt("__kk_select_try_receive", "handle"),
         coroutineABI.nt("__kk_select_builder_exchange", "builder"),
@@ -374,7 +374,7 @@ public extension RuntimeABISpec {
 private let exceptionABI = RuntimeABISectionBuilder("Exception")
 
 public extension RuntimeABISpec {
-    static let bridgeThrowableNewSpec: RuntimeABIFunctionSpec = exceptionABI.th("__kk_throwable_new", "message:nullableOpaquePointer", ret: .opaquePointer)
+    static let bridgeThrowableNewSpec: RuntimeABIFunctionSpec = exceptionABI.nt("__kk_throwable_new", "message:nullableOpaquePointer", ret: .opaquePointer)
     static let bridgeThrowableNewCauseSpec: RuntimeABIFunctionSpec = exceptionABI.nt("__kk_throwable_new_cause", "causeRaw", ret: .opaquePointer)
     static let bridgeThrowableSetOptionsSpec: RuntimeABIFunctionSpec = exceptionABI.nt("__kk_throwable_set_options", "throwableRaw suppressionEnabledRaw writableStackTraceRaw")
     static let bridgeNoWhenBranchMatchedExceptionNewSpec: RuntimeABIFunctionSpec = exceptionABI.nt("__kk_no_when_branch_matched_exception_new")
@@ -502,14 +502,14 @@ public extension RuntimeABISpec {
         exceptionABI.nt("__kk_uninitialized_property_access_exception_new_message", "messageRaw"),
         exceptionABI.nt("__kk_uninitialized_property_access_exception_new_message_cause", "messageRaw causeRaw"),
         exceptionABI.nt("__kk_uninitialized_property_access_exception_new_cause", "causeRaw"),
-        exceptionABI.th("kk_negative_array_size_exception_new"),
-        exceptionABI.th("kk_negative_array_size_exception_new_message", "messageRaw"),
+        exceptionABI.nt("kk_negative_array_size_exception_new"),
+        exceptionABI.nt("kk_negative_array_size_exception_new_message", "messageRaw"),
         throwableIsCancellationSpec,
         exceptionABI.nt("kk_abort_unreachable", "outThrown"),
         bridgeSynchronizedSpec,
         exceptionABI.nt("__kk_assertions_enabled"),
         exceptionABI.nt("kk_assertions_set_enabled", "enabled"),
-        exceptionABI.th("kk_dispatch_error"),
+        exceptionABI.nt("kk_dispatch_error"),
         exceptionABI.nt("__kk_throwable_message", "throwableRaw"),
         exceptionABI.nt("__kk_throwable_setMessage", "throwableRaw messageRaw"),
         exceptionABI.nt("__kk_throwable_cause", "throwableRaw"),
@@ -638,7 +638,6 @@ public extension RuntimeABISpec {
         "kk_int_narrow",
         "kk_lambda_invoke",
         "kk_op_add",
-        "kk_op_dmul",
         "kk_op_ishl",
         "kk_op_ishr",
         "kk_op_iushr",
@@ -647,10 +646,6 @@ public extension RuntimeABISpec {
         "kk_op_lushr",
         "kk_op_mul",
         "kk_op_sub",
-        "kk_op_uge",
-        "kk_op_ugt",
-        "kk_op_ule",
-        "kk_op_ult",
         "kk_op_uminus",
         "kk_op_uplus",
         "kk_uint_narrow",

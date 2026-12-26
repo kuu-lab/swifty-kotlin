@@ -66,12 +66,40 @@ public inline fun <K, V> Sequence<K>.associateWith(valueSelector: (K) -> V): Map
     return result as Map<K, V>
 }
 
-@SinceKotlin("1.3")
 @IgnorableReturnValue
-public inline fun <K, V, M : MutableMap<in K, in V>> Sequence<K>.associateWithTo(
+public inline fun <T, K, M : MutableMap<in K, MutableList<T>>> Sequence<T>.groupByTo(
     destination: M,
-    valueSelector: (K) -> V
+    keySelector: (T) -> K
 ): M {
-    for (element in this) destination.put(element, valueSelector(element))
+    for (element in this) {
+        val key = keySelector(element)
+        val existing = destination[key]
+        if (existing == null) {
+            val bucket = mutableListOf<T>()
+            destination[key] = bucket
+            bucket.add(element)
+        } else {
+            existing.add(element)
+        }
+    }
+    return destination
+}
+
+@IgnorableReturnValue
+public inline fun <T, K, V, M : MutableMap<in K, MutableList<V>>> Sequence<T>.groupByTo(
+    destination: M,
+    keySelector: (T) -> K,
+    valueTransform: (T) -> V
+): M {
+    for (element in this) {
+        val key = keySelector(element)
+        val existing = destination[key]
+        val bucket = if (existing == null) {
+            val created = mutableListOf<V>()
+            destination[key] = created
+            created
+        } else existing
+        bucket.add(valueTransform(element))
+    }
     return destination
 }
