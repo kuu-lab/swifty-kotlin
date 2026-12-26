@@ -46,4 +46,39 @@ struct CollectionFlatMapArgumentShapeTests {
         #expect(targets.sorted() == Array(repeating: "kotlin.collections.flatMap", count: 3)
             + ["probe.flatMap", "probe.flatMap"])
     }
+
+    @Test(arguments: [
+        "fun invalid(xs: Set<Int>, f: (Int)->Sequence<Int>?) = xs.flatMap(f)",
+        "fun invalid(xs: Set<Int>, f: (String)->Sequence<Int>) = xs.flatMap(f)",
+    ])
+    func rejectsInapplicableSequenceReturningFunctionValues(source: String) throws {
+        _ = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+    }
+
+    @Test func setSequenceReturningValueSelectsActualSequenceTransformDeclaration() throws {
+        let ctx = try semaContext(from: """
+            fun check(xs: Set<Int>, f: (Int)->Sequence<Int>): List<Int> = xs.flatMap(f)
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(firstExprID(in: ast) { _, expression in
+            if case let .memberCall(_, name, _, _, range) = expression {
+                return ctx.sourceManager.origin(of: range.start.file) == .user
+                    && ctx.interner.resolve(name) == "flatMap"
+            }
+            return false
+        })
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+        let receiver = try #require(signature.receiverType)
+        let owner = try #require(resolveClassTypeSymbol(receiver, sema: sema)?.symbol)
+        #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "Iterable"])
+        let parameter = try #require(signature.parameterTypes.first)
+        guard case let .functionType(transform) = sema.types.kind(of: parameter) else {
+            Issue.record("Expected sequence transform function type")
+            return
+        }
+        let returnOwner = try #require(resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol)
+        #expect(returnOwner.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", "Sequence"])
+    }
 }
