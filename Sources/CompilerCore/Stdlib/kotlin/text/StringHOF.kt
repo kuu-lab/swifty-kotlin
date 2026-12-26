@@ -146,7 +146,7 @@ public inline fun CharSequence.filter(predicate: (Char) -> Boolean): CharSequenc
         if (predicate(c)) sb.append(c)
         i++
     }
-    return sb.toString()
+    return sb
 }
 
 public inline fun CharSequence.filterIndexed(predicate: (index: Int, Char) -> Boolean): CharSequence {
@@ -451,10 +451,6 @@ public inline fun CharSequence.firstOrNull(predicate: (Char) -> Boolean): Char? 
     return null
 }
 
-public fun CharSequence.any(): Boolean {
-    return !isEmpty()
-}
-
 @SinceKotlin("1.3")
 @kotlin.internal.InlineOnly
 public inline fun CharSequence.random(): Char {
@@ -497,10 +493,6 @@ public inline fun CharSequence.all(predicate: (Char) -> Boolean): Boolean {
         i++
     }
     return true
-}
-
-public fun CharSequence.none(): Boolean {
-    return isEmpty()
 }
 
 public inline fun CharSequence.none(predicate: (Char) -> Boolean): Boolean {
@@ -677,26 +669,22 @@ public inline fun CharSequence.reduceOrNull(operation: (acc: Char, Char) -> Char
     return accumulator
 }
 
-public fun CharSequence.reduceIndexed(operation: (index: Int, acc: Char, Char) -> Char): Char {
-    val sz = this.length
-    if (sz == 0) throw UnsupportedOperationException("Empty char sequence can't be reduced.")
+public inline fun CharSequence.reduceIndexed(operation: (index: Int, acc: Char, Char) -> Char): Char {
+    if (this.length == 0) throw UnsupportedOperationException("Empty char sequence can't be reduced.")
     var accumulator = this[0]
-    var i = 1
-    while (i < sz) {
+    val lastIndex = this.length - 1
+    for (i in 1..lastIndex) {
         accumulator = operation(i, accumulator, this[i])
-        i++
     }
     return accumulator
 }
 
-public fun CharSequence.reduceIndexedOrNull(operation: (index: Int, acc: Char, Char) -> Char): Char? {
-    val sz = this.length
-    if (sz == 0) return null
+public inline fun CharSequence.reduceIndexedOrNull(operation: (index: Int, acc: Char, Char) -> Char): Char? {
+    if (this.length == 0) return null
     var accumulator = this[0]
-    var i = 1
-    while (i < sz) {
+    val lastIndex = this.length - 1
+    for (i in 1..lastIndex) {
         accumulator = operation(i, accumulator, this[i])
-        i++
     }
     return accumulator
 }
@@ -959,16 +947,8 @@ public fun CharSequence.maxOrNull(): Char? {
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("maxWithOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public fun CharSequence.maxWith(comparator: Comparator<in Char>): Char {
-    if (isEmpty()) throw NoSuchElementException()
-    var max = this[0]
-    val lastIndex = this.length - 1
-    for (i in 1..lastIndex) {
-        val e = this[i]
-        if (comparator.compare(max, e) < 0) max = e
-    }
-    return max
-}
+public fun CharSequence.maxWith(comparator: Comparator<in Char>): Char =
+    maxWithOrNull(comparator) ?: throw NoSuchElementException()
 
 @SinceKotlin("1.4")
 public fun CharSequence.maxWithOrNull(comparator: Comparator<in Char>): Char? {
@@ -1189,11 +1169,10 @@ public fun CharSequence.minOrNull(): Char? {
 public fun CharSequence.minWith(comparator: Comparator<in Char>): Char {
     if (this.length == 0) throw NoSuchElementException()
     var min = this[0]
-    var i = 1
-    while (i < this.length) {
+    val lastIndex = this.length - 1
+    for (i in 1..lastIndex) {
         val value = this[i]
         if (comparator.compare(min, value) > 0) min = value
-        i++
     }
     return min
 }
@@ -1202,11 +1181,10 @@ public fun CharSequence.minWith(comparator: Comparator<in Char>): Char {
 public fun CharSequence.minWithOrNull(comparator: Comparator<in Char>): Char? {
     if (this.length == 0) return null
     var min = this[0]
-    var i = 1
-    while (i < this.length) {
+    val lastIndex = this.length - 1
+    for (i in 1..lastIndex) {
         val value = this[i]
         if (comparator.compare(min, value) > 0) min = value
-        i++
     }
     return min
 }

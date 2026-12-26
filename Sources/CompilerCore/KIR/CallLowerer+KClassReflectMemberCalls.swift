@@ -185,25 +185,10 @@ extension CallLowerer {
             instructions: &instructions
         )
 
-        let valueArgs: [KIRExprID] = memberName == "isInstance"
-            ? args.map {
-                driver.lowerExpr(
-                    $0.expr,
-                    ast: ast, sema: sema, arena: arena, interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers,
-                    instructions: &instructions
-                )
-            }
-            : []
-
-        return lowerKClassRuntimeMemberCall(
-            exprID,
-            kclassExpr: kclassExpr,
-            memberName: memberName,
-            valueArgs: valueArgs,
-            sema: sema,
-            arena: arena,
-            interner: interner,
+        return lowerKClassMemberWithArguments(
+            exprID, kclassExpr: kclassExpr, memberName: memberName, args: args,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
     }
@@ -377,6 +362,26 @@ extension CallLowerer {
             instructions: &instructions
         )
 
+        return lowerKClassMemberWithArguments(
+            exprID, kclassExpr: kclassExpr, memberName: memberName, args: args,
+            ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
+    }
+
+    private func lowerKClassMemberWithArguments(
+        _ exprID: ExprID,
+        kclassExpr: KIRExprID,
+        memberName: String,
+        args: [CallArgument],
+        ast: ASTModule,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
         let valueArgs: [KIRExprID] = memberName == "isInstance"
             ? args.map {
                 driver.lowerExpr(
@@ -538,12 +543,16 @@ extension CallLowerer {
             ))
         }
 
+        func javaMethodVisibilityFlags(for child: SemanticSymbol) -> Int64 {
+            child.visibility == .public || child.visibility == .internal ? 2 : 0
+        }
+
         for childID in sema.symbols.declaredChildren(of: owner.id) {
             guard let child = sema.symbols.symbol(childID) else { continue }
             switch child.kind {
             case .function:
                 guard let signature = sema.symbols.functionSignature(for: childID) else { continue }
-                let visibilityFlags: Int64 = child.visibility == .public || child.visibility == .internal ? 2 : 0
+                let visibilityFlags = javaMethodVisibilityFlags(for: child)
                 register(
                     name: interner.resolve(child.name),
                     signature: descriptor(parameterTypes: signature.parameterTypes, returnType: signature.returnType),
@@ -551,7 +560,7 @@ extension CallLowerer {
                 )
             case .property:
                 guard let propertyType = sema.symbols.propertyType(for: childID) else { continue }
-                let visibilityFlags: Int64 = child.visibility == .public || child.visibility == .internal ? 2 : 0
+                let visibilityFlags = javaMethodVisibilityFlags(for: child)
                 let propertyName = interner.resolve(child.name)
                 let getterName: String
                 if propertyName.hasPrefix("is"),

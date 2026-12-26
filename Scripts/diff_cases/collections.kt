@@ -155,7 +155,50 @@ private fun case_list_min_of_or_null_with_scaled_key() {
     println(emptyList<Int>().minOfOrNull { it * 10 } == null)
 }
 
+private class SharedNullableEndsList(private val values: List<String?>) : AbstractList<String?>() {
+    val trace = StringBuilder()
+    override val size: Int get() { trace.append("S;"); return values.size }
+    override fun isEmpty(): Boolean { trace.append("E;"); return values.isEmpty() }
+    override fun get(index: Int): String? { trace.append("G$index;"); return values[index] }
+    override fun iterator(): Iterator<String?> { trace.append("I;"); return values.iterator() }
+}
+
+private class SharedNullableEndsIterable(private val values: List<String?>) : Iterable<String?> {
+    val trace = StringBuilder()
+    private var used = false
+    override fun iterator(): Iterator<String?> {
+        if (used) throw IllegalStateException("second")
+        used = true
+        trace.append("I;")
+        val delegate = values.iterator()
+        return object : Iterator<String?> {
+            override fun hasNext(): Boolean { trace.append("H;"); return delegate.hasNext() }
+            override fun next(): String? { trace.append("N;"); return delegate.next() }
+        }
+    }
+}
+
+private fun sharedNullableEndsProbe() {
+    for (values in listOf(emptyList<String?>(), listOf(null), listOf("a", null, "b"))) {
+        val list = SharedNullableEndsList(values)
+        val typed: List<String?> = list
+        println("${typed.firstOrNull()}:${list.trace}")
+        list.trace.clear()
+        println("${typed.lastOrNull()}:${list.trace}")
+        val erased: Iterable<String?> = list
+        list.trace.clear()
+        println("${erased.firstOrNull()}:${list.trace}")
+        list.trace.clear()
+        println("${erased.lastOrNull()}:${list.trace}")
+        val first = SharedNullableEndsIterable(values)
+        println("${first.firstOrNull()}:${first.trace}")
+        val last = SharedNullableEndsIterable(values)
+        println("${last.lastOrNull()}:${last.trace}")
+    }
+}
+
 private fun caseCodegenIterableFirstFamilyUsesSourceImplementation() {
+    sharedNullableEndsProbe()
     println(describeCollectionFirstFamily(listOf(1, 2, 3)))
 }
 
@@ -542,7 +585,60 @@ private fun caseCodegenListToMapKeepsLastValueForDuplicateKeys() {
     println(map.containsKey(3))
 }
 
+private class SharedOrEmptyTrace : AbstractCollection<String?>() {
+    var reads = 0
+    override val size: Int get() { reads++; return 0 }
+    override fun iterator(): Iterator<String?> { reads++; return emptyList<String?>().iterator() }
+}
+
+private fun sharedCollectionOrEmptyProbe() {
+    val absent: Collection<String?>? = null
+    println(absent.orEmpty() === emptyList<String?>())
+    val traced = SharedOrEmptyTrace()
+    val present: Collection<String?>? = traced
+    println("${present.orEmpty() === traced}:${traced.reads}")
+    val mutable = mutableListOf<String?>(null, "a")
+    val source: Collection<String?>? = mutable
+    val result: Collection<String?> = source.orEmpty()
+    println(result === mutable)
+    mutable.add("b")
+    println(result)
+    val empty: Collection<String?>? = mutableListOf()
+    println(empty.orEmpty() === empty)
+    val list: List<String?>? = null
+    val listResult: List<String?> = list.orEmpty()
+    println(listResult === emptyList<String?>())
+}
+
+private class NativeJoinMarkedText(val label: String) : CharSequence {
+    override val length: Int get() = label.length
+    override fun get(index: Int): Char = label[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = label.subSequence(startIndex, endIndex)
+    override fun toString(): String = "converted:$label"
+}
+
+private class NativeJoinObservedAppendable : Appendable {
+    val events = mutableListOf<String>()
+    override fun append(value: CharSequence?): Appendable {
+        events.add(when (value) {
+            null -> "null"
+            is NativeJoinMarkedText -> "marked:${value.label}"
+            else -> "sequence:$value"
+        })
+        return this
+    }
+    override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable {
+        events.add("range:$value:$startIndex:$endIndex")
+        return this
+    }
+    override fun append(value: Char): Appendable {
+        events.add("char:$value")
+        return this
+    }
+}
+
 private fun caseCodegenListKSP429SurfaceUsesBundledImplementations() {
+    sharedCollectionOrEmptyProbe()
     val values = listOf(1, 2, 3)
     println((null as List<Int>?).orEmpty())
 
@@ -557,6 +653,31 @@ private fun caseCodegenListKSP429SurfaceUsesBundledImplementations() {
     val nullableValues: List<Int>? = values
     println(nullableValues?.joinToString(","))
     println(nullableValues?.joinToString(prefix = "<", postfix = ">"))
+    val mixed: List<Any?> = listOf(null, "null", 'x', 42, NativeJoinMarkedText("element"))
+    val separator = NativeJoinMarkedText("sep")
+    val prefix = NativeJoinMarkedText("prefix")
+    val postfix = NativeJoinMarkedText("postfix")
+    val truncated = NativeJoinMarkedText("truncated")
+    val observed = NativeJoinObservedAppendable()
+    println(mixed.joinTo(observed, separator, prefix, postfix) === observed)
+    println(observed.events)
+    val limited = NativeJoinObservedAppendable()
+    println(mixed.asSequence().joinTo(limited, separator, prefix, postfix, 1, truncated) === limited)
+    println(limited.events)
+    val zero = NativeJoinObservedAppendable()
+    mixed.joinTo(zero, separator, prefix, postfix, 0, truncated)
+    println(zero.events)
+    val transformed = NativeJoinObservedAppendable()
+    mixed.joinTo(transformed, separator, prefix, postfix, 2, truncated) {
+        NativeJoinMarkedText(if (it == null) "replacement" else "value")
+    }
+    println(transformed.events)
+    val sequenceTransform = NativeJoinObservedAppendable()
+    mixed.asSequence().joinTo(sequenceTransform, separator, prefix, postfix, 0, truncated) { error("unexpected transform") }
+    println(sequenceTransform.events)
+    val empty = NativeJoinObservedAppendable()
+    emptyList<Any?>().joinTo(empty, separator, prefix, postfix)
+    println(empty.events)
 }
 
 private fun case_list_plus_set_appends_members() {
@@ -3274,6 +3395,24 @@ private fun case_list_sumof_maxby_minby() {
     println(empty.minByOrNull { value: String -> value.length })
 }
 
+private class ListSumSelectorProbe(private val count: Int, private val failure: Int) : AbstractList<Int>() {
+    var calls = ""
+    override val size: Int get() {
+        calls += "S"
+        if (failure == 2) throw IllegalStateException("sum size")
+        return count
+    }
+    override fun get(index: Int): Int {
+        calls += "G"
+        return index + 1
+    }
+    override fun iterator(): Iterator<Int> {
+        calls += "I"
+        if (failure == 1) throw IllegalStateException("sum iterator")
+        return (if (count == 0) emptyList<Int>() else listOf(1, 2)).iterator()
+    }
+}
+
 private fun case_list_sumof_numeric() {
     val values = listOf(1, 2, 3)
     println(values.sumOf { it })
@@ -3290,6 +3429,21 @@ private fun case_list_sumof_numeric() {
     println(emptyList<Int>().sumOf { it.toUInt() })
     println(emptyList<Int>().sumOf { it.toULong() })
     println(listOf(Int.MAX_VALUE, 1).sumOf { it.toUInt() })
+
+    for (mode in 0..1) {
+        for (scenario in 0..3) {
+            val probe = ListSumSelectorProbe(if (scenario == 0 || scenario == 2) 0 else 2, if (scenario < 2) 0 else scenario - 1)
+            val list: List<Int> = probe
+            val selectInt: (Int) -> Int = { value -> probe.calls += "C"; value + Int.MAX_VALUE }
+            val selectLong: (Int) -> Long = { value -> probe.calls += "C"; value.toLong() + Long.MAX_VALUE }
+            try {
+                if (mode == 0) println(list.sumOf(selectInt)) else println(list.sumOf(selectLong))
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
+    }
 }
 
 private fun case_list_to_array() {
@@ -6612,7 +6766,53 @@ private fun case_list_access_single_nullable() {
     println(escapeListPredicateSingle(listOf(1, 2, 3)))
 }
 
+private class SharedRequiredEndsList(private val values: List<String?>) : AbstractList<String?>() {
+    val trace = StringBuilder()
+    override val size: Int get() { trace.append("S;"); return values.size }
+    override fun isEmpty(): Boolean { trace.append("E;"); return values.isEmpty() }
+    override fun get(index: Int): String? { trace.append("G$index;"); return values[index] }
+    override fun iterator(): Iterator<String?> { trace.append("I;"); return values.iterator() }
+}
+
+private class SharedRequiredEndsIterable(private val values: List<String?>) : Iterable<String?> {
+    val trace = StringBuilder()
+    private var used = false
+    override fun iterator(): Iterator<String?> {
+        if (used) throw IllegalStateException("second")
+        used = true
+        trace.append("I;")
+        val delegate = values.iterator()
+        return object : Iterator<String?> {
+            override fun hasNext(): Boolean { trace.append("H;"); return delegate.hasNext() }
+            override fun next(): String? { trace.append("N;"); return delegate.next() }
+        }
+    }
+}
+
+private fun sharedRequiredObserve(trace: StringBuilder, block: () -> String?) {
+    try { println("${block()}:$trace") }
+    catch (e: NoSuchElementException) { println("${e.message}:$trace") }
+    trace.clear()
+}
+
+private fun sharedRequiredEndsProbe() {
+    for (values in listOf(emptyList<String?>(), listOf(null), listOf("a", null, "b"))) {
+        val list = SharedRequiredEndsList(values)
+        val typed: List<String?> = list
+        sharedRequiredObserve(list.trace) { typed.first() }
+        sharedRequiredObserve(list.trace) { typed.last() }
+        val erased: Iterable<String?> = list
+        sharedRequiredObserve(list.trace) { erased.first() }
+        sharedRequiredObserve(list.trace) { erased.last() }
+        val first = SharedRequiredEndsIterable(values)
+        sharedRequiredObserve(first.trace) { first.first() }
+        val last = SharedRequiredEndsIterable(values)
+        sharedRequiredObserve(last.trace) { last.last() }
+    }
+}
+
 private fun case_list_access_first_last() {
+    sharedRequiredEndsProbe()
     val nums = listOf(10, 20, 30)
     println(nums.first())
     println(nums.last())

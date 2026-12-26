@@ -142,3 +142,37 @@ end ParserProofs.Tests.JVMJavaToKotlinClassMap
 end
 
 end
+
+section
+
+namespace ParserProofs.Tests.JVMStaticMemberWire
+
+open ParserProofs.Runtime.JVMStaticMembers
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE pushStringFrame)
+
+private def words (values : List Nat) : ByteArray :=
+  values.foldl pushU64LE ByteArray.empty
+
+private def rowA : ByteArray := pushStringFrame (words [1, 12, 1, 0, 1]) "JvmStatic"
+private def rowB : ByteArray := words [0, 0, 0, 1, 0]
+private def candidateA : ParserProofs.JVMStaticMembers.Candidate :=
+  ⟨true, true, true, true, false, ["JvmStatic"]⟩
+private def candidateB : ParserProofs.JVMStaticMembers.Candidate :=
+  ⟨false, false, false, false, true, []⟩
+
+-- Zero rows preserve arbitrary cursors; the following reader starts at the actual cursor.
+#guard decide (readCandidates ByteArray.empty 17 0 = some ([], 17))
+#guard decide (readCandidates (ByteArray.mk #[99] ++ rowA ++ rowB ++ ByteArray.mk #[77]) 1 2 =
+  some ([candidateA, candidateB], 1 + rowA.size + rowB.size))
+#guard decide (parseInput (words [2, 1] ++ rowA ++ rowB) = some (true, [candidateA, candidateB]))
+-- Reject non-Boolean words and incomplete nested string frames.
+#guard decide (readCandidates (words [2, 0, 0, 0, 0]) 0 1 = none)
+#guard decide (readCandidates (words [1, 0, 2, 0, 0]) 0 1 = none)
+#guard decide (readCandidates (words [1, 0, 0, 2, 0]) 0 1 = none)
+#guard decide (readCandidates (words [1, 0, 0, 0, 1, 2] ++ ByteArray.mk #[65]) 0 1 = none)
+#guard decide (parseInput (words [1, 0] ++ rowA ++ ByteArray.mk #[77]) = none)
+#guard decide (parseInput (words [1, 2] ++ rowA) = none)
+
+end ParserProofs.Tests.JVMStaticMemberWire
+
+end

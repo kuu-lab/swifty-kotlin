@@ -18,7 +18,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         case knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count,
              knownNames.sum, knownNames.average:
-            if checker.requiresDeclaredListCallbackShape(
+            if checker.requiresDeclaredCollectionCallbackShape(
                 named: calleeName, args: args, receiverType: receiverType, ctx: ctx
             ) {
                 didReturnNil = true

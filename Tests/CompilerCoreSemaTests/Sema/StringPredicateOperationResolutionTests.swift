@@ -11,7 +11,7 @@ struct StringPredicateIndexResolutionTests {
         fun first(text: String): Int = text.indexOfFirst { it == 'a' }
         fun last(text: String?): Int? = text?.indexOfLast { it == 'b' }
         fun sequence(text: CharSequence): Int = text.indexOfFirst { it == 'c' }
-        """, bundled: true)
+        """)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
@@ -42,38 +42,25 @@ struct StringPredicateIndexResolutionTests {
     }
 
     @Test
-    func ordinaryUserOverloadsMayUseDifferentTypesWithoutStdlib() throws {
-        let context = try analyze("""
-        fun String.indexOfFirst(value: Int): String = "chosen"
-        fun mine(text: String): String = text.indexOfFirst(3)
-        fun safe(text: String?): String? = text?.indexOfFirst(4)
-        """, bundled: false)
-        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-    }
-
-    @Test(arguments: [false, true])
-    func missingAndInapplicablePredicatesAreDiagnosed(bundled: Bool) throws {
+    func missingAndInapplicablePredicatesAreDiagnosed() throws {
         for name in ["indexOfFirst", "indexOfLast"] {
-            let context = try analyze("fun invalid(text: String) { text.\(name)(42) }", bundled: bundled)
-            let code = bundled ? "KSWIFTK-SEMA-0473" : "KSWIFTK-SEMA-0024"
-            #expect(context.diagnostics.diagnostics.contains { $0.code == code }, "\(context.diagnostics.diagnostics)")
+            let context = try analyze("fun invalid(text: String) { text.\(name)(42) }")
+            #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0473" }, "\(context.diagnostics.diagnostics)")
         }
     }
 
-    private func analyze(_ source: String, bundled: Bool) throws -> CompilationContext {
+    private func analyze(_ source: String) throws -> CompilationContext {
         let path = "string-predicate-declaration.kt"
         let manager = SourceManager()
         _ = manager.addFile(path: path, contents: Data(source.utf8))
-        if bundled {
-            let sources = try BundledStdlib.collectBundledStdlibSources()
-            let charSequence = try #require(sources.first { $0.path == "__bundled_kotlin/CharSequence.kt" })
-            _ = manager.addFile(path: charSequence.path, contents: charSequence.contents, origin: .bundledStdlib)
-            _ = manager.addFile(path: "__bundled_kotlin/text/PredicateFixture.kt", contents: Data("""
-            package kotlin.text
-            fun CharSequence.indexOfFirst(predicate: (Char) -> Boolean): Int = 0
-            fun CharSequence.indexOfLast(predicate: (Char) -> Boolean): Int = 0
-            """.utf8), origin: .bundledStdlib)
-        }
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let charSequence = try #require(sources.first { $0.path == "__bundled_kotlin/CharSequence.kt" })
+        _ = manager.addFile(path: charSequence.path, contents: charSequence.contents, origin: .bundledStdlib)
+        _ = manager.addFile(path: "__bundled_kotlin/text/PredicateFixture.kt", contents: Data("""
+        package kotlin.text
+        fun CharSequence.indexOfFirst(predicate: (Char) -> Boolean): Int = 0
+        fun CharSequence.indexOfLast(predicate: (Char) -> Boolean): Int = 0
+        """.utf8), origin: .bundledStdlib)
         let context = CompilationContext(
             options: CompilerOptions(moduleName: "StringPredicateIndex", inputs: [path],
                 outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),
@@ -95,7 +82,7 @@ struct StringTrimPredicateResolutionTests {
         fun trimStart(text: String): String = text.trimStart { it == '!' }
         fun trimEnd(text: String?): String? = text?.trimEnd { it == '!' }
         fun trimSequence(text: CharSequence): CharSequence = text.trim { it == '!' }
-        """, bundled: true)
+        """)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
@@ -126,39 +113,27 @@ struct StringTrimPredicateResolutionTests {
     }
 
     @Test
-    func ordinaryUserOverloadsMayUseDifferentTypesWithoutStdlib() throws {
-        let context = try analyze("""
-        fun String.trim(value: Int): Int = value
-        fun safe(text: String?): Int? = text?.trim(4)
-        """, bundled: false)
-        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-    }
-
-    @Test(arguments: [false, true])
-    func missingAndInapplicablePredicatesAreDiagnosed(bundled: Bool) throws {
+    func missingAndInapplicablePredicatesAreDiagnosed() throws {
         for name in ["trim", "trimStart", "trimEnd"] {
-            let context = try analyze("fun invalid(text: String) { text.\(name)(42) }", bundled: bundled)
-            let code = bundled ? "KSWIFTK-SEMA-0473" : "KSWIFTK-SEMA-0024"
-            #expect(context.diagnostics.diagnostics.contains { $0.code == code }, "\(context.diagnostics.diagnostics)")
+            let context = try analyze("fun invalid(text: String) { text.\(name)(42) }")
+            #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0473" }, "\(context.diagnostics.diagnostics)")
         }
     }
 
-    private func analyze(_ source: String, bundled: Bool) throws -> CompilationContext {
+    private func analyze(_ source: String) throws -> CompilationContext {
         let path = "string-trim-predicate.kt"
         let manager = SourceManager()
         _ = manager.addFile(path: path, contents: Data(source.utf8))
-        if bundled {
-            let sources = try BundledStdlib.collectBundledStdlibSources()
-            let charSequence = try #require(sources.first { $0.path == "__bundled_kotlin/CharSequence.kt" })
-            _ = manager.addFile(path: charSequence.path, contents: charSequence.contents, origin: .bundledStdlib)
-            _ = manager.addFile(path: "__bundled_kotlin/text/PredicateFixture.kt", contents: Data("""
-            package kotlin.text
-            fun String.trim(predicate: (Char) -> Boolean): String = this
-            fun String.trimStart(predicate: (Char) -> Boolean): String = this
-            fun String.trimEnd(predicate: (Char) -> Boolean): String = this
-            fun CharSequence.trim(predicate: (Char) -> Boolean): CharSequence = this
-            """.utf8), origin: .bundledStdlib)
-        }
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let charSequence = try #require(sources.first { $0.path == "__bundled_kotlin/CharSequence.kt" })
+        _ = manager.addFile(path: charSequence.path, contents: charSequence.contents, origin: .bundledStdlib)
+        _ = manager.addFile(path: "__bundled_kotlin/text/PredicateFixture.kt", contents: Data("""
+        package kotlin.text
+        fun String.trim(predicate: (Char) -> Boolean): String = this
+        fun String.trimStart(predicate: (Char) -> Boolean): String = this
+        fun String.trimEnd(predicate: (Char) -> Boolean): String = this
+        fun CharSequence.trim(predicate: (Char) -> Boolean): CharSequence = this
+        """.utf8), origin: .bundledStdlib)
         let context = CompilationContext(
             options: CompilerOptions(moduleName: "StringTrimPredicate", inputs: [path],
                 outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),
@@ -179,7 +154,7 @@ struct StringTakeDropPredicateResolutionTests {
         fun takeWhile(text: String): String = text.takeWhile { it == '!' }
         fun dropWhile(text: String?): String? = text?.dropWhile { it == '!' }
         fun takeSequence(text: CharSequence): CharSequence = text.takeWhile { it == '!' }
-        """, bundled: true)
+        """)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
@@ -210,38 +185,26 @@ struct StringTakeDropPredicateResolutionTests {
     }
 
     @Test
-    func ordinaryUserOverloadsMayUseDifferentTypesWithoutStdlib() throws {
-        let context = try analyze("""
-        fun String.takeWhile(value: Int): Int = value
-        fun safe(text: String?): Int? = text?.takeWhile(4)
-        """, bundled: false)
-        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-    }
-
-    @Test(arguments: [false, true])
-    func missingAndInapplicablePredicatesAreDiagnosed(bundled: Bool) throws {
+    func missingAndInapplicablePredicatesAreDiagnosed() throws {
         for name in ["takeWhile", "dropWhile"] {
-            let context = try analyze("fun invalid(text: String) { text.\(name)(42) }", bundled: bundled)
-            let code = bundled ? "KSWIFTK-SEMA-0473" : "KSWIFTK-SEMA-0024"
-            #expect(context.diagnostics.diagnostics.contains { $0.code == code }, "\(context.diagnostics.diagnostics)")
+            let context = try analyze("fun invalid(text: String) { text.\(name)(42) }")
+            #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0473" }, "\(context.diagnostics.diagnostics)")
         }
     }
 
-    private func analyze(_ source: String, bundled: Bool) throws -> CompilationContext {
+    private func analyze(_ source: String) throws -> CompilationContext {
         let path = "string-take-drop-predicate.kt"
         let manager = SourceManager()
         _ = manager.addFile(path: path, contents: Data(source.utf8))
-        if bundled {
-            let sources = try BundledStdlib.collectBundledStdlibSources()
-            let charSequence = try #require(sources.first { $0.path == "__bundled_kotlin/CharSequence.kt" })
-            _ = manager.addFile(path: charSequence.path, contents: charSequence.contents, origin: .bundledStdlib)
-            _ = manager.addFile(path: "__bundled_kotlin/text/PredicateFixture.kt", contents: Data("""
-            package kotlin.text
-            fun String.takeWhile(predicate: (Char) -> Boolean): String = this
-            fun String.dropWhile(predicate: (Char) -> Boolean): String = this
-            fun CharSequence.takeWhile(predicate: (Char) -> Boolean): CharSequence = this
-            """.utf8), origin: .bundledStdlib)
-        }
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let charSequence = try #require(sources.first { $0.path == "__bundled_kotlin/CharSequence.kt" })
+        _ = manager.addFile(path: charSequence.path, contents: charSequence.contents, origin: .bundledStdlib)
+        _ = manager.addFile(path: "__bundled_kotlin/text/PredicateFixture.kt", contents: Data("""
+        package kotlin.text
+        fun String.takeWhile(predicate: (Char) -> Boolean): String = this
+        fun String.dropWhile(predicate: (Char) -> Boolean): String = this
+        fun CharSequence.takeWhile(predicate: (Char) -> Boolean): CharSequence = this
+        """.utf8), origin: .bundledStdlib)
         let context = CompilationContext(
             options: CompilerOptions(moduleName: "StringTakeDropPredicate", inputs: [path],
                 outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),

@@ -19,6 +19,40 @@ struct CompactMetadataIndexTests {
         #expect(MetadataEncoder.compactAssemblyCapacity([1, -1]) == nil)
     }
 
+    @Test(arguments: ["\n", "\r\n"])
+    func malformedExplicitV2MetadataDoesNotFallBackToV1(newline: String) throws {
+        let record = MetadataRecord(
+            kind: .function, mangledName: "_demo_test", fqName: "demo.日本語",
+            typeSignature: "F0<I>"
+        )
+        let encoder = MetadataEncoder()
+        let decoder = MetadataDecoder()
+        let v1 = encoder.serialize([record])
+        let body = v1.split(whereSeparator: \.isNewline).dropFirst()
+            .joined(separator: newline) + newline
+        let malformedHeaders = [
+            ["kklib-metadata-v2", "records=1", "body"],
+            ["kklib-metadata-v2", "records=invalid", "index", "body"],
+            ["kklib-metadata-v2", "records=1", "index", "truncated", "body"],
+            ["kklib-metadata-v2", "records=1", "index", "-1\t5\tfunction _demo_test fq=demo.日本語 schema=v1", "body"],
+        ]
+        for header in malformedHeaders {
+            let malformed = header.joined(separator: newline) + newline + body
+            let bytes = Data(malformed.utf8)
+            #expect(IndexedMetadataFile(data: bytes) == nil)
+            #expect(decoder.decode(malformed).isEmpty)
+            #expect(decoder.decode(bytes).isEmpty)
+        }
+
+        let v2 = encoder.serializeIndexed([record]).replacingOccurrences(
+            of: "kklib-metadata-v2\n", with: "kklib-metadata-v2" + newline
+        )
+        #expect(decoder.decode(v1).map(\.fqName) == [record.fqName])
+        #expect(decoder.decode(v2).map(\.fqName) == [record.fqName])
+        #expect(decoder.decode(Data(v2.utf8)).map(\.fqName) == [record.fqName])
+        #expect(decoder.decode(encoder.serializeCompactIndexed([record])).map(\.fqName) == [record.fqName])
+    }
+
     @Test(arguments: CompactMetadataIndex.kinds, CompactMetadataIndex.visibilities)
     func compactShellAndBodyMatchV2(kind: SymbolKind, visibility: Visibility) throws {
         let record = MetadataRecord(

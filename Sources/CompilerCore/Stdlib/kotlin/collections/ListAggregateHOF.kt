@@ -100,15 +100,13 @@ public inline fun <S, T : S> List<T>.runningReduceIndexed(operation: (Int, S, T)
 
 public fun <T> List<T>.sumOf(selector: (T) -> Int): Int {
     var sum = 0
-    var i = 0
-    while (i < size) { sum += selector(this[i]); i += 1 }
+    for (element in this) sum += selector(element)
     return sum
 }
 
 public fun <T> List<T>.sumOf(selector: (T) -> Long): Long {
     var sum = 0L
-    var i = 0
-    while (i < size) { sum += selector(this[i]); i += 1 }
+    for (element in this) sum += selector(element)
     return sum
 }
 

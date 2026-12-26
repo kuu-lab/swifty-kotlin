@@ -4,19 +4,6 @@ final class FlowLoweringPass: LoweringPass {
     static let requiredStage: KIRStage = .desugared
     static let producedStage: KIRStage = .desugared
 
-    private enum RuntimeFlowTag: Int64 {
-        case emit = 0
-        case map = 1
-        case filter = 2
-        case take = 3
-        case onEach = 4
-        case distinctUntilChanged = 5
-        case catchHandler = 6
-        case retry = 7
-        case retryWhen = 8
-        case transform = 11
-    }
-
     func shouldRun(module: KIRModule, ctx: KIRContext) -> Bool {
         let calleeNames: Set<InternedString> = [
             ctx.interner.intern("flow"),
@@ -120,6 +107,25 @@ final class FlowLoweringPass: LoweringPass {
                 default:
                     continue
                 }
+            }
+        }
+
+        func operatorTagValue(for callee: InternedString) -> Int64 {
+            switch callee {
+            case mapName:
+                RuntimeFlowTag.map.rawValue
+            case filterName:
+                RuntimeFlowTag.filter.rawValue
+            case transformName:
+                RuntimeFlowTag.transform.rawValue
+            case catchName:
+                RuntimeFlowTag.catchHandler.rawValue
+            case retryName:
+                RuntimeFlowTag.retry.rawValue
+            case retryWhenName:
+                RuntimeFlowTag.retryWhen.rawValue
+            default:
+                RuntimeFlowTag.take.rawValue
             }
         }
 
@@ -254,7 +260,7 @@ final class FlowLoweringPass: LoweringPass {
                     }
                     loweredBody.append(instruction)
 
-                case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
+                case let .call(symbol, callee, arguments, result, _, thrownResult, _, _):
                     if let result, isFlowClassResultType(result) {
                         flowExprIDs.insert(result.rawValue)
                         activeFlowExpr = result
@@ -357,22 +363,7 @@ final class FlowLoweringPass: LoweringPass {
                             callee == retryWhenName || callee == transformName) && arguments.count == 3),
                        flowExprIDs.contains(arguments[0].rawValue)
                     {
-                        let tagValue: Int64 = switch callee {
-                        case mapName:
-                            RuntimeFlowTag.map.rawValue
-                        case filterName:
-                            RuntimeFlowTag.filter.rawValue
-                        case transformName:
-                            RuntimeFlowTag.transform.rawValue
-                        case catchName:
-                            RuntimeFlowTag.catchHandler.rawValue
-                        case retryName:
-                            RuntimeFlowTag.retry.rawValue
-                        case retryWhenName:
-                            RuntimeFlowTag.retryWhen.rawValue
-                        default:
-                            RuntimeFlowTag.take.rawValue
-                        }
+                        let tagValue = operatorTagValue(for: callee)
                         emitFlowOperator(tagValue: tagValue, flow: arguments[0], payload: arguments[1], result: result)
                         continue
                     }
@@ -401,18 +392,9 @@ final class FlowLoweringPass: LoweringPass {
 
                     trackBridgeResult(callee: callee, arguments: arguments, result: result)
 
-                    loweredBody.append(.call(
-                        symbol: symbol,
-                        callee: callee,
-                        arguments: arguments,
-                        result: result,
-                        canThrow: canThrow,
-                        thrownResult: thrownResult,
-                        isSuperCall: isSuperCall,
-                        qualifiedSuperType: qualifiedSuperType
-                    ))
+                    loweredBody.append(instruction)
 
-                case let .virtualCall(symbol, callee, receiver, arguments, result, canThrow, thrownResult, dispatch):
+                case let .virtualCall(symbol, callee, receiver, arguments, result, _, thrownResult, _):
                     if isFlowClassResultType(receiver) {
                         flowExprIDs.insert(receiver.rawValue)
                     }
@@ -431,16 +413,7 @@ final class FlowLoweringPass: LoweringPass {
                             flowHandleExpr = appendIntConstant(0)
                             valueExpr = arguments[0]
                         } else {
-                            loweredBody.append(.virtualCall(
-                                symbol: symbol,
-                                callee: callee,
-                                receiver: receiver,
-                                arguments: arguments,
-                                result: result,
-                                canThrow: canThrow,
-                                thrownResult: thrownResult,
-                                dispatch: dispatch
-                            ))
+                            loweredBody.append(instruction)
                             continue
                         }
                         let tag = appendIntConstant(RuntimeFlowTag.emit.rawValue)
@@ -462,22 +435,7 @@ final class FlowLoweringPass: LoweringPass {
                        arguments.count == 1,
                        flowExprIDs.contains(receiver.rawValue)
                     {
-                        let tagValue: Int64 = switch callee {
-                        case mapName:
-                            RuntimeFlowTag.map.rawValue
-                        case filterName:
-                            RuntimeFlowTag.filter.rawValue
-                        case transformName:
-                            RuntimeFlowTag.transform.rawValue
-                        case catchName:
-                            RuntimeFlowTag.catchHandler.rawValue
-                        case retryName:
-                            RuntimeFlowTag.retry.rawValue
-                        case retryWhenName:
-                            RuntimeFlowTag.retryWhen.rawValue
-                        default:
-                            RuntimeFlowTag.take.rawValue
-                        }
+                        let tagValue = operatorTagValue(for: callee)
                         emitFlowOperator(tagValue: tagValue, flow: receiver, payload: arguments[0], result: result)
                         continue
                     }
@@ -504,16 +462,7 @@ final class FlowLoweringPass: LoweringPass {
 
                     trackBridgeResult(callee: callee, arguments: arguments, result: result)
 
-                    loweredBody.append(.virtualCall(
-                        symbol: symbol,
-                        callee: callee,
-                        receiver: receiver,
-                        arguments: arguments,
-                        result: result,
-                        canThrow: canThrow,
-                        thrownResult: thrownResult,
-                        dispatch: dispatch
-                    ))
+                    loweredBody.append(instruction)
 
                 default:
                     loweredBody.append(instruction)

@@ -83,10 +83,6 @@ final class InlineExpansionIndex {
         self.arena = module.arena
     }
 
-    func origin(of symbol: SymbolID) -> Origin? {
-        origins[symbol]
-    }
-
     func isBodyless(_ symbol: SymbolID) -> Bool {
         bodylessInlineSymbols.contains(symbol)
     }
@@ -272,25 +268,22 @@ final class InlineExpansionIndex {
         interner: StringInterner,
         externalLinkName: (SymbolID) -> String?
     ) -> Bool {
-        var hasKnownSymbol = false
-        var knownSymbolIsBodyless = false
-        var declaredNameExists = false
-        var declaredNameMatches = false
-        var externalNameMatches = false
-        if let callSymbol {
-            hasKnownSymbol = true
-            knownSymbolIsBodyless = bodylessInlineSymbols.contains(callSymbol)
-            if knownSymbolIsBodyless {
-                let declaredName = allFunctionsBySymbol[callSymbol]?.name
-                    ?? inlineFunctionsBySymbol[callSymbol]?.name
-                    ?? importedStore.descriptors[callSymbol]?.name
-                declaredNameExists = declaredName != nil
-                declaredNameMatches = callee == declaredName
-                if declaredName != nil, !declaredNameMatches,
-                   let linkName = externalLinkName(callSymbol) {
-                    externalNameMatches = interner.intern(linkName) == callee
-                }
-            }
+        let hasKnownSymbol = callSymbol != nil
+        let knownSymbolIsBodyless = callSymbol.map { bodylessInlineSymbols.contains($0) } ?? false
+        let declaredName: InternedString? = if let callSymbol, knownSymbolIsBodyless {
+            allFunctionsBySymbol[callSymbol]?.name
+                ?? inlineFunctionsBySymbol[callSymbol]?.name
+                ?? importedStore.descriptors[callSymbol]?.name
+        } else {
+            nil
+        }
+        let declaredNameExists = declaredName != nil
+        let declaredNameMatches = callee == declaredName
+        let externalNameMatches: Bool = if let callSymbol, declaredNameExists, !declaredNameMatches,
+                                           let linkName = externalLinkName(callSymbol) {
+            interner.intern(linkName) == callee
+        } else {
+            false
         }
         let candidates = inlineFunctionsByName[callee] ?? []
         return requireLeanResult(LeanParser.inlineMandatoryExpansion(
@@ -364,15 +357,15 @@ final class InlineExpansionIndex {
 
 struct InlineCalleeFacts {
     let reboundParamSymbols: Set<SymbolID>
-    var bodyOwnsNonLocalReturn = false
-    var inlineReturnCount = 0
-    var hasReturnIfEqual = false
-    var hasValueReturn = false
-    var mergeSlotExprs: Set<KIRExprID> = []
+    let bodyOwnsNonLocalReturn: Bool
+    let inlineReturnCount: Int
+    let hasReturnIfEqual: Bool
+    let hasValueReturn: Bool
+    let mergeSlotExprs: Set<KIRExprID>
     var lambdaParamSymbols: Set<SymbolID> = []
     var lambdaParamByCalleeName: [InternedString: SymbolID] = [:]
     var usesErasedLambdaABI = false
-    var bodyLabelIDs: [Int32] = []
+    let bodyLabelIDs: [Int32]
 
     init(function: KIRFunction, sema: SemaModule?) {
         let instructionFacts = requireLeanResult(LeanParser.inlineCalleeInstructionFacts(in: function))
@@ -382,13 +375,9 @@ struct InlineCalleeFacts {
         hasReturnIfEqual = instructionFacts.hasReturnIfEqual
         hasValueReturn = instructionFacts.hasValueReturn
         mergeSlotExprs = instructionFacts.mergeSlotExprs
-        for instruction in function.body {
-            switch instruction {
-            case let .label(id):
-                bodyLabelIDs.append(id)
-            default:
-                break
-            }
+        bodyLabelIDs = function.body.compactMap { instruction in
+            guard case let .label(id) = instruction else { return nil }
+            return id
         }
 
         guard let sema else { return }
