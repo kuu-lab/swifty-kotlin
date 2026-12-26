@@ -40,26 +40,16 @@ extension TypeCheckHelpers {
                 return replacement
             }
             return .invariant(applyAliasSubstitution(inner, argSubstitution: argSubstitution, sema: sema))
-        case let .out(inner):
+        case let .out(inner), let .in(inner):
             if case let .typeParam(tp) = sema.types.kind(of: inner),
                let replacement = argSubstitution[tp.symbol]
             {
                 if case .star = replacement { return .star }
                 let innerType = typeArgInnerTypeForCheck(replacement)
                 let resolved = tp.nullability == .nullable ? applyNullabilityForTypeCheck(innerType, types: sema.types) : innerType
-                return .out(resolved)
+                return arg.mapTypes { _ in resolved }
             }
-            return .out(applyAliasSubstitution(inner, argSubstitution: argSubstitution, sema: sema))
-        case let .in(inner):
-            if case let .typeParam(tp) = sema.types.kind(of: inner),
-               let replacement = argSubstitution[tp.symbol]
-            {
-                if case .star = replacement { return .star }
-                let innerType = typeArgInnerTypeForCheck(replacement)
-                let resolved = tp.nullability == .nullable ? applyNullabilityForTypeCheck(innerType, types: sema.types) : innerType
-                return .in(resolved)
-            }
-            return .in(applyAliasSubstitution(inner, argSubstitution: argSubstitution, sema: sema))
+            return arg.mapTypes { applyAliasSubstitution($0, argSubstitution: argSubstitution, sema: sema) }
         case .star:
             return .star
         }
@@ -381,51 +371,78 @@ extension TypeCheckHelpers {
         var methodParametersByKey: [MemberDispatchKey: [SymbolID]] = [:]
         var seenCandidates: Set<SymbolID> = []
 
+        struct DispatchSubstitutionKey: Hashable {
+            let receiver: TypeID
+            let owner: SymbolID
+        }
+
+        // The receiver/owner specialization is the same for every signature
+        // in an overload group, including its method bounds. Keep this cache
+        // within a single lookup: symbol signatures and type metadata can
+        // change between type-checking passes.
+        struct DispatchSubstitution {
+            let typeVarBySymbol: [SymbolID: TypeVarID]
+            let substitution: [TypeVarID: TypeID]
+        }
+        var dispatchSubstitutions: [DispatchSubstitutionKey: DispatchSubstitution] = [:]
+        var unchangedDispatchOwners: Set<DispatchSubstitutionKey> = []
+
         func dispatchTypes(
             _ declaredTypes: [TypeID],
             owner: SymbolID,
             from receiver: TypeID? = nil
         ) -> [TypeID] {
+            guard !declaredTypes.isEmpty else { return declaredTypes }
             let nonNullReceiver = sema.types.makeNonNullable(receiver ?? receiverType)
-            guard case let .classType(classType) = sema.types.kind(of: nonNullReceiver),
-                  sema.types.isNominalSubtypeSymbol(classType.classSymbol, of: owner),
-                  let ownerTypeArgs = sema.types.liftedNominalSupertypeArgs(
-                      from: classType,
-                      to: owner
-                  )
-            else {
+            guard case let .classType(classType) = sema.types.kind(of: nonNullReceiver) else {
                 return declaredTypes
             }
-
-            let ownerTypeParamSymbols = sema.types.allTypeParameterSymbols(for: owner)
-            guard !ownerTypeParamSymbols.isEmpty else {
-                return declaredTypes
-            }
-
-            let typeVarBySymbol = sema.types.makeTypeVarBySymbol(ownerTypeParamSymbols)
-            var substitution: [TypeVarID: TypeID] = [:]
-            for (index, typeParamSymbol) in ownerTypeParamSymbols.enumerated() {
-                guard index < ownerTypeArgs.count,
-                      let typeVar = typeVarBySymbol[typeParamSymbol]
+            let key = DispatchSubstitutionKey(receiver: nonNullReceiver, owner: owner)
+            let specialization: DispatchSubstitution
+            if let cached = dispatchSubstitutions[key] {
+                specialization = cached
+            } else {
+                guard !unchangedDispatchOwners.contains(key) else { return declaredTypes }
+                let ownerTypeParamSymbols = sema.types.allTypeParameterSymbols(for: owner)
+                guard !ownerTypeParamSymbols.isEmpty,
+                      sema.types.isNominalSubtypeSymbol(classType.classSymbol, of: owner),
+                      let ownerTypeArgs = sema.types.liftedNominalSupertypeArgs(
+                          from: classType,
+                          to: owner
+                      )
                 else {
-                    continue
+                    unchangedDispatchOwners.insert(key)
+                    return declaredTypes
                 }
-                switch ownerTypeArgs[index] {
-                case let .invariant(inner), let .out(inner), let .in(inner):
-                    substitution[typeVar] = inner
-                case .star:
-                    substitution[typeVar] = sema.types.nullableAnyType
+                let typeVarBySymbol = sema.types.makeTypeVarBySymbol(ownerTypeParamSymbols)
+                var substitution: [TypeVarID: TypeID] = [:]
+                for (index, typeParamSymbol) in ownerTypeParamSymbols.enumerated() {
+                    guard index < ownerTypeArgs.count,
+                          let typeVar = typeVarBySymbol[typeParamSymbol]
+                    else {
+                        continue
+                    }
+                    switch ownerTypeArgs[index] {
+                    case let .invariant(inner), let .out(inner), let .in(inner):
+                        substitution[typeVar] = inner
+                    case .star:
+                        substitution[typeVar] = sema.types.nullableAnyType
+                    }
                 }
-            }
-
-            guard !substitution.isEmpty else {
-                return declaredTypes
+                guard !substitution.isEmpty else {
+                    unchangedDispatchOwners.insert(key)
+                    return declaredTypes
+                }
+                specialization = DispatchSubstitution(
+                    typeVarBySymbol: typeVarBySymbol, substitution: substitution
+                )
+                dispatchSubstitutions[key] = specialization
             }
             return declaredTypes.map {
                 sema.types.substituteTypeParameters(
                     in: $0,
-                    substitution: substitution,
-                    typeVarBySymbol: typeVarBySymbol
+                    substitution: specialization.substitution,
+                    typeVarBySymbol: specialization.typeVarBySymbol
                 )
             }
         }
@@ -1013,6 +1030,15 @@ extension TypeCheckHelpers {
         return inheritedInterface.map { ($0.symbol, $0.type) }
     }
 
+    private func appendEnclosingAncestors(in ctx: TypeInferenceContext, to owners: inout [SymbolID]) {
+        var ancestor = ctx.enclosingClassSymbol
+        var seenAncestors: Set<SymbolID> = []
+        while let current = ancestor, seenAncestors.insert(current).inserted {
+            owners.append(current)
+            ancestor = ctx.sema.symbols.parentSymbol(for: current)
+        }
+    }
+
     func inaccessiblePrivateNestedClassifier(
         named name: InternedString,
         ctx: TypeInferenceContext
@@ -1024,12 +1050,7 @@ extension TypeCheckHelpers {
         var roots = ctx.implicitReceiverMemberLookupEntries().flatMap { entry in
             allNominalSymbols(of: entry.type, types: sema.types, symbols: sema.symbols)
         }
-        var ancestor = ctx.enclosingClassSymbol
-        var seenAncestors: Set<SymbolID> = []
-        while let current = ancestor, seenAncestors.insert(current).inserted {
-            roots.append(current)
-            ancestor = sema.symbols.parentSymbol(for: current)
-        }
+        appendEnclosingAncestors(in: ctx, to: &roots)
         var visited: Set<SymbolID> = []
         var index = 0
         while index < roots.count {
@@ -1102,12 +1123,7 @@ extension TypeCheckHelpers {
         var companionOwners = ctx.implicitReceiverMemberLookupEntries().flatMap { entry in
             allNominalSymbols(of: entry.type, types: ctx.sema.types, symbols: ctx.sema.symbols)
         }
-        var ancestor = ctx.enclosingClassSymbol
-        var seenAncestors: Set<SymbolID> = []
-        while let current = ancestor, seenAncestors.insert(current).inserted {
-            companionOwners.append(current)
-            ancestor = ctx.sema.symbols.parentSymbol(for: current)
-        }
+        appendEnclosingAncestors(in: ctx, to: &companionOwners)
         for owner in companionOwners {
             guard let companion = ctx.sema.symbols.companionObjectSymbol(for: owner) else {
                 continue
@@ -1116,20 +1132,7 @@ extension TypeCheckHelpers {
                 classSymbol: companion, args: [], nullability: .nonNull
             ))))
         }
-        for type in probeTypes {
-            guard let member = privateMemberSymbolInHierarchy(
-                named: name, receiverType: type, sema: ctx.sema
-            ), !ctx.visibilityChecker.isAccessible(
-                member,
-                fromFile: ctx.currentFileID,
-                enclosingClass: ctx.enclosingClassSymbol
-            )
-            else {
-                continue
-            }
-            return member
-        }
-        return nil
+        return inaccessiblePrivateQualifiedMember(named: name, probeReceiverTypes: probeTypes, ctx: ctx)
     }
 
     func companionScopeProbeTypes(

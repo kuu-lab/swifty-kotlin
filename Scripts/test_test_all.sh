@@ -69,4 +69,32 @@ for invalid in 0 -1 08 2x 100; do
   KSWIFTK_SCRIPT_TEST_JOBS="$invalid" bash "$scratch/test_all.sh" >"$scratch/output" 2>&1 || status=$?
   [[ "$status" == 2 && ! -e "$scratch/started" ]]
 done
+# A free slot must be refilled even when the earlier test is still running.
+# The third fixture signals the first; a fixed batch cannot satisfy this.
+cat > "$scratch/test_01_slow.sh" <<'STUB'
+#!/usr/bin/env bash
+for ((i=0; i<60; i++)); do
+  [[ ! -e "$TEST_ALL_SCRATCH/third-started" ]] || break
+  sleep .05
+done
+[[ -e "$TEST_ALL_SCRATCH/third-started" ]] || exit 9
+echo first-output
+STUB
+cat > "$scratch/test_03_after_failure.sh" <<'STUB'
+#!/usr/bin/env bash
+touch "$TEST_ALL_SCRATCH/third-started"
+echo third-output
+STUB
+rm -f "$scratch/third-started"
+status=0
+KSWIFTK_SCRIPT_TEST_JOBS=2 bash "$scratch/test_all.sh" >"$scratch/output" 2>&1 || status=$?
+if [[ "$status" != 0 ]]; then
+  cat "$scratch/output" >&2
+  echo 'FAIL: idle worker was not refilled' >&2
+  exit 1
+fi
+grep -qx 'Summary: passed=3 failed=0' "$scratch/output"
+grep '^=== ' "$scratch/output" > "$scratch/order"
+printf '%s\n' '=== test_01_slow.sh' '=== test_02_fast.sh' '=== test_03_after_failure.sh' >"$scratch/expected-order"
+cmp "$scratch/order" "$scratch/expected-order"
 echo 'test_all regression runner: PASS'

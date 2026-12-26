@@ -22,6 +22,16 @@ struct CheckedSortedBoundCallTests {
             fun ceiling(e: Int): Int?
             @KsSymbolName("__kk_sorted_set_higher")
             fun higher(e: Int): Int?
+            @KsSymbolName("__kk_sorted_set_first")
+            fun first(): Int
+            @KsSymbolName("__kk_sorted_set_last")
+            fun last(): Int
+            @KsSymbolName("__kk_sorted_set_poll_first")
+            fun pollFirst(): Int?
+            @KsSymbolName("__kk_sorted_set_poll_last")
+            fun pollLast(): Int?
+            @KsSymbolName("__kk_sorted_set_descending_iterator")
+            fun descendingIterator(): Any?
         }
         interface CheckedMap {
             @KsSymbolName("__kk_sorted_map_lower_key")
@@ -32,10 +42,23 @@ struct CheckedSortedBoundCallTests {
             fun ceilingKey(key: Int): Int?
             @KsSymbolName("__kk_sorted_map_higher_key")
             fun higherKey(key: Int): Int?
+            @KsSymbolName("__kk_sorted_map_first_key")
+            fun firstKey(): Int
+            @KsSymbolName("__kk_sorted_map_last_key")
+            fun lastKey(): Int
+            @KsSymbolName("__kk_sorted_map_first_entry")
+            fun firstEntry(): Any?
+            @KsSymbolName("__kk_sorted_map_last_entry")
+            fun lastEntry(): Any?
+            @KsSymbolName("__kk_sorted_map_poll_first_entry")
+            fun pollFirstEntry(): Any?
+            @KsSymbolName("__kk_sorted_map_poll_last_entry")
+            fun pollLastEntry(): Any?
         }
         fun probe(set: CheckedSet, map: CheckedMap) {
             set.lower(1); set.floor(1); set.ceiling(1); set.higher(1)
             map.lowerKey(1); map.floorKey(1); map.ceilingKey(1); map.higherKey(1)
+            set.first(); set.last(); set.pollFirst(); set.pollLast(); set.descendingIterator(); map.firstKey(); map.lastKey(); map.firstEntry(); map.lastEntry(); map.pollFirstEntry(); map.pollLastEntry()
         }
         """.utf8), origin: .bundledStdlib)
         let context = CompilationContext(
@@ -58,6 +81,17 @@ struct CheckedSortedBoundCallTests {
             "__kk_sorted_map_floor_key",
             "__kk_sorted_map_ceiling_key",
             "__kk_sorted_map_higher_key",
+            "__kk_sorted_set_first",
+            "__kk_sorted_set_last",
+            "__kk_sorted_set_poll_first",
+            "__kk_sorted_set_poll_last",
+            "__kk_sorted_set_descending_iterator",
+            "__kk_sorted_map_first_key",
+            "__kk_sorted_map_last_key",
+            "__kk_sorted_map_first_entry",
+            "__kk_sorted_map_last_entry",
+            "__kk_sorted_map_poll_first_entry",
+            "__kk_sorted_map_poll_last_entry",
         ]
         for name in expected {
             let spec = try #require(RuntimeABISpec.byName[name])

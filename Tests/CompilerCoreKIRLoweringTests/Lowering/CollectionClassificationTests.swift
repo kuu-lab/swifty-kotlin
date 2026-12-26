@@ -8,6 +8,49 @@ import Testing
 struct CollectionClassificationTests {
     private typealias State = CollectionLiteralLoweringSupport.CollectionRewriteState
 
+    @Test
+    func trackedCallResultUsesClassificationOnlyWhenDestinationExists() {
+        typealias Classification = CollectionLiteralLoweringSupport.Classification
+        let interner = StringInterner()
+        let callee = interner.intern("probe")
+        let pass = CollectionLiteralConstructionLoweringPass(
+            sourceBackedPreservation: SourceBackedCallPreservationPolicy()
+        )
+        let trackedKinds: [Classification?] = [
+            .list, .set, .map, .array, .sequence, .range, .listIterator, nil,
+        ]
+        for tracked in trackedKinds {
+            for hasResult in [false, true] {
+                let arena = KIRArena()
+                let module = KIRModule(files: [], arena: arena)
+                let argument = arena.appendTemporary(type: nil)
+                let thrown = arena.appendTemporary(type: nil)
+                let result = hasResult ? arena.appendTemporary(type: nil) : nil
+                var state = State()
+                var body = KIRLoweringEmitContext()
+                let temporary = pass.appendCallWithTrackedResult(
+                    callee: callee, arguments: [argument], result: result,
+                    canThrow: true, thrownResult: thrown, trackedAs: tracked,
+                    module: module, state: &state, loweredBody: &body
+                )
+                var expected: [KIRInstruction] = [
+                    .call(callee: callee, arguments: [argument], result: temporary, canThrow: true, thrownResult: thrown),
+                ]
+                if let result {
+                    expected.append(.copy(from: temporary, to: result))
+                }
+                #expect(body.instructions == expected)
+                for classification in Classification.allCases {
+                    #expect(state.contains(classification, temporary) == (hasResult && classification == tracked))
+                    if let result {
+                        #expect(state.contains(classification, result) == (classification == tracked))
+                    }
+                }
+            }
+        }
+    }
+
+
     private struct Fixture {
         let interner = StringInterner()
         let arena = KIRArena()

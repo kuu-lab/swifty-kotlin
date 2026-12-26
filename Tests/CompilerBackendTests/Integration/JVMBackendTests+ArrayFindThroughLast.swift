@@ -37,6 +37,30 @@ extension JVMBackendTests {
             let candidate = try java(["-cp", app.path + ":" + stdlib.path, "ProbeKt"])
             #expect(candidate.stdout == "true\nupdated\nnull\nfalse\nNoSuchElementException\nNoSuchElementException\nfalse\n")
             #expect(candidate.stdout == official.stdout)
+
+            // JVM exception messages are platform-specific: compare the same
+            // stock consumer on both runtimes, then compile using only our metadata.
+            let fixture = "arrayIteratorContracts.kt"
+            let fixtureURL = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib").appendingPathComponent(fixture)
+            let fixtureSource = try String(contentsOf: fixtureURL, encoding: .utf8)
+            try fixtureSource.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let stockJar = root.appendingPathComponent("iterator-stock.jar").path
+            let ownJar = root.appendingPathComponent("iterator-own.jar").path
+            let stockCompile = try jvmTool("kotlinc", [fixture, "-d", stockJar], root: root)
+            try #require(stockCompile.exitCode == 0, "\(stockCompile.stderr)")
+            let stockRun = try java(["-Xverify:all", "-cp", stockJar + ":" + m11Runtime(), "ArrayIteratorContractsKt"])
+            try #require(stockRun.exitCode == 0, "\(stockRun.stderr)")
+            #expect(stockRun.stderr.isEmpty)
+            let ownCompile = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", stdlib.path, fixture, "-d", ownJar], root: root)
+            try #require(ownCompile.exitCode == 0, "\(ownCompile.stderr)")
+            for consumer in [stockJar, ownJar] {
+                let run = try java(["-Xverify:all", "-cp", consumer + ":" + stdlib.path, "ArrayIteratorContractsKt"])
+                #expect(run.exitCode == 0, "\(run.stderr)")
+                #expect(run.stderr.isEmpty)
+                #expect(run.stdout == stockRun.stdout)
+            }
         }
     }
 }

@@ -590,7 +590,6 @@ extension CallLowerer {
         receiverExpr: ExprID,
         calleeName: InternedString,
         args: [CallArgument],
-        selectedCallee: SymbolID?,
         sema: SemaModule,
         interner: StringInterner,
         loweredReceiverID: KIRExprID,
@@ -598,20 +597,6 @@ extension CallLowerer {
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        // These Regex operations have ordinary Kotlin implementations.
-        // The compatibility table must not replace a selected extension,
-        // whose parameter and result types can differ from the runtime ABI.
-        let hasRegexCompatibilityEntry = (args.isEmpty && calleeName == interner.intern("toRegex"))
-            || (args.count == 1 && calleeName == interner.intern("matches"))
-        if hasRegexCompatibilityEntry,
-           let selectedCallee,
-           sema.symbols.isSourceBackedSymbol(selectedCallee),
-           !sema.symbols.isSyntheticStubSymbol(selectedCallee),
-           sema.symbols.functionSignature(for: selectedCallee)?.receiverType != nil
-        {
-            return nil
-        }
-
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         guard let receiverKind = MemberRuntimeDispatch.stringReceiverKind(
             receiverType: receiverType,
@@ -694,13 +679,7 @@ extension CallLowerer {
         let result = arena.appendTemporary(type: sourceFunction.returnType)
         let thrown = arena.appendTemporary(type: sema.types.nullableAnyType)
         body.append(.call(callee: invoke, arguments: callArguments, result: result, canThrow: true, thrownResult: thrown))
-        let success = driver.ctx.makeLoopLabel()
-        let failure = driver.ctx.makeLoopLabel()
-        body.append(.jumpIfNotNull(value: thrown, target: failure))
-        body.append(.jump(success))
-        body.append(.label(failure))
-        body.append(.rethrow(value: thrown))
-        body.append(.label(success))
+        driver.ctx.emitRethrowIfThrown(thrown, into: &body)
         if sourceFunction.returnType == sema.types.unitType {
             body.append(.returnUnit)
         } else {

@@ -215,21 +215,8 @@ public fun <T> Sequence<T>.windowed(
 
 public fun <T, R> Sequence<T>.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false, transform: (List<T>) -> R): Sequence<R> = this.windowed(size, step, partialWindows).map(transform)
 
-public infix fun <T, R> Sequence<T>.zip(other: Sequence<R>): Sequence<Pair<T, R>> {
-    val source = this
-    return object : Sequence<Pair<T, R>> {
-        override fun iterator(): Iterator<Pair<T, R>> = object : Iterator<Pair<T, R>> {
-            val left = source.iterator()
-            val right = other.iterator()
-
-            override fun hasNext(): Boolean = left.hasNext() && right.hasNext()
-
-            override fun next(): Pair<T, R> {
-                return Pair(left.next(), right.next())
-            }
-        }
-    }
-}
+public infix fun <T, R> Sequence<T>.zip(other: Sequence<R>): Sequence<Pair<T, R>> =
+    zip(other) { a, b -> Pair(a, b) }
 
 public fun <T, R, V> Sequence<T>.zip(other: Sequence<R>, transform: (T, R) -> V): Sequence<V> {
     val source = this
@@ -251,7 +238,7 @@ public fun <T> Sequence<T>.zipWithNext(): Sequence<Pair<T, T>> {
     val source = this
     return object : Sequence<Pair<T, T>> {
         override fun iterator(): Iterator<Pair<T, T>> = object : Iterator<Pair<T, T>> {
-            val sourceIterator = source.iterator()
+            var sourceIterator: Iterator<T>? = null
             var first = true
             var previous: T? = null
             var nextPair: Pair<T, T>? = null
@@ -261,17 +248,19 @@ public fun <T> Sequence<T>.zipWithNext(): Sequence<Pair<T, T>> {
                 if (nextState == -3) throw IllegalStateException("Iterator has failed.")
                 if (nextState == 0 || nextState == -1) return
                 nextState = -3
+                if (sourceIterator == null) sourceIterator = source.iterator()
+                val iterator = sourceIterator!!
                 if (first) {
-                    if (sourceIterator.hasNext()) {
-                        previous = sourceIterator.next()
+                    if (iterator.hasNext()) {
+                        previous = iterator.next()
                         first = false
                     } else {
                         nextState = -1
                         return
                     }
                 }
-                if (sourceIterator.hasNext()) {
-                    val current = sourceIterator.next()
+                if (iterator.hasNext()) {
+                    val current = iterator.next()
                     val prev = previous as T
                     nextPair = Pair(prev, current)
                     previous = current
@@ -302,7 +291,7 @@ public fun <T, R> Sequence<T>.zipWithNext(transform: (T, T) -> R): Sequence<R> {
     val source = this
     return object : Sequence<R> {
         override fun iterator(): Iterator<R> = object : Iterator<R> {
-            val sourceIterator = source.iterator()
+            var sourceIterator: Iterator<T>? = null
             var first = true
             var previous: T? = null
             var nextResult: R? = null
@@ -312,17 +301,19 @@ public fun <T, R> Sequence<T>.zipWithNext(transform: (T, T) -> R): Sequence<R> {
                 if (nextState == -3) throw IllegalStateException("Iterator has failed.")
                 if (nextState == 0 || nextState == -1) return
                 nextState = -3
+                if (sourceIterator == null) sourceIterator = source.iterator()
+                val iterator = sourceIterator!!
                 if (first) {
-                    if (sourceIterator.hasNext()) {
-                        previous = sourceIterator.next()
+                    if (iterator.hasNext()) {
+                        previous = iterator.next()
                         first = false
                     } else {
                         nextState = -1
                         return
                     }
                 }
-                if (sourceIterator.hasNext()) {
-                    val current = sourceIterator.next()
+                if (iterator.hasNext()) {
+                    val current = iterator.next()
                     val prev = previous as T
                     nextResult = transform(prev, current)
                     previous = current
@@ -360,6 +351,7 @@ public fun <T> Sequence<T>.distinct(): Sequence<T> {
 
             fun compute() {
                 if (nextState == 0 || nextState == -1) return
+                nextState = -3
                 while (sourceIterator.hasNext()) {
                     val item = sourceIterator.next()
                     val key = item as Any?
@@ -373,6 +365,7 @@ public fun <T> Sequence<T>.distinct(): Sequence<T> {
             }
 
             override fun hasNext(): Boolean {
+                if (nextState == -3) throw IllegalArgumentException("hasNext called when the iterator is in the FAILED state.")
                 compute()
                 return nextState == 0
             }
@@ -400,6 +393,7 @@ public fun <T, K> Sequence<T>.distinctBy(selector: (T) -> K): Sequence<T> {
 
             fun compute() {
                 if (nextState == 0 || nextState == -1) return
+                nextState = -3
                 while (sourceIterator.hasNext()) {
                     val item = sourceIterator.next()
                     val key = selector(item) as Any?
@@ -413,6 +407,7 @@ public fun <T, K> Sequence<T>.distinctBy(selector: (T) -> K): Sequence<T> {
             }
 
             override fun hasNext(): Boolean {
+                if (nextState == -3) throw IllegalArgumentException("hasNext called when the iterator is in the FAILED state.")
                 compute()
                 return nextState == 0
             }

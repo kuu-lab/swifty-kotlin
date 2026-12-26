@@ -8,5 +8,6 @@
 package kotlin
 
 @kotlin.annotation.Target(AnnotationTarget.FUNCTION)
-@kotlin.annotation.Retention(AnnotationRetention.BINARY)
+@kotlin.annotation.MustBeDocumented
+@kotlin.SinceKotlin("2.2")
 public annotation class IgnorableReturnValue

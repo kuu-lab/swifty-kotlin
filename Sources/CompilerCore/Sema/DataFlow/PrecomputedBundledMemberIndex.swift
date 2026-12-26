@@ -114,12 +114,24 @@ struct PrecomputedBundledMemberIndex: Sendable {
     }
 
     static func encode(keys: Set<BundledMemberKey>, interner: StringInterner) -> Data {
-        // Resolve and encode each name before sorting. The interner is immutable
-        // for existing IDs, and the wire order compares UTF-8 bytes.
+        // Resolve each distinct ID once when possible. IDs preserve exact UTF-16
+        // spellings; String equality would collapse canonically equivalent names.
+        // Arrays share storage between encoded keys until mutated (they are not).
+        // Bound the local memo for libraries with many unique member names.
+        var utf8ByID: [InternedString: [UInt8]] = [:]
+        func encodedBytes(_ id: InternedString) -> [UInt8] {
+            if let bytes = utf8ByID[id] { return bytes }
+            let bytes = Array(interner.resolve(id).utf8)
+            if !bytes.isEmpty, utf8ByID.count < 4096 {
+                utf8ByID[id] = bytes
+            }
+            return bytes
+        }
+        // The existing sort and wire order still compare exact UTF-8 bytes.
         let sortedKeys = keys.map { key in
             EncodedKey(
-                owner: key.ownerFQName.map { Array(interner.resolve($0).utf8) },
-                name: Array(interner.resolve(key.name).utf8),
+                owner: key.ownerFQName.map(encodedBytes),
+                name: encodedBytes(key.name),
                 arity: key.arity
             )
         }.sorted { lhs, rhs in
