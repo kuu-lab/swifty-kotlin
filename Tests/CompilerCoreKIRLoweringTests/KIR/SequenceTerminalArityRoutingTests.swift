@@ -31,7 +31,6 @@ struct SequenceTerminalArityRoutingTests {
                 receiverExpr: receiver,
                 receiverType: receiverType,
                 argumentCount: arity,
-                sourceArgumentCount: arity,
                 sema: fixture.ctx,
                 interner: interner
             )
