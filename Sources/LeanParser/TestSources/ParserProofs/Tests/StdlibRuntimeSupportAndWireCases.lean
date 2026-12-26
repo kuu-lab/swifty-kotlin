@@ -3,9 +3,32 @@ import ParserProofs.Runtime.DescriptionTransport
 import ParserProofs.Runtime.FlowArgumentToCollect
 import ParserProofs.Runtime.ImplicitItUsage
 import ParserProofs.Runtime.StdlibRuntimeSupportRuntime
+import ParserProofs.Runtime.SamWithReceiverPluginRuntime
 import ParserProofs.StdlibRuntimeSupport
 
 section
+
+section
+
+/-! ## SAM plugin byte decoding -/
+
+namespace ParserProofs.Tests.SamPluginTransport
+
+open ParserProofs.Runtime.DescriptionTransport (pushStringFrame pushU64LE)
+open ParserProofs.Runtime.PluginSelection
+
+example : readWord (pushU64LE (ByteArray.mk #[0xAA]) 0xFEDCBA9876543210) 1 =
+    some (0xFEDCBA9876543210, 9) := by decide
+example : readWord (ByteArray.mk #[0,1,2,3,4,5,6]) 0 = none := by decide
+example : readWord ByteArray.empty 0xFFFFFFFF = none := by decide
+example : readString (pushStringFrame (ByteArray.mk #[0xAA]) "日本語") 1 =
+    some ("日本語", 18) := by decide
+example : readString (pushU64LE ByteArray.empty 1 ++ ByteArray.mk #[0xFF]) 0 = none := by decide
+example : readString (pushU64LE ByteArray.empty 0xFFFFFFFFFFFFFFFF) 0 = none := by decide
+
+end ParserProofs.Tests.SamPluginTransport
+
+end
 
 /- Original test module: StdlibRuntimeSupportCases. -/
 
@@ -222,6 +245,28 @@ example : readOptionalString (pushStringFrame (pushU64LE ByteArray.empty 1) "ok"
 
 example : readOptionalString (pushU64LE ByteArray.empty 2) 0 = none := by decide +kernel
 
+example : readMany (readU64 ByteArray.empty) 0 13 = some ([], 13) := by decide +kernel
+
+example :
+    let bytes := pushU64LE (pushU64LE (ByteArray.mk #[0xAA]) 7) 42
+    readMany (readU64 bytes) 2 1 = some ([7, 42], 17) := by decide +kernel
+
+example :
+    let bytes := pushU64LE ByteArray.empty 7 ++ ByteArray.mk #[0xAA]
+    readMany (readU64 bytes) 2 0 = none := by decide +kernel
+
+example : readMany (readU64 ByteArray.empty) 0x10000000 0 = none := by decide +kernel
+
+example :
+    ParserProofs.Runtime.BundledPredeclare.readTextList [0xFF] 0 = some ([], [0xFF]) := by decide
+
+example :
+    ParserProofs.Runtime.BundledPredeclare.readTextList
+      [1,0,0,0,65,2,0,0,0,66,67,0xFF] 2 = some ([[65], [66,67]], [0xFF]) := by decide
+
+example :
+    ParserProofs.Runtime.BundledPredeclare.readTextList [1,0,0,0,65,2,0,0,0,66] 2 = none := by decide
+
 example : readStrings ByteArray.empty 0 0 = some ([], 0) := by decide +kernel
 
 example :
@@ -231,6 +276,16 @@ example :
 example : readStrings (pushU64LE ByteArray.empty 0) 0 0x10000000 = none := by decide +kernel
 
 example : readStringList (pushU64LE ByteArray.empty 0x10000000) 0 = none := by decide +kernel
+
+example : appendPacked #[] ByteArray.empty = #[] := by decide +kernel
+example : appendPacked #[7, 42] ByteArray.empty = #[7, 42] := by decide +kernel
+example : appendPacked #[7, 42] (ByteArray.mk #[0xFF]) = #[7, 42, 0xFF] := by decide +kernel
+example : appendPacked #[] (ByteArray.mk #[1,2,3,4,5,6,7,8]) =
+    #[0x0807060504030201] := by decide +kernel
+example : appendPacked #[0xFFFFFFFFFFFFFFFF] (ByteArray.mk #[1,2,3,4,5,6,7,8,9]) =
+    #[0xFFFFFFFFFFFFFFFF, 0x0807060504030201, 9] := by decide +kernel
+example : appendPacked (appendPacked #[7] (ByteArray.mk #[1,2])) (ByteArray.mk #[3]) =
+    #[7, 0x0201, 3] := by decide +kernel
 
 example : packByteArray ByteArray.empty = #[0] := by decide +kernel
 example : packByteArray (ByteArray.mk #[0x42]) = #[1, 0x42] := by decide +kernel

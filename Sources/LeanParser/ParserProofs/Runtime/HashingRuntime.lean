@@ -1,4 +1,5 @@
 import ParserProofs.Hashing
+import ParserProofs.Runtime.DescriptionTransport
 import Std.Data.HashMap
 
 /-
@@ -106,14 +107,10 @@ private def decode (input : Input) : Option (Array ByteArray) := do
   let mut offset := 0
   let mut parts := #[]
   for _ in [:input.partCount.toNat] do
-    if offset + 8 > input.bytes.size then failure
-    let mut length : UInt64 := 0
-    for i in [:8] do
-      length := length ||| (input.bytes[offset + i]!.toUInt64 <<< UInt64.ofNat (8 * i))
-    offset := offset + 8
-    let stop := offset + length.toNat
+    let (length, start) ← DescriptionTransport.readU64 input.bytes offset
+    let stop := start + length
     if stop > input.bytes.size then failure
-    parts := parts.push ⟨input.bytes.data.extract offset stop⟩
+    parts := parts.push ⟨input.bytes.data.extract start stop⟩
     offset := stop
   if offset != input.bytes.size then none else some parts
 
@@ -201,7 +198,6 @@ def run (input : ScanInput) : ScanResult := Id.run do
   out := out.push (UInt64.ofNat labelCount)
 
   let mut exprMap : Std.HashMap Nat Nat := {}
-  let mut exprNext : Nat := 0
   for i in [0:exprCount] do
     let off := i * 4
     if off + 4 > totalBytes then
@@ -218,16 +214,14 @@ def run (input : ScanInput) : ScanResult := Id.run do
         out := out.push (UInt64.ofNat num)
         out := out.push 0
       | none =>
-        let num := exprNext
+        let num := exprMap.size
         exprMap := exprMap.insert raw num
-        exprNext := exprNext + 1
         out := out.push 0
         out := out.push (UInt64.ofNat num)
         out := out.push 1
 
   let labelBase := exprCount * 4
   let mut labelMap : Std.HashMap Nat Nat := {}
-  let mut labelNext : Nat := 0
   for i in [0:labelCount] do
     let off := labelBase + i * 4
     if off + 4 > totalBytes then
@@ -238,9 +232,8 @@ def run (input : ScanInput) : ScanResult := Id.run do
       out := out.push (UInt64.ofNat num)
       out := out.push 0
     | none =>
-      let num := labelNext
+      let num := labelMap.size
       labelMap := labelMap.insert raw num
-      labelNext := labelNext + 1
       out := out.push (UInt64.ofNat num)
       out := out.push 1
 

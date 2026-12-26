@@ -303,10 +303,6 @@ private struct RuntimeWeakLiteralBox {
 private struct LiteralByteKey: Hashable {
     let bytes: [UInt8]
 
-    static func == (lhs: LiteralByteKey, rhs: LiteralByteKey) -> Bool {
-        lhs.bytes == rhs.bytes
-    }
-
     func hash(into hasher: inout Hasher) {
         bytes.withUnsafeBytes { hasher.combine(bytes: $0) }
     }

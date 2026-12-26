@@ -118,6 +118,37 @@ func kirInterfacePropertyGetterSlot(
         .slot
 }
 
+private func kirDeclaredOverrideProperty(
+    fqName: [InternedString],
+    owner: SymbolID,
+    sema: SemaModule
+) -> SymbolID? {
+    for candidate in sema.symbols.lookupAll(fqName: fqName) {
+        guard let candidateSym = sema.symbols.symbol(candidate),
+              candidateSym.kind == .property,
+              sema.symbols.parentSymbol(for: candidate) == owner
+        else {
+            continue
+        }
+        // A `private` member never overrides, so it cannot implement an
+        // interface member — e.g. `C`'s `private val c` must not fill
+        // `A.c`'s itable slot (kt2477).
+        if candidateSym.visibility == .private {
+            continue
+        }
+        // A `static` member never dispatches on an instance: the
+        // compiler-provided `E.entries` EnumEntries stub shares the enum
+        // class's fqName scope but is not an `I.entries` implementation —
+        // its accessor has no KIR body, so registering it leaves a
+        // dangling `__itable_impl_` reference at link time (KUU-3807).
+        if candidateSym.flags.contains(.static) {
+            continue
+        }
+        return candidate
+    }
+    return nil
+}
+
 func kirFindOverridePropertyGetter(
     for interfaceProperty: SymbolID,
     in nominalSymbol: SymbolID,
@@ -137,27 +168,7 @@ func kirFindOverridePropertyGetter(
     while let nominal = current, visited.insert(nominal).inserted {
         guard let ownerSym = sema.symbols.symbol(nominal) else { break }
         let overrideFQName = ownerSym.fqName + [propertySym.name]
-        for candidate in sema.symbols.lookupAll(fqName: overrideFQName) {
-            guard let candidateSym = sema.symbols.symbol(candidate),
-                  candidateSym.kind == .property,
-                  sema.symbols.parentSymbol(for: candidate) == nominal
-            else {
-                continue
-            }
-            // A `private` member never overrides, so it cannot implement an
-            // interface member — e.g. `C`'s `private val c` must not fill
-            // `A.c`'s itable slot (kt2477).
-            if candidateSym.visibility == .private {
-                continue
-            }
-            // A `static` member never dispatches on an instance: the
-            // compiler-provided `E.entries` EnumEntries stub shares the enum
-            // class's fqName scope but is not an `I.entries` implementation —
-            // its accessor has no KIR body, so registering it leaves a
-            // dangling `__itable_impl_` reference at link time (KUU-3807).
-            if candidateSym.flags.contains(.static) {
-                continue
-            }
+        if let candidate = kirDeclaredOverrideProperty(fqName: overrideFQName, owner: nominal, sema: sema) {
             return sema.symbols.extensionPropertyGetterAccessor(for: candidate)
                 ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: candidate)
         }
@@ -245,23 +256,10 @@ private func kirFindOverridePropertyGetter(
         return nil
     }
     let overrideFQName = ownerSym.fqName + [propertyName]
-    for candidate in sema.symbols.lookupAll(fqName: overrideFQName) {
-        guard let candidateSym = sema.symbols.symbol(candidate),
-              candidateSym.kind == .property,
-              sema.symbols.parentSymbol(for: candidate) == nominalSymbol
-        else {
-            continue
-        }
-        if candidateSym.visibility == .private {
-            continue
-        }
-        if candidateSym.flags.contains(.static) {
-            continue
-        }
-        return sema.symbols.extensionPropertyGetterAccessor(for: candidate)
-            ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: candidate)
-    }
-    return nil
+    guard let candidate = kirDeclaredOverrideProperty(fqName: overrideFQName, owner: nominalSymbol, sema: sema)
+    else { return nil }
+    return sema.symbols.extensionPropertyGetterAccessor(for: candidate)
+        ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: candidate)
 }
 
 /// dispatch, paired with the itable slot each setter occupies. Setter slots
@@ -303,19 +301,7 @@ func kirFindOverridePropertySetter(
     while let nominal = current, visited.insert(nominal).inserted {
         guard let ownerSym = sema.symbols.symbol(nominal) else { break }
         let overrideFQName = ownerSym.fqName + [propertySym.name]
-        for candidate in sema.symbols.lookupAll(fqName: overrideFQName) {
-            guard let candidateSym = sema.symbols.symbol(candidate),
-                  candidateSym.kind == .property,
-                  sema.symbols.parentSymbol(for: candidate) == nominal
-            else {
-                continue
-            }
-            if candidateSym.visibility == .private {
-                continue
-            }
-            if candidateSym.flags.contains(.static) {
-                continue
-            }
+        if let candidate = kirDeclaredOverrideProperty(fqName: overrideFQName, owner: nominal, sema: sema) {
             return sema.symbols.extensionPropertySetterAccessor(for: candidate)
                 ?? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: candidate)
         }

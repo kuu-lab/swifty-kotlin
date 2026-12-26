@@ -39,7 +39,7 @@ public func __kk_input_stream_read_range(
         if let array, let copied = input.readByteArrayRange(into: array, offset: offset, count: count) {
             return copied
         }
-        if count == 0 { return 0 }
+        if count == 0 { return input.emptyReadResult() }
         if let chunked = input as? RuntimeChunkedInputStream {
             let chunk = chunked.readChunk(count)
             for (index, value) in chunk.enumerated() {
