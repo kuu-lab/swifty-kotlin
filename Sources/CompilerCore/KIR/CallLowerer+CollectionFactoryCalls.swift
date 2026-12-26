@@ -392,13 +392,7 @@ extension CallLowerer {
         }).first else {
             return nil
         }
-        let erasedFunctionType = FunctionType(
-            receiver: concreteFunctionType.receiver.map { _ in sema.types.anyType },
-            params: concreteFunctionType.params.map { _ in sema.types.anyType },
-            returnType: sema.types.anyType,
-            isSuspend: concreteFunctionType.isSuspend,
-            isCallableReference: concreteFunctionType.isCallableReference
-        )
+        let erasedFunctionType = concreteFunctionType.erasedForCallableValueABI(to: sema.types.anyType)
         return materializeFunctionValueArgument(
             loweredArgID: argID,
             argExprID: sourceArgExprID,
