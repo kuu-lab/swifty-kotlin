@@ -120,19 +120,6 @@ func runtimeElementToString(_ elem: Int, outThrown: UnsafeMutablePointer<Int>?) 
         let third = runtimeElementToString(tripleBox.thirdValue)
         return "(\(first), \(second), \(third))"
     }
-    if let rangeBox = tryCast(ptr, to: RuntimeRangeBox.self) {
-        let first = runtimeElementToString(rangeBox.first)
-        let last = runtimeElementToString(rangeBox.last)
-        if !rangeBox.kind.isProgression {
-            return "\(first)..\(last)"
-        } else if rangeBox.step == -1 {
-            return "\(first) downTo \(last) step 1"
-        } else if rangeBox.step < 0 {
-            return "\(first) downTo \(last) step \(-rangeBox.step)"
-        } else {
-            return "\(first)..\(last) step \(rangeBox.step)"
-        }
-    }
     if let rangeBox = tryCast(ptr, to: RuntimeDoubleRangeBox.self) {
         let separator = rangeBox.endExclusive ? "..<" : ".."
         return "\(runtimeFormatFloatingPoint(rangeBox.first))\(separator)\(runtimeFormatFloatingPoint(rangeBox.last))"

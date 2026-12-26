@@ -11,6 +11,14 @@ struct FlowArgumentClosureLoweringTests {
         #expect(containsFlowEmitBridge(rewritten, interner: interner))
     }
 
+    @Test(arguments: ["kk_array_set", "kk_coroutine_launcher_arg_set", "writeOpaque"])
+    func reverseCopyChainPreservesTheCallbackSeedAndContainerWriteRules(writeCallee: String) throws {
+        let (rewritten, interner) = try lowerContainerSeededGraph(
+            writeCallee: writeCallee, reverseCopyChain: true
+        )
+        #expect(containsFlowEmitBridge(rewritten, interner: interner) == (writeCallee != "writeOpaque"))
+    }
+
     @Test
     func loweringDoesNotSeedThroughOrdinaryThreeArgumentWrites() throws {
         let (rewritten, interner) = try lowerContainerSeededGraph(writeCallee: "writeOpaque")
@@ -33,7 +41,9 @@ struct FlowArgumentClosureLoweringTests {
         }
     }
 
-    private func lowerContainerSeededGraph(writeCallee: String, seedCallee: String = "flow") throws -> (KIRFunction, StringInterner) {
+    private func lowerContainerSeededGraph(
+        writeCallee: String, seedCallee: String = "flow", reverseCopyChain: Bool = false
+    ) throws -> (KIRFunction, StringInterner) {
         let interner = StringInterner()
         let arena = KIRArena()
         let callbackSymbol = SymbolID(rawValue: 20)
@@ -47,9 +57,20 @@ struct FlowArgumentClosureLoweringTests {
         let zero = arena.appendExpr(.intLiteral(0))
         let emitted = arena.appendExpr(.intLiteral(7))
 
-        let ownerBody: [KIRInstruction] = [
+        var callbackInput = callbackSymbolExpr
+        var reverseCopies: [KIRInstruction] = []
+        if reverseCopyChain {
+            let firstAlias = arena.appendTemporary()
+            let secondAlias = arena.appendTemporary()
+            reverseCopies = [
+                .copy(from: firstAlias, to: secondAlias),
+                .copy(from: callbackSymbolExpr, to: firstAlias),
+            ]
+            callbackInput = secondAlias
+        }
+        let ownerBody: [KIRInstruction] = reverseCopies + [
             .constValue(result: callbackSymbolExpr, value: .symbolRef(callbackSymbol)),
-            .call(callee: interner.intern("produceCallback"), arguments: [callbackSymbolExpr],
+            .call(callee: interner.intern("produceCallback"), arguments: [callbackInput],
                   result: producedCallback, canThrow: false),
             .copy(from: producedCallback, to: callbackAlias),
             .call(callee: interner.intern(writeCallee), arguments: [container, zero, callbackAlias],

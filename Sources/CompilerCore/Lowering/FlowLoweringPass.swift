@@ -141,6 +141,35 @@ final class FlowLoweringPass: LoweringPass {
                 return expr
             }
 
+            func emitTerminalIfApplicable(
+                callee: InternedString,
+                flow: @autoclosure () -> KIRExprID?,
+                result: KIRExprID?
+            ) -> Bool {
+                let runtimeCallee: InternedString
+                let canThrow: Bool
+                if callee == toListName {
+                    runtimeCallee = kkFlowToListName
+                    canThrow = false
+                } else if callee == firstName {
+                    runtimeCallee = kkFlowFirstName
+                    canThrow = false
+                } else if callee == singleName {
+                    runtimeCallee = kkFlowSingleName
+                    canThrow = true
+                } else {
+                    return false
+                }
+                guard let flow = flow(), flowExprIDs.contains(flow.rawValue) else { return false }
+                loweredBody.append(.call(
+                    callee: runtimeCallee,
+                    arguments: [flow, appendIntConstant(0)],
+                    result: result,
+                    canThrow: canThrow
+                ))
+                return true
+            }
+
             // KSP-499 Stage 3: a call to a *source-level* operator name
             // (map/filter/toList/collect/flow/...) that Sema already resolved
             // to a real declared symbol, including an imported bundled
@@ -338,42 +367,7 @@ final class FlowLoweringPass: LoweringPass {
                         continue
                     }
 
-                    if callee == toListName,
-                       arguments.count == 1,
-                       flowExprIDs.contains(arguments[0].rawValue)
-                    {
-                        loweredBody.append(.call(
-                            callee: kkFlowToListName,
-                            arguments: [arguments[0], appendIntConstant(0)],
-                            result: result,
-                            canThrow: false
-                        ))
-                        continue
-                    }
-
-                    if callee == firstName,
-                       arguments.count == 1,
-                       flowExprIDs.contains(arguments[0].rawValue)
-                    {
-                        loweredBody.append(.call(
-                            callee: kkFlowFirstName,
-                            arguments: [arguments[0], appendIntConstant(0)],
-                            result: result,
-                            canThrow: false
-                        ))
-                        continue
-                    }
-
-                    if callee == singleName,
-                       arguments.count == 1,
-                       flowExprIDs.contains(arguments[0].rawValue)
-                    {
-                        loweredBody.append(.call(
-                            callee: kkFlowSingleName,
-                            arguments: [arguments[0], appendIntConstant(0)],
-                            result: result,
-                            canThrow: true
-                        ))
+                    if emitTerminalIfApplicable(callee: callee, flow: arguments.count == 1 ? arguments[0] : nil, result: result) {
                         continue
                     }
 
@@ -502,42 +496,7 @@ final class FlowLoweringPass: LoweringPass {
                         continue
                     }
 
-                    if callee == toListName,
-                       arguments.isEmpty,
-                       flowExprIDs.contains(receiver.rawValue)
-                    {
-                        loweredBody.append(.call(
-                            callee: kkFlowToListName,
-                            arguments: [receiver, appendIntConstant(0)],
-                            result: result,
-                            canThrow: false
-                        ))
-                        continue
-                    }
-
-                    if callee == firstName,
-                       arguments.isEmpty,
-                       flowExprIDs.contains(receiver.rawValue)
-                    {
-                        loweredBody.append(.call(
-                            callee: kkFlowFirstName,
-                            arguments: [receiver, appendIntConstant(0)],
-                            result: result,
-                            canThrow: false
-                        ))
-                        continue
-                    }
-
-                    if callee == singleName,
-                       arguments.isEmpty,
-                       flowExprIDs.contains(receiver.rawValue)
-                    {
-                        loweredBody.append(.call(
-                            callee: kkFlowSingleName,
-                            arguments: [receiver, appendIntConstant(0)],
-                            result: result,
-                            canThrow: true
-                        ))
+                    if emitTerminalIfApplicable(callee: callee, flow: arguments.isEmpty ? receiver : nil, result: result) {
                         continue
                     }
 

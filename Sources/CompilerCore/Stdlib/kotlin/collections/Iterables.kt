@@ -147,14 +147,6 @@ public inline fun <K, V> Iterable<K>.associateWith(valueSelector: (K) -> V): Map
     return result as Map<K, V>
 }
 
-public fun <T> Iterable<Iterable<T>>.flatten(): List<T> {
-    val result = mutableListOf<T>()
-    for (element in this) {
-        for (nestedElement in element) result.add(nestedElement)
-    }
-    return result
-}
-
 @Suppress("UNCHECKED_CAST")
 public inline fun <T, K> Iterable<T>.groupBy(keySelector: (T) -> K): Map<K, List<T>> {
     val result = mutableMapOf<K, MutableList<T>>()
@@ -190,45 +182,6 @@ public inline fun <T, K, V> Iterable<T>.groupBy(
         }
     }
     return result as Map<K, List<V>>
-}
-
-@IgnorableReturnValue
-public inline fun <T, K, M : MutableMap<in K, MutableList<T>>> Iterable<T>.groupByTo(
-    destination: M,
-    keySelector: (T) -> K
-): M {
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<T>()
-            bucket.add(element)
-            destination[key] = bucket
-        } else {
-            existing.add(element)
-        }
-    }
-    return destination
-}
-
-@IgnorableReturnValue
-public inline fun <T, K, V, M : MutableMap<in K, MutableList<V>>> Iterable<T>.groupByTo(
-    destination: M,
-    keySelector: (T) -> K,
-    valueTransform: (T) -> V
-): M {
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<V>()
-            bucket.add(valueTransform(element))
-            destination[key] = bucket
-        } else {
-            existing.add(valueTransform(element))
-        }
-    }
-    return destination
 }
 
 // KSP-974: Keep the Iterable and Sequence inner-result overloads distinct so
@@ -334,34 +287,6 @@ public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapIndexed
     return destination
 }
 
-@IgnorableReturnValue
-public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapTo(
-    destination: C,
-    transform: (T) -> Iterable<R>
-): C {
-    for (element in this) {
-        val nestedIterator = transform(element).iterator()
-        while (nestedIterator.hasNext()) destination.add(nestedIterator.next())
-    }
-    return destination
-}
-
-@SinceKotlin("1.4")
-@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
-@OverloadResolutionByLambdaReturnType
-@kotlin.jvm.JvmName("flatMapSequenceTo")
-@IgnorableReturnValue
-public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapTo(
-    destination: C,
-    transform: (T) -> Sequence<R>
-): C {
-    for (element in this) {
-        val nestedIterator = transform(element).iterator()
-        while (nestedIterator.hasNext()) destination.add(nestedIterator.next())
-    }
-    return destination
-}
-
 @Suppress("UNCHECKED_CAST")
 public fun <K, V> Iterable<Pair<K, V>>.toMap(): Map<K, V> {
     val result = mutableMapOf<K, V>()
@@ -422,9 +347,8 @@ public fun <T> Iterable<T>.last(): T {
     return last as T
 }
 
-private fun checkAverageCountOverflow(count: Int): Int {
+private fun checkAverageCountOverflow(count: Int) {
     if (count < 0) throw ArithmeticException("Count overflow has happened.")
-    return count
 }
 
 @kotlin.jvm.JvmName("averageOfByte")
@@ -800,7 +724,6 @@ public inline fun <T> Iterable<T>.singleOrNull(predicate: (T) -> Boolean): T? {
             found = true
         }
     }
-    if (!found) return null
     return single
 }
 
@@ -930,20 +853,15 @@ internal fun <T, A : Appendable> appendJoinToAppendablePlain(
 ): A {
     buffer.append(prefix.toString())
     var count = 0
-    var hasMore = false
     while (iterator.hasNext()) {
         val element = iterator.next()
+        if (count > 0) buffer.append(separator.toString())
         if (limit >= 0 && count >= limit) {
-            hasMore = true
+            buffer.append(truncated.toString())
             break
         }
-        if (count > 0) buffer.append(separator.toString())
         buffer.append(element.toString())
         count++
-    }
-    if (hasMore) {
-        if (count > 0) buffer.append(separator.toString())
-        buffer.append(truncated.toString())
     }
     buffer.append(postfix.toString())
     return buffer
@@ -961,20 +879,15 @@ internal fun <T, A : Appendable> appendJoinToAppendableTransform(
 ): A {
     buffer.append(prefix.toString())
     var count = 0
-    var hasMore = false
     while (iterator.hasNext()) {
         val element = iterator.next()
+        if (count > 0) buffer.append(separator.toString())
         if (limit >= 0 && count >= limit) {
-            hasMore = true
+            buffer.append(truncated.toString())
             break
         }
-        if (count > 0) buffer.append(separator.toString())
         buffer.append(transform(element).toString())
         count++
-    }
-    if (hasMore) {
-        if (count > 0) buffer.append(separator.toString())
-        buffer.append(truncated.toString())
     }
     buffer.append(postfix.toString())
     return buffer

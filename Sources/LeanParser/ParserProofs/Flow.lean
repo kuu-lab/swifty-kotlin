@@ -1,5 +1,6 @@
 import Std.Data.HashMap
 import Std.Data.HashSet
+import ParserProofs.CoroutineGC
 
 set_option warningAsError true
 
@@ -346,153 +347,51 @@ inductive BackwardReachable (input : Input) : Nat → Prop where
   | edge : BackwardReachable input source → target ∈ dependenciesAt input source →
       target < input.nodeCount → BackwardReachable input target
 
-private def Marked (visited : Array Bool) (node : Nat) : Prop :=
-  visited[node]? = some true
+private def dependencyGraph (input : Input) : CoroutineReachability.Graph :=
+  Array.ofFn fun (node : Fin input.nodeCount) => dependenciesAt input node.val
 
-private def Covered (pending : List Nat) (visited : Array Bool) (node : Nat) : Prop :=
-  Marked visited node ∨ node ∈ pending
+private theorem dependencyGraph_size (input : Input) :
+    (dependencyGraph input).size = input.nodeCount := by simp [dependencyGraph]
 
-private theorem mark_decreases {visited : Array Bool} {node : Nat}
-    (bound : node < visited.size) (unseen : visited[node] = false) :
-    (visited.set node true).count false < visited.count false := by
-  have positive : 1 ≤ visited.count false := by
-    simpa only [unseen, beq_self_eq_true, ite_true] using Array.boole_getElem_le_count (a := false) bound
-  rw [Array.count_set bound]
-  change visited.count false - (if (visited[node] == false) then 1 else 0) + 0 < visited.count false
-  simp only [unseen, beq_self_eq_true, ite_true, Nat.add_zero]
-  omega
+private theorem dependencyGraph_successors (input : Input) {node : Nat}
+    (bound : node < input.nodeCount) :
+    CoroutineReachability.successors (dependencyGraph input) node = dependenciesAt input node := by
+  simp [CoroutineReachability.successors, dependencyGraph, bound]
 
--- Expanding a node removes one false mark. Skipping a repeat removes one work item.
-private def visit (input : Input) (pending : List Nat) (visited : Array Bool) : Array Bool :=
-  match pending with
-  | [] => visited
-  | node :: rest =>
-    if bound : node < visited.size then
-      if unseen : visited[node] = false then
-        visit input (dependenciesAt input node ++ rest) (visited.set node true)
-      else
-        visit input rest visited
-    else
-      visit input rest visited
-termination_by (visited.count false, pending.length)
-decreasing_by
-  · exact Prod.Lex.left _ _ (mark_decreases bound unseen)
-  · exact Prod.Lex.right _ (by simp)
-  · exact Prod.Lex.right _ (by simp)
-
-private structure Invariant (input : Input) (pending : List Nat) (visited : Array Bool) : Prop where
-  size : visited.size = input.nodeCount
-  seeds : ∀ seed, seed ∈ input.seeds → seed < input.nodeCount → Covered pending visited seed
-  sound : ∀ {node}, Covered pending visited node → node < input.nodeCount → BackwardReachable input node
-  closed : ∀ {source target}, Marked visited source → target ∈ dependenciesAt input source →
-    target < input.nodeCount → Covered pending visited target
-
-private theorem marked_set {visited : Array Bool} {node other : Nat}
-    (bound : node < visited.size) :
-    Marked (visited.set node true) other ↔ other = node ∨ Marked visited other := by
-  by_cases equal : other = node
-  · subst other
-    simp [Marked, bound]
-  · simp [Marked, Array.getElem?_set_ne bound (Ne.symm equal), equal]
-
-private theorem Invariant.expand {input : Input} {node : Nat} {rest : List Nat} {visited : Array Bool}
-    (inv : Invariant input (node :: rest) visited) (bound : node < visited.size) :
-    Invariant input (dependenciesAt input node ++ rest) (visited.set node true) := by
-  have advance {other : Nat} (covered : Covered (node :: rest) visited other) :
-      Covered (dependenciesAt input node ++ rest) (visited.set node true) other := by
-    simp only [Covered, marked_set bound, List.mem_cons, List.mem_append] at *
-    rcases covered with marked | equal | pending
-    · exact Or.inl (Or.inr marked)
-    · exact Or.inl (Or.inl equal)
-    · exact Or.inr (Or.inr pending)
-  have reached : BackwardReachable input node :=
-    inv.sound (Or.inr (by simp)) (inv.size ▸ bound)
-  refine ⟨by simpa using inv.size, fun seed hSeed hBound => advance (inv.seeds seed hSeed hBound), ?_, ?_⟩
-  · intro other covered valid
-    simp only [Covered, marked_set bound, List.mem_append] at covered
-    rcases covered with (equal | marked) | edge | pending
-    · exact equal ▸ reached
-    · exact inv.sound (Or.inl marked) valid
-    · exact .edge reached edge valid
-    · exact inv.sound (Or.inr (List.mem_cons_of_mem _ pending)) valid
-  · intro source target marked edge valid
-    rcases (marked_set bound).mp marked with equal | old
-    · exact Or.inr (List.mem_append_left _ (equal ▸ edge))
-    · exact advance (inv.closed old edge valid)
-
-private theorem Invariant.skip {input : Input} {node : Nat} {rest : List Nat} {visited : Array Bool}
-    (inv : Invariant input (node :: rest) visited)
-    (already : node < input.nodeCount → Marked visited node) : Invariant input rest visited := by
-  have discard {other : Nat} (valid : other < input.nodeCount)
-      (covered : Covered (node :: rest) visited other) : Covered rest visited other := by
-    rcases covered with marked | pending
-    · exact Or.inl marked
-    · rcases List.mem_cons.mp pending with equal | tail
-      · exact Or.inl (equal ▸ already (equal ▸ valid))
-      · exact Or.inr tail
-  refine ⟨inv.size, fun seed hSeed hBound => discard hBound (inv.seeds seed hSeed hBound), ?_, ?_⟩
-  · intro other covered valid
-    rcases covered with marked | pending
-    · exact inv.sound (Or.inl marked) valid
-    · exact inv.sound (Or.inr (List.mem_cons_of_mem _ pending)) valid
-  · intro source target marked edge valid
-    exact discard valid (inv.closed marked edge valid)
-
-private theorem visit_invariant (input : Input) (pending : List Nat) (visited : Array Bool) :
-    Invariant input pending visited → Invariant input [] (visit input pending visited) := by
-  fun_induction visit with
-  | case1 visited => exact id
-  | case2 visited node rest bound unseen ih =>
-    intro inv
-    exact ih (inv.expand bound)
-  | case3 visited node rest bound seen ih =>
-    intro inv
-    have marked := Bool.of_not_eq_false seen
-    exact ih (inv.skip (fun _ => by simpa [Marked, bound] using marked))
-  | case4 visited node rest bound ih =>
-    intro inv
-    exact ih (inv.skip (fun valid => (bound (inv.size.symm ▸ valid)).elim))
-
-private def initial (input : Input) : Array Bool :=
-  Array.replicate input.nodeCount false
-
-private theorem initial_invariant (input : Input) (valid : Valid input) :
-    Invariant input input.seeds (initial input) := by
-  refine ⟨by simp [initial], fun seed hSeed _ => Or.inr hSeed, ?_, ?_⟩
-  · intro node covered bound
-    rcases covered with marked | pending
-    · simp [Marked, initial, bound] at marked
-    · exact .seed pending (valid.1 node pending)
-  · intro source target marked
-    by_cases sourceBound : source < input.nodeCount
-    · simp [Marked, initial, sourceBound] at marked
-    · simp [Marked, initial, sourceBound] at marked
+private theorem backwardReachable_iff {input : Input} {node : Nat} :
+    BackwardReachable input node ↔
+      CoroutineReachability.ReachableFrom (dependencyGraph input) input.seeds node := by
+  constructor
+  · intro h
+    induction h with
+    | seed member bound =>
+      exact .root member (by simpa [dependencyGraph_size] using bound)
+    | @edge source target reached edge bound ih =>
+      have sourceBound : source < input.nodeCount := by cases reached <;> assumption
+      exact .edge ih ((dependencyGraph_successors input sourceBound).symm ▸ edge)
+        (by simpa [dependencyGraph_size] using bound)
+  · intro h
+    induction h with
+    | root member bound =>
+      exact .seed member (by simpa [dependencyGraph_size] using bound)
+    | @edge source target reached edge bound ih =>
+      have sourceBound : source < input.nodeCount := by cases ih <;> assumption
+      exact .edge ih ((dependencyGraph_successors input sourceBound) ▸ edge)
+        (by simpa [dependencyGraph_size] using bound)
 
 def reachableNodes (input : Input) : List Nat :=
-  let visited := visit input input.seeds (initial input)
+  let visited := CoroutineReachability.reachableMask (dependencyGraph input) input.seeds
   (List.range input.nodeCount).filter fun node => visited[node]?.getD false
 
-theorem mem_reachableNodes {input : Input} {node : Nat} (valid : Valid input) :
+theorem mem_reachableNodes {input : Input} {node : Nat} (_valid : Valid input) :
     node ∈ reachableNodes input ↔ BackwardReachable input node := by
-  have inv := visit_invariant input input.seeds (initial input) (initial_invariant input valid)
-  have mark_iff {i : Nat} (inBounds : i < input.nodeCount) :
-      (visit input input.seeds (initial input))[i]?.getD false = true ↔
-      Marked (visit input input.seeds (initial input)) i := by
-    simp [Marked, show i < (visit input input.seeds (initial input)).size from inv.size.symm ▸ inBounds]
-  simp only [reachableNodes, List.mem_filter, List.mem_range]
+  simp only [reachableNodes, List.mem_filter, List.mem_range, CoroutineReachability.mem_reachableMask]
+  rw [← backwardReachable_iff]
   constructor
-  · rintro ⟨inBounds, mark⟩
-    exact inv.sound (Or.inl ((mark_iff inBounds).mp mark)) inBounds
-  · intro reached
-    have closed {i : Nat} (h : BackwardReachable input i) :
-        i < input.nodeCount ∧ Marked (visit input input.seeds (initial input)) i := by
-      induction h with
-      | seed hSeed hBound =>
-          exact ⟨hBound, by simpa [Covered] using inv.seeds _ hSeed hBound⟩
-      | edge _ edge targetBound ih =>
-          exact ⟨targetBound, by simpa [Covered] using inv.closed ih.2 edge targetBound⟩
-    obtain ⟨inBounds, marked⟩ := closed reached
-    exact ⟨inBounds, (mark_iff inBounds).mpr marked⟩
+  · exact And.right
+  · intro h
+    have bound : node < input.nodeCount := by cases h <;> assumption
+    exact ⟨bound, h⟩
 
 theorem reachableNodes_sorted (input : Input) : (reachableNodes input).Pairwise (· < ·) :=
   List.Pairwise.sublist List.filter_sublist List.pairwise_lt_range
@@ -608,34 +507,23 @@ def runtimeCollectLatest : UInt64 := 3
 def memberCollect : UInt64 := 4
 def memberCollectLatest : UInt64 := 5
 
+private def direct (target argumentCount : UInt64) : Plan :=
+  if argumentCount == 2 then ⟨target, appendEnvironment⟩
+  else if argumentCount == 3 then ⟨target, preserveArguments⟩
+  else noRewrite
+
+private def member (target argumentCount : UInt64) : Plan :=
+  if argumentCount == 1 then ⟨target, receiverAndDefaultEnvironment⟩ else noRewrite
+
 def route (input : Input) : Plan :=
   if !input.hasFlowHandle then noRewrite
-  else if input.operation == directCollect then
-    if input.hasRealDeclaration then noRewrite
-    else if input.argumentCount == 2 then ⟨collectTarget, appendEnvironment⟩
-    else if input.argumentCount == 3 then ⟨collectTarget, preserveArguments⟩
-    else noRewrite
-  else if input.operation == directCollectLatest then
-    if input.hasRealDeclaration then noRewrite
-    else if input.argumentCount == 2 then ⟨collectLatestTarget, appendEnvironment⟩
-    else if input.argumentCount == 3 then ⟨collectLatestTarget, preserveArguments⟩
-    else noRewrite
-  else if input.operation == runtimeCollect then
-    if input.argumentCount == 2 then ⟨collectTarget, appendEnvironment⟩
-    else if input.argumentCount == 3 then ⟨collectTarget, preserveArguments⟩
-    else noRewrite
-  else if input.operation == runtimeCollectLatest then
-    if input.argumentCount == 2 then ⟨collectLatestTarget, appendEnvironment⟩
-    else if input.argumentCount == 3 then ⟨collectLatestTarget, preserveArguments⟩
-    else noRewrite
-  else if input.operation == memberCollect then
-    if input.hasRealDeclaration then noRewrite
-    else if input.argumentCount == 1 then ⟨collectTarget, receiverAndDefaultEnvironment⟩
-    else noRewrite
-  else if input.operation == memberCollectLatest then
-    if input.hasRealDeclaration then noRewrite
-    else if input.argumentCount == 1 then ⟨collectLatestTarget, receiverAndDefaultEnvironment⟩
-    else noRewrite
+  else if input.operation == runtimeCollect then direct collectTarget input.argumentCount
+  else if input.operation == runtimeCollectLatest then direct collectLatestTarget input.argumentCount
+  else if input.hasRealDeclaration then noRewrite
+  else if input.operation == directCollect then direct collectTarget input.argumentCount
+  else if input.operation == directCollectLatest then direct collectLatestTarget input.argumentCount
+  else if input.operation == memberCollect then member collectTarget input.argumentCount
+  else if input.operation == memberCollectLatest then member collectLatestTarget input.argumentCount
   else noRewrite
 
 theorem missingFlowHandleDoesNotRewrite (input : Input) (missing : input.hasFlowHandle = false) :
@@ -644,11 +532,11 @@ theorem missingFlowHandleDoesNotRewrite (input : Input) (missing : input.hasFlow
 
 theorem sourceDeclaredCollectDoesNotRewrite (argumentCount : UInt64) :
     route ⟨directCollect, argumentCount, true, true⟩ = noRewrite := by
-  simp [route, directCollect]
+  simp [route, directCollect, runtimeCollect, runtimeCollectLatest]
 
 theorem sourceDeclaredCollectLatestDoesNotRewrite (argumentCount : UInt64) :
     route ⟨directCollectLatest, argumentCount, true, true⟩ = noRewrite := by
-  simp [route, directCollectLatest]
+  simp [route, directCollectLatest, runtimeCollect, runtimeCollectLatest]
 
 theorem sourceDeclaredMemberCollectDoesNotRewrite :
     route ⟨memberCollect, 1, true, true⟩ = noRewrite := by

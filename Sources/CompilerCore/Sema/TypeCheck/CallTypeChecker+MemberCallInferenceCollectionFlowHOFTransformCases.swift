@@ -8,6 +8,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             didReturnNil = true
             return nil
         }
+        if calleeName == knownNames.flatMap,
+           checker.requiresDeclaredListFlatMapShape(args: args, receiverType: receiverType, ctx: ctx)
+        {
+            didReturnNil = true
+            return nil
+        }
         switch calleeName {
         case knownNames.forEach, knownNames.flatMap,
              knownNames.flatMapIndexed, knownNames.count,
@@ -146,6 +152,13 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
                 }
 
+                }
+
+                if calleeName == knownNames.flatMap,
+                   checker.requiresDeclaredListFlatMapShape(args: args, receiverType: receiverType, ctx: ctx)
+                {
+                    didReturnNil = true
+                    return nil
                 switch calleeName {
                 case knownNames.forEach:
                     resultType = sema.types.unitType

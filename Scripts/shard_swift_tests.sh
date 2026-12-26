@@ -116,21 +116,17 @@ run_swift_test() {
 }
 
 run_filter_chunks() {
-    local total=$(( $# / 2 ))
+    local total=$#
     local chunk=1
-    local flag pattern
+    local pattern
     local chunk_status=0 first_failure=0
 
-    while (( $# > 0 )); do
-        flag="$1"
-        pattern="$2"
-        shift 2
-
+    for pattern in "$@"; do
         # SwiftPM 6.2 does not reliably combine repeated --filter flags,
         # so each chunk must run as its own swift test invocation.
         echo "shard_swift_tests.sh: running filter chunk ${chunk}/${total}." >&2
         chunk_status=0
-        run_swift_test "$flag" "$pattern" || chunk_status=$?
+        run_swift_test --filter "$pattern" || chunk_status=$?
         if (( chunk_status != 0 )); then
             # Respect ordinary callers' fail-fast behavior and runner
             # termination signals. A nightly backend shard should otherwise
@@ -162,14 +158,14 @@ chunk_alternations() {
     '
 }
 
-# Appends --filter args for each alternation chunk read from stdin, wrapped as
+# Appends a filter pattern for each alternation chunk read from stdin, wrapped as
 # "${prefix}(chunk)${suffix}", into the caller-named array.
 append_filter_chunks() {
     local prefix="$1" suffix="$2"
     local -n __out="$3"
     local chunk
     while IFS= read -r chunk; do
-        __out+=(--filter "${prefix}(${chunk})${suffix}")
+        __out+=("${prefix}(${chunk})${suffix}")
     done
 }
 
@@ -245,7 +241,7 @@ fi
 # ---------------------------------------------------------------------------
 if [[ "$mode" == "dynamic" ]]; then
     fast_build_list_args=()
-    kswiftk_append_fast_build_flags fast_build_list_args "$SCRIPT_DIR/.." list
+    kswiftk_append_fast_build_flags fast_build_list_args "$SCRIPT_DIR/.."
     echo "shard_swift_tests.sh: listing tests matching '$list_filter'..." >&2
     if [[ -n "$list_exclude" ]]; then
         echo "shard_swift_tests.sh: excluding tests matching '$list_exclude'." >&2
@@ -255,8 +251,8 @@ if [[ "$mode" == "dynamic" ]]; then
     test_list=""
     if ! test_list="$(
         swift test list --skip-build "${fast_build_list_args[@]}" "${list_product_arg[@]}" "${build_system_arg[@]}" \
-            | awk -v filter="$list_filter" -v exclude="$list_exclude" \
-                '$0 ~ filter && (exclude == "" || $0 !~ exclude) { print }' \
+            | SHARD_LIST_FILTER="$list_filter" SHARD_LIST_EXCLUDE="$list_exclude" awk \
+                '$0 ~ ENVIRON["SHARD_LIST_FILTER"] && (ENVIRON["SHARD_LIST_EXCLUDE"] == "" || $0 !~ ENVIRON["SHARD_LIST_EXCLUDE"]) { print }' \
             | sort
     )"; then
         echo "shard_swift_tests.sh: test discovery failed." >&2
@@ -334,7 +330,7 @@ if [[ "$mode" == "dynamic" ]]; then
     fi
     append_filter_chunks "^" "(/|\$)" filter_args <<< "$chunks"
 
-    echo "shard_swift_tests.sh: split into $(( ${#filter_args[@]} / 2 )) --filter chunks of up to $chunk_size tests each." >&2
+    echo "shard_swift_tests.sh: split into ${#filter_args[@]} --filter chunks of up to $chunk_size tests each." >&2
 
     run_filter_chunks "${filter_args[@]}"
     exit $?
@@ -570,13 +566,13 @@ if (( ${#own_types[@]} > 0 )); then
     fi
     append_filter_chunks "^${target_prefix}\\." "(/|\$)" filter_args <<< "$chunks"
 
-    echo "shard_swift_tests.sh: split suite/class filter into $(( ${#filter_args[@]} / 2 )) chunks of up to $chunk_size names each." >&2
+    echo "shard_swift_tests.sh: split suite/class filter into ${#filter_args[@]} chunks of up to $chunk_size names each." >&2
 fi
 
 if (( catch_all )); then
     # Extraction found nothing at all; fall back to running everything under
     # this prefix on the last shard so no test target is silently lost.
-    filter_args+=(--filter "^${target_prefix}\\.")
+    filter_args+=("^${target_prefix}\\.")
 fi
 
 run_filter_chunks "${filter_args[@]}"

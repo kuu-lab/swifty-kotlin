@@ -233,28 +233,6 @@ public inline fun <T, R : Comparable<R>> Sequence<T>.maxOfOrNull(selector: (T) -
     return bestKey
 }
 
-public fun <T> Sequence<T>.minWith(comparator: Comparator<in T>): T {
-    val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
-    var best = iterator.next()
-    while (iterator.hasNext()) {
-        val elem = iterator.next()
-        if (comparator.compare(best, elem) > 0) best = elem
-    }
-    return best
-}
-
-public fun <T> Sequence<T>.maxWith(comparator: Comparator<in T>): T {
-    val iterator = iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException("Sequence is empty.")
-    var best = iterator.next()
-    while (iterator.hasNext()) {
-        val elem = iterator.next()
-        if (comparator.compare(best, elem) < 0) best = elem
-    }
-    return best
-}
-
 // KSP-1353/KSP-1354: maxOf delegates pairwise comparisons to
 // kk_max_double/kk_max_float directly, the same way Iterables.kt's own
 // maxOf(Double|Float) does; minOf goes through the comparisonMinOf import
@@ -675,13 +653,7 @@ public fun <T : Comparable<T>> Sequence<T>.minOrNull(): T? {
 public fun <T : Comparable<T>> Sequence<T>.min(): T = minOrNull() ?: throw NoSuchElementException("Sequence is empty.")
 
 public fun Sequence<Int>.sum(): Int {
-    val elements = this.toList()
     var sum = 0
-    var i = 0
-    val sz = elements.size
-    while (i < sz) {
-        sum += elements[i]
-        i += 1
-    }
+    for (element in this) sum += element
     return sum
 }
