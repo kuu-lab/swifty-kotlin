@@ -1810,6 +1810,7 @@ private fun case_sequence_views_laziness_and_once() {
     println(iterable.toList())
     println("${source.iteratorCalls}/${source.nextCalls}")
     val once = source.constrainOnce()
+    println(once === once.constrainOnce())
     println("${source.iteratorCalls}/${source.nextCalls}")
     val first = once.iterator()
     println("${source.iteratorCalls}/${source.nextCalls}")
@@ -1821,8 +1822,23 @@ private fun case_sequence_views_laziness_and_once() {
     println("${source.iteratorCalls}/${source.nextCalls}")
     val raw = listOf("c", "d").iterator()
     val adapted = raw.asSequence()
+    println(adapted === adapted.constrainOnce())
     println(adapted.toList())
     println(rejectSecond(adapted))
+
+    var acquisitions = 0
+    val failing = object : Sequence<String> {
+        override fun iterator(): Iterator<String> {
+            acquisitions++
+            throw IllegalArgumentException("acquisition")
+        }
+    }.constrainOnce()
+    val sameFailing = failing.constrainOnce()
+    println(failing === sameFailing)
+    println(acquisitions)
+    try { failing.iterator() } catch (e: IllegalArgumentException) { println(e.message) }
+    try { sameFailing.iterator() } catch (e: IllegalStateException) { println(e.message) }
+    println(acquisitions)
 
     val shortSource = CountingSequence(listOf("x", "y", "z"))
     val shortOnce = shortSource.constrainOnce()
