@@ -2,8 +2,12 @@
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFAggregateAndSortCases(locals: inout LocalBindings) -> TypeID? {
+        if checker.requiresDeclaredSequenceReductionValue(named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
+            didReturnNil = true
+            return nil
+        }
         switch calleeName {
-        case knownNames.foldIndexed, knownNames.foldRight, knownNames.foldRightIndexed:
+        case knownNames.foldIndexed:
             guard args.count == 2 else {
                 ctx.sema.diagnostics.error(
                     "KSWIFTK-SEMA-0024",
@@ -15,15 +19,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             let initialType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
             let accumulatorType = inferFoldAccumulatorType(initialType: initialType, locals: &locals)
             foldAccumulatorType = accumulatorType
-            let isRightFold = calleeName == knownNames.foldRight || calleeName == knownNames.foldRightIndexed
-            var parameters = isRightFold
-                ? [collectionElementType, accumulatorType]
-                : [accumulatorType, collectionElementType]
-            if calleeName == knownNames.foldIndexed || calleeName == knownNames.foldRightIndexed {
-                parameters.insert(sema.types.intType, at: 0)
-            }
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: parameters,
+                params: [sema.types.intType, accumulatorType, collectionElementType],
                 returnType: accumulatorType
             )))
             if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
@@ -31,7 +28,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
             _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
             resultType = accumulatorType
-            if isSequenceReceiver && !isRightFold {
+            if isSequenceReceiver {
                 sourceBackedSequenceAggregateTypeArguments = [collectionElementType, accumulatorType]
             }
 
@@ -382,6 +379,20 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.maxWith, knownNames.minWith, knownNames.maxWithOrNull, knownNames.minWithOrNull:
+            // A non-lambda comparator or unusual arity needs actual overload
+            // applicability, not the collection element result shortcut.
+            // Keep contextual SAM-lambda inference and bootstrap compatibility.
+            if receiverClassifier.isConcreteListLikeType(receiverType),
+               (args.count != 1 || ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true),
+               sema.symbols.lookupAll(fqName: [
+                   interner.intern("kotlin"), interner.intern("collections"), calleeName,
+               ]).contains(where: {
+                   sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
+               })
+            {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 let failedType = (calleeName == knownNames.maxWithOrNull || calleeName == knownNames.minWithOrNull)
                     ? sema.types.makeNullable(sema.types.errorType)

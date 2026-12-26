@@ -1,0 +1,94 @@
+#if canImport(Testing)
+@testable import CompilerCore
+@testable import CompilerBackend
+import Foundation
+import Testing
+
+extension JVMBackendTests {
+    @Test
+    func javaCollectionSizePropertyCustomImplementation() throws {
+        try withWorkspace { root in
+            let javaSource = """
+            package dep;
+            import java.util.ArrayList;
+            import java.util.Collection;
+            import java.util.Iterator;
+            import java.util.List;
+            public class Events implements Collection<Object> {
+                private final List<Object> backing = new ArrayList<Object>();
+                @Override public int size() { return backing.size() + 100; }
+                @Override public boolean isEmpty() { return backing.isEmpty(); }
+                @Override public boolean contains(Object o) { return backing.contains(o); }
+                @Override public Iterator<Object> iterator() { return backing.iterator(); }
+                @Override public Object[] toArray() { return backing.toArray(); }
+                @Override public <T> T[] toArray(T[] a) { return backing.toArray(a); }
+                @Override public boolean add(Object o) { return backing.add(o); }
+                @Override public boolean remove(Object o) { return backing.remove(o); }
+                @Override public boolean containsAll(Collection<?> c) { return backing.containsAll(c); }
+                @Override public boolean addAll(Collection<?> c) { return backing.addAll(c); }
+                @Override public boolean removeAll(Collection<?> c) { return backing.removeAll(c); }
+                @Override public boolean retainAll(Collection<?> c) { return backing.retainAll(c); }
+                @Override public void clear() { backing.clear(); }
+            }
+            """
+            try javaSource.write(to: root.appendingPathComponent("Events.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["--release", "8", "-d", "deps", "Events.java"], root: root)
+            _ = try jvmTool("jar", ["cf", "deps.jar", "-C", "deps", "."], root: root)
+
+            let source = """
+            import dep.Events
+            fun main() {
+                val q = Events()
+                q.add("x")
+                println(q.size)
+            }
+            """
+            let classpath = root.appendingPathComponent("deps.jar").path
+            try assertJVMOutputInWorkspace(source, root: root, expected: "101\n", mode: .jvmClass, classpath: [classpath], useJarLauncher: false)
+        }
+    }
+}
+
+extension JVMBackendTests {
+    @Test
+    func javaCollectionParameterAcceptsMutableOverride() throws {
+        try withWorkspace { root in
+            try """
+            package fixture;
+            import java.util.List;
+            public abstract class Listener {
+                public abstract void update(List<String> values);
+                public static void fire(Listener listener, List<String> values) { listener.update(values); }
+            }
+            """.write(to: root.appendingPathComponent("Listener.java"), atomically: true, encoding: .utf8)
+            let classes = root.appendingPathComponent("classes").path
+            let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Listener.java"], root: root)
+            try #require(javac.exitCode == 0, "\(javac.stderr)")
+            let source = """
+            import fixture.Listener
+            class MutableListener : Listener() {
+                override fun update(values: MutableList<String>) { values.add("callback") }
+            }
+            fun main() {
+                val values = java.util.ArrayList<String>()
+                values.add("first")
+                Listener.fire(MutableListener(), values)
+                println(values.size)
+                println(values[1])
+            }
+            """
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: [classes], expected: "2\ncallback\n")
+
+            let rejected = """
+            import fixture.Listener
+            class Wrong : Listener() {
+                override fun update(values: MutableList<Int>) {}
+            }
+            """
+            let (_, status, errors) = try m22Build(root: root, sources: [("Wrong.kt", rejected)], name: "wrong.jar", classpath: [classes])
+            #expect(status != 0)
+            #expect(errors.contains { $0.code == "KSWIFTK-SEMA-OVERRIDE-NOTHING" })
+        }
+    }
+}
+#endif

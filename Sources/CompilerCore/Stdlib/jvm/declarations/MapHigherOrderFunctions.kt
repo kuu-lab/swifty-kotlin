@@ -1,5 +1,7 @@
 package kotlin.collections
 
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
 
 public inline fun <K, V> Map<out K, V>?.isNullOrEmpty(): Boolean {
@@ -11,7 +13,9 @@ public inline fun <K, V> Map<out K, V>?.isNullOrEmpty(): Boolean {
     return value.isEmpty()
 }
 
+@OptIn(ExperimentalContracts::class)
 public inline fun <K, V> Map<K, V>.getOrElse(key: K, defaultValue: () -> V): V {
+    contract { callsInPlace(defaultValue, InvocationKind.AT_MOST_ONCE) }
     val value = this[key]
     if (value != null) return value
     return defaultValue()

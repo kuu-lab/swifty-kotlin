@@ -258,12 +258,16 @@ extension WasmRuntimeHelpers {
         }
     }
 
-    static func emitRangeHasNextExpr(_ code: inout WasmCode, unsignedBounds: Bool) {
+    static func emitRangeHasNextExpr(_ code: inout WasmCode, unsignedBounds: Bool, currentLocal: Int? = nil) {
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.i64Const(0)
         code.op(WasmOpcode.i64GtS)
         code.openIf(result: .i32)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        if let currentLocal {
+            code.localGet(currentLocal)
+        } else {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        }
         emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
         code.op(unsignedBounds ? WasmOpcode.i64LeU : WasmOpcode.i64LeS)
         code.elseBranch()
@@ -271,7 +275,11 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
         code.op(WasmOpcode.i64LtS)
         code.openIf(result: .i32)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        if let currentLocal {
+            code.localGet(currentLocal)
+        } else {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        }
         emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
         code.op(unsignedBounds ? WasmOpcode.i64GeU : WasmOpcode.i64GeS)
         code.elseBranch()
@@ -693,6 +701,50 @@ extension WasmRuntimeHelpers {
         code.end()
     }
 
+    /// The exclusive bound must be representable in the original range
+    /// element type, not merely in the Wasm i64 storage word.
+    static func emitRangeEndExclusiveBody(
+        _ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int
+    ) {
+        let tag = argumentCount, last = argumentCount + 1
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.localSet(tag)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
+        code.localSet(last)
+        let families: [(String, Int64)] = [
+            ("Int", Int64(Int32.max)), ("Long", Int64.max),
+            ("Char", 0xFFFF), ("UInt", Int64(UInt32.max)), ("ULong", -1),
+        ]
+        for (name, maximum) in families {
+            code.localGet(tag)
+            code.i64Const(stableNominalTypeID("kotlin.ranges.\(name)Range"))
+            code.op(WasmOpcode.i64Eq)
+            code.localGet(tag)
+            code.i64Const(stableNominalTypeID("kotlin.ranges.\(name)Progression"))
+            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i32Or)
+            code.openIf(result: .i32)
+            code.localGet(last)
+            if name == "UInt" {
+                code.op(WasmOpcode.i32WrapI64)
+                code.op(WasmOpcode.i64ExtendI32U)
+            }
+            code.i64Const(maximum)
+            code.op(WasmOpcode.i64Eq)
+            code.elseBranch()
+        }
+        // A non-integer range carrier is not a valid input to this bridge.
+        code.op(WasmOpcode.unreachable)
+        for _ in families { code.end() }
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Cannot return the exclusive upper bound of a range that includes MAX_VALUE.")
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_state_exception_new_message")
+        code.end()
+        code.localGet(last)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+    }
+
     static func emitRangeIsEmptyBody(_ code: inout WasmCode) {
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.i64Const(0)
@@ -726,25 +778,7 @@ extension WasmRuntimeHelpers {
         code.localSet(sum)
         code.openBlock()
         code.openLoop()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
-        code.i64Const(0)
-        code.op(WasmOpcode.i64GtS)
-        code.openIf(result: .i32)
-        code.localGet(cur)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
-        code.op(WasmOpcode.i64LeS)
-        code.elseBranch()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
-        code.i64Const(0)
-        code.op(WasmOpcode.i64LtS)
-        code.openIf(result: .i32)
-        code.localGet(cur)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
-        code.op(WasmOpcode.i64GeS)
-        code.elseBranch()
-        code.i32Const(0)
-        code.end()
-        code.end()
+        emitRangeHasNextExpr(&code, unsignedBounds: false, currentLocal: cur)
         code.op(WasmOpcode.i32Eqz)
         code.brIf(1)
         code.localGet(sum)

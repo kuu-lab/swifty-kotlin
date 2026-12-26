@@ -65,41 +65,31 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let typeSignatureEncodingEntry = featureSymbol(
-        "kswiftk_lean_parser_type_signature_encoding", as: LeanBatchCall.EntryPoint.self
-    )
-
-    private typealias TypeSignatureValueClassPolicy = @convention(c) (UInt8, UInt8, UInt8) -> UInt8
-
-    private static let typeSignatureValueClassPolicyEntry = featureSymbol(
-        "kswiftk_lean_parser_type_signature_value_class_policy", as: TypeSignatureValueClassPolicy.self
-    )
+    private static let typeSignaturePolicy = TypeSignaturePolicyScalar(resolve: resolveFeatureSymbol)
 
     static func typeSignatureUsesValueClassUnderlyingType(
         nullabilityTag: UInt8, unboxValueClasses: Bool, preservePlatformNullability: Bool
     ) -> Bool? {
-        switch typeSignatureValueClassPolicyEntry?(
-            nullabilityTag, unboxValueClasses ? 1 : 0, preservePlatformNullability ? 1 : 0
-        ) {
-        case 0: false
-        case 1: true
-        default: nil
-        }
+        guard let result = typeSignaturePolicy?.call(TypeSignaturePolicyInput(
+            nullabilityTag: nullabilityTag,
+            unbox: unboxValueClasses,
+            preservePlatform: preservePlatformNullability
+        )), result.valid else { return nil }
+        return result.useUnderlying
     }
 
     static func typeSignatureEncoding(_ input: [UInt64]) -> String? {
-        var capacity = max(16, input.count)
-        while true {
-            switch LeanBatchCall.invoke(typeSignatureEncodingEntry, input: input, outputCapacity: capacity) {
-            case let .success(output):
-                return String(decoding: output.map(UInt8.init), as: UTF8.self)
-            case .failure(.outputTooSmall):
-                guard capacity <= Int.max / 2 else { return nil }
-                capacity *= 2
-            case .failure:
-                return nil
-            }
+        // Signature bytes are packed in eight-byte words. Additional framing
+        // space covers per-operation tags, punctuation and decimal IDs/counts.
+        guard let result = runScan(TypeSignatureEncodeInput(words: input), capacityBoost: input.count),
+              result.valid,
+              let count = Int(exactly: result.byteCount),
+              result.packedBytes.count == count / 8 + (count % 8 == 0 ? 0 : 1)
+        else { return nil }
+        let bytes = (0 ..< count).map { index in
+            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
         }
+        return String(decoding: bytes, as: UTF8.self)
     }
 }
 
@@ -202,6 +192,38 @@ extension LeanParser {
         init(loadNode: @escaping (TypeID) -> TypeVariableNode) {
             self.loadNode = loadNode
         }
+    }
+
+    // A terminal root has five possible input shapes. Populate the immutable
+    // table through the same Lean graph search rather than reproduce its
+    // mapped/captured rule in Swift. Nonterminal searches retain their original
+    // graph transport and never consult the table.
+    private static let typeVariableTerminalDecisions: [Bool]? = {
+        let root = TypeID(rawValue: 0)
+        let nodes: [TypeVariableNode] = (0 ..< 4).map { bits in
+            .parameter(isMapped: bits & 1 != 0, isCaptured: bits & 2 != 0)
+        } + [.children([])]
+        var decisions: [Bool] = []
+        for node in nodes {
+            guard let matches = containsTypeVariable(root: root, loadNode: { _ in node }) else { return nil }
+            decisions.append(matches)
+        }
+        return decisions
+    }()
+
+    static func containsTerminalTypeVariable(root: TypeID, node: TypeVariableNode) -> Bool? {
+        let index: Int
+        switch node {
+        case let .parameter(isMapped, isCaptured):
+            index = (isMapped ? 1 : 0) | (isCaptured ? 2 : 0)
+        case let .children(children):
+            precondition(children.isEmpty, "Expected a terminal type variable node")
+            index = 4
+        }
+        if let decisions = typeVariableTerminalDecisions { return decisions[index] }
+        // If initialization failed, retain the original search and its failure
+        // semantics instead of permanently memoizing an unavailable binding.
+        return containsTypeVariable(root: root, loadNode: { _ in node })
     }
 
     static func containsTypeVariable(

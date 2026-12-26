@@ -1,4 +1,4 @@
 version=1
 stdlib-profile=source
-target=kotlin.coroutines.getPolymorphicElement
-target=kotlin.coroutines.minusPolymorphicKey
+target=kotlin.coroutines.getPolymorphicElement[kind=fun;recv=kotlin.coroutines.CoroutineContext.Element;params=kotlin.coroutines.CoroutineContext.Key<T0>;gen=1]
+target=kotlin.coroutines.minusPolymorphicKey[kind=fun;recv=kotlin.coroutines.CoroutineContext.Element;params=kotlin.coroutines.CoroutineContext.Key<*>]
