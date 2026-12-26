@@ -225,69 +225,42 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-def byteArrayOf (bytes : List UInt8) : ByteArray := bytes.toByteArray
+open ParserProofs.Runtime.DescriptionTransport (readU64 readString readMany)
 
-def stringOfBytes (bytes : List UInt8) : Option String :=
-  String.fromUTF8? (byteArrayOf bytes)
+def readNats (bytes : ByteArray) (pos count : Nat) : Option (List Nat × Nat) :=
+  readMany (readU64 bytes) count pos
 
-def readU64 (bytes : List UInt8) (pos : Nat) : Option (Nat × Nat) :=
-  if pos + 8 <= bytes.length then
-    some ((((bytes.drop pos).take 8).zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0), pos + 8)
-  else none
-
-def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) := do
-  let (count, afterLength) ← readU64 bytes pos
-  if afterLength + count <= bytes.length then do
-    let text ← stringOfBytes ((bytes.drop afterLength).take count)
-    some (text, afterLength + count)
-  else none
-
-def readNats (bytes : List UInt8) (pos : Nat) : Nat → Option (List Nat × Nat)
-  | 0 => some ([], pos)
-  | count + 1 => do
-    let (value, next) ← readU64 bytes pos
-    let (values, finish) ← readNats bytes next count
-    some (value :: values, finish)
-
-def readMethod (bytes : List UInt8) (pos : Nat) : Option (MethodInput × Nat) := do
+def readMethod (bytes : ByteArray) (pos : Nat) : Option (MethodInput × Nat) := do
   let (id, afterId) ← readU64 bytes pos
   let (key, afterKey) ← readString bytes afterId
   let (flags, afterFlags) ← readU64 bytes afterKey
   let (parameterCount, finish) ← readU64 bytes afterFlags
   some (⟨id, key, (flags / 1) % 2 == 1, (flags / 2) % 2 == 1, parameterCount, (flags / 4) % 2 == 1⟩, finish)
 
-def readMethods (bytes : List UInt8) (pos : Nat) : Nat → Option (List MethodInput × Nat)
-  | 0 => some ([], pos)
-  | count + 1 => do
-    let (method, next) ← readMethod bytes pos
-    let (methods, finish) ← readMethods bytes next count
-    some (method :: methods, finish)
+def readMethods (bytes : ByteArray) (pos count : Nat) : Option (List MethodInput × Nat) :=
+  readMany (readMethod bytes) count pos
 
-def readOwner (bytes : List UInt8) (pos : Nat) : Option (OwnerInput × Nat) := do
+def readOwner (bytes : ByteArray) (pos : Nat) : Option (OwnerInput × Nat) := do
   let (interfaceCount, afterInterfaces) ← readU64 bytes pos
   let (interfaces, afterInterfaceList) ← readNats bytes afterInterfaces interfaceCount
   let (methodCount, afterMethods) ← readU64 bytes afterInterfaceList
   let (methods, finish) ← readMethods bytes afterMethods methodCount
   some (⟨interfaces, methods⟩, finish)
 
-def readOwners (bytes : List UInt8) (pos : Nat) : Nat → Option (List OwnerInput × Nat)
-  | 0 => some ([], pos)
-  | count + 1 => do
-    let (owner, next) ← readOwner bytes pos
-    let (owners, finish) ← readOwners bytes next count
-    some (owner :: owners, finish)
+def readOwners (bytes : ByteArray) (pos count : Nat) : Option (List OwnerInput × Nat) :=
+  readMany (readOwner bytes) count pos
 
-def parseInput (bytes : List UInt8) : Option (List OwnerInput) := do
+def parseInput (bytes : ByteArray) : Option (List OwnerInput) := do
   let (ownerCount, afterCount) ← readU64 bytes 0
   let (owners, finish) ← readOwners bytes afterCount ownerCount
-  if finish == bytes.length then some owners else none
+  if finish == bytes.size then some owners else none
 
 def packSuccess (methods : List MethodInput) : Array UInt64 :=
   methods.foldl (fun acc method => acc.push (UInt64.ofNat method.id)) #[1, UInt64.ofNat methods.length]
 
 -- @describe word ParserProofs.Runtime.MetroEntrySelection.run
 def run (input : ScanInput) : ScanResult :=
-  match parseInput input.bytes.toList with
+  match parseInput input.bytes with
   | none => ⟨#[2]⟩
   | some owners =>
     match firstInvalid owners with
