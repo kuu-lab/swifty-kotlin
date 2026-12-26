@@ -437,7 +437,7 @@ def cbIsDoWhileExpressionPrefix (prevClasses : List Nat) : Bool :=
   (cbScanPrevious prevClasses).hasDoWhilePrefix
 
 def cbBit (oracle : Nat) (n : Nat) : Bool :=
-  (oracle / (2 ^ n)) % 2 == 1
+  oracle.testBit n
 
 /-- Line-end continuation: the last token is a binary operator other than
     `>` (unless it is part of a trailing `@label` reference), or `(` / `,`. -/
@@ -1222,7 +1222,7 @@ construction, type parsing, diagnostics, and expression parsing remain in Swift.
 namespace ParserProofs
 
 def fhBit (word bit : Nat) : Bool :=
-  (word / (2 ^ bit)) % 2 == 1
+  word.testBit bit
 
 def fhIn (w : Nat) : Bool := fhBit w 0
 def fhLParen (w : Nat) : Bool := fhBit w 1
@@ -1717,7 +1717,7 @@ theorem pts_final_progress_is_noop (i : PTSInput) (h : i.progress) :
 
 /-- Decode the FFI bit packing into the structured decision input. -/
 def ptsBit (word bit : Nat) : Bool :=
-  (word / (2 ^ bit)) % 2 == 1
+  word.testBit bit
 
 def ptsDecodeInput (token next state oracle : Nat) : PTSInput := {
   tokAt := ptsBit token 0
@@ -1864,7 +1864,7 @@ arguments are recognized by scanning backward with saturating depth.
 namespace ParserProofs
 
 def tlaBit (word bit : Nat) : Bool :=
-  (word / (2 ^ bit)) % 2 == 1
+  word.testBit bit
 
 def tlaLParen (w : Nat) : Bool := tlaBit w 0
 def tlaRParen (w : Nat) : Bool := tlaBit w 1
@@ -2088,7 +2088,7 @@ type-argument closing, and final stop positions are decided here.
 namespace ParserProofs
 
 def wbBit (word bit : Nat) : Bool :=
-  (word / (2 ^ bit)) % 2 == 1
+  word.testBit bit
 
 def wbLParen (w : Nat) : Bool := wbBit w 0
 def wbRParen (w : Nat) : Bool := wbBit w 1
@@ -2449,7 +2449,7 @@ Bits 36–39 are orthogonal facts: identifier, `downTo`/`step` identifier,
 namespace ParserProofs
 
 def whBit (word bit : Nat) : Bool :=
-  (word / (2 ^ bit)) % 2 == 1
+  word.testBit bit
 
 def whLParen (w : Nat) : Bool := whBit w 0
 def whRParen (w : Nat) : Bool := whBit w 1
