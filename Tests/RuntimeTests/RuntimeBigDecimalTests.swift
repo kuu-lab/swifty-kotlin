@@ -243,6 +243,30 @@ struct RuntimeBigDecimalTests {
     }
 
     @Test
+    func testZeroBigDecimalMultiplyClampsOnlyReceiverScaleOverflow() {
+        let cases: [(lhs: String, rhs: String, expected: String?, scale: Int)] = [
+            ("0E+2147483647", "1E+12", "0E+2147483648", Int(Int32.min)),
+            ("0E-2147483647", "1E-12", "0E-2147483647", Int(Int32.max)),
+            ("0E+2147483647", "0E+12", "0E+2147483648", Int(Int32.min)),
+            ("1E+2147483647", "0E+12", nil, 0),
+            ("1E-2147483647", "0E-12", nil, 0),
+            ("1E+2147483647", "1E+12", nil, 0),
+            ("0.00", "-1.0", "0.000", 3),
+        ]
+        for row in cases {
+            var thrown = 0
+            let result = __kk_bignum_multiply(makeBigDecimal(row.lhs), makeBigDecimal(row.rhs), &thrown)
+            if let expected = row.expected {
+                #expect(thrown == 0)
+                #expect(stringValue(__kk_bignum_toString(result)) == expected)
+                #expect(__kk_bignum_scale(result) == row.scale)
+            } else {
+                #expect(thrown != 0)
+            }
+        }
+    }
+
+    @Test
     func testBigDecimalArithmeticPreservesPrecisionAndScale() {
         func box(_ text: String) -> Int {
             var thrown = 0
@@ -266,6 +290,30 @@ struct RuntimeBigDecimalTests {
         #expect(thrown == 0)
         #expect(stringValue(__kk_bignum_toString(product)) == "-3.6000")
         #expect(__kk_bignum_scale(box("1.230")) == 3)
+    }
+
+    @Test
+    func testZeroBigDecimalAdditionAndSubtractionPreservePreferredScale() {
+        let cases: [(lhs: String, rhs: String, sum: String, difference: String, scale: Int)] = [
+            ("0", "-1E-100000", "-1E-100000", "1E-100000", 100_000),
+            ("-1E-100000", "0", "-1E-100000", "-1E-100000", 100_000),
+            ("0E+12", "0E-100000", "0E-100000", "0E-100000", 100_000),
+            ("0.00", "1.2", "1.20", "-1.20", 2),
+            ("1.2", "0.00", "1.20", "1.20", 2),
+        ]
+        for row in cases {
+            let lhs = makeBigDecimal(row.lhs)
+            let rhs = makeBigDecimal(row.rhs)
+            var thrown = 0
+            let sum = __kk_bignum_add(lhs, rhs, &thrown)
+            #expect(thrown == 0)
+            #expect(stringValue(__kk_bignum_toString(sum)) == row.sum)
+            #expect(__kk_bignum_scale(sum) == row.scale)
+            let difference = __kk_bignum_subtract(lhs, rhs, &thrown)
+            #expect(thrown == 0)
+            #expect(stringValue(__kk_bignum_toString(difference)) == row.difference)
+            #expect(__kk_bignum_scale(difference) == row.scale)
+        }
     }
 
     @Test
@@ -401,6 +449,26 @@ struct RuntimeBigDecimalTests {
 
         _ = __kk_bignum_setScale(box("1.234"), 2, 7, &thrown)
         #expect(thrown != 0)
+    }
+
+    @Test
+    func testZeroBigDecimalScaleChangesDoNotNeedSignificantDigits() {
+        let cases: [(source: String, scale: Int, expected: String)] = [
+            ("0.00", 4, "0.0000"),
+            ("0E+12", 100_000, "0E-100000"),
+            ("-0.0", -3, "0E+3"),
+            ("0", Int(Int32.min), "0E+2147483648"),
+            ("0E-2147483647", Int(Int32.max), "0E-2147483647"),
+        ]
+        for row in cases {
+            for mode in 0...7 {
+                var thrown = 0
+                let value = __kk_bignum_setScale(makeBigDecimal(row.source), row.scale, mode, &thrown)
+                #expect(thrown == 0)
+                #expect(__kk_bignum_scale(value) == row.scale)
+                #expect(stringValue(__kk_bignum_toString(value)) == row.expected)
+            }
+        }
     }
 
     @Test

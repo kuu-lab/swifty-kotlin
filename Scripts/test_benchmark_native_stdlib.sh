@@ -15,6 +15,7 @@ import pathlib
 import sys
 import os
 import time
+import json
 
 args = sys.argv[1:]
 assert "--no-incremental" in args and "jobs=8" in args
@@ -28,6 +29,8 @@ assert os.path.isdir(os.environ["KSWIFTK_RUNTIME_CACHE_DIR"])
 if "--no-stdlib" in args:
     assert os.environ["KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS"] == "1"
 output = pathlib.Path(args[args.index("-o") + 1])
+if sys.platform == "linux":
+    (output.parent / "compiler-affinity.json").write_text(json.dumps(sorted(os.sched_getaffinity(0))))
 if os.environ.get("BENCHMARK_FAKE_BLOCK") == "1":
     (output.parent / "child-started").write_text("ready")
     time.sleep(30)
@@ -108,7 +111,8 @@ try:
         time.sleep(0.01)
 finally:
     # This is a private, deliberately blocked fake child and its recorder.
-    os.killpg(process.pid, signal.SIGTERM)
+    if process.returncode is None:
+        os.killpg(process.pid, signal.SIGTERM)
     process.wait(timeout=5)
 assert process.returncode == -signal.SIGTERM
 receipt = json.loads((output / "receipt.json").read_text())
@@ -119,6 +123,28 @@ assert receipt["provenance"]["compiler"]["sha256"] and receipt["profile"] == "fu
 assert receipt["jobs"] == 8 and receipt["runtime_cache"]["mode"] == "fresh"
 assert not any(key in receipt for key in ("wall_seconds", "user_cpu_seconds", "system_cpu_seconds", "peak_rss_bytes"))
 assert not (output / "receipt.json.tmp").exists()
+PY
+
+# Restrict only the test child; the recorder and fake compiler must observe
+# the same actual inherited mask even if the host has more logical CPUs.
+python3 - "$script_dir/benchmark_native_stdlib.py" "$scratch" "${common[@]}" <<'PY'
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+if sys.platform == "linux":
+    script, scratch, *common = sys.argv[1:]
+    cpu = min(os.sched_getaffinity(0))
+    output = Path(scratch) / "restricted-affinity"
+    subprocess.run(
+        [sys.executable, script, *common, "--output-dir", str(output)],
+        preexec_fn=lambda: os.sched_setaffinity(0, {cpu}), check=True,
+    )
+    receipt = json.loads((output / "receipt.json").read_text())
+    compiler_mask = json.loads((output / "compiler-affinity.json").read_text())
+    assert receipt["host"]["cpu_affinity"] == compiler_mask == [cpu]
 PY
 
 python3 - "$scratch" <<'PY'
@@ -158,6 +184,8 @@ for cap in [1, 2, 12]:
         "--emit", "library", "-o", str(root / f"cap-{cap}/KSwiftKStdlib.kklib"),
     ]
 assert smoke["peak_rss_bytes"] > 0 and smoke["wall_seconds"] > 0
+if sys.platform == "linux":
+    assert smoke["host"]["cpu_affinity"] == json.loads((root / "smoke/compiler-affinity.json").read_text())
 assert smoke["provenance"]["declared_stdlib_resources"]["files"] == 1
 assert len(smoke["provenance"]["compiler"]["sha256"]) == 64
 assert (root / "smoke/stdout.log").read_text() == "fixture compiler stdout\n"

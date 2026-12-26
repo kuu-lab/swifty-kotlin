@@ -2026,6 +2026,14 @@ private fun caseCodegenArrayAsIterableAndSumOfOverloads() {
     println(values.sumOf { it.length.toDouble() })
     println(values.sumOf { it.length.toUInt() })
     println(values.sumOf { it.length.toULong() })
+    println(booleanArrayOf(true, false, true).sumOf { if (it) 1L else 0L })
+    println(byteArrayOf(1, 2, 3).sumOf { it.toDouble() })
+    println(shortArrayOf(1, 2, 3).sumOf { it.toInt() })
+    println(intArrayOf(1, 2, 3).sumOf { it.toUInt() })
+    println(longArrayOf(1L, 2L, 3L).sumOf { it.toULong() })
+    println(floatArrayOf(1f, 2f, 3f).sumOf { it.toDouble() })
+    println(doubleArrayOf(1.0, 2.0, 3.0).sumOf { it.toLong() })
+    println(doubleArrayOf().sumOf { it.toUInt() })
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
@@ -2569,6 +2577,15 @@ private fun caseCollectionSlice() {
     printSlices(listOf(10, 20, 30, 40, 50))
     println(listOf("a", "b", "c").slice(0..1))
     println(listOf("a", "b", "c").slice(listOf(2, 0)))
+    println(byteArrayOf(1, 2, 3).slice(1..2))
+    println(shortArrayOf(1, 2, 3).slice(listOf(2, 0)))
+    println(intArrayOf(1, 2, 3).slice(2..1))
+    println(longArrayOf(1L, 2L, 3L).elementAtOrNull(3))
+    println(charArrayOf('a', 'b').random(Random(7)) in listOf('a', 'b'))
+    println(booleanArrayOf(false, true).takeLast(1))
+    println(floatArrayOf(-0.0f, 2f, Float.NaN).slice(0..1))
+    println(doubleArrayOf(1.0, Double.NaN, 3.0).indexOfFirst { it.isNaN() })
+    println(longArrayOf().randomOrNull(Random(7)))
 }
 
 private fun caseExplicitByteAndShortArrayElements() {
@@ -3908,6 +3925,7 @@ private fun caseEdgeUnsignedCollectionToPrimitiveArrayConversions() {
     println(ulongs[1])
 }
 
+@OptIn(ExperimentalUnsignedTypes::class)
 private fun caseEdgePrimitiveArrayFill() {
     val arr = IntArray(4)
     println(arr[0])
@@ -3920,6 +3938,30 @@ private fun caseEdgePrimitiveArrayFill() {
     bools.fill(true)
     println(bools[0])
     println(bools[2])
+
+    val bytes = ubyteArrayOf(0u, 1u, 2u, 3u)
+    val shorts = ushortArrayOf(0u, 1u, 2u, 3u)
+    val ints = uintArrayOf(0u, 1u, 2u, 3u)
+    val longs = ulongArrayOf(0uL, 1uL, 2uL, 3uL)
+    bytes.fill(UByte.MAX_VALUE, 1, 3)
+    shorts.fill(UShort.MAX_VALUE, 1, 3)
+    ints.fill(UInt.MAX_VALUE, 1, 3)
+    longs.fill(ULong.MAX_VALUE, 1, 3)
+    println(bytes.toList())
+    println(shorts.toList())
+    println(ints.toList())
+    println(longs.toList())
+    longs.fill(0uL, 2, 2)
+    println(longs.toList())
+    try { bytes.fill(9u, 3, 2); println("reversed-range: accepted") }
+    catch (e: IllegalArgumentException) { println("reversed-range: rejected") }
+    try { shorts.fill(9u, -1, 2); println("negative: accepted") }
+    catch (e: IndexOutOfBoundsException) { println("negative: rejected") }
+    try { ints.fill(9u, 1, 5); println("past-end: accepted") }
+    catch (e: IndexOutOfBoundsException) { println("past-end: rejected") }
+    println(bytes.toList())
+    println(shorts.toList())
+    println(ints.toList())
 }
 
 private fun caseEdgePrimitiveArrayCopyOf() {
@@ -6171,6 +6213,19 @@ private fun caseMigratedComparableCoercion() {
     println(Float.NaN.coerceIn(1.0f..10.0f).isNaN())
     println(catchesIllegalArgument { 9.9f.coerceIn(1.0f..Float.NaN) })
     println(catchesIllegalArgument { 9.9f.coerceIn(10.0f..1.0f) })
+    println((-2).coerceIn(0, 9))
+    println(12L.coerceIn(0L..9L))
+    println(9.9.coerceAtMost(4.0))
+    println((-2f).coerceAtLeast(0f))
+    println(12.toByte().coerceIn(0.toByte(), 9.toByte()))
+    println((-2).toShort().coerceAtLeast(0.toShort()))
+    println(255u.toUByte().coerceAtMost(9u.toUByte()))
+    println(65535u.toUShort().coerceIn(0u.toUShort(), 9u.toUShort()))
+    println(UInt.MAX_VALUE.coerceIn(0u..9u))
+    println(ULong.MAX_VALUE.coerceIn(0uL..9uL))
+    println(Double.NaN.coerceIn(0.0, 9.0).isNaN())
+    println(catchesIllegalArgument { 3.coerceIn(9, 0) })
+    println(catchesIllegalArgument { 3u.coerceIn(9u..0u) })
 }
 
 private fun caseFixtureStdlibKsp848FloatarrayConstructor() {
