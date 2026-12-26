@@ -78,15 +78,23 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        registerSyntheticObjectProperty(
-            ownerSymbol: testScopeSymbol,
-            ownerType: testScopeType,
-            name: "currentTime",
-            propertyType: types.longType,
-            externalLinkName: "kk_test_scope_current_time",
-            symbols: symbols,
-            interner: interner
-        )
+        // The actual bundled TestScope extension (including its metadata
+        // receiver key) owns currentTime. Bare compilation keeps the bridge.
+        if !context.bundledIndex.contains(
+            ownerFQName: testPkg + [interner.intern("TestScope")],
+            name: interner.intern("currentTime"),
+            arity: 0
+        ) {
+            registerSyntheticObjectProperty(
+                ownerSymbol: testScopeSymbol,
+                ownerType: testScopeType,
+                name: "currentTime",
+                propertyType: types.longType,
+                externalLinkName: "kk_test_scope_current_time",
+                symbols: symbols,
+                interner: interner
+            )
+        }
         registerSyntheticObjectProperty(
             ownerSymbol: testScopeSymbol,
             ownerType: testScopeType,

@@ -48,6 +48,19 @@ def readOptionalString (bytes : ByteArray) (pos : Nat) : Option (Option String �
     some (some text, next)
   | some _ => none
 
+/-- Read exactly `count` values in order, preserving the final state.
+A failing item stops the read without attempting subsequent items. -/
+@[specialize] private def readManyLoop (item : σ → Option (α × σ)) :
+    Nat → σ → List α → Option (List α × σ)
+  | 0, state, reversed => some (reversed.reverse, state)
+  | count + 1, state, reversed => do
+    let (value, next) ← item state
+    readManyLoop item count next (value :: reversed)
+
+@[inline] def readMany (item : σ → Option (α × σ)) (count : Nat) (state : σ) :
+    Option (List α × σ) :=
+  readManyLoop item count state []
+
 private def readStringsLoop (bytes : ByteArray) (pos : Nat) :
     Nat → Array String → Option (List String × Nat)
   | 0, acc => some (acc.toList, pos)
@@ -83,11 +96,12 @@ def pushStringFrame (out : ByteArray) (text : String) : ByteArray :=
   let utf8 := text.toUTF8
   pushU64LE out utf8.size ++ utf8
 
-def packByteArray (bytes : ByteArray) : Array UInt64 := Id.run do
+/-- Append little-endian words, zero-padding only the final partial word.
+The existing prefix is preserved and no byte-length word is added. -/
+def appendPacked (initial : Array UInt64) (bytes : ByteArray) : Array UInt64 := Id.run do
   let total := bytes.size
   let wordCount := (total + 7) / 8
-  let mut words : Array UInt64 := Array.mkEmpty (wordCount + 1)
-  words := words.push (UInt64.ofNat total)
+  let mut words := initial
   for w in [0:wordCount] do
     let base := w * 8
     let mut word : UInt64 := 0
@@ -97,6 +111,9 @@ def packByteArray (bytes : ByteArray) : Array UInt64 := Id.run do
         word := word ||| (bytes[idx].toUInt64 <<< UInt64.ofNat (b * 8))
     words := words.push word
   return words
+
+def packByteArray (bytes : ByteArray) : Array UInt64 :=
+  appendPacked ((Array.mkEmpty ((bytes.size + 7) / 8 + 1)).push (UInt64.ofNat bytes.size)) bytes
 
 def packString (text : String) : Array UInt64 :=
   packByteArray text.toUTF8

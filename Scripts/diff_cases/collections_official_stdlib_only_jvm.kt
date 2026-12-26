@@ -72,7 +72,32 @@ private fun case_nested_factory_under_broad_context() {
     println(bag.populate(mutableListOf()) { it.length })
 }
 
+private fun case_array_sequence_destinations() {
+    val items: Array<out String?> = arrayOf("aa", null, "b", "ac")
+    val selector: (String?) -> Int? = { it?.length }
+    val transform: (String?) -> String = { it ?: "empty" }
+    val destination = linkedMapOf<Int?, MutableList<String>>(2 to mutableListOf("seed"))
+
+    val returned = items.groupByTo(destination = destination, keySelector = selector, valueTransform = transform)
+    println(returned === destination)
+    println(returned)
+    println(items.groupByTo(mutableMapOf()) { it?.length })
+    println(items.associateByTo(mutableMapOf()) { it?.length })
+    println(items.associateByTo(mutableMapOf<Any?, CharSequence>(), selector, transform))
+
+    val sequence = items.asSequence()
+    println(sequence.groupByTo(mutableMapOf<Any?, MutableList<CharSequence>>(), selector, transform))
+    println(sequence.groupByTo(mutableMapOf<Int?, MutableList<String?>>()) { it?.length })
+    println(sequence.associateByTo(mutableMapOf<Int?, String?>(), selector))
+    println(sequence.associateByTo(mutableMapOf<Int?, String>(), selector, transform))
+
+    val missing: Sequence<String?>? = null
+    println(missing?.groupByTo(mutableMapOf<Int?, MutableList<String?>>(), selector))
+}
+
 fun main() {
+    println("[array_sequence_destinations]")
+    case_array_sequence_destinations()
     println("[bundled_stdlib_collection_aggregates]")
     caseBundledStdlibCollectionAggregates()
     println("[associate_to_destinations]")

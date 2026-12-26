@@ -301,6 +301,12 @@ struct TypeVariableContainmentTests {
             )
         )))
         let distinct = types.make(.typeParam(TypeParamType(symbol: SymbolID(rawValue: 3))))
+        let capturedDistinct = types.make(.typeParam(TypeParamType(
+            symbol: SymbolID(rawValue: 3),
+            capture: CapturedTypeBounds(
+                identity: 2, lower: types.nothingType, upper: distinct, writeForbidden: true
+            )
+        )))
         let concrete = types.make(.classType(ClassType(
             classSymbol: nominal, args: [.star, .in(captured), .out(distinct)]
         )))
@@ -316,7 +322,7 @@ struct TypeVariableContainmentTests {
         for type in containing {
             #expect(resolver.containsTypeVariable(type, typeVarBySymbol: mapping, typeSystem: types))
         }
-        for type in [captured, distinct, concrete, TypeID.invalid] {
+        for type in [captured, distinct, capturedDistinct, concrete, types.anyType, TypeID.invalid] {
             #expect(!resolver.containsTypeVariable(type, typeVarBySymbol: mapping, typeSystem: types))
         }
         #expect(!resolver.containsTypeVariable(intersection, typeVarBySymbol: [:], typeSystem: types))

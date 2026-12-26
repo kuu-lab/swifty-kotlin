@@ -6,6 +6,42 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func officialKotlinConsumerInlinesExportedCrossinlineAnonymousObject() throws {
+        try withWorkspace { root in
+            let library = """
+            package fixture
+            interface Action { fun apply(value: Int): Int }
+            inline fun action(crossinline fn: (Int) -> Int): Action = object : Action {
+                override fun apply(value: Int): Int = fn(value)
+            }
+            """
+            let runtime = try m11Runtime()
+            let (status, diagnostics) = try compile(
+                library, root: root, mode: .jvmJar, inputName: "Library.kt",
+                classpath: runtime.components(separatedBy: ":")
+            )
+            try #require(status == 0, "\(diagnostics.map(\.message))")
+            let consumer = """
+            import fixture.action
+            fun main() {
+                var calls = 0
+                val a = action { calls++; it * 2 }
+                println(a.apply(3))
+                println(a.apply(4))
+                println(calls)
+            }
+            """
+            try consumer.write(to: root.appendingPathComponent("Consumer.kt"), atomically: true, encoding: .utf8)
+            let external = try jvmTool("kotlinc", ["-cp", "hello.jar", "Consumer.kt", "-d", "consumer.jar"], root: root)
+            try #require(external.exitCode == 0, "\(external.stderr)")
+            let cp = [root.appendingPathComponent("consumer.jar").path, root.appendingPathComponent("hello.jar").path, runtime].joined(separator: ":")
+            let result = try java(["-cp", cp, "ConsumerKt"])
+            #expect(result.exitCode == 0, "\(result.stderr)")
+            #expect(result.stdout == "6\n8\n2\n")
+        }
+    }
+
+    @Test
     func jvmInlineArgumentPlanPreservesFunctionBuilderIROrderAndValueKinds() throws {
         let path = "/virtual/JVMInlineArgumentPlanIR.kt"
         let source = """

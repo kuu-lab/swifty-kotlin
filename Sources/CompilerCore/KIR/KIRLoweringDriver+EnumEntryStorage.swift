@@ -582,16 +582,7 @@ extension KIRLoweringDriver {
             ctx.setCurrentFunctionSymbol(ensureInitSymbol)
             ctx.beginCallableLoweringScope()
             var body: KIRLoweringEmitContext = [.beginBlock]
-            let boolType = sema.types.booleanType
-            let trueExpr = arena.appendExpr(.boolLiteral(true), type: boolType)
-            body.append(.constValue(result: trueExpr, value: .boolLiteral(true)))
-            let flagLoadExpr = arena.appendExpr(.symbolRef(flagSymbol), type: boolType)
-            body.append(.loadGlobal(result: flagLoadExpr, symbol: flagSymbol))
-            let doneLabel = ctx.makeLoopLabel()
-            body.append(.jumpIfEqual(lhs: flagLoadExpr, rhs: trueExpr, target: doneLabel))
-            // Set the flag before constructing entries so reentrant reads
-            // from initializers (e.g. `init { println(id) }`) do not recurse.
-            body.append(.storeGlobal(value: trueExpr, symbol: flagSymbol))
+            let doneLabel = emitLazyInitFlagCheck(flagSymbol, shared: shared, body: &body)
             let initializerInstructionsStart = body.count
 
             // KUU-3225: `$enumEnsureInit$` is the enum class's <clinit> —
@@ -616,33 +607,17 @@ extension KIRLoweringDriver {
                         classSlots[ordinal][name].map { (propertySymbol, $0) }
                     }
                 )
-                if let selectedBinding = entryConstructorBindings[ordinal] {
+                let selectedBinding = entryConstructorBindings[ordinal]
+                if let constructorSymbol = selectedBinding?.chosenCallee ?? primaryConstructorSymbol {
                     let providedArguments = entry.constructorArgs.map {
                         lowerExpr($0.expr, shared: shared, emit: &body)
                     }
                     emitEnumEntryConstructorInitialization(
-                        constructorSymbol: selectedBinding.chosenCallee,
+                        constructorSymbol: constructorSymbol,
                         arguments: entry.constructorArgs,
                         providedArguments: providedArguments,
-                        binding: selectedBinding,
-                        primaryConstructorSymbol: primaryConstructorSymbol,
-                        classDecl: classDecl,
-                        ownerSymbol: ownerSymbol,
-                        classSlots: classSlots[ordinal],
-                        storedProperties: storedProperties,
-                        shared: shared,
-                        body: &body
-                    )
-                } else if let primaryConstructorSymbol {
-                    let providedArguments = entry.constructorArgs.map {
-                        lowerExpr($0.expr, shared: shared, emit: &body)
-                    }
-                    emitEnumEntryConstructorInitialization(
-                        constructorSymbol: primaryConstructorSymbol,
-                        arguments: entry.constructorArgs,
-                        providedArguments: providedArguments,
-                        binding: CallBinding(
-                            chosenCallee: primaryConstructorSymbol,
+                        binding: selectedBinding ?? CallBinding(
+                            chosenCallee: constructorSymbol,
                             substitutedTypeArguments: [],
                             parameterMapping: argumentMappings[ordinal]
                         ),
@@ -687,9 +662,7 @@ extension KIRLoweringDriver {
                             continue
                         }
                         let value = lowerExpr(initializer, shared: shared, emit: &body)
-                        let slotRef = arena.appendExpr(.symbolRef(slotSymbol), type: property.type)
-                        body.append(.constValue(result: slotRef, value: .symbolRef(slotSymbol)))
-                        body.append(.copy(from: value, to: slotRef))
+                        emitEnumSlotStore(value, to: slotSymbol, type: property.type, arena: arena, body: &body)
                     case let .initBlock(index):
                         guard entry.initBlocks.indices.contains(index) else { continue }
                         emitInitBlock(entry.initBlocks[index], shared: shared, body: &body)
@@ -895,9 +868,7 @@ extension KIRLoweringDriver {
                     body: &body
                 ) { ordinal, caseBody in
                     guard let slotSymbol = slot(for: property.name, ordinal: ordinal) else { return false }
-                    let slotRef = arena.appendExpr(.symbolRef(slotSymbol), type: property.type)
-                    caseBody.append(.constValue(result: slotRef, value: .symbolRef(slotSymbol)))
-                    caseBody.append(.copy(from: valueRef, to: slotRef))
+                    emitEnumSlotStore(valueRef, to: slotSymbol, type: property.type, arena: arena, body: &caseBody)
                     caseBody.append(.returnUnit)
                     return true
                 }
@@ -1032,9 +1003,7 @@ extension KIRLoweringDriver {
                       let slotSymbol = classSlots[parameter.name],
                       let property = storedProperties.first(where: { $0.name == parameter.name })
                 else { continue }
-                let slotRef = arena.appendExpr(.symbolRef(slotSymbol), type: property.type)
-                body.append(.constValue(result: slotRef, value: .symbolRef(slotSymbol)))
-                body.append(.copy(from: argumentValues[index], to: slotRef))
+                emitEnumSlotStore(argumentValues[index], to: slotSymbol, type: property.type, arena: arena, body: &body)
             }
             // Class-delegation handles are stored while the constructor
             // parameters are still bound (a delegate expression like `by c`
@@ -1093,16 +1062,7 @@ extension KIRLoweringDriver {
             emitClassBodyInitializers(classDecl: classDecl, shared: shared, body: &body)
         }
 
-        switch secondaryConstructor.body {
-        case let .block(exprIDs, _):
-            for exprID in exprIDs {
-                _ = lowerExpr(exprID, shared: shared, emit: &body)
-            }
-        case let .expr(exprID, _):
-            _ = lowerExpr(exprID, shared: shared, emit: &body)
-        case .unit:
-            break
-        }
+        emitInitBlock(secondaryConstructor.body, shared: shared, body: &body)
     }
 
     func insertEnumLazyInitTriggers(arena: KIRArena, sema: SemaModule, interner: StringInterner) {
@@ -1197,25 +1157,16 @@ extension KIRLoweringDriver {
                     newLocations.append(location)
                 }
 
-                guard let context = guardStack.last ?? nil else {
-                    append(.call(
-                        symbol: symbol,
-                        callee: name,
-                        arguments: [],
-                        result: result,
-                        canThrow: true
-                    ))
-                    return
-                }
-
+                let context = guardStack.last ?? nil
                 append(.call(
                     symbol: symbol,
                     callee: name,
                     arguments: [],
                     result: result,
                     canThrow: true,
-                    thrownResult: context.exceptionSlot
+                    thrownResult: context?.exceptionSlot
                 ))
+                guard let context else { return }
                 let unknownType = arena.appendExpr(.intLiteral(0), type: intType)
                 append(.constValue(result: unknownType, value: .intLiteral(0)))
                 append(.copy(from: unknownType, to: context.exceptionTypeSlot))

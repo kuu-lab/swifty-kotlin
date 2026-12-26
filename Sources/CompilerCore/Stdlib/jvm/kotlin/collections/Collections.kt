@@ -109,8 +109,6 @@ public fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T> {
     }
     return result
 }
-public fun <T> Iterable<T>.withIndex(): Iterable<IndexedValue<T>> = IndexingIterable(this)
-
 public fun <T> List<T>.getOrNull(index: Int): T? = if (index >= 0 && index < size) this[index] else null
 
 fun <T> collectionSizeOrDefault(value: Iterable<T>, defaultValue: Int): Int = if (value is Collection<*>) value.size else defaultValue

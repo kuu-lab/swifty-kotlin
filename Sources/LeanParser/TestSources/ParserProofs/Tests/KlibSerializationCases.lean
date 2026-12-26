@@ -1,6 +1,6 @@
 import ParserProofs.Runtime.KlibChunkIndexRuntime
 import Std.Tactic.BVDecide
-import ParserProofs.Proto
+import ParserProofs.BinaryWireEncoding
 import ParserProofs.KlibBinary
 import Batteries.Tactic.OpenPrivate
 import ParserProofs.KlibIr

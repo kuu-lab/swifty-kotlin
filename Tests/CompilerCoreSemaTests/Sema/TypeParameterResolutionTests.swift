@@ -5,6 +5,24 @@ import Testing
 
 @Suite
 struct TypeParameterUpperBoundArgumentTests {
+    @Test(arguments: [
+        ("fun <T> probe(x: T): Any = x", true),
+        ("fun <T : Any?> probe(x: T): Any = x", true),
+        ("fun <T : Box?> probe(x: T): Any = x", true),
+        ("fun <U, T : U> probe(x: T): Any = x", true),
+        ("fun <T> probe(x: Cov<T>): Cov<Any> = x", true),
+        ("fun <T> probe(x: () -> T): () -> Any = x", true),
+        ("fun <T> probe(x: T): Any { val value: Any = x; return value }", true),
+        ("fun <T> probe(x: T): Any = take(x)", true),
+        ("fun <T : Any> probe(x: T): Any = x; fun <U : Box, T : U> dependent(x: T): Any = x", false),
+        ("fun <T> probe(x: T): Any = x!!; fun <T> nullable(x: T): Any? = x; fun <T> inferred(x: T): T = identity(x)", false),
+    ])
+    func nonNullAnyRequiresDefinitelyNonNullTypeParameter(source: String, rejected: Bool) throws {
+        let ctx = try semaContext(from: "open class Box; class Cov<out T>; fun take(x: Any): Any = x; fun <T> identity(x: T): T = x\n" + source,
+                                  expecting: rejected ? [.error(atLeast: true)] : [], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError == rejected)
+    }
+
     @Test func nestedBoundArgumentsAndReifiedSmartCasts() throws {
         let source = """
         import kotlinx.atomicfu.*
