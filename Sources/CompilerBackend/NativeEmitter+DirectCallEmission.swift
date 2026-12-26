@@ -100,11 +100,10 @@ extension NativeEmitter.FunctionEmissionContext {
             let requiredArgumentCount = spec.stringArgumentCount + spec.extraArgumentCount
             guard let result,
                   argumentValues.count >= requiredArgumentCount,
-                  spec.stringArgumentPositions.count == spec.stringArgumentCount,
                   let flattened = flattenedRuntimeArguments(
                       values: argumentValues,
                       types: argumentTypes,
-                      ids: arguments.map(Optional.some),
+                      ids: arguments,
                       argumentCount: requiredArgumentCount,
                       stringArgumentPositions: spec.stringArgumentPositions,
                       suffix: "\(spec.flatName)_\(instructionIndex)"
@@ -210,23 +209,11 @@ extension NativeEmitter.FunctionEmissionContext {
 
         func emitFlatScalarReturnCall(_ spec: NativeEmitter.FlatScalarReturnCallSpec) -> Bool {
             let requiredArgumentCount = spec.stringArgumentCount + spec.extraArgumentCount
-            var effectiveArgumentValues = argumentValues
-            var effectiveArgumentTypes = argumentTypes
-            if spec.defaultMissingClosureRaw,
-               effectiveArgumentValues.count == requiredArgumentCount - 1 {
-                effectiveArgumentValues.append(zeroValue)
-                effectiveArgumentTypes.append(nil)
-            }
-            guard effectiveArgumentValues.count >= requiredArgumentCount,
-                  spec.stringArgumentPositions.count == spec.stringArgumentCount,
+            guard argumentValues.count >= requiredArgumentCount,
                   let flattened = flattenedRuntimeArguments(
-                      values: effectiveArgumentValues,
-                      types: effectiveArgumentTypes,
-                      ids: Array(arguments.map(Optional.some).prefix(effectiveArgumentValues.count))
-                          + Array(
-                              repeating: nil,
-                              count: max(0, effectiveArgumentValues.count - arguments.count)
-                          ),
+                      values: argumentValues,
+                      types: argumentTypes,
+                      ids: arguments,
                       argumentCount: requiredArgumentCount,
                       stringArgumentPositions: spec.stringArgumentPositions,
                       suffix: "\(spec.flatName)_\(instructionIndex)"
