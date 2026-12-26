@@ -1,20 +1,17 @@
-
-enum EnumStdlibSpecialCallResult {
-    case enumEntries(enumType: TypeID, entriesType: TypeID, stubSymbol: SymbolID)
-}
-
 extension CallTypeChecker {
-    func enumStdlibSpecialCallKind(
-        calleeName: InternedString,
+    func inferEnumStdlibSpecialCall(
+        _ id: ExprID,
         args: [CallArgument],
-        explicitTypeArgs: [TypeID],
+        range: SourceRange,
         ctx: TypeInferenceContext,
-        locals: LocalBindings,
-        interner: StringInterner,
-        knownNames: KnownCompilerNames,
-        sema: SemaModule,
-        range: SourceRange
-    ) -> EnumStdlibSpecialCallResult? {
+        locals: inout LocalBindings,
+        explicitTypeArgs: [TypeID],
+        calleeName: InternedString?
+    ) -> TypeID? {
+        let sema = ctx.sema
+        let interner = ctx.interner
+        let knownNames = KnownCompilerNames(interner: interner)
+        guard let calleeName else { return nil }
         guard calleeName == knownNames.enumEntriesIntrinsic
             || isEnumIntrinsicImportAlias(calleeName, ctx: ctx, knownNames: knownNames)
         else {
@@ -87,32 +84,34 @@ extension CallTypeChecker {
             return nil
         }
 
-        switch intrinsic {
-        case .enumValues:
+        guard args.isEmpty else {
             return nil
-
-        case .enumValueOf:
-            return nil
-
-        case .enumEntries, .enumEntriesIntrinsic:
-            guard args.isEmpty else {
-                return nil
-            }
-            let enumEntriesInterfaceSymbol = sema.symbols.lookup(fqName: [
-                interner.intern("kotlin"),
-                interner.intern("enums"),
-                interner.intern("EnumEntries"),
-            ])
-            guard let enumEntriesInterfaceSymbol else {
-                return nil
-            }
-            let entriesType = sema.types.make(.classType(ClassType(
-                classSymbol: enumEntriesInterfaceSymbol,
-                args: [.invariant(enumType)],
-                nullability: .nonNull
-            )))
-            return .enumEntries(enumType: enumType, entriesType: entriesType, stubSymbol: stubSymbol)
         }
+        let enumEntriesInterfaceSymbol = sema.symbols.lookup(fqName: [
+            interner.intern("kotlin"),
+            interner.intern("enums"),
+            interner.intern("EnumEntries"),
+        ])
+        guard let enumEntriesInterfaceSymbol else {
+            return nil
+        }
+        let entriesType = sema.types.make(.classType(ClassType(
+            classSymbol: enumEntriesInterfaceSymbol,
+            args: [.invariant(enumType)],
+            nullability: .nonNull
+        )))
+        sema.bindings.bindCall(
+            id,
+            binding: CallBinding(
+                chosenCallee: stubSymbol,
+                substitutedTypeArguments: [enumType],
+                parameterMapping: [:]
+            )
+        )
+        sema.bindings.bindCallableTarget(id, target: .symbol(stubSymbol))
+        sema.bindings.markStdlibSpecialCallExpr(id, kind: .enumEntries)
+        sema.bindings.bindExprType(id, type: entriesType)
+        return entriesType
     }
 
     private func isEnumIntrinsicImportAlias(

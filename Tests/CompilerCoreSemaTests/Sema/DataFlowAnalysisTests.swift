@@ -404,19 +404,14 @@ extension DataFlowAndSemaRegressionTests {
         """
     ]
 
-    private static nonisolated(unsafe) var _sharedCtx: (CompilationContext, [String])?
-
     private func sharedCtx() throws -> (CompilationContext, [String]) {
-        if let cached = Self._sharedCtx { return cached }
         var result: (CompilationContext, [String])?
         try withTemporaryFiles(contents: Self.sharedSources) { paths in
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
-        let ctx = try #require(result)
-        Self._sharedCtx = ctx
-        return ctx
+        return try #require(result)
     }
     // DEBT-DIFF-006: `someList + "x"` where someList is a List<String> was
     // misinterpreted as string concatenation (`Any.toString() + String`)

@@ -84,11 +84,16 @@ public enum DeclarationGraphBuilder {
                 if plan.appendBodyToSignature {
                     signature.append(body)
                 }
+                let signatureHash = FileFingerprint.sha256Hex(signature)
+                // The authoritative ranges guarantee identical bytes in this case.
+                let bodyHash = plan.body == plan.signaturePrefix
+                    && plan.signatureSuffix.isEmpty && !plan.appendBodyToSignature
+                    ? signatureHash : FileFingerprint.sha256Hex(body)
                 drafts.append(Draft(
                     id: id,
                     name: entry.name,
-                    signatureHash: FileFingerprint.sha256Hex(signature),
-                    bodyHash: FileFingerprint.sha256Hex(body),
+                    signatureHash: signatureHash,
+                    bodyHash: bodyHash,
                     identifiers: identifiers(in: whole)
                 ))
             }

@@ -1,4 +1,4 @@
-import ParserProofs.InlineLowering
+import KIRProofs.InlineAndAliasLoweringPlans
 import ParserProofs.Runtime.LeanBatch
 
 namespace ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI
