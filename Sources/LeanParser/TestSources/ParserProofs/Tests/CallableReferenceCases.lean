@@ -321,3 +321,43 @@ example (incoming existing context : UInt8) :
 end ParserProofs.Tests.CallableConflictScalar
 
 end
+
+
+section
+
+/-! ## TextReferenceSelection wire readers -/
+
+namespace ParserProofs.Tests.TextReferenceSelectionWire
+
+open ParserProofs.Runtime.TextReferenceSelection
+open ParserProofs.Runtime.DescriptionTransport (pushStringFrame pushU64LE)
+
+private def parameter (descriptor : String) (variadic fallback : Nat) : ByteArray :=
+  pushU64LE (pushU64LE (pushStringFrame ByteArray.empty descriptor) variadic) fallback
+
+private def candidate (name : String) (parameters : List ByteArray) : ByteArray :=
+  parameters.foldl (· ++ ·)
+    (pushU64LE (pushStringFrame (pushStringFrame ByteArray.empty name) "String") parameters.length)
+
+example : readParameters ByteArray.empty 7 0 = some ([], 7) := by decide +kernel
+
+example :
+    let bytes := ByteArray.mk #[0xAA] ++ parameter "I" 0 1 ++ parameter "Z" 1 0
+    readParameters bytes 1 2 = some ([⟨"I", false, true⟩, ⟨"Z", true, false⟩], 51) := by
+  decide +kernel
+
+example : readParameters (parameter "I" 0 1) 0 2 = none := by decide +kernel
+
+example : readCandidates ByteArray.empty 19 0 = some ([], 19) := by decide +kernel
+
+example :
+    let bytes := candidate "f" [] ++ candidate "g" [parameter "I" 0 1]
+    readCandidates (bytes ++ ByteArray.mk #[0xFF]) 0 2 =
+      some ([⟨"f", "String", []⟩, ⟨"g", "String", [⟨"I", false, true⟩]⟩], 87) := by
+  decide +kernel
+
+example : readCandidates (candidate "f" []) 0 2 = none := by decide +kernel
+
+end ParserProofs.Tests.TextReferenceSelectionWire
+
+end
