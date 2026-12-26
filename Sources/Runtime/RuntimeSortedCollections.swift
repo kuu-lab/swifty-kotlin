@@ -579,10 +579,18 @@ public func kk_tree_map_new(_ comparatorRaw: Int) -> Int {
 }
 
 @_cdecl("__kk_tree_map_new_map")
-public func kk_tree_map_new_map(_ mapRaw: Int) -> Int {
-    let box = runtimeSortedMapBoxCreate(comparatorRaw: 0)
-    runtimeSortedMapCopyEntries(from: mapRaw, into: box)
-    return registerRuntimeObject(box, typeID: treeMapRuntimeTypeID)
+public func kk_tree_map_new_map(
+    _ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
+        let box = runtimeSortedMapBoxCreate(comparatorRaw: 0)
+        if outThrown != nil {
+            try runtimePutAllSortedMapChecked(box, from: mapRaw)
+        } else {
+            runtimeSortedMapCopyEntries(from: mapRaw, into: box)
+        }
+        return registerRuntimeObject(box, typeID: treeMapRuntimeTypeID)
+    }
 }
 
 @_cdecl("__kk_tree_map_new_sorted_map")
@@ -593,13 +601,22 @@ public func kk_tree_map_new_sorted_map(
         if let source = runtimeMapBox(from: mapRaw), source.sorted {
             let box = runtimeSortedMapBoxCreate(comparatorRaw: source.exposedComparatorRaw())
             if try !box.copyMatchingSortedSource(source) {
-                runtimeSortedMapCopyEntries(from: mapRaw, into: box)
+                if outThrown != nil {
+                    try runtimePutAllSortedMapChecked(box, from: mapRaw)
+                } else {
+                    runtimeSortedMapCopyEntries(from: mapRaw, into: box)
+                }
             }
             return registerRuntimeObject(box, typeID: treeMapRuntimeTypeID)
         }
         // Legacy compatibility for non-runtime sorted-map representations.
+        // Their comparator identity is not available to this runtime bridge.
         let box = runtimeSortedMapBoxCreate(comparatorRaw: 0)
-        runtimeSortedMapCopyEntries(from: mapRaw, into: box)
+        if outThrown != nil {
+            try runtimePutAllSortedMapChecked(box, from: mapRaw)
+        } else {
+            runtimeSortedMapCopyEntries(from: mapRaw, into: box)
+        }
         return registerRuntimeObject(box, typeID: treeMapRuntimeTypeID)
     }
 }
