@@ -368,96 +368,43 @@ private def mappedTypeParameter (input : Input) (symbol : Nat) : Nat := Id.run d
       return wordAt input.words (input.mappingBase + index * 2 + 1)
   return symbol
 
+-- makeInput validates child spans, function arities, and projections before matching.
+private def childrenMatch (input : Input) (expectIndex actualIndex : Nat)
+    (matchChild : Nat → Nat → Bool) : Bool := Id.run do
+  let count := nodeField input true expectIndex 8
+  if count != nodeField input false actualIndex 8 then return false
+  let expectStart := nodeField input true expectIndex 7
+  let actualStart := nodeField input false actualIndex 7
+  for offset in [0:count] do
+    let expectEdge := expectStart + offset
+    let actualEdge := actualStart + offset
+    let projection := edgeField input true expectEdge 0
+    if projection != edgeField input false actualEdge 0 then return false
+    if projection != 3 &&
+        !matchChild (edgeField input true expectEdge 1) (edgeField input false actualEdge 1) then
+      return false
+  return true
+
 def typeShapeMatch (input : Input) (expectIndex actualIndex : Nat) : Nat → Bool
   | 0 => false
-  | fuel + 1 => Id.run do
-      let expectTag := nodeField input true expectIndex 0
-      let actualTag := nodeField input false actualIndex 0
-      if expectTag != actualTag then return false
-      let expectNullability := nodeField input true expectIndex 1
-      let actualNullability := nodeField input false actualIndex 1
-      let expectPayload := nodeField input true expectIndex 2
-      let actualPayload := nodeField input false actualIndex 2
-      let expectEdgeStart := nodeField input true expectIndex 7
-      let actualEdgeStart := nodeField input false actualIndex 7
-      let expectChildCount := nodeField input true expectIndex 8
-      let actualChildCount := nodeField input false actualIndex 8
-      match expectTag with
-      | 0 | 1 | 2 | 3 => return true
-      | 4 | 5 | 6 => return expectNullability == actualNullability
-      | 7 =>
-        return expectPayload == actualPayload && expectNullability == actualNullability
+  | fuel + 1 =>
+      let sameField field := nodeField input true expectIndex field == nodeField input false actualIndex field
+      let children (_ : Unit) :=
+        childrenMatch input expectIndex actualIndex fun e a => typeShapeMatch input e a fuel
+      sameField 0 && match nodeField input true expectIndex 0 with
+      | 0 | 1 | 2 | 3 => true
+      | 4 | 5 | 6 => sameField 1
+      | 7 => sameField 2 && sameField 1
       | 8 =>
-        return mappedTypeParameter input expectPayload == actualPayload
-          && expectNullability == actualNullability
+        mappedTypeParameter input (nodeField input true expectIndex 2) ==
+          nodeField input false actualIndex 2 && sameField 1
       | 9 =>
-        if expectNullability != actualNullability
-            || !pairExists input.words input.nominalBase input.nominalCount expectPayload actualPayload
-            || expectChildCount != actualChildCount then
-          return false
-        for offset in [0:expectChildCount] do
-          let expectProjection := edgeField input true (expectEdgeStart + offset) 0
-          let actualProjection := edgeField input false (actualEdgeStart + offset) 0
-          if expectProjection != actualProjection then return false
-          if expectProjection != 3 then
-            let expectChild := edgeField input true (expectEdgeStart + offset) 1
-            let actualChild := edgeField input false (actualEdgeStart + offset) 1
-            if !typeShapeMatch input expectChild actualChild fuel then return false
-        return true
-      | 13 =>
-        if expectChildCount != actualChildCount then return false
-        for offset in [0:expectChildCount] do
-          let expectProjection := edgeField input true (expectEdgeStart + offset) 0
-          let actualProjection := edgeField input false (actualEdgeStart + offset) 0
-          if expectProjection != actualProjection then return false
-          if expectProjection != 3 then
-            let expectChild := edgeField input true (expectEdgeStart + offset) 1
-            let actualChild := edgeField input false (actualEdgeStart + offset) 1
-            if !typeShapeMatch input expectChild actualChild fuel then return false
-        return true
-      | 10 =>
-        let expectContextCount := nodeField input true expectIndex 4
-        let actualContextCount := nodeField input false actualIndex 4
-        let expectReceiverPresent := nodeField input true expectIndex 5
-        let actualReceiverPresent := nodeField input false actualIndex 5
-        let expectParameterCount := nodeField input true expectIndex 6
-        let actualParameterCount := nodeField input false actualIndex 6
-        if expectNullability != actualNullability
-            || nodeField input true expectIndex 3 != nodeField input false actualIndex 3
-            || expectContextCount != actualContextCount
-            || expectReceiverPresent != actualReceiverPresent
-            || expectParameterCount != actualParameterCount then
-          return false
-        for offset in [0:expectContextCount] do
-          let expectChild := edgeField input true (expectEdgeStart + offset) 1
-          let actualChild := edgeField input false (actualEdgeStart + offset) 1
-          if !typeShapeMatch input expectChild actualChild fuel then return false
-        if expectReceiverPresent == 1 then
-          let expectChild := edgeField input true (expectEdgeStart + expectContextCount) 1
-          let actualChild := edgeField input false (actualEdgeStart + actualContextCount) 1
-          if !typeShapeMatch input expectChild actualChild fuel then return false
-        let expectParametersStart := expectEdgeStart + expectContextCount + expectReceiverPresent
-        let actualParametersStart := actualEdgeStart + actualContextCount + actualReceiverPresent
-        for offset in [0:expectParameterCount] do
-          let expectChild := edgeField input true (expectParametersStart + offset) 1
-          let actualChild := edgeField input false (actualParametersStart + offset) 1
-          if !typeShapeMatch input expectChild actualChild fuel then return false
-        let expectReturn := edgeField input true (expectEdgeStart + expectChildCount - 1) 1
-        let actualReturn := edgeField input false (actualEdgeStart + actualChildCount - 1) 1
-        return typeShapeMatch input expectReturn actualReturn fuel
-      | 11 =>
-        if expectNullability != actualNullability then return false
-        let expectChild := edgeField input true expectEdgeStart 1
-        let actualChild := edgeField input false actualEdgeStart 1
-        return typeShapeMatch input expectChild actualChild fuel
-      | 12 =>
-        if expectChildCount != actualChildCount then return false
-        for offset in [0:expectChildCount] do
-          let expectChild := edgeField input true (expectEdgeStart + offset) 1
-          let actualChild := edgeField input false (actualEdgeStart + offset) 1
-          if !typeShapeMatch input expectChild actualChild fuel then return false
-        return true
-      | _ => return false
+        sameField 1 && pairExists input.words input.nominalBase input.nominalCount
+          (nodeField input true expectIndex 2) (nodeField input false actualIndex 2) && children ()
+      | 10 => sameField 1 && sameField 3 && sameField 4 && sameField 5 && sameField 6 && children ()
+      | 11 => sameField 1 && children ()
+      | 12 | 13 => children ()
+      | _ => false
 termination_by fuel => fuel
 
 def matchWords (words : Array UInt64) : Bool :=

@@ -23,34 +23,17 @@ extension DataFlowSemaPhase {
         }
 
         for file in ast.sortedFiles {
-            for annotation in file.annotations {
-                if let annotationSymbol = resolveAnnotationSymbol(
-                    named: annotation.name,
-                    in: file,
-                    symbols: symbols,
-                    interner: interner
-                ), isJsExportAnnotationClass(annotationSymbol, symbols: symbols, interner: interner) {
-                    validateExperimentalAnnotationOptIn(
-                        for: annotation,
-                        in: file,
-                        scopeSymbol: nil,
-                        range: file.range,
-                        symbols: symbols,
-                        bindings: bindings,
-                        diagnostics: diagnostics,
-                        interner: interner,
-                        globalOptInMarkerNames: globalOptInMarkerNames
-                    )
-                }
-                validateJsExportAnnotationArguments(
-                    annotation,
-                    in: file,
-                    range: file.range,
-                    symbols: symbols,
-                    diagnostics: diagnostics,
-                    interner: interner
-                )
-            }
+            validateJsExportAnnotations(
+                file.annotations,
+                in: file,
+                scopeSymbol: nil,
+                range: file.range,
+                symbols: symbols,
+                bindings: bindings,
+                diagnostics: diagnostics,
+                interner: interner,
+                globalOptInMarkerNames: globalOptInMarkerNames
+            )
 
             let exportsFileDeclarations = file.annotations.contains { annotation in
                 guard let annotationSymbol = resolveAnnotationSymbol(
@@ -101,34 +84,17 @@ extension DataFlowSemaPhase {
             return
         }
 
-        for annotation in decl.annotations {
-            if let annotationSymbol = resolveAnnotationSymbol(
-                named: annotation.name,
-                in: file,
-                symbols: symbols,
-                interner: interner
-            ), isJsExportAnnotationClass(annotationSymbol, symbols: symbols, interner: interner) {
-                validateExperimentalAnnotationOptIn(
-                    for: annotation,
-                    in: file,
-                    scopeSymbol: bindings.declSymbols[declID],
-                    range: jsExportAnnotationOwnerRange(for: decl),
-                    symbols: symbols,
-                    bindings: bindings,
-                    diagnostics: diagnostics,
-                    interner: interner,
-                    globalOptInMarkerNames: globalOptInMarkerNames
-                )
-            }
-            validateJsExportAnnotationArguments(
-                annotation,
-                in: file,
-                range: jsExportAnnotationOwnerRange(for: decl),
-                symbols: symbols,
-                diagnostics: diagnostics,
-                interner: interner
-            )
-        }
+        validateJsExportAnnotations(
+            decl.annotations,
+            in: file,
+            scopeSymbol: bindings.declSymbols[declID],
+            range: jsExportAnnotationOwnerRange(for: decl),
+            symbols: symbols,
+            bindings: bindings,
+            diagnostics: diagnostics,
+            interner: interner,
+            globalOptInMarkerNames: globalOptInMarkerNames
+        )
 
         if let symbolID = bindings.declSymbols[declID] {
             let kind: JsExportDeclarationKind = switch decl {
@@ -175,6 +141,47 @@ extension DataFlowSemaPhase {
                 diagnostics: diagnostics,
                 interner: interner,
                 globalOptInMarkerNames: globalOptInMarkerNames
+            )
+        }
+    }
+
+    private func validateJsExportAnnotations(
+        _ annotations: [AnnotationNode],
+        in file: ASTFile,
+        scopeSymbol: @autoclosure () -> SymbolID?,
+        range: @autoclosure () -> SourceRange?,
+        symbols: SymbolTable,
+        bindings: BindingTable,
+        diagnostics: DiagnosticEngine,
+        interner: StringInterner,
+        globalOptInMarkerNames: [String]
+    ) {
+        for annotation in annotations {
+            if let annotationSymbol = resolveAnnotationSymbol(
+                named: annotation.name,
+                in: file,
+                symbols: symbols,
+                interner: interner
+            ), isJsExportAnnotationClass(annotationSymbol, symbols: symbols, interner: interner) {
+                validateExperimentalAnnotationOptIn(
+                    for: annotation,
+                    in: file,
+                    scopeSymbol: scopeSymbol(),
+                    range: range(),
+                    symbols: symbols,
+                    bindings: bindings,
+                    diagnostics: diagnostics,
+                    interner: interner,
+                    globalOptInMarkerNames: globalOptInMarkerNames
+                )
+            }
+            validateJsExportAnnotationArguments(
+                annotation,
+                in: file,
+                range: range(),
+                symbols: symbols,
+                diagnostics: diagnostics,
+                interner: interner
             )
         }
     }

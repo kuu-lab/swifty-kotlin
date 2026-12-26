@@ -12,7 +12,7 @@ fun <T: Annotation> findAnnotations(element: KAnnotatedElement, type: KClass<T>)
     for (annotation in element.annotations) {
         if (__jvmClassInstance(klass, annotation)) result.add(annotation as T)
         else if (container != null && __jvmClassInstance(container, annotation)) {
-            for (method in (container as java.lang.Class<*>).getDeclaredMethods()) if (__jvmMethodName(method) == "value") {
+            for (method in (container as java.lang.Class<*>).getDeclaredMethods()) if ((method as java.lang.reflect.Method).getName() == "value") {
                 val values = invokeMethod(method, annotation, arrayOf<Any?>()) as Array<*>
                 for (value in values) result.add(value as T)
             }
