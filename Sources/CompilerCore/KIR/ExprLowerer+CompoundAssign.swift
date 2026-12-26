@@ -510,11 +510,9 @@ extension ExprLowerer {
                 let writeBackingFieldSymbol = sema.symbols.backingFieldSymbol(for: symbol)
                 let objectReceiver: KIRExprID? = {
                     guard isObjectOwnedProperty, let ownerSymbol else { return nil }
-                    let ownerType = sema.types.make(.classType(ClassType(
-                        classSymbol: ownerSymbol, args: [], nullability: .nonNull
-                    )))
-                    let receiver = arena.appendExpr(.symbolRef(ownerSymbol), type: ownerType)
-                    instructions.append(.constValue(result: receiver, value: .symbolRef(ownerSymbol)))
+                    let receiver = emitObjectReference(
+                        ownerSymbol, sema: sema, arena: arena, instructions: &instructions
+                    )
                     return receiver
                 }()
                 let setterSymbol: SymbolID? = if sema.symbols.symbol(symbol)?.kind == .property,

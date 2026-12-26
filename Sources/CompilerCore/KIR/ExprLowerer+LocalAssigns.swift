@@ -82,11 +82,9 @@ extension ExprLowerer {
                       let ownerSymbol = sema.symbols.parentSymbol(for: symbol),
                       sema.symbols.symbol(ownerSymbol)?.kind == .object
             {
-                let ownerType = sema.types.make(.classType(ClassType(
-                    classSymbol: ownerSymbol, args: [], nullability: .nonNull
-                )))
-                let receiver = arena.appendExpr(.symbolRef(ownerSymbol), type: ownerType)
-                instructions.append(.constValue(result: receiver, value: .symbolRef(ownerSymbol)))
+                let receiver = emitObjectReference(
+                    ownerSymbol, sema: sema, arena: arena, instructions: &instructions
+                )
                 instructions.append(.call(
                     symbol: SyntheticSymbolScheme.propertySetterAccessorSymbol(for: symbol),
                     callee: interner.intern("set"),
@@ -128,13 +126,9 @@ extension ExprLowerer {
                             interner: interner,
                             instructions: &instructions
                         )
-                        let ownerType = sema.types.make(.classType(ClassType(
-                            classSymbol: ownerSymbol,
-                            args: [],
-                            nullability: .nonNull
-                        )))
-                        let receiver = arena.appendExpr(.symbolRef(ownerSymbol), type: ownerType)
-                        instructions.append(.constValue(result: receiver, value: .symbolRef(ownerSymbol)))
+                        let receiver = emitObjectReference(
+                            ownerSymbol, sema: sema, arena: arena, instructions: &instructions
+                        )
                         setterInputs.insert(receiver, at: 0)
                     }
                 }

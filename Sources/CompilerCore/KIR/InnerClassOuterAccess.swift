@@ -480,11 +480,9 @@ func storeInheritedOuterInstanceLinks(
                 interner: interner,
                 instructions: &instructions
             )
-            let ownerType = sema.types.make(.classType(ClassType(
-                classSymbol: outerOwner, args: [], nullability: .nonNull
-            )))
-            let objectRef = arena.appendExpr(.symbolRef(outerOwner), type: ownerType)
-            instructions.append(.constValue(result: objectRef, value: .symbolRef(outerOwner)))
+            let objectRef = emitObjectReference(
+                outerOwner, sema: sema, arena: arena, instructions: &instructions
+            )
             outerValue = objectRef
         }
         if outerValue == nil {

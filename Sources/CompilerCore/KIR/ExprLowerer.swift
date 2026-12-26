@@ -44,6 +44,18 @@ extension ExprLowerer {
     }
 }
 
+func emitObjectReference(
+    _ object: SymbolID, sema: SemaModule, arena: KIRArena,
+    instructions: inout [KIRInstruction]
+) -> KIRExprID {
+    let type = sema.types.make(.classType(ClassType(
+        classSymbol: object, args: [], nullability: .nonNull
+    )))
+    let reference = arena.appendExpr(.symbolRef(object), type: type)
+    instructions.append(.constValue(result: reference, value: .symbolRef(object)))
+    return reference
+}
+
 extension ExprLowerer {
     func lowerExpr(
         _ exprID: ExprID,
