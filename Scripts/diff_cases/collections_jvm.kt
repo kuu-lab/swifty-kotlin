@@ -3296,6 +3296,31 @@ private fun caseDeclaredMapEntryExtremaJvm() {
     println(values.minByOrNull(selector = { it.value?.length ?: 0 })?.key)
 }
 
+private fun caseDeclaredMapComparatorExtremaJvm() {
+    val values: Map<out Number, String?> = linkedMapOf(8 to "aaa", 6 to "bbb", 4 to null, 2 to null)
+    val comparator = Comparator<Map.Entry<Number, String?>> { a, b ->
+        (a.value?.length ?: 0).compareTo(b.value?.length ?: 0)
+    }
+    println(values.maxWithOrNull(comparator = comparator)?.key)
+    println(values.minWithOrNull(comparator = comparator)?.key)
+}
+
+private fun caseDeclaredMapComparatorRequiringEntryJvm() {
+    val values: Map<out Number, String?> = linkedMapOf(8 to "aaa", 6 to "bbb", 4 to null, 2 to null)
+    val comparator = Comparator<Map.Entry<Number, String?>> { a, b ->
+        (a.value?.length ?: 0).compareTo(b.value?.length ?: 0)
+    }
+    println(values.maxWith(comparator = comparator).key)
+    println(values.minWith(comparator = comparator).key)
+}
+
+private fun caseDeclaredMapSelectorComparatorJvm() {
+    val input: Map<out Number, String?> = linkedMapOf(7 to "first", 2 to "equal", 9 to null)
+    val byLength = Comparator<String> { a, b -> a.length.compareTo(b.length) }
+    println(input.maxOfWith(comparator = byLength) { it.value ?: "?" })
+    println(input.minOfWithOrNull(comparator = byLength) { it.value ?: "?" })
+}
+
 private class ObjectArrayDistinctKey(private val value: String, private val trace: MutableList<String>) {
     override fun hashCode(): Int { trace.add("hash:$value"); return 1 }
     override fun equals(other: Any?): Boolean {
@@ -6737,6 +6762,12 @@ fun main() {
     case_list_zip()
     println("[jvm_declared_map_entry_extrema]")
     caseDeclaredMapEntryExtremaJvm()
+    println("[jvm_declared_map_comparator_extrema]")
+    caseDeclaredMapComparatorExtremaJvm()
+    println("[jvm_declared_map_comparator_requiring_entry]")
+    caseDeclaredMapComparatorRequiringEntryJvm()
+    println("[jvm_declared_map_selector_comparator]")
+    caseDeclaredMapSelectorComparatorJvm()
     println("[object_array_distinct_quantifiers]")
     caseObjectArrayDistinctQuantifiers()
 }

@@ -651,6 +651,11 @@ enum WasmRuntimeHelpers {
         "__kk_string_intern": 1,
         "__kk_charset_name": 1,
         "__kk_byteArray_toKString": 4,
+        "kk_instant_from_epoch_seconds": 2,
+        "kk_instant_from_epoch_millis": 1,
+        "kk_instant_compare": 2,
+        "kk_instant_is_distant_past": 1,
+        "kk_instant_is_distant_future": 1,
         "kk_atomic_ref_array_of": 1,
         "kk_atomic_ref_array_new": 1,
         "kk_atomic_ref_array_size": 1,
@@ -718,6 +723,7 @@ enum WasmRuntimeHelpers {
         if name == "kk_callable_ref_tag_kfunction" { return argumentCount == 5 }
         if name == "kk_callable_ref_tag_kproperty" { return argumentCount == 4 }
         if kparameterMetadataGetters.contains(name) { return argumentCount == 1 }
+        if instantAccessorOffsets[name] != nil { return argumentCount == 1 }
         return isEmittedHelperName(name)
     }
 
@@ -1949,12 +1955,27 @@ enum WasmRuntimeHelpers {
                 }
             }
         case let name where instantAccessorOffsets[name] != nil:
-            guard ctx.isWASI, argumentCount == 1, let offset = instantAccessorOffsets[name] else {
-                failureReason = argumentCount != 1 ? .invalidArity : .targetUnavailable
+            guard argumentCount == 1, let offset = instantAccessorOffsets[name] else {
+                failureReason = .invalidArity
                 return nil
             }
             extraLocals = 0
+            emitInstantReceiverGuard(&code, ctx: ctx, receiver: 0)
             emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
+        case "kk_instant_from_epoch_seconds":
+            extraLocals = 3
+            emitInstantFromEpochSecondsBody(&code, ctx: ctx)
+        case "kk_instant_from_epoch_millis":
+            extraLocals = 0
+            emitInstantFromEpochMillisBody(&code, ctx: ctx)
+        case "kk_instant_compare":
+            extraLocals = 0
+            emitInstantCompareBody(&code, ctx: ctx)
+        case "kk_instant_is_distant_past", "kk_instant_is_distant_future":
+            extraLocals = 0
+            emitInstantDistantPredicateBody(
+                &code, ctx: ctx, distantPast: name == "kk_instant_is_distant_past"
+            )
         case "$__kk_wasm_clock_timestamp":
             guard let clockImport = ctx.clockTimeGetImport, argumentCount == 1 else {
                 failureReason = argumentCount != 1 ? .invalidArity : ctx.unavailableHostReason

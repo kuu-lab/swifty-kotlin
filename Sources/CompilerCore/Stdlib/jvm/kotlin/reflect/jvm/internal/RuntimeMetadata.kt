@@ -260,7 +260,7 @@ internal fun expandAnnotations(annotations: Array<Annotation>): List<Annotation>
             if ((method as java.lang.reflect.Method).getName() != "value") continue
             val returnType = (method as java.lang.reflect.Method).getReturnType()
             if (!(returnType as java.lang.Class<*>).isArray()) continue
-            val component = __jvmComponentType(returnType)
+            val component = (returnType as java.lang.Class<*>).getComponentType()!!
             if (!(component as java.lang.Class<*>).isAnnotation()) continue
             val repeatable = __jvmClassAnnotation(component, repeatableType)
             if (repeatable == null || __jvmRepeatableContainer(repeatable) != type) continue

@@ -750,6 +750,31 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibOrdinaryClassComponentTypePreservesAnnotationClassArrays() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            import kotlin.reflect.*
+            annotation class Types(val classes: Array<KClass<*>>)
+            fun main() {
+                val ctor = Types::class.constructors.single()
+                val value = ctor.call(arrayOf(String::class, Int::class, Array<String>::class))
+                println(value.classes.joinToString("|") { it.qualifiedName!! })
+                println(value.classes[0] == String::class)
+                println(value.classes[1] == Int::class)
+                println(value.classes[2] == Array<String>::class)
+                println(value == Types(arrayOf(String::class, Int::class, Array<String>::class)))
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ProbeKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "kotlin.String|kotlin.Int|kotlin.Array\ntrue\ntrue\ntrue\ntrue\n")
+        }
+    }
+
+    @Test
     func ownStdlibOrdinaryClassInstanceRetainsBoxedAndValueClassSemantics() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
