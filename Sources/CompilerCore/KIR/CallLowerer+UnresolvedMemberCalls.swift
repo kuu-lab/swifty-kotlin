@@ -1,10 +1,99 @@
 // swiftlint:disable file_length
 
 extension CallLowerer {
-    /// Shared name and receiver classification for the receiver-only
-    /// Sequence compatibility ABI. Resolved source declarations retain
-    /// their normal member-call binding.
-    func sequenceConstrainOnceCompatibilityCallee(
+    /// Attribute the receiver-only terminal names to the same runtime
+    /// when reached through generic unresolved lookup. That fallback also
+    /// handles the pre-existing predicate-shaped routing.
+    private func sequenceTerminalCompatibilityRuntimeCallee(
+        memberName: InternedString,
+        useIterableFallback: @autoclosure () -> Bool,
+        interner: StringInterner
+    ) -> InternedString? {
+        switch memberName {
+        case interner.intern("requireNoNulls"): interner.intern("kk_sequence_requireNoNulls")
+        case interner.intern("firstOrNull"): interner.intern("kk_sequence_firstOrNull")
+        case interner.intern("count"): interner.intern("kk_sequence_count")
+        case interner.intern("toSortedSet"): interner.intern("kk_sequence_toSortedSet")
+        default: nil
+        }
+    }
+
+    /// These compatibility routes use the ordinary member emitter's ABI.
+    /// That emitter splits search callbacks and supplies the no-predicate
+    /// sentinel for any()/none(). Iterable-specific links remain separate.
+    private func sequenceMemberCompatibilityRuntimeCallee(
+        memberName: InternedString,
+        sourceArgumentCount: Int,
+        useIterableFallback: @autoclosure () -> Bool,
+        interner: StringInterner
+    ) -> InternedString? {
+        switch sourceArgumentCount {
+        case 0:
+            return switch memberName {
+            case interner.intern("constrainOnce"): interner.intern("kk_sequence_constrainOnce")
+            case interner.intern("sorted"): interner.intern("kk_sequence_sorted")
+            case interner.intern("sortedDescending"): interner.intern("kk_sequence_sortedDescending")
+            case interner.intern("filterNotNull"): interner.intern("kk_sequence_filterNotNull")
+            case interner.intern("toHashSet"): interner.intern("kk_sequence_toHashSet")
+            case interner.intern("shuffled"): interner.intern("kk_sequence_shuffled")
+            case interner.intern("any"): interner.intern("kk_sequence_any")
+            case interner.intern("none"): interner.intern("kk_sequence_none")
+            case interner.intern("unzip"): interner.intern("kk_sequence_unzip")
+            case interner.intern("toMutableList"):
+                interner.intern(useIterableFallback() ? "__kk_collection_toMutableList" : "kk_sequence_toMutableList")
+            default:
+                sequenceTerminalCompatibilityRuntimeCallee(
+                    memberName: memberName, useIterableFallback: useIterableFallback(), interner: interner
+                )
+            }
+        case 1:
+            return switch memberName {
+            // Random is a value argument, not a collection HOF callback.
+            case interner.intern("shuffled"): interner.intern("kk_sequence_shuffled_random")
+            case interner.intern("contains"): interner.intern("kk_sequence_contains")
+            case interner.intern("indexOfLast"): interner.intern("kk_sequence_indexOfLast")
+            case interner.intern("indexOfFirst"): interner.intern("kk_sequence_indexOfFirst")
+            case interner.intern("indexOf"): interner.intern("kk_sequence_indexOf")
+            case interner.intern("lastIndexOf"): interner.intern("kk_sequence_lastIndexOf")
+            case interner.intern("reduce"): interner.intern("kk_sequence_reduce")
+            case interner.intern("reduceOrNull"): interner.intern("kk_sequence_reduceOrNull")
+            case interner.intern("filter"): interner.intern("kk_sequence_filter")
+            case interner.intern("flatMap"): interner.intern("kk_sequence_flatMap")
+            case interner.intern("flatMapIndexed"): interner.intern("kk_sequence_flatMapIndexed")
+            case interner.intern("sortedBy"): interner.intern("kk_sequence_sortedBy")
+            case interner.intern("sortedByDescending"): interner.intern("kk_sequence_sortedByDescending")
+            case interner.intern("elementAtOrNull"): interner.intern("kk_sequence_elementAtOrNull")
+            case interner.intern("plusElement"): interner.intern("kk_sequence_plus_element")
+            case interner.intern("minus"), interner.intern("minusElement"): interner.intern("kk_sequence_minus")
+            default: nil
+            }
+        default:
+            return nil
+        }
+    }
+
+    /// The right-fold ABI is an Iterable compatibility implementation, not
+    /// an operation on Kotlin Sequence (which can be one-pass or infinite).
+    /// Never fabricate it for a nominal or bounded Sequence receiver.
+    func rightReductionCompatibilityRuntimeCallee(
+        memberName: InternedString,
+        sourceArgumentCount: Int,
+        isSequenceReceiver: Bool,
+        interner: StringInterner
+    ) -> InternedString? {
+        guard !isSequenceReceiver, sourceArgumentCount == 1 else { return nil }
+        return switch memberName {
+        case interner.intern("reduceRight"): interner.intern("kk_sequence_reduceRight")
+        case interner.intern("reduceRightIndexed"): interner.intern("kk_sequence_reduceRightIndexed")
+        case interner.intern("reduceRightOrNull"): interner.intern("kk_sequence_reduceRightOrNull")
+        case interner.intern("reduceRightIndexedOrNull"): interner.intern("kk_sequence_reduceRightIndexedOrNull")
+        default: nil
+        }
+    }
+
+    /// Shared receiver classification for the compatibility operations.
+    /// Resolved source declarations keep their normal binding.
+    func sequenceMemberCompatibilityCallee(
         memberName: InternedString,
         receiverExpr: ExprID,
         receiverType: TypeID,
@@ -12,21 +101,34 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
-        guard sourceArgumentCount == 0,
-              memberName == interner.intern("constrainOnce")
-        else { return nil }
+        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
+        if isSequenceLikeType(nonNullReceiverType, sema: sema, interner: interner),
+           memberName == interner.intern("flatMap") || memberName == interner.intern("flatMapIndexed") {
+            // No unresolved static Sequence fallback; preserve the selected declaration.
+            // Iterable compatibility is intentionally unchanged.
+            return nil
+        }
+        func useIterableFallback(_ nonNullType: TypeID) -> Bool {
+            (sema.bindings.isCollectionExpr(receiverExpr)
+                || isIterableOrCollectionInterfaceType(nonNullType, sema: sema, interner: interner))
+                && !isConcreteCollectionLikeType(nonNullType, sema: sema, interner: interner)
+        }
+        guard let runtimeCallee = sequenceMemberCompatibilityRuntimeCallee(
+            memberName: memberName, sourceArgumentCount: sourceArgumentCount,
+            useIterableFallback: useIterableFallback(sema.types.makeNonNullable(receiverType)),
+            interner: interner
+        ) else { return nil }
         let nonNullType = sema.types.makeNonNullable(receiverType)
-        let iterableFallback = (sema.bindings.isCollectionExpr(receiverExpr)
-            || isIterableOrCollectionInterfaceType(nonNullType, sema: sema, interner: interner))
-            && !isConcreteCollectionLikeType(nonNullType, sema: sema, interner: interner)
+        let iterableFallback = useIterableFallback(nonNullType)
         guard isSequenceLikeType(nonNullType, sema: sema, interner: interner) || iterableFallback
         else { return nil }
-        return interner.intern("kk_sequence_constrainOnce")
+        return runtimeCallee
     }
 
     func runtimeBackedULongProgressionMemberCallee(
         memberName: InternedString,
         receiverType: TypeID,
+        chosenCallee: SymbolID?,
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
@@ -40,6 +142,23 @@ extension CallLowerer {
                 || symbol.fqName == knownNames.kotlinRangesULongProgressionFQName
         else {
             return nil
+        }
+        // A real extension selected in lexical scope is not an opaque
+        // progression's nominal member, even if it has the same name.
+        if let chosenCallee,
+           let declaration = sema.symbols.symbol(chosenCallee),
+           sema.symbols.isSourceBackedSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+           sema.symbols.functionSignature(for: chosenCallee)?.receiverType != nil,
+           !declaration.fqName.starts(with: knownNames.kotlinRangesPackage)
+        {
+            let owner = sema.symbols.parentSymbol(for: chosenCallee).flatMap(sema.symbols.symbol)
+            let ownsNominalMember = owner.map {
+                $0.kind != .package && $0.fqName + [declaration.name] == declaration.fqName
+            } ?? false
+            if !ownsNominalMember || sema.symbols.memberExtensionOwnerSymbol(for: chosenCallee) != nil {
+                return nil
+            }
         }
         switch memberName {
         case knownNames.equals: return interner.intern("kk_any_member_equals")
@@ -79,6 +198,18 @@ extension CallLowerer {
     ) -> InternedString? {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         let knownNames = KnownCompilerNames(interner: interner)
+        // The runtime table implements stdlib Set contracts, not a source
+        // extension selected by overload resolution in a user scope.
+        if let chosenCallee,
+           let declaration = sema.symbols.symbol(chosenCallee),
+           declaration.kind == .function,
+           sema.symbols.isSourceBackedSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+           sema.symbols.functionSignature(for: chosenCallee)?.receiverType != nil,
+           !declaration.fqName.starts(with: knownNames.kotlinCollectionsPackage)
+        {
+            return nil
+        }
         if isSourceBackedHashSetType(nonNullReceiverType, sema: sema, interner: interner) {
             switch memberName {
             case knownNames.equals:
@@ -139,18 +270,10 @@ extension CallLowerer {
         // KUU-2154: source extension bodies own Iterable/Sequence/Array
         // traversal and throwing mutation dispatch. Do not rewrite them to
         // native-only bridges.
-        if memberName == knownNames.addAll || memberName == knownNames.removeAll || memberName == knownNames.retainAll,
-           parameterName == knownNames.iterable || parameterName == knownNames.sequence || parameterName == knownNames.array,
-           let chosenCallee,
-           sema.symbols.isSourceBackedSymbol(chosenCallee)
-        {
-            return nil
-        }
         // `+=`/`-=` with a bulk operand resolve to the `MutableCollection`
         // `plusAssign`/`minusAssign` extensions; no residual bridge exists for
         // their Iterable/Sequence/Array overloads, so keep the source body.
-        if memberName == plusAssignName || memberName == minusAssignName,
-           parameterName == knownNames.iterable || parameterName == knownNames.sequence || parameterName == knownNames.array,
+        if parameterName == knownNames.iterable || parameterName == knownNames.sequence || parameterName == knownNames.array,
            let chosenCallee,
            sema.symbols.isSourceBackedSymbol(chosenCallee)
         {
@@ -410,7 +533,6 @@ extension CallLowerer {
         receiverType: TypeID,
         argumentCount: Int,
         sourceArgumentCount: Int? = nil,
-        hasHOFLambdaArg: Bool = false,
         sema: SemaModule,
         interner: StringInterner
     ) -> InternedString? {
@@ -438,8 +560,7 @@ extension CallLowerer {
            let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: MemberDispatchKey(
                receiverKind: rangeKind,
                memberName: memberNameString,
-               arity: hofArity,
-               lambdaShape: hasHOFLambdaArg ? .hofLambda : .none
+               arity: hofArity
            ))
         {
             return interner.intern(runtimeLinkName)
@@ -477,8 +598,7 @@ extension CallLowerer {
            let runtimeLinkName = MemberRuntimeDispatch.collectionRuntimeLinkName(for: MemberDispatchKey(
                receiverKind: collectionKind,
                memberName: memberNameString,
-               arity: hofArity,
-               lambdaShape: hasHOFLambdaArg ? .hofLambda : .none
+               arity: hofArity
            ))
         {
             return interner.intern(runtimeLinkName)
@@ -494,10 +614,6 @@ extension CallLowerer {
                 return interner.intern("kk_string_compareTo_flat")
             case knownNames.get:
                 return interner.intern("__kk_string_get_flat")
-            case interner.intern("toRegex"):
-                return argumentCount == 0
-                    ? interner.intern("__kk_string_toRegex_flat")
-                    : interner.intern("__kk_string_toRegex_with_option_flat")
             default:
                 break
             }
@@ -604,157 +720,62 @@ extension CallLowerer {
         // count on a set handle would return empty or 0). joinTo/joinToString also
         // resolve to bundled Kotlin source (KSP-435).
         if useSequenceRuntimeForCollectionFallback || useIterableRuntimeForCollectionFallback {
+            if let runtimeCallee = sequenceMemberCompatibilityRuntimeCallee(
+                memberName: memberName, sourceArgumentCount: hofArity,
+                useIterableFallback: useIterableRuntimeForCollectionFallback, interner: interner
+            ) ?? sequenceTerminalCompatibilityRuntimeCallee(
+                memberName: memberName, useIterableFallback: useIterableRuntimeForCollectionFallback, interner: interner
+            ) {
+                return runtimeCallee
+            }
             let internedMemberName = memberName
-            let mapName = interner.intern("map")
-            let filterName = interner.intern("filter")
             let toListName = interner.intern("toList")
-            let flatMapName = interner.intern("flatMap")
-            let flatMapIndexedName = interner.intern("flatMapIndexed")
-            let sortedName = interner.intern("sorted")
-            let sortedByName = interner.intern("sortedBy")
-            let sortedByDescendingName = interner.intern("sortedByDescending")
-            let sortedDescendingName = interner.intern("sortedDescending")
-            let firstNotNullOfName = interner.intern("firstNotNullOf")
-            let firstNotNullOfOrNullName = interner.intern("firstNotNullOfOrNull")
             let firstName = interner.intern("first")
-            let firstOrNullName = interner.intern("firstOrNull")
-            let lastName = interner.intern("last")
-            let countName = interner.intern("count")
             switch internedMemberName {
-            case mapName:
-                return interner.intern("kk_sequence_map")
-            case filterName:
-                return interner.intern("kk_sequence_filter")
             case toListName:
                 return interner.intern("kk_sequence_to_list")
-            case interner.intern("constrainOnce") where hofArity == 0:
-                return interner.intern("kk_sequence_constrainOnce")
-            case flatMapName:
-                return interner.intern("kk_sequence_flatMap")
-            case flatMapIndexedName:
-                return interner.intern("kk_sequence_flatMapIndexed")
-            case sortedName:
-                return interner.intern("kk_sequence_sorted")
-            case sortedByName:
-                return interner.intern("kk_sequence_sortedBy")
-            case sortedByDescendingName:
-                return interner.intern("kk_sequence_sortedByDescending")
-            case sortedDescendingName:
-                return interner.intern("kk_sequence_sortedDescending")
             case interner.intern("shuffled"):
                 switch argumentCount {
-                case 0:
-                    return interner.intern("kk_sequence_shuffled")
                 case 1:
                     return interner.intern("kk_sequence_shuffled_random")
                 default:
                     return nil
                 }
-            case firstNotNullOfName:
-                return interner.intern("kk_sequence_firstNotNullOf")
-            case firstNotNullOfOrNullName:
-                return interner.intern("kk_sequence_firstNotNullOfOrNull")
-            case interner.intern("contains"):
-                return interner.intern("kk_sequence_contains")
-            case interner.intern("indexOf"):
-                return interner.intern("kk_sequence_indexOf")
-            case interner.intern("indexOfFirst"):
-                return interner.intern("kk_sequence_indexOfFirst")
-            case interner.intern("lastIndexOf"):
-                return interner.intern("kk_sequence_lastIndexOf")
-            case interner.intern("indexOfLast"):
-                return interner.intern("kk_sequence_indexOfLast")
             case interner.intern("elementAt"):
                 return interner.intern("kk_sequence_elementAt")
-            case interner.intern("elementAtOrNull"):
-                return interner.intern("kk_sequence_elementAtOrNull")
-            case interner.intern("single"):
-                return interner.intern("kk_sequence_single")
-            case interner.intern("singleOrNull"):
-                return interner.intern("kk_sequence_singleOrNull")
-            case interner.intern("any"):
+            case interner.intern("any") where hofArity == 0:
                 return interner.intern("kk_sequence_any")
-            case interner.intern("all"):
-                return interner.intern("kk_sequence_all")
             case interner.intern("none"):
                 return interner.intern("kk_sequence_none")
-            case interner.intern("mapNotNull"):
-                return interner.intern("kk_sequence_mapNotNull")
-            case interner.intern("mapIndexedNotNull"):
-                return interner.intern("kk_sequence_mapIndexedNotNull")
             case interner.intern("filterNot"):
                 return interner.intern("kk_sequence_filterNot")
-            case interner.intern("filterNotNull"):
-                return interner.intern("kk_sequence_filterNotNull")
-            case interner.intern("requireNoNulls"):
-                return interner.intern("kk_sequence_requireNoNulls")
-            case interner.intern("mapIndexed"):
-                return interner.intern("kk_sequence_mapIndexed")
-            case interner.intern("filterIndexed"):
-                return interner.intern("kk_sequence_filterIndexed")
-            case interner.intern("withIndex"):
-                return interner.intern("kk_sequence_withIndex")
-            case interner.intern("onEach"):
-                return interner.intern("kk_sequence_onEach")
-            case interner.intern("onEachIndexed"):
-                return interner.intern("kk_sequence_onEachIndexed")
-            case interner.intern("plus"), interner.intern("plusElement"):
+            case interner.intern("plus"):
                 return interner.intern("kk_sequence_plus_element")
-            case interner.intern("minus"), interner.intern("minusElement"):
-                return interner.intern("kk_sequence_minus")
-            case interner.intern("ifEmpty"):
-                return interner.intern("kk_sequence_ifEmpty")
             case firstName:
                 return interner.intern("kk_sequence_first")
-            case firstOrNullName:
-                return interner.intern("kk_sequence_firstOrNull")
-            case lastName:
-                return interner.intern("kk_sequence_last")
             case interner.intern("lastOrNull"):
                 return interner.intern("kk_sequence_lastOrNull")
-            case countName:
-                return interner.intern("kk_sequence_count")
             case interner.intern("max"):
                 return interner.intern("kk_sequence_max")
-            case interner.intern("sum"):
-                return interner.intern("kk_sequence_sum")
-            case interner.intern("average"):
-                return interner.intern("kk_sequence_average")
             case interner.intern("toCollection"):
                 return interner.intern("kk_sequence_toCollection")
-            case interner.intern("toMutableList"):
-                return toMutableListRuntimeCalleeForSequenceOrIterableFallback(
-                    useIterableFallback: useIterableRuntimeForCollectionFallback,
-                    interner: interner
-                )
-            case interner.intern("toMutableSet"):
-                return interner.intern("kk_sequence_toMutableSet")
-            case interner.intern("toSortedSet"):
-                return interner.intern("kk_sequence_toSortedSet")
-            case interner.intern("toHashSet"):
-                return interner.intern("kk_sequence_toHashSet")
             case interner.intern("min"):
                 return interner.intern("kk_sequence_min")
-            case interner.intern("unzip"):
-                return interner.intern("kk_sequence_unzip")
             case interner.intern("reduceOrNull"):
                 return interner.intern("kk_sequence_reduceOrNull")
             case interner.intern("reduce"):
                 return interner.intern("kk_sequence_reduce")
-            case interner.intern("reduceRight"):
-                return interner.intern("kk_sequence_reduceRight")
             case interner.intern("reduceIndexed"):
                 return interner.intern("kk_sequence_reduceIndexed")
             case interner.intern("reduceIndexedOrNull"):
                 return interner.intern("kk_sequence_reduceIndexedOrNull")
-            case interner.intern("reduceRightIndexed"):
-                return interner.intern("kk_sequence_reduceRightIndexed")
-            case interner.intern("reduceRightOrNull"):
-                return interner.intern("kk_sequence_reduceRightOrNull")
-            case interner.intern("reduceRightIndexedOrNull"):
-                return interner.intern("kk_sequence_reduceRightIndexedOrNull")
             default:
-                break
+                if let runtimeCallee = rightReductionCompatibilityRuntimeCallee(
+                    memberName: memberName, sourceArgumentCount: hofArity,
+                    isSequenceReceiver: useSequenceRuntimeForCollectionFallback, interner: interner
+                ) {
+                    return runtimeCallee
+                }
             }
         }
 
@@ -783,6 +804,52 @@ extension CallLowerer {
             queue.append(contentsOf: sema.symbols.directSupertypes(for: currentID))
         }
         return nil
+    }
+
+    /// Compatibility for explicitly unbound, one-argument concrete
+    /// collection reductions. Keep the former early route's receiver scope;
+    /// the ordinary emitter owns argument and exception ABI adaptation.
+    func unboundConcreteCollectionReduceRightOrNullCallee(
+        memberName: InternedString,
+        receiverType: TypeID,
+        sourceArgumentCount: Int,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> InternedString? {
+        let nonNullType = sema.types.makeNonNullable(receiverType)
+        guard memberName == KnownCompilerNames(interner: interner).reduceRightOrNull,
+              sourceArgumentCount == 1,
+              isConcreteCollectionLikeType(nonNullType, sema: sema, interner: interner),
+              !isSequenceLikeType(nonNullType, sema: sema, interner: interner)
+        else { return nil }
+        return interner.intern("kk_sequence_reduceRightOrNull")
+    }
+
+    /// Only the legacy non-primitive-key List selector needs this runtime
+    /// compatibility route. Real source selections and typed primitive
+    /// comparator plans stay on their existing paths.
+    func concreteListSortedByCompatibilityCallee(
+        memberName: InternedString,
+        receiverType: TypeID,
+        sourceArgExprs: [ExprID],
+        chosenCallee: SymbolID?,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> InternedString? {
+        guard memberName == KnownCompilerNames(interner: interner).sortedBy,
+              sourceArgExprs.count == 1,
+              isConcreteListLikeType(
+                  sema.types.makeNonNullable(receiverType), sema: sema, interner: interner
+              ),
+              collectionSelectorPrimitiveCompareKind(of: sourceArgExprs.first, sema: sema) == nil
+        else { return nil }
+        if let chosenCallee,
+           sema.symbols.symbol(chosenCallee)?.kind == .function,
+           sema.symbols.isSourceBackedSymbol(chosenCallee)
+        {
+            return nil
+        }
+        return interner.intern("kk_list_sortedBy")
     }
 
     func unresolvedCollectionMemberCallee(
@@ -954,32 +1021,6 @@ extension CallLowerer {
         case knownNames.count:
             return argumentCount == 0 ? interner.intern("__kk_map_size") : nil
         default:
-            return nil
-        }
-    }
-
-    func collectionIsNullOrEmptyRuntimeCallee(
-        receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> InternedString? {
-        guard let (_, symbol) = resolveClassTypeSymbol(receiverType, sema: sema) else {
-            return nil
-        }
-
-        let knownNames = KnownCompilerNames(interner: interner)
-        switch collectionKindWithSupertypes(of: symbol, sema: sema, knownNames: knownNames) {
-        case .map?:
-            return interner.intern("__kk_map_is_empty")
-        case .set?:
-            return interner.intern("__kk_set_is_empty")
-        case .array?:
-            return interner.intern("kk_array_is_empty")
-        case .list?:
-            return interner.intern("kk_list_is_empty")
-        case .collection?:
-            return interner.intern("__kk_collection_isEmpty")
-        case .sequence?, nil:
             return nil
         }
     }

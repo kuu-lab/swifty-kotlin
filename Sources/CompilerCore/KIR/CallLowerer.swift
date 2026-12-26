@@ -527,11 +527,23 @@ extension CallLowerer {
             ))
             propertyValue = result
         } else {
-            propertyValue = lowerStoredMemberPropertyReadValue(
+            let stored = lowerStoredMemberPropertyReadValue(
                 propertySymbol: property.property, callExprID: exprID, receiverExpr: receiverExpr, loweredReceiverID: receiver,
                 resultType: property.propertyType, ast: shared.ast, sema: sema, arena: arena, interner: shared.interner,
                 propertyConstantInitializers: shared.propertyConstantInitializers, instructions: &instructions.instructions
             )
+            if let stored {
+                propertyValue = stored
+            } else if let propertyInfo = sema.symbols.symbol(property.property), propertyInfo.kind == .property {
+                propertyValue = tryLowerExternalMemberPropertyRead(
+                    exprID, loweredReceiverID: receiver, receiverExpr: receiverExpr, calleeName: propertyInfo.name,
+                    args: args, ast: shared.ast, sema: sema, arena: arena, interner: shared.interner,
+                    instructions: &instructions.instructions,
+                    invocationProperty: (property.property, property.propertyType)
+                )
+            } else {
+                propertyValue = nil
+            }
         }
         guard let value = propertyValue else { return nil }
         let loweredArgs = args.enumerated().map { index, argument in
@@ -578,28 +590,13 @@ extension CallLowerer {
         receiverExpr: ExprID,
         calleeName: InternedString,
         args: [CallArgument],
-        selectedCallee: SymbolID?,
         sema: SemaModule,
-        arena: KIRArena,
         interner: StringInterner,
         loweredReceiverID: KIRExprID,
         loweredArgIDs: [KIRExprID],
-        normalizedArgIDs: [KIRExprID],
         result: KIRExprID,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        // String.toRegex() has a compiled Kotlin body. The arity-zero
-        // table entry is only for calls without a selected source extension.
-        if args.isEmpty,
-           calleeName == interner.intern("toRegex"),
-           let selectedCallee,
-           sema.symbols.isSourceBackedSymbol(selectedCallee),
-           !sema.symbols.isSyntheticStubSymbol(selectedCallee),
-           sema.symbols.functionSignature(for: selectedCallee)?.receiverType != nil
-        {
-            return nil
-        }
-
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         guard let receiverKind = MemberRuntimeDispatch.stringReceiverKind(
             receiverType: receiverType,
@@ -607,18 +604,6 @@ extension CallLowerer {
             return nil
         }
         let memberName = interner.resolve(calleeName)
-        if memberName == "lastIndexOf",
-           args.count == 1,
-           let argument = args.first,
-           sema.types.isSubtype(
-               sema.types.makeNonNullable(
-                   sema.bindings.exprTypes[argument.expr] ?? sema.types.anyType
-               ),
-               sema.types.charType
-           )
-        {
-            return nil
-        }
         let dispatchKey = MemberDispatchKey(
             receiverKind: receiverKind,
             memberName: memberName,
@@ -628,19 +613,11 @@ extension CallLowerer {
             return nil
         }
 
-        let memberArguments = runtimeCall.argumentMode == .normalized ? normalizedArgIDs : loweredArgIDs
-        let thrownResult: KIRExprID? = switch runtimeCall.thrownResultMode {
-        case .none:
-            nil
-        case .nullableAny:
-            arena.appendTemporary(type: sema.types.nullableAnyType)
-        }
         instructions.append(.call(
             callee: interner.intern(runtimeCall.runtimeLinkName),
-            arguments: [loweredReceiverID] + memberArguments,
+            arguments: [loweredReceiverID] + loweredArgIDs,
             result: result,
-            canThrow: runtimeCall.canThrow,
-            thrownResult: thrownResult
+            canThrow: runtimeCall.canThrow
         ))
         return result
     }
@@ -702,13 +679,7 @@ extension CallLowerer {
         let result = arena.appendTemporary(type: sourceFunction.returnType)
         let thrown = arena.appendTemporary(type: sema.types.nullableAnyType)
         body.append(.call(callee: invoke, arguments: callArguments, result: result, canThrow: true, thrownResult: thrown))
-        let success = driver.ctx.makeLoopLabel()
-        let failure = driver.ctx.makeLoopLabel()
-        body.append(.jumpIfNotNull(value: thrown, target: failure))
-        body.append(.jump(success))
-        body.append(.label(failure))
-        body.append(.rethrow(value: thrown))
-        body.append(.label(success))
+        driver.ctx.emitRethrowIfThrown(thrown, into: &body)
         if sourceFunction.returnType == sema.types.unitType {
             body.append(.returnUnit)
         } else {

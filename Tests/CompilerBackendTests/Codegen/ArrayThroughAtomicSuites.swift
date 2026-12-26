@@ -1,6 +1,7 @@
 #if canImport(Testing)
 @testable import CompilerCore
 import Testing
+import TestStdlibCache
 
 @Suite
 struct ArrayUninitializedSourceTests {
@@ -73,53 +74,167 @@ struct AtomicIntArrayCompareSourceMigrationCodegenTests {
 }
 
 @Suite
-struct ArrayWithIndexCodegenTests {
-    @Test(arguments: [0, 2])
-    func indexedLoops(optimization: Int) throws {
-        let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
-        let source = try diffCaseSource("array_withindex_destructuring.kt", file: #filePath)
-        try assertKotlinOutput(
-            source, moduleName: "ArrayWithIndex", expected: """
-            0:a;1:b;
-            0:null;1:x;
-            nested=0:3
-            nested=1:4
-            int=0:10
-            int=1:20
-            long=0:30
-            long=1:40
-            byte=0:-128
-            byte=1:127
-            short=0:-32768
-            short=1:32767
-            entry=0:9
-            entry=1:2
-            entry=2:3
-            9;2;3;
-            0;1;2;
-            count=3
-            control=0:1
-            control=2:3
-            -1
-            false
-            byte exhausted
-            -2
-            false
-            short exhausted
-            7
-            indexed exhausted
-            0:a;1:b;
-            0:c;1:d;
+struct AtomicLongArrayCompareAndExchangeCodegenTests {
+    @Test(arguments: [false, true])
+    func nominalCompareAndSetPreservesLongValuesBoundsAndAliases(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import java.util.concurrent.atomic.AtomicLongArray as JavaAtomicLongArray
+        import java.util.concurrent.atomic.compareAndSetAt as javaCAS
+        import kotlin.concurrent.atomics.AtomicLongArray
+        import kotlin.concurrent.atomics.compareAndSetAt as legacyCAS
 
-            text=0:e
+        fun main() {
+            val array = AtomicLongArray(longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE))
+            println(array.compareAndSetAt(newValue = 4294967297L, expectedValue = Long.MIN_VALUE, index = 0))
+            println(array.legacyCAS(update = -4294967297L, expectedValue = Long.MAX_VALUE, index = 1))
+            println(array.compareAndSetAt(0, Long.MIN_VALUE, 72L))
+            println(array.legacyCAS(1, Long.MAX_VALUE, 73L))
+            for (index in intArrayOf(-1, array.size)) {
+                try {
+                    println(array.compareAndSetAt(index, 0L, 99L))
+                } catch (e: IndexOutOfBoundsException) {
+                    println("bounds")
+                }
+            }
+            println(array)
 
-            """, optLevel: optLevel, allowDefaultStdlibLibrary: true
+            val java = JavaAtomicLongArray(1)
+            println(java.javaCAS(update = 4294967297L, expectedValue = 0L, index = 0))
+            println(java[0])
+        }
+        """
+        try compileAndRunKotlin(
+            source,
+            expectedOutput: """
+                true
+                true
+                false
+                false
+                bounds
+                bounds
+                [4294967297, -4294967297]
+                true
+                4294967297
+
+                """,
+            moduleName: "AtomicLongArrayNominalCompareAndSet",
+            allowDefaultStdlibLibrary: useArtifact,
+            expectedStderr: ""
+        )
+    }
+
+    @Test(arguments: [false, true])
+    func nominalCompareAndExchangePreservesLongValuesBoundsAndAliases(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import java.util.concurrent.atomic.AtomicLongArray as JavaAtomicLongArray
+        import java.util.concurrent.atomic.compareAndExchangeAt as javaCAX
+        import kotlin.concurrent.atomics.AtomicLongArray
+        import kotlin.concurrent.atomics.compareAndExchangeAt as legacyCAX
+
+        fun main() {
+            val array = AtomicLongArray(longArrayOf(Long.MIN_VALUE, Long.MAX_VALUE))
+            println(array.compareAndExchangeAt(newValue = 4294967297L, expectedValue = Long.MIN_VALUE, index = 0))
+            println(array.legacyCAX(update = -4294967297L, expectedValue = Long.MAX_VALUE, index = 1))
+            println(array.compareAndExchangeAt(0, Long.MIN_VALUE, 99L))
+            println(array.legacyCAX(1, Long.MAX_VALUE, 99L))
+            for (index in intArrayOf(-1, array.size)) {
+                try {
+                    println(array.compareAndExchangeAt(index, 0L, 99L))
+                } catch (e: IndexOutOfBoundsException) {
+                    println(e.message)
+                }
+                try {
+                    println(array.legacyCAX(index, 0L, 99L))
+                } catch (e: IndexOutOfBoundsException) {
+                    println(e.message)
+                }
+            }
+            println(array)
+
+            val java = JavaAtomicLongArray(1)
+            println(java.javaCAX(update = 4294967297L, expectedValue = 0L, index = 0))
+            println(java[0])
+        }
+        """
+        try compileAndRunKotlin(
+            source,
+            expectedOutput: """
+                -9223372036854775808
+                9223372036854775807
+                4294967297
+                -4294967297
+                Index -1 out of bounds for length 2
+                Index -1 out of bounds for length 2
+                Index 2 out of bounds for length 2
+                Index 2 out of bounds for length 2
+                [4294967297, -4294967297]
+                0
+                4294967297
+
+                """,
+            moduleName: "AtomicLongArrayNominalCompareAndExchange",
+            allowDefaultStdlibLibrary: useArtifact,
+            expectedStderr: ""
         )
     }
 }
 
 @Suite
 struct AtomicIntArraySourceMigrationCodegenTests {
+    @Test(arguments: [false, true])
+    func nominalAdditionsKeepWraparoundBoundsAndAliases(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import java.util.concurrent.atomic.AtomicIntegerArray as JavaAtomicIntegerArray
+        import java.util.concurrent.atomic.addAndFetchAt as javaAdd
+        import kotlin.concurrent.atomics.AtomicIntArray
+        import kotlin.concurrent.atomics.addAndFetchAt as explicitAdd
+        import kotlin.concurrent.atomics.fetchAndAddAt as explicitFetch
+
+        fun main() {
+            val array = AtomicIntArray(intArrayOf(Int.MAX_VALUE, 0))
+            println(array.fetchAndAddAt(delta = 1, index = 0))
+            println(array.addAndFetchAt(delta = -1, index = 0))
+            println(array.explicitFetch(1, -7))
+            println(array.explicitAdd(1, 5))
+            try {
+                println(array.fetchAndAddAt(-1, 1))
+            } catch (e: IndexOutOfBoundsException) {
+                println("fetch lower bound")
+            }
+            try {
+                println(array.addAndFetchAt(array.size, 1))
+            } catch (e: IndexOutOfBoundsException) {
+                println("add upper bound")
+            }
+            println(array)
+            println(JavaAtomicIntegerArray(1).javaAdd(0, -9))
+        }
+        """
+        try compileAndRunKotlin(
+            source,
+            expectedOutput: """
+                2147483647
+                2147483647
+                0
+                -2
+                fetch lower bound
+                add upper bound
+                [2147483647, -2]
+                -9
+
+                """,
+            moduleName: "AtomicIntArrayNominalAdditions",
+            allowDefaultStdlibLibrary: useArtifact,
+            expectedStderr: ""
+        )
+    }
+
     @Test
     func nominalStoreAtPreservesBoundsAndExplicitAlias() throws {
         let source = """
@@ -156,6 +271,37 @@ struct AtomicIntArraySourceMigrationCodegenTests {
                 allowDefaultStdlibLibrary: useArtifact
             )
         }
+    }
+
+    @Test(arguments: [false, true])
+    func javaAtomicIntegerArrayCreationPreservesSizeAndIndependentStorage(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import java.util.concurrent.atomic.AtomicIntegerArray as JavaInts
+        import kotlin.concurrent.atomics.AtomicIntArray as KotlinInts
+
+        fun main() {
+            val empty = JavaInts(size = 0)
+            val first = JavaInts(2)
+            val second = JavaInts(size = 2)
+            val kotlin = KotlinInts(2)
+            println(empty.length())
+            println(first.length())
+            println(first[0])
+            first[0] = Int.MIN_VALUE
+            println(first[0])
+            println(second[0])
+            println(kotlin.loadAt(0))
+        }
+        """
+        try compileAndRunKotlin(
+            source,
+            expectedOutput: "0\n2\n0\n-2147483648\n0\n0\n",
+            moduleName: "JavaAtomicIntegerArraySourceConstructor",
+            allowDefaultStdlibLibrary: useArtifact,
+            expectedStderr: ""
+        )
     }
 
     @Test

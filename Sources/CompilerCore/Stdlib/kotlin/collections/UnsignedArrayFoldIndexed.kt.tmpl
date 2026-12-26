@@ -1,0 +1,17 @@
+//@ file UnsignedArrayFoldIndexed UByte UShort UInt ULong
+//@ header
+package kotlin.collections
+
+//@ body
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R> {{T}}Array.foldIndexed(initial: R, operation: (index: Int, acc: R, {{T}}) -> R): R {
+    var acc = initial
+    var i = 0
+    while (i < this.size) {
+        acc = operation(i, acc, this[i])
+        i++
+    }
+    return acc
+}

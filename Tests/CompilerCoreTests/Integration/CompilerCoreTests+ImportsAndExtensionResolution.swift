@@ -220,7 +220,7 @@ extension CompilerCoreTests {
         let source = """
         fun String.echo(): String = this
         """
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -249,7 +249,7 @@ extension CompilerCoreTests {
         let source = """
         fun String?.echoNullable(): String = this ?: ""
         """
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -277,7 +277,7 @@ extension CompilerCoreTests {
         let source = """
         class Box<out T, in U, V>
         """
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)

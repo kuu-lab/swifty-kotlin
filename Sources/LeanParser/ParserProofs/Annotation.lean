@@ -129,8 +129,7 @@ def validNode (bytes : List UInt8) (nodes : List TypeNode) (index : Nat) : Nat �
         else false
     else if node.kind == annotationMemberTypeNodeKindInterface then
       node.nullability == nullabilityNonNull
-        && fqBytes bytes ⟨annotationMemberTypeNodeKindInterface, node.nullability, 0, noParent,
-          node.fqOffset, node.fqLength⟩ == utf8 "kotlin.reflect.KClass"
+        && fqBytes bytes node == utf8 "kotlin.reflect.KClass"
     else false
 
 private def insertChild (m : Std.HashMap Nat (List (Nat × TypeNode)))
@@ -400,18 +399,14 @@ private def dollar : UInt8 := 0x24
 private def quote : UInt8 := 0x22
 private def squote : UInt8 := 0x27
 
-private def countDollars : List UInt8 → Nat
-  | b :: rest => if b == dollar then 1 + countDollars rest else 0
-  | [] => 0
+private def countDollars (bytes : List UInt8) : Nat :=
+  (bytes.takeWhile (· == dollar)).length
 
 private def startsWith (bytes pre : List UInt8) : Bool :=
   pre.isPrefixOf bytes
 
 private def endsWith (bytes suffix : List UInt8) : Bool :=
   suffix.isSuffixOf bytes
-
-private def replicate (n : Nat) (b : UInt8) : List UInt8 :=
-  List.replicate n b
 
 structure Extraction where
   start : Nat
@@ -422,7 +417,7 @@ structure Extraction where
 /-- Canonical representation: one delimiter pair, optional multi-dollar prefix. -/
 def extractCanonical (bytes : List UInt8) : Option Extraction :=
   let dollars := countDollars bytes
-  let rawPrefix := replicate dollars dollar ++ [quote, quote, quote]
+  let rawPrefix := List.replicate dollars dollar ++ [quote, quote, quote]
   if startsWith bytes rawPrefix then
     if bytes.length >= rawPrefix.length + 3 && endsWith bytes [quote, quote, quote] then
       some { start := rawPrefix.length, stop := bytes.length - 3, isRaw := true }
@@ -446,23 +441,23 @@ def extractLegacy (bytes : List UInt8) : Option Extraction :=
   | q :: _ =>
     if !(q == quote || q == squote) then none
     else
-      let ds := replicate dollars dollar
-      let rawPrefix := ds ++ replicate 4 q
-      let rawSuffix := [q] ++ ds ++ replicate 3 q
-      let emptyRaw := ds ++ replicate 3 q ++ ds ++ replicate 3 q
+      let ds := List.replicate dollars dollar
+      let rawPrefix := ds ++ List.replicate 4 q
+      let rawSuffix := [q] ++ ds ++ List.replicate 3 q
+      let emptyRaw := ds ++ List.replicate 3 q ++ ds ++ List.replicate 3 q
       if bytes == emptyRaw then
         some { start := bytes.length / 2, stop := bytes.length / 2, isRaw := true }
       else if startsWith bytes rawPrefix && endsWith bytes rawSuffix then
         let start := rawPrefix.length
         let stop := bytes.length - rawSuffix.length
-        some { start := start, stop := if start <= stop then stop else start, isRaw := true }
+        some { start := start, stop := max start stop, isRaw := true }
       else
-        let regularPrefix := ds ++ replicate 2 q
+        let regularPrefix := ds ++ List.replicate 2 q
         let regularSuffix := [q] ++ ds ++ [q]
         if startsWith bytes regularPrefix && endsWith bytes regularSuffix then
           let start := regularPrefix.length
           let stop := bytes.length - regularSuffix.length
-          some { start := start, stop := if start <= stop then stop else start, isRaw := false }
+          some { start := start, stop := max start stop, isRaw := false }
         else
           let emptyRegular := ds ++ [q] ++ ds ++ [q]
           if bytes == emptyRegular then
@@ -761,3 +756,89 @@ theorem rejects_iff_no_site (category : Category) (target : Target) :
     | some site => exact (noSite ⟨site, (resolves_iff_applies category target site).mp resolved⟩).elim
 
 end ParserProofs.AnnotationUseSiteTarget
+
+section
+
+namespace ParserProofs.JsStaticValidation
+
+open ParserProofs.AnnotationUseSiteTarget (Target)
+
+inductive Origin where
+  | function
+  | property
+  | getter
+  | setter
+  deriving DecidableEq
+
+inductive Site where
+  | function
+  | property
+  | getter
+  | setter
+  deriving DecidableEq
+
+def resolveSite (origin : Origin) (target : Option Target) : Option Site :=
+  match origin, target with
+  | .function, _ => some .function
+  | .property, none | .property, some .property => some .property
+  | .property, some .get | .getter, _ => some .getter
+  | .property, some .set | .setter, _ => some .setter
+  | .property, some _ => none
+
+def isPublicAt (site : Site) (declarationPublic : Bool) (getterPublic setterPublic : Option Bool) : Bool :=
+  let getter := getterPublic.getD declarationPublic
+  let setter := setterPublic.getD declarationPublic
+  match site with
+  | .function => declarationPublic
+  | .property => declarationPublic && getter && setter
+  | .getter => getter
+  | .setter => setter
+
+structure Diagnostics where
+  outsideCompanion : Bool
+  nonPublic : Bool
+  constProperty : Bool
+  deriving DecidableEq
+
+def diagnostics (site : Site) (isMember inCompanion declarationPublic : Bool)
+    (getterPublic setterPublic : Option Bool) (isConst : Bool) : Diagnostics :=
+  ⟨isMember && !inCompanion, !isPublicAt site declarationPublic getterPublic setterPublic,
+    decide (site = .property) && isConst⟩
+
+theorem property_routing (target : Option Target) :
+    resolveSite .property target =
+      match target with
+      | none | some .property => some .property
+      | some .get => some .getter
+      | some .set => some .setter
+      | _ => none := by
+  cases target with
+  | none => rfl
+  | some target => cases target <;> rfl
+
+theorem accessor_routing_uses_origin (target : Option Target) :
+    resolveSite .getter target = some .getter ∧ resolveSite .setter target = some .setter :=
+  ⟨rfl, rfl⟩
+
+theorem property_public_iff_all_public (declarationPublic : Bool) (getter setter : Option Bool) :
+    isPublicAt .property declarationPublic getter setter = true ↔
+      declarationPublic = true ∧ getter.getD declarationPublic = true ∧
+        setter.getD declarationPublic = true := by
+  simp [isPublicAt, Bool.and_eq_true, and_assoc]
+
+theorem accessor_visibility_is_local (declarationPublic : Bool) (getter setter : Option Bool) :
+    isPublicAt .getter declarationPublic getter setter = getter.getD declarationPublic ∧
+      isPublicAt .setter declarationPublic getter setter = setter.getD declarationPublic :=
+  ⟨rfl, rfl⟩
+
+theorem diagnostics_exact (site : Site) (isMember inCompanion declarationPublic : Bool)
+    (getter setter : Option Bool) (isConst : Bool) :
+    let result := diagnostics site isMember inCompanion declarationPublic getter setter isConst
+    (result.outsideCompanion = true ↔ isMember = true ∧ inCompanion = false) ∧
+    (result.nonPublic = true ↔ isPublicAt site declarationPublic getter setter = false) ∧
+    (result.constProperty = true ↔ site = .property ∧ isConst = true) := by
+  simp [diagnostics]
+
+end ParserProofs.JsStaticValidation
+
+end

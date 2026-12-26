@@ -110,21 +110,23 @@ extension CollectionLiteralLoweringSupport {
             if arguments.contains(where: { ulongValuedExprIDs.contains($0.rawValue) }) {
                 state.ulongRangeExprIDs.insert(result.rawValue)
             }
-            if callee == lookup.kkOpStepName, !arguments.isEmpty,
-               state.charRangeExprIDs.contains(arguments[0].rawValue)
-            {
-                state.charRangeExprIDs.insert(result.rawValue)
-            }
-            if callee == lookup.kkOpStepName, !arguments.isEmpty,
-               state.ulongRangeExprIDs.contains(arguments[0].rawValue)
-            {
-                state.ulongRangeExprIDs.insert(result.rawValue)
+            if callee == lookup.kkOpStepName, let source = arguments.first {
+                if state.charRangeExprIDs.contains(source.rawValue) {
+                    state.charRangeExprIDs.insert(result.rawValue)
+                }
+                if state.ulongRangeExprIDs.contains(source.rawValue) {
+                    state.ulongRangeExprIDs.insert(result.rawValue)
+                }
             }
         }
         if let result, lookup.stringProducingCallees.contains(callee) {
             state.stringExprIDs.insert(result.rawValue)
         }
-        if let result, lookup.sequenceRuntimeBridgeReturningNames.contains(callee) {
+        if let result,
+           lookup.sequenceRuntimeBridgeReturningNames.contains(callee)
+               || (lookup.sequenceTextProducerNames.contains(callee)
+                   && !selectedCallReturnsUntrackedNominal(symbol: symbol, sema: sema, lookup: lookup))
+        {
             state.sequenceExprIDs.insert(result.rawValue)
         }
         // KUU-3850: The public `kotlin.sequences` factories cannot join the
@@ -152,8 +154,8 @@ extension CollectionLiteralLoweringSupport {
             }
         }
         propagateCollectionOperation(
-            callee: callee, arguments: arguments, result: result, lookup: lookup,
-            state: &state
+            symbol: symbol, callee: callee, arguments: arguments, result: result,
+            lookup: lookup, sema: sema, state: &state
         )
     }
 
@@ -168,6 +170,28 @@ extension CollectionLiteralLoweringSupport {
         state: inout CollectionRewriteState
     ) {
         guard let result else { return }
+        // Sorted-set construction must not tag ordinary user objects just
+        // because their selected factory or constructor uses a familiar name.
+        // Unbound compatibility calls retain the existing classification.
+        if let symbol, let sema, let declaration = sema.symbols.symbol(symbol) {
+            if callee == lookup.sortedSetOfName,
+               declaration.kind != .function
+                   || declaration.fqName != [lookup.kotlinName, interner.intern("collections"), callee]
+            {
+                return
+            }
+            if callee == lookup.treeSetName {
+                let owner = [interner.intern("java"), interner.intern("util"), callee]
+                switch declaration.kind {
+                case .constructor:
+                    guard declaration.fqName == owner + [lookup.initName] else { return }
+                case .class, .typeAlias:
+                    guard declaration.fqName == owner else { return }
+                default:
+                    return
+                }
+            }
+        }
         let mutableMapConstructorName = stdlibMutableMapConstructorName(
             symbol: symbol,
             callee: callee,
@@ -177,6 +201,15 @@ extension CollectionLiteralLoweringSupport {
             sema: sema,
             interner: interner
         )
+        // The constructor rewrite already distinguishes the stdlib
+        // ArrayList from a user function/class with the same short name.
+        if lookup.mutableListConstructorNames.contains(callee),
+           !isStdlibArrayListConstructor(
+               symbol: symbol, callee: callee, lookup: lookup, sema: sema, interner: interner
+           )
+        {
+            return
+        }
         if lookup.mutableSetConstructorNames.contains(callee),
            !isStdlibCollectionConstructor(
                symbol: symbol, className: callee, result: result,
@@ -187,14 +220,20 @@ extension CollectionLiteralLoweringSupport {
         if lookup.mutableMapConstructorNames.contains(callee), mutableMapConstructorName == nil {
             return
         }
-        if lookup.listFactoryNames.contains(callee) || lookup.mutableListConstructorNames.contains(callee)
+        // Only the same canonical factory declarations accepted by the
+        // construction rewrite can seed runtime collection provenance.
+        if (lookup.listFactoryNames.contains(callee)
+            && isStdlibCollectionFactory(symbol: symbol, lookup: lookup, sema: sema))
+            || lookup.mutableListConstructorNames.contains(callee)
             || callee == lookup.kkListOfName
             || callee == lookup.kkArrayListOfName
             || callee == lookup.kkStringSplitName
             || callee == lookup.kkArrayToListName
         {
             state.listExprIDs.insert(result.rawValue)
-        } else if lookup.setFactoryNames.contains(callee) || lookup.mutableSetConstructorNames.contains(callee)
+        } else if (lookup.setFactoryNames.contains(callee)
+                    && isStdlibCollectionFactory(symbol: symbol, lookup: lookup, sema: sema))
+                    || lookup.mutableSetConstructorNames.contains(callee)
                     || callee == lookup.kkSetOfName
                     || callee == lookup.kkLinkedHashSetOfName
                     || callee == lookup.kkSetOfNotNullName
@@ -204,13 +243,36 @@ extension CollectionLiteralLoweringSupport {
                     || callee == lookup.kkTreeSetNewCollectionName
                     || callee == lookup.kkTreeSetNewSortedSetName {
             state.setExprIDs.insert(result.rawValue)
-        } else if lookup.mapFactoryNames.contains(callee) || mutableMapConstructorName != nil
+        } else if (lookup.mapFactoryNames.contains(callee)
+                    && isStdlibCollectionFactory(symbol: symbol, lookup: lookup, sema: sema))
+                    || mutableMapConstructorName != nil
                     || callee == lookup.kkMapOfName
                     || callee == lookup.treeMapName
                     || callee == lookup.sortedMapOfName
                     || callee == lookup.kkTreeMapNewName
                     || callee == lookup.kkTreeMapNewMapName
                     || callee == lookup.kkTreeMapNewSortedMapName {
+            // Only canonical selected sorted-map declarations establish
+            // map provenance. Keep unknown symbols and ABI calls unchanged.
+            if let symbol, let sema, let declaration = sema.symbols.symbol(symbol) {
+                if callee == lookup.sortedMapOfName,
+                   declaration.kind != .function
+                       || declaration.fqName != [lookup.kotlinName, interner.intern("collections"), callee]
+                {
+                    return
+                }
+                if callee == lookup.treeMapName {
+                    let owner = [interner.intern("java"), interner.intern("util"), callee]
+                    switch declaration.kind {
+                    case .constructor:
+                        guard declaration.fqName == owner + [lookup.initName] else { return }
+                    case .class, .typeAlias:
+                        guard declaration.fqName == owner else { return }
+                    default:
+                        return
+                    }
+                }
+            }
             state.mapExprIDs.insert(result.rawValue)
         } else if lookup.arrayOfFactoryNames.contains(callee)
             || callee == lookup.kkArrayNewName
@@ -256,10 +318,12 @@ extension CollectionLiteralLoweringSupport {
     }
 
     private func propagateCollectionOperation(
+        symbol: SymbolID?,
         callee: InternedString,
         arguments: [KIRExprID],
         result: KIRExprID?,
         lookup: CollectionLiteralLookupTables,
+        sema: SemaModule?,
         state: inout CollectionRewriteState
     ) {
         guard let result, let source = arguments.first,
@@ -276,8 +340,36 @@ extension CollectionLiteralLoweringSupport {
                 rangeReceiver: state.rangeExprIDs.contains(source.rawValue)
             )
         ))
-        if facts.addList { state.listExprIDs.insert(result.rawValue) }
-        if facts.addMap { state.mapExprIDs.insert(result.rawValue) }
+        if facts.addList,
+           !selectedCallReturnsUntrackedNominal(symbol: symbol, sema: sema, lookup: lookup)
+        {
+            state.listExprIDs.insert(result.rawValue)
+        }
+        if facts.addMap,
+           !selectedCallReturnsUntrackedNominal(symbol: symbol, sema: sema, lookup: lookup)
+        {
+            state.mapExprIDs.insert(result.rawValue)
+        }
+    }
+
+    /// Name-based propagation cannot turn a selected source declaration
+    /// returning an ordinary nominal object into a runtime collection.
+    /// Unknown, generic and synthetic compatibility results are unchanged.
+    private func selectedCallReturnsUntrackedNominal(
+        symbol: SymbolID?,
+        sema: SemaModule?,
+        lookup: CollectionLiteralLookupTables
+    ) -> Bool {
+        guard let symbol, let sema,
+              sema.symbols.isSourceBackedSymbol(symbol),
+              !sema.symbols.isSyntheticStubSymbol(symbol),
+              let signature = sema.symbols.functionSignature(for: symbol),
+              case .classType = sema.types.kind(of: signature.returnType),
+              let (_, returnClass) = resolveClassTypeSymbol(signature.returnType, sema: sema)
+        else {
+            return false
+        }
+        return trackedStaticTypeKind(of: returnClass, lookup: lookup) == nil
     }
 
     private func handleVirtualCallInstruction(
@@ -289,51 +381,50 @@ extension CollectionLiteralLoweringSupport {
         sema: SemaModule?,
         state: inout CollectionRewriteState
     ) {
+        guard let result else { return }
         if callee == lookup.asSequenceName
         {
-            if let result {
-                let isSourceBacked = {
-                    guard let sema, let symbol, sema.symbols.symbol(symbol) != nil else { return false }
-                    return sema.symbols.isSourceBackedSymbol(symbol)
-                }()
-                if !isSourceBacked {
-                    state.sequenceExprIDs.insert(result.rawValue)
-                } else if let sema, let symbol,
-                          isKnownSourceObjectConstructingAsSequenceReceiver(
-                              symbol: symbol, sema: sema, lookup: lookup
-                          )
-                {
-                    state.sequenceSourceObjectExprIDs.insert(result.rawValue)
-                }
+            let isSourceBacked = {
+                guard let sema, let symbol, sema.symbols.symbol(symbol) != nil else { return false }
+                return sema.symbols.isSourceBackedSymbol(symbol)
+            }()
+            if !isSourceBacked {
+                state.sequenceExprIDs.insert(result.rawValue)
+            } else if let sema, let symbol,
+                      isKnownSourceObjectConstructingAsSequenceReceiver(
+                          symbol: symbol, sema: sema, lookup: lookup
+                      )
+            {
+                state.sequenceSourceObjectExprIDs.insert(result.rawValue)
             }
             return
         }
         if callee == lookup.kkStringSplitName
         {
-            if let result { state.listExprIDs.insert(result.rawValue) }
+            state.listExprIDs.insert(result.rawValue)
             return
         }
 
         let receiverRaw = receiver.rawValue
         if state.sequenceExprIDs.contains(receiverRaw) {
             if callee == lookup.toListName {
-                if let result { state.listExprIDs.insert(result.rawValue) }
+                state.listExprIDs.insert(result.rawValue)
             } else if callee == lookup.mapName || callee == lookup.filterName || callee == lookup.takeName
                 || callee == lookup.flatMapName || callee == lookup.flatMapIndexedName || callee == lookup.dropName
                 || callee == lookup.distinctName || callee == lookup.zipName
                 || callee == lookup.shuffledName
             {
-                if let result { state.sequenceExprIDs.insert(result.rawValue) }
+                state.sequenceExprIDs.insert(result.rawValue)
             }
             return
         }
 
         if state.mapExprIDs.contains(receiverRaw) {
             if callee == lookup.mapName || callee == lookup.toListName {
-                if let result { state.listExprIDs.insert(result.rawValue) }
+                state.listExprIDs.insert(result.rawValue)
             } else if callee == lookup.filterName || callee == lookup.mapValuesName || callee == lookup.mapKeysName
                         || callee == lookup.filterKeysName || callee == lookup.filterValuesName {
-                if let result { state.mapExprIDs.insert(result.rawValue) }
+                state.mapExprIDs.insert(result.rawValue)
             }
             return
         }
@@ -344,34 +435,32 @@ extension CollectionLiteralLoweringSupport {
                 || callee == lookup.associateByToName || callee == lookup.associateWithToName
                 || callee == lookup.groupByToName
             {
-                if let result { state.mapExprIDs.insert(result.rawValue) }
+                state.mapExprIDs.insert(result.rawValue)
             } else if callee == lookup.takeName || callee == lookup.dropName
                 || callee == lookup.reversedName || callee == lookup.asReversedName || callee == lookup.sortedName || callee == lookup.distinctName
                 || callee == lookup.shuffledName
                 || callee == lookup.scanName || callee == lookup.runningFoldName
             {
-                if let result { state.listExprIDs.insert(result.rawValue) }
+                state.listExprIDs.insert(result.rawValue)
             }
         }
 
         if state.rangeExprIDs.contains(receiverRaw) {
             if callee == lookup.reversedName {
-                if let result {
-                    state.rangeExprIDs.insert(result.rawValue)
-                    if state.charRangeExprIDs.contains(receiverRaw) {
-                        state.charRangeExprIDs.insert(result.rawValue)
-                    }
-                    if state.ulongRangeExprIDs.contains(receiverRaw) {
-                        state.ulongRangeExprIDs.insert(result.rawValue)
-                    }
+                state.rangeExprIDs.insert(result.rawValue)
+                if state.charRangeExprIDs.contains(receiverRaw) {
+                    state.charRangeExprIDs.insert(result.rawValue)
+                }
+                if state.ulongRangeExprIDs.contains(receiverRaw) {
+                    state.ulongRangeExprIDs.insert(result.rawValue)
                 }
             } else if callee == lookup.toListName || callee == lookup.mapName {
-                if let result { state.listExprIDs.insert(result.rawValue) }
+                state.listExprIDs.insert(result.rawValue)
             }
         }
 
         if state.stringExprIDs.contains(receiverRaw) {
-            if callee == lookup.mapName || callee == lookup.filterName, let result {
+            if callee == lookup.mapName || callee == lookup.filterName {
                 state.stringExprIDs.insert(result.rawValue)
             }
         }

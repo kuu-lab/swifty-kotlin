@@ -38,6 +38,44 @@ final class RuntimeKPropertyStub {
     }
 }
 
+// A reservation serializes lookup, factory creation and insertion for an
+// identity. Production retains its existing reservation and metadata locks.
+protocol RuntimeDelegatedPropertyStubCacheContext {
+    func withReservation<R>(_ body: () -> R) -> R
+    func lookup(_ key: String) -> Int?
+    func insert(_ value: Int, for key: String) -> Int
+}
+
+extension RuntimeDelegatedPropertyStubCacheContext {
+    func getOrCreate(identity: String, local: Bool = false, create: () -> Int) -> Int {
+        // Plain and typed stubs intentionally share identities. Local stubs
+        // retain their existing prefix, not a new identity representation.
+        let key = local ? "local:\(identity)" : identity
+        return withReservation {
+            if let cached = lookup(key) { return cached }
+            let created = create()
+            return insert(created, for: key)
+        }
+    }
+}
+
+private struct RuntimeGlobalDelegatedPropertyStubCache: RuntimeDelegatedPropertyStubCacheContext {
+    func withReservation<R>(_ body: () -> R) -> R {
+        runtimeStorage.withDelegatedPropertyStubLock(body)
+    }
+
+    func lookup(_ key: String) -> Int? {
+        runtimeStorage.withMetadataLock { $0.delegatedPropertyStubCache[key] }
+    }
+
+    func insert(_ value: Int, for key: String) -> Int {
+        runtimeStorage.withMetadataLock { state in
+            state.delegatedPropertyStubCache[key] = value
+            return value
+        }
+    }
+}
+
 /// The `KPropertyN`/`KMutablePropertyN` nominal a property stub answers
 /// `is`/`as`/`as?` as. `arity` counts the receivers the reference exposes
 /// as parameters — 0 for a top-level/local property, 1 for a class member,
@@ -68,11 +106,7 @@ public func kk_kproperty_stub_create_cached_typed(
         return kk_kproperty_stub_create(nameRaw, returnTypeRaw)
     }
     let typeID = runtimeKPropertyStubTypeID(arity: arity, isMutable: isMutable != 0)
-    return runtimeStorage.withDelegatedPropertyStubLock {
-        if let cached = runtimeStorage.withMetadataLock({ $0.delegatedPropertyStubCache[identity] }) {
-            return cached
-        }
-
+    return RuntimeGlobalDelegatedPropertyStubCache().getOrCreate(identity: identity) {
         registerReflectionRuntimeTypeMetadata()
         let created = registerRuntimeObject(
             RuntimeKPropertyStub(
@@ -84,10 +118,7 @@ public func kk_kproperty_stub_create_cached_typed(
             typeID: typeID
         )
         runtimeRegisterKCallableItableIfNeeded(rawValue: created, typeID: typeID)
-        return runtimeStorage.withMetadataLock { state in
-            state.delegatedPropertyStubCache[identity] = created
-            return created
-        }
+        return created
     }
 }
 private func runtimeTagCallableRef(
@@ -181,20 +212,13 @@ public func kk_kproperty_stub_create_cached(
     guard let identity = runtimeStringFromRaw(identityStr) else {
         return kk_kproperty_stub_create(nameStr, returnTypeStr)
     }
-    return runtimeStorage.withDelegatedPropertyStubLock {
-        if let cached = runtimeStorage.withMetadataLock({ $0.delegatedPropertyStubCache[identity] }) {
-            return cached
-        }
-
+    return RuntimeGlobalDelegatedPropertyStubCache().getOrCreate(identity: identity) {
         registerReflectionRuntimeTypeMetadata()
         let created = registerRuntimeObject(
             RuntimeKPropertyStub(name: nameStr, returnType: returnTypeStr),
             typeID: kPropertyRuntimeTypeID
         )
-        return runtimeStorage.withMetadataLock { state in
-            state.delegatedPropertyStubCache[identity] = created
-            return created
-        }
+        return created
     }
 }
 
@@ -371,15 +395,7 @@ public func kk_kproperty_stub_create_local(
         runtimeRegisterLocalDelegatedPropertyItable(rawValue: raw, isMutable: isMutableFlag)
         return raw
     }
-    // Keep the identity space disjoint from `__kk_kproperty_stub_create_cached`:
-    // a member/top-level stub answering the same identity is a different
-    // reflection kind (plain KProperty) and must not be handed out here.
-    let cacheKey = "local:\(identity)"
-    return runtimeStorage.withDelegatedPropertyStubLock {
-        if let cached = runtimeStorage.withMetadataLock({ $0.delegatedPropertyStubCache[cacheKey] }) {
-            return cached
-        }
-
+    return RuntimeGlobalDelegatedPropertyStubCache().getOrCreate(identity: identity, local: true) {
         registerReflectionRuntimeTypeMetadata()
         let stub = RuntimeKPropertyStub(
             name: nameStr, returnType: returnTypeStr, isMutable: isMutableFlag,
@@ -390,10 +406,7 @@ public func kk_kproperty_stub_create_local(
             typeID: isMutableFlag ? kMutableProperty0RuntimeTypeID : kProperty0RuntimeTypeID
         )
         runtimeRegisterLocalDelegatedPropertyItable(rawValue: created, isMutable: isMutableFlag)
-        return runtimeStorage.withMetadataLock { state in
-            state.delegatedPropertyStubCache[cacheKey] = created
-            return created
-        }
+        return created
     }
 }
 

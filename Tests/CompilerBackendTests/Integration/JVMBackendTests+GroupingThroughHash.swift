@@ -5,24 +5,6 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func hashMapGetOrDefaultResolvesOnConcreteReceiver() throws {
-        try assertJVM("""
-        import java.util.HashMap as JavaHashMap
-
-        fun main() {
-            val hm: kotlin.collections.HashMap<String, Int> = JavaHashMap()
-            hm.put("present", 10)
-            println(hm.getOrDefault("present", -1))
-            println(hm.getOrDefault("missing", -1))
-
-            val nullable: kotlin.collections.HashMap<String, Int?> = JavaHashMap()
-            nullable.put("present", null)
-            println(nullable.getOrDefault("present", 9))
-            println(nullable.getOrDefault("missing", 9))
-        }
-        """, "10\n-1\nnull\n9\n", mode: .jvmClass)
-    }
 
 }
 

@@ -1,13 +1,33 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
+    private func requiresDeclaredListSelectorAggregateShape() -> Bool {
+        guard receiverClassifier.isConcreteListLikeType(receiverType) else { return false }
+        // sumOf has return-type overloads needing existing selector inference.
+        // For sumBy/sumByDouble the declared selector signature suffices for
+        // non-lambda values. All three must resolve unusual arity normally.
+        if args.count == 1,
+           calleeName == knownNames.sumOf || ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == true
+        {
+            return false
+        }
+        return sema.symbols.lookupAll(fqName: [
+            interner.intern("kotlin"), interner.intern("collections"), calleeName,
+        ]).contains {
+            sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
+        }
+    }
+
     func inferCollectionHOFSumAndMiscCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeName {
         case knownNames.zipWithNext:
             if args.isEmpty {
+                // The declared pair overload has one receiver type parameter.
+                // Resolve explicit arguments against that declaration rather
+                // than silently yielding Any and losing the selected symbol.
                 guard explicitTypeArgs.isEmpty else {
-                    sema.bindings.bindExprType(id, type: sema.types.anyType)
-                    return sema.types.anyType
+                    didReturnNil = true
+                    return nil
                 }
                 if let pairSymbol = sema.symbols.lookupByShortName(interner.intern("Pair")).first {
                     let pairType = sema.types.make(.classType(ClassType(
@@ -48,11 +68,23 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     )
                 }
             } else {
+                // Neither stdlib overload takes multiple value arguments.
+                // A lexical overload may, so ordinary resolution must decide.
                 guard args.count == 1 else {
-                    sema.bindings.bindExprType(id, type: sema.types.anyType)
-                    return sema.types.anyType
+                    didReturnNil = true
+                    return nil
                 }
                 guard explicitTypeArgs.count <= 1 else {
+                    // The declared transform overload has both receiver and
+                    // result type parameters. A named function value needs
+                    // ordinary applicability, not a fabricated Any result.
+                    if explicitTypeArgs.count == 2,
+                       case .nameRef = ast.arena.expr(args[0].expr),
+                       hasDeclaredZipTransformOverload()
+                    {
+                        didReturnNil = true
+                        return nil
+                    }
                     sema.bindings.bindExprType(id, type: sema.types.anyType)
                     return sema.types.anyType
                 }
@@ -64,7 +96,28 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                     sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
                 }
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
+                let actualArgumentType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
+                // A known primitive cannot be a binary transform. An already
+                // typed named function value also needs ordinary applicability
+                // for parameter types/arity and lexical overloads. Contextual
+                // literals and references keep their existing inference path.
+                let requiresDeclaredValueApplicability: Bool = switch sema.types.kind(
+                    of: sema.types.makeNonNullable(actualArgumentType)
+                ) {
+                case .primitive:
+                    true
+                case .functionType:
+                    if case .nameRef = ast.arena.expr(args[0].expr) { true } else { false }
+                default:
+                    false
+                }
+                if explicitTypeArgs.isEmpty,
+                   requiresDeclaredValueApplicability,
+                   hasDeclaredZipTransformOverload(allowNominalSet: true)
+                {
+                    didReturnNil = true
+                    return nil
+                }
                 let bodyType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
                     ?? inferredLambdaReturnType(argExpr: args[0].expr, ast: ast, sema: sema)
                 if isSequenceReceiver {
@@ -96,35 +149,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
 
-        case knownNames.onEachIndexed:
-            guard args.count == 1 else {
-                sema.bindings.bindExprType(id, type: sema.types.anyType)
-                return sema.types.anyType
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType, collectionElementType],
-                returnType: sema.types.unitType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            if isSequenceReceiver {
-                resultType = makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: collectionElementType
-                )
-            } else {
-                resultType = receiverType
-            }
-            if bindBundledListSourceFunction(typeArguments: [collectionElementType]),
-               let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-            }
-
         case knownNames.sumOf, knownNames.sumBy:
+            if requiresDeclaredListSelectorAggregateShape() {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
@@ -271,6 +300,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.sumByDouble:
+            if requiresDeclaredListSelectorAggregateShape() {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
@@ -291,189 +324,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 if didBindSource,
                    let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef
                 {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            }
-
-        case knownNames.binarySearch:
-            let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
-            let comparatorExpectedType: TypeID? = if let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName) {
-                sema.types.make(.classType(ClassType(
-                    classSymbol: comparatorSymbol,
-                    args: [.invariant(collectionElementType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                nil
-            }
-            let binarySearchFQName = [
-                interner.intern("kotlin"),
-                interner.intern("collections"),
-                calleeName,
-            ]
-            func bindBinarySearchSource(parameterCount: Int, parameterMapping: [Int: Int]) {
-                guard let chosenCallee = sema.symbols.lookupAll(fqName: binarySearchFQName).first(where: { candidate in
-                    guard let signature = sema.symbols.functionSignature(for: candidate),
-                          let signatureReceiver = signature.receiverType
-                    else { return false }
-                    return sema.symbols.isSourceBackedSymbol(candidate)
-                        && signature.parameterTypes.count == parameterCount
-                        && receiverClassifier.isConcreteListLikeType(signatureReceiver)
-                }) else {
-                    return
-                }
-                sema.bindings.bindCall(id, binding: CallBinding(
-                    chosenCallee: chosenCallee,
-                    substitutedTypeArguments: [collectionElementType],
-                    parameterMapping: parameterMapping
-                ))
-                sema.bindings.bindCallableTarget(id, target: .symbol(chosenCallee))
-            }
-
-            if args.count == 1 {
-                let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                    params: [collectionElementType],
-                    returnType: sema.types.intType
-                )))
-                if let lambdaExpr = ast.arena.expr(args[0].expr), case .lambdaLiteral = lambdaExpr {
-                    sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-                } else {
-                    _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: collectionElementType)
-                    bindBinarySearchSource(parameterCount: 3, parameterMapping: [0: 0])
-                }
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    bindBinarySearchSource(parameterCount: 1, parameterMapping: [0: 0])
-                }
-                resultType = sema.types.intType
-            } else if (2 ... 4).contains(args.count) {
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: collectionElementType)
-                let secondIsLambda = ast.arena.expr(args[1].expr)?.isLambdaOrCallableRef == true
-                let secondType = sema.bindings.exprTypes[args[1].expr]
-                    ?? driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals)
-                let isNaturalRange = !secondIsLambda && secondType == sema.types.intType && args.count <= 3
-                if isNaturalRange {
-                    _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-                    if args.count == 3 {
-                        _ = driver.inferExpr(args[2].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-                    }
-                    bindBinarySearchSource(
-                        parameterCount: 3,
-                        parameterMapping: Dictionary(uniqueKeysWithValues: args.indices.map { ($0, $0) })
-                    )
-                } else if let comparatorLambdaExpr = ast.arena.expr(args[1].expr),
-                          comparatorLambdaExpr.isLambdaOrCallableRef
-                {
-                    let comparatorLambdaType = sema.types.make(.functionType(FunctionType(
-                        params: [collectionElementType, collectionElementType],
-                        returnType: sema.types.intType
-                    )))
-                    sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
-                    _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: comparatorLambdaType)
-                } else {
-                    _ = driver.inferExpr(
-                        args[1].expr,
-                        ctx: ctx,
-                        locals: &locals,
-                        expectedType: comparatorExpectedType
-                    )
-                }
-                if args.count >= 3 {
-                    _ = driver.inferExpr(args[2].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-                }
-                if args.count >= 4 {
-                    _ = driver.inferExpr(args[3].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-                }
-                if !isNaturalRange {
-                    bindBinarySearchSource(
-                        parameterCount: 4,
-                        parameterMapping: Dictionary(uniqueKeysWithValues: args.indices.map { ($0, $0) })
-                    )
-                }
-                resultType = sema.types.intType
-            } else {
-                sema.bindings.bindExprType(id, type: sema.types.intType)
-                return sema.types.intType
-            }
-            _ = bindBundledListBinarySearchSource()
-
-        case knownNames.binarySearchBy:
-            guard (2 ... 4).contains(args.count) else {
-                sema.bindings.bindExprType(id, type: sema.types.intType)
-                return sema.types.intType
-            }
-            let keyType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            if args.count >= 3 {
-                _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-            }
-            if args.count == 4 {
-                _ = driver.inferExpr(args[2].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-            }
-            let selectorReturnType: TypeID = if keyType == sema.types.errorType {
-                sema.types.nullableAnyType
-            } else {
-                switch sema.types.kind(of: keyType) {
-                case .nothing:
-                    sema.types.nullableAnyType
-                default:
-                    sema.types.makeNonNullable(keyType)
-                }
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: selectorReturnType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            if let lambdaExpr = ast.arena.expr(args[args.count - 1].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[args.count - 1].expr)
-            }
-            _ = driver.inferExpr(args[args.count - 1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            resultType = sema.types.intType
-            if bindBundledListBinarySearchSource() {
-                sema.bindings.unmarkCollectionHOFLambdaExpr(args[args.count - 1].expr)
-            }
-
-        case knownNames.distinctBy:
-            guard args.count == 1 else {
-                sema.bindings.bindExprType(id, type: sema.types.anyType)
-                return sema.types.anyType
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: sema.types.nullableAnyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            let keyType = inferredLambdaReturnType(argExpr: args[0].expr, ast: ast, sema: sema)
-            if isSequenceReceiver {
-                resultType = makeSyntheticSequenceType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: collectionElementType
-                )
-                _ = bindBundledSequenceSourceIfAvailable(
-                    resultType: resultType,
-                    overrideTypeArguments: [collectionElementType, keyType]
-                , locals: &locals)
-            } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(collectionElementType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                resultType = receiverType
-            }
-            if !isSequenceReceiver,
-               bindBundledIterableSourceFunction(typeArguments: [collectionElementType, keyType])
-            {
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                 }
             }
@@ -523,6 +373,30 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             break
         }
         return nil
+    }
+
+    private func hasDeclaredZipTransformOverload(allowNominalSet: Bool = false) -> Bool {
+        guard let (receiverClass, receiverSymbol) = resolveClassTypeSymbol(receiverType, sema: sema),
+              receiverClass.args.count == 1
+        else { return false }
+        let kotlin = interner.intern("kotlin")
+        let sequencePackage = interner.intern("sequences")
+        let sequenceFQName = [kotlin, sequencePackage, interner.intern("Sequence")]
+        let isNominalSequence = receiverSymbol.fqName == sequenceFQName
+        let isNominalList = receiverSymbol.fqName == knownNames.kotlinCollectionsListFQName
+        let isNominalSet = allowNominalSet && receiverSymbol.fqName == knownNames.kotlinCollectionsSetFQName
+        guard isNominalList || isNominalSequence || isNominalSet else { return false }
+        let package = isNominalSequence ? sequencePackage : interner.intern("collections")
+        return sema.symbols.lookupAll(fqName: [kotlin, package, calleeName]).contains { candidate in
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  !sema.symbols.isSyntheticStubSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.typeParameterSymbols.count == 2,
+                  signature.parameterTypes.count == 1,
+                  case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[0])
+            else { return false }
+            return transform.params.count == 2
+        }
     }
 }
 

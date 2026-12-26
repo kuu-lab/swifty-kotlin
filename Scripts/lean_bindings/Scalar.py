@@ -12,11 +12,13 @@ from FieldTypes import (
     lean_qualified_name,
     option_enum_bit_width,
     option_enum_raw_type,
+    register_enum,
     swift_enum_type,
     swift_ident,
 )
 
 WIDTH = {f"UInt{bits}": bits for bits in (8, 16, 32, 64)}
+HELPERS = "ParserProofs.Runtime.TypedScalarHelpers"
 SENTINEL = {
     "UInt8": "0xff",
     "UInt16": "0xffff",
@@ -28,11 +30,23 @@ SENTINEL = {
 # Preserve the prototype and failure value of migrated external C entry points.
 # These widths are distinct from the generated packed carrier (which reserves .max).
 LEGACY_SCALAR_EXPORTS = {
+    "ParserProofs.Runtime.KlibConstructorArgumentStorage.run": (
+        "kswiftk_lean_parser_klib_external_constructor_argument_storage",
+        (("hasCurrent", "Bool"), ("hasPre240", "Bool")),
+        ("storage", "UInt8"),
+        "uint8_t", "UINT8_MAX",
+    ),
+    "ParserProofs.Runtime.CollectionLiteralOfInvalidSite.run": (
+        "kswiftk_lean_parser_collection_literal_of_invalid_site",
+        (("isCompanionMember", "Bool"),),
+        ("invalid", "Bool"),
+        "uint8_t", "UINT8_MAX",
+    ),
     "ParserProofs.Runtime.JVMImplicitReceiverPlan.run": (
         "kswiftk_lean_jvm_implicit_receiver_plan",
         (("memberExtension", "Bool"),),
         ("candidates", "UInt32"),
-        "0",
+        "uint32_t", "0",
     ),
     "ParserProofs.Runtime.JVMImportedContextArgumentMode.run": (
         "kswiftk_lean_parser_jvm_imported_context_arguments",
@@ -45,7 +59,85 @@ LEGACY_SCALAR_EXPORTS = {
             ("hasContextMapping", "Bool"),
         ),
         ("mode", "UInt8"),
-        "UINT8_MAX",
+        "uint8_t", "UINT8_MAX",
+    ),
+    "ParserProofs.Runtime.ParserBeforeNewline.run": (
+        "kswiftk_lean_parser_classify_before_newline",
+        (("kind", "UInt8"),),
+        ("continues", "Bool"),
+        "int32_t", "-1",
+    ),
+    "ParserProofs.Runtime.ParserSplitOnNewline.run": (
+        "kswiftk_lean_parser_classify_split_on_newline",
+        (("kind", "UInt8"),),
+        ("splits", "Bool"),
+        "int32_t", "-1",
+    ),
+    "ParserProofs.Runtime.ParserStatementStop.run": (
+        "kswiftk_lean_parser_classify_statement_stop",
+        (("kind", "UInt8"), ("inBlock", "UInt8"), ("newline", "UInt8")),
+        ("stops", "Bool"),
+        "int32_t", "-1",
+    ),
+    "ParserProofs.Runtime.ParserControlFlowBody.run": (
+        "kswiftk_lean_parser_dispatch_control_flow_body",
+        (("kind", "UInt8"),),
+        ("dispatch", "UInt8"),
+        "int32_t", "-1",
+    ),
+    "ParserProofs.Runtime.CallableConflictFFI.run": (
+        "kswiftk_lean_parser_callable_conflict_comparison",
+        (("incoming", "UInt8"), ("existing", "UInt8"), ("context", "UInt8")),
+        ("comparison", "UInt8"),
+        "uint8_t", "UINT8_MAX",
+    ),
+    "ParserProofs.Runtime.LSPReferenceSymbol.run": (
+        "kswiftk_lean_lsp_reference_symbol",
+        (("identifier", "UInt8"), ("call", "UInt8"), ("callableTarget", "UInt8"), ("callableValue", "UInt8")),
+        ("source", "UInt8"),
+        "uint8_t", "UINT8_MAX",
+    ),
+    "ParserProofs.Runtime.LexerUnicodeEscape.run": (
+        "kswiftk_lean_parser_scan_unicode_escape",
+        (
+            ("count", "UInt8"), ("first", "UInt8"), ("second", "UInt8"),
+            ("third", "UInt8"), ("fourth", "UInt8"), ("fifth", "UInt8"),
+        ),
+        ("encoded", "UInt32"),
+        "uint64_t", "UINT64_MAX",
+    ),
+    "ParserProofs.Runtime.LexerUTF8Scalar.run": (
+        "kswiftk_lean_parser_scan_utf8_scalar",
+        (
+            ("count", "UInt8"), ("first", "UInt8"), ("second", "UInt8"),
+            ("third", "UInt8"), ("fourth", "UInt8"), ("fifth", "UInt8"),
+        ),
+        ("encoded", "UInt32"),
+        "uint64_t", "UINT64_MAX",
+    ),
+}
+
+
+LEGACY_SCALAR_RETURN_TYPES = {
+    "uint8_t": (8, "UINT8_MAX"),
+    "uint32_t": (32, "UINT32_MAX"),
+    "uint64_t": (64, "UINT64_MAX"),
+    "int32_t": (31, "INT32_MAX"),
+}
+
+
+# Some already-typed operations retain a different historical result encoding.
+# Forward the legacy transport to its existing Lean encoder, not the typed packer.
+LEGACY_SCALAR_FORWARD_EXPORTS = {
+    "ParserProofs.Runtime.PropertyReferenceGetDelegatePlanFFI.run": (
+        "kswiftk_lean_property_reference_get_delegate_plan",
+        "kswiftk_lean_property_reference_get_delegate_plan_compute",
+        (
+            ("receiverArity", "UInt8"), ("hasParameterReceiver", "Bool"), ("hasCapturedReceiver", "Bool"),
+            ("hasDelegateStorage", "Bool"), ("ownerKind", "UInt8"),
+            ("hasMemberStorageOffset", "Bool"), ("hasStorageName", "Bool"),
+        ),
+        "uint8_t", "UINT8_MAX",
     ),
 }
 
@@ -89,24 +181,6 @@ def generate_scalars(operations, out):
     decode_enum_helpers = {}
     decode_opt_enum_helpers = {}
 
-    def register_decode_enum(spec, carrier_in):
-        key = (spec["name"], carrier_in)
-        entry = decode_enum_helpers.get(key)
-        if entry is None:
-            helper = f"decodeEnum_{len(decode_enum_helpers)}"
-            decode_enum_helpers[key] = (helper, list(spec["cases"]))
-            return helper
-        return entry[0]
-
-    def register_decode_opt_enum(spec, carrier_in):
-        key = (spec["name"], carrier_in)
-        entry = decode_opt_enum_helpers.get(key)
-        if entry is None:
-            helper = f"decodeOptEnum_{len(decode_opt_enum_helpers)}"
-            decode_opt_enum_helpers[key] = (helper, list(spec["cases"]))
-            return helper
-        return entry[0]
-
     for operation in operations:
         op = operation["signature"]
         inputs = op["input"]["fields"]
@@ -138,66 +212,35 @@ def generate_scalars(operations, out):
 
         for idx, (field, typ) in enumerate(inputs):
             lean_f = lean_ident(field)
-            swift_f = swift_ident(field)
+            row = f"row.{swift_ident(field)}"
+            p = f"arg_{idx}"
+            var = f"decoded_{idx}"
+            decode = None
             if isinstance(typ, str) and typ in WIDTH:
-                p = f"arg_{idx}"
-                lean_params.append(f"({p} : {typ})")
-                lean_fields.append(f"{lean_f} := {p}")
-                c_params.append(f"uint{WIDTH[typ]}_t {p}")
-                c_names.append(p)
-                swift_entry_types.append(typ)
-                swift_call_args.append(f"row.{swift_f}")
+                carrier_in, value, call = typ, p, row
             elif typ == "Bool":
-                p = f"arg_{idx}"
-                lean_params.append(f"({p} : UInt8)")
-                lean_fields.append(f"{lean_f} := ({p} != 0)")
-                c_params.append(f"uint8_t {p}")
-                c_names.append(p)
-                swift_entry_types.append("UInt8")
-                swift_call_args.append(f"row.{swift_f} ? 1 : 0")
+                carrier_in, value, call = "UInt8", f"({p} != 0)", f"{row} ? 1 : 0"
             elif is_enum(typ):
                 carrier_in = enum_raw_type(len(typ["cases"]))
-                helper = register_decode_enum(typ, carrier_in)
-                p = f"arg_{idx}"
-                var = f"decoded_{idx}"
-                lean_params.append(f"({p} : {carrier_in})")
-                fallible.append((var, f"ParserProofs.Runtime.TypedScalarHelpers.{helper} {p}"))
-                lean_fields.append(f"{lean_f} := {var}")
-                c_params.append(f"uint{WIDTH[carrier_in]}_t {p}")
-                c_names.append(p)
-                swift_entry_types.append(carrier_in)
-                swift_call_args.append(f"row.{swift_f}.rawValue")
+                helper = register_enum(decode_enum_helpers, (typ["name"], carrier_in), "decodeEnum", typ)
+                value, decode, call = var, f"{HELPERS}.{helper} {p}", f"{row}.rawValue"
             elif is_option(typ):
                 inner = typ["inner"]
                 if inner == "Bool":
-                    p = f"arg_{idx}"
-                    var = f"decoded_{idx}"
-                    lean_params.append(f"({p} : UInt8)")
-                    fallible.append((
-                        var,
-                        f"(match {p} with | 0 => some none | 1 => some (some false) | 2 => some (some true) | _ => none)",
-                    ))
-                    lean_fields.append(f"{lean_f} := {var}")
-                    c_params.append(f"uint8_t {p}")
-                    c_names.append(p)
-                    swift_entry_types.append("UInt8")
-                    swift_call_args.append(f"row.{swift_f}.map {{ $0 ? 2 : 1 }} ?? 0")
+                    carrier_in = "UInt8"
+                    value = var
+                    decode = f"(match {p} with | 0 => some none | 1 => some (some false) | 2 => some (some true) | _ => none)"
+                    call = f"{row}.map {{ $0 ? 2 : 1 }} ?? 0"
                 elif is_enum(inner):
                     carrier_in = option_enum_raw_type(len(inner["cases"]))
-                    helper = register_decode_opt_enum(inner, carrier_in)
-                    p = f"arg_{idx}"
-                    var = f"decoded_{idx}"
-                    lean_params.append(f"({p} : {carrier_in})")
-                    fallible.append((var, f"ParserProofs.Runtime.TypedScalarHelpers.{helper} {p}"))
-                    lean_fields.append(f"{lean_f} := {var}")
-                    c_params.append(f"uint{WIDTH[carrier_in]}_t {p}")
-                    c_names.append(p)
-                    swift_entry_types.append(carrier_in)
-                    swift_call_args.append(f"row.{swift_f}.map {{ {carrier_in}($0.rawValue) + 1 }} ?? 0")
+                    helper = register_enum(decode_opt_enum_helpers, (inner["name"], carrier_in), "decodeOptEnum", inner)
+                    value = var
+                    decode = f"{HELPERS}.{helper} {p}"
+                    call = f"{row}.map {{ {carrier_in}($0.rawValue) + 1 }} ?? 0"
                 else:
+                    # Option UIntN is the only input shape with two ABI arguments.
                     p_has = f"arg_{idx}_has"
                     p_val = f"arg_{idx}_val"
-                    var = f"decoded_{idx}"
                     lean_params.append(f"({p_has} : UInt8)")
                     lean_params.append(f"({p_val} : {inner})")
                     fallible.append((
@@ -209,7 +252,16 @@ def generate_scalars(operations, out):
                     c_params.append(f"uint{WIDTH[inner]}_t {p_val}")
                     c_names.extend([p_has, p_val])
                     swift_entry_types.extend(["UInt8", inner])
-                    swift_call_args.extend([f"row.{swift_f} != nil ? 1 : 0", f"row.{swift_f} ?? 0"])
+                    swift_call_args.extend([f"{row} != nil ? 1 : 0", f"{row} ?? 0"])
+                    continue
+            lean_params.append(f"({p} : {carrier_in})")
+            if decode is not None:
+                fallible.append((value, decode))
+            lean_fields.append(f"{lean_f} := {value}")
+            c_params.append(f"uint{WIDTH[carrier_in]}_t {p}")
+            c_names.append(p)
+            swift_entry_types.append(carrier_in)
+            swift_call_args.append(call)
 
         offset = 0
         packed = []
@@ -338,16 +390,31 @@ def generate_scalars(operations, out):
 
         legacy = LEGACY_SCALAR_EXPORTS.get(function)
         if legacy is not None:
-            legacy_symbol, legacy_inputs, legacy_output, legacy_failure = legacy
-            if tuple(map(tuple, inputs)) != legacy_inputs or tuple(map(tuple, outputs)) != (legacy_output,):
+            legacy_symbol, legacy_inputs, legacy_output, legacy_ctype, legacy_failure = legacy
+            legacy_bits, legacy_max = LEGACY_SCALAR_RETURN_TYPES[legacy_ctype]
+            if (tuple(map(tuple, inputs)) != legacy_inputs
+                    or tuple(map(tuple, outputs)) != (legacy_output,) or bits > legacy_bits):
                 raise ValueError(f"legacy scalar ABI shape changed for {function}")
-            width = WIDTH[legacy_output[1]]
-            legacy_ctype = f"uint{width}_t"
+            condition = (f"result != UINT{WIDTH[carrier]}_MAX" if legacy_bits >= WIDTH[carrier]
+                         else f"result <= {legacy_max}")
             c += [
                 f"{legacy_ctype} {legacy_symbol}({args}) {{",
                 f"    if (!kswiftk_lean_bridge_prepare_thread()) return {legacy_failure};",
                 f"    {ctype} result = {symbol}_compute({names});",
-                f"    return result <= UINT{width}_MAX ? ({legacy_ctype})result : {legacy_failure};",
+                f"    return {condition} ? ({legacy_ctype})result : {legacy_failure};",
+                "}",
+            ]
+
+        forward = LEGACY_SCALAR_FORWARD_EXPORTS.get(function)
+        if forward is not None:
+            legacy_symbol, legacy_compute, legacy_inputs, legacy_ctype, legacy_failure = forward
+            if legacy is not None or tuple(map(tuple, inputs)) != legacy_inputs:
+                raise ValueError(f"legacy scalar forwarding ABI shape changed for {function}")
+            c += [
+                f"extern {legacy_ctype} {legacy_compute}({args});",
+                f"{legacy_ctype} {legacy_symbol}({args}) {{",
+                f"    if (!kswiftk_lean_bridge_prepare_thread()) return {legacy_failure};",
+                f"    return {legacy_compute}({names});",
                 "}",
             ]
 
@@ -383,7 +450,7 @@ def generate_scalars(operations, out):
 
     helper_lines = []
     if decode_enum_helpers or decode_opt_enum_helpers:
-        helper_lines.append("namespace ParserProofs.Runtime.TypedScalarHelpers")
+        helper_lines.append(f"namespace {HELPERS}")
         for (enum_name, carrier_in), (helper, cases) in decode_enum_helpers.items():
             qname = lean_qualified_name(enum_name)
             helper_lines.append(f"def {helper} : {carrier_in} → Option {qname}")
@@ -397,7 +464,7 @@ def generate_scalars(operations, out):
             for idx, case in enumerate(cases):
                 helper_lines.append(f"  | {idx + 1} => some (some {lean_ctor_name(enum_name, case)})")
             helper_lines.append("  | _ => none")
-        helper_lines.append("end ParserProofs.Runtime.TypedScalarHelpers")
+        helper_lines.append(f"end {HELPERS}")
 
     lean_imports = [f"import {module}" for module in sorted(imports, reverse=True)]
     (out / "TypedScalar.lean").write_text("\n".join(lean_imports + helper_lines + lean) + "\n")

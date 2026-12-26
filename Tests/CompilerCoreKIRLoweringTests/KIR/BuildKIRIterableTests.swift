@@ -5,6 +5,52 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test
+    func declaredCollectionSizeReadsCarryCheckedRuntimeEffect() throws {
+        let source = """
+        fun explicitSize(values: Collection<Int>): Int = values.size
+        fun safeSize(values: Collection<Int>?): Int? = values?.size
+        fun Collection<Int>.implicitSize(): Int = size
+        fun caughtSize(values: Collection<Int>): Int =
+            try { values.size } catch (e: IllegalStateException) { -1 }
+
+        class SizeShadow(val size: Int)
+        fun lexicalSize(values: SizeShadow): Int = values.size
+        fun concreteListSize(values: List<Int>): Int = values.size
+        """
+        let ctx = try loweringContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Expected Collection.size KIR: \(ctx.diagnostics.diagnostics.map(\.message))")
+        let module = try #require(ctx.kir)
+        let checked = ctx.interner.intern("__kk_collection_size_checked")
+        let legacy = ctx.interner.intern("__kk_collection_size")
+
+        for name in ["explicitSize", "safeSize", "implicitSize", "caughtSize"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            let calls = body.compactMap { instruction -> (Int, Bool, KIRExprID?)? in
+                guard case let .call(_, callee, arguments, _, canThrow, thrownResult, _, _) = instruction,
+                      callee == checked
+                else { return nil }
+                return (arguments.count, canThrow, thrownResult)
+            }
+            let call = try #require(calls.first, "\(name) should call the checked Collection.size bridge")
+            #expect(calls.count == 1)
+            #expect(call.0 == 1)
+            #expect(call.1)
+            if name == "caughtSize" {
+                #expect(call.2 != nil, "The catch block must receive the original exception handle")
+            }
+            #expect(!body.contains { instruction in
+                guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+                return callee == legacy
+            })
+        }
+
+        for name in ["lexicalSize", "concreteListSize"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            #expect(!extractCallees(from: body, interner: ctx.interner).contains("__kk_collection_size_checked"))
+        }
+    }
+
+    @Test
     func iterableCollectionSizeHelpersRemainBundledKotlinCalls() throws {
         let source = """
         @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
@@ -154,6 +200,36 @@ extension BuildKIRRegressionTests {
 }
 
 extension BuildKIRRegressionTests {
+    @Test func sequenceSingleFamilyUsesSelectedDeclarationsForBoundedReceivers() throws {
+        let source = """
+        fun <S : Sequence<Int?>> probe(values: S, nullable: Sequence<Int?>?): Int? {
+            val item = values.single()
+            val optional = values.singleOrNull()
+            val safe = nullable?.singleOrNull()
+            return item ?: optional ?: safe
+        }
+        """
+        let ctx = try kirContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
+        let sema = try #require(ctx.sema)
+        let sequencePackage = ["kotlin", "sequences"].map(ctx.interner.intern)
+        let chosenNames = body.compactMap { instruction -> String? in
+            guard case let .call(symbolID, callee, _, _, _, _, _, _) = instruction,
+                  let symbolID,
+                  let symbol = sema.symbols.symbol(symbolID),
+                  Array(symbol.fqName.dropLast()) == sequencePackage
+            else { return nil }
+            let name = ctx.interner.resolve(symbol.name)
+            guard name == "single" || name == "singleOrNull" else { return nil }
+            let selectedLink = sema.symbols.externalLinkName(for: symbolID)
+            #expect(callee == symbol.name || selectedLink == ctx.interner.resolve(callee))
+            return name
+        }
+        #expect(chosenNames.sorted() == ["single", "singleOrNull", "singleOrNull"])
+    }
+
     @Test func testIterableSingleFamilyUsesBundledSourceCalls() throws {
         let source = """
         fun probe(values: Iterable<Int?>): Int? {
@@ -354,6 +430,25 @@ extension BuildKIRRegressionTests {
         }
 
         #expect(!sourceFunctions.isEmpty, "Expected to find functions from \(sourcePath)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let fixture = makeKIRDirectLoweringFixture()
+        let userLambdaNames = Set(ast.arena.exprs.indices.compactMap { index -> InternedString? in
+            let expression = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(expression, in: ctx),
+                  case .lambdaLiteral = ast.arena.expr(expression) else { return nil }
+            return fixture.driver.lambdaLowerer.syntheticLambdaName(for: expression, interner: ctx.interner)
+        })
+        let userLambdas = sourceFunctions.filter { userLambdaNames.contains($0.name) }
+        #expect(userLambdas.count == 2)
+        for lambda in userLambdas {
+            let multiplications = lambda.body.filter { instruction in
+                guard case let .binary(.multiply, lhs, rhs, result) = instruction else { return false }
+                return [lhs, rhs, result].allSatisfy { module.arena.exprType($0) == sema.types.intType }
+            }
+            #expect(multiplications.count == 1, "Each builder lambda must retain typed primitive Int multiplication")
+        }
+
         #expect(!callees.contains("kk_duration_times_int"), "Builder loop Int arithmetic must not use Duration.times(Int), got: \(callees)")
     }
 

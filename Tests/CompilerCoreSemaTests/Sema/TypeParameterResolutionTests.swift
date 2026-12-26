@@ -5,6 +5,24 @@ import Testing
 
 @Suite
 struct TypeParameterUpperBoundArgumentTests {
+    @Test(arguments: [
+        ("fun <T> probe(x: T): Any = x", true),
+        ("fun <T : Any?> probe(x: T): Any = x", true),
+        ("fun <T : Box?> probe(x: T): Any = x", true),
+        ("fun <U, T : U> probe(x: T): Any = x", true),
+        ("fun <T> probe(x: Cov<T>): Cov<Any> = x", true),
+        ("fun <T> probe(x: () -> T): () -> Any = x", true),
+        ("fun <T> probe(x: T): Any { val value: Any = x; return value }", true),
+        ("fun <T> probe(x: T): Any = take(x)", true),
+        ("fun <T : Any> probe(x: T): Any = x; fun <U : Box, T : U> dependent(x: T): Any = x", false),
+        ("fun <T> probe(x: T): Any = x!!; fun <T> nullable(x: T): Any? = x; fun <T> inferred(x: T): T = identity(x)", false),
+    ])
+    func nonNullAnyRequiresDefinitelyNonNullTypeParameter(source: String, rejected: Bool) throws {
+        let ctx = try semaContext(from: "open class Box; class Cov<out T>; fun take(x: Any): Any = x; fun <T> identity(x: T): T = x\n" + source,
+                                  expecting: rejected ? [.error(atLeast: true)] : [], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError == rejected)
+    }
+
     @Test func nestedBoundArgumentsAndReifiedSmartCasts() throws {
         let source = """
         import kotlinx.atomicfu.*
@@ -196,6 +214,49 @@ struct TypeParameterUpperBoundArgumentTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func typeParameterArgumentsHonorNonNullUpperBounds() throws {
+        let good = """
+        interface RequiresAny<T : Any>
+        interface Marker
+        interface Second
+        class Box<T>
+        fun <T : Any> explicit(value: RequiresAny<T>) {}
+        fun <T : Marker> nominalBound(value: RequiresAny<T>) {}
+        fun <S : Any, T : S> dependent(value: RequiresAny<T>) {}
+        fun <T> dnn(value: RequiresAny<T & Any>) {}
+        fun <T> boxed(value: RequiresAny<Box<T>>) {}
+        fun <T> intersection(value: RequiresAny<T>) where T : Marker, T : Second {}
+        class Dependent<S : Any, T : S>(val value: RequiresAny<T>)
+        class WhereOwner<T>(val value: RequiresAny<T>) where T : Marker
+        typealias AnyBoundAlias<T> = RequiresAny<T>
+        fun aliasValid(value: AnyBoundAlias<String>) {}
+        fun <T> aliasDnn(value: AnyBoundAlias<T & Any>) {}
+        """
+        _ = try semaContext(from: good, includeStdlib: false)
+
+        let bad = """
+        interface RequiresAny<T : Any>
+        fun <T> unbounded(value: RequiresAny<T>) {}
+        fun <T : Any?> explicitlyNullable(value: RequiresAny<T>) {}
+        fun <T : Any> nullableUse(value: RequiresAny<T?>) {}
+        fun concrete(value: RequiresAny<String?>) {}
+        class NullableDependent<S : Any?, T : S>(val value: RequiresAny<T>)
+        class NullableWhere<T>(val value: RequiresAny<T>) where T : Marker?
+        fun <T> nullableIntersection(value: RequiresAny<T>) where T : Marker?, T : Second? {}
+        typealias AnyBoundAlias<T> = RequiresAny<T>
+        fun <T> aliasInvalid(value: AnyBoundAlias<T>) {}
+        fun concreteAliasInvalid(value: AnyBoundAlias<String?>) {}
+        interface Marker
+        interface Second
+        """
+        let ctx = try semaContext(
+            from: bad,
+            expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-BOUND").count == 9)
     }
 
     @Test func typeAliasUpperBoundArgumentsAreCheckedAfterExpansion() throws {
