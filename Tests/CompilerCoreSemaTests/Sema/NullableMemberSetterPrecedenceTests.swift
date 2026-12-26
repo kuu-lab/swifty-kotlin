@@ -64,6 +64,43 @@ struct NullableMemberSetterPrecedenceTests {
         #expect(sema.bindings.callBinding(for: id) == nil)
     }
 
+    @Test
+    func nullableBoundCannotWriteNonnullMemberDirectly() throws {
+        let ctx = makeContextFromSource("""
+        open class Box(var mark: Int)
+        fun <T: Box?> bad(b: T) { b.mark = 1 }
+        """, includeStdlib: false)
+        try? runSema(ctx)
+        #expect(ctx.diagnostics.hasError)
+    }
+
+    @Test
+    func nullableBoundSelectsExtensionSetterButSafeAndNonnullControlsKeepMember() throws {
+        let ctx = try semaContext(from: """
+        open class Box(var mark: Int)
+        var Box?.mark: String
+            get() = "extension"
+            set(value) {}
+        fun <T: Box?> direct(b: T) { b.mark = "extension" }
+        fun <T: Box?> safe(b: T) { b?.mark = 7 }
+        fun <T: Box> member(b: T) { b.mark = 8 }
+        fun <T: Box?> checked(b: T) { if (b != null) b.mark = 9 }
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let ids = writes(ast: ast, interner: ctx.interner)
+        #expect(ids.count == 4)
+        let direct = try #require(ids.first)
+        let setter = try #require(sema.bindings.callBinding(for: direct)?.chosenCallee)
+        #expect(sema.symbols.functionSignature(for: setter)?.parameterTypes == [sema.types.stringType])
+        let owner = try #require(sema.symbols.accessorOwnerProperty(for: setter))
+        #expect(sema.symbols.extensionPropertySetterAccessor(for: owner) == setter)
+        for id in ids.dropFirst() {
+            #expect(sema.bindings.callBinding(for: id)?.chosenCallee != setter)
+        }
+    }
+
     private func writes(ast: ASTModule, interner: StringInterner) -> [ExprID] {
         ast.arena.exprs.enumerated().compactMap { index, expr in
             switch expr {
