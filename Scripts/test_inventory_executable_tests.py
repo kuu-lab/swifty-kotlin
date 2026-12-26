@@ -112,6 +112,17 @@ class InventoryTests(unittest.TestCase):
     def rows(self, report):
         return {row["method"]: row for row in report["records"] if row["path"] == ROOT}
 
+    def test_quote_mask_preserves_original_offsets(self):
+        from inventory_executable_tests import swift_mask
+
+        prefix, suffix = "π🚋 code ", " tail"
+        for literal in ('"a\\"b"', '#"raw \\" quote"#', '##"""multi\nline"""##',
+                        '/* nested /* comment */ end */', '// comment\n'):
+            masked = "".join("\n" if c == "\n" else " " for c in literal)
+            self.assertEqual(swift_mask(prefix + literal + suffix), prefix + masked + suffix)
+        for incomplete in ('"unfinished', '##"unfinished#', '/* nested /* unfinished'):
+            self.assertEqual(swift_mask(prefix + incomplete), prefix + " " * len(incomplete))
+
     def test_snapshot_and_narrow_cases(self):
         original = self.audit()
         self.write(ROOT, "worktree changed but not committed")
