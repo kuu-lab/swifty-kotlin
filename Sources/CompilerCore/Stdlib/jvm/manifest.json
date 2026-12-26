@@ -22,6 +22,7 @@
     "kotlin/collections/IterableFlatten.kt",
     "kotlin/collections/ArrayGenericExtrema.kt",
     "kotlin/collections/IterableFilterDestinations.kt",
+    "kotlin/collections/IterableMapDestinations.kt",
     "kotlin/collections/IterableRequireNoNulls.kt",
     "kotlin/sequences/SequenceUnzip.kt",
     "kotlin/sequences/SequenceJoinTo.kt",
@@ -944,6 +945,14 @@
     {
       "path": "kotlin/collections/IterableFilterDestinations.kt",
       "virtualPath": "<kswiftk-jvm>/iterable-filter-destinations.kt",
+      "publicInlineFacadeReferences": true,
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/IterableMapDestinations.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-map-destinations.kt",
       "publicInlineFacadeReferences": true,
       "excludeFromStdlibBuild": true,
       "commonSource": true,

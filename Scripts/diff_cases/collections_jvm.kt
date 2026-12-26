@@ -5401,6 +5401,31 @@ private class SingleObservedList(private val values: List<String?>) : AbstractLi
     }
 }
 
+private fun escapeIterableMapDestination(values: Iterable<Int>, destination: MutableList<Int>): Int {
+    values.mapIndexedTo(destination) { index, value -> if (value > 0) return index; value }
+    return -1
+}
+
+private fun caseIterableMapDestinations() {
+    val values: Iterable<String?> = listOf("ab", null, "c")
+    val mapped = mutableListOf<Any?>("seed")
+    var trace = ""
+    val indexed = values.mapIndexedTo(mapped) { i, value -> trace += "$i:$value;"; value?.length }
+    println("indexed=$mapped:${indexed === mapped}:$trace")
+    val nonnull = linkedSetOf<Any>("seed")
+    trace = ""
+    val mappedNonNull = values.mapIndexedNotNullTo(nonnull) { i, value -> trace += "$i:$value;"; value?.let { "$i:$it" } }
+    println("indexedNotNull=$nonnull:${mappedNonNull === nonnull}:$trace")
+    val lengths = mutableListOf<Any>(0)
+    val ordinary = values.mapNotNullTo(lengths) { it?.length }
+    println("notNull=$lengths:${ordinary === lengths}")
+    val empty = emptyList<String?>()
+    println("empty=${empty.mapNotNullTo(lengths) { error("unexpected") } === lengths}:$lengths")
+    val escape = mutableListOf<Int>()
+    val escaped = escapeIterableMapDestination(listOf(-1, 2, 4), escape)
+    println("escape=$escaped:$escape")
+}
+
 private fun caseCollectionCardinality() {
     val single: List<String?> = listOf("one")
     val singleNull: List<String?> = listOf(null)
@@ -6259,6 +6284,8 @@ fun main() {
     caseSequenceIndexedDestinations()
     println("[iterable_filter_destinations]")
     caseIterableFilterDestinations()
+    println("[iterable_map_destinations]")
+    caseIterableMapDestinations()
     println("[collection_map_observation]")
     caseCollectionMapObservation()
     println("[iterable_all_equal]")
