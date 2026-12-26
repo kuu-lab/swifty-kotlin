@@ -259,24 +259,10 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        var loweredIndices: [KIRExprID] = []
-        for (position, indexExpr) in indices.enumerated() {
-            let rawIndex = driver.lowerExpr(
-                indexExpr,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &instructions
-            )
-            let laterOperands = indices.dropFirst(position + 1) + [valueExpr]
-            let shouldFreeze = needsEvaluationOrderFreeze(indexExpr, ast: ast, sema: sema)
-                && anyExpressionMayMutateState(laterOperands, ast: ast)
-            loweredIndices.append(shouldFreeze
-                ? freezeEvaluationOrderOperand(rawIndex, arena: arena, instructions: &instructions)
-                : rawIndex)
-        }
+        let loweredIndices = lowerIndexedOperands(
+            indices, trailingValueExpr: valueExpr, ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+        )
 
         let isSuperCall = sema.bindings.isSuperCallExpr(exprID)
         guard let elementType = operatorBinding?.elementType ?? elementOperator?.elementType else {
