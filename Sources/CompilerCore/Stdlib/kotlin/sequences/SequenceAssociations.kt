@@ -76,8 +76,8 @@ public inline fun <T, K, M : MutableMap<in K, MutableList<T>>> Sequence<T>.group
         val existing = destination[key]
         if (existing == null) {
             val bucket = mutableListOf<T>()
-            bucket.add(element)
             destination[key] = bucket
+            bucket.add(element)
         } else {
             existing.add(element)
         }
