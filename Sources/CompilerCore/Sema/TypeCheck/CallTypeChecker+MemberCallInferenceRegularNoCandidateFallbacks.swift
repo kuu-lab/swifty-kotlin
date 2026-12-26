@@ -534,24 +534,6 @@ extension CallTypeChecker {
         ) {
             return fallbackType
         }
-        if !isClassNameReceiver, isFlowReceiver {
-            if request.knownNames.flowChainMemberNames.contains(request.calleeName) {
-                let acceptsArity = request.args.count == 1
-                if acceptsArity {
-                    if request.calleeName == knownNames.take {
-                        request.sema.bindings.markFlowExpr(request.id)
-                        request.sema.bindings.bindFlowElementType(flowElementType, forExpr: request.id)
-                    }
-                    let resultElement = request.sema.bindings.flowElementType(forExpr: request.id) ?? flowElementType
-                    let resultType = driver.helpers.makeFlowType(
-                        elementType: resultElement, sema: request.sema, interner: request.interner
-                    ) ?? request.sema.types.anyType
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
-                }
-            }
-        }
 
         if let fallbackType = tryCollectionMemberFallback(
             request.id,

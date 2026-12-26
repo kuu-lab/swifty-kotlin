@@ -775,7 +775,6 @@ package struct KnownCompilerNames {
     let inheritedOperatorNames: Set<InternedString>
 
     let builtinFlowMemberNames: Set<InternedString>
-    let flowChainMemberNames: Set<InternedString>
     let use: InternedString
     let usePinned: InternedString
     let useContents: InternedString
@@ -1929,9 +1928,6 @@ package struct KnownCompilerNames {
             "map",
             "filter",
             "collect",
-        ].map { interner.intern($0) })
-        flowChainMemberNames = Set([
-            "take",
         ].map { interner.intern($0) })
         use = interner.intern("use")
         usePinned = interner.intern("usePinned")

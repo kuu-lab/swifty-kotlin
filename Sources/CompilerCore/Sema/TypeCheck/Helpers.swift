@@ -750,8 +750,7 @@ struct TypeCheckHelpers {
         case knownNames.emit:
             guard argumentCount == 1 else { return nil }
             return sema.types.unitType
-        case knownNames.take,
-             knownNames.transform, knownNames.takeWhile, knownNames.dropWhile,
+        case knownNames.transform, knownNames.takeWhile, knownNames.dropWhile,
              knownNames.buffer, knownNames.conflate, knownNames.flowOn,
              knownNames.debounce, knownNames.sample,
              knownNames.zip, knownNames.combine, knownNames.merge:
