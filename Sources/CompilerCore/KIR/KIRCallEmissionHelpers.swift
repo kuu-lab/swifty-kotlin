@@ -28,9 +28,19 @@ func externalGlobalPropertyGetterArguments<C: RangeReplaceableCollection>(
     let ownerType = sema.types.make(.classType(ClassType(
         classSymbol: owner, args: [], nullability: .nonNull
     )))
-    let receiver = arena.appendExpr(.symbolRef(owner), type: ownerType)
-    instructions.append(.constValue(result: receiver, value: .symbolRef(owner)))
+    let receiver = emitConstant(.symbolRef(owner), type: ownerType, arena: arena, into: &instructions)
     return [receiver]
+}
+
+func emitConstant<C: RangeReplaceableCollection>(
+    _ value: KIRExprKind,
+    type: TypeID?,
+    arena: KIRArena,
+    into instructions: inout C
+) -> KIRExprID where C.Element == KIRInstruction {
+    let result = arena.appendExpr(value, type: type)
+    instructions.append(.constValue(result: result, value: value))
+    return result
 }
 
 @discardableResult
