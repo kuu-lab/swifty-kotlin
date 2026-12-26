@@ -346,6 +346,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 let requiresOrdinaryShape: Bool = switch sema.types.kind(of: sema.types.makeNonNullable(actualTransformType)) {
                 case .primitive:
                     true
+                case .functionType where calleeName == knownNames.filterTo || calleeName == knownNames.filterIndexedTo:
+                    // A named, already-typed predicate needs actual parameter
+                    // and Boolean-return applicability, not an inferred
+                    // contextual predicate shape.
+                    if case .nameRef = ast.arena.expr(args[1].expr) { true } else { false }
                 case let .functionType(transform) where isFlatMapDestination:
                     if case .nameRef = ast.arena.expr(args[1].expr) {
                         if case .primitive = sema.types.kind(of: sema.types.makeNonNullable(transform.returnType)) {
