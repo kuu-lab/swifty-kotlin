@@ -38,51 +38,20 @@ structure NTScanOutcome where
   segments : Nat
   deriving Repr, DecidableEq
 
-/-- Fuel-based forward scan. `pos` counts tokens consumed so far.
-    Mirrors the original exactly: after the mandatory first name, one optional
-    type-argument group; then a loop of `.`+name pairs each with an optional
-    type-argument group; then at most one `?`. -/
-def ntScanAux : Nat → List (Nat × Nat) → Nat → Nat → NTScanOutcome
-  | 0, _, pos, segs =>
-      { success := false, consumed := pos, nullable := false, segments := segs }
-  | fuel + 1, toks, pos, segs =>
-      if segs == 0 then
-        match toks with
-        | [] => { success := false, consumed := pos, nullable := false, segments := 0 }
-        | (c, _) :: rest =>
-          if c != 1 then
-            { success := false, consumed := pos, nullable := false, segments := 0 }
-          else
-            ntScanAux fuel rest (pos + 1) 1
-      else
-        match toks with
-        | [] =>
-          { success := true, consumed := pos, nullable := false, segments := segs }
-        | (c, w) :: rest =>
-          if c == 3 && w > 0 then
-            let extra := w - 1
-            if extra == 0 then
-              ntScanAux fuel rest (pos + 1) segs
-            else
-              ntScanAux fuel (rest.drop extra) (pos + 1 + extra) segs
-          else if c == 2 then
-            match rest with
-            | [] =>
-              { success := true, consumed := pos, nullable := false, segments := segs }
-            | (c2, _) :: rest2 =>
-              if c2 == 1 then
-                ntScanAux fuel rest2 (pos + 2) (segs + 1)
-              else
-                { success := true, consumed := pos, nullable := false, segments := segs }
-          else if c == 4 then
-            { success := true, consumed := pos + 1, nullable := true, segments := segs }
-          else
-            { success := true, consumed := pos, nullable := false, segments := segs }
-  termination_by fuel => fuel
+/-- Forward scan after the mandatory first name. `pos` counts consumed tokens. -/
+private def ntScanTail : Nat → List (Nat × Nat) → Nat → Nat → NTScanOutcome
+  | 0, _, pos, segs => ⟨false, pos, false, segs⟩
+  | _ + 1, (4, _) :: _, pos, segs => ⟨true, pos + 1, true, segs⟩
+  | fuel + 1, (3, width + 1) :: rest, pos, segs =>
+      ntScanTail fuel (rest.drop width) (pos + 1 + width) segs
+  | fuel + 1, (2, _) :: (1, _) :: rest, pos, segs =>
+      ntScanTail fuel rest (pos + 2) (segs + 1)
+  | _ + 1, _, pos, segs => ⟨true, pos, false, segs⟩
 
 /-- Entry point: scan `tokens` (class, typeArgsWidth pairs) from position 0. -/
-def ntScan (tokens : List (Nat × Nat)) : NTScanOutcome :=
-  ntScanAux (tokens.length + 1) tokens 0 0
+def ntScan : List (Nat × Nat) → NTScanOutcome
+  | (1, _) :: rest => ntScanTail (rest.length + 1) rest 1 1
+  | _ => ⟨false, 0, false, 0⟩
 
 end ParserProofs
 
@@ -290,11 +259,11 @@ def taScanAux : List Nat → Nat → TADepth → Nat
   | c :: rest, pos, d =>
     let inGroup := d.inExpressionGroup
     if !inGroup && c == 1 then
-      taScanAux rest (pos + 1) (TADepth.track { d with angle := d.angle + 1 } c)
+      taScanAux rest (pos + 1) { d with angle := d.angle + 1 }
     else if !inGroup && c == 2 then
       let angle' := d.angle - 1
       if angle' == 0 then pos + 1
-      else taScanAux rest (pos + 1) (TADepth.track { d with angle := angle' } c)
+      else taScanAux rest (pos + 1) { d with angle := angle' }
     else
       taScanAux rest (pos + 1) (TADepth.track d c)
 

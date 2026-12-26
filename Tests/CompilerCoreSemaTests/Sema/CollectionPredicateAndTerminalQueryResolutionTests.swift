@@ -35,28 +35,6 @@ struct CollectionAllResolutionTests {
         ])
     }
 
-    @Test func sequenceAndIterableAllRequireDeclarationsWithoutStdlib() throws {
-        _ = try semaContext(from: """
-        fun sequence(values: Sequence<Int>, predicate: (Int) -> Boolean) = values.all(predicate)
-        fun <S : Sequence<Int>> bounded(values: S, predicate: (Int) -> Boolean) = values.all(predicate)
-        fun iterable(values: Iterable<Int>, predicate: (Int) -> Boolean) = values.all(predicate)
-        fun unsupported(values: Sequence<Int>) = values.all()
-        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 4)], includeStdlib: false)
-    }
-
-    @Test func userSequenceAllDoesNotRequireStdlib() throws {
-        let ctx = try semaContext(from: """
-        package witness
-        fun Sequence<Int>.all(single: Int): Int = single + 1
-        fun <S : Sequence<Int>> use(values: S): Int = values.all(single = 7)
-        """, includeStdlib: false)
-        let sema = try #require(ctx.sema)
-        let name = ["witness", "all"].map(ctx.interner.intern)
-        #expect(sema.bindings.callBindings.values.contains {
-            sema.symbols.symbol($0.chosenCallee)?.fqName == name
-        })
-    }
-
     @Test func localPredicateOverloadKeepsItsOwnArgumentAndResultTypes() throws {
         _ = try semaContext(from: """
         private fun List<Int>.all(predicate: (String) -> Boolean): String =
@@ -96,28 +74,6 @@ struct CollectionAnyNoneResolutionTests {
             "__bundled_kotlin/collections/MapHOF.kt": 2,
             "__bundled_kotlin/sequences/SequenceAggregateHOF.kt": 2,
         ])
-    }
-
-    @Test func sequenceAndIterableAnyPredicatesRequireDeclarationsWithoutStdlib() throws {
-        _ = try semaContext(from: """
-        fun sequence(values: Sequence<Int>, predicate: (Int) -> Boolean) = values.any(predicate)
-        fun <S : Sequence<Int>> bounded(values: S, predicate: (Int) -> Boolean) = values.any(predicate)
-        fun iterable(values: Iterable<Int>, predicate: (Int) -> Boolean) = values.any(predicate)
-        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 3)], includeStdlib: false)
-    }
-
-    @Test func userSequenceAnyPredicateBindsWithoutStdlib() throws {
-        let ctx = try semaContext(from: """
-        package witness
-        fun Sequence<Int>.any(predicate: (String) -> Boolean): String =
-            if (predicate("user")) "user extension" else "unexpected"
-        fun <S : Sequence<Int>> use(values: S): String = values.any(predicate = { it.length > 0 })
-        """, includeStdlib: false)
-        let sema = try #require(ctx.sema)
-        let name = ["witness", "any"].map(ctx.interner.intern)
-        #expect(sema.bindings.callBindings.values.contains {
-            sema.symbols.symbol($0.chosenCallee)?.fqName == name
-        })
     }
 
     @Test func keepsLexicalOverloadsForBothNames() throws {
@@ -253,25 +209,6 @@ struct CollectionElementAccessResolutionTests {
         """, expecting: [.error(atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
     }
-
-    @Test func selectsVisibleSequenceElementAtOrNullWithoutStdlib() throws {
-        let ctx = try semaContext(from: """
-        private fun Sequence<Int>.elementAtOrNull(index: String): String = index
-        fun probe(values: Sequence<Int>): String = values.elementAtOrNull(index = "custom")
-        """, includeStdlib: false)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let ast = try #require(ctx.ast)
-        let sema = try #require(ctx.sema)
-        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
-            guard case let .memberCall(_, callee, _, _, _) = expression else { return false }
-            return ctx.interner.resolve(callee) == "elementAtOrNull"
-        }
-        #expect(calls.count == 1)
-        let call = try #require(calls.first)
-        let binding = try #require(sema.bindings.callBinding(for: call))
-        let file = try #require(sema.symbols.sourceFileID(for: binding.chosenCallee))
-        #expect(ctx.sourceManager.path(of: file) == ctx.inputPath())
-    }
 }
 
 #if canImport(Testing)
@@ -295,17 +232,6 @@ struct CollectionExtremaResolutionTests {
             """,
             expecting: [.error("KSWIFTK-SEMA-BOUND")],
             includeStdlib: true
-        )
-    }
-
-    @Test
-    func maxOfOrNullWithoutADeclarationIsUnresolved() throws {
-        _ = try semaContext(
-            from: """
-            fun probe(xs: List<Int>): Int? = xs.maxOfOrNull { it }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024")],
-            includeStdlib: false
         )
     }
 

@@ -279,29 +279,18 @@ extension CoroutineLoweringPass {
             guard !seedArguments.isEmpty else { continue }
 
             var symbolByExprRaw: [Int32: SymbolID] = [:]
-            for instruction in function.body {
-                if case let .constValue(result, .symbolRef(symbol)) = instruction {
-                    symbolByExprRaw[result.rawValue] = symbol
-                }
-            }
-            var propagatedSeedSymbols = true
-            while propagatedSeedSymbols {
-                propagatedSeedSymbols = false
-                for instruction in function.body {
-                    if case let .copy(from, to) = instruction,
-                       let symbol = symbolByExprRaw[from.rawValue],
-                       symbolByExprRaw[to.rawValue] == nil
-                    {
-                        symbolByExprRaw[to.rawValue] = symbol
-                        propagatedSeedSymbols = true
-                    }
-                }
-            }
             var producerByResultRaw: [Int32: KIRInstruction] = [:]
             var writtenValuesByTargetRaw: [Int32: [KIRExprID]] = [:]
+            var copyEdges: [(from: KIRExprID, to: KIRExprID)] = []
+            // The initial symbol seeds and producer/write facts are separate
+            // maps. Collect both in the original instruction order in one
+            // pass, retaining the exact copy order for fixed-point rounds.
             for instruction in function.body {
                 switch instruction {
+                case let .constValue(result, .symbolRef(symbol)):
+                    symbolByExprRaw[result.rawValue] = symbol
                 case let .copy(from, to):
+                    copyEdges.append((from, to))
                     writtenValuesByTargetRaw[to.rawValue, default: []].append(from)
                 case let .call(_, callee, arguments, result, _, _, _, _):
                     if let result {
@@ -317,6 +306,18 @@ extension CoroutineLoweringPass {
                     }
                 default:
                     break
+                }
+            }
+            var propagatedSeedSymbols = true
+            while propagatedSeedSymbols {
+                propagatedSeedSymbols = false
+                for (from, to) in copyEdges {
+                    if let symbol = symbolByExprRaw[from.rawValue],
+                       symbolByExprRaw[to.rawValue] == nil
+                    {
+                        symbolByExprRaw[to.rawValue] = symbol
+                        propagatedSeedSymbols = true
+                    }
                 }
             }
             var exprRaws = Set(seedArguments.map(\.rawValue))

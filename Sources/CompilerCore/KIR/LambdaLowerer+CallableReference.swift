@@ -1,4 +1,19 @@
 extension LambdaLowerer {
+    private func callableModifierFlags(
+        initialFlags: Int64,
+        targetSymbol: SymbolID?,
+        sema: SemaModule
+    ) -> Int64 {
+        var flags = initialFlags
+        if let targetSymbol, let target = sema.symbols.symbol(targetSymbol) {
+            if target.flags.contains(.inlineFunction) { flags |= 1 << 1 }
+            if target.flags.contains(.operatorFunction) { flags |= 1 << 2 }
+            if target.flags.contains(.infixFunction) { flags |= 1 << 3 }
+            if sema.symbols.externalLinkName(for: targetSymbol) != nil { flags |= 1 << 4 }
+        }
+        return flags
+    }
+
     private func lowerCallableReferenceAdapter(
         _ exprID: ExprID,
         targetSymbol: SymbolID,
@@ -479,13 +494,9 @@ extension LambdaLowerer {
             + (functionType.receiver == nil ? 0 : 1) + functionType.params.count)
         // Same packing as emitCallableRefTypeTag: bit0=suspend, bit1=inline,
         // bit2=operator, bit3=infix, bit4=external.
-        var flags: Int64 = functionType.isSuspend ? 1 : 0
-        if let target = sema.symbols.symbol(targetSymbol) {
-            if target.flags.contains(.inlineFunction) { flags |= 1 << 1 }
-            if target.flags.contains(.operatorFunction) { flags |= 1 << 2 }
-            if target.flags.contains(.infixFunction) { flags |= 1 << 3 }
-            if sema.symbols.externalLinkName(for: targetSymbol) != nil { flags |= 1 << 4 }
-        }
+        let flags = callableModifierFlags(
+            initialFlags: functionType.isSuspend ? 1 : 0, targetSymbol: targetSymbol, sema: sema
+        )
 
         let intType = sema.types.intType
         let interfaceTypeID = RuntimeTypeCheckToken.stableNominalTypeID(
@@ -2100,13 +2111,9 @@ extension LambdaLowerer {
         let arityExpr = arena.appendExpr(.intLiteral(arity), type: intType)
         instructions.append(.constValue(result: arityExpr, value: .intLiteral(arity)))
 
-        var flags: Int64 = functionType.isSuspend ? 1 : 0
-        if let target = sema.symbols.symbol(targetSymbol) {
-            if target.flags.contains(.inlineFunction) { flags |= 1 << 1 }
-            if target.flags.contains(.operatorFunction) { flags |= 1 << 2 }
-            if target.flags.contains(.infixFunction) { flags |= 1 << 3 }
-            if sema.symbols.externalLinkName(for: targetSymbol) != nil { flags |= 1 << 4 }
-        }
+        let flags = callableModifierFlags(
+            initialFlags: functionType.isSuspend ? 1 : 0, targetSymbol: targetSymbol, sema: sema
+        )
         let flagsExpr = arena.appendExpr(.intLiteral(flags), type: intType)
         instructions.append(.constValue(result: flagsExpr, value: .intLiteral(flags)))
         let returnTypeName = interner.intern(
@@ -2194,13 +2201,9 @@ extension LambdaLowerer {
         // bit3=infix, bit4=external (KUU-1357; matches RuntimeKFunctionFlags).
         var tagArguments: [KIRExprID] = [callableExpr, nameExpr, returnTypeExpr, arityExpr]
         if refKind == .functionRef {
-            var flags = isSuspendFlag
-            if let targetSymbol, let target = sema.symbols.symbol(targetSymbol) {
-                if target.flags.contains(.inlineFunction) { flags |= 1 << 1 }
-                if target.flags.contains(.operatorFunction) { flags |= 1 << 2 }
-                if target.flags.contains(.infixFunction) { flags |= 1 << 3 }
-                if sema.symbols.externalLinkName(for: targetSymbol) != nil { flags |= 1 << 4 }
-            }
+            let flags = callableModifierFlags(
+                initialFlags: isSuspendFlag, targetSymbol: targetSymbol, sema: sema
+            )
             let isSuspendExpr = arena.appendExpr(.intLiteral(flags), type: sema.types.intType)
             instructions.append(.constValue(result: isSuspendExpr, value: .intLiteral(flags)))
             tagArguments.append(isSuspendExpr)

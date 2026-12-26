@@ -14,6 +14,7 @@ cat > "$scratch/compiler with spaces" <<'PY'
 import pathlib
 import sys
 import os
+import json
 
 args = sys.argv[1:]
 assert "--no-incremental" in args and "jobs=8" in args
@@ -27,6 +28,8 @@ assert os.path.isdir(os.environ["KSWIFTK_RUNTIME_CACHE_DIR"])
 if "--no-stdlib" in args:
     assert os.environ["KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS"] == "1"
 output = pathlib.Path(args[args.index("-o") + 1])
+if sys.platform == "linux":
+    (output.parent / "compiler-affinity.json").write_text(json.dumps(sorted(os.sched_getaffinity(0))))
 if os.environ.get("BENCHMARK_FAKE_FAIL") == "1":
     print("ordinary compiler failure", file=sys.stderr)
     sys.exit(7)
@@ -80,6 +83,28 @@ if BENCHMARK_FAKE_OMIT_PHASE=1 python3 "$script_dir/benchmark_native_stdlib.py" 
     echo "missing phase summary unexpectedly accepted" >&2
     exit 1
 fi
+# Restrict only the test child; the recorder and fake compiler must observe
+# the same actual inherited mask even if the host has more logical CPUs.
+python3 - "$script_dir/benchmark_native_stdlib.py" "$scratch" "${common[@]}" <<'PY'
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+if sys.platform == "linux":
+    script, scratch, *common = sys.argv[1:]
+    cpu = min(os.sched_getaffinity(0))
+    output = Path(scratch) / "restricted-affinity"
+    subprocess.run(
+        [sys.executable, script, *common, "--output-dir", str(output)],
+        preexec_fn=lambda: os.sched_setaffinity(0, {cpu}), check=True,
+    )
+    receipt = json.loads((output / "receipt.json").read_text())
+    compiler_mask = json.loads((output / "compiler-affinity.json").read_text())
+    assert receipt["host"]["cpu_affinity"] == compiler_mask == [cpu]
+PY
+
 python3 - "$scratch" <<'PY'
 import json
 import pathlib
@@ -114,6 +139,8 @@ for cap in [1, 2, 12]:
         "--emit", "library", "-o", str(root / f"cap-{cap}/KSwiftKStdlib.kklib"),
     ]
 assert smoke["peak_rss_bytes"] > 0 and smoke["wall_seconds"] > 0
+if sys.platform == "linux":
+    assert smoke["host"]["cpu_affinity"] == json.loads((root / "smoke/compiler-affinity.json").read_text())
 assert smoke["provenance"]["declared_stdlib_resources"]["files"] == 1
 assert len(smoke["provenance"]["compiler"]["sha256"]) == 64
 assert (root / "smoke/stdout.log").read_text() == "fixture compiler stdout\n"

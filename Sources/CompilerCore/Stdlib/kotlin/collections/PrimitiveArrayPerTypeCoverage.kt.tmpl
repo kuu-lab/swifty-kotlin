@@ -1,0 +1,119 @@
+//@ file PrimitiveArrayPerTypeCoverage Boolean Byte Short Int Long Float Double
+//@ header
+package kotlin.collections
+
+import kotlin.experimental.ExperimentalTypeInference
+
+public inline fun BooleanArray.isNotEmpty(): Boolean = size != 0
+
+public inline fun ShortArray.isNotEmpty(): Boolean = size != 0
+
+public inline fun CharArray.isNotEmpty(): Boolean = size != 0
+
+public inline fun IntArray.isNotEmpty(): Boolean = size != 0
+
+public inline fun LongArray.isNotEmpty(): Boolean = size != 0
+
+public inline fun FloatArray.isNotEmpty(): Boolean = size != 0
+
+public inline fun DoubleArray.isNotEmpty(): Boolean = size != 0
+
+public inline fun <T> Array<out T>.isNotEmpty(): Boolean = size != 0
+
+public fun BooleanArray.distinct(): List<Boolean> = asList().distinct()
+
+public fun ByteArray.distinct(): List<Byte> = asList().distinct()
+
+public fun ShortArray.distinct(): List<Short> = asList().distinct()
+
+public fun CharArray.distinct(): List<Char> = asList().distinct()
+
+public fun IntArray.distinct(): List<Int> = asList().distinct()
+
+public fun LongArray.distinct(): List<Long> = asList().distinct()
+
+public fun FloatArray.distinct(): List<Float> = asList().distinct()
+
+public fun DoubleArray.distinct(): List<Double> = asList().distinct()
+
+public fun BooleanArray.withIndex(): Iterable<IndexedValue<Boolean>> {
+    val array = this
+    return object : Iterable<IndexedValue<Boolean>> {
+        override fun iterator(): Iterator<IndexedValue<Boolean>> = IndexingIterator(array.iterator())
+    }
+}
+
+public fun CharArray.withIndex(): Iterable<IndexedValue<Char>> {
+    val array = this
+    return object : Iterable<IndexedValue<Char>> {
+        override fun iterator(): Iterator<IndexedValue<Char>> = IndexingIterator(array.iterator())
+    }
+}
+
+public fun FloatArray.withIndex(): Iterable<IndexedValue<Float>> {
+    val array = this
+    return object : Iterable<IndexedValue<Float>> {
+        override fun iterator(): Iterator<IndexedValue<Float>> = IndexingIterator(array.iterator())
+    }
+}
+
+public fun DoubleArray.withIndex(): Iterable<IndexedValue<Double>> {
+    val array = this
+    return object : Iterable<IndexedValue<Double>> {
+        override fun iterator(): Iterator<IndexedValue<Double>> = IndexingIterator(array.iterator())
+    }
+}
+
+public fun ByteArray.sorted(): List<Byte> = sortedArray().toList()
+
+public fun ShortArray.sorted(): List<Short> = sortedArray().toList()
+
+public fun CharArray.sorted(): List<Char> = sortedArray().toList()
+
+public fun LongArray.sorted(): List<Long> = sortedArray().toList()
+
+public fun FloatArray.sorted(): List<Float> = sortedArray().toList()
+
+public fun DoubleArray.sorted(): List<Double> = sortedArray().toList()
+
+//@ body
+@SinceKotlin("1.4")
+@OptIn(ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun {{T}}Array.sumOf(selector: ({{T}}) -> Double): Double {
+    var sum = 0.0
+    for (element in this) sum += selector(element)
+    return sum
+}
+
+@SinceKotlin("1.4")
+public inline fun {{T}}Array.sumOf(selector: ({{T}}) -> Int): Int {
+    var sum = 0
+    for (element in this) sum += selector(element)
+    return sum
+}
+
+@SinceKotlin("1.4")
+@OptIn(ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun {{T}}Array.sumOf(selector: ({{T}}) -> Long): Long {
+    var sum = 0L
+    for (element in this) sum += selector(element)
+    return sum
+}
+
+@SinceKotlin("1.5")
+public inline fun {{T}}Array.sumOf(selector: ({{T}}) -> UInt): UInt {
+    var sum = 0u
+    for (element in this) sum += selector(element)
+    return sum
+}
+
+@SinceKotlin("1.5")
+@OptIn(ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun {{T}}Array.sumOf(selector: ({{T}}) -> ULong): ULong {
+    var sum = 0uL
+    for (element in this) sum += selector(element)
+    return sum
+}

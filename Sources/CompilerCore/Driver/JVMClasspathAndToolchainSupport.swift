@@ -282,11 +282,17 @@ extension JVMClasspathIndex {
             companion object {
                 external fun isRegularFile(path: Path, vararg options: LinkOption): Boolean
                 external fun notExists(path: Path, vararg options: LinkOption): Boolean
+                external fun exists(path: Path, vararg options: LinkOption): Boolean
+                external fun isDirectory(path: Path, vararg options: LinkOption): Boolean
+                external fun isSymbolicLink(path: Path): Boolean
             }
         }
         """, flags: 0x0011, methods: [
             try method(files, "isRegularFile", filePredicate, isStatic: true, isVarargs: true),
             try method(files, "notExists", filePredicate, isStatic: true, isVarargs: true),
+            try method(files, "exists", filePredicate, isStatic: true, isVarargs: true),
+            try method(files, "isDirectory", filePredicate, isStatic: true, isVarargs: true),
+            try method(files, "isSymbolicLink", "(Ljava/nio/file/Path;)Z", isStatic: true),
         ])
     }
 }
@@ -362,9 +368,7 @@ extension JVMPreparationPhase {
     func injectJVMStdlibSources(_ ctx: CompilationContext) throws {
         let base = try JVMStdlibCatalog.resourceRoot()
         let directory = base.appendingPathComponent("jvm/kotlin")
-        guard let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) else { throw JVMFrontendError(message: "Missing JVM stdlib implementation directory.") }
-        let platform = enumerator.compactMap { $0 as? URL }.filter { $0.pathExtension == "kt" }.sorted { $0.path < $1.path }
-        guard !platform.isEmpty else { throw JVMFrontendError(message: "Empty JVM stdlib implementation profile.") }
+        let platform = try JVMStdlibCatalog.platformImplementationSources(at: directory)
         let manifest = try JVMStdlibCatalog.manifest()
         let facades = try manifest.producerCommonSourceFacades()
         for relativePath in manifest.commonSources {
@@ -384,9 +388,11 @@ extension JVMPreparationPhase {
                 ctx.jvmStdlibProducerFacades[file] = facades[relativePath]
             }
         }
-        for url in platform {
-            let source = try Data(contentsOf: url)
-            _ = ctx.sourceManager.addFile(path: url.path, contents: source, origin: .user)
+        for source in platform {
+            guard !ctx.sourceManager.containsFile(path: source.path) else {
+                throw JVMFrontendError(message: "Duplicate JVM stdlib implementation path: " + source.path)
+            }
+            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .user)
         }
     }
 }

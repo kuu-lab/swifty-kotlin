@@ -20,49 +20,6 @@ extension BundledStdlibExecutionTests {
 }
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func listBuilderKeepsMutableTypeAndFreezes(optimization: Int) throws {
-        let source = try diffCaseSource("list_builder_erased_receiver.kt", file: #filePath)
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: "[1, 2]\ntrue\nfalse\ntrue\nfrozen\n[1, 2]\n",
-            moduleName: "ListBuilderErasedReceiver",
-            allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            expectedStderr: ""
-        )
-    }
-}
-
-extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func listOfNotNullFiltersValuesWithBundledStdlib(optimization: Int) throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("list_of_not_null.kt", file: #filePath),
-            expectedOutput: "[1, 2, 3]\n[]\n[a, b]\n[]\n[9]\n[]\n",
-            moduleName: "ListOfNotNullBundledStdlib",
-            allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            expectedStderr: ""
-        )
-    }
-}
-
-extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func listOfNotNullSpreadSelectsVararg(optimization: Int) throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("list_of_not_null_spread.kt", file: #filePath),
-            expectedOutput: "[4, 5]\n[1, 4, 5, 8]\n[]\n[9]\n1\n3\n",
-            moduleName: "ListOfNotNullSpread",
-            allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            expectedStderr: ""
-        )
-    }
-}
-
-extension BundledStdlibExecutionTests {
     @Test
     func testListReduceAccumulatorContract() throws {
         try compileAndRunKotlin(

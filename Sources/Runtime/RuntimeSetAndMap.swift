@@ -26,12 +26,20 @@ public func kk_hash_map_storage(_ mapRaw: Int) -> Int {
     return storageRaw
 }
 
+private func runtimeSetVarargElements(
+    _ arrayRaw: Int, _ count: Int, excludingNull: Bool = false
+) -> [Int] {
+    guard count > 0, let array = runtimeArrayBox(from: arrayRaw) else { return [] }
+    let prefix = array.elements.prefix(count)
+    if excludingNull {
+        return prefix.filter { $0 != runtimeNullSentinelInt }
+    }
+    return Array(prefix)
+}
+
 @_cdecl("__kk_set_of")
 public func kk_set_of(_ arrayRaw: Int, _ count: Int) -> Int {
-    var elements: [Int] = []
-    if count > 0, let array = runtimeArrayBox(from: arrayRaw) {
-        elements = Array(array.elements.prefix(count))
-    }
+    let elements = runtimeSetVarargElements(arrayRaw, count)
     // JVM `setOf` family: 0 elements is the shared immutable `EmptySet`,
     // exactly 1 supplied element is the unmodifiable `Collections.singleton`,
     // and 2+ is a `LinkedHashSet` (mutable under the read-only `Set` type).
@@ -51,10 +59,7 @@ public func kk_set_of(_ arrayRaw: Int, _ count: Int) -> Int {
 
 @_cdecl("__kk_hash_set_of")
 public func kk_hash_set_of(_ arrayRaw: Int, _ count: Int) -> Int {
-    var elements: [Int] = []
-    if count > 0, let array = runtimeArrayBox(from: arrayRaw) {
-        elements = Array(array.elements.prefix(count))
-    }
+    let elements = runtimeSetVarargElements(arrayRaw, count)
     return registerRuntimeObject(
         RuntimeSetBox(elements: runtimeDeduplicatePreservingOrder(elements)),
         typeID: hashSetRuntimeTypeID
@@ -81,10 +86,7 @@ public func kk_hash_set_new_checked(
 
 @_cdecl("__kk_linked_hash_set_of")
 public func kk_linked_hash_set_of(_ arrayRaw: Int, _ count: Int) -> Int {
-    var elements: [Int] = []
-    if count > 0, let array = runtimeArrayBox(from: arrayRaw) {
-        elements = Array(array.elements.prefix(count))
-    }
+    let elements = runtimeSetVarargElements(arrayRaw, count)
     return registerRuntimeObject(
         RuntimeSetBox(elements: runtimeDeduplicatePreservingOrder(elements)),
         typeID: linkedHashSetRuntimeTypeID
@@ -93,12 +95,7 @@ public func kk_linked_hash_set_of(_ arrayRaw: Int, _ count: Int) -> Int {
 
 @_cdecl("__kk_set_of_not_null")
 public func kk_set_of_not_null(_ arrayRaw: Int, _ count: Int) -> Int {
-    var elements: [Int] = []
-    if count > 0, let array = runtimeArrayBox(from: arrayRaw) {
-        for element in array.elements.prefix(count) where element != runtimeNullSentinelInt {
-            elements.append(element)
-        }
-    }
+    let elements = runtimeSetVarargElements(arrayRaw, count, excludingNull: true)
     return registerRuntimeObject(
         RuntimeSetBox(elements: runtimeDeduplicatePreservingOrder(elements)),
         typeID: linkedHashSetRuntimeTypeID
@@ -107,12 +104,7 @@ public func kk_set_of_not_null(_ arrayRaw: Int, _ count: Int) -> Int {
 
 @_cdecl("__kk_set_of_not_null_single")
 public func kk_set_of_not_null_single(_ arrayRaw: Int, _ count: Int) -> Int {
-    var elements: [Int] = []
-    if count > 0, let array = runtimeArrayBox(from: arrayRaw) {
-        for element in array.elements.prefix(count) where element != runtimeNullSentinelInt {
-            elements.append(element)
-        }
-    }
+    let elements = runtimeSetVarargElements(arrayRaw, count, excludingNull: true)
     guard !elements.isEmpty else {
         return emptySetSingletonRaw
     }
