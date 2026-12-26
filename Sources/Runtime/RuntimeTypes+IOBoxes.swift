@@ -562,39 +562,6 @@ final class RuntimeBufferedOutputStreamSink: RuntimeOutputStreamSink, RuntimeChi
     }
 }
 
-final class RuntimeFileHandleOutputStreamSink: RuntimeOutputStreamSink {
-    private let fileHandle: FileHandle
-    private var closed: Bool
-
-    init(fileHandle: FileHandle) {
-        self.fileHandle = fileHandle
-        self.closed = false
-    }
-
-    func write(_ data: Data) throws {
-        guard !closed else { return }
-        try fileHandle.write(contentsOf: data)
-    }
-
-    func flush() throws {
-        guard !closed else { return }
-        try fileHandle.synchronize()
-    }
-
-    func close() {
-        guard !closed else { return }
-        try? fileHandle.close()
-        closed = true
-    }
-
-    func closeThrowing() throws {
-        guard !closed else { return }
-        defer { closed = true }
-        try fileHandle.close()
-    }
-
-}
-
 struct RuntimeKotlinThrownError: Error {
     let thrownRaw: Int
 }
@@ -671,10 +638,6 @@ final class RuntimeKotlinOutputStreamSink: RuntimeOutputStreamSink {
 
 final class RuntimeOutputStreamBox: RuntimeChildReferenceProviding {
     private let sink: RuntimeOutputStreamSink
-
-    init(fileHandle: FileHandle) {
-        self.sink = RuntimeFileHandleOutputStreamSink(fileHandle: fileHandle)
-    }
 
     init(sink: RuntimeOutputStreamSink) {
         self.sink = sink
