@@ -3,6 +3,7 @@ import ParserProofs.Android
 import ParserProofs.Runtime.AndroidRuntime
 import ParserProofs.Runtime.ManifestMergeFFI
 import ParserProofs.AndroidDIPlugins
+import ParserProofs.Runtime.AndroidDIPluginsRuntime
 
 section
 
@@ -176,6 +177,36 @@ example : (mmMergeChildren 100 [leaf 3 [(9, 90)], leaf 3 [(9, 91), (8, 80)]] ⟨
     ⟨1, 1, [], [leaf 3 [(9, 90), (8, 80)]]⟩ := by native_decide
 
 end ParserProofs.Tests
+
+namespace ParserProofs.Tests.MetroEntrySelectionWire
+
+open ParserProofs.Runtime.MetroEntrySelection
+
+private def word (n : Nat) : List UInt8 :=
+  (List.range 8).map (fun i => UInt8.ofNat (n / 256^i))
+private def frame (xs : List UInt8) : List UInt8 := word xs.length ++ xs
+private def method (id : Nat) (key : List UInt8) (flags parameters : Nat) : List UInt8 :=
+  word id ++ frame key ++ word flags ++ word parameters
+private def owner (interfaces : List Nat) (methods : List (List UInt8)) : List UInt8 :=
+  word interfaces.length ++ interfaces.flatMap word ++ word methods.length ++ methods.flatten
+private def wire (owners : List (List UInt8)) : List UInt8 :=
+  word owners.length ++ owners.flatten
+private def scan (xs : List UInt8) : Array UInt64 := (run ⟨xs.toByteArray⟩).words
+private def validInput : List UInt8 :=
+  wire [owner [1] [method 9 "z".toUTF8.toList 1 0], owner [0] [method 7 "é".toUTF8.toList 1 0]]
+
+#guard scan (wire []) == #[1, 0]
+#guard scan (wire [owner [] [method 9 "a".toUTF8.toList 1 0]]) == #[1, 1, 9]
+#guard scan (wire [owner [] [method 9 "a".toUTF8.toList 3 0]]) == #[0, 9]
+#guard scan (wire [owner [] [method 9 "a".toUTF8.toList 1 1]]) == #[0, 9]
+#guard scan (wire [owner [] [method 9 "a".toUTF8.toList 5 0]]) == #[0, 9]
+#guard scan validInput == #[1, 2, 9, 7]
+#guard scan (validInput ++ [0]) == #[2]
+#guard (List.range validInput.length).all (fun length => scan (validInput.take length) == #[2])
+#guard scan (wire [owner [] [method 9 [255] 1 0]]) == #[2]
+#guard scan (word 18446744073709551615) == #[2]
+
+end ParserProofs.Tests.MetroEntrySelectionWire
 
 namespace ParserProofs.Tests.ManifestMergeOutput
 
