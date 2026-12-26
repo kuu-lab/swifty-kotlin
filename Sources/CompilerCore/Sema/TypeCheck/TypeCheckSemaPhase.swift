@@ -115,8 +115,16 @@ final class TypeCheckSemaPhase: CompilerPhase {
                 )
                 ctx.deferredExpectActualTypePairs = []
             }
+            validateInferredNothingProperties(
+                activeDeclIDs: activeDeclIDs, ast: ast, sema: sema,
+                sourceManager: ctx.sourceManager, diagnostics: ctx.diagnostics
+            )
             let (inlineLambdaArguments, inlineAnonymousFunctionArguments, suspendLambdaArguments) =
                 collectInlineLambdaArguments(ast: ast, sema: sema)
+            validateOperatorResultTypes(
+                ast: ast, sema: sema, diagnostics: ctx.diagnostics,
+                interner: ctx.interner, sourceManager: ctx.sourceManager
+            )
             validateTailrecFunctions(
                 ast: ast,
                 sema: sema,
@@ -369,6 +377,102 @@ final class TypeCheckSemaPhase: CompilerPhase {
         }
     }
 
+    /// Check the final inferred or declared result of explicit source
+    /// operators. An inherited operator modifier is not itself a source
+    /// operator declaration (a valid override may narrow to Nothing).
+    private func validateOperatorResultTypes(
+        ast: ASTModule,
+        sema: SemaModule,
+        diagnostics: DiagnosticEngine,
+        interner: StringInterner,
+        sourceManager: SourceManager
+    ) {
+        func check(_ name: InternedString, symbol: SymbolID, range: SourceRange) {
+            guard sourceManager.origin(of: range.start.file) == .user,
+                  !sema.jvmClasspathStubFiles.contains(range.start.file),
+                  let signature = sema.symbols.functionSignature(for: symbol),
+                  let violation = Self.operatorResultTypeViolation(
+                      name: interner.resolve(name), returnType: signature.returnType,
+                      receiverType: signature.receiverType, types: sema.types
+                  )
+            else { return }
+            diagnostics.error(
+                "KSWIFTK-SEMA-OPERATOR-RESULT-TYPE",
+                "'operator' modifier is not applicable to function: \(violation).",
+                range: range
+            )
+        }
+
+        let declaredOperators = ast.activeDeclarationIDs.compactMap { id -> DeclID? in
+            guard !sema.unreachableTopLevelFunctionDecls.contains(id),
+                  case let .funDecl(function) = ast.arena.decl(id),
+                  function.modifiers.contains(.operator)
+            else { return nil }
+            return id
+        }.sorted { $0.rawValue < $1.rawValue }
+        for id in declaredOperators {
+            guard case let .funDecl(function) = ast.arena.decl(id),
+                  let symbol = sema.bindings.declSymbols[id]
+            else { continue }
+            check(function.name, symbol: symbol, range: function.range)
+        }
+        for id in ast.arena.explicitLocalOperatorFunctionIDs() {
+            guard case let .localFunDecl(name, _, _, _, _, _, range, _, _) = ast.arena.expr(id),
+                  let symbol = sema.bindings.identifierSymbol(for: id)
+            else { continue }
+            check(name, symbol: symbol, range: range)
+        }
+    }
+
+    static func operatorResultTypeViolation(
+        name: String,
+        returnType: TypeID,
+        receiverType: TypeID?,
+        types: TypeSystem
+    ) -> String? {
+        guard returnType != types.errorType,
+              let requirement = DeclarationPositionValidator.operatorResultRequirement(name)
+        else { return nil }
+        let expected: (TypeID, String)
+        switch requirement {
+        case .boolean: expected = (types.booleanType, "Boolean")
+        case .int: expected = (types.intType, "Int")
+        case .unit: expected = (types.unitType, "Unit")
+        case .receiverSupertype:
+            guard let receiverType, receiverType != types.errorType else { return nil }
+            return types.isSubtype(returnType, receiverType)
+                ? nil : "receiver must be a supertype of the return type"
+        }
+        return returnType == expected.0 ? nil : "must return '\(expected.1)'"
+    }
+
+    /// Validate the final property type after prechecking and all accessor/body inference.
+    /// Local variables are expression declarations, not propertyDecls.
+    private func validateInferredNothingProperties(
+        activeDeclIDs: Set<DeclID>,
+        ast: ASTModule,
+        sema: SemaModule,
+        sourceManager: SourceManager,
+        diagnostics: DiagnosticEngine
+    ) {
+        for declID in activeDeclIDs.sorted(by: { $0.rawValue < $1.rawValue }) {
+            guard case let .propertyDecl(property)? = ast.arena.decl(declID),
+                  property.type == nil,
+                  !property.modifiers.contains(.override),
+                  !property.isSynthesizedPrimaryConstructorProperty,
+                  sourceManager.origin(of: property.range.start.file) == .user,
+                  !sema.jvmClasspathStubFiles.contains(property.range.start.file),
+                  let symbol = sema.bindings.declSymbols[declID],
+                  sema.symbols.propertyType(for: symbol) == sema.types.nothingType
+            else { continue }
+            diagnostics.error(
+                "KSWIFTK-SEMA-IMPLICIT-NOTHING-PROPERTY",
+                "Property type 'Nothing' needs to be specified explicitly.",
+                range: property.range
+            )
+        }
+    }
+
     private func validateInlineParameterUsages(
         ast: ASTModule,
         sema: SemaModule,
@@ -408,7 +512,47 @@ final class TypeCheckSemaPhase: CompilerPhase {
             functionDeclBySymbol: functionDeclBySymbol
         )
         for (funDecl, signature) in inlineFunctions {
+            if sourceManager.origin(of: funDecl.range.start.file) == .user,
+               !sema.jvmClasspathStubFiles.contains(funDecl.range.start.file)
+            {
+                for (parameter, parameterType) in zip(funDecl.valueParams, signature.parameterTypes) {
+                    if Self.hasIllegalInlineParameterModifier(
+                        parameter, parameterType: parameterType, types: sema.types
+                    ) {
+                        diagnostics.error(
+                            "KSWIFTK-SEMA-ILLEGAL-INLINE-PARAMETER-MODIFIER",
+                            "Modifier is only allowed for function parameters of an inline function ('\(interner.resolve(parameter.name))').",
+                            range: funDecl.range
+                        )
+                    }
+                }
+            }
             walker.check(funDecl: funDecl, signature: signature)
+        }
+    }
+
+    /// A vararg signature records the element, not array storage type.
+    /// Function-valued elements are not eligible inline parameters. For
+    /// nominal types use known callable-interface identities, not arbitrary
+    /// functional-interface inheritance or name spelling.
+    static func hasIllegalInlineParameterModifier(
+        _ parameter: ValueParamDecl,
+        parameterType: TypeID,
+        types: TypeSystem
+    ) -> Bool {
+        guard parameter.isCrossinline || parameter.isNoinline else { return false }
+        if parameter.isVararg { return true }
+        switch types.kind(of: parameterType) {
+        case .functionType:
+            return false
+        case let .classType(classType):
+            return types.nominalFunctionInterfaceShape(of: classType.classSymbol) == nil
+                && types.nominalFunctionType(for: parameterType) == nil
+        case .error, .intersection:
+            // Preserve existing recovery and structural-bound diagnostics.
+            return false
+        default:
+            return true
         }
     }
 }
@@ -777,18 +921,18 @@ private final class InlineParameterUsageWalker {
             walkFunctionBody(body, materialized: childMaterialized)
         case let .localNominalDecl(declID, _):
             walkDecl(declID, materialized: true)
-        case let .forExpr(_, iterable, body, _, _):
-            visitExpr(iterable, role: .other, materialized: materialized)
-            visitExpr(body, role: .other, materialized: materialized)
-        case let .forDestructuringExpr(_, iterable, body, _, _):
-            visitExpr(iterable, role: .other, materialized: materialized)
-            visitExpr(body, role: .other, materialized: materialized)
-        case let .whileExpr(condition, body, _, _):
-            visitExpr(condition, role: .other, materialized: materialized)
-            visitExpr(body, role: .other, materialized: materialized)
-        case let .doWhileExpr(body, condition, _, _):
-            visitExpr(body, role: .other, materialized: materialized)
-            visitExpr(condition, role: .other, materialized: materialized)
+        case let .forExpr(_, first, second, _, _),
+             let .forDestructuringExpr(_, first, second, _, _),
+             let .whileExpr(first, second, _, _),
+             let .doWhileExpr(first, second, _, _),
+             let .memberAssign(first, _, second, _),
+             let .safeMemberAssign(first, _, second, _),
+             let .memberCompoundAssign(_, first, _, second, _),
+             let .binary(_, first, second, _),
+             let .inExpr(first, second, _),
+             let .notInExpr(first, second, _):
+            visitExpr(first, role: .other, materialized: materialized)
+            visitExpr(second, role: .other, materialized: materialized)
         case let .ifExpr(condition, thenExpr, elseExpr, _):
             visitExpr(condition, role: .other, materialized: materialized)
             visitExpr(thenExpr, role: .other, materialized: materialized)
@@ -819,33 +963,23 @@ private final class InlineParameterUsageWalker {
             if let finallyExpr {
                 visitExpr(finallyExpr, role: .other, materialized: materialized)
             }
-        case let .unaryExpr(_, operand, _):
-            visitExpr(operand, role: .other, materialized: materialized)
-        case let .isCheck(operand, _, _, _):
-            visitExpr(operand, role: .other, materialized: materialized)
-        case let .asCast(operand, _, _, _):
-            visitExpr(operand, role: .other, materialized: materialized)
-        case let .nullAssert(operand, _):
-            visitExpr(operand, role: .other, materialized: materialized)
-        case let .returnExpr(value, _, _):
-            if let value {
-                visitExpr(value, role: .other, materialized: materialized)
+        case let .unaryExpr(_, child, _),
+             let .isCheck(child, _, _, _),
+             let .asCast(child, _, _, _),
+             let .nullAssert(child, _),
+             let .throwExpr(child, _),
+             let .localAssign(_, child, _),
+             let .compoundAssign(_, _, child, _),
+             let .destructuringDecl(_, _, child, _):
+            visitExpr(child, role: .other, materialized: materialized)
+        case let .returnExpr(child, _, _),
+             let .localDecl(_, _, _, child, _, _, _),
+             let .callableRef(child, _, _):
+            if let child {
+                visitExpr(child, role: .other, materialized: materialized)
             }
-        case let .throwExpr(value, _):
-            visitExpr(value, role: .other, materialized: materialized)
-        case let .localDecl(_, _, _, initializer, _, _, _):
-            if let initializer {
-                visitExpr(initializer, role: .other, materialized: materialized)
-            }
-        case let .localAssign(_, value, _):
-            visitExpr(value, role: .other, materialized: materialized)
-        case let .memberAssign(receiver, _, value, _):
-            visitExpr(receiver, role: .other, materialized: materialized)
-            visitExpr(value, role: .other, materialized: materialized)
-        case let .safeMemberAssign(receiver, _, value, _):
-            visitExpr(receiver, role: .other, materialized: materialized)
-            visitExpr(value, role: .other, materialized: materialized)
-        case let .indexedAssign(receiver, indices, value, _):
+        case let .indexedAssign(receiver, indices, value, _),
+             let .indexedCompoundAssign(_, receiver, indices, value, _):
             visitExpr(receiver, role: .other, materialized: materialized)
             for index in indices {
                 visitExpr(index, role: .other, materialized: materialized)
@@ -856,34 +990,11 @@ private final class InlineParameterUsageWalker {
             for index in indices {
                 visitExpr(index, role: .other, materialized: materialized)
             }
-        case let .compoundAssign(_, _, value, _):
-            visitExpr(value, role: .other, materialized: materialized)
-        case let .memberCompoundAssign(_, receiver, _, value, _):
-            visitExpr(receiver, role: .other, materialized: materialized)
-            visitExpr(value, role: .other, materialized: materialized)
-        case let .indexedCompoundAssign(_, receiver, indices, value, _):
-            visitExpr(receiver, role: .other, materialized: materialized)
-            for index in indices {
-                visitExpr(index, role: .other, materialized: materialized)
-            }
-            visitExpr(value, role: .other, materialized: materialized)
-        case let .binary(_, lhs, rhs, _):
-            visitExpr(lhs, role: .other, materialized: materialized)
-            visitExpr(rhs, role: .other, materialized: materialized)
-        case let .inExpr(lhs, rhs, _), let .notInExpr(lhs, rhs, _):
-            visitExpr(lhs, role: .other, materialized: materialized)
-            visitExpr(rhs, role: .other, materialized: materialized)
-        case let .destructuringDecl(_, _, initializer, _):
-            visitExpr(initializer, role: .other, materialized: materialized)
         case let .stringTemplate(parts, _):
             for part in parts {
                 if case let .expression(partExpr) = part {
                     visitExpr(partExpr, role: .other, materialized: materialized)
                 }
-            }
-        case let .callableRef(receiver, _, _):
-            if let receiver {
-                visitExpr(receiver, role: .other, materialized: materialized)
             }
         default:
             break

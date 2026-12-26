@@ -419,25 +419,6 @@ extension DataFlowSemaPhase {
             "handleException", "kk_exception_handler_invoke", [(name: "context", type: kotlinCoroutineContextType), (name: "exception", type: throwableType)],
             ret: types.unitType
         )
-        if !bundledIndex.contains(
-            ownerFQName: coroutinesPkg,
-            name: interner.intern("handleCoroutineException"),
-            arity: 2
-        ) {
-            registerSyntheticCoroutineTopLevelFunction(
-                named: "handleCoroutineException",
-                packageFQName: coroutinesPkg,
-                parameters: [
-                    (name: "context", type: kotlinCoroutineContextType),
-                    (name: "exception", type: throwableType),
-                ],
-                returnType: types.unitType,
-                externalLinkName: "kk_handle_coroutine_exception",
-                symbols: symbols,
-                interner: interner
-            )
-        }
-
         context.coroutineExceptionHandlerSymbol = coroutineExceptionHandlerSymbol
         context.coroutineExceptionHandlerType = coroutineExceptionHandlerType
         context.flowBuilderLambdaType = flowBuilderLambdaType
