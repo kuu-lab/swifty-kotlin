@@ -39,38 +39,6 @@ extension DataFlowSemaPhase {
             symbols: symbols
         )
 
-        let betaInteropApiSymbol = ensureAnnotationClassSymbol(
-            named: "BetaInteropApi",
-            in: cinteropPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        if let cinteropPkgSymbol {
-            symbols.setParentSymbol(cinteropPkgSymbol, for: betaInteropApiSymbol)
-        }
-        appendStandardAnnotationMetadata(
-            to: betaInteropApiSymbol,
-            targets: [
-                "AnnotationTarget.TYPEALIAS",
-                "AnnotationTarget.FUNCTION",
-                "AnnotationTarget.PROPERTY",
-                "AnnotationTarget.ANNOTATION_CLASS",
-                "AnnotationTarget.CLASS",
-            ],
-            retention: "AnnotationRetention.BINARY",
-            symbols: symbols
-        )
-        appendMetadataAnnotations(
-            [
-                MetadataAnnotationRecord(
-                    annotationFQName: "kotlin.RequiresOptIn",
-                    arguments: ["level=RequiresOptIn.Level.WARNING"]
-                ),
-            ],
-            to: betaInteropApiSymbol,
-            symbols: symbols
-        )
-
         let nativePointedSymbol = ensureClassSymbol(
             named: "NativePointed",
             in: cinteropPkg,
@@ -445,69 +413,6 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(nativePlacementType, for: nativePlacementSymbol)
 
 
-        let nativePlacementAllocName = interner.intern("alloc")
-        let nativePlacementAllocFQName = cinteropPkg + [nativePlacementAllocName]
-        let nativePlacementAllocTypeParameterName = interner.intern("T")
-        let nativePlacementAllocTypeParameterFQName = nativePlacementAllocFQName + [nativePlacementAllocTypeParameterName]
-        let nativePlacementAllocTypeParameterSymbol: SymbolID = if let existing = symbols.lookup(
-            fqName: nativePlacementAllocTypeParameterFQName
-        ) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: nativePlacementAllocTypeParameterName,
-                fqName: nativePlacementAllocTypeParameterFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic, .reifiedTypeParameter]
-            )
-        }
-        symbols.insertFlags([.synthetic, .reifiedTypeParameter], for: nativePlacementAllocTypeParameterSymbol)
-        symbols.setTypeParameterUpperBounds([cVariableType], for: nativePlacementAllocTypeParameterSymbol)
-        _ = types.make(.typeParam(TypeParamType(
-            symbol: nativePlacementAllocTypeParameterSymbol,
-            nullability: .nonNull
-        )))
-
-
-
-        let nativePlacementPlaceName = interner.intern("place")
-        let nativePlacementPlaceFQName = cinteropPkg + [nativePlacementPlaceName]
-        let nativePlacementPlaceTypeParameterName = interner.intern("T")
-        let nativePlacementPlaceTypeParameterFQName = nativePlacementPlaceFQName + [nativePlacementPlaceTypeParameterName]
-        let nativePlacementPlaceTypeParameterSymbol: SymbolID = if let existing = symbols.lookup(
-            fqName: nativePlacementPlaceTypeParameterFQName
-        ) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: nativePlacementPlaceTypeParameterName,
-                fqName: nativePlacementPlaceTypeParameterFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-        }
-        symbols.insertFlags([.synthetic], for: nativePlacementPlaceTypeParameterSymbol)
-        symbols.setTypeParameterUpperBounds([cVariableType], for: nativePlacementPlaceTypeParameterSymbol)
-        let nativePlacementPlaceTypeParameterType = types.make(.typeParam(TypeParamType(
-            symbol: nativePlacementPlaceTypeParameterSymbol,
-            nullability: .nonNull
-        )))
-        _ = types.make(.classType(ClassType(
-            classSymbol: cValuesSymbol,
-            args: [.invariant(nativePlacementPlaceTypeParameterType)],
-            nullability: .nonNull
-        )))
-        _ = types.make(.classType(ClassType(
-            classSymbol: cPointerSymbol,
-            args: [.invariant(nativePlacementPlaceTypeParameterType)],
-            nullability: .nonNull
-        )))
-
-
         let nativeFreeablePlacementType = types.make(.classType(ClassType(
             classSymbol: nativeFreeablePlacementSymbol,
             args: [],
@@ -526,12 +431,6 @@ extension DataFlowSemaPhase {
         )))
         symbols.setPropertyType(deferScopeType, for: deferScopeSymbol)
         symbols.insertFlags([.openType], for: deferScopeSymbol)
-
-        _ = types.make(.functionType(FunctionType(
-            params: [],
-            returnType: types.unitType
-        )))
-
 
         let autofreeScopeType = types.make(.classType(ClassType(
             classSymbol: autofreeScopeSymbol,
@@ -587,14 +486,6 @@ extension DataFlowSemaPhase {
             cPointerSymbol: cPointerSymbol,
             cPointedType: cPointedType,
             cVariableType: cVariableType,
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-
-        registerCInteropPointerConversionStubs(
-            cinteropPkg: cinteropPkg,
-            cPointerSymbol: cPointerSymbol,
             symbols: symbols,
             types: types,
             interner: interner
@@ -721,13 +612,9 @@ extension DataFlowSemaPhase {
             cinteropPkgSymbol: cinteropPkgSymbol,
             cVariableType: cVariableType,
             cPointerSymbol: cPointerSymbol,
-            cPointerStarType: cPointerStarType,
             nativePlacementSymbol: nativePlacementSymbol,
             nativePlacementType: nativePlacementType,
-            nativeFreeablePlacementSymbol: nativeFreeablePlacementSymbol,
             nativeFreeablePlacementType: nativeFreeablePlacementType,
-            deferScopeSymbol: deferScopeSymbol,
-            deferScopeType: deferScopeType,
             autofreeScopeSymbol: autofreeScopeSymbol,
             autofreeScopeType: autofreeScopeType,
             arenaSymbol: arenaSymbol,
@@ -742,7 +629,6 @@ extension DataFlowSemaPhase {
 
         registerCInteropPointerUtilityFunctions(
             cinteropPkg: cinteropPkg,
-            nativePtrSymbol: nativePtrSymbol,
             nativePtrType: nativePtrType,
             cVariableType: cVariableType,
             cPointedType: cPointedType,

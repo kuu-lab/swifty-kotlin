@@ -81,6 +81,23 @@ extension JVMBackendTests {
             }
             """
         try assertOwnStdlibOutput(source, expected: "4\ntrue\ntrue\n1\n2\n[null, a]\na\na\nnull\nfalse\n1\n2\n-1\n", checkPrecompiledKotlinConsumer: true)
+        try withWorkspace { root in
+            let fixture = "listSubListCoreMetadata.kt"
+            let fixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let fixtureSource = try String(contentsOf: fixtures.appendingPathComponent(fixture), encoding: .utf8)
+            let expected = try String(contentsOf: fixtures.appendingPathComponent("listSubListCoreMetadata.out"), encoding: .utf8)
+            try fixtureSource.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let own = try ownStdlibLibrary().path
+            let external = root.appendingPathComponent("list-sublist-core.jar").path
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", own, fixture, "-d", external], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let run = try java(["-Xverify:all", "-cp", external + ":" + own, "ListSubListCoreMetadataKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stderr.isEmpty)
+            #expect(run.stdout == expected)
+        }
     }
 }
 #endif

@@ -1,5 +1,22 @@
 
 extension CallLowerer {
+    // The recovered defaults describe the bundled collection, sequence and
+    // range APIs, not other declarations sharing their short name.
+    func isSourceBackedStdlibJoinToString(
+        chosenCallee: SymbolID?,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> Bool {
+        guard let chosenCallee,
+              sema.symbols.isSourceBackedSymbol(chosenCallee),
+              let declaration = sema.symbols.symbol(chosenCallee)
+        else { return false }
+        let names = KnownCompilerNames(interner: interner)
+        return [names.kotlinCollectionsPackage, names.kotlinSequencesPackage, names.kotlinRangesPackage].contains {
+            declaration.fqName == $0 + [names.joinToString]
+        }
+    }
+
     // swiftlint:disable:next cyclomatic_complexity
     func lowerSafeMemberCallExpr(
         _ exprID: ExprID,
@@ -198,7 +215,7 @@ extension CallLowerer {
         )
         let safeReceiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         let nonNullSafeReceiverType = sema.types.makeNonNullable(safeReceiverType)
-        let isCoroutineReceiver = if case .primitive = sema.types.kind(of: nonNullSafeReceiverType) {
+        let isNonPrimitiveReceiver = if case .primitive = sema.types.kind(of: nonNullSafeReceiverType) {
             false
         } else {
             true
@@ -209,6 +226,9 @@ extension CallLowerer {
             calleeName
         }
         let calleeStr = interner.resolve(effectiveCalleeName)
+        let isUnresolvedCoroutineHandleMember = Self.unresolvedCoroutineHandleMemberNames.contains(calleeStr)
+            && ReceiverClassifier(sema: sema, interner: interner)
+                .isCoroutineHandleReceiverType(nonNullSafeReceiverType)
 
         // KClass handles are runtime boxes with no source itable, so member
         // calls reached through `?.` must use the same runtime registry
@@ -242,7 +262,18 @@ extension CallLowerer {
             return result
         }
 
-        if calleeStr == "cancel",
+        // A selected user extension owns its safe call as well as its
+        // ordinary call. The general safe-call route preserves null short
+        // circuiting, result type and the declaration's argument signature.
+        let hasSelectedContextCancelDeclaration = calleeStr == "cancel" && (
+            sema.bindings.callBindings[exprID].map { binding in
+                let selected = binding.chosenCallee
+                return sema.symbols.isSourceBackedSymbol(selected)
+                    && !sema.symbols.isSyntheticStubSymbol(selected)
+                    && sema.symbols.functionSignature(for: selected)?.receiverType != nil
+            } ?? false
+        )
+        if calleeStr == "cancel", !hasSelectedContextCancelDeclaration,
            isCoroutineContextReceiverType(nonNullSafeReceiverType, sema: sema, interner: interner)
         {
             let nonNullLabel = driver.ctx.makeLoopLabel()
@@ -277,12 +308,9 @@ extension CallLowerer {
             return nullableResult
         }
 
-        let selectedNumericCallee = sema.bindings.callBinding(for: exprID)?.chosenCallee
-        // As with a selected numeric extension, a declared primitive member
-        // owns its call rather than using the compatibility operator table.
         let selectsUserNumericExtension = selectsUserNumericExtension(
-            calleeStr, chosenCallee: selectedNumericCallee, sema: sema, interner: interner
-        ) || hasOrdinaryPrimitiveMemberSelection(selectedNumericCallee, sema: sema, interner: interner)
+            calleeStr, chosenCallee: sema.bindings.callBinding(for: exprID)?.chosenCallee, sema: sema, interner: interner
+        )
         if !selectsUserNumericExtension, args.count == 1,
            calleeStr == "mod"
         {
@@ -456,35 +484,8 @@ extension CallLowerer {
         // that `receiver?.f(sideEffect())` does not evaluate sideEffect()
         // when receiver is null.
 
-        if calleeStr == "toString",
-           args.isEmpty
-        {
-            let intType = sema.types.make(.primitive(.int, .nonNull))
-            let longType = sema.types.make(.primitive(.long, .nonNull))
-            let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            if nonNullReceiverType == intType || nonNullReceiverType == longType {
-                let callLabel = driver.ctx.makeLoopLabel()
-                let endLabel = driver.ctx.makeLoopLabel()
-                let nullExpr = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
-                instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: callLabel))
-                instructions.append(.constValue(result: nullExpr, value: .null))
-                instructions.append(.copy(from: nullExpr, to: result))
-                instructions.append(.jump(endLabel))
-                instructions.append(.label(callLabel))
-                let tagID = arena.appendExpr(.intLiteral(1), type: intType)
-                instructions.append(.constValue(result: tagID, value: .intLiteral(1)))
-                instructions.append(.call(
-                    callee: interner.intern("kk_any_to_string"),
-                    arguments: [loweredReceiverID, tagID],
-                    result: result,
-                    canThrow: false
-                ))
-                instructions.append(.label(endLabel))
-                return result
-            }
-        }
-
+        // Safe integral toString shares the generic, type-tagged path
+        // below. Its null branch still returns a nullable String.
         let anyFallbackReceiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         let nonNullAnyFallbackReceiverType = sema.types.makeNonNullable(anyFallbackReceiverType)
         let isKClassReceiver = isKClassReceiverType(
@@ -610,67 +611,22 @@ extension CallLowerer {
         }
 
         if args.isEmpty {
-            let intType = sema.types.make(.primitive(.int, .nonNull))
-            let longType = sema.types.make(.primitive(.long, .nonNull))
-            let uintType = sema.types.make(.primitive(.uint, .nonNull))
-            let ulongType = sema.types.make(.primitive(.ulong, .nonNull))
-            let ubyteType = sema.types.ubyteType
-            let ushortType = sema.types.ushortType
-            let byteType = sema.types.byteType
-            let shortType = sema.types.shortType
-            let floatType = sema.types.make(.primitive(.float, .nonNull))
-            let doubleType = sema.types.make(.primitive(.double, .nonNull))
             let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
             let rawNonNullReceiverType = sema.types.makeNonNullable(receiverType)
             let nonNullReceiverType = smartcastNarrowedPrimitiveType(of: rawNonNullReceiverType, sema: sema)
                 ?? rawNonNullReceiverType
             let resultType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
             let nonNullResultType = sema.types.makeNonNullable(resultType)
-            let conversionCallee = primitiveMemberConversionCallee(
+            if let plan = primitiveMemberConversionPlan(
                 calleeStr, receiverType: nonNullReceiverType, resultType: nonNullResultType,
                 types: sema.types, interner: interner
-            )
-            if let callee = conversionCallee {
-                let nonNullLabel = driver.ctx.makeLoopLabel()
-                let endLabel = driver.ctx.makeLoopLabel()
-                instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
-                let nullValue = arena.appendExpr(.unit, type: resultType)
-                instructions.append(.constValue(result: nullValue, value: .null))
-                instructions.append(.copy(from: nullValue, to: result))
-                instructions.append(.jump(endLabel))
-                instructions.append(.label(nonNullLabel))
-                let conversionReceiverID = materializePrimitiveValue(
-                    loweredReceiverID, toType: nonNullReceiverType, sema: sema,
-                    arena: arena, instructions: &instructions.instructions
-                ) ?? loweredReceiverID
-                let nonNullResult = arena.appendTemporary(type: nonNullResultType)
-                instructions.append(.call(callee: callee, arguments: [conversionReceiverID], result: nonNullResult, canThrow: false))
-                instructions.append(.copy(from: nonNullResult, to: result))
-                instructions.append(.label(endLabel))
-                return result
-            }
-            let isRepresentationPreservingConversion =
-                (calleeStr == "toLong" && nonNullReceiverType == ulongType && nonNullResultType == longType)
-                    || (calleeStr == "toULong" && nonNullReceiverType == longType && nonNullResultType == ulongType)
-                    || (calleeStr == "toInt" && (nonNullReceiverType == byteType || nonNullReceiverType == shortType) && nonNullResultType == intType)
-                    || (calleeStr == "toLong" && (nonNullReceiverType == byteType || nonNullReceiverType == shortType) && nonNullResultType == longType)
-                    || (calleeStr == "toShort" && nonNullReceiverType == byteType && nonNullResultType == shortType)
-            // Identity conversions have no runtime callee; keep them from
-            // falling through to generic member emission as raw symbols
-            // (`Short?.toShort()`, `UByte?.toUByte()` linked against `_toShort`).
-            if ["toInt", "toUInt", "toLong", "toULong", "toFloat", "toDouble", "toByte", "toShort", "toUByte", "toUShort"].contains(calleeStr),
-               nonNullReceiverType == nonNullResultType || isRepresentationPreservingConversion,
-               nonNullReceiverType == intType || nonNullReceiverType == longType || nonNullReceiverType == uintType || nonNullReceiverType == ulongType || nonNullReceiverType == ubyteType || nonNullReceiverType == ushortType || nonNullReceiverType == byteType || nonNullReceiverType == shortType || nonNullReceiverType == floatType || nonNullReceiverType == doubleType
-            {
-                if nonNullReceiverType == nonNullResultType {
+            ) {
+                if plan == .identity {
+                    // Same-type nullable values already have the right null
+                    // sentinel/box representation. This includes Char?.
                     instructions.append(.copy(from: loweredReceiverID, to: result))
                     return result
                 }
-                // The receiver's box is tagged with the receiver's type, so
-                // copying it would hand out a `ULong` where a `Long?` is
-                // expected (`ULong?.toLong()` printed as an unsigned value).
-                // Unbox the payload and let the result copy box it again under
-                // the result type.
                 let nonNullLabel = driver.ctx.makeLoopLabel()
                 let endLabel = driver.ctx.makeLoopLabel()
                 instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
@@ -679,12 +635,19 @@ extension CallLowerer {
                 instructions.append(.copy(from: nullValue, to: result))
                 instructions.append(.jump(endLabel))
                 instructions.append(.label(nonNullLabel))
+                // For a cross-type copy, the old nullable box has the
+                // receiver's type. Unbox its payload and let the result copy
+                // box it again using the conversion's result type.
                 let conversionReceiverID = materializePrimitiveValue(
                     loweredReceiverID, toType: nonNullReceiverType, sema: sema,
                     arena: arena, instructions: &instructions.instructions
                 ) ?? loweredReceiverID
                 let nonNullResult = arena.appendTemporary(type: nonNullResultType)
-                instructions.append(.copy(from: conversionReceiverID, to: nonNullResult))
+                if case let .runtime(callee) = plan {
+                    instructions.append(.call(callee: callee, arguments: [conversionReceiverID], result: nonNullResult, canThrow: false))
+                } else {
+                    instructions.append(.copy(from: conversionReceiverID, to: nonNullResult))
+                }
                 instructions.append(.copy(from: nonNullResult, to: result))
                 instructions.append(.label(endLabel))
                 return result
@@ -718,13 +681,23 @@ extension CallLowerer {
         instructions.append(.jump(endLabel))
         instructions.append(.label(callLabel))
 
+        func finishSafeMemberCall(
+            _ value: KIRExprID,
+            copyIfSame: Bool = true,
+            emit instructions: inout KIRLoweringEmitContext
+        ) -> KIRExprID {
+            if copyIfSame || value != result {
+                instructions.append(.copy(from: value, to: result))
+            }
+            instructions.append(.label(endLabel))
+            return result
+        }
+
         if let invokeResult = tryLowerNominalPropertyInvocation(
             exprID, receiverExpr: receiverExpr, args: args, precomputedReceiver: loweredReceiverID,
             shared: shared, emit: &instructions
         ) {
-            instructions.append(.copy(from: invokeResult, to: result))
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(invokeResult, emit: &instructions)
         }
 
         if let invokeResult = tryLowerLexicalExtensionCallableInvocation(
@@ -736,9 +709,7 @@ extension CallLowerer {
             shared: shared,
             emit: &instructions
         ) {
-            instructions.append(.copy(from: invokeResult, to: result))
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(invokeResult, emit: &instructions)
         }
 
         if let primitiveCompareResult = tryLowerPrimitiveCompareTo(
@@ -754,9 +725,7 @@ extension CallLowerer {
             precomputedReceiver: loweredReceiverID,
             instructions: &instructions.instructions
         ) {
-            instructions.append(.copy(from: primitiveCompareResult, to: result))
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(primitiveCompareResult, emit: &instructions)
         }
 
         if let invokeResult = tryLowerFunctionTypeInvokeMemberCall(
@@ -771,9 +740,7 @@ extension CallLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions.instructions
         ) {
-            instructions.append(.copy(from: invokeResult, to: result))
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(invokeResult, emit: &instructions)
         }
 
         if let callableBinding = sema.bindings.callableValueCalls[exprID],
@@ -844,9 +811,7 @@ extension CallLowerer {
                 ))
                 let nonNullResult = arena.appendTemporary(type: fnType.returnType)
                 instructions.append(.call(symbol: callSymbol, callee: callCallee, arguments: callPrefix, result: nonNullResult, canThrow: false))
-                instructions.append(.copy(from: nonNullResult, to: result))
-                instructions.append(.label(endLabel))
-                return result
+                return finishSafeMemberCall(nonNullResult, emit: &instructions)
             }
         }
 
@@ -918,9 +883,7 @@ extension CallLowerer {
             resultTypeOverride: memberResultType,
             instructions: &instructions.instructions
         ) {
-            instructions.append(.copy(from: enumProperty, to: result))
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(enumProperty, emit: &instructions)
         }
 
         if args.isEmpty,
@@ -932,11 +895,7 @@ extension CallLowerer {
            )
         {
             emitThrowingCall(callee: bridge, arg: loweredReceiverID, result: memberResult, into: &instructions.instructions)
-            if memberResult != result {
-                instructions.append(.copy(from: memberResult, to: result))
-            }
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(memberResult, copyIfSame: false, emit: &instructions)
         }
 
         if args.isEmpty,
@@ -959,11 +918,7 @@ extension CallLowerer {
                     property: propSym, linkName: extLink, argumentCount: 1, sema: sema
                 )
             ))
-            if memberResult != result {
-                instructions.append(.copy(from: memberResult, to: result))
-            }
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(memberResult, copyIfSame: false, emit: &instructions)
         }
 
         if let accessorRead = tryLowerMemberPropertyAccessorRead(
@@ -978,11 +933,7 @@ extension CallLowerer {
             interner: interner,
             instructions: &instructions.instructions
         ) {
-            if accessorRead != result {
-                instructions.append(.copy(from: accessorRead, to: result))
-            }
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(accessorRead, copyIfSame: false, emit: &instructions)
         }
 
         // Stored (field-backed) member property read, e.g. `w?.value` on a
@@ -1004,9 +955,7 @@ extension CallLowerer {
             resultTypeOverride: memberResultType,
             instructions: &instructions.instructions
         ) {
-            instructions.append(.copy(from: storedRead, to: result))
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(storedRead, emit: &instructions)
         }
 
         let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
@@ -1092,7 +1041,7 @@ extension CallLowerer {
             }
             finalArguments.insert(receiverArgument, at: 0)
         } else if chosen == nil {
-            if Self.unresolvedCoroutineHandleMemberNames.contains(calleeStr), isCoroutineReceiver {
+            if isUnresolvedCoroutineHandleMember {
                 finalArguments.insert(loweredReceiverID, at: 0)
             }
         }
@@ -1162,11 +1111,7 @@ extension CallLowerer {
             arguments: finalArguments,
             instructions: &instructions.instructions
         ) {
-            if memberResult != result {
-                instructions.append(.copy(from: memberResult, to: result))
-            }
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(memberResult, copyIfSame: false, emit: &instructions)
         }
 
         // Safe-call collection fallback can resolve the source-backed
@@ -1175,32 +1120,25 @@ extension CallLowerer {
         // omitted parameters, including the limit and truncation marker.
         // Recover the mask from the source call labels and materialize the
         // Kotlin defaults before emitting the direct source-backed call.
-        let sourceBackedJoinToStringMask: Int64 = {
-            guard calleeStr == "joinToString",
-                  let chosen,
-                  sema.symbols.isSourceBackedSymbol(chosen),
-                  finalArguments.count >= 4,
-                  !args.contains(where: { ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true })
-            else {
-                return 0
-            }
-            return joinToStringDefaultMask(sourceArguments: args, interner: interner)
-        }()
-        let joinToStringMask = safeNormalized.defaultMask | sourceBackedJoinToStringMask
-        if joinToStringMask != 0,
-           calleeStr == "joinToString",
-           let chosen,
-           sema.symbols.isSourceBackedSymbol(chosen),
+        if calleeStr == "joinToString",
+           isSourceBackedStdlibJoinToString(chosenCallee: chosen, sema: sema, interner: interner),
            finalArguments.count >= 4
         {
-            materializeJoinToStringDefaultArguments(
-                joinToStringMask,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions.instructions,
-                arguments: &finalArguments
-            )
+            let sourceBackedJoinToStringMask: Int64 =
+                args.contains(where: { ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true })
+                ? 0
+                : joinToStringDefaultMask(sourceArguments: args, interner: interner)
+            let joinToStringMask = safeNormalized.defaultMask | sourceBackedJoinToStringMask
+            if joinToStringMask != 0 {
+                materializeJoinToStringDefaultArguments(
+                    joinToStringMask,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner,
+                    instructions: &instructions.instructions,
+                    arguments: &finalArguments
+                )
+            }
         }
 
         let safeDefaultStubOwner = chosen.map {
@@ -1271,36 +1209,27 @@ extension CallLowerer {
                !externalLinkName.isEmpty
             {
                 resolvedCalleeName = interner.intern(externalLinkName)
-            } else if chosen == nil, isCoroutineReceiver {
-                switch calleeStr {
-                case "await":
-                    resolvedCalleeName = interner.intern("kk_kxmini_async_await")
-                case "join":
-                    resolvedCalleeName = interner.intern("kk_job_join")
-                case "awaitCompletion":
-                    resolvedCalleeName = interner.intern("kk_job_await_completion")
-                case "cancel":
-                    resolvedCalleeName = args.isEmpty
-                        // swiftlint:disable:next void_function_in_ternary
-                        ? interner.intern("kk_job_cancel")
-                        : interner.intern("kk_job_cancel_with_cause")
-                case "complete":
-                    resolvedCalleeName = interner.intern("kk_job_complete")
-                case "completeExceptionally":
-                    resolvedCalleeName = interner.intern("kk_job_complete_exceptionally")
-                default:
-                    resolvedViaGeneralCollectionFallback = true
-                    resolvedCalleeName = loweredMemberCalleeName(
-                        chosenCallee: nil,
-                        fallback: effectiveCalleeName,
-                        receiverExpr: receiverExpr,
-                        argumentCount: finalArguments.count,
-                        sourceArgumentCount: args.count,
-                        hasHOFLambdaArg: hasHOFLambdaArg,
-                        sema: sema,
-                        interner: interner
-                    )
-                }
+            } else if chosen == nil, isNonPrimitiveReceiver {
+                // The ordinary unresolved-member resolver owns the coroutine
+                // compatibility ABI as well as the receiver classification.
+                // Its coroutine arity includes the receiver inserted above.
+                resolvedViaGeneralCollectionFallback = !isUnresolvedCoroutineHandleMember
+                resolvedCalleeName = concreteListSortedByCompatibilityCallee(
+                    memberName: effectiveCalleeName,
+                    receiverType: nonNullSafeReceiverType,
+                    sourceArgExprs: args.map(\.expr),
+                    chosenCallee: nil,
+                    sema: sema, interner: interner
+                ) ?? loweredMemberCalleeName(
+                    chosenCallee: nil,
+                    fallback: effectiveCalleeName,
+                    receiverExpr: receiverExpr,
+                    argumentCount: finalArguments.count,
+                    sourceArgumentCount: args.count,
+                    hasHOFLambdaArg: hasHOFLambdaArg,
+                    sema: sema,
+                    interner: interner
+                )
             } else {
                 resolvedCalleeName = effectiveCalleeName
             }
@@ -1311,11 +1240,17 @@ extension CallLowerer {
                     calleeName: effectiveCalleeName,
                     chosenCallee: chosen,
                     prependReceiverForUnresolvedCollectionCall: true,
+                    sourceArgumentCount: args.count,
                     sema: sema,
                     interner: interner,
                     arguments: &finalArguments
                 )
             }
+            let usesSingleCallbackRuntime = adaptSingleCallbackCollectionRuntimeArguments(
+                callee: resolvedCalleeName, sourceArgExprs: args.map(\.expr),
+                arguments: &finalArguments, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions.instructions
+            )
             let receiverTypeForDispatch = sema.bindings.exprTypes[receiverExpr]
                 ?? arena.exprType(loweredReceiverID)
             let isRuntimeRangeReceiver = receiverTypeForDispatch.map { receiverType in
@@ -1327,6 +1262,11 @@ extension CallLowerer {
                 ) != nil
             } ?? false
             let hasExternalLink = chosen.map { kirIsRuntimeBridgedCallee($0, sema: sema) } ?? false
+            adaptBufferedReaderRuntimeCallback(
+                callee: resolvedCalleeName, sourceArgExprs: args.map(\.expr),
+                arguments: &finalArguments, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions.instructions
+            )
             let usesIteratorRuntimeVirtualBridge = chosen.map {
                 isIteratorRuntimeVirtualBridge(
                     $0,
@@ -1393,7 +1333,7 @@ extension CallLowerer {
                             && needsThrownChannel(calleeName: virtualCalleeName, interner: interner)),
                     dispatch: dispatchKind
                 )
-                if let probeEndLabel = emitFloatingPointRangeMemberProbe(
+                let probeEndLabel = emitFloatingPointRangeMemberProbe(
                     chosenCallee: chosen,
                     receiverID: dispatchReceiver ?? loweredReceiverID,
                     sourceReceiverID: loweredReceiverID,
@@ -1403,11 +1343,10 @@ extension CallLowerer {
                     arena: arena,
                     interner: interner,
                     instructions: &instructions
-                ) {
-                    instructions.append(virtualInstruction)
+                )
+                instructions.append(virtualInstruction)
+                if let probeEndLabel {
                     instructions.append(.label(probeEndLabel))
-                } else {
-                    instructions.append(virtualInstruction)
                 }
             } else {
                 instructions.append(.call(
@@ -1415,7 +1354,7 @@ extension CallLowerer {
                     callee: resolvedCalleeName,
                     arguments: finalArguments,
                     result: memberResult,
-                    canThrow: false,
+                    canThrow: usesSingleCallbackRuntime,
                     isSuperCall: isSuperCall
                 ))
             }

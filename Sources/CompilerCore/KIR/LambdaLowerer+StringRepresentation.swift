@@ -179,9 +179,7 @@ extension LambdaLowerer {
         case .typeParam:
             return sema.types.displayName(of: type, symbols: sema.symbols, interner: interner)
         case let .functionType(fn):
-            let params = fn.params.map { reflectionTypeName($0, sema: sema, interner: interner) }.joined(separator: ", ")
-            let receiver = fn.receiver.map { reflectionTypeName($0, sema: sema, interner: interner) + "." } ?? ""
-            let text = (fn.isSuspend ? "suspend " : "") + receiver + "(\(params)) -> " + reflectionTypeName(fn.returnType, sema: sema, interner: interner)
+            let text = functionTypeDescription(fn, sema: sema, interner: interner)
             return suffix.isEmpty ? text : "(\(text))?"
         default:
             return (RuntimeTypeCheckToken.qualifiedName(of: type, sema: sema, interner: interner)

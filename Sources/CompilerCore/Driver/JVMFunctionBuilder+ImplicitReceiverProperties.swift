@@ -43,6 +43,10 @@ extension JVMFunctionBuilder {
             return nil
         case .runtimeClass:
             guard let specialReceiver else { throw fail("Missing implicit JVM javaClass receiver.", id) }
+            if inlineStack.isEmpty, specialReceiver.slot == extensionValue?.slot,
+               let primitive = jvmPrimitiveJavaClassType(semanticSignature?.receiverType, types: sema.types) {
+                return try javaClass(primitive)
+            }
             return try runtimeClass(of: specialReceiver)
         case .contextual:
             guard let contextualReceiver else { throw fail("Missing implicit JVM member property receiver.", id) }
