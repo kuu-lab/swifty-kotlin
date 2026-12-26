@@ -116,12 +116,10 @@ namespace ParserProofs.CollectionHOFRewritePlan
 
 def operationZip : UInt8 := 1
 def operationZipWithNext : UInt8 := 2
-def operationUnzip : UInt8 := 3
 
 def rewriteNone : UInt8 := 0
 def rewriteZip : UInt8 := 1
 def rewriteZipTransform : UInt8 := 2
-def rewriteUnzip : UInt8 := 3
 def rewriteZipWithNext : UInt8 := 4
 def rewriteZipWithNextTransform : UInt8 := 5
 
@@ -156,7 +154,6 @@ def rewriteCode (input : Input) : UInt8 :=
   | 2, 1 => rewriteZipWithNext
   | 2, 2 => rewriteZipWithNextTransform
   | 2, 3 => rewriteZipWithNextTransform
-  | 3, 1 => rewriteUnzip
   | _, _ => rewriteNone
 
 def isTransformRewrite (code : UInt8) : Bool :=
@@ -219,9 +216,9 @@ theorem zip_transform_uses_supplied_environment :
     result.environmentArgumentIndex = 3 ∧ result.resultActions = 0 := by
   decide
 
-theorem unzip_copies_without_list_tracking :
-    let result := run ⟨operationUnzip, 1, 1, 0, 1, 0, 0⟩
-    result.rewriteCode = rewriteUnzip ∧ result.resultActions = 4 := by
+theorem retired_operation_code_keeps_original_call :
+    run ⟨3, 1, 1, 0, 1, 1, 1⟩ =
+      ⟨rewriteNone, noArgument, noArgument, noArgument, 0, 0, 0⟩ := by
   decide
 
 theorem zip_with_next_transform_tracks_and_forwards_exceptions :
@@ -354,4 +351,66 @@ theorem wrong_arity_uses_source_fallback :
   rfl
 
 end ParserProofs.CollectionMemberRewrite
+end
+
+section
+
+/- Destination collection rewrite planning. -/
+
+namespace ParserProofs.ToCollectionRewrite
+
+inductive Runtime where
+  | none
+  | collection
+  | sequence
+  deriving DecidableEq, Repr
+
+inductive ResultKind where
+  | untracked
+  | list
+  | set
+  deriving DecidableEq, Repr
+
+structure ReceiverFacts where
+  isList : Bool
+  isSet : Bool
+  isArray : Bool
+  isSequence : Bool
+  deriving DecidableEq, Repr
+
+structure DestinationFacts where
+  isList : Bool
+  isSet : Bool
+  deriving DecidableEq, Repr
+
+structure Plan where
+  runtime : Runtime
+  aliasesDestination : Bool
+  resultKind : ResultKind
+  deriving DecidableEq, Repr
+
+def plan (receiver : ReceiverFacts) (destination : DestinationFacts) : Plan :=
+  let runtime :=
+    if receiver.isList || receiver.isSet || receiver.isArray then
+      Runtime.collection
+    else if receiver.isSequence then
+      Runtime.sequence
+    else
+      Runtime.none
+  let aliasesDestination := match runtime with
+    | .none => false
+    | _ => true
+  let resultKind :=
+    if !aliasesDestination then
+      ResultKind.untracked
+    else if destination.isList then
+      ResultKind.list
+    else if destination.isSet then
+      ResultKind.set
+    else
+      ResultKind.untracked
+  { runtime := runtime, aliasesDestination := aliasesDestination, resultKind := resultKind }
+
+end ParserProofs.ToCollectionRewrite
+
 end

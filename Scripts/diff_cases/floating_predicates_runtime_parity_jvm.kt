@@ -33,6 +33,42 @@ private fun <T> checkResult(actual: T, expected: T) {
 var reads = 0
 fun source(present: Boolean): Double? { reads++; return if (present) Double.POSITIVE_INFINITY else null }
 fun floatSource(present: Boolean): Float? { reads++; return if (present) Float.NaN else null }
+private val outputNumericBoundary = mutableListOf<String>()
+
+private fun observeNumericBoundary(value: Any?) {
+    val text = value.toString()
+    outputNumericBoundary.add(text)
+    println(text)
+}
+
+private fun checkNumericBoundary(vararg expected: String) {
+    check(outputNumericBoundary == expected.toList())
+}
+
+
+fun contextualIntegerOverflow(): Long = 2147483647 + 1
+private fun caseContextualIntegerOverflow() {
+    outputNumericBoundary.clear()
+    val sum: Long = 2147483647 + 1
+    val product: Long = 100000 * 100000
+    observeNumericBoundary(sum)
+    observeNumericBoundary(contextualIntegerOverflow())
+    observeNumericBoundary(product)
+    observeNumericBoundary(2147483647L + 1L)
+    observeNumericBoundary(Long.MAX_VALUE + 1L)
+    observeNumericBoundary(Long.MIN_VALUE - 1L)
+    observeNumericBoundary('a' - 'b')
+    observeNumericBoundary('a' + 2)
+    observeNumericBoundary('a' - 2)
+    observeNumericBoundary(2 + 3)
+    observeNumericBoundary(7.5 / 2.5)
+    checkNumericBoundary(
+        "-2147483648", "-2147483648", "1410065408", "2147483648",
+        "-9223372036854775808", "9223372036854775807", "-1", "c",
+        "_", "5", "3.0"
+    )
+}
+
 private fun caseFloatingPredicateBoundaries() {
     doubles(Double.NaN, Classification.NAN)
     doubles(Double.POSITIVE_INFINITY, Classification.INFINITE)
@@ -171,7 +207,23 @@ private fun caseFloatingPredicateGenericBounds() {
     checkResult(floatValue(Float.MIN_VALUE), true)
 }
 
+private fun clampFloatBounds(value: Float, low: Float, high: Float): Float =
+    value.coerceIn(minimumValue = low, maximumValue = high)
+private fun Float.coerceIn(label: String): String = "$label:$this"
+private fun caseFloatCoercion() {
+    println(clampFloatBounds(-3f, -2f, 2f))
+    println(clampFloatBounds(3f, -2f, 2f))
+    println(clampFloatBounds(Float.NaN, -2f, 2f).isNaN())
+    println(clampFloatBounds(-0.0f, 0.0f, 3f).toRawBits())
+    println(clampFloatBounds(1.0f, Float.NaN, 3f))
+    println(clampFloatBounds(2f, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY))
+    try { println(clampFloatBounds(1f, 3f, 2f)) } catch (_: IllegalArgumentException) { println("primitive inverted") }
+    println(3f.coerceIn(label = "lexical"))
+}
+
 fun main() {
+    println("[contextual_integer_overflow]")
+    caseContextualIntegerOverflow()
     println("[floating_predicate_boundaries]")
     caseFloatingPredicateBoundaries()
     println("[comparable_operators_use_signed_compare_to_results]")
@@ -210,4 +262,6 @@ fun main() {
     ).joinToString("\n", postfix = "\n"))
     println("[floating_predicate_generic_bounds]")
     caseFloatingPredicateGenericBounds()
+    println("[float_bounds_coercion]")
+    caseFloatCoercion()
 }

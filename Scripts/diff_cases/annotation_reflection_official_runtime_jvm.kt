@@ -3,6 +3,7 @@
 // DIFF_JVM_RUNTIME_PARITY: official-class
 
 import kotlin.reflect.KClass
+import kotlin.reflect.KParameter
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.memberProperties
 
@@ -85,6 +86,7 @@ private fun caseM11PropertyAnnotationsAndVarargs() {
 }
 
 fun main() {
+    caseReflectionParameterNames()
     println("[m12RepeatableAnnotationsAndReflection]")
     officialAnnotationsResults.clear()
     caseM12RepeatableAnnotationsAndReflection()
@@ -110,4 +112,34 @@ fun main() {
     check(officialAnnotationsResults == listOf(
         "top", "member", "2", "one", "two", "default", "42"
     ))
+
+    println("[m17_narrow_annotation_constants]")
+    caseM17NarrowAnnotationConstants()
+}
+
+@Retention(AnnotationRetention.RUNTIME)
+annotation class M17Narrow(val c: Char = '界', val b: Byte = -128, val s: Short = 32767, val chars: CharArray = ['A', '界'])
+@M17Narrow class M17Sample
+const val M17LETTER: Char = '界'
+private fun caseM17NarrowAnnotationConstants() {
+    val a = M17Sample::class.annotations[0] as M17Narrow
+    println(a.c); println(a.b); println(a.s); println(a.chars[1]); println(M17LETTER)
+}
+
+
+fun named(value: Int, text: String? = null): Int = value
+class Counter { fun add(delta: Int): Int = delta }
+private fun caseReflectionParameterNames() {
+    val reference = ::named
+    println(reference.name)
+    println(reference.parameters[0].name)
+    println(reference.parameters[1].name)
+    val parameter: KParameter = reference.parameters[1]
+    println(parameter.name)
+    println(parameter.index)
+    println(parameter.isOptional)
+    val unbound = Counter::add
+    println(unbound.parameters[0].name)
+    println(unbound.parameters[1].name)
+    println((Counter()::add).parameters[0].name)
 }

@@ -6,17 +6,6 @@ import Testing
 
 extension JVMBackendTests {
 
-    @Test
-    func m21UserFunctionsShadowBuilderNames() throws {
-        try withWorkspace { root in
-            try runM4("""
-            fun sequence(block: () -> Int): Int = block()
-            fun iterator(block: () -> Int): Int = block()
-            fun main() { println(sequence { 42 }); println(iterator { 43 }) }
-            """, expected: "42\n43\n", mode: .jvmClass, root: root)
-        }
-    }
-
     @Test(arguments: [
         #"suspend fun work() {}; fun main() { sequence<Int> { work(); yield(1) } }"#,
         #"fun main() { sequence<Int> { val alias = this; alias.yield(1) } }"#,

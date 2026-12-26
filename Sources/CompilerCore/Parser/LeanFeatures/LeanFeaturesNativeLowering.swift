@@ -3,38 +3,25 @@ import Foundation
 // MARK: - NativeBackendSupport
 
 extension LeanParser {
-    private static let nativeAssignmentTargetsEntry = featureSymbol(
-        "kswiftk_lean_parser_native_assignment_targets", as: WordPlan.self
-    )
-
     static func nativeAssignmentTargets(_ input: [UInt64], outputCapacity: Int) -> [UInt64]? {
-        guard let entry = nativeAssignmentTargetsEntry,
-              !input.isEmpty,
-              outputCapacity >= 0
-        else { return nil }
+        guard !input.isEmpty, outputCapacity >= 0 else { return nil }
 
-        var output = Array(repeating: UInt64.max, count: max(1, outputCapacity))
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count != UInt64.max, count <= UInt64(outputCapacity) else { return nil }
-        return Array(output[..<Int(count)])
+        // A three-word call can contribute two result words both in its row and in the
+        // first-seen table: up to five output words per instruction rather than three.
+        let extraWords = min(outputCapacity, 2 * (input.count / 3))
+        guard let result = runScan(
+            NativeAssignmentTargetsFFIInput(words: input),
+            capacityBoost: extraWords
+        ), result.valid, result.targets.count <= outputCapacity else { return nil }
+        return result.targets
     }
 }
 
 extension LeanParser {
-    private static let nativeJvmNameEntry = featureSymbol(
-        "kswiftk_lean_parser_native_jvm_name", as: WordPlan.self
-    )
-    private static let nativeCFunctionSymbolEntry = featureSymbol(
-        "kswiftk_lean_parser_native_c_function_symbol", as: WordPlan.self
-    )
-
     static func nativeJvmName(arguments: [String]) -> String? {
         let input = arguments.flatMap(utf8Segment)
-        return runNativeSymbolEntry(nativeJvmNameEntry, input: input, capacity: input.count)
+        guard let result = runScan(NativeJvmNameInput(words: input)), result.valid else { return nil }
+        return decodeNativeSymbolBytes(result.bytes, capacity: input.count)
     }
 
     static func nativeCFunctionSymbol(
@@ -53,7 +40,11 @@ extension LeanParser {
         let namespaceCapacity = namespace.reduce(0) { $0 + 3 * ($1.utf8.count + 1) }
         let capacity = 24 + max(declaredName.utf8.count, jvmName.utf8.count)
             + facade.utf8.count + namespaceCapacity
-        return runNativeSymbolEntry(nativeCFunctionSymbolEntry, input: input, capacity: capacity)
+        guard let result = runScan(
+            NativeCFunctionSymbolInput(words: input),
+            capacityBoost: max(0, capacity - input.count)
+        ), result.valid else { return nil }
+        return decodeNativeSymbolBytes(result.bytes, capacity: capacity)
     }
 
     private static func utf8Segment(_ text: String) -> [UInt64] {
@@ -71,16 +62,9 @@ extension LeanParser {
         }
     }
 
-    private static func runNativeSymbolEntry(_ entry: WordPlan?, input: [UInt64], capacity: Int) -> String? {
-        guard let entry else { return nil }
-        var output = [UInt64](repeating: 0, count: capacity)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count <= UInt64(output.count) else { return nil }
-        return String(bytes: output.prefix(Int(count)).map(UInt8.init), encoding: .utf8)
+    private static func decodeNativeSymbolBytes(_ bytes: [UInt64], capacity: Int) -> String? {
+        guard bytes.count <= capacity else { return nil }
+        return String(bytes: bytes.map(UInt8.init), encoding: .utf8)
     }
 }
 
@@ -212,16 +196,11 @@ package enum NativeVTableRootABIPlanner {
 }
 
 extension LeanParser {
-    private static let nativeVTableRootABIEntry = featureSymbol(
-        "kswiftk_lean_parser_native_vtable_root_abi", as: WordPlan.self
-    )
-
     static func nativeVTableRootABISelection(
         slot: Int,
         candidates: [NativeVTableRootABICandidate]
     ) -> Int? {
-        guard let entry = nativeVTableRootABIEntry,
-              let encodedSlot = UInt64(exactly: slot),
+        guard let encodedSlot = UInt64(exactly: slot),
               let encodedCandidateCount = UInt64(exactly: candidates.count)
         else { return nil }
 
@@ -250,15 +229,9 @@ extension LeanParser {
             input.append(candidate.hasRecoverableABI ? 1 : 0)
         }
 
-        var output: [UInt64] = [UInt64.max]
-        let wordCount = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard wordCount == 1, output[0] <= encodedCandidateCount else { return nil }
-        guard output[0] > 0 else { return nil }
-        return Int(exactly: output[0] - 1)
+        guard let result = runScan(NativeVTableRootABIFFIInput(words: input)),
+              result.valid, result.selection > 0, result.selection <= encodedCandidateCount else { return nil }
+        return Int(exactly: result.selection - 1)
     }
 }
 
@@ -274,10 +247,6 @@ package enum LeanLinkPhaseObjectPathSource: Equatable {
 }
 
 package enum LeanLinkPhaseObjectPathPlanner {
-    private static let entry = LeanParser.featureSymbol(
-        "kswiftk_lean_parser_link_phase_object_selection", as: LeanParser.WordPlan.self
-    )
-
     package static func select(
         manifestObjectsPresent: Bool,
         manifestFormatVersion: Int?,
@@ -299,9 +268,6 @@ package enum LeanLinkPhaseObjectPathPlanner {
         manifestObjectCount: Int,
         directoryObjectCount: Int
     ) -> LeanLinkPhaseObjectPathSource {
-        guard let entry else {
-            preconditionFailure("Lean link-phase object selection is unavailable")
-        }
         var input: [UInt64] = []
         input.append(manifestObjectsPresent ? 1 : 0)
         input.append(prelinkedObjectIncludesRuntime ? 1 : 0)
@@ -323,16 +289,13 @@ package enum LeanLinkPhaseObjectPathPlanner {
         input.append(UInt64(manifestObjectCount))
         input.append(UInt64(directoryObjectCount))
 
-        var output: [UInt64] = [UInt64.max]
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
+        guard let result = LeanParser.runScan(LinkPhaseObjectSelectionFFIInput(words: input)) else {
+            preconditionFailure("Lean link-phase object selection is unavailable")
         }
-        guard written == 1 else {
+        guard result.valid else {
             preconditionFailure("Lean link-phase object selection returned no decision")
         }
-        switch output[0] {
+        switch result.source {
         case 0: return .none
         case 1: return .prelinkedRuntime
         case 2: return .manifestObjects

@@ -1,3 +1,83 @@
+// DIFF_EXPECT_STDERR_EMPTY
+// KUU-2093: independently boxed Booleans share the JVM singleton cache.
+private fun box(b: Boolean): Any = b
+private fun nullableBox(b: Boolean?): Any? = b
+private fun <T> genericBox(value: T): Any? = value
+
+private fun caseBoxedBooleanSingletonIdentity() {
+    println(box(true) === box(true))
+    println(box(false) === box(false))
+    println(box(true) === box(false))
+    println(box(true) !== box(false))
+
+    val nullableTrue: Boolean? = true
+    val nullableFalse: Boolean? = false
+    println(nullableBox(nullableTrue) === box(true))
+    println(nullableBox(nullableFalse) === box(false))
+    println(nullableBox(null) === null)
+    println(nullableBox(null) === box(false))
+
+    println(genericBox(true) === box(true))
+    println(genericBox(false) === box(false))
+
+    val values = listOf<Any>(true, false, true, false)
+    println(values[0] === values[2])
+    println(values[1] === values[3])
+    println(values[0] === values[1])
+    println(box(true) as Boolean)
+    println(box(false) as Boolean)
+}
+
+// KUU-1314: non-null primitive identity uses value equality on Kotlin/JVM.
+private fun compareDoubles(a: Double, b: Double) {
+    println(a === b)
+    println(a !== b)
+}
+private fun compareFloats(a: Float, b: Float) {
+    println(a === b)
+    println(a !== b)
+}
+private fun compareInts(a: Int, b: Int) {
+    println(a === b)
+    println(a !== b)
+}
+private fun compareNullableDoubles(a: Double?, b: Double?) {
+    println(a === b)
+    println(a !== b)
+}
+private fun compareAny(a: Any, b: Any) {
+    println(a === b)
+    println(a !== b)
+}
+private fun casePrimitiveAndBoxedIdentity() {
+    println(0.0 === -0.0)
+    println(-0.0 === -0.0)
+    println(1.0 === 1.0)
+    println(Double.NaN === Double.NaN)
+    println(1000 === 1000)
+    println(127 === 127)
+    compareDoubles(0.0, -0.0)
+    compareDoubles(Double.NaN, Double.NaN)
+    compareDoubles(1.0, 1.0)
+    compareDoubles(1.0, 2.0)
+    compareFloats(0.0f, -0.0f)
+    compareFloats(Float.NaN, Float.NaN)
+    compareFloats(1.0f, 1.0f)
+    compareFloats(1.0f, 2.0f)
+    compareInts(1000, 1000)
+    compareInts(127, 127)
+    compareInts(127, 128)
+    compareNullableDoubles(null, null)
+    compareNullableDoubles(null, 0.0)
+    compareNullableDoubles(1.0, 1.0)
+    compareNullableDoubles(0.0, -0.0)
+    compareAny(1.0, 1.0)
+    val boxed: Double? = 1.0
+    compareNullableDoubles(boxed, boxed)
+    val erased: Any = 1.0
+    compareAny(erased, erased)
+}
+
 private fun iterableloopdefault1F(xs: Iterable<Int>) {
     for (x in xs) {
         println(x)
@@ -59,6 +139,60 @@ private class iterableloopdefault5CounterIterator(val n: Int) : Iterator<Int> {
     }
 }
 
+class CountingIterator(private val limit: Int) : Iterator<Int> {
+    var index = 0
+    override fun hasNext(): Boolean = index < limit
+    override fun next(): Int = index++
+}
+
+private fun caseEmptySemicolonLoopBodies() {
+    val iterator = CountingIterator(5)
+    for (x in iterator);
+    println(iterator.index)
+
+    var doWhileCount = 0
+    do while (doWhileCount++ < 5);
+    println(doWhileCount)
+
+    var whileCount = 0
+    while (whileCount++ < 5);
+    println(whileCount)
+}
+
+class CountingPairs : Iterable<Pair<Int, String>> {
+    var iteratorCalls = 0
+    var nextCalls = 0
+
+    override fun iterator(): Iterator<Pair<Int, String>> {
+        iteratorCalls += 1
+        return CountingPairsIterator(this)
+    }
+}
+
+class CountingPairsIterator(private val owner: CountingPairs) : Iterator<Pair<Int, String>> {
+    private var index = 0
+
+    override fun hasNext(): Boolean = index < 3
+    override fun next(): Pair<Int, String> {
+        owner.nextCalls += 1
+        val pair = when (index) {
+            0 -> Pair(2, "x")
+            1 -> Pair(2, "x")
+            else -> Pair(1, "y")
+        }
+        index += 1
+        return pair
+    }
+}
+
+private fun caseIterableUnzipUsesOneIterator() {
+    val source = CountingPairs()
+    val result = source.unzip()
+    println(result)
+    println("iterators=" + source.iteratorCalls + ", next=" + source.nextCalls)
+    println("independent=" + (result.first !== result.second))
+}
+
 private fun caseSourceIterableClassForLoopIteration() {
     for (x in iterableloopdefault5Counter(3)) {
         println(x)
@@ -88,6 +222,82 @@ private fun caseSourceIterableClassForLoopDestructuring() {
 private fun iterableloopdefault7F(ps: Iterable<Pair<Int, String>>) {
     for ((a, b) in ps) {
         println("" + a + b)
+    }
+}
+
+// KUU-2126: indexed array loops, primitive iterators, and existing text controls.
+private fun <T> indexedArray(xs: Array<out T>): String {
+    val result = StringBuilder()
+    for ((i, x) in xs.withIndex()) result.append("$i:$x;")
+    return result.toString()
+}
+
+private fun <T : CharSequence> indexedText(xs: T): String {
+    val result = StringBuilder()
+    for ((i, x) in xs.withIndex()) result.append("$i:$x;")
+    return result.toString()
+}
+
+private fun caseWithIndexArrayAndText() {
+    println(indexedArray(arrayOf("a", "b")))
+    println(indexedArray(arrayOf<String?>(null, "x")))
+    for ((i, xs) in arrayOf(intArrayOf(3), intArrayOf(4)).withIndex()) {
+        println("nested=$i:${xs[0]}")
+    }
+    for ((i, x) in intArrayOf(10, 20).withIndex()) println("int=$i:$x")
+    for ((i, x) in longArrayOf(30L, 40L).withIndex()) println("long=$i:$x")
+    for ((i, x) in byteArrayOf(-128, 127).withIndex()) {
+        val index: Int = i
+        val value: Byte = x
+        println("byte=$index:$value")
+    }
+    val shorts: Any = shortArrayOf(-32768, 32767)
+    if (shorts is ShortArray) {
+        for ((i, x) in shorts.withIndex()) {
+            val value: Short = x
+            println("short=$i:$value")
+        }
+    }
+
+    val bytes = byteArrayOf(1, 2, 3)
+    val indexed = bytes.withIndex()
+    bytes[0] = 9
+    for (entry in indexed) println("entry=${entry.index}:${entry.value}")
+    for ((_, x) in indexed) print("$x;")
+    println()
+    for ((i, _) in indexed) print("$i;")
+    println()
+    var count = 0
+    for ((_, _) in indexed) count++
+    println("count=$count")
+    for ((i, x) in byteArrayOf(1, 2, 3, 4).withIndex()) {
+        if (i == 1) continue
+        if (i == 3) break
+        println("control=$i:$x")
+    }
+    for ((i, x) in ByteArray(0).withIndex()) println("unexpected=$i:$x")
+    for ((i, x) in ShortArray(0).withIndex()) println("unexpected=$i:$x")
+
+    val byteIterator: ByteIterator = byteArrayOf(-1).iterator()
+    println(byteIterator.nextByte())
+    println(byteIterator.hasNext())
+    try { byteIterator.nextByte() } catch (e: NoSuchElementException) { println("byte exhausted") }
+    val shortIterator: ShortIterator = shortArrayOf(-2).iterator()
+    println(shortIterator.nextShort())
+    println(shortIterator.hasNext())
+    try { shortIterator.next() } catch (e: NoSuchElementException) { println("short exhausted") }
+    val indexedIterator = byteArrayOf(7).withIndex().iterator()
+    println(indexedIterator.next().value)
+    try { indexedIterator.next() } catch (e: NoSuchElementException) { println("indexed exhausted") }
+
+    println(indexedText("ab"))
+    val text: CharSequence = "cd"
+    println(indexedText(text))
+    println(indexedText(""))
+    val mutableText = StringBuilder("ef")
+    for ((i, x) in mutableText.withIndex()) {
+        println("text=$i:$x")
+        mutableText.setLength(0)
     }
 }
 
@@ -334,6 +544,45 @@ private fun countNestedInlineContinues(): Int {
         }
     }
     return count
+}
+
+private inline fun inlineReturnFixtureUse(block: () -> Int): Int = block()
+private fun inlineReturnFixtureChoose(flag: Boolean): Int {
+    return inlineReturnFixtureUse chooser@{
+        var localResult = 0
+        if (flag) {
+            localResult = 11
+            return@chooser localResult
+        } else {
+            localResult = 12
+        }
+        if (localResult == 12) return@chooser 13
+        localResult
+    }
+}
+private fun inlineReturnFixtureEscape(flag: Boolean): Int {
+    return inlineReturnFixtureUse {
+        if (flag) return 71
+        72
+    }
+}
+private fun caseInlineLocalAndNonlocalReturn() {
+    println(inlineReturnFixtureChoose(true))
+    println(inlineReturnFixtureChoose(false))
+    println(inlineReturnFixtureEscape(true))
+    println(inlineReturnFixtureEscape(false))
+}
+
+private fun caseTailPositionLabeledReturn() {
+    val r = run { return@run 9 }
+    println(r)
+    println(run { return@run 9 })
+    println(run(foo@{ return@foo 7 }))
+    println(run { return@run "tail" })
+    println(run<Int?> { return@run null })
+    println(run { return@run 2147483648L })
+    println("x".let { return@let 4 })
+    println(with(0) { return@with "w" })
 }
 
 private fun caseNestedInlineLoopLabels() { println(countNestedInlineContinues()) }
@@ -647,6 +896,48 @@ private fun skipOrRhs(): Boolean {
     return true
 }
 
+private operator fun Int.compareTo(c: Char) = 0
+private fun mixedIntCharCheck(x: Int, y: Char): String {
+    if (x < y) throw Error()
+    return "OK"
+}
+private fun caseMixedIntCharCompareTo() { println(mixedIntCharCheck(42, 'O')) }
+
+private val continuedOperatorTotal: Int = 1 +
+    (2 + 3)
+
+private fun continuedOperatorSum(): Int = continuedOperatorTotal +
+    4
+
+private class ContinuedOperatorVersion(val major: Int, val minor: Int) {
+    fun isAtLeast(major: Int, minor: Int): Boolean =
+        this.major > major ||
+            (this.major == major && this.minor >= minor)
+}
+
+private fun caseTrailingOperatorContinuation() {
+    println(continuedOperatorTotal)
+    println(continuedOperatorSum())
+    val v = ContinuedOperatorVersion(2, 1)
+    println(v.isAtLeast(2, 1))
+    println(v.isAtLeast(2, 2))
+    println(v.isAtLeast(1, 9))
+}
+
+private fun caseExplicitArrayIndexExceptionHierarchy() {
+    try {
+        throw ArrayIndexOutOfBoundsException("bad index")
+    } catch (e: ArrayIndexOutOfBoundsException) {
+        println("array-index")
+    }
+
+    try {
+        throw ArrayIndexOutOfBoundsException()
+    } catch (e: IndexOutOfBoundsException) {
+        println("index")
+    }
+}
+
 private fun caseLogicalOrShortCircuitTrue(): String {
     val result = true || skipOrRhs()
     return "result=$result"
@@ -778,7 +1069,90 @@ private fun caseSafeNullablePrimitiveArithmetic() {
     println(argumentEvaluations)
 }
 
+
+// KUU-1927: keep the when suffix and following declarations in their own bodies.
+
+class WhenToDemo1894 {
+    private fun choose(flag: Boolean): Pair<Int, Int> = when (flag) {
+        true -> 1
+        false -> 2
+    } to 3
+    fun run() = choose(true)
+}
+
+fun whenToPairBlock1894(flag: Boolean): Pair<Int, Int> {
+    return when (flag) {
+        true -> 1
+        false -> 2
+    } to 3
+}
+
+fun whenToPairTopLevel(flag: Boolean): Pair<Int, Int> = when (flag) {
+    true -> 1
+    false -> 2
+} to 3
+fun afterFunction() = 4
+
+fun whenBeforeClass(flag: Boolean): Pair<Int, Int> = when (flag) {
+    true -> 1
+    false -> 2
+} to 3
+class AfterClass(val marker: Int = 5)
+
+fun whenBeforeProperty(flag: Boolean): Pair<Int, Int> = when (flag) {
+    true -> 1
+    false -> 2
+} to 3
+val afterProperty = 6
+
+private fun caseWhenExpressionBodyInfixTo() {
+    println(WhenToDemo1894().run())
+    println(whenToPairBlock1894(true))
+    println(whenToPairBlock1894(false))
+    println(whenToPairTopLevel(true))
+    println(whenToPairTopLevel(false))
+    println(whenBeforeClass(true))
+    println(whenBeforeProperty(false))
+    println(afterFunction())
+    println(AfterClass().marker)
+    println(afterProperty)
+}
+
+private fun inputWhenTypedSubject(): Int? = 7
+private fun caseWhenTypedSubjects() {
+    println(when (val missing: Int? = null) {
+        null -> "literal"
+        else -> "other"
+    })
+    println(when (val value: Int? = inputWhenTypedSubject()) {
+        null -> 0
+        else -> value + 1
+    })
+    println(when (val value: Long = 42) { else -> value })
+    println(when (val value: Any = 42L) {
+        is Long -> value + 1L
+        else -> 0L
+    })
+    println(when (val value: Long? = Long.MIN_VALUE) {
+        null -> "null"
+        else -> "present"
+    })
+    println(when (val action: (Int) -> Int = { it + 1 }) {
+        is (Int) -> Int -> action(2)
+        else -> 0
+    })
+    println(when (val value: Long = 42) {
+        in 40L..45L -> value
+        else -> 0L
+    })
+}
+
 fun main() {
+    caseLongRangeForEachNonLocalReturn()
+    println("[typed_when_subjects]")
+    caseWhenTypedSubjects()
+    println("[when_expression_body_infix_to]")
+    caseWhenExpressionBodyInfixTo()
     println("[list_for_each_non_local_return_with_default_stdlib]")
     caseListForEachNonLocalReturnWithDefaultStdlib()
     println("[member_extension_for_loop_all_operators]")
@@ -804,6 +1178,10 @@ fun main() {
     caseInlineLambdaContinueCalleeLabels()
     println("[nested_inline_loop_labels]")
     caseNestedInlineLoopLabels()
+    println("[inline_local_and_nonlocal_return]")
+    caseInlineLocalAndNonlocalReturn()
+    println("[tail_position_labeled_return]")
+    caseTailPositionLabeledReturn()
     println("[top_level_extension_for_loop]")
     caseTopLevelExtensionForLoop()
     println("[nonlocal_return_finally] ${caseNonLocalReturnFinally()}")
@@ -825,12 +1203,18 @@ fun main() {
     caseCollectionInterfaceForLoopIteration()
     println("[iterable_interface_for_loop_continue_and_break]")
     caseIterableInterfaceForLoopContinueAndBreak()
+    println("[empty_semicolon_loop_bodies]")
+    caseEmptySemicolonLoopBodies()
+    println("[iterable_unzip_uses_one_iterator]")
+    caseIterableUnzipUsesOneIterator()
     println("[source_iterable_class_for_loop_iteration]")
     caseSourceIterableClassForLoopIteration()
     println("[source_iterable_class_for_loop_destructuring]")
     caseSourceIterableClassForLoopDestructuring()
     println("[iterable_interface_for_loop_destructuring]")
     caseIterableInterfaceForLoopDestructuring()
+    println("[array_and_text_with_index]")
+    caseWithIndexArrayAndText()
     println("[break_continue] ${caseBreakContinueEvaluation()}")
     println("[logical_or_short_circuit_true] ${caseLogicalOrShortCircuitTrue()}")
     println("[logical_and_short_circuit_false] ${caseLogicalAndShortCircuitFalse()}")
@@ -844,10 +1228,20 @@ fun main() {
     caseChainedLogicalAndShortCircuit()
     println("[chained_logical_or_short_circuit]")
     caseChainedLogicalOrShortCircuit()
+    println("[MixedIntCharCompareTo]")
+    caseMixedIntCharCompareTo()
+    println("[TrailingOperatorContinuation]")
+    caseTrailingOperatorContinuation()
+    println("[ExplicitArrayIndexExceptionHierarchy]")
+    caseExplicitArrayIndexExceptionHierarchy()
     println("[logical_and_in_if_condition_smart_cast] ${caseLogicalAndInIfConditionSmartCast()}")
     println("[non_nullable_call_null_comparison_side_effects] ${caseNonNullableCallNullComparisonSideEffects()}")
     println("[safe_nullable_primitive_arithmetic]")
     caseSafeNullablePrimitiveArithmetic()
+    println("[boxed_boolean_identity]")
+    caseBoxedBooleanSingletonIdentity()
+    println("[primitive_identity_equality]")
+    casePrimitiveAndBoxedIdentity()
 }
 
 private fun nonLocalForEachSearch(values: List<Int>): Int {
@@ -867,4 +1261,37 @@ private fun nonLocalFilteredForEachSearch(values: List<Int>): Int {
 private fun caseListForEachNonLocalReturnWithDefaultStdlib() {
     println(nonLocalForEachSearch(listOf(1, 2, 3)))
     println(nonLocalFilteredForEachSearch(listOf(1, 2, 3)))
+}
+
+// KUU-1892: LongRange.forEach returns leave the enclosing function.
+private fun findLongRangeNonLocal(): Long {
+    (1L..3L).forEach { n -> if (n == 2L) return n }
+    return -1L
+}
+
+private fun nestedFindLongRangeNonLocal(): Long {
+    val range = 1L..3L
+    while (true) {
+        range.forEach { x ->
+            range.forEach { y ->
+                if (x == 2L && y == 2L) {
+                    range.forEach { z ->
+                        if (z == 2L) return x * 100L + y * 10L + z
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun normalCompletionLongRangeNonLocal(): Long {
+    var total = 0L
+    (1L..3L).forEach { total += it }
+    return total
+}
+
+private fun caseLongRangeForEachNonLocalReturn() {
+    println(findLongRangeNonLocal())
+    println(nestedFindLongRangeNonLocal())
+    println(normalCompletionLongRangeNonLocal())
 }

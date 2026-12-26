@@ -643,13 +643,20 @@ extension ExprTypeChecker {
             dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type),
             isOperatorCall: reportsAsOperatorConvention
         )
+        // Dedicated binary AST nodes for these named infix calls do not
+        // change Kotlin's declaration requirements.
+        let requiredModifier: SymbolFlags = switch op {
+        case .downTo, .step: .infixFunction
+        default: .operatorFunction
+        }
         var collectedOperatorCandidates: [SymbolID] = if shouldUseInheritedEqualityDispatch {
             collectOperatorCandidates(
                 names: operatorNames,
                 receiverType: operatorReceiverType,
                 call: operatorCall,
                 locals: locals,
-                ctx: ctx
+                ctx: ctx,
+                requiredModifier: requiredModifier
             )
         } else {
             []
@@ -658,7 +665,8 @@ extension ExprTypeChecker {
             let scopedStringPlusCandidates = collectScopedOperatorExtensionCandidates(
                 names: operatorNames,
                 receiverType: lhs,
-                ctx: ctx
+                ctx: ctx,
+                requiredModifier: requiredModifier
             )
             for candidate in scopedStringPlusCandidates where !collectedOperatorCandidates.contains(candidate) {
                 collectedOperatorCandidates.append(candidate)
@@ -794,7 +802,8 @@ extension ExprTypeChecker {
                 receiverType: operatorReceiverType,
                 call: operatorCall,
                 locals: locals,
-                ctx: ctx
+                ctx: ctx,
+                requiredModifier: requiredModifier
             )
             if !localExtensionCandidates.isEmpty {
                 operatorCandidates = localExtensionCandidates
@@ -802,7 +811,8 @@ extension ExprTypeChecker {
                 let extensionCandidates = collectScopedOperatorExtensionCandidates(
                     names: operatorNames,
                     receiverType: operatorReceiverType,
-                    ctx: ctx
+                    ctx: ctx,
+                    requiredModifier: requiredModifier
                 )
                 if !ctx.resolver.probeCall(
                     candidates: extensionCandidates,
@@ -851,7 +861,8 @@ extension ExprTypeChecker {
                     receiverType: operatorReceiverType,
                     call: operatorCall,
                     locals: locals,
-                    ctx: ctx
+                    ctx: ctx,
+                    requiredModifier: requiredModifier
                 )
                 if !localExtensionCandidates.isEmpty {
                     operatorCandidates = localExtensionCandidates
@@ -863,7 +874,8 @@ extension ExprTypeChecker {
                             ? operatorArgumentType
                             : operatorReceiverType == charType && op == .add && sema.types.isString(operatorArgumentType)
                                 ? operatorArgumentType : nil,
-                        ctx: ctx
+                        ctx: ctx,
+                        requiredModifier: requiredModifier
                     )
                     if !extensionCandidates.isEmpty {
                         operatorCandidates = extensionCandidates
@@ -1032,7 +1044,8 @@ extension ExprTypeChecker {
                     names: operatorNames,
                     receiverType: operatorReceiverType,
                     mergeChain: true,
-                    ctx: ctx
+                    ctx: ctx,
+                    requiredModifier: requiredModifier
                 ).filter { !operatorCandidates.contains($0) }
                 if !outerExtensionCandidates.isEmpty {
                     let widenedCandidates = driver.callChecker.preferMostSpecificMemberReceiverCandidates(
@@ -1059,7 +1072,7 @@ extension ExprTypeChecker {
                 sema.bindings.markCollectionExpr(id)
                 return lhs
             }
-            if let diagnostic = resolved.diagnostic {
+            guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee else {
                 if let fallbackType = bindComparableUpperBoundOperatorFallback(
                     id,
                     op: op,
@@ -1077,31 +1090,8 @@ extension ExprTypeChecker {
                             "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
                             range: range
                         )
-                    } else {
+                    } else if let diagnostic = resolved.diagnostic {
                         ctx.sema.diagnostics.emit(diagnostic)
-                    }
-                }
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
-            }
-            guard let chosen = resolved.chosenCallee else {
-                if let fallbackType = bindComparableUpperBoundOperatorFallback(
-                    id,
-                    op: op,
-                    lhs: lhs,
-                    rhs: rhs,
-                    candidates: operatorCandidates,
-                    sema: sema
-                ) {
-                    return fallbackType
-                }
-                if lhs != sema.types.errorType, rhs != sema.types.errorType {
-                    if sema.types.nullability(of: lhs) == .nullable, op != .equal, op != .notEqual {
-                        ctx.sema.diagnostics.error(
-                            "KSWIFTK-SEMA-0026",
-                            "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
-                            range: range
-                        )
                     } else {
                         ctx.sema.diagnostics.error(
                             "KSWIFTK-SEMA-0002",
@@ -1353,55 +1343,39 @@ extension ExprTypeChecker {
             return sema.types.errorType
         }
 
+        func promotedArithmeticType() -> TypeID {
+            if lhs == doubleType || rhs == doubleType {
+                return doubleType
+            } else if lhs == floatType || rhs == floatType {
+                return floatType
+            } else if lhs == longType || rhs == longType {
+                return longType
+            } else if lhs == ulongType || rhs == ulongType {
+                return ulongType
+            } else if lhsIsUnsigned || rhsIsUnsigned {
+                return uintType
+            } else {
+                return intType
+            }
+        }
+
         switch op {
         case .add:
             if lhs == charType && (rhs == intType || rhsIsNothingOperand) {
                 type = charType
-            } else if lhs == doubleType || rhs == doubleType {
-                type = doubleType
-            } else if lhs == floatType || rhs == floatType {
-                type = floatType
-            } else if lhs == longType || rhs == longType {
-                type = longType
-            } else if lhs == ulongType || rhs == ulongType {
-                type = ulongType
-            } else if lhsIsUnsigned || rhsIsUnsigned {
-                type = uintType
             } else {
-                type = intType
+                type = promotedArithmeticType()
             }
         case .subtract:
             if lhs == charType && rhs == charType {
                 type = intType
             } else if lhs == charType && rhs == intType {
                 type = charType
-            } else if lhs == doubleType || rhs == doubleType {
-                type = doubleType
-            } else if lhs == floatType || rhs == floatType {
-                type = floatType
-            } else if lhs == longType || rhs == longType {
-                type = longType
-            } else if lhs == ulongType || rhs == ulongType {
-                type = ulongType
-            } else if lhsIsUnsigned || rhsIsUnsigned {
-                type = uintType
             } else {
-                type = intType
+                type = promotedArithmeticType()
             }
         case .multiply, .divide, .modulo:
-            if lhs == doubleType || rhs == doubleType {
-                type = doubleType
-            } else if lhs == floatType || rhs == floatType {
-                type = floatType
-            } else if lhs == longType || rhs == longType {
-                type = longType
-            } else if lhs == ulongType || rhs == ulongType {
-                type = ulongType
-            } else if lhsIsUnsigned || rhsIsUnsigned {
-                type = uintType
-            } else {
-                type = intType
-            }
+            type = promotedArithmeticType()
         case .equal, .notEqual, .identityEqual, .notIdentityEqual, .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
             type = boolType
         case .logicalAnd, .logicalOr:
@@ -1466,7 +1440,9 @@ extension ExprTypeChecker {
                 return sema.types.errorType
             }
             if lhs == longType || rhs == longType {
-                type = longType
+                type = op == .downTo
+                    ? nominalRangeType(named: "LongProgression", sema: sema, interner: interner) ?? longType
+                    : longType
             } else if lhs == ulongType || rhs == ulongType {
                 type = ulongType
                 sema.bindings.markULongRangeExpr(id)
@@ -1591,11 +1567,25 @@ extension ExprTypeChecker {
         mergeChain: Bool = false,
         ctx: TypeInferenceContext
     ) -> [SymbolID] {
+        collectScopedOperatorExtensionCandidates(
+            names: names, receiverType: receiverType, argumentType: argumentType, mergeChain: mergeChain, ctx: ctx,
+            requiredModifier: .operatorFunction
+        )
+    }
+
+    func collectScopedOperatorExtensionCandidates(
+        names: [InternedString],
+        receiverType: TypeID,
+        argumentType: TypeID? = nil,
+        mergeChain: Bool = false,
+        ctx: TypeInferenceContext,
+        requiredModifier: SymbolFlags
+    ) -> [SymbolID] {
         names.flatMap { name in
             (mergeChain ? ctx.cachedScopeLookupMergingChain(name) : ctx.cachedScopeLookup(name)).filter { candidate in
                 guard let symbol = ctx.cachedSymbol(candidate),
                       symbol.kind == .function,
-                      symbol.flags.contains(.operatorFunction),
+                      symbol.flags.contains(requiredModifier),
                       let signature = ctx.sema.symbols.functionSignature(for: candidate),
                       let declaredReceiver = signature.receiverType
                 else { return false }
@@ -1896,23 +1886,6 @@ extension ExprTypeChecker {
         guard let (_, symbol) = resolveClassTypeSymbol(type, sema: sema) else {
             return false
         }
-        let kotlinxCoroutinesPkg = [
-            interner.intern("kotlinx"),
-            interner.intern("coroutines"),
-        ]
-        let kotlinCoroutinesPkg = [
-            interner.intern("kotlin"),
-            interner.intern("coroutines"),
-        ]
-        guard symbol.fqName.starts(with: kotlinxCoroutinesPkg)
-            || symbol.fqName.starts(with: kotlinCoroutinesPkg) else {
-            return false
-        }
-        let typeName = interner.resolve(symbol.name)
-        return typeName == "CoroutineContext"
-            || typeName == "CoroutineDispatcher"
-            || typeName == "CoroutineName"
-            || typeName == "CoroutineExceptionHandler"
-            || typeName == "Job"
+        return KnownCompilerNames(interner: interner).isCoroutineContextLikeSymbol(symbol)
     }
 }

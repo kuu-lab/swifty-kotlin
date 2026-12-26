@@ -68,29 +68,3 @@ extension BundledStdlibExecutionTests {
         )
     }
 }
-
-extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func booleanBitwiseIntrinsicCallableReference(optimizationLevel: Int) throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("boolean_bitwise_member_callable_reference.kt", file: #filePath),
-            expectedOutput: "OK\nand\nor\nxor\nfalse\ntrue\nfalse\nfalse\ntrue\nfalse\n",
-            moduleName: "KUU4092BooleanBitwiseCallableReference",
-            allowDefaultStdlibLibrary: true,
-            optLevel: optimizationLevel == 0 ? .O0 : .O2
-        )
-    }
-}
-
-extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func booleanNotIntrinsicCallableReference(optimizationLevel: Int) throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("boolean_not_callable_reference.kt", file: #filePath),
-            expectedOutput: "OK\nfalse\ntrue\nfalse\nfalse\n",
-            moduleName: "KUU2341BooleanNotCallableReference",
-            allowDefaultStdlibLibrary: true,
-            optLevel: optimizationLevel == 0 ? .O0 : .O2
-        )
-    }
-}

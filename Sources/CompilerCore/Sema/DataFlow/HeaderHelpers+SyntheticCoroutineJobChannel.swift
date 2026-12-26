@@ -85,33 +85,24 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        registerSyntheticObjectProperty(
-            ownerSymbol: jobSymbol,
-            ownerType: jobType,
-            name: "isActive",
-            propertyType: types.booleanType,
-            externalLinkName: "kk_job_is_active",
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticObjectProperty(
-            ownerSymbol: jobSymbol,
-            ownerType: jobType,
-            name: "isCompleted",
-            propertyType: types.booleanType,
-            externalLinkName: "kk_job_is_completed",
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticObjectProperty(
-            ownerSymbol: jobSymbol,
-            ownerType: jobType,
-            name: "isCancelled",
-            propertyType: types.booleanType,
-            externalLinkName: "kk_job_is_cancelled",
-            symbols: symbols,
-            interner: interner
-        )
+        // Job.kt supplies these runtime-linked property declarations when
+        // bundled; synthesize only the stdlib-free surface.
+        let jobFQName = coroutinesPkg + [interner.intern("Job")]
+        for (name, link) in [
+            ("isActive", "kk_job_is_active"),
+            ("isCompleted", "kk_job_is_completed"),
+            ("isCancelled", "kk_job_is_cancelled"),
+        ] where !bundledIndex.contains(ownerFQName: jobFQName, name: interner.intern(name), arity: 0) {
+            registerSyntheticObjectProperty(
+                ownerSymbol: jobSymbol,
+                ownerType: jobType,
+                name: name,
+                propertyType: types.booleanType,
+                externalLinkName: link,
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         let completableJobType = (bundledIndex.containsNominal(fqName: coroutinesPkg + [interner.intern("CompletableJob")])
             || symbols.lookup(fqName: coroutinesPkg + [interner.intern("CompletableJob")]) != nil)
