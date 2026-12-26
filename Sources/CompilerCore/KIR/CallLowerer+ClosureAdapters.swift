@@ -1152,13 +1152,17 @@ extension CallLowerer {
         // Worker.execute has an explicit receiver followed by:
         // (mode, producer, job). The runtime ABI expects both lambdas as
         // (fnPtr, closureRaw) pairs.
-        if externalLinkName == "kk_worker_execute",
-           loweredArguments.count == originalArgs.count + 1,
-           originalArgs.count == 3
+        if (externalLinkName == "kk_worker_execute"
+                && loweredArguments.count == originalArgs.count + 1
+                && originalArgs.count == 3)
+            || (externalLinkName == "kk_worker_execute"
+                && loweredArguments.count == originalArgs.count
+                && originalArgs.count == 4)
         {
+            let producerIndex = originalArgs.count - 2
             let producerArgs = makeClosureThunkExpandedArguments(
                 loweredArgID: loweredArguments[2],
-                argExprID: originalArgs[1].expr,
+                argExprID: originalArgs[producerIndex].expr,
                 sema: sema,
                 arena: arena,
                 interner: interner,
@@ -1166,29 +1170,7 @@ extension CallLowerer {
             )
             let jobArgs = makeCollectionHOFExpandedArguments(
                 loweredArgID: loweredArguments[3],
-                argExprID: originalArgs[2].expr,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            return [loweredArguments[0], loweredArguments[1]] + producerArgs + jobArgs
-        }
-        if externalLinkName == "kk_worker_execute",
-           loweredArguments.count == originalArgs.count,
-           originalArgs.count == 4
-        {
-            let producerArgs = makeClosureThunkExpandedArguments(
-                loweredArgID: loweredArguments[2],
-                argExprID: originalArgs[2].expr,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            let jobArgs = makeCollectionHOFExpandedArguments(
-                loweredArgID: loweredArguments[3],
-                argExprID: originalArgs[3].expr,
+                argExprID: originalArgs[producerIndex + 1].expr,
                 sema: sema,
                 arena: arena,
                 interner: interner,
