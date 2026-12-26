@@ -831,13 +831,9 @@ extension ExprLowerer {
                     interner: interner,
                     instructions: &instructions
                 )
-                let ownerType = sema.types.make(.classType(ClassType(
-                    classSymbol: ownerSymbol,
-                    args: [],
-                    nullability: .nonNull
-                )))
-                let receiver = arena.appendExpr(.symbolRef(ownerSymbol), type: ownerType)
-                instructions.append(.constValue(result: receiver, value: .symbolRef(ownerSymbol)))
+                let receiver = emitObjectReference(
+                    ownerSymbol, sema: sema, arena: arena, instructions: &instructions
+                )
                 let resultType = boundType
                     ?? sema.symbols.propertyType(for: symbol)
                     ?? sema.types.anyType
