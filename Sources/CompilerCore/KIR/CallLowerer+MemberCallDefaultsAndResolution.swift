@@ -393,8 +393,7 @@ extension CallLowerer {
             MemberDispatchKey(
                 receiverKind: $0,
                 memberName: fallbackName,
-                arity: callArgumentCount,
-                lambdaShape: hasHOFLambdaArg ? .hofLambda : .none
+                arity: callArgumentCount
             )
         }
 
@@ -588,7 +587,6 @@ extension CallLowerer {
                 receiverExpr: receiverExpr,
                 receiverType: receiverType,
                 argumentCount: callArgumentCount,
-                hasHOFLambdaArg: hasHOFLambdaArg,
                 sema: sema,
                 interner: interner
             ) {
@@ -669,7 +667,6 @@ extension CallLowerer {
             // one and would misroute a one-arg `add` to `__kk_*_add_at`.
             argumentCount: callArgumentCount,
             sourceArgumentCount: callArgumentCount,
-            hasHOFLambdaArg: hasHOFLambdaArg,
             sema: sema,
             interner: interner
         ) {
