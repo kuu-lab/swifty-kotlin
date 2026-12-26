@@ -620,7 +620,37 @@ private class SearchRank(val value: Int) : Comparable<SearchRank> {
 
 private class SearchRow(val rank: SearchRank?)
 
+private class BinarySearchSizeObserved(private val baseSize: Int, private val mode: Int): AbstractList<Int>() {
+    var trace = ""
+    private var reads = 0
+    override val size: Int get() {
+        trace += "size;"
+        if (mode == 1) error("size")
+        if (reads++ > 0 && mode == 2) return baseSize + 1
+        return baseSize
+    }
+    override fun get(index: Int): Int {
+        trace += "get$index;"
+        return index
+    }
+}
+
 private fun caseDeclaredListBinarySearchByJvm() {
+    for (mode in 0..2) {
+        val p: List<Int> = BinarySearchSizeObserved(3, mode)
+        val observed = p as BinarySearchSizeObserved
+        try { println(p.binarySearch(fromIndex = 4, toIndex = 2) { it.compareTo(1) }) }
+        catch (e: Exception) { println(e.message) }
+        println(observed.trace)
+        val q: List<Int> = BinarySearchSizeObserved(3, mode)
+        val observedBy = q as BinarySearchSizeObserved
+        try { println(q.binarySearchBy(1, fromIndex = 0, toIndex = 7) { it }) }
+        catch (e: Exception) { println(e.message) }
+        println(observedBy.trace)
+    }
+    val virtual: List<Int> = BinarySearchSizeObserved(Int.MAX_VALUE, 0)
+    println(virtual.binarySearch(fromIndex = Int.MAX_VALUE - 2, toIndex = Int.MAX_VALUE) { it.compareTo(Int.MAX_VALUE - 1) })
+    println((virtual as BinarySearchSizeObserved).trace)
     val values = listOf(SearchRow(null), SearchRow(SearchRank(3)), SearchRow(SearchRank(7)))
     val select: (SearchRow) -> SearchRank? = { it.rank }
     println(values.binarySearchBy(selector = select, toIndex = 3, key = SearchRank(7), fromIndex = 1))
