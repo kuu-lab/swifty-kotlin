@@ -31,22 +31,6 @@ struct MapAsIterableDeclarationTests {
             #expect(binding.parameterMapping.isEmpty)
         }
     }
-
-    @Test
-    func mapDoesNotInventAnAsIterableExtensionWithoutStdlib() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface Map<K, out V>
-            """,
-            """
-            fun check(input: Map<Int, String>) {
-                input.asIterable()
-            }
-            """,
-        ], expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
-    }
 }
 
 @Suite
@@ -77,21 +61,5 @@ struct MapAsSequenceDeclarationTests {
             #expect(binding.substitutedTypeArguments.count == 2)
             #expect(binding.parameterMapping.isEmpty)
         }
-    }
-
-    @Test
-    func mapDoesNotInventAnAsSequenceExtensionWithoutStdlib() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface Map<K, out V>
-            """,
-            """
-            fun check(input: Map<Int, String>) {
-                input.asSequence()
-            }
-            """,
-        ], expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
     }
 }

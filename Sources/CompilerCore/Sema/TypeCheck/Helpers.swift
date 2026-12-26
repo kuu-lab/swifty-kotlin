@@ -760,7 +760,7 @@ struct TypeCheckHelpers {
              knownNames.zip, knownNames.combine, knownNames.merge:
             guard argumentCount == 1 || argumentCount == 2 else { return nil }
             return sema.types.nullableAnyType
-        case knownNames.toList, knownNames.first:
+        case knownNames.toList:
             guard argumentCount == 0 || argumentCount == 1 else { return nil }
             return sema.types.anyType
         default:
@@ -1082,31 +1082,20 @@ struct TypeCheckHelpers {
                        symbolID == sema.types.kClassInterfaceSymbol
                         || sym.fqName == [interner.intern("kotlin"), interner.intern("reflect"), interner.intern("KClass")]
                     {
-                        if let firstArg = resolvedArgs.first {
-                            switch firstArg {
-                            case .star, .in, .out:
-                                let result = sema.types.make(.classType(ClassType(
-                                    classSymbol: symbolID,
-                                    args: resolvedArgs,
-                                    nullability: nullability
-                                )))
-                                validateTypeArgumentBoundsForTypeCheck(result, sema: sema, diagnostics: diagnostics, range: usageRange)
-                                return result
-                            case .invariant:
-                                break
-                            }
-                        }
-                        let argumentType: TypeID = if let firstArg = resolvedArgs.first {
-                            switch firstArg {
-                            case let .invariant(t):
-                                t
-                            case .star:
-                                sema.types.anyType
-                            case let .out(t), let .in(t):
-                                t
-                            }
-                        } else {
-                            sema.types.anyType
+                        let argumentType: TypeID
+                        switch resolvedArgs.first {
+                        case .some(.star), .some(.in), .some(.out):
+                            let result = sema.types.make(.classType(ClassType(
+                                classSymbol: symbolID,
+                                args: resolvedArgs,
+                                nullability: nullability
+                            )))
+                            validateTypeArgumentBoundsForTypeCheck(result, sema: sema, diagnostics: diagnostics, range: usageRange)
+                            return result
+                        case let .some(.invariant(t)):
+                            argumentType = t
+                        case nil:
+                            argumentType = sema.types.anyType
                         }
                         let kClassType = sema.types.makeKClassType(argument: argumentType, nullability: nullability)
                         validateTypeArgumentBoundsForTypeCheck(kClassType, sema: sema, diagnostics: diagnostics, range: usageRange)

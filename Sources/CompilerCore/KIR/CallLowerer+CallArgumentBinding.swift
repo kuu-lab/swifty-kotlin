@@ -98,14 +98,9 @@ extension CallLowerer {
                 guard let parameter = sourceParameter else {
                     preconditionFailure("Lean forwarded a missing reified source type parameter")
                 }
-                let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: parameter.symbol)
-                let tokenExpr: KIRExprID
-                if let capturedToken = driver.ctx.localValue(for: tokenSymbol) {
-                    tokenExpr = capturedToken
-                } else {
-                    tokenExpr = arena.appendExpr(.symbolRef(tokenSymbol), type: intType)
-                    instructions.append(.constValue(result: tokenExpr, value: .symbolRef(tokenSymbol)))
-                }
+                let tokenExpr = lowerReifiedTypeToken(
+                    parameter.symbol, tokenType: intType, arena: arena, instructions: &instructions
+                )
                 if tokenAction == .forwardNullableParameter {
                     arguments.append(RuntimeTypeCheckToken.emitNullableToken(
                         tokenExpr, sema: sema, interner: interner, arena: arena, instructions: &instructions

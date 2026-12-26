@@ -37,15 +37,39 @@ private let runtimeSystemProperties: [String: String] = {
     ]
 }()
 
-private final class RuntimeSystemPropertyState: @unchecked Sendable {
-    let lock = NSLock()
+final class RuntimeSystemPropertyState: @unchecked Sendable {
+    private let lock = NSLock()
     // Java String keys compare exact UTF-16 code units, not Swift's
     // canonically equivalent grapheme clusters.
-    var overrides: [[UInt16]: String] = [:]
-    var cleared: Set<[UInt16]> = []
+    private var overrides: [[UInt16]: String] = [:]
+    private var cleared: Set<[UInt16]> = []
+
+    func value(_ propertyKey: [UInt16], propertyName: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return currentValueLocked(propertyKey, propertyName: propertyName)
+    }
+
+    func set(_ propertyKey: [UInt16], propertyName: String, value: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        let previous = currentValueLocked(propertyKey, propertyName: propertyName)
+        overrides[propertyKey] = value
+        cleared.remove(propertyKey)
+        return previous
+    }
+
+    func clear(_ propertyKey: [UInt16], propertyName: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        let previous = currentValueLocked(propertyKey, propertyName: propertyName)
+        overrides.removeValue(forKey: propertyKey)
+        cleared.insert(propertyKey)
+        return previous
+    }
 
     /// Call while holding lock; preserve Java's exact UTF-16 state keys.
-    func currentValueLocked(_ propertyKey: [UInt16], propertyName: String) -> String? {
+    private func currentValueLocked(_ propertyKey: [UInt16], propertyName: String) -> String? {
         if cleared.contains(propertyKey) {
             nil
         } else {
@@ -136,9 +160,7 @@ public func __kk_system_getProperty(_ propertyNameRaw: Int) -> Int {
         return runtimeNullSentinelInt
     }
     let propertyKey = runtimeKotlinStringUTF16CodeUnits(propertyName)
-    runtimeSystemPropertyState.lock.lock()
-    let value: String? = runtimeSystemPropertyState.currentValueLocked(propertyKey, propertyName: propertyName)
-    runtimeSystemPropertyState.lock.unlock()
+    let value = runtimeSystemPropertyState.value(propertyKey, propertyName: propertyName)
     guard let value else { return runtimeNullSentinelInt }
     return runtimeMakeStringRaw(value)
 }
@@ -152,11 +174,7 @@ public func __kk_system_setProperty(_ propertyNameRaw: Int, _ valueRaw: Int) -> 
     }
 
     let propertyKey = runtimeKotlinStringUTF16CodeUnits(propertyName)
-    runtimeSystemPropertyState.lock.lock()
-    let previous: String? = runtimeSystemPropertyState.currentValueLocked(propertyKey, propertyName: propertyName)
-    runtimeSystemPropertyState.overrides[propertyKey] = value
-    runtimeSystemPropertyState.cleared.remove(propertyKey)
-    runtimeSystemPropertyState.lock.unlock()
+    let previous = runtimeSystemPropertyState.set(propertyKey, propertyName: propertyName, value: value)
 
     guard let previous else { return runtimeNullSentinelInt }
     return runtimeMakeStringRaw(previous)
@@ -169,11 +187,7 @@ public func __kk_system_clearProperty(_ propertyNameRaw: Int) -> Int {
     }
 
     let propertyKey = runtimeKotlinStringUTF16CodeUnits(propertyName)
-    runtimeSystemPropertyState.lock.lock()
-    let previous: String? = runtimeSystemPropertyState.currentValueLocked(propertyKey, propertyName: propertyName)
-    runtimeSystemPropertyState.overrides.removeValue(forKey: propertyKey)
-    runtimeSystemPropertyState.cleared.insert(propertyKey)
-    runtimeSystemPropertyState.lock.unlock()
+    let previous = runtimeSystemPropertyState.clear(propertyKey, propertyName: propertyName)
 
     guard let previous else { return runtimeNullSentinelInt }
     return runtimeMakeStringRaw(previous)
