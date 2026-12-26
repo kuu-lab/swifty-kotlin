@@ -352,17 +352,37 @@ public func kk_sequence_elementAtOrNull(_ seqRaw: Int, _ index: Int) -> Int {
     return elements[index]
 }
 
+/// Use Swift's optional to distinguish an absent index from a present Kotlin null handle.
+private func runtimeFindSequenceElement(
+    _ seqRaw: Int,
+    at index: Int,
+    caller: StaticString,
+    outThrown: UnsafeMutablePointer<Int>?
+) -> Int? {
+    guard index >= 0 else { return nil }
+    var currentIndex = 0
+    var result: Int?
+    runtimeTraverseSequenceSource(seqRaw, caller: caller, outThrown: outThrown) { element in
+        if currentIndex == index {
+            result = element
+            return false
+        }
+        currentIndex += 1
+        return true
+    }
+    return result
+}
+
 @_cdecl("kk_sequence_elementAt")
 public func kk_sequence_elementAt(_ seqRaw: Int, _ index: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        guard elements.indices.contains(index) else {
-            outThrown?.pointee = runtimeAllocateIndexOutOfBoundsException(
-                message: "Sequence index \(index) out of bounds for length \(elements.count)."
-            )
-            return runtimeNullSentinelInt
-        }
-        return elements[index]
+        let element = runtimeFindSequenceElement(seqRaw, at: index, caller: #function, outThrown: outThrown)
+        if let outThrown, outThrown.pointee != 0 { return runtimeNullSentinelInt }
+        if let element { return element }
+        outThrown?.pointee = runtimeAllocateIndexOutOfBoundsException(
+            message: "Sequence doesn't contain element at index \(index)."
+        )
+        return runtimeNullSentinelInt
     }
 }
 
@@ -375,10 +395,9 @@ public func kk_sequence_elementAtOrElse(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        if elements.indices.contains(index) {
-            return elements[index]
-        }
+        let element = runtimeFindSequenceElement(seqRaw, at: index, caller: #function, outThrown: outThrown)
+        if let outThrown, outThrown.pointee != 0 { return runtimeNullSentinelInt }
+        if let element { return element }
         let defaultValue = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
         var thrown = 0
         let result = defaultValue(closureRaw, index, &thrown)
@@ -390,10 +409,29 @@ public func kk_sequence_elementAtOrElse(
     }
 }
 
+/// The old nil-channel callers retain their existing internal panic contract.
+private func runtimeSequenceMaterializeTerminalValues(
+    _ seqRaw: Int, caller: StaticString, outThrown: UnsafeMutablePointer<Int>?
+) -> [RuntimeValue]? {
+    guard let outThrown else {
+        return runtimeSequenceSourceValuesOrPanic(from: seqRaw, caller: caller)
+    }
+    guard let values = runtimeSequenceSourceValuesOrThrow(
+        from: seqRaw, caller: caller, outThrown: outThrown
+    ), outThrown.pointee == 0 else { return nil }
+    return values
+}
+
 @_cdecl("kk_sequence_toMutableList")
-public func kk_sequence_toMutableList(_ seqRaw: Int) -> Int {
-    let values = runtimeSequenceSourceValuesOrPanic(from: seqRaw, caller: #function)
-    return registerRuntimeObject(RuntimeListBox(values: values))
+public func kk_sequence_toMutableList(
+    _ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
+        guard let values = runtimeSequenceMaterializeTerminalValues(seqRaw, caller: #function, outThrown: outThrown) else {
+            return runtimeNullSentinelInt
+        }
+        return registerRuntimeObject(RuntimeListBox(values: values))
+    }
 }
 
 @_cdecl("kk_sequence_toMutableSet")
@@ -427,28 +465,34 @@ public func kk_sequence_toCollection(_ seqRaw: Int, _ destRaw: Int) -> Int {
 }
 
 @_cdecl("kk_sequence_unzip")
-public func kk_sequence_unzip(_ seqRaw: Int) -> Int {
-    let elements = runtimeSequenceSourceValuesOrPanic(from: seqRaw, caller: #function)
-    var firstValues: [RuntimeValue] = []
-    var secondValues: [RuntimeValue] = []
-    firstValues.reserveCapacity(elements.count)
-    secondValues.reserveCapacity(elements.count)
-    for pairValue in elements {
-        let pairRaw = pairValue.legacyRawValue
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: pairRaw),
-              let pairBox = tryCast(ptr, to: RuntimePairBox.self)
-        else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid Pair handle in \(#function)")
+public func kk_sequence_unzip(
+    _ seqRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
+        guard let elements = runtimeSequenceMaterializeTerminalValues(seqRaw, caller: #function, outThrown: outThrown) else {
+            return runtimeNullSentinelInt
         }
-        firstValues.append(pairBox.firstValue)
-        secondValues.append(pairBox.secondValue)
+        var firstValues: [RuntimeValue] = []
+        var secondValues: [RuntimeValue] = []
+        firstValues.reserveCapacity(elements.count)
+        secondValues.reserveCapacity(elements.count)
+        for pairValue in elements {
+            let pairRaw = pairValue.legacyRawValue
+            guard let ptr = UnsafeMutableRawPointer(bitPattern: pairRaw),
+                  let pairBox = tryCast(ptr, to: RuntimePairBox.self)
+            else {
+                fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid Pair handle in \(#function)")
+            }
+            firstValues.append(pairBox.firstValue)
+            secondValues.append(pairBox.secondValue)
+        }
+        let firstList = registerRuntimeObject(RuntimeListBox(values: firstValues))
+        let secondList = registerRuntimeObject(RuntimeListBox(values: secondValues))
+        return runtimePairNew(
+            firstValue: RuntimeValue(raw: firstList),
+            secondValue: RuntimeValue(raw: secondList)
+        )
     }
-    let firstList = registerRuntimeObject(RuntimeListBox(values: firstValues))
-    let secondList = registerRuntimeObject(RuntimeListBox(values: secondValues))
-    return runtimePairNew(
-        firstValue: RuntimeValue(raw: firstList),
-        secondValue: RuntimeValue(raw: secondList)
-    )
 }
 
 

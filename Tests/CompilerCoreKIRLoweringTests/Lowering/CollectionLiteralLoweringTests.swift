@@ -6,8 +6,8 @@ import Testing
 
 @Suite
 struct CollectionLiteralLoweringTests {
-    @Test(arguments: ["empty", "capacity", "copy"])
-    func sourceArrayListConstructorsExcludeAllocatedReceiver(kind: String) throws {
+    @Test(arguments: ["empty", "capacity", "copy"], [false, true])
+    func sourceArrayListConstructorsExcludeAllocatedReceiver(kind: String, capturesThrown: Bool) throws {
         let interner = StringInterner()
         let arena = KIRArena()
         let (ctx, types, symbols) = makeKIRContextWithSema(interner: interner)
@@ -32,18 +32,24 @@ struct CollectionLiteralLoweringTests {
         symbols.setFunctionSignature(FunctionSignature(
             parameterTypes: kind == "empty" ? [] : [argumentType], returnType: ownerType
         ), for: constructor)
+        let thrown = capturesThrown ? arena.appendTemporary(type: types.nullableAnyType) : nil
         let (module, declID) = makeModule(body: [
             .call(symbol: constructor, callee: interner.intern("<init>"),
                   arguments: kind == "empty" ? [receiver] : [receiver, argument],
-                  result: result, canThrow: true),
+                  result: result, canThrow: true, thrownResult: thrown),
             .returnUnit,
         ], interner: interner, arena: arena)
         try runPass(module: module, kirCtx: ctx)
-        let args = try #require(loweringCalls(in: bodyInDecl(declID, module: module)).first {
+        let call = try #require(loweringCalls(in: bodyInDecl(declID, module: module)).first {
             $0.result == result
-        }?.arguments)
-        if kind != "empty" { #expect(args == [argument]) }
-        #expect(!args.contains(receiver))
+        })
+        if kind != "empty" { #expect(call.arguments == [argument]) }
+        #expect(!call.arguments.contains(receiver))
+        if kind == "copy" {
+            #expect(interner.resolve(call.callee) == "__kk_collection_toArrayList")
+            #expect(call.canThrow)
+            #expect(call.thrownResult == thrown)
+        }
     }
 
     @Test(arguments: [false, true])

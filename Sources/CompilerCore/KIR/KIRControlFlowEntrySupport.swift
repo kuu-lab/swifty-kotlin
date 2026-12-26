@@ -110,43 +110,23 @@ public enum ExecutableEntryPointSelector {
         symbols: SymbolTable?,
         entryPointFQName: String?
     ) -> SymbolID? {
-        selectWithLean(
-            ast: ast,
-            bindings: bindings,
-            arena: arena,
-            interner: interner,
-            symbols: symbols,
-            entryPointFQName: entryPointFQName
-        )
-    }
-
-    private static func selectWithLean(
-        ast: ASTModule,
-        bindings: BindingTable,
-        arena: KIRArena,
-        interner: StringInterner,
-        symbols: SymbolTable?,
-        entryPointFQName: String?
-    ) -> SymbolID? {
         let explicitBytes = Array((entryPointFQName ?? "").utf8)
-        guard explicitBytes.count < 65536 else {
-            preconditionFailure("Entry-point name is too large for the Lean encoding")
-        }
-        var bytes: [UInt8] = [
-            UInt8(explicitBytes.count & 0xff),
-            UInt8((explicitBytes.count >> 8) & 0xff),
-        ]
-        bytes.append(contentsOf: explicitBytes)
+        var bytes: [UInt8] = []
         var candidateSymbols: [SymbolID?] = []
 
-        func appendLengthPrefixed(_ value: [UInt8]) {
+        func appendLengthPrefixed(_ value: [UInt8], isExplicitName: Bool = false) {
             guard value.count < 65536 else {
+                if isExplicitName {
+                    preconditionFailure("Entry-point name is too large for the Lean encoding")
+                }
                 preconditionFailure("Entry-point candidate name is too large for the Lean encoding")
             }
             bytes.append(UInt8(value.count & 0xff))
             bytes.append(UInt8((value.count >> 8) & 0xff))
             bytes.append(contentsOf: value)
         }
+
+        appendLengthPrefixed(explicitBytes, isExplicitName: true)
 
         for file in ast.sortedFiles {
             for declID in file.topLevelDecls {
