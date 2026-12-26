@@ -616,33 +616,17 @@ extension KIRLoweringDriver {
                         classSlots[ordinal][name].map { (propertySymbol, $0) }
                     }
                 )
-                if let selectedBinding = entryConstructorBindings[ordinal] {
+                let selectedBinding = entryConstructorBindings[ordinal]
+                if let constructorSymbol = selectedBinding?.chosenCallee ?? primaryConstructorSymbol {
                     let providedArguments = entry.constructorArgs.map {
                         lowerExpr($0.expr, shared: shared, emit: &body)
                     }
                     emitEnumEntryConstructorInitialization(
-                        constructorSymbol: selectedBinding.chosenCallee,
+                        constructorSymbol: constructorSymbol,
                         arguments: entry.constructorArgs,
                         providedArguments: providedArguments,
-                        binding: selectedBinding,
-                        primaryConstructorSymbol: primaryConstructorSymbol,
-                        classDecl: classDecl,
-                        ownerSymbol: ownerSymbol,
-                        classSlots: classSlots[ordinal],
-                        storedProperties: storedProperties,
-                        shared: shared,
-                        body: &body
-                    )
-                } else if let primaryConstructorSymbol {
-                    let providedArguments = entry.constructorArgs.map {
-                        lowerExpr($0.expr, shared: shared, emit: &body)
-                    }
-                    emitEnumEntryConstructorInitialization(
-                        constructorSymbol: primaryConstructorSymbol,
-                        arguments: entry.constructorArgs,
-                        providedArguments: providedArguments,
-                        binding: CallBinding(
-                            chosenCallee: primaryConstructorSymbol,
+                        binding: selectedBinding ?? CallBinding(
+                            chosenCallee: constructorSymbol,
                             substitutedTypeArguments: [],
                             parameterMapping: argumentMappings[ordinal]
                         ),
@@ -1188,25 +1172,16 @@ extension KIRLoweringDriver {
                     newLocations.append(location)
                 }
 
-                guard let context = guardStack.last ?? nil else {
-                    append(.call(
-                        symbol: symbol,
-                        callee: name,
-                        arguments: [],
-                        result: result,
-                        canThrow: true
-                    ))
-                    return
-                }
-
+                let context = guardStack.last ?? nil
                 append(.call(
                     symbol: symbol,
                     callee: name,
                     arguments: [],
                     result: result,
                     canThrow: true,
-                    thrownResult: context.exceptionSlot
+                    thrownResult: context?.exceptionSlot
                 ))
+                guard let context else { return }
                 let unknownType = arena.appendExpr(.intLiteral(0), type: intType)
                 append(.constValue(result: unknownType, value: .intLiteral(0)))
                 append(.copy(from: unknownType, to: context.exceptionTypeSlot))
