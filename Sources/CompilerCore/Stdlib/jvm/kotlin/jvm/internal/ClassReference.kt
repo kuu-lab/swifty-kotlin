@@ -135,11 +135,11 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
     }
     override val objectInstance: T? get() {
         if ((flags and 448) != 320 && !isCompanion) return null
-        for (memberField in __jvmDeclaredFields(jClass)) if ((memberField as java.lang.reflect.Field).getName() == "INSTANCE") return (memberField as java.lang.reflect.Field).get(null) as T?
+        for (memberField in jClass.getDeclaredFields()) if ((memberField as java.lang.reflect.Field).getName() == "INSTANCE") return (memberField as java.lang.reflect.Field).get(null) as T?
         if (isCompanion) {
             val outerName = __jvmClassName(jClass).substringBeforeLast("$")
             val outer = __jvmLoadClass(outerName, false, __jvmClassLoader(jClass))
-            for (memberField in __jvmDeclaredFields(outer)) if ((memberField as java.lang.reflect.Field).getName() == __jvmClassSimpleName(jClass)) return (memberField as java.lang.reflect.Field).get(null) as T?
+            for (memberField in (outer as java.lang.Class<*>).getDeclaredFields()) if ((memberField as java.lang.reflect.Field).getName() == __jvmClassSimpleName(jClass)) return (memberField as java.lang.reflect.Field).get(null) as T?
         }
         return null
     }
@@ -198,7 +198,7 @@ private fun collectMembers(owner: Any, inherited: Boolean, result: MutableList<K
         }
     }
     // Bridges are not separate Kotlin members, but suppress overridden ancestors.
-    for (method in __jvmDeclaredMethods(owner)) {
+    for (method in (owner as java.lang.Class<*>).getDeclaredMethods()) {
         if (((method as java.lang.reflect.Executable).getModifiers() and 10) == 0) signatures.add(memberKey((method as java.lang.reflect.Method).getName() + executableDescriptor(method)))
     }
     val parent = (owner as java.lang.Class<*>).getSuperclass()

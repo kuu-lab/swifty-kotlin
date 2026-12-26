@@ -232,7 +232,7 @@ internal fun executableDescriptor(method: Any, constructor: Boolean = false): St
 internal fun hasMethod(owner: Any, signature: String): Boolean {
     var current: Any? = owner
     while (current != null) {
-        for (method in __jvmDeclaredMethods(current!!)) {
+        for (method in (current!! as java.lang.Class<*>).getDeclaredMethods()) {
             if ((method as java.lang.reflect.Method).getName() + executableDescriptor(method) == signature) return true
         }
         current = (current!! as java.lang.Class<*>).getSuperclass()
@@ -242,7 +242,7 @@ internal fun hasMethod(owner: Any, signature: String): Boolean {
 internal fun findMethod(owner: Any, signature: String): Any {
     var current: Any? = owner
     while (current != null) {
-        for (method in __jvmDeclaredMethods(current!!)) {
+        for (method in (current!! as java.lang.Class<*>).getDeclaredMethods()) {
             if ((method as java.lang.reflect.Method).getName() + executableDescriptor(method) == signature) { __jvmSetAccessible(method, true); return method }
         }
         current = (current!! as java.lang.Class<*>).getSuperclass()
@@ -256,7 +256,7 @@ internal fun expandAnnotations(annotations: Array<Annotation>): List<Annotation>
         if (annotation is kotlin.Metadata) continue
         val type = (annotation as java.lang.annotation.Annotation).annotationType()
         var expanded = false
-        for (method in __jvmDeclaredMethods(type)) {
+        for (method in (type as java.lang.Class<*>).getDeclaredMethods()) {
             if ((method as java.lang.reflect.Method).getName() != "value") continue
             val returnType = (method as java.lang.reflect.Method).getReturnType()
             if (!(returnType as java.lang.Class<*>).isArray()) continue

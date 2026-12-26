@@ -162,10 +162,7 @@ fun __jvmMonitorExit(lock: Any) {}
 fun __jvmClassName(type: Any): String = null!!
 fun __jvmClassSimpleName(type: Any): String = null!!
 fun __jvmClassModifiers(type: Any): Int = 0
-fun __jvmDeclaredMethods(type: Any): Array<Any> = null!!
-fun __jvmPublicMethods(type: Any): Array<Any> = null!!
 fun __jvmDeclaredConstructors(type: Any): Array<Any> = null!!
-fun __jvmDeclaredFields(type: Any): Array<Any> = null!!
 fun __jvmClassLoader(type: Any): Any? = null
 fun __jvmClassIsPrimitive(type: Any): Boolean = false
 fun __jvmClassIsLocal(type: Any): Boolean = false

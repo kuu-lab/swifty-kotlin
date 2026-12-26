@@ -1001,31 +1001,10 @@
     "kind": "virtual"
   },
   {
-    "symbol": "__jvmDeclaredMethods",
-    "owner": "java/lang/Class",
-    "name": "getDeclaredMethods",
-    "descriptor": "()[Ljava/lang/reflect/Method;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmPublicMethods",
-    "owner": "java/lang/Class",
-    "name": "getMethods",
-    "descriptor": "()[Ljava/lang/reflect/Method;",
-    "kind": "virtual"
-  },
-  {
     "symbol": "__jvmDeclaredConstructors",
     "owner": "java/lang/Class",
     "name": "getDeclaredConstructors",
     "descriptor": "()[Ljava/lang/reflect/Constructor;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmDeclaredFields",
-    "owner": "java/lang/Class",
-    "name": "getDeclaredFields",
-    "descriptor": "()[Ljava/lang/reflect/Field;",
     "kind": "virtual"
   },
   {

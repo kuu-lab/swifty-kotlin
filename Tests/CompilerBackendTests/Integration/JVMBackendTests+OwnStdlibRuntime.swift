@@ -672,6 +672,41 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibDeclaredMemberArraysPreserveOverloadAndFieldIdentity() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            """
+            import kotlin.reflect.*
+            import kotlin.reflect.full.*
+            object Singleton
+            class Container { companion object }
+            class Sample(@JvmField val count: Int) {
+                fun call(value: Int): String = "int:" + value
+                fun call(value: String): String = "text:" + value
+            }
+            fun main() {
+                println(Singleton::class.objectInstance === Singleton)
+                println(Container.Companion::class.objectInstance === Container.Companion)
+                println(Sample::class.members.first { it.name == "count" }.call(Sample(7)))
+                val target = Sample::class.members.filter { it.name == "call" }
+                println(target.size)
+                val results = mutableListOf<String>()
+                for (member in target) {
+                    // Resolve overloaded method via its return from a known applicable invocation.
+                    try { results.add(member.call(Sample(7), 3) as String) } catch (_: IllegalArgumentException) { results.add(member.call(Sample(7), "x") as String) }
+                }
+                println(results.sorted().joinToString("|"))
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ProbeKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "true\ntrue\n7\n2\nint:3|text:x\n")
+        }
+    }
+
+    @Test
     func ownStdlibOrdinaryClassAnnotationAndNestedClasses() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in

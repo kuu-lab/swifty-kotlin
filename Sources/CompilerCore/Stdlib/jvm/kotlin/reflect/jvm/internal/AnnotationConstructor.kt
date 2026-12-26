@@ -4,7 +4,7 @@ import kotlin.reflect.KClass
 import kotlin.jvm.java
 internal fun constructAnnotation(type: Any, arguments: Map<String, Any?>): Any {
     val values = mutableMapOf<String, Any?>()
-    for (method in __jvmDeclaredMethods(type)) {
+    for (method in (type as java.lang.Class<*>).getDeclaredMethods()) {
         val name = (method as java.lang.reflect.Method).getName()
         val value = if (arguments.containsKey(name)) arguments[name] else (method as java.lang.reflect.Method).getDefaultValue()
         if (value == null) throw IllegalArgumentException("Missing annotation argument: $name")
@@ -30,7 +30,7 @@ private class AnnotationHandler(private val type: Any, private val values: Map<S
         if (name == "equals") {
             val other = args!![0]
             if (other == null || !__jvmClassInstance(type, other)) return false
-            for (member in __jvmDeclaredMethods(type)) {
+            for (member in (type as java.lang.Class<*>).getDeclaredMethods()) {
                 __jvmSetAccessible(member, true)
                 if (!__jvmDeepEquals(values[(member as java.lang.reflect.Method).getName()], invokeMethod(member, other, arrayOf<Any?>()))) return false
             }
@@ -38,7 +38,7 @@ private class AnnotationHandler(private val type: Any, private val values: Map<S
         }
         if (name == "hashCode") {
             var hash = 0
-            for (member in __jvmDeclaredMethods(type)) {
+            for (member in (type as java.lang.Class<*>).getDeclaredMethods()) {
                 val memberName = (member as java.lang.reflect.Method).getName()
                 hash += (127 * memberName.hashCode()) xor (__jvmDeepHash(arrayOf(values[memberName])) - 31)
             }
@@ -47,7 +47,7 @@ private class AnnotationHandler(private val type: Any, private val values: Map<S
         if (name == "toString") {
             val result = StringBuilder("@" + __jvmClassName(type) + "(")
             var first = true
-            for (member in __jvmDeclaredMethods(type)) {
+            for (member in (type as java.lang.Class<*>).getDeclaredMethods()) {
                 if (!first) result.append(", ")
                 first = false
                 val memberName = (member as java.lang.reflect.Method).getName()
