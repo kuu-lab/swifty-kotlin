@@ -881,29 +881,32 @@ extension CodegenRuntimeSupport {
         if let persisted = persistedRuntimeFingerprints(scratchRoot: scratchRoot)[signature] {
             return persisted
         }
-        var payload = ""
+        // Preserve the historical decoded UTF-8 stream and delimiter bytes,
+        // without keeping a second aggregate copy of the entire runtime source.
+        var hasher = StableFNV1a64.Hasher()
         for (module, modulePrefix, files) in runtimeSourceListing(packageRoot: packageRoot) {
             guard let files else {
-                payload.append("\(module)-sources-missing\u{1}")
+                hasher.update(bytes: "\(module)-sources-missing\u{1}".utf8)
                 continue
             }
-            payload.reserveCapacity(payload.count + files.count * 256)
             for fileURL in files {
                 let fullPath = fileURL.standardizedFileURL.path
                 let relativePath = fullPath.hasPrefix(modulePrefix)
                     ? String(fullPath.dropFirst(modulePrefix.count))
                     : fileURL.lastPathComponent
-                payload.append(module)
-                payload.append("/")
-                payload.append(relativePath)
-                payload.append("\u{0}")
+                hasher.update(bytes: module.utf8)
+                hasher.update(bytes: "/".utf8)
+                hasher.update(bytes: relativePath.utf8)
+                hasher.update(bytes: "\u{0}".utf8)
                 if let data = try? Data(contentsOf: fileURL) {
-                    payload.append(String(decoding: data, as: UTF8.self))
+                    // Decode each file separately exactly as before, including
+                    // replacement characters for malformed UTF-8.
+                    hasher.update(bytes: String(decoding: data, as: UTF8.self).utf8)
                 }
-                payload.append("\u{1}")
+                hasher.update(bytes: "\u{1}".utf8)
             }
         }
-        let fingerprint = stableFNV1a64Hex(payload)
+        let fingerprint = hasher.hexString(zeroPadded: false)
         persistRuntimeFingerprint(fingerprint, for: signature, scratchRoot: scratchRoot)
         return fingerprint
     }

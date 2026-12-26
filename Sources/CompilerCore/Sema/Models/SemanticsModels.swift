@@ -86,9 +86,19 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     public static let objectLiteralSynthetic = objectLiteralType
     public static let anonymousFunction = SymbolFlags(rawValue: UInt64(1) << 32)
     public static let localDeclSynthetic = SymbolFlags(rawValue: UInt64(1) << 33)
+    static let importedCompiledKotlinBody = SymbolFlags(rawValue: UInt64(1) << 34)
+    static let importedWithoutKotlinBody = SymbolFlags(rawValue: UInt64(1) << 35)
+    /// Compiler-owned read operator on a source-free builtin array shell.
+    static let arrayReadIntrinsic = SymbolFlags(rawValue: UInt64(1) << 37)
+    /// A language member with a compiler-owned signature, not a compatibility
+    /// stub. It participates in ordinary implicit member lookup.
+    public static let compilerDefinedMember = SymbolFlags(rawValue: UInt64(1) << 38)
 }
 
 extension SymbolFlags {
+    /// An extension declaration whose synthetic shim is never a global short-name recovery candidate.
+    static let requiresLexicalExtensionScope = SymbolFlags(rawValue: UInt64(1) << 36)
+
     init(modifiers: Modifiers) {
         self.init(rawValue: 0)
         if modifiers.contains(.suspend) { insert(.suspendFunction) }
@@ -130,30 +140,16 @@ func isCompatibleExpectActualPair(
 ) -> Bool {
     let isNewExpect = newFlags.contains(.expectDeclaration)
     let isNewActual = newFlags.contains(.actualDeclaration)
-    guard isNewExpect != isNewActual else {
-        return false
-    }
-
     let hasExistingExpect = existing.flags.contains(.expectDeclaration)
     let hasExistingActual = existing.flags.contains(.actualDeclaration)
-    guard hasExistingExpect != hasExistingActual else {
-        return false
-    }
+    guard isNewExpect != isNewActual,
+          hasExistingExpect != hasExistingActual,
+          isNewExpect != hasExistingExpect
+    else { return false }
 
-    if isNewExpect {
-        guard hasExistingActual else {
-            return false
-        }
-        return newKind == existing.kind
-            || (newKind == .annotationClass && existing.kind == .typeAlias)
-            || (newKind == .class && existing.kind == .typeAlias)
-    }
-
-    guard hasExistingExpect else {
-        return false
-    }
-    return newKind == existing.kind
-        || (newKind == .typeAlias && (existing.kind == .annotationClass || existing.kind == .class))
+    let (expectKind, actualKind) = isNewExpect ? (newKind, existing.kind) : (existing.kind, newKind)
+    return expectKind == actualKind
+        || (actualKind == .typeAlias && (expectKind == .annotationClass || expectKind == .class))
 }
 
 public struct FunctionSignature: Hashable, Sendable, Codable {

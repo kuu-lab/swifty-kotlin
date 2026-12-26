@@ -1,5 +1,8 @@
 import ParserProofs.KIRCore
+import ParserProofs.VirtualCallPlanning
 import Std.Data.HashSet.Lemmas
+import ParserProofs.Runtime.KIRCoreRuntime
+import ParserProofs.Runtime.InterpreterDispatchRuntime
 
 section
 
@@ -192,5 +195,121 @@ example :
   decide
 
 end ParserProofs.Tests.TailrecPlan
+
+end
+
+section
+
+/- Original module: TailResultConversion. -/
+
+namespace ParserProofs.Tests.TailResultConversion
+
+open ParserProofs.TailResultConversion
+
+private def nameBytes (name : String) : List UInt8 := name.toUTF8.toList
+
+example : isTailResultConversionCallee (nameBytes "kk_op_cast_static") = true := by
+  decide +kernel
+
+example : isTailResultConversionCallee (nameBytes "kk_unbox_int_static") = true := by
+  decide +kernel
+
+example : isTailResultConversionCallee (nameBytes "kk_box_long_nonnull") = true := by
+  decide +kernel
+
+example : isTailResultConversionCallee (nameBytes "kk_int_narrow_tagged") = true := by
+  decide +kernel
+
+example : isTailResultConversionCallee (nameBytes "kk_long_narrow_tagged") = true := by
+  decide +kernel
+
+example : isTailResultConversionCallee (nameBytes "kk_boxer") = true := by
+  decide +kernel
+
+example : isTailResultConversionCallee (nameBytes "kk_op_cas") = false := by
+  decide +kernel
+
+example : isTailResultConversionCallee (nameBytes "kk_unbo") = false := by
+  decide +kernel
+
+example : isTailResultConversionCallee (nameBytes "kk_bo") = false := by
+  decide +kernel
+
+example : isTailResultConversionCallee (nameBytes "kk_int_narro") = false := by
+  decide +kernel
+
+example : isTailResultConversionCallee (nameBytes "kk_long_narro") = false := by
+  decide +kernel
+
+example : isTailResultConversionCallee (nameBytes "ukk_box_int") = false := by
+  decide +kernel
+
+end ParserProofs.Tests.TailResultConversion
+
+end
+
+section
+
+/- Original module: InterpreterEquality. -/
+
+-- KIRCore also exposes an interpreter run; retain the original test binding.
+local notation "run" => ParserProofs.Runtime.InterpreterEquality.run
+
+namespace ParserProofs.Tests.InterpreterEquality
+
+open ParserProofs.Runtime.InterpreterEquality
+
+example : run ⟨0, 1, 1, 0x80000000, 0, 0⟩ = ⟨0⟩ := by native_decide
+example : run ⟨1, 1, 1, 0x7ff0000000000001, 0xfff8000000000002, 0⟩ = ⟨1⟩ := by native_decide
+example : run ⟨4, 1, 1, 0x8000000000000000, 0, 2⟩ = ⟨1⟩ := by native_decide
+example : run ⟨5, 1, 1, 0x7fc00000, 0x7fc00000, 5⟩ = ⟨1⟩ := by native_decide
+
+example (lhs rhs : UInt64) : run ⟨4, 0, 0, lhs, rhs, 4⟩ = ⟨1⟩ := by rfl
+example (lhs rhs : UInt64) : run ⟨5, 0, 0, lhs, rhs, 0⟩ = ⟨1⟩ := by rfl
+example (lhs rhs : UInt64) : run ⟨4, 1, 0, lhs, rhs, 2⟩ = ⟨2⟩ := by rfl
+example (lhs rhs : UInt64) : run ⟨5, 2, 2, lhs, rhs, 1⟩ = ⟨4⟩ := by rfl
+
+end ParserProofs.Tests.InterpreterEquality
+
+end
+
+section
+
+/- Original module: ErasedVirtualReceiver. -/
+
+set_option warningAsError true
+
+namespace ParserProofs.Tests.ErasedVirtualReceiver
+
+open ParserProofs.ErasedVirtualReceiver
+
+private def bounds : Nat → Option Node
+  | 1 => some (.parameter 11 false false 2 0)
+  | 2 => some (.parameter 12 true true 3 4)
+  | 3 => some .other
+  | 4 => some .other
+  | 5 => some .nonNullAny
+  | 6 => some (.parameter 13 false false 7 0)
+  | 7 => some (.parameter 13 false true 3 4)
+  | 8 => some (.parameter 14 false false 0 0)
+  | _ => none
+
+example : erasure bounds 8 (.single 1) = some 4 := by native_decide
+example : erasure bounds 8 (.intersection [1, 5]) = some 4 := by native_decide
+example : erasure bounds 8 (.intersection [5, 1]) = some 4 := by native_decide
+example : erasure bounds 8 (.intersection [5, 2]) = none := by native_decide
+example : erasure bounds 8 (.intersection [5, 1, 3]) = none := by native_decide
+example : erasure bounds 8 (.intersection [1, 3]) = none := by native_decide
+example : erasure bounds 8 (.single 2) = none := by native_decide
+example : erasure bounds 8 (.single 6) = none := by native_decide
+example : erasure bounds 8 (.single 8) = none := by native_decide
+
+example : needsCheckcast true false false false false = true := by decide
+example : needsCheckcast true false true false false = true := by decide
+example : needsCheckcast true false true true false = false := by decide
+example : needsCheckcast true true false false false = false := by decide
+example : needsCheckcast false false false false false = false := by decide
+
+end ParserProofs.Tests.ErasedVirtualReceiver
 
 end

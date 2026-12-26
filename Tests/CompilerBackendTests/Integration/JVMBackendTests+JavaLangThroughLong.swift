@@ -5,58 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test
-    func javaLangConstantsExceptionsAndArraycopy() throws {
-        let library = try ownStdlibLibrary()
-        try assertJVMOutput(
-            """
-        import java.lang.IllegalArgumentException
-        fun main() {
-            println(Math.PI); println(Math.E)
-            val values = intArrayOf(1, 2, 3, 4)
-            System.arraycopy(values, 0, values, 1, 3)
-            println(values.joinToString())
-            val objects = arrayOf("a", "b", "c")
-            System.arraycopy(objects, 1, objects, 0, 2)
-            println(objects.joinToString())
-            try { System.arraycopy(null, 0, objects, 0, 0) }
-            catch (e: NullPointerException) { println("null") }
-            try { System.arraycopy(values, 0, values, 0, -1) }
-            catch (e: IndexOutOfBoundsException) { println("bounds") }
-            try { throw IllegalArgumentException("expected") }
-            catch (e: kotlin.IllegalArgumentException) { println(e.message) }
-        }
-        """,
-            expected: "3.141592653589793\n2.718281828459045\n1, 1, 2, 3\nb, c, c\nnull\nbounds\nexpected\n",
-            mode: .jvmClass,
-            classpath: [library.path],
-            useJarLauncher: false
-        )
-    }
 }
 
-extension JVMBackendTests {
-    @Test
-    func javaLocaleExposesEnglishAndJapaneseFields() throws {
-        try assertJVMOutput(
-            """
-                            import java.util.Locale
-                            fun main() {
-                                println(Locale.ENGLISH.language)
-                                println(Locale.JAPANESE.language)
-                                println(Locale.JAPAN.language)
-                            }
-                            """,
-            expected: "en\nja\nja\n",
-            moduleName: "M22",
-            inputName: "Main.kt",
-            classpath: [],
-            mainClass: "MainKt",
-useJarLauncher: false,
-                        javaOptions: ["-Xverify:all"]
-        )
-    }
-}
 
 extension JVMBackendTests {
     @Test

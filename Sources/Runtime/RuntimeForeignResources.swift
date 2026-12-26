@@ -96,14 +96,36 @@ final class RuntimeQueuedGCRoots: @unchecked Sendable {
     deinit { finish() }
 }
 
+/// Transfer matching leases in dictionary iteration order directly into the
+/// caller's retirement array. The caller holds gcLock and keeps the array
+/// alive after unlocking; SDK deinits may reenter the runtime.
+private func transferForeignResources(
+    ownedBy key: UInt,
+    from resources: inout [Int: RuntimeForeignResourceLease],
+    into retired: inout [RuntimeForeignResourceLease]
+) {
+    let tokens = resources.compactMap { $0.value.owner == key ? $0.key : nil }
+    for token in tokens {
+        if let lease = resources.removeValue(forKey: token) {
+            retired.append(lease)
+        }
+    }
+}
+
+extension GCState {
+    mutating func retireForeignResources(ownedBy key: UInt) {
+        transferForeignResources(ownedBy: key, from: &foreignResources, into: &retiredForeignResources)
+    }
+}
+
 /// Retained RuntimeObjectBox instances have an explicit release lifecycle in
 /// the current runtime. Tie SDK resources to that lifecycle too; do not pretend
 /// those classes are kk_alloc-managed or independently auto-finalized.
 func runtimeForeignResourcesTakeForReleasedOwner(_ owner: Int) -> [RuntimeForeignResourceLease] {
     runtimeStorage.withGCLock { state in
-        let key = UInt(bitPattern: owner)
-        let tokens = state.foreignResources.compactMap { $0.value.owner == key ? $0.key : nil }
-        return tokens.compactMap { state.foreignResources.removeValue(forKey: $0) }
+        var retired: [RuntimeForeignResourceLease] = []
+        transferForeignResources(ownedBy: UInt(bitPattern: owner), from: &state.foreignResources, into: &retired)
+        return retired
     }
 }
 

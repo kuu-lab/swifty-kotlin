@@ -199,13 +199,17 @@ final class SemaSnapshotCodec {
         return ref
     }
 
-    private func encodeAll(_ ids: [TypeID]) -> [SnapshotType]? {
-        var result: [SnapshotType] = []
-        for id in ids {
-            guard let ref = encode(type: id) else { return nil }
-            result.append(ref)
+    private func mapAll<Input, Output>(_ items: [Input], _ transform: (Input) -> Output?) -> [Output]? {
+        var result: [Output] = []
+        for item in items {
+            guard let value = transform(item) else { return nil }
+            result.append(value)
         }
         return result
+    }
+
+    private func encodeAll(_ ids: [TypeID]) -> [SnapshotType]? {
+        mapAll(ids) { encode(type: $0) }
     }
 
     private func encode(arg: TypeArg) -> SnapshotTypeArg? {
@@ -218,12 +222,7 @@ final class SemaSnapshotCodec {
     }
 
     private func encodeAll(_ args: [TypeArg]) -> [SnapshotTypeArg]? {
-        var result: [SnapshotTypeArg] = []
-        for arg in args {
-            guard let ref = encode(arg: arg) else { return nil }
-            result.append(ref)
-        }
-        return result
+        mapAll(args) { encode(arg: $0) }
     }
 
     private func computeTypeRef(_ id: TypeID) -> SnapshotType? {
@@ -312,12 +311,7 @@ final class SemaSnapshotCodec {
     }
 
     private func decodeAll(_ refs: [SnapshotType]) -> [TypeID]? {
-        var result: [TypeID] = []
-        for ref in refs {
-            guard let id = decode(type: ref) else { return nil }
-            result.append(id)
-        }
-        return result
+        mapAll(refs) { decode(type: $0) }
     }
 
     private func decode(arg ref: SnapshotTypeArg) -> TypeArg? {
@@ -330,12 +324,7 @@ final class SemaSnapshotCodec {
     }
 
     private func decodeAll(_ refs: [SnapshotTypeArg]) -> [TypeArg]? {
-        var result: [TypeArg] = []
-        for ref in refs {
-            guard let arg = decode(arg: ref) else { return nil }
-            result.append(arg)
-        }
-        return result
+        mapAll(refs) { decode(arg: $0) }
     }
 
     private func decodeKind(_ ref: SnapshotType) -> TypeKind? {

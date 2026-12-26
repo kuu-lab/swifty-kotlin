@@ -69,6 +69,7 @@ struct EnumHashCodeLoweringTests {
                 emit: .executable,
                 outputPath: output,
                 searchPaths: searchPaths,
+                includeStdlib: true,
                 stdlibLibraryPath: stdlib,
                 allowDefaultStdlibLibrary: false
             )
