@@ -1,52 +1,6 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker {
-    func inferEnumStdlibSpecialCall(
-        _ id: ExprID,
-        args: [CallArgument],
-        range: SourceRange,
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings,
-        explicitTypeArgs: [TypeID],
-        calleeName: InternedString?
-    ) -> TypeID? {
-        let sema = ctx.sema
-        let interner = ctx.interner
-        let knownNames = KnownCompilerNames(interner: interner)
-
-
-        if let calleeName,
-           let enumSpecialKind = enumStdlibSpecialCallKind(
-               calleeName: calleeName,
-               args: args,
-               explicitTypeArgs: explicitTypeArgs,
-               ctx: ctx,
-               locals: locals,
-               interner: interner,
-               knownNames: knownNames,
-               sema: sema,
-               range: range
-           )
-        {
-            switch enumSpecialKind {
-            case let .enumEntries(enumType, entriesType, stubSymbol):
-                sema.bindings.bindCall(
-                    id,
-                    binding: CallBinding(
-                        chosenCallee: stubSymbol,
-                        substitutedTypeArguments: [enumType],
-                        parameterMapping: [:]
-                    )
-                )
-                sema.bindings.bindCallableTarget(id, target: .symbol(stubSymbol))
-                sema.bindings.markStdlibSpecialCallExpr(id, kind: .enumEntries)
-                sema.bindings.bindExprType(id, type: entriesType)
-                return entriesType
-            }
-        }
-        return nil
-    }
-
     func inferContractCall(
         _ id: ExprID,
         args: [CallArgument],

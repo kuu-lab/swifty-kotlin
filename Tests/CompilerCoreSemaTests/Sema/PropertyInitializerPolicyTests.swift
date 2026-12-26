@@ -4,6 +4,48 @@ import Testing
 @testable import CompilerTestSupport
 
 struct PropertyInitializationLeanTests {
+    @Test func ordinaryExtensionInitializersHaveNoBackingField() throws {
+        let source = """
+        class Box
+        val Box.top: Int = 1
+        var Box.write: Int = 2
+        class Holder {
+            val Box.member: Int = 3
+            var Box.rw: Int = 4
+        }
+        """
+        let code = "KSWIFTK-SEMA-EXTENSION-PROPERTY-INITIALIZER"
+        let ctx = try semaContext(
+            from: source,
+            expecting: [.error(code, containing: "no backing field", count: 4)],
+            includeStdlib: false
+        )
+        let diagnostics = ctx.errorDiagnostics.filter { $0.code == code }
+        #expect(diagnostics.count == 4)
+        let bytes = Array(source.utf8)
+        let ranges = try diagnostics.map { try #require($0.primaryRange) }
+        #expect(ranges.map {
+            String(decoding: bytes[$0.start.offset..<$0.end.offset], as: UTF8.self)
+        } == ["1", "2", "3", "4"])
+    }
+
+    @Test func ordinaryComputedExtensionsAndStoredCompanionExtensionsRemainValid() throws {
+        _ = try semaContext(from: """
+        class Box
+        val Box.read: Int get() = 1
+        class Holder {
+            var stored = 3
+            var Box.rw: Int get() = stored
+                set(value) { stored = value }
+        }
+        interface Face { val Box.abstractValue: Int }
+        abstract class Abstract { abstract val Box.abstractValue: Int }
+        companion val Box.stored: Int = 7
+        @Suppress("EXTENSION_PROPERTY_WITH_BACKING_FIELD")
+        val Box.suppressed: Int = 8
+        """, includeStdlib: false)
+    }
+
     @Test func reportsInitializationAndExtensionDiagnosticsInSourceOrder() throws {
         let source = """
         internal var stored: Int
@@ -33,6 +75,48 @@ struct PropertyInitializationLeanTests {
 
 @Suite
 struct InferredPropertyPrecheckLeanTests {
+
+
+    @Test func inferredNonNullNothingPropertiesRequireAnExplicitType() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.KProperty
+        fun bottom(): Nothing = null!!
+        fun stop(e: Throwable): Nothing = throw e
+        val top = bottom()
+        var topVar = bottom()
+        val topGetter get() = bottom()
+        private val privateTop = bottom()
+        class C(e: Throwable) {
+          val member = stop(e)
+          var memberVar = stop(e)
+          val computed get() = bottom()
+          private val hidden = stop(e)
+        }
+        val String.extension get() = bottom()
+        fun anonymous(e: Throwable) = object { val item = stop(e) }
+        class D { operator fun getValue(thisRef: Any?, prop: KProperty<*>): Nothing = bottom() }
+        val delegated by D()
+        fun localClass() { class Local { val item = bottom() } }
+        """, expecting: [.error("KSWIFTK-SEMA-IMPLICIT-NOTHING-PROPERTY", atLeast: true)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-IMPLICIT-NOTHING-PROPERTY" }.count == 12)
+    }
+
+    @Test func allowsExplicitNullableLocalAndOverriddenNothingProperties() throws {
+        _ = try semaContext(from: """
+        fun stop(e: Throwable): Nothing = throw e
+        interface I { val x: String }
+        class C(private val e: Throwable): I { override val x get() = stop(e) }
+        val explicit: Nothing get() = null!!
+        val nullable = null
+        fun local(e: Throwable) { val a = stop(e) }
+        """, includeStdlib: false)
+        _ = try semaContext(from: """
+        @file:Suppress("IMPLICIT_NOTHING_PROPERTY_TYPE")
+        fun bottom(): Nothing = null!!
+        val top = bottom()
+        class C { val member get() = bottom() }
+        """, includeStdlib: false)
+    }
 
     @Test(arguments: [true, false])
     func preservesInferredTypesAcrossFileOrders(consumerFirst: Bool) throws {

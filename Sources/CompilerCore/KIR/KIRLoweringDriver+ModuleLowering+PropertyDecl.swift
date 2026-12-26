@@ -4,7 +4,7 @@ extension KIRLoweringDriver {
         _ propertyDecl: PropertyDecl,
         symbol: SymbolID,
         shared: KIRLoweringSharedContext,
-        compilationCtx: CompilationContext,
+        compilationCtx _: CompilationContext,
         allTopLevelInitInstructions: inout KIRLoweringEmitContext,
         delegateStorageSymbolByPropertySymbol: inout [SymbolID: SymbolID]
     ) -> [KIRDeclID] {
@@ -88,11 +88,11 @@ extension KIRLoweringDriver {
             declIDs: &declIDs
         )
 
-        if propertyDecl.delegateExpression != nil {
+        if let delegateExpr = propertyDecl.delegateExpression {
             lowerPropertyDelegate(
-                propertyDecl, symbol: symbol, propType: propType,
+                propertyDecl, delegateExpr: delegateExpr, symbol: symbol, propType: propType,
                 isThreadLocal: isThreadLocal,
-                shared: shared, compilationCtx: compilationCtx,
+                shared: shared,
                 allTopLevelInitInstructions: &allTopLevelInitInstructions,
                 delegateStorageSymbolByPropertySymbol: &delegateStorageSymbolByPropertySymbol,
                 declIDs: &declIDs
@@ -347,11 +347,11 @@ extension KIRLoweringDriver {
 
     private func lowerPropertyDelegate(
         _ propertyDecl: PropertyDecl,
+        delegateExpr: ExprID,
         symbol: SymbolID,
         propType: TypeID,
         isThreadLocal: Bool,
         shared: KIRLoweringSharedContext,
-        compilationCtx: CompilationContext,
         allTopLevelInitInstructions: inout KIRLoweringEmitContext,
         delegateStorageSymbolByPropertySymbol: inout [SymbolID: SymbolID],
         declIDs: inout [KIRDeclID]
@@ -366,7 +366,7 @@ extension KIRLoweringDriver {
         ))))
         delegateStorageSymbolByPropertySymbol[symbol] = delegateStorageSymbol
         let delegateKind = StdlibDelegateKind.detect(
-            delegateExpr: propertyDecl.delegateExpression,
+            delegateExpr: delegateExpr,
             ast: shared.ast, interner: shared.interner
         )
         emitDelegateAccessorsIfCustom(
@@ -379,10 +379,10 @@ extension KIRLoweringDriver {
         ctx.beginCallableLoweringScope()
         var initInstructions: KIRLoweringEmitContext = []
         emitDelegateInitInstructions(
-            delegateKind: delegateKind, propertyDecl: propertyDecl,
+            delegateKind: delegateKind, propertyDecl: propertyDecl, delegateExpr: delegateExpr,
             symbol: symbol, delegateStorageSymbol: delegateStorageSymbol,
             delegateType: delegateType, shared: shared,
-            compilationCtx: compilationCtx, initInstructions: &initInstructions
+            initInstructions: &initInstructions
         )
         allTopLevelInitInstructions.appendRelocatingLabels(contentsOf: initInstructions)
         declIDs.append(contentsOf: ctx.drainGeneratedCallableDecls())
@@ -438,11 +438,11 @@ extension KIRLoweringDriver {
     private func emitDelegateInitInstructions(
         delegateKind: StdlibDelegateKind,
         propertyDecl: PropertyDecl,
+        delegateExpr: ExprID,
         symbol: SymbolID,
         delegateStorageSymbol: SymbolID,
         delegateType: TypeID,
         shared: KIRLoweringSharedContext,
-        compilationCtx: CompilationContext,
         initInstructions: inout KIRLoweringEmitContext
     ) {
         switch delegateKind {
@@ -453,19 +453,12 @@ extension KIRLoweringDriver {
                 delegateType: delegateType, shared: shared,
                 initInstructions: &initInstructions
             )
-        case .lazy:
+        case .lazy, .observable, .vetoable, .notNull, .custom:
             emitDelegateInit(
-                propertyDecl: propertyDecl, symbol: symbol,
+                delegateExpr: delegateExpr, symbol: symbol,
                 delegateStorageSymbol: delegateStorageSymbol,
                 delegateType: delegateType, shared: shared,
-                compilationCtx: compilationCtx, initInstructions: &initInstructions
-            )
-        case .observable, .vetoable, .notNull, .custom:
-            emitDelegateInit(
-                propertyDecl: propertyDecl, symbol: symbol,
-                delegateStorageSymbol: delegateStorageSymbol,
-                delegateType: delegateType, shared: shared,
-                compilationCtx: compilationCtx, initInstructions: &initInstructions
+                initInstructions: &initInstructions
             )
         }
     }
@@ -593,19 +586,10 @@ extension KIRLoweringDriver {
         emit instructions: inout KIRLoweringEmitContext
     ) -> KIRExprID {
         let intType = sema.types.intType
-        let slotCount = Int64(max(sema.symbols.nominalLayout(for: ownerSymbol)?.instanceSizeWords ?? 1, 1))
-        let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: intType)
-        instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
-        let classIDValue = RuntimeTypeCheckToken.stableNominalTypeID(symbol: ownerSymbol, sema: sema, interner: interner)
-        let classIDExpr = arena.appendExpr(.intLiteral(classIDValue), type: intType)
-        instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classIDValue)))
-        let allocatedObj = arena.appendTemporary(type: resultType)
-        instructions.append(.call(
-            callee: interner.intern("kk_object_new"),
-            arguments: [slotCountExpr, classIDExpr],
-            result: allocatedObj,
-            canThrow: false
-        ))
+        let (allocatedObj, classIDValue, _) = emitNominalAllocation(
+            of: ownerSymbol, type: resultType, intType: intType, sema: sema,
+            arena: arena, interner: interner, instructions: &instructions
+        )
         for superSymbol in sema.symbols.directSupertypes(for: ownerSymbol) {
             let parentTypeID = RuntimeTypeCheckToken.stableNominalTypeID(symbol: superSymbol, sema: sema, interner: interner)
             let childExpr = arena.appendExpr(.intLiteral(classIDValue), type: intType)
@@ -636,23 +620,14 @@ extension KIRLoweringDriver {
     }
 
     private func emitDelegateInit(
-        propertyDecl: PropertyDecl,
+        delegateExpr: ExprID,
         symbol: SymbolID,
         delegateStorageSymbol: SymbolID,
         delegateType: TypeID,
         shared: KIRLoweringSharedContext,
-        compilationCtx: CompilationContext,
         initInstructions: inout KIRLoweringEmitContext
     ) {
         let sema = shared.sema
-        guard let delegateExpr = propertyDecl.delegateExpression else {
-            compilationCtx.diagnostics.error(
-                "KSWIFTK-KIR-0002",
-                "Internal error: emitDelegateInit called for a property without a delegate expression.",
-                range: propertyDecl.range
-            )
-            return
-        }
         let delegateObjExpr = lowerExpr(delegateExpr, shared: shared, emit: &initInstructions)
         if sema.symbols.hasProvideDelegate(for: symbol) {
             emitProvideDelegateInit(

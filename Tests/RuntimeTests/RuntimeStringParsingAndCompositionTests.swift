@@ -64,6 +64,81 @@ struct RuntimeStringJVMEdgeCaseTests {
         #expect(thrown != 0)
     }
 
+    @Test func throwingSignedIntegerBridgesPreserveBoundsAndDiagnostics() {
+        let valid: [(String, Int, Int?, Int?)] = [
+            ("-2147483648", 10, Int(Int32.min), Int(Int32.min)),
+            ("2147483647", 10, Int(Int32.max), Int(Int32.max)),
+            ("-9223372036854775808", 10, nil, Int.min),
+            ("9223372036854775807", 10, nil, Int.max),
+            ("+１２３", 10, 123, 123),
+            ("-80000000", 16, Int(Int32.min), Int(Int32.min)),
+            ("7fffffff", 16, Int(Int32.max), Int(Int32.max)),
+            ("-8000000000000000", 16, nil, Int.min),
+            ("7fffffffffffffff", 16, nil, Int.max),
+            ("zz", 36, 1295, 1295),
+            ("-101", 2, -5, -5),
+            ("ＡＢ", 16, 171, 171),
+        ]
+        func check(_ actual: Int, _ thrown: Int, _ expected: Int?, _ message: String) {
+            if let expected {
+                #expect(actual == expected)
+                #expect(thrown == 0)
+            } else {
+                #expect(actual == 0)
+                #expect(thrown != 0)
+                #expect(Runtime.runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.NumberFormatException")
+                #expect(Runtime.runtimeThrowableBox(from: thrown)?.message == message)
+            }
+        }
+        for (text, radix, expectedInt, expectedLong) in valid {
+            let raw = makeString(text)
+            let message = radix == 10 ? "For input string: \"\(text)\"" : "For input string: \"\(text)\" under radix \(radix)"
+            var thrown = -1
+            let intResult = __kk_string_toInt_radix(raw, radix, &thrown)
+            check(intResult, thrown, expectedInt, message)
+            thrown = -1
+            let longResult = __kk_string_toLong_radix(raw, radix, &thrown)
+            check(longResult, thrown, expectedLong, message)
+            if radix == 10 {
+                thrown = -1
+                let decimalInt = __kk_string_toInt(raw, &thrown)
+                check(decimalInt, thrown, expectedInt, message)
+                thrown = -1
+                let decimalLong = __kk_string_toLong(raw, &thrown)
+                check(decimalLong, thrown, expectedLong, message)
+            }
+        }
+        for (text, radix) in [("", 10), ("+", 10), (" 1", 10), ("12", 2), ("8000000000000000", 16)] {
+            let raw = makeString(text)
+            let message = radix == 10 ? "For input string: \"\(text)\"" : "For input string: \"\(text)\" under radix \(radix)"
+            var thrown = -1
+            let intResult = __kk_string_toInt_radix(raw, radix, &thrown)
+            check(intResult, thrown, nil, message)
+            thrown = -1
+            let longResult = __kk_string_toLong_radix(raw, radix, &thrown)
+            check(longResult, thrown, nil, message)
+            if radix == 10 {
+                thrown = -1
+                let decimalInt = __kk_string_toInt(raw, &thrown)
+                check(decimalInt, thrown, nil, message)
+                thrown = -1
+                let decimalLong = __kk_string_toLong(raw, &thrown)
+                check(decimalLong, thrown, nil, message)
+            }
+        }
+        for radix in [1, 37] {
+            let raw = makeString("+")
+            var thrown = -1
+            #expect(__kk_string_toInt_radix(raw, radix, &thrown) == 0)
+            #expect(Runtime.runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
+            #expect(Runtime.runtimeThrowableBox(from: thrown)?.message == "radix \(radix) was not in valid range 2..36")
+            thrown = -1
+            #expect(__kk_string_toLong_radix(raw, radix, &thrown) == 0)
+            #expect(Runtime.runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
+            #expect(Runtime.runtimeThrowableBox(from: thrown)?.message == "radix \(radix) was not in valid range 2..36")
+        }
+    }
+
     // MARK: floating parsing
 
     private func doubleOrNull(_ text: String) -> Double? {
@@ -91,6 +166,56 @@ struct RuntimeStringJVMEdgeCaseTests {
         #expect(doubleOrNull("1.5\u{1}") == 1.5)
         #expect(doubleOrNull("\u{A0}1.5") == nil)
         #expect(doubleOrNull("1.5\u{2003}") == nil)
+    }
+
+    @Test func floatingParsersPreserveDirectTypedBitPatternsAndErrors() {
+        // Exact Float and Double raw bits from stock Kotlin/JVM 2.4.20.
+        let cases: [(String, UInt32, UInt64)] = [
+            ("-0.0", 0x80000000, 0x8000000000000000),
+            ("+NaN", 0x7fc00000, 0x7ff8000000000000),
+            ("-NaN", 0x7fc00000, 0x7ff8000000000000),
+            ("-Infinity", 0xff800000, 0xfff0000000000000),
+            ("+Infinity", 0x7f800000, 0x7ff0000000000000),
+            ("0x1.8p1D", 0x40400000, 0x4008000000000000),
+            (" 6.25F ", 0x40c80000, 0x4019000000000000),
+            ("1e-5000", 0x0, 0x0),
+            ("-1e-5000", 0x80000000, 0x8000000000000000),
+            ("1e5000", 0x7f800000, 0x7ff0000000000000),
+            ("0x1p-149", 0x1, 0x36a0000000000000),
+            ("0x1p-1074", 0x0, 0x1),
+            ("1.00000005960464477539062500001", 0x3f800001, 0x3ff0000010000000),
+        ]
+        for (source, expectedFloat, expectedDouble) in cases {
+            let raw = makeString(source)
+            var thrown = 99
+            let floatBits = __kk_string_toFloat(raw, &thrown)
+            #expect(thrown == 0)
+            #expect(UInt32(truncatingIfNeeded: floatBits) == expectedFloat)
+            thrown = 99
+            let doubleBits = __kk_string_toDouble(raw, &thrown)
+            #expect(thrown == 0)
+            #expect(UInt64(UInt(bitPattern: doubleBits)) == expectedDouble)
+            let nullableFloat = __kk_string_toFloatOrNull(raw)
+            let nullableDouble = __kk_string_toDoubleOrNull(raw)
+            #expect(nullableFloat != runtimeNullSentinelInt)
+            #expect(nullableDouble != runtimeNullSentinelInt)
+            #expect(UInt32(truncatingIfNeeded: kk_unbox_float(nullableFloat)) == expectedFloat)
+            #expect(UInt64(UInt(bitPattern: kk_unbox_double(nullableDouble))) == expectedDouble)
+        }
+
+        for source in ["", " \t", "nan", "1.2.3", "0x1.8", "\u{A0}1"] {
+            let raw = makeString(source)
+            #expect(__kk_string_toFloatOrNull(raw) == runtimeNullSentinelInt)
+            #expect(__kk_string_toDoubleOrNull(raw) == runtimeNullSentinelInt)
+            let expectedMessage = source.isEmpty || source == " \t"
+                ? "empty String" : "For input string: \"\(source)\""
+            var thrown = 0
+            _ = __kk_string_toFloat(raw, &thrown)
+            #expect(throwableBox(from: thrown)?.message == expectedMessage)
+            thrown = 0
+            _ = __kk_string_toDouble(raw, &thrown)
+            #expect(throwableBox(from: thrown)?.message == expectedMessage)
+        }
     }
 
     // MARK: split / lowercase

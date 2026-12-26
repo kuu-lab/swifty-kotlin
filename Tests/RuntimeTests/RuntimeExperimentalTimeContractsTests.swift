@@ -4,6 +4,24 @@ import Testing
 
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeExperimentalTimeTests {
+    @Test func boxedTimeMarkReaderPreservesExactReadings() {
+        for reading in [Int.min, -1, 0, 1, Int.max] {
+            let mark = __kk_time_mark_from_reading_nanos(reading)
+            #expect(__kk_time_mark_reading_nanos(mark) == reading)
+        }
+
+        let lower = __kk_time_mark_now_reading_nanos()
+        let generic = __kk_time_mark_reading_nanos(kk_time_source_mark_now(0))
+        let monotonic = __kk_time_mark_reading_nanos(kk_time_source_monotonic_mark_now(0))
+        let upper = __kk_time_mark_now_reading_nanos()
+        #expect(lower <= generic && generic <= monotonic && monotonic <= upper)
+
+        let posixLower = kk_clock_gettime_monotonic_ns()
+        let posix = __kk_time_mark_reading_nanos(kk_clock_monotonic_mark_now())
+        let posixUpper = kk_clock_gettime_monotonic_ns()
+        #expect(posixLower <= posix && posix <= posixUpper)
+    }
+
     @Test func shiftedMarkReportsFutureAndPast() {
         let mark = kk_time_source_monotonic_mark_now(0)
         let future = timeMarkPlusDuration(mark, durationFromMilliseconds(50))
@@ -112,6 +130,17 @@ struct RuntimeExperimentalTimeEdgeCaseTests {
         let t2 = kk_clock_gettime_monotonic_ns()
         #expect(t2 >= t1,
             "Monotonic nanosecond readings must be non-decreasing")
+    }
+
+    @Test func posixMarkReadingFallsBetweenRawMonotonicReads() {
+        for _ in 0..<20 {
+            let before = kk_clock_gettime_monotonic_ns()
+            let mark = kk_clock_monotonic_mark_now()
+            let after = kk_clock_gettime_monotonic_ns()
+            let reading = __kk_time_mark_reading_nanos(mark)
+            #expect(before <= reading)
+            #expect(reading <= after)
+        }
     }
 
     // MARK: - elapsedNow() always non-negative for present/past marks
@@ -279,6 +308,30 @@ struct RuntimeExperimentalTimeEdgeCaseTests {
     }
 
     // MARK: - Duration overflow / saturation in TimeMark arithmetic
+
+    @Test func durationMultiplySaturatesSignedOverflowAndPreservesFiniteRemainder() {
+        for (lhs, rhs, expected): (Int64, Int64, Int64) in [
+            (.max, 1, .max), (.min, -1, .min),
+            (.max, .max, .max), (.min, .min, .min),
+            (.max, .min, -1), (.min, .max, -1),
+            (.max, -1, .max - 1), (.min, 1, .min + 1),
+        ] {
+            #expect(runtimeSaturatingAdd(lhs, rhs) == expected)
+        }
+
+        let scale = Int(Int32.max)
+        for sign in [1, -1] {
+            let finite = kk_duration_toDuration_long(sign * 5_000_000_001, 0)
+            let scaled = kk_duration_times_int(finite, scale)
+            #expect(kk_duration_isInfinite(scaled) == 0)
+            #expect(kk_duration_inWholeMilliseconds(scaled) == sign * 10_737_418_237_147)
+
+            let edge = kk_duration_toDuration_long(sign * 4_611_686_018_426_999_999, 0)
+            let saturated = kk_duration_times_int(edge, scale)
+            #expect(kk_duration_isInfinite(saturated) == 1)
+            #expect(kk_duration_inWholeMilliseconds(saturated) == (sign > 0 ? Int.max : Int.min))
+        }
+    }
 
     @Test func plusDurationSaturatesAtInt64Max() {
         let mark = kk_time_source_monotonic_mark_now(0)

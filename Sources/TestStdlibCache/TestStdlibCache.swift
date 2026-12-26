@@ -250,32 +250,6 @@ public final class TestStdlibCache: @unchecked Sendable {
         #endif
     }
 
-    static func currentCompilerFingerprint(
-        compilerImageURL: URL? = currentCompilerImageURL(),
-        fileManager fm: FileManager = .default
-    ) -> String? {
-        guard let compilerImageURL,
-              let before = try? fm.attributesOfItem(atPath: compilerImageURL.path),
-              before[.type] as? FileAttributeType == .typeRegular,
-              let size = before[.size] as? UInt64,
-              let modified = before[.modificationDate] as? Date,
-              let bytes = try? Data(contentsOf: compilerImageURL, options: [.mappedIfSafe]),
-              UInt64(bytes.count) == size
-        else {
-            return nil
-        }
-        let hash = FileFingerprint.compute(for: compilerImageURL.path, contents: bytes).contentHash
-        guard let after = try? fm.attributesOfItem(atPath: compilerImageURL.path),
-              after[.type] as? FileAttributeType == .typeRegular,
-              after[.size] as? UInt64 == size,
-              after[.modificationDate] as? Date == modified,
-              before[.systemFileNumber] as? NSNumber == after[.systemFileNumber] as? NSNumber
-        else {
-            return nil
-        }
-        return "loaded-image-v2|\(compilerImageURL.path)|\(hash)"
-    }
-
     static func fullImageFingerprint(imageURL: URL?, context: String?) -> String? {
         guard let imageURL, let context, !context.isEmpty,
               let digest = stableFileHash(imageURL.path) else { return nil }

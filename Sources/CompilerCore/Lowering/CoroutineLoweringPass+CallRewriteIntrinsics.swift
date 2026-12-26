@@ -155,6 +155,19 @@ extension CoroutineLoweringPass {
         functionValueInfoByExprRaw: [Int32: KIRCallableValueInfo],
         using rewrite: SuspendRewriteContext
     ) -> [KIRInstruction]? {
+        // The plain source name is also legal for an unrelated selected
+        // function. It is an intrinsic only for the canonical declaration
+        // (or the old symbol-less marker); explicit ABI markers remain valid.
+        if call.callee == rewrite.startCoroutineUninterceptedOrReturnCallee,
+           hasRealDeclaration(call.symbol, in: rewrite.ctx),
+           let selected = call.symbol,
+           let sema = rewrite.ctx.sema,
+           let info = sema.symbols.symbol(selected),
+           info.fqName != KnownCompilerNames(interner: rewrite.ctx.interner).kotlinCoroutinesIntrinsicsFQName
+               + [rewrite.startCoroutineUninterceptedOrReturnCallee]
+        {
+            return nil
+        }
         var call = call
         var contextArgument: KIRExprID? = nil
         if (call.callee == rewrite.startCoroutineUninterceptedOrReturnWithReceiverCallee

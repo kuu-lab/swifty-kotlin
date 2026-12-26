@@ -162,6 +162,75 @@ struct RuntimeTypedAnnotationFactoryTests {
         #expect(runtimeKClassMetadataRegistry.lookup(typeToken: token)?.annotations.count == 2)
     }
 
+    @Test func classAnnotationRegistrationPreservesEncodedArgumentsAndFactoryFlags() throws {
+        let (token, _) = klass("sample.EncodedClassAnnotations")
+        let bridge: KKThunkEntryPoint = reflectedAnnotationFactory
+        let factory = unsafeBitCast(bridge, to: Int.self)
+        let args = runtimeMakeStringRaw("a||b|")
+        let empty = runtimeMakeStringRaw("")
+
+        #expect(__kk_kclass_register_single_annotation(token, runtimeMakeStringRaw("sample.Single"), args, 1) == 0)
+        #expect(__kk_kclass_register_annotation_factory(token, runtimeMakeStringRaw("sample.Factory"), args, 1, factory) == 0)
+        #expect(__kk_kclass_register_single_annotation(token, runtimeMakeStringRaw("sample.SingleZero"), args, 0) == 0)
+        #expect(__kk_kclass_register_annotation_factory(token, runtimeMakeStringRaw("sample.FactoryZero"), args, 0, factory) == 0)
+        #expect(__kk_kclass_register_single_annotation(token, runtimeMakeStringRaw("sample.SingleNegative"), 0, -1) == 0)
+        #expect(__kk_kclass_register_annotation_factory(token, runtimeMakeStringRaw("sample.FactoryNegative"), args, -1, factory) == 0)
+        #expect(__kk_kclass_register_single_annotation(token, runtimeMakeStringRaw("sample.Empty"), empty, 2) == 0)
+        #expect(__kk_kclass_register_annotation_factory(token, runtimeMakeStringRaw("sample.Missing"), 0, 2, factory) == 0)
+        #expect(__kk_kclass_register_single_annotation(token, 0, empty, 1) == 0)
+        let hidden = runtimeMakeStringRaw("kotlin.Metadata")
+        #expect(__kk_kclass_register_single_annotation(token, hidden, args, 1) == 0)
+        #expect(__kk_kclass_register_annotation_factory(token, hidden, args, 1, factory) == 0)
+
+        let records = try #require(runtimeKClassMetadataRegistry.lookup(typeToken: token)).annotations
+        #expect(records.map(\.annotationFQName) == [
+            "sample.Single", "sample.Factory", "sample.SingleZero", "sample.FactoryZero",
+            "sample.SingleNegative", "sample.FactoryNegative", "sample.Empty", "sample.Missing", "Unknown",
+        ])
+        #expect(records.map(\.arguments) == [["a", "", "b", ""], ["a", "", "b", ""], [], [], [], [], [], [], []])
+        #expect(records.map(\.factory) == [0, factory, 0, factory, 0, factory, 0, factory, 0])
+    }
+
+    @Test func callableAnnotationRegistrationPreservesEncodedArgumentsAndFactoryReplacement() throws {
+        let raw = registerRuntimeObject(RuntimeFunctionValueBox(fnPtr: 0, closureRaw: 0, arity: 0))
+        _ = kk_callable_ref_tag_kfunction(raw, runtimeMakeStringRaw("encodedAnnotations"), 0, 0, 0)
+        let empty = registerRuntimeObject(RuntimeListBox(elements: []))
+        _ = __kk_kcallable_register(raw, 0, 0, empty, empty, 1, 0, 0, empty)
+        let bridge: KKThunkEntryPoint = reflectedAnnotationFactory
+        let factory = unsafeBitCast(bridge, to: Int.self)
+
+        let args = runtimeMakeStringRaw("a||b|")
+        let argsName = runtimeMakeStringRaw("sample.Args")
+        #expect(__kk_kcallable_register_single_annotation(raw, argsName, args, 1) == 0)
+        #expect(__kk_kcallable_register_single_annotation(raw, argsName, args, 1) == 0)
+        #expect(__kk_kcallable_register_single_annotation(raw, runtimeMakeStringRaw("sample.CountZero"), args, 0) == 0)
+        #expect(__kk_kcallable_register_annotation_factory(raw, runtimeMakeStringRaw("sample.Empty"), 0, 2, factory) == 0)
+
+        let mixed = runtimeMakeStringRaw("sample.Mixed")
+        let encoded = runtimeMakeStringRaw("value=7")
+        #expect(__kk_kcallable_register_single_annotation(raw, mixed, encoded, 1) == 0)
+        #expect(__kk_kcallable_register_annotation_factory(raw, mixed, encoded, 1, factory) == 0)
+        #expect(__kk_kcallable_register_single_annotation(raw, mixed, encoded, 1) == 0)
+        #expect(__kk_kcallable_register_annotation_factory(raw, mixed, encoded, 1, factory) == 0)
+        #expect(__kk_kcallable_register_single_annotation(raw, mixed, runtimeMakeStringRaw("value=8"), 1) == 0)
+
+        let hidden = runtimeMakeStringRaw("kotlin.Metadata")
+        #expect(__kk_kcallable_register_single_annotation(raw, hidden, args, 1) == 0)
+        #expect(__kk_kcallable_register_annotation_factory(raw, hidden, args, 1, factory) == 0)
+        #expect(__kk_kcallable_register_single_annotation(0, argsName, args, 1) == 0)
+        #expect(__kk_kcallable_register_annotation_factory(0, argsName, args, 1, factory) == 0)
+
+        #expect(__kk_kcallable_register_single_annotation(raw, 0, runtimeMakeStringRaw(""), 1) == 0)
+        #expect(__kk_kcallable_register_annotation_factory(raw, 0, runtimeMakeStringRaw(""), -1, factory) == 0)
+
+        let records = runtimeStorage.withDelegateLock { $0.callableRefMetadataByValue[raw]?.annotations ?? [] }
+        #expect(records.map(\.annotationFQName) == [
+            "sample.Args", "sample.Args", "sample.CountZero", "sample.Empty", "sample.Mixed", "sample.Mixed", "Unknown",
+        ])
+        #expect(records.map(\.arguments) == [["a", "", "b", ""], ["a", "", "b", ""], [], [], ["value=7"], ["value=8"], []])
+        #expect(records.map(\.factory) == [0, 0, 0, factory, factory, 0, factory])
+    }
+
     @Test func callableFactoriesPropagateExceptionsAndKeepLegacyRecords() throws {
         let raw = registerRuntimeObject(RuntimeFunctionValueBox(fnPtr: 0, closureRaw: 0, arity: 0))
         _ = kk_callable_ref_tag_kfunction(raw, runtimeMakeStringRaw("marked"), 0, 0, 0)

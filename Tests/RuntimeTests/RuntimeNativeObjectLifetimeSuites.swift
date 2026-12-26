@@ -7,6 +7,40 @@ import Testing
 /// ABI-005 (idempotent kk_unpin_object).
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeNativeABIEdgeCaseTests {
+    @Test func testObjectBoxInitialDefaultsAreIndependent() {
+        let first = RuntimeObjectBox(length: 2, classID: 41)
+        let second = RuntimeObjectBox(length: 1, classID: 42)
+        #expect(first.classID == 41)
+        #expect(second.classID == 42)
+        #expect(first.elements == [0, 0])
+        #expect(second.elements == [0])
+        for box in [first, second] {
+            #expect(box.coroutineJobHandle == 0)
+            #expect(box.backingListBox == nil)
+            #expect(box.backingSetBox == nil)
+            #expect(box.backingMapBox == nil)
+            #expect(box.backingMapRaw == 0)
+            #expect(box.throwableMessage == nil)
+            #expect(box.throwableMessageRaw == 0)
+            #expect(box.throwableCause == 0)
+            #expect(!box.throwableCauseInitialized)
+            #expect(box.throwableStackTraceAddresses == nil)
+            #expect(box.throwableStackTraceFrames == nil)
+            #expect(box.throwableStackTraceElementsRaw == 0)
+            #expect(box.throwableSuppressed.isEmpty)
+            #expect(box.throwableSuppressionEnabled)
+            #expect(box.throwableWritableStackTrace)
+            #expect(!box.annotationReflectionMaterialized)
+        }
+        first.throwableSuppressed.append(7)
+        first.throwableSuppressionEnabled = false
+        first.throwableCauseInitialized = true
+        #expect(first.throwableSuppressed == [7])
+        #expect(second.throwableSuppressed.isEmpty)
+        #expect(second.throwableSuppressionEnabled)
+        #expect(!second.throwableCauseInitialized)
+    }
+
     // MARK: - ABI-004: Recursive freeze
 
     /// Freezing a parent object must also freeze a directly referenced child.
@@ -27,6 +61,47 @@ struct RuntimeNativeABIEdgeCaseTests {
 
         #expect(kk_is_frozen(parentRaw) == 1, "parent must be frozen after freeze()")
         #expect(kk_is_frozen(childRaw) == 1, "child reachable from parent must be frozen (ABI-004)")
+    }
+
+    @Test func testObjectDirectChildReferencesPreserveOrderDuplicatesAndJobMirror() {
+        func reference() -> Int {
+            registerRuntimeObject(RuntimeObjectBox(length: 0, classID: 1))
+        }
+        let field = reference()
+        let job = reference()
+        let message = reference()
+        let cause = reference()
+        let trace = reference()
+        let suppressed = reference()
+        let nested = reference()
+        let backingMap = registerRuntimeObject(RuntimeMapBox(keys: [], values: []))
+        let object = RuntimeObjectBox(length: 1, classID: 2)
+        object[0] = field
+        _ = registerRuntimeObject(object)
+        object.withCoroutineJobHandle { $0 = job }
+        object.backingMapRaw = backingMap
+        object.throwableMessageRaw = message
+        object.throwableCause = cause
+        object.throwableStackTraceElementsRaw = trace
+        object.throwableSuppressed = [suppressed, 0, cause, suppressed]
+        object.backingListBox = RuntimeListBox(elements: [nested])
+
+        let expected = [field, job, backingMap, message, cause, trace, suppressed, cause, suppressed, nested]
+        #expect(object.childRefs == expected)
+        let locked = runtimeStorage.withGCLock { state in
+            object.gcChildRefsLocked(state: state)
+        }
+        #expect(locked == expected)
+
+        object.withCoroutineJobHandle { $0 = 0 }
+        object.throwableCause = 0
+        object.throwableSuppressed = [0, suppressed]
+        let cleared = [field, backingMap, message, trace, suppressed, nested]
+        #expect(object.childRefs == cleared)
+        let clearedLocked = runtimeStorage.withGCLock { state in
+            object.gcChildRefsLocked(state: state)
+        }
+        #expect(clearedLocked == cleared)
     }
 
     /// Freezing the root of a two-level chain must freeze all levels.

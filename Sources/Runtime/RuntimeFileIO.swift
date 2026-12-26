@@ -272,6 +272,46 @@ public func __kk_io_createTempFile(_ prefixRaw: Int, _ suffixRaw: Int, _ directo
 }
 
 
+// java.io.File on Unix normalizes repeated separators and trailing slashes,
+// but leaves dot segments, backslashes and all non-separator bytes untouched.
+// These are lexical operations only; do not resolve or inspect the file system.
+private func runtimeNormalizeJavaFilePath(_ path: String) -> String {
+    let bytes = path.utf8
+    var previousWasSeparator = false
+    var needsNormalization = false
+    for byte in bytes {
+        if byte == 0x2F && previousWasSeparator {
+            needsNormalization = true
+            break
+        }
+        previousWasSeparator = byte == 0x2F
+    }
+    guard needsNormalization || (bytes.count > 1 && bytes.last == 0x2F) else {
+        return path
+    }
+    var normalized: [UInt8] = []
+    normalized.reserveCapacity(bytes.count)
+    for byte in bytes {
+        if byte == 0x2F && normalized.last == 0x2F { continue }
+        normalized.append(byte)
+    }
+    if normalized.count > 1 && normalized.last == 0x2F {
+        normalized.removeLast()
+    }
+    return String(decoding: normalized, as: UTF8.self)
+}
+
+private func runtimeResolveJavaFilePath(parent: String, child: String) -> String {
+    let normalizedParent = runtimeNormalizeJavaFilePath(parent)
+    let parent = normalizedParent.isEmpty ? "/" : normalizedParent
+    let child = runtimeNormalizeJavaFilePath(child)
+    if child.isEmpty || child == "/" { return parent }
+    if parent == "/" {
+        return child.utf8.first == 0x2F ? child : parent + child
+    }
+    return child.utf8.first == 0x2F ? parent + child : parent + "/" + child
+}
+
 @_cdecl("__kk_file_new")
 public func __kk_file_new(_ pathRaw: Int) -> Int {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: pathRaw),
@@ -279,7 +319,7 @@ public func __kk_file_new(_ pathRaw: Int) -> Int {
     else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_file_new received invalid path")
     }
-    return registerRuntimeObject(RuntimeFileBox(path))
+    return registerRuntimeObject(RuntimeFileBox(runtimeNormalizeJavaFilePath(path)))
 }
 
 @_cdecl("__kk_file_new_parent_child")
@@ -294,7 +334,7 @@ public func __kk_file_new_parent_child(_ parentRaw: Int, _ childRaw: Int) -> Int
     else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_file_new_parent_child received invalid child")
     }
-    let path = (parent as NSString).appendingPathComponent(child)
+    let path = runtimeResolveJavaFilePath(parent: parent, child: child)
     return registerRuntimeObject(RuntimeFileBox(path))
 }
 
@@ -309,6 +349,11 @@ public func __kk_file_readText(
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_file_readText received invalid File handle")
         }
         do {
+            if charsetTag == CharsetTag.utf8.rawValue {
+                let bytes = try Data(contentsOf: URL(fileURLWithPath: file.path))
+                let content = String(validating: bytes, as: UTF8.self) ?? runtimeDecodeJavaCharsetUTF8(Array(bytes))
+                return runtimeMakeUTF8StringRaw(content)
+            }
             let content = try String(contentsOfFile: file.path, encoding: outputStreamEncoding(for: charsetTag))
             return runtimeMakeUTF8StringRaw(content)
         } catch {
@@ -480,7 +525,7 @@ public func __kk_buffered_reader_readLine(_ readerRaw: Int) -> Int {
     guard let line = reader.readLine() else {
         return runtimeNullSentinelInt
     }
-    return runtimeMakeUTF8StringRaw(line)
+    return runtimeMakeStringRaw(line)
 }
 
 @_cdecl("__kk_buffered_reader_readLines")
@@ -489,7 +534,7 @@ public func __kk_buffered_reader_readLines(_ readerRaw: Int) -> Int {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_buffered_reader_readLines received invalid BufferedReader handle")
     }
     let lines = reader.readLines()
-    return registerRuntimeObject(RuntimeListBox(elements: lines.map { runtimeMakeUTF8StringRaw($0) }))
+    return registerRuntimeObject(RuntimeListBox(elements: lines.map { runtimeMakeStringRaw($0) }))
 }
 
 @_cdecl("__kk_buffered_reader_close")
@@ -566,7 +611,7 @@ func runtimeBufferedLineIteratorNext(
         )
         return 0
     }
-    return runtimeMakeUTF8StringRaw(line)
+    return runtimeMakeStringRaw(line)
 }
 
 @_cdecl("__kk_buffered_reader_iterator")
@@ -586,7 +631,7 @@ public func __kk_buffered_reader_useLines(_ readerRaw: Int, _ fnPtr: Int, _ clos
         let linesSequence = RuntimeSequenceBox(
             steps: [
                 .pullSource {
-                    reader.readLine().map(runtimeMakeUTF8StringRaw)
+                    reader.readLine().map(runtimeMakeStringRaw)
                 },
             ],
             constrainOnceState: RuntimeSequenceConstrainOnceState()
@@ -619,7 +664,7 @@ public func __kk_buffered_reader_forEachLine(
             )
         }
         while let line = reader.readLine() {
-            let lineRaw = runtimeMakeUTF8StringRaw(line)
+            let lineRaw = runtimeMakeStringRaw(line)
             var thrown = 0
             _ = runtimeInvokeCollectionLambda1(fnPtr: fnPtr, closureRaw: closureRaw, value: lineRaw, outThrown: &thrown)
             if thrown != 0 {
@@ -637,7 +682,7 @@ public func __kk_reader_readText(_ readerRaw: Int, _ outThrown: UnsafeMutablePoi
         guard let reader = runtimeReaderCharSource(from: readerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_reader_readText received invalid Reader handle")
         }
-        return runtimeMakeUTF8StringRaw(try reader.readText())
+        return runtimeMakeStringRaw(try reader.readText())
     }
 }
 
@@ -663,7 +708,6 @@ public func __kk_reader_read_range(
                 message: "offset=\(offset) length=\(length) size=\(array.count)"
             ))
         }
-        if length == 0 { return 0 }
         // Kotlin-source readers (StringReader, user `Reader` subclasses) dispatch
         // their own 3-arg implementation straight into the caller's buffer —
         // staging through this transient charSource would buffer up to 4096
@@ -677,6 +721,7 @@ public func __kk_reader_read_range(
                 outThrown: outThrown
             )
         }
+        if length == 0 { return 0 }
         var copied = 0
         while copied < length {
             let value = source.read()
@@ -760,7 +805,7 @@ public func __kk_string_writer_new_default() -> Int {
 public func __kk_string_writer_new(_ initialSize: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
         guard initialSize >= 0 else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "negative initial size"))
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Negative buffer size"))
         }
         return runtimeStringWriterNew(initialCapacity: initialSize)
     }
