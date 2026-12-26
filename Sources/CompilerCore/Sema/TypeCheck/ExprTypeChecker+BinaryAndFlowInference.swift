@@ -1072,7 +1072,7 @@ extension ExprTypeChecker {
                 sema.bindings.markCollectionExpr(id)
                 return lhs
             }
-            if let diagnostic = resolved.diagnostic {
+            guard resolved.diagnostic == nil, let chosen = resolved.chosenCallee else {
                 if let fallbackType = bindComparableUpperBoundOperatorFallback(
                     id,
                     op: op,
@@ -1090,31 +1090,8 @@ extension ExprTypeChecker {
                             "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
                             range: range
                         )
-                    } else {
+                    } else if let diagnostic = resolved.diagnostic {
                         ctx.sema.diagnostics.emit(diagnostic)
-                    }
-                }
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
-            }
-            guard let chosen = resolved.chosenCallee else {
-                if let fallbackType = bindComparableUpperBoundOperatorFallback(
-                    id,
-                    op: op,
-                    lhs: lhs,
-                    rhs: rhs,
-                    candidates: operatorCandidates,
-                    sema: sema
-                ) {
-                    return fallbackType
-                }
-                if lhs != sema.types.errorType, rhs != sema.types.errorType {
-                    if sema.types.nullability(of: lhs) == .nullable, op != .equal, op != .notEqual {
-                        ctx.sema.diagnostics.error(
-                            "KSWIFTK-SEMA-0026",
-                            "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
-                            range: range
-                        )
                     } else {
                         ctx.sema.diagnostics.error(
                             "KSWIFTK-SEMA-0002",
