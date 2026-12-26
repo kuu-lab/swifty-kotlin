@@ -98,9 +98,7 @@ private def decodeRows (values : Array UInt64) (remaining cursor : Nat)
     let delegatedCount := values[superEnd]!.toNat
     let delegatedStart := superEnd + 1
     if delegatedCount > values.size - delegatedStart then return none
-    match currentNodes[symbol.toNat]?.getD none with
-    | some _ => return none
-    | none => pure ()
+    if (nodeAt currentNodes symbol).isSome then return none
     let node := AbstractMemberDelegationTraversal.Node.mk
       kind (values.extract superStart superEnd) (values.extract delegatedStart (delegatedStart + delegatedCount))
     currentNodes := currentNodes.set! symbol.toNat (some node)

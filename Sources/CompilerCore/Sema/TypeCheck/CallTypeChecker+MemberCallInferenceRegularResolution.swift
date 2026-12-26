@@ -250,6 +250,9 @@ extension CallTypeChecker {
         if request.calleeName == request.knownNames.invoke,
            request.explicitTypeArgs.isEmpty,
            request.sema.types.uniqueStructuralFunctionType(for: baseLookupReceiverType) != nil,
+           !hasApplicableExtensionForUnsafeStructuralInvoke(
+               request, receiverType: baseLookupReceiverType, argTypes: argTypes, locals: locals
+           ),
            let result = inferCallableValueInvocation(
                request.id,
                calleeType: baseLookupReceiverType,
@@ -467,29 +470,6 @@ extension CallTypeChecker {
                sema: request.sema,
                interner: request.interner
            ) == .uintRange,
-           let sourceType = bindSourceRangeHOFCall(
-               request.id,
-               calleeName: request.calleeName,
-               receiverID: request.receiverID,
-               args: request.args,
-               safeCall: request.safeCall,
-               ctx: request.ctx,
-               locals: &locals
-           )
-        {
-            return sourceType
-        }
-
-        if !isSuperCall,
-           request.calleeName == request.knownNames.isEmpty,
-           request.args.isEmpty,
-           sourceLevelRangeMemberReceiverKind(
-               receiverExpr: request.receiverID,
-               receiverType: lookupReceiverType,
-               sema: request.sema,
-               interner: request.interner,
-               allowSyntacticRangeExpression: true
-           ) == .ulongRange,
            let sourceType = bindSourceRangeHOFCall(
                request.id,
                calleeName: request.calleeName,
