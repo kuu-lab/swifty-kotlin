@@ -2864,6 +2864,81 @@ private fun caseEdgeStringHOFFilter() {
     println("".filterNot { it == 'a' })
     println("abcde".filterIndexed { i, c -> i % 2 == 0 })
     println("".filterIndexed { i, c -> true })
+    class FilterIndexedText(var value: String) : CharSequence {
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (input in listOf("", "ab", "\u0000\uD800\uDC00", "zzz")) {
+        val receiver = FilterIndexedText(input)
+        val selected: CharSequence = receiver.filterIndexed { index, char ->
+            receiver.events.add("predicate:$index:${char.code}")
+            char != 'z'
+        }
+        println(selected.map { it.code })
+        println("${selected is StringBuilder}:${selected === receiver}:${receiver.events}")
+        if (selected is StringBuilder) {
+            selected.append('!')
+            println(selected.map { it.code })
+        }
+        println(receiver.value.map { it.code })
+        val second: CharSequence = receiver.filterIndexed { _, _ -> false }
+        val third: CharSequence = receiver.filterIndexed { _, _ -> false }
+        println("${second is StringBuilder}:${second === third}")
+    }
+    for (replacement in listOf("abz", "a", "")) {
+        for (useDestination in listOf(false, true)) {
+            val receiver = FilterIndexedText("ab")
+            val predicate: (Int, Char) -> Boolean = { index, char ->
+                receiver.events.add("predicate:$index:${char.code}")
+                if (index == 0) receiver.value = replacement
+                true
+            }
+            try {
+                val destination = StringBuilder()
+                val selected: CharSequence = if (useDestination) receiver.filterIndexedTo(destination, predicate) else receiver.filterIndexed(predicate)
+                println(selected.map { it.code })
+                println("${selected is StringBuilder}:${selected === destination}")
+            } catch (_: IndexOutOfBoundsException) { println("filterIndexed:index-error") }
+            println(receiver.events)
+        }
+    }
+    class FilterIndexedAppendDestination(private val receiver: FilterIndexedText, private val replacement: String) : Appendable {
+        val result = StringBuilder()
+        override fun append(value: Char): Appendable {
+            receiver.events.add("append:${value.code}")
+            if (result.length == 0) receiver.value = replacement
+            result.append(value)
+            return this
+        }
+        override fun append(value: CharSequence?): Appendable = error("unexpected append sequence")
+        override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable = error("unexpected append range")
+    }
+    for (replacement in listOf("abz", "")) {
+        val receiver = FilterIndexedText("ab")
+        val destination = FilterIndexedAppendDestination(receiver, replacement)
+        try {
+            println(receiver.filterIndexedTo(destination) { index, char ->
+                receiver.events.add("predicate:$index:${char.code}")
+                true
+            } === destination)
+            println(destination.result.map { it.code })
+        } catch (_: IndexOutOfBoundsException) { println("filterIndexed:append-index-error") }
+        println(receiver.events)
+    }
+    val filterIndexedString: String = "ab".filterIndexed { index, _ -> index == 0 }
+    println(filterIndexedString)
+    fun filterIndexedNonlocal(): String {
+        val source: CharSequence = "ab"
+        source.filterIndexed { index, _ -> if (index == 0) return "filterIndexed:nonlocal"; false }
+        return "missed"
+    }
+    println(filterIndexedNonlocal())
 }
 
 private fun caseEdgeStringHOFMap() {

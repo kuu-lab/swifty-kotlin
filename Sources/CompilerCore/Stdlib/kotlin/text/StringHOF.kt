@@ -152,13 +152,12 @@ public inline fun CharSequence.filter(predicate: (Char) -> Boolean): CharSequenc
 public inline fun CharSequence.filterIndexed(predicate: (index: Int, Char) -> Boolean): CharSequence {
     val sb = StringBuilder()
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val c = this[i]
         if (predicate(i, c)) sb.append(c)
         i++
     }
-    return sb.toString()
+    return sb
 }
 
 public inline fun String.filterIndexed(predicate: (index: Int, Char) -> Boolean): String {
@@ -179,8 +178,7 @@ public inline fun <C : Appendable> CharSequence.filterIndexedTo(
     predicate: (index: Int, Char) -> Boolean
 ): C {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val c = this[i]
         if (predicate(i, c)) destination.append(c)
         i++
