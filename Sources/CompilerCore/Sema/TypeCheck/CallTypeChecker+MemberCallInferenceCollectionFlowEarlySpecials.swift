@@ -320,15 +320,22 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
-            // A named callback value has a fixed function type. For a real
-            // Set or Map source declaration, ordinary resolution must check
-            // its parameter/return constraints and lexical overloads instead
-            // of assigning a contextual type and binding by name.
+            // Real Iterable/Map declarations own callback applicability and
+            // contextual lambda/reference inference, including the receiver's
+            // declared type substitutions and inline non-local return rules.
+            // Keep the remaining source-free/safe compatibility paths intact.
+            let usesOrdinaryCallbackShape = ast.arena.expr(args[0].expr).map { argument in
+                if case .nameRef = argument { return true }
+                return argument.isLambdaOrCallableRef
+            } ?? false
             if !safeCall,
-               case .nameRef = ast.arena.expr(args[0].expr),
-               let owner = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema)?.symbol,
-               (isSetReceiver && owner.fqName == knownNames.kotlinCollectionsSetFQName)
-                    || (isMapReceiver && owner.fqName == knownNames.kotlinCollectionsMapFQName),
+               usesOrdinaryCallbackShape,
+               let (nominalReceiver, _) = resolveClassTypeSymbol(
+                   sema.types.makeNonNullable(receiverType), sema: sema),
+               let declaredOwner = sema.symbols.lookupNominal(fqName: isMapReceiver
+                   ? knownNames.kotlinCollectionsMapFQName : knownNames.kotlinCollectionsIterableFQName),
+               nominalReceiver.classSymbol == declaredOwner
+                   || sema.types.isNominalSubtypeSymbol(nominalReceiver.classSymbol, of: declaredOwner),
                let declaration = bundledGenericOnEachSourceFunction(typeArgumentCount: isMapReceiver ? 3 : 2),
                !sema.symbols.isSyntheticStubSymbol(declaration)
             {

@@ -21,7 +21,7 @@ internal fun constructAnnotation(type: Any, arguments: Map<String, Any?>): Any {
             classes
         } else value
     }
-    return __jvmProxy(__jvmClassLoader(type), arrayOf(type as java.lang.Class<*>), AnnotationHandler(type, values))
+    return __jvmProxy((type as java.lang.Class<*>).getClassLoader(), arrayOf(type as java.lang.Class<*>), AnnotationHandler(type, values))
 }
 private class AnnotationHandler(private val type: Any, private val values: Map<String, Any?>): java.lang.reflect.InvocationHandler {
     override fun invoke(proxy: Any, method: java.lang.reflect.Method, args: Array<Any?>?): Any? {

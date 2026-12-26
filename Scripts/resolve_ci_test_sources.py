@@ -93,40 +93,48 @@ class SwiftSource:
 def swift_tokens(source: str):
     """Skip comments and literals; scan only token shapes needed for selection."""
     pos = 0
-    while match := TOKEN.search(source, pos):
-        token = match.group()
-        pos = match.end()
-        if token.startswith("//"):
-            continue
-        if token == "/*":
-            depth = 1
-            while depth and (end := COMMENT_TOKEN.search(source, pos)):
-                depth += 1 if end.group() == "/*" else -1
-                pos = end.end()
-            if depth:
-                return
-            continue
-        delimiter = token.lstrip("#")
-        if delimiter in ('"', '"""', "/") and (delimiter != "/" or token.startswith("#")):
-            hashes = "#" * (len(token) - len(delimiter))
-            close = delimiter + hashes
-            escape = "\\" + hashes
-            # Escapes using the matching raw-string delimiter cannot terminate
-            # the literal. Ignore string contents for declaration detection.
-            while (end := source.find(close, pos)) >= 0:
-                preceding = source[pos:end]
-                if preceding.endswith(escape):
-                    escaped = preceding[: -len(escape)]
-                    backslashes = len(escaped) - len(escaped.rstrip("\\"))
-                    if hashes or backslashes % 2 == 0:
-                        pos = end + 1
-                        continue
-                pos = end + len(close)
+    # Continue the regex iterator through ordinary tokens and line comments.
+    # Restart only when a manually skipped block comment or literal moves pos.
+    while True:
+        for match in TOKEN.finditer(source, pos):
+            token = match.group()
+            pos = match.end()
+            if token[0] not in ('/', '#', '"', '`') and token[-1] != '`':
+                yield token
+                continue
+            if token.startswith("//"):
+                continue
+            if token == "/*":
+                depth = 1
+                while depth and (end := COMMENT_TOKEN.search(source, pos)):
+                    depth += 1 if end.group() == "/*" else -1
+                    pos = end.end()
+                if depth:
+                    return
                 break
-            else:
-                return
-            continue
-        yield token.strip("`")
+            delimiter = token.lstrip("#")
+            if delimiter in ('"', '"""', "/") and (delimiter != "/" or token.startswith("#")):
+                hashes = "#" * (len(token) - len(delimiter))
+                close = delimiter + hashes
+                escape = "\\" + hashes
+                # Escapes using the matching raw-string delimiter cannot terminate
+                # the literal. Ignore string contents for declaration detection.
+                while (end := source.find(close, pos)) >= 0:
+                    preceding = source[pos:end]
+                    if preceding.endswith(escape):
+                        escaped = preceding[: -len(escape)]
+                        backslashes = len(escaped) - len(escaped.rstrip("\\"))
+                        if hashes or backslashes % 2 == 0:
+                            pos = end + 1
+                            continue
+                    pos = end + len(close)
+                    break
+                else:
+                    return
+                break
+            yield token.strip("`")
+        else:
+            return
 
 
 def test_method_declarations(tokens: list[str]) -> tuple[set[int], bool]:
@@ -186,7 +194,10 @@ def scan(source: str) -> SwiftSource:
             depth += 1
         elif token == "}":
             depth = max(0, depth - 1)
-        elif (name := tokens[i + 1]).isidentifier():
+        elif token in TYPE_DECLARATIONS or (depth == 0 and token in HELPER_DECLARATIONS):
+            name = tokens[i + 1]
+            if not name.isidentifier():
+                continue
             if token in TYPE_DECLARATIONS and (token != "class" or name not in ("func", "var", "let")):
                 # A plain, top-level, empty extension has no members or
                 # conformance. Do not make a sibling test extension required

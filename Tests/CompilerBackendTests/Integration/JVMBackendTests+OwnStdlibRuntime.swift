@@ -477,6 +477,32 @@ extension JVMBackendTests {
              report(Class.forName("java.lang.Object"))
              report(Class.forName("[I"))
              report(Class.forName("[Ljava.lang.String;"))
+             fun reportPrimitive(type: Class<*>) {
+                 val mapped = type.kotlin.javaPrimitiveType
+                 println(type.name + ":" + mapped?.name + ":" + (mapped === type))
+             }
+             reportPrimitive(Boolean::class.java)
+             reportPrimitive(Byte::class.java)
+             reportPrimitive(Char::class.java)
+             reportPrimitive(Short::class.java)
+             reportPrimitive(Int::class.java)
+             reportPrimitive(Long::class.java)
+             reportPrimitive(Float::class.java)
+             reportPrimitive(Double::class.java)
+             reportPrimitive(java.lang.Void.TYPE)
+             reportPrimitive(Class.forName("java.lang.Boolean"))
+             reportPrimitive(Class.forName("java.lang.Byte"))
+             reportPrimitive(Class.forName("java.lang.Character"))
+             reportPrimitive(Class.forName("java.lang.Short"))
+             reportPrimitive(Class.forName("java.lang.Integer"))
+             reportPrimitive(Class.forName("java.lang.Long"))
+             reportPrimitive(Class.forName("java.lang.Float"))
+             reportPrimitive(Class.forName("java.lang.Double"))
+             reportPrimitive(Class.forName("java.lang.Void"))
+             reportPrimitive(Class.forName("java.lang.String"))
+             reportPrimitive(Class.forName("java.lang.Object"))
+             reportPrimitive(Class.forName("[I"))
+             reportPrimitive(Class.forName("[Ljava.lang.String;"))
             }
             """
             try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
@@ -484,7 +510,7 @@ extension JVMBackendTests {
             try #require(compilation.exitCode == 0, "\(compilation.stderr)")
             let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
             #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == "int\njava.lang.Integer\njava.lang.String\n[Ljava.lang.String;\n[I\njava.lang.Integer\njava.lang.String\ntrue\nint\ntrue\nboolean:java.lang.Boolean:false\nbyte:java.lang.Byte:false\nchar:java.lang.Character:false\nshort:java.lang.Short:false\nint:java.lang.Integer:false\nlong:java.lang.Long:false\nfloat:java.lang.Float:false\ndouble:java.lang.Double:false\nvoid:java.lang.Void:false\njava.lang.Boolean:java.lang.Boolean:true\njava.lang.Byte:java.lang.Byte:true\njava.lang.Character:java.lang.Character:true\njava.lang.Short:java.lang.Short:true\njava.lang.Integer:java.lang.Integer:true\njava.lang.Long:java.lang.Long:true\njava.lang.Float:java.lang.Float:true\njava.lang.Double:java.lang.Double:true\njava.lang.Void:java.lang.Void:true\njava.lang.String:java.lang.String:true\njava.lang.Object:java.lang.Object:true\n[I:[I:true\n[Ljava.lang.String;:[Ljava.lang.String;:true\n")
+            #expect(execution.stdout == "int\njava.lang.Integer\njava.lang.String\n[Ljava.lang.String;\n[I\njava.lang.Integer\njava.lang.String\ntrue\nint\ntrue\nboolean:java.lang.Boolean:false\nbyte:java.lang.Byte:false\nchar:java.lang.Character:false\nshort:java.lang.Short:false\nint:java.lang.Integer:false\nlong:java.lang.Long:false\nfloat:java.lang.Float:false\ndouble:java.lang.Double:false\nvoid:java.lang.Void:false\njava.lang.Boolean:java.lang.Boolean:true\njava.lang.Byte:java.lang.Byte:true\njava.lang.Character:java.lang.Character:true\njava.lang.Short:java.lang.Short:true\njava.lang.Integer:java.lang.Integer:true\njava.lang.Long:java.lang.Long:true\njava.lang.Float:java.lang.Float:true\njava.lang.Double:java.lang.Double:true\njava.lang.Void:java.lang.Void:true\njava.lang.String:java.lang.String:true\njava.lang.Object:java.lang.Object:true\n[I:[I:true\n[Ljava.lang.String;:[Ljava.lang.String;:true\nboolean:boolean:true\nbyte:byte:true\nchar:char:true\nshort:short:true\nint:int:true\nlong:long:true\nfloat:float:true\ndouble:double:true\nvoid:void:true\njava.lang.Boolean:boolean:false\njava.lang.Byte:byte:false\njava.lang.Character:char:false\njava.lang.Short:short:false\njava.lang.Integer:int:false\njava.lang.Long:long:false\njava.lang.Float:float:false\njava.lang.Double:double:false\njava.lang.Void:void:false\njava.lang.String:null:false\njava.lang.Object:null:false\n[I:null:false\n[Ljava.lang.String;:null:false\n")
             #expect(execution.stderr.isEmpty)
         }
     }
@@ -746,6 +772,57 @@ extension JVMBackendTests {
             #expect(execution.exitCode == 0, "\(execution.stderr)")
             #expect(execution.stdout == "false:true\ntrue:false\n2\n")
             #expect(execution.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func ownStdlibOrdinaryClassLoaderPreservesIsolatedMetadataAndProxy() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            package isolated
+            import kotlin.reflect.*
+            @Retention(AnnotationRetention.RUNTIME)
+            annotation class Mark(val value: String)
+            sealed class Root { class Child : Root() }
+            class Container { companion object { const val ANSWER = 42 } }
+            class Payload
+            class Factory { fun create(): Payload = Payload() }
+            fun run() {
+                val loader = Root.Child().javaClass.classLoader
+                println(loader != null)
+                println(loader !== ClassLoader.getSystemClassLoader())
+                println("".javaClass.classLoader == null)
+                val child = Root::class.sealedSubclasses.single()
+                println(child == Root.Child::class)
+                println(Container.Companion::class.objectInstance === Container.Companion)
+                println(Container.Companion::ANSWER.call())
+                val mark = Mark::class.constructors.single().call("custom")
+                println(mark.value)
+                println(mark.javaClass.classLoader === loader)
+                val result = Factory::class.members.first { it.name == "create" }.returnType.classifier
+                println(result == Payload::class)
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            try """
+            import java.net.URLClassLoader;
+            import java.nio.file.Path;
+            public final class LoadProbe {
+                public static void main(String[] args) throws Exception {
+                    try (var loader = new URLClassLoader(new java.net.URL[]{Path.of(args[0]).toUri().toURL()}, ClassLoader.getSystemClassLoader())) {
+                        Class<?> entry = loader.loadClass("isolated.ProbeKt");
+                        if (entry.getClassLoader() != loader) throw new AssertionError("wrong loader");
+                        entry.getMethod("run").invoke(null);
+                    }
+                }
+            }
+            """.write(to: root.appendingPathComponent("LoadProbe.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Probe.kt", "-d", "consumer.jar"], root: root)
+            _ = try jvmTool("javac", ["LoadProbe.java"], root: root)
+            let result = try java(["-Xverify:all", "-cp", root.path + ":" + library.path, "LoadProbe", root.appendingPathComponent("consumer.jar").path])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "true\ntrue\ntrue\ntrue\ntrue\n42\ncustom\ntrue\ntrue\n")
         }
     }
 
