@@ -768,6 +768,11 @@ extension LocalDeclTypeChecker {
         let ast = ctx.ast
         let sema = ctx.sema
         let interner = ctx.interner
+        if !isAnonymousFunction {
+            DataFlowSemaPhase.validateDistinctNamedFunctionValueParameters(
+                valueParams, range: range, diagnostics: sema.diagnostics
+            )
+        }
         let localFunAnnotationRecords = driver.helpers.localDeclarationAnnotationRecords(for: id, ctx: ctx)
         let localFunOptInMarkers = driver.helpers.optInMarkers(
             from: localFunAnnotationRecords,
@@ -826,6 +831,13 @@ extension LocalDeclTypeChecker {
                 )
             }
             if !upperBounds.isEmpty {
+                if !sema.jvmClasspathStubFiles.contains(range.start.file) {
+                    DataFlowSemaPhase.checkRepeatedNominalUpperBounds(
+                        typeParamName: typeParam.name, bounds: upperBounds, declSite: range,
+                        symbols: sema.symbols, types: sema.types, interner: interner,
+                        diagnostics: sema.diagnostics
+                    )
+                }
                 sema.symbols.setTypeParameterUpperBounds(upperBounds, for: typeParamSymbol)
             }
         }
@@ -1230,6 +1242,10 @@ extension LocalDeclTypeChecker {
             }
         }
 
+        driver.declChecker.diagnoseImplicitNothingReturnType(
+            inferredBodyType, declaredReturnType: returnTypeRef, body: body,
+            isNamedNonOverride: !isAnonymousFunction, range: range, ctx: ctx
+        )
         let signatureReturnType: TypeID? = if returnTypeRef != nil {
             nil
         } else if isAnonymousFunction, case .block = body,

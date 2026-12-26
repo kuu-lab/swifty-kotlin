@@ -45,3 +45,27 @@ public fun CharSequence.slice(indices: Iterable<Int>): CharSequence {
     }
     return result
 }
+
+public fun CharSequence.take(n: Int): CharSequence {
+    checkCount(n)
+    val size = length
+    return subSequence(0, if (n < size) n else size)
+}
+
+public fun CharSequence.takeLast(n: Int): CharSequence {
+    checkCount(n)
+    val size = length
+    return subSequence(size - (if (n < size) n else size), size)
+}
+
+public fun CharSequence.drop(n: Int): CharSequence {
+    checkCount(n)
+    val size = length
+    return subSequence(if (n < size) n else size, length)
+}
+
+public fun CharSequence.dropLast(n: Int): CharSequence {
+    checkCount(n)
+    val remaining = length - n
+    return take(if (remaining > 0) remaining else 0)
+}

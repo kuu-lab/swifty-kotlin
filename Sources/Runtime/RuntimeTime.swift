@@ -231,25 +231,21 @@ public func kk_foundation_date_to_kotlin_instant(_ dateRaw: Int) -> Int {
     return registerRuntimeInstantBox(runtimeInstantFromEpochMilliseconds(jsDate.epochMilliseconds))
 }
 
-public func kk_clock_gettime_monotonic_ns() -> Int {
+private func runtimeClockGettimeMonotonicNanoseconds() -> Int64 {
     var ts = timespec()
     clock_gettime(CLOCK_MONOTONIC, &ts)
-    let ns = runtimeSaturatingAdd(
+    return runtimeSaturatingAdd(
         saturatingMultiply(Int64(ts.tv_sec), 1_000_000_000),
         Int64(ts.tv_nsec)
     )
-    if ns > Int64(Int.max) { return Int.max }
-    if ns < Int64(Int.min) { return Int.min }
-    return Int(ns)
+}
+
+public func kk_clock_gettime_monotonic_ns() -> Int {
+    Int(clamping: runtimeClockGettimeMonotonicNanoseconds())
 }
 
 public func kk_clock_monotonic_mark_now() -> Int {
-    var ts = timespec()
-    clock_gettime(CLOCK_MONOTONIC, &ts)
-    let ns = runtimeSaturatingAdd(
-        saturatingMultiply(Int64(ts.tv_sec), 1_000_000_000),
-        Int64(ts.tv_nsec)
-    )
+    let ns = runtimeClockGettimeMonotonicNanoseconds()
     return registerRuntimeObject(RuntimeTimeMarkBox(uptimeNanoseconds: ns))
 }
 
@@ -261,6 +257,10 @@ public func kk_instant_to_epoch_millis(_ instantRaw: Int) -> Int {
     return Int(millis)
 }
 
+// Kotlin Instant bounds, shared by construction and duration arithmetic.
+let runtimeInstantMinimumEpochSeconds: Int64 = -31_557_014_167_219_200
+let runtimeInstantMaximumEpochSeconds: Int64 = 31_556_889_864_403_199
+
 // Keep the private ABI robust for direct runtime callers as well as the
 // bundled Kotlin companion, which normally supplies already-normalized nanos.
 // Bounds mirror kotlin/time/InstantParsing.kt.
@@ -268,8 +268,8 @@ private func runtimeNormalizeInstantEpochSeconds(
     _ epochSeconds: Int64, _ nanosecondAdjustment: Int64
 ) -> (seconds: Int64, nanos: Int32) {
     let nanosPerSecond: Int64 = 1_000_000_000
-    let minSecond: Int64 = -31_557_014_167_219_200
-    let maxSecond: Int64 = 31_556_889_864_403_199
+    let minSecond = runtimeInstantMinimumEpochSeconds
+    let maxSecond = runtimeInstantMaximumEpochSeconds
     var secondsAdjustment = nanosecondAdjustment / nanosPerSecond
     var nanos = nanosecondAdjustment % nanosPerSecond
     if nanos < 0 {

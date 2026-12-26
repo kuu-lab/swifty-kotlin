@@ -294,33 +294,11 @@ extension KIRLoweringDriver {
             let delegateResultID = arena.appendTemporary(type: shared.sema.symbols.propertyType(for: info.fieldSymbol) ?? shared.sema.types.anyType
             )
             let delegateReceiverExprID = dispatchReceiverExprID ?? ctx.activeImplicitReceiverExprID()!
-            if usesEnumEntryStorage,
-               let fieldName = sema.symbols.symbol(info.fieldSymbol)?.name
-            {
-                body.append(.call(
-                    callee: EnumPropertyHelperNames.placeholder(
-                        prefix: EnumPropertyHelperNames.getterPrefix,
-                        ownerSymbol: classSymbol,
-                        propertyName: fieldName,
-                        interner: shared.interner
-                    ),
-                    arguments: [delegateReceiverExprID],
-                    result: delegateResultID,
-                    canThrow: false,
-                    isSuperCall: false
-                ))
-            } else {
-                let offset = shared.sema.symbols.nominalLayout(for: classSymbol)?.fieldOffsets[info.fieldSymbol] ?? 0
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: shared.sema.types.intType)
-                body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
-                body.append(.call(
-                    callee: shared.interner.intern("kk_array_get"),
-                    arguments: [delegateReceiverExprID, offsetExpr],
-                    result: delegateResultID,
-                    canThrow: true,
-                    isSuperCall: false
-                ))
-            }
+            emitClassDelegateLoad(
+                classSymbol: classSymbol, fieldSymbol: info.fieldSymbol,
+                receiver: delegateReceiverExprID, result: delegateResultID,
+                usesEnumEntryStorage: usesEnumEntryStorage, shared: shared, body: &body
+            )
 
             var callArgExprs: [KIRExprID] = []
             if sema.symbols.memberExtensionOwnerSymbol(for: info.interfaceMethodSymbol) != nil,
@@ -593,33 +571,11 @@ extension KIRLoweringDriver {
         let delegateResultID = arena.appendTemporary(
             type: sema.symbols.propertyType(for: info.fieldSymbol) ?? sema.types.anyType
         )
-        if usesEnumEntryStorage,
-           let fieldName = sema.symbols.symbol(info.fieldSymbol)?.name
-        {
-            body.append(.call(
-                callee: EnumPropertyHelperNames.placeholder(
-                    prefix: EnumPropertyHelperNames.getterPrefix,
-                    ownerSymbol: classSymbol,
-                    propertyName: fieldName,
-                    interner: interner
-                ),
-                arguments: [dispatchReceiverExprID],
-                result: delegateResultID,
-                canThrow: false,
-                isSuperCall: false
-            ))
-        } else {
-            let offset = sema.symbols.nominalLayout(for: classSymbol)?.fieldOffsets[info.fieldSymbol] ?? 0
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
-            body.append(.call(
-                callee: interner.intern("kk_array_get"),
-                arguments: [dispatchReceiverExprID, offsetExpr],
-                result: delegateResultID,
-                canThrow: true,
-                isSuperCall: false
-            ))
-        }
+        emitClassDelegateLoad(
+            classSymbol: classSymbol, fieldSymbol: info.fieldSymbol,
+            receiver: dispatchReceiverExprID, result: delegateResultID,
+            usesEnumEntryStorage: usesEnumEntryStorage, shared: shared, body: &body
+        )
 
         let delegateTypeIDExpr = arena.appendTemporary(type: intType)
         emitNonThrowingCall(
@@ -773,6 +729,48 @@ extension KIRLoweringDriver {
         let funcDeclID = arena.appendDecl(.function(kirFunc))
         ctx.clearImplicitReceiver()
         return [funcDeclID]
+    }
+
+    private func emitClassDelegateLoad(
+        classSymbol: SymbolID,
+        fieldSymbol: SymbolID,
+        receiver: KIRExprID,
+        result: KIRExprID,
+        usesEnumEntryStorage: Bool,
+        shared: KIRLoweringSharedContext,
+        body: inout KIRLoweringEmitContext
+    ) {
+        let sema = shared.sema
+        let arena = shared.arena
+        let interner = shared.interner
+        let intType = sema.types.intType
+        if usesEnumEntryStorage,
+           let fieldName = sema.symbols.symbol(fieldSymbol)?.name
+        {
+            body.append(.call(
+                callee: EnumPropertyHelperNames.placeholder(
+                    prefix: EnumPropertyHelperNames.getterPrefix,
+                    ownerSymbol: classSymbol,
+                    propertyName: fieldName,
+                    interner: interner
+                ),
+                arguments: [receiver],
+                result: result,
+                canThrow: false,
+                isSuperCall: false
+            ))
+        } else {
+            let offset = sema.symbols.nominalLayout(for: classSymbol)?.fieldOffsets[fieldSymbol] ?? 0
+            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: intType)
+            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
+            body.append(.call(
+                callee: interner.intern("kk_array_get"),
+                arguments: [receiver, offsetExpr],
+                result: result,
+                canThrow: true,
+                isSuperCall: false
+            ))
+        }
     }
 
     private struct ClassDelegationPropertyAccessorDispatchTarget {

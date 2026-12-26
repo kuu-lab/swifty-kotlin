@@ -29,7 +29,7 @@ func runtimeParseKotlinInteger<T: FixedWidthInteger>(
     guard let first = scalars.first else { return nil }
     var negative = false
     if first.value < 0x30 {
-        guard scalars.count > 1 else { return nil }
+        guard scalars.index(after: scalars.startIndex) != scalars.endIndex else { return nil }
         if first == "-", T.isSigned {
             negative = true
         } else if first != "+" {
@@ -203,16 +203,14 @@ private func runtimeTrimJavaWhitespace(_ source: String) -> String {
     return String(scalars[start ... last])
 }
 
-private let runtimeDecimalFloatingLiteralPattern =
-    #"^[+-]?((([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?)|([0-9]+[eE][+-]?[0-9]+))[fFdD]?$"#
-private let runtimeHexFloatingLiteralPattern =
-    #"^[+-]?0[xX](([0-9A-Fa-f]+(\.[0-9A-Fa-f]*)?)|(\.[0-9A-Fa-f]+))[pP][+-]?[0-9]+[fFdD]?$"#
+private let runtimeDecimalFloatingLiteralPattern = try! NSRegularExpression(pattern:
+    #"^[+-]?((([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?)|([0-9]+[eE][+-]?[0-9]+))[fFdD]?$"#)
+private let runtimeHexFloatingLiteralPattern = try! NSRegularExpression(pattern:
+    #"^[+-]?0[xX](([0-9A-Fa-f]+(\.[0-9A-Fa-f]*)?)|(\.[0-9A-Fa-f]+))[pP][+-]?[0-9]+[fFdD]?$"#)
 
-private func runtimeMatchesEntireRegex(_ source: String, pattern: String) -> Bool {
-    guard let range = source.range(of: pattern, options: .regularExpression) else {
-        return false
-    }
-    return range == source.startIndex ..< source.endIndex
+private func runtimeMatchesEntireRegex(_ source: String, pattern: NSRegularExpression) -> Bool {
+    let range = NSRange(source.startIndex ..< source.endIndex, in: source)
+    return pattern.firstMatch(in: source, range: range)?.range == range
 }
 
 private func runtimeDroppingFloatingTypeSuffix(_ source: String) -> String {
