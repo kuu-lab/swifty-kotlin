@@ -765,7 +765,7 @@ public func __kk_string_writer_new_default() -> Int {
 public func __kk_string_writer_new(_ initialSize: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
         guard initialSize >= 0 else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "negative initial size"))
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Negative buffer size"))
         }
         return runtimeStringWriterNew(initialCapacity: initialSize)
     }
