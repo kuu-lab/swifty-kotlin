@@ -136,5 +136,56 @@ struct FlowTransformResolutionTests {
         #expect(binding.parameterMapping == [0: 1, 1: 0])
     }
 
+    @Test func filterBindsTheDeclaredSuspendPredicate() throws {
+        let ctx = try semaContext(from: """
+        import kotlinx.coroutines.flow.Flow
+        import kotlinx.coroutines.flow.filter
+        import kotlinx.coroutines.flow.filter as keep
+
+        suspend fun even(value: Int): Boolean = value % 2 == 0
+        fun filterRef(source: Flow<Int>): Flow<Int> = source.filter(predicate = ::even)
+        fun filterSafe(source: Flow<Int>?): Flow<Int>? = source?.keep { it > 0 }
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let sema = try #require(ctx.sema)
+        let qualifiedName = ["kotlinx", "coroutines", "flow", "filter"].map(ctx.interner.intern)
+        let calls = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == qualifiedName
+        }
+        #expect(calls.count == 2)
+        #expect(calls.allSatisfy {
+            $0.substitutedTypeArguments == [sema.types.intType] && $0.parameterMapping == [0: 0]
+        })
+    }
+
+    @Test(arguments: ["filter", "map"], [true, false])
+    func missingImportDoesNotInventFlowMapOrFilter(name: String, includeStdlib: Bool) throws {
+        _ = try semaContext(from: """
+        import kotlinx.coroutines.flow.Flow
+        fun missing(source: Flow<Int>) { source.\(name) { _: Int -> true } }
+        """, expecting: [.error("KSWIFTK-SEMA-0024")],
+            includeStdlib: includeStdlib, allowDefaultStdlibLibrary: includeStdlib)
+    }
+
+    @Test func mapBindsTheDeclaredSuspendTransformAndResultType() throws {
+        let ctx = try semaContext(from: """
+        import kotlinx.coroutines.flow.Flow
+        import kotlinx.coroutines.flow.map
+        import kotlinx.coroutines.flow.map as formatted
+
+        suspend fun label(value: Int): String = value.toString()
+        fun direct(source: Flow<Int>): Flow<String> = source.map(transform = ::label)
+        fun safe(source: Flow<Int>?): Flow<String>? = source?.formatted<Int, String> { it.toString() }
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let sema = try #require(ctx.sema)
+        let qualifiedName = ["kotlinx", "coroutines", "flow", "map"].map(ctx.interner.intern)
+        let calls = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == qualifiedName
+        }
+        #expect(calls.count == 2)
+        #expect(calls.allSatisfy {
+            $0.substitutedTypeArguments == [sema.types.intType, sema.types.stringType] && $0.parameterMapping == [0: 0]
+        })
+    }
+
 }
 #endif

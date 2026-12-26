@@ -228,6 +228,9 @@ struct TypeCheckHelpers {
             return false
         }
         let knownNames = KnownCompilerNames(interner: interner)
+        guard symbol.fqName == knownNames.kotlinRangesPackageFQName + [symbol.name] else {
+            return false
+        }
         switch symbol.name {
         case knownNames.openEndRange, knownNames.closedRange, knownNames.closedFloatingPointRange,
              knownNames.intRange, knownNames.intProgression,
@@ -246,15 +249,18 @@ struct TypeCheckHelpers {
         sema: SemaModule,
         interner: StringInterner
     ) -> TypeID? {
-        if let fixedElement = nominalRangeElementType(for: rangeType, sema: sema, interner: interner) {
-            return fixedElement
-        }
         guard let (classType, symbol) = resolveClassTypeSymbol(
             sema.types.makeNonNullable(rangeType), sema: sema
         ) else {
             return nil
         }
         let knownNames = KnownCompilerNames(interner: interner)
+        guard symbol.fqName == knownNames.kotlinRangesPackageFQName + [symbol.name] else {
+            return nil
+        }
+        if let fixedElement = nominalRangeElementType(for: rangeType, sema: sema, interner: interner) {
+            return fixedElement
+        }
         switch symbol.name {
         case knownNames.openEndRange, knownNames.closedRange, knownNames.closedFloatingPointRange:
             switch classType.args.first {
@@ -351,7 +357,8 @@ struct TypeCheckHelpers {
         guard let (_, symbol) = resolveClassTypeSymbol(type, sema: sema) else {
             return false
         }
-        return symbol.name == KnownCompilerNames(interner: interner).openEndRange
+        let knownNames = KnownCompilerNames(interner: interner)
+        return symbol.fqName == knownNames.kotlinRangesPackageFQName + [knownNames.openEndRange]
     }
 
     func isRangeInterfaceType(
@@ -365,17 +372,19 @@ struct TypeCheckHelpers {
             return false
         }
         let knownNames = KnownCompilerNames(interner: interner)
-        switch symbol.name {
-        case knownNames.closedRange, knownNames.closedFloatingPointRange, knownNames.openEndRange:
-            return true
-        case knownNames.intRange, knownNames.intProgression,
-             knownNames.longRange, knownNames.longProgression,
-             knownNames.uintRange, knownNames.uintProgression,
-             knownNames.ulongRange, knownNames.ulongProgression,
-             knownNames.charRange, knownNames.charProgression:
-            return false
-        default:
-            break
+        if symbol.fqName == knownNames.kotlinRangesPackageFQName + [symbol.name] {
+            switch symbol.name {
+            case knownNames.closedRange, knownNames.closedFloatingPointRange, knownNames.openEndRange:
+                return true
+            case knownNames.intRange, knownNames.intProgression,
+                 knownNames.longRange, knownNames.longProgression,
+                 knownNames.uintRange, knownNames.uintProgression,
+                 knownNames.ulongRange, knownNames.ulongProgression,
+                 knownNames.charRange, knownNames.charProgression:
+                return false
+            default:
+                break
+            }
         }
         for interface in [knownNames.closedRange, knownNames.closedFloatingPointRange, knownNames.openEndRange] {
             if let rangeSymbol = sema.symbols.lookup(
@@ -744,7 +753,7 @@ struct TypeCheckHelpers {
         case knownNames.collect:
             guard argumentCount >= 1 else { return nil }
             return sema.types.unitType
-        case knownNames.mapMember, knownNames.filter, knownNames.take,
+        case knownNames.take,
              knownNames.transform, knownNames.takeWhile, knownNames.dropWhile,
              knownNames.buffer, knownNames.conflate, knownNames.flowOn,
              knownNames.debounce, knownNames.sample,

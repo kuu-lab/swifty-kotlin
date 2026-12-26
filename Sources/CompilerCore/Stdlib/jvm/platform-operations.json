@@ -294,6 +294,13 @@
     "kind": "virtual"
   },
   {
+    "symbol": "__jvmCompareToIgnoreCase",
+    "owner": "java/lang/String",
+    "name": "compareToIgnoreCase",
+    "descriptor": "(Ljava/lang/String;)I",
+    "kind": "virtual"
+  },
+  {
     "symbol": "__jvmParseByte",
     "owner": "java/lang/Byte",
     "name": "parseByte",
@@ -735,20 +742,6 @@
     "kind": "interface"
   },
   {
-    "symbol": "__jvmTypeVariableName",
-    "owner": "java/lang/reflect/TypeVariable",
-    "name": "getName",
-    "descriptor": "()Ljava/lang/String;",
-    "kind": "interface"
-  },
-  {
-    "symbol": "__jvmTypeVariableBounds",
-    "owner": "java/lang/reflect/TypeVariable",
-    "name": "getBounds",
-    "descriptor": "()[Ljava/lang/reflect/Type;",
-    "kind": "interface"
-  },
-  {
     "symbol": "__jvmWildcardUpperBounds",
     "owner": "java/lang/reflect/WildcardType",
     "name": "getUpperBounds",
@@ -1141,66 +1134,10 @@
     "kind": "interface"
   },
   {
-    "symbol": "__jvmAnnotationsByType",
-    "owner": "java/lang/reflect/AnnotatedElement",
-    "name": "getAnnotationsByType",
-    "descriptor": "(Ljava/lang/Class;)[Ljava/lang/annotation/Annotation;",
-    "kind": "interface"
-  },
-  {
-    "symbol": "__jvmMethodName",
-    "owner": "java/lang/reflect/Method",
-    "name": "getName",
-    "descriptor": "()Ljava/lang/String;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmMethodReturn",
-    "owner": "java/lang/reflect/Method",
-    "name": "getReturnType",
-    "descriptor": "()Ljava/lang/Class;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmMethodDefault",
-    "owner": "java/lang/reflect/Method",
-    "name": "getDefaultValue",
-    "descriptor": "()Ljava/lang/Object;",
-    "kind": "virtual"
-  },
-  {
     "symbol": "__jvmMethodInvoke",
     "owner": "java/lang/reflect/Method",
     "name": "invoke",
     "descriptor": "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmExecutableParams",
-    "owner": "java/lang/reflect/Executable",
-    "name": "getParameterTypes",
-    "descriptor": "()[Ljava/lang/Class;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmExecutableParamAnnotations",
-    "owner": "java/lang/reflect/Executable",
-    "name": "getParameterAnnotations",
-    "descriptor": "()[[Ljava/lang/annotation/Annotation;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmExecutableModifiers",
-    "owner": "java/lang/reflect/Executable",
-    "name": "getModifiers",
-    "descriptor": "()I",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmExecutableSynthetic",
-    "owner": "java/lang/reflect/Executable",
-    "name": "isSynthetic",
-    "descriptor": "()Z",
     "kind": "virtual"
   },
   {
@@ -1225,34 +1162,6 @@
     "kind": "virtual"
   },
   {
-    "symbol": "__jvmFieldName",
-    "owner": "java/lang/reflect/Field",
-    "name": "getName",
-    "descriptor": "()Ljava/lang/String;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmFieldGet",
-    "owner": "java/lang/reflect/Field",
-    "name": "get",
-    "descriptor": "(Ljava/lang/Object;)Ljava/lang/Object;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmFieldSet",
-    "owner": "java/lang/reflect/Field",
-    "name": "set",
-    "descriptor": "(Ljava/lang/Object;Ljava/lang/Object;)V",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmFieldModifiers",
-    "owner": "java/lang/reflect/Field",
-    "name": "getModifiers",
-    "descriptor": "()I",
-    "kind": "virtual"
-  },
-  {
     "symbol": "__jvmRepeatableContainer",
     "owner": "java/lang/annotation/Repeatable",
     "name": "value",
@@ -1272,13 +1181,6 @@
     "name": "getComponentType",
     "descriptor": "()Ljava/lang/Class;",
     "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmNewStackTraceElement",
-    "owner": "java/lang/StackTraceElement",
-    "name": "<init>",
-    "descriptor": "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V",
-    "kind": "constructor"
   },
   {
     "symbol": "__jvmProxy",

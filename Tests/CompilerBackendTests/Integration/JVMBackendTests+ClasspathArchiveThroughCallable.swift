@@ -54,6 +54,15 @@ extension JVMBackendTests {
             }
 
             let originalSize = try writeDependency(value: 1)
+            let classPath = "dep/Library.class"
+            let classURL = classes.appendingPathComponent(classPath)
+            let originalBytes = try Data(contentsOf: classURL)
+            let originalPlatform = [JVMJDKClasspath.ClassFile(path: classPath, contents: originalBytes)]
+            let platformIndex = try JVMClasspathIndex.load([], platformClassFiles: originalPlatform, archiveCache: cache)
+            try expectValue(1, in: platformIndex)
+            platformIndex.classes.removeValue(forKey: "dep/Library")
+            try expectValue(1, in: JVMClasspathIndex.load([], platformClassFiles: originalPlatform, archiveCache: cache))
+
             let first = try JVMClasspathIndex.load([dependency.path], archiveCache: cache)
             try expectValue(1, in: first)
             first.classes.removeValue(forKey: "dep/Library")
@@ -61,6 +70,30 @@ extension JVMBackendTests {
 
             #expect(try writeDependency(value: 2) == originalSize)
             try expectValue(2, in: JVMClasspathIndex.load([dependency.path], archiveCache: cache))
+            let changedBytes = try Data(contentsOf: classURL)
+            #expect(originalBytes.count == changedBytes.count)
+            let changedPlatform = [JVMJDKClasspath.ClassFile(path: classPath, contents: changedBytes)]
+            try expectValue(2, in: JVMClasspathIndex.load([], platformClassFiles: changedPlatform, archiveCache: cache))
+            try expectValue(1, in: JVMClasspathIndex.load([], platformClassFiles: originalPlatform, archiveCache: cache))
+            let wrongPathPlatform = [JVMJDKClasspath.ClassFile(path: "dep/Other.class", contents: originalBytes)]
+            do {
+                _ = try JVMClasspathIndex.load([], platformClassFiles: wrongPathPlatform, archiveCache: cache)
+                Issue.record("Expected platform class path mismatch to fail")
+            } catch {}
+            try expectValue(1, in: JVMClasspathIndex.load([], platformClassFiles: originalPlatform, archiveCache: cache))
+
+            // The exact ordered archive-classfile key must not alias by bytes alone.
+            let platformCache = JVMClasspathArchiveCache()
+            let platformDecodes = JVMArchiveCacheCounter()
+            let ordered = originalPlatform + changedPlatform
+            for files in [ordered, ordered, Array(ordered.reversed()), originalPlatform, changedPlatform] {
+                _ = platformCache.loadPlatform(files) { platformDecodes.increment(); return [] }
+            }
+            #expect(platformDecodes.count == 4)
+            _ = platformCache.load(path: classPath, data: originalBytes) { platformDecodes.increment(); return [] }
+            #expect(platformDecodes.count == 5)
+            _ = platformCache.loadPlatform(originalPlatform) { platformDecodes.increment(); return [] }
+            #expect(platformDecodes.count == 5)
 
             // A cold, shared archive decode must be coalesced by exact bytes.
             // Concurrent callers still get independent per-compilation indexes.

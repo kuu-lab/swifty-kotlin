@@ -71,7 +71,7 @@ func normalizeLocaleIdentifier(_ identifier: String) -> String {
 private func localeIdentifier(language: String, country: String, variant: String) -> String {
     var parts: [String] = []
     if !language.isEmpty { parts.append(language.lowercased()) }
-    if !country.isEmpty { parts.append(country.uppercased()) }
+    if !country.isEmpty { parts.append(country) }
     if !variant.isEmpty { parts.append(variant) }
     return parts.joined(separator: "-")
 }
@@ -88,11 +88,16 @@ private func makeRuntimeLocaleBox(languageOnly rawLanguage: String) -> RuntimeLo
 }
 
 private func makeRuntimeLocaleBox(language: String, country: String) -> RuntimeLocaleBox {
-    let identifier = localeIdentifier(language: language, country: country, variant: "")
+    // java.util.Locale applies ASCII region casing, not Unicode expansion
+    // (e.g. an invalid country "ß" stays invalid rather than becoming "SS").
+    let normalizedCountry = String(String.UnicodeScalarView(country.unicodeScalars.map { scalar in
+        (0x61 ... 0x7A).contains(scalar.value) ? UnicodeScalar(scalar.value - 0x20)! : scalar
+    }))
+    let identifier = localeIdentifier(language: language, country: normalizedCountry, variant: "")
     return RuntimeLocaleBox(
         identifier: identifier,
         language: language.lowercased(),
-        country: country.uppercased(),
+        country: normalizedCountry,
         variant: "",
         locale: Locale(identifier: identifier)
     )
@@ -390,5 +395,15 @@ public func __kk_locale_get_display_country(_ localeRaw: Int, _ displayLocaleRaw
 @_cdecl("__kk_locale_to_language_tag")
 public func __kk_locale_to_language_tag(_ localeRaw: Int) -> Int {
     let locale = requiredRuntimeLocale(localeRaw, symbol: "__kk_locale_to_language_tag")
+    // The legacy constructors keep a country-only Locale identifier for
+    // display/Foundation use. BCP 47 language tags instead require "und"
+    // when the language is absent, with an optional valid ASCII region.
+    if locale.language.isEmpty, locale.script.isEmpty, locale.variant.isEmpty,
+       locale.identifier == locale.country {
+        let region = locale.country.utf8
+        let validRegion = (region.count == 2 && region.allSatisfy { (0x41 ... 0x5A).contains($0) })
+            || (region.count == 3 && region.allSatisfy { (0x30 ... 0x39).contains($0) })
+        return runtimeLocaleStringRaw(validRegion ? "und-" + locale.country : "und")
+    }
     return runtimeLocaleStringRaw(locale.identifier.replacingOccurrences(of: "_", with: "-"))
 }

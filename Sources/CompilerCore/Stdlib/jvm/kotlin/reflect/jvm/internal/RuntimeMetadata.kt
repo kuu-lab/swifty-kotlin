@@ -223,14 +223,14 @@ internal fun classDescriptor(type: Any): String {
 }
 internal fun executableDescriptor(method: Any, constructor: Boolean = false): String {
     var descriptor = "("
-    for (parameter in __jvmExecutableParams(method)) descriptor += classDescriptor(parameter)
-    return descriptor + ")" + if (constructor) "V" else classDescriptor(__jvmMethodReturn(method))
+    for (parameter in (method as java.lang.reflect.Executable).getParameterTypes()) descriptor += classDescriptor(parameter)
+    return descriptor + ")" + if (constructor) "V" else classDescriptor((method as java.lang.reflect.Method).getReturnType())
 }
 internal fun hasMethod(owner: Any, signature: String): Boolean {
     var current: Any? = owner
     while (current != null) {
         for (method in __jvmDeclaredMethods(current!!)) {
-            if (__jvmMethodName(method) + executableDescriptor(method) == signature) return true
+            if ((method as java.lang.reflect.Method).getName() + executableDescriptor(method) == signature) return true
         }
         current = (current!! as java.lang.Class<*>).getSuperclass()
     }
@@ -240,7 +240,7 @@ internal fun findMethod(owner: Any, signature: String): Any {
     var current: Any? = owner
     while (current != null) {
         for (method in __jvmDeclaredMethods(current!!)) {
-            if (__jvmMethodName(method) + executableDescriptor(method) == signature) { __jvmSetAccessible(method, true); return method }
+            if ((method as java.lang.reflect.Method).getName() + executableDescriptor(method) == signature) { __jvmSetAccessible(method, true); return method }
         }
         current = (current!! as java.lang.Class<*>).getSuperclass()
     }
@@ -254,8 +254,8 @@ internal fun expandAnnotations(annotations: Array<Annotation>): List<Annotation>
         val type = __jvmAnnotationType(annotation)
         var expanded = false
         for (method in __jvmDeclaredMethods(type)) {
-            if (__jvmMethodName(method) != "value") continue
-            val returnType = __jvmMethodReturn(method)
+            if ((method as java.lang.reflect.Method).getName() != "value") continue
+            val returnType = (method as java.lang.reflect.Method).getReturnType()
             if (!(returnType as java.lang.Class<*>).isArray()) continue
             val component = __jvmComponentType(returnType)
             if (!__jvmClassIsAnnotation(component)) continue
