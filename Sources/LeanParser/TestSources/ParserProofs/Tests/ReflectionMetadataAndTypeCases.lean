@@ -1,12 +1,39 @@
 import ParserProofs.ReflectionMetadata
 import ParserProofs.ReflectionTypePlanning
 import ParserProofs.Runtime.CompactMetadataWireRuntime
+import ParserProofs.Runtime.DescriptionTransport
 import ParserProofs.Runtime.ReflectionMetadataRuntime
 import ParserProofs.Runtime.TypeDisplay
+import ParserProofs.Runtime.TypeSignatureEncodingFFI
 import ParserProofs.TypeSignatureEncoding
 import Std.Tactic.BVDecide
 
 section
+
+section
+
+/-! ## Kotlin metadata D1 byte transport -/
+
+namespace ParserProofs.Tests.KotlinMetadataD1Wire
+
+open ParserProofs.Runtime.KotlinMetadataD1Decode
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE)
+
+private def frame (units : List Nat) : ByteArray :=
+  units.foldl pushU64LE (pushU64LE ByteArray.empty units.length)
+private def direct := frame [0, 65, 0x20AC, 0xD83D]
+
+#guard (run ⟨direct⟩).words == #[3, 0x3DAC41]
+#guard (run ⟨direct ++ ByteArray.mk #[0xFF]⟩).words == #[3, 0x3DAC41]
+#guard (run ⟨direct.extract 0 (direct.size - 1)⟩).words == #[0]
+#guard (run ⟨frame [0xFFFF, 2, 2, 2, 2, 2, 2, 2, 2]⟩).words == #[7, 0x02040810204081]
+#guard (run ⟨frame [] ++ ByteArray.mk #[0xAA]⟩).words == #[0]
+#guard (run ⟨pushU64LE ByteArray.empty 0xFFFFFFFFFFFFFFFF⟩).words == #[0]
+#guard (run ⟨ByteArray.mk #[1,2,3,4,5,6,7]⟩).words == #[0]
+
+end ParserProofs.Tests.KotlinMetadataD1Wire
+
+end
 
 /- Original test module: ReflectionCalleeAndTypeCases. -/
 
@@ -134,6 +161,24 @@ namespace ParserProofs.Tests.CompactMetadataRecord
 
 open ParserProofs.CompactMetadataRecord
 
+private def compactStringWords (bytes : Array UInt8) (count : UInt64) : Array UInt64 :=
+  (Runtime.CompactMetadataStrings.run ⟨ByteArray.mk bytes, count⟩).words
+
+-- Preserve the existing table header and nil-field index, without a second length word.
+#guard compactStringWords #[] 0 == #[1, 4, 0]
+#guard compactStringWords #[0] 1 == #[1, 4, 0, 0]
+-- Partial final word is little-endian and zero padded; exact word boundaries do not pad again.
+#guard compactStringWords #[1, 1, 0, 0, 0, 97] 1 == #[2, 9, 1, 0x100000000, 97]
+#guard compactStringWords #[1, 8, 0, 0, 0, 97, 98, 99, 100, 101, 102, 103, 104] 1 ==
+  #[2, 16, 1, 0x800000000, 0x6867666564636261]
+-- Canonical duplicate key reuses first spelling and index.
+#guard compactStringWords #[1, 1, 0, 0, 0, 97, 2, 1, 0, 0, 0, 120, 1, 0, 0, 0, 97] 2 ==
+  #[2, 9, 1, 1, 0x100000000, 97]
+#guard compactStringWords #[3] 1 == #[]
+#guard compactStringWords #[1, 1, 0, 0, 0] 1 == #[]
+#guard compactStringWords #[0, 0] 1 == #[]
+#guard compactStringWords #[1, 1, 0, 0, 0, 255] 1 == #[]
+
 private theorem low32_pack (low high : UInt32) : low32 (pack low high) = low := by
   unfold pack low32
   rw [UInt32.eq_iff_toBitVec_eq]
@@ -240,7 +285,45 @@ theorem tableEnd (input : ParserProofs.CompactMetadataIndex.Input)
     result.bodyStart = result.tableStart + result.recordCount * 80 :=
   (ParserProofs.CompactMetadataIndex.scan_success_properties input result success).1.symm
 
+private def indexHeader (strings payload : UInt64) : Array UInt64 :=
+  #[107, 107, 108, 105, 98, 45, 109, 101, 116, 97, 100, 97, 116, 97, 45, 118, 51, 10,
+    0, 0, 0, 0, strings, 0, 0, 0, payload, 0, 0, 0, 80, 0, 0, 0]
+
+#guard (Runtime.CompactMetadataIndex.run ⟨indexHeader 1 4 ++ #[0, 0, 0, 0]⟩).stringRanges == #[38, 38]
+#guard (Runtime.CompactMetadataIndex.run
+  ⟨indexHeader 3 15 ++ #[2, 0, 0, 0, 255, 128, 0, 0, 0, 0, 1, 0, 0, 0, 42]⟩).stringRanges ==
+    #[38, 40, 44, 44, 48, 49]
+#guard (Runtime.CompactMetadataIndex.run ⟨indexHeader 1 4 ++ #[1, 0, 0, 0]⟩).valid == 0
+#guard (Runtime.CompactMetadataIndex.run ⟨indexHeader 0 0⟩).stringRanges == #[]
+
 end ParserProofs.Tests.CompactMetadataRecord
+
+end
+
+section
+
+/-! ## Type signature unprefixed packing -/
+
+namespace ParserProofs.Tests.TypeSignaturePacking
+
+open ParserProofs.Runtime.TypeSignatureEncode
+
+private def encodedName (name : String) : Array UInt64 :=
+  #[0,6,0,0,1,name.utf8ByteSize.toUInt64] ++ name.toUTF8.data.map (·.toUInt64)
+
+private def exactWord := run ⟨encodedName "abcdef"⟩
+private def partialWord := run ⟨encodedName "abcdefg"⟩
+private def unicode := run ⟨encodedName "日本語"⟩
+private def malformed := run ⟨#[0,6,0,0,1,1,256]⟩
+
+#guard exactWord.valid && exactWord.byteCount == 8 && exactWord.packedBytes == #[0x3B6665646362614C]
+#guard partialWord.valid && partialWord.byteCount == 9 && partialWord.packedBytes == #[0x676665646362614C, 0x3B]
+#guard unicode.valid && unicode.byteCount == 11 && unicode.packedBytes == #[0xE8AC9CE6A597E64C, 0x3B9EAA]
+#guard !malformed.valid && malformed.byteCount == 0 && malformed.packedBytes.isEmpty
+#guard !(run ⟨#[0,6,0,0,1,1,255]⟩).valid
+#guard !(run ⟨#[]⟩).valid
+
+end ParserProofs.Tests.TypeSignaturePacking
 
 end
 
@@ -390,6 +473,36 @@ end
 
 section
 
+/-! ## KClass supertypes unprefixed byte packing -/
+
+namespace ParserProofs.Tests.KClassSupertypesPacking
+
+open ParserProofs.Runtime.KClassSupertypesJoin
+open ParserProofs.Runtime.DescriptionTransport (pushStringFrame)
+open ParserProofs.GeneratedEnumCodes
+
+private def header (qualified simple : String) :=
+  pushStringFrame (pushStringFrame ByteArray.empty qualified) simple
+private def entry (display : String) :=
+  (pushStringFrame (pushStringFrame (pushStringFrame ByteArray.empty display) "pkg.Base") "").push 1
+private def input (display : String) := run ⟨header "pkg.X" "X" ++ entry display, UInt8.ofNat symbolKindClass, 1⟩
+private def empty := run ⟨header "kotlin.Any" "Any", UInt8.ofNat symbolKindClass, 0⟩
+private def exactWord := input "abcdefgh"
+private def partialWord := input "abcdefghi"
+private def unicode := input "日本語"
+
+#guard empty.valid && empty.byteCount == 0 && empty.packedBytes.isEmpty
+#guard exactWord.valid && exactWord.byteCount == 8 && exactWord.packedBytes == #[0x6867666564636261]
+#guard partialWord.valid && partialWord.byteCount == 9 && partialWord.packedBytes == #[0x6867666564636261, 0x69]
+#guard unicode.valid && unicode.byteCount == 9 && unicode.packedBytes == #[0xAAE8AC9CE6A597E6, 0x9E]
+#guard !(run ⟨header "pkg.X" "X" ++ entry "x" ++ ByteArray.mk #[0], UInt8.ofNat symbolKindClass, 1⟩).valid
+
+end ParserProofs.Tests.KClassSupertypesPacking
+
+end
+
+section
+
 /- Original module: TypeDisplay. -/
 
 namespace ParserProofs.Tests.TypeDisplay
@@ -418,6 +531,34 @@ end
 
 section
 
+/-! ## Reflection metadata serialization byte packing -/
+
+namespace ParserProofs.Tests.ReflectionMetadataSerializationWire
+
+open ParserProofs.Runtime.ReflectionMetadataSerialization
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE)
+
+private def u32 (n : Nat) : ByteArray :=
+  ByteArray.mk ((List.range 4).map (fun i => UInt8.ofNat (n / 256^i))).toArray
+
+private def emptyRecord : ByteArray :=
+  pushU64LE (ByteArray.mk #[1,0,0]) 0 ++ pushU64LE (ByteArray.mk #[0,0]) 0 ++
+    pushU64LE (ByteArray.mk #[0,0]) 0 ++ ByteArray.mk #[0] ++ u32 1 ++ u32 0 ++ ByteArray.mk #[65]
+
+#guard (run ⟨ByteArray.empty, 0⟩).words == #[20, 0x14D524B4B, 0x1000000000, 0]
+#guard (run ⟨emptyRecord, 1⟩).words ==
+  #[49, 0x14D524B4B, 0x2800000001, 1, 0xFFFFFFFF00000000, 0xFFFFFFFFFFFFFFFF, 0x100000001, 0x41]
+#guard (run ⟨emptyRecord ++ ByteArray.mk #[0], 1⟩).words == #[0]
+#guard (run ⟨emptyRecord.extract 0 (emptyRecord.size - 1), 1⟩).words == #[0]
+#guard (run ⟨ByteArray.empty, 1⟩).words == #[0]
+#guard (run ⟨emptyRecord, 0⟩).words == #[0]
+
+end ParserProofs.Tests.ReflectionMetadataSerializationWire
+
+end
+
+section
+
 /- Original module: TypeSignatureEncoding. -/
 
 namespace ParserProofs.Tests.TypeSignatureEncoding
@@ -435,5 +576,32 @@ example :
 end ParserProofs.Tests.TypeSignatureEncoding
 
 end
+
+end
+
+section
+
+/-! ## KClass supertypes byte transport -/
+
+namespace ParserProofs.Tests.KClassSupertypesWire
+
+open ParserProofs.Runtime.KClassSupertypesJoin
+open ParserProofs.Runtime.DescriptionTransport (pushStringFrame pushU64LE packByteArray)
+open ParserProofs.GeneratedEnumCodes
+
+private def header := pushStringFrame (pushStringFrame ByteArray.empty "pkg.例") "例"
+private def entry := (pushStringFrame (pushStringFrame (pushStringFrame ByteArray.empty "基底") "pkg.Base") "").push 2
+private def validBytes := header ++ entry
+private def result := run ⟨validBytes, UInt8.ofNat symbolKindClass, 1⟩
+
+#guard result.valid && result.byteCount == "基底".utf8ByteSize.toUInt64 &&
+  result.packedBytes == (packByteArray "基底".toUTF8).extract 1 2
+#guard !(run ⟨validBytes ++ ByteArray.mk #[0], UInt8.ofNat symbolKindClass, 1⟩).valid
+#guard !(run ⟨validBytes.extract 0 (validBytes.size - 1), UInt8.ofNat symbolKindClass, 1⟩).valid
+#guard !(run ⟨header, UInt8.ofNat symbolKindClass, 0xFFFFFFFFFFFFFFFF⟩).valid
+#guard !(run ⟨pushU64LE ByteArray.empty 0xFFFFFFFFFFFFFFFF, UInt8.ofNat symbolKindClass, 0⟩).valid
+#guard !(run ⟨pushU64LE ByteArray.empty 1 ++ ByteArray.mk #[0xFF], UInt8.ofNat symbolKindClass, 0⟩).valid
+
+end ParserProofs.Tests.KClassSupertypesWire
 
 end

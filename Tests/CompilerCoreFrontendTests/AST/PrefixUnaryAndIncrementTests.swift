@@ -14,6 +14,8 @@ struct PrefixUnaryExpressionParsingTests {
             val d = !b
             val e = !!b
             val f = -2147483648
+            val g = -(-x)
+            val h = -2_147_483_648
         }
         """, includeStdlib: false)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
@@ -36,6 +38,7 @@ struct PrefixUnaryExpressionParsingTests {
         let (_, context) = try buildASTModule(from: """
         fun demo(x: Any) {
             if (x !is String) println(x)
+            if (x !in listOf(1, 2)) println(x)
         }
         """, includeStdlib: false)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")

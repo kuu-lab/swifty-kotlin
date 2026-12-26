@@ -1,4 +1,5 @@
 import ParserProofs.JVMToJvm
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -113,34 +114,34 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-def readU64LE (bytes : List UInt8) : Option (Nat × List UInt8) :=
-  let head := bytes.take 8
-  if head.length != 8 then none
-  else
-    let value := head.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0
-    some (value, bytes.drop 8)
+def readU64LE (bytes : List UInt8) : Option (Nat × List UInt8) := do
+  let (value, next) ← DescriptionTransport.readU64 (bytes.take 8).toByteArray 0
+  some (value, bytes.drop next)
 
-def readBytes (bytes : List UInt8) : Option (List UInt8 × List UInt8) :=
-  match readU64LE bytes with
-  | none => none
-  | some (length, rest) =>
-    let value := rest.take length
-    if value.length != length then none else some (value, rest.drop length)
+private def readBytesAt (bytes : ByteArray) (pos : Nat) : Option (List UInt8 × Nat) := do
+  let (length, start) ← DescriptionTransport.readU64 bytes pos
+  let stop := start + length
+  if stop ≤ bytes.size then
+    some ((bytes.extract start stop).toList, stop)
+  else
+    none
+
+def readBytes (bytes : List UInt8) : Option (List UInt8 × List UInt8) := do
+  let (value, next) ← readBytesAt bytes.toByteArray 0
+  some (value, bytes.drop next)
+
+private def readStringsAt (bytes : ByteArray) : Option (List UInt8 × List UInt8 × List UInt8) := do
+  let (owner, next) ← readBytesAt bytes 0
+  let (name, next) ← readBytesAt bytes next
+  let (descriptor, _) ← readBytesAt bytes next
+  some (owner, name, descriptor)
 
 def readStrings (bytes : List UInt8) : Option (List UInt8 × List UInt8 × List UInt8) :=
-  match readBytes bytes with
-  | none => none
-  | some (owner, rest1) =>
-    match readBytes rest1 with
-    | none => none
-    | some (name, rest2) =>
-      match readBytes rest2 with
-      | none => none
-      | some (descriptor, _) => some (owner, name, descriptor)
+  readStringsAt bytes.toByteArray
 
 -- @describe word ParserProofs.Runtime.JVMClassfileAccess.run
 def run (input : ScanInput) : ScanResult :=
-  match readStrings input.bytes.toList with
+  match readStringsAt input.bytes with
   | none => ⟨#[0]⟩
   | some (owner, name, descriptor) =>
     let facts := ⟨input.access.toNat, input.flags &&& 1 != 0, input.flags &&& 2 != 0, owner, name, descriptor⟩

@@ -208,7 +208,7 @@ struct LocalFunctionValueNameCollisionTests {
             fun a(a: Any) = a === 1.1 is Double
             return if (a(true)) "OK" else "Fail"
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
@@ -250,7 +250,7 @@ struct LocalFunctionValueNameCollisionTests {
             fun f(f: () -> String) = f()
             return f({ "OK" })
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
@@ -291,7 +291,7 @@ struct LocalFunctionValueNameCollisionTests {
             fun cd(k: Int): Int = if (k <= 0) 0 else cd(k - 1)
             return cd(n)
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 

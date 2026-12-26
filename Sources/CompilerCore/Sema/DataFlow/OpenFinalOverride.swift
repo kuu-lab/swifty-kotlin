@@ -2783,6 +2783,7 @@ extension DataFlowSemaPhase {
         parentMember: SymbolID,
         childOwner: SymbolID,
         requireCovariantReturn: Bool,
+        allowSuspendMismatchForHiding: Bool = false,
         ctx: OpenFinalOverrideContext
     ) -> Bool {
         overrideFunctionSignatureMatches(
@@ -2790,6 +2791,7 @@ extension DataFlowSemaPhase {
             parentMember: parentMember,
             childOwner: childOwner,
             requireCovariantReturn: requireCovariantReturn,
+            allowSuspendMismatchForHiding: allowSuspendMismatchForHiding,
             symbols: ctx.symbols,
             types: ctx.types
         )
@@ -2800,6 +2802,7 @@ extension DataFlowSemaPhase {
         parentMember: SymbolID,
         childOwner: SymbolID,
         requireCovariantReturn: Bool,
+        allowSuspendMismatchForHiding: Bool = false,
         symbols: SymbolTable,
         types: TypeSystem
     ) -> Bool {
@@ -2809,7 +2812,15 @@ extension DataFlowSemaPhase {
               let child = symbols.symbol(childMember),
               let parent = symbols.symbol(parentMember),
               child.flags.contains(.memberExtension) == parent.flags.contains(.memberExtension),
-              childSignature.isSuspend == parentSignature.isSuspend,
+              childSignature.isSuspend == parentSignature.isSuspend
+                  || (allowSuspendMismatchForHiding
+                      && child.declSite != nil && parent.declSite != nil
+                      && !child.flags.contains(.importedLibrary) && !parent.flags.contains(.importedLibrary)
+                      && !symbols.isJVMJavaMethod(parentMember)
+                      && !childSignature.valueParameterIsVararg.contains(true)
+                      && !parentSignature.valueParameterIsVararg.contains(true)
+                      && childSignature.contextParameterTypes.isEmpty
+                      && parentSignature.contextParameterTypes.isEmpty),
               methodUpperBoundsMatch(
                   source: parentSignature,
                   target: childSignature,
@@ -3052,6 +3063,11 @@ extension DataFlowSemaPhase {
                     parentMember: parent.memberID,
                     childOwner: ownerSymbol,
                     requireCovariantReturn: false,
+                    // A suspend mismatch still hides a source declaration. Keep
+                    // strict signature identity everywhere else, including ABI
+                    // matching. Varargs and named context parameters require
+                    // their own full physical-signature identity first.
+                    allowSuspendMismatchForHiding: true,
                     ctx: ctx
                 )
             }
@@ -3079,6 +3095,21 @@ extension DataFlowSemaPhase {
         // (KUU-4170).
         let parent = matchingParents.first { !$0.ownerIsInterface } ?? matchingParents[0]
         let parentName = ctx.interner.resolve(parent.ownerName)
+        if let childSignature = ctx.symbols.functionSignature(for: memberSymbol),
+           let parentSignature = ctx.symbols.functionSignature(for: parent.memberID),
+           childSignature.isSuspend != parentSignature.isSuspend
+        {
+            let code = childSignature.isSuspend
+                ? "KSWIFTK-SEMA-NON-SUSPEND-OVERRIDDEN-BY-SUSPEND"
+                : "KSWIFTK-SEMA-SUSPEND-OVERRIDDEN-BY-NON-SUSPEND"
+            let childKind = childSignature.isSuspend ? "Suspend" : "Non-suspend"
+            let parentKind = parentSignature.isSuspend ? "suspend" : "non-suspend"
+            ctx.diagnostics.error(
+                code,
+                "\(childKind) function '\(name)' cannot override \(parentKind) function defined in '\(parentName)'.",
+                range: memberRange
+            )
+        }
         ctx.diagnostics.error(
             "KSWIFTK-SEMA-OVERRIDE",
             "'\(name)' hides member of supertype '\(parentName)' "

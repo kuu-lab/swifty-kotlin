@@ -1,4 +1,5 @@
 import SemaProofs.QualifiedClassifierPlans
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -60,24 +61,16 @@ def parseCandidate (words : List Nat) : Option (ClassifierCandidate × List Nat)
             expect != 0, actual != 0, visibility, accessible != 0⟩, rest)
   | _ => none
 
-def parseCandidates (words : List Nat) : Nat → Option (List ClassifierCandidate × List Nat)
-  | 0 => pure ([], words)
-  | count + 1 => do
-    let (candidate, rest) ← parseCandidate words
-    let (candidates, remainder) ← parseCandidates rest count
-    pure (candidate :: candidates, remainder)
+def parseCandidates (words : List Nat) : Nat → Option (List ClassifierCandidate × List Nat) :=
+  fun count => ParserProofs.Runtime.DescriptionTransport.readMany parseCandidate count words
 
 def parseSuper (words : List Nat) : Option ((Nat × Nat) × List Nat) :=
   match words with
   | superSymbol :: superKind :: rest => some ((superSymbol, superKind), rest)
   | _ => none
 
-def parseSupers (words : List Nat) : Nat → Option (List (Nat × Nat) × List Nat)
-  | 0 => pure ([], words)
-  | count + 1 => do
-    let (super, rest) ← parseSuper words
-    let (supers, remainder) ← parseSupers rest count
-    pure (super :: supers, remainder)
+def parseSupers (words : List Nat) : Nat → Option (List (Nat × Nat) × List Nat) :=
+  fun count => ParserProofs.Runtime.DescriptionTransport.readMany parseSuper count words
 
 def parseOwner (words : List Nat) : Option (OwnerFacts × List Nat) := do
   match words with
@@ -90,12 +83,8 @@ def parseOwner (words : List Nat) : Option (OwnerFacts × List Nat) := do
     | _ => none
   | _ => none
 
-def parseOwners (words : List Nat) : Nat → Option (List OwnerFacts × List Nat)
-  | 0 => pure ([], words)
-  | count + 1 => do
-    let (owner, rest) ← parseOwner words
-    let (owners, remainder) ← parseOwners rest count
-    pure (owner :: owners, remainder)
+def parseOwners (words : List Nat) : Nat → Option (List OwnerFacts × List Nat) :=
+  fun count => ParserProofs.Runtime.DescriptionTransport.readMany parseOwner count words
 
 def decodeInput (tokens : List Nat) : Option (List Nat × List OwnerFacts) := do
   match tokens with

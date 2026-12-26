@@ -302,9 +302,7 @@ structure PropertyReferenceFacts where
   extensionReceiverTypeName : Option String
   deriving DecidableEq, Repr
 
-def commaJoin : List String → String
-  | [] => ""
-  | first :: rest => rest.foldl (fun rendered item => rendered ++ ", " ++ item) first
+def commaJoin : List String → String := String.intercalate ", "
 
 def signatureReceiverTypeName (facts : FunctionReferenceFacts) : Option String := do
   let signature ← facts.signature

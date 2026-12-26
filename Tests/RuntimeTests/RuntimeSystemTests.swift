@@ -43,4 +43,54 @@ struct RuntimeSystemPropertyLookupTests {
         #expect(runtimeStringFromRaw(__kk_system_getProperty(path)) == ProcessInfo.processInfo.environment["PATH"])
     }
 }
+@Suite
+struct RuntimeSystemPropertyStateTests {
+    @Test func independentOwnersPreserveFallbackAndTombstones() {
+        let first = RuntimeSystemPropertyState()
+        let second = RuntimeSystemPropertyState()
+        let name = "java.vm.name"
+        let key = Array(name.utf16)
+        let builtIn = "KSwiftK Native Runtime"
+
+        #expect(first.value(key, propertyName: name) == builtIn)
+        #expect(second.value(key, propertyName: name) == builtIn)
+        #expect(first.set(key, propertyName: name, value: "") == builtIn)
+        #expect(second.value(key, propertyName: name) == builtIn)
+        #expect(first.clear(key, propertyName: name) == "")
+        #expect(first.value(key, propertyName: name) == nil)
+        #expect(first.clear(key, propertyName: name) == nil)
+        #expect(first.set(key, propertyName: name, value: "local") == nil)
+        #expect(first.value(key, propertyName: name) == "local")
+        #expect(second.value(key, propertyName: name) == builtIn)
+
+        let path = "PATH"
+        let pathKey = Array(path.utf16)
+        let host = ProcessInfo.processInfo.environment[path]
+        #expect(first.value(pathKey, propertyName: path) == host)
+        #expect(first.clear(pathKey, propertyName: path) == host)
+        #expect(first.value(pathKey, propertyName: path) == nil)
+        #expect(second.value(pathKey, propertyName: path) == host)
+    }
+
+    @Test func independentOwnersPreserveExactUTF16Keys() {
+        let first = RuntimeSystemPropertyState()
+        let second = RuntimeSystemPropertyState()
+        let prefix = "kswiftk.test.state." + UUID().uuidString
+        let composed = prefix + "\u{00e9}"
+        let decomposed = prefix + "e\u{0301}"
+        let composedKey = Array(composed.utf16)
+        let decomposedKey = Array(decomposed.utf16)
+        #expect(composed == decomposed)
+        #expect(composedKey != decomposedKey)
+        #expect(first.set(composedKey, propertyName: composed, value: "first") == nil)
+        #expect(first.set(decomposedKey, propertyName: decomposed, value: "second") == nil)
+        #expect(second.value(composedKey, propertyName: composed) == nil)
+        #expect(first.clear(composedKey, propertyName: composed) == "first")
+        #expect(first.value(composedKey, propertyName: composed) == nil)
+        #expect(first.value(decomposedKey, propertyName: decomposed) == "second")
+        #expect(second.set(composedKey, propertyName: composed, value: "other") == nil)
+        #expect(second.value(composedKey, propertyName: composed) == "other")
+        #expect(first.value(composedKey, propertyName: composed) == nil)
+    }
+}
 #endif

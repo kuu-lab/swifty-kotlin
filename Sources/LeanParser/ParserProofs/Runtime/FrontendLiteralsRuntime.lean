@@ -68,21 +68,7 @@ def bracketAfterElement (input : Input) (element : BracketResult) : BracketStep 
     | .closeBracket => .closedAt (element.endIndex + 1)
     | _ => .rejectedAt element.endIndex
 
-def scanBracketModel (input : Input) (parseElement : Nat → BracketResult) (index : Nat) : Nat → BracketResult
-  | 0 => ⟨false, index⟩
-  | fuel + 1 =>
-    match bracketStart input index with
-    | .closedAt endIndex => ⟨true, endIndex⟩
-    | .rejectedAt endIndex => ⟨false, endIndex⟩
-    | .continueAt stopIndex => ⟨false, stopIndex⟩
-    | .parseElement elementIndex =>
-      match bracketAfterElement input (parseElement elementIndex) with
-      | .continueAt nextIndex => scanBracketModel input parseElement nextIndex fuel
-      | .closedAt endIndex => ⟨true, endIndex⟩
-      | .rejectedAt endIndex => ⟨false, endIndex⟩
-      | .parseElement stopIndex => ⟨false, stopIndex⟩
-
-def scanBracket (input : Input) (parseElement : Nat → IO BracketResult) (index : Nat) : Nat → IO BracketResult
+@[specialize] def scanBracket [Monad m] (input : Input) (parseElement : Nat → m BracketResult) (index : Nat) : Nat → m BracketResult
   | 0 => pure ⟨false, index⟩
   | fuel + 1 => do
     match bracketStart input index with
@@ -96,6 +82,10 @@ def scanBracket (input : Input) (parseElement : Nat → IO BracketResult) (index
       | .closedAt endIndex => return ⟨true, endIndex⟩
       | .rejectedAt endIndex => return ⟨false, endIndex⟩
       | .parseElement stopIndex => return ⟨false, stopIndex⟩
+
+-- The proof-level caller evaluates the very same scan with the identity monad.
+def scanBracketModel (input : Input) (parseElement : Nat → BracketResult) (index : Nat) (fuel : Nat) : BracketResult :=
+  scanBracket (m := Id) input parseElement index fuel
 
 def scanBracketLiteral (input : Input) (parseElement : Nat → IO BracketResult) (start : Nat) : IO BracketResult :=
   scanBracket input parseElement start (input.count - start + 1)

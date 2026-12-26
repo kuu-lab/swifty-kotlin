@@ -271,6 +271,24 @@ struct DependencyRecompilationLeanTests {
     }
 
     @Test
+    func missingChangesPreserveMixedDependencyAndDuplicateRequestOrder() {
+        let graph = DependencyGraph()
+        graph.recordProvided(filePath: "missing-β.kt", symbols: ["Ω", "Z"], package: "pkg")
+        graph.recordProvided(filePath: "missing-a.kt", symbols: ["A"], package: "other")
+        graph.recordDepended(filePath: "direct.kt", symbols: ["Ω", "A"])
+        graph.recordProvided(filePath: "direct.kt", symbols: ["next"], package: "consumer")
+        graph.recordWildcardImport(filePath: "wildcard.kt", package: "pkg")
+        graph.recordWildcardImport(filePath: "wildcard.kt", package: "other")
+        graph.recordDepended(filePath: "transitive.kt", symbols: ["next"])
+
+        let allFiles = ["transitive.kt", "unrelated.kt", "wildcard.kt", "direct.kt", "direct.kt"]
+        #expect(graph.recompilationSet(
+            changedFiles: ["missing-β.kt", "missing-a.kt"],
+            allFiles: allFiles
+        ) == ["transitive.kt", "wildcard.kt", "direct.kt", "direct.kt"])
+    }
+
+    @Test
     func duplicateAllFilesEntriesRecompileEachEntry() {
         let graph = DependencyGraph()
         graph.recordProvided(filePath: "a.kt", symbols: ["A"])

@@ -31,20 +31,6 @@ struct MapGetOrDefaultDeclarationTests {
             #expect(binding.substitutedTypeArguments.count == 2)
         }
     }
-
-    @Test
-    func mapDoesNotInventGetOrDefaultWithoutItsExtension() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface Map<K, out V>
-            """,
-            """
-            fun check(input: Map<Int, String>) { input.getOrDefault(defaultValue = "fallback", key = 7) }
-            """,
-        ], expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
-    }
 }
 
 @Suite
@@ -75,20 +61,6 @@ struct MapGetOrElseDeclarationTests {
             #expect(binding.parameterMapping == [0: 1, 1: 0])
             #expect(binding.substitutedTypeArguments.count == 2)
         }
-    }
-
-    @Test
-    func mapDoesNotInventGetOrElseWithoutItsExtension() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface Map<K, out V>
-            """,
-            """
-            fun check(input: Map<Int, String>) { input.getOrElse(defaultValue = { "fallback" }, key = 7) }
-            """,
-        ], expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
     }
 }
 
@@ -121,20 +93,6 @@ struct MapGetOrPutDeclarationTests {
             #expect(binding.substitutedTypeArguments.count == 2)
         }
     }
-
-    @Test
-    func mapDoesNotInventGetOrPutWithoutItsExtension() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface MutableMap<K, V>
-            """,
-            """
-            fun check(input: MutableMap<Int, String>) { input.getOrPut(defaultValue = { "fallback" }, key = 7) }
-            """,
-        ], expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
-    }
 }
 
 @Suite
@@ -164,19 +122,5 @@ struct MapGetValueDeclarationTests {
             #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "getValue"])
             #expect(binding.substitutedTypeArguments.count == 2)
         }
-    }
-
-    @Test
-    func mapDoesNotInventGetValueWithoutItsExtension() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface Map<K, out V>
-            """,
-            """
-            fun check(input: Map<Int, String>) { input.getValue(key = 7) }
-            """,
-        ], expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
     }
 }

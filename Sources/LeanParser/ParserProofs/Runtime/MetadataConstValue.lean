@@ -1,4 +1,5 @@
 import ParserProofs.CompactMetadataWire
+import ParserProofs.Runtime.DescriptionTransport
 
 namespace ParserProofs.Runtime.MetadataConstValue
 
@@ -34,16 +35,8 @@ def encodeValue (tag : UInt8) (word : UInt64) (bytes : ByteArray) : Option ByteA
 def decodeValue (bytes : ByteArray) : Option (UInt8 × UInt64 × ByteArray) :=
   (decode bytes.data.toList).map toOutput
 
-def packBytes (bytes : ByteArray) : Array UInt64 := Id.run do
-  let mut words := #[]
-  let mut word : UInt64 := 0
-  for i in [:bytes.size] do
-    word := word ||| (bytes[i]!.toUInt64 <<< UInt64.ofNat (8 * (i % 8)))
-    if i % 8 == 7 then
-      words := words.push word
-      word := 0
-  if bytes.size % 8 != 0 then words := words.push word
-  return words
+def packBytes (bytes : ByteArray) : Array UInt64 :=
+  ParserProofs.Runtime.DescriptionTransport.appendPacked #[] bytes
 
 end ParserProofs.Runtime.MetadataConstValue
 

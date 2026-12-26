@@ -66,6 +66,70 @@ struct GoldenHarnessStdlibModeTests {
     }
 
     @Test
+    func renderBatchKeepsPerCaseProfileValidationAndFreshSeparateCalls() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = root.appendingPathComponent("first", isDirectory: true)
+        let second = root.appendingPathComponent("second", isDirectory: true)
+        for directory in [first, second] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        func write(_ name: String, _ text: String, in directory: URL) throws {
+            try text.write(to: directory.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+        try write("valid.kt", "fun main() {}", in: first)
+        try write("valid.golden", "", in: first)
+        try write("profile.kt", "val x = 1", in: first)
+        try write("profile.golden-spec", "version=1\nstdlib-profile=no-stdlib\n", in: first)
+        try write("profile.no-stdlib.golden", "", in: first)
+        try write("bad.kt", "val y = 2", in: first)
+        try write("bad.golden-spec", "version=bogus\n", in: first)
+        try write("valid.kt", "fun other() {}", in: second)
+        try write("valid.artifact.golden", "", in: second)
+        let paths = [
+            first.appendingPathComponent("valid.kt").path,
+            first.appendingPathComponent("profile.kt").path,
+            first.appendingPathComponent("bad.kt").path,
+            second.appendingPathComponent("valid.kt").path,
+            root.appendingPathComponent("missing/absent.kt").path,
+        ]
+        let batch = GoldenHarness.renderBatch(suiteName: "Lexer", sourcePaths: paths)
+        #expect(batch.map(\.sourcePath) == paths)
+        #expect(batch.map(\.resolvedProfile) == [nil, "no-stdlib", nil, nil, nil])
+        for result in batch {
+            do {
+                let single = try GoldenHarness.render(suiteName: "Lexer", sourcePath: result.sourcePath)
+                #expect(result.output == single)
+                #expect(result.errorDescription == nil)
+            } catch {
+                #expect(result.output == nil)
+                #expect(result.errorDescription == String(describing: error))
+            }
+        }
+        #expect(batch[0].output != nil)
+        #expect(batch[1].output != nil)
+        #expect(batch[2].errorDescription?.contains("invalid .golden-spec") == true)
+        #expect(batch[3].errorDescription?.contains("stale or mismatched profile golden") == true)
+        #expect(batch[4].output == nil)
+        #expect(batch[4].errorDescription != nil)
+
+        // A distinct batch and the single-case API must see a new stale file.
+        try write("valid.source.golden", "", in: first)
+        let later = GoldenHarness.renderBatch(suiteName: "Lexer", sourcePaths: [paths[0]])
+        #expect(later[0].errorDescription?.contains("stale or mismatched profile golden") == true)
+        #expect(throws: GoldenHarnessAPIError.self) {
+            try GoldenHarness.render(suiteName: "Lexer", sourcePath: paths[0])
+        }
+        #expect(throws: GoldenHarnessCaseDiscoveryError.self) {
+            try GoldenHarness.persistIfUpdating(
+                suiteName: "Lexer", sourcePath: paths[0], actual: "must not overwrite", updateMode: true
+            )
+        }
+        #expect(try String(contentsOf: first.appendingPathComponent("valid.golden"), encoding: .utf8).isEmpty)
+    }
+
+    @Test
     func sourceProfileDoesNotInheritProcessArtifact() throws {
         TestStdlibCache.shared.prepare()
         let artifactPath = try #require(CompilerOptions.defaultStdlibLibraryPath)

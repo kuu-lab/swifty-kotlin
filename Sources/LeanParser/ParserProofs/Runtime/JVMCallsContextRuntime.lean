@@ -393,12 +393,8 @@ def readCandidate (bytes : ByteArray) (pos : Nat) : Option (Candidate × Nat) :=
   return (⟨hasSymbol, modifiers &&& modifierPrivateBit != 0,
     modifiers &&& modifierProtectedBit != 0, isSuspend, resultIsUnit, annotations⟩, finish)
 
-def readCandidates (bytes : ByteArray) (pos : Nat) : Nat → Option (List Candidate × Nat)
-  | 0 => some ([], pos)
-  | count + 1 => do
-    let (candidate, next) ← readCandidate bytes pos
-    let (candidates, finish) ← readCandidates bytes next count
-    some (candidate :: candidates, finish)
+def readCandidates (bytes : ByteArray) (pos count : Nat) : Option (List Candidate × Nat) :=
+  DescriptionTransport.readMany (readCandidate bytes) count pos
 
 def parseInput (bytes : ByteArray) : Option (Bool × List Candidate) := do
   let (candidateCount, afterCount) ← readU64 bytes 0

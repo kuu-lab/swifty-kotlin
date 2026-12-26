@@ -14,7 +14,7 @@ public fun <T> Iterable<T>.indexOf(element: T): Int {
     var index = 0
     for (item in this) {
         if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        if (item == element) return index
+        if (element == item) return index
         index++
     }
     return -1

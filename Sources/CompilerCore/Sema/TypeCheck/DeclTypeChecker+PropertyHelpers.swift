@@ -851,7 +851,16 @@ extension DeclTypeChecker {
             for: propertySymbol,
             ctx: ctx
         )
-        let kPropertyType: TypeID = if let kPropertySymbol = sema.symbols.lookup(fqName: [
+        let kPropertyType = delegateKPropertyType(sema: sema, ctx: ctx)
+        var result = [thisRefType, kPropertyType]
+        if let valueType {
+            result.append(valueType)
+        }
+        return result
+    }
+
+    private func delegateKPropertyType(sema: SemaModule, ctx: TypeInferenceContext) -> TypeID {
+        return if let kPropertySymbol = sema.symbols.lookup(fqName: [
             ctx.interner.intern("kotlin"),
             ctx.interner.intern("reflect"),
             ctx.interner.intern("KProperty"),
@@ -864,11 +873,6 @@ extension DeclTypeChecker {
         } else {
             sema.types.anyType
         }
-        var result = [thisRefType, kPropertyType]
-        if let valueType {
-            result.append(valueType)
-        }
-        return result
     }
 
     func propertyDelegateProvideDelegateArgumentTypes(
@@ -920,19 +924,7 @@ extension DeclTypeChecker {
             dispatchReceiverTypes: implicitReceiverEntries.map(\.type),
             sema: sema
         )
-        let kPropertyType: TypeID = if let kPropertySymbol = sema.symbols.lookup(fqName: [
-            ctx.interner.intern("kotlin"),
-            ctx.interner.intern("reflect"),
-            ctx.interner.intern("KProperty"),
-        ]) {
-            sema.types.make(.classType(ClassType(
-                classSymbol: kPropertySymbol,
-                args: [.star],
-                nullability: .nonNull
-            )))
-        } else {
-            sema.types.anyType
-        }
+        let kPropertyType = delegateKPropertyType(sema: sema, ctx: ctx)
         return [thisRefType, kPropertyType]
     }
 

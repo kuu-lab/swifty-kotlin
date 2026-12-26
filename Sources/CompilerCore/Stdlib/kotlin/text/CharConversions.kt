@@ -131,18 +131,7 @@ public fun Char.digitToInt(radix: Int): Int =
 public fun Char.digitToIntOrNull(): Int? = digitToIntOrNull(10)
 
 public fun Char.digitToIntOrNull(radix: Int): Int? {
-    val digit = charDigitOf(this, radix)
-    return if (digit < 0) null else digit
-}
-
-private fun charCheckRadix(radix: Int) {
-    if (radix < 2 || radix > 36) {
-        throw IllegalArgumentException("radix $radix was not in valid range 2..36")
-    }
-}
-
-private fun charDigitOf(char: Char, radix: Int): Int {
-    charCheckRadix(radix)
-    val digit = __charDigitValue(char.code)
-    return if (digit < 0 || digit >= radix) -1 else digit
+    checkRadix(radix)
+    val digit = __charDigitValue(this.code)
+    return if (digit < 0 || digit >= radix) null else digit
 }

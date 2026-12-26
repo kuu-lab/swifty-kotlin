@@ -4,7 +4,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 python3 -B - <<'PY'
 import sys
 sys.path.insert(0, "Scripts")
-from merge_lean_domains import COMMENT, import_mods, body_without_header, rewrite_imports, payload
+from merge_lean_domains import COMMENT, import_mods, body_without_header, rewrite_imports, payload, Source, Bin, render, check_plan, module_map_for
 source = f'''import Init
 set_option warningAsError true
 {COMMENT}
@@ -36,5 +36,34 @@ assert counts["import ParserProofs.Fake"] == 1
 assert counts["set_option warningAsError true"] == 1
 assert counts[COMMENT] == 1
 assert counts["import ParserProofs.Comment"] == 1
+# An already-wrapped source keeps its existing sections without receiving
+# another wrapper. Payload validation must subtract only newly added wrappers.
+wrapped = Source("ParserProofs/NestedAlready.lean", """
+section
+section
+namespace Alpha
+def value := 1
+end Alpha
+end
+end
+""", False)
+ordinary = Source("ParserProofs/NestedOrdinary.lean", """
+namespace Beta
+def value := 2
+end Beta
+""", False)
+merged = Bin([wrapped, ordinary], "NestedBoth")
+mapping = module_map_for([merged])
+text = render(merged, mapping)
+assert text.splitlines().count("section") == 3
+check_plan([wrapped, ordinary], [merged], mapping, {merged.rel: text})
+# Losing a real source section still must be rejected.
+try:
+    check_plan([wrapped, ordinary], [merged], mapping,
+               {merged.rel: text.replace("section\nsection\n", "section\n", 1)})
+except SystemExit as error:
+    assert "payload mismatch" in str(error), error
+else:
+    raise AssertionError("missing original wrapper was accepted")
 print("Lean domain planner preserves imports and options appearing in literal/body text")
 PY

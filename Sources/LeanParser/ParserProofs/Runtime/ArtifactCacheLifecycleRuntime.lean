@@ -1,4 +1,5 @@
 import ParserProofs.ArtifactCacheLifecyclePlans
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -42,10 +43,6 @@ structure ScanResult where
   mandatoryCount : UInt64
   indices : Array UInt64
 
-private def readWord (bytes : ByteArray) (offset : Nat) : UInt64 :=
-  (List.range 8).foldl
-    (fun word byte => word ||| (bytes[offset + byte]!.toUInt64 <<< (8 * byte).toUInt64)) 0
-
 -- The Swift bridge supplies finite IEEE 754 timestamps. Map both zero encodings to the same key.
 private def orderedTime (bits : UInt64) : UInt64 :=
   let sign : UInt64 := 0x8000000000000000
@@ -60,9 +57,9 @@ private def decodeRows (rows : ByteArray) : Option (Array Candidate) := do
   for index in [:rows.size / 80] do
     let offset := index * 80
     let name ← String.fromUTF8? (rows.extract offset (offset + 64))
-    let lastUse := orderedTime (readWord rows (offset + 64))
-    let allocatedBytes := readWord rows (offset + 72)
-    candidates := candidates.push ⟨name, lastUse, allocatedBytes⟩
+    let (lastUse, next) ← DescriptionTransport.readU64 rows (offset + 64)
+    let (allocatedBytes, _) ← DescriptionTransport.readU64 rows next
+    candidates := candidates.push ⟨name, orderedTime lastUse.toUInt64, allocatedBytes.toUInt64⟩
   return candidates
 
 -- @describe word ParserProofs.Runtime.ManagedCachePrune.run

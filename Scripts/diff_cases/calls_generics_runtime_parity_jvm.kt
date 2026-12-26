@@ -616,6 +616,128 @@ private fun caseOwnedM16SAMDefaultTokensAndReferenceEquality() {
     println((n.ref()(arrayOf(1)) as Array<Int>)[0])
 }
 
+class OwnedGenericBox<T>(var value: T) { fun get(): T = value }
+fun <T> identity(value: T): T = value
+fun <T: Any> bounded(value: T): T = value
+fun <T: Any> maybe(value: T?): T? = value
+private fun caseOwnedGenericClassesAndFunctionsExecute() {
+    val text = OwnedGenericBox<String>("hello")
+    println(text.get())
+    text.value = "changed"
+    println(text.value)
+    val number = OwnedGenericBox(21)
+    println(number.get() * 2)
+    println(identity<Int>(7))
+    println(identity("inferred"))
+    println(bounded("bound"))
+    println(maybe<String>(null))
+    val optional: Int? = 8
+    println(optional!! + 1)
+    println(optional == 8)
+    println(maybe<Int>(null) ?: 7)
+    val nan: Double? = 0.0 / 0.0
+    val zero: Double? = -0.0
+    println(nan == nan)
+    println(zero == 0.0)
+    val erased: Any? = nan
+    println(erased == nan)
+}
+
+interface Transform<T> { fun apply(value: T): T }
+class Increment: Transform<Int> { override fun apply(value: Int): Int = value + 1 }
+class Echo: Transform<String> { override fun apply(value: String): String = value }
+interface Source<T> { fun get(): T }
+class IntSource: Source<Int> { override fun get(): Int = 12 }
+interface Named { fun name(): String }
+class Name: Named { override fun name(): String = "bounded" }
+fun <T: Named> same(value: T): T = value
+fun <T: Number> number(value: T): Int = value.toInt()
+private fun caseOwnedGenericInterfaceBridgesAndBounds() {
+    val increment: Transform<Int> = Increment()
+    println(increment.apply(41))
+    val echo: Transform<String> = Echo()
+    println(echo.apply("bridge"))
+    val source: Source<Int> = IntSource()
+    println(source.get())
+    println(same(Name()).name())
+    println(number(42L))
+}
+
+fun apply(value: Int, operation: (Int) -> Int): Int = operation(value)
+fun counter(start: Int): () -> Int { var current = start; return { current += 1; current } }
+fun shared(): List<() -> Int> {
+    var current = 0
+    val next = { current += 1; current }
+    val read = { current }
+    return listOf(next, read)
+}
+private fun caseOwnedLambdasClosuresHigherOrderAndSharedMutation() {
+    val scale = 3
+    println(apply(14) { it * scale })
+    val next = counter(8)
+    println(next())
+    println(next.invoke())
+    val callbacks = shared()
+    println(callbacks[0]())
+    println(callbacks[1]())
+    println(callbacks[0]())
+    println(callbacks[1]())
+    var outside = 10
+    val change: (Int) -> Int = { n -> outside += n; outside }
+    outside = 20
+    println(change(22))
+    println(outside)
+    val nested: (Int) -> () -> Int = { x -> { x + scale } }
+    println(nested(4)())
+    val wide: (Long, Double) -> Double = { a, b -> a.toDouble() + b }
+    println(wide(10L, 0.5))
+}
+
+fun Int.ownedReceiverTwice(): Int = this * 2
+fun Int.withOperation(block: Int.() -> Int): Int = block()
+fun String?.orFallback(): String = if (this == null) "fallback" else this!!
+fun <T> T.pipe(block: (T) -> T): T = block(this)
+class Counter(var value: Int) {
+    private fun add(n: Int): Int { value += n; return value }
+    fun make(): (Int) -> Int = { n -> add(n) }
+    fun Int.shift(): Int = this + value
+    fun run(): Int = 2.shift()
+}
+class Outer(val n: Int) { fun score(): Int = n }
+class Inner
+class MemberPriority { fun pick(): Int = 5 }
+fun exercise(): Int {
+    val f: Outer.() -> Int = outer@ {
+        val g: Inner.() -> Int = { score() + this@outer.n }
+        g(Inner())
+    }
+    return f(Outer(7))
+}
+private fun caseOwnedExtensionFunctionsReceiverLambdasAndNestedReceivers() {
+    println(21.ownedReceiverTwice())
+    println(20.withOperation { this + 22 })
+    println((null as String?).orFallback())
+    val c = Counter(1)
+    val change = c.make()
+    println(change(2))
+    println(c.run())
+    val receiver: Int.(Int) -> Int = { other -> this + other }
+    println(20.receiver(22))
+    println(exercise())
+    println(21.pipe { it * 2 })
+    val pick: MemberPriority.() -> Int = { 99 }
+    println(MemberPriority().pick())
+    val increment: Int.() -> Int = { this + 1 }
+    val escaped = { 41.increment() }
+    println(escaped())
+    val outer: Int.() -> Int = {
+        val callback: Int.() -> Int = { this * 2 }
+        val inner: Inner.() -> Int = { callback() }
+        inner(Inner())
+    }
+    println(outer(21))
+}
+
 fun main() {
     println("[inline_generic_result_unit]")
     caseInlineGenericResultUnit()
@@ -671,4 +793,12 @@ fun main() {
     caseOwnedSamConstructorsConversionsGenericsAndDefaultMethods()
     println("[owned_m16_s_a_m_default_tokens_and_reference_equality]")
     caseOwnedM16SAMDefaultTokensAndReferenceEquality()
+    println("[owned_generic_classes_and_functions_execute]")
+    caseOwnedGenericClassesAndFunctionsExecute()
+    println("[owned_generic_interface_bridges_and_bounds]")
+    caseOwnedGenericInterfaceBridgesAndBounds()
+    println("[owned_lambdas_closures_higher_order_and_shared_mutation]")
+    caseOwnedLambdasClosuresHigherOrderAndSharedMutation()
+    println("[owned_extension_functions_receiver_lambdas_and_nested_receivers]")
+    caseOwnedExtensionFunctionsReceiverLambdasAndNestedReceivers()
 }

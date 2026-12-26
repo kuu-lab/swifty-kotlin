@@ -100,10 +100,17 @@ public fun <R> CharSequence.chunkedSequence(
 
             override fun next(): R {
                 if (!hasNext()) throw NoSuchElementException()
-                val end = clampedCharSequenceWindowEnd(index, length, size)
-                val result = transform(charSequenceWindow(source, index, end))
-                index = end
-                return result
+                val start = index
+                // The mapped index iterator consumes this chunk before invoking the transform.
+                index = clampedCharSequenceWindowEnd(index, length, size)
+                // Initial indices are fixed, but the end is bounded by the live receiver length.
+                val end = if (size > Int.MAX_VALUE - start) {
+                    source.length
+                } else {
+                    val requestedEnd = start + size
+                    if (requestedEnd > source.length) source.length else requestedEnd
+                }
+                return transform(source.subSequence(start, end))
             }
         }
     }
@@ -141,7 +148,7 @@ public fun <R> CharSequence.windowed(
     while (index < length) {
         val end = clampedCharSequenceWindowEnd(index, length, size)
         if (end - index == size || partialWindows) {
-            result.add(transform(charSequenceWindow(this, index, end)))
+            result.add(transform(this.subSequence(index, end)))
         }
         index = clampedCharSequenceWindowEnd(index, length, step)
     }
@@ -177,16 +184,23 @@ public fun <R> CharSequence.windowedSequence(
 
             override fun next(): R {
                 if (!hasWindow()) throw NoSuchElementException()
-                val end = clampedCharSequenceWindowEnd(index, length, size)
-                val result = transform(charSequenceWindow(source, index, end))
+                val start = index
+                // The mapped index iterator consumes this window before invoking the transform.
                 index = clampedCharSequenceWindowEnd(index, length, step)
-                return result
+                // Initial indices are fixed, but the end is bounded by the live receiver length.
+                val end = if (size > Int.MAX_VALUE - start) {
+                    source.length
+                } else {
+                    val requestedEnd = start + size
+                    if (requestedEnd > source.length) source.length else requestedEnd
+                }
+                return transform(source.subSequence(start, end))
             }
         }
     }
 }
 
-public fun CharSequence.zip(other: CharSequence): List<Pair<Char, Char>> {
+public infix fun CharSequence.zip(other: CharSequence): List<Pair<Char, Char>> {
     val sourceLength = this.length
     val otherLength = other.length
     val result = mutableListOf<Pair<Char, Char>>()
@@ -198,7 +212,7 @@ public fun CharSequence.zip(other: CharSequence): List<Pair<Char, Char>> {
     return result
 }
 
-public fun <R> CharSequence.zip(
+public inline fun <R> CharSequence.zip(
     other: CharSequence,
     transform: (Char, Char) -> R
 ): List<R> {
@@ -215,6 +229,7 @@ public fun <R> CharSequence.zip(
 
 public fun CharSequence.zipWithNext(): List<Pair<Char, Char>> {
     val length = this.length
+    if (length < 2) return emptyList()
     val result = mutableListOf<Pair<Char, Char>>()
     var index = 0
     while (index + 1 < length) {
@@ -224,8 +239,9 @@ public fun CharSequence.zipWithNext(): List<Pair<Char, Char>> {
     return result
 }
 
-public fun <R> CharSequence.zipWithNext(transform: (Char, Char) -> R): List<R> {
+public inline fun <R> CharSequence.zipWithNext(transform: (Char, Char) -> R): List<R> {
     val length = this.length
+    if (length < 2) return emptyList()
     val result = mutableListOf<R>()
     var index = 0
     while (index + 1 < length) {

@@ -1,5 +1,6 @@
 @testable import CompilerBackend
 @testable import CompilerCore
+import Foundation
 import Testing
 
 extension WasmCodegenTests {
@@ -294,4 +295,83 @@ extension WasmCodegenTests {
         check("toList", receiver: list, result: list, helper: "__kk_list_to_list")
     }
 
+}
+
+@Suite
+struct WasmArtifactStubBoundaryTests {
+    @Test(arguments: [false, true], ["unknown", "wrongArity", "console", "noop"], [false, true])
+    func unsupportedExecutableIsNotPublished(isWASI: Bool, fixture: String, existingOutput: Bool) throws {
+        let output = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wasm-artifact-gate-\(UUID().uuidString).wasm")
+        defer { try? FileManager.default.removeItem(at: output) }
+        let sentinel = Data("existing-output".utf8)
+        if existingOutput { try sentinel.write(to: output) }
+
+        let target: TargetTriple = isWASI ? .wasmWASI : .wasmJS
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let value = arena.appendExpr(.unit)
+        let callee: String
+        let args: [KIRExprID]
+        switch fixture {
+        case "unknown":
+            callee = "kk_missing_artifact_boundary_probe"
+            args = [value]
+        case "wrongArity":
+            callee = "__kk_kclass_register_cast_name"
+            args = [value]
+        case "console":
+            callee = "__kk_println_raw"
+            args = [value]
+        default:
+            callee = "__kk_wasm_noop"
+            args = []
+        }
+        let function = KIRFunction(
+            symbol: SymbolID(rawValue: 1), name: interner.intern("probe"), params: [],
+            returnType: TypeID(rawValue: 0),
+            body: [
+                .constValue(result: value, value: .stringLiteral(interner.intern("hello"))),
+                .call(callee: interner.intern(callee), arguments: args, result: nil, canThrow: false),
+                .returnUnit,
+            ],
+            isSuspend: false, isInline: false
+        )
+        let declaration = arena.appendDecl(.function(function))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])],
+                               arena: arena)
+        let context = CompilationContext(
+            options: CompilerOptions(moduleName: "WasmArtifactGate", inputs: [], outputPath: output.path,
+                                     emit: .executable, target: target, includeStdlib: false,
+                                     allowDefaultStdlibLibrary: false),
+            sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: interner
+        )
+        context.storeKIR(module)
+
+        // Direct emitter remains usable for inspecting the fallback bytes and
+        // the legacy warning. Only production executable publication is denied.
+        let inspectionDiagnostics = DiagnosticEngine()
+        let inspection = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: target, diagnostics: inspectionDiagnostics
+        )
+        let unsupported = fixture == "unknown" || fixture == "wrongArity" || (fixture == "console" && !isWASI)
+        #expect(!inspectionDiagnostics.hasError)
+        #expect(inspection.stubbedCallees == (unsupported ? [callee] : []))
+        if unsupported {
+            #expect(throws: (any Error).self) { try CodegenPhase().run(context) }
+            #expect(context.diagnostics.hasError)
+            #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-WASM-0001" })
+            #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-WASM-0006" })
+            if existingOutput {
+                #expect(try Data(contentsOf: output) == sentinel)
+            } else {
+                #expect(!FileManager.default.fileExists(atPath: output.path))
+            }
+        } else {
+            try CodegenPhase().run(context)
+            #expect(!context.diagnostics.hasError)
+            #expect(try Data(contentsOf: output) == Data(inspection.bytes))
+        }
+    }
 }

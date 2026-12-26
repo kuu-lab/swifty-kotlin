@@ -19,6 +19,7 @@ public fun Iterable<Float>.sum(): Float = null!!
 public fun Iterable<Double>.sum(): Double = null!!
 
 public inline fun <T> Iterable<T>.count(predicate: (T) -> Boolean): Int {
+    if (this is Collection<*> && isEmpty()) return 0
     var count = 0
     for (element in this) {
         if (predicate(element)) {

@@ -92,10 +92,10 @@ public fun CharSequence.replaceRange(
     endIndex: Int,
     replacement: CharSequence
 ): CharSequence {
-    val length = this.length
     if (endIndex < startIndex) {
         throw IndexOutOfBoundsException("End index ($endIndex) is less than start index ($startIndex).")
     }
+    val length = this.length
     if (startIndex < 0 || startIndex > length) {
         throw IndexOutOfBoundsException("Range [0, $startIndex) out of bounds for length $length")
     }
@@ -113,7 +113,7 @@ public fun CharSequence.replaceRange(
 public fun CharSequence.replaceRange(range: IntRange, replacement: CharSequence): CharSequence =
     replaceRange(range.start, range.endInclusive + 1, replacement)
 
-public fun String.filter(predicate: (Char) -> Boolean): String {
+public inline fun String.filter(predicate: (Char) -> Boolean): String {
     val sb = StringBuilder()
     var i = 0
     val sz = length
@@ -125,7 +125,7 @@ public fun String.filter(predicate: (Char) -> Boolean): String {
     return sb.toString()
 }
 
-public fun String.filterNot(predicate: (Char) -> Boolean): String {
+public inline fun String.filterNot(predicate: (Char) -> Boolean): String {
     val sb = StringBuilder()
     var i = 0
     val sz = length
@@ -146,19 +146,18 @@ public inline fun CharSequence.filter(predicate: (Char) -> Boolean): CharSequenc
         if (predicate(c)) sb.append(c)
         i++
     }
-    return sb.toString()
+    return sb
 }
 
 public inline fun CharSequence.filterIndexed(predicate: (index: Int, Char) -> Boolean): CharSequence {
     val sb = StringBuilder()
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val c = this[i]
         if (predicate(i, c)) sb.append(c)
         i++
     }
-    return sb.toString()
+    return sb
 }
 
 public inline fun String.filterIndexed(predicate: (index: Int, Char) -> Boolean): String {
@@ -179,8 +178,7 @@ public inline fun <C : Appendable> CharSequence.filterIndexedTo(
     predicate: (index: Int, Char) -> Boolean
 ): C {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val c = this[i]
         if (predicate(i, c)) destination.append(c)
         i++
@@ -191,13 +189,12 @@ public inline fun <C : Appendable> CharSequence.filterIndexedTo(
 public inline fun CharSequence.filterNot(predicate: (Char) -> Boolean): CharSequence {
     val sb = StringBuilder()
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val c = this[i]
         if (!predicate(c)) sb.append(c)
         i++
     }
-    return sb.toString()
+    return sb
 }
 
 @IgnorableReturnValue
@@ -206,8 +203,7 @@ public inline fun <C : Appendable> CharSequence.filterNotTo(
     predicate: (Char) -> Boolean
 ): C {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val c = this[i]
         if (!predicate(c)) destination.append(c)
         i++
@@ -231,21 +227,19 @@ public inline fun <C : Appendable> CharSequence.filterTo(
 }
 
 public inline fun <R> CharSequence.map(transform: (Char) -> R): List<R> {
-    val result = mutableListOf<R>()
+    val result = ArrayList<R>(this.length)
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         result.add(transform(this[i]))
         i++
     }
     return result
 }
 
-public fun <R> CharSequence.mapIndexed(transform: (Int, Char) -> R): List<R> {
-    val result = mutableListOf<R>()
+public inline fun <R> CharSequence.mapIndexed(transform: (index: Int, Char) -> R): List<R> {
+    val result = ArrayList<R>(this.length)
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         result.add(transform(i, this[i]))
         i++
     }
@@ -283,11 +277,10 @@ public inline fun <R, C : MutableCollection<in R>> CharSequence.mapIndexedTo(
     return destination
 }
 
-public fun <R : Any> CharSequence.mapNotNull(transform: (Char) -> R?): List<R> {
+public inline fun <R : Any> CharSequence.mapNotNull(transform: (Char) -> R?): List<R> {
     val result = mutableListOf<R>()
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val transformed = transform(this[i])
         if (transformed != null) result.add(transformed)
         i++
@@ -399,10 +392,9 @@ public inline fun CharSequence.elementAtOrElse(index: Int, defaultValue: (Int) -
 public inline fun CharSequence.elementAtOrNull(index: Int): Char? =
     if (index >= 0 && index < length) get(index) else null
 
-public fun <R : Any> CharSequence.firstNotNullOf(transform: (Char) -> R?): R {
+public inline fun <R : Any> CharSequence.firstNotNullOf(transform: (Char) -> R?): R {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val transformed = transform(this[i])
         if (transformed != null) return transformed
         i++
@@ -426,10 +418,9 @@ public inline fun CharSequence.first(predicate: (Char) -> Boolean): Char {
     throw NoSuchElementException("Char sequence contains no character matching the predicate.")
 }
 
-public fun <R : Any> CharSequence.firstNotNullOfOrNull(transform: (Char) -> R?): R? {
+public inline fun <R : Any> CharSequence.firstNotNullOfOrNull(transform: (Char) -> R?): R? {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val transformed = transform(this[i])
         if (transformed != null) return transformed
         i++
@@ -449,10 +440,6 @@ public inline fun CharSequence.firstOrNull(predicate: (Char) -> Boolean): Char? 
         index++
     }
     return null
-}
-
-public fun CharSequence.any(): Boolean {
-    return !isEmpty()
 }
 
 @SinceKotlin("1.3")
@@ -481,34 +468,27 @@ public fun CharSequence.randomOrNull(random: Random): Char? {
     return get(random.nextInt(length))
 }
 
-public fun CharSequence.any(predicate: (Char) -> Boolean): Boolean {
+public inline fun CharSequence.any(predicate: (Char) -> Boolean): Boolean {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         if (predicate(this[i])) return true
         i++
     }
     return false
 }
 
-public fun CharSequence.all(predicate: (Char) -> Boolean): Boolean {
+public inline fun CharSequence.all(predicate: (Char) -> Boolean): Boolean {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         if (!predicate(this[i])) return false
         i++
     }
     return true
 }
 
-public fun CharSequence.none(): Boolean {
-    return isEmpty()
-}
-
 public inline fun CharSequence.none(predicate: (Char) -> Boolean): Boolean {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         if (predicate(this[i])) return false
         i++
     }
@@ -520,49 +500,42 @@ public inline fun CharSequence.count(): Int {
     return length
 }
 
-public fun CharSequence.count(predicate: (Char) -> Boolean): Int {
+public inline fun CharSequence.count(predicate: (Char) -> Boolean): Int {
     var count = 0
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         if (predicate(this[i])) count++
         i++
     }
     return count
 }
 
-public fun CharSequence.find(predicate: (Char) -> Boolean): Char? {
-    var i = 0
-    val sz = this.length
-    while (i < sz) {
-        val c = this[i]
-        if (predicate(c)) return c
-        i++
-    }
-    return null
-}
+public inline fun CharSequence.find(predicate: (Char) -> Boolean): Char? = firstOrNull(predicate)
 
-public fun CharSequence.findLast(predicate: (Char) -> Boolean): Char? {
-    var i = this.length - 1
-    while (i >= 0) {
-        val c = this[i]
-        if (predicate(c)) return c
-        i--
-    }
-    return null
-}
+public inline fun CharSequence.findLast(predicate: (Char) -> Boolean): Char? = lastOrNull(predicate)
 
 public inline fun <S : CharSequence> S.onEach(action: (Char) -> Unit): S {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         action(this[i])
         i++
     }
     return this
 }
 
-public fun CharSequence.partition(predicate: (Char) -> Boolean): Pair<String, String> {
+public inline fun CharSequence.partition(predicate: (Char) -> Boolean): Pair<CharSequence, CharSequence> {
+    val matched = StringBuilder()
+    val unmatched = StringBuilder()
+    var i = 0
+    while (i < this.length) {
+        val c = this[i]
+        if (predicate(c)) matched.append(c) else unmatched.append(c)
+        i++
+    }
+    return Pair(matched, unmatched)
+}
+
+public inline fun String.partition(predicate: (Char) -> Boolean): Pair<String, String> {
     val matched = StringBuilder()
     val unmatched = StringBuilder()
     var i = 0
@@ -672,75 +645,57 @@ public inline fun CharSequence.sumOf(selector: (Char) -> ULong): ULong {
 
 public inline fun <S : CharSequence> S.onEachIndexed(action: (index: Int, Char) -> Unit): S {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         action(i, this[i])
         i++
     }
     return this
 }
 
-public fun CharSequence.reduce(operation: (acc: Char, Char) -> Char): Char {
-    val sz = this.length
-    if (sz == 0) throw UnsupportedOperationException("Empty char sequence can't be reduced.")
+public inline fun CharSequence.reduce(operation: (acc: Char, Char) -> Char): Char {
+    if (this.length == 0) throw UnsupportedOperationException("Empty char sequence can't be reduced.")
     var accumulator = this[0]
-    var i = 1
-    while (i < sz) {
+    val lastIndex = this.length - 1
+    for (i in 1..lastIndex) {
         accumulator = operation(accumulator, this[i])
-        i++
     }
     return accumulator
 }
 
-public fun CharSequence.reduceOrNull(operation: (acc: Char, Char) -> Char): Char? {
-    val sz = this.length
-    if (sz == 0) return null
+public inline fun CharSequence.reduceOrNull(operation: (acc: Char, Char) -> Char): Char? {
+    if (this.length == 0) return null
     var accumulator = this[0]
-    var i = 1
-    while (i < sz) {
+    val lastIndex = this.length - 1
+    for (i in 1..lastIndex) {
         accumulator = operation(accumulator, this[i])
-        i++
     }
     return accumulator
 }
 
-public fun CharSequence.reduceIndexed(operation: (index: Int, acc: Char, Char) -> Char): Char {
-    val sz = this.length
-    if (sz == 0) throw UnsupportedOperationException("Empty char sequence can't be reduced.")
+public inline fun CharSequence.reduceIndexed(operation: (index: Int, acc: Char, Char) -> Char): Char {
+    if (this.length == 0) throw UnsupportedOperationException("Empty char sequence can't be reduced.")
     var accumulator = this[0]
-    var i = 1
-    while (i < sz) {
+    val lastIndex = this.length - 1
+    for (i in 1..lastIndex) {
         accumulator = operation(i, accumulator, this[i])
-        i++
     }
     return accumulator
 }
 
-public fun CharSequence.reduceIndexedOrNull(operation: (index: Int, acc: Char, Char) -> Char): Char? {
-    val sz = this.length
-    if (sz == 0) return null
+public inline fun CharSequence.reduceIndexedOrNull(operation: (index: Int, acc: Char, Char) -> Char): Char? {
+    if (this.length == 0) return null
     var accumulator = this[0]
-    var i = 1
-    while (i < sz) {
+    val lastIndex = this.length - 1
+    for (i in 1..lastIndex) {
         accumulator = operation(i, accumulator, this[i])
-        i++
     }
     return accumulator
 }
 
-public fun CharSequence.reduceRight(operation: (Char, acc: Char) -> Char): Char {
-    var i = this.length - 1
-    if (i < 0) throw UnsupportedOperationException("Empty char sequence can't be reduced.")
-    var accumulator = this[i]
-    i--
-    while (i >= 0) {
-        accumulator = operation(this[i], accumulator)
-        i--
-    }
-    return accumulator
-}
+public inline fun CharSequence.reduceRight(operation: (Char, acc: Char) -> Char): Char =
+    reduceRightOrNull(operation) ?: throw UnsupportedOperationException("Empty char sequence can't be reduced.")
 
-public fun CharSequence.reduceRightOrNull(operation: (Char, acc: Char) -> Char): Char? {
+public inline fun CharSequence.reduceRightOrNull(operation: (Char, acc: Char) -> Char): Char? {
     var i = this.length - 1
     if (i < 0) return null
     var accumulator = this[i]
@@ -752,19 +707,10 @@ public fun CharSequence.reduceRightOrNull(operation: (Char, acc: Char) -> Char):
     return accumulator
 }
 
-public fun CharSequence.reduceRightIndexed(operation: (index: Int, Char, acc: Char) -> Char): Char {
-    var i = this.length - 1
-    if (i < 0) throw UnsupportedOperationException("Empty char sequence can't be reduced.")
-    var accumulator = this[i]
-    i--
-    while (i >= 0) {
-        accumulator = operation(i, this[i], accumulator)
-        i--
-    }
-    return accumulator
-}
+public inline fun CharSequence.reduceRightIndexed(operation: (index: Int, Char, acc: Char) -> Char): Char =
+    reduceRightIndexedOrNull(operation) ?: throw UnsupportedOperationException("Empty char sequence can't be reduced.")
 
-public fun CharSequence.reduceRightIndexedOrNull(operation: (index: Int, Char, acc: Char) -> Char): Char? {
+public inline fun CharSequence.reduceRightIndexedOrNull(operation: (index: Int, Char, acc: Char) -> Char): Char? {
     var i = this.length - 1
     if (i < 0) return null
     var accumulator = this[i]
@@ -821,16 +767,7 @@ public inline fun <R> CharSequence.foldRightIndexed(initial: R, operation: (inde
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("maxOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public fun CharSequence.max(): Char {
-    if (isEmpty()) throw NoSuchElementException()
-    var max = this[0]
-    val lastIndex = this.length - 1
-    for (i in 1..lastIndex) {
-        val e = this[i]
-        if (max < e) max = e
-    }
-    return max
-}
+public fun CharSequence.max(): Char = maxOrNull() ?: throw NoSuchElementException()
 
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("maxByOrThrow")
@@ -1013,16 +950,8 @@ public fun CharSequence.maxOrNull(): Char? {
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("maxWithOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
-public fun CharSequence.maxWith(comparator: Comparator<in Char>): Char {
-    if (isEmpty()) throw NoSuchElementException()
-    var max = this[0]
-    val lastIndex = this.length - 1
-    for (i in 1..lastIndex) {
-        val e = this[i]
-        if (comparator.compare(max, e) < 0) max = e
-    }
-    return max
-}
+public fun CharSequence.maxWith(comparator: Comparator<in Char>): Char =
+    maxWithOrNull(comparator) ?: throw NoSuchElementException()
 
 @SinceKotlin("1.4")
 public fun CharSequence.maxWithOrNull(comparator: Comparator<in Char>): Char? {
@@ -1045,11 +974,10 @@ public fun CharSequence.maxWithOrNull(comparator: Comparator<in Char>): Char? {
 public fun CharSequence.min(): Char {
     if (this.length == 0) throw NoSuchElementException()
     var min = this[0]
-    var i = 1
-    while (i < this.length) {
+    val lastIndex = this.length - 1
+    for (i in 1..lastIndex) {
         val value = this[i]
         if (min > value) min = value
-        i++
     }
     return min
 }
@@ -1230,11 +1158,10 @@ public inline fun <R> CharSequence.minOfWithOrNull(
 public fun CharSequence.minOrNull(): Char? {
     if (this.length == 0) return null
     var min = this[0]
-    var i = 1
-    while (i < this.length) {
+    val lastIndex = this.length - 1
+    for (i in 1..lastIndex) {
         val value = this[i]
         if (min > value) min = value
-        i++
     }
     return min
 }
@@ -1245,11 +1172,10 @@ public fun CharSequence.minOrNull(): Char? {
 public fun CharSequence.minWith(comparator: Comparator<in Char>): Char {
     if (this.length == 0) throw NoSuchElementException()
     var min = this[0]
-    var i = 1
-    while (i < this.length) {
+    val lastIndex = this.length - 1
+    for (i in 1..lastIndex) {
         val value = this[i]
         if (comparator.compare(min, value) > 0) min = value
-        i++
     }
     return min
 }
@@ -1258,11 +1184,10 @@ public fun CharSequence.minWith(comparator: Comparator<in Char>): Char {
 public fun CharSequence.minWithOrNull(comparator: Comparator<in Char>): Char? {
     if (this.length == 0) return null
     var min = this[0]
-    var i = 1
-    while (i < this.length) {
+    val lastIndex = this.length - 1
+    for (i in 1..lastIndex) {
         val value = this[i]
         if (comparator.compare(min, value) > 0) min = value
-        i++
     }
     return min
 }

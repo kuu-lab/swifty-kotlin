@@ -21,18 +21,19 @@ struct RuntimeBigDecimalTests {
     }
 
     @Test
-    func testBigDecimalAcceptsBMPDecimalDigitsAcrossStringRepresentations() {
+    func testBigDecimalAcceptsBMPDecimalDigitsAcrossStringRepresentations() throws {
         let cases: [(String, String?)] = [
             ("١٢.٣٤", "12.34"), ("１２.３４", "12.34"),
             ("१.२e-३", "0.0012"), ("-٠.٠", "0.0"),
             ("1e１２", "1E+12"), ("١٢e+٠٣", "1.2E+4"),
             ("𝟙", nil), ("²", nil), ("1́", nil),
             ("1٫2", nil), ("１．２", nil), (" ١", nil), ("١e+", nil),
+            ("not-a-number", nil), ("1e999999999999999999999999", nil),
         ]
         for (input, expected) in cases {
-            var thrown = 0
+            var thrown = -1
             let raw = __kk_string_toBigDecimal(runtimeString(input), &thrown)
-            var flatThrown = 0
+            var flatThrown = -1
             let flat = withFlatString(input) { data, length, byteCount, hash in
                 __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &flatThrown)
             }
@@ -47,7 +48,17 @@ struct RuntimeBigDecimalTests {
                     #expect(stringValue(__kk_bignum_toString(result)) == expected)
                 }
             } else {
-                #expect(thrown != 0 && flatThrown != 0)
+                #expect(raw == 0 && flat == 0)
+                let rawError = try requireThrownBox(thrown)
+                let flatError = try requireThrownBox(flatThrown)
+                #expect(rawError.exceptionFQName == "kotlin.NumberFormatException")
+                #expect(flatError.exceptionFQName == rawError.exceptionFQName)
+                #expect(flatError.message == rawError.message)
+                if input == "not-a-number" {
+                    #expect(rawError.message == "For input string: \"not-a-number\"")
+                } else if input == "1e999999999999999999999999" {
+                    #expect(rawError.message == "Exponent overflow.")
+                }
                 #expect(nullable == runtimeNullSentinelInt && flatNullable == runtimeNullSentinelInt)
             }
         }
@@ -496,6 +507,36 @@ struct RuntimeBigDecimalTests {
         #expect(__kk_bignum_toLong(box("18446744073709551617.9")) == 1)
         #expect(__kk_bignum_toShort(box("32768.9")) == -32768)
         #expect(__kk_bignum_toByte(box("-129.9")) == 127)
+
+        // Exact narrowing results from stock Kotlin/JVM 2.4.20.
+        let narrowing: [(String, Int, Int, Int, Int)] = [
+            ("0", 0, 0, 0, 0),
+            ("-0.000", 0, 0, 0, 0),
+            (".999999999999", 0, 0, 0, 0),
+            ("-.999999999999", 0, 0, 0, 0),
+            ("127.999", 127, 127, 127, 127),
+            ("-129.9", -129, -129, -129, 127),
+            ("32768.9", 32768, 32768, -32768, 0),
+            ("2147483648.9", 2147483648, -2147483648, 0, 0),
+            ("9223372036854775808.9", -9223372036854775808, 0, 0, 0),
+            ("18446744073709551617.9", 1, 1, 1, 1),
+            ("-18446744073709551617.9", -1, -1, -1, -1),
+            ("1E+63", -9223372036854775808, 0, 0, 0),
+            ("-1E+63", -9223372036854775808, 0, 0, 0),
+            ("1E+64", 0, 0, 0, 0),
+            ("1E+65", 0, 0, 0, 0),
+            ("123E+100", 0, 0, 0, 0),
+            ("1E-10000", 0, 0, 0, 0),
+            ("12345678901234567890123456789012345678901234567890.99999999999999999999999999999", -520181601930376494, -834729262, 2770, -46),
+            ("42.00000000000000000000000000000000000000000000000000000000000000001", 42, 42, 42, 42),
+        ]
+        for (text, long, int, short, byte) in narrowing {
+            let raw = box(text)
+            #expect(__kk_bignum_toLong(raw) == long)
+            #expect(__kk_bignum_toInt(raw) == int)
+            #expect(__kk_bignum_toShort(raw) == short)
+            #expect(__kk_bignum_toByte(raw) == byte)
+        }
     }
 
     @Test

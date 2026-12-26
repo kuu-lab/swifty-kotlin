@@ -1,5 +1,5 @@
 import ParserProofs.JVMNominalTypeValidationPlans
-import Batteries.Data.List.Basic
+import ParserProofs.Runtime.DescriptionTransport
 
 /-
 Whole-table export of the Java-to-Kotlin class map for the generated scan binding.
@@ -68,11 +68,8 @@ def descriptorRow (primitive : PrimitiveDescriptor) : Row :=
 
 def rows : List Row := classNames.map classRow ++ primitiveDescriptors.map descriptorRow
 
-def packChunk (chunk : List UInt8) : UInt64 :=
-  UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
-
 def packOutput (bytes : List UInt8) : Array UInt64 :=
-  #[UInt64.ofNat bytes.length] ++ ((bytes.toChunks 8).map packChunk).toArray
+  ParserProofs.Runtime.DescriptionTransport.packByteArray bytes.toByteArray
 
 def u64Bytes (value : Nat) : List UInt8 :=
   List.ofFn fun index : Fin 8 => UInt8.ofNat ((value / 256 ^ index.val) % 256)

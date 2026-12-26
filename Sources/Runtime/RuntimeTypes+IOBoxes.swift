@@ -31,7 +31,6 @@ protocol RuntimeReaderCharSource: AnyObject {
 final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildReferenceProviding {
     private var inputStream: (any RuntimeReaderInputStream)?
     private var upstreamReader: (any RuntimeReaderCharSource)?
-    private var fileHandle: FileHandle?
     private var pendingData: Data
     /// Offset (from `pendingData.startIndex`) of the first unconsumed byte.
     /// `read()`/`readLine()` advance this cursor instead of removing bytes
@@ -51,17 +50,7 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
         pendingData.count - readOffset
     }
 
-    init(fileHandle: FileHandle, chunkSize: Int = 4096) {
-        self.fileHandle = fileHandle
-        self.pendingData = Data()
-        self.readOffset = 0
-        self.closed = false
-        self.reachedEOF = false
-        self.chunkSize = max(1, chunkSize)
-    }
-
     init(data: Data, chunkSize: Int = 4096) {
-        self.fileHandle = nil
         self.pendingData = data
         self.readOffset = 0
         self.closed = false
@@ -69,8 +58,8 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
         self.chunkSize = max(1, chunkSize)
     }
 
-    convenience init(inputStream: any RuntimeReaderInputStream) {
-        self.init(data: Data())
+    convenience init(inputStream: any RuntimeReaderInputStream, chunkSize: Int = 4096) {
+        self.init(data: Data(), chunkSize: chunkSize)
         self.inputStream = inputStream
         self.reachedEOF = false
     }
@@ -114,7 +103,6 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
     }
 
     func readLines() -> [String] {
-        guard !closed else { return [] }
         var remaining: [String] = []
         while let line = readLine() {
             remaining.append(line)
@@ -170,7 +158,6 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
                     if reachedEOF { return Int(byte) }
                     if !readNextChunk() { reachedEOF = true }
                 }
-                if pendingByteCount < totalBytes - 1 { return Int(byte) }
                 for _ in 1 ..< totalBytes {
                     let cont = pendingData[pendingStartIndex]
                     readOffset += 1
@@ -197,8 +184,6 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
         inputStream = nil
         upstreamReader?.close()
         upstreamReader = nil
-        try? fileHandle?.close()
-        fileHandle = nil
         pendingData.removeAll(keepingCapacity: false)
         readOffset = 0
         closed = true
@@ -213,26 +198,14 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
     }
 
     private func readNextChunk(checked: Bool) throws -> Bool {
-        if let inputStream {
-            var chunk = Data()
-            for _ in 0 ..< chunkSize {
-                let byte = try checked ? readCheckedByte(inputStream) : inputStream.readByte()
-                if byte < 0 { break }
-                chunk.append(UInt8(truncatingIfNeeded: byte))
-            }
-            guard !chunk.isEmpty else { return false }
-            dropConsumedPrefix()
-            pendingData.append(chunk)
-            return true
+        guard let inputStream else { return false }
+        var chunk = Data()
+        for _ in 0 ..< chunkSize {
+            let byte = try checked ? readCheckedByte(inputStream) : inputStream.readByte()
+            if byte < 0 { break }
+            chunk.append(UInt8(truncatingIfNeeded: byte))
         }
-        guard let fileHandle else { return false }
-        let chunk: Data?
-        do { chunk = try fileHandle.read(upToCount: chunkSize) }
-        catch {
-            if checked { throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription)) }
-            return false
-        }
-        guard let chunk, !chunk.isEmpty else { return false }
+        guard !chunk.isEmpty else { return false }
         dropConsumedPrefix()
         pendingData.append(chunk)
         return true
@@ -264,27 +237,15 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
     }
 
     private func locateLineTerminator() -> (lineLength: Int, terminatorLength: Int)? {
-        let startIndex = pendingStartIndex
-        var index = startIndex
-        while index < pendingData.endIndex {
-            let byte = pendingData[index]
-            if byte == 0x0A {
-                return (pendingData.distance(from: startIndex, to: index), 1)
-            }
-            if byte == 0x0D {
-                let nextIndex = pendingData.index(after: index)
-                if nextIndex < pendingData.endIndex {
-                    let lineLength = pendingData.distance(from: startIndex, to: index)
-                    return (lineLength, pendingData[nextIndex] == 0x0A ? 2 : 1)
-                }
-                if reachedEOF {
-                    return (pendingData.distance(from: startIndex, to: index), 1)
-                }
-                return nil
-            }
-            index = pendingData.index(after: index)
+        let start = pendingStartIndex
+        guard let index = pendingData[start...].firstIndex(where: { $0 == 0x0A || $0 == 0x0D }) else { return nil }
+        let lineLength = index - start
+        if pendingData[index] == 0x0A { return (lineLength, 1) }
+        let next = index + 1
+        if next < pendingData.endIndex {
+            return (lineLength, pendingData[next] == 0x0A ? 2 : 1)
         }
-        return nil
+        return reachedEOF ? (lineLength, 1) : nil
     }
 }
 
@@ -601,39 +562,6 @@ final class RuntimeBufferedOutputStreamSink: RuntimeOutputStreamSink, RuntimeChi
     }
 }
 
-final class RuntimeFileHandleOutputStreamSink: RuntimeOutputStreamSink {
-    private let fileHandle: FileHandle
-    private var closed: Bool
-
-    init(fileHandle: FileHandle) {
-        self.fileHandle = fileHandle
-        self.closed = false
-    }
-
-    func write(_ data: Data) throws {
-        guard !closed else { return }
-        try fileHandle.write(contentsOf: data)
-    }
-
-    func flush() throws {
-        guard !closed else { return }
-        try fileHandle.synchronize()
-    }
-
-    func close() {
-        guard !closed else { return }
-        try? fileHandle.close()
-        closed = true
-    }
-
-    func closeThrowing() throws {
-        guard !closed else { return }
-        defer { closed = true }
-        try fileHandle.close()
-    }
-
-}
-
 struct RuntimeKotlinThrownError: Error {
     let thrownRaw: Int
 }
@@ -710,10 +638,6 @@ final class RuntimeKotlinOutputStreamSink: RuntimeOutputStreamSink {
 
 final class RuntimeOutputStreamBox: RuntimeChildReferenceProviding {
     private let sink: RuntimeOutputStreamSink
-
-    init(fileHandle: FileHandle) {
-        self.sink = RuntimeFileHandleOutputStreamSink(fileHandle: fileHandle)
-    }
 
     init(sink: RuntimeOutputStreamSink) {
         self.sink = sink
@@ -792,49 +716,31 @@ final class RuntimeStringWriterBox: RuntimeJavaWriter {
 }
 
 final class RuntimeBufferedWriterBox: RuntimeJavaWriter {
-    private let fileHandle: FileHandle?
     private let stream: RuntimeOutputStreamBox?
     private let upstreamWriter: (any RuntimeJavaWriter)?
     private let charsetTag: CharsetTag?
     private var buffer: Data
     private var pendingText: String
     private let bufferSize: Int
-    private let encoding: String.Encoding
     private var closed: Bool
 
-    init(fileHandle: FileHandle, bufferSize: Int = 8192, encoding: String.Encoding = .utf8) {
-        self.fileHandle = fileHandle
-        self.stream = nil
-        self.upstreamWriter = nil
-        self.charsetTag = nil
-        self.buffer = Data()
-        self.pendingText = ""
-        self.bufferSize = max(1, bufferSize)
-        self.encoding = encoding
-        self.closed = false
-    }
-
     init(stream: RuntimeOutputStreamBox, charsetTag: CharsetTag, bufferSize: Int = 8192) {
-        self.fileHandle = nil
         self.stream = stream
         self.upstreamWriter = nil
         self.charsetTag = charsetTag
         self.buffer = Data()
         self.pendingText = ""
         self.bufferSize = max(1, bufferSize)
-        self.encoding = .utf8
         self.closed = false
     }
 
     init(writer: any RuntimeJavaWriter, bufferSize: Int = 8192) {
-        self.fileHandle = nil
         self.stream = nil
         self.upstreamWriter = writer
         self.charsetTag = nil
         self.buffer = Data()
         self.pendingText = ""
         self.bufferSize = max(1, bufferSize)
-        self.encoding = .utf8
         self.closed = false
     }
 
@@ -847,13 +753,8 @@ final class RuntimeBufferedWriterBox: RuntimeJavaWriter {
             }
             return
         }
-        let data: Data
-        if let charsetTag {
-            data = Data(runtimeCharsetEncodedBytes(text, tag: charsetTag).map { UInt8(truncatingIfNeeded: $0) })
-        } else {
-            guard let encoded = text.data(using: encoding) ?? text.data(using: .utf8) else { return }
-            data = encoded
-        }
+        guard let charsetTag else { return }
+        let data = Data(runtimeCharsetEncodedBytes(text, tag: charsetTag).map { UInt8(truncatingIfNeeded: $0) })
         buffer.append(data)
         if buffer.count >= bufferSize {
             try flushBuffer()
@@ -869,7 +770,6 @@ final class RuntimeBufferedWriterBox: RuntimeJavaWriter {
         try flushBuffer()
         if let upstreamWriter { try upstreamWriter.flush() }
         else if let stream { try stream.flush() }
-        else { try fileHandle?.synchronize() }
     }
 
     func close() { try? closeThrowing() }
@@ -880,13 +780,11 @@ final class RuntimeBufferedWriterBox: RuntimeJavaWriter {
         do { try flush() }
         catch {
             try? stream?.closeThrowing()
-            try? fileHandle?.close()
             try? upstreamWriter?.closeThrowing()
             throw error
         }
         if let upstreamWriter { try upstreamWriter.closeThrowing() }
         else if let stream { try stream.closeThrowing() }
-        else { try fileHandle?.close() }
     }
 
     deinit {
@@ -902,7 +800,6 @@ final class RuntimeBufferedWriterBox: RuntimeJavaWriter {
         }
         guard !buffer.isEmpty else { return }
         if let stream { try stream.write(buffer) }
-        else { try fileHandle?.write(contentsOf: buffer) }
         buffer.removeAll(keepingCapacity: true)
     }
 }
@@ -1055,22 +952,7 @@ final class RuntimeKotlinReaderCharSource: RuntimeReaderCharSource, RuntimeChild
             rawValue: bufferRaw,
             typeID: runtimeStableNominalTypeID(fqName: "kotlin.CharArray")
         )
-        let entry = kk_vtable_lookup(readerRaw, RuntimeIoStreamVTableSlot.readerReadChars)
-        guard let fnPtr = UnsafeRawPointer(bitPattern: entry) else {
-            reachedEOF = true
-            return
-        }
-        let readRange = unsafeBitCast(
-            fnPtr,
-            to: (@convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-        )
-        var failure = 0
-        let count = readRange(readerRaw, bufferRaw, 0, buffer.count, &failure)
-        if failure != 0 {
-            thrown = failure
-            reachedEOF = true
-            return
-        }
+        let count = readRangeInto(bufferRaw: bufferRaw, offset: 0, length: buffer.count, outThrown: nil)
         if count <= 0 {
             reachedEOF = true
             return

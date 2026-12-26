@@ -1030,6 +1030,15 @@ extension TypeCheckHelpers {
         return inheritedInterface.map { ($0.symbol, $0.type) }
     }
 
+    private func appendEnclosingAncestors(in ctx: TypeInferenceContext, to owners: inout [SymbolID]) {
+        var ancestor = ctx.enclosingClassSymbol
+        var seenAncestors: Set<SymbolID> = []
+        while let current = ancestor, seenAncestors.insert(current).inserted {
+            owners.append(current)
+            ancestor = ctx.sema.symbols.parentSymbol(for: current)
+        }
+    }
+
     func inaccessiblePrivateNestedClassifier(
         named name: InternedString,
         ctx: TypeInferenceContext
@@ -1041,12 +1050,7 @@ extension TypeCheckHelpers {
         var roots = ctx.implicitReceiverMemberLookupEntries().flatMap { entry in
             allNominalSymbols(of: entry.type, types: sema.types, symbols: sema.symbols)
         }
-        var ancestor = ctx.enclosingClassSymbol
-        var seenAncestors: Set<SymbolID> = []
-        while let current = ancestor, seenAncestors.insert(current).inserted {
-            roots.append(current)
-            ancestor = sema.symbols.parentSymbol(for: current)
-        }
+        appendEnclosingAncestors(in: ctx, to: &roots)
         var visited: Set<SymbolID> = []
         var index = 0
         while index < roots.count {
@@ -1119,12 +1123,7 @@ extension TypeCheckHelpers {
         var companionOwners = ctx.implicitReceiverMemberLookupEntries().flatMap { entry in
             allNominalSymbols(of: entry.type, types: ctx.sema.types, symbols: ctx.sema.symbols)
         }
-        var ancestor = ctx.enclosingClassSymbol
-        var seenAncestors: Set<SymbolID> = []
-        while let current = ancestor, seenAncestors.insert(current).inserted {
-            companionOwners.append(current)
-            ancestor = ctx.sema.symbols.parentSymbol(for: current)
-        }
+        appendEnclosingAncestors(in: ctx, to: &companionOwners)
         for owner in companionOwners {
             guard let companion = ctx.sema.symbols.companionObjectSymbol(for: owner) else {
                 continue
@@ -1133,20 +1132,7 @@ extension TypeCheckHelpers {
                 classSymbol: companion, args: [], nullability: .nonNull
             ))))
         }
-        for type in probeTypes {
-            guard let member = privateMemberSymbolInHierarchy(
-                named: name, receiverType: type, sema: ctx.sema
-            ), !ctx.visibilityChecker.isAccessible(
-                member,
-                fromFile: ctx.currentFileID,
-                enclosingClass: ctx.enclosingClassSymbol
-            )
-            else {
-                continue
-            }
-            return member
-        }
-        return nil
+        return inaccessiblePrivateQualifiedMember(named: name, probeReceiverTypes: probeTypes, ctx: ctx)
     }
 
     func companionScopeProbeTypes(

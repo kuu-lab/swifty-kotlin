@@ -34,6 +34,47 @@ private func makeCheckedBoundComparator() -> Int {
     return object
 }
 
+private let checkedSortedComparableID = runtimeStableNominalTypeID(fqName: "kotlin.Comparable")
+private let failingSortedComparable: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+    receiver, _, outThrown in
+    outThrown?.pointee = kk_array_get(receiver, 0, nil)
+    return kk_box_int(0)
+}
+
+private let sortedCollectionIterableID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterable")
+private let sortedCollectionIteratorID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterator")
+private let sortedCollectionIterator: KKFunctionEntryPoint1 = { receiver, outThrown in
+    outThrown?.pointee = 0
+    return kk_array_get(receiver, 0, nil)
+}
+private let sortedCollectionHasNext: KKFunctionEntryPoint1 = { receiver, outThrown in
+    let count = kk_array_get(receiver, 1, nil)
+    outThrown?.pointee = count == 1 ? kk_array_get(receiver, 2, nil) : 0
+    return count < 2 ? 1 : 0
+}
+private let sortedCollectionNext: KKFunctionEntryPoint1 = { receiver, outThrown in
+    let count = kk_array_get(receiver, 1, nil)
+    _ = kk_array_set(receiver, 1, count + 1, nil)
+    outThrown?.pointee = 0
+    return kk_array_get(receiver, 0, nil)
+}
+private func sortedCollectionIterable(value: Int, iterationFailure: Int = 0) -> (Int, Int) {
+    let iterator = kk_object_new(3, 0)
+    _ = kk_array_set(iterator, 0, value, nil)
+    _ = kk_array_set(iterator, 1, 0, nil)
+    _ = kk_array_set(iterator, 2, iterationFailure, nil)
+    runtimeRegisterObjectType(rawValue: iterator, classID: sortedCollectionIteratorID)
+    _ = kk_object_register_itable_iface(iterator, Int(sortedCollectionIteratorID), 0)
+    _ = kk_object_register_itable_method(iterator, 0, 0, unsafeBitCast(sortedCollectionHasNext, to: Int.self))
+    _ = kk_object_register_itable_method(iterator, 0, 1, unsafeBitCast(sortedCollectionNext, to: Int.self))
+    let iterable = kk_object_new(1, 0)
+    _ = kk_array_set(iterable, 0, iterator, nil)
+    runtimeRegisterObjectType(rawValue: iterable, classID: sortedCollectionIterableID)
+    _ = kk_object_register_itable_iface(iterable, Int(sortedCollectionIterableID), 0)
+    _ = kk_object_register_itable_method(iterable, 0, 0, unsafeBitCast(sortedCollectionIterator, to: Int.self))
+    return (iterable, iterator)
+}
+
 private func makeReverseComparator() -> Int {
     let object = kk_object_new(0, 0)
     runtimeRegisterObjectType(rawValue: object, classID: comparatorInterfaceTypeID)
@@ -97,6 +138,99 @@ private func mapStringKeys(_ raw: Int) -> [String] {
 
 @Suite(.runtimeIsolation(.all))
 struct RuntimeSortedCollectionTests {
+    @Test
+    func checkedSortedInsertionPropagatesComparatorWithoutMutation() throws {
+        let comparator = makeCheckedBoundComparator()
+        let empty = makeTreeSet([], comparatorRaw: comparator)
+        let populated = makeTreeSet([1, 3, 5], comparatorRaw: comparator)
+        let box = try #require(runtimeSetBox(from: populated))
+        let before = box.modCount
+        var thrown = 0
+        let view = kk_sorted_set_sub_set(populated, 1, 5, &thrown)
+        #expect(thrown == 0)
+        let exception = kk_illegal_state_exception_new()
+        _ = kk_array_set(comparator, 0, exception, nil)
+        _ = kk_mutable_set_add(empty, 2, &thrown)
+        #expect(thrown == exception)
+        #expect(setElements(empty).isEmpty)
+        _ = kk_mutable_set_add(populated, 2, &thrown)
+        #expect(thrown == exception)
+        _ = kk_mutable_collection_add_throwing(view, 2, &thrown)
+        #expect(thrown == exception)
+        #expect(setElements(populated) == [1, 3, 5])
+        #expect(box.modCount == before)
+        _ = kk_array_set(comparator, 0, 0, nil)
+        #expect(kk_mutable_set_add(view, 2, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_mutable_set_add(view, 2, &thrown) == 0)
+        #expect(thrown == 0)
+        _ = kk_mutable_collection_add_throwing(view, 6, &thrown)
+        #expect(thrown != 0)
+        #expect(setElements(populated) == [1, 2, 3, 5])
+        #expect(box.modCount == before + 1)
+
+        let map = makeTreeMap([(1, 10)], comparatorRaw: comparator)
+        let keys = kk_sorted_map_descending_key_set(map)
+        _ = kk_mutable_set_add(keys, 2, &thrown)
+        #expect(thrown != 0)
+        #expect(mapKeys(map) == [1])
+        box.freeze()
+        _ = kk_mutable_set_add(populated, 4, &thrown)
+        #expect(thrown != 0)
+        #expect(setElements(populated) == [1, 2, 3, 5])
+    }
+
+    @Test
+    func checkedTreeSetCollectionConstructorPropagatesComparableFailure() throws {
+        let failure = kk_illegal_state_exception_new()
+        let comparable = kk_object_new(1, 0)
+        _ = kk_array_set(comparable, 0, failure, nil)
+        runtimeRegisterObjectType(rawValue: comparable, classID: checkedSortedComparableID)
+        _ = kk_object_register_itable_iface(comparable, Int(checkedSortedComparableID), 0)
+        _ = kk_object_register_itable_method(comparable, 0, 0, unsafeBitCast(failingSortedComparable, to: Int.self))
+        let collection = registerRuntimeObject(RuntimeListBox(elements: [comparable]))
+        var thrown = 0
+        #expect(kk_tree_set_new_collection(collection, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == failure)
+        let (iterable, iterator) = sortedCollectionIterable(value: comparable)
+        #expect(kk_tree_set_new_collection(iterable, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == failure)
+        #expect(kk_array_get(iterator, 1, nil) == 1)
+        let (failingIterable, failingIterator) = sortedCollectionIterable(value: 7, iterationFailure: failure)
+        #expect(kk_tree_set_new_collection(failingIterable, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == failure)
+        #expect(kk_array_get(failingIterator, 1, nil) == 1)
+        let normal = registerRuntimeObject(RuntimeListBox(elements: [3, 1, 2, 1]))
+        let copied = kk_tree_set_new_collection(normal, &thrown)
+        #expect(thrown == 0)
+        #expect(setElements(copied) == [1, 2, 3])
+        // A direct sorted source with the same comparator is copied without
+        // comparing the elements again.
+        let legacySorted = kk_tree_set_new_collection(collection)
+        let sortedCopy = kk_tree_set_new_collection(legacySorted, &thrown)
+        #expect(thrown == 0)
+        #expect(setElements(sortedCopy) == [comparable])
+    }
+
+    @Test
+    func checkedSortedBulkInsertionKeepsOnlyCompletedPrefix() throws {
+        let comparator = makeCheckedBoundComparator()
+        let base = makeTreeSet([1, 3, 5], comparatorRaw: comparator)
+        var thrown = 0
+        let view = kk_sorted_set_sub_set(base, 1, 5, &thrown)
+        #expect(thrown == 0)
+        let source = registerRuntimeObject(RuntimeListBox(elements: [2, 6, 4]))
+        _ = kk_mutable_collection_addAll_throwing(view, source, &thrown)
+        #expect(thrown != 0)
+        #expect(setElements(base) == [1, 2, 3, 5])
+        let failure = kk_illegal_state_exception_new()
+        _ = kk_array_set(comparator, 0, failure, nil)
+        let source2 = registerRuntimeObject(RuntimeListBox(elements: [4, 2]))
+        _ = kk_mutable_collection_addAll_throwing(base, source2, &thrown)
+        #expect(thrown == failure)
+        #expect(setElements(base) == [1, 2, 3, 5])
+    }
+
     @Test
     func treeSetSortsAndDedupesOnInsert() {
         let set = makeTreeSet([3, 1, 2, 1, 3])
@@ -223,6 +357,82 @@ struct RuntimeSortedCollectionTests {
     }
 
     @Test
+    func checkedSetPollingRetainsRootIndicesThroughLiveKeyViews() throws {
+        let comparator = makeCheckedBoundComparator()
+        let set = makeTreeSet([1, 2, 3, 4, 5], comparatorRaw: comparator)
+        let descRoot = makeTreeSet([1, 2, 3, 4, 5], comparatorRaw: comparator)
+        let desc = kk_sorted_set_descending(descRoot)
+        let viewRoot = makeTreeSet([1, 2, 3, 4, 5], comparatorRaw: comparator)
+        let map = makeTreeMap([(1, 10), (2, 20), (3, 30), (4, 40), (5, 50)], comparatorRaw: comparator)
+        let keys = kk_sorted_map_descending_key_set(map)
+        let mapRange = makeTreeMap([(1, 10), (2, 20), (3, 30), (4, 40), (5, 50)], comparatorRaw: comparator)
+        let keyView = kk_sorted_map_descending_key_set(mapRange)
+        let frozen = makeTreeSet([1, 2, 3, 4, 5], comparatorRaw: comparator)
+        let frozenBox = try #require(runtimeSetBox(from: frozen))
+        frozenBox.freeze()
+        var thrown = 0
+        let view = kk_sorted_set_sub_set(viewRoot, 2, 5, &thrown)
+        #expect(thrown == 0)
+        let keyRange = kk_sorted_set_sub_set(keyView, 4, 1, &thrown)
+        #expect(thrown == 0)
+        let viewBox = try #require(runtimeSetBox(from: viewRoot))
+        let mapRangeBox = try #require(runtimeMapBox(from: mapRange))
+        let setBefore = viewBox.modCount
+        let mapBefore = mapRangeBox.modCount
+        let exception = kk_illegal_state_exception_new()
+        _ = kk_array_set(comparator, 0, exception, nil)
+        for (raw, root, first, last) in [(set, set, 1, 5), (desc, descRoot, 5, 1)] {
+            let box = try #require(runtimeSetBox(from: root))
+            let before = box.modCount
+            #expect(kk_sorted_set_poll_first(raw, &thrown) == first)
+            #expect(thrown == 0)
+            #expect(kk_sorted_set_poll_last(raw, &thrown) == last)
+            #expect(thrown == 0)
+            #expect(box.elements == [2, 3, 4])
+            #expect(box.modCount == before + 2)
+        }
+        let mapBox = try #require(runtimeMapBox(from: map))
+        let before = mapBox.modCount
+        #expect(kk_sorted_set_poll_first(keys, &thrown) == 5)
+        #expect(thrown == 0)
+        #expect(kk_sorted_set_poll_last(keys, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(mapBox.keys == [2, 3, 4])
+        #expect(mapBox.modCount == before + 2)
+        for raw in [view, keyRange] {
+            for call in [kk_sorted_set_poll_first, kk_sorted_set_poll_last] {
+                #expect(call(raw, &thrown) == runtimeNullSentinelInt)
+                #expect(thrown == exception)
+            }
+        }
+        #expect(viewBox.elements == [1, 2, 3, 4, 5])
+        #expect(viewBox.modCount == setBefore)
+        #expect(mapRangeBox.keys == [1, 2, 3, 4, 5])
+        #expect(mapRangeBox.modCount == mapBefore)
+        #expect(kk_sorted_set_poll_first(frozen, &thrown) == runtimeNullSentinelInt)
+        #expect(UnsafeMutableRawPointer(bitPattern: thrown).flatMap { tryCast($0, to: RuntimeUnsupportedOperationExceptionBox.self) } != nil)
+        #expect(frozenBox.elements == [1, 2, 3, 4, 5])
+        _ = kk_array_set(comparator, 0, 0, nil)
+        #expect(kk_sorted_set_poll_first(view, &thrown) == 2)
+        #expect(thrown == 0)
+        #expect(kk_sorted_set_poll_last(view, &thrown) == 4)
+        #expect(thrown == 0)
+        #expect(viewBox.elements == [1, 3, 5])
+        #expect(viewBox.modCount == setBefore + 2)
+        #expect(kk_sorted_set_poll_first(keyRange, &thrown) == 4)
+        #expect(thrown == 0)
+        #expect(kk_sorted_set_poll_last(keyRange, &thrown) == 2)
+        #expect(thrown == 0)
+        #expect(mapRangeBox.keys == [1, 3, 5])
+        #expect(mapRangeBox.modCount == mapBefore + 2)
+        let empty = kk_tree_set_new(comparator)
+        #expect(kk_sorted_set_poll_first(empty, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == 0)
+        #expect(kk_sorted_set_poll_last(empty, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == 0)
+    }
+
+    @Test
     func treeSetPollRemovesExtremes() {
         let set = makeTreeSet([1, 3, 5])
         #expect(kk_sorted_set_poll_first(set) == 1)
@@ -283,6 +493,90 @@ struct RuntimeSortedCollectionTests {
         #expect(thrown != 0)
         _ = kk_sorted_set_sub_set(subset, 1, 3, &thrown)
         #expect(thrown != 0)
+    }
+
+    @Test
+    func checkedDescendingIteratorTracksLiveRemovalAndCallbackFailures() throws {
+        let comparator = makeCheckedBoundComparator()
+        let root = makeTreeSet([1, 2, 3, 4, 5], comparatorRaw: comparator)
+        let viewRoot = makeTreeSet([1, 2, 3, 4, 5], comparatorRaw: comparator)
+        let map = makeTreeMap([(1, 10), (2, 20), (3, 30), (4, 40), (5, 50)], comparatorRaw: comparator)
+        let keys = kk_sorted_map_descending_key_set(map)
+        let frozen = makeTreeSet([1, 2, 3, 4, 5], comparatorRaw: comparator)
+        let frozenBox = try #require(runtimeSetBox(from: frozen))
+        frozenBox.freeze()
+        let staleReadRoot = makeTreeSet([1, 2, 3, 4, 5], comparatorRaw: comparator)
+        let staleRemoveRoot = makeTreeSet([1, 2, 3, 4, 5], comparatorRaw: comparator)
+        var thrown = 0
+        let view = kk_sorted_set_sub_set(viewRoot, 2, 5, &thrown)
+        #expect(thrown == 0)
+        let rootIterator = kk_sorted_set_descending_iterator(root, &thrown)
+        #expect(thrown == 0)
+        let keyIterator = kk_sorted_set_descending_iterator(keys, &thrown)
+        #expect(thrown == 0)
+        let viewIterator = kk_sorted_set_descending_iterator(view, &thrown)
+        #expect(thrown == 0)
+        let frozenIterator = kk_sorted_set_descending_iterator(frozen, &thrown)
+        #expect(thrown == 0)
+        let staleRead = kk_sorted_set_descending_iterator(staleReadRoot, &thrown)
+        let staleRemove = kk_sorted_set_descending_iterator(staleRemoveRoot, &thrown)
+        #expect(kk_iterator_next(staleRemove, &thrown) == 5)
+        _ = kk_mutable_set_add(staleReadRoot, 6, &thrown)
+        _ = kk_mutable_set_add(staleRemoveRoot, 6, &thrown)
+        #expect(thrown == 0)
+
+        func remove(_ iterator: Int) throws {
+            let iface = Int(runtimeStableNominalTypeID(fqName: "kotlin.collections.MutableIterator"))
+            let entry = kk_itable_lookup_dynamic(iterator, iface, 0)
+            try #require(entry != 0)
+            let call = unsafeBitCast(entry, to: KKFunctionEntryPoint1.self)
+            _ = call(iterator, &thrown)
+        }
+        func isConcurrentModification(_ handle: Int) -> Bool {
+            UnsafeMutableRawPointer(bitPattern: handle).flatMap {
+                tryCast($0, to: RuntimeConcurrentModificationExceptionBox.self)
+            } != nil
+        }
+        _ = kk_iterator_next(staleRead, &thrown)
+        #expect(isConcurrentModification(thrown))
+        try remove(staleRemove)
+        #expect(isConcurrentModification(thrown))
+        #expect(setElements(staleRemoveRoot) == [1, 2, 3, 4, 5, 6])
+
+        let exception = kk_illegal_state_exception_new()
+        _ = kk_array_set(comparator, 0, exception, nil)
+        let newRootIterator = kk_sorted_set_descending_iterator(root, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_iterator_next(newRootIterator, &thrown) == 5)
+        #expect(thrown == 0)
+        #expect(kk_sorted_set_descending_iterator(view, &thrown) == runtimeNullSentinelInt)
+        #expect(thrown == exception)
+        for (iterator, first, second) in [(rootIterator, 5, 4), (keyIterator, 1, 2), (viewIterator, 4, 3)] {
+            #expect(kk_iterator_next(iterator, &thrown) == first)
+            #expect(thrown == 0)
+            try remove(iterator)
+            #expect(thrown == 0)
+            #expect(kk_iterator_next(iterator, &thrown) == second)
+            #expect(thrown == 0)
+            try remove(iterator)
+            #expect(thrown == 0)
+        }
+        #expect(setElements(root) == [1, 2, 3])
+        #expect(mapKeys(map) == [3, 4, 5])
+        #expect(setElements(viewRoot) == [1, 2, 5])
+        #expect(kk_iterator_next(frozenIterator, &thrown) == 5)
+        try remove(frozenIterator)
+        #expect(UnsafeMutableRawPointer(bitPattern: thrown).flatMap { tryCast($0, to: RuntimeUnsupportedOperationExceptionBox.self) } != nil)
+        #expect(setElements(frozen) == [1, 2, 3, 4, 5])
+        _ = kk_array_set(comparator, 0, 0, nil)
+        let empty = kk_sorted_set_descending_iterator(kk_tree_set_new(comparator), &thrown)
+        #expect(thrown == 0)
+        #expect(kk_iterator_hasNext(empty, &thrown) == 0)
+        _ = kk_iterator_next(empty, &thrown)
+        #expect(UnsafeMutableRawPointer(bitPattern: thrown).flatMap { tryCast($0, to: RuntimeNoSuchElementExceptionBox.self) } != nil)
+        let beforeNext = kk_sorted_set_descending_iterator(root, &thrown)
+        try remove(beforeNext)
+        #expect(UnsafeMutableRawPointer(bitPattern: thrown).flatMap { tryCast($0, to: RuntimeIllegalStateExceptionBox.self) } != nil)
     }
 
     @Test

@@ -45,10 +45,7 @@ final class LambdaClosureConversionPass: LoweringPass {
         }
 
         func callSiteArities(symbol: SymbolID, name: InternedString) -> [Int] {
-            var arities: Set<Int> = []
-            arities.formUnion(arityBySymbol[symbol] ?? [])
-            arities.formUnion(arityByName[name] ?? [])
-            return arities.sorted()
+            (arityBySymbol[symbol] ?? []).union(arityByName[name] ?? []).sorted()
         }
     }
 
@@ -169,7 +166,7 @@ final class LambdaClosureConversionPass: LoweringPass {
                 continue
             }
 
-            candidates.append((function, lambdaExprID(from: function.name, interner: ctx.interner)))
+            candidates.append((function, Int64(name.dropFirst(lambdaPrefix.count))))
         }
 
         guard !candidates.isEmpty else { return [] }
@@ -198,16 +195,6 @@ final class LambdaClosureConversionPass: LoweringPass {
             ))
         }
         return results
-    }
-
-    private func lambdaExprID(from lambdaName: InternedString, interner: StringInterner) -> Int64? {
-        let rawName = interner.resolve(lambdaName)
-        let prefix = "kk_lambda_"
-        guard rawName.hasPrefix(prefix) else {
-            return nil
-        }
-
-        return Int64(rawName.dropFirst(prefix.count))
     }
 
     private func synthesizeClosureObject(
@@ -337,18 +324,8 @@ final class LambdaClosureConversionPass: LoweringPass {
                     continue
                 }
 
-                let captureInfo: LambdaCaptureInfo?
-                let invokeWrapper: InvokeWrapperInfo?
-                if let sym = symbol, let info = captureInfoBySymbol[sym] {
-                    captureInfo = info
-                    invokeWrapper = invokeWrapperByLambdaSymbol[sym]
-                } else if let info = captureInfoByName[callee] {
-                    captureInfo = info
-                    invokeWrapper = invokeWrapperByLambdaSymbol[info.function.symbol]
-                } else {
-                    captureInfo = nil
-                    invokeWrapper = nil
-                }
+                let captureInfo = symbol.flatMap { captureInfoBySymbol[$0] } ?? captureInfoByName[callee]
+                let invokeWrapper = captureInfo.flatMap { invokeWrapperByLambdaSymbol[$0.function.symbol] }
 
                 if let captureInfo, let invokeWrapper,
                    arguments.count == captureInfo.function.params.count

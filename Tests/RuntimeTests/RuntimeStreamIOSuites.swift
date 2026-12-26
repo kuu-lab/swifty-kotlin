@@ -92,9 +92,94 @@ struct RuntimeStreamTests {
             return 0
         }
         fileHandle.truncateFile(atOffset: 0)
-        return registerRuntimeObject(RuntimeOutputStreamBox(fileHandle: fileHandle))
+        return registerRuntimeObject(RuntimeOutputStreamBox(sink: RuntimeFileHandleOutputStreamSink(fileHandle: fileHandle)))
     }
 }
+private let readerRefillProbe: @convention(c) (
+    Int, Int, Int, Int, UnsafeMutablePointer<Int>?
+) -> Int = { reader, buffer, offset, length, outThrown in
+    guard let state = runtimeArrayBox(from: reader),
+          let destination = runtimeArrayBox(from: buffer)
+    else { return -1 }
+    let call = state[0]
+    state[0] += 1
+    state[3] = offset
+    state[4] = length
+    state[5] = runtimeArrayHasType(
+        rawValue: buffer, typeID: runtimeStableNominalTypeID(fqName: "kotlin.CharArray")
+    ) ? 1 : 0
+    outThrown?.pointee = state[1]
+    if state[1] != 0 { return -1 }
+    if state[2] != 0 { return 0 }
+    let chunk: [Int]
+    switch call {
+    case 0: chunk = [0x41, 0xD83D]
+    case 1: chunk = [0xDE00, 0x0D]
+    case 2: chunk = [0x0A, 0x42]
+    default: return -1
+    }
+    let count = min(length, chunk.count)
+    for index in 0..<count {
+        destination[offset + index] = chunk[index]
+    }
+    return count
+}
+
+@Suite(.serialized, .runtimeIsolation(.gcAndMetadata))
+struct RuntimeKotlinReaderRefillTests {
+    private func source(
+        failure: Int = 0, zeroCount: Bool = false
+    ) -> (RuntimeKotlinReaderCharSource, RuntimeArrayBox) {
+        let state = RuntimeArrayBox(length: 6)
+        state.elements = [0, failure, zeroCount ? 1 : 0, -1, -1, 0]
+        let raw = registerRuntimeObject(state)
+        let entry = unsafeBitCast(readerRefillProbe, to: Int.self)
+        _ = kk_object_register_vtable_method(raw, RuntimeIoStreamVTableSlot.readerReadChars, entry)
+        return (RuntimeKotlinReaderCharSource(readerRaw: raw), state)
+    }
+
+    @Test func refillPreservesUtf16AndCrLfAcrossCallbackChunks() {
+        let (reader, state) = source()
+        #expect(reader.ready())
+        #expect(state[0] == 1)
+        #expect(state[3] == 0)
+        #expect(state[4] == 4096)
+        #expect(state[5] == 1)
+        #expect(reader.readLine() == "A😀")
+        #expect(reader.readLine() == "B")
+        #expect(state[0] == 4)
+        #expect(reader.readLine() == nil)
+        #expect(!reader.ready())
+        #expect(reader.read() == -1)
+        #expect(reader.thrown == 0)
+        #expect(state[0] == 4)
+    }
+
+    @Test func refillFailurePreservesOriginalThrowableAndDoesNotRetry() throws {
+        let failure = runtimeAllocateIOException(message: "original reader refill failure")
+        let (reader, state) = source(failure: failure)
+        #expect(!reader.ready())
+        #expect(reader.thrown == failure)
+        #expect(reader.readLine() == nil)
+        do {
+            _ = try reader.readText()
+            Issue.record("Expected the original reader failure")
+        } catch let error as RuntimeThrownHandle {
+            #expect(error.handle == failure)
+        }
+        #expect(state[0] == 1)
+    }
+
+    @Test func refillZeroCountStopsWithoutRetry() throws {
+        let (reader, state) = source(zeroCount: true)
+        #expect(!reader.ready())
+        #expect(reader.read() == -1)
+        #expect(try reader.readText() == "")
+        #expect(reader.thrown == 0)
+        #expect(state[0] == 1)
+    }
+}
+
 #endif
 
 import Foundation

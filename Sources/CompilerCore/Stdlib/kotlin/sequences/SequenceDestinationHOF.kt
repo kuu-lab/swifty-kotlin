@@ -1,18 +1,5 @@
 package kotlin.sequences
 
-public fun <T, R, C : MutableCollection<R>> Sequence<T>.mapIndexedTo(
-    destination: C,
-    transform: (Int, T) -> R
-): C {
-    val iterator = this.iterator()
-    var index = 0
-    while (iterator.hasNext()) {
-        destination.add(transform(index, iterator.next()))
-        index = index + 1
-    }
-    return destination
-}
-
 @SinceKotlin("1.4")
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
@@ -25,34 +12,6 @@ public inline fun <T, R, C : MutableCollection<in R>> Sequence<T>.flatMapTo(
     for (element in this) {
         val list = transform(element)
         destination.addAll(list)
-    }
-    return destination
-}
-
-public inline fun <T, C : MutableCollection<in T>> Sequence<T>.filterIndexedTo(
-    destination: C,
-    predicate: (Int, T) -> Boolean
-): C {
-    val iterator = this.iterator()
-    var index = 0
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (predicate(index, element)) destination.add(element)
-        index = index + 1
-    }
-    return destination
-}
-
-public fun <T, R : Any, C : MutableCollection<R>> Sequence<T>.mapIndexedNotNullTo(
-    destination: C,
-    transform: (Int, T) -> R?
-): C {
-    val iterator = this.iterator()
-    var index = 0
-    while (iterator.hasNext()) {
-        val item = transform(index, iterator.next())
-        if (item != null) destination.add(item)
-        index = index + 1
     }
     return destination
 }
@@ -89,17 +48,6 @@ public inline fun <T, R, C : MutableCollection<in R>> Sequence<T>.flatMapIndexed
     for (element in this) {
         val list = transform(checkIndexOverflow(index++), element)
         destination.addAll(list)
-    }
-    return destination
-}
-
-public inline fun <reified R, C : MutableCollection<in R>> Sequence<*>.filterIsInstanceTo(
-    destination: C
-): C {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (element is R) destination.add(element)
     }
     return destination
 }

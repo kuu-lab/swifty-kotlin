@@ -1125,6 +1125,40 @@ extension DataFlowSemaPhase {
 
             let ctorName = interner.intern("<init>")
             let nestedCtorFQName = nestedFQName + [ctorName]
+            func registerNestedConstructorSignature(
+                _ constructor: SymbolID, declarations: [ValueParamDecl],
+                localNamespaceFQName: [InternedString], declSite: SourceRange
+            ) {
+                let params = collectValueParameters(
+                    declarations,
+                    localNamespaceFQName: localNamespaceFQName,
+                    declSite: declSite,
+                    ast: ast, symbols: symbols, types: types,
+                    interner: interner,
+                    sourceManager: sourceManager,
+                    localTypeParameters: nestedLocalTypeParameters,
+                    relativeOwnerFQName: nestedFQName,
+                    currentPackageFQName: sourcePackageFQName,
+                    imports: sourceImports,
+                    diagnostics: diagnostics,
+                    fallbackType: anyType
+                )
+                symbols.setFunctionSignature(
+                    FunctionSignature(
+                        receiverType: nestedType,
+                        parameterTypes: params.paramTypes,
+                        returnType: nestedType,
+                        valueParameterSymbols: params.paramSymbols,
+                        valueParameterHasDefaultValues: params.paramHasDefaultValues,
+                        valueParameterIsVararg: params.paramIsVararg,
+                        valueParameterAllowsNonLocalReturn: params.paramAllowsNonLocalReturn,
+                        typeParameterSymbols: nestedClassTypeParameterSymbols,
+                        classTypeParameterCount: nestedClassTypeParameterSymbols.count
+                    ),
+                    for: constructor
+                )
+            }
+
             let nestedHasPrimaryCtorSyntax = nestedClass.hasPrimaryConstructorSyntax
             let nestedHasSecondaryCtors = !nestedClass.secondaryConstructors.isEmpty
             // A regular `expect class` has no implicit constructor — the same
@@ -1150,33 +1184,9 @@ extension DataFlowSemaPhase {
                 symbols.setParentSymbol(nestedSymbol, for: nestedPrimaryCtorSymbol)
                 do {
                     let localNamespaceFQName = nestedCtorFQName + [interner.intern("$\(nestedPrimaryCtorSymbol.rawValue)")]
-                    let params = collectValueParameters(
-                        nestedClass.primaryConstructorParams,
-                        localNamespaceFQName: localNamespaceFQName,
-                        declSite: nestedClass.range,
-                        ast: ast, symbols: symbols, types: types,
-                        interner: interner,
-                        sourceManager: sourceManager,
-                        localTypeParameters: nestedLocalTypeParameters,
-                        relativeOwnerFQName: nestedFQName,
-                        currentPackageFQName: sourcePackageFQName,
-                        imports: sourceImports,
-                        diagnostics: diagnostics,
-                        fallbackType: anyType
-                    )
-                    symbols.setFunctionSignature(
-                        FunctionSignature(
-                            receiverType: nestedType,
-                            parameterTypes: params.paramTypes,
-                            returnType: nestedType,
-                            valueParameterSymbols: params.paramSymbols,
-                            valueParameterHasDefaultValues: params.paramHasDefaultValues,
-                            valueParameterIsVararg: params.paramIsVararg,
-                            valueParameterAllowsNonLocalReturn: params.paramAllowsNonLocalReturn,
-                            typeParameterSymbols: nestedClassTypeParameterSymbols,
-                            classTypeParameterCount: nestedClassTypeParameterSymbols.count
-                        ),
-                        for: nestedPrimaryCtorSymbol
+                    registerNestedConstructorSignature(
+                        nestedPrimaryCtorSymbol, declarations: nestedClass.primaryConstructorParams,
+                        localNamespaceFQName: localNamespaceFQName, declSite: nestedClass.range
                     )
                     registerAnnotations(
                         nestedClass.primaryConstructorAnnotations,
@@ -1222,33 +1232,9 @@ extension DataFlowSemaPhase {
                     symbols: symbols,
                     diagnostics: diagnostics
                 )
-                let params = collectValueParameters(
-                    secondaryCtor.valueParams,
-                    localNamespaceFQName: localNamespaceFQName,
-                    declSite: secondaryCtor.range,
-                    ast: ast, symbols: symbols, types: types,
-                    interner: interner,
-                    sourceManager: sourceManager,
-                    localTypeParameters: nestedLocalTypeParameters,
-                    relativeOwnerFQName: nestedFQName,
-                    currentPackageFQName: sourcePackageFQName,
-                    imports: sourceImports,
-                    diagnostics: diagnostics,
-                    fallbackType: anyType
-                )
-                symbols.setFunctionSignature(
-                    FunctionSignature(
-                        receiverType: nestedType,
-                        parameterTypes: params.paramTypes,
-                        returnType: nestedType,
-                        valueParameterSymbols: params.paramSymbols,
-                        valueParameterHasDefaultValues: params.paramHasDefaultValues,
-                        valueParameterIsVararg: params.paramIsVararg,
-                        valueParameterAllowsNonLocalReturn: params.paramAllowsNonLocalReturn,
-                        typeParameterSymbols: nestedClassTypeParameterSymbols,
-                        classTypeParameterCount: nestedClassTypeParameterSymbols.count
-                    ),
-                    for: secCtorSymbol
+                registerNestedConstructorSignature(
+                    secCtorSymbol, declarations: secondaryCtor.valueParams,
+                    localNamespaceFQName: localNamespaceFQName, declSite: secondaryCtor.range
                 )
             }
 

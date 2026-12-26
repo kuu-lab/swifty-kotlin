@@ -91,7 +91,7 @@ public final class LoweringPhase: CompilerPhase {
                     // invalidate the snapshot (e.g. synthesized hashCode
                     // arithmetic). Reuse it after no-op or metadata-only passes.
                     if module.arena.featureScanInputsRevision != featureInputsRevision {
-                        module.invalidateFeatureScan()
+                        module.invalidateFeatureScanForTrackedArenaChange()
                     }
                 } else {
                     module.recordLowering(type(of: pass).name)

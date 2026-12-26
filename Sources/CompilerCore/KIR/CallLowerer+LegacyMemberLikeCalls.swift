@@ -523,7 +523,6 @@ extension CallLowerer {
             receiverExpr: receiverExpr,
             calleeName: calleeName,
             args: args,
-            selectedCallee: callBinding?.chosenCallee,
             sema: sema,
             interner: interner,
             loweredReceiverID: loweredReceiverID,

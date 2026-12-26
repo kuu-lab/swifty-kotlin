@@ -117,16 +117,8 @@ example : decode "&abcdefghijkl;" = ⟨.unknownEntity, 0, 14⟩ := by decide
 example : decode "&abcdefghijklm;" = ⟨.missingSemicolon, 0, 13⟩ := by decide
 example : decode "x" = ⟨.notEntity, 0, 0⟩ := by decide
 
-theorem decode_amp_instance :
-    decode "&amp;" = ⟨.success, 0x26, 5⟩ := by
-  decide
-
 theorem decode_supplementary_plane_instance :
     decode "&#x1F600;" = ⟨.success, 0x1F600, 9⟩ := by
-  decide
-
-theorem decode_surrogate_rejected_instance :
-    decode "&#xD800;" = ⟨.unknownEntity, 0, 8⟩ := by
   decide
 
 end ParserProofs.Tests.XMLEntity

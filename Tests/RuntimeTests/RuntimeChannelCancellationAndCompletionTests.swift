@@ -142,6 +142,40 @@ private func runtime_test_producer_completion_close_gate(_: Int, _: Int, _ throw
 
 @Suite(.serialized)
 struct RuntimeProducerCompletionOrderingTests {
+    @Test(arguments: [false, true])
+    func producerCreationReturnsChannelAndDeliversFailureOnReceive(withContinuation: Bool) throws {
+        let cause = runtimeAllocateIllegalStateException(message: "producer entry failed")
+        let causeRoot = RuntimeGCRootedValue(cause)
+        defer { withExtendedLifetime(causeRoot) {} }
+        let producer: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { continuation, thrown in
+            thrown?.pointee = Int(kk_coroutine_launcher_arg_get(continuation, 1))
+            return 0
+        }
+        let entry = unsafeBitCast(producer, to: Int.self)
+        let channelRaw: Int
+        if withContinuation {
+            let continuation = kk_coroutine_continuation_new(entry)
+            _ = kk_coroutine_launcher_arg_set(continuation, 1, Int64(cause))
+            channelRaw = kk_kxmini_produce_with_cont(entry, continuation)
+        } else {
+            channelRaw = kk_produce(entry, cause)
+        }
+        let channel = try #require(runtimeChannelHandleObject(from: channelRaw))
+        let channelRoot = RuntimeGCRootedValue(channelRaw)
+        defer { withExtendedLifetime(channelRoot) {} }
+
+        let deadline = DispatchTime.now() + .seconds(2)
+        while !channel.isClosedForReceive && DispatchTime.now() < deadline {
+            Thread.sleep(forTimeInterval: 0.001)
+        }
+        try #require(channel.isClosedForReceive, "Producer did not close its channel")
+        #expect(channel.closeCauseSnapshot() == cause)
+        var thrown = 0
+        let status = kk_channel_receive(channelRaw, 0, nil, &thrown)
+        #expect(kk_channel_is_closed_token(status) == 1)
+        #expect(thrown == cause)
+    }
+
     private func runProducerCompletionOrder(terminal: Int, failure: Int, expectedHandler: Int) throws {
         let channel = kk_channel_create(64)
         let object = try #require(runtimeChannelHandleObject(from: channel))

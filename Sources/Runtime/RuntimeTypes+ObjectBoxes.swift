@@ -133,12 +133,7 @@ class RuntimeArrayBox {
     subscript(index: Int) -> Int {
         get {
             storage.viewLock.lock()
-            let value: RuntimeValue
-            if let bytes = storage.nativeBytes {
-                value = RuntimeValue(raw: Int(Int8(bitPattern: bytes[index])))
-            } else {
-                value = storage.values[index]
-            }
+            let value = loadValueUnlocked(at: index)
             storage.viewLock.unlock()
             return value.legacyRawValue
         }
@@ -184,25 +179,20 @@ class RuntimeArrayBox {
 
     func legacyRawValueIfInBounds(_ index: Int) -> Int? {
         storage.viewLock.lock()
-        let value: RuntimeValue
-        if let bytes = storage.nativeBytes {
-            guard index >= 0, index < bytes.count else {
-                storage.viewLock.unlock()
-                return nil
-            }
-            value = RuntimeValue(raw: Int(Int8(bitPattern: bytes[index])))
-        } else {
-            guard index >= 0, index < storage.values.count else {
-                storage.viewLock.unlock()
-                return nil
-            }
-            value = storage.values[index]
+        guard index >= 0, index < (storage.nativeBytes?.count ?? storage.values.count) else {
+            storage.viewLock.unlock()
+            return nil
         }
+        let value = loadValueUnlocked(at: index)
         storage.viewLock.unlock()
         return value.legacyRawValue
     }
 
     func value(at index: Int) -> RuntimeValue {
+        loadValueUnlocked(at: index)
+    }
+
+    private func loadValueUnlocked(at index: Int) -> RuntimeValue {
         if let bytes = storage.nativeBytes { return RuntimeValue(raw: Int(Int8(bitPattern: bytes[index]))) }
         return storage.values[index]
     }
@@ -557,17 +547,23 @@ final class RuntimeFunctionValueBox {
     }
 }
 
+extension RuntimeObjectBox {
+    fileprivate func directChildRefs(jobHandle: Int) -> [Int] {
+        [
+            jobHandle,
+            backingMapRaw,
+            throwableMessageRaw,
+            throwableCause,
+            throwableStackTraceElementsRaw,
+        ] + throwableSuppressed
+    }
+}
+
 extension RuntimeArrayBox: RuntimeChildReferenceProviding {
     var childRefs: [Int] {
         let fieldRefs = values.compactMap(\.childReferenceRawValue)
         if let objectBox = self as? RuntimeObjectBox {
-            let directRefs = [
-                objectBox.coroutineJobHandle,
-                objectBox.backingMapRaw,
-                objectBox.throwableMessageRaw,
-                objectBox.throwableCause,
-                objectBox.throwableStackTraceElementsRaw,
-            ] + objectBox.throwableSuppressed
+            let directRefs = objectBox.directChildRefs(jobHandle: objectBox.coroutineJobHandle)
             let nestedRefs = (objectBox.backingListBox?.childRefs ?? [])
                 + (objectBox.backingSetBox?.childRefs ?? [])
                 + (objectBox.backingMapBox?.childRefs ?? [])
@@ -581,13 +577,7 @@ extension RuntimeArrayBox: RuntimeChildReferenceProviding {
         var references = gcStorageChildRefsLocked(state: state)
         guard let objectBox = self as? RuntimeObjectBox else { return references }
         let owner = UInt(bitPattern: Unmanaged.passUnretained(objectBox).toOpaque())
-        let directRefs = [
-            state.objectJobHandles[owner] ?? 0,
-            objectBox.backingMapRaw,
-            objectBox.throwableMessageRaw,
-            objectBox.throwableCause,
-            objectBox.throwableStackTraceElementsRaw,
-        ] + objectBox.throwableSuppressed
+        let directRefs = objectBox.directChildRefs(jobHandle: state.objectJobHandles[owner] ?? 0)
         references.append(contentsOf: directRefs.filter { $0 != 0 })
         references.append(contentsOf: objectBox.backingListBox?.gcChildRefsLocked(state: state) ?? [])
         references.append(contentsOf: objectBox.backingSetBox?.childRefs ?? [])

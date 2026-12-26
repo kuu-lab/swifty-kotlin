@@ -34,6 +34,31 @@ struct DeclarationGraphBuilderTests {
     """
 
     @Test
+    func wholeAndSplitDeclarationHashesRemainExact() throws {
+        let source = """
+        package verify
+
+        class C0(val x: Int) { fun value(): Int = x + 0 }
+        fun f0(x: Int): Int { return x + 0 }
+        val p0: Int = 0
+        typealias A0 = C0
+        """ + "\n"
+        let result = try graph(source)
+        let expected = [
+            ("verify.A0#0", "6d81382f540c2251d617ac0d70076284eea55ff28b07c8f85e2f7bcea5980071", "6d81382f540c2251d617ac0d70076284eea55ff28b07c8f85e2f7bcea5980071"),
+            ("verify.C0#0", "474030127a46490a60d783230cf34766be4db0309bc5a317d194337ce385e3e5", "474030127a46490a60d783230cf34766be4db0309bc5a317d194337ce385e3e5"),
+            ("verify.f0#0", "960e1747e862552bd0106c5c59dbead68bc0f1c47394a54baf534cd8addec9fe", "21dd71565eff4d016c68e947cc7618cc904d16e8e359c8f192577ab70c8b27f4"),
+            ("verify.p0#0", "4936b2f576abf67e67b3ee22f046d5f3dd1f3ffdd9e10dd3a30df6bf3ff6f14c", "4936b2f576abf67e67b3ee22f046d5f3dd1f3ffdd9e10dd3a30df6bf3ff6f14c"),
+        ]
+        #expect(result.units.count == expected.count)
+        for (suffix, signatureHash, bodyHash) in expected {
+            let unit = try #require(result.units.values.first { $0.id.hasSuffix(suffix) })
+            #expect(unit.signatureHash == signatureHash)
+            #expect(unit.bodyHash == bodyHash)
+        }
+    }
+
+    @Test
     func identicalSourcesInvalidateNothing() throws {
         #expect(try invalidatedNames(base, base).isEmpty)
     }

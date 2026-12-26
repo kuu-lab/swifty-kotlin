@@ -74,7 +74,7 @@ enum JVMBuiltins {
             return p.bytes
         }
 
-        func declaration(_ name: String, flags: Int = 6, parameters: [(String, Int)] = [], parameterBounds: [Int: Data] = [:], supertypes: [Data] = [], functions: [Data] = [], properties: [Data] = [], constructor: [(String, Data)]? = nil, nestedClasses: [String] = [], companion: String? = nil) {
+        func declaration(_ name: String, flags: Int = 6, parameters: [(String, Int)] = [], parameterBounds: [Int: Data] = [:], supertypes: [Data] = [], functions: [Data] = [], properties: [Data] = [], constructor: [(String, Data)]? = nil, secondaryConstructors: [[(String, Data)]] = [], nestedClasses: [String] = [], companion: String? = nil) {
             var p = Proto(); p.int(1, flags); p.int(3, qualified(name))
             if let companion { p.int(4, index(companion)) }
             for (i, pair) in parameters.enumerated() {
@@ -82,8 +82,9 @@ enum JVMBuiltins {
             }
             for type in supertypes { p.data(6, type) }
             for nestedClass in nestedClasses { p.int(7, index(nestedClass)) }
-            if let constructor {
-                var c = Proto(); c.int(1, 6)
+            let constructors = (constructor.map { [(6, $0)] } ?? []) + secondaryConstructors.map { (22, $0) }
+            for (flags, constructor) in constructors {
+                var c = Proto(); c.int(1, flags)
                 for (name, type) in constructor {
                     var parameter = Proto()
                     parameter.int(2, index(name))
@@ -137,10 +138,17 @@ enum JVMBuiltins {
         // protected open Object.clone member exposed by Kotlin built-ins.
         root.declaration("kotlin/Cloneable", flags: 102, supertypes: [any],
                          functions: [root.function("clone", any, flags: 20)])
-        root.declaration("kotlin/Throwable", flags: 22, supertypes: [any], properties: [root.property("message", root.type("kotlin/String", nullable: true)), root.property("cause", root.type("kotlin/Throwable", nullable: true))])
+        let throwableMessage = root.type("kotlin/String", nullable: true)
+        let throwableCause = root.type("kotlin/Throwable", nullable: true)
+        root.declaration("kotlin/Throwable", flags: 22, supertypes: [any],
+                         properties: [root.property("message", throwableMessage, flags: 534, getterFlags: 22),
+                                      root.property("cause", throwableCause, flags: 534, getterFlags: 22)],
+                         constructor: [("message", throwableMessage), ("cause", throwableCause)],
+                         secondaryConstructors: [[("message", throwableMessage)], [("cause", throwableCause)], []])
         root.declaration("kotlin/Unit", flags: 326, supertypes: [any])
         root.declaration("kotlin/Comparable", flags: 102, parameters: [("T", 0)], supertypes: [any], functions: [root.function("compareTo", int, [("other", root.parameterType(0))], flags: 294)])
         let enumParameter = root.parameterType(0)
+        let enumCompanion = try companion("Enum")
         root.declaration("kotlin/Enum", flags: 38, parameters: [("E", 2)],
                          parameterBounds: [0: root.type("kotlin/Enum", [enumParameter])],
                          supertypes: [root.type("kotlin/Comparable", [enumParameter])],
@@ -153,7 +161,8 @@ enum JVMBuiltins {
                          ],
                          properties: [root.property("name", root.type("kotlin/String"), flags: 518, getterFlags: 6),
                                       root.property("ordinal", int, flags: 518, getterFlags: 6)],
-                         constructor: [("name", root.type("kotlin/String")), ("ordinal", int)])
+                         constructor: [("name", root.type("kotlin/String")), ("ordinal", int)],
+                         nestedClasses: enumCompanion.map { [$0] } ?? [], companion: enumCompanion)
         let conversions = ["Byte", "Short", "Int", "Long", "Float", "Double"]
         root.declaration("kotlin/Number", flags: 38, supertypes: [any], functions: conversions.map { root.function("to" + $0, root.type("kotlin/" + $0)) }, constructor: [])
         for name in ["Byte", "Short", "Int", "Long", "Float", "Double", "Char", "Boolean"] {
@@ -201,6 +210,16 @@ enum JVMBuiltins {
                     functions.append(root.function(operation, own, [("other", own)], flags: 518))
                 }
             }
+            // These open-ended primitive signatures have physical RangesKt.until
+            // overloads. Int/Int is emitted separately by closed-range metadata.
+            let halfOpenIntegralOperands = ["Byte", "Short", "Int", "Long"]
+            if halfOpenIntegralOperands.contains(name) || name == "Char" {
+                let operands = name == "Char" ? ["Char"] : halfOpenIntegralOperands
+                for other in operands where name != "Int" || other != "Int" {
+                    let range = name == "Char" ? "CharRange" : [name, other].contains("Long") ? "LongRange" : "IntRange"
+                    functions.append(root.function("rangeUntil", root.type("kotlin/ranges/" + range), [("other", root.type("kotlin/" + other))], flags: 262))
+                }
+            }
             if ["Int", "Long"].contains(name) {
                 for operation in ["shl", "shr", "ushr"] {
                     functions.append(root.function(operation, own, [("bitCount", int)], flags: 518))
@@ -221,19 +240,17 @@ enum JVMBuiltins {
                 root.function("get", own, [("index", int)], flags: 262),
                 root.function("set", root.type("kotlin/Unit"), [("index", int), ("value", own)], flags: 262),
             ]
-            // Only these specialized iterator classes and physical array
-            // iterator targets are present in the bundled JVM implementation.
-            if ["Char", "Int", "Long"].contains(name) {
-                arrayFunctions.append(root.function("iterator", root.type("kotlin/collections/" + name + "Iterator"), flags: 262))
-            }
+            arrayFunctions.append(root.function("iterator", root.type("kotlin/collections/" + name + "Iterator"), flags: 262))
             root.declaration("kotlin/" + name + "Array", supertypes: [any], functions: arrayFunctions,
-                             properties: [root.property("size", int)], constructor: [("size", int)])
+                             properties: [root.property("size", int)], constructor: [("size", int)],
+                             secondaryConstructors: [[("size", int), ("init", root.type("kotlin/Function1", [int, own]))]])
         }
-        root.declaration("kotlin/CharSequence", flags: 102, supertypes: [any], functions: [root.function("get", root.type("kotlin/Char"), [("index", int)], flags: 294)], properties: [root.property("length", int)])
+        root.declaration("kotlin/CharSequence", flags: 102, supertypes: [any], functions: [root.function("get", root.type("kotlin/Char"), [("index", int)], flags: 294), root.function("subSequence", root.type("kotlin/CharSequence"), [("startIndex", int), ("endIndex", int)], flags: 38)], properties: [root.property("length", int)])
         let stringCompanion = try companion("String")
-        root.declaration("kotlin/String", supertypes: [root.type("kotlin/CharSequence"), root.type("kotlin/Comparable", [root.type("kotlin/String")])], functions: [root.function("plus", root.type("kotlin/String"), [("other", root.type("kotlin/Any", nullable: true))], flags: 262)],
+        root.declaration("kotlin/String", supertypes: [root.type("kotlin/CharSequence"), root.type("kotlin/Comparable", [root.type("kotlin/String")])], functions: [root.function("plus", root.type("kotlin/String"), [("other", root.type("kotlin/Any", nullable: true))], flags: 262), root.function("subSequence", root.type("kotlin/CharSequence"), [("startIndex", int), ("endIndex", int)], flags: 6)],
                          constructor: [], nestedClasses: stringCompanion.map { [$0] } ?? [], companion: stringCompanion)
-        root.declaration("kotlin/Array", parameters: [("T", 2)], supertypes: [any], functions: [root.function("get", root.parameterType(0), [("index", int)], flags: 294), root.function("set", root.type("kotlin/Unit"), [("index", int), ("value", root.parameterType(0))], flags: 294)], properties: [root.property("size", int)])
+        root.declaration("kotlin/Array", parameters: [("T", 2)], supertypes: [any], functions: [root.function("get", root.parameterType(0), [("index", int)], flags: 294), root.function("set", root.type("kotlin/Unit"), [("index", int), ("value", root.parameterType(0))], flags: 294), root.function("iterator", root.type("kotlin/collections/Iterator", [root.parameterType(0)]), flags: 262)], properties: [root.property("size", int)],
+                         constructor: [("size", int), ("init", root.type("kotlin/Function1", [int, root.parameterType(0)]))])
 
         let c = Fragment("kotlin/collections")
         let e = c.parameterType(0), k = c.parameterType(0), v = c.parameterType(1)
@@ -249,7 +266,7 @@ enum JVMBuiltins {
                       ])
         c.declaration("kotlin/collections/Iterable", flags: 102, parameters: [("T", 1)], supertypes: [c.type("kotlin/Any")], functions: [c.function("iterator", t("Iterator", [e]), flags: 294)])
         c.declaration("kotlin/collections/Collection", flags: 102, parameters: [("E", 1)], supertypes: [t("Iterable", [e])], functions: [c.function("isEmpty", b), c.function("contains", b, [("element", e)], flags: 294), c.function("containsAll", b, [("elements", t("Collection", [e]))])], properties: [c.property("size", i)])
-        c.declaration("kotlin/collections/List", flags: 102, parameters: [("E", 1)], supertypes: [t("Collection", [e])], functions: [c.function("get", e, [("index", i)], flags: 294), c.function("indexOf", i, [("element", e)]), c.function("listIterator", t("ListIterator", [e])), c.function("listIterator", t("ListIterator", [e]), [("index", i)])])
+        c.declaration("kotlin/collections/List", flags: 102, parameters: [("E", 1)], supertypes: [t("Collection", [e])], functions: [c.function("get", e, [("index", i)], flags: 294), c.function("indexOf", i, [("element", e)]), c.function("lastIndexOf", i, [("element", e)]), c.function("subList", t("List", [e]), [("fromIndex", i), ("toIndex", i)]), c.function("listIterator", t("ListIterator", [e])), c.function("listIterator", t("ListIterator", [e]), [("index", i)])])
         c.declaration("kotlin/collections/Set", flags: 102, parameters: [("E", 1)], supertypes: [t("Collection", [e])])
         c.declaration("kotlin/collections/Map", flags: 102, parameters: [("K", 2), ("V", 1)], supertypes: [c.type("kotlin/Any")], functions: [c.function("get", c.parameterType(1, nullable: true), [("key", k)], flags: 294), c.function("containsKey", b, [("key", k)]), c.function("containsValue", b, [("value", v)]), c.function("isEmpty", b)], properties: [c.property("size", i), c.property("keys", t("Set", [k])), c.property("values", t("Collection", [v])), c.property("entries", t("Set", [t("Map.Entry", [k, v])]))], nestedClasses: ["Entry"])
         c.declaration("kotlin/collections/Map.Entry", flags: 102, parameters: [("K", 1), ("V", 1)], supertypes: [c.type("kotlin/Any")], properties: [c.property("key", k), c.property("value", v)])
@@ -269,7 +286,10 @@ enum JVMBuiltins {
                           c.function("retainAll", b, [("elements", t("Collection", [e]))]),
                           c.function("clear", unit)
                       ])
-        c.declaration("kotlin/collections/MutableList", flags: 102, parameters: [("E", 2)], supertypes: [t("List", [e]), t("MutableCollection", [e])], functions: [c.function("set", e, [("index", i), ("element", e)], flags: 294), c.function("removeAt", e, [("index", i)]), c.function("add", unit, [("index", i), ("element", e)]), c.function("addAll", b, [("index", i), ("elements", t("Collection", [e]))])])
+        c.declaration("kotlin/collections/MutableListIterator", flags: 102, parameters: [("T", 2)],
+                      supertypes: [t("ListIterator", [e]), t("MutableIterator", [e])],
+                      functions: [c.function("add", unit, [("element", e)]), c.function("set", unit, [("element", e)])])
+        c.declaration("kotlin/collections/MutableList", flags: 102, parameters: [("E", 2)], supertypes: [t("List", [e]), t("MutableCollection", [e])], functions: [c.function("set", e, [("index", i), ("element", e)], flags: 294), c.function("removeAt", e, [("index", i)]), c.function("subList", t("MutableList", [e]), [("fromIndex", i), ("toIndex", i)]), c.function("add", unit, [("index", i), ("element", e)]), c.function("addAll", b, [("index", i), ("elements", t("Collection", [e]))]), c.function("listIterator", t("MutableListIterator", [e])), c.function("listIterator", t("MutableListIterator", [e]), [("index", i)])])
         c.declaration("kotlin/collections/MutableSet", flags: 102, parameters: [("E", 2)], supertypes: [t("Set", [e]), t("MutableCollection", [e])])
         c.declaration("kotlin/collections/MutableMap", flags: 102, parameters: [("K", 2), ("V", 2)], supertypes: [t("Map", [k, v])], functions: [c.function("put", c.parameterType(1, nullable: true), [("key", k), ("value", v)]), c.function("putAll", unit, [("from", c.type("kotlin/collections/Map", [k, v], outArguments: [0]))]), c.function("remove", c.parameterType(1, nullable: true), [("key", k)]), c.function("clear", unit)], properties: [c.property("keys", t("MutableSet", [k])), c.property("values", t("MutableCollection", [v])), c.property("entries", t("MutableSet", [t("MutableMap.MutableEntry", [k, v])]))], nestedClasses: ["MutableEntry"])
         c.declaration("kotlin/collections/MutableMap.MutableEntry", flags: 102, parameters: [("K", 2), ("V", 2)], supertypes: [t("Map.Entry", [k, v])], functions: [c.function("setValue", v, [("newValue", v)])])

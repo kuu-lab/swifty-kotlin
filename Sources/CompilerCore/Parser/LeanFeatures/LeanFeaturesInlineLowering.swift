@@ -162,6 +162,13 @@ extension LeanParser {
     /// Preserve missing successors, self edges and the edge to the first
     /// previously visited node so Lean still decides termination and cycles.
     static func inlineExprAliasResolve(of expr: KIRExprID, aliases: [KIRExprID: KIRExprID]) -> KIRExprID? {
+        if aliases.isEmpty {
+            guard let result = runScan(
+                InlineExprAliasResolutionInput(words: [1, 0, 1]),
+                capacityBoost: 4
+            ), result.valid != 0, result.resolved == 0 else { return nil }
+            return expr
+        }
         var nodes = [expr]
         var indexes = [expr: 0]
         // Header: [nodeCount, startIndex]. The start is always index zero.

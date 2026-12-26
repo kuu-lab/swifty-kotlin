@@ -129,30 +129,22 @@ extension CallLowerer {
         }
         let valueID: KIRExprID
         var valueType = sema.bindings.exprTypes[valueExpr] ?? sema.types.anyType
+        let one: KIRExprKind?
         if ast.arena.isIncrementDecrement(exprID), elementOperator == nil,
            let receiverElementType
         {
-            let one: KIRExprKind?
             switch sema.types.kind(of: receiverElementType) {
             case .primitive(.float, .nonNull): one = .floatLiteral(1.0)
             case .primitive(.double, .nonNull): one = .doubleLiteral(1.0)
             default: one = nil
             }
-            if let one {
-                valueType = receiverElementType
-                valueID = arena.appendExpr(one, type: receiverElementType)
-                instructions.append(.constValue(result: valueID, value: one))
-            } else {
-                valueID = driver.lowerExpr(
-                    valueExpr,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers,
-                    instructions: &instructions
-                )
-            }
+        } else {
+            one = nil
+        }
+        if let one, let receiverElementType {
+            valueType = receiverElementType
+            valueID = arena.appendExpr(one, type: receiverElementType)
+            instructions.append(.constValue(result: valueID, value: one))
         } else {
             valueID = driver.lowerExpr(
                 valueExpr,
@@ -164,8 +156,10 @@ extension CallLowerer {
                 instructions: &instructions
             )
         }
+
+        let newElement: KIRExprID
         if let elementOperator {
-            guard let newElement = emitIndexedElementOperatorCall(
+            guard let operatorResult = emitIndexedElementOperatorCall(
                 elementOperator,
                 element: getResult,
                 valueID: valueID,
@@ -181,62 +175,44 @@ extension CallLowerer {
                 instructions.append(.constValue(result: unit, value: .unit))
                 return unit
             }
-            if let operatorBinding {
-                emitIndexedCompoundSetter(
-                    operatorBinding.setCall, receiverExpr: receiverExpr, receiverID: receiverID,
-                    arguments: [indexID, newElement], isSuperCall: sema.bindings.isSuperCallExpr(exprID),
-                    ast: ast, sema: sema, arena: arena, interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
-                )
-            } else {
-                instructions.append(.call(
-                    callee: interner.intern("kk_array_set"),
-                    arguments: [receiverID, indexID, newElement],
-                    result: nil,
-                    canThrow: false
-                ))
-            }
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            newElement = operatorResult
+        } else {
+            newElement = emitBuiltinIndexedCompoundOp(
+                op: op, elementType: receiverElementType,
+                current: getResult, valueID: valueID, valueType: valueType,
+                resultType: compoundPrimitiveElementType ?? receiverElementType ?? sema.types.anyType,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
         }
-        let opResult = emitBuiltinIndexedCompoundOp(
-            op: op, elementType: receiverElementType,
-            current: getResult, valueID: valueID, valueType: valueType,
-            resultType: compoundPrimitiveElementType ?? receiverElementType ?? sema.types.anyType,
-            sema: sema, arena: arena, interner: interner, instructions: &instructions
-        )
         if let operatorBinding {
             emitIndexedCompoundSetter(
                 operatorBinding.setCall, receiverExpr: receiverExpr, receiverID: receiverID,
-                arguments: [indexID, opResult], isSuperCall: sema.bindings.isSuperCallExpr(exprID),
+                arguments: [indexID, newElement], isSuperCall: sema.bindings.isSuperCallExpr(exprID),
                 ast: ast, sema: sema, arena: arena, interner: interner,
                 propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
             )
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
-        }
-        let storedOpResult: KIRExprID
-        if let elementType = compoundPrimitiveElementType,
-           let boxCallee = boxingTable.boxCallee(for: elementType, types: sema.types, requireNonNull: false)
-        {
-            storedOpResult = emitNonThrowingCall(
-                callee: boxCallee,
-                arg: opResult,
-                resultType: sema.types.anyType,
-                arena: arena,
-                into: &instructions
-            )
         } else {
-            storedOpResult = opResult
+            let storedElement: KIRExprID
+            if elementOperator == nil, let elementType = compoundPrimitiveElementType,
+               let boxCallee = boxingTable.boxCallee(for: elementType, types: sema.types, requireNonNull: false)
+            {
+                storedElement = emitNonThrowingCall(
+                    callee: boxCallee,
+                    arg: newElement,
+                    resultType: sema.types.anyType,
+                    arena: arena,
+                    into: &instructions
+                )
+            } else {
+                storedElement = newElement
+            }
+            instructions.append(.call(
+                callee: interner.intern("kk_array_set"),
+                arguments: [receiverID, indexID, storedElement],
+                result: nil,
+                canThrow: false
+            ))
         }
-        instructions.append(.call(
-            callee: interner.intern("kk_array_set"),
-            arguments: [receiverID, indexID, storedOpResult],
-            result: nil,
-            canThrow: false
-        ))
         let unit = arena.appendExpr(.unit, type: sema.types.unitType)
         instructions.append(.constValue(result: unit, value: .unit))
         return unit
@@ -259,24 +235,10 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        var loweredIndices: [KIRExprID] = []
-        for (position, indexExpr) in indices.enumerated() {
-            let rawIndex = driver.lowerExpr(
-                indexExpr,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &instructions
-            )
-            let laterOperands = indices.dropFirst(position + 1) + [valueExpr]
-            let shouldFreeze = needsEvaluationOrderFreeze(indexExpr, ast: ast, sema: sema)
-                && anyExpressionMayMutateState(laterOperands, ast: ast)
-            loweredIndices.append(shouldFreeze
-                ? freezeEvaluationOrderOperand(rawIndex, arena: arena, instructions: &instructions)
-                : rawIndex)
-        }
+        let loweredIndices = lowerIndexedOperands(
+            indices, trailingValueExpr: valueExpr, ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+        )
 
         let isSuperCall = sema.bindings.isSuperCallExpr(exprID)
         guard let elementType = operatorBinding?.elementType ?? elementOperator?.elementType else {

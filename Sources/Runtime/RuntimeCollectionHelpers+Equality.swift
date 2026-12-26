@@ -176,7 +176,7 @@ func runtimeValuesEqual(_ lhs: Int, _ rhs: Int) -> Bool {
         return true
     }
     if lhs == runtimeNullSentinelInt || rhs == runtimeNullSentinelInt {
-        return lhs == rhs
+        return false
     }
     return runtimeNonNullValuesEqual(lhs, rhs)
 }
@@ -199,13 +199,7 @@ func runtimeLookupValuesEqual(_ lhs: Int, _ rhs: Int) -> Bool {
 
 private func runtimeListElementsEqual(_ lhs: [Int], _ rhs: [Int]) -> Bool {
     guard lhs.count == rhs.count else { return false }
-    for index in lhs.indices {
-        // swiftlint:disable:next for_where
-        if !runtimeValuesEqual(lhs[index], rhs[index]) {
-            return false
-        }
-    }
-    return true
+    return zip(lhs, rhs).allSatisfy { runtimeValuesEqual($0.0, $0.1) }
 }
 
 private func runtimeEnumTaggedBoxMatchesOrdinal(_ boxedSide: Int, rawSide: Int) -> Bool {
@@ -445,12 +439,7 @@ func runtimeNonNullValuesEqual(_ lhs: Int, _ rhs: Int) -> Bool {
         let lhsElems = lhsSet.elements
         let rhsElems = rhsSet.elements
         guard lhsElems.count == rhsElems.count else { return false }
-        for elem in lhsElems {
-            if !rhsSet.contains(rawValue: elem) {
-                return false
-            }
-        }
-        return true
+        return lhsElems.allSatisfy { rhsSet.contains(rawValue: $0) }
     }
     if let lhsMap = tryCast(lhsPtr, to: RuntimeMapBox.self),
        let rhsMap = tryCast(rhsPtr, to: RuntimeMapBox.self)

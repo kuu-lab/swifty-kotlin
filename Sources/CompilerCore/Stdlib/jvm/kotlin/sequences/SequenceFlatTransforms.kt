@@ -8,24 +8,41 @@ public fun <T, R> Sequence<T>.flatMap(transform: (T) -> Sequence<R>): Sequence<R
     return object : Sequence<R> {
         override fun iterator(): Iterator<R> = object : Iterator<R> {
             val sourceIterator = source.iterator()
-            var currentIterator: Iterator<R> = emptySequence<R>().iterator()
+            var currentIterator: Iterator<R>? = null
+            var ready = false
+            var done = false
 
-            fun ensureNext() {
-                while (!currentIterator.hasNext()) {
-                    if (!sourceIterator.hasNext()) return
-                    currentIterator = transform(sourceIterator.next()).iterator()
+            fun ensureNext(): Boolean {
+                val current = currentIterator
+                if (current != null) {
+                    if (current.hasNext()) {
+                        ready = true
+                        return true
+                    }
                 }
+                while (sourceIterator.hasNext()) {
+                    val next = transform(sourceIterator.next()).iterator()
+                    if (next.hasNext()) {
+                        currentIterator = next
+                        ready = true
+                        return true
+                    }
+                }
+                done = true
+                currentIterator = null
+                return false
             }
 
             override fun hasNext(): Boolean {
-                ensureNext()
-                return currentIterator.hasNext()
+                if (done) return false
+                if (ready) return true
+                return ensureNext()
             }
 
             override fun next(): R {
-                ensureNext()
-                if (!currentIterator.hasNext()) throw NoSuchElementException()
-                return currentIterator.next()
+                if (!hasNext()) throw NoSuchElementException()
+                ready = false
+                return currentIterator!!.next()
             }
         }
     }
@@ -39,24 +56,41 @@ public fun <T, R> Sequence<T>.flatMap(transform: (T) -> Iterable<R>): Sequence<R
     return object : Sequence<R> {
         override fun iterator(): Iterator<R> = object : Iterator<R> {
             val sourceIterator = source.iterator()
-            var currentIterator: Iterator<R> = emptySequence<R>().iterator()
+            var currentIterator: Iterator<R>? = null
+            var ready = false
+            var done = false
 
-            fun ensureNext() {
-                while (!currentIterator.hasNext()) {
-                    if (!sourceIterator.hasNext()) return
-                    currentIterator = transform(sourceIterator.next()).iterator()
+            fun ensureNext(): Boolean {
+                val current = currentIterator
+                if (current != null) {
+                    if (current.hasNext()) {
+                        ready = true
+                        return true
+                    }
                 }
+                while (sourceIterator.hasNext()) {
+                    val next = transform(sourceIterator.next()).iterator()
+                    if (next.hasNext()) {
+                        currentIterator = next
+                        ready = true
+                        return true
+                    }
+                }
+                done = true
+                currentIterator = null
+                return false
             }
 
             override fun hasNext(): Boolean {
-                ensureNext()
-                return currentIterator.hasNext()
+                if (done) return false
+                if (ready) return true
+                return ensureNext()
             }
 
             override fun next(): R {
-                ensureNext()
-                if (!currentIterator.hasNext()) throw NoSuchElementException()
-                return currentIterator.next()
+                if (!hasNext()) throw NoSuchElementException()
+                ready = false
+                return currentIterator!!.next()
             }
         }
     }
@@ -111,24 +145,41 @@ public fun <T> Sequence<Iterable<T>>.flatten(): Sequence<T> {
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
             val sourceIterator = source.iterator()
-            var currentIterator: Iterator<T> = emptySequence<T>().iterator()
+            var currentIterator: Iterator<T>? = null
+            var ready = false
+            var done = false
 
-            fun ensureNext() {
-                while (!currentIterator.hasNext()) {
-                    if (!sourceIterator.hasNext()) return
-                    currentIterator = sourceIterator.next().iterator()
+            fun ensureNext(): Boolean {
+                val current = currentIterator
+                if (current != null) {
+                    if (current.hasNext()) {
+                        ready = true
+                        return true
+                    }
                 }
+                while (sourceIterator.hasNext()) {
+                    val next = sourceIterator.next().iterator()
+                    if (next.hasNext()) {
+                        currentIterator = next
+                        ready = true
+                        return true
+                    }
+                }
+                done = true
+                currentIterator = null
+                return false
             }
 
             override fun hasNext(): Boolean {
-                ensureNext()
-                return currentIterator.hasNext()
+                if (done) return false
+                if (ready) return true
+                return ensureNext()
             }
 
             override fun next(): T {
-                ensureNext()
-                if (!currentIterator.hasNext()) throw NoSuchElementException()
-                return currentIterator.next()
+                if (!hasNext()) throw NoSuchElementException()
+                ready = false
+                return currentIterator!!.next()
             }
         }
     }
@@ -141,27 +192,44 @@ public fun <T, R> Sequence<T>.flatMapIndexed(transform: (Int, T) -> Sequence<R>)
     val source = this
     return object : Sequence<R> {
         override fun iterator(): Iterator<R> = object : Iterator<R> {
-            val sourceIterator = source.iterator()
+            var sourceIterator: Iterator<T>? = null
+            var currentIterator: Iterator<R>? = null
             var index = 0
-            var currentIterator: Iterator<R> = emptySequence<R>().iterator()
-
-            fun ensureNext() {
-                while (!currentIterator.hasNext()) {
-                    if (!sourceIterator.hasNext()) return
-                    currentIterator = transform(index, sourceIterator.next()).iterator()
-                    index = index + 1
-                }
-            }
+            var state = -2
 
             override fun hasNext(): Boolean {
-                ensureNext()
-                return currentIterator.hasNext()
+                if (state == 0) return true
+                if (state == -1) return false
+                if (state == -3) throw IllegalStateException("Iterator has failed.")
+                if (state == 1) {
+                    if (currentIterator!!.hasNext()) {
+                        state = 0
+                        return true
+                    }
+                    currentIterator = null
+                }
+                state = -3
+                if (sourceIterator == null) sourceIterator = source.iterator()
+                val iterator = sourceIterator!!
+                while (iterator.hasNext()) {
+                    val element = iterator.next()
+                    val currentIndex = index++
+                    if (currentIndex < 0) throw ArithmeticException("Index overflow has happened.")
+                    val inner = transform(currentIndex, element).iterator()
+                    if (inner.hasNext()) {
+                        currentIterator = inner
+                        state = 0
+                        return true
+                    }
+                }
+                state = -1
+                return false
             }
 
             override fun next(): R {
-                ensureNext()
-                if (!currentIterator.hasNext()) throw NoSuchElementException()
-                return currentIterator.next()
+                if (!hasNext()) throw NoSuchElementException()
+                state = 1
+                return currentIterator!!.next()
             }
         }
     }
@@ -174,27 +242,44 @@ public fun <T, R> Sequence<T>.flatMapIndexed(transform: (Int, T) -> Iterable<R>)
     val source = this
     return object : Sequence<R> {
         override fun iterator(): Iterator<R> = object : Iterator<R> {
-            val sourceIterator = source.iterator()
+            var sourceIterator: Iterator<T>? = null
+            var currentIterator: Iterator<R>? = null
             var index = 0
-            var currentIterator: Iterator<R> = emptySequence<R>().iterator()
-
-            fun ensureNext() {
-                while (!currentIterator.hasNext()) {
-                    if (!sourceIterator.hasNext()) return
-                    currentIterator = transform(index, sourceIterator.next()).iterator()
-                    index = index + 1
-                }
-            }
+            var state = -2
 
             override fun hasNext(): Boolean {
-                ensureNext()
-                return currentIterator.hasNext()
+                if (state == 0) return true
+                if (state == -1) return false
+                if (state == -3) throw IllegalStateException("Iterator has failed.")
+                if (state == 1) {
+                    if (currentIterator!!.hasNext()) {
+                        state = 0
+                        return true
+                    }
+                    currentIterator = null
+                }
+                state = -3
+                if (sourceIterator == null) sourceIterator = source.iterator()
+                val iterator = sourceIterator!!
+                while (iterator.hasNext()) {
+                    val element = iterator.next()
+                    val currentIndex = index++
+                    if (currentIndex < 0) throw ArithmeticException("Index overflow has happened.")
+                    val inner = transform(currentIndex, element).iterator()
+                    if (inner.hasNext()) {
+                        currentIterator = inner
+                        state = 0
+                        return true
+                    }
+                }
+                state = -1
+                return false
             }
 
             override fun next(): R {
-                ensureNext()
-                if (!currentIterator.hasNext()) throw NoSuchElementException()
-                return currentIterator.next()
+                if (!hasNext()) throw NoSuchElementException()
+                state = 1
+                return currentIterator!!.next()
             }
         }
     }

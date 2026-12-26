@@ -36,6 +36,59 @@ detect_workers() {
     return 0
 }
 
+# An explicit caller-owned budget is opt-in. A job cap is not a memory limit:
+# callers choose a conservative per-job estimate and reserve other memory first.
+# Empty/missing pairs and out-of-range values fail before starting Swift.
+kswiftk_verification_worker_cap() {
+    local -n __cap="$1"
+    __cap=""
+    if [[ -z "${KSWIFTK_VERIFY_MEMORY_BUDGET_MIB+x}" && -z "${KSWIFTK_VERIFY_MEMORY_PER_WORKER_MIB+x}" ]]; then
+        return 0
+    fi
+    local budget="${KSWIFTK_VERIFY_MEMORY_BUDGET_MIB:-}"
+    local per_worker="${KSWIFTK_VERIFY_MEMORY_PER_WORKER_MIB:-}"
+    if ! [[ "$budget" =~ ^[1-9][0-9]{0,8}$ && "$per_worker" =~ ^[1-9][0-9]{0,8}$ ]]; then
+        echo "error: KSWIFTK_VERIFY_MEMORY_BUDGET_MIB and KSWIFTK_VERIFY_MEMORY_PER_WORKER_MIB must both be positive integers (at most 999999999)" >&2
+        return 2
+    fi
+    if (( budget < per_worker )); then
+        echo "error: verification memory budget is smaller than one worker" >&2
+        return 2
+    fi
+    __cap="$(( budget / per_worker ))"
+}
+
+kswiftk_verification_default_workers() {
+    local cap="$1" workers
+    if [[ -z "$cap" ]]; then
+        detect_workers
+        return
+    fi
+    workers="$(detect_workers)"
+    if [[ -z "$workers" ]] || (( workers > cap )); then
+        workers="$cap"
+    fi
+    printf '%s' "$workers"
+}
+
+# Recognize SwiftPM job options without mistaking a forwarded compiler flag
+# for one. This is used only by the opt-in budget path.
+kswiftk_has_explicit_jobs_flag() {
+    local arg skip=false
+    for arg in "$@"; do
+        if [[ "$skip" == true ]]; then
+            skip=false
+            continue
+        fi
+        case "$arg" in
+            --) break ;;
+            -Xswiftc|-Xcc|-Xcxx|-Xlinker|--filter|--build-system) skip=true ;;
+            -j|-j[0-9]*|--jobs|--jobs=*) return 0 ;;
+        esac
+    done
+    return 1
+}
+
 # Append Swift 6.3+ compilation-caching flags to the named bash array when
 # SWIFT_ENABLE_COMPILE_CACHE is set. Both the build step and the test step must
 # pass identical -Xswiftc flags to avoid invalidating SwiftPM's incremental cache.

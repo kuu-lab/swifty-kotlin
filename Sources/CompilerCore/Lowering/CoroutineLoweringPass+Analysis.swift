@@ -1,4 +1,20 @@
 
+struct SuspendCallIdentityPolicy {
+    let symbolIdentityRequiredCallees: Set<InternedString>
+    let ordinaryFunctionSymbols: Set<SymbolID>
+    let ordinarySourceMarkerCallees: Set<InternedString>
+
+    init(
+        symbolIdentityRequiredCallees: Set<InternedString> = [],
+        ordinaryFunctionSymbols: Set<SymbolID> = [],
+        ordinarySourceMarkerCallees: Set<InternedString> = []
+    ) {
+        self.symbolIdentityRequiredCallees = symbolIdentityRequiredCallees
+        self.ordinaryFunctionSymbols = ordinaryFunctionSymbols
+        self.ordinarySourceMarkerCallees = ordinarySourceMarkerCallees
+    }
+}
+
 extension CoroutineLoweringPass {
     func analyzeSuspendLoweringPlan(
         originalBody: [KIRInstruction],
@@ -6,14 +22,14 @@ extension CoroutineLoweringPass {
         suspendFunctionSymbols: Set<SymbolID>,
         suspendFunctionNames: Set<InternedString>,
         runtimeSuspendCallNames: Set<InternedString>,
-        symbolIdentityRequiredCallees: Set<InternedString> = []
+        identityPolicy: SuspendCallIdentityPolicy = .init()
     ) -> SuspendLoweringPlan {
         let stateBlocks = buildSuspendStateBlocks(
             originalBody: originalBody,
             suspendFunctionSymbols: suspendFunctionSymbols,
             suspendFunctionNames: suspendFunctionNames,
             runtimeSuspendCallNames: runtimeSuspendCallNames,
-            symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
+            identityPolicy: identityPolicy
         )
         let liveOutByInstruction = computeLiveOutByInstruction(
             originalBody,
@@ -22,11 +38,8 @@ extension CoroutineLoweringPass {
 
         var transitionsByResumeLabel: [Int64: SuspendTransition] = [:]
         var transitionSourceIndexes: Set<Int> = []
-        for (index, block) in stateBlocks.enumerated() {
-            guard stateBlocks.indices.contains(index + 1) else {
-                continue
-            }
-            let nextResumeLabel = stateBlocks[index + 1].resumeLabel
+        for (block, nextBlock) in zip(stateBlocks, stateBlocks.dropFirst()) {
+            let nextResumeLabel = nextBlock.resumeLabel
             guard let tailInstruction = block.instructions.last else {
                 continue
             }
@@ -38,7 +51,7 @@ extension CoroutineLoweringPass {
                       suspendFunctionSymbols: suspendFunctionSymbols,
                       suspendFunctionNames: suspendFunctionNames,
                       runtimeSuspendCallNames: runtimeSuspendCallNames,
-                      symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
+                      identityPolicy: identityPolicy
                   )
             else {
                 continue
@@ -68,18 +81,12 @@ extension CoroutineLoweringPass {
         suspendFunctionSymbols: Set<SymbolID>,
         suspendFunctionNames: Set<InternedString>,
         runtimeSuspendCallNames: Set<InternedString>,
-        symbolIdentityRequiredCallees: Set<InternedString> = []
+        identityPolicy: SuspendCallIdentityPolicy = .init()
     ) -> [SuspendStateBlock] {
         let cfgBlocks = buildControlFlowBlocks(originalBody)
-        guard !cfgBlocks.isEmpty else {
-            return [SuspendStateBlock(resumeLabel: 0, instructions: [])]
-        }
-
         let reachableOrder = reachableBlockOrder(cfgBlocks: cfgBlocks)
 
         var blocks: [SuspendStateBlock] = []
-        var currentResumeLabel: Int64 = 0
-        var nextResumeLabel: Int64 = 1
 
         for blockID in reachableOrder {
             let cfgBlock = cfgBlocks[blockID]
@@ -99,31 +106,27 @@ extension CoroutineLoweringPass {
                     suspendFunctionSymbols: suspendFunctionSymbols,
                     suspendFunctionNames: suspendFunctionNames,
                     runtimeSuspendCallNames: runtimeSuspendCallNames,
-                    symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
+                    identityPolicy: identityPolicy
                 ) else {
                     continue
                 }
 
                 blocks.append(
                     SuspendStateBlock(
-                        resumeLabel: currentResumeLabel,
+                        resumeLabel: Int64(blocks.count),
                         instructions: chunk
                     )
                 )
                 chunk = []
-                currentResumeLabel = nextResumeLabel
-                nextResumeLabel += 1
             }
 
             if !chunk.isEmpty {
                 blocks.append(
                     SuspendStateBlock(
-                        resumeLabel: currentResumeLabel,
+                        resumeLabel: Int64(blocks.count),
                         instructions: chunk
                     )
                 )
-                currentResumeLabel = nextResumeLabel
-                nextResumeLabel += 1
             }
         }
 
@@ -539,7 +542,7 @@ extension CoroutineLoweringPass {
         suspendFunctionSymbols: Set<SymbolID>,
         suspendFunctionNames: Set<InternedString>,
         runtimeSuspendCallNames: Set<InternedString>,
-        symbolIdentityRequiredCallees: Set<InternedString> = []
+        identityPolicy: SuspendCallIdentityPolicy = .init()
     ) -> Bool {
         if let symbol, suspendFunctionSymbols.contains(symbol) {
             return true
@@ -547,11 +550,24 @@ extension CoroutineLoweringPass {
         // Certain legacy plain marker names are valid source spellings.
         // A bound non-suspend declaration must not become a suspend call just
         // because its spelling matches a symbol-less runtime marker.
-        if symbol != nil, symbolIdentityRequiredCallees.contains(callee) {
+        if symbol != nil, identityPolicy.symbolIdentityRequiredCallees.contains(callee) {
             return false
         }
-        if suspendFunctionNames.contains(callee) {
+        // A known ordinary overload can share a name with a suspend
+        // declaration. Keep name fallback for symbol-less/unknown targets,
+        // and leave existing runtime-name detection unchanged below.
+        if suspendFunctionNames.contains(callee),
+           symbol.map({ !identityPolicy.ordinaryFunctionSymbols.contains($0) }) ?? true {
             return true
+        }
+        // Some source spellings also have a symbol-less runtime fallback.
+        // A selected known ordinary function is not such a marker. Keep
+        // unknown or external symbols and the actual runtime-link spelling.
+        if identityPolicy.ordinarySourceMarkerCallees.contains(callee),
+           let symbol,
+           identityPolicy.ordinaryFunctionSymbols.contains(symbol)
+        {
+            return false
         }
         return runtimeSuspendCallNames.contains(callee)
     }
@@ -576,7 +592,7 @@ extension CoroutineLoweringPass {
         suspendFunctionSymbols: Set<SymbolID>,
         suspendFunctionNames: Set<InternedString>,
         runtimeSuspendCallNames: Set<InternedString>,
-        symbolIdentityRequiredCallees: Set<InternedString> = []
+        identityPolicy: SuspendCallIdentityPolicy = .init()
     ) -> Bool {
         var labelToInstructionIndex: [Int32: Int] = [:]
         for (index, instruction) in originalBody.enumerated() {
@@ -594,7 +610,7 @@ extension CoroutineLoweringPass {
                       suspendFunctionSymbols: suspendFunctionSymbols,
                       suspendFunctionNames: suspendFunctionNames,
                       runtimeSuspendCallNames: runtimeSuspendCallNames,
-                      symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
+                      identityPolicy: identityPolicy
                   )
             else {
                 continue
@@ -613,8 +629,7 @@ extension CoroutineLoweringPass {
                 labelToInstructionIndex: labelToInstructionIndex
             )
             var visited: Set<Int> = []
-            var isTailCall = true
-            while let next = stack.popLast(), isTailCall {
+            while let next = stack.popLast() {
                 guard visited.insert(next).inserted else {
                     continue
                 }
@@ -631,96 +646,49 @@ extension CoroutineLoweringPass {
                             suspendFunctionSymbols: suspendFunctionSymbols,
                             suspendFunctionNames: suspendFunctionNames,
                             runtimeSuspendCallNames: runtimeSuspendCallNames,
-                            symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
+                            identityPolicy: identityPolicy
                         ),
                         hasDerivedArgument: nextCallInfo.arguments.contains(where: { derived.contains($0) }),
                         hasResult: nextCallInfo.result != nil
                     )
                     switch route {
                     case .reject:
-                        isTailCall = false
-                        break
+                        return false
                     case .suspendedToken:
                         if let token = nextCallInfo.result {
                             suspendedTokens.insert(token)
                         }
                     case .forwardDerivedResult:
-                        guard let nextResult = nextCallInfo.result else {
-                            isTailCall = false
-                            break
-                        }
+                        guard let nextResult = nextCallInfo.result else { return false }
                         derived.insert(nextResult)
                     }
-                    guard isTailCall else { break }
-                    stack.append(contentsOf: instructionSuccessors(
-                        at: next,
-                        instruction: nextInstruction,
-                        totalInstructions: originalBody.count,
-                        labelToInstructionIndex: labelToInstructionIndex
-                    ))
-                    continue
+                } else {
+                    switch nextInstruction {
+                    case .label, .jump, .constValue:
+                        break
+                    case let .jumpIfEqual(lhs, rhs, _), let .returnIfEqual(lhs, rhs):
+                        guard suspendedTokens.contains(lhs) || suspendedTokens.contains(rhs) else { return false }
+                    case let .jumpIfNotNull(value, _):
+                        guard value == callInfo.thrownResult else { return false }
+                    case let .copy(from, to):
+                        if derived.contains(from) {
+                            derived.insert(to)
+                        }
+                    case let .returnValue(value):
+                        guard derived.contains(value) else { return false }
+                        continue
+                    case .rethrow:
+                        continue
+                    default:
+                        return false
+                    }
                 }
-                switch nextInstruction {
-                case .label, .jump, .constValue:
-                    stack.append(contentsOf: instructionSuccessors(
-                        at: next,
-                        instruction: nextInstruction,
-                        totalInstructions: originalBody.count,
-                        labelToInstructionIndex: labelToInstructionIndex
-                    ))
-                case let .jumpIfEqual(lhs, rhs, _):
-                    if suspendedTokens.contains(lhs) || suspendedTokens.contains(rhs) {
-                        stack.append(contentsOf: instructionSuccessors(
-                            at: next,
-                            instruction: nextInstruction,
-                            totalInstructions: originalBody.count,
-                            labelToInstructionIndex: labelToInstructionIndex
-                        ))
-                    } else {
-                        isTailCall = false
-                    }
-                case let .jumpIfNotNull(value, _):
-                    if value == callInfo.thrownResult {
-                        stack.append(contentsOf: instructionSuccessors(
-                            at: next,
-                            instruction: nextInstruction,
-                            totalInstructions: originalBody.count,
-                            labelToInstructionIndex: labelToInstructionIndex
-                        ))
-                    } else {
-                        isTailCall = false
-                    }
-                case let .copy(from, to):
-                    if derived.contains(from) {
-                        derived.insert(to)
-                    }
-                    stack.append(contentsOf: instructionSuccessors(
-                        at: next,
-                        instruction: nextInstruction,
-                        totalInstructions: originalBody.count,
-                        labelToInstructionIndex: labelToInstructionIndex
-                    ))
-                case let .returnValue(value):
-                    isTailCall = derived.contains(value)
-                case let .returnIfEqual(lhs, rhs):
-                    if suspendedTokens.contains(lhs) || suspendedTokens.contains(rhs) {
-                        stack.append(contentsOf: instructionSuccessors(
-                            at: next,
-                            instruction: nextInstruction,
-                            totalInstructions: originalBody.count,
-                            labelToInstructionIndex: labelToInstructionIndex
-                        ))
-                    } else {
-                        isTailCall = false
-                    }
-                case .rethrow:
-                    break
-                default:
-                    isTailCall = false
-                }
-            }
-            if !isTailCall {
-                return false
+                stack.append(contentsOf: instructionSuccessors(
+                    at: next,
+                    instruction: nextInstruction,
+                    totalInstructions: originalBody.count,
+                    labelToInstructionIndex: labelToInstructionIndex
+                ))
             }
         }
         return sawSuspendCall

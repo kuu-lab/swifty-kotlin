@@ -921,18 +921,18 @@ private final class InlineParameterUsageWalker {
             walkFunctionBody(body, materialized: childMaterialized)
         case let .localNominalDecl(declID, _):
             walkDecl(declID, materialized: true)
-        case let .forExpr(_, iterable, body, _, _):
-            visitExpr(iterable, role: .other, materialized: materialized)
-            visitExpr(body, role: .other, materialized: materialized)
-        case let .forDestructuringExpr(_, iterable, body, _, _):
-            visitExpr(iterable, role: .other, materialized: materialized)
-            visitExpr(body, role: .other, materialized: materialized)
-        case let .whileExpr(condition, body, _, _):
-            visitExpr(condition, role: .other, materialized: materialized)
-            visitExpr(body, role: .other, materialized: materialized)
-        case let .doWhileExpr(body, condition, _, _):
-            visitExpr(body, role: .other, materialized: materialized)
-            visitExpr(condition, role: .other, materialized: materialized)
+        case let .forExpr(_, first, second, _, _),
+             let .forDestructuringExpr(_, first, second, _, _),
+             let .whileExpr(first, second, _, _),
+             let .doWhileExpr(first, second, _, _),
+             let .memberAssign(first, _, second, _),
+             let .safeMemberAssign(first, _, second, _),
+             let .memberCompoundAssign(_, first, _, second, _),
+             let .binary(_, first, second, _),
+             let .inExpr(first, second, _),
+             let .notInExpr(first, second, _):
+            visitExpr(first, role: .other, materialized: materialized)
+            visitExpr(second, role: .other, materialized: materialized)
         case let .ifExpr(condition, thenExpr, elseExpr, _):
             visitExpr(condition, role: .other, materialized: materialized)
             visitExpr(thenExpr, role: .other, materialized: materialized)
@@ -963,33 +963,23 @@ private final class InlineParameterUsageWalker {
             if let finallyExpr {
                 visitExpr(finallyExpr, role: .other, materialized: materialized)
             }
-        case let .unaryExpr(_, operand, _):
-            visitExpr(operand, role: .other, materialized: materialized)
-        case let .isCheck(operand, _, _, _):
-            visitExpr(operand, role: .other, materialized: materialized)
-        case let .asCast(operand, _, _, _):
-            visitExpr(operand, role: .other, materialized: materialized)
-        case let .nullAssert(operand, _):
-            visitExpr(operand, role: .other, materialized: materialized)
-        case let .returnExpr(value, _, _):
-            if let value {
-                visitExpr(value, role: .other, materialized: materialized)
+        case let .unaryExpr(_, child, _),
+             let .isCheck(child, _, _, _),
+             let .asCast(child, _, _, _),
+             let .nullAssert(child, _),
+             let .throwExpr(child, _),
+             let .localAssign(_, child, _),
+             let .compoundAssign(_, _, child, _),
+             let .destructuringDecl(_, _, child, _):
+            visitExpr(child, role: .other, materialized: materialized)
+        case let .returnExpr(child, _, _),
+             let .localDecl(_, _, _, child, _, _, _),
+             let .callableRef(child, _, _):
+            if let child {
+                visitExpr(child, role: .other, materialized: materialized)
             }
-        case let .throwExpr(value, _):
-            visitExpr(value, role: .other, materialized: materialized)
-        case let .localDecl(_, _, _, initializer, _, _, _):
-            if let initializer {
-                visitExpr(initializer, role: .other, materialized: materialized)
-            }
-        case let .localAssign(_, value, _):
-            visitExpr(value, role: .other, materialized: materialized)
-        case let .memberAssign(receiver, _, value, _):
-            visitExpr(receiver, role: .other, materialized: materialized)
-            visitExpr(value, role: .other, materialized: materialized)
-        case let .safeMemberAssign(receiver, _, value, _):
-            visitExpr(receiver, role: .other, materialized: materialized)
-            visitExpr(value, role: .other, materialized: materialized)
-        case let .indexedAssign(receiver, indices, value, _):
+        case let .indexedAssign(receiver, indices, value, _),
+             let .indexedCompoundAssign(_, receiver, indices, value, _):
             visitExpr(receiver, role: .other, materialized: materialized)
             for index in indices {
                 visitExpr(index, role: .other, materialized: materialized)
@@ -1000,34 +990,11 @@ private final class InlineParameterUsageWalker {
             for index in indices {
                 visitExpr(index, role: .other, materialized: materialized)
             }
-        case let .compoundAssign(_, _, value, _):
-            visitExpr(value, role: .other, materialized: materialized)
-        case let .memberCompoundAssign(_, receiver, _, value, _):
-            visitExpr(receiver, role: .other, materialized: materialized)
-            visitExpr(value, role: .other, materialized: materialized)
-        case let .indexedCompoundAssign(_, receiver, indices, value, _):
-            visitExpr(receiver, role: .other, materialized: materialized)
-            for index in indices {
-                visitExpr(index, role: .other, materialized: materialized)
-            }
-            visitExpr(value, role: .other, materialized: materialized)
-        case let .binary(_, lhs, rhs, _):
-            visitExpr(lhs, role: .other, materialized: materialized)
-            visitExpr(rhs, role: .other, materialized: materialized)
-        case let .inExpr(lhs, rhs, _), let .notInExpr(lhs, rhs, _):
-            visitExpr(lhs, role: .other, materialized: materialized)
-            visitExpr(rhs, role: .other, materialized: materialized)
-        case let .destructuringDecl(_, _, initializer, _):
-            visitExpr(initializer, role: .other, materialized: materialized)
         case let .stringTemplate(parts, _):
             for part in parts {
                 if case let .expression(partExpr) = part {
                     visitExpr(partExpr, role: .other, materialized: materialized)
                 }
-            }
-        case let .callableRef(receiver, _, _):
-            if let receiver {
-                visitExpr(receiver, role: .other, materialized: materialized)
             }
         default:
             break

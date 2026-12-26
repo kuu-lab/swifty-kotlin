@@ -139,14 +139,24 @@ func runtimeResultValueOrDefault(_ resultRaw: Int, _ defaultValue: Int) -> Int {
     return value == runtimeNullSentinelInt ? defaultValue : value
 }
 
-func runtimeResultGetOrThrow(
+private func withRuntimeResultBox(
     _ resultRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
+    _ outThrown: UnsafeMutablePointer<Int>?,
+    _ body: (RuntimeResultBox) -> Int
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
         guard let access = runtimeResultAccessFromRawOrThrow(resultRaw, outThrown: outThrown) else { return 0 }
         let box = access.box
         defer { withExtendedLifetime(access) {} }
+        return body(box)
+    }
+}
+
+func runtimeResultGetOrThrow(
+    _ resultRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    return withRuntimeResultBox(resultRaw, outThrown) { box in
         if box.isSuccess {
             return box.value
         }
@@ -186,10 +196,7 @@ func runtimeResultGetOrElse(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let access = runtimeResultAccessFromRawOrThrow(resultRaw, outThrown: outThrown) else { return 0 }
-        let box = access.box
-        defer { withExtendedLifetime(access) {} }
+    return withRuntimeResultBox(resultRaw, outThrown) { box in
         if box.isSuccess {
             return box.value
         }
@@ -203,10 +210,7 @@ func runtimeResultMap(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let access = runtimeResultAccessFromRawOrThrow(resultRaw, outThrown: outThrown) else { return 0 }
-        let box = access.box
-        defer { withExtendedLifetime(access) {} }
+    return withRuntimeResultBox(resultRaw, outThrown) { box in
         if !box.isSuccess {
             return runtimeResultFailure(box.exception)
         }
@@ -228,10 +232,7 @@ func runtimeResultFold(
     _ failureClosureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let access = runtimeResultAccessFromRawOrThrow(resultRaw, outThrown: outThrown) else { return 0 }
-        let box = access.box
-        defer { withExtendedLifetime(access) {} }
+    return withRuntimeResultBox(resultRaw, outThrown) { box in
         if box.isSuccess {
             return runtimeResultInvoke1(
                 fnPtr: successFnPtr,
@@ -255,10 +256,7 @@ func runtimeResultOnSuccess(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let access = runtimeResultAccessFromRawOrThrow(resultRaw, outThrown: outThrown) else { return 0 }
-        let box = access.box
-        defer { withExtendedLifetime(access) {} }
+    return withRuntimeResultBox(resultRaw, outThrown) { box in
         if box.isSuccess {
             var thrown = 0
             _ = runtimeResultInvoke1(fnPtr: fnPtr, closureRaw: closureRaw, value: box.value, outThrown: &thrown)
@@ -277,10 +275,7 @@ func runtimeResultOnFailure(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let access = runtimeResultAccessFromRawOrThrow(resultRaw, outThrown: outThrown) else { return 0 }
-        let box = access.box
-        defer { withExtendedLifetime(access) {} }
+    return withRuntimeResultBox(resultRaw, outThrown) { box in
         if !box.isSuccess {
             var thrown = 0
             _ = runtimeResultInvoke1(fnPtr: fnPtr, closureRaw: closureRaw, value: box.exception, outThrown: &thrown)
@@ -299,10 +294,7 @@ func runtimeResultRecover(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let access = runtimeResultAccessFromRawOrThrow(resultRaw, outThrown: outThrown) else { return 0 }
-        let box = access.box
-        defer { withExtendedLifetime(access) {} }
+    return withRuntimeResultBox(resultRaw, outThrown) { box in
         if box.isSuccess {
             return runtimeResultSuccess(box.value)
         }
@@ -322,10 +314,7 @@ func runtimeResultRecoverCatching(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let access = runtimeResultAccessFromRawOrThrow(resultRaw, outThrown: outThrown) else { return 0 }
-        let box = access.box
-        defer { withExtendedLifetime(access) {} }
+    return withRuntimeResultBox(resultRaw, outThrown) { box in
         if box.isSuccess {
             return runtimeResultSuccess(box.value)
         }

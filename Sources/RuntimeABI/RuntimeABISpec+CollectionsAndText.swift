@@ -313,7 +313,7 @@ private let collectionSortedABI = RuntimeABISectionBuilder("Collection")
 public extension RuntimeABISpec {
     static let collectionSortedFunctions: [RuntimeABIFunctionSpec] = [
         collectionSortedABI.nt("__kk_tree_set_new", "comparatorRaw"),
-        collectionSortedABI.th("__kk_tree_set_new_collection", "collectionRaw"),
+        collectionSortedABI.th("__kk_tree_set_new_collection", "collectionRaw outThrown"),
         collectionSortedABI.th("__kk_tree_set_new_sorted_set", "setRaw"),
         collectionSortedABI.nt("__kk_tree_set_init", "setRaw comparatorRaw"),
         collectionSortedABI.nt("__kk_sorted_set_comparator", "setRaw"),
@@ -326,10 +326,10 @@ public extension RuntimeABISpec {
         collectionSortedABI.th("__kk_sorted_set_floor", "setRaw element outThrown"),
         collectionSortedABI.th("__kk_sorted_set_ceiling", "setRaw element outThrown"),
         collectionSortedABI.th("__kk_sorted_set_higher", "setRaw element outThrown"),
-        collectionSortedABI.th("__kk_sorted_set_poll_first", "setRaw"),
-        collectionSortedABI.th("__kk_sorted_set_poll_last", "setRaw"),
+        collectionSortedABI.th("__kk_sorted_set_poll_first", "setRaw outThrown"),
+        collectionSortedABI.th("__kk_sorted_set_poll_last", "setRaw outThrown"),
         collectionSortedABI.nt("__kk_sorted_set_descending", "setRaw"),
-        collectionSortedABI.th("__kk_sorted_set_descending_iterator", "setRaw"),
+        collectionSortedABI.th("__kk_sorted_set_descending_iterator", "setRaw outThrown"),
         collectionSortedABI.nt("__kk_tree_map_new", "comparatorRaw"),
         collectionSortedABI.th("__kk_tree_map_new_map", "mapRaw"),
         collectionSortedABI.th("__kk_tree_map_new_sorted_map", "mapRaw"),

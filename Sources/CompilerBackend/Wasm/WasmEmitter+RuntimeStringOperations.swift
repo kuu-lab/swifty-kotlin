@@ -3267,95 +3267,6 @@ extension WasmRuntimeHelpers {
         code.end()
     }
 
-    // Native uses the host's UnicodeScalar.Properties.numericValue. Keep
-    // that same data source for Wasm, including fractions, historic scripts
-    // and supplementary scalars; decimal/radix classification stays separate.
-    // Sparse records {UInt32 scalar, Int32 result}, sorted by scalar.
-    private static let unicodeCharNumericData: [UInt8] = {
-        var records: [UInt8] = []
-        func appendWord(_ word: UInt32) {
-            for shift in [0, 8, 16, 24] {
-                records.append(UInt8(truncatingIfNeeded: word >> shift))
-            }
-        }
-        for raw in 0...0x10FFFF {
-            guard let scalar = UnicodeScalar(raw), let value = scalar.properties.numericValue else {
-                continue
-            }
-            let result: Int32
-            if value.isFinite, value >= 0, value == value.rounded(), value <= Double(Int32.max) {
-                result = Int32(value)
-            } else {
-                result = -2
-            }
-            appendWord(UInt32(raw))
-            appendWord(UInt32(bitPattern: result))
-        }
-        return records
-    }()
-
-    static func emitCharNumericValueBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
-        let offset = ctx.dataOffset(for: unicodeCharNumericData)
-        let low = 1, high = 2, mid = 3, address = 4, scalar = 5
-        code.localGet(0)
-        code.i64Const(0x10FFFF)
-        code.op(WasmOpcode.i64GtU)
-        code.openIf()
-        code.i64Const(-1)
-        code.op(WasmOpcode.return)
-        code.end()
-        code.i64Const(Int64(unicodeCharNumericData.count / 8))
-        code.localSet(high)
-        // Half-open binary search over the compact static table.
-        code.openBlock()
-        code.openLoop()
-        code.localGet(low)
-        code.localGet(high)
-        code.op(WasmOpcode.i64GeU)
-        code.brIf(1)
-        code.localGet(low)
-        code.localGet(high)
-        code.op(WasmOpcode.i64Add)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64ShrU)
-        code.localTee(mid)
-        code.i64Const(8)
-        code.op(WasmOpcode.i64Mul)
-        code.i64Const(offset)
-        code.op(WasmOpcode.i64Add)
-        code.localTee(address)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Load(offset: 0)
-        code.op(WasmOpcode.i64ExtendI32U)
-        code.localSet(scalar)
-        code.localGet(0)
-        code.localGet(scalar)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.localGet(address)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i32Load(offset: 4)
-        code.op(WasmOpcode.i64ExtendI32S)
-        code.op(WasmOpcode.return)
-        code.end()
-        code.localGet(0)
-        code.localGet(scalar)
-        code.op(WasmOpcode.i64LtU)
-        code.openIf()
-        code.localGet(mid)
-        code.localSet(high)
-        code.elseBranch()
-        code.localGet(mid)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Add)
-        code.localSet(low)
-        code.end()
-        code.br(0)
-        code.end()
-        code.end()
-        code.i64Const(-1)
-    }
-
     static func emitCharCaseBody(_ code: inout WasmCode, upper: Bool) {
         code.localGet(0)
         code.i64Const(upper ? 97 : 65)
@@ -3378,20 +3289,7 @@ extension WasmRuntimeHelpers {
     ) {
         let c = argumentCount, buf = argumentCount + 1
         let len = argumentCount + 2, cl = argumentCount + 3, obj = argumentCount + 4
-        code.localGet(0)
-        code.i64Const(upper ? 97 : 65)
-        code.op(WasmOpcode.i64GeU)
-        code.localGet(0)
-        code.i64Const(upper ? 122 : 90)
-        code.op(WasmOpcode.i64LeU)
-        code.op(WasmOpcode.i32And)
-        code.openIf(result: .i64)
-        code.localGet(0)
-        code.i64Const(32)
-        code.op(upper ? WasmOpcode.i64Sub : WasmOpcode.i64Add)
-        code.elseBranch()
-        code.localGet(0)
-        code.end()
+        emitCharCaseBody(&code, upper: upper)
         code.localSet(c)
         code.i64Const(4)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)

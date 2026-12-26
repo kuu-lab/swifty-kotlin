@@ -88,6 +88,21 @@ private func runtimeStringFromRuntimeValue(_ value: RuntimeValue) -> String? {
 }
 
 @inline(__always)
+private func runtimeResolveComparableMethod(_ lhs: Int) -> (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int)? {
+    var compareToFnPtr = kk_itable_lookup_dynamic(lhs, Int(comparableRuntimeTypeID), 0)
+    if compareToFnPtr == 0 {
+        compareToFnPtr = kk_itable_lookup(lhs, 0, 0)
+    }
+    guard compareToFnPtr != 0 else {
+        return nil
+    }
+    return unsafeBitCast(
+        compareToFnPtr,
+        to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
+    )
+}
+
+@inline(__always)
 func runtimeInvokeComparable(
     lhs: Int,
     rhs: Int,
@@ -101,17 +116,9 @@ func runtimeInvokeComparable(
 
     // Dispatch even when rhs has a different Comparable type. The selected
     // implementation's bridge owns the parameter check and propagates CCE.
-    var compareToFnPtr = kk_itable_lookup_dynamic(lhs, Int(comparableRuntimeTypeID), 0)
-    if compareToFnPtr == 0 {
-        compareToFnPtr = kk_itable_lookup(lhs, 0, 0)
-    }
-    guard compareToFnPtr != 0 else {
+    guard let compareToFn = runtimeResolveComparableMethod(lhs) else {
         return nil
     }
-    let compareToFn = unsafeBitCast(
-        compareToFnPtr,
-        to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-    )
     return maybeUnbox(compareToFn(lhs, rhs, outThrown))
 }
 
@@ -134,20 +141,12 @@ func runtimeCompareComparableValues(lhs: Int, rhs: Int, outThrown: UnsafeMutable
     // interface slot from the object's own registration so classes that
     // implement several interfaces dispatch to the right table; hand-built
     // runtime objects without that registration keep using slot 0.
-    var compareToFnPtr = kk_itable_lookup_dynamic(lhs, Int(comparableRuntimeTypeID), 0)
-    if compareToFnPtr == 0 {
-        compareToFnPtr = kk_itable_lookup(lhs, 0, 0)
-    }
-    guard compareToFnPtr != 0 else {
+    guard let compareToFn = runtimeResolveComparableMethod(lhs) else {
         return nil
     }
     // Compiler-emitted members follow the (receiver, args..., outThrown) ABI
     // and may return a boxed Int, so pass the thrown channel explicitly and
     // normalize the result instead of treating it as a bare Int.
-    let compareToFn = unsafeBitCast(
-        compareToFnPtr,
-        to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
-    )
     var thrown = 0
     let result = compareToFn(lhs, rhs, &thrown)
     if thrown != 0 {
@@ -186,15 +185,15 @@ func runtimeInvokeComparator(_ comparatorRaw: Int, _ lhs: Int, _ rhs: Int, outTh
     return maybeUnbox(result)
 }
 
-enum RuntimePrimitiveCompareKind {
-    case int
-    case long
-    case uint
-    case ulong
-    case boolean
-    case char
-    case float
-    case double
+enum RuntimePrimitiveCompareKind: Int32 {
+    case int = 0
+    case long = 1
+    case uint = 2
+    case ulong = 3
+    case boolean = 4
+    case char = 5
+    case float = 6
+    case double = 7
 }
 
 private enum RuntimeComparableScalarValue {
@@ -324,20 +323,17 @@ private func runtimePrimitiveIntValue(_ raw: Int) -> Int {
 
 @inline(__always)
 private func runtimePrimitiveFloatValue(_ raw: Int, kind: RuntimePrimitiveCompareKind) -> Double {
-    guard let pointer = UnsafeMutableRawPointer(bitPattern: raw) else {
-        return kind == .float ? Double(kk_bits_to_float(raw)) : kk_bits_to_double(raw)
-    }
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: pointer))
-    }
-    guard isObjectPointer else {
-        return kind == .float ? Double(kk_bits_to_float(raw)) : kk_bits_to_double(raw)
-    }
-    if let floatBox = tryCast(pointer, to: RuntimeFloatBox.self) {
-        return Double(floatBox.value)
-    }
-    if let doubleBox = tryCast(pointer, to: RuntimeDoubleBox.self) {
-        return doubleBox.value
+    if let pointer = UnsafeMutableRawPointer(bitPattern: raw),
+       runtimeStorage.withGCLock({ state in
+           state.objectPointers.contains(UInt(bitPattern: pointer))
+       })
+    {
+        if let floatBox = tryCast(pointer, to: RuntimeFloatBox.self) {
+            return Double(floatBox.value)
+        }
+        if let doubleBox = tryCast(pointer, to: RuntimeDoubleBox.self) {
+            return doubleBox.value
+        }
     }
     return kind == .float ? Double(kk_bits_to_float(raw)) : kk_bits_to_double(raw)
 }

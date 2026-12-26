@@ -1,6 +1,86 @@
+import Dispatch
 import Foundation
 @testable import Runtime
 import Testing
+
+// These deliberately unregistered contexts run the actual production cache
+// algorithm with their own locks, keys and scalar values.
+private final class DelegatedPropertyCacheFixture: RuntimeDelegatedPropertyStubCacheContext, @unchecked Sendable {
+    private let reservation = NSLock()
+    private let metadata = NSLock()
+    private var values: [String: Int] = [:]
+    private var factories = 0
+    private let seed: Int
+
+    init(seed: Int) { self.seed = seed }
+
+    func withReservation<R>(_ body: () -> R) -> R {
+        reservation.lock()
+        defer { reservation.unlock() }
+        return body()
+    }
+
+    func lookup(_ key: String) -> Int? {
+        metadata.lock()
+        defer { metadata.unlock() }
+        return values[key]
+    }
+
+    func insert(_ value: Int, for key: String) -> Int {
+        metadata.lock()
+        defer { metadata.unlock() }
+        values[key] = value
+        return value
+    }
+
+    // Called only by the factory while the reservation is held.
+    func makeValue() -> Int {
+        factories += 1
+        return seed + factories
+    }
+
+    var factoryCount: Int { withReservation { factories } }
+}
+
+@Suite
+struct RuntimeDelegatedPropertyCacheContextTests {
+    @Test
+    func independentContextsPreserveIdentityNamespacesAndTeardown() {
+        var first: DelegatedPropertyCacheFixture? = DelegatedPropertyCacheFixture(seed: 0)
+        weak var firstOwner = first
+        let second = DelegatedPropertyCacheFixture(seed: 100)
+        func use(_ context: DelegatedPropertyCacheFixture, local: Bool = false, identity: String) -> Int {
+            context.getOrCreate(identity: identity, local: local) { context.makeValue() }
+        }
+        if let first {
+            #expect(use(first, identity: "member:p") == 1)
+            #expect(use(first, identity: "member:p") == 1)
+            #expect(use(first, local: true, identity: "member:p") == 2)
+            #expect(use(first, identity: "getter:p") == 3)
+            #expect(use(first, local: true, identity: "member:p") == 2)
+            #expect(first.factoryCount == 3)
+        }
+        #expect(use(second, identity: "member:p") == 101)
+        #expect(use(second, local: true, identity: "member:p") == 102)
+        first = nil
+        #expect(firstOwner == nil)
+        #expect(use(second, identity: "member:p") == 101)
+        #expect(second.factoryCount == 2)
+    }
+
+    @Test
+    func concurrentSameIdentityCreatesExactlyOneValuePerContext() {
+        let first = DelegatedPropertyCacheFixture(seed: 0)
+        let second = DelegatedPropertyCacheFixture(seed: 100)
+        DispatchQueue.concurrentPerform(iterations: 32) { i in
+            let context = i.isMultiple(of: 2) ? first : second
+            let expected = i.isMultiple(of: 2) ? 1 : 101
+            #expect(context.getOrCreate(identity: "shared") { context.makeValue() } == expected)
+        }
+        #expect(first.factoryCount == 1)
+        #expect(second.factoryCount == 1)
+    }
+}
 
 @Suite(.serialized)
 struct RuntimeDelegatedPropertyStubCacheTests {
@@ -15,6 +95,19 @@ struct RuntimeDelegatedPropertyStubCacheTests {
         let second = kk_kproperty_stub_create_cached(nameRaw, returnTypeRaw, identityRaw)
 
         #expect(first == second)
+    }
+
+    @Test
+    func typedAndPlainStubsShareIdentityButLocalStubIsSeparate() {
+        let identity = makeStringRaw("test-delegated-shared-\(UUID().uuidString)")
+        let name = makeStringRaw("value")
+        let returnType = makeStringRaw("String")
+        let plain = kk_kproperty_stub_create_cached(name, returnType, identity)
+        let typed = kk_kproperty_stub_create_cached_typed(name, returnType, identity, 0, 1, 0)
+        let local = kk_kproperty_stub_create_local(name, returnType, identity, 0)
+        #expect(plain == typed)
+        #expect(local != plain)
+        #expect(kk_kproperty_stub_create_local(name, returnType, identity, 0) == local)
     }
 
     private func makeStringRaw(_ value: String) -> Int {

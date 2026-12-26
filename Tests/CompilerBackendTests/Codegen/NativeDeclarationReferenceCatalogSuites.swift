@@ -165,12 +165,23 @@ struct NativeFunctionDemandDeclarationTests {
             rows: [(owned, "kk_global_root_slot_collision")], interner: interner
         ).supportsDemandDeclarations)
 
+        let longName = "kk_fn_" + String(repeating: "é", count: 48)
         let utf8Catalog = NativeEmitter.FunctionDeclarationCatalog(
-            rows: [(owned, "kk_fn_é"), (demanded, "kk_fn_e\u{301}")], interner: interner
+            rows: [(owned, "kk_fn_é"), (demanded, "kk_fn_e\u{301}"), (unused, longName)], interner: interner
         )
         #expect(utf8Catalog.supportsDemandDeclarations)
         #expect(utf8Catalog.symbol(named: "kk_fn_é") == owned.symbol)
         #expect(utf8Catalog.symbol(named: "kk_fn_e\u{301}") == demanded.symbol)
+        #expect(utf8Catalog.symbol(named: longName) == unused.symbol)
+        #expect(utf8Catalog.symbol(named: longName + "\0ignored") == unused.symbol)
+        #expect(utf8Catalog.symbol(named: longName + "missing") == nil)
+
+        let cNameCollision = NativeEmitter.FunctionDeclarationCatalog(
+            rows: [(owned, "kk_fn_same\0first"), (demanded, "kk_fn_same\0second")], interner: interner
+        )
+        #expect(!cNameCollision.supportsDemandDeclarations)
+        #expect(cNameCollision.symbol(named: "kk_fn_same") == demanded.symbol)
+        #expect(cNameCollision.symbol(named: "kk_fn_same\0other") == demanded.symbol)
 
         enum DeclarationFailure: Error { case allocation }
         let failing = NativeEmitter.InternalFunctionAccess.demand(

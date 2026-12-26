@@ -45,7 +45,7 @@ struct SequenceRightReductionRoutingTests {
             #expect(instructions.isEmpty)
             #expect(lowerer.unresolvedSyntheticMemberCallee(
                 memberName: name, receiverExpr: receiver, receiverType: receiverType,
-                argumentCount: 1, sourceArgumentCount: 1, sema: fixture.sema, interner: interner
+                argumentCount: 1, sema: fixture.sema, interner: interner
             ) == nil)
         }
 
@@ -53,7 +53,7 @@ struct SequenceRightReductionRoutingTests {
         fixture.bindings.markCollectionExpr(markedIterable)
         let compatible = try #require(lowerer.unresolvedSyntheticMemberCallee(
             memberName: name, receiverExpr: markedIterable, receiverType: fixture.types.anyType,
-            argumentCount: 1, sourceArgumentCount: 1, sema: fixture.sema, interner: interner
+            argumentCount: 1, sema: fixture.sema, interner: interner
         ))
         let abi = try #require(RuntimeABISpec.byName[interner.resolve(compatible)])
         #expect(abi.parameters.count == 4)

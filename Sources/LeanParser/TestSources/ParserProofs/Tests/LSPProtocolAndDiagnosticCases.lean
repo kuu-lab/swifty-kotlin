@@ -1,7 +1,6 @@
 import ParserProofs.LSPProtocolPlans
 import ParserProofs.Runtime.DiagnosticOrder
 import ParserProofs.Runtime.LSPCodeToHover
-import ParserProofs.Runtime.LSPDiagnosticsRuntime
 import ParserProofs.Runtime.LSPDocumentAndCodeActionRuntime
 
 section

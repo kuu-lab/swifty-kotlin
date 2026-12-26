@@ -48,6 +48,20 @@ extension JVMBackendTests {
     func precompiledMutableListIteratorLinksAgainstOwnStdlib() throws {
         let stdlib = try ownStdlibLibrary()
         try withWorkspace { root in
+            let mutableFixture = "mutableListIteratorCoreMetadata.kt"
+            let mutableFixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let mutableSource = try String(contentsOf: mutableFixtures.appendingPathComponent(mutableFixture), encoding: .utf8)
+            let mutableExpected = try String(contentsOf: mutableFixtures.appendingPathComponent("mutableListIteratorCoreMetadata.out"), encoding: .utf8)
+            try mutableSource.write(to: root.appendingPathComponent(mutableFixture), atomically: true, encoding: .utf8)
+            let mutableJar = root.appendingPathComponent("mutable-list-iterator-core.jar").path
+            let mutableCompilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", stdlib.path, mutableFixture, "-d", mutableJar], root: root)
+            try #require(mutableCompilation.exitCode == 0, "\(mutableCompilation.stderr)")
+            let mutableRun = try java(["-Xverify:all", "-cp", mutableJar + ":" + stdlib.path, "MutableListIteratorCoreMetadataKt"])
+            #expect(mutableRun.exitCode == 0, "\(mutableRun.stderr)")
+            #expect(mutableRun.stderr.isEmpty)
+            #expect(mutableRun.stdout == mutableExpected)
             let source = """
             class Cursor(source: MutableListIterator<Int>) : MutableListIterator<Int> by source
             class Entry(override val key: Int, private var stored: Int) : MutableMap.MutableEntry<Int, Int> {

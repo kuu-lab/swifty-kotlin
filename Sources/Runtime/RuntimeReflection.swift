@@ -327,6 +327,22 @@ private func runtimeAssociatedObjectHandle(from arguments: [String]) -> Int {
     return runtimeNullSentinelInt
 }
 
+private func runtimeRegisterClassAnnotation(
+    _ typeToken: Int, _ fqNameRaw: Int, _ argsEncodedRaw: Int, _ argCount: Int, _ factory: Int,
+    readEncodedWhenEmpty: Bool
+) -> Int {
+    let fqName = extractString(from: UnsafeMutableRawPointer(bitPattern: fqNameRaw)) ?? "Unknown"
+    guard runtimeShouldExposeAnnotation(fqName: fqName) else { return 0 }
+    var encoded = ""
+    if readEncodedWhenEmpty || argCount > 0 {
+        encoded = extractString(from: UnsafeMutableRawPointer(bitPattern: argsEncodedRaw)) ?? ""
+    }
+    let record = RuntimeAnnotationRecord(annotationFQName: fqName,
+        arguments: argCount > 0 && !encoded.isEmpty ? encoded.components(separatedBy: "|") : [], factory: factory)
+    runtimeKClassMetadataRegistry.appendAnnotations(typeToken: typeToken, annotations: [record])
+    return 0
+}
+
 @_cdecl("__kk_kclass_register_single_annotation")
 public func __kk_kclass_register_single_annotation(
     _ typeToken: Int,
@@ -334,35 +350,14 @@ public func __kk_kclass_register_single_annotation(
     _ argsEncodedRaw: Int,
     _ argCount: Int
 ) -> Int {
-    let fqName = extractString(from: UnsafeMutableRawPointer(bitPattern: fqNameRaw)) ?? "Unknown"
-    guard runtimeShouldExposeAnnotation(fqName: fqName) else {
-        return 0
-    }
-
-    var arguments: [String] = []
-    if argCount > 0,
-       let argsEncoded = extractString(from: UnsafeMutableRawPointer(bitPattern: argsEncodedRaw)),
-       !argsEncoded.isEmpty
-    {
-        arguments = argsEncoded.components(separatedBy: "|")
-    }
-
-    let record = RuntimeAnnotationRecord(annotationFQName: fqName, arguments: arguments)
-    runtimeKClassMetadataRegistry.appendAnnotations(typeToken: typeToken, annotations: [record])
-    return 0
+    runtimeRegisterClassAnnotation(typeToken, fqNameRaw, argsEncodedRaw, argCount, 0, readEncodedWhenEmpty: false)
 }
 
 @_cdecl("__kk_kclass_register_annotation_factory")
 public func __kk_kclass_register_annotation_factory(
     _ typeToken: Int, _ fqNameRaw: Int, _ argsEncodedRaw: Int, _ argCount: Int, _ factory: Int
 ) -> Int {
-    let fqName = extractString(from: UnsafeMutableRawPointer(bitPattern: fqNameRaw)) ?? "Unknown"
-    guard runtimeShouldExposeAnnotation(fqName: fqName) else { return 0 }
-    let encoded = extractString(from: UnsafeMutableRawPointer(bitPattern: argsEncodedRaw)) ?? ""
-    let record = RuntimeAnnotationRecord(annotationFQName: fqName,
-        arguments: argCount > 0 && !encoded.isEmpty ? encoded.components(separatedBy: "|") : [], factory: factory)
-    runtimeKClassMetadataRegistry.appendAnnotations(typeToken: typeToken, annotations: [record])
-    return 0
+    runtimeRegisterClassAnnotation(typeToken, fqNameRaw, argsEncodedRaw, argCount, factory, readEncodedWhenEmpty: true)
 }
 
 private func runtimeKFunctionBox(from raw: Int) -> RuntimeKFunctionBox? {
@@ -705,23 +700,34 @@ public func __kk_kfunction_get_type(_ kfunctionRaw: Int) -> Int {
 }
 
 
-func __kk_kfunction_call_0(
+private func runtimeKFunctionValidatedCallBox(
     _ kfunctionRaw: Int,
+    expectedArity: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
-) -> Int {
+) -> RuntimeKFunctionBox? {
     guard let box = runtimeKFunctionBox(from: kfunctionRaw) else {
         outThrown?.pointee = runtimeAllocateIllegalArgumentException(
             message: "Invalid KFunction handle.")
-        return runtimeNullSentinelInt
+        return nil
     }
-    guard box.arity == 0 else {
+    guard box.arity == expectedArity else {
         outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-            message: "KFunction expects \(box.arity) argument(s) but call() was invoked with 0.")
-        return runtimeNullSentinelInt
+            message: "KFunction expects \(box.arity) argument(s) but call() was invoked with \(expectedArity).")
+        return nil
     }
     guard box.fnPtr != 0 else {
         outThrown?.pointee = runtimeAllocateUnsupportedOperationException(
             message: "KFunction has no callable function pointer.")
+        return nil
+    }
+    return box
+}
+
+func __kk_kfunction_call_0(
+    _ kfunctionRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    guard let box = runtimeKFunctionValidatedCallBox(kfunctionRaw, expectedArity: 0, outThrown) else {
         return runtimeNullSentinelInt
     }
     if box.closureRaw != 0 {
@@ -739,19 +745,7 @@ func __kk_kfunction_call_1(
     _ arg: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    guard let box = runtimeKFunctionBox(from: kfunctionRaw) else {
-        outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-            message: "Invalid KFunction handle.")
-        return runtimeNullSentinelInt
-    }
-    guard box.arity == 1 else {
-        outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-            message: "KFunction expects \(box.arity) argument(s) but call() was invoked with 1.")
-        return runtimeNullSentinelInt
-    }
-    guard box.fnPtr != 0 else {
-        outThrown?.pointee = runtimeAllocateUnsupportedOperationException(
-            message: "KFunction has no callable function pointer.")
+    guard let box = runtimeKFunctionValidatedCallBox(kfunctionRaw, expectedArity: 1, outThrown) else {
         return runtimeNullSentinelInt
     }
     if box.closureRaw != 0 {
@@ -770,19 +764,7 @@ func __kk_kfunction_call_2(
     _ arg2: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    guard let box = runtimeKFunctionBox(from: kfunctionRaw) else {
-        outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-            message: "Invalid KFunction handle.")
-        return runtimeNullSentinelInt
-    }
-    guard box.arity == 2 else {
-        outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-            message: "KFunction expects \(box.arity) argument(s) but call() was invoked with 2.")
-        return runtimeNullSentinelInt
-    }
-    guard box.fnPtr != 0 else {
-        outThrown?.pointee = runtimeAllocateUnsupportedOperationException(
-            message: "KFunction has no callable function pointer.")
+    guard let box = runtimeKFunctionValidatedCallBox(kfunctionRaw, expectedArity: 2, outThrown) else {
         return runtimeNullSentinelInt
     }
     if box.closureRaw != 0 {
@@ -802,19 +784,7 @@ func __kk_kfunction_call_3(
     _ arg3: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    guard let box = runtimeKFunctionBox(from: kfunctionRaw) else {
-        outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-            message: "Invalid KFunction handle.")
-        return runtimeNullSentinelInt
-    }
-    guard box.arity == 3 else {
-        outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-            message: "KFunction expects \(box.arity) argument(s) but call() was invoked with 3.")
-        return runtimeNullSentinelInt
-    }
-    guard box.fnPtr != 0 else {
-        outThrown?.pointee = runtimeAllocateUnsupportedOperationException(
-            message: "KFunction has no callable function pointer.")
+    guard let box = runtimeKFunctionValidatedCallBox(kfunctionRaw, expectedArity: 3, outThrown) else {
         return runtimeNullSentinelInt
     }
     if box.closureRaw != 0 {
@@ -875,24 +845,20 @@ func __kk_kfunction_call_vararg(
 
 
 func runtimeKTypeProjectionToString(_ box: RuntimeKTypeProjectionBox) -> String {
-    if box.variance == nil {
-        return "*"
-    }
+    guard let variance = box.variance else { return "*" }
     let typeString: String
     if box.typeRaw == 0 || box.typeRaw == runtimeNullSentinelInt {
         typeString = "kotlin.Any"
     } else {
         typeString = runtimeKTypeToString(raw: box.typeRaw)
     }
-    switch box.variance {
+    switch variance {
     case .in:
         return "in \(typeString)"
     case .out:
         return "out \(typeString)"
     case .invariant:
         return typeString
-    case nil:
-        return "*"
     }
 }
 

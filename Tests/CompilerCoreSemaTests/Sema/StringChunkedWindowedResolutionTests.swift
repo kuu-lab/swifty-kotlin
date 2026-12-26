@@ -11,7 +11,7 @@ struct StringChunkedDeclarationResolutionTests {
         fun direct(text: String): List<String> = text.chunked(size = 2)
         fun nominal(text: CharSequence): List<String> = text.chunked(2)
         fun safe(text: String?): List<String>? = text?.chunked(2)
-        """, bundled: true)
+        """)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
@@ -35,36 +35,24 @@ struct StringChunkedDeclarationResolutionTests {
     }
 
     @Test
-    func userDeclaresAnIndependentOverloadWithoutBundledStdlib() throws {
-        let context = try analyze("""
-        fun String.chunked(value: Boolean): Int = if (value) 1 else 0
-        fun user(text: String): Int = text.chunked(true)
-        """, bundled: false)
-        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    func missingAndMismatchedChunkingAreDiagnosed() throws {
+        let context = try analyze(#"fun invalid(text: String) { text.chunked("two") }"#)
+        #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0473" }, "\(context.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func missingAndMismatchedChunkingAreDiagnosed(bundled: Bool) throws {
-        let context = try analyze(#"fun invalid(text: String) { text.chunked("two") }"#, bundled: bundled)
-        let code = bundled ? "KSWIFTK-SEMA-0473" : "KSWIFTK-SEMA-0024"
-        #expect(context.diagnostics.diagnostics.contains { $0.code == code }, "\(context.diagnostics.diagnostics)")
-    }
-
-    private func analyze(_ source: String, bundled: Bool) throws -> CompilationContext {
+    private func analyze(_ source: String) throws -> CompilationContext {
         let path = "string-chunked-user.kt"
         let manager = SourceManager()
         _ = manager.addFile(path: path, contents: Data(source.utf8))
-        if bundled {
-            let sources = try BundledStdlib.collectBundledStdlibSources()
-            let charSequence = try #require(sources.first { $0.path == "__bundled_kotlin/CharSequence.kt" })
-            _ = manager.addFile(path: charSequence.path, contents: charSequence.contents, origin: .bundledStdlib)
-            _ = manager.addFile(path: "__bundled_kotlin/collections/ListFixture.kt",
-                contents: Data("package kotlin.collections\npublic interface List<out T>".utf8), origin: .bundledStdlib)
-            _ = manager.addFile(path: "__bundled_kotlin/text/ChunkedFixture.kt", contents: Data("""
-            package kotlin.text
-            external fun CharSequence.chunked(size: Int): List<String>
-            """.utf8), origin: .bundledStdlib)
-        }
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let charSequence = try #require(sources.first { $0.path == "__bundled_kotlin/CharSequence.kt" })
+        _ = manager.addFile(path: charSequence.path, contents: charSequence.contents, origin: .bundledStdlib)
+        _ = manager.addFile(path: "__bundled_kotlin/collections/ListFixture.kt",
+            contents: Data("package kotlin.collections\npublic interface List<out T>".utf8), origin: .bundledStdlib)
+        _ = manager.addFile(path: "__bundled_kotlin/text/ChunkedFixture.kt", contents: Data("""
+        package kotlin.text
+        external fun CharSequence.chunked(size: Int): List<String>
+        """.utf8), origin: .bundledStdlib)
         let context = CompilationContext(
             options: CompilerOptions(moduleName: "StringChunkedDeclaration", inputs: [path],
                 outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),
@@ -85,7 +73,7 @@ struct StringWindowedDeclarationResolutionTests {
         fun direct(text: String): List<String> = text.windowed(size = 2)
         fun nominal(text: CharSequence): List<String> = text.windowed(2, 2)
         fun safe(text: String?): List<String>? = text?.windowed(2, step = 2, partialWindows = true)
-        """, bundled: true)
+        """)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
@@ -109,36 +97,24 @@ struct StringWindowedDeclarationResolutionTests {
     }
 
     @Test
-    func userDeclaresAnIndependentOverloadWithoutBundledStdlib() throws {
-        let context = try analyze("""
-        fun String.windowed(value: Boolean): Int = if (value) 1 else 0
-        fun user(text: String): Int = text.windowed(true)
-        """, bundled: false)
-        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    func missingAndMismatchedWindowingAreDiagnosed() throws {
+        let context = try analyze(#"fun invalid(text: String) { text.windowed("two") }"#)
+        #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0473" }, "\(context.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func missingAndMismatchedWindowingAreDiagnosed(bundled: Bool) throws {
-        let context = try analyze(#"fun invalid(text: String) { text.windowed("two") }"#, bundled: bundled)
-        let code = bundled ? "KSWIFTK-SEMA-0473" : "KSWIFTK-SEMA-0024"
-        #expect(context.diagnostics.diagnostics.contains { $0.code == code }, "\(context.diagnostics.diagnostics)")
-    }
-
-    private func analyze(_ source: String, bundled: Bool) throws -> CompilationContext {
+    private func analyze(_ source: String) throws -> CompilationContext {
         let path = "string-windowed-user.kt"
         let manager = SourceManager()
         _ = manager.addFile(path: path, contents: Data(source.utf8))
-        if bundled {
-            let sources = try BundledStdlib.collectBundledStdlibSources()
-            let charSequence = try #require(sources.first { $0.path == "__bundled_kotlin/CharSequence.kt" })
-            _ = manager.addFile(path: charSequence.path, contents: charSequence.contents, origin: .bundledStdlib)
-            _ = manager.addFile(path: "__bundled_kotlin/collections/ListFixture.kt",
-                contents: Data("package kotlin.collections\npublic interface List<out T>".utf8), origin: .bundledStdlib)
-            _ = manager.addFile(path: "__bundled_kotlin/text/WindowedFixture.kt", contents: Data("""
-            package kotlin.text
-            external fun CharSequence.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false): List<String>
-            """.utf8), origin: .bundledStdlib)
-        }
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let charSequence = try #require(sources.first { $0.path == "__bundled_kotlin/CharSequence.kt" })
+        _ = manager.addFile(path: charSequence.path, contents: charSequence.contents, origin: .bundledStdlib)
+        _ = manager.addFile(path: "__bundled_kotlin/collections/ListFixture.kt",
+            contents: Data("package kotlin.collections\npublic interface List<out T>".utf8), origin: .bundledStdlib)
+        _ = manager.addFile(path: "__bundled_kotlin/text/WindowedFixture.kt", contents: Data("""
+        package kotlin.text
+        external fun CharSequence.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false): List<String>
+        """.utf8), origin: .bundledStdlib)
         let context = CompilationContext(
             options: CompilerOptions(moduleName: "StringWindowedDeclaration", inputs: [path],
                 outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),

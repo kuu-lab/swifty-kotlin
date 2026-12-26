@@ -106,6 +106,84 @@ struct ExtensionPropertyLexicalScopeTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
+    @Test(arguments: [
+        "package consumer", "import left.probeValue as chosen", "import left.probeValue",
+        "import left.*", "package left",
+    ])
+    func extensionPropertyWritesRespectLexicalImports(directive: String) throws {
+        try assertExtensionPropertyWrites(
+            directive: directive, propertyName: "probeValue",
+            shouldResolve: directive != "package consumer" && !directive.contains("as chosen")
+        )
+    }
+
+    @Test
+    func aliasedExtensionPropertyWritesRemainVisible() throws {
+        try assertExtensionPropertyWrites(
+            directive: "import left.probeValue as chosen", propertyName: "chosen", shouldResolve: true
+        )
+    }
+
+    private func assertExtensionPropertyWrites(
+        directive: String, propertyName: String, shouldResolve: Bool
+    ) throws {
+        let ctx = makeContextFromSources([
+            """
+            package left
+            var String.probeValue: Int
+                get() = 7
+                set(value) {}
+            """,
+            """
+            \(directive)
+            fun direct() { "text".\(propertyName) = 1 }
+            fun safe(value: String?) { value?.\(propertyName) = 2 }
+            fun compound() { "text".\(propertyName) += 3 }
+            """,
+        ], includeStdlib: false)
+        try? runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let property = try #require(ctx.symbol("left.probeValue"))
+        let setter = try #require(sema.symbols.extensionPropertySetterAccessor(for: property))
+        let ast = try #require(ctx.ast)
+        let assignments = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+            switch expr {
+            case let .memberAssign(_, name, _, _), let .safeMemberAssign(_, name, _, _):
+                return ctx.interner.resolve(name) == propertyName ? ExprID(rawValue: Int32(index)) : nil
+            default:
+                return nil
+            }
+        }
+        #expect(assignments.count == 2)
+        if shouldResolve {
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            for assignment in assignments {
+                #expect(sema.bindings.callBinding(for: assignment)?.chosenCallee == setter)
+            }
+        } else {
+            #expect(ctx.diagnostics.hasError, "Unimported and renamed setters must not resolve")
+            for assignment in assignments {
+                #expect(sema.bindings.callBinding(for: assignment)?.chosenCallee != setter)
+            }
+        }
+    }
+
+    @Test
+    func memberExtensionPropertyWritesKeepTheirDispatchReceiver() throws {
+        let ctx = makeContextFromSource("""
+            class Owner {
+                var String.memberProbe: Int
+                    get() = 1
+                    set(value) {}
+                fun direct() { "text".memberProbe = 2 }
+                fun safe(value: String?) { value?.memberProbe = 3 }
+                fun compound() { "text".memberProbe += 4 }
+            }
+            """, includeStdlib: false)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
     private func propertyReadExprIDs(named name: String, ast: ASTModule, interner: StringInterner) -> [ExprID] {
         ast.arena.exprs.enumerated().compactMap { index, expr in
             switch expr {

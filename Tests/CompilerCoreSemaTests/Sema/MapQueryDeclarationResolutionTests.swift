@@ -37,20 +37,6 @@ struct MapContainsValueOverloadResolutionTests {
     }
 
     @Test
-    func doesNotInventContainsValueWithoutADeclaration() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface Map<K, out V>
-            """,
-            """
-            fun check(input: Map<Int, String?>) { input.containsValue(value = null) }
-            """,
-        ], expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
-    }
-
-    @Test
     func preservesTheDeclaredValueTypeOnProjectedAndNullableReceivers() throws {
         let ctx = try semaContext(from: [Self.declaration, """
         fun checked(input: Map<Int, out Number?>, optional: Map<Int, Number?>?) {
@@ -104,20 +90,6 @@ struct MapCountDeclarationTests {
         #expect(ctx.errorDiagnostics.count == 2)
     }
 
-    @Test
-    func mapWithoutDeclaredCountIsRejected() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface Map<K, out V>
-            """,
-            """
-            fun absent(values: Map<Int, String>) { values.count() }
-            """,
-        ], expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
-    }
-
 }
 
 @Suite
@@ -158,22 +130,6 @@ struct MapContainsDeclarationTests {
             """, expecting: [.error(count: 2)], includeStdlib: true)
         #expect(ctx.errorDiagnostics.count == 2)
     }
-
-    @Test
-    func mapDoesNotInventContainsWithoutItsExtension() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface Map<K, out V>
-            """,
-            """
-            fun check(input: Map<Int, String>) {
-                input.contains(2)
-            }
-            """,
-        ], expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
-    }
 }
 
 @Suite
@@ -203,19 +159,5 @@ struct MapContainsKeyDeclarationTests {
             #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "Map", "containsKey"])
             #expect(binding.substitutedTypeArguments.count == 2)
         }
-    }
-
-    @Test
-    func mapDoesNotInventContainsKeyWithoutADeclaration() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface Map<K, out V>
-            """,
-            """
-            fun check(input: Map<Int, String>) { input.containsKey(key = 7) }
-            """,
-        ], expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
     }
 }

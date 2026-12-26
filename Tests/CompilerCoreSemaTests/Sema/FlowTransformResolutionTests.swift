@@ -187,5 +187,32 @@ struct FlowTransformResolutionTests {
         })
     }
 
+    @Test func collectBindsBothDeclaredCollectorForms() throws {
+        let ctx = try semaContext(from: """
+        import kotlinx.coroutines.flow.Flow
+        import kotlinx.coroutines.flow.FlowCollector
+        import kotlinx.coroutines.flow.collect
+        import kotlinx.coroutines.flow.collect as observe
+
+        class Recorder : FlowCollector<Int> {
+            override suspend fun emit(value: Int) {}
+        }
+        suspend fun callback(value: Int) {}
+        suspend fun witness(source: Flow<Int>, nullable: Flow<Int>?) {
+            source.collect(collector = Recorder())
+            source.collect(collector = ::callback)
+            nullable?.observe { _: Int -> }
+        }
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
+        let sema = try #require(ctx.sema)
+        let qualifiedName = ["kotlinx", "coroutines", "flow", "collect"].map(ctx.interner.intern)
+        let calls = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == qualifiedName
+        }
+        #expect(calls.count == 3)
+        #expect(Set(calls.map(\.chosenCallee)).count == 2)
+        #expect(calls.allSatisfy { $0.parameterMapping == [0: 0] })
+    }
+
 }
 #endif

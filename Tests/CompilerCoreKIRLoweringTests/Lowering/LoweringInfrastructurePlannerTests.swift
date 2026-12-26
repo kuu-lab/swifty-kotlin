@@ -142,6 +142,110 @@ struct LoweringFeatureRescanTests {
     }
 
     @Test
+    func testTrackedAppendOnlyFeatureScanAndTransformFallbackMatchFullScan() throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let sharedCallee = interner.intern("shared")
+        let addedCallee = interner.intern("added")
+        let (module, _) = makeModule(
+            body: [.call(callee: sharedCallee, arguments: [], result: nil, canThrow: false), .returnUnit],
+            interner: interner, arena: arena
+        )
+        guard case let .function(template)? = arena.declarations.last else {
+            Issue.record("Expected a function declaration")
+            return
+        }
+        let value = KIRExprID(rawValue: 0)
+        func function(
+            body: [KIRInstruction], params: [KIRParameter] = [],
+            flagged: Bool = false
+        ) -> KIRFunction {
+            // Duplicate symbols must still contribute by declaration, not by symbol.
+            KIRFunction(symbol: template.symbol, name: template.name, params: params,
+                        returnType: template.returnType, body: body, isSuspend: flagged,
+                        isInline: flagged, isTailrec: flagged)
+        }
+        func assertMatchesFullScan() {
+            module.invalidateFeatureScanForTrackedArenaChange()
+            module.ensureFeaturesScanned()
+            let features = module.features
+            let callees = module.usedCallees
+            module.scanFeatures()
+            #expect(module.features == features)
+            #expect(module.usedCallees == callees)
+        }
+
+        module.scanFeatures()
+        _ = arena.appendDecl(.global(KIRGlobal(symbol: template.symbol, type: template.returnType)))
+        _ = arena.appendDecl(.function(function(body: [], params: [
+            KIRParameter(symbol: template.symbol, type: template.returnType),
+        ])))
+        assertMatchesFullScan()
+        #expect(!module.features.contains(.hasNonTerminatedFunction))
+        #expect(module.usedCallees == [sharedCallee])
+
+        _ = arena.appendDecl(.function(function(body: [])))
+        assertMatchesFullScan()
+        #expect(module.features.contains(.hasNonTerminatedFunction))
+
+        _ = arena.appendDecl(.function(function(body: [
+            .beginBlock,
+            .binary(op: .add, lhs: value, rhs: value, result: value),
+            .unary(op: .not, operand: value, result: value),
+            .nullAssert(operand: value, result: value),
+            .call(callee: sharedCallee, arguments: [], result: nil, canThrow: false),
+            .virtualCall(callee: addedCallee, receiver: value, arguments: [],
+                         result: nil, canThrow: false, dispatch: .vtable(slot: 0)),
+            .returnUnit,
+        ], flagged: true)))
+        assertMatchesFullScan()
+        #expect(module.features.rawValue == 0xff)
+        #expect(module.usedCallees == [sharedCallee, addedCallee])
+
+        // Even a no-op transform conservatively invalidates append-only reuse
+        // on the next tracked invalidation; its existing feature revision
+        // contract is unchanged.
+        let revision = arena.featureScanInputsRevision
+        arena.transformFunctions { $0 }
+        #expect(arena.featureScanInputsRevision == revision)
+        _ = arena.appendDecl(.function(function(body: [.returnUnit])))
+        assertMatchesFullScan()
+
+        // Exercise the parallel storage path too. Removing the last producer
+        // of a feature/callee cannot be handled by a stale prefix union.
+        arena.isParallelTransformActive = true
+        arena.transformFunctions { original in
+            KIRFunction(symbol: original.symbol, name: original.name, params: original.params,
+                        returnType: original.returnType, body: [.returnUnit],
+                        isSuspend: false, isInline: false)
+        }
+        arena.isParallelTransformActive = false
+        assertMatchesFullScan()
+        #expect(module.features.isEmpty)
+        #expect(module.usedCallees.isEmpty)
+
+        // A public full scan inside a serial transform observes only the
+        // declarations written so far. Later writes in the same invocation
+        // must also make that prefix ineligible for append-only reuse.
+        var scannedDuringTransform = false
+        arena.transformFunctions { original in
+            if !scannedDuringTransform {
+                module.scanFeatures()
+                scannedDuringTransform = true
+            }
+            return KIRFunction(
+                symbol: original.symbol, name: original.name, params: original.params,
+                returnType: original.returnType,
+                body: [.call(callee: addedCallee, arguments: [], result: nil, canThrow: false), .returnUnit],
+                isSuspend: false, isInline: true
+            )
+        }
+        assertMatchesFullScan()
+        #expect(module.features.contains(.hasInlineFunction))
+        #expect(module.usedCallees == [addedCallee])
+    }
+
+    @Test
     func testInvalidateFeatureScanForcesRescan() {
         let interner = StringInterner()
         let arena = KIRArena()

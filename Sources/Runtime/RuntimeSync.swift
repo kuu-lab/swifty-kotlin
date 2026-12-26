@@ -251,6 +251,15 @@ private func runtimeSyncContinuationIsCancelled(_ continuation: Int) -> Bool {
     return job.cancellationSnapshot()
 }
 
+private func runtimeSyncHandle<T: AnyObject>(
+    _ handle: Int, as _: T.Type, _ caller: StaticString, _ kind: StaticString
+) -> T {
+    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
+        invalidContainerPanic(caller, kind)
+    }
+    return Unmanaged<T>.fromOpaque(ptr).takeUnretainedValue()
+}
+
 @_cdecl("__kk_mutex_create")
 public func __kk_mutex_create() -> Int {
     let mutex = RuntimeMutexHandle()
@@ -263,20 +272,14 @@ public func __kk_mutex_create() -> Int {
 
 @_cdecl("kk_mutex_lock")
 public func kk_mutex_lock(_ handle: Int, _ continuation: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_mutex_lock received invalid mutex handle")
-    }
-    let mutex = Unmanaged<RuntimeMutexHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let mutex = runtimeSyncHandle(handle, as: RuntimeMutexHandle.self, "kk_mutex_lock", "mutex")
     return mutex.lockSync(continuation: continuation)
 }
 
 @_cdecl("kk_mutex_unlock")
 public func kk_mutex_unlock(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_mutex_unlock received invalid mutex handle")
-        }
-        let mutex = Unmanaged<RuntimeMutexHandle>.fromOpaque(ptr).takeUnretainedValue()
+        let mutex = runtimeSyncHandle(handle, as: RuntimeMutexHandle.self, "kk_mutex_unlock", "mutex")
         let thrown = mutex.unlock()
         if thrown != 0 {
             runtimeSetThrown(outThrown, thrown)
@@ -297,10 +300,7 @@ public func __kk_mutex_lock_owner(
     _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_mutex_lock_owner received invalid mutex handle")
-        }
-        let mutex = Unmanaged<RuntimeMutexHandle>.fromOpaque(ptr).takeUnretainedValue()
+        let mutex = runtimeSyncHandle(handle, as: RuntimeMutexHandle.self, "__kk_mutex_lock_owner", "mutex")
         return mutex.lockSync(
             continuation: continuation,
             owner: runtimeMutexNormalizeOwner(owner),
@@ -316,10 +316,7 @@ public func __kk_mutex_unlock_owner(
     _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_mutex_unlock_owner received invalid mutex handle")
-        }
-        let mutex = Unmanaged<RuntimeMutexHandle>.fromOpaque(ptr).takeUnretainedValue()
+        let mutex = runtimeSyncHandle(handle, as: RuntimeMutexHandle.self, "__kk_mutex_unlock_owner", "mutex")
         let thrown = mutex.unlock(expectedOwner: runtimeMutexNormalizeOwner(owner))
         if thrown != 0 {
             runtimeSetThrown(outThrown, thrown)
@@ -330,10 +327,7 @@ public func __kk_mutex_unlock_owner(
 
 @_cdecl("__kk_mutex_tryLock")
 public func __kk_mutex_tryLock(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_mutex_tryLock received invalid mutex handle")
-    }
-    let mutex = Unmanaged<RuntimeMutexHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let mutex = runtimeSyncHandle(handle, as: RuntimeMutexHandle.self, "__kk_mutex_tryLock", "mutex")
     return mutex.tryLock() ? 1 : 0
 }
 
@@ -344,10 +338,7 @@ public func __kk_mutex_tryLock_owner(
     _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_mutex_tryLock_owner received invalid mutex handle")
-        }
-        let mutex = Unmanaged<RuntimeMutexHandle>.fromOpaque(ptr).takeUnretainedValue()
+        let mutex = runtimeSyncHandle(handle, as: RuntimeMutexHandle.self, "__kk_mutex_tryLock_owner", "mutex")
         switch mutex.tryLock(owner: runtimeMutexNormalizeOwner(owner)) {
         case .acquired:
             return 1
@@ -400,19 +391,13 @@ public func __kk_select_poll_lock(_ handle: Int, _ clauseRaw: Int, _ owner: Int)
 
 @_cdecl("__kk_mutex_isLocked")
 public func __kk_mutex_isLocked(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_mutex_isLocked received invalid mutex handle")
-    }
-    let mutex = Unmanaged<RuntimeMutexHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let mutex = runtimeSyncHandle(handle, as: RuntimeMutexHandle.self, "__kk_mutex_isLocked", "mutex")
     return mutex.isLocked ? 1 : 0
 }
 
 @_cdecl("__kk_mutex_holdsLock")
 public func __kk_mutex_holdsLock(_ handle: Int, _ owner: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_mutex_holdsLock received invalid mutex handle")
-    }
-    let mutex = Unmanaged<RuntimeMutexHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let mutex = runtimeSyncHandle(handle, as: RuntimeMutexHandle.self, "__kk_mutex_holdsLock", "mutex")
     return mutex.holdsLock(owner: runtimeMutexNormalizeOwner(owner)) ? 1 : 0
 }
 
@@ -428,20 +413,14 @@ public func __kk_semaphore_create(_ permits: Int) -> Int {
 
 @_cdecl("kk_semaphore_acquire")
 public func kk_semaphore_acquire(_ handle: Int, _ continuation: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_semaphore_acquire received invalid semaphore handle")
-    }
-    let semaphore = Unmanaged<RuntimeSemaphoreHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let semaphore = runtimeSyncHandle(handle, as: RuntimeSemaphoreHandle.self, "kk_semaphore_acquire", "semaphore")
     return semaphore.acquireSync(continuation: continuation)
 }
 
 @_cdecl("kk_semaphore_release")
 public func kk_semaphore_release(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_semaphore_release received invalid semaphore handle")
-        }
-        let semaphore = Unmanaged<RuntimeSemaphoreHandle>.fromOpaque(ptr).takeUnretainedValue()
+        let semaphore = runtimeSyncHandle(handle, as: RuntimeSemaphoreHandle.self, "kk_semaphore_release", "semaphore")
         let thrown = semaphore.release()
         if thrown != 0 {
             runtimeSetThrown(outThrown, thrown)
@@ -452,19 +431,13 @@ public func kk_semaphore_release(_ handle: Int, _ outThrown: UnsafeMutablePointe
 
 @_cdecl("__kk_semaphore_tryAcquire")
 public func __kk_semaphore_tryAcquire(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_semaphore_tryAcquire received invalid semaphore handle")
-    }
-    let semaphore = Unmanaged<RuntimeSemaphoreHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let semaphore = runtimeSyncHandle(handle, as: RuntimeSemaphoreHandle.self, "__kk_semaphore_tryAcquire", "semaphore")
     return semaphore.tryAcquire() ? 1 : 0
 }
 
 @_cdecl("__kk_semaphore_availablePermits")
 public func __kk_semaphore_availablePermits(_ handle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_semaphore_availablePermits received invalid semaphore handle")
-    }
-    let semaphore = Unmanaged<RuntimeSemaphoreHandle>.fromOpaque(ptr).takeUnretainedValue()
+    let semaphore = runtimeSyncHandle(handle, as: RuntimeSemaphoreHandle.self, "__kk_semaphore_availablePermits", "semaphore")
     return semaphore.availablePermits
 }
 
@@ -476,10 +449,7 @@ public func kk_lock_bridge_withLock(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_lock_withLock received invalid mutex handle")
-        }
-        let mutex = Unmanaged<RuntimeMutexHandle>.fromOpaque(ptr).takeUnretainedValue()
+        let mutex = runtimeSyncHandle(handle, as: RuntimeMutexHandle.self, "__kk_lock_withLock", "mutex")
 
         mutex.lockBlocking()
         defer { mutex.unlock() }

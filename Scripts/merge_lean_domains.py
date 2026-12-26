@@ -24,6 +24,7 @@ import os
 import re
 import sys
 from collections import Counter, defaultdict
+from graphlib import CycleError, TopologicalSorter
 
 from check_lean_native_decide import TOKEN as LEAN_TOKEN, QUOTED, BLOCK_DELIMITER
 
@@ -374,13 +375,17 @@ def load_sources() -> list[Source]:
     return sources
 
 
+def pool_of(source: Source) -> str:
+    if source.layer == "proof":
+        return "reach" if source.reachable else "open"
+    return "-"
+
+
 def canonical_domains(sources: list[Source]) -> dict[tuple[str, str, str], str]:
     groups: dict[tuple[str, str], set[str]] = defaultdict(set)
     raw: dict[Source, tuple[str, str, str]] = {}
     for source in sources:
-        pool = "reach" if source.layer == "proof" and source.reachable else "open"
-        if source.layer != "proof":
-            pool = "-"
+        pool = pool_of(source)
         token = tokens(domain_stem(source.stem, source.layer))[0]
         raw[source] = (source.layer, pool, token)
         groups[(source.layer, pool)].add(token)
@@ -398,10 +403,9 @@ def canonical_domains(sources: list[Source]) -> dict[tuple[str, str, str], str]:
 
 
 def chunk_lines(text: str) -> int:
-    body = body_without_header(text)
-    if not body:
-        return 2
-    return body.count("\n") + 1 + 2
+    # Even an empty body renders as three lines: section, blank, end.
+    # A previously wrapped body can only render shorter.
+    return body_without_header(text).count("\n") + 3
 
 
 def estimate(files: list[Source]) -> int:
@@ -481,74 +485,22 @@ def pack(files: list[Source], deps: dict[str, set[str]]) -> list[list[Source]]:
     return bins
 
 
-def colliding(files: list[Source]) -> set[str]:
-    owner: dict[tuple[tuple[str, ...], str], Source] = {}
-    bad: set[str] = set()
-    for source in files:
-        if source.decls is None:
-            bad.add(source.rel)
-            continue
-        for decl in source.decls:
-            previous = owner.get(decl)
-            if previous is not None and previous is not source:
-                bad.add(source.rel)
-            else:
-                owner[decl] = source
-    return bad
-
-
-def bad_rels(files: list[Source], deps: dict[str, set[str]]) -> set[str]:
-    found: set[str] = set()
-    for bin_files in pack(files, deps):
-        if len(bin_files) > 1:
-            found.update(colliding(bin_files))
-    return found
-
-
-def eject_clean(files: list[Source], deps: dict[str, set[str]]) -> tuple[list[list[Source]], list[str]]:
-    notes: list[str] = []
-    remaining = list(files)
-    ejected: list[Source] = []
-    while True:
-        bad = bad_rels(remaining, deps)
-        if not bad:
-            break
-        moved = [source for source in remaining if source.rel in bad]
-        remaining = [source for source in remaining if source.rel not in bad]
-        ejected.extend(moved)
-        notes.append(", ".join(sorted(bad)))
-        if not remaining:
-            break
-    bins = pack(remaining, deps) if remaining else []
-    bins.extend([source] for source in ejected)
-    return bins, notes
-
-
 def quotient_has_cycle(deps: dict[str, set[str]], bins: list[Bin]) -> bool:
     owner: dict[str, int] = {}
     for index, bin in enumerate(bins):
         for source in bin.files:
             owner[source.module] = index
-    edges: dict[int, set[int]] = defaultdict(set)
+    edges: dict[int, set[int]] = {index: set() for index in range(len(bins))}
     for mod, dests in deps.items():
         for dest in dests:
             left, right = owner[mod], owner[dest]
             if left != right:
                 edges[left].add(right)
-    indeg = {index: 0 for index in range(len(bins))}
-    for dests in edges.values():
-        for dest in dests:
-            indeg[dest] += 1
-    ready = [index for index, degree in indeg.items() if degree == 0]
-    seen = 0
-    while ready:
-        index = ready.pop()
-        seen += 1
-        for dest in edges[index]:
-            indeg[dest] -= 1
-            if indeg[dest] == 0:
-                ready.append(dest)
-    return seen != len(bins)
+    try:
+        TopologicalSorter(edges).prepare()
+    except CycleError:
+        return True
+    return False
 
 
 def span_name(files: list[Source]) -> str:
@@ -625,6 +577,11 @@ def topo(files: list[Source]) -> list[Source]:
     return ordered
 
 
+def source_body(source: Source) -> str:
+    body = body_without_header(source.text)
+    return explicit_describe(body, source.stem) if source.layer == "runtime" else body
+
+
 def render(bin: Bin, module_map: dict[str, str]) -> str:
     ordered = topo(bin.files)
     imports: list[str] = []
@@ -637,9 +594,7 @@ def render(bin: Bin, module_map: dict[str, str]) -> str:
                 continue
             seen.add(mapped)
             imports.append(f"import {mapped}")
-        body = body_without_header(source.text)
-        if source.layer == "runtime":
-            body = explicit_describe(body, source.stem)
+        body = source_body(source)
         if not body_is_wrapped_sections(body):
             body = f"section\n{body}\nend"
         chunks.append(body)
@@ -655,41 +610,6 @@ def render(bin: Bin, module_map: dict[str, str]) -> str:
     parts.append("\n\n".join(chunks))
     parts.append("")
     return "\n".join(parts)
-
-
-def shrink_over_budget(bins: list[Bin], module_map: dict[str, str]) -> tuple[list[Bin], list[str]]:
-    notes: list[str] = []
-    kept: list[Bin] = []
-    taken = {bin.rel for bin in bins}
-    for bin in bins:
-        if not bin.merged:
-            kept.append(bin)
-            continue
-        changed = False
-        while len(bin.files) > 1 and len(render(bin, module_map).splitlines()) > BUDGET:
-            moved = bin.files[-1]
-            bin.files = bin.files[:-1]
-            changed = True
-            notes.append(f"{moved.stem} stays separate so {bin.name} can stay within {BUDGET} lines")
-            single = Bin([moved], moved.stem)
-            taken.add(single.rel)
-            kept.append(single)
-        if not changed:
-            kept.append(bin)
-            continue
-        taken.discard(bin.rel)
-        if len(bin.files) == 1:
-            bin.name = bin.files[0].stem
-        else:
-            bin.name = span_name(bin.files)
-        bin.rel = dest_rel(bin.layer, bin.name)
-        if bin.rel in taken:
-            bin.name = bin.files[0].stem + "And" + tokens(bin.files[-1].stem)[-1]
-            bin.rel = dest_rel(bin.layer, bin.name)
-        bin.module = module_of(bin.rel)
-        taken.add(bin.rel)
-        kept.append(bin)
-    return kept, notes
 
 
 def payload(text: str, stem: str, runtime: bool) -> Counter[str]:
@@ -711,9 +631,7 @@ def build_plan(sources: list[Source]) -> tuple[list[Bin], list[str]]:
         if source.pinned:
             grouped[("pinned", source.rel, source.stem)].append(source)
             continue
-        pool = "reach" if source.layer == "proof" and source.reachable else "open"
-        if source.layer != "proof":
-            pool = "-"
+        pool = pool_of(source)
         token = tokens(domain_stem(source.stem, source.layer))[0]
         domain = domains[id(source)]
         grouped[(source.layer, pool, domain)].append(source)
@@ -727,9 +645,8 @@ def build_plan(sources: list[Source]) -> tuple[list[Bin], list[str]]:
         if key[0] == "pinned" or len(files) == 1:
             planned.append(files)
             continue
-        bins, ejected = eject_clean(files, deps)
-        notes.extend(f"ejected {item}" for item in ejected)
-        planned.extend(bins)
+        # pack rejects shared/prefix namespaces and unscannable declarations.
+        planned.extend(pack(files, deps))
 
     named: list[Bin] = []
     multi = []
@@ -759,8 +676,7 @@ def check_plan(sources: list[Source], bins: list[Bin], module_map: dict[str, str
     after: Counter[str] = Counter()
     for source in sources:
         before.update(payload(source.text, source.stem, source.layer == "runtime"))
-    extra_section = 0
-    extra_end = 0
+    extra_wrappers = 0
     for bin in bins:
         if bin.merged:
             text = rendered[bin.rel]
@@ -768,20 +684,16 @@ def check_plan(sources: list[Source], bins: list[Bin], module_map: dict[str, str
                 raise SystemExit(f"{bin.rel} is {len(text.splitlines())} lines")
             after.update(payload(text, bin.name, bin.layer == "runtime"))
             for source in bin.files:
-                body = body_without_header(source.text)
-                if source.layer == "runtime":
-                    body = explicit_describe(body, source.stem)
-                if not body_is_wrapped_sections(body):
-                    extra_section += 1
-                    extra_end += 1
+                if not body_is_wrapped_sections(source_body(source)):
+                    extra_wrappers += 1
                 if describe_names(source.text, source.stem) != describe_names(
                     explicit_describe(source.text, source.stem), source.stem
                 ):
                     raise SystemExit(f"describe rewrite drifted in {source.rel}")
         else:
             after.update(payload(bin.files[0].text, bin.files[0].stem, bin.layer == "runtime"))
-    after[ "section" ] -= extra_section
-    after["end"] -= extra_end
+    after["section"] -= extra_wrappers
+    after["end"] -= extra_wrappers
     if before != after:
         missing = before - after
         added = after - before
@@ -795,7 +707,7 @@ def check_plan(sources: list[Source], bins: list[Bin], module_map: dict[str, str
     live = {bin.module for bin in bins}
     for bin in bins:
         text = rendered[bin.rel] if bin.merged else bin.files[0].text
-        for mod in import_mods(explicit_describe(text, bin.name) if False else text):
+        for mod in import_mods(text):
             mapped = module_map.get(mod, mod)
             if mapped.startswith("ParserProofs") and mapped not in live and not generated_module(mapped):
                 raise SystemExit(f"{bin.rel} imports missing module {mapped}")
@@ -939,14 +851,6 @@ def main() -> int:
     bins, notes = build_plan(sources)
     module_map = module_map_for(bins)
     rendered = {bin.rel: render(bin, module_map) for bin in bins if bin.merged}
-    bins, shrink_notes = shrink_over_budget(bins, module_map)
-    notes.extend(shrink_notes)
-    if shrink_notes:
-        module_map = module_map_for(bins)
-        rendered = {bin.rel: render(bin, module_map) for bin in bins if bin.merged}
-        for bin in bins:
-            if bin.merged and len(rendered[bin.rel].splitlines()) > BUDGET:
-                raise SystemExit(f"{bin.rel} still exceeds {BUDGET}")
     rels = [bin.rel for bin in bins]
     if len(rels) != len(set(rels)):
         raise SystemExit("two merged modules resolved to the same path")

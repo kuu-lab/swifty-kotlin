@@ -84,6 +84,19 @@ private def whenKw : Nat := 14
 private def nl (cls : Nat) : Nat := cls + 64
 private def decl (cls : Nat) : Nat := cls + 64 + 128
 
+-- Check the generated runtime row as well as the model outcome.
+private def wire (words : Array UInt64) : UInt8 × UInt64 :=
+  let result := Runtime.EnumHeaderScan.run ⟨words⟩
+  (result.bodyFound, result.index)
+
+#guard wire #[] == (0, 0)
+#guard wire #[0, 1] == (1, 1)
+#guard wire #[0, 2] == (0, 1)
+#guard wire #[0, 0] == (0, 2)
+#guard wire #[0, 3, 1, 2, 4, 1] == (1, 5)
+#guard wire #[12, 13, 1, 2, 1] == (1, 4)
+#guard wire #[0, 192] == (0, 1)
+
 -- A bare top-level `{` ends the header as the body start.
 example : ehScanHeader [other, lbrace] = .bodyFound 1 := by decide
 

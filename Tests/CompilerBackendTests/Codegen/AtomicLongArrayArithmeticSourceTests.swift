@@ -30,6 +30,16 @@ struct AtomicLongArrayArithmeticSourceTests {
                 } catch (e: IndexOutOfBoundsException) {
                     println("add upper bound")
                 }
+                try {
+                    println(array.explicitFetch(array.size, 1L))
+                } catch (e: IndexOutOfBoundsException) {
+                    println("alias fetch upper bound")
+                }
+                try {
+                    println(array.explicitAdd(-1, 1L))
+                } catch (e: IndexOutOfBoundsException) {
+                    println("alias add lower bound")
+                }
                 println(array)
             }
             """
@@ -41,6 +51,8 @@ struct AtomicLongArrayArithmeticSourceTests {
                 -2
                 fetch lower bound
                 add upper bound
+                alias fetch upper bound
+                alias add lower bound
                 [9223372036854775807, -2]
 
                 """,

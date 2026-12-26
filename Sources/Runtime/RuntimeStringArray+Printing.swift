@@ -309,15 +309,10 @@ private func runtimeScientificString(fromFixed rendered: String) -> String {
         return sign + "0.0E0"
     }
 
-    let firstDigit = String(significantDigits.prefix(1))
-    var mantissaFraction = String(significantDigits.dropFirst())
-    while mantissaFraction.last == "0" {
-        mantissaFraction.removeLast()
-    }
-    if mantissaFraction.isEmpty {
-        mantissaFraction = "0"
-    }
-    return "\(sign)\(firstDigit).\(mantissaFraction)E\(exponent)"
+    let mantissa = runtimeNormalizeScientificMantissa(
+        "\(sign)\(significantDigits.prefix(1)).\(significantDigits.dropFirst())"
+    )
+    return "\(mantissa)E\(exponent)"
 }
 
 private func runtimeFinishFloatingPointFormat(rendered: String, useScientific: Bool) -> String {

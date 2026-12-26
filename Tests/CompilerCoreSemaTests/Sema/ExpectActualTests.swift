@@ -52,7 +52,7 @@ struct ExpectActualExtensionReceiverTests {
             package sample.kmp
             actual class Encoder
             actual class Decoder
-            actual val Decoder.label: Int = 1
+            actual val Decoder.label: Int get() = 1
             """,
         ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
 
@@ -71,7 +71,7 @@ struct ExpectActualExtensionReceiverTests {
             """
             package sample.kmp
             actual val extensionOnly: Int = 1
-            actual val String.regularOnly: Int = 2
+            actual val String.regularOnly: Int get() = 2
             """,
         ], includeStdlib: true)
         try runSema(ctx)
@@ -95,10 +95,10 @@ struct ExpectActualExtensionReceiverTests {
             """
             package sample.kmp
             actual class Box<T>
-            actual val Box<String> ? .nullableMatch: Int = 1
-            actual val Box<String>.genericMatch: Int = 2
-            actual val Box<String>.nullabilityMismatch: Int = 3
-            actual val Box<Int>.genericMismatch: Int = 4
+            actual val Box<String> ? .nullableMatch: Int get() = 1
+            actual val Box<String>.genericMatch: Int get() = 2
+            actual val Box<String>.nullabilityMismatch: Int get() = 3
+            actual val Box<Int>.genericMismatch: Int get() = 4
             """,
         ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
 
@@ -141,8 +141,8 @@ struct ExpectActualExtensionReceiverTests {
             """,
             """
             package sample.kmp
-            actual val String.label: Int = 1
-            actual val String.label: Int = 2
+            actual val String.label: Int get() = 1
+            actual val String.label: Int get() = 2
             """,
         ], expecting: [.anySeverity("KSWIFTK-MPP-AMBIGUOUS", atLeast: true)], includeStdlib: true)
 

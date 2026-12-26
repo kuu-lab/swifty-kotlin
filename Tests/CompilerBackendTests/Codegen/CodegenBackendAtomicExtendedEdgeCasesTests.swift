@@ -140,6 +140,7 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
         import kotlin.concurrent.atomics.AtomicIntArray
         import kotlin.concurrent.atomics.AtomicLongArray
+        import kotlin.concurrent.atomics.fetchAndUpdateAt
 
         fun main() {
             atomicIntArrayBasicOperations()

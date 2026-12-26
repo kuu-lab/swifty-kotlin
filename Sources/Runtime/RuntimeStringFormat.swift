@@ -374,7 +374,46 @@ private func runtimeFormatString(_ template: String, values arguments: [RuntimeV
     if template.utf8.count <= runtimeFormatMaxOutputBudget, !template.utf8.contains(0x25) {
         return template
     }
-    let characters = Array(template)
+    let originalCharacters = Array(template)
+    // Java Formatter recognizes its ASCII syntax at UTF-16 boundaries,
+    // even when an ASCII character belongs to a Swift grapheme cluster.
+    // Split only clusters containing ASCII; other clusters retain their
+    // existing parsing behavior.
+    func containsClusteredASCII(_ character: Character) -> Bool {
+        let scalars = character.unicodeScalars
+        return scalars.count > 1 && scalars.contains { $0.value < 0x80 }
+    }
+    let splitClusters = originalCharacters.contains(where: containsClusteredASCII)
+    var tokenByteOffsets: [Int]?
+    let characters: [Character]
+    if splitClusters {
+        // Keep original UTF-8 boundaries so literal spans can be rebuilt
+        // from a contiguous byte slice rather than joining Characters.
+        var tokens: [Character] = []
+        var offsets: [Int] = []
+        tokens.reserveCapacity(originalCharacters.count)
+        offsets.reserveCapacity(originalCharacters.count + 1)
+        var byteOffset = 0
+        for character in originalCharacters {
+            if containsClusteredASCII(character) {
+                for scalar in character.unicodeScalars {
+                    offsets.append(byteOffset)
+                    tokens.append(Character(scalar))
+                    byteOffset += scalar.utf8.count
+                }
+            } else {
+                offsets.append(byteOffset)
+                tokens.append(character)
+                byteOffset += character.utf8.count
+            }
+        }
+        offsets.append(byteOffset)
+        characters = tokens
+        tokenByteOffsets = offsets
+    } else {
+        characters = originalCharacters
+        tokenByteOffsets = nil
+    }
     // Formatter validates the entire template before consuming any arguments.
     var validationCursor = 0
     while validationCursor < characters.count {
@@ -394,16 +433,30 @@ private func runtimeFormatString(_ template: String, values arguments: [RuntimeV
     var remainingBudget = runtimeFormatMaxOutputBudget
     var outputStopped = false
 
+    func appendLiteral(_ ch: Character) {
+        let byteCount = ch.utf8.count
+        if byteCount > remainingBudget { outputStopped = true }
+        if !outputStopped {
+            result.append(ch)
+            remainingBudget -= byteCount
+        }
+    }
+
     while cursor < characters.count {
         guard characters[cursor] == "%" else {
-            let ch = characters[cursor]
-            let byteCount = ch.utf8.count
-            if byteCount > remainingBudget { outputStopped = true }
-            if !outputStopped {
-                result.append(ch)
-                remainingBudget -= byteCount
+            if let offsets = tokenByteOffsets {
+                // Decode the original contiguous literal bytes, re-forming
+                // exactly the same grapheme clusters for the output budget.
+                let literalStart = cursor
+                while cursor < characters.count, characters[cursor] != "%" { cursor += 1 }
+                let bytes = template.utf8
+                let start = bytes.index(bytes.startIndex, offsetBy: offsets[literalStart])
+                let end = bytes.index(bytes.startIndex, offsetBy: offsets[cursor])
+                for ch in String(decoding: bytes[start ..< end], as: UTF8.self) { appendLiteral(ch) }
+            } else {
+                appendLiteral(characters[cursor])
+                cursor += 1
             }
-            cursor += 1
             continue
         }
 

@@ -537,7 +537,7 @@ extension CallTypeChecker {
             }
         }
 
-        if hasUnmappableBundledFlatMapArgumentLabel(request, receiverType: receiverType) {
+        if requiresDeclaredFlatMapCallShape(request, receiverType: receiverType, locals: locals) {
             return inferRegularMemberCall(request, receiverType: receiverType, locals: &locals)
         }
 
@@ -571,13 +571,11 @@ extension CallTypeChecker {
             return result
         }
 
-        if let result = tryInferMemberCallStringRangeComparatorSpecials(
+        prepareComparatorMemberCall(
             request,
             receiverType: receiverType,
             locals: &locals
-        ) {
-            return result
-        }
+        )
 
         // Safe access can make a nullable type parameter's bounds usable as
         // receivers. Match the bounds used by the ordinary scoped probe.

@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.JVMConstantToRaw
+import ParserProofs.Runtime.JVMClassfileRuntime
 import ParserProofs.ArchivePackagingPlans
 
 section
@@ -21,8 +22,63 @@ example : (run ⟨#[0xffffffff, 0xffffffff - 30 - 0xffff + 1, 0xffff]⟩).fits =
 example : (run ⟨#[0, 0x100000000, 0]⟩).fits = false := by decide +kernel
 example : (run ⟨#[0, 0, 0x10000]⟩).fits = false := by decide +kernel
 
+-- No length word; ten words per combined local/central pair and three for EOCD.
+#guard (run ⟨#[]⟩).packedRecords == #[0x6054b50,0,0]
+#guard
+  let r := run ⟨#[0x12345678,5,3,0xabcdef01,9,7]⟩
+  r.fits && r.packedRecords == #[
+    0x800001404034b50, 0x5678002100000000, 0x5000000051234, 0x4b50000000030000,
+    0x800001400140201, 0x5678002100000000, 0x5000000051234, 0x30000,
+    0x0, 0x0, 0x800001404034b50, 0xef01002100000000,
+    0x900000009abcd, 0x4b50000000070000, 0x800001400140201, 0xef01002100000000,
+    0x900000009abcd, 0x70000, 0x0, 0x26,
+    0x6054b50, 0x6600020002, 0x54]
+#guard
+  let r := run ⟨#[1,2]⟩
+  !r.fits && r.packedRecords.isEmpty
+#guard
+  let r := run ⟨#[0x100000000,0,0]⟩
+  !r.fits && r.packedRecords.isEmpty
+#guard
+  let r := run ⟨#[0,0xffffffff,0]⟩
+  !r.fits && r.packedRecords.isEmpty
+
 end ParserProofs.Tests.JVMJarRecords
 
+end
+
+section
+namespace ParserProofs.Tests.JVMConstantPoolSharedTransport
+open ParserProofs.Runtime.JVMConstantPoolSeeding
+
+private def frame (entry : List UInt8) : List UInt8 := u64LE entry.length ++ entry
+private def input (entries : List (List UInt8)) (trailer : List UInt8 := []) : ByteArray :=
+  (u64LE entries.length ++ entries.flatMap frame ++ trailer).toByteArray
+
+#guard readU64LE [255,255,255,255,255,255,255,255,7] == some (18446744073709551615, [7])
+#guard readU64LE [0,0,0,0,0,0,0] == none
+#guard parseEntries 0 [255,1,2] == some ([], [255,1,2])
+#guard parseEntries 1 (frame [1,2] ++ [9,8]) == some ([[1,2]],[9,8])
+#guard parseEntries 1 (u64LE 18446744073709551615 ++ [1]) == none
+#guard parseEntries 2 (frame [1,2]) == none
+#guard packOutput [] == #[0]
+#guard packOutput [0,1,2,3,4,5,6,7,255] == #[9,0x0706050403020100,255]
+#guard packChunk [0,1,2,3,4,5,6,7,255] == 0x0706050403020100
+#guard (run ⟨input []⟩).words == #[16,1,0]
+#guard (run ⟨input [[1,2]] [9,8]⟩).words == #[34,1,1,2,1,513]
+#guard (run ⟨(u64LE 18446744073709551615 ++ [0]).toByteArray⟩).words == #[8,0]
+#guard (run ⟨input [[17,0,0,0,1],[18,0,0,0,2]]⟩).words ==
+    packOutput (encodePlan (some ([[3,0,0,0,0],[3,0,0,0,0]],[true,false])))
+
+-- A maximal valid wide-entry pool uses alternating long entries and their
+-- reserved slots. The old native recursive decoder exhausts the normal stack.
+#guard
+  let entries := (List.replicate 32767 [[5,0,0,0,0,0,0,0,1], []]).flatten
+  let words := (run ⟨input entries⟩).words
+  words.size == 167934 && words[0]? == some 1343463 &&
+    words[1]? == some 1 && words[2]? == some 65534
+
+end ParserProofs.Tests.JVMConstantPoolSharedTransport
 end
 
 section

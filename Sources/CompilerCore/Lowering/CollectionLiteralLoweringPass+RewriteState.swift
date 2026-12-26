@@ -281,7 +281,14 @@ extension CollectionLiteralLoweringSupport {
         }
 
         mutating func seedCopy(from: KIRExprID, to: KIRExprID) {
-            self[to] = self[to].union(self[from])
+            // The destination already contains its side of the union. Only
+            // source memberships can add a fact; absent facts never remove
+            // a pre-scan destination membership.
+            guard from != to else { return }
+            for classification in Classification.allCases
+            where memberships[classification.rawValue].contains(from.rawValue) {
+                memberships[classification.rawValue].insert(to.rawValue)
+            }
         }
 
         /// ``Classification/sequence`` (confirmed `RuntimeSequenceBox`) and

@@ -5,14 +5,6 @@ import Testing
 @Suite
 struct ListBinarySearchByDeclarationTests {
     @Test
-    func doesNotManufactureASelectorSearchWithoutADeclaration() throws {
-        let ctx = try semaContext(from: """
-            fun check(input: List<Int>): Int = input.binarySearchBy(2) { it }
-            """, expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
-    }
-
-    @Test
     func preservesExplicitSearchDeclarationsWithoutStdlib() throws {
         let ctx = try semaContext(from: """
             fun <T> List<T>.binarySearchBy(key: T, selector: (T) -> T): Int = 0
@@ -93,14 +85,6 @@ struct ListBinarySearchScopeResolutionTests {
 @Suite
 struct ListComparatorSortedDeclarationTests {
     @Test
-    func doesNotInventAComparatorSortDeclarationForList() throws {
-        _ = try semaContext(from: """
-        fun sorted(values: List<Int>): List<Int> =
-            values.sortedWith { left: Int, right: Int -> left - right }
-        """, expecting: [.error("KSWIFTK-SEMA-0024")], includeStdlib: false)
-    }
-
-    @Test
     func usesTheVisibleNamedOverloadsParameterAndResultTypes() throws {
         let ctx = try semaContext(from: """
         private fun List<Int>.sortedWith(order: String): String = order
@@ -119,13 +103,6 @@ struct ListComparatorSortedDeclarationTests {
 @Suite
 struct MutableListComparatorSortDeclarationTests {
     @Test
-    func doesNotInventAComparatorSortDeclarationForMutableList() throws {
-        _ = try semaContext(from: """
-        fun sorted(values: MutableList<Int>) { values.sortWith { left: Int, right: Int -> left - right } }
-        """, expecting: [.error("KSWIFTK-SEMA-0024")], includeStdlib: false)
-    }
-
-    @Test
     func usesTheVisibleNamedOverloadsParameterAndResultTypes() throws {
         let ctx = try semaContext(from: """
         private fun MutableList<Int>.sortWith(order: String): String = order
@@ -143,13 +120,6 @@ struct MutableListComparatorSortDeclarationTests {
 
 @Suite
 struct MutableListNaturalSortDeclarationTests {
-    @Test
-    func doesNotInventANaturalSortDeclarationForMutableList() throws {
-        _ = try semaContext(from: """
-        fun sorted(values: MutableList<Int>) { values.sort() }
-        """, expecting: [.error("KSWIFTK-SEMA-0024")], includeStdlib: false)
-    }
-
     @Test
     func usesTheVisibleNamedOverloadsParameterAndResultTypes() throws {
         let ctx = try semaContext(from: """

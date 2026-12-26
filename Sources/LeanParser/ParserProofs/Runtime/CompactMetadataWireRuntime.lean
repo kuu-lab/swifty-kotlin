@@ -1,4 +1,5 @@
 import ParserProofs.CompactMetadataWire
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -214,14 +215,7 @@ private def scan (input : ScanInput) : Option (Array UInt64) := do
   guard (offset == input.bytes.size && table.entries.size < 2^32)
   let bytes := encodeTableFast table
   guard (bytes.size < 2^32)
-  let mut words := #[table.entries.size.toUInt64, bytes.size.toUInt64] ++ indices
-  for chunk in [:(bytes.size + 7) / 8] do
-    let start := chunk * 8
-    let mut word : UInt64 := 0
-    for index in [:min 8 (bytes.size - start)] do
-      word := word ||| (bytes[start + index]!.toUInt64 <<< (index * 8).toUInt64)
-    words := words.push word
-  pure words
+  pure (DescriptionTransport.appendPacked (#[table.entries.size.toUInt64, bytes.size.toUInt64] ++ indices) bytes)
 
 -- @describe word ParserProofs.Runtime.CompactMetadataStrings.run
 def run (input : ScanInput) : ScanResult := ⟨(scan input).getD #[]⟩

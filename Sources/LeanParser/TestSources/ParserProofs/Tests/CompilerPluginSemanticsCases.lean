@@ -1,9 +1,45 @@
+import ParserProofs.Runtime.LombokRuntime
 import ParserProofs.CompilerPluginsCore
+import ParserProofs.Runtime.ParcelRuntime
 import ParserProofs.ComposePlans
+import ParserProofs.Runtime.CompilerPluginsCoreRuntime
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+
+/-! ## All-open and plugin option byte readers -/
+
+namespace ParserProofs.Tests.PluginTransport
+
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE pushStringFrame)
+
+private def entity (kind parent privateFlag flags : Nat) (annotations : List String) : ByteArray :=
+  annotations.foldl pushStringFrame
+    ([kind, parent, privateFlag, flags, annotations.length].foldl pushU64LE ByteArray.empty)
+
+private def openBytes := pushStringFrame (pushU64LE ByteArray.empty 1) "Ann" ++
+  pushU64LE ByteArray.empty 2 ++ entity 0 0 0 0 ["Ann"] ++ entity 1 1 0 0 []
+
+#guard (ParserProofs.Runtime.AllOpenSelection.run ⟨openBytes⟩).words == #[2,0,1]
+#guard (ParserProofs.Runtime.AllOpenSelection.run ⟨openBytes ++ ByteArray.mk #[0]⟩).words == #[0]
+#guard (ParserProofs.Runtime.AllOpenSelection.run ⟨openBytes.extract 0 (openBytes.size - 1)⟩).words == #[0]
+#guard (ParserProofs.Runtime.AllOpenSelection.run ⟨pushU64LE ByteArray.empty 0xFFFFFFFFFFFFFFFF⟩).words == #[0]
+#guard (ParserProofs.Runtime.AllOpenSelection.run ⟨pushU64LE (pushU64LE ByteArray.empty 1) 1 ++ ByteArray.mk #[0xFF]⟩).words == #[0]
+
+private def flags := pushStringFrame (pushU64LE ByteArray.empty 1) "plugin:a:b=c"
+
+#guard (ParserProofs.Runtime.PluginOptions.run ⟨flags⟩).words == #[35,1,1,0x161,0x16200,0x630000]
+#guard (ParserProofs.Runtime.PluginOptions.run ⟨pushU64LE ByteArray.empty 0⟩).words == #[8,0]
+#guard (ParserProofs.Runtime.PluginOptions.run ⟨flags ++ ByteArray.mk #[0]⟩).words == #[0]
+#guard (ParserProofs.Runtime.PluginOptions.run ⟨pushU64LE (pushU64LE ByteArray.empty 1) 0xFFFFFFFFFFFFFFFF⟩).words == #[0]
+
+end ParserProofs.Tests.PluginTransport
+
+end
 
 section
 namespace ParserProofs.Tests.ComposableContext
@@ -20,6 +56,41 @@ example : evaluate #[inlineLambdaBit] true true false false = ⟨true, false⟩ 
 example : evaluate #[inlineAnonymousFunctionBit] true true false false = ⟨true, false⟩ := by decide
 
 end ParserProofs.Tests.ComposableContext
+end
+
+section
+namespace ParserProofs.Tests.LombokPropertyByteKeys
+
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE)
+open ParserProofs.Runtime.LombokPropertySelection
+
+private def frame (b : ByteArray) := pushU64LE ByteArray.empty b.size ++ b
+private def property (b : ByteArray) (inc exc valid : UInt8) :=
+  frame b ++ ByteArray.mk #[inc,exc,valid]
+private def names (values : List ByteArray) :=
+  values.foldl (fun out value => out ++ frame value) (pushU64LE ByteArray.empty values.length)
+private def wire (properties : List ByteArray) (ofNames excluded : List ByteArray) (only : UInt8) :=
+  properties.foldl (· ++ ·) (pushU64LE ByteArray.empty properties.length) ++
+    names ofNames ++ names excluded ++ ByteArray.mk #[only]
+
+private def a := ByteArray.mk #[0xff,0,0x80]
+private def b := ByteArray.mk #[0xff,0,0x81]
+private def c := ByteArray.mk #[0xff,0,0x80,0]
+private def properties :=
+  [property a 0 1 1, property b 2 0 1, property a 0 0 255, property c 1 0 0,
+   property ByteArray.empty 0 0 1]
+
+#guard (run ⟨wire properties [a,a] [a,b] 255⟩).words == #[1,2,0,2]
+#guard (run ⟨wire properties [b,c] [] 0⟩).words == #[1,1,1]
+#guard (run ⟨wire properties [] [b] 0⟩).words == #[1,2,2,4]
+#guard (run ⟨wire properties [] [] 255⟩).words == #[1,1,1]
+#guard (run ⟨wire properties [ByteArray.empty] [] 0⟩).words == #[1,1,4]
+#guard (run ⟨wire [] [] [] 0⟩).words == #[1,0]
+#guard (run ⟨wire properties [] [] 0 ++ ByteArray.mk #[0]⟩).words == #[0]
+#guard (run ⟨(wire properties [] [] 0).extract 0 ((wire properties [] [] 0).size - 1)⟩).words == #[0]
+#guard (run ⟨pushU64LE (pushU64LE ByteArray.empty 1) 65536⟩).words == #[0]
+
+end ParserProofs.Tests.LombokPropertyByteKeys
 end
 
 section
@@ -79,6 +150,33 @@ example : (List.range 16).all (fun seen =>
 
 end ParserProofs.Tests
 
+section
+namespace ParserProofs.Tests.LombokConfigWire
+
+open ParserProofs.Runtime.LombokConfig (readFiles parseInput run)
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE pushStringFrame)
+
+private def file (lines : List String) : ByteArray :=
+  lines.foldl pushStringFrame (pushU64LE ByteArray.empty lines.length)
+
+private def frame (files : List (List String)) : ByteArray :=
+  files.foldl (fun bytes lines => bytes ++ file lines) (pushU64LE ByteArray.empty files.length)
+
+private def sample := frame [[], ["lombok.accessors.fluent = true", "日本語"], [""]]
+
+#guard readFiles ByteArray.empty 3 0 == some ([], 3)
+#guard readFiles sample 8 3 == some ([[], ["lombok.accessors.fluent = true", "日本語"], [""]], sample.size)
+#guard parseInput (frame []) == some []
+#guard parseInput sample == some [[], ["lombok.accessors.fluent = true", "日本語"], [""]]
+#guard (parseInput (sample ++ ⟨#[0]⟩)).isNone
+#guard (parseInput (sample.extract 0 (sample.size - 1))).isNone
+#guard (parseInput (pushU64LE ByteArray.empty 0xFFFFFFFFFFFFFFFF)).isNone
+#guard (parseInput (pushU64LE (pushU64LE (pushU64LE ByteArray.empty 1) 1) 1 ++ ⟨#[255]⟩)).isNone
+#guard (run ⟨sample ++ ⟨#[0]⟩⟩).words == #[1, 0]
+
+end ParserProofs.Tests.LombokConfigWire
+end
+
 /-
 Tests for the serializer property selection: eligibility filtering with
 order preservation and the SerialName shaping rules.
@@ -125,4 +223,36 @@ example : spScan [⟨true, 5, []⟩, ⟨true, 6, [[34, 97, 34]]⟩, ⟨true, 7, 
     [⟨5, none⟩, ⟨6, some [97]⟩, ⟨7, none⟩] := by decide
 
 end ParserProofs.Tests
+end
+
+
+section
+
+/-! ## ParcelizeEligibility byte transport -/
+
+namespace ParserProofs.Tests.ParcelizeEligibilityWire
+
+open ParserProofs.Runtime.ParcelizeEligibility
+open ParserProofs.Runtime.DescriptionTransport (pushStringFrame pushU64LE)
+
+private def nodeBytes (fq simple : String) (edges : List Nat) : ByteArray :=
+  edges.foldl pushU64LE (pushU64LE (pushStringFrame (pushStringFrame ByteArray.empty fq) simple) edges.length)
+
+private def graphBytes (kind inner origin : Nat) (nodes : List ByteArray) : ByteArray :=
+  nodes.foldl (· ++ ·) (pushU64LE (pushU64LE (pushU64LE (pushU64LE ByteArray.empty kind) inner) origin) nodes.length)
+
+private def validGraph : ByteArray :=
+  graphBytes 1 0 0 [nodeBytes "Example" "Example" [1], nodeBytes "android.os.Parcelable" "Parcelable" []]
+
+#guard (run ⟨validGraph⟩).words == #[1]
+#guard (run ⟨validGraph ++ ByteArray.mk #[0]⟩).words == #[0]
+#guard (run ⟨validGraph.extract 0 (validGraph.size - 1)⟩).words == #[0]
+#guard (run ⟨graphBytes 1 0 0 [nodeBytes "Example" "Example" []]⟩).words == #[484]
+#guard (run ⟨graphBytes 1 1 0 []⟩).words == #[486]
+#guard (run ⟨graphBytes 2 0 0 []⟩).words == #[485]
+#guard (run ⟨graphBytes 1 0 9 []⟩).words == #[0]
+#guard (run ⟨graphBytes 1 0 0 [pushU64LE ByteArray.empty 2 ++ ByteArray.mk #[0xFF, 0xFE]]⟩).words == #[0]
+
+end ParserProofs.Tests.ParcelizeEligibilityWire
+
 end

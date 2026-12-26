@@ -22,16 +22,7 @@ private func runtimeRegisterComparatorCompareMethod(
 
 @inline(__always)
 func runtimePrimitiveCompareKind(from raw: Int32) -> RuntimePrimitiveCompareKind {
-    switch raw {
-    case 1: return .long
-    case 2: return .uint
-    case 3: return .ulong
-    case 4: return .boolean
-    case 5: return .char
-    case 6: return .float
-    case 7: return .double
-    default: return .int
-    }
+    RuntimePrimitiveCompareKind(rawValue: raw) ?? .int
 }
 
 

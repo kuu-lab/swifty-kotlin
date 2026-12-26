@@ -153,9 +153,7 @@ public fun <T> MutableList<T>.shuffle(random: Random) {
         } else {
             random.nextInt(i + 1)
         }
-        val temporary = this[i]
-        this[i] = this[j]
-        this[j] = temporary
+        this[j] = this.set(i, this[j])
         i--
     }
 }

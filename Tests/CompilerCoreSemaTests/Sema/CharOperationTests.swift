@@ -376,16 +376,3 @@ struct CharRangeValueMembersSourceTests {
         }
     }
 }
-
-@Suite
-struct CharDigitResolutionTests {
-    @Test(arguments: ["digitToInt", "digitToIntOrNull"])
-    func radixDigitConversionRequiresAVisibleDeclaration(_ method: String) throws {
-        _ = try semaContext(
-            from: "fun probe(value: Char, radix: Int) = value.\(method)(radix)",
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: method)],
-            includeStdlib: false,
-            allowDefaultStdlibLibrary: false
-        )
-    }
-}

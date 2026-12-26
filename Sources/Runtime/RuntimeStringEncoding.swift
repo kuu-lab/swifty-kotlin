@@ -134,11 +134,28 @@ func runtimeCharsetEncodedBytes(_ source: String, tag: CharsetTag) -> [Int] {
         }
         return bytes
     case .utf32, .utf32be, .utf32le:
-        return projectedScalars().flatMap { value -> [Int] in
+        let scalars = projectedScalars()
+        var bytes: [Int] = []
+        bytes.reserveCapacity(scalars.count * 4)
+        for value in scalars {
             let value = value ?? 0xfffd
-            let bytes = [Int(value >> 24), Int((value >> 16) & 0xff), Int((value >> 8) & 0xff), Int(value & 0xff)]
-            return tag == .utf32le ? Array(bytes.reversed()) : bytes
+            let b0 = Int(value >> 24)
+            let b1 = Int((value >> 16) & 0xff)
+            let b2 = Int((value >> 8) & 0xff)
+            let b3 = Int(value & 0xff)
+            if tag == .utf32le {
+                bytes.append(b3)
+                bytes.append(b2)
+                bytes.append(b1)
+                bytes.append(b0)
+            } else {
+                bytes.append(b0)
+                bytes.append(b1)
+                bytes.append(b2)
+                bytes.append(b3)
+            }
         }
+        return bytes
     }
 }
 
@@ -474,15 +491,26 @@ public func __kk_bytearray_decodeToString_charset(_ arrRaw: Int, _ charsetId: In
                 offset = 4
             }
         }
-        var units: [UInt32] = []
+        var units: [UInt16] = []
         while offset + 3 < bytes.count {
             let part = bytes[offset...offset + 3]
             let ordered = littleEndian ? Array(part.reversed()) : Array(part)
-            units.append(ordered.reduce(0) { ($0 << 8) | UInt32($1) })
+            let scalar = ordered.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+            // JDK UTF-32 preserves isolated surrogate code units. Build
+            // Kotlin's lossless UTF-16 representation rather than passing
+            // them through Swift's validating UTF-32 initializer.
+            if scalar <= 0xFFFF {
+                units.append(UInt16(scalar))
+            } else if scalar <= 0x10FFFF {
+                units.append(UInt16(0xD800 + ((scalar - 0x10000) >> 10)))
+                units.append(UInt16(0xDC00 + ((scalar - 0x10000) & 0x3FF)))
+            } else {
+                units.append(0xFFFD)
+            }
             offset += 4
         }
         if offset < bytes.count { units.append(0xfffd) }
-        decoded = String(decoding: units, as: UTF32.self)
+        return runtimeMakeStringRaw(KotlinStringSurrogateEncoding.fromUTF16CodeUnits(units))
     default:
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_bytearray_decodeToString_charset unsupported charset ID \(charsetId)")
     }

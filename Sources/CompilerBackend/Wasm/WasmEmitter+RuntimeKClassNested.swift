@@ -4,31 +4,44 @@ import Foundation
 extension WasmRuntimeHelpers {
   // Shared record layout: reglist_add prepends the entries. Keep the
   // original registration order when materializing the independent list.
-  private static func emitIsNestedClassRecord(_ code: inout WasmCode, entry: Int) {
+  private static func emitIsClassListRecord(_ code: inout WasmCode, entry: Int, sealed: Bool) {
     emitLoadAt(&code, baseLocal: entry, byteOffset: 16)
-    code.i64Const(4)
+    code.i64Const(sealed ? 3 : 4)
     code.op(WasmOpcode.i64Eq)
     emitLoadAt(&code, baseLocal: entry, byteOffset: 24)
     code.i64Const(2)
     code.op(WasmOpcode.i64Eq)
     code.op(WasmOpcode.i32And)
-    emitLoadAt(&code, baseLocal: entry, byteOffset: 32)
-    code.i64Const(0)
-    code.op(WasmOpcode.i64Ne)
-    code.op(WasmOpcode.i32And)
+    if !sealed {
+      emitLoadAt(&code, baseLocal: entry, byteOffset: 32)
+      code.i64Const(0)
+      code.op(WasmOpcode.i64Ne)
+      code.op(WasmOpcode.i32And)
+    }
   }
 
-  static func emitRegisterNestedKClassBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+  static func emitRegisterKClassListEntryBody(
+    _ code: inout WasmCode, ctx: WasmModuleContext, sealed: Bool
+  ) {
     let record = 3
     let entry = 4
-    // Native ignores zero and duplicate nested tokens; the first name
-    // for a given owner/token pair wins.
-    code.localGet(1)
-    code.op(WasmOpcode.i64Eqz)
-    code.openIf()
-    code.i64Const(0)
-    code.op(WasmOpcode.return)
-    code.end()
+    if sealed {
+      // The native sealed registration interns the subclass eagerly. Keep
+      // that observable cache ordering, even on a repeated registration.
+      code.localGet(1)
+      code.localGet(2)
+      emitHelperCall(&code, ctx: ctx, "__kk_kclass_create", 2)
+      code.op(WasmOpcode.drop)
+    } else {
+      // Native ignores zero nested tokens; the first name for an
+      // owner/token pair wins.
+      code.localGet(1)
+      code.op(WasmOpcode.i64Eqz)
+      code.openIf()
+      code.i64Const(0)
+      code.op(WasmOpcode.return)
+      code.end()
+    }
     code.localGet(0)
     emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record", 1)
     code.localSet(record)
@@ -39,7 +52,7 @@ extension WasmRuntimeHelpers {
     code.localGet(entry)
     code.op(WasmOpcode.i64Eqz)
     code.brIf(1)
-    emitIsNestedClassRecord(&code, entry: entry)
+    emitIsClassListRecord(&code, entry: entry, sealed: sealed)
     emitLoadAt(&code, baseLocal: entry, byteOffset: 32)
     code.localGet(1)
     code.op(WasmOpcode.i64Eq)
@@ -54,7 +67,7 @@ extension WasmRuntimeHelpers {
     code.end()
     code.end()
     code.localGet(record)
-    code.i64Const(4)
+    code.i64Const(sealed ? 3 : 4)
     code.i64Const(2)
     code.localGet(1)
     code.localGet(2)
@@ -64,7 +77,7 @@ extension WasmRuntimeHelpers {
     code.i64Const(0)
   }
 
-  static func emitNestedKClassListBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+  static func emitKClassListBody(_ code: inout WasmCode, ctx: WasmModuleContext, sealed: Bool) {
     let head = 1
     let entry = 2
     let count = 3
@@ -101,7 +114,47 @@ extension WasmRuntimeHelpers {
     code.end()
     code.end()
 
-    // Count the registered nested classes, then fill the exact array
+    if sealed {
+      // Unlike nestedClasses, sealedSubclasses requires current sealed
+      // class metadata. Use the newest complete kind-1 row, exactly like
+      // register_metadata's last-write-wins registry, not any old sealed bit.
+      code.localGet(head)
+      code.localSet(entry)
+      code.i64Const(0)
+      code.localSet(index)
+      code.openBlock()
+      code.openLoop()
+      code.localGet(entry)
+      code.op(WasmOpcode.i64Eqz)
+      code.brIf(1)
+      emitLoadAt(&code, baseLocal: entry, byteOffset: 16)
+      code.i64Const(1)
+      code.op(WasmOpcode.i64Eq)
+      emitLoadAt(&code, baseLocal: entry, byteOffset: 24)
+      code.i64Const(7)
+      code.op(WasmOpcode.i64Eq)
+      code.op(WasmOpcode.i32And)
+      code.openIf()
+      emitLoadAt(&code, baseLocal: entry, byteOffset: 56)
+      code.i64Const(2)
+      code.op(WasmOpcode.i64And)
+      code.localSet(index)
+      code.br(2)
+      code.end()
+      emitLoadAt(&code, baseLocal: entry, byteOffset: 96)
+      code.localSet(entry)
+      code.br(0)
+      code.end()
+      code.end()
+      code.localGet(index)
+      code.op(WasmOpcode.i64Eqz)
+      code.openIf()
+      code.i64Const(0)
+      code.localSet(head)
+      code.end()
+    }
+
+    // Count the registered class relations, then fill the exact array
     // from the end while walking newest-to-oldest. Unrelated metadata
     // has no effect on either ordering or list size.
     code.i64Const(0)
@@ -113,7 +166,7 @@ extension WasmRuntimeHelpers {
     code.localGet(entry)
     code.op(WasmOpcode.i64Eqz)
     code.brIf(1)
-    emitIsNestedClassRecord(&code, entry: entry)
+    emitIsClassListRecord(&code, entry: entry, sealed: sealed)
     code.openIf()
     code.localGet(count)
     code.i64Const(1)
@@ -137,7 +190,7 @@ extension WasmRuntimeHelpers {
     code.localGet(entry)
     code.op(WasmOpcode.i64Eqz)
     code.brIf(1)
-    emitIsNestedClassRecord(&code, entry: entry)
+    emitIsClassListRecord(&code, entry: entry, sealed: sealed)
     code.openIf()
     code.localGet(index)
     code.i64Const(1)

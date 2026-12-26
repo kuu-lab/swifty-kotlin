@@ -13,6 +13,7 @@ RUN_TIMEOUT="${DIFF_RUN_TIMEOUT:-30}"
 DIFF_ENGINE="${DIFF_ENGINE:-node}"
 DIFF_KSWIFTC_FLAGS="${DIFF_KSWIFTC_FLAGS:-}"
 DIFF_PARALLEL_NATIVE_COMPILE="${DIFF_PARALLEL_NATIVE_COMPILE:-0}"
+DIFF_ORACLE_CACHE_DIR="${DIFF_ORACLE_CACHE_DIR:-}"
 KOTLINC_CLASSPATH="${KOTLINC_CLASSPATH:-}"
 REQUESTED_KOTLINC_CLASSPATH="$KOTLINC_CLASSPATH"
 BUILD_DIR="$ROOT_DIR/.build/diff-kotlinc"
@@ -29,18 +30,26 @@ requires both runtime stderr streams to be empty. Wasm compilation must not
 report zero-return stubs, even for XFAIL cases. Cases under compile_fail/ pass
 when both compilers reject them.
 
-Environment: KSWIFTC, KOTLINC, JAVA_BIN, DIFF_BACKEND (native|jvm|wasm),
+Environment: KSWIFTC, KOTLINC, JAVA_BIN, DIFF_BACKEND (native|jvm|wasm|wasm-js),
 DIFF_ENGINE (node|wasmtime), DIFF_NATIVE_STDLIB_MODE (artifact|source),
 DIFF_STDLIB_LIBRARY, DIFF_JVM_STDLIB_JAR,
 DIFF_WASM_STDLIB, DIFF_KSWIFTC_FLAGS, DIFF_STDLIB_COMPILE_TIMEOUT,
 DIFF_COMPILE_TIMEOUT, DIFF_RUN_TIMEOUT, DIFF_PARALLEL_NATIVE_COMPILE (0|1),
 KOTLINC_CLASSPATH,
-KOTLINC_COROUTINES_JAR.
+KOTLINC_COROUTINES_JAR, DIFF_ORACLE_CACHE_DIR (optional private reference cache).
+Cache only deterministic cases explicitly marked DIFF_CACHE_REFERENCE; compile_fail,
+XFAIL, external classpath, strict JVM parity and wasm-js never use it. Candidate
+compilation and execution always run. Use a private local directory (mode 0700).
+wasm-js is an opt-in no-stdlib, zero-argument Long export lane (Node only);
+use DIFF_WASM_JS_EXPORT: <function> and DIFF_SKIP_NATIVE. O0/O2 by default.
 USAGE
 }
 
 if [[ $# -eq 1 && "$1" == "--help" ]]; then usage; exit 0; fi
 if [[ $# -ne 1 ]]; then usage >&2; exit 1; fi
+if [[ "$DIFF_BACKEND" == wasm-js ]]; then
+  exec python3 "$SCRIPT_DIR/diff_wasm_js_exports.py" "$1"
+fi
 TARGET="$1"
 if [[ ! -f "$TARGET" && ! -d "$TARGET" ]]; then echo "Target does not exist: $TARGET" >&2; exit 1; fi
 case "$DIFF_BACKEND" in native|jvm|wasm) ;; *) echo "Invalid DIFF_BACKEND: $DIFF_BACKEND" >&2; exit 1 ;; esac
@@ -763,8 +772,23 @@ run_case() {
   fi
   [[ -z "$KOTLINC_CLASSPATH" ]] || classpath_args=(-classpath "$KOTLINC_CLASSPATH")
 
+  local reference_cached=0 oracle_key=""
+  local oracle_helper="$SCRIPT_DIR/diff_oracle_cache.py"
+  local oracle_key_args=("$ROOT_DIR" "$file" "$KOTLINC" "$JAVA_BIN" "$TIMEOUT_BIN" "$COMPILE_TIMEOUT" "$RUN_TIMEOUT")
+  if [[ -n "$DIFF_ORACLE_CACHE_DIR" && -z "$KOTLINC_CLASSPATH" && -z "$xfail_reason" &&
+        $expected_exit -eq 0 && "$file" != */compile_fail/*.kt ]] && command -v python3 >/dev/null; then
+    oracle_key="$(python3 "$oracle_helper" key "${oracle_key_args[@]}")" || oracle_key=""
+    if [[ -n "$oracle_key" ]] && python3 "$oracle_helper" get "$DIFF_ORACLE_CACHE_DIR" "$oracle_key" "$dir"; then
+      reference_cached=1
+    fi
+  fi
+
   local native_precompiled=0
-  if [[ "$DIFF_PARALLEL_NATIVE_COMPILE" == 1 && "$DIFF_BACKEND" == native && "$file" != */compile_fail/*.kt ]]; then
+  if [[ $reference_cached -eq 1 ]]; then
+    # The reference status is known successful; only its four validated logs
+    # are restored. Always compile and execute the actual candidate below.
+    :
+  elif [[ "$DIFF_PARALLEL_NATIVE_COMPILE" == 1 && "$DIFF_BACKEND" == native && "$file" != */compile_fail/*.kt ]]; then
     # These independent compiles write separate outputs. Wait for both before
     # running either program, preserving each compiler's timeout/status.
     run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "${classpath_args[@]}" "$file" -include-runtime -d "$ref_jar" \
@@ -805,12 +829,22 @@ run_case() {
     return 1
   fi
 
-  if [[ $ref_compile -eq 0 ]]; then
+  if [[ $reference_cached -eq 0 && $ref_compile -eq 0 ]]; then
     local ref_main
     ref_main="$(main_class "$ref_jar")"
     if [[ -z "$ref_main" ]]; then echo "FAIL $file (kotlinc jar has no Main-Class)"; return 1; fi
     run_with_timeout "$RUN_TIMEOUT" "$JAVA_BIN" -cp "$ref_jar${KOTLINC_CLASSPATH:+:$KOTLINC_CLASSPATH}" "$ref_main" \
       >"$dir/reference.stdout" 2>"$dir/reference.err" || ref_run=$?
+    if [[ -n "$oracle_key" && $ref_run -eq 0 ]] &&
+       { [[ $expect_stderr_empty -eq 0 ]] || [[ ! -s "$dir/reference.err" ]]; }; then
+      # Recheck exact source/toolchain identity after a cold run. Do not
+      # publish a reference if an input changed or a cache operation failed.
+      local verified_key=""
+      verified_key="$(python3 "$oracle_helper" key "${oracle_key_args[@]}")" || verified_key=""
+      if [[ "$verified_key" == "$oracle_key" ]]; then
+        python3 "$oracle_helper" put "$DIFF_ORACLE_CACHE_DIR" "$oracle_key" "$dir" || true
+      fi
+    fi
   fi
 
   case "$DIFF_BACKEND" in

@@ -5,7 +5,7 @@ import kotlin.sequences.*
 interface FlagEnum { val value: Int; val mask: Int }
 enum class RegexOption: FlagEnum { IGNORE_CASE, MULTILINE, LITERAL, UNIX_LINES, COMMENTS, DOT_MATCHES_ALL, CANON_EQ;
     override val value: Int get() = if (this == IGNORE_CASE) 2 else regexFlag(this)
-    override val mask: Int get() = if (this == IGNORE_CASE) 2 else regexFlag(this)
+    override val mask: Int get() = value
 }
 private fun regexFlag(option: RegexOption): Int = when (option) {
     RegexOption.IGNORE_CASE -> 66
@@ -29,7 +29,7 @@ class Regex private constructor(private val nativePattern: Any) {
     val options: Set<RegexOption> get() {
         val result = mutableSetOf<RegexOption>()
         val flags = __jvmPatternFlags(nativePattern)
-        for (option in RegexOption.values()) if ((flags and (if (option == RegexOption.IGNORE_CASE) 2 else regexFlag(option))) != 0) result.add(option)
+        for (option in RegexOption.values()) if ((flags and option.value) != 0) result.add(option)
         return __jvmUnmodifiableSet(result)
     }
     infix fun matches(input: CharSequence): Boolean = __jvmMatcherMatches(__jvmMatcher(nativePattern, input))

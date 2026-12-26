@@ -456,6 +456,16 @@ struct TypeCheckScopeBuilder {
             }
             return visibility.isAccessible(symbol, fromFile: file.fileID, enclosingClass: nil)
         }
+        func importWildcardPackageMembers(_ packageSymbols: [SymbolID], path: [InternedString]) {
+            let include: (SymbolID) -> Bool = { [self, sema] symbolID in
+                !shouldSkipDefaultImport(symbolID, sema: sema)
+                    && isAccessibleWildcardSymbol(symbolID)
+            }
+            for symbolID in packageSymbols where include(symbolID) {
+                wildcardImportScope.insert(symbolID)
+            }
+            wildcardImportScope.addPackage(path, include: include)
+        }
         func validateExplicitImport(_ resolved: [SymbolID], range: SourceRange?) -> Bool {
             guard validatesImports else { return true }
             let declarations = resolved.compactMap { sema.symbols.symbol($0) }.filter { $0.kind != .package }
@@ -605,17 +615,7 @@ struct TypeCheckScopeBuilder {
                     )
                 }
                 if !packageSymbols.isEmpty || indexHasMembers {
-                    for packageSymbol in packageSymbols {
-                        if shouldSkipDefaultImport(packageSymbol, sema: sema) {
-                            continue
-                        }
-                        if !isAccessibleWildcardSymbol(packageSymbol) { continue }
-                        wildcardImportScope.insert(packageSymbol)
-                    }
-                    wildcardImportScope.addPackage(importDecl.path) { [self, sema] symbolID in
-                        !shouldSkipDefaultImport(symbolID, sema: sema)
-                            && isAccessibleWildcardSymbol(symbolID)
-                    }
+                    importWildcardPackageMembers(packageSymbols, path: importDecl.path)
                 }
                 continue
             }
@@ -731,17 +731,9 @@ struct TypeCheckScopeBuilder {
             }
 
             if sema.symbols.importPathContributesMembers(importDecl.path, isWildcard: importDecl.isWildcard) {
-                for importedSymbol in topLevelSymbolsByPackage[importDecl.path] ?? [] {
-                    if shouldSkipDefaultImport(importedSymbol, sema: sema) {
-                        continue
-                    }
-                    if !isAccessibleWildcardSymbol(importedSymbol) { continue }
-                    wildcardImportScope.insert(importedSymbol)
-                }
-                wildcardImportScope.addPackage(importDecl.path) { [self, sema] symbolID in
-                    !shouldSkipDefaultImport(symbolID, sema: sema)
-                        && isAccessibleWildcardSymbol(symbolID)
-                }
+                importWildcardPackageMembers(
+                    topLevelSymbolsByPackage[importDecl.path] ?? [], path: importDecl.path
+                )
             }
         }
     }

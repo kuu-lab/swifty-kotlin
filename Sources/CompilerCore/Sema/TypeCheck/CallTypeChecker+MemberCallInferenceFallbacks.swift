@@ -458,7 +458,6 @@ extension CallTypeChecker {
         // overload must instead let ordinary resolution validate named arguments
         // and compute the argument-to-parameter mapping (including reordering).
         if args.contains(where: { $0.label != nil }),
-           [knownNames.thenBy, knownNames.thenByDescending].contains(calleeName),
            ctx.filterByVisibility(ctx.cachedScopeLookupMergingChain(calleeName)).visible.contains(where: { candidate in
                guard sema.symbols.isSourceBackedSymbol(candidate),
                      !sema.symbols.isSyntheticStubSymbol(candidate),

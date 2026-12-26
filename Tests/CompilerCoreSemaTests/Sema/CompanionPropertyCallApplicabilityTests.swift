@@ -43,4 +43,40 @@ struct CompanionPropertyCallApplicabilityTests {
             #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
         }
     }
+    @Test
+    func callableCompanionPropertyWithArgumentsUsesOrdinaryInvocation() throws {
+        let ctx = try semaContext(from: """
+        class C { companion object { val f: (Int) -> String = { "valid" } } }
+        class D { companion object { val f: (Int) -> Int = { it }; fun f(x: Int): String = "function" } }
+        class E { companion object { val f: Int = 7 } }
+        fun E.Companion.f(x: Int): String = "extension"
+        fun callable(): String = C.f(1)
+        fun direct(): String = D.f(2)
+        fun extensionCall(): String = E.f(3)
+        fun bare(): (Int) -> Int = D.f
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let ids = ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.filter {
+            guard case let .memberCall(_, name, _, _, _) = ast.arena.expr($0) else { return false }
+            return ctx.interner.resolve(name) == "f" && ast.arena.isExplicitCall($0)
+        }.sorted { ast.arena.exprRange($0)!.start.offset < ast.arena.exprRange($1)!.start.offset }
+        #expect(ids.count == 3)
+        let callable = try #require(ids.first)
+        #expect(sema.bindings.callableValueCalls[callable] != nil)
+        let direct = try #require(ids.dropFirst().first)
+        #expect(sema.bindings.callBinding(for: direct)?.chosenCallee != nil)
+        for id in ids { #expect(sema.bindings.exprType(for: id) == sema.types.stringType) }
+    }
+
+    @Test(arguments: ["C.f(\"wrong\")", "C.f(1, 2)", "C.f(wrong = 1)"])
+    func inapplicableCompanionCallableArgumentsAreRejected(call: String) throws {
+        let ctx = makeContextFromSource("""
+        class C { companion object { val f: (Int) -> String = { "valid" } } }
+        fun bad() = \(call)
+        """, includeStdlib: false)
+        try? runSema(ctx)
+        #expect(ctx.diagnostics.hasError)
+    }
 }

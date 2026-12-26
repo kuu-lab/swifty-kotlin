@@ -16,8 +16,13 @@ if ! grep -qx 'ParserProofs\.MethodDescriptor' "$modules_out"; then
   echo "FAIL: ParserProofs.MethodDescriptor must be included in ParserRuntime modules" >&2
   exit 1
 fi
-if ! grep -qx 'BackendProofs\.WasmExportSelection' "$modules_out"; then
+if ! grep -qx 'BackendProofs\.WasmRuntimeShimPlanning' "$modules_out"; then
   echo "FAIL: separated backend model must remain reachable from ParserRuntime" >&2
+  exit 1
+fi
+if ! grep -Fxq 'ParserProofs.Runtime.WasmExportSelection' "$modules_out" ||
+   ! grep -Fxq 'import BackendProofs.WasmRuntimeShimPlanning' "$REPO_ROOT/Sources/LeanParser/ParserProofs/Runtime/WasmExportSelection.lean"; then
+  echo "FAIL: Wasm export selection adapter must remain reachable and import its backend model" >&2
   exit 1
 fi
 for model in SemaProofs.TypeConstraintBoundPlans KIRProofs.FinallyInstructionPlan; do

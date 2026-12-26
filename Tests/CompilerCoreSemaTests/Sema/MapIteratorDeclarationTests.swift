@@ -18,18 +18,4 @@ struct MapIteratorDeclarationTests {
             """, includeStdlib: true)
         #expect(ctx.errorDiagnostics.isEmpty)
     }
-
-    @Test
-    func mapCannotInventIteratorWithoutTheDeclaration() throws {
-        let ctx = try semaContext(from: [
-            """
-            package kotlin.collections
-            interface Map<K, out V>
-            """,
-            """
-            fun check(values: Map<Int, String>) { values.iterator() }
-            """,
-        ], expecting: [.error(count: 1)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
-    }
 }

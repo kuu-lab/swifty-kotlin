@@ -267,18 +267,31 @@ public func kk_immutable_blob_of(_ elementsRaw: Int, _: Int) -> Int {
 }
 
 @inline(__always)
-private func runtimeNativeByteArrayLoadUnsigned(
+private func runtimeNativeCheckedByteArrayRange(
     _ arrayRaw: Int,
     _ index: Int,
     byteCount: Int,
     functionName: String
-) -> UInt64 {
+) -> RuntimeArrayBox {
     guard let array = runtimeArrayBox(from: arrayRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in \(functionName)")
     }
     guard index >= 0, index <= array.count, byteCount >= 0, byteCount <= array.count - index else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: index out of bounds in \(functionName)")
     }
+    return array
+}
+
+@inline(__always)
+private func runtimeNativeByteArrayLoadUnsigned(
+    _ arrayRaw: Int,
+    _ index: Int,
+    byteCount: Int,
+    functionName: String
+) -> UInt64 {
+    let array = runtimeNativeCheckedByteArrayRange(
+        arrayRaw, index, byteCount: byteCount, functionName: functionName
+    )
 
     var value: UInt64 = 0
     for byteOffset in 0..<byteCount {
@@ -296,12 +309,9 @@ private func runtimeNativeByteArrayStoreUnsigned(
     byteCount: Int,
     functionName: String
 ) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in \(functionName)")
-    }
-    guard index >= 0, index <= array.count, byteCount >= 0, byteCount <= array.count - index else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: index out of bounds in \(functionName)")
-    }
+    let array = runtimeNativeCheckedByteArrayRange(
+        arrayRaw, index, byteCount: byteCount, functionName: functionName
+    )
 
     for byteOffset in 0..<byteCount {
         let byte = UInt8(truncatingIfNeeded: value >> UInt64(byteOffset * 8))
@@ -841,7 +851,8 @@ final class RuntimeWeakReferenceBox: @unchecked Sendable {
                     let isLive: Bool
                     switch referentKind {
                     case let .heap(generation):
-                        isLive = state.heapObjects[key]?.generation == generation
+                        guard let allocation = state.heapObjects[key] else { return false }
+                        isLive = allocation.generation == generation
                     case .runtimeObject:
                         isLive = runtimeObject != nil && state.objectPointers.contains(key)
                     case .immediate:
@@ -1124,8 +1135,7 @@ final class RuntimeWorkerBox: @unchecked Sendable {
         return box?.handle
     }
 
-    @discardableResult
-    func execute(_ work: @escaping @Sendable () -> Void) -> Bool {
+    private func enqueue(deadline: DispatchTime?, _ work: @escaping @Sendable () -> Void) -> Bool {
         lock.lock()
         guard !terminated else {
             lock.unlock()
@@ -1135,13 +1145,23 @@ final class RuntimeWorkerBox: @unchecked Sendable {
         lock.unlock()
 
         let handle = selfHandle
-        queue.async { [weak self] in
+        let task: @Sendable () -> Void = { [weak self] in
             RuntimeWorkerBox.runAsCurrentWorker(handle, work)
             self?.lock.lock()
             self?.pendingJobs -= 1
             self?.lock.unlock()
         }
+        if let deadline {
+            queue.asyncAfter(deadline: deadline, execute: task)
+        } else {
+            queue.async(execute: task)
+        }
         return true
+    }
+
+    @discardableResult
+    func execute(_ work: @escaping @Sendable () -> Void) -> Bool {
+        enqueue(deadline: nil, work)
     }
 
     func requestTermination(processScheduled: Bool) {
@@ -1182,22 +1202,7 @@ final class RuntimeWorkerBox: @unchecked Sendable {
 
     @discardableResult
     func executeAfter(deadline: DispatchTime, _ work: @escaping @Sendable () -> Void) -> Bool {
-        lock.lock()
-        guard !terminated else {
-            lock.unlock()
-            return false
-        }
-        pendingJobs += 1
-        lock.unlock()
-
-        let handle = selfHandle
-        queue.asyncAfter(deadline: deadline) { [weak self] in
-            RuntimeWorkerBox.runAsCurrentWorker(handle, work)
-            self?.lock.lock()
-            self?.pendingJobs -= 1
-            self?.lock.unlock()
-        }
-        return true
+        enqueue(deadline: deadline, work)
     }
 
     @discardableResult

@@ -258,12 +258,16 @@ extension WasmRuntimeHelpers {
         }
     }
 
-    static func emitRangeHasNextExpr(_ code: inout WasmCode, unsignedBounds: Bool) {
+    static func emitRangeHasNextExpr(_ code: inout WasmCode, unsignedBounds: Bool, currentLocal: Int? = nil) {
         emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
         code.i64Const(0)
         code.op(WasmOpcode.i64GtS)
         code.openIf(result: .i32)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        if let currentLocal {
+            code.localGet(currentLocal)
+        } else {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        }
         emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
         code.op(unsignedBounds ? WasmOpcode.i64LeU : WasmOpcode.i64LeS)
         code.elseBranch()
@@ -271,7 +275,11 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
         code.op(WasmOpcode.i64LtS)
         code.openIf(result: .i32)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        if let currentLocal {
+            code.localGet(currentLocal)
+        } else {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        }
         emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
         code.op(unsignedBounds ? WasmOpcode.i64GeU : WasmOpcode.i64GeS)
         code.elseBranch()
@@ -770,25 +778,7 @@ extension WasmRuntimeHelpers {
         code.localSet(sum)
         code.openBlock()
         code.openLoop()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
-        code.i64Const(0)
-        code.op(WasmOpcode.i64GtS)
-        code.openIf(result: .i32)
-        code.localGet(cur)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
-        code.op(WasmOpcode.i64LeS)
-        code.elseBranch()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
-        code.i64Const(0)
-        code.op(WasmOpcode.i64LtS)
-        code.openIf(result: .i32)
-        code.localGet(cur)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
-        code.op(WasmOpcode.i64GeS)
-        code.elseBranch()
-        code.i32Const(0)
-        code.end()
-        code.end()
+        emitRangeHasNextExpr(&code, unsignedBounds: false, currentLocal: cur)
         code.op(WasmOpcode.i32Eqz)
         code.brIf(1)
         code.localGet(sum)

@@ -129,15 +129,15 @@ struct TestStdlibCacheContentAddressingTests {
             try fm.createDirectory(at: buildDir, withIntermediateDirectories: true)
             try Data("compiler-a".utf8).write(to: image)
             try fm.setAttributes([.modificationDate: originalTime], ofItemAtPath: image.path)
-            let first = try #require(TestStdlibCache.currentCompilerFingerprint(compilerImageURL: image))
+            let first = try #require(TestStdlibCache.fullImageFingerprint(imageURL: image, context: "test"))
 
             try fm.setAttributes([.modificationDate: originalTime.addingTimeInterval(10)], ofItemAtPath: image.path)
-            let touched = try #require(TestStdlibCache.currentCompilerFingerprint(compilerImageURL: image))
+            let touched = try #require(TestStdlibCache.fullImageFingerprint(imageURL: image, context: "test"))
             #expect(touched == first)
 
             try Data("compiler-b".utf8).write(to: image)
             try fm.setAttributes([.modificationDate: originalTime], ofItemAtPath: image.path)
-            let changed = try #require(TestStdlibCache.currentCompilerFingerprint(compilerImageURL: image))
+            let changed = try #require(TestStdlibCache.fullImageFingerprint(imageURL: image, context: "test"))
             #expect(changed != first)
 
             let firstKey = try TestStdlibCache.contentKey(manifestHash: "same-stdlib", compilerFingerprint: first)
@@ -145,6 +145,10 @@ struct TestStdlibCacheContentAddressingTests {
             let changedKey = try TestStdlibCache.contentKey(manifestHash: "same-stdlib", compilerFingerprint: changed)
             #expect(firstKey == touchedKey)
             #expect(firstKey != changedKey)
+            let otherContext = try #require(TestStdlibCache.fullImageFingerprint(imageURL: image, context: "other-test"))
+            let otherContextKey = try TestStdlibCache.contentKey(manifestHash: "same-stdlib", compilerFingerprint: otherContext)
+            #expect(otherContext != changed)
+            #expect(otherContextKey != changedKey)
 
             var builds = 0
             func resolve(_ key: String) throws -> String {
@@ -173,8 +177,10 @@ struct TestStdlibCacheContentAddressingTests {
         } else {
             #expect(name.hasPrefix("CompilerBackendTests") || name.hasPrefix("KSwiftKPackageTests"))
         }
-        let fingerprint = try #require(TestStdlibCache.currentCompilerFingerprint())
+        let fingerprint = try #require(TestStdlibCache.fullImageFingerprint(imageURL: image, context: "test"))
+        #expect(fingerprint.hasPrefix("loaded-image-v3|"))
         #expect(fingerprint.contains(image.path))
+        #expect(fingerprint.hasSuffix("|test"))
         _ = try TestStdlibCache.contentKey(manifestHash: "unchanged-kotlin", compilerFingerprint: fingerprint)
     }
 
@@ -194,7 +200,7 @@ struct TestStdlibCacheContentAddressingTests {
             try Data("compiler-before".utf8).write(to: image)
             try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)], ofItemAtPath: image.path)
 
-            let before = try #require(TestStdlibCache.currentCompilerFingerprint(compilerImageURL: image))
+            let before = try #require(TestStdlibCache.fullImageFingerprint(imageURL: image, context: "test"))
             let beforeKey = try TestStdlibCache.contentKey(manifestHash: "unchanged-kotlin", compilerFingerprint: before)
             var buildCount = 0
             let beforeArtifact = try TestStdlibCache.resolveOrBuildArtifact(buildDirectory: buildDir, contentKey: beforeKey) {
@@ -206,7 +212,7 @@ struct TestStdlibCacheContentAddressingTests {
 
             try Data("compiler-after!".utf8).write(to: image)
             try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_700_000_001)], ofItemAtPath: image.path)
-            let after = try #require(TestStdlibCache.currentCompilerFingerprint(compilerImageURL: image))
+            let after = try #require(TestStdlibCache.fullImageFingerprint(imageURL: image, context: "test"))
             let afterKey = try TestStdlibCache.contentKey(manifestHash: "unchanged-kotlin", compilerFingerprint: after)
             #expect(beforeKey != afterKey)
             let afterArtifact = try TestStdlibCache.resolveOrBuildArtifact(buildDirectory: buildDir, contentKey: afterKey) {
@@ -233,9 +239,11 @@ struct TestStdlibCacheContentAddressingTests {
             let staleImage = buildDir.appendingPathComponent("debug/KSwiftKPackageTests.xctest")
             try FileManager.default.createDirectory(at: staleImage.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data("stale-aggregate".utf8).write(to: staleImage)
-            #expect(TestStdlibCache.currentCompilerFingerprint(compilerImageURL: nil) == nil)
+            #expect(TestStdlibCache.fullImageFingerprint(imageURL: nil, context: "test") == nil)
+            #expect(TestStdlibCache.fullImageFingerprint(imageURL: staleImage, context: nil) == nil)
+            #expect(TestStdlibCache.fullImageFingerprint(imageURL: staleImage, context: "") == nil)
             let missingImage = buildDir.appendingPathComponent("out/Products/Debug/missing")
-            let fingerprint = TestStdlibCache.currentCompilerFingerprint(compilerImageURL: missingImage)
+            let fingerprint = TestStdlibCache.fullImageFingerprint(imageURL: missingImage, context: "test")
             #expect(fingerprint == nil)
             let legacyPath = try TestStdlibCache.resolveOrBuildArtifact(
                 buildDirectory: buildDir, contentKey: "aa49fee9d5845dca"
