@@ -1107,25 +1107,11 @@ extension CallTypeChecker {
             else {
                 continue
             }
-            var parameterType = signature.parameterTypes[parameterIndex]
-            if parameterIndex < signature.valueParameterIsVararg.count,
-               signature.valueParameterIsVararg[parameterIndex],
-               let elementType = driver.helpers.arrayElementType(
-                   for: parameterType,
-                   sema: sema,
-                   interner: ctx.interner
-               )
-            {
-                parameterType = elementType
-            }
-            let substituted = sema.types.substituteTypeParameters(
-                in: parameterType,
-                substitution: resolved.substitutedTypeArguments,
-                typeVarBySymbol: typeVarBySymbol
-            )
-            guard nestedCallParameterTypePinsInference(
-                substituted,
-                rawParameterType: parameterType,
+            guard resolvedNestedCallParameterPinsInference(
+                parameterIndex: parameterIndex,
+                signature: signature,
+                resolved: resolved,
+                typeVarBySymbol: typeVarBySymbol,
                 ctx: ctx
             ) else {
                 continue
@@ -1166,25 +1152,11 @@ extension CallTypeChecker {
             else {
                 continue
             }
-            var parameterType = signature.parameterTypes[parameterIndex]
-            if parameterIndex < signature.valueParameterIsVararg.count,
-               signature.valueParameterIsVararg[parameterIndex],
-               let elementType = driver.helpers.arrayElementType(
-                   for: parameterType,
-                   sema: sema,
-                   interner: ctx.interner
-               )
-            {
-                parameterType = elementType
-            }
-            let substituted = sema.types.substituteTypeParameters(
-                in: parameterType,
-                substitution: resolved.substitutedTypeArguments,
-                typeVarBySymbol: typeVarBySymbol
-            )
-            guard !nestedCallParameterTypePinsInference(
-                substituted,
-                rawParameterType: parameterType,
+            guard !resolvedNestedCallParameterPinsInference(
+                parameterIndex: parameterIndex,
+                signature: signature,
+                resolved: resolved,
+                typeVarBySymbol: typeVarBySymbol,
                 ctx: ctx
             ) else {
                 continue
@@ -1222,6 +1194,37 @@ extension CallTypeChecker {
         default:
             return false
         }
+    }
+
+    private func resolvedNestedCallParameterPinsInference(
+        parameterIndex: Int,
+        signature: FunctionSignature,
+        resolved: ResolvedCall,
+        typeVarBySymbol: [SymbolID: TypeVarID],
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        var parameterType = signature.parameterTypes[parameterIndex]
+        if parameterIndex < signature.valueParameterIsVararg.count,
+           signature.valueParameterIsVararg[parameterIndex],
+           let elementType = driver.helpers.arrayElementType(
+               for: parameterType,
+               sema: sema,
+               interner: ctx.interner
+           )
+        {
+            parameterType = elementType
+        }
+        let substituted = sema.types.substituteTypeParameters(
+            in: parameterType,
+            substitution: resolved.substitutedTypeArguments,
+            typeVarBySymbol: typeVarBySymbol
+        )
+        return nestedCallParameterTypePinsInference(
+            substituted,
+            rawParameterType: parameterType,
+            ctx: ctx
+        )
     }
 
     private func nestedCallParameterTypePinsInference(

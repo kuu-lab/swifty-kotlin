@@ -114,3 +114,18 @@ public extension Decl {
         }
     }
 }
+
+extension Decl {
+    var nestedNominalDecls: [DeclID] {
+        switch self {
+        case let .classDecl(classDecl):
+            classDecl.nestedClasses + classDecl.nestedObjects + (classDecl.companionObject.map { [$0] } ?? [])
+        case let .interfaceDecl(interfaceDecl):
+            interfaceDecl.nestedClasses + interfaceDecl.nestedObjects + (interfaceDecl.companionObject.map { [$0] } ?? [])
+        case let .objectDecl(objectDecl):
+            objectDecl.nestedClasses + objectDecl.nestedObjects
+        default:
+            []
+        }
+    }
+}

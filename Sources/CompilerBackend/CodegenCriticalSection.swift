@@ -15,13 +15,30 @@ enum CodegenCriticalSection {
     /// Cross-process serialization is unnecessary for this LLVM state.
     static func withLinuxLLVMProcessLock<T>(
         target: TargetTriple,
+        profile: LinuxLLVMProcessLockProfile? = nil,
+        label: @autoclosure () -> String = "",
         body: () throws -> T
     ) rethrows -> T {
         guard target.os.hasPrefix("linux") else {
             return try body()
         }
+        guard let profile else {
+            return try withLLVMTargetRegistrationLock(body: body)
+        }
 
-        return try withLLVMTargetRegistrationLock(body: body)
+        // Observe the same process lock. Profiling never holds its bookkeeping
+        // lock while requesting the LLVM lock, and records completion after release.
+        let sampleLabel = label()
+        let waitStart = profile.beginAttempt()
+        linuxLLVMProcessLock.lock()
+        let acquired = DispatchTime.now().uptimeNanoseconds
+        profile.didAcquire()
+        defer {
+            let released = DispatchTime.now().uptimeNanoseconds
+            linuxLLVMProcessLock.unlock()
+            profile.didRelease(label: sampleLabel, start: waitStart, acquired: acquired, released: released)
+        }
+        return try body()
     }
 
     /// Target registration happens before exposing the bindings to emission
@@ -117,6 +134,60 @@ enum CodegenCriticalSection {
         guard info.st_uid == getuid() else {
             throw CodegenCriticalSectionError.insecureLockFile
         }
+    }
+}
+
+/// Per-emission, opt-in measurements only; no global timing state. Pending
+/// attempts are observed immediately before requesting the process lock and
+/// immediately after acquisition, not a claim about OS-level waiter count.
+final class LinuxLLVMProcessLockProfile: @unchecked Sendable {
+    struct Sample {
+        let label: String
+        let waitStart: UInt64
+        let acquired: UInt64
+        let released: UInt64
+    }
+
+    private let lock = NSLock()
+    private var pending = 0
+    private var peak = 0
+    private var samples: [Sample] = []
+
+    fileprivate func beginAttempt() -> UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        pending += 1
+        peak = max(peak, pending)
+        return DispatchTime.now().uptimeNanoseconds
+    }
+
+    fileprivate func didAcquire() {
+        lock.lock()
+        pending -= 1
+        lock.unlock()
+    }
+
+    fileprivate func didRelease(label: String, start: UInt64, acquired: UInt64, released: UInt64) {
+        lock.lock()
+        samples.append(Sample(label: label, waitStart: start, acquired: acquired, released: released))
+        lock.unlock()
+    }
+
+    func snapshot() -> (pending: Int, peak: Int, samples: [Sample]) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (pending, peak, samples)
+    }
+
+    // Separate final rows rather than backdated PhaseTimer progress events:
+    // lock waits overlap, so their sum would not be elapsed codegen time.
+    func report(identity: String) {
+        let result = snapshot()
+        var rows = ["kswiftk-llvm-lock\tconfig\t\(identity)\tpendingPeak=\(result.peak)"]
+        for sample in result.samples.sorted(by: { $0.label < $1.label }) {
+            rows.append("kswiftk-llvm-lock\tsample\t\(sample.label)\twaitNs=\(sample.acquired - sample.waitStart)\tholdNs=\(sample.released - sample.acquired)")
+        }
+        FileHandle.standardError.write(Data((rows.joined(separator: "\n") + "\n").utf8))
     }
 }
 

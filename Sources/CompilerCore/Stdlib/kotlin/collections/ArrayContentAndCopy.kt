@@ -347,7 +347,7 @@ public fun <T> Array<T>.copyOf(newSize: Int): Array<T?> {
 @ExperimentalStdlibApi
 @SinceKotlin("2.2")
 public inline fun <T> Array<T>.copyOf(newSize: Int, init: (Int) -> T): Array<T> {
-    requireCopyOfSize(newSize)
+    require(newSize >= 0) { "Invalid new array size: $newSize." }
     val oldSize = this.size
     @Suppress("UNCHECKED_CAST")
     val copy = copyOf(newSize) as Array<T>
@@ -469,7 +469,7 @@ public fun IntArray.copyOf(newSize: Int): IntArray {
 @ExperimentalStdlibApi
 @SinceKotlin("2.2")
 public inline fun IntArray.copyOf(newSize: Int, init: (Int) -> Int): IntArray {
-    requireCopyOfSize(newSize)
+    require(newSize >= 0) { "Invalid new array size: $newSize." }
     val oldSize = this.size
     val copy = copyOf(newSize)
     var index = oldSize
@@ -520,7 +520,7 @@ public fun LongArray.copyOf(newSize: Int): LongArray {
 @ExperimentalStdlibApi
 @SinceKotlin("2.2")
 public inline fun LongArray.copyOf(newSize: Int, init: (Int) -> Long): LongArray {
-    requireCopyOfSize(newSize)
+    require(newSize >= 0) { "Invalid new array size: $newSize." }
     val oldSize = this.size
     val copy = copyOf(newSize)
     var index = oldSize
@@ -571,7 +571,7 @@ public fun ShortArray.copyOf(newSize: Int): ShortArray {
 @ExperimentalStdlibApi
 @SinceKotlin("2.2")
 public inline fun ShortArray.copyOf(newSize: Int, init: (Int) -> Short): ShortArray {
-    requireCopyOfSize(newSize)
+    require(newSize >= 0) { "Invalid new array size: $newSize." }
     val oldSize = this.size
     val copy = copyOf(newSize)
     var index = oldSize
@@ -622,7 +622,7 @@ public fun ByteArray.copyOf(newSize: Int): ByteArray {
 @ExperimentalStdlibApi
 @SinceKotlin("2.2")
 public inline fun ByteArray.copyOf(newSize: Int, init: (Int) -> Byte): ByteArray {
-    requireCopyOfSize(newSize)
+    require(newSize >= 0) { "Invalid new array size: $newSize." }
     val oldSize = this.size
     val copy = copyOf(newSize)
     var index = oldSize
@@ -673,7 +673,7 @@ public fun CharArray.copyOf(newSize: Int): CharArray {
 @ExperimentalStdlibApi
 @SinceKotlin("2.2")
 public inline fun CharArray.copyOf(newSize: Int, init: (Int) -> Char): CharArray {
-    requireCopyOfSize(newSize)
+    require(newSize >= 0) { "Invalid new array size: $newSize." }
     val oldSize = this.size
     val copy = copyOf(newSize)
     var index = oldSize
@@ -724,7 +724,7 @@ public fun BooleanArray.copyOf(newSize: Int): BooleanArray {
 @ExperimentalStdlibApi
 @SinceKotlin("2.2")
 public inline fun BooleanArray.copyOf(newSize: Int, init: (Int) -> Boolean): BooleanArray {
-    requireCopyOfSize(newSize)
+    require(newSize >= 0) { "Invalid new array size: $newSize." }
     val oldSize = this.size
     val copy = copyOf(newSize)
     var index = oldSize
@@ -775,7 +775,7 @@ public fun FloatArray.copyOf(newSize: Int): FloatArray {
 @ExperimentalStdlibApi
 @SinceKotlin("2.2")
 public inline fun FloatArray.copyOf(newSize: Int, init: (Int) -> Float): FloatArray {
-    requireCopyOfSize(newSize)
+    require(newSize >= 0) { "Invalid new array size: $newSize." }
     val oldSize = this.size
     val copy = copyOf(newSize)
     var index = oldSize
@@ -826,7 +826,7 @@ public fun DoubleArray.copyOf(newSize: Int): DoubleArray {
 @ExperimentalStdlibApi
 @SinceKotlin("2.2")
 public inline fun DoubleArray.copyOf(newSize: Int, init: (Int) -> Double): DoubleArray {
-    requireCopyOfSize(newSize)
+    require(newSize >= 0) { "Invalid new array size: $newSize." }
     val oldSize = this.size
     val copy = copyOf(newSize)
     var index = oldSize
@@ -877,7 +877,7 @@ public fun UByteArray.copyOf(newSize: Int): UByteArray {
 @ExperimentalStdlibApi
 @SinceKotlin("2.2")
 public inline fun UByteArray.copyOf(newSize: Int, init: (Int) -> UByte): UByteArray {
-    requireCopyOfSize(newSize)
+    require(newSize >= 0) { "Invalid new array size: $newSize." }
     val oldSize = this.size
     val copy = copyOf(newSize)
     var index = oldSize
@@ -928,7 +928,7 @@ public fun UShortArray.copyOf(newSize: Int): UShortArray {
 @ExperimentalStdlibApi
 @SinceKotlin("2.2")
 public inline fun UShortArray.copyOf(newSize: Int, init: (Int) -> UShort): UShortArray {
-    requireCopyOfSize(newSize)
+    require(newSize >= 0) { "Invalid new array size: $newSize." }
     val oldSize = this.size
     val copy = copyOf(newSize)
     var index = oldSize
@@ -979,7 +979,7 @@ public fun UIntArray.copyOf(newSize: Int): UIntArray {
 @ExperimentalStdlibApi
 @SinceKotlin("2.2")
 public inline fun UIntArray.copyOf(newSize: Int, init: (Int) -> UInt): UIntArray {
-    requireCopyOfSize(newSize)
+    require(newSize >= 0) { "Invalid new array size: $newSize." }
     val oldSize = this.size
     val copy = copyOf(newSize)
     var index = oldSize
@@ -1030,7 +1030,7 @@ public fun ULongArray.copyOf(newSize: Int): ULongArray {
 @ExperimentalStdlibApi
 @SinceKotlin("2.2")
 public inline fun ULongArray.copyOf(newSize: Int, init: (Int) -> ULong): ULongArray {
-    requireCopyOfSize(newSize)
+    require(newSize >= 0) { "Invalid new array size: $newSize." }
     val oldSize = this.size
     val copy = copyOf(newSize)
     var index = oldSize

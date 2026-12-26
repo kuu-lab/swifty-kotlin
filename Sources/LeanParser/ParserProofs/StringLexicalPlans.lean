@@ -229,17 +229,6 @@ namespace ParserProofs.KotlinStringEscapeDecoding
 
 open ParserProofs.Runtime.LexerByteScans (SmallByteSlice hexDigitValue scanUnicodeEscape)
 
-private def simpleEscape : UInt8 → Option Nat
-  | 0x6E => some 0x0A
-  | 0x74 => some 0x09
-  | 0x72 => some 0x0D
-  | 0x22 => some 0x22
-  | 0x27 => some 0x27
-  | 0x5C => some 0x5C
-  | 0x24 => some 0x24
-  | 0x62 => some 0x08
-  | _ => none
-
 private def unicodeAt (input : ByteArray) (start : Nat) : Option Nat := do
   let escapeLetter ← input[start]?
   if escapeLetter != 0x75 then none else
@@ -295,8 +284,8 @@ private def scan (input : ByteArray) (cursor : Nat) (edits : Array Edit) : Nat �
         | none => scan input (cursor + 2) edits fuel
         | some edit => scan input edit.endOffset (edits.push edit) fuel
       | some next =>
-        let edit := match simpleEscape next with
-          | some scalar => ⟨cursor, cursor + 2, some scalar⟩
+        let edit := match LexerEscapes.simpleEscape next.toNat with
+          | some scalar => ⟨cursor, cursor + 2, some scalar.val⟩
           | none => ⟨cursor, cursor + 1, none⟩
         scan input (cursor + 2) (edits.push edit) fuel
 
