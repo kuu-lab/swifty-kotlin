@@ -363,7 +363,7 @@ extension CollectionLiteralConstructionLoweringPass {
                 loweredBody.append(.call(
                     callee: lookup.kkTreeSetNewCollectionName,
                     arguments: Array(arguments.suffix(1)), result: result,
-                    canThrow: false
+                    canThrow: true, thrownResult: thrownResult
                 ))
             case .sortedSet:
                 loweredBody.append(.call(

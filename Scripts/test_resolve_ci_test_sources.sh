@@ -15,7 +15,7 @@ from check_lean import LeanCheck, parse_manifest, select_checks, verify_discover
 from resolve_ci_test_sources import (
     ENV_KEY, REPO_ROOT, RUNTIME_ABI_CHECKS, SourceScanCache, matches_method, matches_suite,
     method_pattern, package_targets, requires_runtime_abi_parity, resolve,
-    runtime_abi_parity_for_comparison, scan,
+    runtime_abi_parity_for_comparison, scan, swift_tokens,
 )
 
 registered = [check for check in parse_manifest() if check.scope == "ffi"]
@@ -121,6 +121,30 @@ expanded_env = {**env, ENV_KEY: json.dumps({**selection, "RuntimeTests": abi_sou
 expanded = json.loads(subprocess.check_output(["swift", "package", "dump-package"], env=expanded_env))
 assert {target["name"]: target["sources"] for target in expanded["targets"]
         if target["type"] == "test"} == {**selection, "RuntimeTests": abi_sources}
+
+# Restart scanning at the exact post-literal/comment boundary. Apparent tests
+# inside ignored text must never change the selected suite inventory.
+for source, expected in (
+    ('let `class` = "ignored\\"@Test"; @Test func test() {}',
+     ['let', 'class', '=', ';', '@Test', 'func', 'test', '(', ')', '{', '}']),
+    ('struct A { /* nested /* @Test */ */ @Test func real() {} }',
+     ['struct', 'A', '{', '@Test', 'func', 'real', '(', ')', '{', '}', '}']),
+    ('let text = #"fake \\#"# @Test"#; @Test func real() {}',
+     ['let', 'text', '=', ';', '@Test', 'func', 'real', '(', ')', '{', '}']),
+    ('let r = ##/foo @Test/##; @Test func real() {}',
+     ['let', 'r', '=', ';', '@Test', 'func', 'real', '(', ')', '{', '}']),
+    ('let x = """\n@Test\n"""; @Test func real() {}',
+     ['let', 'x', '=', ';', '@Test', 'func', 'real', '(', ')', '{', '}']),
+    ('let x = "unterminated @Test',
+     ['let', 'x', '=']),
+    ('let x = /* unclosed nested /* @Test */',
+     ['let', 'x', '=']),
+    ('let x = #"unterminated @Test',
+     ['let', 'x', '=']),
+    ('let x = 1 // @Test\n@Test func real() {}',
+     ['let', 'x', '=', '1', '@Test', 'func', 'real', '(', ')', '{', '}']),
+):
+    assert list(swift_tokens(source)) == expected, source
 
 assert matches_suite(r"^ExampleTests\.V[^/]+Tests/", "VersionTests")
 assert not matches_suite(r"^ExampleTests\.V[^/]+Tests/", "OtherTests")

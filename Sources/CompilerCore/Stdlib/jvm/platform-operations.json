@@ -1008,13 +1008,6 @@
     "kind": "virtual"
   },
   {
-    "symbol": "__jvmClassLoader",
-    "owner": "java/lang/Class",
-    "name": "getClassLoader",
-    "descriptor": "()Ljava/lang/ClassLoader;",
-    "kind": "virtual"
-  },
-  {
     "symbol": "__jvmClassIsPrimitive",
     "owner": "java/lang/Class",
     "name": "isPrimitive",

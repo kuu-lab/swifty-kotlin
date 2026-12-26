@@ -332,9 +332,6 @@ struct ListLookupNames {
     let kkListZipTransformBridgeName: InternedString
     let kkListZipWithNextBridgeName: InternedString
     let kkListZipWithNextTransformBridgeName: InternedString
-    let kkListChunkedBridgeName: InternedString
-    let kkListChunkedTransformBridgeName: InternedString
-    let kkListWindowedBridgeName: InternedString
     let kkListWindowedTransformBridgeName: InternedString
     let listIteratorMemberName: InternedString
     let hasPreviousName: InternedString
@@ -369,9 +366,6 @@ struct ListLookupNames {
         kkListZipTransformBridgeName = interner.intern("__kk_list_zip_transform")
         kkListZipWithNextBridgeName = interner.intern("__kk_list_zipWithNext")
         kkListZipWithNextTransformBridgeName = interner.intern("__kk_list_zipWithNextTransform")
-        kkListChunkedBridgeName = interner.intern("__kk_list_chunked")
-        kkListChunkedTransformBridgeName = interner.intern("__kk_list_chunked_transform")
-        kkListWindowedBridgeName = interner.intern("__kk_list_windowed")
         kkListWindowedTransformBridgeName = interner.intern("__kk_list_windowed_transform")
         listIteratorMemberName = interner.intern("listIterator")
         hasPreviousName = interner.intern("hasPrevious")

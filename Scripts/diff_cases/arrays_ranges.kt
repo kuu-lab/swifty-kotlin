@@ -299,6 +299,41 @@ private fun caseUIntRangeMembershipAndAggregates() {
     println(maxR.toList())
 }
 
+private fun UIntRange.contains(scopedMarker: UInt): Boolean = scopedMarker == 7u
+
+private fun caseUIntRangeScopedMembership() {
+    val range: UIntRange = 1u..4u
+    val marker: UInt = 7u
+    val missing: UIntRange? = null
+    println("[uint_range_scoped_membership] ${range.contains(scopedMarker = marker)}/" +
+        "${(1u..4u).contains(scopedMarker = 7u)}/${range.contains(value = 7u)}/" +
+        "${missing?.contains(scopedMarker = marker)}")
+}
+
+private fun caseScopedCrossWidthMembership() {
+    operator fun IntRange.contains(value: Byte): Boolean = value.toInt() == 7
+    val positive: Byte = 7
+    val negative: Byte = 3
+    val rx = 1..4
+    println("[range_scoped_cross_width_operator] ${positive in rx}/${negative in rx}")
+}
+
+private fun caseScopedWideRangeAndProgressionOperators() {
+    operator fun ULongRange.contains(value: UInt): Boolean = value == 7u
+    operator fun LongRange.contains(value: Short): Boolean = value == 7.toShort()
+    operator fun IntProgression.contains(value: Int): Boolean = value == 7
+    val signed = 1L..4L
+    val unsigned = 1uL..4uL
+    val progression: IntProgression = 1..9 step 2
+    val positive: Short = 7
+    val negative: Short = 2
+    val upositive: UInt = 7u
+    val unegative: UInt = 2u
+    println("[range_scoped_signed_operator] ${positive in signed}/${negative !in signed}/${2 in signed}")
+    println("[range_scoped_unsigned_operator] ${upositive in unsigned}/${unegative !in unsigned}/${2u in unsigned}")
+    println("[progression_scoped_operator] ${7 in progression}/${3 !in progression}")
+}
+
 private fun caseUnsignedComparisonHighBitSetULong() {
     val small: ULong = 5uL
     val big: ULong = 17663719463477156090uL
@@ -6872,6 +6907,9 @@ fun main() {
     caseIntRangeStepReturnsProgression()
     println("[u_int_range_membership_and_aggregates]")
     caseUIntRangeMembershipAndAggregates()
+    caseScopedCrossWidthMembership()
+    caseScopedWideRangeAndProgressionOperators()
+    caseUIntRangeScopedMembership()
     println("[UnsignedComparisonHighBitSetULong]")
     caseUnsignedComparisonHighBitSetULong()
     println("[UnsignedComparisonULongMaxValueBoundary]")
