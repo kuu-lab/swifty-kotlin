@@ -60,7 +60,6 @@ extension CallLowerer {
             switch interner.resolve(calleeName) {
             case "elementAt": runtimeCallee = "kk_sequence_elementAt"
             case "none": runtimeCallee = "kk_sequence_none"
-            case "requireNoNulls": runtimeCallee = "kk_sequence_requireNoNulls"
             case "plus":
                 let firstArg = args[0]
                 let argType = sema.types.makeNonNullable(
