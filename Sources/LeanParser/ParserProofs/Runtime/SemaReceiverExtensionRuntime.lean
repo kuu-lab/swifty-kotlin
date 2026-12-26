@@ -149,7 +149,7 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.DefinitelyNullReceiverResolverOutcome
 
-/- Typed word-ABI bridge for one extension-call argument applicability step. -/
+/- Typed scalar-ABI bridge for one extension-call argument applicability step. -/
 
 namespace ParserProofs.Runtime.ExtensionCallArgumentApplicability
 
@@ -206,7 +206,7 @@ def encodeAction : ArgumentAction → UInt8
   | .needIntegerLiteral => 5
   | .needParameterSAM => 6
 
--- @describe word ParserProofs.Runtime.ExtensionCallArgumentApplicability.run
+-- @describe scalar ParserProofs.Runtime.ExtensionCallArgumentApplicability.run
 def run (input : Input) : Result :=
   let facts : ArgumentFacts := {
     shape := decodeShape input.shape
@@ -253,7 +253,7 @@ structure Input where
 structure Result where
   accepted : Bool
 
--- @describe word ParserProofs.Runtime.ExtensionCallTypeArguments.run
+-- @describe scalar ParserProofs.Runtime.ExtensionCallTypeArguments.run
 def run (input : Input) : Result :=
   ⟨explicitTypeArgsMatch
     input.hasExplicitTypeArgs input.isConstructor

@@ -497,20 +497,13 @@ inductive SelectionPhase where
   deriving Repr, DecidableEq
 
 def effectiveImportName (importFact : ImportFact) : Option Nat :=
-  match importFact.aliasName with
-  | some name => some name
-  | none => importFact.path.getLast?
+  importFact.aliasName <|> importFact.path.getLast?
 
 /-- Only a non-wildcard import whose exposed name is the callee participates in
 the explicit-import tier. In particular, a wildcard import never creates this
 priority tier even when its package contains a matching declaration. -/
 def contributesPath (importFact : ImportFact) (calleeName : Nat) : Bool :=
-  if importFact.isWildcard then
-    false
-  else
-    match effectiveImportName importFact with
-    | some name => name == calleeName
-    | none => false
+  !importFact.isWildcard && effectiveImportName importFact == some calleeName
 
 def explicitImportPaths (imports : List ImportFact) (calleeName : Nat) : List (List Nat) :=
   imports.filterMap fun importFact =>
@@ -598,7 +591,8 @@ theorem unaliased_explicit_import_matches_last_component (path : List Nat) (call
     contributesPath ⟨path, none, false⟩ calleeName =
       (match path.getLast? with
       | some lastName => lastName == calleeName
-      | none => false) := rfl
+      | none => false) := by
+  cases h : path.getLast? <;> simp [contributesPath, effectiveImportName, h]
 
 theorem mem_explicitImportPaths {imports : List ImportFact} {calleeName : Nat} {path : List Nat} :
     path ∈ explicitImportPaths imports calleeName ↔
@@ -976,9 +970,8 @@ def genericCandidates : List Candidate := [
 def Candidate.matches (candidate : Candidate) (input : List UInt8) : Bool :=
   candidate.spelling.isPrefixOf input
 
-def firstMatch (input : List UInt8) : List Candidate → Option Candidate
-  | [] => none
-  | head :: tail => if head.matches input then some head else firstMatch input tail
+def firstMatch (input : List UInt8) (candidates : List Candidate) : Option Candidate :=
+  candidates.find? (·.matches input)
 
 def Ordered : List Candidate → Prop
   | [] => True
@@ -1097,30 +1090,14 @@ theorem questionDoubleColonIsPriority (suffix : List UInt8) :
     recognize ([0x3F, 0x3A, 0x3A] ++ suffix) = some ⟨28, 1⟩ := by
   cases suffix <;> simp [recognize, specialBangBang, specialQuestionDoubleColon]
 
-theorem firstMatchNoneOfNoMatch (input : List UInt8) :
-    ∀ candidates : List Candidate,
-      (∀ candidate, candidate ∈ candidates → Candidate.matches candidate input = false) →
-        firstMatch input candidates = none := by
-  intro candidates
-  induction candidates with
-  | nil =>
-    intro _
-    rfl
-  | cons head tail ih =>
-    intro noMatches
-    have headMisses : Candidate.matches head input = false := noMatches head (by simp)
-    have tailMisses : ∀ candidate, candidate ∈ tail → Candidate.matches candidate input = false := by
-      intro candidate member
-      exact noMatches candidate (by simp [member])
-    simp [firstMatch, headMisses, ih tailMisses]
-
 theorem genericMismatchConsumesNothing (input : List UInt8)
     (noMatches : ∀ candidate, candidate ∈ genericCandidates →
       Candidate.matches candidate input = false) :
     recognitionWidth (recognizeGeneric input) = 0 := by
   have noRecognition : recognizeGeneric input = none := by
     unfold recognizeGeneric
-    simp [firstMatchNoneOfNoMatch input genericCandidates noMatches]
+    simp [firstMatch]
+    exact noMatches
   simp [noRecognition, recognitionWidth]
 
 theorem mismatchConsumesNothing (input : List UInt8)

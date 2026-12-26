@@ -204,3 +204,41 @@ struct CapturedUpperBoundApproximationTests {
         }
     }
 }
+
+@Suite
+struct NullableBoundInferenceProjectionTests {
+    private let declarations = """
+    fun fail(): Nothing = fail()
+    class Box<T>(val value: T)
+    fun <U : Any> required(x: U?): U = x ?: fail()
+    fun <U> unconstrained(x: U?): Box<U> = Box(x!!)
+    fun <U : Any> constrained(x: U?): Box<U> = Box(required(x))
+    """
+
+    @Test(arguments: [
+        "fun <T> probe(x: T?): T = required(x)",
+        "fun <T> probe(x: T?): T = required<T & Any>(x)",
+        "fun <T> probe(x: T?): Box<T & Any> = constrained(x)",
+        "fun <T> probe(x: T?): Box<T> = unconstrained(x)",
+        "fun <T : Any> probe(x: T?): T = required(x)",
+        "fun <T : CharSequence?> probe(x: T?): T = required(x)",
+        "fun <T> probe(x: T?): Box<T> { val y = unconstrained(x); return y }",
+    ])
+    func acceptsBoundedProjectionAndPreservesUnconstrainedInference(source: String) throws {
+        let ctx = try semaContext(from: declarations + "\n" + source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
+        "fun <T> probe(x: T): Any = x",
+        "fun <T> probe(x: T?): Box<T> = constrained(x)",
+        "fun <T> probe(x: T?): T = required<T>(x)",
+        "fun <T> probe(x: T?): Int = required(x)",
+        "fun <T> probe(x: T?): Box<T & Any> { val y = unconstrained(x); return y }",
+        "fun <T> probe(x: T): Box<T & Any> { val y = unconstrained(x); return y }",
+    ])
+    func rejectsWrongBoundInvariantAndUnconstrainedProjection(source: String) throws {
+        let ctx = try semaContext(from: declarations + "\n" + source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+}

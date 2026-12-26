@@ -17,3 +17,13 @@ public inline fun <K, V> Map<out K, V>.filter(predicate: (Map.Entry<K, V>) -> Bo
     }
     return result
 }
+
+public inline fun <K, V> Map<out K, V>.filterNot(
+    predicate: (Map.Entry<@kotlin.jvm.JvmWildcard K, @kotlin.jvm.JvmWildcard V>) -> @kotlin.jvm.JvmSuppressWildcards Boolean
+): Map<K, V> {
+    val result = java.util.LinkedHashMap<K, V>()
+    for (entry in this.entries) {
+        if (!predicate(entry)) result.put(entry.key, entry.value)
+    }
+    return result
+}

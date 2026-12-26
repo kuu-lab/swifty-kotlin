@@ -436,3 +436,43 @@ struct InlineErasedLambdaABIUnboxTraceTests {
     }
 }
 #endif
+
+@Suite
+struct InlineExpansionBudgetTransportBoundaryTests {
+    private func function(symbol: Int32, bodyCount: Int = 0) -> KIRFunction {
+        let interner = StringInterner()
+        return KIRFunction(
+            symbol: SymbolID(rawValue: symbol), name: interner.intern("f\(symbol)"), params: [],
+            returnType: TypeSystem().unitType,
+            body: Array(repeating: .nop, count: bodyCount), isSuspend: false, isInline: false
+        )
+    }
+
+    @Test
+    func maximumIntegerLimitsAndSignedAncestryKeepTheBudgetWireContract() {
+        let arena = KIRArena()
+        let budget = InlineExpansionBudget(arena: arena, limits: .init(
+            work: Int.max, instructions: Int.max, expressions: Int.max, nesting: 2
+        ))
+        let first = function(symbol: Int32.min, bodyCount: 1)
+        let second = function(symbol: -1, bodyCount: 1)
+        #expect(budget.permitsOutput(Int.max, arena: arena))
+        #expect(budget.permitsAdditional(Int.max, outputCount: 0, arena: arena))
+        #expect(!budget.permitsAdditional(Int.max, outputCount: 1, arena: arena))
+
+        #expect(budget.consumeWork(Int.max - 5, arena: arena))
+        #expect(budget.enter(first, arena: arena, isInline: true))
+        #expect(budget.enter(second, arena: arena))
+        #expect(budget.work == Int.max - 2)
+        #expect(budget.ancestry.map(\.rawValue) == [Int32.min, -1])
+        // Rejected entry still charges the preserved ancestry length.
+        #expect(!budget.enter(function(symbol: 3), arena: arena))
+        #expect(budget.work == Int.max)
+        budget.leave()
+        budget.leave()
+        #expect(budget.ancestry.isEmpty)
+        #expect(budget.consumeWork(0, arena: arena))
+        #expect(!budget.consumeWork(1, arena: arena))
+        #expect(budget.inlineSymbols == [first.symbol])
+    }
+}

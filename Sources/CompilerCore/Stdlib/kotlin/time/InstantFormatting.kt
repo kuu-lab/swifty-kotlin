@@ -3,23 +3,19 @@ package kotlin.time
 internal fun instantEpochMilliseconds(instant: Instant): Long {
     if (instant.epochSeconds >= 0) {
         val nanosAsMillis = (instant.nanosecondsOfSecond / 1_000_000).toLong()
-        if (instant.epochSeconds > instantLongMaxValue() / 1_000L) return instantLongMaxValue()
+        if (instant.epochSeconds > Long.MAX_VALUE / 1_000L) return Long.MAX_VALUE
         val millis = instant.epochSeconds * 1_000L
-        if (millis > instantLongMaxValue() - nanosAsMillis) return instantLongMaxValue()
+        if (millis > Long.MAX_VALUE - nanosAsMillis) return Long.MAX_VALUE
         return millis + nanosAsMillis
     }
 
     val adjustedEpochSeconds = instant.epochSeconds + 1L
     val nanosAdjustment = (instant.nanosecondsOfSecond / 1_000_000 - 1_000).toLong()
-    if (adjustedEpochSeconds < instantLongMinValue() / 1_000L) return instantLongMinValue()
+    if (adjustedEpochSeconds < Long.MIN_VALUE / 1_000L) return Long.MIN_VALUE
     val millis = adjustedEpochSeconds * 1_000L
-    if (millis < instantLongMinValue() - nanosAdjustment) return instantLongMinValue()
+    if (millis < Long.MIN_VALUE - nanosAdjustment) return Long.MIN_VALUE
     return millis + nanosAdjustment
 }
-
-private fun instantLongMaxValue(): Long = 9223372036854775807L
-
-private fun instantLongMinValue(): Long = -9223372036854775807L - 1L
 
 private class InstantLocalDateTime(
     val year: Long,
@@ -123,7 +119,7 @@ private fun instantPowerOfTen(digits: Int): Int = when (digits) {
     else -> 1_000_000_000
 }
 
-private fun instantFloorDiv(value: Long, divisor: Long): Long {
+internal fun instantFloorDiv(value: Long, divisor: Long): Long {
     val quotient = value / divisor
     val remainder = value % divisor
     return if (remainder < 0L) quotient - 1L else quotient
