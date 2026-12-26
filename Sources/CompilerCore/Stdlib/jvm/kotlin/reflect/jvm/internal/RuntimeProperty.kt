@@ -25,7 +25,7 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
     private fun classCompanionFieldOwner(): Any? {
         if ((metadata.root.number(1) and 448) != 384) return null
         val outerName = __jvmClassName(ownerClass).substringBeforeLast("$")
-        val outer = __jvmLoadClass(outerName, false, __jvmClassLoader(ownerClass))
+        val outer = __jvmLoadClass(outerName, false, (ownerClass as java.lang.Class<*>).getClassLoader())
         return if ((__jvmClassModifiers(outer) and 512) == 0) outer else null
     }
     override fun callArray(args: Array<out Any?>, unwrapException: Boolean): Any? {

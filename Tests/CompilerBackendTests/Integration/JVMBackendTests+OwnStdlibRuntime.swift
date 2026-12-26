@@ -776,6 +776,57 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibOrdinaryClassLoaderPreservesIsolatedMetadataAndProxy() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            package isolated
+            import kotlin.reflect.*
+            @Retention(AnnotationRetention.RUNTIME)
+            annotation class Mark(val value: String)
+            sealed class Root { class Child : Root() }
+            class Container { companion object { const val ANSWER = 42 } }
+            class Payload
+            class Factory { fun create(): Payload = Payload() }
+            fun run() {
+                val loader = Root.Child().javaClass.classLoader
+                println(loader != null)
+                println(loader !== ClassLoader.getSystemClassLoader())
+                println("".javaClass.classLoader == null)
+                val child = Root::class.sealedSubclasses.single()
+                println(child == Root.Child::class)
+                println(Container.Companion::class.objectInstance === Container.Companion)
+                println(Container.Companion::ANSWER.call())
+                val mark = Mark::class.constructors.single().call("custom")
+                println(mark.value)
+                println(mark.javaClass.classLoader === loader)
+                val result = Factory::class.members.first { it.name == "create" }.returnType.classifier
+                println(result == Payload::class)
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            try """
+            import java.net.URLClassLoader;
+            import java.nio.file.Path;
+            public final class LoadProbe {
+                public static void main(String[] args) throws Exception {
+                    try (var loader = new URLClassLoader(new java.net.URL[]{Path.of(args[0]).toUri().toURL()}, ClassLoader.getSystemClassLoader())) {
+                        Class<?> entry = loader.loadClass("isolated.ProbeKt");
+                        if (entry.getClassLoader() != loader) throw new AssertionError("wrong loader");
+                        entry.getMethod("run").invoke(null);
+                    }
+                }
+            }
+            """.write(to: root.appendingPathComponent("LoadProbe.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Probe.kt", "-d", "consumer.jar"], root: root)
+            _ = try jvmTool("javac", ["LoadProbe.java"], root: root)
+            let result = try java(["-Xverify:all", "-cp", root.path + ":" + library.path, "LoadProbe", root.appendingPathComponent("consumer.jar").path])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "true\ntrue\ntrue\ntrue\ntrue\n42\ncustom\ntrue\ntrue\n")
+        }
+    }
+
+    @Test
     func ownStdlibOrdinaryClassComponentTypePreservesAnnotationClassArrays() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
