@@ -313,31 +313,39 @@ extension DataFlowSemaPhase {
         guard let encodedSignature = record.typeSignature else {
             return fallback
         }
-        guard let decodedRaw = decodeImportedTypeSignature(
-            token: encodedSignature,
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            diagnostics: diagnostics,
-            metadataPath: metadataPath,
-            ownerFQName: record.fqName,
-            cache: cache,
-            allowPlaceholders: allowPlaceholders
-        ) else {
+        func decode(_ token: String) -> TypeID? {
+            decodeImportedTypeSignature(
+                token: token,
+                symbols: symbols,
+                types: types,
+                interner: interner,
+                diagnostics: diagnostics,
+                metadataPath: metadataPath,
+                ownerFQName: record.fqName,
+                cache: cache,
+                allowPlaceholders: allowPlaceholders
+            )
+        }
+
+        func decodeNormalized(_ token: String) -> TypeID? {
+            guard let decoded = decode(token) else { return nil }
+            return normalizeImportedOwnerTypeParameters(
+                decoded,
+                record: record,
+                memberSymbol: ownerSymbol,
+                symbols: symbols,
+                types: types,
+                diagnostics: diagnostics,
+                interner: interner,
+                metadataPath: metadataPath,
+                cache: cache,
+                allowPlaceholders: allowPlaceholders
+            )
+        }
+
+        guard let decoded = decodeNormalized(encodedSignature) else {
             return fallback
         }
-        let decoded = normalizeImportedOwnerTypeParameters(
-            decodedRaw,
-            record: record,
-            memberSymbol: ownerSymbol,
-            symbols: symbols,
-            types: types,
-            diagnostics: diagnostics,
-            interner: interner,
-            metadataPath: metadataPath,
-            cache: cache,
-            allowPlaceholders: allowPlaceholders
-        )
         guard case let .functionType(functionType) = types.kind(of: decoded) else {
             diagnostics.warning(
                 "KSWIFTK-LIB-0003",
@@ -395,17 +403,7 @@ extension DataFlowSemaPhase {
             var restored: [SymbolID] = []
             var isWellFormed = true
             for encodedTypeParameter in record.callableTypeParameterSignatures {
-                guard let decodedTypeParameter = decodeImportedTypeSignature(
-                    token: encodedTypeParameter,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner,
-                    diagnostics: diagnostics,
-                    metadataPath: metadataPath,
-                    ownerFQName: record.fqName,
-                    cache: cache,
-                    allowPlaceholders: allowPlaceholders
-                ), case let .typeParam(typeParam) = types.kind(
+                guard let decodedTypeParameter = decode(encodedTypeParameter), case let .typeParam(typeParam) = types.kind(
                     of: types.makeNonNullable(decodedTypeParameter)
                 ) else {
                     isWellFormed = false
@@ -485,33 +483,7 @@ extension DataFlowSemaPhase {
             guard index < record.typeParameterUpperBoundsSignatures.count else {
                 continue
             }
-            typeParameterUpperBoundsList[index] = record.typeParameterUpperBoundsSignatures[index].compactMap { encodedBound in
-                guard let decodedBound = decodeImportedTypeSignature(
-                    token: encodedBound,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner,
-                    diagnostics: diagnostics,
-                    metadataPath: metadataPath,
-                    ownerFQName: record.fqName,
-                    cache: cache,
-                    allowPlaceholders: allowPlaceholders
-                ) else {
-                    return nil
-                }
-                return normalizeImportedOwnerTypeParameters(
-                    decodedBound,
-                    record: record,
-                    memberSymbol: ownerSymbol,
-                    symbols: symbols,
-                    types: types,
-                    diagnostics: diagnostics,
-                    interner: interner,
-                    metadataPath: metadataPath,
-                    cache: cache,
-                    allowPlaceholders: allowPlaceholders
-                )
-            }
+            typeParameterUpperBoundsList[index] = record.typeParameterUpperBoundsSignatures[index].compactMap(decodeNormalized)
         }
         var valueParameterSymbols: [SymbolID] = []
         let enumCompanionValueOf = functionType.params.count == 1
@@ -563,11 +535,7 @@ extension DataFlowSemaPhase {
             default:
                 continue
             }
-            let targetType = effect.targetTypeSignature.flatMap {
-                decodeImportedTypeSignature(token: $0, symbols: symbols, types: types,
-                    interner: interner, diagnostics: diagnostics, metadataPath: metadataPath,
-                    ownerFQName: record.fqName, cache: cache, allowPlaceholders: allowPlaceholders)
-            }
+            let targetType = effect.targetTypeSignature.flatMap(decode)
             guard effect.argumentCondition != .isType || targetType != nil else { continue }
             symbols.addContractImplicationEffect(
                 ContractImplicationEffect(target: effect.target,
