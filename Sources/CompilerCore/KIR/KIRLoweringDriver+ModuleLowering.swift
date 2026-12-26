@@ -55,19 +55,38 @@ extension KIRLoweringDriver {
 
         var delegateStorageSymbolByPropertySymbol: [SymbolID: SymbolID] = [:]
 
+        // Enable with -Xfrontend time-phases -Xfrontend time-kir-files.
+        // No path/content hashing or arena snapshots occur in the default mode.
+        // Child elapsed time excludes identity hashing; the aggregate includes it.
+        let sourceFileTimer = compilationCtx.options.frontendFlags.contains("time-kir-files")
+            ? compilationCtx.phaseTimer : nil
         let skippedBundledFiles = withSubPhaseTiming("skippedBundledFiles", timer: compilationCtx.phaseTimer) {
             var skipped: [ASTFile] = []
             for file in ast.sortedFiles where shouldSkipBundledFileForOutput(file, compilationCtx: compilationCtx) {
                 skipped.append(file)
             }
             markSkippedBundledObjectLazyInitsOmitted(skippedFiles: skipped, shared: shared)
+            if let sourceFileTimer {
+                for file in skipped {
+                    let now = DispatchTime.now().uptimeNanoseconds
+                    sourceFileTimer.recordSubPhase(
+                        sourceFileTimingLabel(file: file, sourceManager: compilationCtx.sourceManager,
+                                              skipped: true, declarations: 0, expressions: 0, fileDeclarations: 0),
+                        startTime: now, endTime: now
+                    )
+                }
+            }
             return skipped
         }
         let skippedBundledFileIDs = Set(skippedBundledFiles.map { $0.fileID.rawValue })
-        // One record for all files, rather than an instrumented hot loop.
+        // Keep the aggregate record; optional child records describe the serial file work.
         withSubPhaseTiming("lowerSourceFiles", timer: compilationCtx.phaseTimer) {
             for file in ast.sortedFiles {
                 guard !skippedBundledFileIDs.contains(file.fileID.rawValue) else { continue }
+                let before = sourceFileTimer.map { _ in
+                    (declarations: arena.declarations.count, expressions: arena.expressions.count,
+                     start: DispatchTime.now().uptimeNanoseconds)
+                }
                 let declIDs = lowerTopLevelDecls(
                     file: file,
                     shared: shared,
@@ -76,6 +95,18 @@ extension KIRLoweringDriver {
                     delegateStorageSymbolByPropertySymbol: &delegateStorageSymbolByPropertySymbol
                 )
                 files.append(KIRFile(fileID: file.fileID, decls: declIDs))
+                if let sourceFileTimer, let before {
+                    let end = DispatchTime.now().uptimeNanoseconds
+                    sourceFileTimer.recordSubPhase(
+                        sourceFileTimingLabel(
+                            file: file, sourceManager: compilationCtx.sourceManager, skipped: false,
+                            declarations: arena.declarations.count - before.declarations,
+                            expressions: arena.expressions.count - before.expressions,
+                            fileDeclarations: declIDs.count
+                        ),
+                        startTime: before.start, endTime: end
+                    )
+                }
             }
         }
 
@@ -247,34 +278,18 @@ extension KIRLoweringDriver {
             // whole declaration tree rather than top-level classes only.
             func synthesizeIfNeeded(declID: DeclID) {
                 guard let decl = ast.arena.decl(declID) else { return }
-                var deeper: [DeclID] = []
-                switch decl {
-                case let .classDecl(classDecl):
-                    if let symbol = sema.bindings.declSymbols[declID],
-                       neededOwnerIDs.contains(symbol.rawValue)
-                    {
-                        helperDeclIDs.append(contentsOf: synthesizeEnumConstructorPropertyHelperFunctions(
-                            classDecl: classDecl,
-                            ownerSymbol: symbol,
-                            shared: shared,
-                            compilationCtx: compilationCtx
-                        ))
-                    }
-                    deeper = classDecl.nestedClasses + classDecl.nestedObjects
-                    if let companionDeclID = classDecl.companionObject {
-                        deeper.append(companionDeclID)
-                    }
-                case let .objectDecl(objectDecl):
-                    deeper = objectDecl.nestedClasses + objectDecl.nestedObjects
-                case let .interfaceDecl(interfaceDecl):
-                    deeper = interfaceDecl.nestedClasses + interfaceDecl.nestedObjects
-                    if let companionDeclID = interfaceDecl.companionObject {
-                        deeper.append(companionDeclID)
-                    }
-                default:
-                    break
+                if case let .classDecl(classDecl) = decl,
+                   let symbol = sema.bindings.declSymbols[declID],
+                   neededOwnerIDs.contains(symbol.rawValue)
+                {
+                    helperDeclIDs.append(contentsOf: synthesizeEnumConstructorPropertyHelperFunctions(
+                        classDecl: classDecl,
+                        ownerSymbol: symbol,
+                        shared: shared,
+                        compilationCtx: compilationCtx
+                    ))
                 }
-                for nestedDeclID in deeper {
+                for nestedDeclID in decl.nestedNominalDecls {
                     synthesizeIfNeeded(declID: nestedDeclID)
                 }
             }
@@ -302,43 +317,29 @@ extension KIRLoweringDriver {
 
         func walk(_ declID: DeclID) {
             guard let decl = ast.arena.decl(declID) else { return }
-            switch decl {
-            case let .objectDecl(objectDecl):
+            if case .objectDecl = decl {
                 markObject(declID)
-                for nestedID in objectDecl.nestedClasses + objectDecl.nestedObjects {
-                    walk(nestedID)
-                }
+            }
+            var nestedIDs = decl.nestedNominalDecls
+            switch decl {
             case let .classDecl(classDecl):
-                var nestedIDs = classDecl.nestedClasses + classDecl.nestedObjects
-                if let companionID = classDecl.companionObject {
-                    nestedIDs.append(companionID)
-                }
                 if let companionBlockID = classDecl.companionBlockObject {
                     nestedIDs.append(companionBlockID)
                 }
                 for entry in classDecl.enumEntries {
                     nestedIDs.append(contentsOf: entry.nestedClasses)
                 }
-                for nestedID in nestedIDs {
-                    walk(nestedID)
-                }
             case let .interfaceDecl(interfaceDecl):
-                var nestedIDs = interfaceDecl.nestedClasses + interfaceDecl.nestedObjects
-                if let companionID = interfaceDecl.companionObject {
-                    nestedIDs.append(companionID)
-                }
                 if let companionBlockID = interfaceDecl.companionBlockObject {
                     nestedIDs.append(companionBlockID)
                 }
-                for nestedID in nestedIDs {
-                    walk(nestedID)
-                }
             case let .enumEntryDecl(entry):
-                for nestedID in entry.nestedClasses {
-                    walk(nestedID)
-                }
+                nestedIDs.append(contentsOf: entry.nestedClasses)
             default:
                 break
+            }
+            for nestedID in nestedIDs {
+                walk(nestedID)
             }
         }
 
@@ -347,6 +348,19 @@ extension KIRLoweringDriver {
                 walk(declID)
             }
         }
+    }
+
+    // Full hashes keep phase labels whitespace-free without exposing absolute paths.
+    // The path hash is SHA-256 of the exact SourceManager path's UTF-8 bytes.
+    private func sourceFileTimingLabel(
+        file: ASTFile, sourceManager: SourceManager, skipped: Bool,
+        declarations: Int, expressions: Int, fileDeclarations: Int
+    ) -> String {
+        let path = FileFingerprint.sha256Hex(Data(sourceManager.path(of: file.fileID).utf8))
+        let source = FileFingerprint.sha256Hex(sourceManager.contents(of: file.fileID))
+        let status = skipped ? "skipped" : "lowered"
+        return "sourceFile.\(status).id\(file.fileID.rawValue).path\(path).sha\(source)"
+            + ".decl\(declarations).expr\(expressions).fileDecl\(fileDeclarations)"
     }
 
     func shouldSkipBundledFileForOutput(

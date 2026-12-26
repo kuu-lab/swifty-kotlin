@@ -123,3 +123,70 @@ extension RuntimeSequenceTests {
         #expect(failed.exceptionFQName == "kotlin.IllegalStateException")
     }
 }
+
+extension RuntimeSequenceTests {
+    @Test
+    func longBuilderDirectAndDelegatedValuesDrainWithoutReplay() throws {
+        let thunk: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, builder, thrown in
+            for value in 1...2048 { _ = __kk_sequence_builder_yield(builder, value) }
+            _ = __kk_sequence_builder_yieldAll_checked(builder, kk_op_rangeTo(2049, 4096), thrown)
+            if thrown?.pointee == 0 { _ = __kk_sequence_builder_yield(builder, 4097) }
+            return 0
+        }
+        let template = RuntimeSequenceCoroutine(fnPtr: unsafeBitCast(thunk, to: Int.self), closureRaw: 0)
+        for _ in 0..<2 {
+            let coroutine = template.freshIterator()
+            var thrown = 0
+            for expected in 1...4097 {
+                guard case let .value(actual) = coroutine.nextElement(outThrown: &thrown) else {
+                    Issue.record("Builder ended before value \(expected)")
+                    return
+                }
+                // The delegated IntRange iterator yields boxed Int words; direct yields return the supplied raw words.
+                if (2049...4096).contains(expected) {
+                    #expect(kk_unbox_int(actual) == expected)
+                } else {
+                    #expect(actual == expected)
+                }
+                #expect(thrown == 0)
+            }
+            for _ in 0..<3 {
+                if case .value = coroutine.nextElement(outThrown: &thrown) {
+                    Issue.record("Exhausted builder must not replay values")
+                }
+                #expect(thrown == 0)
+            }
+        }
+    }
+
+    @Test
+    func drainedBuilderDoesNotRetainYieldedManagedObject() {
+        let thunk: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { value, builder, _ in
+            _ = __kk_sequence_builder_yield(builder, value)
+            return 0
+        }
+        let value = kk_object_new(0, 0x51_217)
+        let weak = kk_weak_ref_create(value)
+        var root = UnsafeMutableRawPointer(bitPattern: value)
+        defer { _ = kk_object_release(weak) }
+        let coroutine = RuntimeSequenceCoroutine(fnPtr: unsafeBitCast(thunk, to: Int.self), closureRaw: value)
+        withUnsafeMutablePointer(to: &root) { rootSlot in
+            _ = kk_register_global_root(rootSlot)
+            defer { kk_unregister_global_root(rootSlot) }
+            kk_gc_collect()
+            kk_gc_collect()
+            guard case let .value(actual) = coroutine.nextElement() else {
+                Issue.record("Expected managed object from builder")
+                return
+            }
+            #expect(actual == value)
+            if case .value = coroutine.nextElement() { Issue.record("Expected end of builder") }
+            kk_gc_collect()
+            #expect(kk_weak_ref_get(weak) == value)
+        }
+        kk_gc_collect()
+        kk_gc_collect()
+        #expect(kk_weak_ref_get(weak) == runtimeNullSentinelInt)
+        withExtendedLifetime(coroutine) {}
+    }
+}
