@@ -688,15 +688,6 @@ extension CallTypeChecker {
         }
 
         switch calleeName {
-        case knownNames.first:
-            guard args.isEmpty else {
-                return nil
-            }
-            let firstType = receiverElementType
-            let finalType = safeCall ? sema.types.makeNullable(firstType) : firstType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
-
         case knownNames.collect:
             guard args.count == 1 else { return nil }
             let expectsLambdaTypeConstraint = switch ast.arena.expr(args[0].expr) {

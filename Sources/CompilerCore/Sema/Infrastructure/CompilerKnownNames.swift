@@ -1930,7 +1930,6 @@ package struct KnownCompilerNames {
             "map",
             "filter",
             "collect",
-            "first",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
             "take",
