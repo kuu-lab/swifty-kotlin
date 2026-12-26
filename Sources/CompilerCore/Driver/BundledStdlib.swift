@@ -53,10 +53,10 @@ package enum BundledStdlib {
             // wasm-target source set (kotlin.wasm APIs). Each is compiled only
             // for its own target. Native-only runtime bridges and templates
             // live in native/ and must never be injected for Wasm.
+            if path.hasPrefix("jvm/") { continue }
             if forWasmTarget, path.hasPrefix("native/") { continue }
-            if path.hasSuffix(".kt"), !path.hasPrefix("jvm/"),
-               forWasmTarget || !path.hasPrefix("wasm/")
-            {
+            if !forWasmTarget, path.hasPrefix("wasm/") { continue }
+            if path.hasSuffix(".kt") {
                 relativePaths.append(String(path.dropLast(3)))
             } else if path.hasSuffix(BundledStdlibTemplate.fileSuffix) {
                 templatePaths.append(path)

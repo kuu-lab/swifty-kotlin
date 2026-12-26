@@ -84,6 +84,24 @@ fun caseOpenEndRangeMembers() {
     println(reversedIsEmpty)
 }
 
+private fun caseCharSequenceIterator() {
+    val b = StringBuilder("a😀")
+    val s: CharSequence = b
+    val i: CharIterator = s.iterator()
+    println(i.hasNext()); println(i.nextChar().code); println(i.next().code); println(i.nextChar().code)
+    println(i.hasNext())
+    try { i.nextChar() } catch(e: IndexOutOfBoundsException) { println("exhausted") }
+    b.append('x'); b.append('y'); println(i.hasNext()); println(i.nextChar().code); println(i.hasNext())
+    val j: CharIterator = "".iterator(); println(j.hasNext())
+    try { j.nextChar() } catch(e: IndexOutOfBoundsException) { println("empty") }
+    val k = "ab".iterator(); println(k.nextChar()); println(k.next()); println(k.hasNext())
+    val loop: CharSequence = StringBuilder("A😀")
+    for (ch in loop) println(ch.code)
+    val one = loop.iterator()
+    val two = loop.iterator()
+    println(one.nextChar().code); println(one.nextChar().code); println(two.nextChar().code)
+}
+
 fun main() {
     println("[duration_absolute_value_safe_call_compiles_without_classpath]")
     caseDurationAbsoluteValueSafeCallCompilesWithoutClasspath()
@@ -93,6 +111,8 @@ fun main() {
     casePropertyDelegateProviderSamAndTypedDelegatesCompileWithoutClasspath()
     println("[char_iterator_next]")
     caseCharIteratorNext()
+    println("[char_sequence_iterator]")
+    caseCharSequenceIterator()
     println("[open_end_range_members]")
     caseOpenEndRangeMembers()
 }

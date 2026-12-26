@@ -1555,6 +1555,13 @@ extension CallLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
         guard args.isEmpty else { return nil }
+        if let selected = sema.bindings.callBindings[exprID]?.chosenCallee,
+           sema.symbols.symbol(selected)?.kind == .function,
+           sema.symbols.isSourceBackedSymbol(selected),
+           !sema.symbols.isSyntheticStubSymbol(selected)
+        {
+            return nil
+        }
         let calleeStr = interner.resolve(calleeName)
         guard calleeStr == "name" || calleeStr == "ordinal" else { return nil }
         let resultType = resultTypeOverride ?? sema.bindings.exprTypes[exprID]
@@ -1889,12 +1896,7 @@ extension CallLowerer {
            pointerType.classSymbol == cPointerSymbol,
            pointerType.args.count == 1
         {
-            switch pointerType.args[0] {
-            case let .invariant(inner), let .out(inner), let .in(inner):
-                pointeeType = inner
-            case .star:
-                break
-            }
+            pointeeType = pointerType.args[0].projectionComponents.type
         }
         let token = pointeeType.map {
             RuntimeTypeCheckToken.encode(type: $0, sema: sema, interner: interner)
@@ -2008,16 +2010,7 @@ extension CallLowerer {
         if sema.symbols.classDelegationForwardingPropertyInfo(for: propertySymbol) != nil {
             return true
         }
-        guard let declID = propertyDeclID(for: propertySymbol, ast: ast, sema: sema),
-              let decl = ast.arena.decl(declID),
-              case let .propertyDecl(propertyDecl) = decl
-        else {
-            return false
-        }
-        if let getter = propertyDecl.getter, getter.body != .unit {
-            return true
-        }
-        return propertyDecl.delegateExpression != nil
+        return objectLiteralPropertyUsesAccessor(propertySymbol, ast: ast, sema: sema)
     }
 
     func tryLowerClassNameMemberValueExpr(

@@ -1,52 +1,29 @@
 import Foundation
 
-/// One early-predeclare target: source files whose top-level nominals must own
-/// their symbols before synthetic stub registration builds signatures that
-/// name them (the normal `collectAllHeaders` pass reaches them too late).
-///
-/// Rows run in `early` order and each row sweeps `ast.sortedFiles` in order, so
-/// the table fixes SymbolID assignment order. Reordering rows, or folding two
-/// rows into one sweep, shifts every later `$N` in the Sema goldens.
-struct BundledPredeclareRow {
-    /// Which declaration kinds count as the target. Set/Map use
-    /// `.classOrInterface`: `.any` would define the typealiases of
-    /// `CollectionAliases.kt` ahead of their turn.
-    enum DeclKind { case classOnly, interfaceOnly, classOrInterface, any }
-
-    var packageFQName: [String] = []
-    var kind: DeclKind = .any
-    var names: [String] = []
-    var paths: [String] = []
-    var basenameNominals: [String: String] = [:]
-    var bundledStdlibOnly = false
-    var skipFileIfDefined: [String] = []
-    /// Skips the whole sweep when this FQ name is already owned. Looked up once,
-    /// before the sweep. `SymbolTable.lookup` drains lazily imported entries and
-    /// so allocates SymbolIDs: which of the two lookups a row uses, and when, is
-    /// observable and must match the former per-nominal functions.
-    var skipSweepIfDefined: [String] = []
-    var shells: [String] = []
-    var firstShellTypeParameter: String?
-
-}
-
-extension BundledPredeclareRow {
+extension LeanBundledPredeclareRowInput {
     /// Order is the former `predeclareBundled*` call order and is load-bearing.
-    static let early: [BundledPredeclareRow] = [
+    /// Each row sweeps `ast.sortedFiles` in order. Reordering rows or folding them
+    /// into one sweep shifts SymbolID assignments and later Sema golden IDs.
+    static let early: [LeanBundledPredeclareRowInput] = [
         // KSP-706: list/map/sequence `zip`/`partition`/`unzip` stubs build `Pair<...>`
         // return types before `collectAllHeaders` reaches `Tuples.kt`.
         .init(packageFQName: ["kotlin"], kind: .classOnly, names: ["Pair", "Triple"], shells: ["Pair", "Triple"]),
         .init(
             packageFQName: ["kotlin", "collections"], kind: .classOrInterface,
             basenameNominals: [
-                "Set.kt": "Set", "MutableSet.kt": "MutableSet",
-                "HashSet.kt": "HashSet", "LinkedHashSet.kt": "LinkedHashSet",
+                .init(basename: "HashSet.kt", nominal: "HashSet"),
+                .init(basename: "LinkedHashSet.kt", nominal: "LinkedHashSet"),
+                .init(basename: "MutableSet.kt", nominal: "MutableSet"),
+                .init(basename: "Set.kt", nominal: "Set"),
             ],
             bundledStdlibOnly: true
         ),
         .init(
             packageFQName: ["kotlin", "collections"], kind: .classOrInterface,
-            basenameNominals: ["Map.kt": "Map", "MutableMap.kt": "MutableMap"],
+            basenameNominals: [
+                .init(basename: "Map.kt", nominal: "Map"),
+                .init(basename: "MutableMap.kt", nominal: "MutableMap"),
+            ],
             bundledStdlibOnly: true
         ),
         .init(
@@ -141,38 +118,13 @@ extension BundledPredeclareRow {
     ]
 }
 
-private func leanBundledPredeclareRowKind(_ kind: BundledPredeclareRow.DeclKind) -> LeanBundledPredeclareRowKind {
-    switch kind {
-    case .classOnly: .classOnly
-    case .interfaceOnly: .interfaceOnly
-    case .classOrInterface: .classOrInterface
-    case .any: .any
-    }
-}
-
 private func leanBundledPredeclareInput(
-    rows: [BundledPredeclareRow],
+    rows: [LeanBundledPredeclareRowInput],
     ast: ASTModule,
     fileScopes: [Int32: FileScope],
     sourceManager: SourceManager,
     interner: StringInterner
 ) -> (rows: [LeanBundledPredeclareRowInput], files: [LeanBundledPredeclareFileInput]) {
-    let inputRows = rows.map { row in
-        LeanBundledPredeclareRowInput(
-            packageFQName: row.packageFQName,
-            kind: leanBundledPredeclareRowKind(row.kind),
-            names: row.names,
-            paths: row.paths,
-            basenameNominals: row.basenameNominals
-                .map { LeanBundledPredeclareBasenameNominal(basename: $0.key, nominal: $0.value) }
-                .sorted { $0.basename < $1.basename },
-            bundledStdlibOnly: row.bundledStdlibOnly,
-            skipFileIfDefined: row.skipFileIfDefined,
-            skipSweepIfDefined: row.skipSweepIfDefined,
-            shells: row.shells,
-            firstShellTypeParameter: row.firstShellTypeParameter
-        )
-    }
     let inputFiles = ast.sortedFiles.map { file in
         var decls: [LeanBundledPredeclareDeclInput] = []
         for declID in file.topLevelDecls {
@@ -198,7 +150,7 @@ private func leanBundledPredeclareInput(
             decls: decls
         )
     }
-    return (inputRows, inputFiles)
+    return (rows, inputFiles)
 }
 
 extension DataFlowSemaPhase {
@@ -252,7 +204,7 @@ extension DataFlowSemaPhase {
         }
 
         let input = leanBundledPredeclareInput(
-            rows: BundledPredeclareRow.early,
+            rows: LeanBundledPredeclareRowInput.early,
             ast: ast,
             fileScopes: fileScopes,
             sourceManager: sourceManager,

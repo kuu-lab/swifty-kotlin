@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+# Real differential runner control flow with fake tools; no compiler build.
+set -euo pipefail
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+python3 - "$scripts" <<'PY'
+import base64
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+scripts = Path(sys.argv[1])
+with tempfile.TemporaryDirectory(prefix="kswiftk-oracle-cache-test.") as tmp:
+    root = Path(tmp)
+    repo = root / "repo"
+    cases = repo / "Scripts/diff_cases"
+    cases.mkdir(parents=True)
+    for name in ("diff_kotlinc.sh", "diff_oracle_cache.py"):
+        shutil.copyfile(scripts / name, repo / "Scripts" / name)
+    fixture = cases / "stable.kt"
+    original = "// DIFF_CACHE_REFERENCE\n// DIFF_JVM\n// DIFF_WASM\nfun main() { println(\"stable\") }\n"
+    fixture.write_text(original)
+    trace = root / "trace"
+    cache = root / "private-cache"
+    kotlin = root / "kotlin"
+    jdk = root / "jdk"
+    for directory in (kotlin / "bin", kotlin / "lib", jdk / "bin", jdk / "lib"):
+        directory.mkdir(parents=True)
+    (kotlin / "lib/kotlin-compiler.jar").write_bytes(b"mock compiler")
+    (jdk / "release").write_text("JAVA_VERSION=mock\n")
+    (jdk / "lib/modules").write_bytes(b"mock runtime")
+    stock = kotlin / "bin/kotlinc"
+    java = jdk / "bin/java"
+    candidate = root / "kswiftc"
+    wasm_runner = root / "wasmtime"
+    common = '''#!/usr/bin/env python3
+import os, sys, zipfile
+from pathlib import Path
+def record(label):
+    with open(os.environ["TRACE"], "a") as f:
+        f.write(label + "\\n")
+def jar(path):
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\\nMain-Class: StableKt\\n\\n")
+'''
+    stock.write_text(common + '''
+record("reference-compile")
+if os.environ.get("FAIL_REFERENCE"):
+    sys.exit(1)
+jar(sys.argv[sys.argv.index("-d") + 1])
+print("reference compile log")
+print("reference compile note", file=sys.stderr)
+''')
+    java.write_text(common + '''
+reference = "reference.jar" in sys.argv[sys.argv.index("-cp") + 1]
+record("reference-run" if reference else "candidate-run")
+if reference:
+    sys.stdout.buffer.write(b"stable\\r\\n")
+    print("reference stderr", file=sys.stderr)
+else:
+    print("wrong" if os.environ.get("FAIL_CANDIDATE") else "stable")
+''')
+    candidate.write_text(common + '''
+record("candidate-compile")
+dest = Path(sys.argv[sys.argv.index("-o") + 1])
+if dest.suffix == ".jar":
+    jar(dest)
+elif dest.suffix == ".wasm":
+    dest.write_bytes(b"mock wasm")
+else:
+    dest.write_text("#!/usr/bin/env python3\\nimport os\\nwith open(os.environ['TRACE'], 'a') as f: f.write('candidate-run\\\\n')\\nprint('wrong' if os.environ.get('FAIL_CANDIDATE') else 'stable')\\n")
+    dest.chmod(0o700)
+''')
+    wasm_runner.write_text(common + '''
+record("candidate-run")
+print("wrong" if os.environ.get("FAIL_CANDIDATE") else "stable")
+''')
+    for tool in (stock, java, candidate, wasm_runner):
+        tool.chmod(0o700)
+    stdlib = root / "stdlib.jar"
+    stdlib.write_bytes(b"mock jar")
+    wasm = root / "wasm.kklib"
+    wasm.mkdir()
+    (wasm / "inline").mkdir()
+    (wasm / "metadata.bin").touch()
+    (wasm / "manifest.json").write_text(json.dumps({
+        "formatVersion": 2, "target": "wasm32-unknown-wasi",
+        "libraryKind": "stdlib", "moduleName": "stdlib",
+        "stdlibManifestHash": "mock", "inlineKIRDir": "inline",
+    }))
+    env = {k: v for k, v in os.environ.items() if not (
+        k.startswith(("DIFF_", "KOTLINC_", "JAVA_", "KOTLIN_", "DYLD_", "LD_"))
+        or k in ("KSWIFTC", "KOTLINC", "JAVA_BIN", "JAVACMD", "JDK_JAVA_OPTIONS",
+                 "_JAVA_OPTIONS", "KOTLIN_HOME", "CLASSPATH", "BASH_ENV", "ENV")
+    )}
+    env.update(KOTLINC=str(stock), JAVA_BIN=str(java), JAVA_HOME=str(jdk),
+               KSWIFTC=str(candidate), TRACE=str(trace), DIFF_ORACLE_CACHE_DIR=str(cache),
+               DIFF_JVM_STDLIB_JAR=str(stdlib), DIFF_WASM_STDLIB=str(wasm),
+               DIFF_ENGINE="wasmtime", WASMTIME_BIN=str(wasm_runner))
+
+    def run(backend="native", expected=0, ref=True, **changes):
+        trace.write_text("")
+        current = dict(env, DIFF_BACKEND=backend,
+                       DIFF_NATIVE_STDLIB_MODE="source" if backend == "native" else "artifact",
+                       **changes)
+        result = subprocess.run(["bash", str(repo / "Scripts/diff_kotlinc.sh"), str(fixture)],
+                                cwd=repo, env=current, capture_output=True, text=True)
+        observed = trace.read_text().splitlines()
+        assert result.returncode == expected, (result.stdout, result.stderr, observed)
+        assert observed.count("reference-compile") == int(ref), observed
+        assert observed.count("reference-run") == int(ref and not changes.get("FAIL_REFERENCE")), observed
+        assert observed.count("candidate-compile") == 1, observed
+        assert observed.count("candidate-run") == 1, observed
+
+    run()
+    entries = list(cache.glob("*.json"))
+    assert len(entries) == 1
+    entry = json.loads(entries[0].read_text())
+    assert entry["compile"] == entry["run"] == 0
+    assert set(entry["files"]) == {"reference-compile.out", "reference-compile.err", "reference.stdout", "reference.err"}
+    assert base64.b64decode(entry["files"]["reference.stdout"]["base64"]) == b"stable\r\n"
+    assert base64.b64decode(entry["files"]["reference.err"]["base64"]) == b"reference stderr\n"
+    assert all(path.suffix == ".json" for path in cache.iterdir())
+    run(ref=False)
+    run(ref=False, DIFF_PARALLEL_NATIVE_COMPILE="1")
+    run("jvm", ref=False)
+    run("wasm", ref=False)
+    run(expected=1, ref=False, FAIL_CANDIDATE="1")
+    print("PASS cold/warm/native parallel/JVM/Wasm and candidate failure on hit")
+
+    entry["files"]["reference.stdout"]["base64"] = "d3Jvbmc="
+    entries[0].write_text(json.dumps(entry))
+    run()
+    run(ref=False)
+    print("PASS corrupted reference misses, recomputes and restores")
+
+    fixture.write_text(original + "// changed source\n")
+    run()
+    run(ref=False)
+    (kotlin / "lib/kotlin-compiler.jar").write_bytes(b"changed compiler")
+    run()
+    run(ref=False)
+    (jdk / "lib/modules").write_bytes(b"changed runtime")
+    run()
+    run(ref=False)
+    run(DIFF_RUN_TIMEOUT="31")
+    run(ref=False, DIFF_RUN_TIMEOUT="31")
+    print("PASS source/compiler/runtime/timeout invalidation")
+
+    run(JAVA_OPTS="-Xmx1g")
+    run(JAVA_OPTS="-Xmx1g")
+    fixture.write_text(original.replace("// DIFF_CACHE_REFERENCE\n", ""))
+    run()
+    run()
+    fixture.write_text(original + "// failed reference\n")
+    count = len(list(cache.glob("*.json")))
+    run(expected=1, FAIL_REFERENCE="1")
+    assert len(list(cache.glob("*.json"))) == count
+    run()
+    run(ref=False)
+    print("PASS unsupported environment/unmarked/failed reference remain uncached")
+
+    def key_for(path):
+        return subprocess.run([sys.executable, str(repo / "Scripts/diff_oracle_cache.py"),
+                               "key", str(repo), str(path), str(stock), str(java),
+                               "", "180", "30"], cwd=repo, env=env, capture_output=True)
+
+    for marker in ("// XFAIL: example", "// DIFF_EXPECT_EXIT: 3",
+                   "// DIFF_JVM_RUNTIME_PARITY: official-class"):
+        fixture.write_text(original + marker + "\n")
+        assert key_for(fixture).returncode != 0
+    rejected = cases / "compile_fail/bad.kt"
+    rejected.parent.mkdir()
+    rejected.write_text(original)
+    assert key_for(rejected).returncode != 0
+    print("PASS XFAIL, nonzero exit, strict JVM runtime parity, compile_fail excluded")
+
+    fixture.write_text(original)
+    assert key_for(fixture).returncode == 0
+    outside = root / "outside.txt"
+    outside.write_text("not a toolchain input")
+    link = kotlin / "lib" / "external"
+    link.symlink_to(outside)
+    assert key_for(fixture).returncode != 0
+    link.unlink()
+    print("PASS external toolchain symlink is ineligible")
+PY

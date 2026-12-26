@@ -372,13 +372,25 @@ public func kk_arena_new() -> Int {
     )
 }
 
+// Kotlin/Native exposes nativeHeap as a process-wide object. Its allocation
+// registry must be the same registry used by every subsequent free access.
+private let runtimeNativeHeap = RuntimeCInteropNativeHeapBox()
+
 @_cdecl("kk_native_heap_get")
 public func kk_native_heap_get() -> Int {
     registerCInteropRuntimeTypeMetadata()
-    return registerRuntimeObject(
-        RuntimeCInteropNativeHeapBox(),
-        typeID: cinteropNativeHeapObjectTypeID
-    )
+    // The Swift singleton owns the object for the process lifetime. Register
+    // the borrowed handle (as for runtime dispatcher singletons), so repeated
+    // getters do not retain it and explicit object release cannot destroy it.
+    let pointer = Unmanaged.passUnretained(runtimeNativeHeap).toOpaque()
+    let key = UInt(bitPattern: pointer)
+    runtimeStorage.withGCLock { state in
+        state.objectPointers.insert(key)
+        state.borrowedObjectPointers.insert(key)
+    }
+    let raw = Int(bitPattern: pointer)
+    runtimeRegisterObjectType(rawValue: raw, classID: cinteropNativeHeapObjectTypeID)
+    return raw
 }
 
 
@@ -461,6 +473,9 @@ public func kk_native_placement_free(_ scope: Int, _ pointerHandle: Int) -> Int 
         address = opaque.address
     } else if let varBox = resolveCInteropVarBox(from: pointerHandle) {
         address = varBox.address
+    } else if let nativePtr = resolveCInteropNativePtrBox(from: pointerHandle) {
+        // allocRaw returns this box rather than a typed CPointer or CVariable.
+        address = nativePtr.address
     } else {
         return 0
     }

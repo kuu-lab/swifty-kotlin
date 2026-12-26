@@ -1,0 +1,190 @@
+#if canImport(Testing)
+@testable import CompilerCore
+import Foundation
+import Testing
+
+extension JVMBackendTests {
+    @Test
+    func importedCollectionDiamondKeepsSourceOverrideChecks() throws {
+        let own = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let collection = """
+            package java.util;
+            public interface Collection<E> extends Iterable<E> {
+                default java.util.stream.Stream<E> stream() { return null; }
+            }
+            """
+            try collection.write(to: root.appendingPathComponent("Collection.java"), atomically: true, encoding: .utf8)
+            let platform = try jvmTool("javac", ["--release", "8", "-d", "platform", "Collection.java"], root: root)
+            try #require(platform.exitCode == 0, "\(platform.stderr)")
+
+            let producer = """
+            package fixture
+            interface Group<E> {
+                interface Builder<E> : MutableCollection<E>
+            }
+            interface Sequence<E> {
+                interface Builder<E> : MutableList<E>, Group.Builder<E>
+            }
+            private class Rows : Sequence.Builder<String>, MutableList<String> by arrayListOf("session")
+            fun builder(): Sequence.Builder<String> = Rows()
+            """
+            try producer.write(to: root.appendingPathComponent("Provider.kt"), atomically: true, encoding: .utf8)
+            let compiled = try jvmTool("kotlinc", ["Provider.kt", "-d", "provider.jar"], root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let libraries = [root.appendingPathComponent("provider.jar").path, own.path]
+            let classpath = [root.appendingPathComponent("platform").path] + libraries
+
+            let source = """
+            import fixture.builder
+            fun main() { println(builder()[0]) }
+            """
+            let (app, exit, diagnostics) = try m22Build(
+                root: root, sources: [("Consumer.kt", source)], name: "app.jar", classpath: classpath
+            )
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let run = try java(["-Xverify:all", "-cp", ([app.path] + libraries).joined(separator: ":"), "ConsumerKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == "session\n")
+
+            let conflict = """
+            interface Left { fun count(): Int = 1 }
+            interface Right { fun count(): Int = 2 }
+            interface Conflict : Left, Right
+            """
+            let (_, invalidExit, invalidDiagnostics) = try m22Build(
+                root: root, sources: [("Conflict.kt", conflict)], name: "conflict.jar", classpath: classpath
+            )
+            #expect(invalidExit != 0)
+            #expect(invalidDiagnostics.filter { $0.severity == .error }.map(\.code) == ["KSWIFTK-SEMA-0171"])
+        }
+    }
+}
+
+extension JVMBackendTests {
+    @Test
+    func interfaceDefaultImplementationsMatchKotlinABI() throws {
+        try withWorkspace { root in
+            let result = try compile("""
+            interface A { fun f() = "A"; val p2: String get() = "pA" }
+            interface B : A { fun g() = "B"; val p3: String get() = "pB" }
+            open class C : B
+            class D : B { override fun f() = "D" }
+            class E : C()
+            fun main() {
+                val b: B = C()
+                println(b.f())
+                println(b.p2)
+                println(b.g())
+                println(b.p3)
+                println(D().f())
+                println(D().p2)
+            }
+            """, root: root, mode: .jvmJar)
+            #expect(result.0 == 0, "\(result.1.map(\.message))")
+            guard result.0 == 0 else { return }
+
+            let jar = root.appendingPathComponent("hello.jar")
+            let archive = try ZipArchive(data: Data(contentsOf: jar))
+            for name in ["A$DefaultImpls.class", "B$DefaultImpls.class"] {
+                #expect(archive.entries.contains { $0.name == name })
+            }
+
+            let interface = try jvmTool("javap", ["-p", "-c", "-classpath", jar.path, "B"], root: root).stdout
+            #expect(interface.contains("access$f$jd(B)"))
+            #expect(interface.contains("access$getP2$jd(B)"))
+
+            let defaults = try jvmTool("javap", ["-p", "-c", "-classpath", jar.path, "B$DefaultImpls"], root: root).stdout
+            #expect(defaults.contains("g(B)"))
+            #expect(defaults.contains("getP3(B)"))
+            #expect(defaults.contains("f(B)"))
+            #expect(defaults.contains("getP2(B)"))
+            #expect(defaults.contains("B.access$g$jd"))
+            #expect(defaults.contains("B.access$getP3$jd"))
+            #expect(defaults.contains("B.access$f$jd"))
+            #expect(defaults.contains("B.access$getP2$jd"))
+
+            let implementation = try jvmTool("javap", ["-v", "-p", "-c", "-classpath", jar.path, "C"], root: root).stdout
+            #expect(implementation.contains("ACC_BRIDGE"))
+            #expect(implementation.contains("invokespecial") && implementation.contains("B.g"))
+            #expect(implementation.contains("invokespecial") && implementation.contains("B.getP3"))
+            #expect(implementation.contains("invokespecial") && implementation.contains("B.f"))
+            #expect(implementation.contains("invokespecial") && implementation.contains("B.getP2"))
+
+            let explicitOverride = try jvmTool("javap", ["-p", "-c", "-classpath", jar.path, "D"], root: root).stdout
+            #expect(!explicitOverride.contains("B.f"))
+            #expect(explicitOverride.contains("invokespecial") && explicitOverride.contains("B.getP2"))
+
+            let inheritedClass = try jvmTool("javap", ["-p", "-classpath", jar.path, "E"], root: root).stdout
+            #expect(!inheritedClass.contains("java.lang.String f()"))
+            #expect(!inheritedClass.contains("java.lang.String getP2()"))
+
+            #expect(try java(["-jar", jar.path]).stdout == "A\npA\nB\npB\nD\npA\n")
+
+            try """
+            public class JavaConsumer {
+                public static void main(String[] args) {
+                    B value = new C();
+                    System.out.println(B.DefaultImpls.f(value));
+                    System.out.println(B.DefaultImpls.getP2(value));
+                    System.out.println(B.DefaultImpls.g(value));
+                    System.out.println(B.DefaultImpls.getP3(value));
+                }
+            }
+            """.write(to: root.appendingPathComponent("JavaConsumer.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["-classpath", jar.path, "JavaConsumer.java"], root: root)
+            let javaRun = try java(["-classpath", root.path + ":" + jar.path, "JavaConsumer"])
+            #expect(javaRun.stdout == "A\npA\nB\npB\n")
+        }
+    }
+
+    @Test
+    func kotlinInterfaceDefaultsGetDefaultImplsForwarders() throws {
+        try withWorkspace { root in
+            let runtime = try m11Runtime()
+            let result = try compile("""
+            import kotlin.coroutines.*
+            object ProbeKey : CoroutineContext.Key<ProbeElement>
+            class ProbeElement : CoroutineContext.Element {
+                override val key: CoroutineContext.Key<*> get() = ProbeKey
+            }
+            fun main() {
+                val context: CoroutineContext = ProbeElement()
+                println(context[ProbeKey] != null)
+            }
+            """, root: root, mode: .jvmJar, classpath: runtime.split(separator: ":").map(String.init))
+            #expect(result.0 == 0, "\(result.1.map(\.message))")
+            guard result.0 == 0 else { return }
+
+            let jar = root.appendingPathComponent("hello.jar")
+            let implementation = try jvmTool("javap", ["-p", "-classpath", jar.path, "ProbeElement"], root: root).stdout
+            #expect(implementation.contains("get(kotlin.coroutines.CoroutineContext$Key)"))
+            #expect(implementation.contains("fold(java.lang.Object"))
+            #expect(implementation.contains("minusKey(kotlin.coroutines.CoroutineContext$Key)"))
+            #expect(implementation.contains("plus(kotlin.coroutines.CoroutineContext)"))
+
+            let run = try java(["-cp", jar.path + ":" + runtime, "HelloKt"])
+            #expect(run.stdout == "true\n")
+            #expect(run.stderr.isEmpty)
+        }
+    }
+
+
+    @Test
+    func kuu4572PlatformMappedCollectionDefaultsUseJDKInterfaces() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let unsignedArray = try jvmTool("javap", ["-p", "-c", "-classpath", library.path, "kotlin.UByteArray"], root: root).stdout
+            #expect(!unsignedArray.contains("kotlin/collections/Collection$DefaultImpls"))
+            #expect(!unsignedArray.contains("kotlin/collections/Iterable$DefaultImpls"))
+
+            let sequenceIterable = try jvmTool("javap", ["-p", "-c", "-classpath", library.path, "kotlin.sequences.SequencesKt$asIterable$1"], root: root).stdout
+            #expect(!sequenceIterable.contains("kotlin/collections/Iterable$DefaultImpls"))
+
+            let repositoryMap = try jvmTool("javap", ["-p", "-c", "-classpath", library.path, "kotlin.collections.builders.RepositoryMapBuilder"], root: root).stdout
+            #expect(!repositoryMap.contains("kotlin/collections/Map.getSize"))
+            #expect(repositoryMap.contains("java/util/Map.size"))
+        }
+    }
+}
+#endif

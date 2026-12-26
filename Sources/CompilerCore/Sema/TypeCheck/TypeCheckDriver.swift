@@ -412,15 +412,7 @@ final class TypeCheckDriver {
 
     func typeCheckModule(fileScopes: [Int32: FileScope], files: [ASTFile], frontendJobs: Int = 1) throws {
         let invisibleAccessFiles = Set(files.compactMap { file -> Int32? in
-            file.annotations.contains { annotation in
-                guard KnownCompilerAnnotation.suppress.matches(annotation.name) else {
-                    return false
-                }
-                return annotation.arguments.contains { argument in
-                    let code = argument.filter { $0 != "\"" && $0 != "'" }
-                    return code == "INVISIBLE_MEMBER" || code == "INVISIBLE_REFERENCE"
-                }
-            } ? file.fileID.rawValue : nil
+            file.suppressesInvisibleAccess ? file.fileID.rawValue : nil
         })
         let checker = VisibilityChecker(
             symbols: sema.symbols,
@@ -475,6 +467,26 @@ final class TypeCheckDriver {
             }
         }
 
+        // These declaration kinds are structural; unlike their inferred types and
+        // bindings, they do not change during the precheck fixed point. Preserve
+        // file/declaration order while avoiding repeated scans of unrelated bodies.
+        let precheckFiles: [(file: ASTFile, properties: [DeclID], fixedPoint: [DeclID])] = files.map { file in
+            var properties: [DeclID] = []
+            var fixedPoint: [DeclID] = []
+            for declID in file.topLevelDecls {
+                switch ast.arena.decl(declID) {
+                case .propertyDecl?:
+                    properties.append(declID)
+                    fixedPoint.append(declID)
+                case .classDecl?, .objectDecl?, .interfaceDecl?:
+                    fixedPoint.append(declID)
+                default:
+                    break
+                }
+            }
+            return (file, properties, fixedPoint)
+        }
+
         var pendingDeclarations = Array(ast.activeDeclarationIDs)
         var visitedDeclarations: Set<DeclID> = []
         while let declaration = pendingDeclarations.popLast() {
@@ -502,9 +514,9 @@ final class TypeCheckDriver {
                 break
             }
         }
-        for file in files {
+        for (file, properties, _) in precheckFiles where !properties.isEmpty {
             guard let inferCtx = inferenceContext(for: file) else { continue }
-            for declaration in file.topLevelDecls {
+            for declaration in properties {
                 guard let symbol = sema.bindings.declSymbols[declaration]
                 else { continue }
                 let declarationCtx = inferCtx.with(currentDeclSymbol: symbol)
@@ -518,9 +530,9 @@ final class TypeCheckDriver {
             }
         }
 
-        for file in files {
+        for (file, properties, _) in precheckFiles where !properties.isEmpty {
             guard let inferCtx = inferenceContext(for: file) else { continue }
-            for declaration in file.topLevelDecls {
+            for declaration in properties {
                 guard case let .propertyDecl(property)? = ast.arena.decl(declaration),
                       property.type == nil, property.receiverType == nil,
                       let initializer = property.initializer,
@@ -557,9 +569,9 @@ final class TypeCheckDriver {
             }
         }
 
-        for file in files {
+        for (file, properties, _) in precheckFiles where !properties.isEmpty {
             guard let inferCtx = inferenceContext(for: file) else { continue }
-            for declID in file.topLevelDecls {
+            for declID in properties {
                 guard let decl = ast.arena.decl(declID),
                       case let .propertyDecl(property) = decl,
                       hasHeaderResolvedConstructorInitializer(property, in: file, ctx: inferCtx),
@@ -579,9 +591,9 @@ final class TypeCheckDriver {
             }
         }
 
-        for file in files {
+        for (file, properties, _) in precheckFiles where !properties.isEmpty {
             guard let inferCtx = inferenceContext(for: file) else { continue }
-            for declID in file.topLevelDecls {
+            for declID in properties {
                 guard !precheckedPropertyDecls.contains(declID),
                       case let .propertyDecl(property)? = ast.arena.decl(declID),
                       declChecker.canSafelyPrecheckExplicitBackingFieldProperty(property, in: inferCtx),
@@ -608,9 +620,9 @@ final class TypeCheckDriver {
             previousPrecheckedCount = precheckedPropertyDecls.count
             previousPendingCount = pendingPropertyTypes.count
             previousPublishedCount = publishedInferredPropertyDecls.count
-            for file in files {
+            for (file, _, fixedPoint) in precheckFiles where !fixedPoint.isEmpty {
                 guard let inferCtx = inferenceContext(for: file) else { continue }
-                for declID in file.topLevelDecls {
+                for declID in fixedPoint {
                     guard !precheckedPropertyDecls.contains(declID),
                           let decl = ast.arena.decl(declID),
                           let symbol = sema.bindings.declSymbols[declID]

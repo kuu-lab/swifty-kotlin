@@ -349,7 +349,7 @@ extension NativeEmitter.FunctionEmissionContext {
             guard isExternalKotlinFunction || isSameModuleInterfaceMethod,
                   (
                       stringAggregateBridge.isStringAggregateType(signature.returnType)
-                          || [signature.receiverType].compactMap { $0 }.contains(where: stringAggregateBridge.isStringAggregateType)
+                          || stringAggregateBridge.isStringAggregateType(signature.receiverType)
                           || signature.parameterTypes.contains(where: stringAggregateBridge.isStringAggregateType)
                   )
             else {

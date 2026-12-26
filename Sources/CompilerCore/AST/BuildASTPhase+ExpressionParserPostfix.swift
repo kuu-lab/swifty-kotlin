@@ -14,7 +14,7 @@ extension BuildASTPhase.ExpressionParser {
 
     private func parseLabeledTrailingLambda() -> ExprID? {
         guard let nameToken = current(),
-              let name = labelNameFromToken(nameToken),
+              let name = tokenText(nameToken),
               let atToken = peek(1), atToken.kind == .symbol(.at),
               let braceToken = peek(2), braceToken.kind == .symbol(.lBrace)
         else {
@@ -63,6 +63,35 @@ extension BuildASTPhase.ExpressionParser {
         return parsePostfixSuffixes(expr, receiverStartIndex: receiverStartIndex)
     }
 
+    private func parseCallSuffix(callee: ExprID, typeArgs: [TypeRefID]) -> ExprID? {
+        guard let open = consume() else { return nil }
+        var args = parseCallArguments(implicitLambdaLabel: calleeNameForImplicitLabel(callee))
+        let close = consumeCallArgumentsClose(open: open)
+        var callEndRange = close?.range ?? open.range
+        if let trailingLambda = parseTrailingLambda(implicitLabel: calleeNameForImplicitLabel(callee)) {
+            args.append(CallArgument(isTrailingLambda: true, expr: trailingLambda))
+            callEndRange = astArena.exprRange(trailingLambda) ?? callEndRange
+        }
+        let fallbackEnd = close?.range.end ?? open.range.end
+        let endRange = SourceRange(start: fallbackEnd, end: fallbackEnd)
+        let range = mergeRanges(astArena.exprRange(callee), callEndRange, fallback: endRange)
+        return astArena.appendExpr(.call(callee: callee, typeArgs: typeArgs, args: args, range: range))
+    }
+
+    private func parseTrailingLambdaCall(callee: ExprID, typeArgs: [TypeRefID]) -> ExprID? {
+        guard let trailingStart = current(),
+              let trailingLambda = parseTrailingLambda(implicitLabel: calleeNameForImplicitLabel(callee))
+        else { return nil }
+        let trailingRange = astArena.exprRange(trailingLambda) ?? trailingStart.range
+        let range = mergeRanges(astArena.exprRange(callee), trailingRange, fallback: trailingRange)
+        return astArena.appendExpr(.call(
+            callee: callee,
+            typeArgs: typeArgs,
+            args: [CallArgument(isTrailingLambda: true, expr: trailingLambda)],
+            range: range
+        ))
+    }
+
     private func parsePostfixSuffixes(_ initialExpr: ExprID, receiverStartIndex: Int) -> ExprID {
         var expr = initialExpr
         while true {
@@ -73,7 +102,7 @@ extension BuildASTPhase.ExpressionParser {
                 diagnostics: diagnostics,
                 range: current()?.range
             )
-            if suffixAction == .nullableReference,
+            if suffixAction == .nullableReference || suffixAction == .typeArguments,
                let typeReceiver = tryParseCallableReferenceTypeReceiver(from: receiverStartIndex)
             {
                 guard let reference = parseCallableReference(
@@ -87,45 +116,15 @@ extension BuildASTPhase.ExpressionParser {
                 continue
             }
             if suffixAction == .typeArguments {
-                if let typeReceiver = tryParseCallableReferenceTypeReceiver(from: receiverStartIndex) {
-                    guard let reference = parseCallableReference(
-                        receiver: typeReceiver.expr,
-                        receiverTypeRef: typeReceiver.typeRef,
-                        receiverTypeRange: typeReceiver.range
-                    ) else {
-                        break
-                    }
-                    expr = reference
-                    continue
-                }
                 let savedIndex = index
                 if let typeArgs = tryParseExplicitTypeArgs() {
                     if matches(.symbol(.lParen)) {
-                        guard let open = consume() else { break }
-                        var args = parseCallArguments(implicitLambdaLabel: calleeNameForImplicitLabel(expr))
-                        let close = consumeCallArgumentsClose(open: open)
-                        var callEndRange = close?.range ?? open.range
-                        if let trailingLambda = parseTrailingLambda(implicitLabel: calleeNameForImplicitLabel(expr)) {
-                            args.append(CallArgument(isTrailingLambda: true, expr: trailingLambda))
-                            callEndRange = astArena.exprRange(trailingLambda) ?? callEndRange
-                        }
-                        let fallbackEnd = close?.range.end ?? open.range.end
-                        let endRange = SourceRange(start: fallbackEnd, end: fallbackEnd)
-                        let range = mergeRanges(astArena.exprRange(expr), callEndRange, fallback: endRange)
-                        expr = astArena.appendExpr(.call(callee: expr, typeArgs: typeArgs, args: args, range: range))
+                        guard let call = parseCallSuffix(callee: expr, typeArgs: typeArgs) else { break }
+                        expr = call
                         continue
                     }
-                    if let trailingStart = current(),
-                       let trailingLambda = parseTrailingLambda(implicitLabel: calleeNameForImplicitLabel(expr))
-                    {
-                        let trailingRange = astArena.exprRange(trailingLambda) ?? trailingStart.range
-                        let range = mergeRanges(astArena.exprRange(expr), trailingRange, fallback: trailingRange)
-                        expr = astArena.appendExpr(.call(
-                            callee: expr,
-                            typeArgs: typeArgs,
-                            args: [CallArgument(isTrailingLambda: true, expr: trailingLambda)],
-                            range: range
-                        ))
+                    if let call = parseTrailingLambdaCall(callee: expr, typeArgs: typeArgs) {
+                        expr = call
                         continue
                     }
                     if matches(.symbol(.dot)) {
@@ -158,33 +157,15 @@ extension BuildASTPhase.ExpressionParser {
                         range: lParenRange
                     )
                 }
-                guard let open = consume() else { break }
-                var args = parseCallArguments(implicitLambdaLabel: calleeNameForImplicitLabel(expr))
-                let close = consumeCallArgumentsClose(open: open)
-                var callEndRange = close?.range ?? open.range
-                if let trailingLambda = parseTrailingLambda(implicitLabel: calleeNameForImplicitLabel(expr)) {
-                    args.append(CallArgument(isTrailingLambda: true, expr: trailingLambda))
-                    callEndRange = astArena.exprRange(trailingLambda) ?? callEndRange
-                }
-                let fallbackEnd = close?.range.end ?? open.range.end
-                let endRange = SourceRange(start: fallbackEnd, end: fallbackEnd)
-                let range = mergeRanges(astArena.exprRange(expr), callEndRange, fallback: endRange)
-                expr = astArena.appendExpr(.call(callee: expr, typeArgs: [], args: args, range: range))
+                guard let call = parseCallSuffix(callee: expr, typeArgs: []) else { break }
+                expr = call
                 continue
             }
 
             if suffixAction == .trailingLambda || suffixAction == .labeledTrailingLambda,
-               let trailingStart = current(),
-               let trailingLambda = parseTrailingLambda(implicitLabel: calleeNameForImplicitLabel(expr))
+               let call = parseTrailingLambdaCall(callee: expr, typeArgs: [])
             {
-                let trailingRange = astArena.exprRange(trailingLambda) ?? trailingStart.range
-                let range = mergeRanges(astArena.exprRange(expr), trailingRange, fallback: trailingRange)
-                expr = astArena.appendExpr(.call(
-                    callee: expr,
-                    typeArgs: [],
-                    args: [CallArgument(isTrailingLambda: true, expr: trailingLambda)],
-                    range: range
-                ))
+                expr = call
                 continue
             }
 
@@ -311,30 +292,12 @@ extension BuildASTPhase.ExpressionParser {
                 memberEndRange = astArena.exprRange(trailingLambda) ?? memberEndRange
             }
             let range = mergeRanges(astArena.exprRange(expr), memberEndRange, fallback: dotToken.range)
-            if isSafeDot {
-                let memberCall = astArena.appendExpr(.safeMemberCall(
-                    receiver: expr,
-                    callee: memberName,
-                    typeArgs: typeArgs,
-                    args: args,
-                    range: range
-                ))
-                if hasExplicitCall {
-                    astArena.markExplicitCall(memberCall)
-                }
-                expr = memberCall
-            } else {
-                let memberCall = astArena.appendExpr(.memberCall(
-                    receiver: expr,
-                    callee: memberName,
-                    typeArgs: typeArgs,
-                    args: args,
-                    range: range
-                ))
-                if hasExplicitCall {
-                    astArena.markExplicitCall(memberCall)
-                }
-                expr = memberCall
+            let member: Expr = isSafeDot
+                ? .safeMemberCall(receiver: expr, callee: memberName, typeArgs: typeArgs, args: args, range: range)
+                : .memberCall(receiver: expr, callee: memberName, typeArgs: typeArgs, args: args, range: range)
+            expr = astArena.appendExpr(member)
+            if hasExplicitCall {
+                astArena.markExplicitCall(expr)
             }
         }
         return expr

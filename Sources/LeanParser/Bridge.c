@@ -46,7 +46,7 @@ extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_ClosureCapt
 
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_TypeInferenceRuntime(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_OverloadSelectionFFI(uint8_t builtin);
-extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_MemberCallBindingFFI(uint8_t builtin);
+extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_MemberCallToCandidate(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_OverrideDefaultProviderFFI(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_MethodDescriptor(uint8_t builtin);
 
@@ -277,7 +277,7 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *member_call_binding_result = initialize_leanParserProofs_ParserProofs_Runtime_MemberCallBindingFFI(1);
+    lean_object *member_call_binding_result = initialize_leanParserProofs_ParserProofs_Runtime_MemberCallToCandidate(1);
     ok = lean_io_result_is_ok(member_call_binding_result);
     lean_dec_ref(member_call_binding_result);
     if (!ok) {

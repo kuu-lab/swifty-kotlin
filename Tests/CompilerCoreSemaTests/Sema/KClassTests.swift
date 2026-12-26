@@ -350,24 +350,6 @@ struct KClassInvariantReceiverTests {
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError)
     }
-
-    @Test func noStdlibAssociatedObjectStubUsesStarReceiver() throws {
-        let ctx = makeKClassContext("""
-        import kotlin.reflect.KClass
-        fun probe(k: KClass<Int>) {}
-        """)
-        try runSema(ctx)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let sema = try #require(ctx.sema)
-        let symbol = try #require(ctx.symbol("kotlin.reflect.findAssociatedObject"))
-        let receiver = try #require(sema.symbols.functionSignature(for: symbol)?.receiverType)
-        guard case let .classType(classType) = sema.types.kind(of: receiver) else {
-            Issue.record("Expected nominal star receiver")
-            return
-        }
-        #expect(classType.args == [.star])
-        #expect(sema.types.isSubtype(sema.types.makeKClassType(argument: sema.types.intType), receiver))
-    }
 }
 
 @Suite

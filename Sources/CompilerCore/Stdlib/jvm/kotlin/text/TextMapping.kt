@@ -47,3 +47,34 @@ public inline fun <R> CharSequence.flatMap(transform: (Char) -> Iterable<R>): Li
     }
     return result
 }
+
+@IgnorableReturnValue
+public inline fun <R, C : MutableCollection<in R>> CharSequence.mapTo(destination: C, transform: (Char) -> R): C {
+    for (element in this) destination.add(transform(element))
+    return destination
+}
+
+@IgnorableReturnValue
+public inline fun <R, C : MutableCollection<in R>> CharSequence.mapIndexedTo(destination: C, transform: (index: Int, Char) -> R): C {
+    var index = 0
+    for (element in this) destination.add(transform(index++, element))
+    return destination
+}
+
+@IgnorableReturnValue
+public inline fun <R : Any, C : MutableCollection<in R>> CharSequence.mapNotNullTo(destination: C, transform: (Char) -> R?): C {
+    forEach { element ->
+        val value = transform(element)
+        if (value != null) destination.add(value)
+    }
+    return destination
+}
+
+@IgnorableReturnValue
+public inline fun <R : Any, C : MutableCollection<in R>> CharSequence.mapIndexedNotNullTo(destination: C, transform: (index: Int, Char) -> R?): C {
+    forEachIndexed { index, element ->
+        val value = transform(index, element)
+        if (value != null) destination.add(value)
+    }
+    return destination
+}

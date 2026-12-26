@@ -197,6 +197,21 @@ struct RuntimeIoInteropStreamTests {
         #expect(tryCast(object, to: RuntimeOutputStreamBox.self)?.childRefs.contains(stateRaw) == true)
     }
 
+    @Test func byteArrayInputRangeKeepsOverlapAndZeroLengthEOFContract() throws {
+        var thrown = 0
+        let backing = array([1, 2, 3, 4])
+        let stream = __kk_bytearrayinputstream_new(backing, &thrown)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read_range(stream, backing, 0, 0, &thrown) == 0)
+        #expect(__kk_input_stream_read_range(stream, backing, 1, 3, &thrown) == 3)
+        #expect(try values(backing) == [1, 1, 2, 3])
+        #expect(__kk_input_stream_read(stream, &thrown) == 3)
+        #expect(__kk_input_stream_read_range(stream, backing, 0, 0, &thrown) == -1)
+        #expect(__kk_input_stream_read_range(stream, backing, -1, 0, &thrown) == -1)
+        let message = runtimeTestStringValue(__kk_throwable_message(thrown))
+        #expect(message == "Range [-1, -1 + 0) out of bounds for length 4")
+    }
+
     @Test func memoryInputSharesItsArrayAndOutputSnapshotsRemainIsolated() throws {
         let original = array([1, 2, 3])
         let source = try #require(runtimeArrayBox(from: original))
@@ -226,8 +241,10 @@ struct RuntimeIoInteropStreamTests {
         #expect(try values(__kk_bytearray_output_stream_to_byte_array(sink)) == [8, 3, -1])
         _ = __kk_output_stream_write_range(sink, original, -1, 1, &thrown)
         #expect(thrown != 0 && __kk_bytearray_output_stream_size(sink) == 3)
+        #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Range [-1, -1 + 1) out of bounds for length 3")
         thrown = 0
         #expect(__kk_bytearray_output_stream_new(-1, &thrown) == 0 && thrown != 0)
+        #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "Negative initial size: -1")
     }
 
     @Test func explicitCharsetsFollowObservedJDKEmptySurrogateAndMalformedGrouping() throws {

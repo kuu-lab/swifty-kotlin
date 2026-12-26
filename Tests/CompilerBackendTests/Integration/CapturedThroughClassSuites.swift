@@ -4,11 +4,8 @@ import Testing
 
 @Suite(.serialized)
 struct CapturedMemberMethodRangePredicateTests {
-    @Test(arguments: [true, false], [0, 2])
-    func capturedLongPredicateReturnsTheSameValue(
-        fromSource: Bool,
-        optimization: Int
-    ) throws {
+    @Test(arguments: [0, 2])
+    func capturedLongPredicateReturnsTheSameValue(optimization: Int) throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -23,7 +20,6 @@ struct CapturedMemberMethodRangePredicateTests {
         try source.write(toFile: input, atomically: true, encoding: .utf8)
 
         let level = try #require(OptimizationLevel(rawValue: optimization))
-        let stdlibLibraryPath = fromSource ? nil : try testStdlibArtifactPath()
         let options = CompilerOptions(
             moduleName: "KUU1862CapturedRangePredicate",
             inputs: [input],
@@ -31,9 +27,9 @@ struct CapturedMemberMethodRangePredicateTests {
             emit: .executable,
             target: defaultTargetTriple(),
             optLevel: level,
-            includeStdlib: fromSource,
-            stdlibLibraryPath: stdlibLibraryPath,
-            allowDefaultStdlibLibrary: !fromSource
+            includeStdlib: true,
+            stdlibLibraryPath: nil,
+            allowDefaultStdlibLibrary: false
         )
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
 

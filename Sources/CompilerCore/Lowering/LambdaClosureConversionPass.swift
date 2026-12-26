@@ -45,10 +45,7 @@ final class LambdaClosureConversionPass: LoweringPass {
         }
 
         func callSiteArities(symbol: SymbolID, name: InternedString) -> [Int] {
-            var arities: Set<Int> = []
-            arities.formUnion(arityBySymbol[symbol] ?? [])
-            arities.formUnion(arityByName[name] ?? [])
-            return arities.sorted()
+            (arityBySymbol[symbol] ?? []).union(arityByName[name] ?? []).sorted()
         }
     }
 
@@ -169,7 +166,7 @@ final class LambdaClosureConversionPass: LoweringPass {
                 continue
             }
 
-            candidates.append((function, lambdaExprID(from: function.name, interner: ctx.interner)))
+            candidates.append((function, Int64(name.dropFirst(lambdaPrefix.count))))
         }
 
         guard !candidates.isEmpty else { return [] }
@@ -198,16 +195,6 @@ final class LambdaClosureConversionPass: LoweringPass {
             ))
         }
         return results
-    }
-
-    private func lambdaExprID(from lambdaName: InternedString, interner: StringInterner) -> Int64? {
-        let rawName = interner.resolve(lambdaName)
-        let prefix = "kk_lambda_"
-        guard rawName.hasPrefix(prefix) else {
-            return nil
-        }
-
-        return Int64(rawName.dropFirst(prefix.count))
     }
 
     private func synthesizeClosureObject(
@@ -337,18 +324,8 @@ final class LambdaClosureConversionPass: LoweringPass {
                     continue
                 }
 
-                let captureInfo: LambdaCaptureInfo?
-                let invokeWrapper: InvokeWrapperInfo?
-                if let sym = symbol, let info = captureInfoBySymbol[sym] {
-                    captureInfo = info
-                    invokeWrapper = invokeWrapperByLambdaSymbol[sym]
-                } else if let info = captureInfoByName[callee] {
-                    captureInfo = info
-                    invokeWrapper = invokeWrapperByLambdaSymbol[info.function.symbol]
-                } else {
-                    captureInfo = nil
-                    invokeWrapper = nil
-                }
+                let captureInfo = symbol.flatMap { captureInfoBySymbol[$0] } ?? captureInfoByName[callee]
+                let invokeWrapper = captureInfo.flatMap { invokeWrapperByLambdaSymbol[$0.function.symbol] }
 
                 if let captureInfo, let invokeWrapper,
                    arguments.count == captureInfo.function.params.count
@@ -444,31 +421,14 @@ final class LambdaClosureConversionPass: LoweringPass {
     }
 
     private static func maxTempID(in function: KIRFunction) -> Int32 {
-        var maxID: Int32 = 0
-        for instruction in function.body {
-            let exprIDs: [KIRExprID?]
-            switch instruction {
-            case let .call(_, _, _, result, _, _, _, _), let .virtualCall(_, _, _, _, result, _, _, _):
-                exprIDs = [result]
-            case let .binary(_, _, _, result),
-                 let .unary(_, _, result),
-                 let .constValue(result, _),
-                 let .nullAssert(_, result),
-                 let .loadGlobal(result, _):
-                exprIDs = [result]
-            case let .copy(_, to):
-                exprIDs = [to]
-            default:
-                exprIDs = []
+        function.body.reduce(0) { maxID, instruction in
+            let defined: KIRExprID? = if case let .copy(_, to) = instruction {
+                to
+            } else {
+                InlineExprAliasing.definedResult(in: instruction)
             }
-            for case let id? in exprIDs {
-                // swiftlint:disable:next for_where
-                if id.rawValue > maxID {
-                    maxID = id.rawValue
-                }
-            }
+            return max(maxID, defined?.rawValue ?? 0)
         }
-        return maxID
     }
 
     private func closureObjectClassID(lambdaSymbol: SymbolID) -> Int64 {
