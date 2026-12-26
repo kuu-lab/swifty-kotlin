@@ -747,33 +747,31 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }
         let chosenCallee: SymbolID?
         if let matchingLambdaReturnType {
-            let exactCandidate = sourceCandidates.first(where: { candidate in
-                guard let signature = sema.symbols.functionSignature(for: candidate) else {
-                    return false
-                }
-                return signature.parameterTypes.contains { parameterType in
-                    guard case let .functionType(functionType) = sema.types.kind(of: parameterType) else {
+            func firstCandidate(whereReturnType matches: (TypeID) -> Bool) -> SymbolID? {
+                sourceCandidates.first(where: { candidate in
+                    guard let signature = sema.symbols.functionSignature(for: candidate) else {
                         return false
                     }
-                    return functionType.returnType == matchingLambdaReturnType
-                        || (sema.types.isSubtype(functionType.returnType, matchingLambdaReturnType)
-                            && sema.types.isSubtype(matchingLambdaReturnType, functionType.returnType))
-                }
-            })
-            chosenCallee = exactCandidate ?? sourceCandidates.first(where: { candidate in
-                guard let signature = sema.symbols.functionSignature(for: candidate) else {
-                    return false
-                }
-                return signature.parameterTypes.contains { parameterType in
-                    guard case let .functionType(functionType) = sema.types.kind(of: parameterType) else {
-                        return false
+                    return signature.parameterTypes.contains { parameterType in
+                        guard case let .functionType(functionType) = sema.types.kind(of: parameterType) else {
+                            return false
+                        }
+                        return matches(functionType.returnType)
                     }
-                    if case .typeParam = sema.types.kind(of: functionType.returnType) {
-                        return true
-                    }
-                    return false
+                })
+            }
+
+            let exactCandidate = firstCandidate { returnType in
+                returnType == matchingLambdaReturnType
+                    || (sema.types.isSubtype(returnType, matchingLambdaReturnType)
+                        && sema.types.isSubtype(matchingLambdaReturnType, returnType))
+            }
+            chosenCallee = exactCandidate ?? firstCandidate { returnType in
+                if case .typeParam = sema.types.kind(of: returnType) {
+                    return true
                 }
-            }) ?? sourceCandidates.first
+                return false
+            } ?? sourceCandidates.first
         } else {
             chosenCallee = sourceCandidates.first
         }
