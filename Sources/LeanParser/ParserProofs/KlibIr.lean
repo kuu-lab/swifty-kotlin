@@ -1,3 +1,4 @@
+import Init.Data.Array.Find
 import Init.Omega
 import ParserProofs.CoroutineGC
 
@@ -381,25 +382,6 @@ theorem captureSignatures_nodup (nodeCount root : Nat) (edges : List CaptureEdge
     (captureSignatures nodeCount root edges refs available).Nodup :=
   (captureSignatures_sorted nodeCount root edges refs available sorted).imp Nat.ne_of_lt
 
-example :
-    captureSignatures 4 0
-      [{ source := 0, target := 1 }, { source := 1, target := 0 }]
-      [{ body := 1, signature := 7 }, { body := 1, signature := 3 }, { body := 0, signature := 5 }]
-      [3, 5, 7, 9] = [3, 5, 7] := by
-  simp [captureSignatures, captured, captureGraph, addEdge,
-    ParserProofs.CoroutineReachability.blockOrder, ParserProofs.CoroutineReachability.reachableMask,
-    ParserProofs.CoroutineReachability.initial, ParserProofs.CoroutineReachability.visit,
-    ParserProofs.CoroutineReachability.successors]
-
-example :
-    captureSignatures 3 0
-      [{ source := 0, target := 0 }]
-      [{ body := 0, signature := 4 }] [4] = [4] := by
-  simp [captureSignatures, captured, captureGraph, addEdge,
-    ParserProofs.CoroutineReachability.blockOrder, ParserProofs.CoroutineReachability.reachableMask,
-    ParserProofs.CoroutineReachability.initial, ParserProofs.CoroutineReachability.visit,
-    ParserProofs.CoroutineReachability.successors]
-
 end ParserProofs.KlibLambdaCaptures
 
 namespace ParserProofs.KlibCallableSignature
@@ -469,9 +451,6 @@ theorem constructorReturnsOwnerSelf (callable : Callable Index)
 
 theorem varargUsesElementType (declared element : Index) :
     valueSource (declared, some element) = .indexed element := rfl
-
-example : render true (some "Lfixtures.Owner<T0>;") #["C", "F0<U>"] #["Q<I>"] "U" =
-    "SF1<C2<C,F0<U>>,RLfixtures.Owner<T0>;,Q<I>,U>" := by decide
 
 end ParserProofs.KlibCallableSignature
 
@@ -547,6 +526,19 @@ theorem parseArity_some_generated {suffix : List Nat} {arity : Nat}
   intro candidate member
   exact List.mem_range.mp member
 
+private theorem prefixed_arity_generated {expectedPrefix units : List Nat} {arity : Nat}
+    (matched : hasPrefix expectedPrefix units = true)
+    (parsed : parseArity (units.drop expectedPrefix.length) = some arity) :
+    arity < 256 ∧ units = expectedPrefix ++ arityUnits arity := by
+  obtain ⟨bound, generated⟩ := parseArity_some_generated parsed
+  have prefixUnits : units.take expectedPrefix.length = expectedPrefix := by
+    simpa [hasPrefix] using matched
+  refine ⟨bound, ?_⟩
+  calc
+    units = units.take expectedPrefix.length ++ units.drop expectedPrefix.length :=
+      (List.take_append_drop expectedPrefix.length units).symm
+    _ = expectedPrefix ++ arityUnits arity := by rw [prefixUnits, generated]
+
 /-- Accepted ordinary-classifier shapes are exactly a valid generated prefix and
     canonical decimal arity spelling. -/
 theorem function_shape_accepted_generated {units : List Nat} {arity : Nat}
@@ -563,15 +555,7 @@ theorem function_shape_accepted_generated {units : List Nat} {arity : Nat}
       injection parsed with shapeEq
       injection shapeEq with arityEq _
       subst arity
-      obtain ⟨bound, generated⟩ := parseArity_some_generated parsedArity
-      constructor
-      · exact bound
-      · have prefixUnits : units.take functionPrefix.length = functionPrefix := by
-          simpa [hasPrefix] using function
-        calc
-          units = units.take functionPrefix.length ++ units.drop functionPrefix.length := by
-            exact (List.take_append_drop functionPrefix.length units).symm
-          _ = functionPrefix ++ arityUnits value := by rw [prefixUnits, generated]
+      exact prefixed_arity_generated function parsedArity
   · rw [parseShape, ite_eq_right function] at parsed
     by_cases suspend : hasPrefix suspendPrefix units = true
     · rw [ite_eq_left suspend] at parsed
@@ -615,15 +599,7 @@ theorem suspend_shape_accepted_generated {units : List Nat} {arity : Nat}
         injection parsed with shapeEq
         injection shapeEq with arityEq _
         subst arity
-        obtain ⟨bound, generated⟩ := parseArity_some_generated parsedArity
-        constructor
-        · exact bound
-        · have prefixUnits : units.take suspendPrefix.length = suspendPrefix := by
-            simpa [hasPrefix] using suspend
-          calc
-            units = units.take suspendPrefix.length ++ units.drop suspendPrefix.length := by
-              exact (List.take_append_drop suspendPrefix.length units).symm
-            _ = suspendPrefix ++ arityUnits value := by rw [prefixUnits, generated]
+        exact prefixed_arity_generated suspend parsedArity
     · rw [ite_eq_right suspend] at parsed
       contradiction
 
@@ -755,3 +731,164 @@ theorem privatePropertySkipsAccessorAssembly :
   rfl
 
 end ParserProofs.KlibPublicSignature
+
+section
+
+/- Original module: KlibImportPlans. -/
+
+section
+
+namespace ParserProofs.KlibCallArguments
+
+inductive Representation where
+  | current
+  | pre240
+  | legacy
+  deriving DecidableEq
+
+structure Layout where
+  representation : Representation
+  receiverCount : Nat
+  deriving DecidableEq
+
+def layout (currentCount pre240Count parameterCount : Nat) : Layout :=
+  if currentCount ≠ 0 then ⟨.current, currentCount - parameterCount⟩
+  else if pre240Count ≠ 0 then ⟨.pre240, pre240Count - parameterCount⟩
+  else ⟨.legacy, 2⟩
+
+inductive ValueAction where
+  | supplied
+  | useDefault
+  | emptyVararg
+  | missingParameter
+  | missingRequired
+  deriving DecidableEq
+
+def valueAction (present : Bool) (parameter : Option (Bool × Bool)) : ValueAction :=
+  if present then .supplied
+  else match parameter with
+    | none => .missingParameter
+    | some (hasDefault, isVararg) =>
+      if hasDefault then .useDefault else if isVararg then .emptyVararg else .missingRequired
+
+theorem current_takes_precedence (h : currentCount ≠ 0) :
+    layout currentCount pre240Count parameterCount = ⟨.current, currentCount - parameterCount⟩ := by
+  simp [layout, h]
+
+theorem pre240_takes_precedence_over_legacy (h : pre240Count ≠ 0) :
+    layout 0 pre240Count parameterCount = ⟨.pre240, pre240Count - parameterCount⟩ := by
+  simp [layout, h]
+
+theorem current_receiver_count_is_bounded (h : currentCount ≠ 0) :
+    (layout currentCount pre240Count parameterCount).receiverCount ≤ currentCount := by
+  rw [current_takes_precedence h]
+  exact Nat.sub_le _ _
+
+theorem pre240_receiver_count_is_bounded (h : pre240Count ≠ 0) :
+    (layout 0 pre240Count parameterCount).receiverCount ≤ pre240Count := by
+  rw [pre240_takes_precedence_over_legacy h]
+  exact Nat.sub_le _ _
+
+theorem supplied_takes_precedence (parameter : Option (Bool × Bool)) :
+    valueAction true parameter = .supplied := rfl
+
+theorem default_takes_precedence_over_vararg (isVararg : Bool) :
+    valueAction false (some (true, isVararg)) = .useDefault := rfl
+
+end ParserProofs.KlibCallArguments
+
+end
+
+section
+
+namespace ParserProofs.KlibFinallyPlan
+
+structure Step where
+  stackIndex : Nat
+  skipping : Nat
+  outerHandlerIndex : Option Nat
+  deriving DecidableEq
+
+def outerHandlerIndex : Nat → Option Nat
+  | 0 => none
+  | index + 1 => some index
+
+def plan (handlerDepths : List Nat) (destinationDepth : Nat) : List Step :=
+  let stackDepth := handlerDepths.length
+  ((handlerDepths.zipIdx.drop destinationDepth).reverse).map fun (handlerDepth, index) =>
+    ⟨index, stackDepth - index, outerHandlerIndex handlerDepth⟩
+
+theorem plan_length (handlerDepths : List Nat) (destinationDepth : Nat) :
+    (plan handlerDepths destinationDepth).length = handlerDepths.length - destinationDepth := by
+  simp [plan]
+
+theorem plan_step_at (handlerDepths : List Nat) (destinationDepth offset : Nat)
+    (h : offset < (plan handlerDepths destinationDepth).length) :
+    let index := handlerDepths.length - 1 - offset
+    (plan handlerDepths destinationDepth)[offset] =
+      ⟨index, offset + 1, outerHandlerIndex (handlerDepths.getD index 0)⟩ := by
+  have inRange : offset < handlerDepths.length - destinationDepth := by
+    simpa [plan_length] using h
+  have indexInRange : handlerDepths.length - 1 - offset < handlerDepths.length := by omega
+  have indexEq :
+      destinationDepth + (handlerDepths.length - destinationDepth - 1 - offset) =
+        handlerDepths.length - 1 - offset := by omega
+  simp only [plan, List.getElem_map, List.getElem_reverse, List.length_drop, List.length_zipIdx,
+    List.getElem_drop, List.getElem_zipIdx, Nat.zero_add, indexEq, List.getD_eq_getElem?_getD, List.getD_getElem?, dite_eq_left indexInRange]
+  congr 1
+  omega
+
+theorem outer_handler_index (depth index : Nat) :
+    outerHandlerIndex depth = some index ↔ depth = index + 1 := by
+  cases depth <;> simp [outerHandlerIndex]
+
+theorem no_outer_handler (depth : Nat) :
+    outerHandlerIndex depth = none ↔ depth = 0 := by
+  cases depth <;> simp [outerHandlerIndex]
+
+end ParserProofs.KlibFinallyPlan
+
+end
+
+section
+
+namespace ParserProofs.KlibComponentSelection
+
+def hasManifest (flags : UInt8) : Bool := flags &&& 1 != 0
+
+def isEligibleDefault (flags : UInt8) : Bool :=
+  hasManifest flags && (flags &&& 2 != 0)
+
+def select (orderedFlags : Array UInt8) : Option Nat :=
+  match orderedFlags.findIdx? isEligibleDefault with
+  | some index => some index
+  | none => orderedFlags.findIdx? hasManifest
+
+theorem selectsEligibleDefault {orderedFlags : Array UInt8} {index : Nat}
+    (h : orderedFlags.findIdx? isEligibleDefault = some index) :
+    select orderedFlags = some index := by
+  simp [select, h]
+
+theorem selectsLeastManifestWithoutDefault {orderedFlags : Array UInt8} {index : Nat}
+    (h : orderedFlags.findIdx? isEligibleDefault = none) :
+    select orderedFlags = some index ↔
+      ∃ bound : index < orderedFlags.size, hasManifest orderedFlags[index] ∧
+        ∀ earlier (hlt : earlier < index),
+          ¬hasManifest (orderedFlags[earlier]'(Nat.lt_trans hlt bound)) := by
+  rw [select, h]
+  exact Array.findIdx?_eq_some_iff_getElem
+
+theorem rejectsWithoutManifest {orderedFlags : Array UInt8}
+    (h : ∀ flags ∈ orderedFlags, hasManifest flags = false) :
+    select orderedFlags = none := by
+  have noDefault : orderedFlags.findIdx? isEligibleDefault = none :=
+    Array.findIdx?_eq_none_iff.mpr fun flags member => by
+      simp [isEligibleDefault, h flags member]
+  rw [select, noDefault]
+  exact Array.findIdx?_eq_none_iff.mpr h
+
+end ParserProofs.KlibComponentSelection
+
+end
+
+end

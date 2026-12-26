@@ -1,4 +1,5 @@
 #if canImport(Testing)
+@testable import CompilerBackend
 @testable import CompilerCore
 @testable import CompilerTestSupport
 import Foundation
@@ -114,6 +115,111 @@ struct WasmLibraryBodyImportTests {
         )
         #expect(wasm.range(of: Data("$stub_kk_fn_helper".utf8)) == nil)
         #expect(wasm.range(of: Data("kk_fn_helper_default".utf8)) != nil)
+    }
+
+    @Test
+    func materializesAddressOnlySAMMethodFromWasmLibrary() throws {
+        let libraryPath = try compileWasmLibrary(
+            moduleName: "AddressOnlyLib",
+            source: """
+                package sample
+
+                fun interface Adjustment {
+                    fun apply(value: Int): Int
+                }
+
+                fun makeAdjustment(offset: Int): Adjustment =
+                    Adjustment { value -> value + offset }
+                """
+        )
+        defer { try? FileManager.default.removeItem(atPath: libraryPath) }
+
+        let wasm = try compileWasmConsumer(
+            moduleName: "AddressOnlyConsumer",
+            source: """
+                import sample.makeAdjustment
+
+                fun main() {
+                    val first = makeAdjustment(2)
+                    val second = makeAdjustment(5)
+                    if (first.apply(40) != 42) null!!
+                    if (second.apply(37) != 42) null!!
+                    if (first.apply(10) != 12) null!!
+                }
+                """,
+            libraryPath: libraryPath
+        )
+        let runner = WasmCodegenTests()
+        if let run = try runner.runUnderNode(Array(wasm)) {
+            #expect(run.status == 0, Comment(rawValue: run.stderr))
+        }
+    }
+
+    @Test
+    func materializesBoxedClosureBodyFromWasmLibrary() throws {
+        let libraryPath = try compileWasmLibrary(
+            moduleName: "BoxedClosureLib",
+            source: """
+                package sample
+
+                fun interface Adjustment {
+                    fun apply(value: Int): Int
+                }
+
+                private fun wrap(selector: (Int) -> Int): Adjustment =
+                    Adjustment { value -> selector(value) }
+
+                fun makeAdjustment(offset: Int): Adjustment =
+                    wrap { value -> value + offset }
+                """
+        )
+        defer { try? FileManager.default.removeItem(atPath: libraryPath) }
+
+        let library = URL(fileURLWithPath: libraryPath)
+        let metadata = try Data(contentsOf: library.appendingPathComponent("metadata.bin"))
+        let factory = try #require(MetadataDecoder().decode(metadata).first {
+            $0.kind == .function && $0.fqName == "sample.makeAdjustment"
+        })
+        let factoryLink = try #require(factory.externalLinkName)
+        let bodies = library.appendingPathComponent("inline-kir")
+        let factoryLines = try String(
+            contentsOf: bodies.appendingPathComponent(MetadataEncoder.inlineKIRFileName(for: factoryLink)),
+            encoding: .utf8
+        ).split(separator: "\n")
+        let create = Data("kk_function_create_1".utf8).base64EncodedString()
+        let creation = try #require(factoryLines.first { $0.contains("calleeB64=\(create) ") })
+        let args = try #require(creation.range(of: " args=["))
+        let callbackID = try #require(creation[args.upperBound...].split(separator: ",").first)
+        let prefix = "const result=\(callbackID) value=externB64:"
+        let address = try #require(factoryLines.first { $0.hasPrefix(prefix) })
+        let linkBytes = try #require(Data(base64Encoded: String(address.dropFirst(prefix.count))))
+        let link = try #require(String(data: linkBytes, encoding: .utf8))
+        let callback = try String(
+            contentsOf: bodies.appendingPathComponent(MetadataEncoder.inlineKIRFileName(for: link)),
+            encoding: .utf8
+        )
+        // One captured-environment input followed by the Function1 value.
+        #expect(callback.split(separator: "\n").contains("params=2"))
+
+        let wasm = try compileWasmConsumer(
+            moduleName: "BoxedClosureConsumer",
+            source: """
+                import sample.makeAdjustment
+
+                fun main() {
+                    val first = makeAdjustment(2)
+                    val second = makeAdjustment(5)
+                    if (first.apply(40) != 42) null!!
+                    if (second.apply(2) != 7) null!!
+                    if (first.apply(-12) != -10) null!!
+                }
+                """,
+            libraryPath: libraryPath
+        )
+        let runner = WasmCodegenTests()
+        if let run = try runner.runUnderNode(Array(wasm)) {
+            #expect(run.status == 0, Comment(rawValue: run.stderr))
+        }
     }
 
     @Test
@@ -263,6 +369,77 @@ struct WasmLibraryBodyImportTests {
             allowDefaultStdlibLibrary: false
         )))
         return try Data(contentsOf: wasmPath)
+    }
+}
+
+
+@Suite
+struct WasmPrivateMetadataTests {
+    @Test
+    func exportedCompanionRetainsReachablePrivateMetadataOnly() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let producer = directory.appendingPathComponent("Library.kt")
+        try """
+        package tinycompanion
+        private var count = 0
+        private var hiddenCount = 0
+        private fun initialize(): Int {
+            count += 1
+            hiddenCount += 1
+            return 17 + hiddenCount
+        }
+        private fun unusedHelper(): Int = 99
+        class Counter {
+            companion object {
+                val value: Int = initialize()
+                fun read(): Int = value
+            }
+        }
+        fun countNow(): Int = count
+        """.write(to: producer, atomically: true, encoding: .utf8)
+        let base = directory.appendingPathComponent("TinyCompanion")
+        let driver = CompilerDriver(backendPhases: makeBackendPhases)
+        let built = driver.runForTesting(options: CompilerOptions(
+            moduleName: "TinyCompanion", inputs: [producer.path], outputPath: base.path,
+            emit: .library, target: .wasmWASI, includeStdlib: false, allowDefaultStdlibLibrary: false
+        ))
+        try #require(built.exitCode == 0, Comment(rawValue: String(describing: built.diagnostics)))
+        let library = base.appendingPathExtension("kklib")
+        let records = MetadataDecoder().decode(try Data(contentsOf: library.appendingPathComponent("metadata.bin")))
+        for name in ["count", "hiddenCount", "initialize"] {
+            let record = try #require(records.first { $0.fqName == "tinycompanion.\(name)" })
+            #expect(record.visibility == .private)
+        }
+        #expect(!records.contains { $0.fqName == "tinycompanion.unusedHelper" })
+
+        let consumer = directory.appendingPathComponent("Consumer.kt")
+        try """
+        import tinycompanion.Counter
+        import tinycompanion.countNow
+        fun result(): Int = Counter.read() + Counter.value + countNow()
+        """.write(to: consumer, atomically: true, encoding: .utf8)
+        let imported = driver.runForTesting(options: CompilerOptions(
+            moduleName: "Consumer", inputs: [consumer.path], outputPath: directory.appendingPathComponent("consumer.kir").path,
+            emit: .kirDump, searchPaths: [library.path], target: .wasmWASI,
+            includeStdlib: false, allowDefaultStdlibLibrary: false
+        ))
+        #expect(imported.exitCode == 0, Comment(rawValue: String(describing: imported.diagnostics)))
+
+        // A metadata dependency is not a public source declaration.
+        let visibility = directory.appendingPathComponent("Visibility.kt")
+        try """
+        import tinycompanion.initialize
+        fun result(): Int = initialize()
+        """.write(to: visibility, atomically: true, encoding: .utf8)
+        let inaccessible = driver.runForTesting(options: CompilerOptions(
+            moduleName: "Visibility", inputs: [visibility.path], outputPath: directory.appendingPathComponent("visibility.kir").path,
+            emit: .kirDump, searchPaths: [library.path], target: .wasmWASI,
+            includeStdlib: false, allowDefaultStdlibLibrary: false
+        ))
+        #expect(inaccessible.exitCode != 0)
+        #expect(inaccessible.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0040" })
     }
 }
 #endif

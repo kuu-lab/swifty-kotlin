@@ -65,6 +65,49 @@ struct RuntimeMutexTests {
         #expect(kk_mutex_unlock(handle) == 0)
     }
 
+    @Test func plainAndExplicitZeroOwnerTryLockHaveSameStateTransitions() {
+        let plain = RuntimeMutexHandle()
+        let explicit = RuntimeMutexHandle()
+        #expect(plain.tryLock())
+        #expect(explicit.tryLock(owner: 0) == .acquired)
+        #expect(!plain.tryLock())
+        #expect(explicit.tryLock(owner: 0) == .busy)
+        for mutex in [plain, explicit] {
+            #expect(mutex.isLocked)
+            #expect(!mutex.holdsLock(owner: 0))
+            #expect(mutex.tryLock(owner: 7) == .busy)
+            #expect(mutex.unlock() == 0)
+            #expect(!mutex.isLocked)
+            #expect(mutex.tryLock(owner: 7) == .acquired)
+            #expect(!mutex.tryLock())
+            #expect(mutex.tryLock(owner: 0) == .busy)
+            #expect(mutex.tryLock(owner: 7) == .alreadyLockedByOwner)
+            #expect(mutex.holdsLock(owner: 7))
+            #expect(mutex.unlock() == 0)
+            #expect(!mutex.isLocked)
+        }
+    }
+
+    @Test func legacyWithLockKeepsLockAndThrownScope() {
+        let handle = __kk_mutex_create()
+        let success: KKClosureThunkEntryPoint = { raw, _ in
+            __kk_mutex_isLocked(raw) == 1 ? 41 : -1
+        }
+        let failure: KKClosureThunkEntryPoint = { raw, thrown in
+            if __kk_mutex_isLocked(raw) != 1 { return -1 }
+            thrown?.pointee = runtimeAllocateIllegalStateException(message: "withLock probe")
+            return 0
+        }
+        var thrown = 99
+        #expect(kk_lock_bridge_withLock(handle, unsafeBitCast(success, to: Int.self), handle, &thrown) == 41)
+        #expect(thrown == 0)
+        #expect(__kk_mutex_isLocked(handle) == 0)
+        #expect(kk_lock_bridge_withLock(handle, unsafeBitCast(failure, to: Int.self), handle, &thrown) == runtimeExceptionCaughtSentinel)
+        #expect(thrown != 0)
+        #expect(runtimeTestStringValue(__kk_throwable_message(thrown)) == "withLock probe")
+        #expect(__kk_mutex_isLocked(handle) == 0)
+    }
+
     @Test func mutexUnlockOnUnlockedMutexThrowsIllegalStateException() throws {
         let handle = __kk_mutex_create()
         #expect(handle != 0)

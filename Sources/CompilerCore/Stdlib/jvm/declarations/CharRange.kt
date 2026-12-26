@@ -19,4 +19,7 @@ class CharRange: CharProgression, ClosedRange<Char>, OpenEndRange<Char> {
     override fun isEmpty(): Boolean = false
     override operator fun contains(value: Char): Boolean = false
     override fun toString(): String = null!!
+    companion object {
+        val EMPTY: CharRange get() = null!!
+    }
 }

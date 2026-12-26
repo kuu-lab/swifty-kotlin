@@ -334,6 +334,7 @@ struct TypeCheckAttributionTests {
             "symbol-table fqName lookups",
             "compact-index drains",
             "resolveCall / probeCall attempts",
+            "overload memo hits / misses",
             "candidates evaluated",
             "viable candidates",
             "generic instantiations",

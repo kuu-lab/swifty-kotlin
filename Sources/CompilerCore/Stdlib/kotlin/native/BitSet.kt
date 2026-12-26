@@ -33,24 +33,10 @@ public class BitSet(size: Int = BIT_SET_ELEMENT_SIZE) {
     public constructor(length: Int, initializer: (Int) -> Boolean) : this(length) {
         var index = 0
         while (index < length) {
-            setInitialBit(index, initializer(index))
+            setBitsWithMask(elementIndex(index), 1L shl bitOffset(index), initializer(index))
             index += 1
         }
     }
-
-    private fun setInitialBit(index: Int, value: Boolean) {
-        val elementIndex = index / BIT_SET_ELEMENT_SIZE
-        val bitOffset = index % BIT_SET_ELEMENT_SIZE
-        val mask = 1L shl bitOffset
-        bits[elementIndex] = if (value) {
-            bits[elementIndex] or mask
-        } else {
-            bits[elementIndex] and mask.inv()
-        }
-    }
-
-    private fun bitToElementSize(bitSize: Int): Int =
-        (bitSize + BIT_SET_ELEMENT_SIZE - 1) / BIT_SET_ELEMENT_SIZE
 
     private fun elementIndex(index: Int): Int = index / BIT_SET_ELEMENT_SIZE
 
@@ -101,7 +87,7 @@ public class BitSet(size: Int = BIT_SET_ELEMENT_SIZE) {
         if (index >= size) {
             size = index + 1
             if (elementIndex(index) >= bits.size) {
-                bits = bits.copyOf(bitToElementSize(index + 1))
+                bits = bits.copyOf(bitSetElementSize(index + 1))
             }
             clearUnusedTail()
         }

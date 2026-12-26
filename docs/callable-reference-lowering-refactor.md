@@ -235,7 +235,7 @@ Sema の Golden は Sema の出力しか見ないので、KIR を変えないリ
 
 ### Step 1：比較を実行する
 
-- `.kklib` は **base バイナリに合わせて解決し直す**（`$SCRATCH/kswiftc.base --cached-stdlib-path`、約 6 分）。古い `.kklib` を使うと、全ケースが同じエラーになって「全件一致」に見えてしまう。**base 側で生成された `.kir` の件数を必ず表示する。**
+- `.kklib` は **base バイナリに合わせて解決し直す**（同じコンパイラとリソースで `"$SCRATCH/kswiftc.base" --stdlib-only --emit library -o "$SCRATCH/base-stdlib.kklib"` を一度実行し、比較時にそのパスを明示する）。古い `.kklib` を使うと、全ケースが同じエラーになって「全件一致」に見えてしまう。**base 側で生成された `.kir` の件数を必ず表示する。**
 - コマンドの形
   ```bash
   SWIFT_DETERMINISTIC_HASHING=1 "$BIN" --emit kir --stdlib-library "$KKLIB" -o "$OUT/$name" "$src"
@@ -334,7 +334,7 @@ Sema の Golden は Sema の出力しか見ないので、KIR を変えないリ
 H4 に入った理由の内訳（C と S の合計、回数）：関数値の String-return だけ 43、top-level の String-return（関数値の String-return も同時に成り立つ）1、inline 8、HOF 8。H2 の内訳：通常 8、inner かつ bound 3、inner かつ unbound 1、HOF（通常 2、inner かつ bound 1）3。
 
 読み取れること
-- **HOF の位置にある callable reference は少ない。** 既存の 116 本では H4 の 2 回（`kuu_1209_compareby_data_class.kt`）だけだった。`map`／`filter` などは Kotlin ソースの stdlib に移ったため、`isCollectionHOFLambdaExpr` が付くのは `compareBy`／`sortedBy` 系、`firstNotNullOf(OrNull)`、`takeLastWhile`、`Regex.replace`、`usePinned` などに限られる。HOF×キャプチャ非空（§7 B1 の経路）は、scratch の `compareBy<P>(keyer::key)` と `firstNotNullOfOrNull(k::pick)`、`firstNotNullOfOrNull(o::In)` で初めて通った。
+- **HOF の位置にある callable reference は少ない。** 当時の 116 本では、データクラスを `compareBy` で比較する旧フィクスチャ（`kuu_1209_compareby_data_class.kt`、現在は [`collections.kt`](../Scripts/diff_cases/collections.kt) の `caseCompareByDataClassDirectCompare` に統合）で H4 の 2 回だけだった。`map`／`filter` などは Kotlin ソースの stdlib に移ったため、`isCollectionHOFLambdaExpr` が付くのは `compareBy`／`sortedBy` 系、`firstNotNullOf(OrNull)`、`takeLastWhile`、`Regex.replace`、`usePinned` などに限られる。HOF×キャプチャ非空（§7 B1 の経路）は、scratch の `compareBy<P>(keyer::key)` と `firstNotNullOfOrNull(k::pick)`、`firstNotNullOfOrNull(o::In)` で初めて通った。
 - **H3 は一度も通らなかった。** 暗黙 receiver の `::member` は、先に E の `virtualFunctionReferenceThunk` が呼び出し先を thunk に置き換えるので H6 に進む。H3 に入るには、thunk が作られず、かつ `resolveVirtualDispatch` が値を返す必要がある。`BuildKIRRegressionTests.testImplicitInterfaceCallableRefUsesVirtualDispatch` のソース（`fun Writer.flushLater(): () -> Int = ::flush`）も試したが、これも H6（`caps=1`）に進んだ。PR1b で H3 を移すときは、通るケースを先に見つけるか、到達しないことを確かめる。
 - **H7 と A4 も一度も通らなかった。** `Any::toString` は A4 ではなく H4（関数値の String-return）に進んだ。
 - `reifiedThunk` があり、かつ HOF の位置にある組み合わせ（§7 B3）は見つからなかった（H6 の `reified=true` 34 回はすべて `collHOF=false`）。
@@ -342,7 +342,7 @@ H4 に入った理由の内訳（C と S の合計、回数）：関数値の St
 ### PR1a の KIR 一致の確認（Step 1）
 
 - `--stdlib-library`（base で解決した `.kklib`）：§5.2 の 116 本と scratch の 6 本、計 122 ケース。base で `.kir` ができたのは 107 件で、new の 107 件と **raw の `cmp` で全件一致**した。終了コード（0 が 107、1 が 14、133 が 1）と stderr も全件一致した。scratch の `h3_extension_implicit_receiver.kt` も一致した。
-- `--stdlib-from-source`：H2／H4 の scratch 4 本、`callable_references.kt`、`callable_reflection_parameters.kt`、`kuu_1209_compareby_data_class.kt`、`callableReferenceToString.kt` の 8 本で、raw の `cmp` で全件一致した。
+- `--stdlib-from-source`：H2／H4 の scratch 4 本、`callable_references.kt`、`callable_reflection_parameters.kt`、上記の旧 `compareBy` フィクスチャ、`callableReferenceToString.kt` の 8 本で、raw の `cmp` で全件一致した。
 - `--stdlib-library` も `--stdlib-from-source` も付けないと、ホストの stdlib キャッシュを作り直そうとしてロック待ちになる。source-injection を比べるときは `--stdlib-from-source` を付ける。
 - 非決定的として正規化が必要なケースは、今回のコーパスには出なかった（全件 raw で一致した）。
 

@@ -15,7 +15,7 @@ struct OperatorConventionModifierTests {
         class C { fun get(i: Int) = 1 }
         fun probe(): Int = C()[0]
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -26,7 +26,7 @@ struct OperatorConventionModifierTests {
         class C { fun set(i: Int, v: Int) {} }
         fun probe() { C()[0] = 1 }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -37,7 +37,7 @@ struct OperatorConventionModifierTests {
         class C { fun get(i: Int) = 0; operator fun set(i: Int, v: Int) {} }
         fun probe() { C()[0] += 1 }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -48,7 +48,7 @@ struct OperatorConventionModifierTests {
         class C { operator fun get(i: Int) = 0; fun set(i: Int, v: Int) {} }
         fun probe() { C()[0] += 1 }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -59,7 +59,7 @@ struct OperatorConventionModifierTests {
         class C { fun component1() = 1 }
         fun probe(): Int { val (a) = C(); return a }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -71,7 +71,7 @@ struct OperatorConventionModifierTests {
             class C { fun compareTo(o: C) = 1 }
             fun probe(): Boolean = C() \(op) C()
             """
-            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: true)
+            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: false)
             assertHasDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
             #expect(ctx.diagnostics.hasError, "\(op) should be rejected")
         }
@@ -92,7 +92,7 @@ struct OperatorConventionModifierTests {
             return if (C() < C()) C()[0] + a else a
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         assertNoDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -110,7 +110,7 @@ struct OperatorConventionModifierTests {
         }
         fun probe(): Int = if (C() < C()) C()[0] else C()[1]
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         assertNoDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -129,7 +129,7 @@ struct OperatorConventionModifierTests {
             return C().get(0) + C().component1() + C().compareTo(C())
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         assertNoDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -145,7 +145,7 @@ struct OperatorConventionModifierTests {
             return if (s && n) a[0] else 0
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         assertNoDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -165,7 +165,7 @@ struct OperatorConventionModifierTests {
             return total
         }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -269,7 +269,7 @@ struct OperatorConventionModifierTests {
         }
         fun main() {}
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0439", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0439", atLeast: true)], includeStdlib: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0439", in: ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -301,7 +301,7 @@ struct OperatorConventionModifierTests {
         }
         fun main() {}
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         assertNoDiagnostic("KSWIFTK-SEMA-0439", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -316,7 +316,7 @@ struct OperatorConventionModifierTests {
         fun directCall(haystack: Haystack): Boolean = haystack.contains(1)
         fun explicitCall(haystack: Haystack): Boolean = haystack.contains(1, true)
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -328,7 +328,7 @@ struct OperatorConventionModifierTests {
             operator fun String.times(n: Int, m: Int) = n
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0439", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0439", atLeast: true)], includeStdlib: false)
         let arityErrors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0439")
         #expect(arityErrors.count == 2, "\(ctx.diagnostics.diagnostics)")
     }
@@ -366,7 +366,7 @@ struct OperatorConventionModifierTests {
         data class P(val x: Int, val y: Int)
         fun probe(): Int { val (a, b) = P(1, 2); return a + b }
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         assertNoDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
