@@ -1,3 +1,8 @@
+func isGloballyOwned(_ symbol: SymbolID, sema: SemaModule) -> Bool {
+    let parentKind = sema.symbols.parentSymbol(for: symbol).flatMap { sema.symbols.symbol($0)?.kind }
+    return parentKind == nil || parentKind == .package || parentKind == .object
+}
+
 extension ExprLowerer {
     func lowerImplicitPropertyCompoundRead(
         propertySymbol: SymbolID,
