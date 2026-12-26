@@ -468,21 +468,10 @@ extension LambdaLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) {
-        let targetSymbol: SymbolID? = switch sema.bindings.callableRefKind(for: exprID) {
-        case .functionRef:
-            identityTargetSymbol
-        case .propertyRef:
-            identityTargetSymbol.flatMap { target in
-                let propertySymbol = sema.symbols.symbol(target)?.kind == .property
-                    ? target
-                    : sema.symbols.accessorOwnerProperty(for: target)
-                return propertySymbol.flatMap {
-                    sema.symbols.extensionPropertyGetterAccessor(for: $0)
-                        ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: $0)
-                }
+        let targetSymbol = sema.bindings.callableRefKind(for: exprID).flatMap { refKind in
+            identityTargetSymbol.flatMap {
+                callableReferenceIdentityTargetSymbol(targetSymbol: $0, refKind: refKind, sema: sema)
             }
-        case nil:
-            nil
         }
         guard let targetSymbol else { return }
 
@@ -2061,19 +2050,9 @@ extension LambdaLowerer {
         instructions: inout [KIRInstruction]
     ) {
         guard case let .functionType(functionType) = sema.types.kind(of: callableType) else { return }
-        let identityTargetSymbol: SymbolID?
-        switch refKind {
-        case .functionRef:
-            identityTargetSymbol = targetSymbol
-        case .propertyRef:
-            let propertySymbol = sema.symbols.symbol(targetSymbol)?.kind == .property
-                ? targetSymbol
-                : sema.symbols.accessorOwnerProperty(for: targetSymbol)
-            guard let propertySymbol else { return }
-            identityTargetSymbol = sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol)
-                ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
-        }
-        guard let identityTargetSymbol else { return }
+        guard let identityTargetSymbol = callableReferenceIdentityTargetSymbol(
+            targetSymbol: targetSymbol, refKind: refKind, sema: sema
+        ) else { return }
 
         let intType = sema.types.intType
         let samInterfaceTypeIDExpr = arena.appendExpr(.intLiteral(0), type: intType)
