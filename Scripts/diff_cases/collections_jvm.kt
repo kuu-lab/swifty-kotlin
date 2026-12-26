@@ -3419,6 +3419,43 @@ private fun caseObjectArrayComparatorSort() {
         }
         println("${values.contentToString()}:$trace")
     }
+    for (input in listOf(emptyArray<String?>(), arrayOf<String?>("b", null, "aa", "cc"))) {
+        val trace = mutableListOf<String>()
+        val sorted = input.sortedByDescending { value ->
+            trace.add("select:$value")
+            value?.length
+        }
+        if (input.isNotEmpty()) input[0] = "changed"
+        println("$sorted:$trace:${input.contentToString()}")
+        val writable = sorted as MutableList<String?>
+        if (writable.isNotEmpty()) {
+            writable[0] = "set"
+            println("set:$writable:${input.contentToString()}")
+            try {
+                writable.removeAt(0)
+                println("remove:$writable")
+            } catch (_: UnsupportedOperationException) {
+                println("fixed:remove")
+            }
+        }
+        try {
+            writable.add("extra")
+            println("add:$writable")
+        } catch (_: UnsupportedOperationException) {
+            println("fixed:add")
+        }
+    }
+    val descendingTrace = mutableListOf<String>()
+    val descendingKey = ArraySortSharedKey(descendingTrace, true)
+    try {
+        arrayOf("b", "a").sortedByDescending { value ->
+            descendingTrace.add("select:$value")
+            descendingKey
+        }
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    println(descendingTrace)
 }
 
 private fun case_list_sort_by_nullable_stable_keys() {
