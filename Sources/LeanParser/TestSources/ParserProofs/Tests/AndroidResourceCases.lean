@@ -450,3 +450,20 @@ private def escaped := run ⟨one (start "a" [("k", "&")] "日本語")⟩
 end ParserProofs.Tests.AndroidXMLSerializationWire
 
 end
+
+section
+namespace ParserProofs.Tests.AndroidStandardListControls
+open ParserProofs.AndroidSDKVersion
+#guard avStripReversedZeros [] == []
+#guard avStripReversedZeros [0,0,7,0,-1] == [7,0,-1]
+#guard avStripReversedZeros [0,0,0] == []
+#guard avNormalizeComponents [0,4,0,0] == [0,4]
+#guard avBytesLess [] [0]
+#guard !(avBytesLess [255] [0])
+#guard avBytesLess [255] [255,0]
+#guard !(avBytesLess [255,0] [255,0])
+#guard avBytesLess [0,255] [1,0]
+open ParserProofs.AndroidXMLSerialization
+#guard trimChars [' ', '\t', 'x', ' ', '\n'] == ['x']
+end ParserProofs.Tests.AndroidStandardListControls
+end
