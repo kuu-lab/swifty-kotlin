@@ -1389,5 +1389,47 @@ extension JVMBackendTests {
         }
     }
 
+    @Test
+    func ownStdlibJavaReflectTypesUseOrdinaryJDKMembers() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            import java.util.*;
+            class JavaBase<T> {}
+            public class JavaShapes<T> extends JavaBase<Map<? super T, ? extends List<T[]>>> {}
+            class JavaStar extends JavaBase<List<?>> {}
+            class JavaPlain extends JavaBase<List<String>> {}
+            """.write(to: root.appendingPathComponent("JavaShapes.java"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("javac", ["JavaShapes.java"], root: root)
+            try """
+            import kotlin.reflect.*
+            fun shape(type: KType): String = (type.classifier as? KClass<*>)?.qualifiedName
+                ?: (type.classifier as KTypeParameter).name
+            fun main() {
+                val outer = JavaShapes::class.supertypes[0].arguments[0].type!!
+                println(shape(outer))
+                val lower = outer.arguments[0]
+                println(lower.variance.toString() + ":" + shape(lower.type!!))
+                val upper = outer.arguments[1]
+                println(upper.variance.toString() + ":" + shape(upper.type!!))
+                val array = upper.type!!.arguments[0].type!!
+                println(shape(array))
+                println(shape(array.arguments[0].type!!))
+                println(array.arguments[0].type!!.classifier == lower.type!!.classifier)
+                val star = JavaStar::class.supertypes[0].arguments[0].type!!.arguments[0]
+                println(star.variance == null && star.type == null)
+                val plain = JavaPlain::class.supertypes[0].arguments[0].type!!.arguments[0]
+                println(plain.variance.toString() + ":" + shape(plain.type!!))
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            let classpath = root.path + ":" + library.path
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", classpath, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + classpath, "ProbeKt"])
+            #expect(execution.exitCode == 0)
+            #expect(execution.stderr.isEmpty)
+            #expect(execution.stdout == "kotlin.collections.Map\nIN:T\nOUT:kotlin.collections.List\nkotlin.Array\nT\ntrue\ntrue\nINVARIANT:kotlin.String\n")
+        }
+    }
+
 }
 #endif
