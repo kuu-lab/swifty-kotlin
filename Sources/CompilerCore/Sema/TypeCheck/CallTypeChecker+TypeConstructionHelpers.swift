@@ -1,4 +1,18 @@
 extension CallTypeChecker {
+    private func nominalTypeOrAny(
+        _ fqName: [InternedString],
+        args: @autoclosure () -> [TypeArg],
+        symbols: SymbolTable,
+        types: TypeSystem
+    ) -> TypeID {
+        guard let symbol = symbols.lookupNominal(fqName: fqName) else {
+            return types.anyType
+        }
+        return types.make(.classType(ClassType(
+            classSymbol: symbol, args: args(), nullability: .nonNull
+        )))
+    }
+
     func makeSyntheticListType(
         symbols: SymbolTable,
         types: TypeSystem,
@@ -10,14 +24,7 @@ extension CallTypeChecker {
             interner.intern("collections"),
             interner.intern("List"),
         ]
-        guard let listSymbol = symbols.lookupNominal(fqName: listFQName) else {
-            return types.anyType
-        }
-        return types.make(.classType(ClassType(
-            classSymbol: listSymbol,
-            args: [.out(elementType)],
-            nullability: .nonNull
-        )))
+        return nominalTypeOrAny(listFQName, args: [.out(elementType)], symbols: symbols, types: types)
     }
 
     func makeSyntheticIterableType(
@@ -31,16 +38,9 @@ extension CallTypeChecker {
             interner.intern("collections"),
             interner.intern("Iterable"),
         ]
-        guard let iterableSymbol = symbols.lookupNominal(fqName: iterableFQName) else {
-            // Fall back to Any rather than List<Char> to avoid granting
-            // list-only members (e.g. get()) to the iterable result type.
-            return types.anyType
-        }
-        return types.make(.classType(ClassType(
-            classSymbol: iterableSymbol,
-            args: [.out(elementType)],
-            nullability: .nonNull
-        )))
+        // Fall back to Any rather than List<Char> to avoid granting
+        // list-only members (e.g. get()) to the iterable result type.
+        return nominalTypeOrAny(iterableFQName, args: [.out(elementType)], symbols: symbols, types: types)
     }
 
     func makeSyntheticArrayType(
@@ -53,14 +53,7 @@ extension CallTypeChecker {
             interner.intern("kotlin"),
             interner.intern("Array"),
         ]
-        guard let arraySymbol = symbols.lookupNominal(fqName: arrayFQName) else {
-            return types.anyType
-        }
-        return types.make(.classType(ClassType(
-            classSymbol: arraySymbol,
-            args: [.invariant(elementType)],
-            nullability: .nonNull
-        )))
+        return nominalTypeOrAny(arrayFQName, args: [.invariant(elementType)], symbols: symbols, types: types)
     }
 
     func makeSyntheticPrimitiveArrayType(
@@ -73,14 +66,7 @@ extension CallTypeChecker {
             interner.intern("kotlin"),
             arrayName,
         ]
-        guard let arraySymbol = symbols.lookupNominal(fqName: arrayFQName) else {
-            return types.anyType
-        }
-        return types.make(.classType(ClassType(
-            classSymbol: arraySymbol,
-            args: [],
-            nullability: .nonNull
-        )))
+        return nominalTypeOrAny(arrayFQName, args: [], symbols: symbols, types: types)
     }
 
     func makeSyntheticSequenceType(
@@ -94,14 +80,7 @@ extension CallTypeChecker {
             interner.intern("sequences"),
             interner.intern("Sequence"),
         ]
-        guard let sequenceSymbol = symbols.lookupNominal(fqName: sequenceFQName) else {
-            return types.anyType
-        }
-        return types.make(.classType(ClassType(
-            classSymbol: sequenceSymbol,
-            args: [.out(elementType)],
-            nullability: .nonNull
-        )))
+        return nominalTypeOrAny(sequenceFQName, args: [.out(elementType)], symbols: symbols, types: types)
     }
 
     func inferSyntheticMapKeyValueTypes(
@@ -193,14 +172,7 @@ extension CallTypeChecker {
             interner.intern("collections"),
             interner.intern("MutableList"),
         ]
-        guard let mutableListSymbol = symbols.lookupNominal(fqName: mutableListFQName) else {
-            return types.anyType
-        }
-        return types.make(.classType(ClassType(
-            classSymbol: mutableListSymbol,
-            args: [.invariant(elementType)],
-            nullability: .nonNull
-        )))
+        return nominalTypeOrAny(mutableListFQName, args: [.invariant(elementType)], symbols: symbols, types: types)
     }
 
     func makeSyntheticListConstructorType(
@@ -243,14 +215,7 @@ extension CallTypeChecker {
             interner.intern("collections"),
             interner.intern("Set"),
         ]
-        guard let setSymbol = symbols.lookupNominal(fqName: setFQName) else {
-            return types.anyType
-        }
-        return types.make(.classType(ClassType(
-            classSymbol: setSymbol,
-            args: [.out(elementType)],
-            nullability: .nonNull
-        )))
+        return nominalTypeOrAny(setFQName, args: [.out(elementType)], symbols: symbols, types: types)
     }
 
     func makeSyntheticMutableSetType(
@@ -264,14 +229,7 @@ extension CallTypeChecker {
             interner.intern("collections"),
             interner.intern("MutableSet"),
         ]
-        guard let mutableSetSymbol = symbols.lookupNominal(fqName: mutableSetFQName) else {
-            return types.anyType
-        }
-        return types.make(.classType(ClassType(
-            classSymbol: mutableSetSymbol,
-            args: [.invariant(elementType)],
-            nullability: .nonNull
-        )))
+        return nominalTypeOrAny(mutableSetFQName, args: [.invariant(elementType)], symbols: symbols, types: types)
     }
 
     func makeSyntheticHashSetType(
@@ -285,14 +243,7 @@ extension CallTypeChecker {
             interner.intern("collections"),
             interner.intern("HashSet"),
         ]
-        guard let hashSetSymbol = symbols.lookupNominal(fqName: hashSetFQName) else {
-            return types.anyType
-        }
-        return types.make(.classType(ClassType(
-            classSymbol: hashSetSymbol,
-            args: [.invariant(elementType)],
-            nullability: .nonNull
-        )))
+        return nominalTypeOrAny(hashSetFQName, args: [.invariant(elementType)], symbols: symbols, types: types)
     }
 
     func makeSyntheticLinkedHashSetType(
@@ -306,14 +257,7 @@ extension CallTypeChecker {
             interner.intern("collections"),
             interner.intern("LinkedHashSet"),
         ]
-        guard let linkedHashSetSymbol = symbols.lookupNominal(fqName: linkedHashSetFQName) else {
-            return types.anyType
-        }
-        return types.make(.classType(ClassType(
-            classSymbol: linkedHashSetSymbol,
-            args: [.invariant(elementType)],
-            nullability: .nonNull
-        )))
+        return nominalTypeOrAny(linkedHashSetFQName, args: [.invariant(elementType)], symbols: symbols, types: types)
     }
 
     func makeSyntheticMapType(
@@ -328,14 +272,7 @@ extension CallTypeChecker {
             interner.intern("collections"),
             interner.intern("Map"),
         ]
-        guard let mapSymbol = symbols.lookupNominal(fqName: mapFQName) else {
-            return types.anyType
-        }
-        return types.make(.classType(ClassType(
-            classSymbol: mapSymbol,
-            args: [.invariant(keyType), .out(valueType)],
-            nullability: .nonNull
-        )))
+        return nominalTypeOrAny(mapFQName, args: [.invariant(keyType), .out(valueType)], symbols: symbols, types: types)
     }
 
     func makeSyntheticMutableMapType(
@@ -350,14 +287,7 @@ extension CallTypeChecker {
             interner.intern("collections"),
             interner.intern("MutableMap"),
         ]
-        guard let mapSymbol = symbols.lookupNominal(fqName: mapFQName) else {
-            return types.anyType
-        }
-        return types.make(.classType(ClassType(
-            classSymbol: mapSymbol,
-            args: [.invariant(keyType), .invariant(valueType)],
-            nullability: .nonNull
-        )))
+        return nominalTypeOrAny(mapFQName, args: [.invariant(keyType), .invariant(valueType)], symbols: symbols, types: types)
     }
 
     func makeSourceBackedHashMapType(
@@ -372,14 +302,7 @@ extension CallTypeChecker {
             interner.intern("collections"),
             interner.intern("HashMap"),
         ]
-        guard let hashMapSymbol = symbols.lookupNominal(fqName: hashMapFQName) else {
-            return types.anyType
-        }
-        return types.make(.classType(ClassType(
-            classSymbol: hashMapSymbol,
-            args: [.invariant(keyType), .invariant(valueType)],
-            nullability: .nonNull
-        )))
+        return nominalTypeOrAny(hashMapFQName, args: [.invariant(keyType), .invariant(valueType)], symbols: symbols, types: types)
     }
 
     func makeSourceBackedLinkedHashMapType(
@@ -394,14 +317,7 @@ extension CallTypeChecker {
             interner.intern("collections"),
             interner.intern("LinkedHashMap"),
         ]
-        guard let linkedHashMapSymbol = symbols.lookupNominal(fqName: linkedHashMapFQName) else {
-            return types.anyType
-        }
-        return types.make(.classType(ClassType(
-            classSymbol: linkedHashMapSymbol,
-            args: [.invariant(keyType), .invariant(valueType)],
-            nullability: .nonNull
-        )))
+        return nominalTypeOrAny(linkedHashMapFQName, args: [.invariant(keyType), .invariant(valueType)], symbols: symbols, types: types)
     }
 
     func applyContractEffects(

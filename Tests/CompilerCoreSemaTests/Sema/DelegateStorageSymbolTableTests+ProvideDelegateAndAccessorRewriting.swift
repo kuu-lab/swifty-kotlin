@@ -13,12 +13,6 @@ import Testing
 /// intentionally keep a single shared global slot.
 
 
-private enum PropertyDelegationSharedContext {
-    static nonisolated(unsafe) var raw: CompilationContext?
-    static nonisolated(unsafe) var lowered: CompilationContext?
-    static nonisolated(unsafe) var loweredPaths: [String]?
-}
-
 private enum PropertyDelegationLoweredFixture: Int {
     case delegated = 0
     case mutable = 1
@@ -26,11 +20,7 @@ private enum PropertyDelegationLoweredFixture: Int {
     case topLevel = 3
 }
 
-private func sharedPropertyDelegationRawCtx() throws -> CompilationContext {
-    if let cached = PropertyDelegationSharedContext.raw {
-        return cached
-    }
-
+private let propertyDelegationRawResult = Result<CompilationContext, any Error> {
     let sources: [String] = [
         """
         package delegation.raw0
@@ -53,16 +43,15 @@ private func sharedPropertyDelegationRawCtx() throws -> CompilationContext {
         """,
     ]
 
-    let ctx = try kirContext(from: sources, emit: .kirDump, includeStdlib: true)
-    PropertyDelegationSharedContext.raw = ctx
-    return ctx
+    return try kirContext(from: sources, emit: .kirDump, includeStdlib: true)
 }
 
-private func sharedPropertyDelegationLoweredCtx() throws -> CompilationContext {
-    if let cached = PropertyDelegationSharedContext.lowered {
-        return cached
-    }
+private func sharedPropertyDelegationRawCtx() throws -> CompilationContext {
+    try propertyDelegationRawResult.get()
+}
 
+// Publish the completed lowered context and its own source paths together.
+private let propertyDelegationLoweredResult = Result<(ctx: CompilationContext, paths: [String]), any Error> {
     let sources: [String] = [
         """
         package delegation.lower0
@@ -102,25 +91,25 @@ private func sharedPropertyDelegationLoweredCtx() throws -> CompilationContext {
         """,
     ]
 
-    var result: CompilationContext?
+    var result: (ctx: CompilationContext, paths: [String])?
     try withTemporaryFiles(contents: sources) { paths in
         let ctx = makeCompilationContext(inputs: paths, emit: .kirDump, includeStdlib: true)
         try runToKIR(ctx)
         try LoweringPhase().run(ctx)
-        result = ctx
-        PropertyDelegationSharedContext.loweredPaths = paths
+        result = (ctx, paths)
     }
 
-    let ctx = try #require(result)
-    PropertyDelegationSharedContext.lowered = ctx
-    return ctx
+    return try #require(result)
+}
+
+private func sharedPropertyDelegationLoweredCtx() throws -> CompilationContext {
+    try propertyDelegationLoweredResult.get().ctx
 }
 
 private func sharedPropertyDelegationLoweredFixture(
     _ fixture: PropertyDelegationLoweredFixture
 ) throws -> (ctx: CompilationContext, path: String) {
-    let ctx = try sharedPropertyDelegationLoweredCtx()
-    let paths = try #require(PropertyDelegationSharedContext.loweredPaths)
+    let (ctx, paths) = try propertyDelegationLoweredResult.get()
     return (ctx: ctx, path: paths[fixture.rawValue])
 }
 

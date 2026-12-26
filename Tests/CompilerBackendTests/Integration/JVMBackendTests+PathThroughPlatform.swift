@@ -9,8 +9,11 @@ extension JVMBackendTests {
         try withWorkspace { root in
             let file = root.appendingPathComponent("present.txt")
             let link = root.appendingPathComponent("link.txt")
+            let absent = root.appendingPathComponent("absent.txt")
+            let dangling = root.appendingPathComponent("dangling.txt")
             try "content".write(to: file, atomically: true, encoding: .utf8)
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+            try FileManager.default.createSymbolicLink(at: dangling, withDestinationURL: absent)
             try runM11("""
             import java.nio.file.LinkOption
             import java.nio.file.Path as NioPath
@@ -22,6 +25,7 @@ extension JVMBackendTests {
             fun main() {
                 val file = Path("\(file.path)")
                 val link = Path("\(link.path)")
+                val dangling = Path("\(dangling.path)")
                 val joined: NioPath = Path("\(root.path)", "present.txt")
                 println(joined == file)
                 println(Path("\(root.path)", *arrayOf("present.txt")) == file)
@@ -34,9 +38,13 @@ extension JVMBackendTests {
                 println(file.isRegularFile())
                 println(link.isRegularFile())
                 println(link.isRegularFile(LinkOption.NOFOLLOW_LINKS))
-                println(Path("\(root.appendingPathComponent("absent.txt").path)").notExists())
+                val options = arrayOf(LinkOption.NOFOLLOW_LINKS)
+                println(link.isRegularFile(*options))
+                println(dangling.notExists())
+                println(dangling.notExists(*options))
+                println(Path("\(absent.path)").notExists())
             }
-            """, expected: "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\ntrue\n", mode: .jvmJar, root: root)
+            """, expected: "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\ntrue\nfalse\ntrue\n", mode: .jvmJar, root: root)
         }
     }
 }

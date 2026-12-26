@@ -29,6 +29,7 @@ struct CodegenBackendKUU603CharCollectionTests {
     {h=1, i=2}
     """ + "\n"
 
+    // Cached-stdlib output is covered by case_string_to_list_receivers in strings_native.kt.
     @Test
     func testCharCollectionsFromBundledStdlibPreserveTextRepresentation() throws {
         try assertKotlinOutput(
@@ -36,16 +37,6 @@ struct CodegenBackendKUU603CharCollectionTests {
             moduleName: "KUU603CharCollectionsSource",
             expected: expectedOutput,
             allowDefaultStdlibLibrary: false
-        )
-    }
-
-    @Test
-    func testCharCollectionsFromPrecompiledStdlibPreserveTextRepresentation() throws {
-        try assertKotlinOutput(
-            source,
-            moduleName: "KUU603CharCollectionsArtifact",
-            expected: expectedOutput,
-            allowDefaultStdlibLibrary: true
         )
     }
 }

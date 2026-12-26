@@ -68,6 +68,16 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
+        let index = BundledSyntheticStubRegistration.bundledIndex
+        let byteArrayOwner = [interner.intern("kotlin"), interner.intern("ByteArray")]
+        // Source extensions are indexed by receiver; imported metadata can
+        // also identify the declaration by its package. Keep the synthetic
+        // compatibility row only when that declaration is genuinely absent.
+        func hasDeclaredAccessor(_ name: String, arity: Int) -> Bool {
+            let member = interner.intern(name)
+            return index.contains(ownerFQName: byteArrayOwner, name: member, arity: arity)
+                || index.contains(ownerFQName: nativePkg, name: member, arity: arity)
+        }
         let byteArrayType = syntheticClassType(
             packagePath: ["kotlin"],
             name: "ByteArray",
@@ -89,7 +99,7 @@ extension DataFlowSemaPhase {
             ("getFloatAt", types.floatType, "kk_native_byteArray_getFloatAt", experimentalNativeApiAnnotations()),
             ("getDoubleAt", types.doubleType, "kk_native_byteArray_getDoubleAt", experimentalNativeApiAnnotations()),
         ]
-        for accessor in accessors {
+        for accessor in accessors where !hasDeclaredAccessor(accessor.name, arity: 1) {
             registerSyntheticNativeTopLevelFunction(
                 named: accessor.name,
                 packageFQName: nativePkg,
@@ -116,7 +126,7 @@ extension DataFlowSemaPhase {
             ("setFloatAt", types.floatType, "kk_native_byteArray_setFloatAt", experimentalNativeApiAnnotations()),
             ("setDoubleAt", types.doubleType, "kk_native_byteArray_setDoubleAt", experimentalNativeApiAnnotations()),
         ]
-        for setter in setters {
+        for setter in setters where !hasDeclaredAccessor(setter.name, arity: 2) {
             registerSyntheticNativeTopLevelFunction(
                 named: setter.name,
                 packageFQName: nativePkg,
@@ -164,112 +174,4 @@ extension DataFlowSemaPhase {
             interner: interner
         )
     }
-
-    func registerSyntheticNativeUnhandledExceptionHookStubs(
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) {
-        let nativePkg = ensurePackage(
-            path: ["kotlin", "native"],
-            symbols: symbols,
-            interner: interner
-        )
-        guard !BundledSyntheticStubRegistration.bundledIndex.contains(
-            ownerFQName: nativePkg,
-            name: interner.intern("getUnhandledExceptionHook"),
-            arity: 0
-        ) else {
-            return
-        }
-        let nativePkgSymbol = symbols.lookup(fqName: nativePkg)
-        let throwableType = syntheticThrowableType(
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-        let hookType = types.make(.functionType(FunctionType(
-            params: [throwableType],
-            returnType: types.unitType
-        )))
-        let nullableHookType = types.makeNullable(hookType)
-
-        let hookAliasName = interner.intern("ReportUnhandledExceptionHook")
-        let hookAliasFQName = nativePkg + [hookAliasName]
-        let hookAliasSymbol: SymbolID
-        if let existing = symbols.lookup(fqName: hookAliasFQName),
-           symbols.symbol(existing)?.kind == .typeAlias
-        {
-            hookAliasSymbol = existing
-            symbols.insertFlags([.synthetic], for: existing)
-        } else if symbols.lookup(fqName: hookAliasFQName) == nil {
-            hookAliasSymbol = symbols.define(
-                kind: .typeAlias,
-                name: hookAliasName,
-                fqName: hookAliasFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-        } else {
-            return
-        }
-        if let nativePkgSymbol {
-            symbols.setParentSymbol(nativePkgSymbol, for: hookAliasSymbol)
-        }
-        symbols.setTypeAliasUnderlyingType(hookType, for: hookAliasSymbol)
-        appendMetadataAnnotations(
-            experimentalNativeApiAnnotations(),
-            to: hookAliasSymbol,
-            symbols: symbols
-        )
-
-        let annotations = experimentalNativeApiAnnotations()
-        registerSyntheticNativeTopLevelFunction(
-            named: "getUnhandledExceptionHook",
-            packageFQName: nativePkg,
-            receiverType: nil,
-            parameters: [],
-            returnType: nullableHookType,
-            annotations: annotations,
-            externalLinkName: "kk_native_getUnhandledExceptionHook",
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticNativeTopLevelFunction(
-            named: "setUnhandledExceptionHook",
-            packageFQName: nativePkg,
-            receiverType: nil,
-            parameters: [("hook", nullableHookType)],
-            returnType: types.unitType,
-            annotations: annotations,
-            externalLinkName: "kk_native_setUnhandledExceptionHook",
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticNativeTopLevelFunction(
-            named: "processUnhandledException",
-            packageFQName: nativePkg,
-            receiverType: nil,
-            parameters: [("throwable", throwableType)],
-            returnType: types.unitType,
-            annotations: annotations,
-            externalLinkName: "kk_native_processUnhandledException",
-            canThrow: true,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticNativeTopLevelFunction(
-            named: "terminateWithUnhandledException",
-            packageFQName: nativePkg,
-            receiverType: nil,
-            parameters: [("throwable", throwableType)],
-            returnType: types.nothingType,
-            annotations: annotations,
-            externalLinkName: "kk_native_terminateWithUnhandledException",
-            symbols: symbols,
-            interner: interner
-        )
-    }
-
 }

@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Exercise actual runner control flow with fake tools; real Native parity is separate.
+set -euo pipefail
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fixture="$scripts/../Tests/SharedFixtures/Kotlin/bug_214_pair_double.kt"
+test -f "$fixture"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/kswiftk-diff-source-test.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/repo/Scripts" "$tmp/bin" "$tmp/jar/META-INF" "$tmp/artifact" "$tmp/compile_fail"
+cp "$scripts/diff_kotlinc.sh" "$tmp/repo/Scripts/"
+runner="$tmp/repo/Scripts/diff_kotlinc.sh"
+printf 'Manifest-Version: 1.0\nMain-Class: HelloKt\n\n' > "$tmp/jar/META-INF/MANIFEST.MF"
+(cd "$tmp/jar" && zip -q "$tmp/mock.jar" META-INF/MANIFEST.MF)
+: > "$tmp/artifact/manifest.json"
+printf 'fun main() { unknownFunction() }\n' > "$tmp/compile_fail/bad.kt"
+printf '// DIFF_SKIP_NATIVE\nfun main() {}\n' > "$tmp/excluded.kt"
+cat > "$tmp/bin/kotlinc" <<'MOCK'
+#!/usr/bin/env bash
+echo "stock $*" >> "$TRACE"
+[[ "$*" != *compile_fail* ]] || exit 1
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == -d ]]; then cp "$MOCK_JAR" "$2"; exit 0; fi
+  shift
+done
+exit 2
+MOCK
+cat > "$tmp/bin/kswiftc" <<'MOCK'
+#!/usr/bin/env bash
+if [[ " $* " == *" --stdlib-only "* ]]; then
+  echo "producer $*" >> "$TRACE"
+  while [[ $# -gt 0 ]]; do
+    if [[ "$1" == -o ]]; then mkdir -p "$2"; : > "$2/manifest.json"; exit 0; fi
+    shift
+  done
+  exit 2
+fi
+echo "candidate $*" >> "$TRACE"
+[[ "$*" != *compile_fail* ]] || exit 1
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == -o ]]; then
+    cat > "$2" <<'PROGRAM'
+#!/usr/bin/env bash
+printf '1.0\n1.0\n1.0\n[1, s, 1.0]\n'
+PROGRAM
+    chmod +x "$2"; exit 0
+  fi
+  shift
+done
+exit 2
+MOCK
+cat > "$tmp/bin/java" <<'MOCK'
+#!/usr/bin/env bash
+echo "reference-run $*" >> "$TRACE"
+printf '1.0\n1.0\n1.0\n[1, s, 1.0]\n'
+MOCK
+cat > "$tmp/bin/curl" <<'MOCK'
+#!/usr/bin/env bash
+echo "curl $*" >> "$TRACE"
+exit 89
+MOCK
+chmod +x "$tmp/bin/"*
+export PATH="$tmp/bin:$PATH" KSWIFTC="$tmp/bin/kswiftc" KOTLINC="$tmp/bin/kotlinc" JAVA_BIN="$tmp/bin/java"
+export TRACE="$tmp/trace" MOCK_JAR="$tmp/mock.jar"
+unset DIFF_NATIVE_STDLIB_MODE DIFF_KSWIFTC_FLAGS DIFF_STDLIB_LIBRARY DIFF_PARALLEL_NATIVE_COMPILE KOTLINC_CLASSPATH
+export DIFF_BACKEND=native
+
+run() {
+  local title="$1" want="$2" needle="$3" file="$4" status=0
+  shift 4
+  : > "$TRACE"
+  env "$@" bash "$runner" "$file" > "$tmp/output" 2>&1 || status=$?
+  if [[ "$status" != "$want" ]] || ! grep -Fq -- "$needle" "$tmp/output"; then
+    echo "FAIL $title: wanted $want and $needle, got $status" >&2
+    cat "$tmp/output" "$TRACE" >&2
+    exit 1
+  fi
+}
+trace_line() {
+  if ! grep -Fq -- "$1" "$TRACE"; then
+    echo "FAIL missing trace: $1" >&2; cat "$TRACE" >&2; exit 1
+  fi
+}
+no_trace() {
+  if grep -Fq -- "$1" "$TRACE"; then
+    echo "FAIL unexpected trace: $1" >&2; cat "$TRACE" >&2; exit 1
+  fi
+}
+for opt in O0 O2; do
+  run "source $opt" 0 'Summary: total=1 failed=0 passed=1' "$fixture" \
+    DIFF_NATIVE_STDLIB_MODE=source DIFF_KSWIFTC_FLAGS="-$opt -m Bug214PairTripleDoubleABI"
+  trace_line "candidate --stdlib-from-source -$opt -m Bug214PairTripleDoubleABI $fixture"
+  no_trace 'producer '; no_trace ' --stdlib-library '; no_trace ' --no-stdlib '; no_trace 'curl '
+  echo "PASS explicit source $opt exact BUG-214 fixture and module, no producer"
+done
+run 'default artifact' 0 'Summary: total=1 failed=0 passed=1' "$fixture"
+trace_line 'producer --stdlib-only --emit library'
+trace_line 'candidate --no-stdlib --stdlib-library'
+no_trace ' --stdlib-from-source '
+echo 'PASS default artifact producer/consumer unchanged'
+run 'explicit artifact' 0 'Summary: total=1 failed=0 passed=1' "$fixture" DIFF_STDLIB_LIBRARY="$tmp/artifact"
+trace_line "candidate --no-stdlib --stdlib-library $tmp/artifact"
+no_trace 'producer '
+echo 'PASS explicit artifact no producer'
+# A default artifact exists from the earlier producer; source must still ignore it.
+run 'parallel source' 0 'Summary: total=1 failed=0 passed=1' "$fixture" \
+  DIFF_NATIVE_STDLIB_MODE=source DIFF_PARALLEL_NATIVE_COMPILE=1 DIFF_KSWIFTC_FLAGS=-O2
+trace_line 'candidate --stdlib-from-source -O2'
+no_trace 'producer '; no_trace ' --stdlib-library '
+echo 'PASS parallel source compile ignores existing default artifact'
+run 'compile-fail source' 0 'Summary: total=1 failed=0 passed=1' "$tmp/compile_fail/bad.kt" \
+  DIFF_NATIVE_STDLIB_MODE=source
+trace_line 'candidate --stdlib-from-source'
+no_trace 'producer '; no_trace ' --stdlib-library '; no_trace 'reference-run '
+echo 'PASS compile-fail source uses same source policy'
+run 'excluded source' 1 'No cases selected for DIFF_BACKEND=native' "$tmp/excluded.kt" DIFF_NATIVE_STDLIB_MODE=source
+test ! -s "$TRACE"
+echo 'PASS excluded inputs do not invoke tools'
+for mode in jvm wasm; do
+  run "source $mode" 1 'requires the native backend' "$fixture" DIFF_BACKEND="$mode" DIFF_NATIVE_STDLIB_MODE=source
+  test ! -s "$TRACE"; echo "PASS reject source mode with $mode"
+done
+run 'explicit artifact and source' 1 'without DIFF_STDLIB_LIBRARY' "$fixture" \
+  DIFF_NATIVE_STDLIB_MODE=source DIFF_STDLIB_LIBRARY="$tmp/artifact"
+test ! -s "$TRACE"; echo 'PASS reject explicit artifact and source'
+for flag in --stdlib --no-stdlib --stdlib-only --stdlib-from-source '--stdlib-library fake.kklib' --stdlib-library=fake.kklib; do
+  run "conflicting $flag" 1 'Conflicting stdlib option' "$fixture" \
+    DIFF_NATIVE_STDLIB_MODE=source DIFF_KSWIFTC_FLAGS="$flag"
+  test ! -s "$TRACE"; echo "PASS reject $flag in source mode"
+done
+run 'manual source flag' 1 'Use DIFF_NATIVE_STDLIB_MODE=source' "$fixture" DIFF_KSWIFTC_FLAGS=--stdlib-from-source
+test ! -s "$TRACE"; echo 'PASS reject manual source flag in native artifact mode'
+run 'unknown mode' 1 'Invalid DIFF_NATIVE_STDLIB_MODE' "$fixture" DIFF_NATIVE_STDLIB_MODE=unknown
+test ! -s "$TRACE"; echo 'PASS reject unknown stdlib mode'

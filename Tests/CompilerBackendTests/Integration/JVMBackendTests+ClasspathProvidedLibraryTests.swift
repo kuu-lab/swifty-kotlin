@@ -49,6 +49,137 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
+    func javaWorkManagerLookalikeRemainsAnOrdinaryStaticMethod() throws {
+        try withWorkspace { root in
+            let fixtures = [
+                "OneTimeWorkRequest.java": """
+                package androidx.work;
+                public final class OneTimeWorkRequest {
+                    public static final class Builder {
+                        private final Class<?> type;
+                        public Builder(Class<?> type) { this.type = type; }
+                        public String marker() { return type.getSimpleName(); }
+                    }
+                }
+                """,
+                "OneTimeWorkRequestKt.java": """
+                package androidx.work;
+                public final class OneTimeWorkRequestKt {
+                    public static OneTimeWorkRequest.Builder OneTimeWorkRequestBuilder() {
+                        return new OneTimeWorkRequest.Builder(String.class);
+                    }
+                }
+                """,
+                "ListenableWorker.java": "package androidx.work; public abstract class ListenableWorker {}",
+            ]
+            for (name, source) in fixtures {
+                try source.write(to: root.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            }
+            let compiled = try jvmTool("javac", ["--release", "8", "-d", "deps"] + fixtures.keys.sorted(), root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            _ = try jvmTool("jar", ["cf", "deps.jar", "-C", "deps", "."], root: root)
+            let dependency = root.appendingPathComponent("deps.jar")
+            let index = try JVMClasspathIndex.load([dependency.path])
+            #expect(index.oneTimeWorkRequestConstructor == nil)
+            let source = """
+            import androidx.work.OneTimeWorkRequestKt
+            fun main() {
+                println(OneTimeWorkRequestKt.OneTimeWorkRequestBuilder().marker())
+            }
+            """
+            let runtime = try m11Runtime()
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], mode: .jvmClass,
+                                   classpath: [dependency.path] + runtime.components(separatedBy: ":"), mainClass: "HelloKt", expected: "String\n", expectEmptyStderr: true)
+        }
+    }
+
+    @Test(arguments: ["context", "hilt"])
+    func javaAndroidXLookalikesUseOrdinaryStaticMethods(framework: String) throws {
+        try withWorkspace { root in
+            let facade: String
+            let fixtures: [String: String]
+            let source: String
+            let expected: String
+            switch framework {
+            case "context":
+                facade = "androidx/core/content/ContextKt"
+                fixtures = [
+                    "Context.java": """
+                    package android.content;
+                    public class Context {}
+                    """,
+                    "ContextCompat.java": """
+                    package androidx.core.content;
+                    public final class ContextCompat {
+                        public static <T> T getSystemService(android.content.Context context, Class<T> type) { return type.cast("compat-service"); }
+                    }
+                    """,
+                    "ContextKt.java": """
+                    package androidx.core.content;
+                    public final class ContextKt {
+                        public static Object getSystemService(android.content.Context context) { return "java-context-service"; }
+                    }
+                    """
+                ]
+                source = """
+                import android.content.Context
+                import androidx.core.content.ContextKt
+                fun main() {
+                    println(ContextKt.getSystemService(Context()))
+                }
+                """
+                expected = "java-context-service\n"
+            case "hilt":
+                facade = "androidx/hilt/navigation/compose/HiltViewModelKt"
+                fixtures = [
+                    "Composer.java": """
+                    package androidx.compose.runtime;
+                    public interface Composer {}
+                    """,
+                    "HiltViewModelKt.java": """
+                    package androidx.hilt.navigation.compose;
+                    public final class HiltViewModelKt {
+                        public static androidx.lifecycle.ViewModel hiltViewModel(androidx.lifecycle.ViewModelStoreOwner owner, androidx.compose.runtime.Composer composer, int changed, int defaults) {
+                            return new androidx.lifecycle.ViewModel();
+                        }
+                    }
+                    """,
+                    "ViewModel.java": """
+                    package androidx.lifecycle;
+                    public class ViewModel { public String marker() { return "java-hilt-viewmodel"; } }
+                    """,
+                    "ViewModelStoreOwner.java": """
+                    package androidx.lifecycle;
+                    public interface ViewModelStoreOwner {}
+                    """
+                ]
+                source = """
+                import androidx.hilt.navigation.compose.HiltViewModelKt
+                fun main() {
+                    println(HiltViewModelKt.hiltViewModel(null, null, 0, 0).marker())
+                }
+                """
+                expected = "java-hilt-viewmodel\n"
+            default:
+                preconditionFailure("Unknown AndroidX fixture")
+            }
+            let runtime = try m11Runtime()
+            for (name, content) in fixtures {
+                try content.write(to: root.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            }
+            let compiled = try jvmTool("javac", ["--release", "8", "-cp", runtime, "-d", "deps"] + fixtures.keys.sorted(), root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            _ = try jvmTool("jar", ["cf", "deps.jar", "-C", "deps", "."], root: root)
+            let dependency = root.appendingPathComponent("deps.jar")
+            let index = try JVMClasspathIndex.load([dependency.path])
+            #expect(index.classes[facade]?.hasKotlinMetadata == false)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], mode: .jvmClass,
+                                   classpath: [dependency.path] + runtime.components(separatedBy: ":"), mainClass: "HelloKt",
+                                   expected: expected, expectEmptyStderr: true)
+        }
+    }
+
+    @Test
     func importedWorkManagerBuilderKeepsConcreteWorkerAndRequest() throws {
         let own = try ownStdlibLibrary()
         try withWorkspace { root in

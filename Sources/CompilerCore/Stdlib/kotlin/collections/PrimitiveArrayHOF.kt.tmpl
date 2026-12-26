@@ -10,10 +10,185 @@ package kotlin.collections
 //@ body
 //@ note The unsigned arrays carry extra accessors ahead of the shared HOFs.
 //@ only UByte UShort UInt ULong
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.takeLastWhile(predicate: ({{T}}) -> Boolean): List<{{T}}> {
+    var start = size
+    while (start > 0 && predicate(this[start - 1])) {
+        start--
+    }
+    val result = mutableListOf<{{T}}>()
+    while (start < size) {
+        result.add(this[start])
+        start++
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R : Comparable<R>> {{T}}Array.maxByOrNull(selector: ({{T}}) -> R): {{T}}? {
+    if (size == 0) return null
+    var bestElement = this[0]
+    if (size == 1) return bestElement
+    var bestKey = selector(bestElement)
+    var i = 1
+    while (i < size) {
+        val element = this[i]
+        val key = selector(element)
+        if (bestKey < key) {
+            bestElement = element
+            bestKey = key
+        }
+        i++
+    }
+    return bestElement
+}
+
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R : Comparable<R>> {{T}}Array.minByOrNull(selector: ({{T}}) -> R): {{T}}? {
+    if (size == 0) return null
+    var bestElement = this[0]
+    if (size == 1) return bestElement
+    var bestKey = selector(bestElement)
+    var i = 1
+    while (i < size) {
+        val element = this[i]
+        val key = selector(element)
+        if (bestKey > key) {
+            bestElement = element
+            bestKey = key
+        }
+        i++
+    }
+    return bestElement
+}
+
+@SinceKotlin("1.7")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R : Comparable<R>> {{T}}Array.maxBy(selector: ({{T}}) -> R): {{T}} =
+    maxByOrNull(selector) ?: throw NoSuchElementException()
+
+@SinceKotlin("1.7")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R : Comparable<R>> {{T}}Array.minBy(selector: ({{T}}) -> R): {{T}} =
+    minByOrNull(selector) ?: throw NoSuchElementException()
+
 public fun {{T}}Array.elementAt(index: Int): {{T}} = this[index]
+
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+public fun {{T}}Array.maxWithOrNull(comparator: Comparator<in {{T}}>): {{T}}? {
+    if (size == 0) return null
+    var best = this[0]
+    var i = 1
+    while (i < size) {
+        val element = this[i]
+        if (comparator.compare(best, element) < 0) best = element
+        i++
+    }
+    return best
+}
+
+@SinceKotlin("1.7")
+@ExperimentalUnsignedTypes
+public fun {{T}}Array.maxWith(comparator: Comparator<in {{T}}>): {{T}} =
+    maxWithOrNull(comparator) ?: throw NoSuchElementException()
+
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+public fun {{T}}Array.minWithOrNull(comparator: Comparator<in {{T}}>): {{T}}? {
+    if (size == 0) return null
+    var best = this[0]
+    var i = 1
+    while (i < size) {
+        val element = this[i]
+        if (comparator.compare(best, element) > 0) best = element
+        i++
+    }
+    return best
+}
+
+@SinceKotlin("1.7")
+@ExperimentalUnsignedTypes
+public fun {{T}}Array.minWith(comparator: Comparator<in {{T}}>): {{T}} =
+    minWithOrNull(comparator) ?: throw NoSuchElementException()
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public infix fun <R> {{T}}Array.zip(other: Iterable<R>): List<Pair<{{T}}, R>> =
+    zip<R, Pair<{{T}}, R>>(other) { a, b -> Pair<{{T}}, R>(a, b) }
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R, V> {{T}}Array.zip(other: Iterable<R>, transform: (a: {{T}}, b: R) -> V): List<V> {
+    val arraySize = size
+    val otherSize = other.collectionSizeOrDefault(10)
+    val result = ArrayList<V>(if (otherSize < arraySize) otherSize else arraySize)
+    val iterator = other.iterator()
+    var i = 0
+    // Kotlin's loop requests the next element before checking the array limit.
+    while (iterator.hasNext()) {
+        val element = iterator.next()
+        if (i >= arraySize) break
+        result.add(transform(this[i], element))
+        i++
+    }
+    return result
+}
 
 public fun {{T}}Array.getOrNull(index: Int): {{T}}? =
     if (index >= 0 && index < size) this[index] else null
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.elementAtOrNull(index: Int): {{T}}? = getOrNull(index)
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public infix fun {{T}}Array.zip(other: {{T}}Array): List<Pair<{{T}}, {{T}}>> =
+    zip<Pair<{{T}}, {{T}}>>(other) { a, b -> Pair<{{T}}, {{T}}>(a, b) }
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <V> {{T}}Array.zip(other: {{T}}Array, transform: (a: {{T}}, b: {{T}}) -> V): List<V> {
+    val length = if (size < other.size) size else other.size
+    val result = ArrayList<V>(length)
+    var i = 0
+    while (i < length) {
+        result.add(transform(this[i], other[i]))
+        i++
+    }
+    return result
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+public infix fun <R> {{T}}Array.zip(other: Array<out R>): List<Pair<{{T}}, R>> =
+    zip<R, Pair<{{T}}, R>>(other) { a, b -> Pair<{{T}}, R>(a, b) }
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R, V> {{T}}Array.zip(other: Array<out R>, transform: (a: {{T}}, b: R) -> V): List<V> {
+    val length = if (size < other.size) size else other.size
+    val result = ArrayList<V>(length)
+    var i = 0
+    while (i < length) {
+        result.add(transform(this[i], other[i]))
+        i++
+    }
+    return result
+}
 
 public inline fun {{T}}Array.elementAtOrElse(index: Int, defaultValue: (Int) -> {{T}}): {{T}} =
     if (index >= 0 && index < size) this[index] else defaultValue(index)
@@ -27,6 +202,24 @@ public fun {{T}}Array.indexOf(element: {{T}}): Int {
         i++
     }
     return -1
+}
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.dropWhile(predicate: ({{T}}) -> Boolean): List<{{T}}> {
+    val result = mutableListOf<{{T}}>()
+    var dropping = true
+    var index = 0
+    while (index < size) {
+        val element = this[index]
+        if (!dropping || !predicate(element)) {
+            result.add(element)
+            dropping = false
+        }
+        index++
+    }
+    return result
 }
 
 //@ end
@@ -49,6 +242,21 @@ public inline fun {{T}}Array.indexOfLast(predicate: ({{T}}) -> Boolean): Int {
     return -1
 }
 
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.takeWhile(predicate: ({{T}}) -> Boolean): List<{{T}}> {
+    val result = mutableListOf<{{T}}>()
+    var index = 0
+    while (index < size) {
+        val element = this[index]
+        if (!predicate(element)) break
+        result.add(element)
+        index++
+    }
+    return result
+}
+
 //@ end
 //@ only UByte UShort UInt ULong
 public inline fun {{T}}Array.forEachIndexed(action: (Int, {{T}}) -> Unit) {
@@ -57,6 +265,14 @@ public inline fun {{T}}Array.forEachIndexed(action: (Int, {{T}}) -> Unit) {
         action(i, this[i])
         i++
     }
+}
+
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.onEachIndexed(action: (index: Int, {{T}}) -> Unit): {{T}}Array {
+    forEachIndexed(action)
+    return this
 }
 
 public fun {{T}}Array.max(): {{T}} = maxOrNull() ?: throw NoSuchElementException()
@@ -101,7 +317,11 @@ public inline fun <R> {{T}}Array.map(transform: ({{T}}) -> R): List<R> {
 //@ except Int
 
 //@ end
+//@ only UByte UShort UInt ULong
+public inline fun <R> {{T}}Array.mapIndexed(transform: (Int, {{T}}) -> R): List<R> {
+//@ else
 public fun <R> {{T}}Array.mapIndexed(transform: (Int, {{T}}) -> R): List<R> {
+//@ end
     val result = mutableListOf<R>()
     var i = 0
     while (i < this.size) {
@@ -122,7 +342,11 @@ public fun <R : Any> {{T}}Array.mapNotNull(transform: ({{T}}) -> R?): List<R> {
     return result
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun <R> {{T}}Array.flatMap(transform: ({{T}}) -> Iterable<R>): List<R> {
+//@ else
 public fun <R> {{T}}Array.flatMap(transform: ({{T}}) -> Iterable<R>): List<R> {
+//@ end
     val result = mutableListOf<R>()
     var i = 0
     while (i < this.size) {
@@ -143,7 +367,21 @@ public inline fun {{T}}Array.forEach(action: ({{T}}) -> Unit) {
     }
 }
 
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.onEach(action: ({{T}}) -> Unit): {{T}}Array {
+    forEach(action)
+    return this
+}
+
+//@ end
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.filter(predicate: ({{T}}) -> Boolean): List<{{T}}> {
+//@ else
 public fun {{T}}Array.filter(predicate: ({{T}}) -> Boolean): List<{{T}}> {
+//@ end
     val result = mutableListOf<{{T}}>()
     var i = 0
     while (i < this.size) {
@@ -154,241 +392,299 @@ public fun {{T}}Array.filter(predicate: ({{T}}) -> Boolean): List<{{T}}> {
     return result
 }
 
-public fun {{T}}Array.filterIndexed(predicate: (Int, {{T}}) -> Boolean): List<{{T}}> {
-    val result = mutableListOf<{{T}}>()
-    var i = 0
-    while (i < this.size) {
-        val element = this[i]
-        if (predicate(i, element)) result.add(element)
-        i++
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.3")
+@IgnorableReturnValue
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <C : MutableCollection<in {{T}}>> {{T}}Array.filterTo(
+    destination: C, predicate: ({{T}}) -> Boolean
+): C {
+    var index = 0
+    while (index < size) {
+        val element = this[index]
+        if (predicate(element)) destination.add(element)
+        index++
     }
-    return result
+    return destination
 }
 
-public fun {{T}}Array.filterNot(predicate: ({{T}}) -> Boolean): List<{{T}}> {
-    val result = mutableListOf<{{T}}>()
-    var i = 0
-    while (i < this.size) {
-        val element = this[i]
-        if (!predicate(element)) result.add(element)
-        i++
+@SinceKotlin("1.3")
+@IgnorableReturnValue
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <C : MutableCollection<in {{T}}>> {{T}}Array.filterNotTo(
+    destination: C, predicate: ({{T}}) -> Boolean
+): C {
+    var index = 0
+    while (index < size) {
+        val element = this[index]
+        if (!predicate(element)) destination.add(element)
+        index++
     }
-    return result
+    return destination
 }
 
-public fun {{T}}Array.reduce(operation: ({{T}}, {{T}}) -> {{T}}): {{T}} {
-    if (this.size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
-    var acc = this[0]
-    var i = 1
-    while (i < this.size) {
-        acc = operation(acc, this[i])
-        i++
+@SinceKotlin("1.3")
+@IgnorableReturnValue
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <C : MutableCollection<in {{T}}>> {{T}}Array.filterIndexedTo(
+    destination: C, predicate: (index: Int, {{T}}) -> Boolean
+): C {
+    var index = 0
+    while (index < size) {
+        val element = this[index]
+        if (predicate(index, element)) destination.add(element)
+        index++
     }
-    return acc
+    return destination
 }
 
-public fun {{T}}Array.reduceIndexed(operation: (Int, {{T}}, {{T}}) -> {{T}}): {{T}} {
-    if (this.size == 0) throw UnsupportedOperationException("Empty array can't be reduced.")
-    var acc = this[0]
-    var i = 1
-    while (i < this.size) {
-        acc = operation(i, acc, this[i])
-        i++
-    }
-    return acc
-}
-
-public fun {{T}}Array.reduceOrNull(operation: ({{T}}, {{T}}) -> {{T}}): {{T}}? {
-    if (this.size == 0) return null
-    var acc = this[0]
-    var i = 1
-    while (i < this.size) {
-        acc = operation(acc, this[i])
-        i++
-    }
-    return acc
-}
-
-public fun <R> {{T}}Array.fold(initial: R, operation: (R, {{T}}) -> R): R {
-    var acc = initial
-    var i = 0
-    while (i < this.size) {
-        acc = operation(acc, this[i])
-        i++
-    }
-    return acc
-}
-
-public fun <R> {{T}}Array.foldIndexed(initial: R, operation: (Int, R, {{T}}) -> R): R {
-    var acc = initial
-    var i = 0
-    while (i < this.size) {
-        acc = operation(i, acc, this[i])
-        i++
-    }
-    return acc
-}
-
-public fun <R> {{T}}Array.scanIndexed(initial: R, operation: (Int, R, {{T}}) -> R): List<R> {
-    val result = mutableListOf<R>()
-    var accumulator = initial
-    result.add(accumulator)
-    var i = 0
-    while (i < this.size) {
-        accumulator = operation(i, accumulator, this[i])
-        result.add(accumulator)
-        i++
-    }
-    return result
-}
-
-public fun <R> {{T}}Array.scan(initial: R, operation: (R, {{T}}) -> R): List<R> =
-    runningFold(initial, operation)
-
-public fun <R> {{T}}Array.runningFold(initial: R, operation: (R, {{T}}) -> R): List<R> {
-    val result = mutableListOf<R>()
-    var accumulator = initial
-    result.add(accumulator)
-    var i = 0
-    while (i < this.size) {
-        accumulator = operation(accumulator, this[i])
-        result.add(accumulator)
-        i++
-    }
-    return result
-}
-
-public fun <R> {{T}}Array.runningFoldIndexed(initial: R, operation: (Int, R, {{T}}) -> R): List<R> {
-    val result = mutableListOf<R>()
-    var accumulator = initial
-    result.add(accumulator)
-    var i = 0
-    while (i < this.size) {
-        accumulator = operation(i, accumulator, this[i])
-        result.add(accumulator)
-        i++
-    }
-    return result
-}
-
-public fun {{T}}Array.runningReduce(operation: ({{T}}, {{T}}) -> {{T}}): List<{{T}}> {
-    if (this.size == 0) return emptyList()
-    val result = mutableListOf<{{T}}>()
-    var accumulator = this[0]
-    result.add(accumulator)
-    var i = 1
-    while (i < this.size) {
-        accumulator = operation(accumulator, this[i])
-        result.add(accumulator)
-        i++
-    }
-    return result
-}
-
-public fun {{T}}Array.runningReduceIndexed(operation: (Int, {{T}}, {{T}}) -> {{T}}): List<{{T}}> {
-    if (this.size == 0) return emptyList()
-    val result = mutableListOf<{{T}}>()
-    var accumulator = this[0]
-    result.add(accumulator)
-    var i = 1
-    while (i < this.size) {
-        accumulator = operation(i, accumulator, this[i])
-        result.add(accumulator)
-        i++
-    }
-    return result
-}
-
-public fun {{T}}Array.reduceIndexedOrNull(operation: (Int, {{T}}, {{T}}) -> {{T}}): {{T}}? {
-    if (this.size == 0) return null
-    var accumulator = this[0]
-    var i = 1
-    while (i < this.size) {
-        accumulator = operation(i, accumulator, this[i])
-        i++
+//@ end
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.reduceRight(operation: ({{T}}, acc: {{T}}) -> {{T}}): {{T}} {
+    var index = size - 1
+    if (index < 0) throw UnsupportedOperationException("Empty array can't be reduced.")
+    var accumulator = this[index]
+    index--
+    while (index >= 0) {
+        accumulator = operation(this[index], accumulator)
+        index--
     }
     return accumulator
 }
 
-public fun {{T}}Array.find(predicate: ({{T}}) -> Boolean): {{T}}? {
+//@ end
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.reduceRightOrNull(operation: ({{T}}, acc: {{T}}) -> {{T}}): {{T}}? {
+    var index = size - 1
+    if (index < 0) return null
+    var accumulator = this[index]
+    index--
+    while (index >= 0) {
+        accumulator = operation(this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
+//@ end
+//@ only UByte UShort UInt ULong
+public inline fun <R> {{T}}Array.fold(initial: R, operation: (R, {{T}}) -> R): R {
+//@ else
+public fun <R> {{T}}Array.fold(initial: R, operation: (R, {{T}}) -> R): R {
+//@ end
+    var acc = initial
     var i = 0
     while (i < this.size) {
-        val element = this[i]
-        if (predicate(element)) return element
+        acc = operation(acc, this[i])
         i++
     }
-    return null
+    return acc
 }
 
-public fun {{T}}Array.findLast(predicate: ({{T}}) -> Boolean): {{T}}? {
-    var i = this.size - 1
-    while (i >= 0) {
-        val element = this[i]
-        if (predicate(element)) return element
-        i--
+//@ only UByte UShort UInt ULong
+public inline fun <R> {{T}}Array.scanIndexed(initial: R, operation: (Int, R, {{T}}) -> R): List<R> =
+//@ else
+public fun <R> {{T}}Array.scanIndexed(initial: R, operation: (Int, R, {{T}}) -> R): List<R> =
+//@ end
+    runningFoldIndexed(initial, operation)
+
+//@ only UByte UShort UInt ULong
+public inline fun <R> {{T}}Array.scan(initial: R, operation: (R, {{T}}) -> R): List<R> =
+//@ else
+public fun <R> {{T}}Array.scan(initial: R, operation: (R, {{T}}) -> R): List<R> =
+//@ end
+    runningFold(initial, operation)
+
+//@ only UByte UShort UInt ULong
+public inline fun <R> {{T}}Array.runningFold(initial: R, operation: (R, {{T}}) -> R): List<R> {
+//@ else
+public fun <R> {{T}}Array.runningFold(initial: R, operation: (R, {{T}}) -> R): List<R> {
+//@ end
+    val result = mutableListOf<R>()
+    var accumulator = initial
+    result.add(accumulator)
+    var i = 0
+    while (i < this.size) {
+        accumulator = operation(accumulator, this[i])
+        result.add(accumulator)
+        i++
     }
-    return null
+    return result
 }
 
+//@ only UByte UShort UInt ULong
+public inline fun <R> {{T}}Array.runningFoldIndexed(initial: R, operation: (Int, R, {{T}}) -> R): List<R> {
+//@ else
+public fun <R> {{T}}Array.runningFoldIndexed(initial: R, operation: (Int, R, {{T}}) -> R): List<R> {
+//@ end
+    val result = mutableListOf<R>()
+    var accumulator = initial
+    result.add(accumulator)
+    var i = 0
+    while (i < this.size) {
+        accumulator = operation(i, accumulator, this[i])
+        result.add(accumulator)
+        i++
+    }
+    return result
+}
+
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.runningReduce(operation: ({{T}}, {{T}}) -> {{T}}): List<{{T}}> {
+//@ else
+public fun {{T}}Array.runningReduce(operation: ({{T}}, {{T}}) -> {{T}}): List<{{T}}> {
+//@ end
+    if (this.size == 0) return emptyList()
+    val result = mutableListOf<{{T}}>()
+    var accumulator = this[0]
+    result.add(accumulator)
+    var i = 1
+    while (i < this.size) {
+        accumulator = operation(accumulator, this[i])
+        result.add(accumulator)
+        i++
+    }
+    return result
+}
+
+//@ only UByte UShort UInt ULong
+public inline fun {{T}}Array.runningReduceIndexed(operation: (Int, {{T}}, {{T}}) -> {{T}}): List<{{T}}> {
+//@ else
+public fun {{T}}Array.runningReduceIndexed(operation: (Int, {{T}}, {{T}}) -> {{T}}): List<{{T}}> {
+//@ end
+    if (this.size == 0) return emptyList()
+    val result = mutableListOf<{{T}}>()
+    var accumulator = this[0]
+    result.add(accumulator)
+    var i = 1
+    while (i < this.size) {
+        accumulator = operation(i, accumulator, this[i])
+        result.add(accumulator)
+        i++
+    }
+    return result
+}
+
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.reduceRightIndexed(operation: (index: Int, {{T}}, acc: {{T}}) -> {{T}}): {{T}} {
+    var index = size - 1
+    if (index < 0) throw UnsupportedOperationException("Empty array can't be reduced.")
+    var accumulator = this[index]
+    index--
+    while (index >= 0) {
+        accumulator = operation(index, this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
+//@ end
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.reduceRightIndexedOrNull(operation: (index: Int, {{T}}, acc: {{T}}) -> {{T}}): {{T}}? {
+    var index = size - 1
+    if (index < 0) return null
+    var accumulator = this[index]
+    index--
+    while (index >= 0) {
+        accumulator = operation(index, this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
+//@ end
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.4")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <V> {{T}}Array.associateWith(valueSelector: ({{T}}) -> V): Map<{{T}}, V> =
+    associateWithTo(linkedMapOf<{{T}}, V>(), valueSelector)
+
+@SinceKotlin("1.4")
+@IgnorableReturnValue
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <V, M : MutableMap<in {{T}}, in V>> {{T}}Array.associateWithTo(
+    destination: M, valueSelector: ({{T}}) -> V
+): M {
+    var index = 0
+    while (index < size) {
+        val element = this[index]
+        destination.put(element, valueSelector(element))
+        index++
+    }
+    return destination
+}
+
+//@ end
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.first(): {{T}} {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")
     return this[0]
 }
+//@ end
 
-public fun {{T}}Array.first(predicate: ({{T}}) -> Boolean): {{T}} {
-    var i = 0
-    while (i < this.size) {
-        val element = this[i]
-        if (predicate(element)) return element
-        i++
-    }
-    throw NoSuchElementException("Array contains no element matching the predicate.")
-}
-
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.firstOrNull(): {{T}}? {
     if (this.size == 0) return null
     return this[0]
 }
+//@ end
 
-public fun {{T}}Array.firstOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
-    var i = 0
-    while (i < this.size) {
-        val element = this[i]
-        if (predicate(element)) return element
-        i++
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <K> {{T}}Array.groupBy(keySelector: ({{T}}) -> K): Map<K, List<{{T}}>> =
+    groupBy(keySelector, { it })
+
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <K, V> {{T}}Array.groupBy(
+    keySelector: ({{T}}) -> K, valueTransform: ({{T}}) -> V
+): Map<K, List<V>> {
+    val result = linkedMapOf<K, MutableList<V>>()
+    var index = 0
+    while (index < size) {
+        val element = this[index]
+        val key = keySelector(element)
+        val bucket = result[key] ?: mutableListOf<V>().also { result.put(key, it) }
+        bucket.add(valueTransform(element))
+        index++
     }
-    return null
+    return result
 }
 
+//@ end
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.last(): {{T}} {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")
     return this[this.size - 1]
 }
+//@ end
 
-public fun {{T}}Array.last(predicate: ({{T}}) -> Boolean): {{T}} {
-    var i = this.size - 1
-    while (i >= 0) {
-        val element = this[i]
-        if (predicate(element)) return element
-        i--
-    }
-    throw NoSuchElementException("Array contains no element matching the predicate.")
-}
-
+//@ except UByte UShort UInt ULong
 public fun {{T}}Array.lastOrNull(): {{T}}? {
     if (this.size == 0) return null
     return this[this.size - 1]
 }
-
-public fun {{T}}Array.lastOrNull(predicate: ({{T}}) -> Boolean): {{T}}? {
-    var i = this.size - 1
-    while (i >= 0) {
-        val element = this[i]
-        if (predicate(element)) return element
-        i--
-    }
-    return null
-}
+//@ end
 
 public fun {{T}}Array.single(): {{T}} {
     if (this.size == 0) throw NoSuchElementException("Array is empty.")
@@ -425,49 +721,82 @@ public inline fun {{T}}Array.singleOrNull(predicate: ({{T}}) -> Boolean): {{T}}?
     return if (matchIndex >= 0) this[matchIndex] else null
 }
 
-public fun {{T}}Array.any(): Boolean = this.size != 0
-
-public fun {{T}}Array.any(predicate: ({{T}}) -> Boolean): Boolean {
-    var i = 0
-    while (i < this.size) {
-        if (predicate(this[i])) return true
-        i++
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.3")
+@IgnorableReturnValue
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R, C : MutableCollection<in R>> {{T}}Array.mapTo(destination: C, transform: ({{T}}) -> R): C {
+    var index = 0
+    while (index < size) {
+        destination.add(transform(this[index]))
+        index++
     }
-    return false
+    return destination
 }
 
-public fun {{T}}Array.all(predicate: ({{T}}) -> Boolean): Boolean {
-    var i = 0
-    while (i < this.size) {
-        if (!predicate(this[i])) return false
-        i++
+@SinceKotlin("1.3")
+@IgnorableReturnValue
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R, C : MutableCollection<in R>> {{T}}Array.mapIndexedTo(
+    destination: C, transform: (index: Int, {{T}}) -> R
+): C {
+    var index = 0
+    while (index < size) {
+        destination.add(transform(index, this[index]))
+        index++
     }
-    return true
+    return destination
 }
 
-public fun {{T}}Array.none(): Boolean = this.size == 0
-
-public fun {{T}}Array.none(predicate: ({{T}}) -> Boolean): Boolean {
-    var i = 0
-    while (i < this.size) {
-        if (predicate(this[i])) return false
-        i++
+//@ end
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R> {{T}}Array.foldRight(initial: R, operation: ({{T}}, acc: R) -> R): R {
+    var index = size - 1
+    var accumulator = initial
+    while (index >= 0) {
+        accumulator = operation(this[index], accumulator)
+        index--
     }
-    return true
+    return accumulator
 }
 
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun <R> {{T}}Array.foldRightIndexed(initial: R, operation: (index: Int, {{T}}, acc: R) -> R): R {
+    var index = size - 1
+    var accumulator = initial
+    while (index >= 0) {
+        accumulator = operation(index, this[index], accumulator)
+        index--
+    }
+    return accumulator
+}
+
+//@ end
+//@ only UByte UShort UInt ULong
 public fun {{T}}Array.count(): Int = this.size
 
-public fun {{T}}Array.count(predicate: ({{T}}) -> Boolean): Int {
-    var count = 0
-    var i = 0
-    while (i < this.size) {
-        if (predicate(this[i])) count++
-        i++
+//@ end
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.lastIndexOf(element: {{T}}): Int {
+    var index = size - 1
+    while (index >= 0) {
+        if (this[index] == element) return index
+        index--
     }
-    return count
+    return -1
 }
 
+//@ end
 public fun {{T}}Array.joinToString(separator: String = ", ", prefix: String = "", postfix: String = ""): String {
     val sb = StringBuilder()
     sb.append(prefix)
@@ -498,3 +827,24 @@ public fun {{T}}Array.joinToString(
     sb.append(postfix)
     return sb.toString()
 }
+
+//@ only UByte UShort UInt ULong
+@SinceKotlin("1.3")
+@ExperimentalUnsignedTypes
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.dropLastWhile(predicate: ({{T}}) -> Boolean): List<{{T}}> {
+    var end = size
+    while (end > 0 && predicate(this[end - 1])) {
+        end--
+    }
+    if (end == 0) return emptyList()
+    val result = mutableListOf<{{T}}>()
+    var index = 0
+    while (index < end) {
+        result.add(this[index])
+        index++
+    }
+    return result
+}
+
+//@ end

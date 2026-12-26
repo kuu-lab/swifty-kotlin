@@ -1,0 +1,283 @@
+@testable import CompilerCore
+import Foundation
+import Testing
+@testable import CompilerTestSupport
+
+@Suite
+struct BufferedReaderForEachLineOwnershipTests {
+    @Test(arguments: StdlibProfile.allCases)
+    func normalResolutionSelectsOneDeclarationAndRetainsTheThrowingBridge(profile: StdlibProfile) throws {
+        let ownerPath = "__bundled_java/io/BufferedReader.kt"
+        let bundledPaths = Set([ownerPath, "__bundled_kotlin/internal/Annotations.kt"])
+        let bundled = try BundledStdlib.collectBundledStdlibSources(profile: profile)
+            .filter { bundledPaths.contains($0.path) }
+        #expect(Set(bundled.map(\.path)) == bundledPaths)
+
+        for (target, inputs) in [
+            (TargetTriple.hostDefault(), []), (.hostDefault(), bundled),
+            (.wasmWASI, []), (.wasmWASI, bundled),
+        ] {
+            let path = "reader-lines.kt"
+            let sources = SourceManager()
+            _ = sources.addFile(path: path, contents: Data("""
+            import java.io.BufferedReader
+
+            fun visit(reader: BufferedReader?, action: (String) -> Unit): Unit? =
+                reader?.forEachLine(action = action)
+            """.utf8))
+            for input in inputs {
+                _ = sources.addFile(path: input.path, contents: input.contents, origin: .bundledStdlib)
+            }
+            let ctx = CompilationContext(options: CompilerOptions(
+                moduleName: "BufferedReaderForEachLineOwnership", inputs: [path], outputPath: "unused.kir",
+                emit: .kirDump, target: target, includeStdlib: false,
+                allowDefaultStdlibLibrary: false, stdlibProfile: profile
+            ), sourceManager: sources, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            try LoadSourcesPhase().run(ctx)
+            try LexPhase().run(ctx)
+            try ParsePhase().run(ctx)
+            try BuildASTPhase().run(ctx)
+            try SemaPhase().run(ctx)
+            try #require(!ctx.diagnostics.hasError)
+            #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
+            let ast = try #require(ctx.ast)
+            let sema = try #require(ctx.sema)
+            let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+                let id = ExprID(rawValue: Int32(index))
+                guard case let .safeMemberCall(_, name, _, _, range)? = ast.arena.expr(id),
+                      ctx.sourceManager.path(of: range.start.file) == path,
+                      ctx.interner.resolve(name) == "forEachLine"
+                else { return nil }
+                return id
+            }
+            try #require(calls.count == 1)
+            let binding = try #require(sema.bindings.callBinding(for: calls[0]))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["java", "io", "BufferedReader", "forEachLine"])
+            #expect(symbol.declSite.map { sources.path(of: $0.start.file) } == (inputs.isEmpty ? nil : ownerPath))
+            #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == "__kk_buffered_reader_forEachLine")
+            #expect(sema.symbols.lookupAll(fqName: symbol.fqName).count == 1)
+        }
+    }
+}
+
+@Suite
+struct BufferedReaderSourceOwnershipTests {
+    @Test(arguments: NativeStdlibOwnershipMode.allCases)
+    func closeAndQueriesKeepTheirContracts(mode: NativeStdlibOwnershipMode) throws {
+        var source = """
+        import java.io.BufferedReader
+        fun closeDirectly(reader: BufferedReader): Unit = reader.close()
+        fun line(reader: BufferedReader): String? = reader.readLine()
+        fun ready(reader: BufferedReader): Boolean = reader.ready()
+        """
+        if mode != .none {
+            source += """
+
+            fun lines(reader: BufferedReader): List<out String> = reader.readLines()
+            fun entries(reader: BufferedReader): Iterator<out String> = reader.iterator()
+            fun count(reader: BufferedReader): Int {
+                var total = 0
+                for (line in reader) total += line.length
+                return total
+            }
+            """
+        }
+        let ctx = try mode.context(for: source)
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let symbols = sema.symbols
+        let reader = try #require(ctx.symbol("java.io.BufferedReader"))
+        var cases = [
+            ("close", "__kk_buffered_reader_close", sema.types.unitType),
+            ("readLine", "__kk_buffered_reader_readLine", sema.types.makeNullable(sema.types.stringType)),
+            ("ready", "__kk_buffered_reader_ready", sema.types.booleanType),
+        ]
+        let conveniences = [
+            ("readLines", "__kk_buffered_reader_readLines", "List"),
+            ("iterator", "__kk_buffered_reader_iterator", "Iterator"),
+        ]
+        for (member, link, type) in conveniences {
+            let fqName = ["java", "io", "BufferedReader", member].map(ctx.interner.intern)
+            if mode == .none {
+                #expect(symbols.lookupAll(fqName: fqName).isEmpty)
+            } else {
+                let owner = try #require(ctx.symbol("kotlin.collections.\(type)"))
+                let result = sema.types.make(.classType(ClassType(
+                    classSymbol: owner, args: [.out(sema.types.stringType)], nullability: .nonNull
+                )))
+                cases.append((member, link, result))
+            }
+        }
+        for (member, linkName, resultType) in cases {
+            let calls = memberCallExprIDs(named: member, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == 1)
+            let call = try #require(calls.first)
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = binding.chosenCallee
+            let declaration = try #require(symbols.symbol(callee))
+            let signature = try #require(symbols.functionSignature(for: callee))
+            #expect(declaration.fqName == ["java", "io", "BufferedReader", member].map(ctx.interner.intern))
+            #expect(symbols.parentSymbol(for: callee) == reader)
+            #expect(symbols.externalLinkName(for: callee) == linkName)
+            #expect(signature.parameterTypes.isEmpty)
+            #expect(signature.returnType == resultType)
+            #expect(mode.matchesOrigin(of: callee, in: ctx))
+            if mode != .none {
+                #expect(symbols.annotations(for: callee).contains {
+                    $0.annotationFQName == "kotlin.internal.KsSymbolName"
+                })
+            }
+            if member == "iterator" {
+                #expect(declaration.flags.contains(.operatorFunction))
+            }
+            if member != "close" {
+                #expect(!declaration.flags.contains(.openType))
+            }
+            #expect(!ctx.diagnostics.diagnostics.contains {
+                $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("BufferedReader.\(member)")
+            })
+        }
+    }
+}
+
+@Suite
+struct BufferedStreamSourceOwnershipTests {
+    @Test(arguments: StdlibProfile.allCases)
+    func scalarMembersPreserveDirectAndBaseDispatch(profile: StdlibProfile) throws {
+        let pathByLink = [
+            "__kk_buffered_reader_read": "__bundled_java/io/BufferedReader.kt",
+            "__kk_buffered_writer_new_line": "__bundled_java/io/BufferedWriter.kt",
+        ]
+        let conveniencePathByLink = [
+            "__kk_buffered_reader_readLines": "__bundled_java/io/BufferedReader.kt",
+            "__kk_buffered_reader_iterator": "__bundled_java/io/BufferedReader.kt",
+        ]
+        let allPathByLink = pathByLink.merging(conveniencePathByLink) { original, _ in original }
+        let selectedPaths = Set(pathByLink.values)
+        let source = try BundledStdlib.collectBundledStdlibSources(profile: profile).filter { selectedPaths.contains($0.path) }
+        try #require(Set(source.map(\.path)) == selectedPaths)
+        let wasmSource = try BundledStdlib.collectBundledStdlibSources(profile: profile, forWasmTarget: true)
+            .filter { selectedPaths.contains($0.path) }
+        var baseCalls: [String: Bool] = [:]
+        for (target, sources) in [
+            (TargetTriple.hostDefault(), []), (.hostDefault(), source),
+            (.wasmWASI, []), (.wasmWASI, wasmSource),
+        ] {
+            let path = "buffered-stream-consumer.kt"
+            let manager = SourceManager()
+            var consumer = """
+            import java.io.BufferedReader
+            import java.io.BufferedWriter
+            import java.io.Reader
+            import java.io.Writer
+
+            fun one(reader: BufferedReader): Int = reader.read()
+            fun line(writer: BufferedWriter): Boolean =
+                try { writer.newLine(); true } catch (problem: Throwable) { false }
+            fun expert(reader: Reader, buffer: CharArray): Int = reader.read(buffer, 0, 1)
+            fun flush(writer: Writer): Unit = writer.flush()
+            """
+            if !sources.isEmpty {
+                consumer += """
+
+                fun lines(reader: BufferedReader): List<out String> = reader.readLines()
+                fun entries(reader: BufferedReader): Iterator<out String> = reader.iterator()
+                """
+            }
+            _ = manager.addFile(path: path, contents: Data(consumer.utf8))
+            for input in sources {
+                _ = manager.addFile(path: input.path, contents: input.contents, origin: .bundledStdlib)
+            }
+            let ctx = CompilationContext(options: CompilerOptions(
+                moduleName: "BufferedStreamSourceOwnership", inputs: [path],
+                outputPath: "unused.kir", emit: .kirDump, target: target, includeStdlib: false,
+                allowDefaultStdlibLibrary: false, stdlibProfile: profile
+            ), sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
+
+            let sema = try #require(ctx.sema)
+            let module = try #require(ctx.kir)
+            var directCalls: [String: Bool] = [:]
+            var baseFlushes = 0
+            var baseReads = 0
+            for declaration in module.arena.declarations {
+                guard case let .function(function) = declaration else { continue }
+                for instruction in function.body {
+                    if case let .virtualCall(symbol, _, _, arguments, _, canThrow, _, _) = instruction,
+                       let member = symbol.flatMap(sema.symbols.symbol),
+                       member.fqName.map(ctx.interner.resolve) == ["java", "io", "Writer", "flush"]
+                    {
+                        #expect(canThrow)
+                        #expect(arguments.isEmpty)
+                        baseFlushes += 1
+                    }
+                    if case let .call(_, name, arguments, _, _, _, _, _) = instruction,
+                       ctx.interner.resolve(function.name) == "expert",
+                       ctx.interner.resolve(name) == "__kk_reader_read_range"
+                    {
+                        // Reader range reads use a direct bridge; the runtime
+                        // dispatches to the concrete Reader as needed.
+                        #expect(arguments.count == 4)
+                        baseReads += 1
+                    }
+                    guard case let .call(symbol, name, arguments, _, canThrow, _, _, _) = instruction,
+                          let ownerFile = allPathByLink[ctx.interner.resolve(name)]
+                    else { continue }
+                    let previous = directCalls.updateValue(canThrow, forKey: ctx.interner.resolve(name))
+                    #expect(previous == nil)
+                    #expect(arguments.count == 1)
+                    let member = try #require(symbol.flatMap(sema.symbols.symbol))
+                    let owner = ownerFile.hasSuffix("BufferedReader.kt") ? "BufferedReader" : "BufferedWriter"
+                    #expect(Array(member.fqName.dropLast()).map(ctx.interner.resolve) == ["java", "io", owner])
+                    let expectedOrigin = sources.contains { $0.path == ownerFile } ? ownerFile : nil
+                    #expect(member.declSite.map { manager.path(of: $0.start.file) } == expectedOrigin)
+                }
+            }
+            let expectedLinks = sources.isEmpty ? Set(pathByLink.keys) : Set(allPathByLink.keys)
+            #expect(Set(directCalls.keys) == expectedLinks)
+            #expect(baseFlushes == 1)
+            #expect(baseReads == 1)
+            if sources.isEmpty {
+                baseCalls = directCalls
+                for member in ["readLines", "iterator"] {
+                    let fqName = ["java", "io", "BufferedReader", member].map(ctx.interner.intern)
+                    #expect(sema.symbols.lookupAll(fqName: fqName).isEmpty)
+                }
+            } else {
+                #expect(directCalls.filter { pathByLink[$0.key] != nil } == baseCalls)
+                for link in conveniencePathByLink.keys {
+                    #expect(directCalls[link] == false)
+                }
+            }
+
+            try LoweringPhase().run(ctx)
+            let lowered = try #require(ctx.kir)
+            let protectedNewLine = lowered.arena.declarations.flatMap { declaration -> [KIRInstruction] in
+                guard case let .function(function) = declaration, ctx.interner.resolve(function.name) == "line"
+                else { return [] }
+                return function.body.filter {
+                    guard case let .call(_, name, _, _, canThrow, thrown, _, _) = $0 else { return false }
+                    return ctx.interner.resolve(name) == "__kk_buffered_writer_new_line" && canThrow && thrown != nil
+                }
+            }
+            #expect(protectedNewLine.count == 1)
+
+            if !sources.isEmpty {
+                let encoder = MetadataEncoder()
+                let records = encoder.buildRecords(
+                    symbols: sema.symbols, types: sema.types, moduleName: ctx.options.moduleName,
+                    interner: ctx.interner, functionLinkNames: [:], includeSynthetic: false
+                )
+                let decoded = MetadataDecoder().decode(encoder.serializeCompactIndexed(records))
+                let found = Set(decoded.compactMap(\.externalLinkName)).intersection(allPathByLink.keys)
+                let expected = allPathByLink.filter { pair in sources.contains { $0.path == pair.value } }.keys
+                #expect(found == Set(expected))
+            }
+        }
+    }
+}

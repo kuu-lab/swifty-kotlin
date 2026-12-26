@@ -266,6 +266,110 @@ extension LibraryMetadataCacheBehaviorTests {
             #expect(cache.signatureCacheCount == 2, "Q<I> and I should be distinct cache entries")
         }
     }
+
+    @Test func testLibraryMetadataCacheReusesManifestAndMetadataOnSecondLoad() throws {
+        let fm = FileManager.default
+        let baseDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let libDir = baseDir.appendingPathExtension("kklib")
+        try fm.createDirectory(at: libDir, withIntermediateDirectories: true)
+
+        let manifest = """
+        {
+          "formatVersion": 1,
+          "moduleName": "CacheTest",
+          "metadata": "metadata.bin"
+        }
+        """
+        let metadata = """
+        symbols=2
+        function _ fq=cachetest.add schema=v1 arity=2 suspend=0 sig=F2<I,I,I>
+        property _ fq=cachetest.version schema=v1 sig=I
+        """
+        try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
+
+        let cache = LibraryMetadataCache()
+        // Use a shared interner across loads — mirrors real usage where the cache
+        // lives within a single compilation session that shares one interner.
+        let sharedInterner = StringInterner()
+
+        // First load — cold cache
+        try withTemporaryFile(contents: "fun main() = 0") { path in
+            let ctx = makeCompilationContext(
+                inputs: [path],
+                moduleName: "CacheApp1",
+                emit: .kirDump,
+                searchPaths: [libDir.path],
+                includeStdlib: true
+            )
+
+            let symbols1 = SymbolTable()
+            let types1 = TypeSystem()
+            let diagnostics1 = DiagnosticEngine()
+            let inlineFns1 = ImportedInlineFunctionStore()
+            let phase = DataFlowSemaPhase()
+            _ = phase.loadImportedLibrarySymbols(
+                options: ctx.options,
+                symbols: symbols1,
+                types: types1,
+                diagnostics: diagnostics1,
+                interner: sharedInterner,
+                importedInlineFunctions: inlineFns1,
+                cache: cache
+            )
+
+            #expect(cache.manifestCacheCount == 1, "Manifest should be cached after first load")
+            #expect(cache.metadataCacheCount == 1, "Metadata should be cached after first load")
+            #expect(cache.signatureCacheCount > 0, "Signatures should be cached after first load")
+
+            let addSymbol = symbols1.lookupAll(fqName: ["cachetest", "add"].map(sharedInterner.intern))
+                .compactMap { symbols1.symbol($0) }
+                .first { symbol in symbol.kind == .function }
+            #expect(addSymbol != nil, "Function 'add' should be imported")
+        }
+
+        let manifestCountAfterFirst = cache.manifestCacheCount
+        let metadataCountAfterFirst = cache.metadataCacheCount
+        let signatureCountAfterFirst = cache.signatureCacheCount
+
+        // Second load — warm cache, same files, same interner
+        try withTemporaryFile(contents: "fun main() = 0") { path in
+            let ctx = makeCompilationContext(
+                inputs: [path],
+                moduleName: "CacheApp2",
+                emit: .kirDump,
+                searchPaths: [libDir.path],
+                includeStdlib: true
+            )
+
+            let symbols2 = SymbolTable()
+            let types2 = TypeSystem()
+            let diagnostics2 = DiagnosticEngine()
+            let inlineFns2 = ImportedInlineFunctionStore()
+            let phase = DataFlowSemaPhase()
+            _ = phase.loadImportedLibrarySymbols(
+                options: ctx.options,
+                symbols: symbols2,
+                types: types2,
+                diagnostics: diagnostics2,
+                interner: sharedInterner,
+                importedInlineFunctions: inlineFns2,
+                cache: cache
+            )
+
+            // Manifest and metadata cache counts should remain the same (reused on second load).
+            // The signature cache is cleared when using a different TypeSystem/SymbolTable, but its
+            // entry count should return to the same value after being repopulated.
+            #expect(cache.manifestCacheCount == manifestCountAfterFirst, "Manifest cache should be reused on second load")
+            #expect(cache.metadataCacheCount == metadataCountAfterFirst, "Metadata cache should be reused on second load")
+            #expect(cache.signatureCacheCount == signatureCountAfterFirst, "Signature cache should have the same number of entries after second load")
+
+            let addSymbol = symbols2.lookupAll(fqName: ["cachetest", "add"].map(sharedInterner.intern))
+                .compactMap { symbols2.symbol($0) }
+                .first { symbol in symbol.kind == .function }
+            #expect(addSymbol != nil, "Function 'add' should be imported from cache")
+        }
+    }
 }
 
 extension LibraryMetadataManifestValidationTests {
