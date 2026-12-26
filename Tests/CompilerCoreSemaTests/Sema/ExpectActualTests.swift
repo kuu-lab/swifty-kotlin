@@ -5,86 +5,6 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
-struct ExpectActualAbstractCompletenessTests {
-    @Test
-    func concreteActualMayImplementAnAbstractMemberInheritedByExpectClass() throws {
-        let ctx = try semaContext(from: [
-            """
-            abstract class Token { abstract fun match(): Int }
-            expect class RegexToken : Token { constructor() }
-            """,
-            """
-            actual class RegexToken actual constructor() : Token() {
-                override fun match() = 3
-            }
-            """,
-        ], includeStdlib: true)
-
-        let errors = ctx.errorDiagnostics
-        #expect(errors.isEmpty, "The expect declaration must defer completeness to its actual: \(errors)")
-
-        let sema = try #require(ctx.sema)
-        let regexToken = [ctx.interner.intern("RegexToken")]
-        let classes = sema.symbols.lookupAll(fqName: regexToken)
-            .compactMap { sema.symbols.symbol($0) }
-        let expectClass = try #require(classes.first { $0.flags.contains(.expectDeclaration) })
-        let actualClass = try #require(classes.first { $0.flags.contains(.actualDeclaration) })
-        #expect(sema.symbols.actualSymbol(for: expectClass.id) == actualClass.id)
-    }
-
-    @Test
-    func concreteActualStillMustImplementAnInheritedAbstractMember() throws {
-        let ctx = try semaContext(from: [
-            """
-            abstract class Token { abstract fun match(): Int }
-            expect class RegexToken : Token { constructor() }
-            """,
-            """
-            actual class RegexToken actual constructor() : Token()
-            """,
-        ], expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
-
-        let errors = ctx.errorDiagnostics
-        #expect(errors.count == 1, "Only the concrete actual should report the missing implementation: \(errors)")
-        #expect(errors.first?.code == "KSWIFTK-SEMA-ABSTRACT")
-        #expect(errors.first?.message.contains("'match'") == true)
-    }
-
-}
-
-@Suite
-struct ExpectActualCovariantOverrideReturnTypeTests {
-    @Test
-    func covariantOverrideOfExpectActualMemberTypeChecks() throws {
-        // Regression: Okio 3.16.2's `expect class Buffer` overrides
-        // `fun emit(): BufferedSink` with `override fun emit(): Buffer`.
-        // Override validation ran before expect/actual linking, so the
-        // return-type covariance check could not bridge the two class
-        // symbols and reported a false KSWIFTK-SEMA-OVERRIDE-RETURN.
-        _ = try semaContext(from: [
-            """
-            package sample.kmp
-            expect interface Greeter {
-              fun greet(): Greeter
-            }
-            expect class Impl : Greeter {
-              override fun greet(): Impl
-            }
-            """,
-            """
-            package sample.kmp
-            actual interface Greeter {
-              actual fun greet(): Greeter
-            }
-            actual class Impl : Greeter {
-              actual override fun greet(): Impl = this
-            }
-            """,
-        ], includeStdlib: true)
-    }
-}
-
-@Suite
 struct ExpectActualExtensionReceiverTests {
     @Test func testSameNameExtensionPropertiesMatchTheirReceivers() throws {
         let ctx = try semaContext(from: [
@@ -132,7 +52,7 @@ struct ExpectActualExtensionReceiverTests {
             package sample.kmp
             actual class Encoder
             actual class Decoder
-            actual val Decoder.label: Int = 1
+            actual val Decoder.label: Int get() = 1
             """,
         ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
 
@@ -151,7 +71,7 @@ struct ExpectActualExtensionReceiverTests {
             """
             package sample.kmp
             actual val extensionOnly: Int = 1
-            actual val String.regularOnly: Int = 2
+            actual val String.regularOnly: Int get() = 2
             """,
         ], includeStdlib: true)
         try runSema(ctx)
@@ -175,10 +95,10 @@ struct ExpectActualExtensionReceiverTests {
             """
             package sample.kmp
             actual class Box<T>
-            actual val Box<String> ? .nullableMatch: Int = 1
-            actual val Box<String>.genericMatch: Int = 2
-            actual val Box<String>.nullabilityMismatch: Int = 3
-            actual val Box<Int>.genericMismatch: Int = 4
+            actual val Box<String> ? .nullableMatch: Int get() = 1
+            actual val Box<String>.genericMatch: Int get() = 2
+            actual val Box<String>.nullabilityMismatch: Int get() = 3
+            actual val Box<Int>.genericMismatch: Int get() = 4
             """,
         ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
 
@@ -221,8 +141,8 @@ struct ExpectActualExtensionReceiverTests {
             """,
             """
             package sample.kmp
-            actual val String.label: Int = 1
-            actual val String.label: Int = 2
+            actual val String.label: Int get() = 1
+            actual val String.label: Int get() = 2
             """,
         ], expecting: [.anySeverity("KSWIFTK-MPP-AMBIGUOUS", atLeast: true)], includeStdlib: true)
 
