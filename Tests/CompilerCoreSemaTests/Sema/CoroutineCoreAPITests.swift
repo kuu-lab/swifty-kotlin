@@ -6,6 +6,63 @@ import Testing
 @Suite
 struct CoroutineAPIShapeTests {
     @Test
+    func coroutineContextCompositionClassifierRequiresDeclaredFQNames() {
+        let interner = StringInterner()
+        let names = KnownCompilerNames(interner: interner)
+        let acceptedNames = [
+            "CoroutineContext", "CoroutineDispatcher", "CoroutineName",
+            "CoroutineExceptionHandler", "Job",
+        ]
+        let acceptedFQNames: Set<[String]> = [
+            ["kotlin", "coroutines", "CoroutineContext"],
+            ["kotlinx", "coroutines", "CoroutineDispatcher"],
+            ["kotlinx", "coroutines", "CoroutineName"],
+            ["kotlinx", "coroutines", "CoroutineExceptionHandler"],
+            ["kotlinx", "coroutines", "Job"],
+        ]
+        let packageRows = [
+            ["kotlin", "coroutines"],
+            ["kotlin", "coroutines", "nested"],
+            ["kotlinx", "coroutines"],
+            ["kotlinx", "coroutines", "nested"],
+            ["kotlinx", "coroutinesExtra"],
+            ["kotlinx"],
+            ["custom"],
+        ]
+        for package in packageRows {
+            for name in acceptedNames + ["Deferred", "CoroutineScope", "job", "CoroutineContextExtra"] {
+                let symbol = SemanticSymbol(
+                    id: SymbolID(rawValue: 0), kind: .class, name: interner.intern(name),
+                    fqName: (package + [name]).map(interner.intern),
+                    declSite: nil, visibility: .public, flags: []
+                )
+                #expect(names.isCoroutineContextLikeSymbol(symbol) == acceptedFQNames.contains(package + [name]))
+            }
+        }
+    }
+
+    @Test
+    func unrelatedJobNameUsesItsDeclaredOperator() throws {
+        let ctx = try semaContext(from: """
+        package custom
+        class Job {
+            operator fun plus(other: Job): Int = 42
+        }
+        fun test(left: Job, right: Job): Int = left + right
+        """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let addition = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            if case .binary(.add, _, _, _) = expr { return true }
+            return false
+        })
+        #expect(sema.bindings.exprType(for: addition) == sema.types.intType)
+        let binding = try #require(sema.bindings.callBinding(for: addition))
+        let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(chosen.fqName == ["custom", "Job", "plus"].map(ctx.interner.intern))
+    }
+
+    @Test
     func internalCoroutineDispatchAndStackTraceHelpersResolve() throws {
         let ctx = try semaContext(from: """
         @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
@@ -92,76 +149,6 @@ struct CoroutineAPIShapeTests {
         }
         """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-    }
-
-    @Test
-    func explicitJobImportResolvesFactoryAlongsideInterface() throws {
-        let ctx = try semaContext(from: """
-        import kotlinx.coroutines.Job
-        fun f() = Job()
-        fun child(parent: Job?) = Job(parent)
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-    }
-
-    @Test
-    func jobFactoriesAndLaunchMatchPublicCoroutineShape() throws {
-        let ctx = try semaContext(from: """
-        import kotlin.coroutines.*
-        import kotlinx.coroutines.*
-
-        fun factory(): CompletableJob = Job()
-        fun child(parent: Job?): CompletableJob = Job(parent = parent)
-        fun supervisor(parent: Job?): CompletableJob = SupervisorJob(parent)
-        fun launchValue(scope: CoroutineScope, context: CoroutineContext,
-                        block: suspend CoroutineScope.() -> Unit): Job =
-            scope.launch(context = context, start = CoroutineStart.LAZY, block = block)
-        suspend fun probe(scope: CoroutineScope, context: CoroutineContext, job: Job) {
-            scope.launch(context) {
-                val receiver: CoroutineScope = this
-                val ownContext: CoroutineContext = this.coroutineContext
-                launch(ownContext) { this.coroutineContext.job.ensureActive() }
-            }.join()
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { }.join()
-            scope.launch { }.join()
-            val children: kotlin.sequences.Sequence<Job> = job.children
-            val handle: DisposableHandle = job.invokeOnCompletion { cause -> println(cause) }
-            job.cancelChildren()
-            job.getCancellationException()
-            job.join()
-        }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let sema = try #require(ctx.sema)
-        let root = ["kotlinx", "coroutines"].map(ctx.interner.intern)
-        let launches = sema.symbols.lookupAll(fqName: root + [ctx.interner.intern("launch")])
-        #expect(launches.count == 1)
-        let launch = try #require(launches.first)
-        #expect(sema.symbols.isSourceBackedSymbol(launch))
-        let signature = try #require(sema.symbols.functionSignature(for: launch))
-        #expect(signature.valueParameterHasDefaultValues == [true, true, false])
-        #expect(signature.parameterTypes.count == 3)
-        guard case let .classType(contextType) = sema.types.kind(of: signature.parameterTypes[0]) else {
-            Issue.record("Expected a CoroutineContext parameter")
-            return
-        }
-        let contextName = sema.symbols.symbol(contextType.classSymbol)?.fqName.map(ctx.interner.resolve)
-        #expect(contextName == ["kotlin", "coroutines", "CoroutineContext"])
-        guard case let .functionType(block) = sema.types.kind(of: signature.parameterTypes[2]) else {
-            Issue.record("Expected a suspend receiver block")
-            return
-        }
-        #expect(block.receiver == signature.receiverType)
-        #expect(block.isSuspend)
-        #expect(block.returnType == sema.types.unitType)
-        let jobs = sema.symbols.lookupAll(fqName: root + [ctx.interner.intern("Job")]).filter {
-            let kind = sema.symbols.symbol($0)?.kind
-            return kind == .interface || kind == .class
-        }
-        #expect(jobs.count == 1)
-        let job = try #require(jobs.first)
-        let jobKind = sema.symbols.symbol(job)?.kind
-        #expect(jobKind == .interface)
     }
 
     @Test

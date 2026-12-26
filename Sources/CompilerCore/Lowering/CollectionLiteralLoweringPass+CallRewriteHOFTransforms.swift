@@ -102,21 +102,27 @@ extension CollectionLiteralLoweringSupport {
         }
         guard plan.aliasesDestination else { return false }
 
-        let hofResult = module.arena.appendTemporary(type: nil)
-        loweredBody.append(.call(callee: runtimeCallee, arguments: [receiverID, destID], result: hofResult, canThrow: false))
-        if let result {
+        let trackedAs: Classification?
+        if result != nil {
             switch plan.resultKind {
-            case .list:
-                state.listExprIDs.insert(result.rawValue)
-                state.listExprIDs.insert(hofResult.rawValue)
-            case .set:
-                state.setExprIDs.insert(result.rawValue)
-                state.setExprIDs.insert(hofResult.rawValue)
-            case .untracked:
-                break
+            case .list: trackedAs = .list
+            case .set: trackedAs = .set
+            case .untracked: trackedAs = nil
             }
-            loweredBody.append(.copy(from: hofResult, to: result))
+        } else {
+            trackedAs = nil
         }
+        appendCallWithTrackedResult(
+            callee: runtimeCallee,
+            arguments: [receiverID, destID],
+            result: result,
+            canThrow: false,
+            thrownResult: nil,
+            trackedAs: trackedAs,
+            module: module,
+            state: &state,
+            loweredBody: &loweredBody
+        )
         return true
     }
 
@@ -134,20 +140,17 @@ extension CollectionLiteralLoweringSupport {
                loweredBody: &loweredBody
            )
         {
-            let hofResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(
+            appendCallWithTrackedResult(
                 callee: lookup.kkListWindowedTransformBridgeName,
                 arguments: bridgeArguments,
-                result: hofResult,
+                result: result,
                 canThrow: canThrow,
-                thrownResult: thrownResult
-            ))
-            if let result {
-                state.listExprIDs.insert(result.rawValue)
-                state.listExprIDs.insert(hofResult.rawValue)
-                loweredBody.append(.copy(from: hofResult, to: result))
-            }
+                thrownResult: thrownResult,
+                trackedAs: .list,
+                module: module,
+                state: &state,
+                loweredBody: &loweredBody
+            )
             return true
         }
     }
@@ -176,7 +179,7 @@ extension CollectionLiteralLoweringSupport {
         canThrow: canThrow,
         hasThrownResult: thrownResult != nil
     )
-    guard rewritePlan.rewrite != .none, rewritePlan.rewrite != .unzip else {
+    guard rewritePlan.rewrite != .none else {
         return false
     }
 
@@ -209,7 +212,7 @@ extension CollectionLiteralLoweringSupport {
     case .zipTransform: bridge = lookup.kkListZipTransformBridgeName
     case .zipWithNext: bridge = lookup.kkListZipWithNextBridgeName
     case .zipWithNextTransform: bridge = lookup.kkListZipWithNextTransformBridgeName
-    case .none, .unzip: return false
+    case .none: return false
     }
     let hofResult = module.arena.appendTemporary(type: nil)
     loweredBody.append(.call(

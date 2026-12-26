@@ -37,5 +37,11 @@ public abstract class Enum<T : Enum<T>> protected constructor(
 public inline fun <reified T : Enum<T>> enumValues(): Array<T> =
     throw IllegalStateException("enumValues is expanded by the compiler")
 
-public inline fun <reified T : Enum<T>> enumValueOf(name: String): T =
-    throw IllegalStateException("enumValueOf is expanded by the compiler")
+// Only the selected inline call carries the enum token needed by this body.
+@kotlin.internal.InlineOnly
+public inline fun <reified T : Enum<T>> enumValueOf(name: String): T {
+    for (entry in enumValues<T>()) {
+        if (entry.name == name) return entry
+    }
+    throw IllegalArgumentException("No enum constant ${T::class.qualifiedName}.$name")
+}

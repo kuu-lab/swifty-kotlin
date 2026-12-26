@@ -107,6 +107,27 @@ extension DataFlowSemaPhase {
             return false
         }
 
+        private func collectPackagePrefixes(
+            of record: CompactMetadataIndexRecord,
+            below parentFQName: String? = nil,
+            packagePrefixes: inout Set<String>,
+            constructorParents: inout Set<String>
+        ) {
+            var cursor = Substring(record.fqName)
+            var isDirectParent = true
+            while let dot = cursor.lastIndex(of: ".") {
+                let prefix = cursor[..<dot]
+                if let parentFQName, prefix == parentFQName { break }
+                if record.kind == .constructor, isDirectParent {
+                    constructorParents.insert(String(prefix))
+                } else {
+                    packagePrefixes.insert(String(prefix))
+                }
+                isDirectParent = false
+                cursor = prefix
+            }
+        }
+
         private func packagePrefixNames(under parentFQName: String) -> Set<String> {
             guard !parentFQName.isEmpty else { return [] }
             let searchPrefix = parentFQName + "."
@@ -118,19 +139,10 @@ extension DataFlowSemaPhase {
                       let record = indexedFile.entries[index].compactRecord,
                       Self.packageOwnerKinds.contains(record.kind)
                 else { continue }
-                var cursor = Substring(record.fqName)
-                var isDirectParent = true
-                while let dot = cursor.lastIndex(of: ".") {
-                    let prefix = cursor[..<dot]
-                    if prefix == parentFQName { break }
-                    if record.kind == .constructor, isDirectParent {
-                        constructorParents.insert(String(prefix))
-                    } else {
-                        packagePrefixes.insert(String(prefix))
-                    }
-                    isDirectParent = false
-                    cursor = prefix
-                }
+                collectPackagePrefixes(
+                    of: record, below: parentFQName,
+                    packagePrefixes: &packagePrefixes, constructorParents: &constructorParents
+                )
             }
             for candidate in constructorParents where !hasClaimableEntry(fqName: candidate) {
                 packagePrefixes.insert(candidate)
@@ -146,18 +158,10 @@ extension DataFlowSemaPhase {
                 guard let record = entry.compactRecord, !rejectedIndices.contains(index) else { continue }
                 entryFQNames.insert(record.fqName)
                 guard Self.packageOwnerKinds.contains(record.kind) else { continue }
-                var cursor = Substring(record.fqName)
-                var isDirectParent = true
-                while let dot = cursor.lastIndex(of: ".") {
-                    let prefix = cursor[..<dot]
-                    if record.kind == .constructor, isDirectParent {
-                        constructorParents.insert(String(prefix))
-                    } else {
-                        packagePrefixes.insert(String(prefix))
-                    }
-                    isDirectParent = false
-                    cursor = prefix
-                }
+                collectPackagePrefixes(
+                    of: record,
+                    packagePrefixes: &packagePrefixes, constructorParents: &constructorParents
+                )
             }
             for candidate in constructorParents where !entryFQNames.contains(candidate) {
                 packagePrefixes.insert(candidate)
@@ -375,6 +379,37 @@ extension DataFlowSemaPhase {
                 indexes.append(index)
             }
             return indexes.sorted().compactMap { claim(index: $0) }
+        }
+
+        /// Query the compact declaration records, not the merged KKMI overlap
+        /// index. The latter conflates extension, member and synthetic alias rows.
+        /// This does not register a symbol or load a signature/body.
+        func containsTopLevelFunctionExtension(
+            receiverOwnerFQName: [InternedString], name: InternedString, arity: Int
+        ) -> Bool {
+            let receiver = render(receiverOwnerFQName)
+            let shortName = interner.resolve(name)
+            return indexedFile.shortNameRange(matching: shortName).contains { position in
+                let index = indexedFile.entryIndex(sortedByShortNameAt: position)
+                guard !rejectedIndices.contains(index),
+                      let record = indexedFile.entries[index].compactRecord,
+                      record.kind == .function,
+                      !record.isMemberExtension,
+                      record.arity == arity,
+                      record.receiverOwnerFQName == receiver
+                else { return false }
+                // Imported declarations may later be reparented to the receiver.
+                // Only the lexical parent in metadata distinguishes actual members
+                // (including synthetic member aliases) from package extensions.
+                guard let dot = record.fqName.lastIndex(of: ".") else { return true }
+                let parent = String(record.fqName[..<dot])
+                guard parent != receiver else { return false }
+                return !indexedFile.fQNameRange(matching: parent).contains { parentPosition in
+                    let parentIndex = indexedFile.entryIndex(sortedByFQNameAt: parentPosition)
+                    guard let kind = indexedFile.entries[parentIndex].compactRecord?.kind else { return false }
+                    return Self.initializerOwnerKinds.contains(kind) || kind == .interface
+                }
+            }
         }
 
         func memberKeys() -> Set<BundledMemberKey> {

@@ -87,7 +87,7 @@ extension BuildKIRRegressionTests {
         try Self._sharedVarargCtx.get()
     }
 
-    private static let _sharedVarargLoweringCtx = Result<CompilationContext, any Error> {
+    private func sharedVarargLoweringCtx() throws -> CompilationContext {
         let sources: [String] = [
             """
             package sample4
@@ -98,10 +98,6 @@ extension BuildKIRRegressionTests {
         let ctx = makeContextFromSources(sources, includeStdlib: true)
         try runToLowering(ctx)
         return ctx
-    }
-
-    private func sharedVarargLoweringCtx() throws -> CompilationContext {
-        try Self._sharedVarargLoweringCtx.get()
     }
     @Test func testNamedVarargArrayUsesSpreadPacking() throws {
         let runtime = try RuntimeNames()
@@ -126,7 +122,7 @@ extension BuildKIRRegressionTests {
             collect(*arr)
         }
         """
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)

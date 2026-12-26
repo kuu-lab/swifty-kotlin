@@ -4,6 +4,26 @@
 import Foundation
 import TestStdlibCache
 
+func prepareSelectedTestStdlib(
+    emit: EmitMode,
+    includeStdlib: Bool,
+    allowDefaultStdlibLibrary: Bool,
+    stdlibLibraryPath: String?,
+    stdlibOnly: Bool = false,
+    prepareTestStdlibCache: Bool = true,
+    prepare: () -> Void = { TestStdlibCache.shared.prepare() }
+) {
+    if prepareTestStdlibCache && CompilerOptions.shouldUseDefaultStdlib(
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        includeStdlib: includeStdlib,
+        stdlibOnly: stdlibOnly,
+        stdlibLibraryPath: stdlibLibraryPath,
+        emit: emit
+    ) {
+        prepare()
+    }
+}
+
 func defaultTargetTriple() -> TargetTriple {
     TestStdlibCache.shared.prepare()
     return CompilerTestSupport.defaultTargetTriple()
@@ -58,14 +78,20 @@ func makeCompilationContext(
     searchPaths: [String] = [],
     irFlags: [String] = [],
     frontendFlags: [String] = [],
-    includeStdlib: Bool? = true,
+    includeStdlib: Bool = false,
     interner: StringInterner? = nil,
     diagnostics: DiagnosticEngine? = nil,
     stdlibOnly: Bool = false,
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = true
 ) -> CompilationContext {
-    TestStdlibCache.shared.prepare()
+    prepareSelectedTestStdlib(
+        emit: emit,
+        includeStdlib: includeStdlib,
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        stdlibLibraryPath: stdlibLibraryPath,
+        stdlibOnly: stdlibOnly
+    )
     return CompilerTestSupport.makeCompilationContext(
         inputs: inputs,
         moduleName: moduleName,
@@ -74,7 +100,7 @@ func makeCompilationContext(
         searchPaths: searchPaths,
         irFlags: irFlags,
         frontendFlags: frontendFlags,
-        includeStdlib: includeStdlib ?? true,
+        includeStdlib: includeStdlib,
         interner: interner,
         diagnostics: diagnostics,
         stdlibOnly: stdlibOnly,
@@ -96,7 +122,13 @@ func withCompiledLibrary(
         .path
     defer { try? FileManager.default.removeItem(atPath: libraryBase + ".kklib") }
     try withTemporaryFile(contents: source) { path in
-        let ctx = makeCompilationContext(
+        prepareSelectedTestStdlib(
+            emit: .library,
+            includeStdlib: includeStdlib,
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+            stdlibLibraryPath: nil
+        )
+        let ctx = CompilerTestSupport.makeCompilationContext(
             inputs: [path],
             moduleName: moduleName,
             emit: .library,
@@ -110,18 +142,4 @@ func withCompiledLibrary(
         try CodegenPhase().run(ctx)
     }
     try body(libraryBase + ".kklib")
-}
-
-func makeContextFromSource(
-    _ source: String,
-    allowDefaultStdlibLibrary: Bool = true
-) -> CompilationContext {
-    let fakePath = FileManager.default.temporaryDirectory
-        .appendingPathComponent(UUID().uuidString + ".kt").path
-    let ctx = makeCompilationContext(
-        inputs: [fakePath],
-        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-    )
-    _ = ctx.sourceManager.addFile(path: fakePath, contents: Data(source.utf8))
-    return ctx
 }

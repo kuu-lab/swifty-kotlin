@@ -419,6 +419,8 @@ extension LoweringPassRegressionTests {
         let callerSym = SymbolID(rawValue: 700)
         let inlineSym = SymbolID(rawValue: 701)
         let inlineParamSym = SymbolID(rawValue: 702)
+        let addSym = SymbolID(rawValue: 703)
+        let addName = interner.intern("fixtureAdd")
 
         let inlineArg = arena.appendExpr(.temporary(0))
         let inlineOne = arena.appendExpr(.temporary(1))
@@ -434,7 +436,7 @@ extension LoweringPassRegressionTests {
             body: [
                 .constValue(result: inlineArg, value: .symbolRef(inlineParamSym)),
                 .constValue(result: inlineOne, value: .intLiteral(1)),
-                .call(callee: interner.intern(CompilerCall.opAdd.name), arguments: [inlineArg, inlineOne], result: inlineSum, canThrow: false),
+                .call(symbol: addSym, callee: addName, arguments: [inlineArg, inlineOne], result: inlineSum, canThrow: false),
                 .returnValue(inlineSum),
             ],
             isSuspend: false,
@@ -454,10 +456,28 @@ extension LoweringPassRegressionTests {
             isInline: false
         )
 
+        // An opaque helper call keeps this inline-expansion fixture independent
+        // of whichever runtime helper represents integer addition.
+        let lhs = SymbolID(rawValue: 704)
+        let rhs = SymbolID(rawValue: 705)
+        let intType = types.make(.primitive(.int, .nonNull))
+        let lhsExpr = arena.appendExpr(.symbolRef(lhs), type: intType)
+        let rhsExpr = arena.appendExpr(.symbolRef(rhs), type: intType)
+        let sum = arena.appendExpr(.temporary(5), type: intType)
+        let addFn = KIRFunction(
+            symbol: addSym,
+            name: addName,
+            params: [KIRParameter(symbol: lhs, type: intType), KIRParameter(symbol: rhs, type: intType)],
+            returnType: intType,
+            body: [.binary(op: .add, lhs: lhsExpr, rhs: rhsExpr, result: sum), .returnValue(sum)],
+            isSuspend: false,
+            isInline: false
+        )
         let callerID = arena.appendDecl(.function(callerFn))
         _ = arena.appendDecl(.function(inlineFn))
+        let addID = arena.appendDecl(.function(addFn))
         let module = KIRModule(
-            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [callerID])],
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: [callerID, addID])],
             arena: arena
         )
 
@@ -467,7 +487,28 @@ extension LoweringPassRegressionTests {
 
         let calleeNames = extractCallees(from: loweredCaller.body, interner: interner)
         #expect(!calleeNames.contains("addOne"))
-        #expect(calleeNames.contains(CompilerCall.opAdd.name))
+        let clonedCalls = loweredCaller.body.compactMap { instruction -> ([KIRExprID], KIRExprID)? in
+            guard case let .call(symbol, _, arguments, result?, _, _, _, _) = instruction,
+                  symbol == addSym else { return nil }
+            return (arguments, result)
+        }
+        #expect(clonedCalls.count == 1)
+        let (arguments, result) = try #require(clonedCalls.first)
+        #expect(arguments.count == 2)
+        #expect(arguments.first == callerArg)
+        let oneArgument = try #require(arguments.last)
+        #expect(loweredCaller.body.contains { instruction in
+            guard case let .constValue(id, .intLiteral(1)) = instruction else { return false }
+            return id == oneArgument
+        })
+        #expect(loweredCaller.body.contains { instruction in
+            guard case let .copy(from, to) = instruction else { return false }
+            return from == result && to == callerResult
+        })
+        #expect(loweredCaller.body.contains { instruction in
+            guard case let .returnValue(value) = instruction else { return false }
+            return value == callerResult
+        })
 
         let hasNonLocalReturn = loweredCaller.body.contains { instruction in
             if case .nonLocalReturn = instruction { return true }

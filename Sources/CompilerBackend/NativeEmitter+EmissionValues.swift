@@ -93,7 +93,6 @@ extension NativeEmitter.FunctionEmissionContext {
             expectedType: expectedType,
             state: builderState,
             parameterValues: parameterValues,
-            internalFunctions: internalFunctions,
             globalVariables: globalVariables,
             nameCounter: nameCounter,
             declareExternalFunction: { name, argCount, appendThrown in

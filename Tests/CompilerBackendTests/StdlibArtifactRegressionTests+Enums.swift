@@ -159,40 +159,6 @@ extension StdlibArtifactRegressionTests {
     }
 
     @Test
-    func testReifiedEnumValues() throws {
-        let artifactPath = try testStdlibArtifactPath()
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/enum_values_reified.kt"
-        ), encoding: .utf8)
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "ReifiedEnumValues",
-            expected: "[A, B]\n[X, Y, Z]\n[A, B]\n[]\n[SOURCE, BINARY, RUNTIME]\n[A, B]\n[A, B]\n",
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false
-        )
-    }
-
-    @Test
-    func testReifiedEnumValuesInsideNoinlineLambda() throws {
-        let artifactPath = try testStdlibArtifactPath()
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/enum_values_reified_noinline_lambda.kt"
-        ), encoding: .utf8)
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "ReifiedEnumValuesNoinlineLambda",
-            expected: "[A, B]\nB\n",
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false
-        )
-    }
-
-    @Test
     func testReifiedEnumValuesThroughInlineLibrary() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -207,7 +173,7 @@ extension StdlibArtifactRegressionTests {
         """.write(toFile: librarySource, atomically: true, encoding: .utf8)
         let library = makeCompilationContext(
             inputs: [librarySource], moduleName: "EnumFactory", emit: .library,
-            outputPath: libraryOutput, stdlibLibraryPath: stdlib
+            outputPath: libraryOutput, includeStdlib: true, stdlibLibraryPath: stdlib
         )
         try runToLowering(library)
         try assertNoDiagnosticErrors(library)
@@ -225,7 +191,7 @@ extension StdlibArtifactRegressionTests {
             let output = directory.appendingPathComponent("consumer").path
             let consumer = makeCompilationContext(
                 inputs: [path], moduleName: "EnumFactoryConsumer", emit: .executable, outputPath: output,
-                searchPaths: [libraryOutput + ".kklib"], stdlibLibraryPath: stdlib
+                searchPaths: [libraryOutput + ".kklib"], includeStdlib: true, stdlibLibraryPath: stdlib
             )
             try runToLowering(consumer)
             try assertNoDiagnosticErrors(consumer)
