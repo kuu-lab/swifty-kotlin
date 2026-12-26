@@ -8,6 +8,7 @@ import java.util.NoSuchElementException
 import java.util.NoSuchElementException as JavaNoSuchElementException
 
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReferenceArray
 import java.util.ArrayList
 import java.util.Collections
 import java.util.Comparator
@@ -55,6 +56,40 @@ private fun caseMigratedUuidPutUuidOverwritesBuffer() {
     println(buf.get(15))
     val readback = buf.getUuid(0)
     println(readback.toString())
+}
+
+private class AtomicArrayBoundsToken(val value: Int)
+private fun caseJavaAtomicReferenceArrayCheckedBounds() {
+    println("[java_atomic_reference_array_bounds]")
+    val a = AtomicReferenceArray<AtomicArrayBoundsToken>(1)
+    val token = AtomicArrayBoundsToken(7)
+    a[0] = token
+    val replacement = AtomicArrayBoundsToken(9)
+    var calls = 0
+    val lower = -1
+    try { a[lower]; println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a[lower] = replacement; println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a.getAndSet(lower, replacement); println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a.compareAndSet(lower, token, replacement); println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a.weakCompareAndSet(lower, token, replacement); println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a.lazySet(lower, replacement); println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a.getAndUpdate(lower) { calls++; replacement }; println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a.updateAndGet(lower) { calls++; replacement }; println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a.getAndAccumulate(lower, replacement) { old, x -> calls++; x }; println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a.accumulateAndGet(lower, replacement) { old, x -> calls++; x }; println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    val upper = 1
+    try { a[upper]; println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a[upper] = replacement; println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a.getAndSet(upper, replacement); println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a.compareAndSet(upper, token, replacement); println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a.weakCompareAndSet(upper, token, replacement); println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a.lazySet(upper, replacement); println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a.getAndUpdate(upper) { calls++; replacement }; println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a.updateAndGet(upper) { calls++; replacement }; println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a.getAndAccumulate(upper, replacement) { old, x -> calls++; x }; println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    try { a.accumulateAndGet(upper, replacement) { old, x -> calls++; x }; println(false) } catch (e: IndexOutOfBoundsException) { println(true) }
+    println(calls)
+    println(a[0] === token)
 }
 
 private fun caseJavaAtomicIntegerDirectConstruction() {
@@ -523,6 +558,7 @@ fun main() {
     caseMigratedUuidPutUuidOverwritesBuffer()
     println("[JavaAtomicIntegerDirectConstruction]")
     caseJavaAtomicIntegerDirectConstruction()
+    caseJavaAtomicReferenceArrayCheckedBounds()
     println("[java_collection_sort] ${caseJavaCollectionSort()}")
     println("[java_system_output_formatting]")
     caseJavaSystemOutputFormatting()
