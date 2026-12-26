@@ -74,7 +74,8 @@ struct SequenceConversionVirtualCallTests {
         case .mapIndexed, .mapIndexedNotNull, .onEachIndexed, .listFlatMapIndexed:
             let callee = interner.intern(shape.name)
             #expect(lookup.collectionHOFRuntimeName(ownerKind: .list, callee: callee, arity: 1) == nil)
-            #expect(lookup.collectionHOFRuntimeName(ownerKind: .sequence, callee: callee, arity: 1) != nil)
+            // Both List and Sequence now resolve these operations through ordinary declarations.
+            #expect(lookup.collectionHOFRuntimeName(ownerKind: .sequence, callee: callee, arity: 1) == nil)
         default:
             break
         }

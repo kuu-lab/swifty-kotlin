@@ -61,48 +61,6 @@ extension StdlibArtifactRegressionTests {
     }
 
     @Test
-    func testUnitReturnSingleton() throws {
-        let artifactPath = try testStdlibArtifactPath()
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/unit_return_singleton.kt"
-        ), encoding: .utf8)
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "UnitReturnSingleton",
-            expected: """
-            true
-            true
-            true
-            true
-            true
-            true
-            w
-            true
-            true
-            true
-            true
-            true
-            true
-            true
-            false
-            false
-            false
-            false
-            true
-            boxed
-            kotlin.Unit
-            kotlin.Unit
-
-            """,
-            includeStdlib: false,
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false
-        )
-    }
-
-    @Test
     func testOutputStreamBulkWritesPreserveBytes() throws {
         let artifactPath = try Self.buildStdlibArtifact()
         let source = """

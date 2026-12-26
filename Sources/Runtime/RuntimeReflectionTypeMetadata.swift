@@ -140,25 +140,26 @@ func runtimeRegisterKProperty1ItableIfNeeded(rawValue: Int, typeID: Int64) {
     )
 }
 
+private let runtimeKCallableTypeIDs: Set<Int64> = Set(
+    [
+        kCallableRuntimeTypeID,
+        kFunctionRuntimeTypeID,
+        kConstructorRuntimeTypeID,
+        kPropertyRuntimeTypeID,
+        kMutablePropertyRuntimeTypeID,
+        kProperty0RuntimeTypeID,
+        kProperty1RuntimeTypeID,
+        kProperty2RuntimeTypeID,
+        kMutableProperty0RuntimeTypeID,
+        kMutableProperty1RuntimeTypeID,
+        kMutableProperty2RuntimeTypeID,
+    ]
+        + kFunctionArityRuntimeTypeIDs
+        + kSuspendFunctionArityRuntimeTypeIDs
+)
+
 func runtimeRegisterKCallableItableIfNeeded(rawValue: Int, typeID: Int64) {
-    let callableTypeIDs: Set<Int64> = Set(
-        [
-            kCallableRuntimeTypeID,
-            kFunctionRuntimeTypeID,
-            kConstructorRuntimeTypeID,
-            kPropertyRuntimeTypeID,
-            kMutablePropertyRuntimeTypeID,
-            kProperty0RuntimeTypeID,
-            kProperty1RuntimeTypeID,
-            kProperty2RuntimeTypeID,
-            kMutableProperty0RuntimeTypeID,
-            kMutableProperty1RuntimeTypeID,
-            kMutableProperty2RuntimeTypeID,
-        ]
-            + kFunctionArityRuntimeTypeIDs
-            + kSuspendFunctionArityRuntimeTypeIDs
-    )
-    guard callableTypeIDs.contains(typeID) else { return }
+    guard runtimeKCallableTypeIDs.contains(typeID) else { return }
 
     // Source-backed callable-reference wrappers register their interface
     // closure in generated code. Reuse KCallable's actual slot when present:
@@ -239,9 +240,7 @@ func registerReflectionRuntimeTypeMetadata() {
             return
         }
         for (childTypeID, parentTypeID) in reflectionRuntimeTypeMetadataEdges {
-            var parents = state.typeParents[childTypeID] ?? []
-            parents.insert(parentTypeID)
-            state.typeParents[childTypeID] = parents
+            state.typeParents[childTypeID, default: []].insert(parentTypeID)
         }
         state.reflectionTypeEdgesRegistered = true
     }

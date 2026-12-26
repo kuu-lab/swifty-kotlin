@@ -51,10 +51,12 @@ package enum BundledStdlib {
         while let path = enumerator.nextObject() as? String {
             // `jvm/` holds JVM-backend declaration stubs; `wasm/` holds the
             // wasm-target source set (kotlin.wasm APIs). Each is compiled only
-            // for its own target.
-            if path.hasSuffix(".kt"), !path.hasPrefix("jvm/"),
-               forWasmTarget || !path.hasPrefix("wasm/")
-            {
+            // for its own target. Native-only runtime bridges and templates
+            // live in native/ and must never be injected for Wasm.
+            if path.hasPrefix("jvm/") { continue }
+            if forWasmTarget, path.hasPrefix("native/") { continue }
+            if !forWasmTarget, path.hasPrefix("wasm/") { continue }
+            if path.hasSuffix(".kt") {
                 relativePaths.append(String(path.dropLast(3)))
             } else if path.hasSuffix(BundledStdlibTemplate.fileSuffix) {
                 templatePaths.append(path)
@@ -143,23 +145,6 @@ package enum BundledStdlib {
 
     package static func manifestHash(profile: StdlibProfile = .full) -> String {
         profileCache.hash(for: profile)
-    }
-
-    package static func sourceFingerprint(
-        resourcePath: String? = Bundle.module.resourcePath,
-        profile: StdlibProfile = .full
-    ) throws -> String? {
-        let sources = try collectBundledStdlibSources(resourcePath: resourcePath, profile: profile)
-        guard !sources.isEmpty else { return nil }
-        var material = Data()
-        for source in sources {
-            let path = Data(source.path.utf8)
-            material.append(Data("\(path.count):".utf8))
-            material.append(path)
-            let digest = FileFingerprint.sha256Hex(source.contents)
-            material.append(Data(digest.utf8))
-        }
-        return FileFingerprint.sha256Hex(material)
     }
 
     package static func excludedPackages(for profile: StdlibProfile) -> [String] {

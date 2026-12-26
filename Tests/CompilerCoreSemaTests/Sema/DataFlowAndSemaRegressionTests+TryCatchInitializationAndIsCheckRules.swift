@@ -4,10 +4,8 @@ import Foundation
 import Testing
 @testable import CompilerTestSupport
 
-private nonisolated(unsafe) var _dataFlowTryCatchSharedCtx: (ctx: CompilationContext, paths: [String])?
-
-private func sharedDataFlowTryCatchCtx() throws -> (ctx: CompilationContext, paths: [String]) {
-    if let cached = _dataFlowTryCatchSharedCtx { return cached }
+// Initialize the shared Sema fixture once, even when tests start concurrently.
+private let _dataFlowTryCatchSharedCtx = Result<(ctx: CompilationContext, paths: [String]), any Error> {
     let sources: [String] = [
         """
             package sample0
@@ -254,9 +252,11 @@ private func sharedDataFlowTryCatchCtx() throws -> (ctx: CompilationContext, pat
         try runSema(ctx)
         result = (ctx, paths)
     }
-    let pair = try #require(result)
-    _dataFlowTryCatchSharedCtx = pair
-    return pair
+    return try #require(result)
+}
+
+private func sharedDataFlowTryCatchCtx() throws -> (ctx: CompilationContext, paths: [String]) {
+    try _dataFlowTryCatchSharedCtx.get()
 }
 
 extension DataFlowAndSemaRegressionTests {

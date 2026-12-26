@@ -149,6 +149,7 @@ extension CallLowerer {
     }
 
     func listIteratorInheritedDispatchCallee(
+        selectedCallee: SymbolID?,
         receiverType: TypeID?,
         calleeName: InternedString,
         sema: SemaModule,
@@ -156,10 +157,19 @@ extension CallLowerer {
     ) -> SymbolID? {
         guard let receiverType,
               isExactListIteratorReceiverType(receiverType, sema: sema, interner: interner),
-              calleeName == interner.intern("hasNext") || calleeName == interner.intern("next")
+              calleeName == interner.intern("hasNext") || calleeName == interner.intern("next"),
+              let selectedCallee,
+              let selected = sema.symbols.symbol(selectedCallee)
         else {
             return nil
         }
+        // Only a selected Iterator/ListIterator member needs inherited
+        // itable dispatch. Ordinary nullable-receiver extensions can share
+        // these names without owning a member slot.
+        let knownNames = KnownCompilerNames(interner: interner)
+        guard selected.fqName == knownNames.kotlinCollectionsIteratorFQName + [calleeName]
+            || selected.fqName == knownNames.kotlinCollectionsListIteratorFQName + [calleeName]
+        else { return nil }
         return sema.symbols.lookup(
             fqName: [
                 interner.intern("kotlin"),
@@ -199,6 +209,7 @@ extension CallLowerer {
             ) != nil
         }()
         let listIteratorInheritedDispatch = listIteratorInheritedDispatchCallee(
+            selectedCallee: chosenCallee,
             receiverType: receiverTypeForDispatch,
             calleeName: calleeName,
             sema: sema,
@@ -300,7 +311,8 @@ extension CallLowerer {
             receiver: loweredReceiverID,
             arguments: vcArguments,
             result: result,
-            canThrow: isIteratorNextName(interner.resolve(calleeName))
+            canThrow: isThrowingBootstrapCallableMember(dispatchCallee, sema: sema)
+                || isIteratorNextName(interner.resolve(calleeName))
                 || isIteratorNextName(interner.resolve(virtualCalleeName))
                 || sema.symbols.externalLinkName(for: dispatchCallee).map(isIteratorNextName) == true
                 // `__kk_list_get` and friends declare outThrown in their ABI;
@@ -314,21 +326,15 @@ extension CallLowerer {
         )
     }
 
-    private func usesRangeStepOperatorBridge(
-        chosenCallee: SymbolID?,
-        sema: SemaModule,
-        knownNames: KnownCompilerNames
-    ) -> Bool {
-        guard let chosenCallee,
-              sema.symbols.isSourceBackedSymbol(chosenCallee),
-              !sema.symbols.isSyntheticStubSymbol(chosenCallee)
-        else { return true }
-
-        guard sema.symbols.symbol(chosenCallee)?.fqName == knownNames.kotlinRangesPackageFQName + [knownNames.step],
-              let signature = sema.symbols.functionSignature(for: chosenCallee),
-              signature.parameterTypes.count == 1
+    /// The bootstrap reflection interface inherits the same throwing
+    /// itable ABI as the runtime-supplied implementation. Use the
+    /// selected declaration, not a short-name match on the source call.
+    func isThrowingBootstrapCallableMember(_ symbol: SymbolID, sema: SemaModule) -> Bool {
+        guard let owner = sema.types.kCallableInterfaceSymbol,
+              sema.symbols.parentSymbol(for: symbol) == owner,
+              sema.symbols.isSyntheticStubSymbol(symbol)
         else { return false }
-        return signature.parameterTypes[0] == sema.types.intType || signature.parameterTypes[0] == sema.types.longType
+        return sema.symbols.functionSignature(for: symbol)?.canThrow == true
     }
 
     func loweredMemberCalleeName(
@@ -342,6 +348,22 @@ extension CallLowerer {
         interner: StringInterner,
         receiverTypeOverride: TypeID? = nil
     ) -> InternedString {
+        // A top-level extension loaded from a user library already has a
+        // callable target. Receiver-based stdlib compatibility cannot replace it.
+        if let chosenCallee,
+           let symbol = sema.symbols.symbol(chosenCallee),
+           symbol.kind == .function, symbol.flags.contains(.importedLibrary),
+           sema.symbols.parentSymbol(for: chosenCallee).flatMap(sema.symbols.symbol)
+               .map({ $0.kind == .package || $0.fqName + [symbol.name] != symbol.fqName }) ?? true,
+           sema.symbols.memberExtensionOwnerSymbol(for: chosenCallee) == nil,
+           !sema.symbols.isImportedStdlibSymbol(chosenCallee),
+           !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+           sema.symbols.functionSignature(for: chosenCallee)?.receiverType != nil,
+           let externalLinkName = sema.symbols.externalLinkName(for: chosenCallee),
+           !externalLinkName.isEmpty
+        {
+            return interner.intern(externalLinkName)
+        }
         if let sequenceBuilderCallee = sequenceBuilderRuntimeCalleeName(
             chosenCallee: chosenCallee,
             calleeName: fallback,
@@ -355,21 +377,12 @@ extension CallLowerer {
         let knownNames = KnownCompilerNames(interner: interner)
         let receiverType = receiverTypeOverride ?? sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         if chosenCallee == nil,
-           let compatibilityCallee = sequenceConstrainOnceCompatibilityCallee(
+           let compatibilityCallee = sequenceMemberCompatibilityCallee(
                memberName: fallback, receiverExpr: receiverExpr, receiverType: receiverType,
                sourceArgumentCount: callArgumentCount, sema: sema, interner: interner
            )
         {
             return compatibilityCallee
-        }
-        if chosenCallee == nil,
-           fallbackName == "concatToString",
-           callArgumentCount == 0,
-           isConcreteArrayLikeType(
-               sema.types.makeNonNullable(receiverType), sema: sema, interner: interner
-           )
-        {
-            return interner.intern("kk_chararray_concatToString")
         }
         let rangeDispatchKey = MemberRuntimeDispatch.rangeReceiverKind(
             receiverExpr: receiverExpr,
@@ -386,9 +399,11 @@ extension CallLowerer {
         }
 
         if let rangeDispatchKey,
-           fallbackName == "step",
+           fallback == knownNames.step,
            callArgumentCount == 1,
-           usesRangeStepOperatorBridge(chosenCallee: chosenCallee, sema: sema, knownNames: knownNames),
+           chosenCallee.map({
+               !sema.symbols.isSourceBackedSymbol($0) || sema.symbols.isSyntheticStubSymbol($0)
+           }) ?? true,
            let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey)
         {
             return interner.intern(runtimeLinkName)
@@ -404,7 +419,7 @@ extension CallLowerer {
         if let rangeDispatchKey,
            !hasHOFLambdaArg,
            !hasSelectedSourceRangeExtremum,
-           ["random", "firstOrNull", "lastOrNull", "randomOrNull"].contains(fallbackName),
+           (fallbackName == "firstOrNull" || fallbackName == "lastOrNull"),
            let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey)
         {
             return interner.intern(runtimeLinkName)
@@ -429,6 +444,8 @@ extension CallLowerer {
 
         if let chosenCallee {
             if sema.symbols.isSourceBackedSymbol(chosenCallee),
+               let declaration = sema.symbols.symbol(chosenCallee),
+               declaration.fqName == Array(knownNames.kotlinNativeConcurrentWorkerFQName.dropLast()) + [fallback],
                let signature = sema.symbols.functionSignature(for: chosenCallee),
                let receiverType = signature.receiverType,
                let (_, receiverSymbol) = resolveClassTypeSymbol(
@@ -438,18 +455,10 @@ extension CallLowerer {
                receiverSymbol.fqName == knownNames.kotlinNativeConcurrentWorkerFQName
             {
                 switch fallbackName {
-                case "asCPointer":
-                    return interner.intern("kk_worker_as_cpointer")
                 case "execute":
                     return interner.intern("kk_worker_execute")
-                case "executeAfter":
-                    return interner.intern("kk_worker_execute_after")
-                case "park":
-                    return interner.intern("kk_worker_park")
-                case "platformThreadId":
-                    return interner.intern("kk_worker_platform_thread_id")
-                case "processQueue":
-                    return interner.intern("kk_worker_process_queue")
+                // executeAfter is a Kotlin wrapper: its negative-delay
+                // validation must run before the private external call.
                 case "requestTermination":
                     return interner.intern("kk_worker_request_termination")
                 default:
@@ -477,6 +486,7 @@ extension CallLowerer {
             if let progressionMember = runtimeBackedULongProgressionMemberCallee(
                 memberName: fallback,
                 receiverType: receiverType,
+                chosenCallee: chosenCallee,
                 sema: sema,
                 interner: interner
             ) {
@@ -497,6 +507,19 @@ extension CallLowerer {
                    fallbackName == "hasNext" || fallbackName == "next"
                 {
                     return fallback
+                }
+                // An ordinary declaration on the exact receiver owns its ABI.
+                // The compatibility remap below is only for inherited or
+                // synthetic iterator links, not a selected declared member.
+                if fallbackName == "iterator",
+                   sema.symbols.isSourceBackedSymbol(chosenCallee),
+                   !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+                   let owner = sema.symbols.parentSymbol(for: chosenCallee),
+                   let (_, receiverSymbol) = resolveClassTypeSymbol(
+                       sema.types.makeNonNullable(receiverType), sema: sema
+                   ), owner == receiverSymbol.id
+                {
+                    return interner.intern(externalLinkName)
                 }
                 if fallbackName == "iterator",
                    let collectionIterator = unresolvedCollectionMemberCallee(
@@ -534,7 +557,17 @@ extension CallLowerer {
                    ) {
                     return interner.intern(externalLinkName)
                 }
-                if let collectionProperty = unresolvedCollectionMemberCallee(
+                // A compiled Kotlin array method has a link from library
+                // metadata, not an unresolved runtime-backed member name.
+                let hasCompiledArrayMethod = callArgumentCount == 0
+                    && sema.symbols.symbol(chosenCallee)?.kind == .function
+                    && sema.symbols.isSourceBackedSymbol(chosenCallee)
+                    && Self.isSourceBackedLinkName(externalLinkName)
+                    && isConcreteArrayLikeType(
+                        sema.types.makeNonNullable(receiverType), sema: sema, interner: interner
+                    )
+                if !hasCompiledArrayMethod,
+                   let collectionProperty = unresolvedCollectionMemberCallee(
                     memberName: fallback,
                     receiverType: receiverType,
                     sema: sema,
@@ -650,10 +683,7 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> Bool {
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        guard case let .classType(classType) = sema.types.kind(of: nonNullReceiverType),
-              let symbol = sema.symbols.symbol(classType.classSymbol)
-        else {
+        guard let symbol = resolveClassTypeSymbol(receiverType, sema: sema)?.symbol else {
             return false
         }
         return symbol.kind == .interface
@@ -669,20 +699,14 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> Bool {
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        guard case let .classType(classType) = sema.types.kind(of: nonNullReceiverType),
-              let symbol = sema.symbols.symbol(classType.classSymbol)
-        else {
+        guard let symbol = resolveClassTypeSymbol(receiverType, sema: sema)?.symbol else {
             return false
         }
         return symbol.fqName == KnownCompilerNames(interner: interner).kotlinxCoroutinesBroadcastChannelFQName
     }
 
     func isChannelRuntimeBridgeCallee(_ callee: SymbolID, sema: SemaModule) -> Bool {
-        guard let linkName = sema.symbols.externalLinkName(for: callee) else {
-            return false
-        }
-        return linkName.hasPrefix("kk_channel_") || linkName.hasPrefix("__kk_channel_")
+        isChannelRuntimeBridgeName(sema.symbols.externalLinkName(for: callee))
     }
 
     /// A source-backed `BroadcastChannel` implements the runtime-bridged
@@ -702,13 +726,7 @@ extension CallLowerer {
         guard isBroadcastChannelReceiverType(receiverType, sema: sema, interner: interner) else {
             return nil
         }
-        let receiverSymbol: SymbolID? = {
-            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-            guard case let .classType(classType) = sema.types.kind(of: nonNullReceiverType) else {
-                return nil
-            }
-            return classType.classSymbol
-        }()
+        let receiverSymbol = resolveClassType(receiverType, sema: sema)?.classSymbol
         let broadcastChannelSymbol = sema.symbols.lookup(
             fqName: KnownCompilerNames(interner: interner).kotlinxCoroutinesBroadcastChannelFQName
         )

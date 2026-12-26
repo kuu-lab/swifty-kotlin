@@ -26,12 +26,20 @@ public func kk_hash_map_storage(_ mapRaw: Int) -> Int {
     return storageRaw
 }
 
+private func runtimeSetVarargElements(
+    _ arrayRaw: Int, _ count: Int, excludingNull: Bool = false
+) -> [Int] {
+    guard count > 0, let array = runtimeArrayBox(from: arrayRaw) else { return [] }
+    let prefix = array.elements.prefix(count)
+    if excludingNull {
+        return prefix.filter { $0 != runtimeNullSentinelInt }
+    }
+    return Array(prefix)
+}
+
 @_cdecl("__kk_set_of")
 public func kk_set_of(_ arrayRaw: Int, _ count: Int) -> Int {
-    var elements: [Int] = []
-    if count > 0, let array = runtimeArrayBox(from: arrayRaw) {
-        elements = Array(array.elements.prefix(count))
-    }
+    let elements = runtimeSetVarargElements(arrayRaw, count)
     // JVM `setOf` family: 0 elements is the shared immutable `EmptySet`,
     // exactly 1 supplied element is the unmodifiable `Collections.singleton`,
     // and 2+ is a `LinkedHashSet` (mutable under the read-only `Set` type).
@@ -51,10 +59,7 @@ public func kk_set_of(_ arrayRaw: Int, _ count: Int) -> Int {
 
 @_cdecl("__kk_hash_set_of")
 public func kk_hash_set_of(_ arrayRaw: Int, _ count: Int) -> Int {
-    var elements: [Int] = []
-    if count > 0, let array = runtimeArrayBox(from: arrayRaw) {
-        elements = Array(array.elements.prefix(count))
-    }
+    let elements = runtimeSetVarargElements(arrayRaw, count)
     return registerRuntimeObject(
         RuntimeSetBox(elements: runtimeDeduplicatePreservingOrder(elements)),
         typeID: hashSetRuntimeTypeID
@@ -81,10 +86,7 @@ public func kk_hash_set_new_checked(
 
 @_cdecl("__kk_linked_hash_set_of")
 public func kk_linked_hash_set_of(_ arrayRaw: Int, _ count: Int) -> Int {
-    var elements: [Int] = []
-    if count > 0, let array = runtimeArrayBox(from: arrayRaw) {
-        elements = Array(array.elements.prefix(count))
-    }
+    let elements = runtimeSetVarargElements(arrayRaw, count)
     return registerRuntimeObject(
         RuntimeSetBox(elements: runtimeDeduplicatePreservingOrder(elements)),
         typeID: linkedHashSetRuntimeTypeID
@@ -93,12 +95,7 @@ public func kk_linked_hash_set_of(_ arrayRaw: Int, _ count: Int) -> Int {
 
 @_cdecl("__kk_set_of_not_null")
 public func kk_set_of_not_null(_ arrayRaw: Int, _ count: Int) -> Int {
-    var elements: [Int] = []
-    if count > 0, let array = runtimeArrayBox(from: arrayRaw) {
-        for element in array.elements.prefix(count) where element != runtimeNullSentinelInt {
-            elements.append(element)
-        }
-    }
+    let elements = runtimeSetVarargElements(arrayRaw, count, excludingNull: true)
     return registerRuntimeObject(
         RuntimeSetBox(elements: runtimeDeduplicatePreservingOrder(elements)),
         typeID: linkedHashSetRuntimeTypeID
@@ -107,12 +104,7 @@ public func kk_set_of_not_null(_ arrayRaw: Int, _ count: Int) -> Int {
 
 @_cdecl("__kk_set_of_not_null_single")
 public func kk_set_of_not_null_single(_ arrayRaw: Int, _ count: Int) -> Int {
-    var elements: [Int] = []
-    if count > 0, let array = runtimeArrayBox(from: arrayRaw) {
-        for element in array.elements.prefix(count) where element != runtimeNullSentinelInt {
-            elements.append(element)
-        }
-    }
+    let elements = runtimeSetVarargElements(arrayRaw, count, excludingNull: true)
     guard !elements.isEmpty else {
         return emptySetSingletonRaw
     }
@@ -170,6 +162,24 @@ public func kk_set_size(_ setRaw: Int) -> Int {
         ?? 0
 }
 
+// A Set-typed receiver may be source-defined. Dispatch its ordinary Iterable
+// iterator contract before using a native set backing implementation.
+@_cdecl("__kk_set_iterator_checked")
+public func kk_set_iterator_checked(_ setRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    return runtimeThrowingBridge(outThrown) {
+        var thrown = 0
+        let iterator = runtimeSourceIterableIterator(setRaw, outThrown: &thrown)
+        if thrown != 0 {
+            throw RuntimeThrownHandle(thrown)
+        }
+        if let iterator { return iterator }
+        guard runtimeSetBox(from: setRaw) != nil else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalStateException(message: "Set.iterator is unavailable"))
+        }
+        return kk_list_iterator(setRaw)
+    }
+}
+
 @_cdecl("__kk_set_contains")
 public func kk_set_contains(_ setRaw: Int, _ element: Int) -> Int {
     guard let set = runtimeSetBox(from: setRaw) else {
@@ -215,7 +225,13 @@ public func kk_set_to_string(_ setRaw: Int) -> UnsafeMutableRawPointer {
 }
 
 @_cdecl("__kk_collection_toList")
-public func kk_collection_toList(_ collRaw: Int) -> Int {
+public func kk_collection_toList(_ collRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil) -> Int {
+    if let outThrown {
+        guard let values = runtimeCheckedCollectionConversionValues(from: collRaw, outThrown: outThrown) else {
+            return runtimeNullSentinelInt
+        }
+        return registerRuntimeObject(RuntimeListBox(values: values))
+    }
     if let list = runtimeListBox(from: collRaw) {
         return registerRuntimeObject(RuntimeListBox(values: list.values))
     }
@@ -233,16 +249,23 @@ public func kk_collection_toList(_ collRaw: Int) -> Int {
 
 @_cdecl("__kk_collection_size")
 public func kk_collection_size(_ collRaw: Int) -> Int {
+    runtimeCollectionSize(collRaw, outThrown: nil)
+}
+
+@_cdecl("__kk_collection_size_checked")
+public func kk_collection_size_checked(_ collRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    return runtimeCollectionSize(collRaw, outThrown: outThrown)
+}
+
+private func runtimeCollectionSize(_ collRaw: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
     if let list = runtimeListBox(from: collRaw) {
         return list.count
     }
     if let set = runtimeSetBox(from: collRaw) {
         return set.count
     }
-    if let sourceSize = runtimeSourceCollectionSize(collRaw) {
-        return sourceSize
-    }
-    return 0
+    return runtimeSourceCollectionSize(collRaw, outThrown: outThrown) ?? 0
 }
 
 @_cdecl("__kk_collection_isEmpty")
@@ -375,9 +398,35 @@ public func kk_mutable_set_addAll_sequence(_ setRaw: Int, _ sequenceRaw: Int) ->
     return runtimeMutableSetAddAllSequence(setRaw: setRaw, sequenceRaw: sequenceRaw)
 }
 
-@_cdecl("__kk_mutable_set_addAll_iterable")
-public func kk_mutable_set_addAll_iterable(_ setRaw: Int, _ iterableRaw: Int) -> Int {
-    kk_mutable_collection_addAll_iterable(setRaw, iterableRaw)
+private func runtimeMutableSetFilter(
+    _ setRaw: Int,
+    _ collectionRaw: Int,
+    removeMatches: Bool,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    runtimeThrowingBridge(outThrown) {
+        guard let set = runtimeSetBox(from: setRaw) else {
+            return runtimeSourceInterfaceCall1(
+                setRaw, collectionRaw,
+                interfaceTypeID: runtimeStableNominalTypeID(fqName: "kotlin.collections.MutableSet"),
+                methodSlot: removeMatches ? 4 : 5,
+                context: removeMatches ? "MutableSet.removeAll dispatch" : "MutableSet.retainAll dispatch",
+                outThrown: outThrown
+            ) ?? 0
+        }
+        if runtimeThrowIfReadOnlySet(set, outThrown) {
+            return 0
+        }
+        guard let collectionValues = runtimeCollectionValues(from: collectionRaw) else {
+            return 0
+        }
+        let contains = runtimeCollectionMembership(collectionRaw, values: collectionValues)
+        let originalCount = set.count
+        _ = set.removeAll { elem in
+            contains(elem.legacyRawValue) == removeMatches
+        }
+        return set.count != originalCount ? 1 : 0
+    }
 }
 
 @_cdecl("__kk_mutable_set_removeAll")
@@ -386,32 +435,7 @@ public func kk_mutable_set_removeAll(
     _ collectionRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    runtimeThrowingBridge(outThrown) {
-        guard let set = runtimeSetBox(from: setRaw) else {
-            if let result = runtimeSourceInterfaceCall1(
-                setRaw, collectionRaw,
-                interfaceTypeID: runtimeStableNominalTypeID(fqName: "kotlin.collections.MutableSet"),
-                methodSlot: 4,
-                context: "MutableSet.removeAll dispatch",
-                outThrown: outThrown
-            ) {
-                return result
-            }
-            return 0
-        }
-        if runtimeThrowIfReadOnlySet(set, outThrown) {
-            return 0
-        }
-        guard let collectionValues = runtimeCollectionValues(from: collectionRaw) else {
-            return 0
-        }
-        let contains = runtimeCollectionMembership(collectionRaw, values: collectionValues)
-        let originalCount = set.count
-        _ = set.removeAll { elem in
-            contains(elem.legacyRawValue)
-        }
-        return set.count != originalCount ? 1 : 0
-    }
+    runtimeMutableSetFilter(setRaw, collectionRaw, removeMatches: true, outThrown)
 }
 
 @_cdecl("__kk_mutable_set_retainAll")
@@ -420,32 +444,7 @@ public func kk_mutable_set_retainAll(
     _ collectionRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    runtimeThrowingBridge(outThrown) {
-        guard let set = runtimeSetBox(from: setRaw) else {
-            if let result = runtimeSourceInterfaceCall1(
-                setRaw, collectionRaw,
-                interfaceTypeID: runtimeStableNominalTypeID(fqName: "kotlin.collections.MutableSet"),
-                methodSlot: 5,
-                context: "MutableSet.retainAll dispatch",
-                outThrown: outThrown
-            ) {
-                return result
-            }
-            return 0
-        }
-        if runtimeThrowIfReadOnlySet(set, outThrown) {
-            return 0
-        }
-        guard let collectionValues = runtimeCollectionValues(from: collectionRaw) else {
-            return 0
-        }
-        let contains = runtimeCollectionMembership(collectionRaw, values: collectionValues)
-        let originalCount = set.count
-        _ = set.removeAll { elem in
-            !contains(elem.legacyRawValue)
-        }
-        return set.count != originalCount ? 1 : 0
-    }
+    runtimeMutableSetFilter(setRaw, collectionRaw, removeMatches: false, outThrown)
 }
 
 
@@ -459,10 +458,8 @@ private func runtimeMapOf(
     var values: [Int] = []
     if count > 0, let arrays = runtimeMapArrayPair(keysRaw: keysArrayRaw, valuesRaw: valuesArrayRaw) {
         let effectiveCount = min(count, arrays.keys.count, arrays.values.count)
-        if effectiveCount > 0 {
-            keys = Array(arrays.keys.prefix(effectiveCount))
-            values = Array(arrays.values.prefix(effectiveCount))
-        }
+        keys = Array(arrays.keys.prefix(effectiveCount))
+        values = Array(arrays.values.prefix(effectiveCount))
     }
     (keys, values) = runtimeNormalizeMapEntries(keys: keys, values: values)
     return registerRuntimeObject(RuntimeMapBox(keys: keys, values: values), typeID: typeID)
@@ -516,22 +513,16 @@ public func kk_map_of(_ keysArrayRaw: Int, _ valuesArrayRaw: Int, _ count: Int) 
     if count == 0 {
         return emptyMapSingletonRaw
     }
-    if count == 1 {
-        let raw = runtimeMapOf(
-            keysArrayRaw: keysArrayRaw,
-            valuesArrayRaw: valuesArrayRaw,
-            count: count,
-            typeID: mapRuntimeTypeID
-        )
-        runtimeMapBox(from: raw)?.freeze()
-        return raw
-    }
-    return runtimeMapOf(
+    let raw = runtimeMapOf(
         keysArrayRaw: keysArrayRaw,
         valuesArrayRaw: valuesArrayRaw,
         count: count,
-        typeID: linkedHashMapRuntimeTypeID
+        typeID: count == 1 ? mapRuntimeTypeID : linkedHashMapRuntimeTypeID
     )
+    if count == 1 {
+        runtimeMapBox(from: raw)?.freeze()
+    }
+    return raw
 }
 
 @_cdecl("__kk_hash_map_of")
@@ -762,15 +753,40 @@ public func kk_map_size(_ mapRaw: Int) -> Int {
     return map.count
 }
 
+@_cdecl("__kk_map_size_checked")
+public func kk_map_size_checked(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    // A source Map can have attached native backing storage. Its virtual
+    // size getter still owns the property read (including thrown exceptions).
+    if let sourceSize = runtimeSourceMapSize(mapRaw, outThrown: outThrown) {
+        return sourceSize
+    }
+    return runtimeMapBox(from: mapRaw)?.count ?? 0
+}
+
 @_cdecl("__kk_map_get")
 public func kk_map_get(_ mapRaw: Int, _ key: Int) -> Int {
+    runtimeMapGet(mapRaw, key: key)
+}
+
+@_cdecl("__kk_map_get_checked")
+public func kk_map_get_checked(_ mapRaw: Int, _ key: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    // A source Map can have an attached native backing store (e.g. a
+    // TreeMap subclass). Its registered getter still owns virtual lookup.
+    if let sourceValue = runtimeSourceMapGet(mapRaw, key: key, outThrown: outThrown) {
+        return sourceValue
+    }
+    return runtimeMapGet(mapRaw, key: key)
+}
+
+private func runtimeMapGet(_ mapRaw: Int, key: Int) -> Int {
     guard let map = runtimeMapBox(from: mapRaw) else {
         return runtimeSourceMapGet(mapRaw, key: key) ?? runtimeNullSentinelInt
     }
-    guard let index = map.index(ofRawKey: key) else {
-        return runtimeNullSentinelInt
-    }
-    guard let value = map.runtimeValue(at: index) else {
+    guard let index = map.index(ofRawKey: key),
+          let value = map.runtimeValue(at: index)
+    else {
         return runtimeNullSentinelInt
     }
     map.recordAccess(at: index)
@@ -788,10 +804,8 @@ public func kk_map_set_access_order(_ mapRaw: Int, _ accessOrder: Int) -> Int {
 @_cdecl("__kk_map_contains_key")
 public func kk_map_contains_key(_ mapRaw: Int, _ key: Int) -> Int {
     guard let map = runtimeMapBox(from: mapRaw) else {
-        if let sourceResult = runtimeSourceMapContainsKey(mapRaw, key: key) {
-            return sourceResult
-        }
-        return kk_op_contains(kk_map_keys(mapRaw), key)
+        return runtimeSourceMapContainsKey(mapRaw, key: key)
+            ?? kk_op_contains(kk_map_keys(mapRaw), key)
     }
     return map.index(ofRawKey: key) != nil ? 1 : 0
 }
@@ -799,10 +813,8 @@ public func kk_map_contains_key(_ mapRaw: Int, _ key: Int) -> Int {
 @_cdecl("__kk_map_contains_value")
 public func kk_map_contains_value(_ mapRaw: Int, _ value: Int) -> Int {
     guard let map = runtimeMapBox(from: mapRaw) else {
-        if let sourceResult = runtimeSourceMapContainsValue(mapRaw, value: value) {
-            return sourceResult
-        }
-        return kk_op_contains(kk_map_values(mapRaw), value)
+        return runtimeSourceMapContainsValue(mapRaw, value: value)
+            ?? kk_op_contains(kk_map_values(mapRaw), value)
     }
     return map.values.contains(where: { map.valuesEqual($0, value) }) ? 1 : 0
 }
@@ -844,46 +856,26 @@ public func kk_map_has_default(_ mapRaw: Int) -> Int {
     }
     return map.defaultValueFnPtr == 0 ? 0 : 1
 }
-@_cdecl("__kk_map_withDefault")
-public func kk_map_withDefault(_ mapRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
-    guard let map = runtimeMapBox(from: mapRaw) else {
-        return registerRuntimeObject(RuntimeMapBox(
-            keys: [],
-            values: [],
-            defaultValueFnPtr: fnPtr,
-            defaultValueClosureRaw: closureRaw
-        ))
-    }
-    return registerRuntimeObject(RuntimeMapBox(
-        keys: map.keys,
-        values: map.values,
+private func runtimeMapBoxWithDefault(_ mapRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> RuntimeMapBox {
+    let map = runtimeMapBox(from: mapRaw)
+    return RuntimeMapBox(
+        keys: map?.keys ?? [],
+        values: map?.values ?? [],
         defaultValueFnPtr: fnPtr,
         defaultValueClosureRaw: closureRaw,
         backingMap: map
-    ))
+    )
+}
+
+@_cdecl("__kk_map_withDefault")
+public func kk_map_withDefault(_ mapRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
+    registerRuntimeObject(runtimeMapBoxWithDefault(mapRaw, fnPtr, closureRaw))
 }
 
 @_cdecl("__kk_mutable_map_withDefault")
 public func kk_mutable_map_withDefault(_ mapRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
-    guard let map = runtimeMapBox(from: mapRaw) else {
-        return registerRuntimeObject(
-            RuntimeMapBox(
-                keys: [],
-                values: [],
-                defaultValueFnPtr: fnPtr,
-                defaultValueClosureRaw: closureRaw
-            ),
-            typeID: mutableMapRuntimeTypeID
-        )
-    }
-    return registerRuntimeObject(
-        RuntimeMapBox(
-            keys: map.keys,
-            values: map.values,
-            defaultValueFnPtr: fnPtr,
-            defaultValueClosureRaw: closureRaw,
-            backingMap: map
-        ),
+    registerRuntimeObject(
+        runtimeMapBoxWithDefault(mapRaw, fnPtr, closureRaw),
         typeID: mutableMapRuntimeTypeID
     )
 }
@@ -908,6 +900,24 @@ public func kk_map_entries(_ mapRaw: Int) -> Int {
         return runtimeSourceMapEntries(mapRaw)
             ?? registerRuntimeObject(RuntimeSetBox(elements: []))
     }
+    return runtimeMapEntriesView(mapRaw)
+}
+
+@_cdecl("__kk_map_entries_checked")
+public func kk_map_entries_checked(_ mapRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    // A source Map may also own a native backing box. The source getter
+    // still owns the property read and its exception result.
+    if let sourceEntries = runtimeSourceMapEntries(mapRaw, outThrown: outThrown) {
+        return sourceEntries
+    }
+    guard runtimeMapBox(from: mapRaw) != nil else {
+        return registerRuntimeObject(RuntimeSetBox(elements: []))
+    }
+    return runtimeMapEntriesView(mapRaw)
+}
+
+private func runtimeMapEntriesView(_ mapRaw: Int) -> Int {
     // MutableMap.entries is a mutable view. Keep this set handle connected to
     // the map so MutableIterable.removeAll/retainAll can remove through its
     // iterator rather than mutating a detached entry snapshot.

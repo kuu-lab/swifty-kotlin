@@ -4,7 +4,7 @@ import kotlin.reflect.*
 import kotlin.reflect.jvm.internal.*
 import kotlin.jvm.getJavaClass
 import kotlin.jvm.internal.*
-fun <T> getMemberProperties(type: KClass<T>): Collection<KProperty1<T, *>> {
+fun <T : Any> getMemberProperties(type: KClass<T>): Collection<KProperty1<T, *>> {
     val result = mutableListOf<KProperty1<T, *>>()
     for (member in type.members) if (member is KProperty1<*, *>) result.add(member as KProperty1<T, *>)
     return result
@@ -30,7 +30,7 @@ fun <T: Any> createInstance(type: KClass<T>): T {
 private fun isClassSubclassOf(subclass: java.lang.Class<*>, base: java.lang.Class<*>): Boolean {
     val normalizedSubclass = normalizedClass(subclass) as java.lang.Class<*>
     val normalizedBase = normalizedClass(base) as java.lang.Class<*>
-    if (__jvmClassIsArray(normalizedSubclass) && __jvmClassIsArray(normalizedBase)) {
+    if ((normalizedSubclass as java.lang.Class<*>).isArray() && (normalizedBase as java.lang.Class<*>).isArray()) {
         return normalizedSubclass == normalizedBase
     }
     return normalizedBase.isAssignableFrom(normalizedSubclass)

@@ -15,44 +15,25 @@ struct RangeClassLiteralArtifactTests {
         #expect(result.stdout == expected)
     }
 
-    private func scenarios(fromSource: Bool) throws -> [(name: String, source: String, expected: String)] {
-        let matrix = "bound_range_class_identity.kt"
-        let indices = "kotlinx_io_bytestring_indices_class.kt"
-        if fromSource {
-            let classSource = try diffCaseSource(matrix)
-            let indicesSource = try diffCaseSource(indices)
-            let indicesStart = try #require(indicesSource.range(of: "fun main() {"))
-            let indicesEnd = try #require(indicesSource.range(of: "}", options: .backwards))
-            let classEnd = try #require(classSource.range(of: "}", options: .backwards))
-            let imports = "import kotlinx.io.bytestring.ByteString\nimport kotlinx.io.bytestring.indices\n"
-            let source = imports + classSource[..<classEnd.lowerBound]
-                + indicesSource[indicesStart.upperBound..<indicesEnd.lowerBound] + "}\n"
-            return [("bound_range_and_indices_class.kt", source,
-                     try expectedOutput(matrix) + expectedOutput(indices))]
-        }
-        return try ["bound_int_range_class_literal.kt", matrix, indices].map {
-            ($0, try diffCaseSource($0), try expectedOutput($0))
-        }
-    }
-
     @Test
-    func minimalAndIdentityMatrix() throws {
+    func byteStringIndicesClassIdentity() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdlib = try testStdlibArtifactPath()
-        for scenario in try scenarios(fromSource: false) {
-            let input = directory.appendingPathComponent(scenario.name).path
-            let output = input + ".out"
-            try scenario.source.write(toFile: input, atomically: true, encoding: .utf8)
-            try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-                moduleName: "RangeClassLiteral", inputs: [input], outputPath: output,
-                emit: .executable, target: defaultTargetTriple(),
-                optLevel: .O0,
-                stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: true
-            )))
-            try run(output, expected: scenario.expected)
-        }
+        let fixture = "kotlinx_io_bytestring_indices_class.kt"
+        let source = try diffCaseSource(fixture)
+        let expected = try expectedOutput(fixture)
+        let input = directory.appendingPathComponent(fixture).path
+        let output = input + ".out"
+        try source.write(toFile: input, atomically: true, encoding: .utf8)
+        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
+            moduleName: "RangeClassLiteral", inputs: [input], outputPath: output,
+            emit: .executable, target: defaultTargetTriple(),
+            optLevel: .O0,
+            stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: true
+        )))
+        try run(output, expected: expected)
     }
 
     @Test

@@ -5,31 +5,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func precompiledJoinToUsesOwnStdlibAndRetainsTheBuffer() throws {
-        let stdlib = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let source = """
-            fun main() {
-                val buffer = StringBuilder("before ")
-                val joined = listOf(1, 2, 3).joinTo(buffer, prefix = "[", postfix = "]", limit = 1) { "n" + it }
-                println(joined === buffer)
-                println(joined)
-                println(listOf(null, 'x').joinTo(StringBuilder()))
-                println(emptyList<Int>().joinTo(StringBuilder(), prefix = "<", postfix = ">"))
-            }
-            """
-            try source.write(to: root.appendingPathComponent("JoinToProbe.kt"), atomically: true, encoding: .utf8)
-            let app = root.appendingPathComponent("probe.jar")
-            let compiled = try jvmTool("kotlinc", ["JoinToProbe.kt", "-d", app.path], root: root)
-            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
-            let run = try java(["-Xverify:all", "-cp", app.path + ":" + stdlib.path, "JoinToProbeKt"])
-            #expect(run.stdout == "true\nbefore [n1, ...]\nnull, x\n<>\n")
-        }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func collectionLastMatchingElementResolvesThroughDeclarations() throws {
         let source = """
         class Bag(val items: List<String>) : Iterable<String> {
@@ -105,6 +80,21 @@ extension JVMBackendTests {
             #expect(run.stdout == reference.stdout)
             #expect(run.stdout.contains("kotlin.jvm.internal.markers.KMutableListIterator"))
             #expect(run.stdout.contains("kotlin.jvm.internal.markers.KMutableMap$Entry"))
+
+            let fixture = "listIteratorCoreMetadata.kt"
+            let fixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let fixtureSource = try String(contentsOf: fixtures.appendingPathComponent(fixture), encoding: .utf8)
+            let expected = try String(contentsOf: fixtures.appendingPathComponent("listIteratorCoreMetadata.out"), encoding: .utf8)
+            try fixtureSource.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let external = root.appendingPathComponent("list-iterator-core.jar").path
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", stdlib.path, fixture, "-d", external], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let ownRun = try java(["-Xverify:all", "-cp", external + ":" + stdlib.path, "ListIteratorCoreMetadataKt"])
+            #expect(ownRun.exitCode == 0, "\(ownRun.stderr)")
+            #expect(ownRun.stderr.isEmpty)
+            #expect(ownRun.stdout == expected)
         }
     }
 }

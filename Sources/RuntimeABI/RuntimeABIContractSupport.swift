@@ -23,9 +23,8 @@ public enum RuntimeABIExterns {
 
     public static let allExterns = RuntimeABISpec.allFunctions.map(ExternDecl.init(spec:))
 
-    private static let externsByName: [String: ExternDecl] = Dictionary(
-        uniqueKeysWithValues: allExterns.map { ($0.name, $0) }
-    )
+    // Derive the cached extern lookup from the canonical, uniqueness-checked index.
+    private static let externsByName = RuntimeABISpec.byName.mapValues(ExternDecl.init(spec:))
 
     public static func externDecl(named name: String) -> ExternDecl? {
         externsByName[name]
@@ -80,6 +79,12 @@ struct RuntimeABISectionBuilder: Sendable {
 
     static func parse(_ text: String, specName: String) -> [RuntimeABIParameter] {
         text.split(separator: " ").map { token in
+            // Untyped tokens are nonempty and contain no delimiter. Avoid
+            // constructing the inner split array on this common path.
+            if !token.utf8.contains(0x3A) {
+                let name = String(token)
+                return RuntimeABIParameter(name: name, type: name == "outThrown" ? .nullableIntptrPointer : .intptr)
+            }
             let parts = token.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
             let name = String(parts[0])
             guard !name.isEmpty else {
@@ -302,7 +307,7 @@ public extension RuntimeABISpec {
         abiReflectionFunctions.nt("__kk_kfunction_get_parameters", "handle"),
         abiReflectionFunctions.nt("__kk_kfunction_get_value_parameters", "handle"),
         abiReflectionFunctions.nt("__kk_kfunction_get_type", "handle"),
-        abiReflectionFunctions.th("__kk_kconstructor_create", "nameRaw arity returnTypeRaw fnPtr isPrimary visibilityRaw declaringClassRaw"),
+        abiReflectionFunctions.nt("__kk_kconstructor_create", "nameRaw arity returnTypeRaw fnPtr isPrimary visibilityRaw declaringClassRaw"),
         abiReflectionFunctions.nt("__kk_kconstructor_set_parameter_type", "constructorRaw index typeToken"),
         abiReflectionFunctions.nt("__kk_kconstructor_set_jvm_visibility", "constructorRaw visibilityOrdinal"),
     ]
@@ -339,10 +344,10 @@ private let abiNumericConversion = RuntimeABISectionBuilder("NumericConversion")
 private let coroutineABI = RuntimeABISectionBuilder("Coroutine")
 
 private let arraySpecialBridgeFunctions: [RuntimeABIFunctionSpec] = [
-    abiNumericConversion.th("kk_bits_to_double", "value", ret: .double),
-    abiNumericConversion.th("kk_bits_to_float", "value", ret: .float),
-    abiNumericConversion.th("kk_double_to_bits", "value:double"),
-    abiNumericConversion.th("kk_float_to_bits", "value:float"),
+    abiNumericConversion.nt("kk_bits_to_double", "value", ret: .double),
+    abiNumericConversion.nt("kk_bits_to_float", "value", ret: .float),
+    abiNumericConversion.nt("kk_double_to_bits", "value:double"),
+    abiNumericConversion.nt("kk_float_to_bits", "value:float"),
 ]
 
 private let minMaxFloatDoubleBridgeFunctions: [RuntimeABIFunctionSpec] = [
@@ -354,7 +359,7 @@ private let minMaxFloatDoubleBridgeFunctions: [RuntimeABIFunctionSpec] = [
 
 private let coroutineOnlyBridgeFunctions: [RuntimeABIFunctionSpec] = [
     coroutineABI.nt("__kk_flow_stopped"),
-    coroutineABI.th("kk_supervisor_scope_new"),
+    coroutineABI.nt("kk_supervisor_scope_new"),
 ]
 
 public extension RuntimeABISpec {
@@ -405,9 +410,6 @@ extension StdlibSurfaceSpec {
 extension StdlibSurfaceSpec {
     static let listHOFMembers: [StdlibSurfaceSpec] = [
         list("forEach", 1, "kk_list_forEach", returnStrategy: .unit, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .unit)),
-        list("firstNotNullOf", 1, "__kk_iterable_firstNotNullOf", returnStrategy: .any, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .nullableAny)),
-        list("firstNotNullOfOrNull", 1, "__kk_iterable_firstNotNullOfOrNull", returnStrategy: .nullableAny, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .nullableAny)),
-        list("maxOfOrNull", 1, "kk_list_maxOfOrNull", returnStrategy: .nullableAny, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .any)),
     ]
 }
 
@@ -417,12 +419,6 @@ extension StdlibSurfaceSpec {
 
 extension StdlibSurfaceSpec {
     static let sequenceHOFMembers: [StdlibSurfaceSpec] = [
-        sequence("map", 1, "kk_sequence_map", returnStrategy: .sequence, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .any)),
-        sequence("filter", 1, "kk_sequence_filter", returnStrategy: .sequence, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),
-        sequence("filterNot", 1, "kk_sequence_filterNot", returnStrategy: .sequence, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),
-        sequence("mapNotNull", 1, "kk_sequence_mapNotNull", returnStrategy: .sequence, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .nullableAny)),
-        sequence("flatMap", 1, "kk_sequence_flatMap", returnStrategy: .sequence, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .any)),
-        sequence("flatMapIndexed", 1, "kk_sequence_flatMapIndexed", returnStrategy: .sequence, lambdaExpectation: .indexedReceiverElement(argumentIndex: 0, returnStrategy: .any)),
         sequence("plus", 1, "kk_sequence_plus", returnStrategy: .sequence, lambdaExpectation: .none),
         sequence("plusElement", 1, "kk_sequence_plus_element", returnStrategy: .sequence, lambdaExpectation: .none),
         sequence("contains", 1, "kk_sequence_contains", returnStrategy: .boolean, lambdaExpectation: .none),
@@ -438,17 +434,11 @@ extension StdlibSurfaceSpec {
         sequence("maxOrNull", 0, "kk_sequence_maxOrNull", returnStrategy: .nullableAny, lambdaExpectation: .none),
         sequence("minOrNull", 0, "kk_sequence_minOrNull", returnStrategy: .nullableAny, lambdaExpectation: .none),
         sequence("none", 0, "kk_sequence_none", returnStrategy: .boolean, lambdaExpectation: .none),
-        sequence("none", 1, "kk_sequence_none", returnStrategy: .boolean, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),
         sequence("first", 0, "kk_sequence_first", returnStrategy: .receiverElement, lambdaExpectation: .none),
         sequence("firstOrNull", 0, "kk_sequence_firstOrNull", returnStrategy: .nullableReceiverElement, lambdaExpectation: .none),
         sequence("indexOfLast", 1, "kk_sequence_indexOfLast", returnStrategy: .int, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),
         sequence("indexOfFirst", 1, "kk_sequence_indexOfFirst", returnStrategy: .int, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),
         sequence("min", 0, "kk_sequence_min", returnStrategy: .any, lambdaExpectation: .none),
-        sequence("onEach", 1, "kk_sequence_onEach", returnStrategy: .sequence, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .unit)),
-        sequence("onEachIndexed", 1, "kk_sequence_onEachIndexed", returnStrategy: .sequence, lambdaExpectation: .indexedReceiverElement(argumentIndex: 0, returnStrategy: .unit)),
-        sequence("mapIndexed", 1, "kk_sequence_mapIndexed", returnStrategy: .sequence, lambdaExpectation: .indexedReceiverElement(argumentIndex: 0, returnStrategy: .any)),
-        sequence("mapIndexedNotNull", 1, "kk_sequence_mapIndexedNotNull", returnStrategy: .sequence, lambdaExpectation: .indexedReceiverElement(argumentIndex: 0, returnStrategy: .nullableAny)),
-        sequence("filterIndexed", 1, "kk_sequence_filterIndexed", returnStrategy: .sequence, lambdaExpectation: .indexedReceiverElement(argumentIndex: 0, returnStrategy: .boolean)),
         sequence("filterNotNull", 0, "kk_sequence_filterNotNull", returnStrategy: .sequence, lambdaExpectation: .none),
         sequence("requireNoNulls", 0, "kk_sequence_requireNoNulls", returnStrategy: .sequence, lambdaExpectation: .none),
         sequence("minus", 1, "kk_sequence_minus", returnStrategy: .sequence, lambdaExpectation: .none),

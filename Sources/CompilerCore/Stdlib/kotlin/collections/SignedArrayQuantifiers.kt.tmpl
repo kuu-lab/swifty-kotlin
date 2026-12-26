@@ -1,0 +1,52 @@
+//@ file SignedArrayQuantifiers Byte Short Int Long Float Double Boolean Char
+//@ header
+@file:kotlin.jvm.JvmName("ArraysKt")
+
+package kotlin.collections
+
+//@ body
+public fun {{T}}Array.any(): Boolean = this.size != 0
+
+public fun {{T}}Array.none(): Boolean = this.size == 0
+
+// The existing owned CharArray.any Java API accepts a covariant Boolean result.
+//@ only Char
+public inline fun {{T}}Array.any(predicate: ({{T}}) -> @kotlin.jvm.JvmWildcard Boolean): Boolean {
+//@ else
+public inline fun {{T}}Array.any(predicate: ({{T}}) -> @kotlin.jvm.JvmSuppressWildcards Boolean): Boolean {
+//@ end
+    var i = 0
+    while (i < this.size) {
+        if (predicate(this[i])) return true
+        i++
+    }
+    return false
+}
+
+public inline fun {{T}}Array.all(predicate: ({{T}}) -> @kotlin.jvm.JvmSuppressWildcards Boolean): Boolean {
+    var i = 0
+    while (i < this.size) {
+        if (!predicate(this[i])) return false
+        i++
+    }
+    return true
+}
+
+public inline fun {{T}}Array.none(predicate: ({{T}}) -> @kotlin.jvm.JvmSuppressWildcards Boolean): Boolean {
+    var i = 0
+    while (i < this.size) {
+        if (predicate(this[i])) return false
+        i++
+    }
+    return true
+}
+
+public inline fun {{T}}Array.count(predicate: ({{T}}) -> @kotlin.jvm.JvmSuppressWildcards Boolean): Int {
+    var count = 0
+    var i = 0
+    while (i < this.size) {
+        if (predicate(this[i])) count++
+        i++
+    }
+    return count
+}

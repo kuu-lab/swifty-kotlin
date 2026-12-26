@@ -11,6 +11,22 @@ on:
   schedule:
     - cron: '0 19 * * *'
   workflow_dispatch:
+    inputs:
+      native_stdlib_benchmark:
+        description: 'Optional extra Native-only full stdlib measurement (uses release compiler; adds runtime)'
+        type: choice
+        default: 'off'
+        options:
+          - 'off'
+          - cli-default-timed
+          - cli-default-untimed
+          - jobs8-timed
+          - jobs8-codegen-parallel-timed
+          - jobs8-codegen2-timed
+      jvm_stdlib_worker_diagnostic:
+        description: 'Compare untimed JVM stdlib jobs=1 and jobs=4 on one release compiler (extra diagnostic job)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,7 +38,9 @@ env:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A scheduled run and a manual retry on the same ref share this group.
+  # Let the active verification finish; keep one active run per ref.
+  cancel-in-progress: false
 
 jobs:
   lean-proofs:
@@ -129,13 +147,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
-      # Keep nightly's full incremental build cache separate from the CAS
-      # consumed by pull_request and merge_group jobs.
-      - name: Publish Swift compilation CAS for CI
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && github.ref == 'refs/heads/master' }}
-        uses: ./.github/actions/setup-swift-compilation-cache
-        with:
-          publish: "true"
 
   verify-core:
     name: Verification 1/5 (CompilerCore and Smoke, shard ${{ matrix.shard_label }}/8)
@@ -203,6 +214,7 @@ jobs:
           test -d .build
           mkdir -p "$SWIFT_CAS_PATH"
       - name: Configure CompilerCore test parallelism
+        id: core-test-setup
         run: |
           worker_count="$(sysctl -n hw.logicalcpu 2>/dev/null || getconf _NPROCESSORS_ONLN)"
           if ! [[ "$worker_count" =~ ^[1-9][0-9]*$ ]]; then
@@ -220,6 +232,7 @@ jobs:
         if: matrix.shard_index == 0
         run: bash Scripts/swift_test.sh --skip-build --filter '^CompilerCoreTests\.SmokeTests/' $SWIFT_XSWIFTC_FLAGS
       - name: Run CompilerCoreTests method shard with strict concurrency warnings
+        if: ${{ !cancelled() && steps.core-test-setup.outcome == 'success' }}
         run: |
           bash Scripts/shard_swift_tests.sh \
             --mode dynamic --list-filter '^Compiler(Core(Frontend|Sema|KIRLowering)?|ProcessSupport)Tests\.' \
@@ -228,12 +241,13 @@ jobs:
             --shard-index "${{ matrix.shard_index }}" --shard-count 8 \
             -- $SWIFT_XSWIFTC_FLAGS
       - name: Run GoldenHarness full inventory gate
-        if: matrix.shard_index == 0
+        if: ${{ !cancelled() && steps.core-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: |
           bash Scripts/swift_test.sh --skip-build --no-parallel \
             --filter '^CompilerCoreTests\.GoldenHarnessInventoryTests/' \
             $SWIFT_XSWIFTC_FLAGS
       - name: Run CompilerCore golden batch shard
+        if: ${{ !cancelled() && steps.core-test-setup.outcome == 'success' }}
         env:
           KSWIFTK_GOLDEN_SHARD_INDEX: ${{ matrix.shard_index }}
           KSWIFTK_GOLDEN_SHARD_COUNT: 8
@@ -242,7 +256,7 @@ jobs:
             --filter '^CompilerCoreTests\.Golden(Diagnostics|Lexer|Parser|Sema)GoldenTests/' \
             $SWIFT_XSWIFTC_FLAGS
       - name: Run CompilerCore frontend benchmarks separately
-        if: matrix.shard_index == 0
+        if: ${{ !cancelled() && steps.core-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: |
           bash Scripts/swift_test.sh --skip-build --no-parallel \
             --filter '^CompilerCoreTests\.FrontendParallelBenchmarkTests/' \
@@ -252,6 +266,8 @@ jobs:
         if: ${{ !cancelled() && matrix.shard_index == 0 && steps.extract-debug-tests.outcome == 'success' }}
       - name: Compare the Lean parser and run Sema regressions
         if: ${{ !cancelled() && steps.setup-lean-oracle.outcome == 'success' }}
+        env:
+          LEAN_CHECK_VERIFY_DISCOVERY: "1"
         run: LEAN_CHECK_SCOPE=all bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS
       - name: Reproduce hints
         if: always()
@@ -272,7 +288,7 @@ jobs:
             fi
             echo "KSWIFTK_GOLDEN_SHARD_INDEX=${{ matrix.shard_index }} KSWIFTK_GOLDEN_SHARD_COUNT=8 SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 bash Scripts/swift_test.sh --skip-build --filter '^CompilerCoreTests\\.Golden(Diagnostics|Lexer|Parser|Sema)GoldenTests/' $SWIFT_XSWIFTC_FLAGS"
             if [[ "${{ matrix.shard_index }}" == "0" ]]; then
-              echo "LEAN_CHECK_SCOPE=all SWIFT_BUILD_SYSTEM=native bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS"
+              echo "LEAN_CHECK_SCOPE=all LEAN_CHECK_VERIFY_DISCOVERY=1 SWIFT_BUILD_SYSTEM=native bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS"
             fi
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -361,6 +377,7 @@ jobs:
           distribution: temurin
           java-version: "21"
       - name: Install Kotlin for JVM interoperability tests
+        id: backend-test-setup
         uses: ./.github/actions/setup-kotlinc
       # JVMBackendTests is one very large suite, so static suite-level sharding
       # leaves all its methods on one runner. Discover and partition exact IDs.
@@ -372,19 +389,22 @@ jobs:
             --shard-index "${{ matrix.shard_index }}" --shard-count 8 \
             -- $SWIFT_XSWIFTC_FLAGS
       - name: Run RuntimeTests (serialized, chunked) with strict concurrency warnings
-        if: matrix.shard_index == 0
+        if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: |
           bash Scripts/shard_swift_tests.sh \
-            --mode static --tests-dir Tests/RuntimeTests --target-prefix RuntimeTests \
+            --mode static --require-matches --tests-dir Tests/RuntimeTests --exclude-subdirectory Parallel --target-prefix RuntimeTests \
             -- --no-parallel $SWIFT_XSWIFTC_FLAGS
-      - name: Run RuntimeTestsParallel with strict concurrency warnings
-        if: matrix.shard_index == 0
-        run: bash Scripts/swift_test.sh --skip-build --filter '^RuntimeTestsParallel\.' $SWIFT_XSWIFTC_FLAGS
+      - name: Run RuntimeTests parallel cohort with strict concurrency warnings
+        if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
+        run: |
+          bash Scripts/shard_swift_tests.sh \
+            --mode static --require-matches --tests-dir Tests/RuntimeTests/Parallel --target-prefix RuntimeTests \
+            -- $SWIFT_XSWIFTC_FLAGS
       - name: Run KSwiftKCLITests with strict concurrency warnings
-        if: matrix.shard_index == 0
+        if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: bash Scripts/swift_test.sh --skip-build --filter '^KSwiftKCLITests\.' $SWIFT_XSWIFTC_FLAGS
       - name: Run LSPServerTests with strict concurrency warnings
-        if: matrix.shard_index == 0
+        if: ${{ !cancelled() && steps.backend-test-setup.outcome == 'success' && matrix.shard_index == 0 }}
         run: bash Scripts/swift_test.sh --skip-build --filter '^LSPServerTests\.' $SWIFT_XSWIFTC_FLAGS
       - name: Reproduce hints
         if: always()
@@ -396,8 +416,8 @@ jobs:
             echo 'KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=native SWIFT_ENABLE_COMPILE_CACHE=1 bash Scripts/build_swift_tests.sh -j "$worker_count" $SWIFT_XSWIFTC_FLAGS'
             echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/shard_swift_tests.sh --mode dynamic --require-matches --continue-on-failure --list-filter '^CompilerBackendTests\\.' --target-prefix CompilerBackendTests --shard-index ${{ matrix.shard_index }} --shard-count 8 -- $SWIFT_XSWIFTC_FLAGS"
             if [[ "${{ matrix.shard_index }}" == "0" ]]; then
-              echo 'SWIFT_BUILD_SYSTEM=native SWIFT_TEST_BUILD_JOBS="$worker_count" bash Scripts/shard_swift_tests.sh --mode static --tests-dir Tests/RuntimeTests --target-prefix RuntimeTests -- --no-parallel $SWIFT_XSWIFTC_FLAGS'
-              echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --filter '^RuntimeTestsParallel\\.' $SWIFT_XSWIFTC_FLAGS"
+              echo 'SWIFT_BUILD_SYSTEM=native SWIFT_TEST_BUILD_JOBS="$worker_count" bash Scripts/shard_swift_tests.sh --mode static --require-matches --tests-dir Tests/RuntimeTests --exclude-subdirectory Parallel --target-prefix RuntimeTests -- --no-parallel $SWIFT_XSWIFTC_FLAGS'
+              echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/shard_swift_tests.sh --mode static --require-matches --tests-dir Tests/RuntimeTests/Parallel --target-prefix RuntimeTests -- $SWIFT_XSWIFTC_FLAGS"
               echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --filter '^KSwiftKCLITests\\.' $SWIFT_XSWIFTC_FLAGS"
               echo "SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 SWIFT_TEST_BUILD_JOBS=\"\$worker_count\" bash Scripts/swift_test.sh --skip-build --filter '^LSPServerTests\\.' $SWIFT_XSWIFTC_FLAGS"
             fi
@@ -434,24 +454,62 @@ jobs:
       - name: Build release kswiftc
         env:
           SWIFT_BUILD_JOBS: "4"
-          SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
+          SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency -Xswiftc -gline-tables-only -Xcc -gline-tables-only -Xlinker --compress-debug-sections=zstd
         run: swift build -c release --product kswiftc -j "$SWIFT_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
-      - name: Build packaged stdlib artifacts
+      - name: Build packaged Native stdlib
         run: |
           release_bin_dir="$(swift build -c release --show-bin-path)"
           mkdir -p "$release_bin_dir/wasm-stdlib"
           "$release_bin_dir/kswiftc" --stdlib-only --emit library \
             -o "$release_bin_dir/KSwiftKStdlib.kklib"
+      - name: Build packaged Wasm stdlib
+        run: |
+          release_bin_dir="$(swift build -c release --show-bin-path)"
           "$release_bin_dir/kswiftc" --target wasm32-wasi --stdlib-only --emit library \
             -o "$release_bin_dir/wasm-stdlib/KSwiftKStdlib.kklib"
           test -f "$release_bin_dir/KSwiftKStdlib.kklib/manifest.json"
           test -f "$release_bin_dir/wasm-stdlib/KSwiftKStdlib.kklib/manifest.json"
+      # Deliberately extra and opt-in only: keep the packaged Native and
+      # Wasm producer steps above unchanged. Measure before stripping kswiftc.
+      - name: Measure Native stdlib (manual opt-in)
+        id: native_stdlib_benchmark
+        if: github.event_name == 'workflow_dispatch' && inputs.native_stdlib_benchmark != '' && inputs.native_stdlib_benchmark != 'off'
+        continue-on-error: true
+        env:
+          NATIVE_STDLIB_BENCHMARK_MODE: ${{ inputs.native_stdlib_benchmark }}
+        run: |
+          release_bin_dir="$(swift build -c release --show-bin-path)"
+          benchmark_dir="$RUNNER_TEMP/native-stdlib-benchmark-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          if bash Scripts/benchmark_nightly_native_stdlib.sh "$NATIVE_STDLIB_BENCHMARK_MODE" "$release_bin_dir" "$benchmark_dir"; then
+            echo "Native stdlib benchmark ($NATIVE_STDLIB_BENCHMARK_MODE): success; see measurement artifact." >> "$GITHUB_STEP_SUMMARY"
+          else
+            status=$?
+            echo "Native stdlib benchmark ($NATIVE_STDLIB_BENCHMARK_MODE): failed (exit $status); see measurement artifact when available." >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          fi
+      - name: Upload Native stdlib benchmark receipt
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.native_stdlib_benchmark != '' && inputs.native_stdlib_benchmark != 'off' && steps.native_stdlib_benchmark.outcome != 'skipped'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-stdlib-benchmark-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/native-stdlib-benchmark-${{ github.run_id }}-${{ github.run_attempt }}/receipt.json
+            ${{ runner.temp }}/native-stdlib-benchmark-${{ github.run_id }}-${{ github.run_attempt }}/stdout.log
+            ${{ runner.temp }}/native-stdlib-benchmark-${{ github.run_id }}-${{ github.run_attempt }}/stderr.log
+          if-no-files-found: warn
+          retention-days: 30
       - name: Package release compiler and resources
         run: |
           archive_name="kswiftc-release.tar.zst"
           archive_path="$RUNNER_TEMP/$archive_name"
           release_bin_dir="$(swift build -c release --show-bin-path)"
           test -x "$release_bin_dir/kswiftc"
+          if command -v llvm-strip >/dev/null 2>&1; then
+            llvm-strip --strip-debug "$release_bin_dir/kswiftc"
+          elif command -v strip >/dev/null 2>&1; then
+            strip --strip-debug "$release_bin_dir/kswiftc"
+          fi
           tar -I 'zstd -T0 -1' -cf "$archive_path" -C "$release_bin_dir" .
           (
             cd "$RUNNER_TEMP"
@@ -624,18 +682,83 @@ jobs:
           DIFF_RUN_TIMEOUT: "30"
         run: bash Scripts/diff_kotlinc.sh Scripts/diff_cases
 
+  # Opt-in diagnostic, independent of the normal JVM gate. Both worker counts
+  # use the very same verified release artifact and runner; neither result can
+  # substitute for the normal JVM diff lane.
+  diagnose-jvm-stdlib-workers:
+    name: Diagnose JVM stdlib frontend worker counts
+    if: github.event_name == 'workflow_dispatch' && inputs.jvm_stdlib_worker_diagnostic
+    needs: build-release-kswiftc
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Swift
+        uses: ./.github/actions/setup-swift
+        with:
+          swift-version: "6.3"
+      - name: Setup Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Download release compiler artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kswiftc-release-${{ github.run_id }}
+          path: ${{ runner.temp }}/jvm-worker-release-artifact
+      - name: Verify and extract release compiler artifact
+        run: |
+          artifact_dir="$RUNNER_TEMP/jvm-worker-release-artifact"
+          install_dir="$RUNNER_TEMP/jvm-worker-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          (
+            cd "$artifact_dir"
+            sha256sum --check kswiftc-release.tar.zst.sha256
+          )
+          mkdir "$install_dir"
+          tar -I zstd -xf "$artifact_dir/kswiftc-release.tar.zst" -C "$install_dir"
+          test -x "$install_dir/kswiftc"
+          echo "JVM_WORKER_RELEASE_DIR=$install_dir" >> "$GITHUB_ENV"
+          echo "JVM_WORKER_RELEASE_SHA256=$(cut -d ' ' -f 1 "$artifact_dir/kswiftc-release.tar.zst.sha256")" >> "$GITHUB_ENV"
+      - name: Record toolchain versions
+        run: |
+          swift --version
+          java -version
+          nproc
+      - name: Compare ordinary JVM stdlib jobs 1 and 4
+        id: worker_diagnostic
+        run: |
+          diagnostic_dir="$RUNNER_TEMP/jvm-worker-diagnostic-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          python3 Scripts/diagnose_jvm_stdlib_workers.py \
+            --release-bin-dir "$JVM_WORKER_RELEASE_DIR" \
+            --archive-sha256 "$JVM_WORKER_RELEASE_SHA256" \
+            --output-dir "$diagnostic_dir"
+      - name: Upload JVM worker diagnostic receipts
+        if: always() && (steps.worker_diagnostic.outcome == 'success' || steps.worker_diagnostic.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jvm-worker-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/jvm-worker-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}/receipt.json
+            ${{ runner.temp }}/jvm-worker-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}/jobs*/receipt.json
+            ${{ runner.temp }}/jvm-worker-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}/jobs*/*.log
+          if-no-files-found: error
+          retention-days: 30
+
   # WASM backend lane: marked cases (`// DIFF_WASM`) are compiled with
   # kswiftc --target wasm32-wasi and executed under both WASI engines
   # (node:wasi and wasmtime), still diffed against the kotlinc/JVM reference.
   verify-wasm:
-    name: kotlinc Diff (WASM backend, ${{ matrix.engine }})
+    name: kotlinc Diff (WASM backend, ${{ matrix.engine }}, ${{ matrix.optimization }})
     needs: build-release-kswiftc
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         engine: [node, wasmtime]
+        optimization: [O0, O2]
     env:
       KOTLIN_VERSION: "2.4.20"
       KOTLIN_COMPILER_SHA256: "59e9ca74c7904ef2c122b12114937673ccce68de820a663f0ed66ccf8799e0b7"
@@ -713,7 +836,19 @@ jobs:
         env:
           DIFF_BACKEND: wasm
           DIFF_ENGINE: ${{ matrix.engine }}
+          DIFF_KSWIFTC_FLAGS: "-${{ matrix.optimization }}"
           DIFF_COMPILE_TIMEOUT: "600"
           DIFF_RUN_TIMEOUT: "60"
           DIFF_WASM_STDLIB: ${{ runner.temp }}/kswiftc-release/wasm-stdlib/KSwiftKStdlib.kklib
-        run: bash Scripts/diff_kotlinc.sh Scripts/diff_cases
+        run: |
+          {
+            echo "## WASI differential lane"
+            echo "- Consumer engine: $DIFF_ENGINE"
+            echo "- Consumer optimization flags: $DIFF_KSWIFTC_FLAGS"
+            echo "- Producer: packaged Wasm stdlib (compiler-default optimization, O0)"
+            echo "- Release archive checksum (verified during extraction):"
+            cat "$RUNNER_TEMP/kswiftc-release-artifact/kswiftc-release.tar.zst.sha256"
+            echo "- Wasm stdlib manifest checksum:"
+            sha256sum "$DIFF_WASM_STDLIB/manifest.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+          bash Scripts/diff_kotlinc.sh Scripts/diff_cases

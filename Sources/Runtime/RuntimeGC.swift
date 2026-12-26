@@ -527,17 +527,28 @@ func runtimeClearThreadPendingGCRootsLocked(threadID: ObjectIdentifier, state: i
     }
 }
 
+private extension GCState {
+    @inline(__always)
+    borrowing func trackedHeapFields<Element>(
+        _ values: [Element], rawValue: (Element) -> Int?
+    ) -> [Int: UInt] {
+        var fields: [Int: UInt] = [:]
+        for (index, value) in values.enumerated() {
+            guard let raw = rawValue(value) else { continue }
+            let key = UInt(bitPattern: raw)
+            if heapObjects[key] != nil || objectPointers.contains(key) {
+                fields[index] = key
+            }
+        }
+        return fields
+    }
+}
+
 func runtimeRecordCoroutineHeapRootsLocked(
     _ values: [Int], storage: RuntimeCoroutineRootStorage, state: inout GCState
 ) {
     let storageID = ObjectIdentifier(storage)
-    var fields: [Int: UInt] = [:]
-    for (index, raw) in values.enumerated() {
-        let key = UInt(bitPattern: raw)
-        if state.heapObjects[key] != nil || state.objectPointers.contains(key) {
-            fields[index] = key
-        }
-    }
+    let fields = state.trackedHeapFields(values, rawValue: { $0 })
     if fields.isEmpty {
         state.retainedCoroutineHeapFields.removeValue(forKey: storageID)
     } else {
@@ -581,6 +592,10 @@ func recordRetainedBoxManagedHeapFieldsLocked(_ box: AnyObject, owner: UInt, sta
         if state.heapObjects[capture] != nil || state.objectPointers.contains(capture) {
             state.retainedObjectHeapFields[owner] = [-1: capture]
         }
+    } else if let sequence = box as? RuntimeSequenceBox {
+        recordDelegatedSequenceReferencesLocked(sequence.delegatedSourceReferences, owner: owner, state: &state)
+    } else if let iterator = box as? RuntimeSequenceIteratorBox {
+        recordDelegatedSequenceReferencesLocked(iterator.delegatedSourceReferences, owner: owner, state: &state)
     } else if let pair = box as? RuntimePairBox {
         recordRetainedBoxManagedHeapValuesLocked(
             [pair.firstValue, pair.secondValue], owner: owner, state: &state
@@ -616,17 +631,21 @@ func recordRetainedBoxManagedHeapFieldsLocked(_ box: AnyObject, owner: UInt, sta
     }
 }
 
+private func recordDelegatedSequenceReferencesLocked(
+    _ references: [Int], owner: UInt, state: inout GCState
+) {
+    let fields = state.trackedHeapFields(references, rawValue: { $0 })
+    if fields.isEmpty {
+        state.retainedObjectHeapFields.removeValue(forKey: owner)
+    } else {
+        state.retainedObjectHeapFields[owner] = fields
+    }
+}
+
 private func recordRetainedBoxManagedHeapValuesLocked(
     _ values: [RuntimeValue], owner: UInt, state: inout GCState
 ) {
-    var fields: [Int: UInt] = [:]
-    for (index, value) in values.enumerated() {
-        guard let raw = value.childReferenceRawValue else { continue }
-        let child = UInt(bitPattern: raw)
-        if state.heapObjects[child] != nil || state.objectPointers.contains(child) {
-            fields[index] = child
-        }
-    }
+    let fields = state.trackedHeapFields(values, rawValue: { $0.childReferenceRawValue })
     if fields.isEmpty {
         state.retainedObjectHeapFields.removeValue(forKey: owner)
     } else {
@@ -862,7 +881,7 @@ private let runtimeGCDefaultMainThreadFinalizerBatchSize = 100
 private let runtimeGCDefaultMainThreadFinalizerMaxTimeInTaskNs = 10_000_000
 private let runtimeGCDefaultMainThreadFinalizerMinTimeBetweenTasksNs = 0
 
-private final class RuntimeGCTuningState: @unchecked Sendable {
+final class RuntimeGCTuningState: @unchecked Sendable {
     private let lock = NSLock()
     private var targetHeapBytes = runtimeGCDefaultTargetHeapBytes
     private var targetHeapUtilization = 0.5
@@ -874,87 +893,69 @@ private final class RuntimeGCTuningState: @unchecked Sendable {
     private var mainThreadFinalizerProcessorMaxTimeInTaskNs = runtimeGCDefaultMainThreadFinalizerMaxTimeInTaskNs
     private var mainThreadFinalizerProcessorMinTimeBetweenTasksNs = runtimeGCDefaultMainThreadFinalizerMinTimeBetweenTasksNs
 
-    func currentTargetHeapBytes() -> Int {
+    private func withLock<R>(_ body: () -> R) -> R {
         lock.lock()
         defer { lock.unlock() }
-        return targetHeapBytes
+        return body()
+    }
+
+    func currentTargetHeapBytes() -> Int {
+        withLock { targetHeapBytes }
     }
 
     func setTargetHeapBytes(_ value: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        targetHeapBytes = value
+        withLock { targetHeapBytes = value }
     }
 
     func currentTargetHeapUtilization() -> Double {
-        lock.lock()
-        defer { lock.unlock() }
-        return targetHeapUtilization
+        withLock { targetHeapUtilization }
     }
 
     func setTargetHeapUtilization(_ value: Double) {
-        lock.lock()
-        defer { lock.unlock() }
-        targetHeapUtilization = value
+        withLock { targetHeapUtilization = value }
     }
 
     func currentMaxHeapBytes() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return maxHeapBytes
+        withLock { maxHeapBytes }
     }
 
     func setMaxHeapBytes(_ value: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        maxHeapBytes = value
+        withLock { maxHeapBytes = value }
     }
 
     func reset() {
-        lock.lock()
-        defer { lock.unlock() }
-        targetHeapBytes = runtimeGCDefaultTargetHeapBytes
-        targetHeapUtilization = 0.5
-        maxHeapBytes = max(
-            runtimeGCDefaultTargetHeapBytes,
-            Int(clamping: ProcessInfo.processInfo.physicalMemory)
-        )
+        withLock {
+            targetHeapBytes = runtimeGCDefaultTargetHeapBytes
+            targetHeapUtilization = 0.5
+            maxHeapBytes = max(
+                runtimeGCDefaultTargetHeapBytes,
+                Int(clamping: ProcessInfo.processInfo.physicalMemory)
+            )
+        }
     }
 
     func currentMainThreadFinalizerProcessorBatchSize() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return mainThreadFinalizerProcessorBatchSize
+        withLock { mainThreadFinalizerProcessorBatchSize }
     }
 
     func setMainThreadFinalizerProcessorBatchSize(_ value: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        mainThreadFinalizerProcessorBatchSize = value
+        withLock { mainThreadFinalizerProcessorBatchSize = value }
     }
 
     func currentMainThreadFinalizerProcessorMaxTimeInTaskNs() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return mainThreadFinalizerProcessorMaxTimeInTaskNs
+        withLock { mainThreadFinalizerProcessorMaxTimeInTaskNs }
     }
 
     func setMainThreadFinalizerProcessorMaxTimeInTaskNs(_ value: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        mainThreadFinalizerProcessorMaxTimeInTaskNs = value
+        withLock { mainThreadFinalizerProcessorMaxTimeInTaskNs = value }
     }
 
     func currentMainThreadFinalizerProcessorMinTimeBetweenTasksNs() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return mainThreadFinalizerProcessorMinTimeBetweenTasksNs
+        withLock { mainThreadFinalizerProcessorMinTimeBetweenTasksNs }
     }
 
     func setMainThreadFinalizerProcessorMinTimeBetweenTasksNs(_ value: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        mainThreadFinalizerProcessorMinTimeBetweenTasksNs = value
+        withLock { mainThreadFinalizerProcessorMinTimeBetweenTasksNs = value }
     }
 }
 
@@ -2040,12 +2041,7 @@ func performMarkAndSweepLocked(state: inout GCState, threadLocalValues: [UInt: [
             stats.keptCount += 1
             stats.memoryUsageAfterBytes &+= Int64(object.byteCount)
         } else {
-            let tokens = state.foreignResources.compactMap { $0.value.owner == key ? $0.key : nil }
-            for token in tokens {
-                if let lease = state.foreignResources.removeValue(forKey: token) {
-                    state.retiredForeignResources.append(lease)
-                }
-            }
+            state.retireForeignResources(ownedBy: key)
             removeRuntimeObjectMetadata(forObjectKey: key)
             runtimeForgetFrozenObject(Int(bitPattern: key))
             object.pointer.deallocate()
@@ -2066,12 +2062,7 @@ func performMarkAndSweepLocked(state: inout GCState, threadLocalValues: [UInt: [
         state.retainedObjectHeapFields.removeValue(forKey: key)
         state.tracedObjectReferences.removeValue(forKey: key)
         state.tracedResultGenerations.removeValue(forKey: key)
-        let tokens = state.foreignResources.compactMap { $0.value.owner == key ? $0.key : nil }
-        for token in tokens {
-            if let lease = state.foreignResources.removeValue(forKey: token) {
-                state.retiredForeignResources.append(lease)
-            }
-        }
+        state.retireForeignResources(ownedBy: key)
         removeRuntimeObjectMetadata(forObjectKey: key)
         runtimeForgetFrozenObject(Int(bitPattern: pointer))
         unregisterActiveWorker(handle: Int(bitPattern: pointer))
