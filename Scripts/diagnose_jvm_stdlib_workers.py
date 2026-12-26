@@ -16,6 +16,9 @@ import time
 from benchmark_native_stdlib import file_identity, tree_identity
 
 
+TERMINATION_GRACE_SECONDS = 10
+
+
 def capture(command, stdout_path, stderr_path, env, timeout):
     started = time.monotonic()
     result = {"argv": [str(value) for value in command], "stdout": stdout_path.name,
@@ -32,14 +35,20 @@ def capture(command, stdout_path, stderr_path, env, timeout):
                         os.killpg(child.pid, signal.SIGTERM)
                     except ProcessLookupError:
                         pass
-                    try:
-                        result["exit_code"] = child.wait(timeout=10)
-                    except subprocess.TimeoutExpired:
+                    else:
+                        # start_new_session gives this capture its own process
+                        # group. Keep its leader unreaped during the grace
+                        # period: even if it exits promptly, descendants may
+                        # survive TERM, and its PID must not be recycled before
+                        # we finish signalling that group.
                         try:
-                            os.killpg(child.pid, signal.SIGKILL)
-                        except ProcessLookupError:
-                            pass
-                        result["exit_code"] = child.wait()
+                            time.sleep(TERMINATION_GRACE_SECONDS)
+                        finally:
+                            try:
+                                os.killpg(child.pid, signal.SIGKILL)
+                            except ProcessLookupError:
+                                pass
+                    result["exit_code"] = child.wait()
         except OSError as error:
             result["launch_error"] = str(error)
     result["wall_seconds"] = time.monotonic() - started

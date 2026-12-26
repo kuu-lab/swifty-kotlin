@@ -4,6 +4,49 @@ import TestStdlibCache
 import Testing
 
 @Suite
+struct BottomVarargParameterTypeTests {
+    @Test(arguments: [
+        "fun probe(vararg x: Nothing) {}",
+        "fun probe(vararg x: Nothing?) {}",
+        "typealias N = Nothing; fun probe(vararg x: N) {}",
+        "fun <T : Nothing?> probe(vararg x: T) {}",
+        "fun <U : Nothing?, T : U> probe(vararg x: T) {}",
+        "fun <T : Nothing?> probe(vararg x: T & Any) {}",
+        "class C(vararg val x: Nothing)",
+        "class C { constructor(vararg x: Nothing) {} }",
+        "class C { fun probe(vararg x: Nothing?) {} }",
+        "interface C { fun probe(vararg x: Nothing) }",
+        "fun outer() { fun probe(vararg x: Nothing) {} }",
+    ])
+    func bottomBoundVarargParametersAreRejected(source: String) throws {
+        let ctx = try semaContext(from: source, expecting: [.error("KSWIFTK-SEMA-FORBIDDEN-VARARG-TYPE", atLeast: true)],
+                                  includeStdlib: false)
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-FORBIDDEN-VARARG-TYPE")
+        #expect(diagnostics.count == 1)
+        let range = try #require(diagnostics.first?.primaryRange)
+        #expect(ctx.sourceManager.slice(range) == "vararg")
+    }
+
+    @Test
+    func ordinaryVarargsAndExplicitSuppressionStayAccepted() throws {
+        let ctx = try semaContext(from: """
+        fun unit(vararg x: Unit) {}
+        fun nullableUnit(vararg x: Unit?) {}
+        fun <T> generic(vararg x: T) {}
+        fun <T : Any> bounded(vararg x: T) {}
+        fun array(vararg x: Array<Nothing>) {}
+        fun direct(x: Nothing) {}
+        fun directNullable(x: Nothing?) {}
+        class Good(vararg val x: String)
+        @Suppress("FORBIDDEN_VARARG_PARAMETER_TYPE")
+        fun suppressed(vararg x: Nothing) {}
+        """, includeStdlib: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-FORBIDDEN-VARARG-TYPE").isEmpty)
+    }
+}
+
+@Suite
 struct VarargTrailingLambdaResolutionTests {
     @Test(arguments: [
         "build { value = 17 }", "build(1) { value = 23 }",
