@@ -1,3 +1,4 @@
+import ParserProofs.Runtime.FrontendLiteralsRuntime
 import ParserProofs.FrontendLiterals
 import ParserProofs.ConstantEvaluationPlans
 import ParserProofs.PlatformInterop
@@ -392,4 +393,28 @@ end ParserProofs.Tests.TemplateScan
 
 end
 
+end
+
+section
+namespace ParserProofs.Tests.SharedBracketScanner
+
+open TypeArguments.FFI
+
+private def traceElement (input : Input) (index : Nat) : StateM (List Nat) BracketResult := do
+  modify fun seen => seen ++ [index]
+  pure (identifierElement input index)
+
+private def traceScan (kinds : List Kind) (start fuel : Nat) : BracketResult × List Nat :=
+  let input := bracketInput kinds
+  (scanBracket (m := StateM (List Nat)) input (traceElement input) start fuel).run []
+
+#guard decide (traceScan [.closeBracket] 0 2 = (⟨true, 1⟩, []))
+#guard decide (traceScan [.identifier, .comma, .identifier, .closeBracket] 0 5 = (⟨true, 4⟩, [0, 2]))
+#guard decide (traceScan [.identifier, .comma, .identifier, .closeBracket] 0 1 = (⟨false, 2⟩, [0]))
+#guard decide (traceScan [.identifier, .identifier, .closeBracket] 0 4 = (⟨false, 1⟩, [0]))
+#guard decide (traceScan [.comma, .closeBracket] 0 3 = (⟨false, 0⟩, [0]))
+#guard decide (traceScan [.identifier] 0 0 = (⟨false, 0⟩, []))
+#guard decide (traceScan [.identifier] 1 2 = (⟨false, 1⟩, []))
+
+end ParserProofs.Tests.SharedBracketScanner
 end
