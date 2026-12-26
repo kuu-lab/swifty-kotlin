@@ -975,24 +975,6 @@ extension CallLowerer {
         // signed reinterpretation against 5. Route unsigned operands through the
         // dedicated kk_op_u{lt,le,gt,ge} entry points, which compare the raw bit
         // pattern via UInt(bitPattern:) instead.
-        switch op {
-        case .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
-            let unsignedTypeID = arena.exprType(lhsID) ?? sema.bindings.exprTypes[lhs]
-                              ?? arena.exprType(rhsID) ?? sema.bindings.exprTypes[rhs]
-            if let typeID = unsignedTypeID, sema.types.isUnsigned(typeID) {
-                let suffix: String = switch op {
-                case .lessThan: "ult"
-                case .lessOrEqual: "ule"
-                case .greaterThan: "ugt"
-                case .greaterOrEqual: "uge"
-                default: fatalError("Unreachable: switch only reached for relational ops")
-                }
-                instructions.append(.call(callee: interner.intern("kk_op_\(suffix)"), arguments: [lhsID, rhsID], result: result, canThrow: false))
-                return result
-            }
-        default:
-            break
-        }
         // Unsigned-aware path for UInt/ULong/UByte/UShort division and
         // remainder. The kk_op_div/kk_op_mod path below (reached via
         // the .divide/.modulo cases further down) performs plain signed Int64
@@ -1005,21 +987,27 @@ extension CallLowerer {
         // check a single isUnsigned test. kk_op_udiv/kk_op_urem reinterpret both
         // operands via UInt(bitPattern:) and still throw ArithmeticException on
         // zero divisor via outThrown, matching kk_op_div/kk_op_mod.
-        switch op {
-        case .divide, .modulo:
+        let unsignedCallee: String? = switch op {
+        case .lessThan: "kk_op_ult"
+        case .lessOrEqual: "kk_op_ule"
+        case .greaterThan: "kk_op_ugt"
+        case .greaterOrEqual: "kk_op_uge"
+        case .divide: "kk_op_udiv"
+        case .modulo: "kk_op_urem"
+        default: nil
+        }
+        if let unsignedCallee {
             let unsignedTypeID = arena.exprType(lhsID) ?? sema.bindings.exprTypes[lhs]
                               ?? arena.exprType(rhsID) ?? sema.bindings.exprTypes[rhs]
             if let typeID = unsignedTypeID, sema.types.isUnsigned(typeID) {
                 instructions.append(.call(
-                    callee: interner.intern(op == .divide ? "kk_op_udiv" : "kk_op_urem"),
+                    callee: interner.intern(unsignedCallee),
                     arguments: [lhsID, rhsID],
                     result: result,
                     canThrow: false
                 ))
                 return result
             }
-        default:
-            break
         }
         if let runtimeCallee = driver.callSupportLowerer.builtinBinaryRuntimeCallee(for: op, interner: interner) {
             instructions.append(
