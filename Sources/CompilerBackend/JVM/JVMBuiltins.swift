@@ -249,7 +249,8 @@ enum JVMBuiltins {
         let stringCompanion = try companion("String")
         root.declaration("kotlin/String", supertypes: [root.type("kotlin/CharSequence"), root.type("kotlin/Comparable", [root.type("kotlin/String")])], functions: [root.function("plus", root.type("kotlin/String"), [("other", root.type("kotlin/Any", nullable: true))], flags: 262), root.function("subSequence", root.type("kotlin/CharSequence"), [("startIndex", int), ("endIndex", int)], flags: 6)],
                          constructor: [], nestedClasses: stringCompanion.map { [$0] } ?? [], companion: stringCompanion)
-        root.declaration("kotlin/Array", parameters: [("T", 2)], supertypes: [any], functions: [root.function("get", root.parameterType(0), [("index", int)], flags: 294), root.function("set", root.type("kotlin/Unit"), [("index", int), ("value", root.parameterType(0))], flags: 294), root.function("iterator", root.type("kotlin/collections/Iterator", [root.parameterType(0)]), flags: 262)], properties: [root.property("size", int)])
+        root.declaration("kotlin/Array", parameters: [("T", 2)], supertypes: [any], functions: [root.function("get", root.parameterType(0), [("index", int)], flags: 294), root.function("set", root.type("kotlin/Unit"), [("index", int), ("value", root.parameterType(0))], flags: 294), root.function("iterator", root.type("kotlin/collections/Iterator", [root.parameterType(0)]), flags: 262)], properties: [root.property("size", int)],
+                         constructor: [("size", int), ("init", root.type("kotlin/Function1", [int, root.parameterType(0)]))])
 
         let c = Fragment("kotlin/collections")
         let e = c.parameterType(0), k = c.parameterType(0), v = c.parameterType(1)
