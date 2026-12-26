@@ -10,12 +10,6 @@ public fun <T> Iterator<T>.asSequence(): Sequence<T> {
         override fun iterator(): Iterator<T> = source
     }.constrainOnce()
 }
-public fun <T> Sequence<T>.asIterable(): Iterable<T> {
-    val source = this
-    return object: Iterable<T> {
-        override fun iterator(): Iterator<T> = source.iterator()
-    }
-}
 public fun <T> Sequence<T>.constrainOnce(): Sequence<T> {
     val source = this
     val used = __jvmAtomicFlag()

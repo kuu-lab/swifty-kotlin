@@ -428,3 +428,49 @@ struct LocalOperatorDelegateTests {
         #expect(sema.symbols.symbol(local)?.flags.contains(.operatorFunction) == false)
     }
 }
+
+@Suite
+struct LocalNominalCaptureOwnershipIndexTests {
+    @Test
+    func registeredImmutablePropertiesMatchStorageScanAfterReparentingAndFlagChanges() {
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        func define(_ name: String, kind: SymbolKind, flags: SymbolFlags = []) -> SymbolID {
+            let interned = interner.intern(name)
+            return symbols.define(kind: kind, name: interned, fqName: [interned],
+                                  declSite: nil, visibility: .public, flags: flags)
+        }
+        let owner = define("Owner", kind: .class)
+        let inherited = define("Inherited", kind: .class)
+        let unrelated = define("Unrelated", kind: .class)
+        let interface = define("Interface", kind: .interface)
+        let captured = define("captured", kind: .property)
+        let mutable = define("mutable", kind: .property, flags: [.mutable])
+        let inheritedProperty = define("inheritedProperty", kind: .property)
+        let unrelatedProperty = define("unrelatedProperty", kind: .property)
+        let interfaceProperty = define("interfaceProperty", kind: .property)
+        let method = define("method", kind: .function)
+        for (child, parent) in [(captured, owner), (mutable, owner), (inheritedProperty, inherited),
+                                (unrelatedProperty, unrelated), (interfaceProperty, interface), (method, owner)] {
+            symbols.setParentSymbol(parent, for: child)
+        }
+        let owners: Set<SymbolID> = [owner, inherited, interface]
+        func check(_ expected: Set<SymbolID>) {
+            let scan = Set(symbols.allSymbols().compactMap { symbol -> SymbolID? in
+                guard symbol.kind == .property,
+                      let parent = symbols.parentSymbolIfKnown(for: symbol.id),
+                      owners.contains(parent), symbols.symbol(parent)?.kind == .class,
+                      !symbol.flags.contains(.mutable) else { return nil }
+                return symbol.id
+            })
+            #expect(scan == expected)
+            #expect(symbols.registeredImmutableClassProperties(ownedBy: owners) == scan)
+        }
+        check([captured, inheritedProperty])
+        symbols.setParentSymbol(unrelated, for: captured)
+        symbols.removeFlags(.mutable, for: mutable)
+        symbols.setParentSymbol(owner, for: unrelatedProperty)
+        check([mutable, inheritedProperty, unrelatedProperty])
+        #expect(symbols.registeredImmutableClassProperties(ownedBy: []).isEmpty)
+    }
+}

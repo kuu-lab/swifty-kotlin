@@ -10,6 +10,22 @@ package enum JVMStdlibCatalog {
         let requiredLazyClassNames: Set<String>?
         let runtimeClassAliases: [String: String]?
         let declarations: [Declaration]
+
+        /// Only real common producer units inherit consumer ABI ownership.
+        /// Multiple declaration entries for one source must agree on its facade.
+        func producerCommonSourceFacades() throws -> [String: String] {
+            let producerPaths = Set(commonSources)
+            var facades: [String: String] = [:]
+            for declaration in declarations where declaration.commonSource == true
+                && producerPaths.contains(declaration.path) {
+                guard let facade = declaration.runtimeFacade else { continue }
+                if let previous = facades[declaration.path], previous != facade {
+                    throw JVMFrontendError(message: "Conflicting JVM stdlib producer facades for " + declaration.path)
+                }
+                facades[declaration.path] = facade
+            }
+            return facades
+        }
     }
     struct Declaration: Decodable, Sendable {
         let path: String
