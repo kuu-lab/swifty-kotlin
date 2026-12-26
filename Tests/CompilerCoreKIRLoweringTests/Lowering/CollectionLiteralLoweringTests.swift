@@ -52,6 +52,47 @@ struct CollectionLiteralLoweringTests {
         }
     }
 
+    @Test
+    func treeSetCollectionFactoryPreservesThrownResult() throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let (ctx, types, symbols) = makeKIRContextWithSema(interner: interner)
+        let ownerName = ["java", "util", "TreeSet"].map(interner.intern)
+        let owner = symbols.define(kind: .class, name: ownerName[2], fqName: ownerName,
+                                   declSite: nil, visibility: .public, flags: [])
+        let ownerType = types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
+        let collectionName = ["kotlin", "collections", "Collection"].map(interner.intern)
+        let collection = symbols.define(kind: .interface, name: collectionName[2], fqName: collectionName,
+                                        declSite: nil, visibility: .public, flags: [])
+        let collectionType = types.make(.classType(ClassType(classSymbol: collection, args: [], nullability: .nonNull)))
+        let constructor = symbols.define(kind: .constructor, name: interner.intern("<init>"),
+                                         fqName: ownerName + [interner.intern("<init>")],
+                                         declSite: nil, visibility: .public, flags: [])
+        symbols.setParentSymbol(owner, for: constructor)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [collectionType], returnType: ownerType), for: constructor)
+        let receiver = arena.appendTemporary(type: ownerType)
+        let argument = arena.appendTemporary(type: collectionType)
+        let result = arena.appendTemporary(type: ownerType)
+        let thrown = arena.appendTemporary(type: nil)
+        let (module, declID) = makeModule(body: [
+            .call(symbol: constructor, callee: interner.intern("TreeSet"), arguments: [receiver, argument],
+                  result: result, canThrow: true, thrownResult: thrown),
+            .returnUnit,
+        ], interner: interner, arena: arena)
+        try runPass(module: module, kirCtx: ctx)
+        var found = false
+        for instruction in bodyInDecl(declID, module: module) {
+            guard case let .call(_, callee, arguments, callResult, canThrow, thrownResult, _, _) = instruction,
+                  interner.resolve(callee) == "__kk_tree_set_new_collection" else { continue }
+            found = true
+            #expect(arguments == [argument])
+            #expect(callResult == result)
+            #expect(canThrow)
+            #expect(thrownResult == thrown)
+        }
+        #expect(found)
+    }
+
     /// KUU-1939: known bare names must not replace a resolved user constructor.
     @Test(arguments: ["HashSet", "LinkedHashSet", "HashMap", "LinkedHashMap"], [false, true])
     func userCollectionConstructorsKeepTheirCalls(name: String, includeSymbol: Bool) throws {

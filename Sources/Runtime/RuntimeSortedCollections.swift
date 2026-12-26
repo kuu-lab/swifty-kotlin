@@ -177,14 +177,20 @@ public func kk_tree_set_new(_ comparatorRaw: Int) -> Int {
 }
 
 @_cdecl("__kk_tree_set_new_collection")
-public func kk_tree_set_new_collection(_ collectionRaw: Int) -> Int {
-    let box = runtimeSortedSetBoxCreate(comparatorRaw: 0)
-    if let values = runtimeIterableValues(from: collectionRaw) {
-        for value in values {
-            box.insert(value: value)
+public func kk_tree_set_new_collection(
+    _ collectionRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
+        let box = runtimeSortedSetBoxCreate(comparatorRaw: 0)
+        if outThrown != nil {
+            _ = try box.insertAllSortedChecked(from: collectionRaw)
+        } else if let values = runtimeIterableValues(from: collectionRaw) {
+            for value in values {
+                box.insert(value: value)
+            }
         }
+        return registerRuntimeObject(box, typeID: treeSetRuntimeTypeID)
     }
-    return registerRuntimeObject(box, typeID: treeSetRuntimeTypeID)
 }
 
 @_cdecl("__kk_tree_set_new_sorted_set")

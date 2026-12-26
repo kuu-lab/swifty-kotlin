@@ -1161,6 +1161,9 @@ public func kk_mutable_collection_addAll_throwing(
         {
             return result
         }
+        if outThrown != nil, let set = runtimeSetBox(from: collectionRaw), set.sorted {
+            return kk_box_bool(try set.insertAllSortedChecked(from: elementsRaw) ? 1 : 0)
+        }
         guard let values = runtimeCollectionOrArrayValues(from: elementsRaw) else {
             return kk_box_bool(0)
         }
