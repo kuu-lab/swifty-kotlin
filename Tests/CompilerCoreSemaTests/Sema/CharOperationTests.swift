@@ -13,7 +13,12 @@ struct CharIdentifierIgnorableSourceTests {
         }
         let ctx = makeContextFromSource(
             """
+            import kotlin.text.directionality
+            import kotlin.text.directionality as bidi
             fun direct(value: Char): Boolean = value.isIdentifierIgnorable()
+            fun directionalityDirect(value: Char): CharDirectionality = value.directionality
+            fun directionalityAliased(value: Char): CharDirectionality = value.bidi
+            fun Char.implicitDirectionality(): CharDirectionality = directionality
             """,
             emit: useArtifact ? .executable : .kirDump,
             includeStdlib: true,
@@ -36,6 +41,51 @@ struct CharIdentifierIgnorableSourceTests {
         #expect(!sema.symbols.isSyntheticStubSymbol(binding.chosenCallee))
         #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) != "kk_char_isIdentifierIgnorable")
         #expect(sema.symbols.functionSignature(for: binding.chosenCallee)?.returnType == sema.types.booleanType)
+
+        let directionality = ["kotlin", "text", "directionality"].map(ctx.interner.intern)
+        let declarations = sema.symbols.lookupAll(fqName: directionality)
+        #expect(!declarations.contains { sema.symbols.functionSignature(for: $0)?.receiverType == sema.types.charType })
+        let properties = declarations.filter {
+            sema.symbols.symbol($0)?.kind == .property
+                && sema.symbols.extensionPropertyReceiverType(for: $0) == sema.types.charType
+        }
+        #expect(properties.count == 1)
+        let property = try #require(properties.first)
+        let enumSymbol = try #require(ctx.symbol("kotlin.text.CharDirectionality"))
+        let enumType = sema.types.make(.classType(ClassType(classSymbol: enumSymbol, args: [], nullability: .nonNull)))
+        #expect(sema.symbols.propertyType(for: property) == enumType)
+        #expect(sema.symbols.isSourceBackedSymbol(property))
+        #expect(!sema.symbols.isSyntheticStubSymbol(property))
+        if useArtifact {
+            #expect(sema.symbols.isImportedStdlibSymbol(property))
+        }
+        let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+        for name in ["directionality", "bidi"] {
+            let reads = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(reads.count == 1)
+            let read = try #require(reads.first)
+            #expect(sema.bindings.extensionPropertyGetterCalls[read]?.chosenCallee == getter)
+        }
+        #expect(sema.bindings.identifierSymbols.contains { expr, symbol in
+            symbol == property && isUserSourceExpr(expr, in: ctx)
+                && sema.bindings.implicitReceiverMemberReceiverType(for: expr) == sema.types.charType
+        })
+        #expect(!ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("directionality")
+        })
+    }
+
+    @Test func directionalityKeepsDeclarationFreeFacade() throws {
+        let ctx = try semaContext(from: """
+            fun direct(value: Char): CharDirectionality = value.directionality
+            """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let declarations = sema.symbols.lookupAll(fqName: ["kotlin", "text", "directionality"].map(ctx.interner.intern))
+        let facades = declarations.filter { sema.symbols.functionSignature(for: $0)?.receiverType == sema.types.charType }
+        #expect(facades.count == 1)
+        let facade = try #require(facades.first)
+        #expect(sema.symbols.isSyntheticStubSymbol(facade))
     }
 }
 
@@ -290,13 +340,11 @@ struct CharSequenceRegexReplaceTransformTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let replaceCall = try #require(ast.arena.exprs.indices.first { index in
-            let id = ExprID(rawValue: Int32(index))
-            guard case let .memberCall(_, callee, _, _, _) = ast.arena.expr(id) else {
-                return false
-            }
-            return callee == KnownCompilerNames(interner: ctx.interner).replace
-        }.map { ExprID(rawValue: Int32($0)) })
+        // Bundled sources contain their own replace calls, including other overloads.
+        let replaceCalls = memberCallExprIDs(named: "replace", in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        try #require(replaceCalls.count == 1)
+        let replaceCall = try #require(replaceCalls.first)
         let binding = try #require(sema.bindings.callBinding(for: replaceCall))
         let sourceFile = try #require(sema.symbols.sourceFileID(for: binding.chosenCallee))
         #expect(ctx.sourceManager.path(of: sourceFile) == sourcePath)

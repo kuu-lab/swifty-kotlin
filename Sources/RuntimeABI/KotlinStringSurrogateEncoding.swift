@@ -24,11 +24,21 @@ public enum KotlinStringSurrogateEncoding {
         return 0x10000 + ((high - 0xD800) << 10) + low - 0xDC00
     }
 
+    // Without an escape scalar, a Swift string already represents exactly
+    // the same UTF-16 code units and needs no encoding or decoding work.
+    private static func containsEscape(_ value: String) -> Bool {
+        value.unicodeScalars.contains(UnicodeScalar(escape)!)
+    }
+
     public static func encode(_ value: String) -> String {
-        fromUTF16CodeUnits(Array(value.utf16))
+        guard containsEscape(value) else { return value }
+        return fromUTF16CodeUnits(Array(value.utf16))
     }
 
     public static func fromUTF16CodeUnits(_ units: [UInt16]) -> String {
+        if units.allSatisfy({ $0 != UInt16(escape) && !(0xD800 ... 0xDFFF).contains($0) }) {
+            return String(decoding: units, as: UTF16.self)
+        }
         var result = ""
         result.reserveCapacity(units.count)
         var index = 0
@@ -53,12 +63,14 @@ public enum KotlinStringSurrogateEncoding {
     }
 
     public static func unicodeString(_ value: String) -> String {
-        String(decoding: utf16CodeUnits(value), as: UTF16.self)
+        guard containsEscape(value) else { return value }
+        return String(decoding: utf16CodeUnits(value), as: UTF16.self)
     }
 
     /// Decodes to text for process output (stdout/stderr), matching the JDK
     /// CharsetEncoder convention that unpaired surrogates are emitted as '?'.
     public static func printableString(_ value: String) -> String {
+        guard containsEscape(value) else { return value }
         let units = utf16CodeUnits(value)
         var result = ""
         result.reserveCapacity(units.count)

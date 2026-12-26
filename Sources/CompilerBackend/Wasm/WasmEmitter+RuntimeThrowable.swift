@@ -96,6 +96,18 @@ extension WasmRuntimeHelpers {
 
     static func throwableHelperKind(for name: String) -> ThrowableHelperKind? {
         switch name {
+        case "__kk_array_store_exception_new":
+            return .ctor(fqName: "java.lang.ArrayStoreException", messageArg: nil, causeArg: nil)
+        case "__kk_array_store_exception_new_message":
+            return .ctor(fqName: "java.lang.ArrayStoreException", messageArg: 0, causeArg: nil)
+        case "__kk_jdbc_sql_exception_new":
+            return .ctor(fqName: "java.sql.SQLException", messageArg: nil, causeArg: nil)
+        case "__kk_jdbc_sql_exception_new_message":
+            return .ctor(fqName: "java.sql.SQLException", messageArg: 0, causeArg: nil)
+        case "$__kk_wasm_io_exception_new_message":
+            return .ctor(fqName: "kotlinx.io.IOException", messageArg: 0, causeArg: nil)
+        case "$__kk_wasm_malformed_input_exception_new_message":
+            return .ctor(fqName: "java.nio.charset.MalformedInputException", messageArg: 0, causeArg: nil)
         case "__kk_throwable_message", "__kkThrowableMessage": return .message
         case "__kk_throwable_setMessage", "__kkThrowableSetMessage": return .setMessage
         case "__kk_throwable_cause", "__kkThrowableCause": return .cause
@@ -128,6 +140,30 @@ extension WasmRuntimeHelpers {
         return nil
     }
 
+    // Throwable object slots are zero-initialized, while nullable source
+    // properties use the canonical null sentinel at the ABI boundary.
+    // Preserve a real empty String and every non-null cause unchanged.
+    private static func emitNullableThrowableField(_ code: inout WasmCode, offset: Int64) {
+        code.localGet(0)
+        code.op(WasmOpcode.i64Eqz)
+        code.localGet(0)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf(result: .i64)
+        code.i64Const(L.nullSentinel)
+        code.elseBranch()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
+        code.localTee(1)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        code.i64Const(L.nullSentinel)
+        code.elseBranch()
+        code.localGet(1)
+        code.end()
+        code.end()
+    }
+
     static func emittedThrowableBody(
         for name: String,
         argumentCount: Int,
@@ -145,7 +181,25 @@ extension WasmRuntimeHelpers {
                 for: "kk_type_register_super",
                 argumentCount: 2
             )
-            for (child, parent) in throwableHierarchyEdges {
+            let ioEdges = fqName == "kotlinx.io.IOException" ? [
+                ("kotlinx.io.IOException", "java.io.IOException"),
+                ("java.io.IOException", "kotlin.Exception"),
+            ] : []
+            let codingEdges = fqName == "java.nio.charset.MalformedInputException" ? [
+                ("java.nio.charset.MalformedInputException", "java.nio.charset.CharacterCodingException"),
+                ("java.nio.charset.CharacterCodingException", "kotlin.text.CharacterCodingException"),
+                ("kotlin.text.CharacterCodingException", "kotlin.Exception"),
+            ] : []
+            let platformEdges: [(String, String)]
+            switch fqName {
+            case "java.lang.ArrayStoreException":
+                platformEdges = [("java.lang.ArrayStoreException", "kotlin.RuntimeException")]
+            case "java.sql.SQLException":
+                platformEdges = [("java.sql.SQLException", "kotlin.Exception")]
+            default:
+                platformEdges = []
+            }
+            for (child, parent) in throwableHierarchyEdges + ioEdges + codingEdges + platformEdges {
                 code.i64Const(stableNominalTypeID(child))
                 code.i64Const(stableNominalTypeID(parent))
                 code.call(edgeHelper)
@@ -200,12 +254,12 @@ extension WasmRuntimeHelpers {
             }
             code.localGet(argumentCount)
         case .message:
-            emitLoadAt(&code, baseLocal: 0, byteOffset: throwableMessageSlotOffset)
+            emitNullableThrowableField(&code, offset: throwableMessageSlotOffset)
         case .setMessage:
             emitStoreAt(&code, baseLocal: 0, byteOffset: throwableMessageSlotOffset, valueLocal: 1)
             code.i64Const(0)
         case .cause:
-            emitLoadAt(&code, baseLocal: 0, byteOffset: throwableCauseSlotOffset)
+            emitNullableThrowableField(&code, offset: throwableCauseSlotOffset)
         case .setCause:
             emitStoreAt(&code, baseLocal: 0, byteOffset: throwableCauseSlotOffset, valueLocal: 1)
             code.i64Const(0)
@@ -223,7 +277,14 @@ extension WasmRuntimeHelpers {
             code.localSet(1)
             emitLoadAt(&code, baseLocal: 0, byteOffset: throwableMessageSlotOffset)
             code.localTee(2)
+            // Both zero-initialized fields and Kotlin's null sentinel mean no
+            // message. A real empty string is a non-null object, so it still
+            // produces the class name followed by ": ".
             code.op(WasmOpcode.i64Eqz)
+            code.localGet(2)
+            code.i64Const(L.nullSentinel)
+            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i32Or)
             code.openIf(result: .i64)
             code.localGet(1)
             code.elseBranch()

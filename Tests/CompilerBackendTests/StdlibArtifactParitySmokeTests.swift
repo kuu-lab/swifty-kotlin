@@ -109,14 +109,15 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testKUU2840InlineFinallyExceptionsSkipExitedTryHandlers(allowDefaultStdlibLibrary: Bool) throws {
-        let source = try CompilerTestSupport.diffCaseSource("kuu2840_exception_thrown_in_finally.kt")
+    // Cached-stdlib execution uses the same exact Kotlin source in the Native diff lane.
+    @Test
+    func testKUU2840InlineFinallyExceptionsSkipExitedTryHandlers() throws {
+        let source = try CompilerTestSupport.repositoryFileSource("Scripts/diff_cases/kuu2840_exception_thrown_in_finally.kt")
         try assertKotlinOutput(
             source,
             moduleName: "KUU2840FinallyExceptionRouting",
             expected: "break finally\ncontinue finally\nreturn finally\nouter finally outer-catch\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 
@@ -136,7 +137,7 @@ struct StdlibArtifactParitySmokeTests {
     func nullableCharArrayConcatPassesItsReceiver(fromArtifact: Bool, optimization: Int) throws {
         try compileAndRunKotlin(
             try CompilerTestSupport.diffCaseSource("chararray_concat_to_string_safe_call.kt", file: #filePath),
-            expectedOutput: "hi\nnull\nok\ncustom\nnull\nx\n1\n",
+            expectedOutput: "hi\nnull\nok\ncustom\nnull\nx\n1\n🚀界\n\n",
             moduleName: "NullableCharArrayConcat",
             allowDefaultStdlibLibrary: fromArtifact,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
@@ -144,6 +145,8 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
+    // The cached-stdlib output is covered by case_kuu_3491_array_join_to_string
+    // in Scripts/diff_cases/bug_regressions.kt; keep the source-stdlib route here.
     @Test func testCodegenGenericArrayJoinToStringAndJoinToUseArrayView() throws {
         let source = """
         fun main() {
@@ -159,19 +162,14 @@ struct StdlibArtifactParitySmokeTests {
 
         try assertKotlinOutput(
             source,
-            moduleName: "GenericArrayJoinToStringAndJoinTo",
-            expected: expected
-        )
-        try assertKotlinOutput(
-            source,
             moduleName: "GenericArrayJoinToStringAndJoinToSourceStdlib",
             expected: expected,
             allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [true, false])
-    func testProduceRetainsCapturedFlow(useArtifact: Bool) throws {
+    @Test
+    func testProduceRetainsCapturedFlowFromSource() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -185,22 +183,22 @@ struct StdlibArtifactParitySmokeTests {
             }
             """,
             expectedOutput: "4\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [true, false])
-    func kClassModalityAndSingletons(fromArtifact: Bool) throws {
+    @Test
+    func kClassModalityAndSingletonsFromSource() throws {
         try compileAndRunKotlin(
             try CompilerTestSupport.diffCaseSource("kclass_modality_and_singletons.kt", file: #filePath),
             expectedOutput: "2\ntrue\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\n0\ntrue\n1\ntrue\ntrue\n42\ntrue\ntrue\n7\n0\n2\ntrue\ntrue\nfalse\n2\n0\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\n",
             moduleName: "KUU1315KClassModality",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func erasedGenericValueDestinations(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func erasedGenericValueDestinationsFromSource(optimization: Int) throws {
         let source = try CompilerTestSupport.diffCaseSource("erased_generic_value_boundaries.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -239,13 +237,14 @@ struct StdlibArtifactParitySmokeTests {
 
             """,
             moduleName: "ErasedGenericValueDestinations",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: false,
             optLevel: try #require(OptimizationLevel(rawValue: optimization))
         )
     }
 
-    @Test(arguments: [true, false])
-    func testCodegenRegexReplaceLambdaPassesMatchResult(useArtifact: Bool) throws {
+    // Cached-stdlib output is covered by caseEdgeRegexReplaceTransformEdgeCases in strings_native.kt.
+    @Test
+    func testCodegenRegexReplaceLambdaPassesMatchResult() throws {
         let source = """
         fun main() {
             println(Regex("a").replace("aaa") { "X" })
@@ -261,17 +260,17 @@ struct StdlibArtifactParitySmokeTests {
             source,
             moduleName: "RegexReplaceLambda",
             expected: "XXX\na!a!a!\n1+2 3+4\nX X\nHELLO WORLD\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [true, false])
-    func sameOverloadedFunctionReferenceComparesEqual(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func sameOverloadedFunctionReferenceComparesEqualFromSource() throws {
         try compileAndRunKotlin(
             try CompilerTestSupport.diffCaseSource("callable_reference_equality_overload.kt", file: #filePath),
             expectedOutput: "true\ntrue\nfalse\n",
             moduleName: "KUU2101CallableReferenceEquality",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }

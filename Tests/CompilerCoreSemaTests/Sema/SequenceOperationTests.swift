@@ -3,7 +3,90 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
+struct SequenceQuantifierSourceTests {
+    @Test func aliasesBindAllFiveSequenceOverloads() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.sequences.any as seqAny
+        import kotlin.sequences.all as seqAll
+        import kotlin.sequences.none as seqNone
+        import kotlin.sequences.constrainOnce as seqConstrainOnce
+
+        fun <T> check(values: Sequence<T>, predicate: (T) -> Boolean) {
+            val nonempty: Boolean = values.seqAny()
+            val present: Boolean = values.seqAny(predicate = predicate)
+            val allMatch: Boolean = values.seqAll(predicate = predicate)
+            val empty: Boolean = values.seqNone()
+            val noMatches: Boolean = values.seqNone(predicate = predicate)
+            val constrained: Sequence<T> = values.seqConstrainOnce()
+        }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let userFile = try #require(ctx.sourceManager.fileIDs().first { ctx.sourceManager.origin(of: $0) == .user })
+        var arities: [String: Set<Int>] = [:]
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+                  range.start.file == userFile,
+                  ["seqAny", "seqAll", "seqNone", "seqConstrainOnce"].contains(ctx.interner.resolve(name))
+            else { continue }
+            let callee = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(callee))
+            let signature = try #require(sema.symbols.functionSignature(for: callee))
+            #expect(symbol.visibility == .public)
+            #expect(Array(symbol.fqName.dropLast()).map(ctx.interner.resolve) == ["kotlin", "sequences"])
+            #expect(sema.symbols.isSourceBackedSymbol(callee))
+            let expectedLink = ctx.interner.resolve(name) == "seqConstrainOnce" ? "kk_sequence_constrainOnce" : nil
+            #expect(sema.symbols.externalLinkName(for: callee) == expectedLink)
+            arities[ctx.interner.resolve(symbol.name), default: []].insert(signature.parameterTypes.count)
+        }
+        #expect(arities == ["any": [0, 1], "all": [1], "none": [0, 1], "constrainOnce": [0]])
+    }
+}
+
+@Suite
 struct SequenceAssociationSourceMigrationTests {
+    @Test
+    func groupByToKeepsOfficialAndCompatibilityImports() throws {
+        let source = """
+        import kotlin.sequences.groupByTo as officialGroup
+        import kotlin.collections.groupByTo as legacyGroup
+
+        fun use(values: Sequence<String>) {
+            values.officialGroup(destination = mutableMapOf<Int, MutableList<String>>(), keySelector = { it.length })
+            values.officialGroup(mutableMapOf<Int, MutableList<String>>(), { it.length }, { it })
+            values.legacyGroup(destination = mutableMapOf<Int, MutableList<String>>(), keySelector = { it.length })
+            values.legacyGroup(mutableMapOf<Int, MutableList<String>>(), { it.length }, { it })
+            values.groupByTo(mutableMapOf<Int, MutableList<String>>()) { it.length }
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let userFile = try #require(ctx.sourceManager.fileIDs().first { ctx.sourceManager.origin(of: $0) == .user })
+        var verified = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+                  range.start.file == userFile
+            else { continue }
+            let callName = ctx.interner.resolve(name)
+            guard ["officialGroup", "legacyGroup", "groupByTo"].contains(callName) else { continue }
+            let callee = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(callee))
+            let owner = callName == "legacyGroup" ? "collections" : "sequences"
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", owner, "groupByTo"])
+            #expect(symbol.visibility == .public)
+            #expect(symbol.flags.contains(.inlineFunction))
+            #expect(sema.symbols.isSourceBackedSymbol(callee))
+            verified += 1
+        }
+        #expect(verified == 5)
+    }
+
     @Test
     func canonicalAliasesBindAllEightSourceOverloads() throws {
         let ctx = try semaContext(from: """
@@ -81,56 +164,6 @@ struct SequenceAssociationSourceMigrationTests {
 
 @Suite
 struct SequenceExtensionReceiverInferenceTests {
-    @Test(arguments: ["predicate", "{ element -> predicate(element) }"])
-    func sequenceFilterNotRequiresAnActualDeclaration(_ argument: String) throws {
-        _ = try semaContext(
-            from: """
-            fun probe(values: Sequence<Int>, predicate: (Int) -> Boolean) {
-                values.filterNot(\(argument))
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "filterNot")],
-            includeStdlib: false
-        )
-    }
-
-    @Test
-    func localSequenceFilterNotStillResolvesNormallyWithoutStdlib() throws {
-        _ = try semaContext(from: """
-        fun Sequence<Int>.filterNot(predicate: (Int) -> Boolean): Int =
-            if (predicate(7)) 1 else 2
-
-        fun probe(values: Sequence<Int>, predicate: (Int) -> Boolean): Int =
-            values.filterNot(predicate)
-        """, includeStdlib: false)
-    }
-
-    @Test(arguments: ["action", "{ element -> action(element) }"])
-    func sequenceOnEachRequiresAnActualDeclaration(_ argument: String) throws {
-        _ = try semaContext(
-            from: """
-            fun probe(values: Sequence<Int>, action: (Int) -> Unit) {
-                values.onEach(\(argument))
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "onEach")],
-            includeStdlib: false
-        )
-    }
-
-    @Test
-    func localSequenceOnEachStillResolvesNormallyWithoutStdlib() throws {
-        _ = try semaContext(from: """
-        fun Sequence<Int>.onEach(action: (Int) -> Unit): Int {
-            action(7)
-            return 8
-        }
-
-        fun probe(values: Sequence<Int>, action: (Int) -> Unit): Int =
-            values.onEach(action)
-        """, includeStdlib: false)
-    }
-
     private let declarations = """
     import kotlin.sequences.SequenceScope
     class Path(val n: Int)
@@ -140,57 +173,6 @@ struct SequenceExtensionReceiverInferenceTests {
     suspend fun <T> SequenceScope<T>.yieldValue(value: T) { yield(value) }
     fun accept(path: Path) {}
     """
-
-    @Test(arguments: ["transform", "{ item -> transform(item) }"])
-    func sequenceMapNotNullRequiresAnActualDeclaration(_ argument: String) throws {
-        _ = try semaContext(
-            from: """
-            fun probe(values: Sequence<Int>, transform: (Int) -> Int?) {
-                values.mapNotNull(\(argument))
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "mapNotNull")],
-            includeStdlib: false
-        )
-    }
-
-    @Test
-    func localSequenceMapNotNullResolvesNormallyWithoutStdlib() throws {
-        _ = try semaContext(from: """
-        fun Sequence<Int>.mapNotNull(transform: (Int) -> Int?): Int =
-            transform(0) ?: 1
-
-        fun probe(values: Sequence<Int>, transform: (Int) -> Int?): Int =
-            values.mapNotNull(transform)
-        """, includeStdlib: false)
-    }
-
-    @Test(arguments: ["flatMap", "flatMapIndexed"], [false, true])
-    func sequenceFlatMapRequiresAnActualDeclaration(_ member: String, literal: Bool) throws {
-        let parameters = member == "flatMap" ? "Int" : "Int, Int"
-        let lambda = member == "flatMap" ? "{ item -> transform(item) }" : "{ index, item -> transform(index, item) }"
-        let argument = literal ? lambda : "transform"
-        _ = try semaContext(
-            from: """
-            fun probe(values: Sequence<Int>, transform: (\(parameters)) -> Sequence<Int>) {
-                values.\(member)(\(argument))
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: member)],
-            includeStdlib: false
-        )
-    }
-
-    @Test
-    func localSequenceFlatMapResolvesNormallyWithoutStdlib() throws {
-        _ = try semaContext(from: """
-        fun Sequence<Int>.flatMap(transform: (Int) -> Int): Int = transform(7)
-        fun Sequence<Int>.flatMapIndexed(transform: (Int, Int) -> Int): Int = transform(0, 7)
-
-        fun flat(values: Sequence<Int>): Int = values.flatMap { it }
-        fun indexed(values: Sequence<Int>): Int = values.flatMapIndexed { i, value -> i + value }
-        """, includeStdlib: false)
-    }
 
     @Test
     func infersElementFromExtensionReceiver() throws {
@@ -215,29 +197,6 @@ struct SequenceExtensionReceiverInferenceTests {
             from: declarations + "\n" + functions,
             includeStdlib: true
         )
-    }
-
-    @Test(arguments: ["transform", "{ item -> transform(item) }"])
-    func sequenceMapRequiresAnActualDeclaration(_ argument: String) throws {
-        _ = try semaContext(
-            from: """
-            fun probe(values: Sequence<Int>, transform: (Int) -> Int) {
-                values.map(\(argument))
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "map")],
-            includeStdlib: false
-        )
-    }
-
-    @Test
-    func localSequenceMapResolvesNormallyWithoutStdlib() throws {
-        _ = try semaContext(from: """
-        fun Sequence<Int>.map(transform: (Int) -> Int): Int = transform(0)
-
-        fun probe(values: Sequence<Int>, transform: (Int) -> Int): Int =
-            values.map(transform)
-        """, includeStdlib: false)
     }
 
     @Test

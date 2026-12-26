@@ -165,14 +165,11 @@ extension LeanParser {
         @convention(c) (UnsafeRawPointer, UInt8) -> UInt8
     private typealias SelectNominalInvokeTier =
         @convention(c) (UnsafeRawPointer, ReadNominalInvokeTier) -> UInt64
-    private typealias NominalInvokeLambdaMatch =
-        @convention(c) (UInt64, UInt64, UInt8, UInt8) -> UInt8
-
     private static let selectNominalInvokeTierEntry = featureSymbol(
         "kswiftk_lean_parser_nominal_invoke_select_tier", as: SelectNominalInvokeTier.self
     )
-    private static let nominalInvokeLambdaMatchEntry = featureSymbol(
-        "kswiftk_lean_parser_nominal_invoke_lambda_matches_arity", as: NominalInvokeLambdaMatch.self
+    private static let nominalInvokeLambdaMatchEntry = NominalInvokeApplicabilityFFIScalar(
+        resolve: resolveFeatureSymbol
     )
 
     static func selectNominalInvokeTier(
@@ -196,12 +193,11 @@ extension LeanParser {
     static func nominalInvokeLambdaMatchesArity(
         _ arity: Int, expectedArity: Int?, acceptsUnknownArity: Bool
     ) -> Bool {
-        let entry = requireLeanResult(nominalInvokeLambdaMatchEntry)
-        let result = entry(
-            UInt64(arity), UInt64(expectedArity ?? 0),
-            expectedArity == nil ? 0 : 1, acceptsUnknownArity ? 1 : 0
-        )
-        return requireLeanResult(result <= 1 ? result == 1 : nil)
+        let result = nominalInvokeLambdaMatchEntry?.call(NominalInvokeApplicabilityFFIInput(
+            arity: UInt64(arity), expected: UInt64(expectedArity ?? 0),
+            hasExpected: expectedArity == nil ? 0 : 1, acceptsUnknown: acceptsUnknownArity ? 1 : 0
+        ))
+        return requireLeanResult(result?.isMatch)
     }
 }
 
@@ -226,6 +222,66 @@ extension LeanParser {
         let isSuffixStart: Bool
     }
 
+    // Plain token words and the two explicit increment/decrement words do not
+    // decode to the label class. Their dispatch is independent of lookahead.
+    // Label words have the same Lean token class; one canonical representative
+    // per such word is sufficient for a finite lookahead table. These are the
+    // token classes in FrontendOperators.pfDecode and pfDispatchTokens.
+    private static let postfixPlainMax = UInt64(TokenCode.suspendModifier.rawValue)
+    private static let postfixPlainWords = Array(0 ... postfixPlainMax) + [2001, 2002]
+    private static let postfixLabelLookaheadWords = postfixPlainWords + [1024]
+
+    private static func buildPostfixDispatchTable(_ inputs: [PostfixDispatchInput]) -> [PostfixSuffixDispatch]? {
+        guard let results = runWordBatch(inputs) else { return nil }
+        var table: [PostfixSuffixDispatch] = []
+        table.reserveCapacity(results.count)
+        for result in results {
+            guard let action = PostfixSuffixAction(rawValue: result.action), result.suffixStart <= 1 else { return nil }
+            table.append(PostfixSuffixDispatch(action: action, isSuffixStart: result.suffixStart == 1))
+        }
+        return table
+    }
+
+    private static let postfixPlainDispatchTable = buildPostfixDispatchTable(postfixPlainWords.map {
+        PostfixDispatchInput(current: $0, next: UInt64(TokenCode.nonToken.rawValue), third: UInt64(TokenCode.nonToken.rawValue))
+    })
+
+    // Initialized only when a label requires lookahead; at current token-code
+    // width the single generated batch has 95 × 95 rows.
+    private static let postfixLabelDispatchTable = buildPostfixDispatchTable(postfixLabelLookaheadWords.flatMap { next in
+        postfixLabelLookaheadWords.map { third in
+            PostfixDispatchInput(current: 1024, next: next, third: third)
+        }
+    })
+
+    private static func postfixPlainIndex(_ word: UInt64) -> Int? {
+        if word <= postfixPlainMax { return Int(word) }
+        if word == 2001 || word == 2002 { return Int(postfixPlainMax) + Int(word - 2000) }
+        return nil
+    }
+
+    private static func isPostfixLabelWord(_ word: UInt64) -> Bool {
+        word >= 1024 && word <= 1024 + postfixPlainMax
+    }
+
+    private static func postfixLabelLookaheadIndex(_ word: UInt64) -> Int? {
+        if isPostfixLabelWord(word) { return postfixPlainWords.count }
+        return postfixPlainIndex(word)
+    }
+
+    private static func cachedPostfixDispatch(currentWord: UInt64) -> PostfixSuffixDispatch? {
+        guard let index = postfixPlainIndex(currentWord) else { return nil }
+        return postfixPlainDispatchTable?[index]
+    }
+
+    private static func cachedPostfixLabelDispatch(currentWord: UInt64, nextWord: UInt64, thirdWord: UInt64) -> PostfixSuffixDispatch? {
+        guard isPostfixLabelWord(currentWord),
+              let next = postfixLabelLookaheadIndex(nextWord),
+              let third = postfixLabelLookaheadIndex(thirdWord) else { return nil }
+        return postfixLabelDispatchTable?[next * postfixLabelLookaheadWords.count + third]
+    }
+
+
     /// Runs the Lean postfix-loop token dispatch for up to three lookahead
     /// tokens. Missing lookahead is encoded as `nonToken` by the caller-side
     /// feature encoding before crossing the FFI boundary.
@@ -236,10 +292,15 @@ extension LeanParser {
         diagnostics: DiagnosticEngine?,
         range: SourceRange?
     ) -> PostfixSuffixDispatch {
+        let currentWord = postfixDispatchWord(current)
+        if let cached = cachedPostfixDispatch(currentWord: currentWord) { return cached }
+        let nextWord = postfixDispatchWord(next)
+        let thirdWord = postfixDispatchWord(third)
+        if let cached = cachedPostfixLabelDispatch(currentWord: currentWord, nextWord: nextWord, thirdWord: thirdWord) {
+            return cached
+        }
         guard let result = runWordBatch([PostfixDispatchInput(
-            current: postfixDispatchWord(current),
-            next: postfixDispatchWord(next),
-            third: postfixDispatchWord(third)
+            current: currentWord, next: nextWord, third: thirdWord
         )])?.first,
               let action = PostfixSuffixAction(rawValue: result.action),
               result.suffixStart <= 1
@@ -290,13 +351,31 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    static func prefixUnaryDispatch(_ input: [UInt64]) -> UInt64? {
-        guard input.count == 3 else { return nil }
-        guard let result = runWordBatch([PrefixUnaryDispatchInput(
-            current: input[1],
-            next: input[2]
-        )])?.first else { return nil }
-        return result.action
+    // The AST token encoder emits zero or one of ten flag bits. Ask Lean for
+    // every pair once; preserve the ordinary word-dispatch path for other
+    // callers/flag combinations and for an unavailable table.
+    private static let prefixUnaryDispatchTable: [UInt64]? = {
+        let flags: [UInt64] = [0] + (0 ..< 10).map { UInt64(1) << $0 }
+        let inputs = flags.flatMap { current in
+            flags.map { next in PrefixUnaryDispatchInput(current: current, next: next) }
+        }
+        guard let results = runWordBatch(inputs), results.allSatisfy({ $0.action <= 7 }) else { return nil }
+        return results.map(\.action)
+    }()
+
+    private static func prefixUnaryDispatchIndex(_ word: UInt64) -> Int? {
+        if word == 0 { return 0 }
+        guard word.nonzeroBitCount == 1, word.trailingZeroBitCount < 10 else { return nil }
+        return word.trailingZeroBitCount + 1
+    }
+
+    static func prefixUnaryDispatch(current: UInt64, next: UInt64) -> UInt64? {
+        if let currentIndex = prefixUnaryDispatchIndex(current),
+           let nextIndex = prefixUnaryDispatchIndex(next),
+           let table = prefixUnaryDispatchTable {
+            return table[currentIndex * 11 + nextIndex]
+        }
+        return runWordBatch([PrefixUnaryDispatchInput(current: current, next: next)])?.first?.action
     }
 }
 
@@ -1265,15 +1344,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    static func whenBranchHeader(_ input: [UInt64]) -> Bool? {
-        guard input.count >= 1 else { return nil }
-        guard let result = runScan(WhenBranchHeaderInput(words: Array(input.dropFirst()))) else { return nil }
-        guard result.accept <= 1 else { return nil }
-        return result.accept == 1
-    }
-}
-
-extension LeanParser {
     private static func sortedUnique(_ values: [UInt64]) -> [UInt64] {
         let sorted = values.sorted()
         var unique: [UInt64] = []
@@ -1321,14 +1391,7 @@ struct WhenCoverageInputActions: OptionSet {
 }
 
 extension LeanParser {
-    private static let whenCoverageInputSelectionEntry = featureSymbol(
-        "kswiftk_lean_parser_when_coverage_input_selection",
-        as: WhenCoverageInputSelection.self
-    )
-
-    private typealias WhenCoverageInputSelection = @convention(c) (
-        UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8
-    ) -> Int32
+    private static let whenCoverageInputPlan = WhenCoverageInputPlanScalar(resolve: resolveFeatureSymbol)
 
     static func whenCoverageInputActions(
         kind: WhenCoverageInputKind,
@@ -1339,39 +1402,26 @@ extension LeanParser {
         isNegated: Bool = false,
         isGuarded: Bool = false
     ) -> WhenCoverageInputActions? {
-        guard let selection = whenCoverageInputSelectionEntry else { return nil }
-        let result = selection(
-            kind.rawValue,
-            valueIsTrue ? 1 : 0,
-            conditionTypeIsBoolean ? 1 : 0,
-            checksSubject ? 1 : 0,
-            hasTargetType ? 1 : 0,
-            isNegated ? 1 : 0,
-            isGuarded ? 1 : 0
+        let input = WhenCoverageInputPlanInput(
+            conditionKind: kind.rawValue,
+            conditionValue: valueIsTrue ? 1 : 0,
+            conditionTypeIsBoolean: conditionTypeIsBoolean ? 1 : 0,
+            checksSubject: checksSubject ? 1 : 0,
+            hasTargetType: hasTargetType ? 1 : 0,
+            isNegated: isNegated ? 1 : 0,
+            isGuarded: isGuarded ? 1 : 0
         )
-        guard (0 ... Int32(UInt8.max)).contains(result) else { return nil }
-        return WhenCoverageInputActions(rawValue: UInt8(result))
+        guard let result = whenCoverageInputPlan?.call(input) else { return nil }
+        return WhenCoverageInputActions(rawValue: result.actions)
     }
 }
 
 // MARK: - ArrayClassLiteral
 
 extension LeanParser {
-    private typealias ArrayClassLiteralPlan = @convention(c) (
-        UnsafePointer<UInt64>?, Int, UnsafeMutablePointer<UInt64>, Int
-    ) -> UInt64
-
-    private static let arrayClassLiteralEntry = featureSymbol(
-        "kswiftk_lean_array_class_literal", as: ArrayClassLiteralPlan.self
-    )
-
     static func isArrayClassLiteral(_ words: [UInt64]) -> Bool {
-        let plan = requireLeanResult(arrayClassLiteralEntry)
-        var accepted = UInt64.max
-        let written = words.withUnsafeBufferPointer { input in
-            plan(input.baseAddress, input.count, &accepted, 1)
-        }
-        return requireLeanResult(written == 1 && accepted <= 1 ? accepted == 1 : nil)
+        let result = requireLeanResult(runScan(ArrayClassLiteralFFIInput(words: words)))
+        return requireLeanResult(result.accepted <= 1 ? result.accepted == 1 : nil)
     }
 }
 

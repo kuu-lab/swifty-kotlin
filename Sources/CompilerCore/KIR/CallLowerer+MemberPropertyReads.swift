@@ -1555,6 +1555,13 @@ extension CallLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
         guard args.isEmpty else { return nil }
+        if let selected = sema.bindings.callBindings[exprID]?.chosenCallee,
+           sema.symbols.symbol(selected)?.kind == .function,
+           sema.symbols.isSourceBackedSymbol(selected),
+           !sema.symbols.isSyntheticStubSymbol(selected)
+        {
+            return nil
+        }
         let calleeStr = interner.resolve(calleeName)
         guard calleeStr == "name" || calleeStr == "ordinal" else { return nil }
         let resultType = resultTypeOverride ?? sema.bindings.exprTypes[exprID]
@@ -1751,12 +1758,32 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        let property = sema.bindings.identifierSymbol(for: exprID)
+        tryLowerExternalMemberPropertyRead(
+            exprID, loweredReceiverID: loweredReceiverID, receiverExpr: receiverExpr,
+            calleeName: calleeName, args: args, ast: ast, sema: sema, arena: arena,
+            interner: interner, instructions: &instructions, invocationProperty: nil
+        )
+    }
+
+    func tryLowerExternalMemberPropertyRead(
+        _ exprID: ExprID,
+        loweredReceiverID: KIRExprID,
+        receiverExpr: ExprID,
+        calleeName: InternedString,
+        args: [CallArgument],
+        ast: ASTModule,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction],
+        invocationProperty: (symbol: SymbolID, type: TypeID)?
+    ) -> KIRExprID? {
+        let property = invocationProperty?.symbol ?? sema.bindings.identifierSymbol(for: exprID)
         let chosen = sema.bindings.callBindings[exprID]?.chosenCallee
         let endpointProperty = property ?? chosen.flatMap { callee in
             sema.symbols.accessorOwnerProperty(for: callee) ?? (callee == .invalid ? nil : callee)
         }
-        if args.isEmpty,
+        if invocationProperty == nil, args.isEmpty,
            endpointProperty.map({ sema.symbols.symbol($0)?.kind == .property }) ?? true,
            let bridge = rangePropertyBridge(
                calleeName, exprID: exprID, receiverExpr: receiverExpr, property: endpointProperty,
@@ -1769,7 +1796,17 @@ extension CallLowerer {
             ))
             return result
         }
-        guard args.isEmpty,
+        if invocationProperty == nil, args.isEmpty,
+           let bridge = checkedCollectionSizeGetter(
+               endpointProperty, receiverType: sema.bindings.exprTypes[receiverExpr],
+               sema: sema, interner: interner
+           )
+        {
+            let result = arena.appendTemporary(type: sema.types.intType)
+            emitThrowingCall(callee: bridge, arg: loweredReceiverID, result: result, into: &instructions)
+            return result
+        }
+        guard invocationProperty != nil || args.isEmpty,
               let propertySymbol = property,
               !isExplicitRangeExtremumBoundAsProperty(
                   exprID, property: propertySymbol, ast: ast, sema: sema, interner: interner
@@ -1799,7 +1836,7 @@ extension CallLowerer {
             return nil
         }
 
-        let resultType = sema.bindings.exprTypes[exprID]
+        let resultType = invocationProperty?.type ?? sema.bindings.exprTypes[exprID]
             ?? sema.symbols.propertyType(for: propertySymbol)
             ?? sema.types.anyType
         let result = arena.appendTemporary(type: resultType)
@@ -1828,7 +1865,10 @@ extension CallLowerer {
             callee: interner.intern(externalLinkName),
             arguments: propertyReadArguments,
             result: result,
-            canThrow: false
+            canThrow: declaredExternalPropertyGetterCanThrow(
+                property: propertySymbol, linkName: externalLinkName,
+                argumentCount: propertyReadArguments.count, sema: sema
+            )
         ))
         return wrapLateinitReadIfNeeded(
             result,
@@ -1856,12 +1896,7 @@ extension CallLowerer {
            pointerType.classSymbol == cPointerSymbol,
            pointerType.args.count == 1
         {
-            switch pointerType.args[0] {
-            case let .invariant(inner), let .out(inner), let .in(inner):
-                pointeeType = inner
-            case .star:
-                break
-            }
+            pointeeType = pointerType.args[0].projectionComponents.type
         }
         let token = pointeeType.map {
             RuntimeTypeCheckToken.encode(type: $0, sema: sema, interner: interner)
@@ -1869,6 +1904,31 @@ extension CallLowerer {
         let tokenExpr = arena.appendExpr(.intLiteral(token), type: intType)
         instructions.append(.constValue(result: tokenExpr, value: .intLiteral(token)))
         return tokenExpr
+    }
+
+    /// Only the selected Collection declaration can use this bridge. Keep
+    /// concrete List/Set/Array routes and user-declared accessors unchanged.
+    func checkedCollectionSizeGetter(
+        _ property: SymbolID?,
+        receiverType: TypeID?,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> InternedString? {
+        let names = KnownCompilerNames(interner: interner)
+        guard let property,
+              let symbol = sema.symbols.symbol(sema.symbols.accessorOwnerProperty(for: property) ?? property),
+              symbol.kind == .property, symbol.name == names.size,
+              let owner = sema.symbols.parentSymbol(for: symbol.id),
+              sema.symbols.symbol(owner)?.fqName == names.kotlinCollectionsCollectionFQName,
+              let receiverType,
+              unresolvedCollectionMemberCallee(
+                  memberName: names.size, receiverType: sema.types.makeNonNullable(receiverType),
+                  sema: sema, interner: interner
+              ) == interner.intern("__kk_collection_size")
+        else {
+            return nil
+        }
+        return interner.intern("__kk_collection_size_checked")
     }
 
     func shouldDeferCollectionSizePropertyRead(
@@ -1950,16 +2010,7 @@ extension CallLowerer {
         if sema.symbols.classDelegationForwardingPropertyInfo(for: propertySymbol) != nil {
             return true
         }
-        guard let declID = propertyDeclID(for: propertySymbol, ast: ast, sema: sema),
-              let decl = ast.arena.decl(declID),
-              case let .propertyDecl(propertyDecl) = decl
-        else {
-            return false
-        }
-        if let getter = propertyDecl.getter, getter.body != .unit {
-            return true
-        }
-        return propertyDecl.delegateExpression != nil
+        return objectLiteralPropertyUsesAccessor(propertySymbol, ast: ast, sema: sema)
     }
 
     func tryLowerClassNameMemberValueExpr(

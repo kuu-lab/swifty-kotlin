@@ -71,7 +71,7 @@ def run (input : ScanInput) : ScanResult :=
       contextParameterCount := input.contextParameterCount.toNat
       valueParameterCount := input.valueParameterCount.toNat
       hasVararg := input.hasVararg == 1
-      varargIndex := if input.varargIndexPlusOne == 0 then 0 else input.varargIndexPlusOne.toNat - 1
+      varargIndex := input.varargIndexPlusOne.toNat - 1
     }
     let plan := ParserProofs.JVMArgumentMappingPlan.plan configuration (decodeArguments bytes count)
     let words := UInt64.ofNat plan.length :: plan.flatMap encodeDecision
@@ -290,7 +290,6 @@ structure ScanResult where
   rows : Array UInt64
 
 private def inputWidth : Nat := 10
-private def outputWidth : Nat := 10
 
 private def wordAt (words : Array UInt64) (index : Nat) : UInt64 :=
   words.getD index 0
@@ -355,12 +354,8 @@ private def encodePlan (plan : CapturePlan) : Array UInt64 :=
     boolWord plan.usesCapturedLocalType
   ]
 
-private def encodePlans (plans : List CapturePlan) : Array UInt64 := Id.run do
-  let mut output := #[]
-  for plan in plans do
-    for word in encodePlan plan do
-      output := output.push word
-  return output
+private def encodePlans (plans : List CapturePlan) : Array UInt64 :=
+  plans.toArray.flatMap encodePlan
 
 -- @describe word ParserProofs.Runtime.JVMNominalCaptureStorage.run
 def run (input : ScanInput) : ScanResult :=
@@ -398,12 +393,8 @@ def readCandidate (bytes : ByteArray) (pos : Nat) : Option (Candidate × Nat) :=
   return (⟨hasSymbol, modifiers &&& modifierPrivateBit != 0,
     modifiers &&& modifierProtectedBit != 0, isSuspend, resultIsUnit, annotations⟩, finish)
 
-def readCandidates (bytes : ByteArray) (pos : Nat) : Nat → Option (List Candidate × Nat)
-  | 0 => some ([], pos)
-  | count + 1 => do
-    let (candidate, next) ← readCandidate bytes pos
-    let (candidates, finish) ← readCandidates bytes next count
-    some (candidate :: candidates, finish)
+def readCandidates (bytes : ByteArray) (pos count : Nat) : Option (List Candidate × Nat) :=
+  DescriptionTransport.readMany (readCandidate bytes) count pos
 
 def parseInput (bytes : ByteArray) : Option (Bool × List Candidate) := do
   let (candidateCount, afterCount) ← readU64 bytes 0

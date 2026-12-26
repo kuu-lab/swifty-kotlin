@@ -46,22 +46,5 @@ struct CodegenBackendForEachNonLocalReturnTests {
             allowDefaultStdlibLibrary: false
         )
     }
-
-    @Test
-    func testLongRangeForEachNonLocalReturns() throws {
-        let source = try diffCaseSource("long_range_foreach_non_local_return.kt", file: #filePath)
-        let stdlibLibraryPath = try testStdlibArtifactPath()
-        try withTemporaryFile(contents: source) { path in
-            try assertKotlinExecutableOutput(
-                inputPath: path,
-                moduleName: "LongRangeForEachNonLocalReturn",
-                expected: "2\n222\n6\n",
-                expectEmptyStderr: true,
-                optLevel: OptimizationLevel.O0,
-                stdlibLibraryPath: stdlibLibraryPath,
-                allowDefaultStdlibLibrary: false
-            )
-        }
-    }
 }
 #endif

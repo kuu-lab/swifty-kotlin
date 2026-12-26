@@ -7,6 +7,33 @@ import Testing
 /// overload for a receiver with a different element type.
 @Suite
 struct SequenceAggregateReceiverTypeTests {
+    @Test
+    func unrelatedSequenceNameDoesNotEnableTerminalFallback() throws {
+        _ = try semaContext(from: """
+        package shadows
+        class Sequence<T>(val item: T)
+        fun invalid(s: Sequence<Int>): Int = s.first()
+        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "first")], includeStdlib: false)
+    }
+
+    @Test
+    func unrelatedSequenceNameUsesDeclaredMemberAndCanonicalSequenceStillResolves() throws {
+        let ctx = try semaContext(from: """
+        package shadows
+        class Sequence<T>(val item: T) {
+            fun first(): String = "own"
+        }
+        fun probe(s: Sequence<Int>): String = s.first()
+        fun genuine(s: kotlin.sequences.Sequence<Int>): Int = s.first()
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let own = ["shadows", "Sequence", "first"].map(ctx.interner.intern)
+        #expect(sema.bindings.callBindings.values.contains {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == own
+        })
+    }
+
 
     @Test
     func sequenceFirstPredicateInfersIntFromDeclaredOverload() throws {
@@ -171,26 +198,36 @@ struct SequenceAggregateReceiverTypeTests {
         fun floatAverage(values: Sequence<Float>): Double = values.average()
         fun doubleAverage(values: Sequence<Double>): Double = values.average()
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let aliasSource = """
+        import kotlin.sequences.average as sequenceAverage
+
+        fun aliasedAverage(values: Sequence<Int>): Double = values.sequenceAverage()
+        """
+        let ctx = try semaContext(from: [source, aliasSource], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected the Sequence average-family to resolve, got \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let userFileID = try #require(ctx.sourceManager.fileIDs().first {
+        let userFileIDs = ctx.sourceManager.fileIDs().filter {
             ctx.sourceManager.origin(of: $0) == .user
-        })
-        let calls = memberCalls(
-            named: ["average"],
-            in: ast,
-            interner: ctx.interner,
-            userFileID: userFileID
-        )
-        #expect(calls.count == 6, "Expected six user Sequence average calls, got \(calls)")
+        }
+        #expect(userFileIDs.count == 2)
+        let calls = userFileIDs.flatMap { userFileID in
+            memberCalls(
+                named: ["average", "sequenceAverage"],
+                in: ast,
+                interner: ctx.interner,
+                userFileID: userFileID
+            )
+        }
+        #expect(calls.count == 7, "Expected seven user Sequence average calls, got \(calls)")
 
         for callID in calls {
             let binding = try #require(sema.bindings.callBinding(for: callID))
             #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
             #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == nil)
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", "average"])
 
             let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
             #expect(signature.returnType == sema.types.doubleType)
@@ -343,5 +380,111 @@ struct SequenceMemberAvailabilityTests {
         let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected user extensions: \(errors)")
+    }
+}
+
+@Suite
+struct SequenceNaturalSortResolutionTests {
+    @Test
+    func sourceSortDeclarationsAndLexicalExtensionsUseNormalResolution() throws {
+        let ctx = try semaContext(from: """
+        fun normal(values: Sequence<Int>): Sequence<Int> = values.sorted()
+        fun descending(values: Sequence<Int>): Sequence<Int> = values.sortedDescending()
+        fun local(): String {
+            fun Sequence<Int>.sorted(): String = "local"
+            return sequenceOf(1, 2).sorted()
+        }
+        fun localDescending(): String {
+            fun Sequence<Int>.sortedDescending(): String = "local"
+            return sequenceOf(1, 2).sortedDescending()
+        }
+        """, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        var bundledCalls = 0
+        var userCalls = 0
+        for name in ["sorted", "sortedDescending"] {
+            let ids = memberCallExprIDs(
+                named: name, in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner
+            )
+            #expect(ids.count == 2)
+            for id in ids {
+                let binding = try #require(sema.bindings.callBinding(for: id))
+                let callee = binding.chosenCallee
+                #expect(sema.symbols.isSourceBackedSymbol(callee))
+                #expect(!sema.symbols.isSyntheticStubSymbol(callee))
+                let symbol = try #require(sema.symbols.symbol(callee))
+                let candidateFile = sema.symbols.sourceFileID(for: callee) ?? symbol.declSite?.start.file
+                let file = try #require(candidateFile)
+                if ctx.sourceManager.origin(of: file) == .user {
+                    userCalls += 1
+                } else {
+                    bundledCalls += 1
+                    #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", name])
+                }
+            }
+        }
+        #expect(bundledCalls == 2)
+        #expect(userCalls == 2)
+    }
+
+    @Test
+    func rejectsNonComparableElementsAndInvalidNaturalSortArguments() throws {
+        let ctx = try semaContext(from: """
+        class NotComparable
+        fun bad(values: Sequence<NotComparable>) = values.sorted()
+        fun badLabel(values: Sequence<Int>) = values.sortedDescending(other = 1)
+        """, expecting: [
+            .anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true),
+            .anySeverity("KSWIFTK-SEMA-0002", atLeast: true),
+        ], includeStdlib: true)
+        #expect(ctx.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-BOUND" }.count == 1)
+        #expect(ctx.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-0002" }.count == 1)
+    }
+}
+
+extension SequenceAggregateReceiverTypeTests {
+    @Test(arguments: ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"])
+    func typedReductionValuesRequireApplicableCallback(member: String) throws {
+        let indexed = member.contains("Indexed")
+        let params = indexed ? "Int,Int,Int" : "Int,Int"
+        let wrongParams = indexed ? "String,Int,Int" : "String,Int"
+        for transform in ["(\(wrongParams))->Int", "(\(params))->String"] {
+            _ = try semaContext(from: """
+                fun invalid(xs: Sequence<Int>, f:\(transform)) = xs.\(member)(f)
+                """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        }
+    }
+
+    @Test(arguments: ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"])
+    func typedReductionValuesPreserveAccumulatorAndLexicalSelection(member: String) throws {
+        let indexed = member.contains("Indexed")
+        let nullable = member.hasSuffix("OrNull")
+        let params = indexed ? "Int,Int,Int" : "Int,Int"
+        let wrongParams = indexed ? "String,Int,Int" : "String,Int"
+        let wideParams = indexed ? "Int,Any,Int" : "Any,Int"
+        let invoke = indexed ? #"f("abc",1,2)"# : #"f("abc",2)"#
+        let suffix = nullable ? "?" : ""
+        let ctx = try semaContext(from: """
+            package probe
+            fun Sequence<Int>.\(member)(f:(\(wrongParams))->Int):String = "own:" + \(invoke)
+            fun a(xs:Sequence<Int>, f:(\(params))->Int):Int\(suffix) = xs.\(member)(f)
+            fun b(xs:Sequence<Int>, f:(\(wrongParams))->Int):String = xs.\(member)(f)
+            fun c(xs:Sequence<Int>, f:(\(wideParams))->Any) = xs.\(member)(f)
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = memberCallExprIDs(named: member, in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner)
+        var targets: [String] = []
+        var resultTypes: [TypeID] = []
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            targets.append(symbol.fqName.map(ctx.interner.resolve).joined(separator: "."))
+            resultTypes.append(try #require(sema.bindings.exprType(for: call)))
+        }
+        #expect(targets.sorted() == ["kotlin.sequences.\(member)", "kotlin.sequences.\(member)", "probe.\(member)"])
+        #expect(resultTypes.contains(nullable ? sema.types.nullableAnyType : sema.types.anyType))
     }
 }

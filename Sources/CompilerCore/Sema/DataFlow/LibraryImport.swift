@@ -48,6 +48,35 @@ extension DataFlowSemaPhase {
             self.importedSymbolsByFQName = importedSymbolsByFQName
         }
 
+        func containsStdlibTopLevelFunctionExtension(_ key: BundledMemberKey) -> Bool {
+            guard stdlibModuleName != nil else { return false }
+            if let source = lazyLoaderState?.stdlibIndexSource {
+                return source.containsTopLevelFunctionExtension(
+                    receiverOwnerFQName: key.ownerFQName, name: key.name, arity: key.arity
+                )
+            }
+            // Older artifacts may only have eagerly retained declaration records.
+            // Missing receiver information is not evidence of an extension.
+            let records = importedBindings
+            return records.contains { binding in
+                let record = binding.record
+                guard binding.isStdlibArtifact,
+                      record.kind == .function, !record.isMemberExtension,
+                      record.fqName.last == key.name, record.arity == key.arity,
+                      record.receiverOwnerFQName == key.ownerFQName
+                else { return false }
+                let owner = Array(record.fqName.dropLast())
+                guard owner != key.ownerFQName else { return false }
+                return !records.contains { candidate in
+                    guard candidate.isStdlibArtifact, candidate.record.fqName == owner else { return false }
+                    switch candidate.record.kind {
+                    case .class, .interface, .object, .enumClass, .annotationClass: return true
+                    default: return false
+                    }
+                }
+            }
+        }
+
         var importedBindings: [ImportedLibraryBinding] {
             lazyLoaderState?.allImportedBindings ?? importTimeBindings
         }
@@ -2238,13 +2267,7 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
-        if record.kind == .object,
-           let linkName = record.objectInitializerLinkName,
-           !linkName.isEmpty,
-           symbols.objectInitializerSymbolIfKnown(for: ownerSymbol) == nil
-        {
-            let name = interner.intern("__object_init")
-            let fqName = record.fqName + [name]
+        func defineInitializer(name: InternedString, fqName: [InternedString], linkName: String) -> SymbolID {
             let initSymbol = symbols.define(
                 kind: .function,
                 name: name,
@@ -2262,6 +2285,17 @@ extension DataFlowSemaPhase {
                 for: initSymbol
             )
             symbols.setExternalLinkName(linkName, for: initSymbol)
+            return initSymbol
+        }
+
+        if record.kind == .object,
+           let linkName = record.objectInitializerLinkName,
+           !linkName.isEmpty,
+           symbols.objectInitializerSymbolIfKnown(for: ownerSymbol) == nil
+        {
+            let name = interner.intern("__object_init")
+            let fqName = record.fqName + [name]
+            let initSymbol = defineInitializer(name: name, fqName: fqName, linkName: linkName)
             symbols.setObjectInitializerSymbol(initSymbol, for: ownerSymbol)
         }
 
@@ -2272,23 +2306,7 @@ extension DataFlowSemaPhase {
         {
             let name = interner.intern(linkName)
             let fqName = record.fqName + [interner.intern("__object_lazy_init")]
-            let initSymbol = symbols.define(
-                kind: .function,
-                name: name,
-                fqName: fqName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .importedLibrary]
-            )
-            symbols.setParentSymbol(ownerSymbol, for: initSymbol)
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    parameterTypes: [],
-                    returnType: types.unitType
-                ),
-                for: initSymbol
-            )
-            symbols.setExternalLinkName(linkName, for: initSymbol)
+            let initSymbol = defineInitializer(name: name, fqName: fqName, linkName: linkName)
             symbols.setObjectLazyInitializerSymbol(initSymbol, for: ownerSymbol)
         }
 
@@ -2299,23 +2317,7 @@ extension DataFlowSemaPhase {
         {
             let name = interner.intern("__companion_init")
             let fqName = record.fqName + [name]
-            let initSymbol = symbols.define(
-                kind: .function,
-                name: name,
-                fqName: fqName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .importedLibrary]
-            )
-            symbols.setParentSymbol(ownerSymbol, for: initSymbol)
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    parameterTypes: [],
-                    returnType: types.unitType
-                ),
-                for: initSymbol
-            )
-            symbols.setExternalLinkName(linkName, for: initSymbol)
+            let initSymbol = defineInitializer(name: name, fqName: fqName, linkName: linkName)
             symbols.setCompanionObjectInitializerSymbol(initSymbol, for: ownerSymbol)
         }
 
