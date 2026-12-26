@@ -191,7 +191,7 @@ internal class RuntimeParameter(private val key: RuntimeCallable, override val i
     override fun hashCode(): Int = key.hashCode() * 31 + index
 }
 internal fun adaptArgument(value: Any?, target: Any): Any? {
-    if (value == null || __jvmClassInstance(target, value)) return value
+    if (value == null || (target as java.lang.Class<*>).isInstance(value)) return value
     for (method in (__jvmClassOf(value) as java.lang.Class<*>).getDeclaredMethods()) {
         if ((method as java.lang.reflect.Method).getName() == "unbox-impl") return __jvmMethodInvoke(method, value, arrayOf<Any?>())
     }
@@ -211,7 +211,7 @@ internal fun boxResult(value: Any?, metadata: RuntimeMetadata, type: Proto): Any
     if (name == "kotlin/Unit" && type.number(3) == 0) return Unit
     val klass = loadMetadataType(name, metadata.owner)
     if ((RuntimeMetadata(klass).root.number(1) and 8192) == 0 || value == null && type.number(3) != 0) return value
-    if (value != null && __jvmClassInstance(klass, value)) return value
+    if (value != null && (klass as java.lang.Class<*>).isInstance(value)) return value
     for (method in (klass as java.lang.Class<*>).getDeclaredMethods()) if ((method as java.lang.reflect.Method).getName() == "box-impl") return invokeMethod(method, null, arrayOf(value))
     return value
 }

@@ -29,7 +29,7 @@ private class AnnotationHandler(private val type: Any, private val values: Map<S
         if (name == "annotationType") return type
         if (name == "equals") {
             val other = args!![0]
-            if (other == null || !__jvmClassInstance(type, other)) return false
+            if (other == null || !(type as java.lang.Class<*>).isInstance(other)) return false
             for (member in (type as java.lang.Class<*>).getDeclaredMethods()) {
                 __jvmSetAccessible(member, true)
                 if (!__jvmDeepEquals(values[(member as java.lang.reflect.Method).getName()], invokeMethod(member, other, arrayOf<Any?>()))) return false

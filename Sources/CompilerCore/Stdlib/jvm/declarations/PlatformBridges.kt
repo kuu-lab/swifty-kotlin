@@ -167,7 +167,6 @@ fun __jvmClassLoader(type: Any): Any? = null
 fun __jvmClassIsPrimitive(type: Any): Boolean = false
 fun __jvmClassIsLocal(type: Any): Boolean = false
 fun __jvmClassIsAnonymous(type: Any): Boolean = false
-fun __jvmClassInstance(type: Any, value: Any?): Boolean = false
 fun __jvmLoadClass(name: String, initialize: Boolean, loader: Any?): Any = null!!
 fun __jvmClassAnnotation(type: Any, annotationType: Any): Annotation? = null
 fun __jvmAnnotations(element: Any): Array<Annotation> = null!!

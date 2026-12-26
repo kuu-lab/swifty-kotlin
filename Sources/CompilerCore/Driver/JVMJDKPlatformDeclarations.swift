@@ -760,6 +760,7 @@ extension JVMClasspathIndex {
         }
         let className = "java/lang/Class"
         let classMembers = ["isArray", "isInterface", "isAnnotation"].map { method(className, $0, [], .boolean) } + [
+            method(className, "isInstance", [object], .boolean),
             method(className, "getDeclaredMethods", [], .reference("[Ljava/lang/reflect/Method;", nullable: false)),
             method(className, "getDeclaredFields", [], .reference("[Ljava/lang/reflect/Field;", nullable: false)),
             method(className, "getDeclaredClasses", [], .reference("[Ljava/lang/Class;", nullable: false)),
