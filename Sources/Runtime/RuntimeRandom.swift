@@ -173,56 +173,6 @@ private func secureRandomBox(from raw: Int) -> SecureRandomBox? {
     return Unmanaged<SecureRandomBox>.fromOpaque(ptr).takeUnretainedValue()
 }
 
-private func ulongPayload(_ raw: Int) -> UInt64 {
-    UInt64(UInt(bitPattern: raw))
-}
-
-private func runtimeRandomULongBits(receiver: Int) -> UInt64 {
-    return runtimeRandomNextBits64(receiver)
-}
-
-private func runtimeRandomULongBelow(_ upperBound: UInt64, receiver: Int) -> UInt64 {
-    precondition(upperBound > 0)
-    if upperBound == 1 {
-        return 0
-    }
-    let rejectionLimit = UInt64.max - (UInt64.max % upperBound)
-    var candidate = runtimeRandomULongBits(receiver: receiver)
-    while candidate >= rejectionLimit {
-        candidate = runtimeRandomULongBits(receiver: receiver)
-    }
-    return candidate % upperBound
-}
-
-private func uint32Payload(_ raw: Int) -> UInt64 {
-    UInt64(UInt(bitPattern: raw) & UInt(UInt32.max))
-}
-
-private func runtimeRandomUInt32Bits(receiver: Int) -> UInt64 {
-    // Kotlin Random instances, including source-backed XorWowRandom, expose
-    // their state through RandomLongSource. Falling back directly to system
-    // entropy here would make UInt range overloads ignore an explicit seed.
-    return runtimeRandomNextBits64(receiver) & UInt64(UInt32.max)
-}
-
-private func runtimeRandomUIntBelow(_ upperBound: UInt64, receiver: Int) -> UInt64 {
-    precondition(upperBound > 0 && upperBound <= (UInt64(UInt32.max) + 1))
-    if upperBound == 1 {
-        return 0
-    }
-    let space = UInt64(UInt32.max) + 1
-    let rejectionLimit = space - (space % upperBound)
-    var candidate = runtimeRandomUInt32Bits(receiver: receiver)
-    while candidate >= rejectionLimit {
-        candidate = runtimeRandomUInt32Bits(receiver: receiver)
-    }
-    return candidate % upperBound
-}
-
-private func runtimeRandomUIntRange(receiver: Int, from: UInt64, until: UInt64) -> UInt64 {
-    from + runtimeRandomUIntBelow(until - from, receiver: receiver)
-}
-
 @_cdecl("__kk_secure_random_get_instance")
 public func __kk_secure_random_get_instance() -> Int {
     let box = SecureRandomBox()
@@ -260,47 +210,4 @@ public func __kk_secure_random_next_bytes(_ receiver: Int, _ arrayRaw: Int) -> I
     }
     array.elements = array.elements.map { _ in box.nextByte() }
     return arrayRaw
-}
-
-@_cdecl("__kk_random_nextULong_ulongRange")
-public func __kk_random_nextULong_ulongRange(_ receiver: Int, _ rangeRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let range = runtimeRangeBox(from: rangeRaw) else {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-                message: "Random range is empty."
-            )
-            return 0
-        }
-        let first = ulongPayload(range.first)
-        let last = ulongPayload(range.last)
-        guard last >= first else {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-                message: "Random range is empty: \(first)..\(last)."
-            )
-            return 0
-        }
-        let width = last &- first &+ 1
-        let value = width == 0
-            ? runtimeRandomULongBits(receiver: receiver)
-            : first &+ runtimeRandomULongBelow(width, receiver: receiver)
-        return Int(bitPattern: UInt(truncatingIfNeeded: value))
-    }
-}
-
-@_cdecl("__kk_random_nextUInt_uintRange")
-public func __kk_random_nextUInt_uintRange(_ receiver: Int, _ rangeRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let range = runtimeRangeBox(from: rangeRaw) else {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(message: "Random.nextUInt expected a UIntRange.")
-            return 0
-        }
-        let first = uint32Payload(range.first)
-        let last = uint32Payload(range.last)
-        guard range.step != 0, first <= last else {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(message: "Range is empty.")
-            return Int(first)
-        }
-        let exclusiveUpper = last == UInt64(UInt32.max) ? UInt64(UInt32.max) + 1 : last + 1
-        return Int(runtimeRandomUIntRange(receiver: receiver, from: first, until: exclusiveUpper))
-    }
 }

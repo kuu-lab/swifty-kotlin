@@ -17,14 +17,16 @@ final class RuntimeUuidBox {
 
 private final class RuntimeUuidLexicalOrderComparatorBox {}
 
+private typealias RuntimeUuidBits = (mostSignificantBits: Int64, leastSignificantBits: Int64)
+
 private let kkUuidLexicalOrderComparator: @convention(c) (
     Int,
     Int,
     Int,
     UnsafeMutablePointer<Int>?
 ) -> Int = { _, lhsRaw, rhsRaw, outThrown in
-    guard let lhs = runtimeUuidBox(from: lhsRaw),
-          let rhs = runtimeUuidBox(from: rhsRaw)
+    guard let lhs = runtimeUuidBits(from: lhsRaw),
+          let rhs = runtimeUuidBits(from: rhsRaw)
     else {
         outThrown?.pointee = runtimeAllocateIllegalArgumentException(
             message: "Uuid.LEXICAL_ORDER.compare expected Uuid arguments"
@@ -34,7 +36,7 @@ private let kkUuidLexicalOrderComparator: @convention(c) (
     return runtimeCompareUuidLexically(lhs, rhs)
 }
 
-private func runtimeCompareUuidLexically(_ lhs: RuntimeUuidBox, _ rhs: RuntimeUuidBox) -> Int {
+private func runtimeCompareUuidLexically(_ lhs: RuntimeUuidBits, _ rhs: RuntimeUuidBits) -> Int {
     let lhsMsb = UInt64(bitPattern: lhs.mostSignificantBits)
     let rhsMsb = UInt64(bitPattern: rhs.mostSignificantBits)
     if lhsMsb != rhsMsb {
@@ -54,26 +56,26 @@ public func __kk_uuid_lexicalOrder() -> Int {
     _ = kk_object_register_itable_method(raw, 0, 0, unsafeBitCast(kkUuidLexicalOrderComparator, to: Int.self))
     // Needed for itableDynamic dispatch (e.g. `sortedWith(Uuid.lexicalOrder())`)
     // — see the identical Comparator gap fixed in RuntimeComparator.swift.
-    _ = kk_object_register_itable_iface(raw, Int(runtimeStableNominalTypeID("kotlin.Comparator")), 0)
+    _ = kk_object_register_itable_iface(raw, Int(runtimeStableNominalTypeID(fqName: "kotlin.Comparator")), 0)
     return raw
 }
 
-private func runtimeUuidBox(from rawValue: Int) -> RuntimeUuidBox? {
+private func runtimeUuidBits(from rawValue: Int) -> RuntimeUuidBits? {
     if let legacyBox = resolveRuntimeHandle(rawValue, as: RuntimeUuidBox.self) {
-        return legacyBox
+        return (legacyBox.mostSignificantBits, legacyBox.leastSignificantBits)
     }
     guard let arrayBox = runtimeArrayBox(from: rawValue) else {
         return nil
     }
     let elements = arrayBox.elements
     if elements.count >= 4 {
-        return RuntimeUuidBox(
+        return (
             mostSignificantBits: Int64(elements[2]),
             leastSignificantBits: Int64(elements[3])
         )
     }
     if elements.count >= 2 {
-        return RuntimeUuidBox(
+        return (
             mostSignificantBits: Int64(elements[0]),
             leastSignificantBits: Int64(elements[1])
         )
@@ -81,18 +83,7 @@ private func runtimeUuidBox(from rawValue: Int) -> RuntimeUuidBox? {
     return nil
 }
 
-private let runtimeUuidClassID: Int64 = runtimeStableNominalTypeID("kotlin.uuid.Uuid")
-
-private func runtimeStableNominalTypeID(_ fqName: String) -> Int64 {
-    let payloadMask: Int64 = (1 << 55) - 1
-    var hash: UInt64 = 0xCBF2_9CE4_8422_2325
-    for byte in fqName.utf8 {
-        hash ^= UInt64(byte)
-        hash &*= 0x100_0000_01B3
-    }
-    let payload = Int64(bitPattern: hash) & payloadMask
-    return payload == 0 ? 1 : payload
-}
+private let runtimeUuidClassID: Int64 = runtimeStableNominalTypeID(fqName: "kotlin.uuid.Uuid")
 
 private func runtimeUuidObjectRaw(mostSignificantBits: Int64, leastSignificantBits: Int64) -> Int {
     // Uuid values are created here rather than by the Kotlin constructor, so its
@@ -132,7 +123,7 @@ public func __kk_uuid_fromLongs(_ msbRaw: Int, _ lsbRaw: Int) -> Int {
 
 @_cdecl("__kk_uuid_toKotlinUuid")
 public func kk_uuid_toKotlinUuid(_ receiver: Int) -> Int {
-    guard let box = runtimeUuidBox(from: receiver) else {
+    guard let box = runtimeUuidBits(from: receiver) else {
         return runtimeUuidObjectRaw(mostSignificantBits: 0, leastSignificantBits: 0)
     }
     return runtimeUuidObjectRaw(

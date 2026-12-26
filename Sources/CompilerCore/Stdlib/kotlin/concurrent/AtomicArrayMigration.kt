@@ -98,9 +98,6 @@ private external fun AtomicLongArray.__kk_exchange(index: Int, newValue: Long): 
 @KsSymbolName("__kk_atomic_long_array_compareAndExchange")
 private external fun AtomicLongArray.__kk_compareAndExchange(index: Int, expectedValue: Long, update: Long): Long
 
-@KsSymbolName("__kk_atomic_long_array_fetchAndAdd")
-private external fun AtomicLongArray.__kk_fetchAndAdd(index: Int, delta: Long): Long
-
 private fun AtomicLongArray.checkIndex(index: Int) {
     val size = this.size
     if (index < 0 || index >= size) {
@@ -133,13 +130,11 @@ public fun AtomicLongArray.compareAndExchangeAt(index: Int, expectedValue: Long,
     return __kk_compareAndExchange(index, expectedValue, update)
 }
 
-public fun AtomicLongArray.fetchAndAddAt(index: Int, delta: Long): Long {
-    checkIndex(index)
-    return __kk_fetchAndAdd(index, delta)
-}
+public fun AtomicLongArray.fetchAndAddAt(index: Int, delta: Long): Long =
+    __kkFetchAndAddChecked(index, delta)
 
 public fun AtomicLongArray.addAndFetchAt(index: Int, delta: Long): Long =
-    fetchAndAddAt(index, delta) + delta
+    __kkFetchAndAddChecked(index, delta) + delta
 
 public fun AtomicLongArray.fetchAndIncrementAt(index: Int): Long = fetchAndAddAt(index, 1L)
 

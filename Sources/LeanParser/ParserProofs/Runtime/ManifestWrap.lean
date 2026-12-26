@@ -1,7 +1,7 @@
 /-
 Record-shaped manifest wrapping for the generated scan binding.
 -/
-import ParserProofs.ManifestWrap
+import ParserProofs.ArchivePackagingPlans
 
 namespace ParserProofs.Runtime.ManifestWrap
 

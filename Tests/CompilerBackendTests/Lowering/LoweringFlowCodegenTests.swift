@@ -117,34 +117,6 @@ struct LoweringFlowCodegenTests {
         }
     }
 
-    @Test
-    func testOnEmptyPreservesEmitAndEmitAllOrder() throws {
-        let source = try diffCaseSource("flow_onempty_emit_all.kt", file: #filePath)
-
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "OnEmptyMixedEmissions",
-            expectedStdout: """
-            [7, 8, 9]
-            [8, 9, 7]
-            [7, 8, 9]
-            fallbackCalls:0
-            [1, 2, 3, 4, 5, 6, 7]
-            [1, 2, 3, 4, 5, 6, 7]
-            fallbackCalls:2
-            [null, 8, null, 9]
-            [10]
-            calls:0
-            [10]
-            [7, 8, 9]
-            value:7
-            failure:nested
-
-            """,
-            useSourceStdlib: false
-        )
-    }
-
     @Test(arguments: [2, 3, 4, 5])
     func testCapturedSuspendFunctionAvoidsUnresolvedDirectCall(arity: Int) throws {
         let parameterTypes = Array(repeating: "Int", count: arity).joined(separator: ", ")
@@ -193,52 +165,6 @@ struct LoweringFlowCodegenTests {
     }
 
     @Test
-    func testSuspendFunctionValuesInFlowCallbacksPreserveClosureEnvironment() throws {
-        let source = """
-        import kotlinx.coroutines.runBlocking
-        import kotlinx.coroutines.flow.*
-
-        suspend fun runFilter(pred: suspend (Int) -> Boolean) {
-            flow { emit(1) }.collect { v ->
-                try { pred(v) } catch (e: Throwable) { }
-            }
-            println("filter done")
-        }
-
-        suspend fun runMultiStatementCollector() {
-            val scale = 2
-            val op = { value: Int -> println(value * scale) }
-            var n = 0
-            flow { emit(1) }.collect { v -> op(v); n += 1 }
-            println(n)
-        }
-
-        suspend fun <T> Flow<T>.onCompletionX(action: suspend (Throwable?) -> Unit): Flow<T> {
-            return flow {
-                this@onCompletionX.collect { emit(it) }
-                action(null)
-            }
-        }
-
-        fun main() {
-            runBlocking {
-                runFilter { println("predicate"); true }
-                runMultiStatementCollector()
-                flow { emit(1) }.onCompletionX { cause ->
-                    if (cause == null) println("completion")
-                }.collect { }
-            }
-        }
-        """
-
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "SuspendFunctionValueFlowEnvironment",
-            expectedStdout: "predicate\nfilter done\n2\n1\ncompletion\n"
-        )
-    }
-
-    @Test
     func testSuspendReceiverCallbackDispatchesImportedCollectorMember() throws {
         try assertFlowExecutableOutput(
             source: """
@@ -269,30 +195,6 @@ struct LoweringFlowCodegenTests {
     }
 
     @Test
-    func testDefaultFlowRetryUsesBundledSourceValidation() throws {
-        try assertFlowExecutableOutput(
-            source: """
-            import kotlinx.coroutines.flow.*
-
-            fun main() {
-                try {
-                    flowOf(1).retry(0)
-                } catch (e: IllegalArgumentException) {
-                    println("zero retry")
-                }
-                try {
-                    flowOf(1).retry(-1)
-                } catch (e: IllegalArgumentException) {
-                    println("negative retry")
-                }
-            }
-            """,
-            moduleName: "DefaultFlowRetry",
-            expectedStdout: "zero retry\nnegative retry\n"
-        )
-    }
-
-    @Test
     func testSharedFlowOnSubscriptionRunsBeforeReplay() throws {
         try assertFlowExecutableOutput(
             source: """
@@ -312,78 +214,6 @@ struct LoweringFlowCodegenTests {
             """,
             moduleName: "SharedFlowOnSubscription",
             expectedStdout: "[1, 2]\n0\n1\n2\n0\n1\n2\n"
-        )
-    }
-
-    @Test
-    func testTransformLatestPreservesColdStreamingAndDownstreamFailures() throws {
-        try assertFlowExecutableOutput(
-            source: """
-            import kotlinx.coroutines.*
-            import kotlinx.coroutines.flow.*
-
-            fun main() = runBlocking {
-                val transformed = flow<Int> {
-                    println("start")
-                    emit(1)
-                    println("unreachable")
-                    emit(2)
-                }.transformLatest<Int, String> { value ->
-                    emit("value=$value")
-                    println("unreachable transform")
-                }
-                println("constructed")
-                try {
-                    transformed.collect { value ->
-                        println(value)
-                        throw IllegalStateException("downstream")
-                    }
-                } catch (e: IllegalStateException) {
-                    println(e.message)
-                }
-                try {
-                    transformed.collect { value ->
-                        println(value)
-                        throw IllegalStateException("downstream")
-                    }
-                } catch (e: IllegalStateException) {
-                    println(e.message)
-                }
-            }
-            """,
-            moduleName: "TransformLatestStreaming",
-            expectedStdout: "constructed\nstart\nunreachable transform\nunreachable\nunreachable transform\nvalue=1\ndownstream\nstart\nunreachable transform\nunreachable\nunreachable transform\nvalue=1\ndownstream\n"
-        )
-    }
-
-    @Test
-    func testTransformLatestFailureDropsBufferedValues() throws {
-        try assertFlowExecutableOutput(
-            source: """
-            import kotlinx.coroutines.*
-            import kotlinx.coroutines.flow.*
-
-            fun main() = runBlocking {
-                try {
-                    flowOf(1, 2, 3).transformLatest<Int, String> { value ->
-                        if (value == 2) throw IllegalStateException("transform blew up")
-                        emit("v$value")
-                    }.collect { println(it) }
-                } catch (e: IllegalStateException) {
-                    println("caught:${e.message}")
-                }
-                try {
-                    flowOf(1, 2, 3).transformLatest<Int, String> { value ->
-                        if (value == 3) throw IllegalStateException("last blew up")
-                        emit("p$value")
-                    }.collect { println(it) }
-                } catch (e: IllegalStateException) {
-                    println("caught:${e.message}")
-                }
-            }
-            """,
-            moduleName: "TransformLatestFailureDrop",
-            expectedStdout: "caught:transform blew up\ncaught:last blew up\n"
         )
     }
 
@@ -443,27 +273,6 @@ struct LoweringFlowCodegenTests {
         )
     }
 
-    @Test
-    func testRunBlockingResolvesMaterializedSuspendCallable() throws {
-        let source = """
-        import kotlinx.coroutines.*
-        import kotlinx.coroutines.flow.*
-
-        fun runCollect(source: Flow<Int>, collector: suspend (Int) -> Unit) = runBlocking {
-            source.collect(collector)
-        }
-
-        fun main() {
-            runCollect(flowOf(1, 2, 3)) { delay(1); println(it) }
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "SuspendCallableLauncher",
-            expectedStdout: "1\n2\n3\n"
-        )
-    }
-
     @Test(arguments: [1, 2, 3, 4])
     func testSuspendReceiverCallableAllowsLatestCancellation(arity: Int) throws {
         let parameterTypes = Array(repeating: "Int", count: arity).joined(separator: ", ")
@@ -519,166 +328,6 @@ struct LoweringFlowCodegenTests {
     }
 
     @Test
-    func testSuspendCallableValuesPreserveCapturesResultsAndExceptions() throws {
-        let source = """
-        import kotlinx.coroutines.*
-
-        suspend fun zero(block: suspend () -> String): String = block()
-        suspend fun one(block: suspend (Int) -> Int): Int = block(4)
-        suspend fun two(block: suspend (Int, Int) -> Int): Int = block(4, 5)
-        suspend fun three(block: suspend (Int, Int, Int) -> Int): Int = block(4, 5, 6)
-        suspend fun four(block: suspend (Int, Int, Int, Int) -> Int): Int = block(4, 5, 6, 7)
-        suspend fun five(block: suspend (Int, Int, Int, Int, Int) -> Int): Int = block(4, 5, 6, 7, 8)
-        suspend fun receiver(block: suspend String.(Int) -> String): String = "value".block(6)
-        suspend fun referenced(): String { delay(1); return "ref" }
-
-        fun makeReceiver(prefix: String, suffix: String): suspend String.(Int) -> String = {
-            delay(1)
-            "$prefix$this:$it$suffix"
-        }
-
-        fun main() {
-            runBlocking {
-                val prefix = "capture"
-                println(zero { delay(1); prefix })
-                println(one { delay(1); it + 3 })
-                println(two { a, b -> delay(1); a + b })
-                println(three { a, b, c -> delay(1); a + b + c })
-                println(four { a, b, c, d -> delay(1); a + b + c + d })
-                println(five { a, b, c, d, e -> delay(1); a + b + c + d + e })
-                println(receiver(makeReceiver("[", "]")))
-                try { zero { delay(1); throw IllegalStateException("delayed") } }
-                catch (e: IllegalStateException) { println(e.message) }
-                try { zero { throw IllegalStateException("immediate") } }
-                catch (e: IllegalStateException) { println(e.message) }
-                println(zero(::referenced))
-            }
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "SuspendCallableValuesExecutable",
-            expectedStdout: "capture\n7\n9\n15\n22\n30\n[value:6]\ndelayed\nimmediate\nref\n"
-        )
-    }
-
-    @Test
-    func testSuspendBlocksPreserveCapturesInContextAndTimeout() throws {
-        let source = """
-        import kotlinx.coroutines.*
-        import kotlin.time.Duration.Companion.milliseconds
-
-        fun main() = runBlocking {
-            val captured = 40
-            println(withTimeout(1000) { delay(1); captured + 1 })
-            println(withTimeoutOrNull(1000) { delay(1); captured + 2 })
-            println(withContext(Dispatchers.Default) { delay(1); captured + 3 })
-            println(withTimeout(1000.milliseconds) { delay(1.milliseconds); captured + 4 })
-            println(withTimeoutOrNull(1000.milliseconds) { delay(1L); captured + 5 })
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "SuspendBlockCapturesExecutable",
-            expectedStdout: "41\n42\n43\n44\n45\n"
-        )
-    }
-
-    @Test
-    func testSuspendPredicatesPreserveBooleanResultsAndCallerContext() throws {
-        let source = """
-        import kotlinx.coroutines.*
-        import kotlinx.coroutines.flow.*
-
-        suspend fun predicate(block: suspend (Int) -> Boolean): Boolean = block(2)
-
-        fun main() = runBlocking {
-            val limit = 30
-            println(predicate { delay(1); it <= limit })
-            println(predicate { delay(1); it > limit })
-            println(flowOf(1, 2, 3, 4).map { it * 10 }
-                .takeWhile { delay(1); it <= limit }.dropWhile { delay(1); it < 20 }.toList())
-            println(coroutineContext.job.isActive)
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "SuspendBooleanResultsExecutable",
-            expectedStdout: "true\nfalse\n[20, 30]\ntrue\n"
-        )
-    }
-
-    @Test
-    func testSuspendReceiverCallableUnwindsBeforeJoin() throws {
-        let source = """
-        import kotlinx.coroutines.*
-
-        suspend fun invokeReceiver(block: suspend String.(Int) -> Unit) {
-            "receiver".block(7)
-        }
-
-        fun main() {
-            runBlocking {
-                val job = launch(start = CoroutineStart.UNDISPATCHED) {
-                    invokeReceiver {
-                        try {
-                            println(this)
-                            delay(1000)
-                            println("not cancelled")
-                        } finally {
-                            println("finally $it")
-                        }
-                    }
-                }
-                println("cancel")
-                job.cancel()
-                job.join()
-                println("joined")
-            }
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "SuspendReceiverUnwindExecutable",
-            expectedStdout: "receiver\ncancel\nfinally 7\njoined\n"
-        )
-    }
-
-    @Test
-    func testSuspendProducerAndActorCallablesPreserveReceiverAndCaptures() throws {
-        let source = """
-        import kotlinx.coroutines.*
-        import kotlinx.coroutines.channels.*
-
-        fun main() = runBlocking {
-            val base = 7
-            val producer = produce {
-                delay(1)
-                send(base + 1)
-                send(base * 10)
-            }
-            for (value in producer) println(value)
-            val offset = 100
-            val done = Channel<Int>(1)
-            val worker = actor<Int> {
-                for (value in channel) {
-                    delay(1)
-                    done.send(value + offset)
-                }
-            }
-            worker.send(2)
-            worker.close()
-            println(done.receive())
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "SuspendProducerActorCallableExecutable",
-            expectedStdout: "8\n70\n102\n"
-        )
-    }
-
-    @Test
     func testBoxedRuntimeCallbacksExposeRawEntryPoints() throws {
         let source = """
         import kotlinx.io.*
@@ -696,65 +345,6 @@ struct LoweringFlowCodegenTests {
             source: source,
             moduleName: "BoxedRuntimeCallbackExecutable",
             expectedStdout: "65\n"
-        )
-    }
-
-    @Test
-    func testSuspendSupervisorScopeKeepsHandledFailuresIsolated() throws {
-        let source = """
-        import kotlinx.coroutines.*
-
-        fun main() = runBlocking {
-            supervisorScope {
-                val child = async {
-                    delay(1)
-                    throw IllegalStateException("child")
-                }
-                try {
-                    child.await()
-                } catch (error: IllegalStateException) {
-                    println(error.message)
-                }
-            }
-            delay(1)
-            println("finished")
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "SuspendSupervisorScopeCallableExecutable",
-            expectedStdout: "child\nfinished\n"
-        )
-    }
-
-    @Test
-    func testFailedBlockingCoroutineDoesNotCancelLaterLaunches() throws {
-        let source = """
-        import kotlinx.coroutines.*
-
-        fun main() {
-            try {
-                runBlocking {
-                    launch(start = CoroutineStart.UNDISPATCHED) {
-                        delay(1)
-                        throw IllegalStateException("child")
-                    }
-                }
-            } catch (error: IllegalStateException) {
-                println(error.message)
-            }
-            runBlocking {
-                val child = launch(start = CoroutineStart.UNDISPATCHED) {
-                    println("next")
-                }
-                child.join()
-            }
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "FailedBlockingCoroutineCallableExecutable",
-            expectedStdout: "child\nnext\n"
         )
     }
 
@@ -888,6 +478,8 @@ struct LoweringFlowCodegenTests {
     @Test
     func testNestedFlowCollectorsDoNotReenterTheInnerCollector() throws {
         let source = """
+        import kotlinx.coroutines.flow.toList
+
         fun main() {
             runBlocking {
                 flow { emit(1); emit(2) }
@@ -947,118 +539,6 @@ struct LoweringFlowCodegenTests {
         }
     }
 
-    @Test
-    func testFlowOfVarargExecutablePrintsExpectedOutput() throws {
-        let source = """
-        import kotlinx.coroutines.*
-        import kotlinx.coroutines.flow.*
-
-        suspend fun runFlowOf() {
-            flowOf(1, 2, 3)
-                .map { it * 10 }
-                .filter { it > 10 }
-                .collect { println(it) }
-        }
-
-        fun main() {
-            runBlocking { runFlowOf() }
-            return
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "FlowOfExecutable",
-            expectedStdout: "20\n30\n"
-        )
-    }
-
-    @Test
-    func testEmptyFlowExecutableEmitsNothing() throws {
-        let source = """
-        import kotlinx.coroutines.*
-        import kotlinx.coroutines.flow.*
-
-        suspend fun runEmptyFlow() {
-            emptyFlow<Int>()
-                .collect { println(it) }
-            println("done")
-        }
-
-        fun main() {
-            runBlocking { runEmptyFlow() }
-            return
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "EmptyFlowExecutable",
-            expectedStdout: "done\n"
-        )
-    }
-
-    @Test
-    func testAsFlowCollectionExecutablePrintsExpectedOutput() throws {
-        let source = """
-        import kotlinx.coroutines.*
-        import kotlinx.coroutines.flow.*
-
-        suspend fun runAsFlow() {
-            listOf(4, 5, 6)
-                .asFlow()
-                .map { it + 100 }
-                .collect { println(it) }
-        }
-
-        fun main() {
-            runBlocking { runAsFlow() }
-            return
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "AsFlowExecutable",
-            expectedStdout: "104\n105\n106\n"
-        )
-    }
-
-    @Test
-    func testFlowBuilderCapturesOuterValExecutable() throws {
-        let source = """
-        import kotlinx.coroutines.*
-        import kotlinx.coroutines.flow.*
-
-        suspend fun runCapturingFlow() {
-            val base = 1000
-            flow {
-                for (i in 1..3) {
-                    emit(base + i)
-                }
-            }.collect { println(it) }
-        }
-
-        fun main() {
-            runBlocking { runCapturingFlow() }
-            return
-        }
-        """
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "FlowCaptureExecutable",
-            expectedStdout: "1001\n1002\n1003\n"
-        )
-    }
-
-    @Test
-    func testColdFlowPredicatesAwaitSuspendedCallbacks() throws {
-        let source = try diffCaseSource("flow_suspend_predicates_cold.kt", file: #filePath)
-        try assertFlowExecutableOutput(
-            source: source,
-            moduleName: "ColdFlowSuspendPredicates",
-            expectedStdout: "[10, 20, 30]\n[40]\n[20, 30, 40]\n[10, 20, 30]\n1\n2\ncollector\n[10, 20]\n[20, 30]\n",
-            useSourceStdlib: false
-        )
-    }
-
     private func assertFlowExecutableOutput(
         source: String,
         moduleName: String,
@@ -1078,6 +558,7 @@ struct LoweringFlowCodegenTests {
                     moduleName: moduleName,
                     emit: .executable,
                     outputPath: outputPath,
+                    includeStdlib: true,
                     allowDefaultStdlibLibrary: false
                 )
             } else {

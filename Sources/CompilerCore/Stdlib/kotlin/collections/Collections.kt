@@ -14,9 +14,6 @@ public inline fun <reified T> Collection<T>.toTypedArray(): Array<T> {
     return result as Array<T>
 }
 
-@kotlin.internal.InlineOnly
-public inline fun <T> Collection<T>.count(): Int = size
-
 /**
  * Generic extension properties are represented as zero-argument functions in
  * this bundled source because the parser exposes them through property-style
@@ -33,9 +30,6 @@ public inline fun <T> Collection<T>?.isNullOrEmpty(): Boolean {
     }
     return this == null || this.isEmpty()
 }
-
-@kotlin.internal.InlineOnly
-public inline fun <T> Collection<T>?.orEmpty(): Collection<T> = this ?: emptyList<T>()
 
 @Suppress("EXTENSION_SHADOWED_BY_MEMBER")
 @kotlin.internal.InlineOnly
