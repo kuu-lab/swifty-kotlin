@@ -532,6 +532,33 @@ private fun case_sequence_shared_map_filter() {
     println(reads)
     println(once.next())
     println(reads)
+    trace.clear()
+    var thrown = false
+    val observed = Sequence {
+        trace.add("iterator")
+        listOf<String?>(null, "skip", "stop", "a").iterator()
+    }.filterNot { item ->
+        trace.add("predicate:$item")
+        if (item == "stop" && !thrown) {
+            thrown = true
+            error("predicate failed")
+        }
+        item == "skip"
+    }
+    println(trace)
+    val first = observed.iterator()
+    println(first.hasNext())
+    println(first.hasNext())
+    println(first.next())
+    try {
+        println(first.hasNext())
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    println(first.next())
+    println(first.hasNext())
+    println(observed.toList())
+    println(trace)
 }
 
 private fun case_sequence_lazy_eval() {
