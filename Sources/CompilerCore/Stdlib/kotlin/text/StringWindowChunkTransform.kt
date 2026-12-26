@@ -82,26 +82,8 @@ public fun <R> CharSequence.chunked(size: Int, transform: (CharSequence) -> R): 
     return result
 }
 
-public fun CharSequence.chunkedSequence(size: Int): Sequence<String> {
-    requireCharSequenceWindowSizeStep(size, size)
-    val source = this
-    val length = source.length
-    return object : Sequence<String> {
-        override fun iterator(): Iterator<String> = object : Iterator<String> {
-            var index = 0
-
-            override fun hasNext(): Boolean = index < length
-
-            override fun next(): String {
-                if (!hasNext()) throw NoSuchElementException()
-                val end = clampedCharSequenceWindowEnd(index, length, size)
-                val result = charSequenceWindow(source, index, end)
-                index = end
-                return result
-            }
-        }
-    }
-}
+public fun CharSequence.chunkedSequence(size: Int): Sequence<String> =
+    this.chunkedSequence(size) { it.toString() }
 
 public fun <R> CharSequence.chunkedSequence(
     size: Int,

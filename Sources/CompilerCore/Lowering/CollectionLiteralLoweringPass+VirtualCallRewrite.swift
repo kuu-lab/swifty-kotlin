@@ -169,7 +169,7 @@ extension CollectionVirtualCallRewriteLoweringPass {
             state: &state, loweredBody: &loweredBody
         ) { return true }
 
-        if rewriteZipAndIndexedHOF(
+        if rewriteIndexedListHOF(
             callee: callee, receiver: receiver, arguments: arguments,
             result: result, origCanThrow: origCanThrow,
             origThrownResult: origThrownResult, module: module, lookup: lookup,
@@ -314,7 +314,7 @@ extension CollectionVirtualCallRewriteLoweringPass {
         return true
     }
 
-    private func rewriteZipAndIndexedHOF(
+    private func rewriteIndexedListHOF(
         callee: InternedString,
         receiver: KIRExprID,
         arguments: [KIRExprID],
@@ -327,46 +327,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
         guard state.listExprIDs.contains(receiver.rawValue) else { return false }
-
-        if callee == lookup.zipName, arguments.count == 1 {
-            let hofResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(callee: lookup.kkListZipBridgeName, arguments: [receiver] + arguments, result: hofResult, canThrow: false))
-            if let result {
-                state.listExprIDs.insert(result.rawValue)
-                state.listExprIDs.insert(hofResult.rawValue)
-                loweredBody.append(.copy(from: hofResult, to: result))
-            }
-            return true
-        }
-
-        if callee == lookup.zipName, arguments.count == 2 || arguments.count == 3 {
-            let otherID = arguments[0]
-            let lambdaID = arguments[1]
-            let closureRawID: KIRExprID
-            if arguments.count == 3 {
-                closureRawID = arguments[2]
-            } else {
-                let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-                loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                closureRawID = zeroExpr
-            }
-            let hofResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(
-                callee: lookup.kkListZipTransformBridgeName,
-                arguments: [receiver, otherID, lambdaID, closureRawID],
-                result: hofResult,
-                canThrow: origCanThrow,
-                thrownResult: origThrownResult
-            ))
-            if let result {
-                state.listExprIDs.insert(result.rawValue)
-                state.listExprIDs.insert(hofResult.rawValue)
-                loweredBody.append(.copy(from: hofResult, to: result))
-            }
-            return true
-        }
 
         if callee == lookup.mapIndexedName
             || callee == lookup.mapIndexedNotNullName || callee == lookup.onEachIndexedName

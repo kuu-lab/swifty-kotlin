@@ -57,6 +57,27 @@ private fun caseTextSetMaterializationWithoutReflect() {
     println(bound())
 }
 
+private class MaterialObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequenceMutableMaterialization() {
+    val b = StringBuilder("baab")
+    val s: CharSequence = b
+    val a: MutableList<Char> = s.toMutableList()
+    val h: HashSet<Char> = s.toHashSet()
+    println(a); println(h.contains('a')); println(h.contains('b')); println(h.size)
+    a.add('x'); h.remove('b'); h.add('x'); b.append('q'); println(a); println(h.contains('x')); println(h.contains('b')); println(b)
+    val empty: CharSequence = ""; val l = empty.toMutableList(); val k = empty.toHashSet(); l.add('Z'); k.add('Z'); println(l); println(k.contains('Z'))
+    val x = MaterialObserved("abc"); println(x.toMutableList()); println("${x.lengths}:${x.reads}")
+    val y = MaterialObserved("aba"); val ys = y.toHashSet(); println(ys.size); println("${y.lengths}:${y.reads}")
+    val z: CharSequence = "😀"; val units = z.toMutableList(); println(units[0].code); println(units[1].code); println(z.toHashSet().size)
+}
+
 private fun caseTextListMaterializationWithoutReflect() {
     val empty: CharSequence = ""
     val one: CharSequence = "a"
@@ -67,6 +88,39 @@ private fun caseTextListMaterializationWithoutReflect() {
     println(list(one))
     println(pairs { a, b -> a.toString() + b })
     println(one.zipWithNext { _, _ -> "unexpected" } === emptyList<String>())
+}
+
+private class SliceObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    var slices = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+        slices++
+        val answer = StringBuilder()
+        var index = startIndex
+        while (index < endIndex) { answer.append(value[index]); index++ }
+        return answer.toString()
+    }
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequenceCountSlices() {
+    val a: CharSequence = StringBuilder("abcd")
+    println(a.take(n=2)); println(a.takeLast(2)); println(a.drop(2)); println(a.dropLast(2))
+    println(a.take(Int.MAX_VALUE)); println(a.takeLast(Int.MAX_VALUE)); println(a.drop(Int.MAX_VALUE).length); println(a.dropLast(Int.MAX_VALUE).length)
+    println(a.take(0).length); println(a.takeLast(0).length); println(a.drop(0)); println(a.dropLast(0))
+    val e: CharSequence = ""; println(e.take(1).length); println(e.dropLast(1).length)
+    val emoji: CharSequence = "😀"; println(emoji.take(1)[0].code); println(emoji.takeLast(1)[0].code)
+    try { a.take(-1) } catch(x: IllegalArgumentException) { println(x.message) }
+    try { a.takeLast(-2) } catch(x: IllegalArgumentException) { println(x.message) }
+    try { a.drop(-3) } catch(x: IllegalArgumentException) { println(x.message) }
+    try { a.dropLast(-4) } catch(x: IllegalArgumentException) { println(x.message) }
+    val x = SliceObserved("abc"); println(x.take(2)); println("${x.lengths}:${x.reads}:${x.slices}")
+    val y = SliceObserved("abc"); println(y.takeLast(2)); println("${y.lengths}:${y.reads}:${y.slices}")
+    val z = SliceObserved("abc"); println(z.drop(2)); println("${z.lengths}:${z.reads}:${z.slices}")
+    val w = SliceObserved("abc"); println(w.dropLast(2)); println("${w.lengths}:${w.reads}:${w.slices}")
+    val s: String = "abc"; val p: String = s.take(1); val q: String = s.dropLast(1); println(p); println(q)
 }
 
 private fun casePredicateSlicesWithoutReflect() {
@@ -176,6 +230,29 @@ private fun caseTextCallableReferencesWithoutReflect() {
     casePrivateJvmTextInlineBodies()
 }
 
+private class IndexedObserved(val value: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    override val length: Int get() { lengths++; return value.length }
+    override fun get(index: Int): Char { reads++; return value[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
+    override fun toString(): String = "not-content"
+}
+private fun caseCharSequenceIndexedEndpoints() {
+    val c: CharSequence = StringBuilder("x😀z")
+    println(c.elementAt(index = 0)); println(c.elementAt(1).code); println(c.getOrNull(2)?.code); println(c.elementAtOrNull(3)?.code)
+    println(c.getOrNull(-1)); println(c.elementAtOrNull(4)); println(c.getOrNull(Int.MAX_VALUE)); println(c.elementAtOrNull(Int.MIN_VALUE))
+    try { c.elementAt(4) } catch(e: IndexOutOfBoundsException) { println("bounds") }
+    val e: CharSequence = ""
+    println(e.getOrNull(0)); println(e.elementAtOrNull(0))
+    val a = IndexedObserved("ab")
+    println(a.elementAt(0)); println("${a.lengths}:${a.reads}")
+    println(a.getOrNull(-1)); println("${a.lengths}:${a.reads}")
+    println(a.getOrNull(1)); println("${a.lengths}:${a.reads}")
+    println(a.elementAtOrNull(2)); println("${a.lengths}:${a.reads}")
+    println(a.elementAtOrNull(-1)); println("${a.lengths}:${a.reads}")
+}
+
 private fun caseCharSequencePredicateSearchWithoutReflect() {
     val text: CharSequence = StringBuilder("abcb")
     val first: (CharSequence, (Char) -> Boolean) -> Char = CharSequence::first
@@ -264,15 +341,32 @@ private fun caseCharSequenceFlatMapWithoutReflect() {
     println("".flatMap { listOf(it) })
 }
 
+private fun caseCharISOControlBoundaries() {
+    var count = 0
+    for (code in 0..65535) {
+        if (code.toChar().isISOControl()) {
+            println(code)
+            count++
+        }
+    }
+    println(count)
+}
+
 fun main() {
+    println("[char_iso_control_boundaries]")
+    caseCharISOControlBoundaries()
     println("[text_set_materialization_without_reflect]")
     caseTextSetMaterializationWithoutReflect()
     println("[char_sequence_sorted_set]")
     caseCharSequenceSortedSet()
     println("[text_list_materialization_without_reflect]")
     caseTextListMaterializationWithoutReflect()
+    println("[char_sequence_mutable_materialization]")
+    caseCharSequenceMutableMaterialization()
     println("[text_predicate_slices_without_reflect]")
     casePredicateSlicesWithoutReflect()
+    println("[char_sequence_count_slices]")
+    caseCharSequenceCountSlices()
     println("[text_filtering_without_reflect]")
     caseFilteringWithoutReflect()
     println("[char_sequence_visiting_without_reflect]")
@@ -283,6 +377,8 @@ fun main() {
     caseTextCallableReferencesWithoutReflect()
     println("[char_sequence_predicate_search_without_reflect]")
     caseCharSequencePredicateSearchWithoutReflect()
+    println("[char_sequence_indexed_endpoints]")
+    caseCharSequenceIndexedEndpoints()
     println("[private_extension_references_without_reflect]")
     casePrivateExtensionReferencesWithoutReflect()
     println("[char_sequence_folds_and_reductions_without_reflect]")

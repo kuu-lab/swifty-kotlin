@@ -22,11 +22,8 @@ extension CoroutineLoweringPass {
 
         var transitionsByResumeLabel: [Int64: SuspendTransition] = [:]
         var transitionSourceIndexes: Set<Int> = []
-        for (index, block) in stateBlocks.enumerated() {
-            guard stateBlocks.indices.contains(index + 1) else {
-                continue
-            }
-            let nextResumeLabel = stateBlocks[index + 1].resumeLabel
+        for (block, nextBlock) in zip(stateBlocks, stateBlocks.dropFirst()) {
+            let nextResumeLabel = nextBlock.resumeLabel
             guard let tailInstruction = block.instructions.last else {
                 continue
             }
@@ -71,15 +68,9 @@ extension CoroutineLoweringPass {
         symbolIdentityRequiredCallees: Set<InternedString> = []
     ) -> [SuspendStateBlock] {
         let cfgBlocks = buildControlFlowBlocks(originalBody)
-        guard !cfgBlocks.isEmpty else {
-            return [SuspendStateBlock(resumeLabel: 0, instructions: [])]
-        }
-
         let reachableOrder = reachableBlockOrder(cfgBlocks: cfgBlocks)
 
         var blocks: [SuspendStateBlock] = []
-        var currentResumeLabel: Int64 = 0
-        var nextResumeLabel: Int64 = 1
 
         for blockID in reachableOrder {
             let cfgBlock = cfgBlocks[blockID]
@@ -106,24 +97,20 @@ extension CoroutineLoweringPass {
 
                 blocks.append(
                     SuspendStateBlock(
-                        resumeLabel: currentResumeLabel,
+                        resumeLabel: Int64(blocks.count),
                         instructions: chunk
                     )
                 )
                 chunk = []
-                currentResumeLabel = nextResumeLabel
-                nextResumeLabel += 1
             }
 
             if !chunk.isEmpty {
                 blocks.append(
                     SuspendStateBlock(
-                        resumeLabel: currentResumeLabel,
+                        resumeLabel: Int64(blocks.count),
                         instructions: chunk
                     )
                 )
-                currentResumeLabel = nextResumeLabel
-                nextResumeLabel += 1
             }
         }
 
@@ -613,8 +600,7 @@ extension CoroutineLoweringPass {
                 labelToInstructionIndex: labelToInstructionIndex
             )
             var visited: Set<Int> = []
-            var isTailCall = true
-            while let next = stack.popLast(), isTailCall {
+            while let next = stack.popLast() {
                 guard visited.insert(next).inserted else {
                     continue
                 }
@@ -638,89 +624,42 @@ extension CoroutineLoweringPass {
                     )
                     switch route {
                     case .reject:
-                        isTailCall = false
-                        break
+                        return false
                     case .suspendedToken:
                         if let token = nextCallInfo.result {
                             suspendedTokens.insert(token)
                         }
                     case .forwardDerivedResult:
-                        guard let nextResult = nextCallInfo.result else {
-                            isTailCall = false
-                            break
-                        }
+                        guard let nextResult = nextCallInfo.result else { return false }
                         derived.insert(nextResult)
                     }
-                    guard isTailCall else { break }
-                    stack.append(contentsOf: instructionSuccessors(
-                        at: next,
-                        instruction: nextInstruction,
-                        totalInstructions: originalBody.count,
-                        labelToInstructionIndex: labelToInstructionIndex
-                    ))
-                    continue
+                } else {
+                    switch nextInstruction {
+                    case .label, .jump, .constValue:
+                        break
+                    case let .jumpIfEqual(lhs, rhs, _), let .returnIfEqual(lhs, rhs):
+                        guard suspendedTokens.contains(lhs) || suspendedTokens.contains(rhs) else { return false }
+                    case let .jumpIfNotNull(value, _):
+                        guard value == callInfo.thrownResult else { return false }
+                    case let .copy(from, to):
+                        if derived.contains(from) {
+                            derived.insert(to)
+                        }
+                    case let .returnValue(value):
+                        guard derived.contains(value) else { return false }
+                        continue
+                    case .rethrow:
+                        continue
+                    default:
+                        return false
+                    }
                 }
-                switch nextInstruction {
-                case .label, .jump, .constValue:
-                    stack.append(contentsOf: instructionSuccessors(
-                        at: next,
-                        instruction: nextInstruction,
-                        totalInstructions: originalBody.count,
-                        labelToInstructionIndex: labelToInstructionIndex
-                    ))
-                case let .jumpIfEqual(lhs, rhs, _):
-                    if suspendedTokens.contains(lhs) || suspendedTokens.contains(rhs) {
-                        stack.append(contentsOf: instructionSuccessors(
-                            at: next,
-                            instruction: nextInstruction,
-                            totalInstructions: originalBody.count,
-                            labelToInstructionIndex: labelToInstructionIndex
-                        ))
-                    } else {
-                        isTailCall = false
-                    }
-                case let .jumpIfNotNull(value, _):
-                    if value == callInfo.thrownResult {
-                        stack.append(contentsOf: instructionSuccessors(
-                            at: next,
-                            instruction: nextInstruction,
-                            totalInstructions: originalBody.count,
-                            labelToInstructionIndex: labelToInstructionIndex
-                        ))
-                    } else {
-                        isTailCall = false
-                    }
-                case let .copy(from, to):
-                    if derived.contains(from) {
-                        derived.insert(to)
-                    }
-                    stack.append(contentsOf: instructionSuccessors(
-                        at: next,
-                        instruction: nextInstruction,
-                        totalInstructions: originalBody.count,
-                        labelToInstructionIndex: labelToInstructionIndex
-                    ))
-                case let .returnValue(value):
-                    isTailCall = derived.contains(value)
-                case let .returnIfEqual(lhs, rhs):
-                    if suspendedTokens.contains(lhs) || suspendedTokens.contains(rhs) {
-                        stack.append(contentsOf: instructionSuccessors(
-                            at: next,
-                            instruction: nextInstruction,
-                            totalInstructions: originalBody.count,
-                            labelToInstructionIndex: labelToInstructionIndex
-                        ))
-                    } else {
-                        isTailCall = false
-                    }
-                case .rethrow:
-                    break
-                default:
-                    isTailCall = false
-                }
-            }
-            if !isTailCall {
-                return false
+                stack.append(contentsOf: instructionSuccessors(
+                    at: next,
+                    instruction: nextInstruction,
+                    totalInstructions: originalBody.count,
+                    labelToInstructionIndex: labelToInstructionIndex
+                ))
             }
         }
         return sawSuspendCall

@@ -565,25 +565,21 @@ final class RuntimeCValuesBox: @unchecked Sendable {
         }
     }
 
-    init(ulongs: [Int]) {
-        let count = ulongs.count
-        storage = UnsafeMutableBufferPointer<Int8>.allocate(capacity: max(1, count * 8))
-        for (i, elem) in ulongs.enumerated() {
-            withUnsafeBytes(of: UInt64(bitPattern: Int64(elem))) { raw in
-                for j in 0..<8 {
-                    storage[i * 8 + j] = Int8(bitPattern: raw[j])
-                }
-            }
-        }
+    convenience init(ulongs: [Int]) {
+        self.init(ulongs, as: UInt64.self)
     }
 
-    init(uints: [Int]) {
-        let count = uints.count
-        storage = UnsafeMutableBufferPointer<Int8>.allocate(capacity: max(1, count * 4))
-        for (i, elem) in uints.enumerated() {
-            withUnsafeBytes(of: UInt32(truncatingIfNeeded: elem)) { raw in
-                for j in 0..<4 {
-                    storage[i * 4 + j] = Int8(bitPattern: raw[j])
+    convenience init(uints: [Int]) {
+        self.init(uints, as: UInt32.self)
+    }
+
+    private init<T: FixedWidthInteger>(_ elements: [Int], as _: T.Type) {
+        let width = MemoryLayout<T>.size
+        storage = UnsafeMutableBufferPointer<Int8>.allocate(capacity: max(1, elements.count * width))
+        for (i, element) in elements.enumerated() {
+            withUnsafeBytes(of: T(truncatingIfNeeded: element)) { raw in
+                for j in 0..<width {
+                    storage[i * width + j] = Int8(bitPattern: raw[j])
                 }
             }
         }

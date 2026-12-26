@@ -560,7 +560,7 @@ final class DataFlowAnalyzer {
             ) {
                 return valueBranch
             }
-            if let value = booleanLiteral(rhsID, ast: ast, interner: interner),
+            if let value = booleanLiteral(rhsID, ast: ast),
                sema.bindings.exprTypes[lhsID] == sema.types.booleanType
             {
                 return branchOnBooleanExpressionComparison(
@@ -569,7 +569,7 @@ final class DataFlowAnalyzer {
                     interner: interner, scope: scope
                 )
             }
-            if let value = booleanLiteral(lhsID, ast: ast, interner: interner),
+            if let value = booleanLiteral(lhsID, ast: ast),
                sema.bindings.exprTypes[rhsID] == sema.types.booleanType
             {
                 return branchOnBooleanExpressionComparison(
@@ -599,11 +599,11 @@ final class DataFlowAnalyzer {
                 testedCall = isNullLiteral(rhsID, ast: ast) ? lhsID : rhsID
                 trueResult = .returnsNull
                 falseResult = .returnsNotNull
-            } else if let value = booleanLiteral(rhsID, ast: ast, interner: interner) {
+            } else if let value = booleanLiteral(rhsID, ast: ast) {
                 testedCall = lhsID
                 trueResult = value ? .returnsTrue : .returnsFalse
                 falseResult = value ? .returnsFalse : .returnsTrue
-            } else if let value = booleanLiteral(lhsID, ast: ast, interner: interner) {
+            } else if let value = booleanLiteral(lhsID, ast: ast) {
                 testedCall = rhsID
                 trueResult = value ? .returnsTrue : .returnsFalse
                 falseResult = value ? .returnsFalse : .returnsTrue
@@ -773,7 +773,7 @@ final class DataFlowAnalyzer {
         sema: SemaModule,
         interner: StringInterner
     ) -> DataFlowValue? {
-        if let boolean = booleanLiteral(id, ast: ast, interner: interner) {
+        if let boolean = booleanLiteral(id, ast: ast) {
             return .boolean(boolean)
         }
         if isNullLiteral(id, ast: ast) {
@@ -875,17 +875,9 @@ final class DataFlowAnalyzer {
         return receiver
     }
 
-    private func booleanLiteral(_ id: ExprID, ast: ASTModule, interner: StringInterner) -> Bool? {
-        switch ast.arena.expr(id) {
-        case let .boolLiteral(value, _): return value
-        case let .nameRef(name, _):
-            switch interner.resolve(name) {
-            case "true": return true
-            case "false": return false
-            default: return nil
-            }
-        default: return nil
-        }
+    private func booleanLiteral(_ id: ExprID, ast: ASTModule) -> Bool? {
+        guard case let .boolLiteral(value, _) = ast.arena.expr(id) else { return nil }
+        return value
     }
 
     private func branchOnNullComparison(
