@@ -2,6 +2,36 @@
 import RuntimeABI
 import CompilerCore
 
+extension NativeEmitter {
+    /// Precomputed from the immutable runtime ABI registry. Keep only the
+    /// first callback pointer and its immediately adjacent closure payload,
+    /// exactly as the direct-call expansion previously selected them.
+    struct RuntimeCallbackExpansionShape {
+        let valueParameterCount: Int
+        let callbackIndex: Int
+
+        init?(abi spec: RuntimeABIFunctionSpec) {
+            let valueParameters = spec.parameters.filter { $0.name != "outThrown" }
+            guard let callbackIndex = valueParameters.firstIndex(where: {
+                $0.name == "fnPtr" || $0.name.hasSuffix("FnPtr")
+            }),
+            callbackIndex + 1 < valueParameters.count,
+            valueParameters[callbackIndex + 1].name == (valueParameters[callbackIndex].name == "fnPtr"
+                ? "closureRaw" : String(valueParameters[callbackIndex].name.dropLast(5)) + "ClosureRaw")
+            else {
+                return nil
+            }
+            self.valueParameterCount = valueParameters.count
+            self.callbackIndex = callbackIndex
+        }
+    }
+
+    static let runtimeCallbackExpansionShapes: [String: RuntimeCallbackExpansionShape] =
+        Dictionary(uniqueKeysWithValues: RuntimeABISpec.allFunctions.compactMap { spec in
+            RuntimeCallbackExpansionShape(abi: spec).map { (spec.name, $0) }
+        })
+}
+
 extension NativeEmitter.FunctionEmissionContext {
 
     /// BUG-B: `.length` on a String must throw `NullPointerException`
@@ -577,16 +607,10 @@ extension NativeEmitter.FunctionEmissionContext {
             return
         }
         if !isInternalCall,
-           let spec = NativeEmitter.runtimeABIFunctionByName[effectiveExternalName]
+           let shape = NativeEmitter.runtimeCallbackExpansionShapes[effectiveExternalName]
         {
-            let valueParameters = spec.parameters.filter { $0.name != "outThrown" }
-            if argumentValues.count + 1 == valueParameters.count,
-               let callbackIndex = valueParameters.firstIndex(where: {
-                   $0.name == "fnPtr" || $0.name.hasSuffix("FnPtr")
-               }),
-               callbackIndex + 1 < valueParameters.count,
-               valueParameters[callbackIndex + 1].name == (valueParameters[callbackIndex].name == "fnPtr"
-                   ? "closureRaw" : String(valueParameters[callbackIndex].name.dropLast(5)) + "ClosureRaw"),
+            let callbackIndex = shape.callbackIndex
+            if argumentValues.count + 1 == shape.valueParameterCount,
                argumentTypes.indices.contains(callbackIndex),
                let callbackType = argumentTypes[callbackIndex],
                let typeSystem,
