@@ -1,6 +1,8 @@
+// DIFF_EXPECT_STDERR_EMPTY
 import ConstructorMark as constructor
 import kotlin.properties.Delegates
 import kotlin.reflect.KProperty
+import kotlin.reflect.KFunction
 
 // KUU-3404: constructor arguments must run before the class companion initializer.
 val logger = StringBuilder()
@@ -67,6 +69,18 @@ private enum class enumentrydefault4E(val label: String, val code: Int) {
     }
 }
 
+private class SecondaryConstructorUnitReturnProbe {
+    val prop: Int
+    constructor(arg: Boolean) {
+        if (arg) { prop = 1; return Unit }
+        prop = 2
+    }
+}
+private fun caseSecondaryConstructorUnitReturn() {
+    println(SecondaryConstructorUnitReturnProbe(true).prop)
+    println(SecondaryConstructorUnitReturnProbe(false).prop)
+}
+
 private fun caseSecondaryConstructorSelectionAndBodies() {
     println("${enumentrydefault4E.PRIMARY.label}:${enumentrydefault4E.PRIMARY.trace}")
     println("${enumentrydefault4E.NAMED.label}:${enumentrydefault4E.NAMED.trace}")
@@ -81,6 +95,48 @@ private enum class enumentrydefault5C(val r: Int, val g: Int, val b: Int = r + 1
 private fun caseNamedArgumentsAndDefaultsReferringToEarlierParameters() {
     println("${enumentrydefault5C.enumentrydefault5X.r} ${enumentrydefault5C.enumentrydefault5X.g} ${enumentrydefault5C.enumentrydefault5X.b}")
     println("${enumentrydefault5C.Y.r} ${enumentrydefault5C.Y.g} ${enumentrydefault5C.Y.b}")
+}
+
+
+private fun localDefaultFoo(): String {
+    fun bar(x: String, y: String = x): String {
+        return y
+    }
+
+    return bar("OK")
+}
+
+private fun localDefaultBox(): String {
+    return localDefaultFoo()
+}
+
+private fun localDefaultTopLevel(x: String, y: String = x): String = y
+
+private class LocalDefaultHolder {
+    fun member(x: String, y: String = x): String = y
+}
+
+private fun caseLocalFunctionEarlierArgumentDefault() {
+    println(localDefaultBox())
+
+    fun literal(value: String, suffix: String = "!"): String = value + suffix
+    println(literal("literal"))
+    println(literal("ignored", "explicit"))
+
+    println(localDefaultTopLevel("top"))
+    println(LocalDefaultHolder().member("member"))
+}
+
+
+private class LocalDefaultCharTest<T: Char>(val k: T) {
+    fun test(): String {
+        fun nested(x: T = k): String = "O$x"
+        return nested()
+    }
+}
+
+private fun caseLocalFunctionGenericReceiverDefault() {
+    println(LocalDefaultCharTest('K').test())
 }
 
 private enum class enumentrydefault6E { A, B; init { println("init " + name) } }
@@ -2380,6 +2436,55 @@ value class IC<T: Int>(val i: T)
 
 fun <T: IC<Int>> take(t: T) = t.i
 
+enum class EnumTextE { A; override fun toString(): String = "display" }
+fun enumTextExposed(): Enum<*> = EnumTextE.A
+
+var enumTextCalls = 0
+enum class EnumTextStateful {
+    A { override fun toString(): String { enumTextCalls += 1; return "entry-$enumTextCalls" } },
+    B;
+    override fun toString(): String { enumTextCalls += 1; return "base-$enumTextCalls" }
+}
+enum class EnumTextPlain { A }
+fun enumTextStateful(): Enum<*> = EnumTextStateful.A
+fun enumTextConcrete(): EnumTextStateful = EnumTextStateful.A
+fun enumTextRender(value: Enum<*>): String = value.toString()
+fun <T : Enum<T>> enumTextImplicit(value: T): String = "$value"
+data class Wrapper(val value: Enum<*>)
+fun <T> enumTextErasedLambda(f: () -> T) { val value: Any? = f(); println(value) }
+inline fun <reified T : Enum<T>> enumTextFactory(): () -> Array<T> = { enumValues<T>() }
+
+fun caseEnumBaseStringification() {
+    println(enumTextExposed())
+    println(enumTextRender(enumTextExposed()))
+    val display: Any = enumTextExposed()
+    println(display)
+    val value = enumTextStateful()
+    println(enumTextCalls)
+    println(value)
+    println("$value")
+    println("prefix:" + value)
+    print(value)
+    println()
+    println(enumTextImplicit(EnumTextStateful.B))
+    println(Wrapper(value))
+    val nullable: Enum<*>? = value
+    println(nullable)
+    println("$nullable")
+    val absent: Enum<*>? = null
+    println(absent)
+    println("$absent")
+    println(EnumTextPlain.A as Enum<*>)
+    enumTextErasedLambda { EnumTextStateful.A }
+    val entries = enumTextFactory<EnumTextStateful>()()
+    println(enumTextCalls)
+    println(entries.toList())
+    val function: KFunction<EnumTextStateful> = ::enumTextConcrete
+    val reflected = function.call()
+    println(enumTextCalls)
+    println(reflected as Any)
+}
+
 private enum class EnumAnyBoxDirection { NORTH, SOUTH, EAST, WEST }
 
 private fun caseCodegenEnumWidenedToAnyAnswersTypeChecks() {
@@ -2529,6 +2634,54 @@ private fun caseGenericOverridePropertyBridge() {
     sized.size = 81
     println(value.size)
     println(sized.size)
+}
+
+// KUU-2373: delegated interface member extensions keep dispatch and extension receivers.
+fun interface DelegatedMemberProbeBase {
+    fun String.print(): String
+}
+val String.DelegatedMemberProbeFoo: String
+    get() = this
+class DelegatedMemberProbeDerived(b: DelegatedMemberProbeBase) : DelegatedMemberProbeBase by b
+fun DelegatedMemberProbeBox(): String {
+    val a = DelegatedMemberProbeDerived(DelegatedMemberProbeBase(String::DelegatedMemberProbeFoo))
+    with(a) {
+        return "OK".print()
+    }
+}
+
+fun interface DelegatedMemberProbeMinimal { fun String.print(): String }
+class DelegatedMemberProbeMinimalImpl : DelegatedMemberProbeMinimal { override fun String.print() = this }
+class DelegatedMemberProbeMinimalDirect : DelegatedMemberProbeMinimal { override fun String.print() = "direct:${this}" }
+class DelegatedMemberProbeMinimalDelegate(delegate: DelegatedMemberProbeMinimal) : DelegatedMemberProbeMinimal by delegate
+
+interface DelegatedMemberProbeTypedParent<T> { fun T.decorate(): String }
+interface DelegatedMemberProbeMultiPrinter<T> : DelegatedMemberProbeTypedParent<T> {
+    fun Any.describe(): String
+    fun String.describe(): String
+    fun Int.describe(): String
+}
+class DelegatedMemberProbeMultiPrinterImpl : DelegatedMemberProbeMultiPrinter<String> {
+    override fun Any.describe() = "Any:${this}"
+    override fun String.describe() = "String:${this}"
+    override fun Int.describe() = "Int:${this}"
+    override fun String.decorate() = "Inherited:${this}"
+}
+class DelegatedMemberProbeGenericPrinterDelegate<T>(delegate: DelegatedMemberProbeMultiPrinter<T>) : DelegatedMemberProbeMultiPrinter<T> by delegate
+
+interface DelegatedMemberProbePlain { fun text(): String }
+class DelegatedMemberProbePlainImpl : DelegatedMemberProbePlain { override fun text() = "plain" }
+class DelegatedMemberProbePlainDelegate(delegate: DelegatedMemberProbePlain) : DelegatedMemberProbePlain by delegate
+
+private fun caseDelegatedInterfaceMemberExtensionReceivers() {
+    println(DelegatedMemberProbeBox())
+    println(with(DelegatedMemberProbeMinimalDelegate(DelegatedMemberProbeMinimalImpl())) { "OK".print() })
+    println(with(DelegatedMemberProbeMinimalImpl()) { "base".print() })
+    println(with(DelegatedMemberProbeMinimalDirect()) { "OK".print() })
+    println(with(DelegatedMemberProbeGenericPrinterDelegate(DelegatedMemberProbeMultiPrinterImpl())) { "OK".describe() })
+    println(with(DelegatedMemberProbeGenericPrinterDelegate(DelegatedMemberProbeMultiPrinterImpl())) { 42.describe() })
+    println(with(DelegatedMemberProbeGenericPrinterDelegate(DelegatedMemberProbeMultiPrinterImpl())) { "OK".decorate() })
+    println(DelegatedMemberProbePlainDelegate(DelegatedMemberProbePlainImpl()).text())
 }
 
 private interface MemberExtensionBridgeExtensionScope<T> { fun <R> R.append(value: T): String }
@@ -2930,6 +3083,53 @@ private class ExtraDefaultArgFooImpl : ExtraDefaultArgIFoo<ExtraDefaultArgIC> {
     override fun foo(x: ExtraDefaultArgIC, s: String): String = x.s + s
 }
 
+var secondaryScalarCalls = 0
+
+@JvmInline value class SecondaryScalarV(val x: Int) {
+    constructor(s: String) : this(s.length) { secondaryScalarCalls += 1 }
+}
+
+@JvmInline value class SecondaryScalarIC private constructor(val i: Int) {
+    constructor() : this(0) {}
+}
+
+@JvmInline value class SecondaryScalarW(val x: Int) {
+    constructor(a: Int, b: Int) : this(a + b)
+    constructor(a: Long, b: Int) : this(a.toInt(), b)
+}
+
+private fun caseValueClassSecondaryConstructorResults() {
+    // SecondaryScalarW exercises secondaries with more than one parameter, both
+    // called directly and through secondary-to-secondary delegation.
+    val matches = SecondaryScalarV("abc").x == 3 && secondaryScalarCalls == 1 && SecondaryScalarIC().i == 0 &&
+        SecondaryScalarW(1, 2).x == 3 && SecondaryScalarW(2L, 3).x == 5
+    // Divide by zero only when a value or constructor side effect is wrong.
+    val divisor = if (matches) 1 else 0
+    val probe = 1 / divisor
+}
+
+@JvmInline value class SecondaryCollectionIC<T>(val value: List<T>) {
+    constructor(value: T) : this(listOf(value))
+}
+
+@JvmInline value class SecondaryCollectionSC(val value: List<String>) {
+    constructor(value: String) : this(listOf(value, value + "!"))
+}
+
+@JvmInline value class SecondaryCollectionIA(val value: IntArray) {
+    constructor(value: Int) : this(intArrayOf(value, value + 1))
+}
+
+private fun caseValueClassSecondaryConstructorCollectionResults() {
+    val matches = SecondaryCollectionIC("abc").value.singleOrNull() == "abc" &&
+        SecondaryCollectionIC(listOf("x", "y")).value.size == 2 &&
+        SecondaryCollectionSC("s").value == listOf("s", "s!") &&
+        SecondaryCollectionIA(5).value.toList() == listOf(5, 6)
+    // Divide by zero only when a delegated value comes back wrong.
+    val divisor = if (matches) 1 else 0
+    val probe = 1 / divisor
+}
+
 private fun caseMigratedGenericValueClassDefaultArguments() {
     val concrete = ExtraDefaultArgFooImpl()
     val generic: ExtraDefaultArgIFoo<ExtraDefaultArgIC> = concrete
@@ -2992,11 +3192,74 @@ private fun caseMigratedGenericValueClassDefaultArgumentBackings() {
     println(generic.generic(ExtraDefaultArgGenericText("G")))
 }
 
+// KUU-1588: anonymous object expressions must support interface delegation.
+interface SimpleObjectDelegateGreeter { fun greet(): String }
+class SimpleObjectDelegateImpl : SimpleObjectDelegateGreeter { override fun greet() = "hi" }
+
+private fun caseSimpleAnonymousObjectDelegation() {
+    val o = object : SimpleObjectDelegateGreeter by SimpleObjectDelegateImpl() {}
+    println(o.greet())
+}
+
+open class Base {
+    final override fun toString(): String = "OK"
+    final override fun hashCode(): Int = 42
+    final override fun equals(other: Any?): Boolean = false
+}
+data class DataClass(val field: String) : Base()
+
+abstract class Root {
+    final override fun toString(): String = "ROOT"
+}
+abstract class Mid : Root()
+data class DeepChild(val field: String) : Mid()
+
+open class OpenBase {
+    override fun toString(): String = "open-base"
+}
+data class OpenChild(val field: String) : OpenBase()
+
+class Plain : Base()
+
+private fun caseInheritedToStringVirtualCall() {
+    val d = DataClass("x")
+    println(d.toString())
+    println(d.hashCode())
+    println(d.equals(d))
+    println(DeepChild("x").toString())
+    println(OpenChild("x").toString())
+    println(Plain().toString())
+}
+
+object K : Code("K")
+open class Code(val x: String) { override fun toString() = x }
+class O { companion object: Code("O") }
+class Sub(val y: String) : Code(y)
+fun inheritedVtableBox() = O.toString() + K.toString()
+private fun caseInheritedToStringVtableSlot() {
+    println(inheritedVtableBox())
+    println(K.toString())
+    println(Sub("S").toString())
+    println(Code("C").toString())
+    val c: Code = Sub("P")
+    println(c.toString())
+}
+
 fun main() {
+    println("[inherited_to_string_virtual_call]")
+    caseInheritedToStringVirtualCall()
+    println("[inherited_to_string_vtable_slot]")
+    caseInheritedToStringVtableSlot()
+    println("[simple_anonymous_object_delegation]")
+    caseSimpleAnonymousObjectDelegation()
     println("[value_class_generic_interface_default_arg]")
     caseMigratedGenericValueClassDefaultArguments()
     println("[value_class_generic_interface_default_arg_backings]")
     caseMigratedGenericValueClassDefaultArgumentBackings()
+    caseValueClassSecondaryConstructorResults()
+    println("[caseValueClassSecondaryConstructorResults] OK")
+    caseValueClassSecondaryConstructorCollectionResults()
+    println("[caseValueClassSecondaryConstructorCollectionResults] OK")
     println("[llvm_annotated_secondary_constructors]")
     caseLLVMAnnotatedSecondaryConstructors()
     println("[llvm_enum_constructor_delegation]")
@@ -3146,6 +3409,8 @@ fun main() {
     println() // Delimit the original print-only observation.
     println("[member_extension_delegate_mutable_property_reference]")
     caseMemberExtensionDelegateMutablePropertyRef()
+    println("[delegated_interface_member_extension_receivers]")
+    caseDelegatedInterfaceMemberExtensionReceivers()
     println() // Delimit the original print-only observation.
     println("[edge_local_provide_delegate_string]")
     caseEdgeLocalProvideDelegateString()
@@ -3276,6 +3541,8 @@ fun main() {
     caseVarargPropertyUsesStableEntryStorage()
     println("[defaults_beyond_the_call_a_b_i_mask_remain_evaluated]")
     caseDefaultsBeyondTheCallABIMaskRemainEvaluated()
+    println("[enum_base_stringification]")
+    caseEnumBaseStringification()
     println("[parameter_plan_supports_wide_named_defaults_and_earlier_references]")
     caseParameterPlanSupportsWideNamedDefaultsAndEarlierReferences()
     println("[secondary_constructor_only_enum_retains_body_initialization]")
@@ -3302,8 +3569,14 @@ fun main() {
     casePrimaryConstructorVarWritesUseEntryStorage()
     println("[secondary_constructor_selection_and_bodies]")
     caseSecondaryConstructorSelectionAndBodies()
+    println("[secondary_constructor_unit_return]")
+    caseSecondaryConstructorUnitReturn()
     println("[named_arguments_and_defaults_referring_to_earlier_parameters]")
     caseNamedArgumentsAndDefaultsReferringToEarlierParameters()
+    println("[local_function_default_parameter_dependency]")
+    caseLocalFunctionEarlierArgumentDefault()
+    println("[local_function_default_class_generic_char]")
+    caseLocalFunctionGenericReceiverDefault()
     println("[init_blocks_run_on_first_access]")
     caseInitBlocksRunOnFirstAccess()
     println("[body_properties_are_stored_per_entry]")

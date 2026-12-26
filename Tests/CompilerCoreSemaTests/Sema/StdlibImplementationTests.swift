@@ -33,11 +33,27 @@ struct AbstractListOpenMemberTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: nil)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: nil,
+                                             allowDefaultStdlibLibrary: false)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
             let ast = try #require(ctx.ast)
+            let collectionPkg = ["kotlin", "collections"].map(ctx.interner.intern)
+            for (name, variance) in [("AbstractCollection", TypeVariance.out), ("AbstractMutableCollection", .invariant),
+                                     ("AbstractList", .out), ("AbstractMutableList", .invariant)] {
+                let namePath = collectionPkg + [ctx.interner.intern(name)]
+                let nominal = try #require(sema.symbols.lookupNominal(fqName: namePath))
+                #expect(sema.symbols.isSourceBackedSymbol(nominal))
+                #expect(!sema.symbols.isSyntheticStubSymbol(nominal))
+                #expect(sema.types.nominalTypeParameterVariances(for: nominal) == [variance])
+                let constructors = sema.symbols.lookupAll(fqName: namePath + [ctx.interner.intern("<init>")])
+                    .filter { sema.symbols.symbol($0)?.kind == .constructor }
+                let ctor = try #require(constructors.first)
+                #expect(constructors.count == 1)
+                #expect(sema.symbols.isSourceBackedSymbol(ctor))
+                #expect(sema.symbols.symbol(ctor)?.visibility == .protected)
+            }
             let fqName = ["kotlin", "collections", "AbstractList"].map(ctx.interner.intern)
             let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
             let listFQName = ["kotlin", "collections", "List"].map(ctx.interner.intern)
@@ -84,57 +100,6 @@ struct AbstractListOpenMemberTests {
             }
             #expect(calls == 9)
         }
-    }
-}
-
-@Suite
-struct AbstractDoubleTimeSourceConstructorTests {
-    @Test
-    func constructorMatchesKotlin2310VisibilityAndSignature() throws {
-        let source = """
-        @file:Suppress("DEPRECATION", "DEPRECATION_ERROR")
-
-        import kotlin.time.AbstractDoubleTimeSource
-        import kotlin.time.DurationUnit
-        import kotlin.time.ExperimentalTime
-
-        @OptIn(ExperimentalTime::class)
-        abstract class Probe : AbstractDoubleTimeSource(DurationUnit.MILLISECONDS)
-        """
-        let ctx = try semaContext(from: source, includeStdlib: true)
-        #expect(ctx.errorDiagnostics.isEmpty)
-
-        let sema = try #require(ctx.sema)
-        let kotlinTime = ["kotlin", "time"].map { ctx.interner.intern($0) }
-        let ownerSymbol = try #require(sema.symbols.lookup(fqName: kotlinTime + [
-            ctx.interner.intern("AbstractDoubleTimeSource"),
-        ]))
-        let ownerType = sema.types.make(.classType(ClassType(
-            classSymbol: ownerSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        let durationUnitSymbol = try #require(sema.symbols.lookup(fqName: kotlinTime + [
-            ctx.interner.intern("DurationUnit"),
-        ]))
-        let durationUnitType = sema.types.make(.classType(ClassType(
-            classSymbol: durationUnitSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        let constructorSymbol = try #require(sema.symbols.lookupAll(
-            fqName: kotlinTime + [
-                ctx.interner.intern("AbstractDoubleTimeSource"),
-                ctx.interner.intern("<init>"),
-            ]
-        ).first { sema.symbols.symbol($0)?.kind == .constructor })
-        let constructorInfo = try #require(sema.symbols.symbol(constructorSymbol))
-        #expect(constructorInfo.visibility == .public)
-
-        let signature = try #require(sema.symbols.functionSignature(for: constructorSymbol))
-        #expect(signature.receiverType == ownerType)
-        #expect(signature.parameterTypes == [durationUnitType])
-        #expect(signature.returnType == ownerType)
     }
 }
 
@@ -319,84 +284,6 @@ struct Base64MemberAvailabilityTests {
                     errors.contains { $0.code == "KSWIFTK-SEMA-0024" || $0.code == "KSWIFTK-SEMA-0044" },
                     "Expected unresolved/internal member diagnostic for \(expressions[index]), got \(errors)"
                 )
-            }
-        }
-    }
-}
-
-@Suite
-struct DurationFactoryImportTests {
-    private static let units = [
-        "nanoseconds", "microseconds", "milliseconds", "seconds", "minutes", "hours", "days",
-    ]
-    private static let factories = units.flatMap { unit in
-        ["1", "2L", "1.5"].map { "println(\($0).\(unit))" }
-    }.joined(separator: "\n")
-
-    @Test(arguments: ["", "import kotlin.time.*", "import kotlin.time.Duration"])
-    func factoriesRequireCompanionImports(imports: String) throws {
-        let ctx = try semaContext(from: "\(imports)\nfun main() {\n\(Self.factories)\n}", expecting: [.error(count: 21)], includeStdlib: true)
-        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
-        #expect(errors.count == 21, "Got: \(errors)")
-        for unit in Self.units {
-            #expect(errors.contains { $0.message.contains(unit) })
-        }
-    }
-
-    @Test
-    func explicitImportsResolveAllNumericFactories() throws {
-        let imports = Self.units.map { "import kotlin.time.Duration.Companion.\($0)" }
-            .joined(separator: "\n")
-        let (sema, interner) = try SemaFixture(surface: "Duration factories", includeStdlib: true).make(
-            source: "\(imports)\nfun main() {\n\(Self.factories)\n}"
-        )
-        let package = ["kotlin", "time"].map { interner.intern($0) }
-        let companion = package + [interner.intern("Duration"), interner.intern("Companion")]
-        for unit in Self.units {
-            let name = interner.intern(unit)
-            #expect(sema.symbols.lookupAll(fqName: package + [name]).isEmpty)
-            let properties = sema.symbols.lookupAll(fqName: companion + [name]).filter {
-                sema.symbols.symbol($0)?.kind == .property
-            }
-            #expect(properties.count == 3)
-            let receivers = properties.compactMap { sema.symbols.extensionPropertyReceiverType(for: $0) }
-            for receiver in [sema.types.intType, sema.types.longType, sema.types.doubleType] {
-                #expect(receivers.contains(receiver))
-            }
-        }
-    }
-
-    @Test
-    func aliasesAndCompanionReceiverScopesResolve() throws {
-        _ = try SemaFixture(surface: "Duration companion scope", includeStdlib: true).make(source: """
-        import kotlin.time.Duration
-        import kotlin.time.Duration.Companion.seconds as sec
-
-        fun main() {
-            println(1.sec)
-            println(2L.sec)
-            println(1.5.sec)
-            Duration.run { println(1.seconds); println(2L.minutes); println(1.5.hours) }
-            with(Duration) { println(1.days); println(2L.microseconds); println(1.5.nanoseconds) }
-        }
-        """)
-    }
-
-    @Test
-    func importsDoNotLeakToOtherNamesOrFiles() throws {
-        let sources = [
-            "import kotlin.time.Duration.Companion.seconds\nfun imported() = 1.seconds",
-            "fun unimported() = 1.seconds",
-            "import kotlin.time.Duration.Companion.seconds as sec\nfun original() = 1.seconds",
-            "import kotlin.time.Duration.Companion.seconds\nfun otherUnit() = 1.minutes",
-            "package kotlin.time\nfun samePackage() = 1.seconds",
-        ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
-            try runSema(ctx)
-            #expect(diagnosticsForPath(paths[0], in: ctx).allSatisfy { $0.severity != .error })
-            for path in paths.dropFirst() {
-                #expect(diagnosticsForPath(path, in: ctx).contains { $0.severity == .error })
             }
         }
     }

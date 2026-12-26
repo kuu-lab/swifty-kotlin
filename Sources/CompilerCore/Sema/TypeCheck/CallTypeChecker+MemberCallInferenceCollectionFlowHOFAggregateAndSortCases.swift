@@ -2,39 +2,11 @@
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFAggregateAndSortCases(locals: inout LocalBindings) -> TypeID? {
+        if checker.requiresDeclaredReductionValue(named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
+            didReturnNil = true
+            return nil
+        }
         switch calleeName {
-        case knownNames.foldIndexed, knownNames.foldRight, knownNames.foldRightIndexed:
-            guard args.count == 2 else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "No viable overload found for call.",
-                    range: ast.arena.exprRange(id)
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            let initialType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            let accumulatorType = inferFoldAccumulatorType(initialType: initialType, locals: &locals)
-            foldAccumulatorType = accumulatorType
-            let isRightFold = calleeName == knownNames.foldRight || calleeName == knownNames.foldRightIndexed
-            var parameters = isRightFold
-                ? [collectionElementType, accumulatorType]
-                : [accumulatorType, collectionElementType]
-            if calleeName == knownNames.foldIndexed || calleeName == knownNames.foldRightIndexed {
-                parameters.insert(sema.types.intType, at: 0)
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: parameters,
-                returnType: accumulatorType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
-            }
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            resultType = accumulatorType
-            if isSequenceReceiver && !isRightFold {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType, accumulatorType]
-            }
-
         case knownNames.reduceRight:
             guard args.count == 1 else {
                 ctx.sema.diagnostics.error(
@@ -382,6 +354,25 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.maxWith, knownNames.minWith, knownNames.maxWithOrNull, knownNames.minWithOrNull:
+            // A non-lambda comparator or unusual arity needs actual overload
+            // applicability, not the collection element result shortcut.
+            // Keep contextual SAM-lambda inference and bootstrap compatibility.
+            let isNominalSet: Bool = {
+                guard let (classType, symbol) = resolveClassTypeSymbol(receiverType, sema: sema)
+                else { return false }
+                return classType.args.count == 1 && symbol.fqName == knownNames.kotlinCollectionsSetFQName
+            }()
+            if receiverClassifier.isConcreteListLikeType(receiverType) || isNominalSet,
+               (args.count != 1 || ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true),
+               sema.symbols.lookupAll(fqName: [
+                   interner.intern("kotlin"), interner.intern("collections"), calleeName,
+               ]).contains(where: {
+                   sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
+               })
+            {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 let failedType = (calleeName == knownNames.maxWithOrNull || calleeName == knownNames.minWithOrNull)
                     ? sema.types.makeNullable(sema.types.errorType)
@@ -418,6 +409,26 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 : collectionElementType
 
         case knownNames.maxOfWith, knownNames.minOfWith, knownNames.maxOfWithOrNull, knownNames.minOfWithOrNull:
+            // Source selection must constrain the comparator and selector
+            // together. Do not force a selector result for a scalar comparator
+            // or an unrelated lexical overload. Preserve the special context
+            // for comparator SAM literals and the source-free bootstrap.
+            let isNominalSet: Bool = {
+                guard let (classType, symbol) = resolveClassTypeSymbol(receiverType, sema: sema)
+                else { return false }
+                return classType.args.count == 1 && symbol.fqName == knownNames.kotlinCollectionsSetFQName
+            }()
+            if receiverClassifier.isConcreteListLikeType(receiverType) || isNominalSet,
+               (args.count != 2 || ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true),
+               sema.symbols.lookupAll(fqName: [
+                   interner.intern("kotlin"), interner.intern("collections"), calleeName,
+               ]).contains(where: {
+                   sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
+               })
+            {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 2 else {
                 let failedType = (calleeName == knownNames.maxOfWithOrNull || calleeName == knownNames.minOfWithOrNull)
                     ? sema.types.makeNullable(sema.types.errorType)
