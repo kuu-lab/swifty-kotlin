@@ -1093,16 +1093,7 @@ extension KIRLoweringDriver {
             emitClassBodyInitializers(classDecl: classDecl, shared: shared, body: &body)
         }
 
-        switch secondaryConstructor.body {
-        case let .block(exprIDs, _):
-            for exprID in exprIDs {
-                _ = lowerExpr(exprID, shared: shared, emit: &body)
-            }
-        case let .expr(exprID, _):
-            _ = lowerExpr(exprID, shared: shared, emit: &body)
-        case .unit:
-            break
-        }
+        emitInitBlock(secondaryConstructor.body, shared: shared, body: &body)
     }
 
     func insertEnumLazyInitTriggers(arena: KIRArena, sema: SemaModule, interner: StringInterner) {

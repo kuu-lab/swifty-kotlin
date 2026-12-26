@@ -763,16 +763,7 @@ extension KIRLoweringDriver {
             case let .initBlock(index):
                 guard index < objectDecl.initBlocks.count else { continue }
                 let initBlock = objectDecl.initBlocks[index]
-                switch initBlock {
-                case let .block(exprIDs, _):
-                    for exprID in exprIDs {
-                        _ = lowerExpr(exprID, shared: shared, emit: &body)
-                    }
-                case let .expr(exprID, _):
-                    _ = lowerExpr(exprID, shared: shared, emit: &body)
-                case .unit:
-                    break
-                }
+                emitInitBlock(initBlock, shared: shared, body: &body)
             }
         }
     }
