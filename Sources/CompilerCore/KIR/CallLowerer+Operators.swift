@@ -405,23 +405,15 @@ extension CallLowerer {
                     interner: interner
                 )
             )
-        if isKClassEquality {
-            instructions.append(.call(
-                callee: interner.intern(op == .equal ? "kk_structural_eq" : "kk_structural_ne"),
-                arguments: [lhsID, rhsID],
-                result: result,
-                canThrow: false
-            ))
-            return result
-        }
-        let isRangeEquality = (op == .equal || op == .notEqual)
-            && (sema.bindings.isRangeExpr(lhs) || sema.bindings.isRangeExpr(rhs))
-        if isRangeEquality {
-            // Range expressions are duck-typed as their scalar element type
-            // during semantic analysis. Their raw values are still heap
-            // handles, so the scalar kk_op_eq path would unbox the handle and
-            // compare pointer bits. Preserve Kotlin's nominal range value
-            // equality through the runtime structural bridge instead.
+        // Range expressions are duck-typed as their scalar element type
+        // during semantic analysis. Their raw values are still heap
+        // handles, so the scalar kk_op_eq path would unbox the handle and
+        // compare pointer bits. Preserve Kotlin's nominal range value
+        // equality through the runtime structural bridge instead.
+        if isKClassEquality
+            || ((op == .equal || op == .notEqual)
+                && (sema.bindings.isRangeExpr(lhs) || sema.bindings.isRangeExpr(rhs)))
+        {
             instructions.append(.call(
                 callee: interner.intern(op == .equal ? "kk_structural_eq" : "kk_structural_ne"),
                 arguments: [lhsID, rhsID],
