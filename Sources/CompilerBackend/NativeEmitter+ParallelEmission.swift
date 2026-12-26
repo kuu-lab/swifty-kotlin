@@ -87,7 +87,8 @@ extension NativeEmitter {
 
     func emitPartitionedObjects(
         outputObjectsDir: String,
-        moduleName: String
+        moduleName: String,
+        reportPlan: Bool = false
     ) throws -> [String] {
         let runtimeCallbackRawABISymbols = Self.collectRuntimeCallbackRawABISymbols(
             module: module,
@@ -99,6 +100,11 @@ extension NativeEmitter {
             return (names, names.sorted { $0.1 < $1.1 })
         }
         guard canEmitFunctionBodiesInParallel(emittableCount: emittableFunctions.count) else {
+            if reportPlan {
+                NativeObjectPartitionPlanReceipt.write(NativeObjectPartitionPlanReceipt.unavailableLine(
+                    target: targetTripleString(), opt: optLevel.rawValue, reason: "partition-eligibility"
+                ))
+            }
             let relPath = "objects/\(moduleName)_0.o"
             try emitObject(outputPath: outputObjectsDir + "/\(moduleName)_0.o", bitcodeOutputPath: nil)
             return [relPath]
@@ -122,6 +128,18 @@ extension NativeEmitter {
         let plan = optimizedPlan + startupPlan
         let buckets = plan.map { partition in partition.0.map { emittableFunctions[$0] } }
         let partitionCount = buckets.count
+        if reportPlan {
+            let receipt = NativeObjectPartitionPlanReceipt.measure(
+                partitions: plan.map(\.0), instructionBudget: maxInstructionsPerObjectPartition,
+                weightAt: { emittableFunctions[$0].0.body.count }
+            )
+            NativeObjectPartitionPlanReceipt.write(receipt.line(
+                target: targetTripleString(), opt: optLevel.rawValue, schedule: "parallel",
+                bodyWorkers: workerCount, functions: emittableFunctions.count,
+                instructionBudget: maxInstructionsPerObjectPartition, bodyPartitions: partitionCount,
+                startupPartitions: startupPlan.count
+            ))
+        }
 
         let primaryRelPath = "objects/\(moduleName)_0.o"
         let primaryOutPath = outputObjectsDir + "/\(moduleName)_0.o"
@@ -131,10 +149,16 @@ extension NativeEmitter {
         let catalog = PhaseTimer.measureSubPhase("IR/partition declaration catalog", timer: phaseTimer) {
             FunctionDeclarationCatalog(rows: arenaOrderedNames, interner: interner)
         }
+        let globalPlan = PhaseTimer.measureSubPhase("IR/partition global catalog", timer: phaseTimer) {
+            makeGlobalDeclarationPlan()
+        }
+        let lockProfile = makeLinuxLLVMProcessLockProfile()
         let driver = PartitionedObjectEmissionDriver(
             emitter: self,
+            lockProfile: lockProfile,
             buckets: buckets,
             catalog: catalog,
+            globalPlan: globalPlan,
             optimizationLevels: plan.map(\.1),
             outputPaths: partitionOutPaths,
             runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
@@ -143,13 +167,16 @@ extension NativeEmitter {
         PhaseTimer.measureSubPhase("IR+obj/partition parallel", timer: phaseTimer) {
             DispatchQueue.concurrentPerform(iterations: workerCount + 1) { taskIndex in
                 if taskIndex == workerCount {
-                    driver.runPrimaryGlobalsWorker(outputPath: primaryOutPath)
+                    driver.runPrimaryGlobalsWorker(outputPath: primaryOutPath, workerIndex: taskIndex)
                 } else {
                     while let partitionIndex = driver.claimNextPartition() {
-                        driver.runPartitionWorker(at: partitionIndex)
+                        driver.runPartitionWorker(at: partitionIndex, workerIndex: taskIndex)
                     }
                 }
             }
+        }
+        if let lockProfile {
+            reportLinuxLLVMProcessLockProfile(lockProfile, logicalWorkers: workerCount + 1, objectPartitions: partitionCount + 1)
         }
         try driver.rethrowFirstError()
         return [primaryRelPath] + partitionRelPaths
@@ -168,7 +195,10 @@ extension NativeEmitter {
         return plan
     }
 
-    fileprivate func emitPrimaryGlobalsObject(outputPath: String) throws {
+    fileprivate func emitPrimaryGlobalsObject(
+        outputPath: String, globalPlan: GlobalDeclarationPlan,
+        lockProfile: LinuxLLVMProcessLockProfile?, workerIndex: Int
+    ) throws {
         guard let context = bindings.createContext() else {
             throw LLVMBackendError.nativeEmissionFailed("LLVMContextCreate returned null")
         }
@@ -187,14 +217,15 @@ extension NativeEmitter {
             llvmModule: llvmModule,
             int64Type: int64Type,
             emitDefinitions: true,
-            definitionsUsedOnlyByOtherObjects: true
+            definitionsUsedOnlyByOtherObjects: true,
+            plan: globalPlan
         )
         ensureImportedGlobalReferences(
-            module: module,
             llvmModule: llvmModule,
             int64Type: int64Type,
             emitDefinitions: true,
-            globalVariables: &globalVariables
+            globalVariables: &globalVariables,
+            plan: globalPlan
         )
         RuntimeReflectionMetadataEmitter.emitGlobals(
             records: reflectionMetadataRecords,
@@ -204,16 +235,23 @@ extension NativeEmitter {
             int64Type: int64Type,
             symbolPrefix: reflectionMetadataSymbolPrefix
         )
-        try emitModuleToObjectFile(llvmModule: llvmModule, outputPath: outputPath)
+        try emitModuleToObjectFile(
+            llvmModule: llvmModule, outputPath: outputPath,
+            lockProfile: lockProfile, workerIndex: workerIndex, partitionIndex: 0
+        )
     }
 
     fileprivate func emitModuleToObjectFile(
         llvmModule: LLVMCAPIBindings.LLVMModuleRef,
         outputPath: String,
-        optLevel moduleOptLevel: OptimizationLevel? = nil
+        optLevel moduleOptLevel: OptimizationLevel? = nil,
+        lockProfile: LinuxLLVMProcessLockProfile?, workerIndex: Int, partitionIndex: Int
     ) throws {
         let level = moduleOptLevel ?? optLevel
-        try CodegenCriticalSection.withLinuxLLVMProcessLock(target: target) {
+        try CodegenCriticalSection.withLinuxLLVMProcessLock(
+            target: target, profile: lockProfile,
+            label: "\(partitionIndex == 0 ? "primary" : "partition")\tworker=\(workerIndex)\tpartition=\(partitionIndex)\topt=\(level.rawValue)"
+        ) {
             let targetMachine = try configuredTargetMachine(for: llvmModule, optLevel: level)
             defer { bindings.disposeTargetMachine(targetMachine) }
             if let error = bindings.optimizeModule(llvmModule, targetMachine: targetMachine, optLevel: level) {
@@ -229,6 +267,18 @@ extension NativeEmitter {
         functions: ArraySlice<(KIRFunction, String)>,
         runtimeCallbackRawABISymbols: Set<SymbolID>,
         catalog: FunctionDeclarationCatalog? = nil
+    ) throws -> PartitionModule {
+        try emitFunctionPartitionModule(
+            functions: functions, runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+            catalog: catalog, globalPlan: nil
+        )
+    }
+
+    func emitFunctionPartitionModule(
+        functions: ArraySlice<(KIRFunction, String)>,
+        runtimeCallbackRawABISymbols: Set<SymbolID>,
+        catalog: FunctionDeclarationCatalog?,
+        globalPlan: GlobalDeclarationPlan?
     ) throws -> PartitionModule {
         guard let context = bindings.createContext() else {
             throw LLVMBackendError.nativeEmissionFailed("LLVMContextCreate returned null")
@@ -247,14 +297,15 @@ extension NativeEmitter {
             var globalVariables = declareGlobals(
                 llvmModule: llvmModule,
                 int64Type: int64Type,
-                emitDefinitions: false
+                emitDefinitions: false,
+                plan: globalPlan
             )
             ensureImportedGlobalReferences(
-                module: module,
                 llvmModule: llvmModule,
                 int64Type: int64Type,
                 emitDefinitions: false,
-                globalVariables: &globalVariables
+                globalVariables: &globalVariables,
+                plan: globalPlan
             )
             let definedSymbols = Set(functions.map { $0.0.symbol })
             let internalFunctions: InternalFunctionAccess
@@ -413,8 +464,10 @@ extension NativeEmitter {
 
     private final class PartitionedObjectEmissionDriver: @unchecked Sendable {
         let emitter: NativeEmitter
+        let lockProfile: LinuxLLVMProcessLockProfile?
         let buckets: [[(KIRFunction, String)]]
         let catalog: FunctionDeclarationCatalog
+        let globalPlan: GlobalDeclarationPlan
         let optimizationLevels: [OptimizationLevel]
         let outputPaths: [String]
         let runtimeCallbackRawABISymbols: Set<SymbolID>
@@ -424,15 +477,19 @@ extension NativeEmitter {
 
         init(
             emitter: NativeEmitter,
+            lockProfile: LinuxLLVMProcessLockProfile?,
             buckets: [[(KIRFunction, String)]],
             catalog: FunctionDeclarationCatalog,
+            globalPlan: GlobalDeclarationPlan,
             optimizationLevels: [OptimizationLevel],
             outputPaths: [String],
             runtimeCallbackRawABISymbols: Set<SymbolID>
         ) {
             self.emitter = emitter
+            self.lockProfile = lockProfile
             self.buckets = buckets
             self.catalog = catalog
+            self.globalPlan = globalPlan
             self.optimizationLevels = optimizationLevels
             self.outputPaths = outputPaths
             self.runtimeCallbackRawABISymbols = runtimeCallbackRawABISymbols
@@ -447,20 +504,24 @@ extension NativeEmitter {
             return index
         }
 
-        func runPrimaryGlobalsWorker(outputPath: String) {
+        func runPrimaryGlobalsWorker(outputPath: String, workerIndex: Int) {
             do {
-                try emitter.emitPrimaryGlobalsObject(outputPath: outputPath)
+                try emitter.emitPrimaryGlobalsObject(
+                    outputPath: outputPath, globalPlan: globalPlan,
+                    lockProfile: lockProfile, workerIndex: workerIndex
+                )
             } catch {
                 recordError(error)
             }
         }
 
-        func runPartitionWorker(at index: Int) {
+        func runPartitionWorker(at index: Int, workerIndex: Int) {
             do {
                 let partition = try emitter.emitFunctionPartitionModule(
                     functions: ArraySlice(buckets[index]),
                     runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
-                    catalog: catalog
+                    catalog: catalog,
+                    globalPlan: globalPlan
                 )
                 defer {
                     emitter.bindings.disposeModule(partition.module)
@@ -469,7 +530,8 @@ extension NativeEmitter {
                 try emitter.emitModuleToObjectFile(
                     llvmModule: partition.module,
                     outputPath: outputPaths[index],
-                    optLevel: optimizationLevels[index]
+                    optLevel: optimizationLevels[index],
+                    lockProfile: lockProfile, workerIndex: workerIndex, partitionIndex: index + 1
                 )
             } catch {
                 recordError(error)

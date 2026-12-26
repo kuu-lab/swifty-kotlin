@@ -2,7 +2,7 @@ import ParserProofs.Runtime.FrontendControlFlowRuntime
 import ParserProofs.Runtime.LambdaRuntime
 import ParserProofs.Runtime.SupertypeHeaderScans
 import ParserProofs.Runtime.FrontendDeclarationsRuntime
-import ParserProofs.MultiDollarInterpolation
+import ParserProofs.StringLexicalPlans
 import ParserProofs.Runtime.FrontendLexerRuntime
 import ParserProofs.TypeRefArgumentSteps
 

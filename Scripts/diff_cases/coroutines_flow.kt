@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.reflect.KCallable
 import kotlin.reflect.KFunction
@@ -25,6 +26,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
@@ -45,6 +48,9 @@ import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.onEmpty
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -77,6 +83,17 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.fold
 import kotlinx.coroutines.flow.reduce
+
+private fun caseCachedFlowOwnershipAcrossBranchCopiesAndAsyncCapture() = runBlocking {
+    val stream = flowOf(1, 2)
+    val alias = stream
+    for (index in 0 until 2) {
+        val selected = if (index == 0) alias else stream
+        selected.collect { println(it) }
+    }
+    val captured = flowOf(3, 4)
+    async { captured.collect { println(it) } }.await()
+}
 
 private interface CallbackSuspendProbeCallbacks<T> {
     fun visit(action: (T) -> Unit)
@@ -487,6 +504,86 @@ private fun caseLoweringSuspendPredicates() = runBlocking {
     println(flowOf(1, 2, 3, 4).map { it * 10 }
         .takeWhile { delay(1); it <= limit }.dropWhile { delay(1); it < 20 }.toList())
     println(coroutineContext.job.isActive)
+}
+
+// Migrated cached Native onEmpty and cold suspend-predicate executable observations.
+private fun caseFlowOnEmptyMixedEmissions() = runBlocking {
+    println(emptyFlow<Int>().onEmpty {
+        emit(7)
+        emitAll(flowOf(8, 9))
+    }.toList())
+    println(emptyFlow<Int>().onEmpty {
+        emitAll(flowOf(8, 9))
+        emit(7)
+    }.toList())
+    println(emptyFlow<Int>().onEmpty {
+        emit(7)
+        emit(8)
+        emitAll(flowOf(9))
+    }.toList())
+    var fallbackCalls = 0
+    val fallback = emptyFlow<Int>().onEmpty {
+        fallbackCalls += 1
+        emit(1)
+        emitAll(emptyFlow<Int>())
+        emit(2)
+        emitAll(flowOf(3, 4))
+        emit(5)
+        emitAll(flowOf(6))
+        emit(7)
+    }
+    println("fallbackCalls:$fallbackCalls")
+    println(fallback.toList())
+    println(fallback.toList())
+    println("fallbackCalls:$fallbackCalls")
+    println(emptyFlow<Int?>().onEmpty {
+        emit(null)
+        emitAll(flowOf(8, null))
+        emit(9)
+    }.toList())
+    var calls = 0
+    println(flowOf(10).onEmpty {
+        calls += 1
+        emit(7)
+        emitAll(flowOf(8, 9))
+    }.toList())
+    println("calls:$calls")
+    println(emptyFlow<Int>().onEmpty { emit(10) }.toList())
+    println(flow<Int> {
+        emit(7)
+        emitAll(flowOf(8, 9))
+    }.toList())
+    try {
+        emptyFlow<Int>().onEmpty {
+            emit(7)
+            emitAll(flow<Int> { throw IllegalArgumentException("nested") })
+            emit(8)
+        }.collect { println("value:$it") }
+    } catch (e: IllegalArgumentException) {
+        println("failure:${e.message}")
+    }
+    Unit
+}
+
+private fun caseColdFlowSuspendPredicates() = runBlocking {
+    val limit = 30
+    println(flowOf(10, 20, 30, 40).filter { delay(1); it <= limit }.toList())
+    println(flowOf(10, 20, 30, 40).filterNot { delay(1); it <= limit }.toList())
+    println(flowOf(10, 20, 30, 40).dropWhile { delay(1); it < 20 }.toList())
+    println(flowOf(10, 20, 30, 40).takeWhile { delay(1); it <= limit }.toList())
+    try {
+        flowOf(1, 2, 3).filter { delay(1); true }.collect {
+            delay(1)
+            println(it)
+            if (it == 2) throw IllegalStateException("collector")
+        }
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    withContext(Dispatchers.Default) {
+        println(flowOf(10, 20, 30).filter { delay(1); it <= 20 }.toList())
+        println(flowOf(10, 20, 30).dropWhile { delay(1); it < 20 }.toList())
+    }
 }
 
 // Former testSuspendReceiverCallableUnwindsBeforeJoin output contract.
@@ -1102,6 +1199,16 @@ private fun caseFlowFlatMapOperators() = runBlocking {
     println(flowOf(1, 2).flatMapLatest { flowOf(it * 5) }.toList())
 }
 
+@OptIn(kotlinx.coroutines.InternalCoroutinesApi::class)
+private fun coroutineStartIsLazy(start: CoroutineStart): Boolean = start.isLazy
+
+private fun caseCoroutineStartIsLazy() {
+    println(coroutineStartIsLazy(CoroutineStart.DEFAULT))
+    println(coroutineStartIsLazy(CoroutineStart.LAZY))
+    println(coroutineStartIsLazy(CoroutineStart.ATOMIC))
+    println(coroutineStartIsLazy(CoroutineStart.UNDISPATCHED))
+}
+
 private fun caseCoroutineStartDefault() = runBlocking {
     val job = launch(start = CoroutineStart.DEFAULT) { println("default body") }
     println("after launch")
@@ -1134,6 +1241,79 @@ private fun runFlowCases() = runBlocking {
     println("[flow_transform_order] ${caseFlowTransformOrder()}")
     println("[flow_exception_recovery] ${caseFlowExceptionRecovery()}")
     println("[reusable_builder_flows] ${caseReusableBuilderFlows()}")
+}
+
+class BufferOwner {
+    fun buffer(capacity: Int): String = "owner=$capacity"
+}
+
+fun userFlowBuffer(): String {
+    fun Flow<Int>.buffer(capacity: Int): String = "user-flow=$capacity"
+    return flowOf(1).buffer(-3)
+}
+
+private fun caseFlowBufferCapacityValidation() = runBlocking {
+    val source = flowOf(1, 2)
+    println("default=" + source.buffer().toList())
+    println("zero=" + source.buffer(0).toList())
+    println("two=" + source.buffer(2).toList())
+    println("buffered=" + source.buffer(Channel.BUFFERED).toList())
+    source.buffer(Channel.CONFLATED)
+    println("conflated=accepted")
+    source.buffer(0, BufferOverflow.DROP_LATEST)
+    println("drop-latest=accepted")
+    source.buffer(onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    println("default-overflow=accepted")
+    try {
+        source.buffer(-3)
+        println("negative=accepted")
+    } catch (e: IllegalArgumentException) {
+        println("negative=rejected")
+    }
+    try {
+        source.buffer(-3, BufferOverflow.DROP_LATEST)
+        println("negative-overflow=accepted")
+    } catch (e: IllegalArgumentException) {
+        println("negative-overflow=rejected")
+    }
+    try {
+        source.buffer(Channel.CONFLATED, BufferOverflow.DROP_OLDEST)
+        println("conflated-overflow=accepted")
+    } catch (e: IllegalArgumentException) {
+        println("conflated-overflow=rejected")
+    }
+    println(BufferOwner().buffer(-3))
+    println(userFlowBuffer())
+}
+
+
+private var genericUnitSaved: Continuation<*>? = null
+private object GenericUnitDummy
+private suspend fun <T> genericUnitTx(block: () -> T): T = suspendCoroutine { genericUnitSaved = it; block() }
+private suspend fun genericUnitSuspect() { genericUnitTx { GenericUnitDummy } }
+
+@Suppress("UNCHECKED_CAST")
+private fun <T> genericUnitEvil(): T = 42 as T
+
+private fun caseGenericUnitResultCoercion() {
+    var result: Any? = null
+    var done = false
+    val completion = Continuation<Unit>(EmptyCoroutineContext) { value ->
+        println("completion=" + (value.exceptionOrNull()?.toString() ?: "ok"))
+    }
+    (suspend { result = genericUnitSuspect(); done = true }).startCoroutine(completion)
+    println("before=$done")
+    (genericUnitSaved as? Continuation<GenericUnitDummy>)?.resume(GenericUnitDummy)
+    println("result=$result done=$done")
+
+    try { val value: Unit = genericUnitEvil<Unit>(); println("used=$value") }
+    catch (e: ClassCastException) { println("used=cast") }
+    try { genericUnitEvil<Unit>(); println("discarded=ok") }
+    catch (e: ClassCastException) { println("discarded=cast") }
+    try { val value: String = genericUnitEvil<String>(); println(value) }
+    catch (e: ClassCastException) { println("string=cast") }
+    try { println(genericUnitEvil<Any>() as Unit) }
+    catch (e: ClassCastException) { println("explicit=cast") }
 }
 
 // KUU-3330: a resumed suspend function with an erased payload returns Unit.
@@ -1170,6 +1350,33 @@ private fun CoroutineScope.completionHandlerActor(
     val job = launch { block() }
     if (onCompletion != null) job.invokeOnCompletion(handler = onCompletion)
     return job
+}
+
+private fun registerMigratedJobCompletion(job: Job, handler: (Throwable?) -> Unit) = job.invokeOnCompletion(handler)
+
+@OptIn(InternalCoroutinesApi::class)
+private fun caseJobCompletionHandlersPreserveCapturedCells() = runBlocking {
+    val job = launch {}
+    var calls = 0
+    job.invokeOnCompletion { calls++ }
+    job.join()
+    println(calls)
+
+    val completed = Job()
+    var total = 0
+    val amount = 2
+    val handler: (Throwable?) -> Unit = { total += amount }
+    registerMigratedJobCompletion(completed, handler)
+    completed.invokeOnCompletion { total += amount }
+    val disposed = completed.invokeOnCompletion { total += 100 }
+    disposed.dispose()
+    completed.invokeOnCompletion { println(it == null) }
+    completed.complete()
+    println(total)
+    completed.invokeOnCompletion(handler)
+    println(total)
+    completed.invokeOnCompletion(false, false) { total += 100 }
+    println(total)
 }
 
 private fun caseCompletionHandler() = runBlocking {
@@ -1248,6 +1455,45 @@ private suspend fun SuspendProbeuseInlined(): Boolean {
 
 private fun SuspendProbebuilder(block: suspend () -> Unit) {
     block.startCoroutine(SuspendProbecompletion)
+}
+
+// KUU-3403: reified class literals survive chained suspend inline calls through crossinline lambdas.
+
+private class Controller {
+    var result = ""
+}
+
+private object SuspendReifiedEmptyContinuation : Continuation<Unit> {
+    override val context: CoroutineContext = EmptyCoroutineContext
+    override fun resumeWith(result: Result<Unit>) {}
+}
+
+private fun suspendReifiedClassBuilder(block: suspend Controller.() -> Unit): String {
+    val controller = Controller()
+    block.startCoroutine(controller, SuspendReifiedEmptyContinuation)
+    return controller.result
+}
+
+private inline fun <reified T : Any> nameOf(): String = T::class.simpleName!!
+
+private inline fun nonSuspend(crossinline block: () -> String): String = block()
+private inline fun <reified T : Any> nonSuspend(): String = nonSuspend { T::class.simpleName!! }
+
+private inline suspend fun si(value: String): String =
+    suspendCoroutineUninterceptedOrReturn { continuation ->
+        continuation.resume(value)
+        COROUTINE_SUSPENDED
+    }
+
+private inline suspend fun si(crossinline block: () -> String): String = si(block())
+private inline suspend fun <reified T : Any> si(): String = si({ T::class.simpleName!! })
+
+private class OK2
+
+private fun caseSuspendInlineReifiedClassLiteral() {
+    println(nameOf<OK2>())
+    println(nonSuspend<OK2>())
+    println(suspendReifiedClassBuilder { result = si<OK2>() })
 }
 
 private fun caseInlineSuspendLambdaOriginalCoroutineContext() {
@@ -1880,6 +2126,42 @@ suspend inline fun Long.longArgs(a: Long, b: Long, c: Long) =
         COROUTINE_SUSPENDED
     }
 
+@OptIn(ExperimentalVersionOverloading::class)
+private class SuspendVersionedHolder {
+    suspend fun member(
+        value: String = "O",
+        @IntroducedAt("1") suffix: String = "K",
+    ): String = value + suffix
+}
+
+@OptIn(ExperimentalVersionOverloading::class)
+private suspend fun String.suspendExtension(
+    @IntroducedAt("1") suffix: String = "K",
+): String = this + suffix
+
+private fun <T> runSuspendVersioned(block: suspend () -> T): T {
+    var result: Result<T>? = null
+    block.startCoroutine(Continuation(EmptyCoroutineContext) { result = it })
+    return result!!.getOrThrow()
+}
+
+@OptIn(ExperimentalVersionOverloading::class)
+private fun caseIntroducedAtSuspendMemberReferences() {
+    val holder = SuspendVersionedHolder()
+    println(runSuspendVersioned { holder.member() })
+    println(runSuspendVersioned { with(holder) { "A".suspendExtension() } })
+
+    val memberReference: suspend (SuspendVersionedHolder, String, String) -> String =
+        SuspendVersionedHolder::member
+    println(runSuspendVersioned { memberReference(holder, "O", "K") })
+
+    val boundMemberReference: suspend (String, String) -> String = holder::member
+    println(runSuspendVersioned { boundMemberReference("O", "K") })
+
+    val extensionReference: suspend (String, String) -> String = String::suspendExtension
+    println(runSuspendVersioned { extensionReference("O", "K") })
+}
+
 private fun caseMigratedBoundSuspendInlineReference() {
     println(runBlocking {
         val ref = 1L::longArgs
@@ -2040,11 +2322,32 @@ private fun caseTestFlowLatestCancelsPreviousSuspendingWork() = runBlocking {
     println(mappedSideEffects)
 }
 
+@Suppress("UNCHECKED_CAST")
+private fun caseFlowErasedNominalType() {
+    val value: Any = flowOf(1)
+    println(value is Flow<*>)
+    println((value as Flow<Int>) is Flow<*>)
+    val other: Any = "not a flow"
+    println(other is Flow<*>)
+    try {
+        other as Flow<Int>
+        println("bad cast")
+    } catch (e: ClassCastException) {
+        println("wrong type")
+    }
+}
+
 fun main() {
+    println("[flow_erased_nominal_type]")
+    caseFlowErasedNominalType()
+    println("[flow_ownership_branch_async_capture]")
+    caseCachedFlowOwnershipAcrossBranchCopiesAndAsyncCapture()
     println("[coroutines_flow_ksp499]")
     caseFixtureCoroutinesFlowKsp499()
     println("[migrated_bound_suspend_inline_reference]")
     caseMigratedBoundSuspendInlineReference()
+    println("[introduced_at_suspend_member_references]")
+    caseIntroducedAtSuspendMemberReferences()
     println("[migrated_suspend_delegation]")
     caseMigratedSuspendDelegation()
 
@@ -2093,6 +2396,10 @@ fun main() {
     caseLoweringSuspendBlockCaptures()
     println("[lowering_suspend_predicates]")
     caseLoweringSuspendPredicates()
+    println("[flow_onempty_emit_all]")
+    caseFlowOnEmptyMixedEmissions()
+    println("[flow_suspend_predicates_cold]")
+    caseColdFlowSuspendPredicates()
     println("[lowering_suspend_receiver_unwind]")
     caseLoweringSuspendReceiverUnwind()
     println("[lowering_suspend_supervisor_scope]")
@@ -2141,10 +2448,20 @@ fun main() {
     caseCoroutineContextOverrideDispatch()
     println("[coroutine_start_default]")
     caseCoroutineStartDefault()
+    println("[coroutine_start_is_lazy]")
+    caseCoroutineStartIsLazy()
     caseSuspendUnitAfterResume()
+    println("[generic_unit_result_coercion]")
+    caseGenericUnitResultCoercion()
+    println("[flow_buffer_capacity_validation]")
+    caseFlowBufferCapacityValidation()
     caseCompletionHandler()
+    println("[job_completion_captured_cells]")
+    caseJobCompletionHandlersPreserveCapturedCells()
     println("[suspend_lambda_defaulted_suspend_functions]")
     caseSuspendLambdaCallsDefaultedSuspendFunctions()
     println("[inline_suspend_context_identity]")
     caseInlineSuspendLambdaOriginalCoroutineContext()
+    println("[suspend_inline_reified_class_literal]")
+    caseSuspendInlineReifiedClassLiteral()
 }

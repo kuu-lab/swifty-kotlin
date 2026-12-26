@@ -361,28 +361,31 @@ final class ValueClassUnboxingPass: LoweringPass {
         }
         let elidableClassIDExprs = classIDExprs.subtracting(keptClassIDExprs)
 
+        func registersElidedClass(_ callee: InternedString, arguments: [KIRExprID]) -> Bool {
+            let name = interner.resolve(callee)
+            guard name.hasPrefix("kk_type_register_") else { return false }
+            guard arguments.count >= 1 else { return false }
+            for classIDExpr in elidableClassIDExprs {
+                if let classIDKind = arena.expr(classIDExpr),
+                   let childKind = arena.expr(arguments[0]),
+                   classIDKind == childKind
+                {
+                    return true
+                }
+            }
+            return false
+        }
+
         var typeRegisterConstExprs: Set<KIRExprID> = []
         for instruction in body {
             if case let .call(_, callee, arguments, result, _, _, _, _) = instruction,
-               let result
+               let result, registersElidedClass(callee, arguments: arguments)
             {
-                let calleeName = interner.resolve(callee)
-                if calleeName.hasPrefix("kk_type_register_") {
-                    if arguments.count >= 1 {
-                        for classIDExpr in elidableClassIDExprs {
-                            if let classIDKind = arena.expr(classIDExpr),
-                               let childKind = arena.expr(arguments[0]),
-                               classIDKind == childKind
-                            {
-                                typeRegisterConstExprs.insert(result)
-                                if arguments.count >= 2 {
-                                    typeRegisterConstExprs.insert(arguments[1])
-                                }
-                                typeRegisterConstExprs.insert(arguments[0])
-                            }
-                        }
-                    }
+                typeRegisterConstExprs.insert(result)
+                if arguments.count >= 2 {
+                    typeRegisterConstExprs.insert(arguments[1])
                 }
+                typeRegisterConstExprs.insert(arguments[0])
             }
         }
 
@@ -441,20 +444,7 @@ final class ValueClassUnboxingPass: LoweringPass {
                 continue
 
             case let .call(_, callee, arguments, _, _, _, _, _)
-                where {
-                    let name = interner.resolve(callee)
-                    guard name.hasPrefix("kk_type_register_") else { return false }
-                    guard arguments.count >= 1 else { return false }
-                    for classIDExpr in elidableClassIDExprs {
-                        if let classIDKind = arena.expr(classIDExpr),
-                           let childKind = arena.expr(arguments[0]),
-                           classIDKind == childKind
-                        {
-                            return true
-                        }
-                    }
-                    return false
-                }():
+                where registersElidedClass(callee, arguments: arguments):
                 result.append(.nop)
                 resultLocations.append(location)
                 continue
@@ -470,30 +460,34 @@ final class ValueClassUnboxingPass: LoweringPass {
                 let stubCtorSymbol = symbol.flatMap { valueClassDefaultStubToCtor[$0] }
                 if let symbol, let callResult, let ctorSymbol = directCtor ? symbol : stubCtorSymbol {
                     let mustExecute = ctorsRequiringExecution.contains(ctorSymbol)
+
+                    func appendDiscardedSecondaryConstructor(boxedReceiver: KIRExprID, offset: Int64) {
+                        result.append(.call(
+                            symbol: symbol,
+                            callee: callee,
+                            arguments: arguments,
+                            result: nil,
+                            canThrow: canThrow,
+                            thrownResult: thrownResult,
+                            isSuperCall: isSuperCall,
+                            qualifiedSuperType: qualifiedSuperType
+                        ))
+                        resultLocations.append(location)
+                        _ = appendSecondaryValueClassResultExtraction(
+                            boxedReceiver: boxedReceiver,
+                            ctorSymbol: ctorSymbol,
+                            offset: offset,
+                            callResult: callResult,
+                            location: location
+                        )
+                    }
                     if !directCtor, let alloc = arguments.first, allocExprs.contains(alloc) {
                         if secondaryValueClassCtors.contains(ctorSymbol),
                            let offset = ctorUnderlyingFieldOffset[ctorSymbol],
                            let owner = symbols.parentSymbol(for: ctorSymbol),
                            symbols.effectiveValueClassUnderlyingType(for: owner) != nil
                         {
-                            result.append(.call(
-                                symbol: symbol,
-                                callee: callee,
-                                arguments: arguments,
-                                result: nil,
-                                canThrow: canThrow,
-                                thrownResult: thrownResult,
-                                isSuperCall: isSuperCall,
-                                qualifiedSuperType: qualifiedSuperType
-                            ))
-                            resultLocations.append(location)
-                            _ = appendSecondaryValueClassResultExtraction(
-                                boxedReceiver: alloc,
-                                ctorSymbol: ctorSymbol,
-                                offset: offset,
-                                callResult: callResult,
-                                location: location
-                            )
+                            appendDiscardedSecondaryConstructor(boxedReceiver: alloc, offset: offset)
                             continue
                         }
                         result.append(instruction)
@@ -540,24 +534,7 @@ final class ValueClassUnboxingPass: LoweringPass {
                        let owner = symbols.parentSymbol(for: ctorSymbol),
                        symbols.effectiveValueClassUnderlyingType(for: owner) != nil
                     {
-                        result.append(.call(
-                            symbol: symbol,
-                            callee: callee,
-                            arguments: arguments,
-                            result: nil,
-                            canThrow: canThrow,
-                            thrownResult: thrownResult,
-                            isSuperCall: isSuperCall,
-                            qualifiedSuperType: qualifiedSuperType
-                        ))
-                        resultLocations.append(location)
-                        _ = appendSecondaryValueClassResultExtraction(
-                            boxedReceiver: boxedReceiver,
-                            ctorSymbol: ctorSymbol,
-                            offset: offset,
-                            callResult: callResult,
-                            location: location
-                        )
+                        appendDiscardedSecondaryConstructor(boxedReceiver: boxedReceiver, offset: offset)
                         continue
                     }
                     if arguments.count == 2, allocExprs.contains(arguments[0]) {
@@ -596,24 +573,7 @@ final class ValueClassUnboxingPass: LoweringPass {
                            let owner = symbols.parentSymbol(for: ctorSymbol),
                            symbols.effectiveValueClassUnderlyingType(for: owner) != nil
                         {
-                            result.append(.call(
-                                symbol: symbol,
-                                callee: callee,
-                                arguments: arguments,
-                                result: nil,
-                                canThrow: canThrow,
-                                thrownResult: thrownResult,
-                                isSuperCall: isSuperCall,
-                                qualifiedSuperType: qualifiedSuperType
-                            ))
-                            resultLocations.append(location)
-                            _ = appendSecondaryValueClassResultExtraction(
-                                boxedReceiver: arguments[0],
-                                ctorSymbol: ctorSymbol,
-                                offset: offset,
-                                callResult: callResult,
-                                location: location
-                            )
+                            appendDiscardedSecondaryConstructor(boxedReceiver: arguments[0], offset: offset)
                             continue
                         }
                         result.append(instruction)

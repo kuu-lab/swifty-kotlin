@@ -1,0 +1,77 @@
+import Testing
+import RuntimeABI
+@testable import CompilerCore
+@testable import CompilerTestSupport
+
+@Suite
+struct SequenceRightReductionRoutingTests {
+    @Test(arguments: ["reduceRight", "reduceRightIndexed", "reduceRightOrNull", "reduceRightIndexedOrNull"])
+    func nominalSequenceDoesNotFabricateIterableRightReduction(_ member: String) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let sequence = defineSemanticSymbol(
+            in: fixture, kind: .interface, fqName: ["kotlin", "sequences", "Sequence"]
+        )
+        let sequenceType = fixture.types.make(.classType(ClassType(
+            classSymbol: sequence, args: [.invariant(fixture.types.intType)], nullability: .nonNull
+        )))
+        let typeParameter = defineSemanticSymbol(
+            in: fixture, kind: .typeParameter, fqName: ["probe", "S"]
+        )
+        fixture.symbols.setTypeParameterUpperBounds([sequenceType], for: typeParameter)
+        let boundedType = fixture.types.make(.typeParam(TypeParamType(
+            symbol: typeParameter, nullability: .nonNull
+        )))
+        let range = makeRange()
+        let callback = appendTypedExpr(.intLiteral(0, range), type: fixture.types.anyType, fixture: fixture)
+        let callbackValue = fixture.kirArena.appendTemporary(type: fixture.types.anyType)
+        let name = interner.intern(member)
+        let lowerer = fixture.driver.callLowerer
+        #expect(lowerer.isSequenceBoundTypeParameterType(boundedType, sema: fixture.sema, interner: interner))
+
+        for receiverType in [sequenceType, boundedType] {
+            let receiver = appendTypedExpr(.intLiteral(0, range), type: receiverType, fixture: fixture)
+            // A generic collection marker must not override the known bound.
+            fixture.bindings.markCollectionExpr(receiver)
+            let receiverValue = fixture.kirArena.appendTemporary(type: receiverType)
+            let result = fixture.kirArena.appendTemporary(type: fixture.types.intType)
+            var instructions: [KIRInstruction] = []
+            #expect(lowerer.lowerLegacySequenceIterableSingleArgFallback(
+                receiverExpr: receiver, calleeName: name, args: [CallArgument(expr: callback)],
+                sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+                isSourceBackedTerminalCall: false, loweredReceiverID: receiverValue,
+                normalizedArgIDs: [callbackValue], result: result, instructions: &instructions
+            ) == nil)
+            #expect(instructions.isEmpty)
+            #expect(lowerer.unresolvedSyntheticMemberCallee(
+                memberName: name, receiverExpr: receiver, receiverType: receiverType,
+                argumentCount: 1, sourceArgumentCount: 1, sema: fixture.sema, interner: interner
+            ) == nil)
+        }
+
+        let markedIterable = appendTypedExpr(.intLiteral(0, range), type: fixture.types.anyType, fixture: fixture)
+        fixture.bindings.markCollectionExpr(markedIterable)
+        let compatible = try #require(lowerer.unresolvedSyntheticMemberCallee(
+            memberName: name, receiverExpr: markedIterable, receiverType: fixture.types.anyType,
+            argumentCount: 1, sourceArgumentCount: 1, sema: fixture.sema, interner: interner
+        ))
+        let abi = try #require(RuntimeABISpec.byName[interner.resolve(compatible)])
+        #expect(abi.parameters.count == 4)
+        #expect(abi.parameters.last?.isThrownResult == true)
+    }
+
+    @Test
+    func visibleRightReductionExtensionRetainsSelectedSymbol() throws {
+        let ctx = try kirContext(from: """
+        fun Sequence<Int>.reduceRight(operation: (Int, Int) -> Int): Int = operation(7, 3)
+        fun ordinary(values: Sequence<Int>, operation: (Int, Int) -> Int): Int = values.reduceRight(operation)
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let selected = try findKIRFunction(named: "reduceRight", in: module, interner: ctx.interner)
+        let body = try findKIRFunctionBody(named: "ordinary", in: module, interner: ctx.interner)
+        #expect(body.contains {
+            guard case let .call(symbol, _, _, _, _, _, _, _) = $0 else { return false }
+            return symbol == selected.symbol
+        })
+    }
+}
