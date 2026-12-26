@@ -114,6 +114,40 @@ struct RuntimeAnyEqualityTests {
     }
 
     @Test
+    func testListAndSetEqualityPreserveOrderAndCardinality() {
+        func list(_ elements: [Int]) -> Int {
+            registerRuntimeObject(RuntimeListBox(elements: elements))
+        }
+        func set(_ elements: [Int]) -> Int {
+            registerRuntimeObject(RuntimeSetBox(elements: elements))
+        }
+        let null = runtimeNullSentinelInt
+        let lhs = list([1, null, 3])
+        let equal = list([1, null, 3])
+        #expect(lhs != equal)
+        #expect(runtimeValuesEqual(lhs, equal))
+        #expect(!runtimeValuesEqual(lhs, list([3, null, 1])))
+        #expect(!runtimeValuesEqual(lhs, list([1, null])))
+        #expect(!runtimeValuesEqual(lhs, list([1, 2, 3])))
+        #expect(runtimeValuesEqual(list([]), list([])))
+        #expect(runtimeValuesEqual(list([lhs]), list([equal])))
+
+        let setLhs = set([1, null, 3])
+        let setEqual = set([3, null, 1])
+        #expect(setLhs != setEqual)
+        #expect(runtimeValuesEqual(setLhs, setEqual))
+        #expect(!runtimeValuesEqual(setLhs, set([1, null])))
+        #expect(!runtimeValuesEqual(setLhs, set([1, null, 4])))
+        #expect(runtimeValuesEqual(set([]), set([])))
+
+        #expect(runtimeValuesEqual(null, null))
+        #expect(!runtimeValuesEqual(null, 0))
+        #expect(!runtimeValuesEqual(0, null))
+        #expect(!runtimeValuesEqual(null, lhs))
+        #expect(!runtimeValuesEqual(lhs, null))
+    }
+
+    @Test
     func testObjectsEqualsPreservesOverrideNullAndThrownChannel() {
         let receiver = kk_object_new(1, 0x51_25)
         let other = kk_object_new(0, 0x51_25)

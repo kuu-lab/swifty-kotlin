@@ -30,31 +30,7 @@ extension ExprLowerer {
         let floatingPointPlan = floatingPointRangeContainsPlan(
             for: rhsExpr, value: lhsExpr, sema: sema, ast: ast)
 
-        if !negated {
-            let result = arena.appendTemporary(type: boundType ?? boolType)
-            if let floatingPointPlan {
-                emitFloatingPointRangeContains(
-                    floatingPointPlan, rangeID: containerID, valueID: elementID,
-                    valueExpr: lhsExpr, resultID: result, sema: sema,
-                    arena: arena, interner: interner, instructions: &instructions
-                )
-            } else {
-                appendContainsCall(
-                    exprID: exprID,
-                    elementID: elementID,
-                    containerID: containerID,
-                    containerExpr: rhsExpr,
-                    resultID: result,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                )
-            }
-            return result
-        }
-
-        let containsResult = arena.appendTemporary(type: boolType)
+        let containsResult = arena.appendTemporary(type: negated ? boolType : (boundType ?? boolType))
         if let floatingPointPlan {
             emitFloatingPointRangeContains(
                 floatingPointPlan, rangeID: containerID, valueID: elementID,
@@ -74,6 +50,7 @@ extension ExprLowerer {
                 instructions: &instructions
             )
         }
+        guard negated else { return containsResult }
         let result = arena.appendTemporary(type: boundType ?? boolType)
         let falseValue = arena.appendExpr(.boolLiteral(false), type: boolType)
         instructions.append(.constValue(result: falseValue, value: .boolLiteral(false)))

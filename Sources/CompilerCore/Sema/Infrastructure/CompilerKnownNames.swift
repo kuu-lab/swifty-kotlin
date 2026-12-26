@@ -1048,12 +1048,22 @@ package struct KnownCompilerNames {
         // AtomicArray and AtomicNativePtr use ordinary Kotlin member and
         // extension lookup; no importless migration candidate is needed.
         atomicMigrationReceiverFQNames = atomicScalarFactoryFQNames.subtracting([
+            // Native Java numeric atomics now own their complete member surface.
+            [java, util, javaConcurrent, javaAtomic, javaAtomicIntegerName],
+            [java, util, javaConcurrent, javaAtomic, atomicLongName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicBooleanName], // Ordinary members.
             [java, util, javaConcurrent, javaAtomic, atomicBooleanName], // Ordinary Native members.
+            [java, util, javaConcurrent, javaAtomic, interner.intern("AtomicIntegerArray")], // Ordinary checked Native members.
+            [java, util, javaConcurrent, javaAtomic, interner.intern("AtomicLongArray")],
             [kotlin, kotlinConcurrent, atomicArrayName],
+            [kotlin, kotlinConcurrent, atomicIntArrayName], // Ordinary legacy members.
+            [kotlin, kotlinConcurrent, atomicLongArrayName],
             // These scalar classes already declare their core members.
             // Their helper extensions must follow ordinary import scope.
+            [kotlin, kotlinConcurrent, atomicReferenceName], // Ordinary legacy members.
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicIntName],
+            [kotlin, kotlinConcurrent, atomicIntName], // Ordinary legacy numeric members.
+            [kotlin, kotlinConcurrent, atomicLongName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicLongName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicReferenceName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicArrayName],
@@ -1469,7 +1479,6 @@ package struct KnownCompilerNames {
             "indexOfLast",
             "count",
             "iterator",
-            "foldRight",
             "foldIndexed",
             "reduce",
             "reduceRight",
@@ -1612,7 +1621,6 @@ package struct KnownCompilerNames {
             "forEach",
             "flatMap",
             "flatMapIndexed",
-            "foldRight",
             "reduce",
             "reduceOrNull",
             "reduceRight",
@@ -1658,15 +1666,12 @@ package struct KnownCompilerNames {
             "sortByDescending",
         ].map { interner.intern($0) })
         flowHOFNames = Set([
-            "map",
             "collect",
         ].map { interner.intern($0) })
         mapCollectionHOFNames = Set([
             "contains",
             "maxBy",
             "minBy",
-            "maxByOrNull",
-            "minByOrNull",
             "maxOf",
             "minOf",
             "maxOfOrNull",
@@ -1928,7 +1933,6 @@ package struct KnownCompilerNames {
             "first",
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
-            "map",
             "take",
             "collect",
         ].map { interner.intern($0) })

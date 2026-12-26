@@ -141,6 +141,29 @@ extension CallTypeChecker {
         }
     }
 
+    /// A known scalar is not a transform, and a mismatched arity may belong
+    /// to a lexical overload. Do not fabricate a flatMap result for these
+    /// shapes when the bundled List/Iterable declarations are available.
+    func requiresDeclaredListFlatMapShape(
+        args: [CallArgument], receiverType: TypeID, ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        guard receiverClassifier(sema: sema, interner: ctx.interner).isConcreteListLikeType(receiverType) else {
+            return false
+        }
+        if args.count == 1 {
+            guard let actual = sema.bindings.exprType(for: args[0].expr),
+                  case .primitive = sema.types.kind(of: sema.types.makeNonNullable(actual))
+            else { return false }
+        }
+        let names = KnownCompilerNames(interner: ctx.interner)
+        return sema.symbols.lookupAll(fqName: [
+            ctx.interner.intern("kotlin"), ctx.interner.intern("collections"), names.flatMap,
+        ]).contains {
+            sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
+        }
+    }
+
     func tryInferMemberCallEarlyReceiverSpecials(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
@@ -193,6 +216,11 @@ extension CallTypeChecker {
                     ctx: request.ctx,
                     locals: &locals
                 )
+                if requiresDeclaredListFlatMapShape(
+                    args: request.args, receiverType: receiverType, ctx: request.ctx
+                ) {
+                    return nil
+                }
                 let lambdaBodyType = inferredLambdaReturnType(
                     argExpr: request.args[0].expr,
                     ast: request.ast,
