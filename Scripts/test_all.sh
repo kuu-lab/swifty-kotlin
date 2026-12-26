@@ -31,41 +31,46 @@ if ((script_jobs == 1)); then
     record_result "$name" "$?"
   done
 else
-  # Run bounded batches; collect output in discovery order even when a later
-  # script finishes first. Each regression test must own its scratch space.
-  scratch="$(mktemp -d)" || exit 1
-  trap 'rm -rf -- "$scratch"' EXIT
-  pids=()
-  names=()
-  logs=()
-  drain_batch() {
-    local i status
-    for ((i = 0; i < ${#names[@]}; i++)); do
-      if wait "${pids[$i]}"; then status=0; else status=$?; fi
-      echo "=== ${names[$i]}"
-      cat "${logs[$i]}"
-      record_result "${names[$i]}" "$status"
-    done
-    pids=()
-    names=()
-    logs=()
-  }
+  # Refill a free worker immediately; waiting for a whole batch leaves idle
+  # workers when one script is slow. Keep logs and results in discovery order.
+  exec python3 - "$script_jobs" "$SELF" "$SCRIPT_DIR"/test_*.sh <<'PYPOOL'
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import shutil
+import subprocess
+import sys
 
-  for test_script in "$SCRIPT_DIR"/test_*.sh; do
-    name="$(basename "$test_script")"
-    [[ "$name" != "$SELF" ]] || continue
-    log="$scratch/$name.log"
-    bash "$test_script" >"$log" 2>&1 &
-    pids+=("$!")
-    names+=("$name")
-    logs+=("$log")
-    if ((${#names[@]} == script_jobs)); then
-      drain_batch
-    fi
-  done
-  if ((${#names[@]})); then
-    drain_batch
-  fi
+jobs, own_name, *paths = sys.argv[1:]
+scripts = [Path(path) for path in paths if Path(path).name != own_name]
+failed = []
+with TemporaryDirectory() as scratch:
+    def run(script):
+        log = Path(scratch) / (script.name + ".log")
+        with log.open("wb") as output:
+            try:
+                status = subprocess.run(
+                    ["bash", str(script)], stdout=output, stderr=subprocess.STDOUT
+                ).returncode
+            except OSError as error:
+                output.write(f"could not launch test script: {error}\n".encode())
+                status = 1
+        return script.name, status, log
+
+    with ThreadPoolExecutor(max_workers=int(jobs)) as workers:
+        for name, status, log in workers.map(run, scripts):
+            print(f"=== {name}", flush=True)
+            with log.open("rb") as stream:
+                shutil.copyfileobj(stream, sys.stdout.buffer)
+                sys.stdout.buffer.flush()
+            if status:
+                failed.append(name)
+
+print(f"\nSummary: passed={len(scripts) - len(failed)} failed={len(failed)}", flush=True)
+for name in failed:
+    print(f"FAILED: {name}", file=sys.stderr)
+sys.exit(bool(failed))
+PYPOOL
 fi
 
 echo
