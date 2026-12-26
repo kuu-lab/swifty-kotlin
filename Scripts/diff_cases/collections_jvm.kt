@@ -4427,6 +4427,36 @@ private fun caseIterableSearch() {
         println(source.indexOf("missing"))
     }
     println(list.indexOf("b"))
+    val directionTrace = mutableListOf<String>()
+    val directionalValues: Iterable<Any?> = object : Iterable<Any?> {
+        override fun iterator(): Iterator<Any?> {
+            directionTrace.add("iterator")
+            return listOf(LastIndexElement("b", directionTrace), LastIndexElement("a", directionTrace), null, LastIndexElement("a", directionTrace)).iterator()
+        }
+    }
+    println("${directionalValues.indexOf(LastIndexNeedle(directionTrace))}:$directionTrace")
+    directionTrace.clear()
+    println("${directionalValues.indexOf(null)}:$directionTrace")
+    directionTrace.clear()
+    val throwingNeedle = object {
+        override fun equals(other: Any?): Boolean {
+            directionTrace.add("needle:throw")
+            throw IllegalStateException("needle failed")
+        }
+        override fun hashCode(): Int = 0
+    }
+    try { println(directionalValues.indexOf(throwingNeedle)) } catch (e: IllegalStateException) { println("${e.message}:$directionTrace") }
+    directionTrace.clear()
+    val indexedList: Iterable<Any?> = object : AbstractList<Any?>() {
+        override val size: Int get() = error("size")
+        override fun get(index: Int): Any? = error("get")
+        override fun iterator(): Iterator<Any?> = error("iterator")
+        override fun indexOf(element: Any?): Int {
+            directionTrace.add("member")
+            return 23
+        }
+    }
+    println("${indexedList.indexOf(throwingNeedle as Any?)}:$directionTrace")
 }
 
 private fun escapeIterableFlatDestination(values: Iterable<Int>, destination: MutableList<Int>): Int {
