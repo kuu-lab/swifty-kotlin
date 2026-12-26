@@ -477,6 +477,49 @@ private fun case_sequence_concat_join() {
     println((sequenceOf("x") + "y").toList())
     println(both.joinToString(separator = "/", prefix = "{", postfix = "}", limit = 2, truncated = "END") { it.uppercase() })
     println(emptySequence<String>().joinToString(prefix = "<", postfix = ">"))
+    for (failAt in listOf("none", "transform:0:0", "inner-h:0:0", "inner-h:0:1", "inner-n:0:0")) {
+        val indexedTrace = mutableListOf<String>()
+        var failed = false
+        val record: (String) -> Unit = { event ->
+            indexedTrace.add(event)
+            if (!failed && event == failAt) {
+                failed = true
+                throw IllegalStateException(event)
+            }
+        }
+        val indexedSource = TraceConcatSequence("O", listOf(0, 1), indexedTrace)
+        val indexedTransform: (Int, Int) -> Iterable<Int?> = { index, value ->
+            record("transform:$index:$value")
+            Iterable {
+                record("inner-init:$value")
+                object : Iterator<Int?> {
+                    var position = 0
+                    override fun hasNext(): Boolean {
+                        record("inner-h:$value:$position")
+                        return position < 2
+                    }
+                    override fun next(): Int? {
+                        val current = position++
+                        record("inner-n:$value:$current")
+                        return if (current == 0) null else value
+                    }
+                }
+            }
+        }
+        val cursor = indexedSource.flatMapIndexed(indexedTransform).iterator()
+        indexedTrace.add("created")
+        for (op in "hhnhnnhhhnhnnhnh") {
+            try {
+                if (op == 'h') indexedTrace.add("has:${cursor.hasNext()}")
+                else indexedTrace.add("next:${cursor.next()}")
+            } catch (e: IllegalStateException) {
+                indexedTrace.add("failure:${e.message}")
+            } catch (_: NoSuchElementException) {
+                indexedTrace.add("end")
+            }
+        }
+        println(indexedTrace)
+    }
     val cursorTrace = mutableListOf<String>()
     val observedLeft = TraceConcatSequence("L", listOf(1), cursorTrace)
     val observedRight = TraceConcatSequence("R", listOf(2), cursorTrace)
