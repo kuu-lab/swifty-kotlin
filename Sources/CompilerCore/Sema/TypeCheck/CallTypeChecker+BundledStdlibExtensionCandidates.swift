@@ -11,7 +11,7 @@ extension CallTypeChecker {
     ) -> [SymbolID] {
         let names = KnownCompilerNames(interner: interner)
         let instanceName = names.workerExtensionMemberNames.contains(name)
-        let companionName = name == names.start || name == interner.intern("fromCPointer")
+        let companionName = name == names.start
         guard instanceName || companionName else { return [] }
 
         let workerFQName = names.kotlinNativeConcurrentWorkerFQName
@@ -54,32 +54,7 @@ extension CallTypeChecker {
         else {
             return false
         }
-        let fqName = symbol.fqName.map { interner.resolve($0) }.joined(separator: ".")
-        switch fqName {
-        case "kotlin.concurrent.atomics.AtomicInt",
-             "kotlin.concurrent.atomics.AtomicLong",
-             "kotlin.concurrent.atomics.AtomicBoolean",
-             "kotlin.concurrent.atomics.AtomicReference",
-             "kotlin.concurrent.atomics.AtomicNativePtr",
-             "kotlin.concurrent.atomics.AtomicIntArray",
-             "kotlin.concurrent.atomics.AtomicLongArray",
-             "kotlin.concurrent.AtomicInt",
-             "kotlin.concurrent.AtomicLong",
-             "kotlin.concurrent.AtomicBoolean",
-             "kotlin.concurrent.AtomicReference",
-             "kotlin.concurrent.AtomicIntArray",
-             "kotlin.concurrent.AtomicLongArray",
-             "java.util.concurrent.atomic.AtomicInteger",
-             "java.util.concurrent.atomic.AtomicLong",
-             "java.util.concurrent.atomic.AtomicBoolean",
-             "java.util.concurrent.atomic.AtomicReference",
-             "java.util.concurrent.atomic.AtomicIntegerArray",
-             "java.util.concurrent.atomic.AtomicLongArray",
-             "java.util.concurrent.atomic.AtomicReferenceArray":
-            return true
-        default:
-            return false
-        }
+        return KnownCompilerNames(interner: interner).atomicMigrationReceiverFQNames.contains(symbol.fqName)
     }
 
     /// Older stdlib artifacts expose the Instant overrides as package-level

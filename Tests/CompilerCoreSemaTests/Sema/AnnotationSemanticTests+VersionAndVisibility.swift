@@ -1492,8 +1492,11 @@ extension AnnotationSemanticTests {
     }
 
 
-    @Test func testExperimentalVersionOverloadingAnnotationAcceptsCompilerOptInFlag() {
-        let source = """
+    @Test(arguments: [false, true], [false, true])
+    func testExperimentalVersionOverloadingAnnotationAcceptsCompilerOptInFlag(
+        bundled: Bool, passesOptInFlag: Bool
+    ) throws {
+        let ctx = makeContextFromSource("""
         import kotlin.ExperimentalVersionOverloading
 
         @ExperimentalVersionOverloading
@@ -1501,15 +1504,44 @@ extension AnnotationSemanticTests {
 
         @Versioned
         fun api() {}
-        """
+        """, frontendFlags: passesOptInFlag ? ["opt-in=kotlin.ExperimentalVersionOverloading"] : [])
+        if bundled {
+            let marker = try #require(BundledStdlib.collectBundledStdlibSources().first {
+                $0.path == "__bundled_kotlin/ExperimentalVersionOverloading.kt"
+            })
+            _ = ctx.sourceManager.addFile(path: marker.path, contents: marker.contents, origin: .bundledStdlib)
+        }
 
-        let ctx = runSemaCollectingDiagnostics(
-            source,
-            frontendFlags: ["opt-in=kotlin.ExperimentalVersionOverloading"]
-        )
-        let diagnostics = diagnostics(withCode: "KSWIFTK-SEMA-OPT-IN", in: ctx)
-
-        #expect(diagnostics.isEmpty, "Expected compiler -opt-in flag to suppress ExperimentalVersionOverloading diagnostics, got: \(ctx.diagnostics.diagnostics)")
+        try runSema(ctx)
+        let errors = ctx.diagnostics.diagnostics.filter(isError)
+        #expect(errors.map(\.code) == (passesOptInFlag ? [] : ["KSWIFTK-SEMA-OPT-IN"]))
+        let sema = try #require(ctx.sema)
+        let markers = sema.symbols.lookupAll(fqName: ["kotlin", "ExperimentalVersionOverloading"].map(ctx.interner.intern))
+        #expect(markers.count == 1)
+        let marker = try #require(markers.first)
+        let decl = try #require(sema.symbols.symbol(marker))
+        #expect(decl.kind == .annotationClass)
+        #expect(decl.flags.contains(.synthetic) != bundled)
+        let origin = decl.declSite.flatMap { ctx.sourceManager.origin(of: $0.start.file) }
+        #expect(origin == (bundled ? .bundledStdlib : nil))
+        if !bundled {
+            // The declaration-free bootstrap must retain the exact metadata;
+            // source builds above continue to use the ordinary .kt declaration.
+            let records = sema.symbols.annotations(for: marker)
+            #expect(records.count == 3)
+            #expect(records.contains(MetadataAnnotationRecord(
+                annotationFQName: "kotlin.RequiresOptIn",
+                arguments: ["level=RequiresOptIn.Level.ERROR"]
+            )))
+            #expect(records.contains(MetadataAnnotationRecord(
+                annotationFQName: "kotlin.annotation.Target",
+                arguments: ["AnnotationTarget.ANNOTATION_CLASS"]
+            )))
+            #expect(records.contains(MetadataAnnotationRecord(
+                annotationFQName: "kotlin.annotation.Retention",
+                arguments: ["AnnotationRetention.BINARY"]
+            )))
+        }
     }
 
 

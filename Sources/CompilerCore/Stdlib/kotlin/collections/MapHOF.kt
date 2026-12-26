@@ -24,110 +24,16 @@ public inline fun <K, V> Map<out K, V>.asIterable(): Iterable<Map.Entry<K, V>> {
     return this.entries
 }
 
-public fun <K, V> Map<out K, V>.asSequence(): Sequence<Map.Entry<K, V>> {
-    val source = this
-    return object : Sequence<Map.Entry<K, V>> {
-        override fun iterator(): Iterator<Map.Entry<K, V>> = source.entries.iterator()
-    }
-}
-
-public inline fun <K, V> Map<K, V>.forEach(action: (Map.Entry<K, V>) -> Unit) {
-    for (entry in this.entries) {
-        action(entry)
-    }
-}
-
 public inline fun <K, V> Map<K, V>.forEach(action: (K, V) -> Unit) {
     for (entry in this.entries) {
         action(entry.key, entry.value)
     }
 }
 
-public fun <K, V> Map<out K, V>.any(): Boolean {
-    return !__kkMapIsEmpty(this)
-}
-
-public inline fun <K, V> Map<K, V>.any(predicate: (Map.Entry<K, V>) -> Boolean): Boolean {
-    for (entry in this.entries) {
-        if (predicate(entry)) return true
-    }
-    return false
-}
-
-public inline fun <K, V> Map<K, V>.all(predicate: (Map.Entry<K, V>) -> Boolean): Boolean {
-    for (entry in this.entries) {
-        if (!predicate(entry)) return false
-    }
-    return true
-}
-
-public fun <K, V> Map<out K, V>.none(): Boolean {
-    return __kkMapIsEmpty(this)
-}
-
-public inline fun <K, V> Map<K, V>.none(predicate: (Map.Entry<K, V>) -> Boolean): Boolean {
-    for (entry in this.entries) {
-        if (predicate(entry)) return false
-    }
-    return true
-}
-
-@kotlin.internal.InlineOnly
-public inline fun <K, V> Map<out K, V>.count(): Int {
-    return size
-}
-
-public inline fun <K, V> Map<K, V>.count(predicate: (Map.Entry<K, V>) -> Boolean): Int {
-    var count = 0
-    for (entry in this.entries) {
-        if (predicate(entry)) count++
-    }
-    return count
-}
-
-public inline fun <K, V, R : Any> Map<out K, V>.firstNotNullOf(
-    transform: (Map.Entry<K, V>) -> R?
-): R {
-    for (entry in this.entries) {
-        val result = transform(entry)
-        if (result != null) return result
-    }
-    throw NoSuchElementException("No element of the map was transformed to a non-null value.")
-}
-
-public inline fun <K, V, R : Any> Map<out K, V>.firstNotNullOfOrNull(
-    transform: (Map.Entry<K, V>) -> R?
-): R? {
-    for (entry in this.entries) {
-        val result = transform(entry)
-        if (result != null) return result
-    }
-    return null
-}
-
-public inline fun <K, V, R> Map<K, V>.map(transform: (Map.Entry<K, V>) -> R): List<R> {
+public inline fun <K, V, R> Map<out K, V>.map(transform: (Map.Entry<K, V>) -> R): List<R> {
     val result = mutableListOf<R>()
     for (entry in this.entries) {
         result.add(transform(entry))
-    }
-    return result
-}
-
-public fun <K, V, R : Any> Map<K, V>.mapNotNull(transform: (Map.Entry<K, V>) -> R?): List<R> {
-    val result = mutableListOf<R>()
-    for (entry in this.entries) {
-        val value = transform(entry)
-        if (value != null) result.add(value)
-    }
-    return result
-}
-
-public inline fun <K, V, R> Map<K, V>.flatMap(transform: (Map.Entry<K, V>) -> Iterable<R>): List<R> {
-    val result = mutableListOf<R>()
-    for (entry in this.entries) {
-        for (element in transform(entry)) {
-            result.add(element)
-        }
     }
     return result
 }
@@ -179,34 +85,8 @@ public inline fun <K, V> Map<K, V>.filterNot(predicate: (Map.Entry<K, V>) -> Boo
     return result as Map<K, V>
 }
 
-@IgnorableReturnValue
-public inline fun <K, V, M : MutableMap<in K, in V>> Map<out K, V>.filterTo(
-    destination: M,
-    predicate: (Map.Entry<K, V>) -> Boolean
-): M {
-    for (entry in this.entries) {
-        if (predicate(entry)) {
-            destination.put(entry.key, entry.value)
-        }
-    }
-    return destination
-}
-
-@IgnorableReturnValue
-public inline fun <K, V, M : MutableMap<in K, in V>> Map<out K, V>.filterNotTo(
-    destination: M,
-    predicate: (Map.Entry<K, V>) -> Boolean
-): M {
-    for (entry in this.entries) {
-        if (!predicate(entry)) {
-            destination.put(entry.key, entry.value)
-        }
-    }
-    return destination
-}
-
 @Suppress("UNCHECKED_CAST")
-public inline fun <K, V> Map<K, V>.filterKeys(predicate: (K) -> Boolean): Map<K, V> {
+public inline fun <K, V> Map<out K, V>.filterKeys(predicate: (K) -> Boolean): Map<K, V> {
     val result = mutableMapOf<K, V>()
     for (entry in this.entries) {
         if (predicate(entry.key)) result[entry.key] = entry.value
@@ -215,7 +95,7 @@ public inline fun <K, V> Map<K, V>.filterKeys(predicate: (K) -> Boolean): Map<K,
 }
 
 @Suppress("UNCHECKED_CAST")
-public inline fun <K, V> Map<K, V>.filterValues(predicate: (V) -> Boolean): Map<K, V> {
+public inline fun <K, V> Map<out K, V>.filterValues(predicate: (V) -> Boolean): Map<K, V> {
     val result = mutableMapOf<K, V>()
     for (entry in this.entries) {
         if (predicate(entry.value)) result[entry.key] = entry.value
@@ -224,7 +104,7 @@ public inline fun <K, V> Map<K, V>.filterValues(predicate: (V) -> Boolean): Map<
 }
 
 @Suppress("UNCHECKED_CAST")
-public inline fun <K, V, R> Map<K, V>.mapKeys(transform: (Map.Entry<K, V>) -> R): Map<R, V> {
+public inline fun <K, V, R> Map<out K, V>.mapKeys(transform: (Map.Entry<K, V>) -> R): Map<R, V> {
     val result = mutableMapOf<R, V>()
     for (entry in this.entries) {
         result[transform(entry)] = entry.value
@@ -233,7 +113,7 @@ public inline fun <K, V, R> Map<K, V>.mapKeys(transform: (Map.Entry<K, V>) -> R)
 }
 
 @Suppress("UNCHECKED_CAST")
-public inline fun <K, V, R> Map<K, V>.mapValues(transform: (Map.Entry<K, V>) -> R): Map<K, R> {
+public inline fun <K, V, R> Map<out K, V>.mapValues(transform: (Map.Entry<K, V>) -> R): Map<K, R> {
     val result = mutableMapOf<K, R>()
     for (entry in this.entries) {
         result[entry.key] = transform(entry)
@@ -241,56 +121,8 @@ public inline fun <K, V, R> Map<K, V>.mapValues(transform: (Map.Entry<K, V>) -> 
     return result as Map<K, R>
 }
 
-public inline fun <K, V, R, M : MutableMap<in R, in V>> Map<out K, V>.mapKeysTo(
-    destination: M,
-    transform: (Map.Entry<K, V>) -> R
-): M {
-    for (entry in this.entries) {
-        destination.put(transform(entry), entry.value)
-    }
-    return destination
-}
-
-public inline fun <K, V, R, M : MutableMap<in K, in R>> Map<out K, V>.mapValuesTo(
-    destination: M,
-    transform: (Map.Entry<K, V>) -> R
-): M {
-    for (entry in this.entries) {
-        destination.put(entry.key, transform(entry))
-    }
-    return destination
-}
-
-public inline fun <K, V, R, C : MutableCollection<in R>> Map<out K, V>.mapTo(
-    destination: C,
-    transform: (Map.Entry<K, V>) -> R
-): C {
-    for (entry in this.entries) {
-        destination.add(transform(entry))
-    }
-    return destination
-}
-
-public inline fun <K, V, R : Any, C : MutableCollection<in R>> Map<out K, V>.mapNotNullTo(
-    destination: C,
-    transform: (Map.Entry<K, V>) -> R?
-): C {
-    for (entry in this.entries) {
-        val value = transform(entry)
-        if (value != null) destination.add(value)
-    }
-    return destination
-}
-
-/**
- * KSP-1011: named `__kspMapIterator` rather than `iterator` so this
- * declaration never enters the global by-simple-name candidate pool that
- * the generic `Iterable<T>.iterator()` call inside bundled source HOFs
- * (e.g. `reduce`, `reduceIndexed`) resolves against — a second source-backed
- * `iterator` there caused that call to bind here for every receiver,
- * including ranges. Sema binds `map.iterator()` straight to this symbol.
- */
-public inline fun <K, V> Map<out K, V>.__kspMapIterator(): Iterator<Map.Entry<K, V>> = this.entries.iterator()
+// Retain explicit calls to the historical spelling; ordinary Kotlin resolves iterator().
+public inline fun <K, V> Map<out K, V>.__kspMapIterator(): Iterator<Map.Entry<K, V>> = this.iterator()
 
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("maxByOrThrow")
@@ -494,44 +326,6 @@ public inline fun <K, V> Map<out K, V>.maxWithOrNull(
         if (comparator.compare(maxEntry, entry) < 0) maxEntry = entry
     }
     return maxEntry
-}
-
-public inline fun <K, V, R : Comparable<R>> Map<K, V>.maxByOrNull(
-    selector: (Map.Entry<K, V>) -> R
-): Map.Entry<K, V>? {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) return null
-    var maxEntry = iterator.next()
-    if (!iterator.hasNext()) return maxEntry
-    var maxValue = selector(maxEntry)
-    while (iterator.hasNext()) {
-        val entry = iterator.next()
-        val value = selector(entry)
-        if (maxValue < value) {
-            maxEntry = entry
-            maxValue = value
-        }
-    }
-    return maxEntry
-}
-
-public inline fun <K, V, R : Comparable<R>> Map<K, V>.minByOrNull(
-    selector: (Map.Entry<K, V>) -> R
-): Map.Entry<K, V>? {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) return null
-    var minEntry = iterator.next()
-    if (!iterator.hasNext()) return minEntry
-    var minValue = selector(minEntry)
-    while (iterator.hasNext()) {
-        val entry = iterator.next()
-        val value = selector(entry)
-        if (minValue > value) {
-            minEntry = entry
-            minValue = value
-        }
-    }
-    return minEntry
 }
 
 @SinceKotlin("1.4")

@@ -79,6 +79,41 @@ extension CollectionLiteralConstructionLoweringPass {
             return
         }
 
+        // An explicit argument to a selected ordinary declaration is not a
+        // member or extension receiver. Keep these calls out of shape-based
+        // collection pipeline, terminal and HOF rewrites. Calls already
+        // bound to a distinct runtime entry point keep their adapter path.
+        if let symbol, let symbols = ctx.sema?.symbols,
+           symbols.symbol(symbol)?.name == callee,
+           !symbols.isSyntheticStubSymbol(symbol),
+           // Source-backed primitive factories deliberately defer vararg packing
+           // to the array construction rewrite below. Even one scalar is a
+           // vararg element, not a normalized argument for the inline body.
+           !isSourceBackedPrimitiveArrayFactory(symbol, sema: ctx.sema, interner: ctx.interner),
+           let signature = symbols.functionSignature(for: symbol),
+           signature.receiverType == nil, signature.parameterTypes.count == arguments.count {
+            loweredBody.append(instruction)
+            return
+        }
+
+        // The nullable receiver is part of a selected source extension's
+        // signature. The receiver's non-null collection representation cannot
+        // turn that ordinary iterator call into a runtime bridge.
+        let isMarkedBackwardIteratorCall = arguments.count == 1
+            && state.listIteratorExprIDs.contains(arguments[0].rawValue)
+            && (callee == lookup.hasPreviousName || callee == lookup.previousName
+                || callee == lookup.nextIndexName || callee == lookup.previousIndexName)
+        if callee == lookup.iteratorName || callee == lookup.listIteratorMemberName || isMarkedBackwardIteratorCall,
+           let symbol, let sema = ctx.sema,
+           sema.symbols.isSourceBackedSymbol(symbol),
+           !sema.symbols.isSyntheticStubSymbol(symbol),
+           let receiver = sema.symbols.functionSignature(for: symbol)?.receiverType,
+           sema.types.canHoldNull(receiver)
+        {
+            loweredBody.append(instruction)
+            return
+        }
+
         if rewriteArrayAndIteratorBridgeCall(
             symbol: symbol,
             callee: callee,
@@ -95,7 +130,10 @@ extension CollectionLiteralConstructionLoweringPass {
             return
         }
 
-        if shouldPreserveSourceBackedCall(
+        // A resolved destination extension owns its call. In particular, a
+        // user extension on a runtime-backed Sequence is not an unresolved
+        // collection operation just because it has the same short name.
+        if (callee == lookup.toCollectionName && symbol != nil) || shouldPreserveSourceBackedCall(
             symbol: symbol,
             arguments: arguments,
             module: module,
@@ -144,20 +182,6 @@ extension CollectionLiteralConstructionLoweringPass {
             thrownResult: thrownResult,
             module: module,
             ctx: ctx,
-            lookup: lookup,
-            state: &state,
-            loweredBody: &loweredBody
-        ) {
-            return
-        }
-
-        if rewriteRuntimeAdapterCall(
-            callee: callee,
-            arguments: arguments,
-            result: result,
-            canThrow: canThrow,
-            thrownResult: thrownResult,
-            module: module,
             lookup: lookup,
             state: &state,
             loweredBody: &loweredBody

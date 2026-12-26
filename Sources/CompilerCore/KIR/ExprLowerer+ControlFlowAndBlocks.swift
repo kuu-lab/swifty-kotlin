@@ -67,8 +67,7 @@ extension ExprLowerer {
             }
         } else { false }
         if isUnitCall || sema.bindings.unitReturnCoercionExprs.contains(exprID) {
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
+            let unit = emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
             value = unit
         }
         if nonNullNothingResultType(
@@ -253,55 +252,37 @@ extension ExprLowerer {
 
         switch expr {
         case let .intLiteral(value, _):
-            let id = arena.appendExpr(.intLiteral(value), type: boundType ?? intType)
-            instructions.append(.constValue(result: id, value: .intLiteral(value)))
-            return id
+            return emitConstant(.intLiteral(value), type: boundType ?? intType, arena: arena, into: &instructions)
 
         case let .longLiteral(value, _):
             let longType = sema.types.make(.primitive(.long, .nonNull))
-            let id = arena.appendExpr(.longLiteral(value), type: boundType ?? longType)
-            instructions.append(.constValue(result: id, value: .longLiteral(value)))
-            return id
+            return emitConstant(.longLiteral(value), type: boundType ?? longType, arena: arena, into: &instructions)
 
         case let .uintLiteral(value, _):
             let uintType = sema.types.make(.primitive(.uint, .nonNull))
-            let id = arena.appendExpr(.uintLiteral(value), type: boundType ?? uintType)
-            instructions.append(.constValue(result: id, value: .uintLiteral(value)))
-            return id
+            return emitConstant(.uintLiteral(value), type: boundType ?? uintType, arena: arena, into: &instructions)
 
         case let .ulongLiteral(value, _):
             let ulongType = sema.types.make(.primitive(.ulong, .nonNull))
-            let id = arena.appendExpr(.ulongLiteral(value), type: boundType ?? ulongType)
-            instructions.append(.constValue(result: id, value: .ulongLiteral(value)))
-            return id
+            return emitConstant(.ulongLiteral(value), type: boundType ?? ulongType, arena: arena, into: &instructions)
 
         case let .floatLiteral(value, _):
             let floatType = sema.types.make(.primitive(.float, .nonNull))
-            let id = arena.appendExpr(.floatLiteral(value), type: boundType ?? floatType)
-            instructions.append(.constValue(result: id, value: .floatLiteral(value)))
-            return id
+            return emitConstant(.floatLiteral(value), type: boundType ?? floatType, arena: arena, into: &instructions)
 
         case let .doubleLiteral(value, _):
             let doubleType = sema.types.make(.primitive(.double, .nonNull))
-            let id = arena.appendExpr(.doubleLiteral(value), type: boundType ?? doubleType)
-            instructions.append(.constValue(result: id, value: .doubleLiteral(value)))
-            return id
+            return emitConstant(.doubleLiteral(value), type: boundType ?? doubleType, arena: arena, into: &instructions)
 
         case let .charLiteral(value, _):
             let charType = sema.types.make(.primitive(.char, .nonNull))
-            let id = arena.appendExpr(.charLiteral(value), type: boundType ?? charType)
-            instructions.append(.constValue(result: id, value: .charLiteral(value)))
-            return id
+            return emitConstant(.charLiteral(value), type: boundType ?? charType, arena: arena, into: &instructions)
 
         case let .boolLiteral(value, _):
-            let id = arena.appendExpr(.boolLiteral(value), type: boundType ?? boolType)
-            instructions.append(.constValue(result: id, value: .boolLiteral(value)))
-            return id
+            return emitConstant(.boolLiteral(value), type: boundType ?? boolType, arena: arena, into: &instructions)
 
         case let .stringLiteral(value, _):
-            let id = arena.appendExpr(.stringLiteral(value), type: boundType ?? stringType)
-            instructions.append(.constValue(result: id, value: .stringLiteral(value)))
-            return id
+            return emitConstant(.stringLiteral(value), type: boundType ?? stringType, arena: arena, into: &instructions)
 
         case let .stringTemplate(parts, _):
             return lowerStringTemplateExpr(
@@ -317,9 +298,7 @@ extension ExprLowerer {
             )
 
         case .nullLiteral:
-            let id = arena.appendExpr(.null, type: boundType ?? sema.types.nullableAnyType)
-            instructions.append(.constValue(result: id, value: .null))
-            return id
+            return emitConstant(.null, type: boundType ?? sema.types.nullableAnyType, arena: arena, into: &instructions)
 
         case let .nameRef(name, _):
             return lowerNameRefExpr(
@@ -396,9 +375,7 @@ extension ExprLowerer {
             }
             // Keep the sema type so enclosing try/block lowering sees that
             // this jump has no normal successor to route through finally.
-            let unit = arena.appendExpr(.unit, type: sema.types.nothingType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            return emitConstant(.unit, type: sema.types.nothingType, arena: arena, into: &instructions)
 
         case let .continueExpr(label, _):
             inlineFinallyBlocksForBreakOrContinue(
@@ -415,9 +392,7 @@ extension ExprLowerer {
             if let targetLabel {
                 instructions.append(.jump(targetLabel))
             }
-            let unit = arena.appendExpr(.unit, type: sema.types.nothingType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            return emitConstant(.unit, type: sema.types.nothingType, arena: arena, into: &instructions)
 
         case let .localFunDecl(localFunName, _, localFunValueParams, _, localFunBody, _, _, _, isTailrec):
             return lowerLocalFunDecl(
@@ -558,9 +533,7 @@ extension ExprLowerer {
                     instructions: &instructions
                 )
                 instructions.append(.jump(iterationEnd))
-                let unit = arena.appendExpr(.unit, type: sema.types.nothingType)
-                instructions.append(.constValue(result: unit, value: .unit))
-                return unit
+                return emitConstant(.unit, type: sema.types.nothingType, arena: arena, into: &instructions)
             }
             let returnValue: KIRExprID?
             if let value {
@@ -598,36 +571,23 @@ extension ExprLowerer {
 
             let effectiveReturnValue = returnValue
                 ?? (returnsFromConstructor ? driver.ctx.activeImplicitReceiverExprID() : nil)
-            if let returnValue = effectiveReturnValue {
-                if let outerLambdaTarget {
-                    instructions.append(.nonLocalReturn(returnValue, target: outerLambdaTarget))
-                } else if label == nil || targetsFunction, driver.ctx.currentLambdaAllowsNonLocalReturn {
-                    instructions.append(.nonLocalReturn(returnValue, target: driver.ctx.nonLocalReturnTarget.map(KIRReturnTarget.function)))
-                } else {
-                    inlineAllEnclosingFinallyBlocks(
-                        ast: ast, sema: sema, arena: arena, interner: interner,
-                        propertyConstantInitializers: propertyConstantInitializers,
-                        instructions: &instructions
-                    )
-                    instructions.append(.returnValue(returnValue))
-                }
+            if let outerLambdaTarget {
+                instructions.append(.nonLocalReturn(effectiveReturnValue, target: outerLambdaTarget))
+            } else if label == nil || targetsFunction, driver.ctx.currentLambdaAllowsNonLocalReturn {
+                instructions.append(.nonLocalReturn(effectiveReturnValue, target: driver.ctx.nonLocalReturnTarget.map(KIRReturnTarget.function)))
             } else {
-                if let outerLambdaTarget {
-                    instructions.append(.nonLocalReturn(nil, target: outerLambdaTarget))
-                } else if label == nil || targetsFunction, driver.ctx.currentLambdaAllowsNonLocalReturn {
-                    instructions.append(.nonLocalReturn(nil, target: driver.ctx.nonLocalReturnTarget.map(KIRReturnTarget.function)))
+                inlineAllEnclosingFinallyBlocks(
+                    ast: ast, sema: sema, arena: arena, interner: interner,
+                    propertyConstantInitializers: propertyConstantInitializers,
+                    instructions: &instructions
+                )
+                if let returnValue = effectiveReturnValue {
+                    instructions.append(.returnValue(returnValue))
                 } else {
-                    inlineAllEnclosingFinallyBlocks(
-                        ast: ast, sema: sema, arena: arena, interner: interner,
-                        propertyConstantInitializers: propertyConstantInitializers,
-                        instructions: &instructions
-                    )
                     instructions.append(.returnUnit)
                 }
             }
-            let unit = arena.appendExpr(.unit, type: sema.types.nothingType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            return emitConstant(.unit, type: sema.types.nothingType, arena: arena, into: &instructions)
 
         case let .ifExpr(condition, thenExpr, elseExpr, _):
             return driver.controlFlowLowerer.lowerIfExpr(
@@ -850,9 +810,7 @@ extension ExprLowerer {
                 instructions: &instructions
             )
             instructions.append(.rethrow(value: thrownValue))
-            let unit = arena.appendExpr(.unit, type: sema.types.nothingType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            return emitConstant(.unit, type: sema.types.nothingType, arena: arena, into: &instructions)
 
         case let .lambdaLiteral(params, bodyExpr, _, _):
             let allowsNonLocalReturn = driver.ctx.pendingLambdaNonLocalReturnAllowance
@@ -973,9 +931,7 @@ extension ExprLowerer {
                     instructions: &instructions
                 )
             }
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
 
         case let .superRef(_, label, _):
             return lowerSuperRefExpr(
