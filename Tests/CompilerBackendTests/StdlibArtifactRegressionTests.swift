@@ -304,9 +304,11 @@ struct StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
-        @file:OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+        @file:OptIn(kotlin.uuid.ExperimentalUuidApi::class, kotlin.ExperimentalUnsignedTypes::class)
 
         import kotlin.uuid.Uuid
+        import kotlin.uuid.putUuid
+        import java.nio.ByteBuffer
 
         fun main() {
             val uuidStr = "550e8400-e29b-41d4-a716-446655440000"
@@ -317,13 +319,62 @@ struct StdlibArtifactRegressionTests {
 
             val nil = Uuid.NIL
             println("nil string: ${nil.toString() == nilStr}")
+
+            val short = "bad"
+            val misplaced = "550e840-0e29b-41d4-a716-446655440000"
+            val nonHex = "g50e8400e29b41d4a716446655440000"
+            println(Uuid.parseOrNull(short) == null)
+            println(Uuid.parseHexDashOrNull(misplaced) == null)
+            println(Uuid.parseHexOrNull(nonHex) == null)
+            println(Uuid.parseHex("550E8400E29B41D4A716446655440000").toString() == uuidStr)
+            try {
+                Uuid.parse(short)
+                println(false)
+            } catch (failure: IllegalArgumentException) {
+                println(failure.message == "Invalid UUID string: $short")
+            }
+            try {
+                Uuid.parseHexDash(misplaced)
+                println(false)
+            } catch (failure: IllegalArgumentException) {
+                println(failure.message == "Invalid UUID hex-and-dash string: $misplaced")
+            }
+            try {
+                Uuid.parseHex(nonHex)
+                println(false)
+            } catch (failure: IllegalArgumentException) {
+                println(failure.message == "Invalid UUID hex string: $nonHex")
+            }
+
+            val unsigned = UByteArray(16) { i -> (128 + i).toUByte() }
+            val high = Uuid.fromUByteArray(unsigned)
+            println(high.toHexString() == "808182838485868788898a8b8c8d8e8f")
+            unsigned[0] = 0.toUByte()
+            val copy = high.toUByteArray()
+            copy[1] = 0.toUByte()
+            println(high.toUByteArray()[0].toInt() == 128 && high.toUByteArray()[1].toInt() == 129)
+            try {
+                Uuid.fromUByteArray(UByteArray(1) { 0.toUByte() })
+                println(false)
+            } catch (failure: IllegalArgumentException) {
+                println(failure.message == "ubyteArray.size must be 16, was 1")
+            }
+
+            val partial = ByteBuffer.wrap(ByteArray(8) { 0 })
+            try {
+                partial.putUuid(0, high)
+                println(false)
+            } catch (failure: IndexOutOfBoundsException) {
+                println(partial.position() == 0 && (partial.get(0).toInt() and 255) == 128 &&
+                    (partial.get(7).toInt() and 255) == 135)
+            }
         }
         """
 
         try assertKotlinExecutableOutput(
             source,
             moduleName: "TestModule",
-            expected: "parse roundtrip: true\nnil string: true\n",
+            expected: "parse roundtrip: true\nnil string: true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n",
             includeStdlib: false,
             stdlibLibraryPath: artifactPath
         )

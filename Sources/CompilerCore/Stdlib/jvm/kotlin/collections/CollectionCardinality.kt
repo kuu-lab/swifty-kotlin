@@ -12,9 +12,10 @@ public fun <T> Iterable<T>.single(): T {
 }
 
 public fun <T> List<T>.single(): T {
-    if (this.size == 1) return this[0]
-    if (this.size == 0) throw NoSuchElementException("Collection is empty.")
-    throw IllegalArgumentException("Collection has more than one element.")
+    val count = size
+    if (count == 1) return this[0]
+    if (count == 0) throw NoSuchElementException("List is empty.")
+    throw IllegalArgumentException("List has more than one element.")
 }
 
 public fun <T> Iterable<T>.singleOrNull(): T? {

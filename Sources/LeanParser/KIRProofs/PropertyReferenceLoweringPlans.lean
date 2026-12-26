@@ -8,49 +8,49 @@ inductive PropertyReferenceGetterRoute where
   deriving DecidableEq, Repr
 
 structure PropertyReferenceGetterInput where
-  cachedVirtualThunk : UInt8
-  virtualGetterAvailable : UInt8
-  sourceGetterAvailable : UInt8
-  externalGetterAvailable : UInt8
+  cachedVirtualThunk : Bool
+  virtualGetterAvailable : Bool
+  sourceGetterAvailable : Bool
+  externalGetterAvailable : Bool
 
 def selectPropertyReferenceGetter (input : PropertyReferenceGetterInput) : PropertyReferenceGetterRoute :=
-  if input.cachedVirtualThunk != 0 then .virtualThunk
-  else if input.virtualGetterAvailable != 0 then .virtualThunk
-  else if input.sourceGetterAvailable != 0 then .sourceGetter
-  else if input.externalGetterAvailable != 0 then .externalGetter
+  if input.cachedVirtualThunk then .virtualThunk
+  else if input.virtualGetterAvailable then .virtualThunk
+  else if input.sourceGetterAvailable then .sourceGetter
+  else if input.externalGetterAvailable then .externalGetter
   else .missing
 
 theorem cached_virtual_thunk_has_priority (input : PropertyReferenceGetterInput)
-    (h : (input.cachedVirtualThunk != 0) = true) :
+    (h : input.cachedVirtualThunk = true) :
     selectPropertyReferenceGetter input = .virtualThunk := by
   simp [selectPropertyReferenceGetter, h]
 
 theorem virtual_getter_has_priority (input : PropertyReferenceGetterInput)
-    (hc : (input.cachedVirtualThunk != 0) = false)
-    (hv : (input.virtualGetterAvailable != 0) = true) :
+    (hc : input.cachedVirtualThunk = false)
+    (hv : input.virtualGetterAvailable = true) :
     selectPropertyReferenceGetter input = .virtualThunk := by
   simp [selectPropertyReferenceGetter, hc, hv]
 
 theorem source_getter_precedes_external (input : PropertyReferenceGetterInput)
-    (hc : (input.cachedVirtualThunk != 0) = false)
-    (hv : (input.virtualGetterAvailable != 0) = false)
-    (hs : (input.sourceGetterAvailable != 0) = true) :
+    (hc : input.cachedVirtualThunk = false)
+    (hv : input.virtualGetterAvailable = false)
+    (hs : input.sourceGetterAvailable = true) :
     selectPropertyReferenceGetter input = .sourceGetter := by
   simp [selectPropertyReferenceGetter, hc, hv, hs]
 
 theorem external_getter_is_selected_when_available (input : PropertyReferenceGetterInput)
-    (hc : (input.cachedVirtualThunk != 0) = false)
-    (hv : (input.virtualGetterAvailable != 0) = false)
-    (hs : (input.sourceGetterAvailable != 0) = false)
-    (he : (input.externalGetterAvailable != 0) = true) :
+    (hc : input.cachedVirtualThunk = false)
+    (hv : input.virtualGetterAvailable = false)
+    (hs : input.sourceGetterAvailable = false)
+    (he : input.externalGetterAvailable = true) :
     selectPropertyReferenceGetter input = .externalGetter := by
   simp [selectPropertyReferenceGetter, hc, hv, hs, he]
 
 theorem missing_getter_is_selected_when_no_candidate (input : PropertyReferenceGetterInput)
-    (hc : (input.cachedVirtualThunk != 0) = false)
-    (hv : (input.virtualGetterAvailable != 0) = false)
-    (hs : (input.sourceGetterAvailable != 0) = false)
-    (he : (input.externalGetterAvailable != 0) = false) :
+    (hc : input.cachedVirtualThunk = false)
+    (hv : input.virtualGetterAvailable = false)
+    (hs : input.sourceGetterAvailable = false)
+    (he : input.externalGetterAvailable = false) :
     selectPropertyReferenceGetter input = .missing := by
   simp [selectPropertyReferenceGetter, hc, hv, hs, he]
 
