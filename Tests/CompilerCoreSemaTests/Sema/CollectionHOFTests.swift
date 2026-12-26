@@ -12,7 +12,7 @@ struct DestinationCollectionHOFBoundsTests {
         let ctx = makeContextFromSource("""
         fun invalidDestinations() {
             listOf(1, 2).filterTo(emptyList()) { it > 0 }
-            listOf(1, 2).associateTo(mutableListOf()) { it to it * 3 }
+            listOf(1, 2).associateTo(mutableListOf<Int>()) { it to it * 3 }
             listOf(1, 2).filterTo(mutableMapOf<Int, Int>()) { it > 0 }
         }
         """, includeStdlib: true)
@@ -20,14 +20,26 @@ struct DestinationCollectionHOFBoundsTests {
 
         let errors = ctx.errorDiagnostics
         let boundErrors = errors.filter { $0.code == "KSWIFTK-SEMA-0473" }
-        #expect(boundErrors.count == 3, "Expected one destination-bound error per invalid call, got: \(errors)")
+        #expect(boundErrors.count == 2, "Expected a destination-bound error for each filterTo call, got: \(errors)")
         #expect(boundErrors.allSatisfy { $0.message.contains("destination has type") })
-        // KUU-4002: the two bare factories (`emptyList()`, `mutableListOf()`)
-        // carry no inference evidence, so they also report
-        // KSWIFTK-SEMA-INFER — kotlinc emits the matching "cannot infer type
-        // for type parameter" next to each destination mismatch.
+        let constraintErrors = errors.filter { $0.code == "KSWIFTK-TYPE-0001" }
+        #expect(constraintErrors.count == 1, "Expected an ordinary constraint error for associateTo's non-map destination")
         let inferErrors = errors.filter { $0.code == "KSWIFTK-SEMA-INFER" }
-        #expect(inferErrors.count == 2, "Expected inference errors only for the bare factories, got: \(errors)")
+        #expect(inferErrors.count == 1, "Expected an inference error only for the bare emptyList factory")
+        #expect(errors.count == 4)
+    }
+
+    @Test
+    func associateToRejectsAnUntypedFactoryFromTheWrongDestinationFamily() throws {
+        let ctx = try semaContext(from: """
+        fun invalidDestination() {
+            listOf(1, 2).associateTo(mutableListOf()) { it to it * 3 }
+        }
+        """, expecting: [.error("KSWIFTK-TYPE-0001", containing: "Type constraint could not be satisfied")], includeStdlib: true)
+
+        // Ordinary overload solving reports the impossible map bound once.
+        // The failing trial does not additionally replay the factory's unfixed type argument.
+        #expect(ctx.errorDiagnostics.count == 1)
     }
 
     @Test
@@ -61,11 +73,15 @@ struct DestinationCollectionHOFBoundsTests {
         let boundErrors = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.message.contains("destination has type")
         }
-        #expect(boundErrors.count == 3, "Expected one contravariant bound error per call, got: \(boundErrors)")
+        #expect(boundErrors.count == 2, "Expected one contravariant bound error per list call, got: \(boundErrors)")
         #expect(boundErrors.allSatisfy { $0.code == "KSWIFTK-TYPE-0001" })
         #expect(boundErrors[0].message.contains("MutableCollection<in String>"))
         #expect(boundErrors[1].message.contains("MutableCollection<in Int>"))
-        #expect(boundErrors[2].message.contains("MutableMap<in Int, in String>"))
+        let mapBoundErrors = ctx.diagnostics.diagnostics.filter {
+            $0.severity == .error && $0.code == "KSWIFTK-TYPE-0001" && $0.message.contains("Conflicting bounds")
+        }
+        #expect(mapBoundErrors.count == 1)
+        #expect(mapBoundErrors.contains { $0.message.contains("inferred String is not a subtype of") && $0.message.contains("Int") })
     }
 
     /// KUU-3955: destinations whose element types are supertypes of the
@@ -223,11 +239,12 @@ struct DestinationCollectionHOFBoundsTests {
         """, includeStdlib: true)
         try runSema(ctx)
 
-        let boundErrors = ctx.diagnostics.diagnostics.filter {
-            $0.severity == .error && $0.message.contains("destination has type")
-        }
-        #expect(boundErrors.count == 7, "Expected one destination-bound error per invalid call, got: \(boundErrors)")
-        #expect(boundErrors.allSatisfy { $0.code == "KSWIFTK-SEMA-0473" || $0.code == "KSWIFTK-TYPE-0001" })
+        let errors = ctx.errorDiagnostics
+        #expect(errors.filter { $0.code == "KSWIFTK-TYPE-0001" }.count == 6,
+                "Expected a constraint error for each of the six incompatible destinations")
+        #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0469" }.count == 1,
+                "Expected a lambda result error for the final groupByTo value transform")
+        #expect(errors.count == 7)
     }
 
     /// KUU-4292: valid `MutableMap` destinations — including supertyped key

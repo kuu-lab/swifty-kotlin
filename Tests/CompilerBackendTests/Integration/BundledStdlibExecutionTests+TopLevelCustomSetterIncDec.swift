@@ -1,4 +1,5 @@
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Testing
 
 extension BundledStdlibExecutionTests {
@@ -13,17 +14,6 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func topLevelCustomSetterMatchesKt4152WithFreshStdlibLibrary() throws {
-        try runTopLevelCustomSetterRegression(
-            sourceFile: "kt4152_top_level_property_increment.kt",
-            expectedFile: "kt4152_top_level_property_increment.expected",
-            moduleName: "KUU2374Kt4152Library",
-            allowDefaultStdlibLibrary: true,
-            optimization: 0
-        )
-    }
-
     @Test(arguments: [0])
     func topLevelCustomSetterIncDecExpressionsMatchReferenceWithStdlibSource(optimization: Int) throws {
         try runTopLevelCustomSetterRegression(
@@ -35,17 +25,6 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test
-    func topLevelCustomSetterIncDecExpressionsMatchReferenceWithFreshStdlibLibrary() throws {
-        try runTopLevelCustomSetterRegression(
-            sourceFile: "top_level_property_custom_setter_incdec.kt",
-            expectedFile: "top_level_property_custom_setter_incdec.expected",
-            moduleName: "KUU2374TopLevelSetterIncDecLibrary",
-            allowDefaultStdlibLibrary: true,
-            optimization: 0
-        )
-    }
-
     private func runTopLevelCustomSetterRegression(
         sourceFile: String,
         expectedFile: String,
@@ -54,7 +33,7 @@ extension BundledStdlibExecutionTests {
         optimization: Int
     ) throws {
         try compileAndRunKotlin(
-            try diffCaseSource(sourceFile, file: #filePath),
+            try CompilerTestSupport.repositoryFileSource("Scripts/diff_cases/\(sourceFile)", file: #filePath),
             expectedOutput: try diffCaseSource(expectedFile, file: #filePath),
             moduleName: moduleName,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,

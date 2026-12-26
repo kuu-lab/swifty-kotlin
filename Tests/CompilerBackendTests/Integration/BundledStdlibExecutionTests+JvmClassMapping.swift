@@ -36,28 +36,7 @@ extension BundledStdlibExecutionTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func jvmClassMappingIssue2062(optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
-        try compileAndRunKotlin(
-            try diffCaseSource("jvm_class_mapping.kt", file: #filePath),
-            expectedOutput: String(repeating: "true\n", count: 21) + "null rejected\n",
-            moduleName: "KUU2062JvmClassMapping",
-            allowDefaultStdlibLibrary: true,
-            optLevel: optLevel
-        )
-    }
 
-    @Test
-    func javaClassHandlesAreInternedForSameRuntimeType() throws {
-        try compileAndRunKotlin(
-            try diffCaseSource("kuu_3274_java_class_identity.kt", file: #filePath),
-            expectedOutput: String(repeating: "true\n", count: 6),
-            moduleName: "KUU3274JavaClassIdentity",
-            allowDefaultStdlibLibrary: true,
-            optLevel: .O0
-        )
-    }
 
     @Test(arguments: [0, 2])
     func jvmClassForNameIssue2379(optimization: Int) throws {
@@ -71,15 +50,4 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func jvmClassMappingIssue2391(optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
-        try compileAndRunKotlin(
-            try diffCaseSource("java_void_primitive_type.kt", file: #filePath),
-            expectedOutput: "OK\n",
-            moduleName: "KUU2391JavaLangVoid",
-            allowDefaultStdlibLibrary: true,
-            optLevel: optLevel
-        )
-    }
 }

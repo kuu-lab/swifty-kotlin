@@ -630,6 +630,36 @@ struct CodegenRuntimeObjectDiscoveryTests {
     }
 
     @Test
+    func testStreamingRuntimeFingerprintMatchesLegacyDecodedBytes() throws {
+        let fileManager = FileManager.default
+        let packageRoot = try makeFakeRuntimePackageRoot()
+        defer { try? fileManager.removeItem(at: packageRoot) }
+        let scratchRoot = fileManager.temporaryDirectory
+            .appendingPathComponent("runtimefp-stream-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: scratchRoot) }
+
+        let files: [(String, Data)] = [
+            ("Runtime/a.swift", Data([0x61, 0x00, 0xff, 0xe2, 0x82])),
+            ("Runtime/z.swift", Data("e\u{301}\r\né".utf8)),
+            ("RuntimeABI/empty.swift", Data()),
+            ("RuntimeABI/invalid.swift", Data([0xf0, 0x9f, 0x92])),
+        ]
+        // Write in reverse order: the signature and payload use sorted paths.
+        for (relativePath, data) in files.reversed() {
+            try data.write(to: packageRoot.appendingPathComponent("Sources/" + relativePath))
+        }
+        let legacyPayload = files.reduce(into: "") { payload, file in
+            payload.append(file.0)
+            payload.append("\u{0}")
+            payload.append(String(decoding: file.1, as: UTF8.self))
+            payload.append("\u{1}")
+        }
+        #expect(try CodegenRuntimeSupport.runtimeSourceFingerprint(
+            packageRoot: packageRoot, scratchRoot: scratchRoot
+        ) == CodegenRuntimeSupport.stableFNV1a64Hex(legacyPayload))
+    }
+
+    @Test
     func testPersistedRuntimeFingerprintHitReadsNoFileContents() throws {
         let fileManager = FileManager.default
         let packageRoot = try makeFakeRuntimePackageRoot()

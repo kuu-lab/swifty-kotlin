@@ -37,11 +37,5 @@ private external fun __kk_time_mark_now_reading_nanos(): Long
 internal fun timeMarkNegateNanos(value: Long): Long =
     if (value == Long.MIN_VALUE) Long.MAX_VALUE else -value
 
-internal fun timeMarkAddNanos(lhs: Long, rhs: Long): Long {
-    if (rhs > 0L && lhs > Long.MAX_VALUE - rhs) return Long.MAX_VALUE
-    if (rhs < 0L && lhs < Long.MIN_VALUE - rhs) return Long.MIN_VALUE
-    return lhs + rhs
-}
-
 internal fun timeMarkElapsedNanos(readingNanos: Long): Long =
-    timeMarkAddNanos(__kk_time_mark_now_reading_nanos(), timeMarkNegateNanos(readingNanos))
+    saturatingAdd(__kk_time_mark_now_reading_nanos(), timeMarkNegateNanos(readingNanos))

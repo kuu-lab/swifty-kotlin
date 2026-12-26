@@ -1,4 +1,4 @@
-enum WellKnownCollectionFactory: CaseIterable, Hashable, Sendable {
+enum WellKnownCollectionFactory: String, CaseIterable, Hashable, Sendable {
     case emptyList
     case listOf
     case mutableListOf
@@ -16,27 +16,11 @@ enum WellKnownCollectionFactory: CaseIterable, Hashable, Sendable {
     case linkedMapOf
 
     var simpleName: String {
-        switch self {
-        case .emptyList: "emptyList"
-        case .listOf: "listOf"
-        case .mutableListOf: "mutableListOf"
-        case .arrayListOf: "arrayListOf"
-        case .emptySet: "emptySet"
-        case .setOf: "setOf"
-        case .setOfNotNull: "setOfNotNull"
-        case .mutableSetOf: "mutableSetOf"
-        case .hashSetOf: "hashSetOf"
-        case .linkedSetOf: "linkedSetOf"
-        case .emptyMap: "emptyMap"
-        case .mapOf: "mapOf"
-        case .mutableMapOf: "mutableMapOf"
-        case .hashMapOf: "hashMapOf"
-        case .linkedMapOf: "linkedMapOf"
-        }
+        rawValue
     }
 }
 
-enum WellKnownEnumIntrinsic: CaseIterable, Hashable, Sendable {
+enum WellKnownEnumIntrinsic: String, CaseIterable, Hashable, Sendable {
     case enumValues
     case enumValueOf
     case enumEntries
@@ -52,12 +36,7 @@ enum WellKnownEnumIntrinsic: CaseIterable, Hashable, Sendable {
     }
 
     private var simpleName: String {
-        switch self {
-        case .enumValues: "enumValues"
-        case .enumValueOf: "enumValueOf"
-        case .enumEntries: "enumEntries"
-        case .enumEntriesIntrinsic: "enumEntriesIntrinsic"
-        }
+        rawValue
     }
 }
 

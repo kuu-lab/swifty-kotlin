@@ -62,12 +62,41 @@ public inline fun <T, K, V, M : MutableMap<in K, in V>> Array<out T>.associateBy
     return destination
 }
 
-@SinceKotlin("1.3")
 @IgnorableReturnValue
-public inline fun <K, V, M : MutableMap<in K, in V>> Array<out K>.associateWithTo(
+public inline fun <T, K, M : MutableMap<in K, MutableList<T>>> Array<out T>.groupByTo(
     destination: M,
-    valueSelector: (K) -> V
+    keySelector: (T) -> K
 ): M {
-    for (element in this) destination.put(element, valueSelector(element))
+    for (element in this) {
+        val key = keySelector(element)
+        val existing = destination[key]
+        if (existing == null) {
+            val bucket = mutableListOf<T>()
+            bucket.add(element)
+            destination[key] = bucket
+        } else {
+            existing.add(element)
+        }
+    }
+    return destination
+}
+
+@IgnorableReturnValue
+public inline fun <T, K, V, M : MutableMap<in K, MutableList<V>>> Array<out T>.groupByTo(
+    destination: M,
+    keySelector: (T) -> K,
+    valueTransform: (T) -> V
+): M {
+    for (element in this) {
+        val key = keySelector(element)
+        val existing = destination[key]
+        if (existing == null) {
+            val bucket = mutableListOf<V>()
+            bucket.add(valueTransform(element))
+            destination[key] = bucket
+        } else {
+            existing.add(valueTransform(element))
+        }
+    }
     return destination
 }

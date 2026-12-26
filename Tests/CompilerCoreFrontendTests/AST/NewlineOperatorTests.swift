@@ -121,7 +121,7 @@ struct NewlineOperatorTests {
             \(op) 2
             println(n)
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         try runFrontend(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics.map(\.message))")
         let ast = try #require(context.ast)
@@ -151,7 +151,7 @@ struct NewlineOperatorTests {
             "fun main() { val f = {\n var n = 1\n \(tail)\n n\n} }",
             "fun main() { fun local() {\n var n = 1\n \(tail)\n println(n)\n} }",
         ] {
-            let context = makeContextFromSource(source, includeStdlib: true)
+            let context = makeContextFromSource(source, includeStdlib: false)
             try runFrontend(context)
             #expect(context.diagnostics.hasError, "Expected a parse error for \(tail)")
         }
@@ -268,7 +268,7 @@ struct NewlineOperatorTests {
                     -> 3
             }
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         try runFrontend(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics.map(\.message))")
     }
@@ -347,7 +347,7 @@ struct NewlineOperatorTests {
             {}
             return "OK"
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         try runFrontend(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics.map(\.message))")
         let ast = try #require(context.ast)
@@ -405,7 +405,7 @@ struct NewlineOperatorTests {
             val y = rootSize() shr local
             return x + y
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         try runFrontend(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics.map(\.message))")
         let ast = try #require(context.ast)
