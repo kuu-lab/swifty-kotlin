@@ -17,13 +17,9 @@ public inline fun <T, R : Comparable<R>> MutableList<T>.sortBy(crossinline selec
 
 public inline fun <T, R : Comparable<R>> MutableList<T>.sortByDescending(crossinline selector: (T) -> R?) {
     if (size <= 1) return
-    java.util.Collections.sort<T>(this, object : java.util.Comparator<T> {
+    this.sortWith(object : java.util.Comparator<T> {
         override fun compare(first: T, second: T): Int {
-            val secondKey = selector(second)
-            val firstKey = selector(first)
-            if (firstKey == null) return if (secondKey == null) 0 else 1
-            if (secondKey == null) return -1
-            return secondKey.compareTo(firstKey)
+            return kotlin.comparisons.compareValues(selector(second), selector(first))
         }
     })
 }
