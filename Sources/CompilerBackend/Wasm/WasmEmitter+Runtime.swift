@@ -629,6 +629,7 @@ enum WasmRuntimeHelpers {
         "__kk_string_intern": 1,
         "__kk_byteArray_toKString": 4,
         "__kk_bytearray_decodeToString_range_throw": 4,
+        "kk_native_identityHashCode": 1,
         "__kk_bytearray_decodeToString_charset": 2,
         "__kk_ktypeprojection_get_type": 1,
         "kk_char_toIntOrNull": 1,
@@ -1528,6 +1529,9 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_identity_hash":
             extraLocals = 0
             emitIdentityHashBody(&code)
+        case "kk_native_identityHashCode":
+            extraLocals = 0
+            emitNativeIdentityHashBody(&code)
         case "__kk_wasm_obj_to_string":
             extraLocals = 0
             emitObjToStringBody(&code, ctx: ctx)
