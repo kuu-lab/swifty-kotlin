@@ -280,7 +280,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sourceBackedIterableAggregateTypeArguments = [collectionElementType, selectorType]
             }
 
-        case knownNames.sorted, knownNames.sortedDescending:
+        case knownNames.sorted:
             guard args.isEmpty else {
                 let failedType = sema.types.anyType
                 sema.bindings.bindExprType(id, type: failedType)
