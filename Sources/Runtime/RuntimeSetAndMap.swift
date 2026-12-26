@@ -398,24 +398,21 @@ public func kk_mutable_set_addAll_sequence(_ setRaw: Int, _ sequenceRaw: Int) ->
     return runtimeMutableSetAddAllSequence(setRaw: setRaw, sequenceRaw: sequenceRaw)
 }
 
-@_cdecl("__kk_mutable_set_removeAll")
-public func kk_mutable_set_removeAll(
+private func runtimeMutableSetFilter(
     _ setRaw: Int,
     _ collectionRaw: Int,
+    removeMatches: Bool,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     runtimeThrowingBridge(outThrown) {
         guard let set = runtimeSetBox(from: setRaw) else {
-            if let result = runtimeSourceInterfaceCall1(
+            return runtimeSourceInterfaceCall1(
                 setRaw, collectionRaw,
                 interfaceTypeID: runtimeStableNominalTypeID(fqName: "kotlin.collections.MutableSet"),
-                methodSlot: 4,
-                context: "MutableSet.removeAll dispatch",
+                methodSlot: removeMatches ? 4 : 5,
+                context: removeMatches ? "MutableSet.removeAll dispatch" : "MutableSet.retainAll dispatch",
                 outThrown: outThrown
-            ) {
-                return result
-            }
-            return 0
+            ) ?? 0
         }
         if runtimeThrowIfReadOnlySet(set, outThrown) {
             return 0
@@ -426,10 +423,19 @@ public func kk_mutable_set_removeAll(
         let contains = runtimeCollectionMembership(collectionRaw, values: collectionValues)
         let originalCount = set.count
         _ = set.removeAll { elem in
-            contains(elem.legacyRawValue)
+            contains(elem.legacyRawValue) == removeMatches
         }
         return set.count != originalCount ? 1 : 0
     }
+}
+
+@_cdecl("__kk_mutable_set_removeAll")
+public func kk_mutable_set_removeAll(
+    _ setRaw: Int,
+    _ collectionRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    runtimeMutableSetFilter(setRaw, collectionRaw, removeMatches: true, outThrown)
 }
 
 @_cdecl("__kk_mutable_set_retainAll")
@@ -438,32 +444,7 @@ public func kk_mutable_set_retainAll(
     _ collectionRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    runtimeThrowingBridge(outThrown) {
-        guard let set = runtimeSetBox(from: setRaw) else {
-            if let result = runtimeSourceInterfaceCall1(
-                setRaw, collectionRaw,
-                interfaceTypeID: runtimeStableNominalTypeID(fqName: "kotlin.collections.MutableSet"),
-                methodSlot: 5,
-                context: "MutableSet.retainAll dispatch",
-                outThrown: outThrown
-            ) {
-                return result
-            }
-            return 0
-        }
-        if runtimeThrowIfReadOnlySet(set, outThrown) {
-            return 0
-        }
-        guard let collectionValues = runtimeCollectionValues(from: collectionRaw) else {
-            return 0
-        }
-        let contains = runtimeCollectionMembership(collectionRaw, values: collectionValues)
-        let originalCount = set.count
-        _ = set.removeAll { elem in
-            !contains(elem.legacyRawValue)
-        }
-        return set.count != originalCount ? 1 : 0
-    }
+    runtimeMutableSetFilter(setRaw, collectionRaw, removeMatches: false, outThrown)
 }
 
 

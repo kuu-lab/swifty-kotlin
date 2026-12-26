@@ -37,6 +37,17 @@ final class LambdaLowerer {
         self.driver = driver
     }
 
+    private func prepareLambdaScope(_ scopeSnapshot: KIRLoweringContext.ScopeSnapshot, allowsNonLocalReturn: Bool) {
+        driver.ctx.resetScopeForFunction()
+        driver.ctx.currentLambdaAllowsNonLocalReturn = allowsNonLocalReturn
+        driver.ctx.currentLambdaAllowsNonLocalBreakContinue = allowsNonLocalReturn
+        driver.ctx.nonLocalReturnTarget = scopeSnapshot.nonLocalReturnTarget ?? scopeSnapshot.currentFunctionSymbol
+        if allowsNonLocalReturn {
+            driver.ctx.enclosingLoopControlStack = scopeSnapshot.enclosingLoopControlStack + scopeSnapshot.loopControlStack
+            driver.ctx.nextLoopLabel = max(scopeSnapshot.nextLoopLabel, 10000)
+        }
+    }
+
     func normalizeHOFPrimitiveParameter(
         _ exprID: KIRExprID,
         type: TypeID,
@@ -142,16 +153,14 @@ final class LambdaLowerer {
             "<suspendCoroutineUninterceptedOrReturn>",
         ]
         for instruction in body {
-            let calleeInfo: (symbol: SymbolID?, callee: InternedString)?
+            let calleeInfo: (symbol: SymbolID?, callee: InternedString)
             switch instruction {
-            case let .call(symbol, callee, _, _, _, _, _, _):
-                calleeInfo = (symbol, callee)
-            case let .virtualCall(symbol, callee, _, _, _, _, _, _):
+            case let .call(symbol, callee, _, _, _, _, _, _),
+                 let .virtualCall(symbol, callee, _, _, _, _, _, _):
                 calleeInfo = (symbol, callee)
             default:
-                calleeInfo = nil
+                continue
             }
-            guard let calleeInfo else { continue }
             let calleeName = interner.resolve(calleeInfo.callee)
             // The unqualified source spelling is also legal for an ordinary
             // user declaration. Only the symbol-less form is a marker;
@@ -339,20 +348,10 @@ final class LambdaLowerer {
                 symbol: syntheticLambdaClosureParamSymbol(lambdaExprID: exprID),
                 type: closureParamType
             )
-            let valueParams = (0 ..< lambdaParameterTypes.count).map { index in
-                KIRParameter(
-                    symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: index),
-                    type: lambdaParameterTypes[index]
-                )
-            }
+            let valueParams = makeLambdaValueParameters(exprID: exprID, types: lambdaParameterTypes)
             lambdaParameters = [closureParam] + valueParams
         } else {
-            lambdaParameters = (0 ..< lambdaParameterTypes.count).map { index in
-                KIRParameter(
-                    symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: index),
-                    type: lambdaParameterTypes[index]
-                )
-            }
+            lambdaParameters = makeLambdaValueParameters(exprID: exprID, types: lambdaParameterTypes)
         }
         let usesClosureRawCapture = needsClosureParam && captureBindings.count == 1
         let usesClosureObjectCapture = needsClosureParam && captureBindings.count >= 2
@@ -364,14 +363,7 @@ final class LambdaLowerer {
             driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains($0)
         } ?? false
         defer { driver.ctx.restoreScope(scopeSnapshot) }
-        driver.ctx.resetScopeForFunction()
-        driver.ctx.currentLambdaAllowsNonLocalReturn = allowsNonLocalReturn
-        driver.ctx.currentLambdaAllowsNonLocalBreakContinue = allowsNonLocalReturn
-        driver.ctx.nonLocalReturnTarget = scopeSnapshot.nonLocalReturnTarget ?? scopeSnapshot.currentFunctionSymbol
-        if allowsNonLocalReturn {
-            driver.ctx.enclosingLoopControlStack = scopeSnapshot.enclosingLoopControlStack + scopeSnapshot.loopControlStack
-            driver.ctx.nextLoopLabel = max(scopeSnapshot.nextLoopLabel, 10000)
-        }
+        prepareLambdaScope(scopeSnapshot, allowsNonLocalReturn: allowsNonLocalReturn)
 
         var lambdaBody: [KIRInstruction] = [.beginBlock]
         func bindCapture(
@@ -598,7 +590,6 @@ final class LambdaLowerer {
         }
 
         let lambdaValueType = effectiveFuncTypeID
-            ?? boundType
             ?? sema.types.make(
                 .functionType(
                     FunctionType(
@@ -759,6 +750,15 @@ final class LambdaLowerer {
         }
     }
 
+    private func makeLambdaValueParameters(exprID: ExprID, types: [TypeID]) -> [KIRParameter] {
+        (0 ..< types.count).map { index in
+            KIRParameter(
+                symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: index),
+                type: types[index]
+            )
+        }
+    }
+
     private func lowerNonCapturingLambda(
         exprID: ExprID,
         params: [InternedString],
@@ -786,23 +786,11 @@ final class LambdaLowerer {
         let contextParameterTypes = functionType?.contextReceivers ?? []
         let contextParameterCount = contextParameterTypes.count
 
-        let lambdaParameters = (0 ..< lambdaParameterTypes.count).map { index in
-            KIRParameter(
-                symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: index),
-                type: lambdaParameterTypes[index]
-            )
-        }
+        let lambdaParameters = makeLambdaValueParameters(exprID: exprID, types: lambdaParameterTypes)
 
         let scopeSnapshot = driver.ctx.saveScope()
         defer { driver.ctx.restoreScope(scopeSnapshot) }
-        driver.ctx.resetScopeForFunction()
-        driver.ctx.currentLambdaAllowsNonLocalReturn = allowsNonLocalReturn
-        driver.ctx.currentLambdaAllowsNonLocalBreakContinue = allowsNonLocalReturn
-        driver.ctx.nonLocalReturnTarget = scopeSnapshot.nonLocalReturnTarget ?? scopeSnapshot.currentFunctionSymbol
-        if allowsNonLocalReturn {
-            driver.ctx.enclosingLoopControlStack = scopeSnapshot.enclosingLoopControlStack + scopeSnapshot.loopControlStack
-            driver.ctx.nextLoopLabel = max(scopeSnapshot.nextLoopLabel, 10000)
-        }
+        prepareLambdaScope(scopeSnapshot, allowsNonLocalReturn: allowsNonLocalReturn)
 
         var lambdaBody: [KIRInstruction] = [.beginBlock]
 
@@ -916,7 +904,6 @@ final class LambdaLowerer {
         }
 
         let lambdaValueType = effectiveFuncTypeID
-            ?? boundType
             ?? sema.types.make(
                 .functionType(
                     FunctionType(

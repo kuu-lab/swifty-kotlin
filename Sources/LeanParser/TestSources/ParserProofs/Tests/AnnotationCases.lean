@@ -297,3 +297,27 @@ example : scan (fixture #[64, 0, 1, 0, 1, 0, 2, 91, 0, 2, 73, 1, 2, 115, 0]) tru
 end ParserProofs.Tests.JVMAnnotationValue
 
 end
+
+section
+namespace ParserProofs.Tests.AnnotationCoreHelpers
+open ParserProofs.AnnotationMemberType
+open ParserProofs.GeneratedEnumCodes
+
+private def kclass := "kotlin.reflect.KClass".toUTF8.toList
+private def interfaceNode : TypeNode :=
+  ⟨annotationMemberTypeNodeKindInterface, nullabilityNonNull, 255, 33, 2, kclass.length⟩
+#guard validNode ([1, 2] ++ kclass ++ [3]) [interfaceNode] 0 1
+#guard !(validNode ([1, 2] ++ kclass ++ [3]) [{interfaceNode with fqLength := kclass.length - 1}] 0 1)
+#guard !(validNode ([1, 2] ++ kclass ++ [3]) [{interfaceNode with nullability := nullabilityNullable}] 0 1)
+
+private def scan (s : String) (legacy : UInt64) :=
+  (ParserProofs.Runtime.AnnotationStringLiteral.run ⟨s.toUTF8, legacy⟩).words
+#guard scan "$$\"\"\"\"\"\"" 0 == #[1,1,5,5]
+#guard scan "$$\"\"\"$$\"\"\"" 1 == #[1,1,5,5]
+#guard scan "$$\"$$\"" 1 == #[1,0,3,3]
+#guard scan "$\"\"$\"" 1 == #[1,0,3,3]
+#guard scan "$$$" 0 == #[0,0,0,0]
+#guard scan "$'é'" 0 == #[1,0,2,4]
+#guard scan "$$$\"" 1 == #[0,0,0,0]
+end ParserProofs.Tests.AnnotationCoreHelpers
+end

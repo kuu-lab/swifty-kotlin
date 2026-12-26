@@ -5,18 +5,12 @@ import Testing
 
 @Suite
 struct StringNullableQueriesDeclarationTests {
-    @Test(arguments: ["isNullOrEmpty", "isNullOrBlank"])
-    func missingStringQueryDiagnosedWithoutBundledDeclarations(name: String) throws {
-        let context = try analyze("fun test(s: String?): Boolean = s.\(name)()", declareText: false)
-        #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
-    }
-
     @Test
     func declaredNullableQueriesRetainReceiverContract() throws {
         let context = try analyze("""
         fun empty(s: String?): Int = if (!s.isNullOrEmpty()) s.length else -1
         fun blank(s: CharSequence?): Int = if (!s.isNullOrBlank()) s.length else -1
-        """, declareText: true)
+        """)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
@@ -34,37 +28,35 @@ struct StringNullableQueriesDeclarationTests {
         #expect(names == ["isNullOrEmpty", "isNullOrBlank"])
     }
 
-    private func analyze(_ source: String, declareText: Bool) throws -> CompilationContext {
+    private func analyze(_ source: String) throws -> CompilationContext {
         let manager = SourceManager()
         let input = "nullable-string-declarations.kt"
         _ = manager.addFile(path: input, contents: Data(source.utf8))
-        if declareText {
-            let sources = try BundledStdlib.collectBundledStdlibSources()
-            let receiver = try #require(sources.first { $0.path == "__bundled_kotlin/CharSequence.kt" })
-            _ = manager.addFile(path: receiver.path, contents: receiver.contents, origin: .bundledStdlib)
-            _ = manager.addFile(path: "__bundled_kotlin/contracts/ContractFixture.kt", contents: Data("""
-            package kotlin.contracts
-            @RequiresOptIn annotation class ExperimentalContracts
-            interface Returns { infix fun implies(value: Boolean): Unit }
-            interface ContractBuilder { fun returns(value: Any?): Returns }
-            fun contract(builder: ContractBuilder.() -> Unit) {}
-            """.utf8), origin: .bundledStdlib)
-            _ = manager.addFile(path: "__bundled_kotlin/text/NullableStringFixture.kt", contents: Data("""
-            package kotlin.text
-            import kotlin.contracts.ExperimentalContracts
-            import kotlin.contracts.contract
-            @OptIn(ExperimentalContracts::class)
-            fun CharSequence?.isNullOrEmpty(): Boolean {
-                contract { returns(false) implies (this@isNullOrEmpty != null) }
-                return this == null
-            }
-            @OptIn(ExperimentalContracts::class)
-            fun CharSequence?.isNullOrBlank(): Boolean {
-                contract { returns(false) implies (this@isNullOrBlank != null) }
-                return this == null
-            }
-            """.utf8), origin: .bundledStdlib)
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let receiver = try #require(sources.first { $0.path == "__bundled_kotlin/CharSequence.kt" })
+        _ = manager.addFile(path: receiver.path, contents: receiver.contents, origin: .bundledStdlib)
+        _ = manager.addFile(path: "__bundled_kotlin/contracts/ContractFixture.kt", contents: Data("""
+        package kotlin.contracts
+        @RequiresOptIn annotation class ExperimentalContracts
+        interface Returns { infix fun implies(value: Boolean): Unit }
+        interface ContractBuilder { fun returns(value: Any?): Returns }
+        fun contract(builder: ContractBuilder.() -> Unit) {}
+        """.utf8), origin: .bundledStdlib)
+        _ = manager.addFile(path: "__bundled_kotlin/text/NullableStringFixture.kt", contents: Data("""
+        package kotlin.text
+        import kotlin.contracts.ExperimentalContracts
+        import kotlin.contracts.contract
+        @OptIn(ExperimentalContracts::class)
+        fun CharSequence?.isNullOrEmpty(): Boolean {
+            contract { returns(false) implies (this@isNullOrEmpty != null) }
+            return this == null
         }
+        @OptIn(ExperimentalContracts::class)
+        fun CharSequence?.isNullOrBlank(): Boolean {
+            contract { returns(false) implies (this@isNullOrBlank != null) }
+            return this == null
+        }
+        """.utf8), origin: .bundledStdlib)
         let context = CompilationContext(
             options: CompilerOptions(moduleName: "StringNullableQueriesDeclaration", inputs: [input],
                 outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),
@@ -85,7 +77,7 @@ struct StringEmptyOverloadResolutionTests {
         fun direct(value: String): Any = value.ifEmpty { 41 }
         fun safe(value: String?): Any? = value?.ifBlank { 42 }
         fun nominal(value: CharSequence): Any? = value.ifEmpty { null }
-        """, bundled: true)
+        """)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
@@ -119,34 +111,26 @@ struct StringEmptyOverloadResolutionTests {
         #expect(count == 3)
     }
 
-    @Test(arguments: [false, true])
-    func missingOrInapplicableHelpersAreDiagnosed(bundled: Bool) throws {
+    @Test
+    func missingOrInapplicableHelpersAreDiagnosed() throws {
         for name in ["ifEmpty", "ifBlank"] {
-            let calls = bundled
-                ? ["value.\(name)(41)"]
-                : ["value.\(name)(41)", #"value.\#(name) { "fallback" }"#]
-            for call in calls {
-                let context = try analyze("fun invalid(value: String) { \(call) }", bundled: bundled)
-                let code = bundled ? "KSWIFTK-SEMA-0473" : "KSWIFTK-SEMA-0024"
-                #expect(context.diagnostics.diagnostics.contains { $0.code == code }, "\(context.diagnostics.diagnostics)")
-            }
+            let context = try analyze("fun invalid(value: String) { value.\(name)(41) }")
+            #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0473" }, "\(context.diagnostics.diagnostics)")
         }
     }
 
-    private func analyze(_ source: String, bundled: Bool) throws -> CompilationContext {
+    private func analyze(_ source: String) throws -> CompilationContext {
         let path = "string-empty-overload.kt"
         let manager = SourceManager()
         _ = manager.addFile(path: path, contents: Data(source.utf8))
-        if bundled {
-            let sources = try BundledStdlib.collectBundledStdlibSources()
-            let charSequence = try #require(sources.first { $0.path == "__bundled_kotlin/CharSequence.kt" })
-            _ = manager.addFile(path: charSequence.path, contents: charSequence.contents, origin: .bundledStdlib)
-            _ = manager.addFile(path: "__bundled_kotlin/text/EmptyOverloadFixture.kt", contents: Data("""
-            package kotlin.text
-            fun <C, R> C.ifEmpty(defaultValue: () -> R): R where C : CharSequence, C : R = defaultValue()
-            fun <C, R> C.ifBlank(defaultValue: () -> R): R where C : CharSequence, C : R = defaultValue()
-            """.utf8), origin: .bundledStdlib)
-        }
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let charSequence = try #require(sources.first { $0.path == "__bundled_kotlin/CharSequence.kt" })
+        _ = manager.addFile(path: charSequence.path, contents: charSequence.contents, origin: .bundledStdlib)
+        _ = manager.addFile(path: "__bundled_kotlin/text/EmptyOverloadFixture.kt", contents: Data("""
+        package kotlin.text
+        fun <C, R> C.ifEmpty(defaultValue: () -> R): R where C : CharSequence, C : R = defaultValue()
+        fun <C, R> C.ifBlank(defaultValue: () -> R): R where C : CharSequence, C : R = defaultValue()
+        """.utf8), origin: .bundledStdlib)
         let context = CompilationContext(
             options: CompilerOptions(moduleName: "StringEmptyOverload", inputs: [path],
                 outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),

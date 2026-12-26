@@ -41,6 +41,16 @@ example : mrSelect #[request [3], request [1] true, request [2] true, request [2
 example : mrSelect #[request [1], request [1]] = some 0 := by decide
 example : mrSelect #[request [0], request [1], request [1]] = some 1 := by decide
 
+private def wireSelect (words : Array UInt64) : UInt64 × UInt64 :=
+  let result := Runtime.MavenRequests.run ⟨words⟩
+  (result.valid, result.position)
+
+#guard wireSelect #[2, 0, 2, 0, 1, 0, 2, 0, 2] == (1, 1)
+#guard wireSelect #[2, 1, 2, 1, 255, 0, 2, 0, 2] == (1, 0)
+#guard wireSelect #[1, 0, 2, 1, 256] == (0, 0)
+#guard wireSelect #[1, 0, 1, 0] == (0, 0)
+#guard wireSelect #[1, 0, 0, 0] == (0, 0)
+
 end ParserProofs.Tests.MavenRequests
 end
 
@@ -61,6 +71,23 @@ theorem knownQualifierRanks :
     (["dev", "rc", "snapshot", "final", "ga", "release", "sp"].map
       fun word => qualifierRank word.toUTF8.data.toList) = [0, 2, 3, 4, 5, 6, 7] := by
   decide
+
+private def wireCompare (words : Array UInt64) : UInt64 × UInt64 :=
+  let result := Runtime.MavenVersion.run ⟨words⟩
+  (result.valid, result.comparison)
+
+#guard wireCompare #[0, 0] == (1, 1)
+#guard wireCompare #[0, 2, 0, 0xFFFFFFFFFFFFFFFF] == (1, 0)
+#guard wireCompare #[2, 0, 0xFFFFFFFFFFFFFFFF, 2, 0, 0] == (1, 2)
+#guard wireCompare #[2, 1, 255, 2, 1, 255] == (1, 1)
+#guard wireCompare #[2, 1, 255, 2, 1, 254] == (1, 2)
+#guard wireCompare #[4, 0, 2, 1, 97, 4, 0, 2, 1, 98] == (1, 0)
+#guard wireCompare #[2, 1, 256, 0] == (0, 0)
+#guard wireCompare #[1, 0, 0] == (0, 0)
+#guard wireCompare #[1, 2, 0] == (0, 0)
+#guard wireCompare #[0, 1, 0] == (0, 0)
+#guard wireCompare #[0, 0, 0] == (0, 0)
+#guard wireCompare #[0xFFFFFFFFFFFFFFFF] == (0, 0)
 
 end ParserProofs.MavenVersion
 end
@@ -257,16 +284,14 @@ namespace ParserProofs.Tests.IncrementalBuildKey
 
 open ParserProofs.Runtime.IncrementalBuildKey
 
-private def ascii (s : String) : List UInt8 := s.toUTF8.data.toList
-
 -- Four NUL-terminated field records from the original ordering guard.
 -- Only records with marker 1 participate, ordered by their byte payload.
 #guard (run ⟨⟨#[1, 122, 0, 2, 97, 0, 1, 98, 0, 1, 97, 0]⟩, 4, 0, false, false, false⟩).words ==
   #[0, 3, 0, 3, 2, 0]
 
 example :
-    (selectedFlags [ascii "time-phases", ascii "opt-in=A", ascii "jobs=4",
-      ascii "jobs", [], ascii "opt-in=A"]).map Prod.snd = [1, 3, 4, 5] := by decide
+    (selectedFlags [CLIArguments.asciiBytes "time-phases", CLIArguments.asciiBytes "opt-in=A", CLIArguments.asciiBytes "jobs=4",
+      CLIArguments.asciiBytes "jobs", [], CLIArguments.asciiBytes "opt-in=A"]).map Prod.snd = [1, 3, 4, 5] := by decide
 
 end ParserProofs.Tests.IncrementalBuildKey
 
