@@ -1182,18 +1182,14 @@ extension CallLowerer {
         case .bitwiseAnd, .bitwiseOr, .bitwiseXor, .shl, .shr, .ushr:
             preconditionFailure("Bitwise/shift binary operators must be lowered through member-call special handling")
         }
-        if op == .equal || op == .notEqual {
-            // Enum operands that reach this point have mismatched static types
-            // (same-class non-null pairs were handled above) -- a nullable,
-            // cross-class, or erased peer. Unboxing to ordinals here would
-            // compare enum identity by raw payload and could alias entries of
-            // unrelated classes; ABILoweringPass instead normalizes every
-            // enum-typed operand to the canonical entry box, which preserves
-            // both the boxed-handle and raw-ordinal representations and keeps
-            // `E.A == 0` false (KUU-2957).
-            instructions.append(.binary(op: kirOp, lhs: lhsID, rhs: rhsID, result: result))
-            return result
-        }
+        // For equality, enum operands that reach this point have mismatched
+        // static types (same-class non-null pairs were handled above) -- a nullable,
+        // cross-class, or erased peer. Unboxing to ordinals here would
+        // compare enum identity by raw payload and could alias entries of
+        // unrelated classes; ABILoweringPass instead normalizes every
+        // enum-typed operand to the canonical entry box, which preserves
+        // both the boxed-handle and raw-ordinal representations and keeps
+        // `E.A == 0` false (KUU-2957).
         instructions.append(.binary(op: kirOp, lhs: lhsID, rhs: rhsID, result: result))
         return result
     }
