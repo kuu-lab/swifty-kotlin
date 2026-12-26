@@ -236,7 +236,13 @@ extension JVMFunctionBuilder {
         let sourceArgs = plan.object!.superTypeConstructorArgs
         let sourceParameters = selected.binding.flatMap { program.sourceParameters[$0.chosenCallee] }
         let allocatedName: String
-        if !plan.escapesInline { allocatedName = plan.name }
+        // The body exported to another Kotlin compiler must allocate the
+        // original anonymous class. A forwarding subclass has its own
+        // anonymous <init> calling the original <init> without a matching
+        // NEW, which the Kotlin bytecode inliner cannot regenerate.
+        // Source call-site expansions still retain their distinct classes.
+        let exportsOriginalObject = declaration.isInline && inlineStack.isEmpty
+        if !plan.escapesInline || exportsOriginalObject { allocatedName = plan.name }
         else { allocatedName = plan.name + "$" + String(program.nextClosure); program.nextClosure += 1 }
         let own = try value(.reference(allocatedName, nullable: false))
         instructions.append(.allocate(allocatedName, own)); pendingAllocations.append(own)

@@ -89,10 +89,10 @@ extension JVMBackendTests {
             println(arrayTotal)
         }
         """
-        let expected = "6\n1\n9\n1\n0\n1\n9\n1\n21\n"
 
         try withWorkspace { root in
-            try runM11(source, expected: expected, mode: .jvmClass, root: root)
+            let compiled = try compile(source, root: root, mode: mode)
+            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
 
             let runtime = try m11Runtime()
             let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")

@@ -39,6 +39,29 @@ extension TypeCheckDriver {
               let declaration = ast.arena.decl(declarationID)
         else { return }
 
+        func registerMembers(
+            properties: [DeclID],
+            functions: () -> [DeclID],
+            nested: () -> [DeclID],
+            context: TypeInferenceContext,
+            initialLocals: LocalBindings,
+            visited: inout Set<DeclID>
+        ) {
+            registerInferredMemberProperties(
+                properties, context: context, initialLocals: initialLocals
+            )
+            for memberFunction in functions() {
+                registerInferredReturnFunctions(in: memberFunction, context: context, visited: &visited)
+            }
+            for nestedDeclaration in nested() {
+                registerInferredReturnFunctions(
+                    in: nestedDeclaration,
+                    context: contextForNestedMember(nestedDeclaration, parent: context),
+                    visited: &visited
+                )
+            }
+        }
+
         switch declaration {
         case .funDecl:
             registerInferredReturnFunction(for: declarationID, context: context)
@@ -55,21 +78,14 @@ extension TypeCheckDriver {
                 nestedObjects: nestedObjects,
                 ctx: context
             )
-            registerInferredMemberProperties(
-                classDecl.memberProperties,
+            registerMembers(
+                properties: classDecl.memberProperties,
+                functions: { classDecl.memberFunctions },
+                nested: { classDecl.nestedClasses + nestedObjects },
                 context: classContext,
-                initialLocals: primaryConstructorLocals
+                initialLocals: primaryConstructorLocals,
+                visited: &visited
             )
-            for memberFunction in classDecl.memberFunctions {
-                registerInferredReturnFunctions(in: memberFunction, context: classContext, visited: &visited)
-            }
-            for nestedDeclaration in classDecl.nestedClasses + nestedObjects {
-                registerInferredReturnFunctions(
-                    in: nestedDeclaration,
-                    context: contextForNestedMember(nestedDeclaration, parent: classContext),
-                    visited: &visited
-                )
-            }
 
         case let .interfaceDecl(interfaceDecl):
             guard let symbol = sema.bindings.declSymbols[declarationID] else { return }
@@ -82,21 +98,14 @@ extension TypeCheckDriver {
                 symbol: symbol,
                 ctx: context
             )
-            registerInferredMemberProperties(
-                interfaceDecl.memberProperties,
+            registerMembers(
+                properties: interfaceDecl.memberProperties,
+                functions: { interfaceDecl.memberFunctions },
+                nested: { interfaceDecl.nestedClasses + nestedObjects },
                 context: interfaceContext,
-                initialLocals: [:]
+                initialLocals: [:],
+                visited: &visited
             )
-            for memberFunction in interfaceDecl.memberFunctions {
-                registerInferredReturnFunctions(in: memberFunction, context: interfaceContext, visited: &visited)
-            }
-            for nestedDeclaration in interfaceDecl.nestedClasses + nestedObjects {
-                registerInferredReturnFunctions(
-                    in: nestedDeclaration,
-                    context: contextForNestedMember(nestedDeclaration, parent: interfaceContext),
-                    visited: &visited
-                )
-            }
 
         case let .objectDecl(objectDecl):
             guard let symbol = sema.bindings.declSymbols[declarationID] else { return }
@@ -105,21 +114,14 @@ extension TypeCheckDriver {
                 symbol: symbol,
                 ctx: context
             )
-            registerInferredMemberProperties(
-                objectDecl.memberProperties,
+            registerMembers(
+                properties: objectDecl.memberProperties,
+                functions: { objectDecl.memberFunctions },
+                nested: { objectDecl.nestedClasses + objectDecl.nestedObjects },
                 context: objectContext,
-                initialLocals: [:]
+                initialLocals: [:],
+                visited: &visited
             )
-            for memberFunction in objectDecl.memberFunctions {
-                registerInferredReturnFunctions(in: memberFunction, context: objectContext, visited: &visited)
-            }
-            for nestedDeclaration in objectDecl.nestedClasses + objectDecl.nestedObjects {
-                registerInferredReturnFunctions(
-                    in: nestedDeclaration,
-                    context: contextForNestedMember(nestedDeclaration, parent: objectContext),
-                    visited: &visited
-                )
-            }
 
         case .propertyDecl, .typeAliasDecl, .enumEntryDecl:
             break
