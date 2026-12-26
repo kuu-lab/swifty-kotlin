@@ -1,5 +1,5 @@
 import ParserProofs.Enum
-import Batteries.Data.List.Basic
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -24,19 +24,13 @@ structure ScanResult where
   helperByteCount : UInt64
   packedBytes : Array UInt64
 
-def packChunk (chunk : List UInt8) : UInt64 :=
-  UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
-
-def packBytes (bytes : List UInt8) : Array UInt64 :=
-  ((bytes.toChunks 8).map packChunk).toArray
-
 -- @describe word ParserProofs.Runtime.EnumConstructorPropertyParse.run
 def run (input : ScanInput) : ScanResult :=
   match parsePlaceholder input.bytes.toList input.argumentCount.toNat input.symbolIsNil with
   | none => ⟨false, 0, 0, 0, 0, #[]⟩
   | some parsed =>
     let helper := stableHelperName parsed.access parsed.propertyBytes
-    let packed := packBytes (parsed.propertyBytes ++ helper)
+    let packed := DescriptionTransport.appendPacked #[] (parsed.propertyBytes ++ helper).toByteArray
     ⟨true, accessCode parsed.access, UInt32.ofNat parsed.classIDBits,
       UInt64.ofNat parsed.propertyBytes.length, UInt64.ofNat helper.length, packed⟩
 

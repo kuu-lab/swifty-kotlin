@@ -302,7 +302,44 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
                 sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
             }
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: effectiveLambdaExpectedType)
+            let actualTransformType = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: effectiveLambdaExpectedType)
+            // An eager flatMapTo needs a flattenable transform, not a scalar
+            // value or a named function returning a primitive. A lexical
+            // overload may accept these values; ordinary applicability decides.
+            // Preserve deferred destination inference and contextual callbacks.
+            if calleeName == knownNames.flatMapTo,
+               !destinationNeedsDeferredInference,
+               let (_, destinationSymbol) = resolveClassTypeSymbol(nonNullableDestinationType, sema: sema),
+               destinationSymbol.fqName == knownNames.kotlinCollectionsMutableListFQName,
+               let (_, receiverSymbol) = resolveClassTypeSymbol(receiverType, sema: sema),
+               receiverSymbol.fqName == knownNames.kotlinCollectionsListFQName
+                   || receiverSymbol.fqName == knownNames.kotlinCollectionsSetFQName
+            {
+                let requiresOrdinaryShape: Bool = switch sema.types.kind(of: sema.types.makeNonNullable(actualTransformType)) {
+                case .primitive:
+                    true
+                case let .functionType(transform):
+                    if case .nameRef = ast.arena.expr(args[1].expr),
+                       case .primitive = sema.types.kind(of: sema.types.makeNonNullable(transform.returnType))
+                    {
+                        true
+                    } else {
+                        false
+                    }
+                default:
+                    false
+                }
+                if requiresOrdinaryShape,
+                   sema.symbols.lookupAll(fqName: [
+                       interner.intern("kotlin"), interner.intern("collections"), calleeName,
+                   ]).contains(where: {
+                       sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
+                   })
+                {
+                    didReturnNil = true
+                    return nil
+                }
+            }
             if destinationNeedsDeferredInference {
                 let rawLambdaReturnType = inferredLambdaReturnType(argExpr: args[1].expr, ast: ast, sema: sema)
                 let deferredDestinationElementType: TypeID = switch calleeName {

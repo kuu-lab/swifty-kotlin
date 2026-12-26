@@ -13,7 +13,7 @@ final class RuntimeInstantBox {
         } else {
             carry = (nano64 - 999_999_999) / 1_000_000_000
         }
-        self.epochSeconds = saturatingAdd(epochSeconds, carry)
+        self.epochSeconds = runtimeSaturatingAdd(epochSeconds, carry)
         self.nanoOfSecond = Int32(nano64 - carry * 1_000_000_000)
     }
 }
@@ -39,7 +39,7 @@ final class RuntimeTimeSourceClockBox {
 }
 
 
-private func runtimeInstantBox(from raw: Int) -> RuntimeInstantBox? {
+func runtimeInstantBox(from raw: Int) -> RuntimeInstantBox? {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: raw) else { return nil }
     return tryCast(ptr, to: RuntimeInstantBox.self)
 }
@@ -138,28 +138,15 @@ private func runtimeTimeSourceClockBox(from raw: Int) -> RuntimeTimeSourceClockB
     return tryCast(ptr, to: RuntimeTimeSourceClockBox.self)
 }
 
-private func saturatingAdd(_ a: Int64, _ b: Int64) -> Int64 {
-    let (result, overflow) = a.addingReportingOverflow(b)
-    if overflow {
-        return b < 0 ? Int64.min : Int64.max
-    }
-    return result
-}
-
-private func runtimeClockMonotonicNowNanoseconds() -> Int64 {
-    let now = DispatchTime.now().uptimeNanoseconds
-    return now <= UInt64(Int64.max) ? Int64(now) : Int64.max
-}
-
 private func runtimeInstantFromTimeSourceClock(_ clock: RuntimeTimeSourceClockBox) -> Int {
-    let elapsedNanoseconds = saturatingAdd(
-        runtimeClockMonotonicNowNanoseconds(),
+    let elapsedNanoseconds = runtimeSaturatingAdd(
+        runtimeMonotonicNowNanoseconds(),
         clock.baseUptimeNanoseconds == Int64.min ? Int64.max : -clock.baseUptimeNanoseconds
     )
     let elapsedSeconds = elapsedNanoseconds / 1_000_000_000
     let elapsedNanoAdjustment = Int32(elapsedNanoseconds % 1_000_000_000)
     return registerRuntimeInstantBox(RuntimeInstantBox(
-        epochSeconds: saturatingAdd(clock.originEpochSeconds, elapsedSeconds),
+        epochSeconds: runtimeSaturatingAdd(clock.originEpochSeconds, elapsedSeconds),
         nanoOfSecond: clock.originNanoOfSecond + elapsedNanoAdjustment
     ))
 }
@@ -234,6 +221,13 @@ public func kk_instant_is_distant_future(_ instantRaw: Int) -> Int {
 }
 
 
+private func registerRuntimeInstantArithmeticResult(_ instant: RuntimeInstantBox) -> Int {
+    guard (runtimeInstantMinimumEpochSeconds ... runtimeInstantMaximumEpochSeconds).contains(instant.epochSeconds) else {
+        return kk_instant_from_epoch_seconds(Int(instant.epochSeconds), Int(instant.nanoOfSecond))
+    }
+    return registerRuntimeInstantBox(instant)
+}
+
 @_cdecl("kk_instant_plus_duration")
 public func kk_instant_plus_duration(_ instantRaw: Int, _ durationRaw: Int) -> Int {
     guard let ibox = runtimeInstantBox(from: instantRaw)
@@ -243,10 +237,10 @@ public func kk_instant_plus_duration(_ instantRaw: Int, _ durationRaw: Int) -> I
     let addedSec = runtimeDurationWholeValue(from: durationRaw, unitScale: 1_000_000_000)
     let addedNano = Int32(runtimeDurationNanosecondsComponent(from: durationRaw))
     let result = RuntimeInstantBox(
-        epochSeconds: saturatingAdd(ibox.epochSeconds, addedSec),
+        epochSeconds: runtimeSaturatingAdd(ibox.epochSeconds, addedSec),
         nanoOfSecond: ibox.nanoOfSecond + addedNano
     )
-    return registerRuntimeInstantBox(result)
+    return registerRuntimeInstantArithmeticResult(result)
 }
 
 @_cdecl("kk_instant_minus_duration")
@@ -258,10 +252,10 @@ public func kk_instant_minus_duration(_ instantRaw: Int, _ durationRaw: Int) -> 
     let subSec = runtimeDurationWholeValue(from: durationRaw, unitScale: 1_000_000_000)
     let subNano = Int32(runtimeDurationNanosecondsComponent(from: durationRaw))
     let result = RuntimeInstantBox(
-        epochSeconds: saturatingAdd(ibox.epochSeconds, subSec == Int64.min ? Int64.max : -subSec),
+        epochSeconds: runtimeSaturatingAdd(ibox.epochSeconds, subSec == Int64.min ? Int64.max : -subSec),
         nanoOfSecond: ibox.nanoOfSecond - subNano
     )
-    return registerRuntimeInstantBox(result)
+    return registerRuntimeInstantArithmeticResult(result)
 }
 
 @_cdecl("kk_instant_compare")
@@ -292,7 +286,7 @@ public func kk_instant_until(_ fromRaw: Int, _ toRaw: Int) -> Int {
     else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_instant_until received invalid Instant handle")
     }
-    let secDiff = saturatingAdd(toBox.epochSeconds, -fromBox.epochSeconds)
+    let secDiff = runtimeSaturatingAdd(toBox.epochSeconds, -fromBox.epochSeconds)
     let nanoDiff = Int64(toBox.nanoOfSecond) - Int64(fromBox.nanoOfSecond)
     return runtimeDurationAddingFiniteOffset(kk_duration_toDuration_long(Int(secDiff), 3), kk_duration_toDuration_long(Int(nanoDiff), 0))
 }
