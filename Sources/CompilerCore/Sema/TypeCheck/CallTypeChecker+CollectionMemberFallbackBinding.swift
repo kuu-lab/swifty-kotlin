@@ -873,7 +873,7 @@ extension CallTypeChecker {
                 continue
             }
             let memberFQName = ownerSymbol.fqName + [memberName]
-            var allCandidates = sema.symbols.lookupAll(fqName: memberFQName).filter { candidate in
+            func isOwnedFunction(_ candidate: SymbolID) -> Bool {
                 guard let symbol = sema.symbols.symbol(candidate),
                       symbol.kind == .function,
                       sema.symbols.parentSymbol(for: candidate) == owner,
@@ -883,13 +883,9 @@ extension CallTypeChecker {
                 }
                 return true
             }
+            var allCandidates = sema.symbols.lookupAll(fqName: memberFQName).filter(isOwnedFunction)
             for candidate in sema.symbols.lookupByShortName(memberName) {
-                guard !allCandidates.contains(candidate),
-                      let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      sema.symbols.parentSymbol(for: candidate) == owner,
-                      sema.symbols.functionSignature(for: candidate) != nil
-                else {
+                guard !allCandidates.contains(candidate), isOwnedFunction(candidate) else {
                     continue
                 }
                 allCandidates.append(candidate)
