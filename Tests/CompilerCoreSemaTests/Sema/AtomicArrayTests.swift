@@ -2049,6 +2049,8 @@ struct JavaAtomicReferenceArraySourceTests {
         #expect(ctorSignature.classTypeParameterCount == 1)
 
         var physicalArities: [String: Int] = [:]
+        var checkedMembers: [SymbolID: SymbolID] = [:]
+        var delegateMembers: [SymbolID: String] = [:]
         let expected: [(String, [String])] = [
             ("loadAt", ["index"]), ("storeAt", ["index", "value"]),
             ("get", ["index"]), ("set", ["index", "value"]),
@@ -2092,8 +2094,28 @@ struct JavaAtomicReferenceArraySourceTests {
                 .filter { isUserSourceExpr($0, in: ctx) }
             #expect(!calls.isEmpty)
             #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
-            let link = try #require(symbols.externalLinkName(for: member))
-            physicalArities[link] = labels.count + 1
+            if hasBundledSource {
+                #expect(symbols.externalLinkName(for: member) == nil)
+                if name == "get" || name == "set" {
+                    delegateMembers[member] = name == "get" ? "loadAt" : "storeAt"
+                    continue
+                }
+                let rawName = "__kkAtomicRefArray" + name.prefix(1).uppercased() + name.dropFirst()
+                let raw = try #require(symbols.lookupAll(fqName: fqName + [ctx.interner.intern(rawName)]).first {
+                    symbols.symbol($0)?.kind == .function
+                })
+                #expect(symbols.parentSymbol(for: raw) == owner)
+                let rawSignature = try #require(symbols.functionSignature(for: raw))
+                #expect(rawSignature.parameterTypes == signature.parameterTypes)
+                #expect(rawSignature.returnType == signature.returnType)
+                #expect(rawSignature.classTypeParameterCount == 1)
+                let link = try #require(symbols.externalLinkName(for: raw))
+                physicalArities[link] = labels.count + 1
+                checkedMembers[member] = raw
+            } else {
+                let link = try #require(symbols.externalLinkName(for: member))
+                physicalArities[link] = labels.count + 1
+            }
         }
         for (name, alias, labels) in [
             ("getAndSet", "aliasSwap", ["index", "newValue"]),
@@ -2170,7 +2192,41 @@ struct JavaAtomicReferenceArraySourceTests {
             return true
         }
         #expect(constructionCalls.count == 1)
-        let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
+        let body: [KIRInstruction]
+        if hasBundledSource {
+            let check = try #require(symbols.lookupAll(fqName: fqName + [ctx.interner.intern("checkIndex")]).first {
+                symbols.symbol($0)?.kind == .function
+            })
+            let functions = findAllKIRFunctions(in: module)
+            var checkedBodies: [KIRInstruction] = []
+            for (member, raw) in checkedMembers {
+                let function = try #require(functions.first { $0.symbol == member })
+                let rawLink = try #require(symbols.externalLinkName(for: raw))
+                let checkPosition = try #require(function.body.firstIndex {
+                    guard case let .call(callee, _, _, _, canThrow, _, _, _) = $0 else { return false }
+                    return callee == check && canThrow
+                })
+                let rawPosition = try #require(function.body.firstIndex {
+                    guard case let .call(symbol, callee, _, _, _, _, _, _) = $0 else { return false }
+                    return (symbol.flatMap(symbols.externalLinkName(for:)) ?? ctx.interner.resolve(callee)) == rawLink
+                })
+                #expect(checkPosition < rawPosition)
+                checkedBodies.append(contentsOf: function.body)
+            }
+            for (member, targetName) in delegateMembers {
+                let target = try #require(symbols.lookupAll(fqName: fqName + [ctx.interner.intern(targetName)]).first {
+                    symbols.symbol($0)?.kind == .function
+                })
+                let function = try #require(functions.first { $0.symbol == member })
+                #expect(function.body.contains {
+                    guard case let .call(callee, _, _, _, canThrow, _, _, _) = $0 else { return false }
+                    return callee == target && canThrow
+                })
+            }
+            body = checkedBodies
+        } else {
+            body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
+        }
         var seen: Set<String> = []
         for instruction in body {
             guard case let .call(symbol, callee, args, _, canThrow, thrownResult, _, _) = instruction else { continue }
