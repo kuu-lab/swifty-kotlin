@@ -632,6 +632,7 @@ enum WasmRuntimeHelpers {
         "__kk_string_compareTo_member": 2,
         "__kk_string_intern": 1,
         "__kk_byteArray_toKString": 4,
+        "kk_atomic_ref_array_of": 1,
         "kk_atomic_ref_array_new": 1,
         "kk_atomic_ref_array_size": 1,
         "kk_atomic_ref_array_loadAt": 2,
@@ -2245,6 +2246,9 @@ enum WasmRuntimeHelpers {
              "__kk_atomic_bool_exchange", "__kk_atomic_bool_compareAndExchange":
             extraLocals = 1
             emitAtomicBooleanAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
+        case "kk_atomic_ref_array_of":
+            extraLocals = 2
+            emitAtomicReferenceArrayOfBody(&code, ctx: ctx)
         case "kk_atomic_ref_array_new":
             extraLocals = 2
             emitAtomicArrayNewBody(&code, ctx: ctx, word: .reference)

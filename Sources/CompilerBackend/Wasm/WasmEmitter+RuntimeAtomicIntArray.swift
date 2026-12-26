@@ -127,6 +127,80 @@ extension WasmRuntimeHelpers {
     code.localGet(box)
   }
 
+  /// Legacy factory snapshots existing generic Array<T> storage; the
+  /// source and atomic destination are independent even for identical handles.
+  static func emitAtomicReferenceArrayOfBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+    let count = 1
+    let result = 2
+
+    func returnEmpty() {
+      code.i64Const(0)
+      emitHelperCall(&code, ctx: ctx, "kk_atomic_ref_array_new", 1)
+      code.op(WasmOpcode.return)
+    }
+
+    code.globalGet(ctx.heapGlobal)
+    code.op(WasmOpcode.i64Eqz)
+    code.openIf()
+    returnEmpty()
+    code.end()
+    code.localGet(0)
+    code.globalGet(ctx.dataEndGlobal)
+    code.i64Const(16)
+    code.op(WasmOpcode.i64Add)
+    code.op(WasmOpcode.i64LtU)
+    code.localGet(0)
+    code.globalGet(ctx.heapGlobal)
+    code.op(WasmOpcode.i64GtU)
+    code.op(WasmOpcode.i32Or)
+    code.localGet(0)
+    code.i64Const(7)
+    code.op(WasmOpcode.i64And)
+    code.i64Truthy()
+    code.op(WasmOpcode.i32Or)
+    code.openIf()
+    returnEmpty()
+    code.end()
+    emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+    code.localTee(count)
+    code.i64Const(L.arrayTypeID)
+    code.op(WasmOpcode.i64Ne)
+    code.localGet(count)
+    code.i64Const(stableNominalTypeID("kotlin.Array"))
+    code.op(WasmOpcode.i64Ne)
+    code.op(WasmOpcode.i32And)
+    code.openIf()
+    returnEmpty()
+    code.end()
+    emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+    code.localTee(count)
+    code.globalGet(ctx.heapGlobal)
+    code.localGet(0)
+    code.op(WasmOpcode.i64Sub)
+    code.i64Const(3)
+    code.op(WasmOpcode.i64ShrU)
+    code.op(WasmOpcode.i64GtU)
+    code.openIf()
+    returnEmpty()
+    code.end()
+
+    code.localGet(count)
+    emitHelperCall(&code, ctx: ctx, "kk_atomic_ref_array_new", 1)
+    code.localSet(result)
+    emitAddress(&code, baseLocal: result, byteOffset: 16)
+    code.localGet(0)
+    code.op(WasmOpcode.i32WrapI64)
+    code.localGet(count)
+    code.op(WasmOpcode.i32WrapI64)
+    code.i32Const(8)
+    code.op(WasmOpcode.i32Mul)
+    code.op(WasmOpcode.truncSatPrefix)
+    code.u(WasmOpcode.memoryCopySubopcode)
+    code.u(0)
+    code.u(0)
+    code.localGet(result)
+  }
+
   static func emitAtomicArrayAccessBody(
     _ code: inout WasmCode, ctx: WasmModuleContext, name: String, argumentCount: Int,
     word: AtomicArrayWord
