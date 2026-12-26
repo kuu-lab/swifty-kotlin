@@ -805,7 +805,7 @@ struct TypeCheckDelegateCoverageTests {
     }
 }
 
-private struct TypeCheckFixture {
+struct TypeCheckFixture {
     let interner: StringInterner
     let diagnostics: DiagnosticEngine
     let symbols: SymbolTable
@@ -845,7 +845,7 @@ private struct TypeCheckFixture {
     }
 }
 
-private func makeTypeCheckFixture(sourceManager: SourceManager? = nil) -> TypeCheckFixture {
+func makeTypeCheckFixture(sourceManager: SourceManager? = nil) -> TypeCheckFixture {
     let interner = StringInterner()
     let diagnostics = DiagnosticEngine()
     let symbols = SymbolTable()

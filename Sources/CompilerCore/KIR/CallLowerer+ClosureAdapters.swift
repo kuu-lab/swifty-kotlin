@@ -332,6 +332,32 @@ extension CallLowerer {
         return [fnPtrExpr, envPtrExpr]
     }
 
+    /// BufferedReader's native callbacks use an explicit closure ABI.
+    /// Expand known raw callable metadata while it is still available.
+    /// Boxed and opaque values retain their normal runtime dispatch: the
+    /// reader bridge's invocation helper resolves such values itself.
+    func adaptBufferedReaderRuntimeCallback(
+        callee: InternedString,
+        sourceArgExprs: [ExprID],
+        arguments: inout [KIRExprID],
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) {
+        guard callee == interner.intern("__kk_buffered_reader_useLines")
+                || callee == interner.intern("__kk_buffered_reader_forEachLine"),
+              sourceArgExprs.count == 1, arguments.count == 2,
+              let info = driver.ctx.callableValueInfo(for: arguments[1]),
+              !info.isFunctionValueBox
+        else { return }
+        let callback = makeCollectionHOFExpandedArguments(
+            loweredArgID: arguments[1], argExprID: sourceArgExprs[0],
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
+        arguments = [arguments[0]] + callback
+    }
+
     private func makeClosureRawArgument(
         callableInfo: KIRCallableValueInfo?,
         sema: SemaModule,
@@ -1333,11 +1359,9 @@ extension CallLowerer {
             return [loweredArguments[0], loweredArguments[1], fnPtrExpr, envPtrExpr]
         }
 
-        let legacyNames: Set = ["__kk_sequence_generate"]
-        if legacyNames.contains(externalLinkName), loweredArguments.count == 2 {
+        if externalLinkName == "__kk_sequence_generate", loweredArguments.count == 2 {
             var seedArgument = loweredArguments[0]
-            if externalLinkName == "__kk_sequence_generate",
-               let seedCallableInfo = driver.ctx.callableValueInfo(for: loweredArguments[0]),
+            if let seedCallableInfo = driver.ctx.callableValueInfo(for: loweredArguments[0]),
                let seedFunctionType = sema.bindings.exprTypes[originalArgs[0].expr],
                case let .functionType(functionType) = sema.types.kind(of: sema.types.makeNonNullable(seedFunctionType)),
                functionType.params.isEmpty
@@ -1354,40 +1378,15 @@ extension CallLowerer {
                 seedArgument = seedResult
             }
 
-            var finalArgs = [seedArgument]
-            if externalLinkName == "__kk_sequence_generate" {
-                let expanded = expandGenerateSequenceNextFunction(
-                    loweredArgID: loweredArguments[1],
-                    argExprID: originalArgs[1].expr,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                )
-                finalArgs.append(expanded.fnPtr)
-                finalArgs.append(expanded.closureRaw)
-            } else {
-                // Multi-capture lambdas (>= 2 captures) must be packed into a
-                // closure object here, matching the (closureRaw, ...) ABI that
-                // LambdaLowerer generates for these collection-HOF-marked
-                // lambdas. Forwarding captureArguments.first directly hands the
-                // lambda body a raw capture value instead of a closure object,
-                // which it then misreads via kk_array_get_inbounds — wrong
-                // values for small offsets, out-of-bounds crashes for larger
-                // ones.
-                let callableInfo = sema.bindings.isCollectionHOFLambdaExpr(originalArgs[1].expr)
-                    ? driver.ctx.callableValueInfo(for: loweredArguments[1])
-                    : nil
-                finalArgs.append(loweredArguments[1])
-                finalArgs.append(makeClosureRawOrBoxedArgument(
-                    callableInfo: callableInfo,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                ))
-            }
-            return finalArgs
+            let expanded = expandGenerateSequenceNextFunction(
+                loweredArgID: loweredArguments[1],
+                argExprID: originalArgs[1].expr,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                instructions: &instructions
+            )
+            return [seedArgument, expanded.fnPtr, expanded.closureRaw]
         }
 
         let ioCallbacks: (count: Int, rangeIndex: Int)?
