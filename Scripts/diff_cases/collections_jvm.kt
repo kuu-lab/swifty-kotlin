@@ -35,6 +35,25 @@ private fun caseMapFilterDestinations() {
     println("${mapFilterDestinationNonLocal(linkedMapOf(1 to "one", 2 to null, 3 to "three"), nonLocal)}:$nonLocal")
 }
 
+private class MapTransformCapacityObserved(
+    private val backing: Map<Int, String?>,
+    private val reportedSize: Int,
+    private val failSize: Boolean
+) : Map<Int, String?> by backing {
+    val trace = mutableListOf<String>()
+    override val size: Int
+        get() {
+            trace.add("size")
+            if (failSize) error("size failed")
+            return reportedSize
+        }
+    override val entries: Set<Map.Entry<Int, String?>>
+        get() {
+            trace.add("entries")
+            return backing.entries
+        }
+}
+
 private fun caseDeclaredMapEntryMapOnJVM() {
     val values: Map<out Int, String?> = mapOf(1 to "one", -2 to null, 11 to "eleven")
     var calls = 0
@@ -43,6 +62,25 @@ private fun caseDeclaredMapEntryMapOnJVM() {
         if (key > 0) value?.length else null
     }))
     println(calls)
+    for (reportedSize in listOf(0, 1, 3, -1)) {
+        val observed = MapTransformCapacityObserved(linkedMapOf(1 to "one", 2 to null), reportedSize, false)
+        try {
+            println(observed.map { entry ->
+                observed.trace.add("callback:${entry.key}")
+                entry.value?.length
+            })
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        }
+        println(observed.trace)
+    }
+    val throwing = MapTransformCapacityObserved(emptyMap(), 0, true)
+    try {
+        throwing.map { error("unexpected callback") }
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+    println(throwing.trace)
 }
 
 private fun firstNegativeMapKeyFromInlineMap(): Int {
