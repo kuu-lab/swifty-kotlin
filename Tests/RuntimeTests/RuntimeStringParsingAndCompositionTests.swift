@@ -64,6 +64,81 @@ struct RuntimeStringJVMEdgeCaseTests {
         #expect(thrown != 0)
     }
 
+    @Test func throwingSignedIntegerBridgesPreserveBoundsAndDiagnostics() {
+        let valid: [(String, Int, Int?, Int?)] = [
+            ("-2147483648", 10, Int(Int32.min), Int(Int32.min)),
+            ("2147483647", 10, Int(Int32.max), Int(Int32.max)),
+            ("-9223372036854775808", 10, nil, Int.min),
+            ("9223372036854775807", 10, nil, Int.max),
+            ("+１２３", 10, 123, 123),
+            ("-80000000", 16, Int(Int32.min), Int(Int32.min)),
+            ("7fffffff", 16, Int(Int32.max), Int(Int32.max)),
+            ("-8000000000000000", 16, nil, Int.min),
+            ("7fffffffffffffff", 16, nil, Int.max),
+            ("zz", 36, 1295, 1295),
+            ("-101", 2, -5, -5),
+            ("ＡＢ", 16, 171, 171),
+        ]
+        func check(_ actual: Int, _ thrown: Int, _ expected: Int?, _ message: String) {
+            if let expected {
+                #expect(actual == expected)
+                #expect(thrown == 0)
+            } else {
+                #expect(actual == 0)
+                #expect(thrown != 0)
+                #expect(Runtime.runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.NumberFormatException")
+                #expect(Runtime.runtimeThrowableBox(from: thrown)?.message == message)
+            }
+        }
+        for (text, radix, expectedInt, expectedLong) in valid {
+            let raw = makeString(text)
+            let message = radix == 10 ? "For input string: \"\(text)\"" : "For input string: \"\(text)\" under radix \(radix)"
+            var thrown = -1
+            let intResult = __kk_string_toInt_radix(raw, radix, &thrown)
+            check(intResult, thrown, expectedInt, message)
+            thrown = -1
+            let longResult = __kk_string_toLong_radix(raw, radix, &thrown)
+            check(longResult, thrown, expectedLong, message)
+            if radix == 10 {
+                thrown = -1
+                let decimalInt = __kk_string_toInt(raw, &thrown)
+                check(decimalInt, thrown, expectedInt, message)
+                thrown = -1
+                let decimalLong = __kk_string_toLong(raw, &thrown)
+                check(decimalLong, thrown, expectedLong, message)
+            }
+        }
+        for (text, radix) in [("", 10), ("+", 10), (" 1", 10), ("12", 2), ("8000000000000000", 16)] {
+            let raw = makeString(text)
+            let message = radix == 10 ? "For input string: \"\(text)\"" : "For input string: \"\(text)\" under radix \(radix)"
+            var thrown = -1
+            let intResult = __kk_string_toInt_radix(raw, radix, &thrown)
+            check(intResult, thrown, nil, message)
+            thrown = -1
+            let longResult = __kk_string_toLong_radix(raw, radix, &thrown)
+            check(longResult, thrown, nil, message)
+            if radix == 10 {
+                thrown = -1
+                let decimalInt = __kk_string_toInt(raw, &thrown)
+                check(decimalInt, thrown, nil, message)
+                thrown = -1
+                let decimalLong = __kk_string_toLong(raw, &thrown)
+                check(decimalLong, thrown, nil, message)
+            }
+        }
+        for radix in [1, 37] {
+            let raw = makeString("+")
+            var thrown = -1
+            #expect(__kk_string_toInt_radix(raw, radix, &thrown) == 0)
+            #expect(Runtime.runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
+            #expect(Runtime.runtimeThrowableBox(from: thrown)?.message == "radix \(radix) was not in valid range 2..36")
+            thrown = -1
+            #expect(__kk_string_toLong_radix(raw, radix, &thrown) == 0)
+            #expect(Runtime.runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
+            #expect(Runtime.runtimeThrowableBox(from: thrown)?.message == "radix \(radix) was not in valid range 2..36")
+        }
+    }
+
     // MARK: floating parsing
 
     private func doubleOrNull(_ text: String) -> Double? {

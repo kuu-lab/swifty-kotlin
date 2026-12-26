@@ -55,9 +55,8 @@ private def encodeRow : ParserProofs.JVMAnnotationArgumentMapping.Row → List U
   | .valid parameter => [1, UInt64.ofNat parameter, 0]
   | .invalid parameter reason => [0, UInt64.ofNat parameter, reasonCode reason]
 
-private def encodeRows : List ParserProofs.JVMAnnotationArgumentMapping.Row → List UInt64
-  | [] => []
-  | row :: rest => encodeRow row ++ encodeRows rest
+private def encodeRows (rows : List ParserProofs.JVMAnnotationArgumentMapping.Row) : List UInt64 :=
+  rows.flatMap encodeRow
 
 -- @describe word ParserProofs.Runtime.JVMAnnotationArgumentMapping.run
 def run (input : ScanInput) : ScanResult :=

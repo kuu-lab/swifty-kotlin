@@ -222,6 +222,66 @@ extension LeanParser {
         let isSuffixStart: Bool
     }
 
+    // Plain token words and the two explicit increment/decrement words do not
+    // decode to the label class. Their dispatch is independent of lookahead.
+    // Label words have the same Lean token class; one canonical representative
+    // per such word is sufficient for a finite lookahead table. These are the
+    // token classes in FrontendOperators.pfDecode and pfDispatchTokens.
+    private static let postfixPlainMax = UInt64(TokenCode.suspendModifier.rawValue)
+    private static let postfixPlainWords = Array(0 ... postfixPlainMax) + [2001, 2002]
+    private static let postfixLabelLookaheadWords = postfixPlainWords + [1024]
+
+    private static func buildPostfixDispatchTable(_ inputs: [PostfixDispatchInput]) -> [PostfixSuffixDispatch]? {
+        guard let results = runWordBatch(inputs) else { return nil }
+        var table: [PostfixSuffixDispatch] = []
+        table.reserveCapacity(results.count)
+        for result in results {
+            guard let action = PostfixSuffixAction(rawValue: result.action), result.suffixStart <= 1 else { return nil }
+            table.append(PostfixSuffixDispatch(action: action, isSuffixStart: result.suffixStart == 1))
+        }
+        return table
+    }
+
+    private static let postfixPlainDispatchTable = buildPostfixDispatchTable(postfixPlainWords.map {
+        PostfixDispatchInput(current: $0, next: UInt64(TokenCode.nonToken.rawValue), third: UInt64(TokenCode.nonToken.rawValue))
+    })
+
+    // Initialized only when a label requires lookahead; at current token-code
+    // width the single generated batch has 95 × 95 rows.
+    private static let postfixLabelDispatchTable = buildPostfixDispatchTable(postfixLabelLookaheadWords.flatMap { next in
+        postfixLabelLookaheadWords.map { third in
+            PostfixDispatchInput(current: 1024, next: next, third: third)
+        }
+    })
+
+    private static func postfixPlainIndex(_ word: UInt64) -> Int? {
+        if word <= postfixPlainMax { return Int(word) }
+        if word == 2001 || word == 2002 { return Int(postfixPlainMax) + Int(word - 2000) }
+        return nil
+    }
+
+    private static func isPostfixLabelWord(_ word: UInt64) -> Bool {
+        word >= 1024 && word <= 1024 + postfixPlainMax
+    }
+
+    private static func postfixLabelLookaheadIndex(_ word: UInt64) -> Int? {
+        if isPostfixLabelWord(word) { return postfixPlainWords.count }
+        return postfixPlainIndex(word)
+    }
+
+    private static func cachedPostfixDispatch(currentWord: UInt64) -> PostfixSuffixDispatch? {
+        guard let index = postfixPlainIndex(currentWord) else { return nil }
+        return postfixPlainDispatchTable?[index]
+    }
+
+    private static func cachedPostfixLabelDispatch(currentWord: UInt64, nextWord: UInt64, thirdWord: UInt64) -> PostfixSuffixDispatch? {
+        guard isPostfixLabelWord(currentWord),
+              let next = postfixLabelLookaheadIndex(nextWord),
+              let third = postfixLabelLookaheadIndex(thirdWord) else { return nil }
+        return postfixLabelDispatchTable?[next * postfixLabelLookaheadWords.count + third]
+    }
+
+
     /// Runs the Lean postfix-loop token dispatch for up to three lookahead
     /// tokens. Missing lookahead is encoded as `nonToken` by the caller-side
     /// feature encoding before crossing the FFI boundary.
@@ -232,10 +292,15 @@ extension LeanParser {
         diagnostics: DiagnosticEngine?,
         range: SourceRange?
     ) -> PostfixSuffixDispatch {
+        let currentWord = postfixDispatchWord(current)
+        if let cached = cachedPostfixDispatch(currentWord: currentWord) { return cached }
+        let nextWord = postfixDispatchWord(next)
+        let thirdWord = postfixDispatchWord(third)
+        if let cached = cachedPostfixLabelDispatch(currentWord: currentWord, nextWord: nextWord, thirdWord: thirdWord) {
+            return cached
+        }
         guard let result = runWordBatch([PostfixDispatchInput(
-            current: postfixDispatchWord(current),
-            next: postfixDispatchWord(next),
-            third: postfixDispatchWord(third)
+            current: currentWord, next: nextWord, third: thirdWord
         )])?.first,
               let action = PostfixSuffixAction(rawValue: result.action),
               result.suffixStart <= 1

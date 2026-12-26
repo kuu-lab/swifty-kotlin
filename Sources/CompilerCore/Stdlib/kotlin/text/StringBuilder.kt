@@ -42,11 +42,7 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
     }
 
     fun getChars(srcBegin: Int, srcEnd: Int, dst: CharArray?, dstBegin: Int) {
-        if (srcBegin < 0 || srcEnd < srcBegin || srcEnd > length) {
-            throw java.lang.StringIndexOutOfBoundsException(
-                "Range [$srcBegin, $srcEnd) out of bounds for length $length"
-            )
-        }
+        checkRange(srcBegin, srcEnd)
         if (dst == null) {
             throw NullPointerException("Cannot read the array length because \"dst\" is null")
         }
@@ -513,12 +509,7 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
     fun insertRange(index: Int, value: CharSequence, startIndex: Int, endIndex: Int): StringBuilder {
         // JVM checks the insertion index (StringIndexOutOfBoundsException)
         // before the source range (IndexOutOfBoundsException).
-        val builderLength = count
-        if (index < 0 || index > builderLength) {
-            throw java.lang.StringIndexOutOfBoundsException(
-                "Range [$index, $builderLength) out of bounds for length $builderLength"
-            )
-        }
+        checkInsertIndex(index)
         val sourceLength = value.length
         if (startIndex < 0 || startIndex > sourceLength || endIndex < startIndex || endIndex > sourceLength) {
             throw IndexOutOfBoundsException(
@@ -530,12 +521,7 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
     }
 
     fun insertRange(index: Int, value: CharArray, startIndex: Int, endIndex: Int): StringBuilder {
-        val builderLength = count
-        if (index < 0 || index > builderLength) {
-            throw java.lang.StringIndexOutOfBoundsException(
-                "Range [$index, $builderLength) out of bounds for length $builderLength"
-            )
-        }
+        checkInsertIndex(index)
         if (startIndex < 0 || startIndex > value.size || endIndex < startIndex || endIndex > value.size) {
             throw java.lang.StringIndexOutOfBoundsException(
                 "Range [$startIndex, $endIndex) out of bounds for length ${value.size}"
@@ -601,23 +587,10 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
         count = newLength
     }
 
-    fun substring(startIndex: Int): String {
-        val builderLength = count
-        if (startIndex < 0 || startIndex > builderLength) {
-            throw java.lang.StringIndexOutOfBoundsException(
-                "Range [$startIndex, $builderLength) out of bounds for length $builderLength"
-            )
-        }
-        return copyToString(startIndex, builderLength)
-    }
+    fun substring(startIndex: Int): String = substring(startIndex, count)
 
     fun substring(startIndex: Int, endIndex: Int): String {
-        val builderLength = count
-        if (startIndex < 0 || startIndex > builderLength || endIndex < startIndex || endIndex > builderLength) {
-            throw java.lang.StringIndexOutOfBoundsException(
-                "Range [$startIndex, $endIndex) out of bounds for length $builderLength"
-            )
-        }
+        checkRange(startIndex, endIndex)
         return copyToString(startIndex, endIndex)
     }
 
@@ -627,12 +600,7 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
         startIndex: Int = 0,
         endIndex: Int = this.length
     ): Unit {
-        val builderLength = count
-        if (startIndex < 0 || startIndex > builderLength || endIndex < startIndex || endIndex > builderLength) {
-            throw java.lang.StringIndexOutOfBoundsException(
-                "Range [$startIndex, $endIndex) out of bounds for length $builderLength"
-            )
-        }
+        checkRange(startIndex, endIndex)
         val copied = endIndex - startIndex
         if (destinationOffset < 0 || destinationOffset > destination.size - copied) {
             throw IndexOutOfBoundsException(
@@ -643,10 +611,10 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
     }
 
     fun setRange(startIndex: Int, endIndex: Int, value: String): StringBuilder =
-        replaceString(startIndex, endIndex, value, true)
+        replaceString(startIndex, endIndex, value)
 
     fun replace(start: Int, end: Int, str: String): StringBuilder =
-        replaceString(start, end, str, true)
+        replaceString(start, end, str)
 
     fun setCharAt(index: Int, value: Char): Unit {
         checkElementIndex(index)
@@ -709,10 +677,10 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
         return this
     }
 
-    private fun replaceString(startIndex: Int, endIndex: Int, value: String, clampEnd: Boolean): StringBuilder {
+    private fun replaceString(startIndex: Int, endIndex: Int, value: String): StringBuilder {
         val builderLength = count
-        val effectiveEnd = if (clampEnd && endIndex > builderLength) builderLength else endIndex
-        if (startIndex < 0 || effectiveEnd < startIndex || effectiveEnd > builderLength) {
+        val effectiveEnd = if (endIndex > builderLength) builderLength else endIndex
+        if (startIndex < 0 || effectiveEnd < startIndex) {
             throw java.lang.StringIndexOutOfBoundsException(
                 "Range [$startIndex, $effectiveEnd) out of bounds for length $builderLength"
             )
@@ -775,6 +743,15 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
     private fun copyToString(startIndex: Int, endIndex: Int): String {
         if (startIndex == endIndex) return ""
         return __kk_chararray_range_to_string(buffer, startIndex, endIndex)
+    }
+
+    private fun checkRange(startIndex: Int, endIndex: Int) {
+        val builderLength = count
+        if (startIndex < 0 || endIndex < startIndex || endIndex > builderLength) {
+            throw java.lang.StringIndexOutOfBoundsException(
+                "Range [$startIndex, $endIndex) out of bounds for length $builderLength"
+            )
+        }
     }
 
     private fun checkInsertIndex(index: Int) {

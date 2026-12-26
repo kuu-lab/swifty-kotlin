@@ -25,3 +25,9 @@ public fun String.trimEnd(vararg chars: Char): String {
     while (end > 0 && containsChar(chars, this[end - 1])) end--
     return __jvmSubstring(this, 0, end)
 }
+
+public fun CharSequence.trim(vararg chars: Char): CharSequence = trim { containsChar(chars, it) }
+
+public fun CharSequence.trimStart(vararg chars: Char): CharSequence = trimStart { containsChar(chars, it) }
+
+public fun CharSequence.trimEnd(vararg chars: Char): CharSequence = trimEnd { containsChar(chars, it) }
