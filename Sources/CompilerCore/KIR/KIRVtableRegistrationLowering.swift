@@ -293,29 +293,29 @@ func appendObjectVtableMethodRegistrations<C: RangeReplaceableCollection>(
         interner: interner,
         instructions: &instructions
     )
-    appendObjectAnyEqualsOverrideRegistration(
-        objectValue: objectValue,
-        nominalSymbol: nominalSymbol,
-        sema: sema,
-        cache: cache,
-        arena: arena,
-        interner: interner,
+    appendObjectAnyOverrideRegistration(
+        objectValue: objectValue, nominalSymbol: nominalSymbol,
+        memberName: "equals", parameterCount: 1, returnType: sema.types.booleanType,
+        registrationName: "kk_object_register_equals_override",
+        sema: sema, cache: cache, arena: arena, interner: interner,
         instructions: &instructions
     )
-    appendObjectAnyHashCodeOverrideRegistration(
-        objectValue: objectValue,
-        nominalSymbol: nominalSymbol,
-        sema: sema,
-        cache: cache,
-        arena: arena,
-        interner: interner,
+    appendObjectAnyOverrideRegistration(
+        objectValue: objectValue, nominalSymbol: nominalSymbol,
+        memberName: "hashCode", parameterCount: 0, returnType: sema.types.intType,
+        registrationName: "kk_object_register_hashcode_override",
+        sema: sema, cache: cache, arena: arena, interner: interner,
         instructions: &instructions
     )
 }
 
-private func appendObjectAnyHashCodeOverrideRegistration<C: RangeReplaceableCollection>(
+private func appendObjectAnyOverrideRegistration<C: RangeReplaceableCollection>(
     objectValue: KIRExprID,
     nominalSymbol: SymbolID,
+    memberName: String,
+    parameterCount: Int,
+    returnType: TypeID,
+    registrationName: String,
     sema: SemaModule,
     cache: KIRNominalDispatchCache,
     arena: KIRArena,
@@ -324,23 +324,23 @@ private func appendObjectAnyHashCodeOverrideRegistration<C: RangeReplaceableColl
 ) where C.Element == KIRInstruction {
     let anyFQName = [interner.intern("kotlin"), interner.intern("Any")]
     guard let anySymbol = sema.symbols.lookup(fqName: anyFQName),
-          let anyHashCode = sema.symbols.lookupAll(
-              fqName: anyFQName + [interner.intern("hashCode")]
+          let anyMember = sema.symbols.lookupAll(
+              fqName: anyFQName + [interner.intern(memberName)]
           ).first(where: { sema.symbols.parentSymbol(for: $0) == anySymbol })
     else {
         return
     }
     let implementation = cache.itableImplementation(
-        for: anyHashCode,
+        for: anyMember,
         in: nominalSymbol,
         sema: sema,
         interner: interner
     )
-    guard implementation != anyHashCode,
+    guard implementation != anyMember,
           sema.symbols.symbol(implementation)?.flags.contains(.overrideMember) == true,
           let signature = sema.symbols.functionSignature(for: implementation),
-          signature.parameterTypes.isEmpty,
-          signature.returnType == sema.types.intType
+          signature.parameterTypes.count == parameterCount,
+          signature.returnType == returnType
     else {
         return
     }
@@ -350,51 +350,7 @@ private func appendObjectAnyHashCodeOverrideRegistration<C: RangeReplaceableColl
     instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(implementation)))
     let registerResult = arena.appendTemporary(type: intType)
     instructions.append(.call(
-        callee: interner.intern("kk_object_register_hashcode_override"),
-        arguments: [objectValue, methodFnExpr],
-        result: registerResult,
-        canThrow: false
-    ))
-}
-
-private func appendObjectAnyEqualsOverrideRegistration<C: RangeReplaceableCollection>(
-    objectValue: KIRExprID,
-    nominalSymbol: SymbolID,
-    sema: SemaModule,
-    cache: KIRNominalDispatchCache,
-    arena: KIRArena,
-    interner: StringInterner,
-    instructions: inout C
-) where C.Element == KIRInstruction {
-    let anyFQName = [interner.intern("kotlin"), interner.intern("Any")]
-    guard let anySymbol = sema.symbols.lookup(fqName: anyFQName),
-          let anyEquals = sema.symbols.lookupAll(
-              fqName: anyFQName + [interner.intern("equals")]
-          ).first(where: { sema.symbols.parentSymbol(for: $0) == anySymbol })
-    else {
-        return
-    }
-    let implementation = cache.itableImplementation(
-        for: anyEquals,
-        in: nominalSymbol,
-        sema: sema,
-        interner: interner
-    )
-    guard implementation != anyEquals,
-          sema.symbols.symbol(implementation)?.flags.contains(.overrideMember) == true,
-          let signature = sema.symbols.functionSignature(for: implementation),
-          signature.parameterTypes.count == 1,
-          signature.returnType == sema.types.booleanType
-    else {
-        return
-    }
-
-    let intType = sema.types.intType
-    let methodFnExpr = arena.appendExpr(.symbolRef(implementation), type: intType)
-    instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(implementation)))
-    let registerResult = arena.appendTemporary(type: intType)
-    instructions.append(.call(
-        callee: interner.intern("kk_object_register_equals_override"),
+        callee: interner.intern(registrationName),
         arguments: [objectValue, methodFnExpr],
         result: registerResult,
         canThrow: false

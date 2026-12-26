@@ -18,6 +18,22 @@ public class AtomicLong {
     @KsSymbolName("__kk_atomic_long_exchange")
     public external fun exchange(new: Long): Long
 
+    public fun getAndUpdate(transform: (Long) -> Long): Long {
+        while (true) {
+            val old = load()
+            val newValue = transform(old)
+            if (compareAndSet(old, newValue)) return old
+        }
+    }
+
+    public fun updateAndGet(transform: (Long) -> Long): Long {
+        while (true) {
+            val old = load()
+            val newValue = transform(old)
+            if (compareAndSet(old, newValue)) return newValue
+        }
+    }
+
     @KsSymbolName("__kk_atomic_long_load")
     public external fun get(): Long
 
@@ -33,6 +49,22 @@ public class AtomicLong {
     @KsSymbolName("__kk_atomic_long_compareAndExchange")
     public external fun compareAndExchange(expect: Long, update: Long): Long
 
+    public fun getAndAccumulate(x: Long, accumulator: (Long, Long) -> Long): Long {
+        while (true) {
+            val old = load()
+            val newValue = accumulator(old, x)
+            if (compareAndSet(old, newValue)) return old
+        }
+    }
+
+    public fun accumulateAndGet(x: Long, accumulator: (Long, Long) -> Long): Long {
+        while (true) {
+            val old = load()
+            val newValue = accumulator(old, x)
+            if (compareAndSet(old, newValue)) return newValue
+        }
+    }
+
     @KsSymbolName("__kk_atomic_long_fetchAndAdd")
     public external fun fetchAndAdd(delta: Long): Long
 
@@ -44,6 +76,11 @@ public class AtomicLong {
 
     @KsSymbolName("__kk_atomic_long_addAndFetch")
     public external fun addAndGet(delta: Long): Long
+
+    public fun lazySet(newValue: Long): Unit = store(newValue)
+
+    public fun weakCompareAndSet(expect: Long, update: Long): Boolean =
+        compareAndSet(expect, update)
 
     @KsSymbolName("__kk_atomic_long_fetchAndIncrement")
     public external fun fetchAndIncrement(): Long

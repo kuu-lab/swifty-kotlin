@@ -13,37 +13,6 @@ public fun <T> Array<out T>.drop(n: Int): List<T> = asList().drop(n)
 
 public fun <T> Array<out T>.dropLast(n: Int): List<T> = asList().dropLast(n)
 
-public inline fun <T> Array<out T>.takeWhile(predicate: (T) -> Boolean): List<T> {
-    val result = mutableListOf<T>()
-    for (element in this) {
-        if (!predicate(element)) break
-        result.add(element)
-    }
-    return result
-}
-
-public inline fun <T> Array<out T>.dropWhile(predicate: (T) -> Boolean): List<T> {
-    val result = mutableListOf<T>()
-    var dropping = true
-    for (element in this) {
-        if (dropping && predicate(element)) continue
-        dropping = false
-        result.add(element)
-    }
-    return result
-}
-
-// JVM `Array.slice` is `copyOfRange(start, endInclusive + 1).asList()`:
-// it materializes a copy (not a view) and its bounds errors come from the
-// copyOfRange checks.
-public fun <T> Array<out T>.slice(indices: IntRange): List<T> {
-    if (indices.isEmpty()) return emptyList()
-    @Suppress("UNCHECKED_CAST")
-    return (this as Array<T>).copyOfRange(indices.start, indices.endInclusive + 1).asList()
-}
-
-public fun <T> Array<out T>.slice(indices: Iterable<Int>): List<T> = asList().slice(indices)
-
 public fun <T> Array<out T>.elementAt(index: Int): T = this[index]
 
 public fun <T> Array<out T>.elementAtOrNull(index: Int): T? =
@@ -62,14 +31,4 @@ public fun <T> Array<T>.fill(element: T, fromIndex: Int = 0, toIndex: Int = size
 
 public fun <T> Array<out T>.random(): T = random(Random.Default)
 
-public fun <T> Array<out T>.random(random: Random): T {
-    if (size == 0) throw NoSuchElementException("Array is empty.")
-    return this[random.nextInt(size)]
-}
-
 public fun <T> Array<out T>.randomOrNull(): T? = randomOrNull(Random.Default)
-
-public fun <T> Array<out T>.randomOrNull(random: Random): T? {
-    if (size == 0) return null
-    return this[random.nextInt(size)]
-}
