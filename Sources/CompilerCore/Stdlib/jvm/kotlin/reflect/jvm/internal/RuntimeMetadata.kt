@@ -235,7 +235,7 @@ internal fun hasMethod(owner: Any, signature: String): Boolean {
         for (method in __jvmDeclaredMethods(current!!)) {
             if ((method as java.lang.reflect.Method).getName() + executableDescriptor(method) == signature) return true
         }
-        current = __jvmClassSuperclass(current!!)
+        current = (current!! as java.lang.Class<*>).getSuperclass()
     }
     return false
 }
@@ -245,7 +245,7 @@ internal fun findMethod(owner: Any, signature: String): Any {
         for (method in __jvmDeclaredMethods(current!!)) {
             if ((method as java.lang.reflect.Method).getName() + executableDescriptor(method) == signature) { __jvmSetAccessible(method, true); return method }
         }
-        current = __jvmClassSuperclass(current!!)
+        current = (current!! as java.lang.Class<*>).getSuperclass()
     }
     throw IllegalStateException("Missing reflected JVM method: $signature")
 }

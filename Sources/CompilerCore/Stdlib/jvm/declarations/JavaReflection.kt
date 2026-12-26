@@ -6,6 +6,10 @@ class Class<T> : java.lang.reflect.Type {
     val enumConstants: Array<T>? get() = null
     external fun isArray(): Boolean
     external fun isInterface(): Boolean
+    external fun getSuperclass(): Class<in T>?
+    external fun getGenericSuperclass(): java.lang.reflect.Type?
+    external fun getInterfaces(): Array<Class<*>>
+    external fun getGenericInterfaces(): Array<java.lang.reflect.Type>
     fun isInstance(value: Any?): Boolean = false
     fun isAssignableFrom(type: Class<*>): Boolean = false
     fun getDeclaredField(name: kotlin.String): java.lang.reflect.Field = null!!
