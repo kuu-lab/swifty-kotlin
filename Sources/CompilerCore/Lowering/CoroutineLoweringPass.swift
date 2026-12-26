@@ -188,7 +188,8 @@ final class CoroutineLoweringPass: LoweringPass {
         let suspendFunctionNames = Set(suspendFunctions.map(\.name))
         let identityPolicy = SuspendCallIdentityPolicy(
             symbolIdentityRequiredCallees: [suspendCoroutineUninterceptedOrReturnCallee],
-            ordinaryFunctionSymbols: ordinaryFunctionSymbols
+            ordinaryFunctionSymbols: ordinaryFunctionSymbols,
+            ordinarySourceMarkerCallees: [kxMiniYieldCallee]
         )
 
         var existingFunctionNames: Set<InternedString> = Set(module.arena.declarations.compactMap { decl in
