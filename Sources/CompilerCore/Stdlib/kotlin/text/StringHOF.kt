@@ -1036,23 +1036,6 @@ public fun CharSequence.maxWithOrNull(comparator: Comparator<in Char>): Char? {
     return max
 }
 
-public inline fun CharSequence.forEach(action: (Char) -> Unit): Unit {
-    // Read length and get through the CharSequence interface on every iteration.
-    var index = 0
-    while (index < this.length) {
-        action(this[index])
-        index++
-    }
-}
-
-public inline fun CharSequence.forEachIndexed(action: (index: Int, Char) -> Unit): Unit {
-    var index = 0
-    while (index < this.length) {
-        action(index, this[index])
-        index++
-    }
-}
-
 // KSP-1388: Keep the indexed walk in Kotlin so String, StringBuilder, and
 // user-defined CharSequence implementations use the interface's length/get
 // contract.

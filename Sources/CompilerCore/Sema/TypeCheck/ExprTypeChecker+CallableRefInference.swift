@@ -443,7 +443,7 @@ extension ExprTypeChecker {
             } else if let functionType = sema.types.nominalFunctionType(for: expectedType) {
                 expectedFunctionType = sema.types.make(.functionType(functionType))
                 expectedSamInterfaceType = nil
-            } else if let samFT = driver.helpers.samCallableReferenceFunctionType(for: expectedType, sema: sema) {
+            } else if let samFT = driver.helpers.samFunctionType(for: expectedType, sema: sema) {
                 expectedFunctionType = sema.types.make(.functionType(samFT))
                 expectedSamInterfaceType = expectedType
             } else {
@@ -661,19 +661,10 @@ extension ExprTypeChecker {
         if let effectiveReceiverType {
             let nonNullReceiver = sema.types.makeNonNullable(effectiveReceiverType)
             let memberLookupReceiver: TypeID
-            if effectiveReceiverType == sema.types.anyType,
-               member == interner.intern("toString"),
-               let anyClassSymbol = sema.types.anyClassSymbol
-            {
-                memberLookupReceiver = sema.types.make(.classType(ClassType(
-                    classSymbol: anyClassSymbol,
-                    args: [],
-                    nullability: .nonNull
-                )))
-            } else if member == interner.intern("invoke"),
-                      case let .functionType(functionType) = sema.types.kind(of: nonNullReceiver),
-                      !functionType.isCallableReference,
-                      functionType.contextReceivers.isEmpty
+            if member == interner.intern("invoke"),
+               case let .functionType(functionType) = sema.types.kind(of: nonNullReceiver),
+               !functionType.isCallableReference,
+               functionType.contextReceivers.isEmpty
             {
                 let inputTypes = (functionType.receiver.map { [$0] } ?? []) + functionType.params
                 let arity = inputTypes.count
@@ -795,12 +786,28 @@ extension ExprTypeChecker {
                 else {
                     return false
                 }
-                guard driver.callChecker.extensionSyntheticFallbackReceiverMatches(
-                    callSiteReceiver: nonNullReceiver,
+                let receiverMatches = driver.callChecker.extensionSyntheticFallbackReceiverMatches(
+                    callSiteReceiver: effectiveReceiverType,
                     declaredReceiver: declaredReceiver,
                     sema: sema
-                ) else {
-                    return false
+                )
+                if !receiverMatches {
+                    guard driver.helpers.nullableGenericCallableReferenceReceiver(
+                        actual: effectiveReceiverType, signature: signature,
+                        targetSymbol: symbolID, interner: interner, sema: sema
+                    ) != nil,
+                          driver.helpers.contextualCallableReferenceBinding(
+                              for: signature,
+                              targetSymbol: symbolID,
+                              bindReceiver: unboundClassType == nil,
+                              boundReceiver: unboundClassType == nil ? (symbolID, effectiveReceiverType) : nil,
+                              unboundReceiverType: unboundClassType,
+                              expectedFunctionType: nil,
+                              interner: interner,
+                              availableContextReceiverTypes: availableContextReceiverTypes,
+                              sema: sema
+                          ) != nil
+                    else { return false }
                 }
                 return receiverSatisfiesOwnTypeParameterBounds(
                     declaredReceiver: declaredReceiver,
@@ -877,7 +884,7 @@ extension ExprTypeChecker {
                         for: signature,
                         targetSymbol: symbol,
                         bindReceiver: unboundClassType == nil,
-                        boundReceiver: unboundClassType == nil ? (symbol, nonNullReceiver) : nil,
+                        boundReceiver: unboundClassType == nil ? (symbol, effectiveReceiverType) : nil,
                         unboundReceiverType: unboundClassType,
                         expectedFunctionType: expectedFunctionType,
                         interner: interner,
@@ -2003,7 +2010,7 @@ extension ExprTypeChecker {
                       let declaredReceiver = sema.symbols.functionSignature(for: symbolID)?.receiverType
                 else { return false }
                 return driver.callChecker.extensionSyntheticFallbackReceiverMatches(
-                    callSiteReceiver: nonNullReceiver,
+                    callSiteReceiver: effectiveReceiverType,
                     declaredReceiver: declaredReceiver,
                     sema: sema
                 )
@@ -2997,7 +3004,7 @@ extension ExprTypeChecker {
     ) {
         guard let expectedType,
               resultType == expectedType,
-              let samFunctionType = driver.helpers.samCallableReferenceFunctionType(for: expectedType, sema: sema)
+              let samFunctionType = driver.helpers.samFunctionType(for: expectedType, sema: sema)
         else {
             return
         }
@@ -3067,7 +3074,7 @@ extension ExprTypeChecker {
             }
             return expectedType
         }
-        if let samFunctionType = driver.helpers.samCallableReferenceFunctionType(for: expectedType, sema: sema) {
+        if let samFunctionType = driver.helpers.samFunctionType(for: expectedType, sema: sema) {
             let samFunctionTypeID = sema.types.make(.functionType(samFunctionType))
             if !sema.types.typeContainsAnyTypeParam(expectedType),
                isConcreteKPropertyReferenceShape(inferredType, sema: sema, interner: interner),
