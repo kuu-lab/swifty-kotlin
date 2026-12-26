@@ -193,6 +193,59 @@ struct BundledFlatMapArgumentLabelTests {
         }
     }
 
+    @Test(arguments: [
+        "fun bad(xs: List<Int>?, f: (Int) -> Iterable<Int>) = xs.flatMap(f)",
+        "fun <T: List<Int>?> bad(xs: T, f: (Int) -> Iterable<Int>) = xs.flatMap(f)",
+    ])
+    func nullableReceiverCannotAcquireNonNullBundledBinding(source: String) throws {
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let library = addBundledDeclaration(ctx)
+            try? runSema(ctx)
+            #expect(ctx.diagnostics.hasError)
+            let sema = try #require(ctx.sema)
+            #expect(!sema.bindings.callBindings.values.contains {
+                sema.symbols.sourceFileID(for: $0.chosenCallee) == library
+            })
+        }
+    }
+
+    @Test
+    func nullableLexicalExtensionAndSafeBundledCallsRemainApplicable() throws {
+        let source = """
+        fun List<Int>?.flatMap(transform: (Int) -> Iterable<Int>): String = "nullable"
+        fun direct(xs: List<Int>?, f: (Int) -> Iterable<Int>): String = xs.flatMap(f)
+        fun safe(xs: List<Int>?, f: (Int) -> Iterable<Int>): String? = xs?.flatMap(f)
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            let library = addBundledDeclaration(ctx)
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let calls = sema.bindings.callBindings.values.filter {
+                sema.symbols.symbol($0.chosenCallee)?.name == ctx.interner.intern("flatMap")
+            }
+            #expect(calls.count == 2)
+            #expect(calls.allSatisfy { sema.symbols.sourceFileID(for: $0.chosenCallee) != library })
+        }
+    }
+
+    @Test
+    func safeAndNonNullBoundBundledCallsAreUnchanged() throws {
+        let source = """
+        fun safe(xs: List<Int>?, f: (Int) -> Iterable<Int>): List<Int>? = xs?.flatMap(f)
+        fun <T: List<Int>?> bounded(xs: T, f: (Int) -> Iterable<Int>) = xs?.flatMap(f)
+        fun <T: List<Int>> good(xs: T, f: (Int) -> Iterable<Int>) = xs.flatMap(f)
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            _ = addBundledDeclaration(ctx)
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        }
+    }
+
     private func addBundledDeclaration(_ ctx: CompilationContext) -> FileID {
         let declaration = """
         package kotlin.collections
