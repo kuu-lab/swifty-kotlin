@@ -405,23 +405,15 @@ extension CallLowerer {
                     interner: interner
                 )
             )
-        if isKClassEquality {
-            instructions.append(.call(
-                callee: interner.intern(op == .equal ? "kk_structural_eq" : "kk_structural_ne"),
-                arguments: [lhsID, rhsID],
-                result: result,
-                canThrow: false
-            ))
-            return result
-        }
-        let isRangeEquality = (op == .equal || op == .notEqual)
-            && (sema.bindings.isRangeExpr(lhs) || sema.bindings.isRangeExpr(rhs))
-        if isRangeEquality {
-            // Range expressions are duck-typed as their scalar element type
-            // during semantic analysis. Their raw values are still heap
-            // handles, so the scalar kk_op_eq path would unbox the handle and
-            // compare pointer bits. Preserve Kotlin's nominal range value
-            // equality through the runtime structural bridge instead.
+        // Range expressions are duck-typed as their scalar element type
+        // during semantic analysis. Their raw values are still heap
+        // handles, so the scalar kk_op_eq path would unbox the handle and
+        // compare pointer bits. Preserve Kotlin's nominal range value
+        // equality through the runtime structural bridge instead.
+        if isKClassEquality
+            || ((op == .equal || op == .notEqual)
+                && (sema.bindings.isRangeExpr(lhs) || sema.bindings.isRangeExpr(rhs)))
+        {
             instructions.append(.call(
                 callee: interner.intern(op == .equal ? "kk_structural_eq" : "kk_structural_ne"),
                 arguments: [lhsID, rhsID],
@@ -854,27 +846,19 @@ extension CallLowerer {
                 return nullStringID
             }
             switch op {
-            case .equal:
+            case .equal, .notEqual:
                 let actualLhsID = resolvedStringID(for: lhsID, isNull: lhsIsNullLiteral)
                 let actualRhsID = resolvedStringID(for: rhsID, isNull: rhsIsNullLiteral)
-                instructions.append(.call(
-                    callee: interner.intern("__kk_string_equals_flat"),
-                    arguments: [actualLhsID, actualRhsID],
-                    result: result,
-                    canThrow: false
-                ))
-                return result
-            case .notEqual:
-                let actualLhsID = resolvedStringID(for: lhsID, isNull: lhsIsNullLiteral)
-                let actualRhsID = resolvedStringID(for: rhsID, isNull: rhsIsNullLiteral)
-                let eqResult = arena.appendTemporary(type: boolType)
+                let eqResult = op == .equal ? result : arena.appendTemporary(type: boolType)
                 instructions.append(.call(
                     callee: interner.intern("__kk_string_equals_flat"),
                     arguments: [actualLhsID, actualRhsID],
                     result: eqResult,
                     canThrow: false
                 ))
-                instructions.append(.unary(op: .not, operand: eqResult, result: result))
+                if op == .notEqual {
+                    instructions.append(.unary(op: .not, operand: eqResult, result: result))
+                }
                 return result
             case .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
                 let compareResult = arena.appendTemporary(type: intType)
@@ -991,24 +975,6 @@ extension CallLowerer {
         // signed reinterpretation against 5. Route unsigned operands through the
         // dedicated kk_op_u{lt,le,gt,ge} entry points, which compare the raw bit
         // pattern via UInt(bitPattern:) instead.
-        switch op {
-        case .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
-            let unsignedTypeID = arena.exprType(lhsID) ?? sema.bindings.exprTypes[lhs]
-                              ?? arena.exprType(rhsID) ?? sema.bindings.exprTypes[rhs]
-            if let typeID = unsignedTypeID, sema.types.isUnsigned(typeID) {
-                let suffix: String = switch op {
-                case .lessThan: "ult"
-                case .lessOrEqual: "ule"
-                case .greaterThan: "ugt"
-                case .greaterOrEqual: "uge"
-                default: fatalError("Unreachable: switch only reached for relational ops")
-                }
-                instructions.append(.call(callee: interner.intern("kk_op_\(suffix)"), arguments: [lhsID, rhsID], result: result, canThrow: false))
-                return result
-            }
-        default:
-            break
-        }
         // Unsigned-aware path for UInt/ULong/UByte/UShort division and
         // remainder. The kk_op_div/kk_op_mod path below (reached via
         // the .divide/.modulo cases further down) performs plain signed Int64
@@ -1021,21 +987,27 @@ extension CallLowerer {
         // check a single isUnsigned test. kk_op_udiv/kk_op_urem reinterpret both
         // operands via UInt(bitPattern:) and still throw ArithmeticException on
         // zero divisor via outThrown, matching kk_op_div/kk_op_mod.
-        switch op {
-        case .divide, .modulo:
+        let unsignedCallee: String? = switch op {
+        case .lessThan: "kk_op_ult"
+        case .lessOrEqual: "kk_op_ule"
+        case .greaterThan: "kk_op_ugt"
+        case .greaterOrEqual: "kk_op_uge"
+        case .divide: "kk_op_udiv"
+        case .modulo: "kk_op_urem"
+        default: nil
+        }
+        if let unsignedCallee {
             let unsignedTypeID = arena.exprType(lhsID) ?? sema.bindings.exprTypes[lhs]
                               ?? arena.exprType(rhsID) ?? sema.bindings.exprTypes[rhs]
             if let typeID = unsignedTypeID, sema.types.isUnsigned(typeID) {
                 instructions.append(.call(
-                    callee: interner.intern(op == .divide ? "kk_op_udiv" : "kk_op_urem"),
+                    callee: interner.intern(unsignedCallee),
                     arguments: [lhsID, rhsID],
                     result: result,
                     canThrow: false
                 ))
                 return result
             }
-        default:
-            break
         }
         if let runtimeCallee = driver.callSupportLowerer.builtinBinaryRuntimeCallee(for: op, interner: interner) {
             instructions.append(
@@ -1051,20 +1023,14 @@ extension CallLowerer {
             kirOp = .subtract
         case .multiply:
             kirOp = .multiply
-        case .divide:
-            if let bt = boundType, case let .primitive(prim, _) = sema.types.kind(of: bt),
-               prim == .float || prim == .double {
-                kirOp = .divide
+        case .divide, .modulo:
+            if let bt = boundType, isFloatingPointPrimitiveType(bt, types: sema.types) {
+                kirOp = op == .divide ? .divide : .modulo
             } else {
-                instructions.append(.call(callee: interner.intern("kk_op_div"), arguments: [lhsID, rhsID], result: result, canThrow: false))
-                return result
-            }
-        case .modulo:
-            if let bt = boundType, case let .primitive(prim, _) = sema.types.kind(of: bt),
-               prim == .float || prim == .double {
-                kirOp = .modulo
-            } else {
-                instructions.append(.call(callee: interner.intern("kk_op_mod"), arguments: [lhsID, rhsID], result: result, canThrow: false))
+                instructions.append(.call(
+                    callee: interner.intern(op == .divide ? "kk_op_div" : "kk_op_mod"),
+                    arguments: [lhsID, rhsID], result: result, canThrow: false
+                ))
                 return result
             }
         case .equal:
@@ -1182,18 +1148,14 @@ extension CallLowerer {
         case .bitwiseAnd, .bitwiseOr, .bitwiseXor, .shl, .shr, .ushr:
             preconditionFailure("Bitwise/shift binary operators must be lowered through member-call special handling")
         }
-        if op == .equal || op == .notEqual {
-            // Enum operands that reach this point have mismatched static types
-            // (same-class non-null pairs were handled above) -- a nullable,
-            // cross-class, or erased peer. Unboxing to ordinals here would
-            // compare enum identity by raw payload and could alias entries of
-            // unrelated classes; ABILoweringPass instead normalizes every
-            // enum-typed operand to the canonical entry box, which preserves
-            // both the boxed-handle and raw-ordinal representations and keeps
-            // `E.A == 0` false (KUU-2957).
-            instructions.append(.binary(op: kirOp, lhs: lhsID, rhs: rhsID, result: result))
-            return result
-        }
+        // For equality, enum operands that reach this point have mismatched
+        // static types (same-class non-null pairs were handled above) -- a nullable,
+        // cross-class, or erased peer. Unboxing to ordinals here would
+        // compare enum identity by raw payload and could alias entries of
+        // unrelated classes; ABILoweringPass instead normalizes every
+        // enum-typed operand to the canonical entry box, which preserves
+        // both the boxed-handle and raw-ordinal representations and keeps
+        // `E.A == 0` false (KUU-2957).
         instructions.append(.binary(op: kirOp, lhs: lhsID, rhs: rhsID, result: result))
         return result
     }
