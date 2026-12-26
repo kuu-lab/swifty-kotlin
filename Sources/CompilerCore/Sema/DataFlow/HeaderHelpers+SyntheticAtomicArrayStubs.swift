@@ -256,14 +256,16 @@ extension DataFlowSemaPhase {
             )
         }
 
-        // Canonical AtomicArray<T> owns a source getter; Java compatibility
-        // and stdlib-free compilations still need the direct runtime bridge.
-        let hasBundledSizeAccessor = ownerFQName == ["kotlin", "concurrent", "atomics", "AtomicArray"].map(interner.intern)
-            && BundledSyntheticStubRegistration.bundledIndex.contains(
-                ownerFQName: ownerFQName,
-                name: interner.intern("size"),
-                arity: 0
-            )
+        // Canonical and Native Java reference arrays own source getters;
+        // stdlib-free compilations still need the direct runtime bridge.
+        let hasBundledSizeAccessor = (
+            ownerFQName == ["kotlin", "concurrent", "atomics", "AtomicArray"].map(interner.intern)
+                || ownerFQName == ["java", "util", "concurrent", "atomic", "AtomicReferenceArray"].map(interner.intern)
+        ) && BundledSyntheticStubRegistration.bundledIndex.contains(
+            ownerFQName: ownerFQName,
+            name: interner.intern("size"),
+            arity: 0
+        )
         if !hasBundledSizeAccessor {
             registerAtomicReadOnlyProperty(
                 ownerSymbol: symbol,
