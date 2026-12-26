@@ -54,35 +54,19 @@ extension CallLowerer {
             ?? sema.bindings.exprType(for: args[0].expr)
             ?? sema.types.intType
 
-        if args.count == 2 {
-            return lowerTwoArgComparison(
-                args: args,
-                comparisonOp: plan.predicate,
-                floatingPointRuntimeCallee: plan.floatingPointCallee,
-                boolType: boolType,
-                resultType: resultType,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &instructions
-            )
-        } else {
-            return lowerThreeArgComparison(
-                args: args,
-                comparisonOp: plan.predicate,
-                floatingPointRuntimeCallee: plan.floatingPointCallee,
-                boolType: boolType,
-                resultType: resultType,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &instructions
-            )
-        }
+        return lowerFixedComparison(
+            args: args,
+            comparisonOp: plan.predicate,
+            floatingPointRuntimeCallee: plan.floatingPointCallee,
+            boolType: boolType,
+            resultType: resultType,
+            ast: ast,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
     }
 
     private func lowerRemainingComparisonCallExpr(
@@ -340,7 +324,7 @@ extension CallLowerer {
         return resultExpr
     }
 
-    private func lowerTwoArgComparison(
+    private func lowerFixedComparison(
         args: [CallArgument],
         comparisonOp: KIRBinaryOp,
         floatingPointRuntimeCallee: String?,
@@ -372,7 +356,31 @@ extension CallLowerer {
             instructions: &instructions
         )
 
+        let thirdExpr: KIRExprID?
+        if args.count == 2 {
+            thirdExpr = nil
+        } else {
+            thirdExpr = driver.lowerExpr(
+                args[2].expr,
+                ast: ast,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers,
+                instructions: &instructions
+            )
+        }
+
         if let floatingPointRuntimeCallee {
+            if let thirdExpr {
+                let calleeID = interner.intern(floatingPointRuntimeCallee)
+                let tmp = arena.appendTemporary(type: resultType)
+                instructions.append(.call(callee: calleeID, arguments: [lhsExpr, rhsExpr], result: tmp, canThrow: false))
+                let result = arena.appendTemporary(type: resultType)
+                instructions.append(.call(callee: calleeID, arguments: [tmp, thirdExpr], result: result, canThrow: false))
+                return result
+            }
+
             let result = arena.appendTemporary(type: resultType)
             instructions.append(.call(
                 callee: interner.intern(floatingPointRuntimeCallee),
@@ -394,78 +402,16 @@ extension CallLowerer {
             result: conditionExpr
         ))
 
-        return selectComparisonCandidate(
+        let selected = selectComparisonCandidate(
             lhs: lhsExpr, rhs: rhsExpr, conditionExpr: conditionExpr, falseExpr: falseExpr,
             resultType: resultType, arena: arena, instructions: &instructions
         )
-    }
+        guard let thirdExpr else { return selected }
 
-    private func lowerThreeArgComparison(
-        args: [CallArgument],
-        comparisonOp: KIRBinaryOp,
-        floatingPointRuntimeCallee: String?,
-        boolType: TypeID,
-        resultType: TypeID,
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind],
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID {
-        let aExpr = driver.lowerExpr(
-            args[0].expr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        )
-        let bExpr = driver.lowerExpr(
-            args[1].expr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        )
-        let cExpr = driver.lowerExpr(
-            args[2].expr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        )
-
-        if let floatingPointRuntimeCallee {
-            let calleeID = interner.intern(floatingPointRuntimeCallee)
-            let tmp = arena.appendTemporary(type: resultType)
-            instructions.append(.call(callee: calleeID, arguments: [aExpr, bExpr], result: tmp, canThrow: false))
-            let result = arena.appendTemporary(type: resultType)
-            instructions.append(.call(callee: calleeID, arguments: [tmp, cExpr], result: result, canThrow: false))
-            return result
-        }
-
-        let falseExpr = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseExpr, value: .boolLiteral(false)))
-
-        let cond1 = arena.appendTemporary(type: boolType)
-        instructions.append(.binary(op: comparisonOp, lhs: aExpr, rhs: bExpr, result: cond1))
-
-        let tmp = selectComparisonCandidate(
-            lhs: aExpr, rhs: bExpr, conditionExpr: cond1, falseExpr: falseExpr,
-            resultType: resultType, arena: arena, instructions: &instructions
-        )
-
-        let cond2 = arena.appendTemporary(type: boolType)
-        instructions.append(.binary(op: comparisonOp, lhs: tmp, rhs: cExpr, result: cond2))
-
+        let secondCondition = arena.appendTemporary(type: boolType)
+        instructions.append(.binary(op: comparisonOp, lhs: selected, rhs: thirdExpr, result: secondCondition))
         return selectComparisonCandidate(
-            lhs: tmp, rhs: cExpr, conditionExpr: cond2, falseExpr: falseExpr,
+            lhs: selected, rhs: thirdExpr, conditionExpr: secondCondition, falseExpr: falseExpr,
             resultType: resultType, arena: arena, instructions: &instructions
         )
     }
