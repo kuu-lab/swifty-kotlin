@@ -801,27 +801,10 @@ extension ExprTypeChecker {
             ) else {
                 return sema.types.errorType
             }
-            let resultType: TypeID = switch underlyingOp {
-            case .add:
-                if sema.types.makeNonNullable(propType) == stringType || valueType == stringType {
-                    stringType
-                } else if propType == charType, valueType == intType {
-                    charType
-                } else {
-                    intType
-                }
-            case .subtract:
-                if propType == charType, valueType == intType {
-                    charType
-                } else {
-                    intType
-                }
-            case .multiply, .divide, .modulo:
-                intType
-            default:
-                propType
+            if case .add = underlyingOp {
+                // Preserve type interning performed by the old discarded result computation.
+                _ = sema.types.makeNonNullable(propType)
             }
-            _ = resultType
             sema.bindings.bindExprType(id, type: sema.types.unitType)
             return sema.types.unitType
         }
