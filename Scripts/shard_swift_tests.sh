@@ -116,21 +116,17 @@ run_swift_test() {
 }
 
 run_filter_chunks() {
-    local total=$(( $# / 2 ))
+    local total=$#
     local chunk=1
-    local flag pattern
+    local pattern
     local chunk_status=0 first_failure=0
 
-    while (( $# > 0 )); do
-        flag="$1"
-        pattern="$2"
-        shift 2
-
+    for pattern in "$@"; do
         # SwiftPM 6.2 does not reliably combine repeated --filter flags,
         # so each chunk must run as its own swift test invocation.
         echo "shard_swift_tests.sh: running filter chunk ${chunk}/${total}." >&2
         chunk_status=0
-        run_swift_test "$flag" "$pattern" || chunk_status=$?
+        run_swift_test --filter "$pattern" || chunk_status=$?
         if (( chunk_status != 0 )); then
             # Respect ordinary callers' fail-fast behavior and runner
             # termination signals. A nightly backend shard should otherwise
@@ -162,14 +158,14 @@ chunk_alternations() {
     '
 }
 
-# Appends --filter args for each alternation chunk read from stdin, wrapped as
+# Appends a filter pattern for each alternation chunk read from stdin, wrapped as
 # "${prefix}(chunk)${suffix}", into the caller-named array.
 append_filter_chunks() {
     local prefix="$1" suffix="$2"
     local -n __out="$3"
     local chunk
     while IFS= read -r chunk; do
-        __out+=(--filter "${prefix}(${chunk})${suffix}")
+        __out+=("${prefix}(${chunk})${suffix}")
     done
 }
 
@@ -196,6 +192,19 @@ case "$mode" in
         exit 1
         ;;
 esac
+
+# Validate before discovery: awk and shell arithmetic must interpret the
+# same decimal coordinates, and invalid shards must not become green no-ops.
+# Fifteen decimal digits fit both signed shell arithmetic and exact awk numbers.
+if [[ ! "$shard_count" =~ ^[1-9][0-9]*$ || ! "$shard_index" =~ ^(0|[1-9][0-9]*)$ ]] \
+    || (( ${#shard_count} > 15 || ${#shard_index} > 15 )); then
+    echo "shard_swift_tests.sh: shard count and index must be positive and nonnegative decimal integers, respectively (at most 15 digits)." >&2
+    exit 1
+fi
+if (( shard_index >= shard_count )); then
+    echo "shard_swift_tests.sh: shard index must be less than shard count." >&2
+    exit 1
+fi
 
 # shard_count defaults to 1 (no CI-level sharding), but every mode below
 # still lists tests and chunks the --filter regex. Dynamic mode uses
@@ -232,7 +241,7 @@ fi
 # ---------------------------------------------------------------------------
 if [[ "$mode" == "dynamic" ]]; then
     fast_build_list_args=()
-    kswiftk_append_fast_build_flags fast_build_list_args "$SCRIPT_DIR/.." list
+    kswiftk_append_fast_build_flags fast_build_list_args "$SCRIPT_DIR/.."
     echo "shard_swift_tests.sh: listing tests matching '$list_filter'..." >&2
     if [[ -n "$list_exclude" ]]; then
         echo "shard_swift_tests.sh: excluding tests matching '$list_exclude'." >&2
@@ -242,8 +251,8 @@ if [[ "$mode" == "dynamic" ]]; then
     test_list=""
     if ! test_list="$(
         swift test list --skip-build "${fast_build_list_args[@]}" "${list_product_arg[@]}" "${build_system_arg[@]}" \
-            | awk -v filter="$list_filter" -v exclude="$list_exclude" \
-                '$0 ~ filter && (exclude == "" || $0 !~ exclude) { print }' \
+            | SHARD_LIST_FILTER="$list_filter" SHARD_LIST_EXCLUDE="$list_exclude" awk \
+                '$0 ~ ENVIRON["SHARD_LIST_FILTER"] && (ENVIRON["SHARD_LIST_EXCLUDE"] == "" || $0 !~ ENVIRON["SHARD_LIST_EXCLUDE"]) { print }' \
             | sort
     )"; then
         echo "shard_swift_tests.sh: test discovery failed." >&2
@@ -321,7 +330,7 @@ if [[ "$mode" == "dynamic" ]]; then
     fi
     append_filter_chunks "^" "(/|\$)" filter_args <<< "$chunks"
 
-    echo "shard_swift_tests.sh: split into $(( ${#filter_args[@]} / 2 )) --filter chunks of up to $chunk_size tests each." >&2
+    echo "shard_swift_tests.sh: split into ${#filter_args[@]} --filter chunks of up to $chunk_size tests each." >&2
 
     run_filter_chunks "${filter_args[@]}"
     exit $?
@@ -335,7 +344,8 @@ find_exclusion=()
 if [[ -n "$exclude_subdirectory" ]]; then
     find_exclusion=(-path "$tests_dir/$exclude_subdirectory" -prune -o)
 fi
-mapfile -t all_type_records < <(
+declare -a all_type_records=()
+if ! type_records="$(
     find "$tests_dir" "${find_exclusion[@]}" -name '*.swift' -print0 \
         | xargs -0 awk '
             function emit_decl(line, decl, parts, count) {
@@ -429,16 +439,38 @@ mapfile -t all_type_records < <(
             }
 
             END {
+                # xargs can run multiple awk batches. Emit local weights
+                # even for extension-only batches and mark actual suites.
+                for (name in weights) {
+                    printf "%s\t%d\t%d\n", name, weights[name], (name in candidates)
+                }
                 for (name in candidates) {
-                    # Keep every suite visible to the sharder, including
-                    # suites whose source declaration has no explicit test
-                    # marker in the scanned file.
+                    if (!(name in weights)) {
+                        printf "%s\t0\t1\n", name
+                    }
+                }
+            }
+        ' \
+        | awk -F '\t' '
+            {
+                weights[$1] += $2
+                if ($3 == 1) candidates[$1] = 1
+            }
+            END {
+                # Add the original one-unit floor once per suite, globally.
+                for (name in candidates) {
                     printf "%s\t%d\n", name, weights[name] + 1
                 }
             }
         ' \
         | sort -t $'\t' -k1,1
-)
+)"; then
+    echo "shard_swift_tests.sh: static suite discovery failed." >&2
+    exit 1
+fi
+if [[ -n "$type_records" ]]; then
+    mapfile -t all_type_records <<< "$type_records"
+fi
 
 declare -A type_weights=()
 total_weight=0
@@ -453,7 +485,7 @@ echo "shard_swift_tests.sh: found $total candidate suite/class names with estima
 
 declare -a own_types=()
 if (( total > 0 )); then
-    mapfile -t own_types < <(
+    if ! assigned_types="$(
         printf '%s\n' "${all_type_records[@]}" \
             | sort -t $'\t' -k2,2nr -k1,1 \
             | awk -F '\t' -v requested_index="$shard_index" -v shard_total="$shard_count" '
@@ -476,7 +508,13 @@ if (( total > 0 )); then
                 }
             ' \
             | sort
-    )
+    )"; then
+        echo "shard_swift_tests.sh: static suite assignment failed." >&2
+        exit 1
+    fi
+    if [[ -n "$assigned_types" ]]; then
+        mapfile -t own_types <<< "$assigned_types"
+    fi
 fi
 
 own_weight=0
@@ -528,13 +566,13 @@ if (( ${#own_types[@]} > 0 )); then
     fi
     append_filter_chunks "^${target_prefix}\\." "(/|\$)" filter_args <<< "$chunks"
 
-    echo "shard_swift_tests.sh: split suite/class filter into $(( ${#filter_args[@]} / 2 )) chunks of up to $chunk_size names each." >&2
+    echo "shard_swift_tests.sh: split suite/class filter into ${#filter_args[@]} chunks of up to $chunk_size names each." >&2
 fi
 
 if (( catch_all )); then
     # Extraction found nothing at all; fall back to running everything under
     # this prefix on the last shard so no test target is silently lost.
-    filter_args+=(--filter "^${target_prefix}\\.")
+    filter_args+=("^${target_prefix}\\.")
 fi
 
 run_filter_chunks "${filter_args[@]}"
