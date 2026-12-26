@@ -237,22 +237,28 @@ public enum GoldenHarnessCaseDiscovery {
     static func validateCaseFile(
         _ caseFile: GoldenHarnessCaseFile,
         suite: GoldenHarnessGoldenSuite? = nil,
-        requireExpectedGolden: Bool
+        requireExpectedGolden: Bool,
+        indexedGoldens: [String: [URL]]? = nil
     ) throws {
         // Ad-hoc rendering intentionally does not require a readable listing.
-        let entries = (try? FileManager.default.contentsOfDirectory(
-            at: caseFile.sourceURL.deletingLastPathComponent(),
-            includingPropertiesForKeys: nil
-        )) ?? []
+        let goldensByName = indexedGoldens
+            ?? profileGoldenIndex(in: caseFile.sourceURL.deletingLastPathComponent()) ?? [:]
         let violations = validationViolations(
             for: caseFile,
             suite: suite,
             requireExpectedGolden: requireExpectedGolden,
-            goldensByName: goldenEntriesByName(entries)
+            goldensByName: goldensByName
         )
         guard violations.isEmpty else {
             throw GoldenHarnessCaseDiscoveryError.inventoryValidation(violations.sorted())
         }
+    }
+
+    static func profileGoldenIndex(in directory: URL) -> [String: [URL]]? {
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil
+        ) else { return nil }
+        return goldenEntriesByName(entries)
     }
 
     private static func goldenEntriesByName(_ entries: [URL]) -> [String: [URL]] {

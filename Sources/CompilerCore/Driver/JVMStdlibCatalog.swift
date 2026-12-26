@@ -10,6 +10,22 @@ package enum JVMStdlibCatalog {
         let requiredLazyClassNames: Set<String>?
         let runtimeClassAliases: [String: String]?
         let declarations: [Declaration]
+
+        /// Only real common producer units inherit consumer ABI ownership.
+        /// Multiple declaration entries for one source must agree on its facade.
+        func producerCommonSourceFacades() throws -> [String: String] {
+            let producerPaths = Set(commonSources)
+            var facades: [String: String] = [:]
+            for declaration in declarations where declaration.commonSource == true
+                && producerPaths.contains(declaration.path) {
+                guard let facade = declaration.runtimeFacade else { continue }
+                if let previous = facades[declaration.path], previous != facade {
+                    throw JVMFrontendError(message: "Conflicting JVM stdlib producer facades for " + declaration.path)
+                }
+                facades[declaration.path] = facade
+            }
+            return facades
+        }
     }
     struct Declaration: Decodable, Sendable {
         let path: String
@@ -58,19 +74,54 @@ package enum JVMStdlibCatalog {
         return expansion.contents
     }
 
-    package static func runtimeSourceFingerprint() throws -> String {
-        let root = try resourceRoot()
+    static func isSourceFile(_ url: URL) -> Bool {
+        url.pathExtension == "kt" || url.lastPathComponent.hasSuffix(BundledStdlibTemplate.fileSuffix)
+    }
+
+    static func platformImplementationSources(at directory: URL) throws -> [(path: String, contents: Data)] {
+        guard let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) else {
+            throw JVMFrontendError(message: "Missing JVM stdlib implementation directory.")
+        }
+        let resources = enumerator.compactMap { $0 as? URL }.filter(Self.isSourceFile).sorted { $0.path < $1.path }
+        var sources: [(path: String, contents: Data)] = []
+        var claimedPaths: Set<String> = []
+        func append(path: String, contents: Data) throws {
+            guard claimedPaths.insert(path).inserted else {
+                throw JVMFrontendError(message: "Duplicate JVM stdlib implementation path: " + path)
+            }
+            sources.append((path, contents))
+        }
+        for url in resources {
+            let contents = try Data(contentsOf: url)
+            if url.pathExtension == "kt" {
+                try append(path: url.path, contents: contents)
+            } else {
+                for output in try BundledStdlibTemplate.expand(contents, at: url.path) {
+                    try append(path: output.relativePath + ".kt", contents: output.contents)
+                }
+            }
+        }
+        guard !sources.isEmpty else { throw JVMFrontendError(message: "Empty JVM stdlib implementation profile.") }
+        return sources.sorted { $0.path < $1.path }
+    }
+
+    static func runtimePlatformFingerprintParts(at root: URL) throws -> [String] {
         let jvm = root.appendingPathComponent("jvm")
         guard let files = FileManager.default.enumerator(at: jvm, includingPropertiesForKeys: nil) else {
             throw JVMFrontendError(message: "Missing JVM stdlib resources.")
         }
-        let sources = files.compactMap { $0 as? URL }.filter { $0.pathExtension == "kt" }
+        let sources = files.compactMap { $0 as? URL }.filter(Self.isSourceFile)
         var parts = [FileFingerprint.sha256Hex(try Data(contentsOf: jvm.appendingPathComponent("manifest.json")))]
         let rootDepth = root.pathComponents.count
         for source in sources.sorted(by: { $0.path < $1.path }) {
             parts.append(source.pathComponents.dropFirst(rootDepth).joined(separator: "/"))
             parts.append(FileFingerprint.sha256Hex(try Data(contentsOf: source)))
         }
+        return parts
+    }
+
+    package static func runtimeSourceFingerprint() throws -> String {
+        var parts = try runtimePlatformFingerprintParts(at: resourceRoot())
         let catalog = try manifest()
         let common = Set(catalog.commonSources + catalog.declarations.filter { $0.commonSource == true }.map(\.path))
         for path in common.sorted() {

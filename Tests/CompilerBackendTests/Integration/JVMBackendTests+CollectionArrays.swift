@@ -109,6 +109,29 @@ extension JVMBackendTests {
                     "kotlin/collections/ArraysKt.toMutableList:([\(component))Ljava/util/List;"
                 ))
             }
+
+            let fixture = "primitiveArrayIteratorContracts.kt"
+            let fixtureURL = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib").appendingPathComponent(fixture)
+            let fixtureSource = try String(contentsOf: fixtureURL, encoding: .utf8)
+            try fixtureSource.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let own = try ownStdlibLibrary().path
+            let stockJar = root.appendingPathComponent("primitive-iterator-stock.jar").path
+            let ownJar = root.appendingPathComponent("primitive-iterator-own.jar").path
+            let stockCompile = try jvmTool("kotlinc", [fixture, "-d", stockJar], root: root)
+            try #require(stockCompile.exitCode == 0, "\(stockCompile.stderr)")
+            let stockRun = try java(["-Xverify:all", "-cp", stockJar + ":" + m11Runtime(), "PrimitiveArrayIteratorContractsKt"])
+            try #require(stockRun.exitCode == 0, "\(stockRun.stderr)")
+            #expect(stockRun.stderr.isEmpty)
+            let ownCompile = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", own, fixture, "-d", ownJar], root: root)
+            try #require(ownCompile.exitCode == 0, "\(ownCompile.stderr)")
+            for consumer in [stockJar, ownJar] {
+                let run = try java(["-Xverify:all", "-cp", consumer + ":" + own, "PrimitiveArrayIteratorContractsKt"])
+                #expect(run.exitCode == 0, "\(run.stderr)")
+                #expect(run.stderr.isEmpty)
+                #expect(run.stdout == stockRun.stdout)
+            }
         }
     }
 }

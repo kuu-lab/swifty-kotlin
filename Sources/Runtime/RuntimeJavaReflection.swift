@@ -938,15 +938,8 @@ final class RuntimeJavaConstructorBox: RuntimeChildReferenceProviding {
     var childRefs: [Int] { [callableRaw] }
 }
 
-private func runtimeJavaReflectionValues(from raw: Int) -> [Int]? {
-    if let list = runtimeReflectionObject(from: raw, as: RuntimeListBox.self) {
-        return list.elements
-    }
-    return runtimeArrayBox(from: raw)?.elements
-}
-
 private func runtimeJavaConstructorParameterRaws(_ constructorRaw: Int) -> [Int]? {
-    runtimeJavaReflectionValues(from: __kk_kcallable_get_metadata(constructorRaw, 0))
+    callableArguments(__kk_kcallable_get_metadata(constructorRaw, 0))
 }
 
 private func runtimeJavaConstructorMatches(

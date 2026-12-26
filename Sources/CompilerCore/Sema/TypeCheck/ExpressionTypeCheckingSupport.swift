@@ -252,7 +252,7 @@ extension ExprTypeChecker {
             args: interfaceArgs,
             nullability: .nonNull
         )))
-        guard let samFunctionType = driver.helpers.samCallableReferenceFunctionType(
+        guard let samFunctionType = driver.helpers.samFunctionType(
             for: interfaceType,
             sema: sema
         ) else {

@@ -1,0 +1,313 @@
+#if canImport(Testing)
+@testable import CompilerCore
+import Foundation
+import TestStdlibCache
+import Testing
+@testable import CompilerTestSupport
+
+@Suite struct JVMAnnotatedSourceGrammarTests {
+    @Test(arguments: [
+        "fun value(): Int = @Suppress(\"UNUSED\") -7 + 9",
+        "fun value(flag: Boolean): Int = if (flag) @A { 3 } else @B { 4 }",
+        "fun value(flag: Boolean): Int = when { flag -> @A { 3 }; else -> 4 }",
+        "fun value(): Int = @A @B() (1 + 2)",
+        "fun value(): Int = ++@A counter",
+        "fun value(): Int = @A items[1]",
+        "fun value(value: @UnsafeVariance T) {}",
+        "fun value(value: List<@A out String>) {}",
+        "fun value() { @A val x: Int = 1; println(x) }",
+        "fun value() { val x = object { @A val y = 1 }; println(x.y) }",
+    ])
+    func preservesExpressionTypeAndLocalDeclarationAnnotations(source: String) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func acceptsGenericAnnotationApplications() throws {
+        let context = makeContextFromSource("""
+        annotation class TA<T>
+        annotation class TB<T, U>
+        @TA<Int> class C {
+            @TA<String> fun f(@TA<Boolean> x: Int): Int = x
+            @TA<Long> val p: Int = 1
+        }
+        @TB<Int, List<String>> fun top() {}
+        @TA<List<List<Int>>> class Nested
+        annotation class Flag(val value: Boolean)
+        @TA<@Flag(2 > 1) Int> class ComparisonInTypeArgument
+        """, emit: .jvmJar, includeStdlib: true)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
+        "fun value(): Int = @",
+        "fun value(): Int = @A",
+        "fun value(): Int = @A(1",
+        "fun value(value: @A) {}",
+        "fun value(flag: Boolean): Int = if (flag) @A else 1",
+    ])
+    func rejectsIncompleteAnnotatedOperands(source: String) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError)
+    }
+}
+
+@Suite struct JVMConstructorPropertiesGrammarTests {
+    @Test(arguments: [
+        "class Validator(private vararg val values: Int)",
+        "class Validator(private val prefix: String, private vararg val values: Int)",
+        "class Validator(vararg private val values: Int)",
+        "class Validator(internal vararg var values: Int)",
+        "annotation class A\nclass Validator(@A private vararg val values: Int)",
+        "annotation class A\nclass Validator(@A vararg private val values: Int)",
+    ])
+    func acceptsPrimaryConstructorPropertyModifierOrders(source: String) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
+        "class Validator(private vararg val)",
+        "class Validator(private val vararg values: Int)",
+        "class Validator(vararg val values)",
+        "class Validator(vararg)",
+    ])
+    func rejectsMalformedPrimaryConstructorPropertyPrefixes(source: String) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError)
+    }
+
+    @Test(arguments: [
+        "annotation class A\nclass Validator(private vararg @A val values: Int)",
+        "annotation class A\nclass Validator(private @A vararg val values: Int)",
+        "annotation class A\nclass Validator(vararg @A private val values: Int)",
+    ])
+    func rejectsPrimaryConstructorPropertyAnnotationsAfterModifiers(source: String) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError)
+    }
+}
+
+@Suite struct JVMContextFunctionTypeGrammarTests {
+    @Test(arguments: [
+        """
+        typealias Handler = context(String) () -> String
+        fun main() {
+            val f: Handler = context(a: String) fun() = a
+            println(f("O"))
+        }
+        """,
+        "fun take(f: context(String, Int) suspend (String) -> String) { println(f) }",
+        "fun take(f: suspend context(String) (Int) -> String) { println(f) }",
+        "fun take(f: context(String) List<Int>.() -> String) { println(f) }",
+        "fun take(f: context(String) String?.() -> Int) { println(f) }",
+        "fun take(f: context(String) (List<Int>?).() -> String) { println(f) }",
+        "fun take(f: context(String) (String)?.() -> String) { println(f) }",
+        "fun take(f: context(String) (String)? .() -> String) { println(f) }",
+        "fun take(f: suspend context(String) (List<Int>?).() -> String) { println(f) }",
+        """
+        class Outer<T> { inner class Inner }
+        fun take(f: context(String) Outer<Int>.Inner.() -> Unit) { println(f) }
+        """,
+        "fun take(f: (context(String) () -> String)?) { println(f) }",
+        "fun take(f: List<context(Map<String, Int>) () -> String>) { println(f) }",
+        "fun take(f: context((String, Int) -> String, List<Int?>) () -> String) { println(f) }",
+    ])
+    func acceptsContextualFunctionTypes(source: String) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
+        "fun take(f: context() () -> String) { println(f) }",
+        "fun take(f: context(String)) { println(f) }",
+        "fun take(f: context(String) String) { println(f) }",
+    ])
+    func rejectsMalformedContextualFunctionTypes(source: String) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        assertExpectedDiagnostics([.error("KSWIFTK-JVM-0001")], in: context)
+    }
+}
+
+/// JVM source grammar coverage for property accessors, including the
+/// explicit getter return type (`val x get(): Int = 1`) that kotlinc accepts
+/// and uses for property type inference.
+@Suite struct JVMPropertyAccessorGrammarTests {
+    @Test(arguments: [
+        "val x get(): Int = 1",
+        "val x get(): Int { return 1 }",
+        "class A { val x get(): Int = 1 }",
+        "class A { val x get(): Int { return 1 } }",
+        "class A { val x: Int get(): Int = 1 }",
+        "class A { var x: Int get(): Int = 1 set(value) { field = value } }",
+        "val s get(): String? = null",
+        "val f get(): () -> Unit = {}",
+        "val g get(): List<Int> = emptyList()",
+        "class A { val x get(): @Suppress(\"UNCHECKED_CAST\") Int = 1 }",
+    ])
+    func acceptsGetterReturnTypes(source: String) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
+        // A getter return type requires a parameter list and a type.
+        "val x get(): = 1",
+        "val x get() :",
+        // Setter parameter types stay inside the parameter list; a colon
+        // after `set(value)` is not a return type.
+        "var x: Int get() = 1 set(value): Unit { field = value }",
+    ])
+    func rejectsMalformedAccessorReturnTypes(source: String) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
+        try LexPhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        #expect(context.diagnostics.hasError)
+    }
+
+    @Test(arguments: [
+        // Getters cannot declare parameters; only setters take the value.
+        "val x get(unused: Int): Int = 1",
+        "class A { val x get(unused: Int) { return 1 } }",
+        "class A { val x get(unused: Int): Int { return 1 } }",
+    ])
+    func rejectsGetterParameters(source: String) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
+        try LexPhase().run(context)
+        try ParsePhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        try BuildASTPhase().run(context)
+        #expect(context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
+        "val x get() = 1",
+        "class A { val x: Int get() = 1 }",
+        "class A { var x: Int = 0 get() = field set(value) { field = value } }",
+    ])
+    func acceptsParameterlessAccessors(source: String) throws {
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
+        try LexPhase().run(context)
+        try ParsePhase().run(context)
+        try JVMSourceValidationPhase().run(context)
+        try BuildASTPhase().run(context)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    }
+}
+
+/// Regression tests for an empty type annotation after `:` (e.g. `val x: = 1`).
+/// kotlinc rejects these; previously the empty token list silently collapsed to
+/// "no explicit type" and the malformed source was accepted.
+@Suite struct EmptyTypeAnnotationTests {
+
+    /// Frontend without the bundled stdlib: these tests only need Lex through
+    /// BuildAST diagnostics, so unresolved stdlib names are never reached.
+    private static func frontendContext(from source: String) -> CompilationContext {
+        let fakePath = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".kt").path
+        let ctx = makeCompilationContext(inputs: [fakePath], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: fakePath, contents: Data(source.utf8))
+        return ctx
+    }
+
+    @Test(arguments: [
+        "val x: = 1",
+        "fun f(a: = 1) {}",
+        "fun f(): = 1",
+        "fun main() { val y: = 2 }",
+        "val x: by lazy { 1 }",
+        "fun main() { try {} catch (e: ) {} }",
+        "fun <T: > f() {}",
+        "class C :",
+        "fun main() { for (x: in listOf(1)) {} }",
+        "var p: Int = 0\n    set(v:) {}",
+        "val q: Int\n    get(): = 1",
+        "val q: Int get(): = 1",
+        "fun main() { val f = { x: -> x } }",
+        "fun <T> f() where T: {}",
+    ])
+    func emptyTypeAnnotationIsRejected(source: String) throws {
+        let ctx = Self.frontendContext(from: source)
+        try runFrontend(ctx)
+
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-PARSE-0020" && $0.severity == .error
+        })
+    }
+
+    @Test(arguments: [
+        "val value: Int? = null",
+        "fun f(value: Int?) {}",
+        "fun f(): Int = 1",
+        "val x: Int by lazy { 1 }",
+        "val x: Int\n    get() = 1",
+        "val x: Int\n    get(): Int = 1",
+        "var p: Int = 0\n    get() = field\n    set(v: Int) { field = v }",
+        "fun main() { val f = { x: Int -> x }; f(1) }",
+        "fun main() { for (x: Int in listOf(1)) {} }",
+        "fun main() { try {} catch (e: Exception) {} }",
+        "fun <T: Comparable<T>> f() {}",
+        "fun <T> f() where T: Comparable<T> {}",
+    ])
+    func validTypeAnnotationIsAccepted(source: String) throws {
+        let ctx = Self.frontendContext(from: source)
+        try runFrontend(ctx)
+
+        #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0020" })
+        #expect(!ctx.diagnostics.hasError)
+    }
+}
+
+/// OpenAPI-generated models annotate constructor properties with
+/// `@SerialName(value = "id")`. The parameter modifier check scanned the
+/// annotation's argument list and reported the named argument `value` as the
+/// `value` modifier: "modifier 'value' is not applicable to 'value parameter'".
+@Suite
+struct ParameterAnnotationNamedArgumentTests {
+    @Test
+    func annotationArgumentsAreNotParameterModifiers() throws {
+        _ = try semaContext(from: """
+            annotation class Label(val value: String)
+
+            class Item(
+                @Label(value = "id") val id: String,
+                @property:Label(value = "name") val name: String,
+                @Label(value = "plain") plain: Int,
+            )
+
+            fun top(@Label(value = "p") p: Int, @Label(value = "q") vararg rest: Int): Int = p + rest.size
+            """, includeStdlib: true)
+    }
+
+    @Test
+    func modifiersAfterAnnotationArgumentsAreStillChecked() throws {
+        _ = try semaContext(
+            from: """
+                annotation class Label(val value: String)
+                fun top(@Label(value = "p") private p: Int): Int = p
+                """,
+            expecting: [.error("KSWIFTK-SEMA-0400", containing: "modifier 'private' is not applicable to 'value parameter'")],
+            includeStdlib: true
+        )
+    }
+}
+#endif

@@ -91,6 +91,38 @@ assert report["top_level_phase_seconds"]["Codegen"]["serial"] == 9
 assert "nested overlap" not in report["top_level_phase_seconds"]
 assert report["top_level_phase_seconds"]["TOTAL"]["capped"] == 7.8
 
+# Same logical CPU count does not imply the same allowed Linux CPU set.
+linux_before, linux_after = copy.deepcopy(baseline), copy.deepcopy(candidate)
+linux_host = {"os": "Linux", "release": "test", "arch": "x86_64", "logical_cpus": 8}
+linux_before["host"] = dict(linux_host, cpu_affinity=[2, 3])
+linux_after["host"] = dict(linux_host, cpu_affinity=[2, 3])
+write(before, linux_before, summary(9000))
+write(after, linux_after, summary(7000))
+assert run().returncode == 0
+for mask in ([4, 5], [3, 2], [2, 2], [True, 3], [-1, 3], [], None, "2,3"):
+    modified = copy.deepcopy(linux_after)
+    modified["host"]["cpu_affinity"] = mask
+    write(after, modified, summary(7000))
+    rejected = run()
+    assert rejected.returncode != 0 and rejected.stdout == "", (mask, rejected.stdout)
+# Both legacy Linux receipts are ambiguous, even when their host fields agree.
+linux_before["host"] = linux_after["host"] = linux_host
+write(before, linux_before, summary(9000))
+write(after, linux_after, summary(7000))
+rejected = run()
+assert rejected.returncode != 0 and rejected.stdout == "", rejected.stdout
+assert "CPU affinity" in rejected.stderr
+# Equal malformed masks must also be rejected, not merely compared for equality.
+for mask in ([3, 2], [2, 2], [True, 3], [-1, 3], [], None, "2,3"):
+    linux_before["host"] = dict(linux_host, cpu_affinity=mask)
+    linux_after["host"] = dict(linux_host, cpu_affinity=mask)
+    write(before, linux_before, summary(9000))
+    write(after, linux_after, summary(7000))
+    rejected = run()
+    assert rejected.returncode != 0 and rejected.stdout == "", (mask, rejected.stdout)
+write(before, baseline, summary(9000))
+write(after, candidate, summary(7000))
+
 # Fail closed on any missing timing, mismatched identity, changed control or
 # invalid producer. Never print a partial comparison on rejection.
 for key, value in [

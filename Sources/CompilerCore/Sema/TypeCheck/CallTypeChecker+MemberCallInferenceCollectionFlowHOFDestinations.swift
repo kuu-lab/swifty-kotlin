@@ -22,6 +22,38 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }
     }
 
+
+    private func hasDeclaredFlattenableDestinationTransform(for returnType: TypeID) -> Bool {
+        let sequenceFQName = [
+            interner.intern("kotlin"), interner.intern("sequences"), interner.intern("Sequence"),
+        ]
+        guard let actualReturnFQName = resolveClassTypeSymbol(returnType, sema: sema)?.symbol.fqName
+        else { return false }
+        let iterableFQName = knownNames.kotlinCollectionsIterableFQName
+        let requiredReturnFQName: [InternedString]
+        if actualReturnFQName == sequenceFQName {
+            requiredReturnFQName = sequenceFQName
+        } else if receiverClassifier.isIterableSubtypeType(returnType) {
+            // Follow declared nominal inheritance rather than a collection-name whitelist.
+            requiredReturnFQName = iterableFQName
+        } else {
+            return false
+        }
+        return sema.symbols.lookupAll(fqName: [
+            interner.intern("kotlin"), interner.intern("collections"), calleeName,
+        ]).contains { candidate in
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  !sema.symbols.isSyntheticStubSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  let receiver = signature.receiverType,
+                  resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == knownNames.kotlinCollectionsIterableFQName,
+                  signature.parameterTypes.count == 2,
+                  case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[1])
+            else { return false }
+            return resolveClassTypeSymbol(transform.returnType, sema: sema)?.symbol.fqName == requiredReturnFQName
+        }
+    }
+
     func nestedDestinationCallLeavesTypeParametersUnfixed(_ expr: ExprID) -> Bool {
         checker.partiallyInferredNestedCallType(expr, ctx: ctx)
             .map { !$0.unboundTypeVarBySymbol.isEmpty } ?? false
@@ -302,7 +334,59 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             if let lambdaExpr = ast.arena.expr(args[1].expr), lambdaExpr.isLambdaOrCallableRef {
                 sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
             }
-            _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: effectiveLambdaExpectedType)
+            let actualTransformType = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: effectiveLambdaExpectedType)
+            // An eager destination HOF needs a callable transform/predicate,
+            // not a scalar value. Flat-map additionally needs a flattenable
+            // return, and typed Iterable/Sequence-return values must select
+            // an actually applicable transform declaration. A lexical overload may accept
+            // other shapes; ordinary applicability decides. Preserve deferred
+            // destination inference and contextual callbacks.
+            let isFlatMapDestination = calleeName == knownNames.flatMapTo || calleeName == knownNames.flatMapIndexedTo
+            if isFlatMapDestination || calleeName == knownNames.mapTo
+                || calleeName == knownNames.filterTo || calleeName == knownNames.mapNotNullTo
+                || calleeName == knownNames.mapIndexedTo || calleeName == knownNames.filterIndexedTo
+                || calleeName == knownNames.mapIndexedNotNullTo,
+               !destinationNeedsDeferredInference,
+               let (_, destinationSymbol) = resolveClassTypeSymbol(nonNullableDestinationType, sema: sema),
+               destinationSymbol.fqName == knownNames.kotlinCollectionsMutableListFQName,
+               let (_, receiverSymbol) = resolveClassTypeSymbol(receiverType, sema: sema),
+               receiverSymbol.fqName == knownNames.kotlinCollectionsListFQName
+                   || receiverSymbol.fqName == knownNames.kotlinCollectionsSetFQName
+            {
+                let requiresOrdinaryShape: Bool = switch sema.types.kind(of: sema.types.makeNonNullable(actualTransformType)) {
+                case .primitive:
+                    true
+                case .functionType where calleeName == knownNames.filterTo || calleeName == knownNames.filterIndexedTo
+                    || calleeName == knownNames.mapTo || calleeName == knownNames.mapNotNullTo
+                    || calleeName == knownNames.mapIndexedTo || calleeName == knownNames.mapIndexedNotNullTo:
+                    // Named, already-typed callbacks need actual parameter
+                    // and return applicability, not an inferred contextual
+                    // predicate/transform shape.
+                    if case .nameRef = ast.arena.expr(args[1].expr) { true } else { false }
+                case let .functionType(transform) where isFlatMapDestination:
+                    if case .nameRef = ast.arena.expr(args[1].expr) {
+                        if case .primitive = sema.types.kind(of: sema.types.makeNonNullable(transform.returnType)) {
+                            true
+                        } else {
+                            hasDeclaredFlattenableDestinationTransform(for: transform.returnType)
+                        }
+                    } else {
+                        false
+                    }
+                default:
+                    false
+                }
+                if requiresOrdinaryShape,
+                   sema.symbols.lookupAll(fqName: [
+                       interner.intern("kotlin"), interner.intern("collections"), calleeName,
+                   ]).contains(where: {
+                       sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
+                   })
+                {
+                    didReturnNil = true
+                    return nil
+                }
+            }
             if destinationNeedsDeferredInference {
                 let rawLambdaReturnType = inferredLambdaReturnType(argExpr: args[1].expr, ast: ast, sema: sema)
                 let deferredDestinationElementType: TypeID = switch calleeName {

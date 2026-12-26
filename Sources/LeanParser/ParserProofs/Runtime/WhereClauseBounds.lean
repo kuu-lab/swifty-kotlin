@@ -1,4 +1,4 @@
-import Std.Data.HashMap
+import Std.Data.HashMap.Lemmas
 
 set_option warningAsError true
 

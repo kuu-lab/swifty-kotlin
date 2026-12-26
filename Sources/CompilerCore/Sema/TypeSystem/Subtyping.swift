@@ -91,7 +91,10 @@ extension TypeSystem {
             case let .functionType(functionType):
                 return nullabilitySubtype(functionType.nullability, .nonNull)
             case let .typeParam(typeParam):
-                return nullabilitySubtype(typeParam.nullability, .nonNull)
+                // An unmarked type parameter has an implicit Any? bound.
+                // Only a definitely non-null bound (or a flexible type)
+                // permits it to be used as non-null Any.
+                return typeParam.nullability == .platformType || !canHoldNull(subtype)
             case let .kClassType(kClassType):
                 return nullabilitySubtype(kClassType.nullability, .nonNull)
             case .intersection:
@@ -131,6 +134,13 @@ extension TypeSystem {
         if case let .typeParam(typeParam) = lhs {
             let upperBounds = declaredUpperBounds(for: typeParam.symbol)
             if !upperBounds.isEmpty {
+                // The upper bound describes T, not T?. Preserve explicit
+                // nullable use sites before walking declared bounds.
+                if typeParam.nullability == .nullable,
+                   !nullabilitySubtype(.nullable, nullability(of: supertype))
+                {
+                    return false
+                }
                 if upperBounds.contains(where: { isSubtype($0, supertype) }) {
                     return true
                 }
@@ -859,18 +869,7 @@ extension TypeSystem {
         }
         guard !commonBounds.isEmpty else { return nil }
 
-        var mostSpecific: [TypeID] = []
-        for candidate in commonBounds {
-            if mostSpecific.contains(where: { isSubtype($0, candidate) }) {
-                continue
-            }
-            mostSpecific.removeAll { isSubtype(candidate, $0) }
-            mostSpecific.append(candidate)
-        }
-        if mostSpecific.count == 1 {
-            return mostSpecific[0]
-        }
-        return make(.intersection(mostSpecific))
+        return mostSpecificIntersection(commonBounds) { isSubtype($0, $1) }
     }
 
     public func glb(_ types: [TypeID]) -> TypeID {
@@ -1197,16 +1196,20 @@ extension TypeSystem {
         }
         guard !commonBounds.isEmpty else { return nil }
 
+        return mostSpecificIntersection(commonBounds) {
+            isNonNullLubSubtype($0, $1, visitedParameters: [])
+        }
+    }
+
+    private func mostSpecificIntersection(
+        _ commonBounds: [TypeID], subtypeCheck: (TypeID, TypeID) -> Bool
+    ) -> TypeID {
         var mostSpecific: [TypeID] = []
         for candidate in commonBounds {
-            if mostSpecific.contains(where: {
-                isNonNullLubSubtype($0, candidate, visitedParameters: [])
-            }) {
+            if mostSpecific.contains(where: { subtypeCheck($0, candidate) }) {
                 continue
             }
-            mostSpecific.removeAll {
-                isNonNullLubSubtype(candidate, $0, visitedParameters: [])
-            }
+            mostSpecific.removeAll { subtypeCheck(candidate, $0) }
             mostSpecific.append(candidate)
         }
         if mostSpecific.count == 1 {

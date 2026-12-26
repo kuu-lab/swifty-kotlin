@@ -281,7 +281,14 @@ extension CollectionLiteralLoweringSupport {
         }
 
         mutating func seedCopy(from: KIRExprID, to: KIRExprID) {
-            self[to] = self[to].union(self[from])
+            // The destination already contains its side of the union. Only
+            // source memberships can add a fact; absent facts never remove
+            // a pre-scan destination membership.
+            guard from != to else { return }
+            for classification in Classification.allCases
+            where memberships[classification.rawValue].contains(from.rawValue) {
+                memberships[classification.rawValue].insert(to.rawValue)
+            }
         }
 
         /// ``Classification/sequence`` (confirmed `RuntimeSequenceBox`) and
@@ -311,35 +318,6 @@ extension CollectionLiteralLoweringSupport {
         }
     }
 
-    enum CollectionRewriteTrackedResult {
-        case list
-        case set
-        case map
-        case array
-        case sequence
-        case range
-        case listIterator
-
-        func insert(_ expression: KIRExprID, into state: inout CollectionRewriteState) {
-            switch self {
-            case .list:
-                state.listExprIDs.insert(expression.rawValue)
-            case .set:
-                state.setExprIDs.insert(expression.rawValue)
-            case .map:
-                state.mapExprIDs.insert(expression.rawValue)
-            case .array:
-                state.arrayExprIDs.insert(expression.rawValue)
-            case .sequence:
-                state.sequenceExprIDs.insert(expression.rawValue)
-            case .range:
-                state.rangeExprIDs.insert(expression.rawValue)
-            case .listIterator:
-                state.listIteratorExprIDs.insert(expression.rawValue)
-            }
-        }
-    }
-
     @discardableResult
     func appendCallWithTrackedResult(
         callee: InternedString,
@@ -347,8 +325,7 @@ extension CollectionLiteralLoweringSupport {
         result: KIRExprID?,
         canThrow: Bool,
         thrownResult: KIRExprID?,
-        trackedAs: CollectionRewriteTrackedResult?,
-        trackTemporaryWithoutDestination: Bool = false,
+        trackedAs: Classification?,
         module: KIRModule,
         state: inout CollectionRewriteState,
         loweredBody: inout KIRLoweringEmitContext
@@ -356,13 +333,10 @@ extension CollectionLiteralLoweringSupport {
         let callResult = module.arena.appendTemporary(type: nil)
         loweredBody.append(.call(callee: callee, arguments: arguments, result: callResult, canThrow: canThrow, thrownResult: thrownResult))
 
-        if trackTemporaryWithoutDestination {
-            trackedAs?.insert(callResult, into: &state)
-        }
         if let result {
-            trackedAs?.insert(result, into: &state)
-            if !trackTemporaryWithoutDestination {
-                trackedAs?.insert(callResult, into: &state)
+            if let trackedAs {
+                state.insert(trackedAs, result)
+                state.insert(trackedAs, callResult)
             }
             loweredBody.append(.copy(from: callResult, to: result))
         }

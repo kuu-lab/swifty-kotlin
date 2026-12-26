@@ -109,6 +109,50 @@ final class RuntimeSetBox {
         )
     }
 
+    /// The root index survives reversal and range filtering, including a
+    /// sorted map's key projection. Values remain in their typed storage form.
+    func navigationIndexedValues() throws -> [(Int, RuntimeValue)] {
+        if let viewParent {
+            var values = try viewParent.navigationIndexedValues()
+            if isDescendingView { values.reverse() }
+            guard let rangeView else { return values }
+            return try values.filter { entry in
+                try rangeView.contains(entry.1.legacyRawValue, using: sortedCompareChecked)
+            }
+        }
+        if let backingMapRaw {
+            guard backingMapViewKind == .keys, let map = runtimeMapBox(from: backingMapRaw) else { return [] }
+            return try map.navigationIndexedKeys()
+        }
+        return storage.enumerated().map { ($0.offset, $0.element) }
+    }
+
+    func pollNavigationValue(first: Bool) throws -> RuntimeValue? {
+        guard sorted else { return nil }
+        guard !isEffectivelyReadOnly else {
+            throw RuntimeThrownHandle(runtimeAllocateUnsupportedOperationException(message: nil))
+        }
+        let values = try navigationIndexedValues()
+        guard let selected = first ? values.first : values.last else { return nil }
+        return try removeNavigationValue(atRootIndex: selected.0)
+    }
+
+    func removeNavigationValue(atRootIndex index: Int) throws -> RuntimeValue? {
+        guard sorted else { return nil }
+        guard !isEffectivelyReadOnly else {
+            throw RuntimeThrownHandle(runtimeAllocateUnsupportedOperationException(message: nil))
+        }
+        var root = self
+        while let parent = root.viewParent { root = parent }
+        if let raw = root.backingMapRaw, let map = runtimeMapBox(from: raw) {
+            return try map.removeNavigationEntry(atRootIndex: index)?.0
+        }
+        guard root.sorted, root.storage.indices.contains(index) else { return nil }
+        let value = root.storage.remove(at: index)
+        root.directModCount += 1
+        return value
+    }
+
     var values: [RuntimeValue] {
         get {
             readValues(
@@ -347,6 +391,109 @@ final class RuntimeSetBox {
             return map.isEffectivelyReadOnly
         }
         return isReadOnly
+    }
+
+    /// Copy already-ordered direct storage without re-invoking a comparator.
+    /// This matches the empty TreeSet/addAll optimization for the same comparator.
+    private func copyMatchingSortedRoot(_ source: RuntimeSetBox) -> Bool? {
+        guard sorted, source.sorted, storage.isEmpty, viewParent == nil, backingMapRaw == nil,
+              source.viewParent == nil, source.backingMapRaw == nil,
+              comparatorRaw == source.comparatorRaw, invertCompare == source.invertCompare,
+              !isReadOnly else { return nil }
+        guard !source.storage.isEmpty else { return false }
+        storage = source.storage
+        directModCount += 1
+        return true
+    }
+
+    /// Iterate source-backed collections one element at a time so a failed
+    /// comparison cannot trigger subsequent iterator callbacks. For addAll
+    /// on a live set, completed preceding insertions remain visible.
+    func insertAllSortedChecked(from raw: Int) throws -> Bool {
+        var modified = false
+        if let source = runtimeSetBox(from: raw), source.sorted {
+            if let copied = copyMatchingSortedRoot(source) { return copied }
+            for value in try source.navigationValues() {
+                if try insertSortedChecked(value: value) { modified = true }
+            }
+            return modified
+        }
+        if let values = runtimeCollectionValues(from: raw) {
+            for value in values {
+                if try insertSortedChecked(value: value) { modified = true }
+            }
+            return modified
+        }
+        if let indexing = runtimeIndexingIterableBox(from: raw), let list = runtimeListBox(from: indexing.listRaw) {
+            for (index, value) in list.values.enumerated() {
+                let indexed = RuntimeValue(raw: runtimeIndexedValueNew(index: index, value: value))
+                if try insertSortedChecked(value: indexed) { modified = true }
+            }
+            return modified
+        }
+        var thrown = 0
+        let iterator = runtimeSourceIterableIterator(raw, outThrown: &thrown)
+        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+        guard let iterator else {
+            // Preserve existing runtime-only array/sequence representations.
+            guard runtimeSequenceBox(from: raw) != nil || runtimeHasSourceSequenceIterator(raw)
+                || runtimeRangeBox(from: raw) != nil || runtimeArrayBoxExcludingObjects(from: raw) != nil
+            else { return false }
+            let values = runtimeSequenceSourceValuesOrThrow(from: raw, caller: #function, outThrown: &thrown)
+            if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+            for value in values ?? [] {
+                if try insertSortedChecked(value: value) { modified = true }
+            }
+            return modified
+        }
+        while true {
+            let hasNext = kk_iterator_hasNext(iterator, &thrown)
+            if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+            if hasNext == 0 { return modified }
+            let element = kk_iterator_next(iterator, &thrown)
+            if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+            if try insertSortedChecked(value: runtimeSourceIteratorValue(element, iteratorRaw: iterator)) {
+                modified = true
+            }
+        }
+    }
+
+    /// Checked sorted insertion leaves storage untouched until every range
+    /// and ordering comparison has succeeded.
+    func insertSortedChecked(value: RuntimeValue) throws -> Bool {
+        guard !isEffectivelyReadOnly else {
+            throw RuntimeThrownHandle(runtimeAllocateUnsupportedOperationException(message: nil))
+        }
+        let raw = value.legacyRawValue
+        if let rangeView, try !rangeView.contains(raw, using: sortedCompareChecked) {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Element outside range view"))
+        }
+        if let viewParent {
+            return try viewParent.insertSortedChecked(value: value)
+        }
+        guard backingMapRaw == nil else {
+            throw RuntimeThrownHandle(runtimeAllocateUnsupportedOperationException(message: nil))
+        }
+        if storage.isEmpty {
+            // TreeSet delegates to TreeMap, which compares the first key to itself.
+            _ = try sortedCompareChecked(raw, raw)
+        }
+        var low = 0
+        var high = storage.count - 1
+        while low <= high {
+            let mid = low + (high - low) / 2
+            let comparison = try sortedCompareChecked(raw, storage[mid].legacyRawValue)
+            if comparison < 0 {
+                high = mid - 1
+            } else if comparison > 0 {
+                low = mid + 1
+            } else {
+                return false
+            }
+        }
+        storage.insert(value, at: low)
+        directModCount += 1
+        return true
     }
 
     @discardableResult

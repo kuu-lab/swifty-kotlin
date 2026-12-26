@@ -410,4 +410,58 @@ struct EnumStaticEntriesMemberLookupTests {
         }
     }
 }
+
+@Suite
+struct ClassNameStaticCompanionApplicabilityTests {
+    @Test func inapplicableStaticOverloadYieldsToOrdinaryCompanionMember() throws {
+        let source = """
+        enum class E { A, B;
+            companion object {
+                fun values(index: Int): E = if (index == 0) B else A
+                fun values(): String = "custom"
+            }
+        }
+        enum class F { X, Y;
+            companion object Named {
+                fun values(name: String): F = if (name == "Y") Y else X
+            }
+        }
+        fun generated(): Array<E> = E.values()
+        fun custom(): E = E.values(index = 0)
+        fun explicit(): String = E.Companion.values()
+        fun namedGenerated(): Array<F> = F.values()
+        fun namedCustom(): F = F.values("Y")
+        fun namedExplicit(): F = F.Named.values("Y")
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(ctx)
+            try #require(ctx.errorDiagnostics.isEmpty, "Unexpected diagnostics: \(ctx.errorDiagnostics)")
+            let ast = try #require(ctx.ast)
+            let sema = try #require(ctx.sema)
+            let selected = ast.arena.exprs.enumerated().compactMap { index, expression -> String? in
+                guard case let .memberCall(_, name, _, _, _) = expression,
+                      ctx.interner.resolve(name) == "values",
+                      let binding = sema.bindings.callBindings[ExprID(rawValue: Int32(index))],
+                      let symbol = sema.symbols.symbol(binding.chosenCallee),
+                      let signature = sema.symbols.functionSignature(for: symbol.id)
+                else { return nil }
+                return symbol.fqName.map(ctx.interner.resolve).joined(separator: ".") + "/" + String(signature.parameterTypes.count)
+            }.sorted()
+            #expect(selected == ["E.Companion.values/0", "E.Companion.values/1", "E.values/0",
+                                 "F.Named.values/1", "F.Named.values/1", "F.values/0"].sorted())
+        }
+    }
+
+    @Test func noApplicableCompanionRetainsStaticDiagnostic() throws {
+        try withTemporaryFile(contents: """
+        enum class E { A; companion object { fun values(index: Int): E = A } }
+        fun bad() = E.values("bad")
+        """) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(ctx)
+            #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
+        }
+    }
+}
 #endif

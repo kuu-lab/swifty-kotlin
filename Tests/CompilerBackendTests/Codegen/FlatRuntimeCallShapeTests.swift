@@ -62,3 +62,53 @@ struct FlatRuntimeCallShapeTests {
         ) == nil)
     }
 }
+
+@Suite
+struct RuntimeCallbackExpansionShapeTests {
+    @Test
+    func catalogMatchesExistingExpansionEligibilityForEveryRuntimeABI() {
+        let catalog = NativeEmitter.runtimeCallbackExpansionShapes
+        let specs = RuntimeABISpec.allFunctions
+        for spec in specs {
+            let values = spec.parameters.filter { $0.name != "outThrown" }
+            let first = values.firstIndex {
+                $0.name == "fnPtr" || $0.name.hasSuffix("FnPtr")
+            }
+            let expected = first.flatMap { index -> Int? in
+                guard index + 1 < values.count,
+                      values[index + 1].name == (values[index].name == "fnPtr"
+                          ? "closureRaw" : String(values[index].name.dropLast(5)) + "ClosureRaw")
+                else { return nil }
+                return index
+            }
+            let shape = catalog[spec.name]
+            #expect(shape?.callbackIndex == expected, "callback index for \(spec.name)")
+            #expect(shape?.valueParameterCount == expected.map { _ in values.count })
+        }
+        #expect(catalog.keys.allSatisfy { RuntimeABISpec.byName[$0] != nil })
+    }
+
+    @Test
+    func onlyFirstAdjacentCallbackPairQualifiesAfterNameBasedThrownRemoval() {
+        func shape(_ names: [String]) -> NativeEmitter.RuntimeCallbackExpansionShape? {
+            NativeEmitter.RuntimeCallbackExpansionShape(abi: RuntimeABIFunctionSpec(
+                name: "test", parameters: names.map {
+                    RuntimeABIParameter(name: $0, type: .intptr)
+                }, returnType: .intptr, section: "test", isThrowing: false
+            ))
+        }
+
+        let standard = shape(["receiver", "fnPtr", "outThrown", "closureRaw"])
+        #expect(standard?.callbackIndex == 1)
+        #expect(standard?.valueParameterCount == 3)
+
+        let named = shape(["firstFnPtr", "firstClosureRaw", "secondFnPtr", "secondClosureRaw"])
+        #expect(named?.callbackIndex == 0)
+        #expect(named?.valueParameterCount == 4)
+        #expect(shape(["firstFnPtr", "wrong", "secondFnPtr", "secondClosureRaw"]) == nil)
+        #expect(shape(["fnPtr", "wrongClosureRaw"]) == nil)
+        #expect(shape(["receiver", "fnPtr"]) == nil)
+        #expect(shape(["outThrown", "closureRaw"]) == nil)
+        #expect(shape([]) == nil)
+    }
+}

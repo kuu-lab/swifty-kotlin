@@ -1,4 +1,5 @@
 import ParserProofs.JVMNumeric
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -238,26 +239,20 @@ def readU32BE : List UInt8 → Option (Nat × List UInt8)
     some (b0.toNat * 16777216 + b1.toNat * 65536 + b2.toNat * 256 + b3.toNat, rest)
   | _ => none
 
+private def readComponent (bytes : List UInt8) : Option (List UInt8 × List UInt8) := do
+  let (size, rest) ← readU32BE bytes
+  if rest.length < size then none
+  else some (rest.take size, rest.drop size)
+
 /-- Read `count` length-prefixed components, returning them in order with
 the unconsumed tail. -/
 def readComponents (count : Nat) (bytes : List UInt8) : Option (List (List UInt8) × List UInt8) :=
-  match count with
-  | 0 => some ([], bytes)
-  | count + 1 => do
-    let (size, rest) ← readU32BE bytes
-    if rest.length < size then none
-    else
-      let component := rest.take size
-      do
-        let (components, tail) ← readComponents count (rest.drop size)
-        some (component :: components, tail)
-termination_by count
+  DescriptionTransport.readMany readComponent count bytes
 
 /-- Decode the frame into the receiver components and the member name. -/
 def decodeFrame (bytes : List UInt8) : Option (List (List UInt8) × List UInt8) := do
   let (count, rest) ← readU32BE bytes
-  let (components, member) ← readComponents count rest
-  some (components, member)
+  readComponents count rest
 
 def formTag : Form → UInt8
   | .int32 => 1
