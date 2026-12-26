@@ -1,8 +1,10 @@
 import ParserProofs.ArchivePackagingPlans
 import ParserProofs.Android
 import ParserProofs.Runtime.AndroidRuntime
+import ParserProofs.Runtime.DescriptionTransport
 import ParserProofs.Runtime.ManifestMergeFFI
 import ParserProofs.AndroidDIPlugins
+import ParserProofs.Runtime.AndroidDIPluginsRuntime
 
 section
 
@@ -231,6 +233,27 @@ end
 
 section
 
+namespace ParserProofs.Tests.GlanceActivityActionCall
+
+open ParserProofs.GlanceActivityAction
+open ParserProofs.Runtime.GlanceActivityActionCall
+
+#guard (nthSlot [] 0).isNone
+#guard encodeSlotAt [] 0 == 255
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 0 == 0
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 1 == 1
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 2 == 2
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 3 == 3
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 4 == 4
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 5 == 255
+#guard (nthSlot [.activity] 18446744073709551615).isNone
+
+end ParserProofs.Tests.GlanceActivityActionCall
+
+end
+
+section
+
 /- Original module: MetroQualifierKey. -/
 
 namespace ParserProofs.Tests.MetroQualifierKey
@@ -300,6 +323,49 @@ theorem nested_explicit_values_override_defaults :
        .mk (bytes "first") (.string (bytes "x"))])) = "LNfirst=s1:x" := by
   decide +kernel
 
+
+-- The runtime transport retains its byte count, little-endian lanes and padding.
+#guard ParserProofs.Runtime.MetroQualifierKey.packOutput [] == #[0]
+#guard ParserProofs.Runtime.MetroQualifierKey.packOutput [255] == #[1, 255]
+#guard ParserProofs.Runtime.MetroQualifierKey.packOutput [1, 2, 3, 4, 5, 6, 7] == #[7, 0x07060504030201]
+#guard ParserProofs.Runtime.MetroQualifierKey.packOutput [1, 2, 3, 4, 5, 6, 7, 8] == #[8, 0x0807060504030201]
+#guard ParserProofs.Runtime.MetroQualifierKey.packOutput [1, 2, 3, 4, 5, 6, 7, 8, 255] == #[9, 0x0807060504030201, 255]
+#guard (ParserProofs.Runtime.MetroQualifierKey.run ⟨ByteArray.empty⟩).words == #[0]
+#guard (ParserProofs.Runtime.MetroQualifierKey.run ⟨(orderInput ++ [0]).toByteArray⟩).words == #[0]
+#guard (ParserProofs.Runtime.MetroQualifierKey.run ⟨orderInput.toByteArray⟩).words ==
+  ParserProofs.Runtime.MetroQualifierKey.packOutput (bytes "LQa=I3,aa=I2,z=I4,é=I1")
+
 end ParserProofs.Tests.MetroQualifierKey
+
+end
+
+section
+
+/-! ## Android XML serialization byte packing -/
+
+namespace ParserProofs.Tests.AndroidXMLSerializationWire
+
+open ParserProofs.Runtime.AndroidXMLSerialization
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE pushStringFrame)
+
+private def start (name : String) (attributes : List (String × String)) (text : String) : ByteArray :=
+  let head := pushStringFrame (pushU64LE (pushU64LE ByteArray.empty 1) 0) name
+  let fields := attributes.foldl (fun out (key, value) => pushStringFrame (pushStringFrame out key) value)
+    (pushU64LE head attributes.length)
+  pushU64LE (pushStringFrame fields text) 0
+
+private def one (event : ByteArray) : ByteArray := pushU64LE ByteArray.empty 1 ++ event
+private def empty := run ⟨pushU64LE ByteArray.empty 0⟩
+private def simple := run ⟨one (start "x" [] "")⟩
+private def escaped := run ⟨one (start "a" [("k", "&")] "日本語")⟩
+
+#guard empty.words == #[39, 0x6576206C6D783F3C, 0x31223D6E6F697372, 0x6F636E652022302E, 0x7475223D676E6964, 0xA3E3F22382D66]
+#guard simple.words == #[45, 0x6576206C6D783F3C, 0x31223D6E6F697372, 0x6F636E652022302E, 0x7475223D676E6964, 0x3C0A3E3F22382D66, 0xA3E2F2078]
+#guard escaped.words == #[66, 0x6576206C6D783F3C, 0x31223D6E6F697372, 0x6F636E652022302E, 0x7475223D676E6964, 0x3C0A3E3F22382D66, 0x6D6126223D6B2061, 0xE6A597E63E223B70, 0x612F3C9EAAE8AC9C, 0xA3E]
+#guard (run ⟨one (start "x" [] "") ++ ByteArray.mk #[0]⟩).words == #[0]
+#guard (run ⟨ByteArray.empty⟩).words == #[0]
+#guard (run ⟨one (pushU64LE ByteArray.empty 1)⟩).words == #[0]
+
+end ParserProofs.Tests.AndroidXMLSerializationWire
 
 end

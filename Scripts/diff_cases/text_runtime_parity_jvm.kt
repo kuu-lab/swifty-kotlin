@@ -22,7 +22,29 @@ private class SingleObserved(val value: String): CharSequence {
     override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
     override fun toString(): String = "not-content"
 }
+private class SharedQuantifierTrace(private val count: Int) : CharSequence {
+    var reads = 0
+    override val length: Int get() { reads++; return count }
+    override fun get(index: Int): Char = throw IllegalStateException("unexpected index $index")
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = throw IllegalStateException("unexpected slice")
+}
+
+private fun sharedQuantifierProbe() {
+    for (size in listOf(Int.MIN_VALUE, -1, 0, 1, Int.MAX_VALUE)) {
+        val input = SharedQuantifierTrace(size)
+        println("${input.any()}:${input.reads}")
+        println("${input.none()}:${input.reads}")
+    }
+    val any: (CharSequence) -> Boolean = CharSequence::any
+    val none: (CharSequence) -> Boolean = CharSequence::none
+    val mutable: CharSequence = StringBuilder()
+    println("${any(mutable)}:${none(mutable)}")
+    (mutable as StringBuilder).append('a')
+    println("${any(mutable)}:${none(mutable)}")
+}
+
 private fun caseCharSequenceSingle() {
+    sharedQuantifierProbe()
     val empty: CharSequence = ""
     try { println(empty.single()) } catch (e: NoSuchElementException) { println(e.message) }
     println(empty.singleOrNull())
@@ -513,6 +535,14 @@ private fun caseExplicitLocaleCasing() {
     println("i".uppercase(Locale.ROOT)); println('I'.lowercase(Locale.ROOT))
 }
 
+private fun caseExplicitLocaleTitlecase() {
+    val tr = Locale.forLanguageTag("tr")
+    val lt = Locale.forLanguageTag("lt")
+    println('i'.titlecase(locale = tr)); println('i'.titlecase(Locale.ROOT))
+    println('ǆ'.titlecase(tr)); println('ß'.titlecase(Locale.ROOT)); println('ﬀ'.titlecase(Locale.ROOT)); println('ŉ'.titlecase(Locale.ROOT)); println('İ'.titlecase(lt))
+    println('ǆ'.titlecase()); println('ß'.titlecase()); println('i'.titlecase())
+}
+
 private fun caseLocaleFormatting() {
     val japanese = Locale.forLanguageTag("ja-JP")
     checkTextRuntime(japanese.toLanguageTag(), "ja-JP")
@@ -705,7 +735,52 @@ private fun caseCharSequenceRunningReduce() {
     println(runningEscape("ab")); println(runningEscape("ac"))
 }
 
+private class ForwardReduceObserved(private var value: String, private val mode: Int): CharSequence {
+    var trace = ""
+    override val length: Int get() {
+        trace += "L${value.length};"
+        return value.length
+    }
+    override fun get(index: Int): Char {
+        trace += "G$index;"
+        val result = value[index]
+        if (index == 0) {
+            if (mode == 1) value += "z"
+            if (mode == 2) value = value.substring(0, 1)
+            if (mode == 3) error("first character")
+        }
+        return result
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.substring(startIndex, endIndex)
+    fun combine(index: Int, acc: Char, element: Char): Char {
+        trace += "C$index:$acc:$element;"
+        return element
+    }
+}
+
+private fun caseForwardReduceObserved() {
+    for (mode in 0..3) {
+        val a = ForwardReduceObserved("abc", mode)
+        try { println(a.reduce { acc, element -> a.combine(-1, acc, element) }) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(a.trace)
+        val b = ForwardReduceObserved("abc", mode)
+        try { println(b.reduceOrNull { acc, element -> b.combine(-1, acc, element) }) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(b.trace)
+        val c = ForwardReduceObserved("abc", mode)
+        try { println(c.reduceIndexed { index, acc, element -> c.combine(index, acc, element) }) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(c.trace)
+        val d = ForwardReduceObserved("abc", mode)
+        try { println(d.reduceIndexedOrNull { index, acc, element -> d.combine(index, acc, element) }) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(d.trace)
+    }
+}
+
 private fun caseOwnedM19MutableSequencesAndHigherOrderVariants() {
+    caseForwardReduceObserved()
     var reduction = StringBuilder("ab")
     println(reduction.reduce { a, c -> if (c == 'b') reduction.append('c'); c })
     reduction = StringBuilder("ab"); println(reduction.reduceIndexedOrNull { i, a, c -> if (c == 'b') reduction.append('c'); c })
@@ -825,6 +900,26 @@ private fun caseOwnedM18TextOperationsUnicodeAndDefaults() {
     println("hello".substring(1)); println("hello".substring(endIndex = 4, startIndex = 1))
     println("hello".take(2)); println("hello".drop(2)); println("hello".takeLast(2)); println("hello".dropLast(2))
     println("\u00a0\u202f hi \t".trim()); println("xyhelloxy".trim('x', 'y'))
+    val trimEmpty = String(charArrayOf())
+    val trimUnchanged = String(charArrayOf('a', 'b'))
+    val trimMixed = "xyax"
+    val trimChars = charArrayOf('x', 'y', 'x')
+    println(trimEmpty.trim(chars = *trimChars) === trimEmpty)
+    println(trimEmpty.trimStart(*trimChars) === trimEmpty)
+    println(trimEmpty.trimEnd(chars = *trimChars) === "")
+    println(trimUnchanged.trim(*trimChars) === trimUnchanged)
+    println(trimUnchanged.trimStart(*trimChars) === trimUnchanged)
+    println(trimUnchanged.trimEnd(*trimChars) === trimUnchanged)
+    println(trimMixed.trim(chars = *trimChars))
+    println(trimMixed.trimStart(*trimChars))
+    println(trimMixed.trimEnd(chars = *trimChars))
+    println("xxxx".trim('x') === "")
+    println("xxxx".trimStart('x') === "")
+    println("xxxx".trimEnd('x') === "")
+    println("\uD800x\uDC00".trim('\uD800', '\uDC00').map { it.code })
+    println("\uD83D\uDE00x".trimStart('\uD83D').map { it.code })
+    println("x\uD83D\uDE00".trimEnd('\uDE00').map { it.code })
+    println("\u0000x\u0000".trim('\u0000').map { it.code })
     println("  hi ".trimStart()); println(" hi  ".trimEnd())
     println("\u00a0\u202f".isBlank()); println("".isEmpty()); println("x".isNotEmpty()); println("x".isNotBlank())
     println("Straße".uppercase()); println("İΣ".lowercase()); println("A😀B".reversed())
@@ -1267,6 +1362,8 @@ fun main() {
     caseLocaleFormatting()
     println("[explicit_locale_casing]")
     caseExplicitLocaleCasing()
+    println("[explicit_locale_titlecase]")
+    caseExplicitLocaleTitlecase()
     println("[char_is_defined]")
     caseCharIsDefined()
     println("[owned_m18_concatenation_templates_and_evaluation_order]")

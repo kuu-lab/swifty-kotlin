@@ -1266,6 +1266,7 @@ extension CallLowerer {
                     calleeName: effectiveCalleeName,
                     chosenCallee: chosen,
                     prependReceiverForUnresolvedCollectionCall: true,
+                    sourceArgumentCount: args.count,
                     sema: sema,
                     interner: interner,
                     arguments: &finalArguments

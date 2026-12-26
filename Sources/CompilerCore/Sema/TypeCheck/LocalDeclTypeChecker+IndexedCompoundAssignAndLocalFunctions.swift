@@ -780,6 +780,11 @@ extension LocalDeclTypeChecker {
             ctx: ctx
         )
         let localFunctionScope = FunctionScope(parent: ctx.scope, symbols: sema.symbols)
+        DeclarationPositionValidator(
+            astArena: ast.arena,
+            interner: interner,
+            diagnostics: sema.diagnostics
+        ).validateDuplicateTypeParamNames(typeParams, range: range)
         var typeParameterSymbols: [SymbolID] = []
         var reifiedTypeParameterIndices: Set<Int> = []
         for (index, typeParam) in typeParams.enumerated() {
@@ -1258,23 +1263,7 @@ extension LocalDeclTypeChecker {
             nil
         }
         if let signatureReturnType {
-            let inferredSignature = FunctionSignature(
-                receiverType: receiverType,
-                contextReceiverTypes: contextReceiverTypes,
-                contextParameterSymbols: contextParameterDeclarations.map(\.symbol),
-                contextParameterTypes: contextParameterDeclarations.map(\.type),
-                parameterTypes: parameterTypes,
-                returnType: signatureReturnType,
-                isSuspend: isSuspend,
-                valueParameterSymbols: paramSymbols,
-                valueParameterHasDefaultValues: valueParams.map(\.hasDefaultValue),
-                valueParameterIsVararg: valueParams.map { !isAnonymousFunction && $0.isVararg },
-                valueParameterAllowsNonLocalReturn: valueParams.map { !$0.isCrossinline && !$0.isNoinline },
-                typeParameterSymbols: typeParameterSymbols,
-                reifiedTypeParameterIndices: reifiedTypeParameterIndices,
-                typeParameterUpperBoundsList: typeParameterUpperBoundsList
-            )
-            sema.symbols.setFunctionSignature(inferredSignature, for: funSymbol)
+            sema.symbols.setFunctionSignature(signature.replacingReturnType(signatureReturnType), for: funSymbol)
         }
         let finalReturnType = sema.symbols.functionSignature(for: funSymbol)?.returnType ?? resolvedReturnType
         let finalFunType = sema.types.make(.functionType(FunctionType(

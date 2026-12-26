@@ -483,6 +483,13 @@ final class DeclTypeChecker {
             if classType.nullability == .nullable {
                 emitLateinitMustBeNonNullDiagnostic(for: property, diagnostics: diagnostics)
             }
+            if sema.symbols.symbol(classType.classSymbol)?.flags.contains(.valueType) == true {
+                diagnostics.error(
+                    "KSWIFTK-SEMA-LATEINIT",
+                    "'lateinit' is not allowed on property types that are value classes.",
+                    range: property.range
+                )
+            }
         case .typeParam:
             // As with local storage, an unmarked type parameter is not
             // definitely non-null unless a declared upper bound proves it.
