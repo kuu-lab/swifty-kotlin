@@ -1,0 +1,114 @@
+@testable import CompilerBackend
+import RuntimeABI
+import Testing
+
+@Suite
+struct FlatRuntimeCallShapeTests {
+    @Test
+    func flatRoutesPreserveArgumentOrderAliasesAndRealThrownChannels() throws {
+        let strings = NativeEmitter.flatStringReturnCallSpecs
+        let scalars = NativeEmitter.flatScalarReturnCallSpecs
+        let concat = try #require(strings["__kk_string_concat_flat"])
+        #expect(concat.stringArgumentPositions == [0, 1])
+        #expect(concat.extraArgumentCount == 0)
+        #expect(!concat.canThrow)
+
+        let format = try #require(strings["__kk_string_format_locale_flat"])
+        #expect(format.stringArgumentPositions == [1])
+        #expect(format.extraArgumentCount == 2)
+        #expect(format.canThrow)
+
+        // The registry's effect flag is not sufficient to append an ABI slot.
+        let lowercase = try #require(strings["kk_string_lowercase_flat"])
+        #expect(RuntimeABISpec.byName[lowercase.flatName]?.isThrowing == true)
+        #expect(!lowercase.canThrow)
+
+        let legacy = try #require(scalars["__kk_string_builder_append_obj"])
+        let flat = try #require(scalars[legacy.flatName])
+        #expect(legacy.flatName == "__kk_string_builder_append_obj_flat")
+        #expect(legacy.stringArgumentPositions == [1])
+        #expect(legacy.extraArgumentCount == 1)
+        #expect(legacy.stringArgumentPositions == flat.stringArgumentPositions)
+        #expect(legacy.extraArgumentCount == flat.extraArgumentCount)
+        #expect(legacy.canThrow == flat.canThrow)
+
+        let scalar = try #require(scalars["__kk_string_toInt_radix_flat"])
+        #expect(scalar.stringArgumentPositions == [0])
+        #expect(scalar.extraArgumentCount == 1)
+        #expect(scalar.canThrow)
+    }
+
+    @Test
+    func unsupportedABIStructuresAreRejectedRatherThanFlattenedAsScalars() {
+        func abi(_ parameters: [RuntimeABIParameter], returnType: RuntimeABICType = .intptr,
+                 isThrowing: Bool = false) -> RuntimeABIFunctionSpec {
+            RuntimeABIFunctionSpec(
+                name: "test", parameters: parameters, returnType: returnType,
+                section: "test", isThrowing: isThrowing
+            )
+        }
+        let data = RuntimeABIParameter(name: "receiverData", type: .nullableConstUInt8Pointer)
+        let length = RuntimeABIParameter(name: "receiverLength", type: .intptr)
+        let bytes = RuntimeABIParameter(name: "receiverByteCount", type: .intptr)
+        let hash = RuntimeABIParameter(name: "receiverHash", type: .intptr)
+        let thrown = RuntimeABIParameter(name: "outThrown", type: .nullableIntptrPointer)
+        let group = [data, length, bytes, hash]
+        #expect(NativeEmitter.FlatRuntimeCallShape(abi: abi(group), returnsString: false) != nil)
+        #expect(NativeEmitter.FlatRuntimeCallShape(abi: abi([data, bytes, length, hash]), returnsString: false) == nil)
+        #expect(NativeEmitter.FlatRuntimeCallShape(abi: abi([data, length, bytes]), returnsString: false) == nil)
+        #expect(NativeEmitter.FlatRuntimeCallShape(abi: abi(group + [thrown]), returnsString: false) == nil)
+        #expect(NativeEmitter.FlatRuntimeCallShape(
+            abi: abi(group, returnType: .nullableUInt8Pointer), returnsString: true
+        ) == nil)
+    }
+}
+
+@Suite
+struct RuntimeCallbackExpansionShapeTests {
+    @Test
+    func catalogMatchesExistingExpansionEligibilityForEveryRuntimeABI() {
+        let catalog = NativeEmitter.runtimeCallbackExpansionShapes
+        let specs = RuntimeABISpec.allFunctions
+        for spec in specs {
+            let values = spec.parameters.filter { $0.name != "outThrown" }
+            let first = values.firstIndex {
+                $0.name == "fnPtr" || $0.name.hasSuffix("FnPtr")
+            }
+            let expected = first.flatMap { index -> Int? in
+                guard index + 1 < values.count,
+                      values[index + 1].name == (values[index].name == "fnPtr"
+                          ? "closureRaw" : String(values[index].name.dropLast(5)) + "ClosureRaw")
+                else { return nil }
+                return index
+            }
+            let shape = catalog[spec.name]
+            #expect(shape?.callbackIndex == expected, "callback index for \(spec.name)")
+            #expect(shape?.valueParameterCount == expected.map { _ in values.count })
+        }
+        #expect(catalog.keys.allSatisfy { RuntimeABISpec.byName[$0] != nil })
+    }
+
+    @Test
+    func onlyFirstAdjacentCallbackPairQualifiesAfterNameBasedThrownRemoval() {
+        func shape(_ names: [String]) -> NativeEmitter.RuntimeCallbackExpansionShape? {
+            NativeEmitter.RuntimeCallbackExpansionShape(abi: RuntimeABIFunctionSpec(
+                name: "test", parameters: names.map {
+                    RuntimeABIParameter(name: $0, type: .intptr)
+                }, returnType: .intptr, section: "test", isThrowing: false
+            ))
+        }
+
+        let standard = shape(["receiver", "fnPtr", "outThrown", "closureRaw"])
+        #expect(standard?.callbackIndex == 1)
+        #expect(standard?.valueParameterCount == 3)
+
+        let named = shape(["firstFnPtr", "firstClosureRaw", "secondFnPtr", "secondClosureRaw"])
+        #expect(named?.callbackIndex == 0)
+        #expect(named?.valueParameterCount == 4)
+        #expect(shape(["firstFnPtr", "wrong", "secondFnPtr", "secondClosureRaw"]) == nil)
+        #expect(shape(["fnPtr", "wrongClosureRaw"]) == nil)
+        #expect(shape(["receiver", "fnPtr"]) == nil)
+        #expect(shape(["outThrown", "closureRaw"]) == nil)
+        #expect(shape([]) == nil)
+    }
+}

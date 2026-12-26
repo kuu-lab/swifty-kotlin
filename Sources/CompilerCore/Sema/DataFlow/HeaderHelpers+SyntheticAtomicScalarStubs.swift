@@ -7,8 +7,18 @@ extension DataFlowSemaPhase {
         className: String,
         interner: StringInterner
     ) -> Bool {
+        // Native Java AtomicInteger now has a source compatibility property;
+        // no-stdlib/JDK bootstrap inputs keep the existing raw bridge.
+        if className == "AtomicInteger",
+           packageFQName == ["java", "util", "concurrent", "atomic"].map(interner.intern) {
+            return BundledSyntheticStubRegistration.bundledIndex.contains(
+                ownerFQName: packageFQName + [interner.intern(className)],
+                name: interner.intern("value"),
+                arity: 0
+            )
+        }
         guard packageFQName == ["kotlin", "concurrent"].map(interner.intern),
-              ["AtomicInt", "AtomicLong", "AtomicReference"].contains(className)
+              ["AtomicInt", "AtomicLong", "AtomicBoolean", "AtomicReference"].contains(className)
         else { return false }
         return BundledSyntheticStubRegistration.bundledIndex.contains(
             ownerFQName: packageFQName + [interner.intern(className)],
@@ -62,10 +72,28 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
+        // The Native Java Boolean compatibility class supplies its own
+        // value accessors; the actual JVM class and bare fallbacks do not.
+        let hasBundledJavaBooleanValue = className == "AtomicBoolean"
+            && packageFQName == ["java", "util", "concurrent", "atomic"].map(interner.intern)
+            && BundledSyntheticStubRegistration.bundledIndex.contains(
+                ownerFQName: packageFQName + [interner.intern(className)],
+                name: interner.intern("value"),
+                arity: 0
+            )
         if includeValueProperty,
+           !hasBundledJavaBooleanValue,
            !hasBundledLegacyAtomicValueProperty(
                 in: packageFQName, className: className, interner: interner
-           ) {
+           ),
+           // Native Java AtomicLong supplies ordinary value accessors.
+           !(className == "AtomicLong"
+             && packageFQName == ["java", "util", "concurrent", "atomic"].map(interner.intern)
+             && BundledSyntheticStubRegistration.bundledIndex.contains(
+                ownerFQName: packageFQName + [interner.intern(className)],
+                name: interner.intern("value"),
+                arity: 0
+             )) {
             registerAtomicValueProperty(
                 ownerSymbol: symbol,
                 valueType: valueType,
