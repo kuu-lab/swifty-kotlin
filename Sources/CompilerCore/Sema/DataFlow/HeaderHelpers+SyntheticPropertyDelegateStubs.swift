@@ -92,11 +92,9 @@ extension DataFlowSemaPhase {
             let namePropName = interner.intern("name")
             let namePropFQ = kPropertyInfo.fqName + [namePropName]
             if symbols.lookup(fqName: namePropFQ) == nil {
-                let namePropSymbol = symbols.define(
-                    kind: .property, name: namePropName, fqName: namePropFQ,
-                    declSite: nil, visibility: .public, flags: [.synthetic]
+                let namePropSymbol = defineSyntheticReflectProperty(
+                    name: namePropName, fqName: namePropFQ, owner: kPropertySymbol, symbols: symbols
                 )
-                symbols.setParentSymbol(kPropertySymbol, for: namePropSymbol)
                 symbols.setPropertyType(stringType, for: namePropSymbol)
             }
 
@@ -109,11 +107,9 @@ extension DataFlowSemaPhase {
                 let kTypeType = types.make(.classType(ClassType(
                     classSymbol: kTypeSymbol, args: [], nullability: .nonNull
                 )))
-                let returnTypeSymbol = symbols.define(
-                    kind: .property, name: returnTypeName, fqName: returnTypeFQ,
-                    declSite: nil, visibility: .public, flags: [.synthetic]
+                let returnTypeSymbol = defineSyntheticReflectProperty(
+                    name: returnTypeName, fqName: returnTypeFQ, owner: kPropertySymbol, symbols: symbols
                 )
-                symbols.setParentSymbol(kPropertySymbol, for: returnTypeSymbol)
                 symbols.setPropertyType(kTypeType, for: returnTypeSymbol)
             }
         }
@@ -163,11 +159,9 @@ extension DataFlowSemaPhase {
             let namePropName = interner.intern("name")
             let namePropFQ = kCallableInfo.fqName + [namePropName]
             if symbols.lookup(fqName: namePropFQ) == nil {
-                let namePropSymbol = symbols.define(
-                    kind: .property, name: namePropName, fqName: namePropFQ,
-                    declSite: nil, visibility: .public, flags: [.synthetic]
+                let namePropSymbol = defineSyntheticReflectProperty(
+                    name: namePropName, fqName: namePropFQ, owner: kCallableSymbol, symbols: symbols
                 )
-                symbols.setParentSymbol(kCallableSymbol, for: namePropSymbol)
                 symbols.setPropertyType(stringType, for: namePropSymbol)
             }
 
@@ -180,11 +174,9 @@ extension DataFlowSemaPhase {
                 let kTypeType = types.make(.classType(ClassType(
                     classSymbol: kTypeSymbol, args: [], nullability: .nonNull
                 )))
-                let returnTypeSymbol = symbols.define(
-                    kind: .property, name: returnTypeName, fqName: returnTypeFQ,
-                    declSite: nil, visibility: .public, flags: [.synthetic]
+                let returnTypeSymbol = defineSyntheticReflectProperty(
+                    name: returnTypeName, fqName: returnTypeFQ, owner: kCallableSymbol, symbols: symbols
                 )
-                symbols.setParentSymbol(kCallableSymbol, for: returnTypeSymbol)
                 symbols.setPropertyType(kTypeType, for: returnTypeSymbol)
             }
         }
@@ -298,33 +290,27 @@ extension DataFlowSemaPhase {
             let namePropName = interner.intern("name")
             let namePropFQ = kFunctionInfo.fqName + [namePropName]
             if symbols.lookup(fqName: namePropFQ) == nil {
-                let namePropSymbol = symbols.define(
-                    kind: .property, name: namePropName, fqName: namePropFQ,
-                    declSite: nil, visibility: .public, flags: [.synthetic]
+                let namePropSymbol = defineSyntheticReflectProperty(
+                    name: namePropName, fqName: namePropFQ, owner: kFunctionSymbol, symbols: symbols
                 )
-                symbols.setParentSymbol(kFunctionSymbol, for: namePropSymbol)
                 symbols.setPropertyType(stringType, for: namePropSymbol)
             }
 
             let isSuspendName = interner.intern("isSuspend")
             let isSuspendFQ = kFunctionInfo.fqName + [isSuspendName]
             if symbols.lookup(fqName: isSuspendFQ) == nil {
-                let isSuspendSymbol = symbols.define(
-                    kind: .property, name: isSuspendName, fqName: isSuspendFQ,
-                    declSite: nil, visibility: .public, flags: [.synthetic]
+                let isSuspendSymbol = defineSyntheticReflectProperty(
+                    name: isSuspendName, fqName: isSuspendFQ, owner: kFunctionSymbol, symbols: symbols
                 )
-                symbols.setParentSymbol(kFunctionSymbol, for: isSuspendSymbol)
                 symbols.setPropertyType(types.booleanType, for: isSuspendSymbol)
             }
 
             let paramsName = interner.intern("parameters")
             let paramsFQ = kFunctionInfo.fqName + [paramsName]
             if symbols.lookup(fqName: paramsFQ) == nil {
-                let paramsSymbol = symbols.define(
-                    kind: .property, name: paramsName, fqName: paramsFQ,
-                    declSite: nil, visibility: .public, flags: [.synthetic]
+                let paramsSymbol = defineSyntheticReflectProperty(
+                    name: paramsName, fqName: paramsFQ, owner: kFunctionSymbol, symbols: symbols
                 )
-                symbols.setParentSymbol(kFunctionSymbol, for: paramsSymbol)
                 symbols.setPropertyType(anyType, for: paramsSymbol)
             }
         }
@@ -1063,6 +1049,20 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
         }
+    }
+
+    private func defineSyntheticReflectProperty(
+        name: InternedString,
+        fqName: [InternedString],
+        owner: SymbolID,
+        symbols: SymbolTable
+    ) -> SymbolID {
+        let property = symbols.define(
+            kind: .property, name: name, fqName: fqName,
+            declSite: nil, visibility: .public, flags: [.synthetic]
+        )
+        symbols.setParentSymbol(owner, for: property)
+        return property
     }
 
     private func registerSyntheticKParameterProperty(
