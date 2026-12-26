@@ -22,6 +22,7 @@ on:
           - cli-default-untimed
           - jobs8-timed
           - jobs8-codegen-parallel-timed
+          - jobs8-codegen2-timed
       jvm_stdlib_worker_diagnostic:
         description: 'Compare untimed JVM stdlib jobs=1 and jobs=4 on one release compiler (extra diagnostic job)'
         type: boolean
@@ -748,14 +749,16 @@ jobs:
   # kswiftc --target wasm32-wasi and executed under both WASI engines
   # (node:wasi and wasmtime), still diffed against the kotlinc/JVM reference.
   verify-wasm:
-    name: kotlinc Diff (WASM backend, ${{ matrix.engine }})
+    name: kotlinc Diff (WASM backend, ${{ matrix.engine }}, ${{ matrix.optimization }})
     needs: build-release-kswiftc
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         engine: [node, wasmtime]
+        optimization: [O0, O2]
     env:
       KOTLIN_VERSION: "2.4.20"
       KOTLIN_COMPILER_SHA256: "59e9ca74c7904ef2c122b12114937673ccce68de820a663f0ed66ccf8799e0b7"
@@ -833,7 +836,19 @@ jobs:
         env:
           DIFF_BACKEND: wasm
           DIFF_ENGINE: ${{ matrix.engine }}
+          DIFF_KSWIFTC_FLAGS: "-${{ matrix.optimization }}"
           DIFF_COMPILE_TIMEOUT: "600"
           DIFF_RUN_TIMEOUT: "60"
           DIFF_WASM_STDLIB: ${{ runner.temp }}/kswiftc-release/wasm-stdlib/KSwiftKStdlib.kklib
-        run: bash Scripts/diff_kotlinc.sh Scripts/diff_cases
+        run: |
+          {
+            echo "## WASI differential lane"
+            echo "- Consumer engine: $DIFF_ENGINE"
+            echo "- Consumer optimization flags: $DIFF_KSWIFTC_FLAGS"
+            echo "- Producer: packaged Wasm stdlib (compiler-default optimization, O0)"
+            echo "- Release archive checksum (verified during extraction):"
+            cat "$RUNNER_TEMP/kswiftc-release-artifact/kswiftc-release.tar.zst.sha256"
+            echo "- Wasm stdlib manifest checksum:"
+            sha256sum "$DIFF_WASM_STDLIB/manifest.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+          bash Scripts/diff_kotlinc.sh Scripts/diff_cases

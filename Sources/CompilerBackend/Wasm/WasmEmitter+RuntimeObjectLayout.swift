@@ -866,6 +866,26 @@ extension WasmRuntimeHelpers {
             code.end()
             code.end()
         }
+        // KClass metadata handles use a private storage tag. Preserve the
+        // class/interface edges needed by the source companionObject safe cast.
+        code.localGet(0)
+        code.i64Const(L.kclassTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        for (index, target) in [
+            "kotlin.reflect.KClass", "kotlin.reflect.KClassifier",
+            "kotlin.reflect.KAnnotatedElement", "kotlin.reflect.KDeclarationContainer",
+        ].enumerated() {
+            code.localGet(1)
+            code.i64Const(stableNominalTypeID(target))
+            code.op(WasmOpcode.i64Eq)
+            if index != 0 { code.op(WasmOpcode.i32Or) }
+        }
+        code.openIf()
+        code.i64Const(1)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.end()
         let pending = 2
         let edge = 3
         let current = 4

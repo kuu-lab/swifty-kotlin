@@ -368,9 +368,7 @@ public func kk_runtime_result_get_or_throw(
     _ resultRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeResultGetOrThrow(resultRaw, outThrown)
-    }
+    runtimeResultGetOrThrow(resultRaw, outThrown)
 }
 
 @_cdecl("kk_runtime_result_exception_or_null")
@@ -384,9 +382,7 @@ public func kk_runtime_result_run_catching(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeResultRunCatching(fnPtr, closureRaw, outThrown)
-    }
+    runtimeResultRunCatching(fnPtr, closureRaw, outThrown)
 }
 
 @_cdecl("kk_runtime_result_get_or_else")
@@ -396,9 +392,7 @@ public func kk_runtime_result_get_or_else(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeResultGetOrElse(resultRaw, fnPtr, closureRaw, outThrown)
-    }
+    runtimeResultGetOrElse(resultRaw, fnPtr, closureRaw, outThrown)
 }
 
 @_cdecl("kk_runtime_result_map")
@@ -408,9 +402,7 @@ public func kk_runtime_result_map(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeResultMap(resultRaw, fnPtr, closureRaw, outThrown)
-    }
+    runtimeResultMap(resultRaw, fnPtr, closureRaw, outThrown)
 }
 
 @_cdecl("kk_runtime_result_fold")
@@ -422,9 +414,7 @@ public func kk_runtime_result_fold(
     _ failureClosureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeResultFold(resultRaw, successFnPtr, successClosureRaw, failureFnPtr, failureClosureRaw, outThrown)
-    }
+    runtimeResultFold(resultRaw, successFnPtr, successClosureRaw, failureFnPtr, failureClosureRaw, outThrown)
 }
 
 @_cdecl("kk_runtime_result_on_success")
@@ -434,9 +424,7 @@ public func kk_runtime_result_on_success(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeResultOnSuccess(resultRaw, fnPtr, closureRaw, outThrown)
-    }
+    runtimeResultOnSuccess(resultRaw, fnPtr, closureRaw, outThrown)
 }
 
 @_cdecl("kk_runtime_result_on_failure")
@@ -446,9 +434,7 @@ public func kk_runtime_result_on_failure(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeResultOnFailure(resultRaw, fnPtr, closureRaw, outThrown)
-    }
+    runtimeResultOnFailure(resultRaw, fnPtr, closureRaw, outThrown)
 }
 
 @_cdecl("kk_runtime_result_recover")
@@ -458,9 +444,7 @@ public func kk_runtime_result_recover(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeResultRecover(resultRaw, fnPtr, closureRaw, outThrown)
-    }
+    runtimeResultRecover(resultRaw, fnPtr, closureRaw, outThrown)
 }
 
 @_cdecl("kk_runtime_result_recover_catching")
@@ -470,7 +454,5 @@ public func kk_runtime_result_recover_catching(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        runtimeResultRecoverCatching(resultRaw, fnPtr, closureRaw, outThrown)
-    }
+    runtimeResultRecoverCatching(resultRaw, fnPtr, closureRaw, outThrown)
 }
