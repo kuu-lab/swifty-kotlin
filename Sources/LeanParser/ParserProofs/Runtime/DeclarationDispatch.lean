@@ -1,6 +1,6 @@
 import ParserProofs.Runtime.SemaPropertiesDelegatesRuntime
 import ParserProofs.Runtime.TypeSAMSubtypeRuntime
-import ParserProofs.Runtime.FileHeaders
+import ParserProofs.Runtime.StatementBoundaries
 import ParserProofs.Runtime.FrontendOperatorsRuntime
 import ParserProofs.Runtime.FrontendDeclarationsRuntime
 import ParserProofs.Runtime.FrontendExpressionsClosuresRuntime

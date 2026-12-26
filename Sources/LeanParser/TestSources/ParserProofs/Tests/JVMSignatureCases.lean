@@ -1,9 +1,9 @@
 import ParserProofs.MethodDescriptor
-import ParserProofs.Runtime.JVMPropertySignature
+import ParserProofs.Runtime.JVMAnnotationToSignature
 import ParserProofs.JVMMetadataPlans
-import ParserProofs.Runtime.JVMSignatureVariables
 import ParserProofs.JVMGenericSignaturePlans
-import ParserProofs.MetadataConstantEncoding
+import ParserProofs.CompactMetadataWire
+import ParserProofs.Runtime.MetadataConstValue
 
 section
 
@@ -157,6 +157,42 @@ example : rejects "c:4294967296" = true := by decide
 example : rejects "s:AA=" = true := by decide
 example : rejects "s:AA==AAAA" = true := by decide
 example : rejects "s:/w==" = true := by decide
+
+open ParserProofs.Runtime.MetadataConstValue in
+#guard packBytes ByteArray.empty == #[]
+
+open ParserProofs.Runtime.MetadataConstValue in
+#guard packBytes ⟨#[255]⟩ == #[255]
+
+open ParserProofs.Runtime.MetadataConstValue in
+#guard packBytes ⟨#[0, 1, 2, 3, 4, 5, 6, 255]⟩ == #[0xFF06050403020100]
+
+open ParserProofs.Runtime.MetadataConstValue in
+#guard packBytes ⟨#[0, 1, 2, 3, 4, 5, 6, 255, 128]⟩ == #[0xFF06050403020100, 128]
+
+#guard
+  let result := ParserProofs.Runtime.MetadataConstEncode.run ⟨ByteArray.empty, 7, 1⟩
+  result.valid && result.byteCount == 3 && result.packedBytes == #[0x313A62]
+
+#guard
+  let result := ParserProofs.Runtime.MetadataConstEncode.run ⟨ByteArray.empty, 8, 0⟩
+  result.valid && result.byteCount == 2 && result.packedBytes == #[0x3A73]
+
+#guard
+  let result := ParserProofs.Runtime.MetadataConstEncode.run ⟨ByteArray.empty, 9, 0⟩
+  !result.valid && result.byteCount == 0 && result.packedBytes.isEmpty
+
+#guard
+  let result := ParserProofs.Runtime.MetadataConstDecode.run ⟨"s:YWJj".toUTF8⟩
+  result.valid && result.tag == 8 && result.word == 0 && result.byteCount == 3 && result.packedBytes == #[0x636261]
+
+#guard
+  let result := ParserProofs.Runtime.MetadataConstDecode.run ⟨"i:1".toUTF8⟩
+  result.valid && result.tag == 0 && result.word == 1 && result.byteCount == 0 && result.packedBytes.isEmpty
+
+#guard
+  let result := ParserProofs.Runtime.MetadataConstDecode.run ⟨"b:2".toUTF8⟩
+  !result.valid && result.tag == 0 && result.word == 0 && result.byteCount == 0 && result.packedBytes.isEmpty
 
 end ParserProofs.Tests.MetadataConstValue
 

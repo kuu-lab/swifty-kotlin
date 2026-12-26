@@ -1,0 +1,288 @@
+// DIFF_EXPECT_STDERR_EMPTY
+fun caseBuilderMutation(): String {
+    val values = buildList {
+        add(3)
+        addAll(listOf(1, 2))
+    }
+    val changed = values.filter { it > 1 }.toMutableList()
+    changed += 4
+    return changed.joinToString(",")
+}
+
+private fun evaluateNegativeArrayListCapacity(): Int {
+    println("evaluated")
+    return -1
+}
+
+private fun caseArrayListCapacityEvaluationAndFinally() {
+    try {
+        ArrayList<Int>(evaluateNegativeArrayListCapacity())
+        println("accepted")
+    } catch (e: IndexOutOfBoundsException) {
+        println("wrong exception")
+    } catch (e: IllegalArgumentException) {
+        println("rejected")
+    } finally {
+        println("finally")
+    }
+}
+
+private fun casePreservesEmptyCapacityAndCopyConstructors() {
+    val empty = ArrayList<Int>()
+    val zero = ArrayList<Int>(0)
+    val hinted = ArrayList<Int>(4)
+    println(empty.size)
+    println(zero.size)
+    println(hinted.size)
+    hinted.add(7)
+    println(hinted)
+    println(hinted is ArrayList<*>)
+    val input = mutableListOf(1, 2)
+    val copy = ArrayList(input)
+    input.add(3)
+    copy.add(4)
+    println(copy)
+    println(input)
+}
+
+private fun caseCodegenCollectionConstructorsCopySourceElements() {
+    val source: Collection<Int> = listOf(1, 2)
+    val copiedList = ArrayList(source)
+    copiedList.add(3)
+    println(source.size)
+    println(copiedList.size)
+    println(copiedList.contains(3))
+    println(source.contains(3))
+
+    val duplicated: Collection<Int> = listOf(1, 2, 2)
+    val hashCopy = HashSet(duplicated)
+    hashCopy.add(4)
+    println(hashCopy.size)
+    println(hashCopy.contains(1))
+    println(duplicated.size)
+
+    val sourceSet: Set<Int> = setOf(2, 1)
+    val linkedCopy = LinkedHashSet(sourceSet)
+    linkedCopy.add(5)
+    println(linkedCopy.contains(2))
+    println(sourceSet.contains(5))
+}
+
+private fun caseDefaultCapacityBuildList() {
+    val list = buildList {
+        add(1)
+        add(2)
+    }
+    println(list.size)
+    println(list.get(0))
+    println(list.get(1))
+}
+
+private fun caseDefaultCapacityBuildMap() {
+    val m = buildMap {
+        put("a", 1)
+        put("b", 2)
+    }
+    println(m)
+}
+
+private fun caseDefaultCapacityBuildSet() {
+    val s = buildSet {
+        add("a")
+        add("b")
+        add("a")
+        addAll(setOf("c", "b"))
+    }
+    println(s)
+    println(s.size)
+    println(s.contains("c"))
+}
+
+private data class BuildMapQueuePoint(val x: Int, val y: Int)
+
+// Keep separate builder lambdas: the first exercises expected-type inference,
+// and the second is the explicit type argument control.
+
+private fun inferredBuildMapQueue(): Map<BuildMapQueuePoint, Int> = buildMap {
+    val queue = ArrayDeque<Pair<BuildMapQueuePoint, Int>>().apply {
+        add(BuildMapQueuePoint(0, 0) to 0)
+    }
+    while (queue.isNotEmpty()) {
+        queue.removeFirst().let { (location, distance) ->
+            if (location !in this) {
+                this[location] = distance
+            }
+        }
+    }
+}
+
+private fun explicitBuildMapQueue(): Map<BuildMapQueuePoint, Int> = buildMap<BuildMapQueuePoint, Int> {
+    val queue = ArrayDeque<Pair<BuildMapQueuePoint, Int>>().apply {
+        add(BuildMapQueuePoint(0, 0) to 0)
+    }
+    while (queue.isNotEmpty()) {
+        queue.removeFirst().let { (location, distance) ->
+            if (location !in this) {
+                this[location] = distance
+            }
+        }
+    }
+}
+
+private fun caseBuildMapQueueInferredAndExplicit() {
+    println(inferredBuildMapQueue().values)
+    println(explicitBuildMapQueue().values)
+}
+
+private fun caseBuildFamilyCapacityOverloadsPreserveContents() {
+    val list = buildList(4) { add(1); add(2) }
+    println(list)
+    println(list.size)
+    val set = buildSet(4) { add("a"); add("a"); add("b") }
+    println(set)
+    println(set.size)
+    val map = buildMap(4) { put("a", 1); put("a", 2); put("b", 3) }
+    println(map)
+    println(map.size)
+}
+
+private fun caseBuildFamilyNegativeCapacityThrowsIllegalArgumentException() {
+    try {
+        buildList(-1) { add(1) }
+        println("list-not-thrown")
+    } catch (e: IllegalArgumentException) {
+        println("list-thrown")
+    }
+    try {
+        buildSet(-1) { add(1) }
+        println("set-not-thrown")
+    } catch (e: IllegalArgumentException) {
+        println("set-thrown")
+    }
+    try {
+        buildMap(-1) { put("a", 1) }
+        println("map-not-thrown")
+    } catch (e: IllegalArgumentException) {
+        println("map-thrown")
+    }
+}
+
+private fun caseBuildFamilyFreezesReceiverLeakedFromBuilder() {
+    var leakedList: MutableList<Int>? = null
+    val readOnlyList = buildList { leakedList = this; add(7) }
+    try {
+        leakedList!!.add(8)
+        println("list-mutated")
+    } catch (e: UnsupportedOperationException) {
+        println("list-read-only")
+    }
+    println(readOnlyList)
+
+    var leakedSet: MutableSet<Int>? = null
+    val readOnlySet = buildSet { leakedSet = this; add(9) }
+    try {
+        leakedSet!!.add(10)
+        println("set-mutated")
+    } catch (e: UnsupportedOperationException) {
+        println("set-read-only")
+    }
+    println(readOnlySet)
+
+    var leakedMap: MutableMap<String, Int>? = null
+    val readOnlyMap = buildMap { leakedMap = this; put("x", 1) }
+    try {
+        leakedMap!!.put("y", 2)
+        println("map-mutated")
+    } catch (e: UnsupportedOperationException) {
+        println("map-read-only")
+    }
+    println(readOnlyMap)
+}
+
+private fun case_list_of_not_null() {
+    println(listOfNotNull(1, null, 2, null, 3))
+    println(listOfNotNull<Int>(null, null))
+    println(listOfNotNull("a", null, "b"))
+    println(listOfNotNull<String>())
+    println(listOfNotNull(9))
+    println(listOfNotNull<Int>(null))
+}
+
+private fun portableMaybeInt(value: Int): Int? = if (value > 0) value else null
+
+private fun portableMaybeString(value: String?): String? = value
+
+private fun caseCodegenListOfNotNullFiltersNullElements() {
+    val empty = listOfNotNull<Int>()
+    println(empty)
+    println(empty.size)
+
+    val ints = listOfNotNull(portableMaybeInt(1), portableMaybeInt(-1), 2)
+    println(ints)
+    println(ints.size)
+
+    val words = listOfNotNull(portableMaybeString("alpha"), portableMaybeString(null), "beta")
+    println(words)
+    println(words.size)
+}
+
+private fun case_list_of_not_null_spread() {
+    val values: Array<Int?> = arrayOf(null, 4, 5)
+    println(listOfNotNull(*values))
+    println(listOfNotNull(1, *values, 8))
+    println(listOfNotNull(*emptyArray<Int?>()))
+    println(listOfNotNull(9))
+    val nested = listOfNotNull(values)
+    println(nested.size)
+    println(nested[0].size)
+}
+
+private fun <T> collect(block: MutableList<T>.() -> Unit): List<T> = buildList(block)
+
+private fun caseListBuilderErasedReceiver() {
+    var escaped: MutableList<Int>? = null
+    val result = collect<Int> { add(1); add(2); escaped = this }
+    println(result)
+    println(result is MutableList<*>)
+    println(result is ArrayList<*>)
+    println(result is java.util.RandomAccess)
+    try {
+        escaped!!.add(3)
+        println("mutated")
+    } catch (e: UnsupportedOperationException) {
+        println("frozen")
+    }
+    println(result)
+}
+
+fun main() {
+    println("[builder_mutation] ${caseBuilderMutation()}")
+    println("[preserves_empty_capacity_and_copy_constructors]")
+    casePreservesEmptyCapacityAndCopyConstructors()
+    println("[codegen_collection_constructors_copy_source_elements]")
+    caseCodegenCollectionConstructorsCopySourceElements()
+    println("[default_capacity_build_list]")
+    caseDefaultCapacityBuildList()
+    println("[default_capacity_build_map]")
+    caseDefaultCapacityBuildMap()
+    println("[default_capacity_build_set]")
+    caseDefaultCapacityBuildSet()
+    println("[build_map_queue_inferred_and_explicit]")
+    caseBuildMapQueueInferredAndExplicit()
+    println("[build_family_capacity_overloads_preserve_contents]")
+    caseBuildFamilyCapacityOverloadsPreserveContents()
+    println("[array_list_capacity_evaluation_and_finally]")
+    caseArrayListCapacityEvaluationAndFinally()
+    println("[build_family_negative_capacity_throws_illegal_argument_exception]")
+    caseBuildFamilyNegativeCapacityThrowsIllegalArgumentException()
+    println("[build_family_freezes_receiver_leaked_from_builder]")
+    caseBuildFamilyFreezesReceiverLeakedFromBuilder()
+    println("[list_of_not_null]")
+    case_list_of_not_null()
+    println("[list_of_not_null_spread]")
+    case_list_of_not_null_spread()
+    println("[codegen_list_of_not_null_filters_null_elements]")
+    caseCodegenListOfNotNullFiltersNullElements()
+    println("[list_builder_erased_receiver]")
+    caseListBuilderErasedReceiver()
+}

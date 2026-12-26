@@ -122,6 +122,59 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
+    func testJVMPlatformTemplatesUseSortedVirtualPathsAndStayOutOfOtherTargets() throws {
+        let template = "//@ file Beta Int\n//@ file Alpha Long\n//@ header\npackage kotlin\n\n//@ body\nval {{T}}Value = 1\n"
+        let files = [
+            "kotlin/Real.kt": "package kotlin\n",
+            "native/Native.kt.tmpl": template,
+            "wasm/Wasm.kt.tmpl": template,
+            "jvm/kotlin/Real.kt": "package kotlin\n",
+            "jvm/kotlin/Generated.kt.tmpl": template,
+            "jvm/kotlin/ignored.json": "{}",
+            "jvm/manifest.json": "{}",
+        ]
+        try withStdlibResources(files) { root in
+            let stdlib = URL(fileURLWithPath: root).appendingPathComponent("Stdlib")
+            let directory = stdlib.appendingPathComponent("jvm/kotlin")
+            let platform = try JVMStdlibCatalog.platformImplementationSources(at: directory)
+            #expect(platform.map(\.path) == ["Alpha.kt", "Beta.kt", "Real.kt"].map { directory.appendingPathComponent($0).path })
+            #expect(String(decoding: platform[0].contents, as: UTF8.self) == "package kotlin\n\nval LongValue = 1\n")
+            #expect(String(decoding: platform[1].contents, as: UTF8.self) == "package kotlin\n\nval IntValue = 1\n")
+
+            let native = try BundledStdlib.collectBundledStdlibSources(resourcePath: root)
+            let wasm = try BundledStdlib.collectBundledStdlibSources(resourcePath: root, forWasmTarget: true)
+            #expect(native.map(\.path) == ["__bundled_kotlin/Real.kt", "__bundled_native/Alpha.kt", "__bundled_native/Beta.kt"])
+            #expect(wasm.map(\.path) == ["__bundled_kotlin/Real.kt", "__bundled_wasm/Alpha.kt", "__bundled_wasm/Beta.kt"])
+
+            let before = try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: stdlib)
+            #expect(before.contains("jvm/kotlin/Generated.kt.tmpl"))
+            #expect(!before.contains("jvm/kotlin/ignored.json"))
+            try Data((template + "// changed template\n").utf8).write(to: directory.appendingPathComponent("Generated.kt.tmpl"))
+            let after = try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: stdlib)
+            #expect(before != after)
+            try Data("changed".utf8).write(to: directory.appendingPathComponent("ignored.json"))
+            #expect(try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: stdlib) == after)
+        }
+    }
+
+    @Test
+    func testJVMPlatformTemplateOutputCannotCollideWithLiteralOrOtherTemplate() throws {
+        let template = "//@ file Real Int\n//@ header\n//@ body\nval x = 1\n"
+        for second in ["jvm/kotlin/Real.kt", "jvm/kotlin/Other.kt.tmpl"] {
+            let files = [
+                "jvm/kotlin/Generated.kt.tmpl": template,
+                second: second.hasSuffix(".tmpl") ? template : "val y = 2\n",
+            ]
+            try withStdlibResources(files) { root in
+                let directory = URL(fileURLWithPath: root).appendingPathComponent("Stdlib/jvm/kotlin")
+                #expect(throws: JVMFrontendError.self) {
+                    try JVMStdlibCatalog.platformImplementationSources(at: directory)
+                }
+            }
+        }
+    }
+
+    @Test
     func testCollectAppliesStdlibProfileToExpandedPackage() throws {
         let files = ["kotlinx/coroutines/Foo.kt.tmpl": "//@ file Bar Int\n//@ header\npackage kotlinx.coroutines\n\n//@ body\nval x = 1\n"]
         try withStdlibResources(files) { root in
@@ -142,6 +195,29 @@ struct BundledStdlibTemplateTests {
             #expect(throws: BundledStdlib.LoadError.self) {
                 try BundledStdlib.collectBundledStdlibSources(resourcePath: root)
             }
+        }
+    }
+
+    @Test
+    func testOptionalPrimitiveTemplateKeepsNominalPathsAndTypeSpecificBodies() throws {
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let cases = [("Double", "0.0"), ("Int", "0"), ("Long", "0L")]
+        for (type, zero) in cases {
+            let name = "Optional\(type)"
+            let path = "__bundled_java/util/\(name).kt"
+            let matches = sources.filter { $0.path == path }
+            #expect(matches.count == 1)
+            let source = try #require(matches.first)
+            let text = String(decoding: source.contents, as: UTF8.self)
+            #expect(text.contains("import java.util.function.\(type)Consumer"))
+            #expect(text.contains("import java.util.function.\(type)Supplier"))
+            #expect(text.contains("import java.util.stream.\(type)Stream"))
+            #expect(text.contains("public class \(name) private constructor"))
+            #expect(text.contains("public fun getAs\(type)(): \(type)"))
+            #expect(text.contains("public fun empty(): \(name) = \(name)(false, \(zero))"))
+            #expect(text.contains("value.toBits() == other.value.toBits()") == (type == "Double"))
+            #expect(text.contains("value == other.value") == (type != "Double"))
+            #expect(text.contains("override fun hashCode(): Int"))
         }
     }
 

@@ -17,19 +17,9 @@ structure Candidate where
   parameterSymbols : List UInt64
   callSiteArities : List Nat
 
-private def signedWord (word : UInt64) : Int :=
-  let value := word.toNat
-  if value < 9223372036854775808 then
-    Int.ofNat value
-  else
-    Int.ofNat value - Int.ofNat 18446744073709551616
+private def signedWord (word : UInt64) : Int := word.toInt64.toInt
 
-private def signedSymbol (word : UInt64) : Int :=
-  let value := word.toNat % 4294967296
-  if value < 2147483648 then
-    Int.ofNat value
-  else
-    Int.ofNat value - Int.ofNat 4294967296
+private def signedSymbol (word : UInt64) : Int := word.toUInt32.toInt32.toInt
 
 def captureSymbolThreshold (lambdaExprID : Int) : Int :=
   -1500000 - lambdaExprID * 256
@@ -251,13 +241,8 @@ structure Resolution where
   captureArgument : Option Nat
 deriving Repr, DecidableEq
 
-def bytesStartWith : List UInt8 → List UInt8 → Bool
-  | _, [] => true
-  | [], _ :: _ => false
-  | actual :: rest, expected :: expectedRest => actual == expected && bytesStartWith rest expectedRest
-
 def isFactoryName (name : List UInt8) : Bool :=
-  bytesStartWith name "kk_function_create".toUTF8.data.toList
+  "kk_function_create".toUTF8.data.toList.isPrefixOf name
     || name == "kk_suspend_function_create".toUTF8.data.toList
 
 def resolveProducer (functionSymbols : List Nat) (producer : Producer) : Option Resolution :=
@@ -268,12 +253,8 @@ def resolveProducer (functionSymbols : List Nat) (producer : Producer) : Option 
     else none
   | none => none
 
-def firstProducerResolution (functionSymbols : List Nat) : List Producer → Option Resolution
-  | [] => none
-  | producer :: rest =>
-    match resolveProducer functionSymbols producer with
-    | some resolution => some resolution
-    | none => firstProducerResolution functionSymbols rest
+def firstProducerResolution (functionSymbols : List Nat) (producers : List Producer) : Option Resolution :=
+  producers.findSome? (resolveProducer functionSymbols)
 
 def resolve (producerCount : Nat) (directSymbol : Option Nat)
     (functionSymbols : List Nat) (producers : List Producer) : Option Resolution :=
@@ -335,16 +316,6 @@ structure Call where
   typeParameterSymbols : Array UInt64
   substitutedTypes : Array UInt64
   deriving Repr, DecidableEq
-
-private def parameterIndex (symbols : Array UInt64) (symbol : UInt64) : Option Nat :=
-  (List.range symbols.size).find? (fun index => symbols.getD index 0 == symbol)
-
-def substitutedReturnType (call : Call) (argument : Argument) (parameter : Parameter) : UInt64 :=
-  if call.substitutedTypes.size == call.typeParameterSymbols.size then
-    match parameterIndex call.typeParameterSymbols parameter.returnSymbol with
-    | some index => call.substitutedTypes.getD index parameter.returnType
-    | none => if argument.hasFunctionType then argument.functionReturnType else parameter.returnType
-  else if argument.hasFunctionType then argument.functionReturnType else parameter.returnType
 
 private def parameterIndexMap (symbols : Array UInt64) : Std.HashMap UInt64 Nat := Id.run do
   let mut result : Std.HashMap UInt64 Nat := {}

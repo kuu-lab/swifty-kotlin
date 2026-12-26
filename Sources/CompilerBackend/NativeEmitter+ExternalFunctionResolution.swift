@@ -90,7 +90,7 @@ extension NativeEmitter.FunctionEmissionContext {
     func flattenedRuntimeArguments(
         values argumentValues: [LLVMCAPIBindings.LLVMValueRef],
         types argumentTypes: [TypeID?],
-        ids argumentIDs: [KIRExprID?],
+        ids argumentIDs: [KIRExprID],
         argumentCount: Int,
         stringArgumentPositions: [Int],
         suffix: String
@@ -105,8 +105,7 @@ extension NativeEmitter.FunctionEmissionContext {
 
         func stringFields(at index: Int) -> [LLVMCAPIBindings.LLVMValueRef]? {
             let stringValue: LLVMCAPIBindings.LLVMValueRef
-            if let argumentID = argumentIDs[index],
-               isZeroConstant(argumentID),
+            if isZeroConstant(argumentIDs[index]),
                let nullString = buildNullStringAggregate(
                    builder: builder,
                    lowering: typeLowering,

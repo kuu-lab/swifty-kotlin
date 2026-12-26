@@ -162,6 +162,9 @@ struct WasmCode {
     mutating func globalSet(_ index: Int) { op(WasmOpcode.globalSet); u(UInt64(index)) }
     mutating func i64Const(_ value: Int64) { op(WasmOpcode.i64Const); s(value) }
     mutating func truncSat(_ subopcode: UInt64) { op(WasmOpcode.truncSatPrefix); u(subopcode) }
+    mutating func memoryCopy() {
+        op(WasmOpcode.truncSatPrefix); u(WasmOpcode.memoryCopySubopcode); u(0); u(0)
+    }
     mutating func i32Const(_ value: Int32) { op(WasmOpcode.i32Const); s(Int64(value)) }
     mutating func call(_ index: Int) { op(WasmOpcode.call); u(UInt64(index)) }
     mutating func callIndirect(_ typeIndex: Int) {

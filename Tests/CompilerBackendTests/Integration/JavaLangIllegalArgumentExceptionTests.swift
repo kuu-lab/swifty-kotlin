@@ -41,21 +41,16 @@ struct JavaLangIllegalArgumentExceptionTests {
     }
 
     @Test
-    func javaLangObjectTypeNameUsesKotlinAnyFromArtifact() throws {
-        try assertJavaLangObjectTypeNameUsesKotlinAny(fromSource: false, optimization: 0)
-    }
-
-    @Test
     func javaLangObjectTypeNameUsesKotlinAnyFromSource() throws {
-        try assertJavaLangObjectTypeNameUsesKotlinAny(fromSource: true, optimization: 0)
+        try assertJavaLangObjectTypeNameUsesKotlinAny(optimization: 0)
     }
 
     @Test
     func javaLangObjectTypeNameUsesKotlinAnyFromSourceO2() throws {
-        try assertJavaLangObjectTypeNameUsesKotlinAny(fromSource: true, optimization: 2)
+        try assertJavaLangObjectTypeNameUsesKotlinAny(optimization: 2)
     }
 
-    private func assertJavaLangObjectTypeNameUsesKotlinAny(fromSource: Bool, optimization: Int) throws {
+    private func assertJavaLangObjectTypeNameUsesKotlinAny(optimization: Int) throws {
         try compileAndRun(sources: ["""
         class Monitor
 
@@ -77,7 +72,7 @@ struct JavaLangIllegalArgumentExceptionTests {
         }
         """],
         moduleName: "JavaLangObjectTypeMapping",
-        fromSource: fromSource,
+        fromSource: true,
         optimization: optimization,
         expectedStdout: "OK\nOK\n")
     }

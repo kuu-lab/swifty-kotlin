@@ -107,6 +107,27 @@ extension DataFlowSemaPhase {
             return false
         }
 
+        private func collectPackagePrefixes(
+            of record: CompactMetadataIndexRecord,
+            below parentFQName: String? = nil,
+            packagePrefixes: inout Set<String>,
+            constructorParents: inout Set<String>
+        ) {
+            var cursor = Substring(record.fqName)
+            var isDirectParent = true
+            while let dot = cursor.lastIndex(of: ".") {
+                let prefix = cursor[..<dot]
+                if let parentFQName, prefix == parentFQName { break }
+                if record.kind == .constructor, isDirectParent {
+                    constructorParents.insert(String(prefix))
+                } else {
+                    packagePrefixes.insert(String(prefix))
+                }
+                isDirectParent = false
+                cursor = prefix
+            }
+        }
+
         private func packagePrefixNames(under parentFQName: String) -> Set<String> {
             guard !parentFQName.isEmpty else { return [] }
             let searchPrefix = parentFQName + "."
@@ -118,19 +139,10 @@ extension DataFlowSemaPhase {
                       let record = indexedFile.entries[index].compactRecord,
                       Self.packageOwnerKinds.contains(record.kind)
                 else { continue }
-                var cursor = Substring(record.fqName)
-                var isDirectParent = true
-                while let dot = cursor.lastIndex(of: ".") {
-                    let prefix = cursor[..<dot]
-                    if prefix == parentFQName { break }
-                    if record.kind == .constructor, isDirectParent {
-                        constructorParents.insert(String(prefix))
-                    } else {
-                        packagePrefixes.insert(String(prefix))
-                    }
-                    isDirectParent = false
-                    cursor = prefix
-                }
+                collectPackagePrefixes(
+                    of: record, below: parentFQName,
+                    packagePrefixes: &packagePrefixes, constructorParents: &constructorParents
+                )
             }
             for candidate in constructorParents where !hasClaimableEntry(fqName: candidate) {
                 packagePrefixes.insert(candidate)
@@ -146,18 +158,10 @@ extension DataFlowSemaPhase {
                 guard let record = entry.compactRecord, !rejectedIndices.contains(index) else { continue }
                 entryFQNames.insert(record.fqName)
                 guard Self.packageOwnerKinds.contains(record.kind) else { continue }
-                var cursor = Substring(record.fqName)
-                var isDirectParent = true
-                while let dot = cursor.lastIndex(of: ".") {
-                    let prefix = cursor[..<dot]
-                    if record.kind == .constructor, isDirectParent {
-                        constructorParents.insert(String(prefix))
-                    } else {
-                        packagePrefixes.insert(String(prefix))
-                    }
-                    isDirectParent = false
-                    cursor = prefix
-                }
+                collectPackagePrefixes(
+                    of: record,
+                    packagePrefixes: &packagePrefixes, constructorParents: &constructorParents
+                )
             }
             for candidate in constructorParents where !entryFQNames.contains(candidate) {
                 packagePrefixes.insert(candidate)

@@ -102,6 +102,8 @@ interface MutableMap<K, V>: Map<K, V> {
     interface MutableEntry<K, V>: Map.Entry<K, V> {
         fun setValue(value: V): V
     }
+    override val keys: MutableSet<K>
+    override val values: MutableCollection<V>
     override val entries: MutableSet<MutableEntry<K, V>>
     fun put(key: K, value: V): V?
     fun putIfAbsent(key: K, value: V): V? {

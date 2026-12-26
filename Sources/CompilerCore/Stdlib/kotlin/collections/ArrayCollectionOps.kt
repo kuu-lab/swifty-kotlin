@@ -2,42 +2,6 @@ package kotlin.collections
 
 public fun <T> Array<out T>.distinct(): List<T> = asIterable().distinct()
 
-public inline fun <T, R : Comparable<R>> Array<out T>.minByOrNull(selector: (T) -> R): T? {
-    if (size == 0) return null
-    if (size == 1) return this[0]
-    var bestElement = this[0]
-    var bestKey = selector(bestElement)
-    var index = 1
-    while (index < size) {
-        val element = this[index]
-        val key = selector(element)
-        if (bestKey > key) {
-            bestElement = element
-            bestKey = key
-        }
-        index++
-    }
-    return bestElement
-}
-
-public inline fun <T, R : Comparable<R>> Array<out T>.maxByOrNull(selector: (T) -> R): T? {
-    if (size == 0) return null
-    if (size == 1) return this[0]
-    var bestElement = this[0]
-    var bestKey = selector(bestElement)
-    var index = 1
-    while (index < size) {
-        val element = this[index]
-        val key = selector(element)
-        if (bestKey < key) {
-            bestElement = element
-            bestKey = key
-        }
-        index++
-    }
-    return bestElement
-}
-
 public fun <T> Array<out T>.minusElement(element: T): List<T> = asList().minusElement(element)
 
 public fun <T> Array<out T>.toSet(): Set<T> = asIterable().toSet()
@@ -52,22 +16,6 @@ public fun <T : Any> Array<T?>.requireNoNulls(): Array<T> {
         }
     }
     return this as Array<T>
-}
-
-public fun <T : Comparable<T>> Array<out T>.toSortedSet(): java.util.SortedSet<T> =
-    asIterable().toSortedSet()
-
-public fun <T> Array<out T>.toSortedSet(comparator: Comparator<in T>): java.util.SortedSet<T> =
-    asIterable().toSortedSet(comparator)
-
-public fun <T, C : MutableCollection<in T>> Array<out T>.toCollection(destination: C): C =
-    asIterable().toCollection(destination)
-
-public inline fun <T, R, C : MutableCollection<in R>> Array<out T>.flatMapTo(
-    destination: C, transform: (T) -> Iterable<R>
-): C {
-    for (element in this) for (nested in transform(element)) destination.add(nested)
-    return destination
 }
 
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)

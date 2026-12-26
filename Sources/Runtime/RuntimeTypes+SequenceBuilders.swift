@@ -97,10 +97,6 @@ final class RuntimeSequenceCoroutine: @unchecked Sendable {
 
     private var producerContinuationRaw: Int = 0
 
-    private var materializedElements: [Int] = []
-
-    private var fullyMaterialized = false
-
     private var builderHandle: Int = 0
 
     init(fnPtr: Int, closureRaw: Int, functionID: Int = 0, usesCPSProducer: Bool = false) {
@@ -215,9 +211,8 @@ final class RuntimeSequenceCoroutine: @unchecked Sendable {
             return nil
         }
 
+        // Preserve the synchronization point before a successful delegated return.
         stateLock.lock()
-        materializedElements.append(value)
-        consumptionIndex += 1
         stateLock.unlock()
         return .value(value)
     }
@@ -265,8 +260,6 @@ final class RuntimeSequenceCoroutine: @unchecked Sendable {
         case done
     }
 
-    private var consumptionIndex: Int = 0
-
     func nextElement(outThrown: UnsafeMutablePointer<Int>? = nil) -> NextResult {
         while true {
             stateLock.lock()
@@ -275,29 +268,14 @@ final class RuntimeSequenceCoroutine: @unchecked Sendable {
                 stateLock.unlock()
                 return .done
             }
-            if consumptionIndex < materializedElements.count {
-                let elem = materializedElements[consumptionIndex]
-                consumptionIndex += 1
-                stateLock.unlock()
-                return .value(elem)
-            }
             if let value = consumePendingValueLocked() {
-                materializedElements.append(value)
-                consumptionIndex += 1
                 stateLock.unlock()
                 return .value(value)
             }
             let delegate = delegatedIterator
-            if delegate == 0 {
-                if fullyMaterialized {
-                    stateLock.unlock()
-                    return .done
-                }
-                if finished {
-                    fullyMaterialized = true
-                    stateLock.unlock()
-                    return .done
-                }
+            if delegate == 0 && finished {
+                stateLock.unlock()
+                return .done
             }
             stateLock.unlock()
 
@@ -319,29 +297,14 @@ final class RuntimeSequenceCoroutine: @unchecked Sendable {
                 stateLock.unlock()
                 return .done
             }
-            if consumptionIndex < materializedElements.count {
-                let elem = materializedElements[consumptionIndex]
-                consumptionIndex += 1
-                stateLock.unlock()
-                return .value(elem)
-            }
             if let value = consumePendingValueLocked() {
-                materializedElements.append(value)
-                consumptionIndex += 1
                 stateLock.unlock()
                 return .value(value)
             }
             let delegate = delegatedIterator
-            if delegate == 0 {
-                if fullyMaterialized {
-                    stateLock.unlock()
-                    return .done
-                }
-                if finished {
-                    fullyMaterialized = true
-                    stateLock.unlock()
-                    return .done
-                }
+            if delegate == 0 && finished {
+                stateLock.unlock()
+                return .done
             }
             stateLock.unlock()
 

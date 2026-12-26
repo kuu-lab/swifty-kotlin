@@ -8,27 +8,17 @@
 
 package kotlin.concurrent.atomics
 
-import kotlin.internal.KsSymbolName
-
-// The class-generic load/store/exchange members live in atomics/Stdlib.kt.
-// Their class T binder preserves null and the runtime reference carrier; a
-// function-generic external return is not an equivalent replacement.
-// Keep the existing compareAndExchange and update extension APIs here.
-@KsSymbolName("__kk_atomic_ref_compareAndExchange")
-private external fun <T> AtomicReference<T>.__kkAtomicRefCompareAndExchange(
-    expectedValue: T,
-    newValue: T
-): T
-
+// Retain explicit-import extension aliases, forwarding to the class-generic
+// CAS members in atomics/Stdlib.kt rather than a function-generic extern.
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
 public fun <T> AtomicReference<T>.compareAndExchange(expectedValue: T, newValue: T): T =
-    __kkAtomicRefCompareAndExchange(expectedValue, newValue)
+    this.__kkAtomicRefCompareAndExchangeMember(expectedValue, newValue)
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")
 public fun <T> AtomicReference<T>.compareAndSet(expectedValue: T, newValue: T): Boolean =
-    compareAndExchange(expectedValue, newValue) === expectedValue
+    this.__kkAtomicRefCompareAndExchangeMember(expectedValue, newValue) === expectedValue
 
 @ExperimentalAtomicApi
 @SinceKotlin("2.1")

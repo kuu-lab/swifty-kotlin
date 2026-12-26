@@ -82,12 +82,10 @@ extension DataFlowSemaPhase {
             return
         }
         importedInlineFunctions.register(
-            ImportedInlineFunctionStore.Descriptor(
-                path: inlinePath,
-                signature: signature,
+            makeImportedInlineDescriptor(
+                binding, symbol: symbol, signature: signature, path: inlinePath,
                 name: record.fqName.last ?? interner.intern("_"),
-                reifiedComponentTokens: importedInlineUsesComponentTokens(binding, symbol: symbol, symbols: symbols),
-                packedValueParameterTypes: importedInlinePackedValueTypes(signature, binding: binding, symbol: symbol, symbols: symbols, types: types, interner: interner)
+                symbols: symbols, types: types, interner: interner
             ),
             for: symbol
         )
@@ -563,23 +561,36 @@ extension DataFlowSemaPhase {
         else {
             return nil
         }
-        let descriptor = ImportedInlineFunctionStore.Descriptor(
-            path: inlinePath,
-            signature: signature,
+        let descriptor = makeImportedInlineDescriptor(
+            binding, symbol: symbol, signature: signature, path: inlinePath,
             name: record.fqName.last ?? interner.intern("_"),
-            reifiedComponentTokens: importedInlineUsesComponentTokens(binding, symbol: symbol, symbols: symbols),
-            packedValueParameterTypes: importedInlinePackedValueTypes(
-                signature,
-                binding: binding,
-                symbol: symbol,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
+            symbols: symbols, types: types, interner: interner
         )
         state.importedInlineFunctions.register(descriptor, for: symbol)
         state.descriptorSink?(symbol, descriptor)
         return descriptor
+    }
+
+    private func makeImportedInlineDescriptor(
+        _ binding: ImportedLibraryBinding,
+        symbol: SymbolID,
+        signature: FunctionSignature,
+        path: String,
+        name: @autoclosure () -> InternedString,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) -> ImportedInlineFunctionStore.Descriptor {
+        ImportedInlineFunctionStore.Descriptor(
+            path: path,
+            signature: signature,
+            name: name(),
+            reifiedComponentTokens: importedInlineUsesComponentTokens(binding, symbol: symbol, symbols: symbols),
+            packedValueParameterTypes: importedInlinePackedValueTypes(
+                signature, binding: binding, symbol: symbol,
+                symbols: symbols, types: types, interner: interner
+            )
+        )
     }
 
     private func resolvedImportedInlineKIRPath(

@@ -3,7 +3,8 @@ extension DataFlowSemaPhase {
     func registerSyntheticAtomicResidualStubs(
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner
+        interner: StringInterner,
+        isJVMTarget: Bool
     ) {
         let concurrentPkg = ensurePackage(
             path: ["kotlin", "concurrent"],
@@ -37,6 +38,7 @@ extension DataFlowSemaPhase {
             includeGetAndAddAlias: true,
             includeDecrementAndGetAlias: true,
             includeAddAndGetAlias: true,
+            compareAndSetLinkName: "kk_atomic_int_compareAndSet",
             symbols: symbols,
             interner: interner,
             types: types
@@ -58,6 +60,7 @@ extension DataFlowSemaPhase {
             includeGetAndAddAlias: true,
             includeDecrementAndGetAlias: true,
             includeAddAndGetAlias: true,
+            compareAndSetLinkName: "kk_atomic_long_compareAndSet",
             symbols: symbols,
             interner: interner,
             types: types
@@ -99,6 +102,7 @@ extension DataFlowSemaPhase {
             unitType: unitType,
             prefix: "kk_atomic_int_array",
             includeArithmetic: true,
+            isJVMTarget: isJVMTarget,
             symbols: symbols,
             interner: interner,
             types: types
@@ -112,6 +116,7 @@ extension DataFlowSemaPhase {
             unitType: unitType,
             prefix: "kk_atomic_long_array",
             includeArithmetic: true,
+            isJVMTarget: isJVMTarget,
             symbols: symbols,
             interner: interner,
             types: types
@@ -269,6 +274,7 @@ extension DataFlowSemaPhase {
             unitType: unitType,
             prefix: "kk_atomic_int_array",
             includeArithmetic: false,
+            isJVMTarget: isJVMTarget,
             includeIndexOperators: false,
             symbols: symbols,
             interner: interner,
@@ -283,6 +289,7 @@ extension DataFlowSemaPhase {
             unitType: unitType,
             prefix: "kk_atomic_long_array",
             includeArithmetic: false,
+            isJVMTarget: isJVMTarget,
             includeIndexOperators: false,
             symbols: symbols,
             interner: interner,
@@ -313,6 +320,7 @@ extension DataFlowSemaPhase {
             unitType: unitType,
             prefix: "kk_atomic_int_array",
             includeArithmetic: true,
+            isJVMTarget: isJVMTarget,
             includeIndexOperators: false,
             symbols: symbols,
             interner: interner,
@@ -327,6 +335,7 @@ extension DataFlowSemaPhase {
             unitType: unitType,
             prefix: "kk_atomic_long_array",
             includeArithmetic: true,
+            isJVMTarget: isJVMTarget,
             includeIndexOperators: false,
             symbols: symbols,
             interner: interner,

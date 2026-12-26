@@ -219,6 +219,31 @@ extension ControlFlowTypeChecker {
             return type
         }
 
+        func inferAndRecordBranchBody(
+            _ body: ExprID,
+            bodyCtx: TypeInferenceContext,
+            retypeCtx: TypeInferenceContext,
+            bodyLocals: inout LocalBindings,
+            branchTypes: inout [TypeID],
+            allBranchLocals: inout [LocalBindings],
+            pendingBranchRetries: inout [(body: ExprID, ctx: TypeInferenceContext, locals: LocalBindings)]
+        ) {
+            let entryCtx = bodyCtx
+            let entryLocals = bodyLocals
+            var bodyType = driver.inferExpr(
+                body, ctx: bodyCtx, locals: &bodyLocals,
+                expectedType: expectedType, isStatementContext: isStatementContext
+            )
+            if let companionType = driver.helpers.retypeBranchClassObjectValue(
+                body, currentType: bodyType, ast: retypeCtx.ast, sema: retypeCtx.sema
+            ) {
+                bodyType = companionType
+            }
+            branchTypes.append(bodyType)
+            allBranchLocals.append(bodyLocals)
+            pendingBranchRetries.append((body, entryCtx, entryLocals))
+        }
+
         if let subjectID {
             let declaredType = ast.arena.whenSubjectTypeRef(for: id).map {
                 driver.helpers.resolveTypeRef(
@@ -377,43 +402,30 @@ extension ControlFlowTypeChecker {
                     isGuarded: isGuarded
                 ))
 
-                func recordResolvedConditionSymbol(_ conditionSymbolID: SymbolID, fallbackName: InternedString?) {
+                func recordResolvedConditionSymbol(_ conditionSymbolID: SymbolID, fallbackName: InternedString) {
                     guard let conditionSymbol = sema.symbols.symbol(conditionSymbolID) else {
-                        if let fallbackName {
-                            covered.insert(fallbackName)
-                        }
+                        covered.insert(fallbackName)
                         return
                     }
+                    let coversSubject: Bool
                     switch conditionSymbol.kind {
                     case .field:
-                        if let ownerID = sema.symbols.enumOwnerSymbol(for: conditionSymbol),
-                           ownerID == subjectNominalSymbol
-                        {
-                            covered.insert(conditionSymbol.name)
-                        } else if let fallbackName {
-                            covered.insert(fallbackName)
-                        } else {
-                            covered.insert(conditionSymbol.name)
-                        }
+                        coversSubject = sema.symbols.enumOwnerSymbol(for: conditionSymbol)
+                            .map { $0 == subjectNominalSymbol } ?? false
 
                     case .class, .interface, .object, .enumClass, .annotationClass, .typeAlias:
-                        if let subjectNominalSymbol,
-                           driver.helpers.isNominalSubtype(conditionSymbolID, of: subjectNominalSymbol, symbols: sema.symbols)
-                        {
-                            covered.insert(conditionSymbol.name)
-                        } else if let fallbackName {
-                            covered.insert(fallbackName)
+                        if let subjectNominalSymbol {
+                            coversSubject = driver.helpers.isNominalSubtype(
+                                conditionSymbolID, of: subjectNominalSymbol, symbols: sema.symbols
+                            )
                         } else {
-                            covered.insert(conditionSymbol.name)
+                            coversSubject = false
                         }
 
                     default:
-                        if let fallbackName {
-                            covered.insert(fallbackName)
-                        } else {
-                            covered.insert(conditionSymbol.name)
-                        }
+                        coversSubject = false
                     }
+                    covered.insert(coversSubject ? conditionSymbol.name : fallbackName)
                 }
 
                 if actions.contains(.trueCase) {
@@ -645,17 +657,11 @@ extension ControlFlowTypeChecker {
                     }
                 }
 
-                let branchBodyCtx = branchCtx
-                let branchBodyLocals = branchLocals
-                var branchBodyType = driver.inferExpr(branch.body, ctx: branchCtx, locals: &branchLocals, expectedType: expectedType, isStatementContext: isStatementContext)
-                if let companionType = driver.helpers.retypeBranchClassObjectValue(
-                    branch.body, currentType: branchBodyType, ast: ctx.ast, sema: ctx.sema
-                ) {
-                    branchBodyType = companionType
-                }
-                branchTypes.append(branchBodyType)
-                allBranchLocals.append(branchLocals)
-                pendingBranchRetries.append((branch.body, branchBodyCtx, branchBodyLocals))
+                inferAndRecordBranchBody(
+                    branch.body, bodyCtx: branchCtx, retypeCtx: ctx, bodyLocals: &branchLocals,
+                    branchTypes: &branchTypes, allBranchLocals: &allBranchLocals,
+                    pendingBranchRetries: &pendingBranchRetries
+                )
             }
 
             if let elseExpr {
@@ -679,17 +685,11 @@ extension ControlFlowTypeChecker {
                         elseCtx = elseCtx.copying(implicitReceiverType: narrowedType)
                     }
                 }
-                let elseBodyCtx = elseCtx
-                let elseBodyLocals = elseLocals
-                var elseBodyType = driver.inferExpr(elseExpr, ctx: elseCtx, locals: &elseLocals, expectedType: expectedType, isStatementContext: isStatementContext)
-                if let companionType = driver.helpers.retypeBranchClassObjectValue(
-                    elseExpr, currentType: elseBodyType, ast: ctx.ast, sema: ctx.sema
-                ) {
-                    elseBodyType = companionType
-                }
-                branchTypes.append(elseBodyType)
-                allBranchLocals.append(elseLocals)
-                pendingBranchRetries.append((elseExpr, elseBodyCtx, elseBodyLocals))
+                inferAndRecordBranchBody(
+                    elseExpr, bodyCtx: elseCtx, retypeCtx: ctx, bodyLocals: &elseLocals,
+                    branchTypes: &branchTypes, allBranchLocals: &allBranchLocals,
+                    pendingBranchRetries: &pendingBranchRetries
+                )
             }
 
             retryFailedBranchesAgainstSiblings(
@@ -819,34 +819,22 @@ extension ControlFlowTypeChecker {
                     _ = driver.inferExpr(guardExpr, ctx: branchCtx, locals: &branchLocals)
                 }
 
-                let branchBodyCtx = branchCtx
-                let branchBodyLocals = branchLocals
-                var branchBodyType = driver.inferExpr(branch.body, ctx: branchCtx, locals: &branchLocals, expectedType: expectedType, isStatementContext: isStatementContext)
-                if let companionType = driver.helpers.retypeBranchClassObjectValue(
-                    branch.body, currentType: branchBodyType, ast: ctx.ast, sema: ctx.sema
-                ) {
-                    branchBodyType = companionType
-                }
-                branchTypes.append(branchBodyType)
-                allBranchLocals.append(branchLocals)
-                pendingBranchRetries.append((branch.body, branchBodyCtx, branchBodyLocals))
+                inferAndRecordBranchBody(
+                    branch.body, bodyCtx: branchCtx, retypeCtx: ctx, bodyLocals: &branchLocals,
+                    branchTypes: &branchTypes, allBranchLocals: &allBranchLocals,
+                    pendingBranchRetries: &pendingBranchRetries
+                )
             }
 
             if let elseExpr {
                 var elseLocals = locals
                 let elseCtx = ctx.copying(flowState: cumulativeFalseState)
                 driver.exprChecker.applyFlowStateToLocals(cumulativeFalseState, locals: &elseLocals, sema: sema)
-                let elseBodyCtx = elseCtx
-                let elseBodyLocals = elseLocals
-                var elseBodyType = driver.inferExpr(elseExpr, ctx: elseCtx, locals: &elseLocals, expectedType: expectedType, isStatementContext: isStatementContext)
-                if let companionType = driver.helpers.retypeBranchClassObjectValue(
-                    elseExpr, currentType: elseBodyType, ast: ctx.ast, sema: ctx.sema
-                ) {
-                    elseBodyType = companionType
-                }
-                branchTypes.append(elseBodyType)
-                allBranchLocals.append(elseLocals)
-                pendingBranchRetries.append((elseExpr, elseBodyCtx, elseBodyLocals))
+                inferAndRecordBranchBody(
+                    elseExpr, bodyCtx: elseCtx, retypeCtx: ctx, bodyLocals: &elseLocals,
+                    branchTypes: &branchTypes, allBranchLocals: &allBranchLocals,
+                    pendingBranchRetries: &pendingBranchRetries
+                )
             }
 
             retryFailedBranchesAgainstSiblings(
