@@ -191,57 +191,8 @@ extension DataFlowSemaPhase {
     private static let importedInlineExprIDBase: Int32 = 4_000_000
 
     private static func shiftImportedInlineExprIDs(_ instruction: KIRInstruction) -> KIRInstruction {
-        func shift(_ id: KIRExprID) -> KIRExprID {
+        ImportedInlineKIRMaterializer.remapInstruction(instruction) { id in
             KIRExprID(rawValue: Self.importedInlineExprIDBase &+ id.rawValue)
-        }
-        switch instruction {
-        case .nop, .beginBlock, .endBlock, .label, .jump, .returnUnit,
-             .beginFinallyGuard, .endFinallyGuard:
-            return instruction
-        case let .jumpIfEqual(lhs, rhs, target):
-            return .jumpIfEqual(lhs: shift(lhs), rhs: shift(rhs), target: target)
-        case let .constValue(result, value):
-            return .constValue(result: shift(result), value: value)
-        case let .binary(op, lhs, rhs, result):
-            return .binary(op: op, lhs: shift(lhs), rhs: shift(rhs), result: shift(result))
-        case let .unary(op, operand, result):
-            return .unary(op: op, operand: shift(operand), result: shift(result))
-        case let .nullAssert(operand, result):
-            return .nullAssert(operand: shift(operand), result: shift(result))
-        case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
-            return .call(
-                symbol: symbol, callee: callee, arguments: arguments.map(shift),
-                result: result.map(shift), canThrow: canThrow, thrownResult: thrownResult.map(shift),
-                isSuperCall: isSuperCall, qualifiedSuperType: qualifiedSuperType
-            )
-        case let .virtualCall(symbol, callee, receiver, arguments, result, canThrow, thrownResult, dispatch):
-            return .virtualCall(
-                symbol: symbol, callee: callee, receiver: shift(receiver),
-                arguments: arguments.map(shift), result: result.map(shift),
-                canThrow: canThrow, thrownResult: thrownResult.map(shift), dispatch: dispatch
-            )
-        case let .jumpIfNotNull(value, target):
-            return .jumpIfNotNull(value: shift(value), target: target)
-        case let .copy(from, to):
-            return .copy(from: shift(from), to: shift(to))
-        case let .storeGlobal(value, symbol):
-            return .storeGlobal(value: shift(value), symbol: symbol)
-        case let .loadGlobal(result, symbol):
-            return .loadGlobal(result: shift(result), symbol: symbol)
-        case let .rethrow(value):
-            return .rethrow(value: shift(value))
-        case let .returnIfEqual(lhs, rhs):
-            return .returnIfEqual(lhs: shift(lhs), rhs: shift(rhs))
-        case let .returnValue(value):
-            return .returnValue(shift(value))
-        case let .nonLocalReturn(value, target):
-            return .nonLocalReturn(value.map(shift), target: target)
-        case let .beginNonLocalReturnScope(value, target, function):
-            return .beginNonLocalReturnScope(value: shift(value), target: target, function: function)
-        case .endNonLocalReturnScope, .beginFinallyCleanup, .endFinallyCleanup:
-            return instruction
-        case let .resumeNonLocalReturn(value):
-            return .resumeNonLocalReturn(shift(value))
         }
     }
 
