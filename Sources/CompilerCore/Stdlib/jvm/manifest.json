@@ -32,6 +32,7 @@
     "kotlin/Function.kt",
     "kotlin/reflect/KVisibility.kt",
     "kotlin/sequences/SequenceFlatMapDestinations.kt",
+    "kotlin/sequences/SequenceDistinctQuantifiers.kt",
     "kotlin/sequences/SequenceComparatorExtrema.kt",
     "kotlin/sequences/SequenceComparatorNullableExtrema.kt",
     "kotlin/collections/ArrayRunningFolds.kt",
@@ -2432,6 +2433,14 @@
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceDistinctQuantifiers.kt",
+      "virtualPath": "<kswiftk-jvm>/sequence-distinct-quantifiers-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt",
+      "publicInlineFacadeReferences": true
     },
     {
       "path": "kotlin/sequences/SequenceContains.kt",
