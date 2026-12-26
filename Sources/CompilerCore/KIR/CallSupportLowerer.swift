@@ -895,13 +895,7 @@ final class CallSupportLowerer {
                     ), let firstArgument = arrayClass.args.first else {
                         return nil
                     }
-                    let elementType: TypeID
-                    switch firstArgument {
-                    case let .invariant(type), let .in(type), let .out(type):
-                        elementType = type
-                    case .star:
-                        return nil
-                    }
+                    guard let elementType = firstArgument.projectionComponents.type else { return nil }
                     guard case let .functionType(functionType) = sema.types.kind(
                         of: sema.types.makeNonNullable(elementType)
                     ) else { return nil }

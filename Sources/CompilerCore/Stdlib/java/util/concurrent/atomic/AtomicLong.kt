@@ -77,6 +77,11 @@ public class AtomicLong {
     @KsSymbolName("__kk_atomic_long_addAndFetch")
     public external fun addAndGet(delta: Long): Long
 
+    public fun lazySet(newValue: Long): Unit = store(newValue)
+
+    public fun weakCompareAndSet(expect: Long, update: Long): Boolean =
+        compareAndSet(expect, update)
+
     @KsSymbolName("__kk_atomic_long_fetchAndIncrement")
     public external fun fetchAndIncrement(): Long
 

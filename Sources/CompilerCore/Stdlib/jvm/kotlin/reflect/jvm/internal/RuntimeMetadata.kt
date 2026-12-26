@@ -132,12 +132,15 @@ internal class RuntimeMetadata(val owner: Any) {
         }
         return value
     }
-    fun type(node: Proto, inlineKey: Int, idKey: Int): Proto {
+    fun type(node: Proto, inlineKey: Int, idKey: Int): Proto = type(node, inlineKey, idKey, null)
+    fun type(node: Proto, inlineKey: Int, idKey: Int, typeTableOwner: Proto?): Proto {
         if (node.has(inlineKey)) return node.child(inlineKey)
         if (!node.has(idKey)) return Proto(emptyList())
-        val types = if (node.has(30)) node.child(30) else root.child(30)
-        return indexedType(types, node.number(idKey))
+        val owner = if (node.has(30)) node else typeTableOwner
+        return indexedTypeFor(owner, node.number(idKey))
     }
+    fun indexedTypeFor(owner: Proto?, index: Int): Proto =
+        indexedType(if (owner != null && owner.has(30)) owner.child(30) else root.child(30), index)
     fun indexedType(index: Int): Proto = indexedType(root.child(30), index)
     private fun indexedType(types: Proto, index: Int): Proto {
         val values = types.children(1)
@@ -223,14 +226,14 @@ internal fun classDescriptor(type: Any): String {
 }
 internal fun executableDescriptor(method: Any, constructor: Boolean = false): String {
     var descriptor = "("
-    for (parameter in __jvmExecutableParams(method)) descriptor += classDescriptor(parameter)
-    return descriptor + ")" + if (constructor) "V" else classDescriptor(__jvmMethodReturn(method))
+    for (parameter in (method as java.lang.reflect.Executable).getParameterTypes()) descriptor += classDescriptor(parameter)
+    return descriptor + ")" + if (constructor) "V" else classDescriptor((method as java.lang.reflect.Method).getReturnType())
 }
 internal fun hasMethod(owner: Any, signature: String): Boolean {
     var current: Any? = owner
     while (current != null) {
         for (method in (current!! as java.lang.Class<*>).getDeclaredMethods()) {
-            if (__jvmMethodName(method) + executableDescriptor(method) == signature) return true
+            if ((method as java.lang.reflect.Method).getName() + executableDescriptor(method) == signature) return true
         }
         current = (current!! as java.lang.Class<*>).getSuperclass()
     }
@@ -240,7 +243,7 @@ internal fun findMethod(owner: Any, signature: String): Any {
     var current: Any? = owner
     while (current != null) {
         for (method in (current!! as java.lang.Class<*>).getDeclaredMethods()) {
-            if (__jvmMethodName(method) + executableDescriptor(method) == signature) { __jvmSetAccessible(method, true); return method }
+            if ((method as java.lang.reflect.Method).getName() + executableDescriptor(method) == signature) { __jvmSetAccessible(method, true); return method }
         }
         current = (current!! as java.lang.Class<*>).getSuperclass()
     }
@@ -254,8 +257,8 @@ internal fun expandAnnotations(annotations: Array<Annotation>): List<Annotation>
         val type = __jvmAnnotationType(annotation)
         var expanded = false
         for (method in (type as java.lang.Class<*>).getDeclaredMethods()) {
-            if (__jvmMethodName(method) != "value") continue
-            val returnType = __jvmMethodReturn(method)
+            if ((method as java.lang.reflect.Method).getName() != "value") continue
+            val returnType = (method as java.lang.reflect.Method).getReturnType()
             if (!(returnType as java.lang.Class<*>).isArray()) continue
             val component = (returnType as java.lang.Class<*>).getComponentType()!!
             if (!(component as java.lang.Class<*>).isAnnotation()) continue

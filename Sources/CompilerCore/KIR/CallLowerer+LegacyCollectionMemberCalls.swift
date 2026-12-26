@@ -2,44 +2,6 @@ import RuntimeABI
 
 extension CallLowerer {
 
-    func lowerLegacySingleArgListMemberCall(
-        receiverExpr: ExprID,
-        calleeNameStr: String,
-        args: [CallArgument],
-        sema: SemaModule,
-        interner: StringInterner,
-        chosenBase64Callee: SymbolID?,
-        loweredReceiverID: KIRExprID,
-        normalizedArgIDs: [KIRExprID],
-        result: KIRExprID,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID? {
-        guard args.count == 1 else { return nil }
-        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
-        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        if isConcreteListLikeType(nonNullReceiverType, sema: sema, interner: interner) {
-            let isSourceBackedListCall = chosenBase64Callee.map {
-                sema.symbols.symbol($0)?.kind == .function && sema.symbols.isSourceBackedSymbol($0)
-            } ?? false
-            if !isSourceBackedListCall {
-            let calleeStr = calleeNameStr
-            let primitiveSelectorKind = collectionSelectorPrimitiveCompareKind(of: args.first?.expr, sema: sema)
-            let runtimeCallee: String? = switch calleeStr {
-            case "sortedBy":
-                primitiveSelectorKind == nil ? "kk_list_sortedBy" : nil
-            default:
-                nil
-            }
-            if let runtimeCallee {
-                let callArguments = [loweredReceiverID] + normalizedArgIDs
-                instructions.append(.call(callee: interner.intern(runtimeCallee), arguments: callArguments, result: result, canThrow: true))
-                return result
-            }
-            }
-        }
-        return nil
-    }
-
     func lowerLegacyListWindowChunkCall(
         receiverExpr: ExprID,
         calleeNameStr: String,
@@ -80,7 +42,9 @@ extension CallLowerer {
                     return nil
                 }
                 // The Kotlin windowed declaration owns validation and callback invocation.
-                if calleeNameStr == "windowed",
+                // Both Kotlin chunked overloads own their validation; the transform
+                // wrapper then calls the same runtime bridge.
+                if calleeNameStr == "windowed" || calleeNameStr == "chunked",
                    let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
                    !sema.symbols.isSyntheticStubSymbol(chosenCallee)
                 {
@@ -175,17 +139,9 @@ extension CallLowerer {
                             windowedArguments.partial, fnPtrExpr, envPtrExpr]
                 }
 
-                // Both Kotlin chunked overloads own their validation. The
-                // transform wrapper then calls the same runtime bridge.
-                if calleeNameStr == "chunked",
-                   let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
-                   !sema.symbols.isSyntheticStubSymbol(chosenCallee)
-                {
-                    return nil
-                }
-
                 switch calleeNameStr {
-                case "chunked" where hasHOFLambdaArg && normalizedArgIDs.count == 2:
+                case "chunked" where hasHOFLambdaArg && normalizedArgIDs.count == 2,
+                     "zip" where hasHOFLambdaArg && normalizedArgIDs.count == 2:
                     let (fnPtrExpr, envPtrExpr) = splitErasedTransformBridgeArgument(
                         normalizedArgIDs[1],
                         argExprID: args[1].expr,
@@ -195,7 +151,7 @@ extension CallLowerer {
                         instructions: &instructions
                     )
                     return appendBridgeCall(
-                        "__kk_list_chunked_transform",
+                        calleeNameStr == "chunked" ? "__kk_list_chunked_transform" : "__kk_list_zip_transform",
                         [loweredReceiverID, normalizedArgIDs[0], fnPtrExpr, envPtrExpr]
                     )
                 case "windowed" where !hasHOFLambdaArg && (1...3).contains(args.count):
@@ -214,19 +170,6 @@ extension CallLowerer {
                     return appendBridgeCall(
                         "__kk_list_windowed_transform",
                         runtimeArguments
-                    )
-                case "zip" where hasHOFLambdaArg && normalizedArgIDs.count == 2:
-                    let (fnPtrExpr, envPtrExpr) = splitErasedTransformBridgeArgument(
-                        normalizedArgIDs[1],
-                        argExprID: args[1].expr,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        instructions: &instructions
-                    )
-                    return appendBridgeCall(
-                        "__kk_list_zip_transform",
-                        [loweredReceiverID, normalizedArgIDs[0], fnPtrExpr, envPtrExpr]
                     )
                 case "zipWithNext" where hasHOFLambdaArg && normalizedArgIDs.count == 1:
                     let (fnPtrExpr, envPtrExpr) = splitErasedTransformBridgeArgument(

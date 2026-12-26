@@ -1,5 +1,22 @@
 
 extension CallLowerer {
+    // The recovered defaults describe the bundled collection, sequence and
+    // range APIs, not other declarations sharing their short name.
+    func isSourceBackedStdlibJoinToString(
+        chosenCallee: SymbolID?,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> Bool {
+        guard let chosenCallee,
+              sema.symbols.isSourceBackedSymbol(chosenCallee),
+              let declaration = sema.symbols.symbol(chosenCallee)
+        else { return false }
+        let names = KnownCompilerNames(interner: interner)
+        return [names.kotlinCollectionsPackage, names.kotlinSequencesPackage, names.kotlinRangesPackage].contains {
+            declaration.fqName == $0 + [names.joinToString]
+        }
+    }
+
     // swiftlint:disable:next cyclomatic_complexity
     func lowerSafeMemberCallExpr(
         _ exprID: ExprID,
@@ -664,13 +681,23 @@ extension CallLowerer {
         instructions.append(.jump(endLabel))
         instructions.append(.label(callLabel))
 
+        func finishSafeMemberCall(
+            _ value: KIRExprID,
+            copyIfSame: Bool = true,
+            emit instructions: inout KIRLoweringEmitContext
+        ) -> KIRExprID {
+            if copyIfSame || value != result {
+                instructions.append(.copy(from: value, to: result))
+            }
+            instructions.append(.label(endLabel))
+            return result
+        }
+
         if let invokeResult = tryLowerNominalPropertyInvocation(
             exprID, receiverExpr: receiverExpr, args: args, precomputedReceiver: loweredReceiverID,
             shared: shared, emit: &instructions
         ) {
-            instructions.append(.copy(from: invokeResult, to: result))
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(invokeResult, emit: &instructions)
         }
 
         if let invokeResult = tryLowerLexicalExtensionCallableInvocation(
@@ -682,9 +709,7 @@ extension CallLowerer {
             shared: shared,
             emit: &instructions
         ) {
-            instructions.append(.copy(from: invokeResult, to: result))
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(invokeResult, emit: &instructions)
         }
 
         if let primitiveCompareResult = tryLowerPrimitiveCompareTo(
@@ -700,9 +725,7 @@ extension CallLowerer {
             precomputedReceiver: loweredReceiverID,
             instructions: &instructions.instructions
         ) {
-            instructions.append(.copy(from: primitiveCompareResult, to: result))
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(primitiveCompareResult, emit: &instructions)
         }
 
         if let invokeResult = tryLowerFunctionTypeInvokeMemberCall(
@@ -717,9 +740,7 @@ extension CallLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions.instructions
         ) {
-            instructions.append(.copy(from: invokeResult, to: result))
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(invokeResult, emit: &instructions)
         }
 
         if let callableBinding = sema.bindings.callableValueCalls[exprID],
@@ -790,9 +811,7 @@ extension CallLowerer {
                 ))
                 let nonNullResult = arena.appendTemporary(type: fnType.returnType)
                 instructions.append(.call(symbol: callSymbol, callee: callCallee, arguments: callPrefix, result: nonNullResult, canThrow: false))
-                instructions.append(.copy(from: nonNullResult, to: result))
-                instructions.append(.label(endLabel))
-                return result
+                return finishSafeMemberCall(nonNullResult, emit: &instructions)
             }
         }
 
@@ -864,9 +883,7 @@ extension CallLowerer {
             resultTypeOverride: memberResultType,
             instructions: &instructions.instructions
         ) {
-            instructions.append(.copy(from: enumProperty, to: result))
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(enumProperty, emit: &instructions)
         }
 
         if args.isEmpty,
@@ -878,11 +895,7 @@ extension CallLowerer {
            )
         {
             emitThrowingCall(callee: bridge, arg: loweredReceiverID, result: memberResult, into: &instructions.instructions)
-            if memberResult != result {
-                instructions.append(.copy(from: memberResult, to: result))
-            }
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(memberResult, copyIfSame: false, emit: &instructions)
         }
 
         if args.isEmpty,
@@ -905,11 +918,7 @@ extension CallLowerer {
                     property: propSym, linkName: extLink, argumentCount: 1, sema: sema
                 )
             ))
-            if memberResult != result {
-                instructions.append(.copy(from: memberResult, to: result))
-            }
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(memberResult, copyIfSame: false, emit: &instructions)
         }
 
         if let accessorRead = tryLowerMemberPropertyAccessorRead(
@@ -924,11 +933,7 @@ extension CallLowerer {
             interner: interner,
             instructions: &instructions.instructions
         ) {
-            if accessorRead != result {
-                instructions.append(.copy(from: accessorRead, to: result))
-            }
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(accessorRead, copyIfSame: false, emit: &instructions)
         }
 
         // Stored (field-backed) member property read, e.g. `w?.value` on a
@@ -950,9 +955,7 @@ extension CallLowerer {
             resultTypeOverride: memberResultType,
             instructions: &instructions.instructions
         ) {
-            instructions.append(.copy(from: storedRead, to: result))
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(storedRead, emit: &instructions)
         }
 
         let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
@@ -1108,11 +1111,7 @@ extension CallLowerer {
             arguments: finalArguments,
             instructions: &instructions.instructions
         ) {
-            if memberResult != result {
-                instructions.append(.copy(from: memberResult, to: result))
-            }
-            instructions.append(.label(endLabel))
-            return result
+            return finishSafeMemberCall(memberResult, copyIfSame: false, emit: &instructions)
         }
 
         // Safe-call collection fallback can resolve the source-backed
@@ -1121,32 +1120,25 @@ extension CallLowerer {
         // omitted parameters, including the limit and truncation marker.
         // Recover the mask from the source call labels and materialize the
         // Kotlin defaults before emitting the direct source-backed call.
-        let sourceBackedJoinToStringMask: Int64 = {
-            guard calleeStr == "joinToString",
-                  let chosen,
-                  sema.symbols.isSourceBackedSymbol(chosen),
-                  finalArguments.count >= 4,
-                  !args.contains(where: { ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true })
-            else {
-                return 0
-            }
-            return joinToStringDefaultMask(sourceArguments: args, interner: interner)
-        }()
-        let joinToStringMask = safeNormalized.defaultMask | sourceBackedJoinToStringMask
-        if joinToStringMask != 0,
-           calleeStr == "joinToString",
-           let chosen,
-           sema.symbols.isSourceBackedSymbol(chosen),
+        if calleeStr == "joinToString",
+           isSourceBackedStdlibJoinToString(chosenCallee: chosen, sema: sema, interner: interner),
            finalArguments.count >= 4
         {
-            materializeJoinToStringDefaultArguments(
-                joinToStringMask,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions.instructions,
-                arguments: &finalArguments
-            )
+            let sourceBackedJoinToStringMask: Int64 =
+                args.contains(where: { ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true })
+                ? 0
+                : joinToStringDefaultMask(sourceArguments: args, interner: interner)
+            let joinToStringMask = safeNormalized.defaultMask | sourceBackedJoinToStringMask
+            if joinToStringMask != 0 {
+                materializeJoinToStringDefaultArguments(
+                    joinToStringMask,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner,
+                    instructions: &instructions.instructions,
+                    arguments: &finalArguments
+                )
+            }
         }
 
         let safeDefaultStubOwner = chosen.map {
@@ -1222,7 +1214,13 @@ extension CallLowerer {
                 // compatibility ABI as well as the receiver classification.
                 // Its coroutine arity includes the receiver inserted above.
                 resolvedViaGeneralCollectionFallback = !isUnresolvedCoroutineHandleMember
-                resolvedCalleeName = loweredMemberCalleeName(
+                resolvedCalleeName = concreteListSortedByCompatibilityCallee(
+                    memberName: effectiveCalleeName,
+                    receiverType: nonNullSafeReceiverType,
+                    sourceArgExprs: args.map(\.expr),
+                    chosenCallee: nil,
+                    sema: sema, interner: interner
+                ) ?? loweredMemberCalleeName(
                     chosenCallee: nil,
                     fallback: effectiveCalleeName,
                     receiverExpr: receiverExpr,
@@ -1242,12 +1240,13 @@ extension CallLowerer {
                     calleeName: effectiveCalleeName,
                     chosenCallee: chosen,
                     prependReceiverForUnresolvedCollectionCall: true,
+                    sourceArgumentCount: args.count,
                     sema: sema,
                     interner: interner,
                     arguments: &finalArguments
                 )
             }
-            let usesReductionRuntime = adaptReduceRightOrNullRuntimeArguments(
+            let usesSingleCallbackRuntime = adaptSingleCallbackCollectionRuntimeArguments(
                 callee: resolvedCalleeName, sourceArgExprs: args.map(\.expr),
                 arguments: &finalArguments, sema: sema, arena: arena,
                 interner: interner, instructions: &instructions.instructions
@@ -1263,6 +1262,11 @@ extension CallLowerer {
                 ) != nil
             } ?? false
             let hasExternalLink = chosen.map { kirIsRuntimeBridgedCallee($0, sema: sema) } ?? false
+            adaptBufferedReaderRuntimeCallback(
+                callee: resolvedCalleeName, sourceArgExprs: args.map(\.expr),
+                arguments: &finalArguments, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions.instructions
+            )
             let usesIteratorRuntimeVirtualBridge = chosen.map {
                 isIteratorRuntimeVirtualBridge(
                     $0,
@@ -1329,7 +1333,7 @@ extension CallLowerer {
                             && needsThrownChannel(calleeName: virtualCalleeName, interner: interner)),
                     dispatch: dispatchKind
                 )
-                if let probeEndLabel = emitFloatingPointRangeMemberProbe(
+                let probeEndLabel = emitFloatingPointRangeMemberProbe(
                     chosenCallee: chosen,
                     receiverID: dispatchReceiver ?? loweredReceiverID,
                     sourceReceiverID: loweredReceiverID,
@@ -1339,11 +1343,10 @@ extension CallLowerer {
                     arena: arena,
                     interner: interner,
                     instructions: &instructions
-                ) {
-                    instructions.append(virtualInstruction)
+                )
+                instructions.append(virtualInstruction)
+                if let probeEndLabel {
                     instructions.append(.label(probeEndLabel))
-                } else {
-                    instructions.append(virtualInstruction)
                 }
             } else {
                 instructions.append(.call(
@@ -1351,7 +1354,7 @@ extension CallLowerer {
                     callee: resolvedCalleeName,
                     arguments: finalArguments,
                     result: memberResult,
-                    canThrow: usesReductionRuntime,
+                    canThrow: usesSingleCallbackRuntime,
                     isSuperCall: isSuperCall
                 ))
             }
