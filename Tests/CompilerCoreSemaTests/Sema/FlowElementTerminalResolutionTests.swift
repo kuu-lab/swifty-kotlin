@@ -172,5 +172,92 @@ struct FlowElementTerminalResolutionTests {
         #expect(errors.count == 2)
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0308" && $0.message.contains("single") })
     }
+    private static let firstSource = """
+    package kotlinx.coroutines.flow
+    suspend fun <T> Flow<T>.first(): T = null!!
+    """
+
+    @Test
+    func firstRequiresAnOrdinaryDeclarationEvenWithoutStdlib() throws {
+        let ctx = makeContextFromSource("""
+        import kotlinx.coroutines.flow.Flow
+        fun missing(flow: Flow<Int>): Int = flow.first()
+        suspend fun suspendMissing(flow: Flow<Int>): Int = flow.first()
+        suspend fun safeMissing(flow: Flow<Int>?): Int? = flow?.first()
+        fun unqualified(): Any? = first()
+        """, includeStdlib: false)
+        try runSema(ctx)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 4)
+        #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0024" && $0.message.contains("first") }.count == 3)
+        #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0023" && $0.message.contains("first") }.count == 1)
+    }
+
+    @Test
+    func firstUsesDeclaredScopeAndGenericSuspendSignature() throws {
+        let ctx = makeContextFromSources([
+            Self.firstSource,
+            """
+            import kotlinx.coroutines.flow.Flow
+            import kotlinx.coroutines.flow.first
+            import kotlinx.coroutines.flow.first as bundledFirst
+            suspend fun <T> generic(flow: Flow<T>): T = flow.first()
+            suspend fun concrete(flow: Flow<Int>): Int = flow.first()
+            suspend fun safe(flow: Flow<Int>?): Int? = flow?.first()
+            suspend fun Flow<Int>.implicit(): Int = first()
+            suspend fun alias(flow: Flow<Int>): Int = flow.bundledFirst()
+            """,
+            """
+            package client
+            import kotlinx.coroutines.flow.Flow
+            import kotlinx.coroutines.flow.first as bundledFirst
+            private fun Flow<Int>.first(): String = "user"
+            fun preferred(flow: Flow<Int>): String = flow.first()
+            suspend fun bundled(flow: Flow<Int>): Int = flow.bundledFirst()
+            """,
+        ], includeStdlib: false)
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        var declaredCount = 0
+        var localCount = 0
+        for binding in sema.bindings.callBindings.values {
+            guard let symbol = sema.symbols.symbol(binding.chosenCallee) else { continue }
+            switch symbol.fqName.map(ctx.interner.resolve) {
+            case ["kotlinx", "coroutines", "flow", "first"]:
+                let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                #expect(signature.isSuspend)
+                #expect(signature.parameterTypes.isEmpty)
+                #expect(binding.substitutedTypeArguments.count == 1)
+                declaredCount += 1
+            case ["client", "first"]:
+                let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                #expect(!signature.isSuspend)
+                #expect(signature.returnType == sema.types.stringType)
+                localCount += 1
+            default: continue
+            }
+        }
+        #expect(declaredCount == 6)
+        #expect(localCount == 1)
+    }
+
+    @Test
+    func firstPreservesOrdinarySuspensionDiagnosticsWithoutBundledSource() throws {
+        let ctx = makeContextFromSources([
+            Self.firstSource,
+            """
+            import kotlinx.coroutines.flow.Flow
+            import kotlinx.coroutines.flow.first
+            import kotlinx.coroutines.flow.first as bundledFirst
+            fun bad(flow: Flow<Int>): Int = flow.first()
+            fun badAlias(flow: Flow<Int>): Int = flow.bundledFirst()
+            """,
+        ], includeStdlib: false)
+        try runSema(ctx)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 2)
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0308" && $0.message.contains("first") })
+    }
 
 }

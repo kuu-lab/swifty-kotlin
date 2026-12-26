@@ -55,6 +55,40 @@ struct PhysicalTypeLoweringPlannerTests {
     }
 
     @Test
+    func literalGlobalsPreserveUTF8BytesIncludingEmbeddedNulls() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let literals = ["plain", "", "\0head", "end\0", "é\0z", "e\u{301}"]
+        let declarations = literals.enumerated().map { index, value in
+            let literal = interner.intern(value)
+            let expression = arena.appendExpr(.stringLiteral(literal), type: types.stringType)
+            return arena.appendDecl(.function(KIRFunction(
+                symbol: SymbolID(rawValue: Int32(7400 + index)),
+                name: interner.intern("literal\(index)"), params: [], returnType: types.stringType,
+                body: [.constValue(result: expression, value: .stringLiteral(literal)), .returnValue(expression)],
+                isSuspend: false, isInline: false
+            )))
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let backend = try LLVMBackend(
+            target: TargetTriple.hostDefault(), optLevel: .O0,
+            debugInfo: false, diagnostics: DiagnosticEngine()
+        )
+        let path = FileManager.default.temporaryDirectory
+            .appendingPathComponent("literal-bytes-\(UUID().uuidString).ll").path
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        try backend.emitLLVMIR(module: module, outputIRPath: path, interner: interner, typeSystem: types)
+        let ir = try String(contentsOfFile: path, encoding: .utf8)
+        #expect(ir.contains(#"c"plain\00""#))
+        #expect(ir.contains("constant [1 x i8] zeroinitializer") || ir.contains(#"c"\00""#))
+        #expect(ir.contains(#"c"\00head\00""#))
+        #expect(ir.contains(#"c"end\00\00""#))
+        #expect(ir.contains(#"c"\C3\A9\00z\00""#))
+        #expect(ir.contains(#"c"e\CC\81\00""#))
+    }
+
+    @Test
     func bridgedStringConstructionUsesEachAggregateIndexOnceInIR() throws {
         let interner = StringInterner()
         let types = TypeSystem()
