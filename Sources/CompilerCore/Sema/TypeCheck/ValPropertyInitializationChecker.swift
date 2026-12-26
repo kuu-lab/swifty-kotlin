@@ -400,11 +400,19 @@ final class ValPropertyInitializationChecker {
         return false
     }
 
+    private func referencedInitializationField(
+        _ id: ExprID,
+        memberName: InternedString?,
+        candidates: @autoclosure () -> Set<SymbolID>
+    ) -> SymbolID? {
+        sema.bindings.identifierSymbol(for: id) ?? memberName.flatMap { name in
+            candidates().first { sema.symbols.symbol($0)?.name == name }
+        }
+    }
+
     private func checkPreInstanceAccess(_ id: ExprID, receiver: ExprID?, memberName: InternedString?, permitsInitialization: Bool) {
         guard permitsInitialization, deferredLambdaBodyDepth == 0 else { return }
-        let field = sema.bindings.identifierSymbol(for: id) ?? memberName.flatMap { name in
-            fields.first { sema.symbols.symbol($0)?.name == name }
-        }
+        let field = referencedInitializationField(id, memberName: memberName, candidates: fields)
         guard let field,
               fields.contains(field),
               isOwnReceiver(receiver),
@@ -430,9 +438,7 @@ final class ValPropertyInitializationChecker {
                                    permitsInitialization: permitsInitialization)
             return
         }
-        guard let field = sema.bindings.identifierSymbol(for: id) ?? memberName.flatMap({ name in
-            fields.first { sema.symbols.symbol($0)?.name == name }
-        }), fields.contains(field),
+        guard let field = referencedInitializationField(id, memberName: memberName, candidates: fields), fields.contains(field),
               let initialized = flow.paths[.normal] else { return }
         let ownReceiver = isOwnReceiver(receiver)
         let range = ast.arena.exprRange(id)
@@ -463,9 +469,7 @@ final class ValPropertyInitializationChecker {
               inlineLambdaBodyDepth == 0,
               let initialized = flow.paths[.normal]
         else { return }
-        let field: SymbolID? = sema.bindings.identifierSymbol(for: id) ?? memberName.flatMap { name in
-            backedFields.first { sema.symbols.symbol($0)?.name == name }
-        }
+        let field: SymbolID? = referencedInitializationField(id, memberName: memberName, candidates: backedFields)
         guard let field,
               backedFields.contains(field),
               !initialized.definite.contains(field)
