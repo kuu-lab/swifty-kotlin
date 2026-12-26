@@ -633,29 +633,6 @@ public func kk_list_sortedBy(_ listRaw: Int, _ fnPtr: Int, _ closureRaw: Int, _ 
     kk_gc_shadow_set(0, listRaw)
     kk_gc_shadow_set(1, fnPtr)
     kk_gc_shadow_set(2, closureRaw)
-    guard let sorted = runtimeSortByElements(
-        elements,
-        fnPtr: fnPtr,
-        closureRaw: closureRaw,
-        descending: false,
-        primitiveKind: nil,
-        outThrown: outThrown
-    ) else {
-        returnedThrown = outThrown?.pointee ?? 0
-        return handleCollectionLambdaThrow(returnedThrown, outThrown)
-    }
-    returnedResult = registerRuntimeObject(RuntimeListBox(elements: sorted.map(\.element)))
-    return returnedResult
-}
-
-private func runtimeSortByElements(
-    _ elements: [Int],
-    fnPtr: Int,
-    closureRaw: Int,
-    descending: Bool,
-    primitiveKind: RuntimePrimitiveCompareKind?,
-    outThrown: UnsafeMutablePointer<Int>?
-) -> [(offset: Int, element: Int)]? {
     var indexed: [(offset: Int, element: Int, key: Int)] = []
     indexed.reserveCapacity(elements.count)
     for elem in elements {
@@ -668,22 +645,19 @@ private func runtimeSortByElements(
             } else {
                 fatalError("KSwiftK panic [\\(runtimePanicDiagnosticCode)]: Uncaught exception in collection HOF lambda. outThrown was nil.")
             }
-            return nil
+            returnedThrown = outThrown?.pointee ?? 0
+            return handleCollectionLambdaThrow(returnedThrown, outThrown)
         }
         kk_gc_shadow_set(3 + indexed.count, key)
         indexed.append((offset: indexed.count, element: elem, key: key))
     }
     let sorted = indexed.sorted { lhs, rhs in
-        let comparison: Int
-        if let primitiveKind {
-            comparison = runtimeComparePrimitiveValues(lhs.key, rhs.key, kind: primitiveKind)
-        } else {
-            comparison = runtimeCompareValues(lhs.key, rhs.key)
-        }
+        let comparison = runtimeCompareValues(lhs.key, rhs.key)
         if comparison != 0 {
-            return descending ? comparison > 0 : comparison < 0
+            return comparison < 0
         }
         return lhs.offset < rhs.offset
     }
-    return sorted.map { (offset: $0.offset, element: $0.element) }
+    returnedResult = registerRuntimeObject(RuntimeListBox(elements: sorted.map(\.element)))
+    return returnedResult
 }

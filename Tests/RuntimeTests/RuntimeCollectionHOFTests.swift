@@ -146,6 +146,49 @@ struct RuntimeCollectionHOFTests {
     }
 
     @Test
+    func sortedByEvaluatesKeysOnceInInputOrderAndPreservesStableTies() {
+        let source = runtimeTestMakeList([22, 12, 21, 11, 23, 13])
+        let trace = runtimeTestMakeArray([0, 0, 0, 0, 0, 0])
+        let callback: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { closureRaw, value, outThrown in
+            let index = gHOFState.callsSnapshot()
+            gHOFState.addCall()
+            _ = kk_array_set(closureRaw, index, value, outThrown)
+            return kk_box_int(value / 10)
+        }
+        let fn = unsafeBitCast(callback, to: Int.self)
+        var thrown = 123
+        let sorted = kk_list_sortedBy(source, fn, trace, &thrown)
+        #expect(thrown == 123)
+        #expect(runtimeTestListElements(sorted) == [12, 11, 13, 22, 21, 23])
+        #expect(runtimeTestListElements(source) == [22, 12, 21, 11, 23, 13])
+        #expect(runtimeArrayBox(from: trace)?.elements == [22, 12, 21, 11, 23, 13])
+        #expect(gHOFState.callsSnapshot() == 6)
+
+        let empty = kk_list_sortedBy(runtimeTestMakeList([]), fn, trace, &thrown)
+        #expect(runtimeTestListElements(empty).isEmpty)
+        #expect(gHOFState.callsSnapshot() == 6)
+        #expect(thrown == 123)
+    }
+
+    @Test
+    func sortedByStopsOnThrowingKeyAndPreservesThrownHandle() {
+        let source = runtimeTestMakeList([22, 12, 21, 11])
+        let callback: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, value, outThrown in
+            gHOFState.addCall()
+            if gHOFState.callsSnapshot() == 2 {
+                outThrown?.pointee = runtimeAllocateThrowable(message: "second sortedBy key")
+            }
+            return kk_box_int(value / 10)
+        }
+        var thrown = 123
+        let sorted = kk_list_sortedBy(source, unsafeBitCast(callback, to: Int.self), 0, &thrown)
+        #expect(sorted == runtimeExceptionCaughtSentinel)
+        #expect(throwableBox(from: thrown)?.message == "second sortedBy key")
+        #expect(gHOFState.callsSnapshot() == 2)
+        #expect(runtimeTestListElements(source) == [22, 12, 21, 11])
+    }
+
+    @Test
     func testSortedByGroupsByTens() {
         let sorted = kk_list_sortedBy(runtimeTestMakeList([22, 12, 21, 11]), unsafeBitCast(sortedByTens, to: Int.self), 0, nil as UnsafeMutablePointer<Int>?)
         #expect(runtimeTestListElements(sorted) == [12, 11, 22, 21])
