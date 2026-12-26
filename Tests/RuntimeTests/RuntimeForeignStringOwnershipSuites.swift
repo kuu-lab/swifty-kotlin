@@ -393,5 +393,70 @@ struct RuntimeProcessStreamAccessTests {
         #expect(__kk_process_wait_for_timeout(handle, 2_000_000_000) == 1)
         #expect(__kk_process_exit_value(handle) == 0)
     }
+
+    @Test
+    func startExMatchesFullWithDefaultRedirects() throws {
+        let envProgram = try #require(
+            ["/usr/bin/printenv", "/bin/printenv"].first { FileManager.default.isExecutableFile(atPath: $0) }
+        )
+        let pwdProgram = try #require(
+            ["/usr/bin/pwd", "/bin/pwd"].first { FileManager.default.isExecutableFile(atPath: $0) }
+        )
+        let envArray = kk_array_new(4)
+        _ = kk_array_set(envArray, 0, runtimeMakeStringRaw("KSWIFTK_TEST_PROCESS_ENV=old"), nil)
+        _ = kk_array_set(envArray, 1, runtimeNullSentinelInt, nil)
+        _ = kk_array_set(envArray, 2, runtimeMakeStringRaw("KSWIFTK_TEST_PROCESS_ENV=local=value"), nil)
+        _ = kk_array_set(envArray, 3, runtimeMakeStringRaw("KSWIFTK_TEST_EMPTY"), nil)
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath().path
+        let dirRaw = runtimeMakeStringRaw(directory)
+        let starters: [(Int, Int, Int) -> Int] = [
+            __kk_process_start_ex,
+            { __kk_process_start_full($0, $1, $2, runtimeNullSentinelInt, 0) },
+        ]
+
+        for start in starters {
+            func capture(_ program: String, _ envRaw: Int, _ cwdRaw: Int) throws -> String {
+                let handle = start(runtimeMakeStringRaw(program), envRaw, cwdRaw)
+                try #require(handle != 0)
+                defer {
+                    if __kk_process_is_alive(handle) != 0 {
+                        __kk_process_destroy_forcibly(handle)
+                        _ = __kk_process_wait_for_timeout(handle, 2_000_000_000)
+                    }
+                }
+                var thrown = 123
+                let stdout = __kk_process_input_stream(handle, &thrown)
+                #expect(thrown == 0)
+                let stdin = __kk_process_output_stream(handle, &thrown)
+                #expect(thrown == 0)
+                let stderr = __kk_process_error_stream(handle, &thrown)
+                #expect(thrown == 0)
+                defer {
+                    if stdout != 0 { _ = __kk_input_stream_close_throwing(stdout, nil) }
+                    if stderr != 0 { _ = __kk_input_stream_close_throwing(stderr, nil) }
+                    if stdin != 0 { _ = __kk_output_stream_close_throwing(stdin, nil) }
+                }
+                try #require(Set([stdout, stdin, stderr]).count == 3)
+                try #require(__kk_process_wait_for_timeout(handle, 2_000_000_000) == 1)
+                #expect(__kk_process_exit_value(handle) == 0)
+                var bytes: [UInt8] = []
+                for _ in 0..<4096 {
+                    let byte = __kk_input_stream_read(stdout, &thrown)
+                    #expect(thrown == 0)
+                    if byte == -1 { return String(decoding: bytes, as: UTF8.self) }
+                    bytes.append(UInt8(truncatingIfNeeded: byte))
+                }
+                Issue.record("Process output exceeded bounded fixture")
+                return ""
+            }
+
+            #expect(try capture(envProgram + "\0KSWIFTK_TEST_PROCESS_ENV", envArray, dirRaw) == "local=value\n")
+            #expect(try capture(envProgram + "\0KSWIFTK_TEST_EMPTY", envArray, dirRaw) == "\n")
+            #expect(try capture(pwdProgram, runtimeNullSentinelInt, dirRaw) == directory + "\n")
+            #expect(start(runtimeMakeStringRaw(""), envArray, dirRaw) == 0)
+            #expect(start(runtimeMakeStringRaw("/no-such-kswiftk-test-executable"), envArray, dirRaw) == 0)
+            #expect(start(runtimeNullSentinelInt, runtimeNullSentinelInt, runtimeNullSentinelInt) == 0)
+        }
+    }
 }
 #endif

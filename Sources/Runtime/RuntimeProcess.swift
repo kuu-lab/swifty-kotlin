@@ -640,19 +640,7 @@ public func __kk_process_start(_ commandRaw: Int) -> Int {
 
 @_cdecl("__kk_process_start_ex")
 public func __kk_process_start_ex(_ commandRaw: Int, _ envpRaw: Int, _ dirRaw: Int) -> Int {
-    var envp: [String]? = nil
-    if envpRaw != runtimeNullSentinelInt,
-       let array = runtimeArrayBox(from: envpRaw)
-    {
-        envp = array.elements.compactMap { runtimeStringFromRaw($0) }
-    }
-    return runtimeProcessSpawn(
-        commandRaw: commandRaw,
-        envp: envp,
-        dirPath: runtimeStringFromRaw(dirRaw),
-        redirects: nil,
-        mergeErrorStream: false
-    )
+    __kk_process_start_full(commandRaw, envpRaw, dirRaw, runtimeNullSentinelInt, 0)
 }
 
 @_cdecl("__kk_process_start_full")
