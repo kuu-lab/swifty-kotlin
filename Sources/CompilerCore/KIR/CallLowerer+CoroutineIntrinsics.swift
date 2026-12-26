@@ -18,29 +18,10 @@ extension CallLowerer {
         }
 
         let resultType = sema.bindings.exprType(for: exprID) ?? sema.types.anyType
-        let loweredBlockExpr = driver.lowerExpr(
-            args[0].expr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
+        let blockExpr = lowerSuspendBlockArgument(
+            args[0].expr, ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
         )
-
-        var blockExpr = loweredBlockExpr
-        if let blockType = sema.bindings.exprType(for: args[0].expr),
-           case let .functionType(functionType) = sema.types.kind(of: blockType) {
-            blockExpr = materializeFunctionValueArgument(
-                loweredArgID: loweredBlockExpr,
-                argExprID: args[0].expr,
-                functionType: functionType,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-        }
         let blockResultExpr = arena.appendTemporary(type: sema.types.anyType)
         let thrownResult = arena.appendTemporary(type: sema.types.nullableAnyType)
         instructions.append(.call(
@@ -50,13 +31,7 @@ extension CallLowerer {
             canThrow: true,
             thrownResult: thrownResult
         ))
-        let continueLabel = driver.ctx.makeLoopLabel()
-        let rethrowLabel = driver.ctx.makeLoopLabel()
-        instructions.append(.jumpIfNotNull(value: thrownResult, target: rethrowLabel))
-        instructions.append(.jump(continueLabel))
-        instructions.append(.label(rethrowLabel))
-        instructions.append(.rethrow(value: thrownResult))
-        instructions.append(.label(continueLabel))
+        driver.ctx.emitRethrowIfThrown(thrownResult, into: &instructions)
 
         let suspendedExpr = arena.appendTemporary(type: sema.types.anyType
         )
@@ -79,6 +54,37 @@ extension CallLowerer {
         return resultExpr
     }
 
+    private func lowerSuspendBlockArgument(
+        _ blockExprID: ExprID, ast: ASTModule, sema: SemaModule,
+        arena: KIRArena, interner: StringInterner,
+        propertyConstantInitializers: [SymbolID: KIRExprKind],
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        var blockExpr = driver.lowerExpr(
+            blockExprID,
+            ast: ast,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        )
+        if let blockType = sema.bindings.exprType(for: blockExprID),
+           case let .functionType(functionType) = sema.types.kind(of: blockType)
+        {
+            blockExpr = materializeFunctionValueArgument(
+                loweredArgID: blockExpr,
+                argExprID: blockExprID,
+                functionType: functionType,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                instructions: &instructions
+            )
+        }
+        return blockExpr
+    }
+
     func lowerSuspendLambdaLiteralCallExpr(
         _ exprID: ExprID,
         args: [CallArgument],
@@ -94,28 +100,9 @@ extension CallLowerer {
         else {
             return nil
         }
-        var blockExpr = driver.lowerExpr(
-            args[0].expr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
+        return lowerSuspendBlockArgument(
+            args[0].expr, ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
         )
-        if let blockType = sema.bindings.exprType(for: args[0].expr),
-           case let .functionType(functionType) = sema.types.kind(of: blockType)
-        {
-            blockExpr = materializeFunctionValueArgument(
-                loweredArgID: blockExpr,
-                argExprID: args[0].expr,
-                functionType: functionType,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-        }
-        return blockExpr
     }
 }

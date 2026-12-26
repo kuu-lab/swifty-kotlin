@@ -83,21 +83,14 @@ public object Platform {
     public var isCleanersLeakCheckerActive: Boolean = false
 
     public fun getAvailableProcessors(): Int {
-        val fromEnv = __getAvailableProcessorsEnv()
-        val value = fromEnv ?: return __getAvailableProcessors()
-        val processors = __parseAvailableProcessors(value)
-        if (processors == null) {
+        val value = __getAvailableProcessorsEnv() ?: return __getAvailableProcessors()
+        val processors = __parseAvailableProcessors(value) ?: 0
+        if (processors <= 0) {
             throw __invalidAvailableProcessors(
                 "Available processors has incorrect environment override: $value"
             )
         }
-        val nonNullProcessors = processors!!
-        if (nonNullProcessors <= 0) {
-            throw __invalidAvailableProcessors(
-                "Available processors has incorrect environment override: $value"
-            )
-        }
-        return nonNullProcessors
+        return processors
     }
 
     @KsSymbolName("kk_platform_canAccessUnaligned")

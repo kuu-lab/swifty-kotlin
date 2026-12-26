@@ -79,5 +79,60 @@ extension JVMBackendTests {
             }
         }
     }
+
+    @Test
+    func primitiveArrayToMutableListUsesPublicFacade() throws {
+        let runtime = try ownStdlibRuntime().path
+        try withWorkspace { root in
+            let source = """
+            fun convert(a: IntArray) = a.toMutableList()
+            fun convert(a: LongArray) = a.toMutableList()
+            fun convert(a: FloatArray) = a.toMutableList()
+            fun convert(a: DoubleArray) = a.toMutableList()
+            fun convert(a: BooleanArray) = a.toMutableList()
+            fun convert(a: CharArray) = a.toMutableList()
+            fun convert(a: ByteArray) = a.toMutableList()
+            fun convert(a: ShortArray) = a.toMutableList()
+            """
+            let (classes, code, diagnostics) = try m22Build(
+                root: root,
+                sources: [("Main.kt", source)],
+                name: "classes",
+                mode: .jvmClass,
+                classpath: [runtime]
+            )
+            try #require(code == 0, "\(diagnostics.map(\.message))")
+            let bytecode = try jvmTool("javap", ["-c", "-cp", classes.path, "MainKt"], root: root)
+            try #require(bytecode.exitCode == 0, "\(bytecode.stderr)")
+            for component in ["I", "J", "F", "D", "Z", "C", "B", "S"] {
+                #expect(bytecode.stdout.contains(
+                    "kotlin/collections/ArraysKt.toMutableList:([\(component))Ljava/util/List;"
+                ))
+            }
+
+            let fixture = "primitiveArrayIteratorContracts.kt"
+            let fixtureURL = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib").appendingPathComponent(fixture)
+            let fixtureSource = try String(contentsOf: fixtureURL, encoding: .utf8)
+            try fixtureSource.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let own = try ownStdlibLibrary().path
+            let stockJar = root.appendingPathComponent("primitive-iterator-stock.jar").path
+            let ownJar = root.appendingPathComponent("primitive-iterator-own.jar").path
+            let stockCompile = try jvmTool("kotlinc", [fixture, "-d", stockJar], root: root)
+            try #require(stockCompile.exitCode == 0, "\(stockCompile.stderr)")
+            let stockRun = try java(["-Xverify:all", "-cp", stockJar + ":" + m11Runtime(), "PrimitiveArrayIteratorContractsKt"])
+            try #require(stockRun.exitCode == 0, "\(stockRun.stderr)")
+            #expect(stockRun.stderr.isEmpty)
+            let ownCompile = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", own, fixture, "-d", ownJar], root: root)
+            try #require(ownCompile.exitCode == 0, "\(ownCompile.stderr)")
+            for consumer in [stockJar, ownJar] {
+                let run = try java(["-Xverify:all", "-cp", consumer + ":" + own, "PrimitiveArrayIteratorContractsKt"])
+                #expect(run.exitCode == 0, "\(run.stderr)")
+                #expect(run.stderr.isEmpty)
+                #expect(run.stdout == stockRun.stdout)
+            }
+        }
+    }
 }
 #endif

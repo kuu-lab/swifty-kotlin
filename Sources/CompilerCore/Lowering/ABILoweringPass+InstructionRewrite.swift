@@ -173,6 +173,70 @@ extension ABILoweringPass {
                 return false
             }
         }
+        func boxIntoTemporary(
+            _ argument: KIRExprID,
+            sourceType: TypeID,
+            resultType: TypeID,
+            callee: InternedString,
+            into body: inout KIRLoweringEmitContext
+        ) -> KIRExprID {
+            let boxedResult = module.arena.appendTemporary(type: resultType)
+            emitBoxCallWithValueClassTag(
+                boxCallee: callee,
+                value: argument,
+                rawSourceKind: types.kind(of: sourceType),
+                result: boxedResult,
+                resultType: resultType,
+                types: types,
+                symbols: symbols,
+                interner: interner,
+                arena: module.arena,
+                sema: sema,
+                cache: cache,
+                into: &body
+            )
+            return boxedResult
+        }
+        func convertedArgument(
+            at index: Int,
+            sourceType: TypeID,
+            targetType: TypeID,
+            recoversErasedValueClass: Bool
+        ) -> KIRExprID? {
+            if let unboxed = unboxNullableEnum(arguments[index], to: targetType) {
+                return unboxed
+            }
+            if let unboxed = unboxPrimitive(arguments[index], to: targetType) {
+                return unboxed
+            }
+            if let unboxed = unboxNullableUnderlyingValueClass(
+                arguments[index], to: targetType, at: index
+            ) {
+                return unboxed
+            }
+            if recoversErasedValueClass,
+               let unboxed = unboxErasedValueClass(arguments[index], to: targetType)
+            {
+                return unboxed
+            }
+            if let boxCallee = boxingCallee(
+                argType: sourceType,
+                paramType: targetType,
+                callee: callee,
+                types: types,
+                interner: interner,
+                boxingCalleeTable: boxingCalleeTable,
+                symbols: symbols,
+                boxTypeParamBoundary: boxTypeParamArguments,
+                preferStaticPrimitive: true
+            ) {
+                return boxIntoTemporary(
+                    arguments[index], sourceType: sourceType, resultType: targetType,
+                    callee: boxCallee, into: &newBody
+                )
+            }
+            return nil
+        }
         // Context parameters are ordinary hidden ABI parameters after any
         // dispatch/extension receiver and before source value parameters.
         // Normalize them separately so they do not shift onto the first
@@ -184,47 +248,11 @@ extension ABILoweringPass {
             else {
                 continue
             }
-            if let unboxed = unboxNullableEnum(arguments[argumentIndex], to: contextType) {
-                boxedArguments[argumentIndex] = unboxed
-                continue
-            }
-            if let unboxed = unboxPrimitive(arguments[argumentIndex], to: contextType) {
-                boxedArguments[argumentIndex] = unboxed
-                continue
-            }
-            if let unboxed = unboxNullableUnderlyingValueClass(
-                arguments[argumentIndex], to: contextType, at: argumentIndex
+            if let converted = convertedArgument(
+                at: argumentIndex, sourceType: argumentType, targetType: contextType,
+                recoversErasedValueClass: false
             ) {
-                boxedArguments[argumentIndex] = unboxed
-                continue
-            }
-            if let boxCallee = boxingCallee(
-                argType: argumentType,
-                paramType: contextType,
-                callee: callee,
-                types: types,
-                interner: interner,
-                boxingCalleeTable: boxingCalleeTable,
-                symbols: symbols,
-                boxTypeParamBoundary: boxTypeParamArguments,
-                preferStaticPrimitive: true
-            ) {
-                let boxedResult = module.arena.appendTemporary(type: contextType)
-                emitBoxCallWithValueClassTag(
-                    boxCallee: boxCallee,
-                    value: arguments[argumentIndex],
-                    rawSourceKind: types.kind(of: argumentType),
-                    result: boxedResult,
-                    resultType: contextType,
-                    types: types,
-                    symbols: symbols,
-                    interner: interner,
-                    arena: module.arena,
-                    sema: sema,
-                    cache: cache,
-                    into: &newBody
-                )
-                boxedArguments[argumentIndex] = boxedResult
+                boxedArguments[argumentIndex] = converted
             }
         }
         // A statically called member whose receiver is an interface (an
@@ -289,20 +317,9 @@ extension ABILoweringPass {
                preferStaticPrimitive: true
            )
         {
-            let boxedResult = module.arena.appendTemporary(type: receiverType)
-            emitBoxCallWithValueClassTag(
-                boxCallee: boxCallee,
-                value: arguments[receiverIndex],
-                rawSourceKind: types.kind(of: argType),
-                result: boxedResult,
-                resultType: receiverType,
-                types: types,
-                symbols: symbols,
-                interner: interner,
-                arena: module.arena,
-                sema: sema,
-                cache: cache,
-                into: &newBody
+            let boxedResult = boxIntoTemporary(
+                arguments[receiverIndex], sourceType: argType, resultType: receiverType,
+                callee: boxCallee, into: &newBody
             )
             boxedArguments[receiverIndex] = boxedResult
         }
@@ -327,20 +344,9 @@ extension ABILoweringPass {
                preferStaticPrimitive: true
            )
         {
-            let boxedResult = module.arena.appendTemporary(type: receiverType)
-            emitBoxCallWithValueClassTag(
-                boxCallee: boxCallee,
-                value: arguments[receiverIndex],
-                rawSourceKind: types.kind(of: argType),
-                result: boxedResult,
-                resultType: receiverType,
-                types: types,
-                symbols: symbols,
-                interner: interner,
-                arena: module.arena,
-                sema: sema,
-                cache: cache,
-                into: &newBody
+            let boxedResult = boxIntoTemporary(
+                arguments[receiverIndex], sourceType: argType, resultType: receiverType,
+                callee: boxCallee, into: &newBody
             )
             boxedArguments[receiverIndex] = boxedResult
         }
@@ -359,51 +365,11 @@ extension ABILoweringPass {
             guard let argType else {
                 continue
             }
-            if let unboxed = unboxNullableEnum(arguments[argIndex], to: paramType) {
-                boxedArguments[argIndex] = unboxed
-                continue
-            }
-            if let unboxed = unboxPrimitive(arguments[argIndex], to: paramType) {
-                boxedArguments[argIndex] = unboxed
-                continue
-            }
-            if let unboxed = unboxNullableUnderlyingValueClass(
-                arguments[argIndex], to: paramType, at: argIndex
+            if let converted = convertedArgument(
+                at: argIndex, sourceType: argType, targetType: paramType,
+                recoversErasedValueClass: true
             ) {
-                boxedArguments[argIndex] = unboxed
-                continue
-            }
-            if let unboxed = unboxErasedValueClass(arguments[argIndex], to: paramType) {
-                boxedArguments[argIndex] = unboxed
-                continue
-            }
-            if let boxCallee = boxingCallee(
-                argType: argType,
-                paramType: paramType,
-                callee: callee,
-                types: types,
-                interner: interner,
-                boxingCalleeTable: boxingCalleeTable,
-                symbols: symbols,
-                boxTypeParamBoundary: boxTypeParamArguments,
-                preferStaticPrimitive: true
-            ) {
-                let boxedResult = module.arena.appendTemporary(type: paramType)
-                emitBoxCallWithValueClassTag(
-                    boxCallee: boxCallee,
-                    value: arguments[argIndex],
-                    rawSourceKind: types.kind(of: argType),
-                    result: boxedResult,
-                    resultType: paramType,
-                    types: types,
-                    symbols: symbols,
-                    interner: interner,
-                    arena: module.arena,
-                    sema: sema,
-                    cache: cache,
-                    into: &newBody
-                )
-                boxedArguments[argIndex] = boxedResult
+                boxedArguments[argIndex] = converted
             }
         }
         return boxedArguments
@@ -613,9 +579,22 @@ extension ABILoweringPass {
             where formalClass.classSymbol == actualClass.classSymbol
                 && formalClass.args.count == actualClass.args.count:
             for (formalArg, actualArg) in zip(formalClass.args, actualClass.args) {
-                guard let formalInner = typeArgumentType(formalArg),
-                      let actualInner = typeArgumentType(actualArg)
+                let formalInner: TypeID
+                switch formalArg {
+                case let .invariant(type), let .in(type), let .out(type):
+                    formalInner = type
+                case .star:
+                    continue
+                }
+                // A projection contributes a bound rather than an equality.
+                // Preserve the resolved result for each parameter constrained
+                // this way, even if another argument supplies a concrete type.
+                guard case .invariant = formalArg,
+                      case let .invariant(actualInner) = actualArg
                 else {
+                    conflictingBindings.formUnion(typeParameters.filter {
+                        types.typeContainsTypeParam(formalInner, symbol: $0)
+                    })
                     continue
                 }
                 collectFunctionTypeParameterBindings(
@@ -629,13 +608,6 @@ extension ABILoweringPass {
             }
         default:
             break
-        }
-    }
-
-    private func typeArgumentType(_ argument: TypeArg) -> TypeID? {
-        switch argument {
-        case let .invariant(type), let .out(type), let .in(type): type
-        case .star: nil
         }
     }
 

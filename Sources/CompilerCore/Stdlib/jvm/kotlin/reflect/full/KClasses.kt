@@ -2,9 +2,9 @@
 package kotlin.reflect.full
 import kotlin.reflect.*
 import kotlin.reflect.jvm.internal.*
-import kotlin.jvm.getJavaClass
+import kotlin.jvm.java
 import kotlin.jvm.internal.*
-fun <T> getMemberProperties(type: KClass<T>): Collection<KProperty1<T, *>> {
+fun <T : Any> getMemberProperties(type: KClass<T>): Collection<KProperty1<T, *>> {
     val result = mutableListOf<KProperty1<T, *>>()
     for (member in type.members) if (member is KProperty1<*, *>) result.add(member as KProperty1<T, *>)
     return result
@@ -30,15 +30,15 @@ fun <T: Any> createInstance(type: KClass<T>): T {
 private fun isClassSubclassOf(subclass: java.lang.Class<*>, base: java.lang.Class<*>): Boolean {
     val normalizedSubclass = normalizedClass(subclass) as java.lang.Class<*>
     val normalizedBase = normalizedClass(base) as java.lang.Class<*>
-    if (__jvmClassIsArray(normalizedSubclass) && __jvmClassIsArray(normalizedBase)) {
+    if ((normalizedSubclass as java.lang.Class<*>).isArray() && (normalizedBase as java.lang.Class<*>).isArray()) {
         return normalizedSubclass == normalizedBase
     }
     return normalizedBase.isAssignableFrom(normalizedSubclass)
 }
 fun KClass<*>.isSubclassOf(base: KClass<*>): Boolean =
-    isClassSubclassOf(getJavaClass(this), getJavaClass(base))
+    isClassSubclassOf(this.java, base.java)
 fun KClass<*>.isSuperclassOf(derived: KClass<*>): Boolean =
-    isClassSubclassOf(getJavaClass(derived), getJavaClass(this))
+    isClassSubclassOf(derived.java, this.java)
 
 public val KClass<*>.superclasses: List<KClass<*>>
     get() {

@@ -81,9 +81,9 @@ struct UIntArrayExtensionTests {
 /// kotlinc 2.4.20 and the v2.3.10 stdlib source, and by reflecting
 /// `UInt::class.members`), so it must stay unresolved rather than being
 /// source-backed. The dead `kk_uint_to_char` bridge (Runtime/RuntimeABI/
-/// CallLowerer) has been removed; the other 9 UInt numeric conversions
-/// remain compiler/runtime-owned residuals via the primitive-specials fast
-/// path, not Sema symbols.
+/// CallLowerer) has been removed; the other 9 UInt numeric conversions keep
+/// their compiler-provided explicit member path and use native ordinary
+/// extension declarations for implicit receivers when source is present.
 @Suite
 struct UIntConversionMemberCallTests {
     @Test
@@ -492,5 +492,58 @@ struct NarrowPrimitiveCompareToTests {
         }
         """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+}
+
+@Suite(.serialized)
+struct FloatingPointCompanionConstantTests {
+    @Test(arguments: ["Float", "Double"])
+    func directAndExplicitCompanionAccessSelectTheSameTypedProperty(_ primitive: String) throws {
+        let valueNames = ["MIN_VALUE", "MAX_VALUE", "POSITIVE_INFINITY", "NEGATIVE_INFINITY", "NaN"]
+        let sizeNames = ["SIZE_BYTES", "SIZE_BITS"]
+        let names = valueNames + sizeNames
+        let lines = names.enumerated().flatMap { index, name -> [String] in
+            let type = sizeNames.contains(name) ? "Int" : primitive
+            return [
+                "val direct\(index): \(type) = \(primitive).\(name)",
+                "val explicit\(index): \(type) = \(primitive).Companion.\(name)",
+            ]
+        }
+        TestStdlibCache.shared.prepare()
+        let artifact = try #require(CompilerOptions.defaultStdlibLibraryPath)
+        let ctx = try semaContext(
+            from: "package golden.sema\nfun probe() {\n\(lines.joined(separator: "\n"))\n}",
+            includeStdlib: true,
+            stdlibLibraryPath: artifact
+        )
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let companion = try #require(ctx.symbol("kotlin.\(primitive).Companion"))
+
+        for name in names {
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            try #require(calls.count == 2)
+            let callees = try calls.map { id in
+                try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+            }
+            #expect(callees[0] == callees[1])
+            let getter = try #require(sema.symbols.symbol(callees[0]))
+            #expect(getter.fqName.dropLast().map(ctx.interner.resolve) == ["kotlin", name])
+            let signature = try #require(sema.symbols.functionSignature(for: callees[0]))
+            let receiver = try #require(signature.receiverType)
+            guard case let .classType(owner) = sema.types.kind(of: receiver) else {
+                Issue.record("Expected \(primitive).Companion receiver for \(name)")
+                continue
+            }
+            let expectedType = sizeNames.contains(name) ? sema.types.intType :
+                (primitive == "Float" ? sema.types.floatType : sema.types.doubleType)
+            #expect(owner.classSymbol == companion)
+            #expect(signature.parameterTypes.isEmpty)
+            #expect(signature.returnType == expectedType)
+            for id in calls {
+                #expect(sema.bindings.exprType(for: id) == expectedType)
+            }
+        }
     }
 }

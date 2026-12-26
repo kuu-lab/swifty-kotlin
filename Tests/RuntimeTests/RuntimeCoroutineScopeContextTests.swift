@@ -34,6 +34,56 @@ struct RuntimeCoroutineScopeContextTests {
         Unmanaged<RuntimeCancellationBox>.fromOpaque(UnsafeRawPointer(bitPattern: raw)!).takeUnretainedValue()
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func contextCancelPreservesExplicitCause(embedded: Bool, task: Bool) {
+        let jobRaw = task ? runtimeRegisterObject(RuntimeAsyncTask()) : kk_job_new()
+        let jobRoot = RuntimeGCRootedValue(jobRaw)
+        let contextRaw = embedded ? runtimeRegisterObject(RuntimeCoroutineContext(jobHandleRaw: jobRaw)) : jobRaw
+        let contextRoot = RuntimeGCRootedValue(contextRaw)
+        let cause = runtimeAllocateCancellationException(message: "explicit context cause")
+        let causeRoot = RuntimeGCRootedValue(cause)
+        defer {
+            withExtendedLifetime(jobRoot) {}
+            withExtendedLifetime(contextRoot) {}
+            withExtendedLifetime(causeRoot) {}
+        }
+        #expect(kk_context_cancel(contextRaw, cause) == 0)
+        #expect(kk_job_is_cancelled(jobRaw) == 1)
+        #expect(kk_job_get_cancellation_exception(jobRaw) == cause)
+        let later = runtimeAllocateCancellationException(message: "later context cause")
+        #expect(kk_context_cancel(contextRaw, later) == 0)
+        #expect(kk_job_get_cancellation_exception(jobRaw) == cause)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func contextCancelWithoutCauseKeepsDefaultCancellation(embedded: Bool, nullCause: Bool) {
+        let jobRaw = kk_job_new()
+        let jobRoot = RuntimeGCRootedValue(jobRaw)
+        let contextRaw = embedded ? runtimeRegisterObject(RuntimeCoroutineContext(jobHandleRaw: jobRaw)) : jobRaw
+        let contextRoot = RuntimeGCRootedValue(contextRaw)
+        defer {
+            withExtendedLifetime(jobRoot) {}
+            withExtendedLifetime(contextRoot) {}
+        }
+        #expect(kk_context_cancel(contextRaw, nullCause ? runtimeNullSentinelInt : 0) == 0)
+        #expect(kk_job_is_cancelled(jobRaw) == 1)
+        let cause = kk_job_get_cancellation_exception(jobRaw)
+        #expect(cause != 0 && cause != runtimeNullSentinelInt)
+        #expect(kk_is_cancellation_exception(cause) == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func contextCancelWithCauseDoesNotCancelNonCancellable(embedded: Bool) {
+        let nonCancellable = kk_non_cancellable_instance()
+        let contextRaw = embedded ? runtimeRegisterObject(RuntimeCoroutineContext(jobHandleRaw: nonCancellable)) : nonCancellable
+        let contextRoot = RuntimeGCRootedValue(contextRaw)
+        defer { withExtendedLifetime(contextRoot) {} }
+        let cause = runtimeAllocateCancellationException(message: "ignored")
+        #expect(kk_context_cancel(contextRaw, cause) == 0)
+        #expect(kk_job_is_cancelled(nonCancellable) == 0)
+        #expect(kk_job_is_active(nonCancellable) == 1)
+    }
+
     @Test(arguments: [
         (false, "child"),
         (true, "parent"),

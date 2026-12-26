@@ -3,6 +3,8 @@
 package golden.sema
 
 import kotlin.concurrent.atomics.AtomicIntArray
+import kotlin.concurrent.atomics.updateAt
+import kotlin.concurrent.atomics.updateAndFetchAt
 
 fun atomicIntArrayUpdateAt(
     atomic: AtomicIntArray,

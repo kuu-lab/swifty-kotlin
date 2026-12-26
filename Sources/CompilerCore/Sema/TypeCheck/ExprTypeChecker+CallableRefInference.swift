@@ -1,5 +1,27 @@
 
 extension ExprTypeChecker {
+    private func lookupExtensionReferenceCandidates(
+        named member: InternedString,
+        ctx: TypeInferenceContext,
+        localSymbol: () -> SymbolID?,
+        matching predicate: (SymbolID) -> Bool
+    ) -> [SymbolID] {
+        let localExtensionCandidates = ctx.scope.lookup(member, matching: { symbolID in
+            ctx.cachedSymbol(symbolID)?.flags.contains(.localFunction) == true
+                && predicate(symbolID)
+        })
+        if !localExtensionCandidates.isEmpty {
+            return localExtensionCandidates
+        }
+        if let local = localSymbol(),
+           ctx.cachedSymbol(local)?.flags.contains(.localFunction) == true,
+           predicate(local)
+        {
+            return [local]
+        }
+        return ctx.scope.lookup(member, matching: predicate)
+    }
+
     private func visibleConstructorCandidates(
         of classSymbol: SemanticSymbol,
         ctx: TypeInferenceContext
@@ -443,7 +465,7 @@ extension ExprTypeChecker {
             } else if let functionType = sema.types.nominalFunctionType(for: expectedType) {
                 expectedFunctionType = sema.types.make(.functionType(functionType))
                 expectedSamInterfaceType = nil
-            } else if let samFT = driver.helpers.samCallableReferenceFunctionType(for: expectedType, sema: sema) {
+            } else if let samFT = driver.helpers.samFunctionType(for: expectedType, sema: sema) {
                 expectedFunctionType = sema.types.make(.functionType(samFT))
                 expectedSamInterfaceType = expectedType
             } else {
@@ -661,19 +683,10 @@ extension ExprTypeChecker {
         if let effectiveReceiverType {
             let nonNullReceiver = sema.types.makeNonNullable(effectiveReceiverType)
             let memberLookupReceiver: TypeID
-            if effectiveReceiverType == sema.types.anyType,
-               member == interner.intern("toString"),
-               let anyClassSymbol = sema.types.anyClassSymbol
-            {
-                memberLookupReceiver = sema.types.make(.classType(ClassType(
-                    classSymbol: anyClassSymbol,
-                    args: [],
-                    nullability: .nonNull
-                )))
-            } else if member == interner.intern("invoke"),
-                      case let .functionType(functionType) = sema.types.kind(of: nonNullReceiver),
-                      !functionType.isCallableReference,
-                      functionType.contextReceivers.isEmpty
+            if member == interner.intern("invoke"),
+               case let .functionType(functionType) = sema.types.kind(of: nonNullReceiver),
+               !functionType.isCallableReference,
+               functionType.contextReceivers.isEmpty
             {
                 let inputTypes = (functionType.receiver.map { [$0] } ?? []) + functionType.params
                 let arity = inputTypes.count
@@ -795,12 +808,28 @@ extension ExprTypeChecker {
                 else {
                     return false
                 }
-                guard driver.callChecker.extensionSyntheticFallbackReceiverMatches(
-                    callSiteReceiver: nonNullReceiver,
+                let receiverMatches = driver.callChecker.extensionSyntheticFallbackReceiverMatches(
+                    callSiteReceiver: effectiveReceiverType,
                     declaredReceiver: declaredReceiver,
                     sema: sema
-                ) else {
-                    return false
+                )
+                if !receiverMatches {
+                    guard driver.helpers.nullableGenericCallableReferenceReceiver(
+                        actual: effectiveReceiverType, signature: signature,
+                        targetSymbol: symbolID, interner: interner, sema: sema
+                    ) != nil,
+                          driver.helpers.contextualCallableReferenceBinding(
+                              for: signature,
+                              targetSymbol: symbolID,
+                              bindReceiver: unboundClassType == nil,
+                              boundReceiver: unboundClassType == nil ? (symbolID, effectiveReceiverType) : nil,
+                              unboundReceiverType: unboundClassType,
+                              expectedFunctionType: nil,
+                              interner: interner,
+                              availableContextReceiverTypes: availableContextReceiverTypes,
+                              sema: sema
+                          ) != nil
+                    else { return false }
                 }
                 return receiverSatisfiesOwnTypeParameterBounds(
                     declaredReceiver: declaredReceiver,
@@ -841,20 +870,43 @@ extension ExprTypeChecker {
                 return true
             }
             func applicableExtensionReferenceCandidates() -> [SymbolID] {
-                let localExtensionCandidates = ctx.scope.lookup(member, matching: { symbolID in
-                    ctx.cachedSymbol(symbolID)?.flags.contains(.localFunction) == true
-                        && isApplicableExtensionReferenceCandidate(symbolID)
-                })
-                if !localExtensionCandidates.isEmpty {
-                    return localExtensionCandidates
+                let nearest = lookupExtensionReferenceCandidates(
+                    named: member, ctx: ctx, localSymbol: { locals[member]?.symbol },
+                    matching: isApplicableExtensionReferenceCandidate
+                )
+                // An overload tier is applicable only if one of its candidates
+                // also fits the expected callable reference type.
+                guard let expectedFunctionType, !nearest.isEmpty,
+                      ctx.callableReferenceInferenceParameters.isEmpty
+                else { return nearest }
+                func hasUninferredReturn(_ symbol: SymbolID) -> Bool {
+                    driver.inferredReturnFunctions[symbol] != nil
+                        && !driver.checkedInferredReturnFunctions.contains(symbol)
                 }
-                if let local = locals[member],
-                   ctx.cachedSymbol(local.symbol)?.flags.contains(.localFunction) == true,
-                   isApplicableExtensionReferenceCandidate(local.symbol)
-                {
-                    return [local.symbol]
+                guard !nearest.contains(where: hasUninferredReturn) else { return nearest }
+                func matchesExpectedType(_ symbol: SymbolID) -> Bool {
+                    guard isApplicableExtensionReferenceCandidate(symbol),
+                          !hasUninferredReturn(symbol),
+                          let signature = sema.symbols.functionSignature(for: symbol)
+                    else { return false }
+                    return driver.helpers.contextualCallableReferenceBinding(
+                        for: signature,
+                        targetSymbol: symbol,
+                        bindReceiver: unboundClassType == nil,
+                        boundReceiver: unboundClassType == nil ? (symbol, effectiveReceiverType) : nil,
+                        unboundReceiverType: unboundClassType,
+                        expectedFunctionType: expectedFunctionType,
+                        interner: interner,
+                        availableContextReceiverTypes: availableContextReceiverTypes,
+                        sema: sema
+                    ) != nil
                 }
-                return ctx.scope.lookup(member, matching: isApplicableExtensionReferenceCandidate)
+                guard !nearest.contains(where: matchesExpectedType) else { return nearest }
+                let contextual = lookupExtensionReferenceCandidates(
+                    named: member, ctx: ctx, localSymbol: { locals[member]?.symbol },
+                    matching: matchesExpectedType
+                )
+                return contextual.isEmpty ? nearest : contextual
             }
             if !memberCandidates.isEmpty {
                 candidates = memberCandidates
@@ -1838,6 +1890,35 @@ extension ExprTypeChecker {
         {
             boundReceiverType = resolvedReceiverType
         }
+        // The qualifier supplies the receiver even without an expected
+        // function type. Rank equally shaped extension candidates on that
+        // receiver before asking the unconstrained selector for a singleton.
+        if expectedType == nil, !hasExplicitMemberCandidates,
+           !isConstructorReference, !isImplicitlyBoundMember,
+           companionCallableReferenceReceiverType == nil, propertyReferenceCandidate == nil,
+           receiver != nil, candidates.count > 1,
+           let qualifiedReceiver = unboundCallableReceiverType ?? boundReceiverType,
+           let first = candidates.first,
+           let firstSignature = sema.symbols.functionSignature(for: first),
+           candidates.allSatisfy({ candidate in
+               guard driver.helpers.declaresExtensionReceiver(candidate, sema: sema, interner: interner),
+                     let signature = sema.symbols.functionSignature(for: candidate),
+                     let declaredReceiver = signature.receiverType,
+                     declaredReceiver == sema.types.makeNonNullable(declaredReceiver)
+               else { return false }
+               return signature.typeParameterSymbols.isEmpty
+                   && signature.contextReceiverTypes.isEmpty
+                   && signature.contextParameterTypes.isEmpty
+                   && signature.parameterTypes == firstSignature.parameterTypes
+                   && signature.isSuspend == firstSignature.isSuspend
+                   && signature.valueParameterIsVararg == firstSignature.valueParameterIsVararg
+                   && signature.valueParameterHasDefaultValues == firstSignature.valueParameterHasDefaultValues
+           })
+        {
+            candidates = driver.callChecker.preferMostSpecificMemberReceiverCandidates(
+                candidates, receiverType: qualifiedReceiver, sema: sema, interner: interner
+            )
+        }
         if candidates.count == 1 {
             driver.inferFunctionReturnTypesIfNeeded(for: candidates)
         } else if let expectedFunctionType,
@@ -1941,26 +2022,15 @@ extension ExprTypeChecker {
                       let declaredReceiver = sema.symbols.functionSignature(for: symbolID)?.receiverType
                 else { return false }
                 return driver.callChecker.extensionSyntheticFallbackReceiverMatches(
-                    callSiteReceiver: nonNullReceiver,
+                    callSiteReceiver: effectiveReceiverType,
                     declaredReceiver: declaredReceiver,
                     sema: sema
                 )
             }
-            let localExtensions = ctx.scope.lookup(member, matching: { symbolID in
-                ctx.cachedSymbol(symbolID)?.flags.contains(.localFunction) == true
-                    && isApplicableExtension(symbolID)
-            })
-            let extensions: [SymbolID]
-            if !localExtensions.isEmpty {
-                extensions = localExtensions
-            } else if let local = locals[member],
-                      ctx.cachedSymbol(local.symbol)?.flags.contains(.localFunction) == true,
-                      isApplicableExtension(local.symbol)
-            {
-                extensions = [local.symbol]
-            } else {
-                extensions = ctx.scope.lookup(member, matching: isApplicableExtension)
-            }
+            let extensions = lookupExtensionReferenceCandidates(
+                named: member, ctx: ctx, localSymbol: { locals[member]?.symbol },
+                matching: isApplicableExtension
+            )
             if extensions.count == 1 {
                 driver.inferFunctionReturnTypesIfNeeded(for: extensions)
             }
@@ -2041,20 +2111,10 @@ extension ExprTypeChecker {
                             sema: sema
                         )
                     }
-                    let localExtensions = ctx.scope.lookup(member, matching: { symbolID in
-                        ctx.cachedSymbol(symbolID)?.flags.contains(.localFunction) == true
-                            && isApplicableExtension(symbolID)
-                    })
-                    if !localExtensions.isEmpty {
-                        return localExtensions
-                    }
-                    if let local = locals[member],
-                       ctx.cachedSymbol(local.symbol)?.flags.contains(.localFunction) == true,
-                       isApplicableExtension(local.symbol)
-                    {
-                        return [local.symbol]
-                    }
-                    return ctx.scope.lookup(member, matching: isApplicableExtension)
+                    return lookupExtensionReferenceCandidates(
+                        named: member, ctx: ctx, localSymbol: { locals[member]?.symbol },
+                        matching: isApplicableExtension
+                    )
                 } ?? []
                 func boundCandidateReceiverType(for candidate: SymbolID) -> TypeID {
                     boundCompanionExtensions.contains(candidate)
@@ -2935,7 +2995,7 @@ extension ExprTypeChecker {
     ) {
         guard let expectedType,
               resultType == expectedType,
-              let samFunctionType = driver.helpers.samCallableReferenceFunctionType(for: expectedType, sema: sema)
+              let samFunctionType = driver.helpers.samFunctionType(for: expectedType, sema: sema)
         else {
             return
         }
@@ -3005,7 +3065,7 @@ extension ExprTypeChecker {
             }
             return expectedType
         }
-        if let samFunctionType = driver.helpers.samCallableReferenceFunctionType(for: expectedType, sema: sema) {
+        if let samFunctionType = driver.helpers.samFunctionType(for: expectedType, sema: sema) {
             let samFunctionTypeID = sema.types.make(.functionType(samFunctionType))
             if !sema.types.typeContainsAnyTypeParam(expectedType),
                isConcreteKPropertyReferenceShape(inferredType, sema: sema, interner: interner),
@@ -3052,12 +3112,7 @@ extension ExprTypeChecker {
         else {
             return false
         }
-        switch interner.resolve(symbol.name) {
-        case "KProperty0", "KMutableProperty0", "KProperty1", "KMutableProperty1":
-            return true
-        default:
-            return false
-        }
+        return KnownCompilerNames(interner: interner).isConcreteKPropertyReferenceName(symbol.name)
     }
 
     private func isConcreteKFunctionReferenceShape(

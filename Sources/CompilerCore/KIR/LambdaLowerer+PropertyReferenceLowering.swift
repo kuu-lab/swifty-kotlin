@@ -114,11 +114,8 @@ extension LambdaLowerer {
             captureFields.append(fieldSymbol)
         }
 
-        let interfaceReceiverTypes: [TypeID] = referenceType.args.dropLast().compactMap { arg in
-            switch arg {
-            case let .invariant(type), let .out(type), let .in(type): type
-            case .star: nil
-            }
+        let interfaceReceiverTypes: [TypeID] = referenceType.args.dropLast().compactMap {
+            $0.projectionComponents.type
         }
         let methodReceiverTypes: [TypeID] = shape.arity == 0
             ? []
@@ -376,12 +373,7 @@ extension LambdaLowerer {
         let receiverType: TypeID? = {
             if isUnbound {
                 guard shape.arity >= 1, let firstArg = referenceType.args.first else { return nil }
-                switch firstArg {
-                case let .invariant(type), let .out(type), let .in(type):
-                    return type
-                case .star:
-                    return nil
-                }
+                return firstArg.projectionComponents.type
             }
             return captureArguments.first.flatMap { arena.exprType($0) }
         }()
@@ -832,11 +824,19 @@ extension LambdaLowerer {
             params.append(KIRParameter(symbol: valueSymbol, type: propertyType))
         }
         let accessorName = interner.intern(kind == .getter ? "get" : "set")
+        let isCheckedExternalGetter = kind == .getter
+            && sema.symbols.externalLinkName(for: propertySymbol).map {
+                declaredExternalPropertyGetterCanThrow(
+                    property: propertySymbol, linkName: $0, argumentCount: ownerType == nil ? 0 : 1,
+                    sema: sema
+                )
+            } == true
         sema.symbols.setFunctionSignature(
             FunctionSignature(
                 receiverType: ownerType,
                 parameterTypes: kind == .setter ? [propertyType] : [],
                 returnType: kind == .getter ? propertyType : sema.types.unitType,
+                canThrow: isCheckedExternalGetter,
                 valueParameterSymbols: valueSymbol.map { [$0] } ?? []
             ),
             for: accessorSymbol
@@ -872,7 +872,7 @@ extension LambdaLowerer {
                 callee: interner.intern(externalLinkName),
                 arguments: receiverExpr.map { [$0] } ?? [],
                 result: result,
-                canThrow: false
+                canThrow: isCheckedExternalGetter
             ))
             body.append(.returnValue(result))
         } else if let receiverExpr,
