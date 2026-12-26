@@ -191,8 +191,8 @@ internal class RuntimeParameter(private val key: RuntimeCallable, override val i
     override fun hashCode(): Int = key.hashCode() * 31 + index
 }
 internal fun adaptArgument(value: Any?, target: Any): Any? {
-    if (value == null || __jvmClassInstance(target, value)) return value
-    for (method in __jvmDeclaredMethods(__jvmClassOf(value))) {
+    if (value == null || (target as java.lang.Class<*>).isInstance(value)) return value
+    for (method in (__jvmClassOf(value) as java.lang.Class<*>).getDeclaredMethods()) {
         if ((method as java.lang.reflect.Method).getName() == "unbox-impl") return __jvmMethodInvoke(method, value, arrayOf<Any?>())
     }
     return value
@@ -211,8 +211,8 @@ internal fun boxResult(value: Any?, metadata: RuntimeMetadata, type: Proto): Any
     if (name == "kotlin/Unit" && type.number(3) == 0) return Unit
     val klass = loadMetadataType(name, metadata.owner)
     if ((RuntimeMetadata(klass).root.number(1) and 8192) == 0 || value == null && type.number(3) != 0) return value
-    if (value != null && __jvmClassInstance(klass, value)) return value
-    for (method in __jvmDeclaredMethods(klass)) if ((method as java.lang.reflect.Method).getName() == "box-impl") return invokeMethod(method, null, arrayOf(value))
+    if (value != null && (klass as java.lang.Class<*>).isInstance(value)) return value
+    for (method in (klass as java.lang.Class<*>).getDeclaredMethods()) if ((method as java.lang.reflect.Method).getName() == "box-impl") return invokeMethod(method, null, arrayOf(value))
     return value
 }
 open class RuntimeCallable(
@@ -248,15 +248,15 @@ open class RuntimeCallable(
         for (parameter in parameters) result.add(RuntimeTypeParameter(metadata, parameter, parameters, node))
         return result
     }
-    override val annotations: List<Annotation> get() = if (__jvmClassIsAnnotation(ownerClass) && displayName == "<init>") emptyList() else visibleAnnotations(method)
+    override val annotations: List<Annotation> get() = if ((ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>") emptyList() else visibleAnnotations(method)
     override val parameters: List<KParameter> get() {
         val result = mutableListOf<KParameter>()
-        if (__jvmClassIsAnnotation(ownerClass) && displayName == "<init>") {
+        if ((ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>") {
             val result = mutableListOf<KParameter>()
             for (parameter in node.children(2)) {
                 val name = metadata.string(parameter.number(2))
                 var optional = false
-                for (method in __jvmDeclaredMethods(ownerClass)) if ((method as java.lang.reflect.Method).getName() == name) optional = (method as java.lang.reflect.Method).getDefaultValue() != null
+                for (method in (ownerClass as java.lang.Class<*>).getDeclaredMethods()) if ((method as java.lang.reflect.Method).getName() == name) optional = (method as java.lang.reflect.Method).getDefaultValue() != null
                 result.add(RuntimeParameter(this, result.size, name, optional, emptyList()))
             }
             return result
@@ -292,7 +292,7 @@ open class RuntimeCallable(
     }
     override fun call(vararg args: Any?): Any? = callArray(args)
     open fun callArray(args: Array<out Any?>, unwrapException: Boolean = false): Any? {
-        if (__jvmClassIsAnnotation(ownerClass) && displayName == "<init>") {
+        if ((ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>") {
             val values = mutableMapOf<String, Any?>()
             val parameters = parameters
             if (args.size != parameters.size) throw IllegalArgumentException("Wrong annotation constructor arity")
@@ -314,7 +314,7 @@ open class RuntimeCallable(
         while (index < parameterTypes.size) { actual[index] = adaptArgument(args[offset++], parameterTypes[index]); index++ }
         val value: Any? = if (constructor) __jvmConstructorInvoke(method, actual) else if (unwrapException) invokeMethod(method, receiver, actual) else __jvmMethodInvoke(method, receiver, actual)
         if (displayName == "<init>" && !constructor) {
-            for (box in __jvmDeclaredMethods(ownerClass)) if ((box as java.lang.reflect.Method).getName() == "box-impl") return invokeMethod(box, null, arrayOf(value))
+            for (box in (ownerClass as java.lang.Class<*>).getDeclaredMethods()) if ((box as java.lang.reflect.Method).getName() == "box-impl") return invokeMethod(box, null, arrayOf(value))
         }
         return if (constructor) value else boxResult(value, metadata, resultType())
     }
@@ -338,7 +338,7 @@ open class RuntimeCallable(
         return callArray(actual)
     }
     override fun callBy(args: Map<KParameter, Any?>): Any? {
-        if (__jvmClassIsAnnotation(ownerClass) && displayName == "<init>") {
+        if ((ownerClass as java.lang.Class<*>).isAnnotation() && displayName == "<init>") {
             val values = mutableMapOf<String, Any?>()
             for (parameter in parameters) if (args.containsKey(parameter)) values[parameter.name!!] = args[parameter]
             return constructAnnotation(ownerClass, values)
@@ -402,7 +402,7 @@ open class RuntimeCallable(
             }
         } else {
             val name = signatureString.substringBefore("(") + "$" + "default"
-            for (candidate in __jvmDeclaredMethods(ownerClass)) {
+            for (candidate in (ownerClass as java.lang.Class<*>).getDeclaredMethods()) {
                 if ((candidate as java.lang.reflect.Method).getName() == name && executableDescriptor(candidate) == expectedDescriptor) {
                     __jvmSetAccessible(candidate, true)
                     return boxResult(__jvmMethodInvoke(candidate, null, actual), metadata, resultType())
