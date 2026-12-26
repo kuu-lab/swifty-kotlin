@@ -2043,12 +2043,7 @@ func performMarkAndSweepLocked(state: inout GCState, threadLocalValues: [UInt: [
             stats.keptCount += 1
             stats.memoryUsageAfterBytes &+= Int64(object.byteCount)
         } else {
-            let tokens = state.foreignResources.compactMap { $0.value.owner == key ? $0.key : nil }
-            for token in tokens {
-                if let lease = state.foreignResources.removeValue(forKey: token) {
-                    state.retiredForeignResources.append(lease)
-                }
-            }
+            state.retireForeignResources(ownedBy: key)
             removeRuntimeObjectMetadata(forObjectKey: key)
             runtimeForgetFrozenObject(Int(bitPattern: key))
             object.pointer.deallocate()
@@ -2069,12 +2064,7 @@ func performMarkAndSweepLocked(state: inout GCState, threadLocalValues: [UInt: [
         state.retainedObjectHeapFields.removeValue(forKey: key)
         state.tracedObjectReferences.removeValue(forKey: key)
         state.tracedResultGenerations.removeValue(forKey: key)
-        let tokens = state.foreignResources.compactMap { $0.value.owner == key ? $0.key : nil }
-        for token in tokens {
-            if let lease = state.foreignResources.removeValue(forKey: token) {
-                state.retiredForeignResources.append(lease)
-            }
-        }
+        state.retireForeignResources(ownedBy: key)
         removeRuntimeObjectMetadata(forObjectKey: key)
         runtimeForgetFrozenObject(Int(bitPattern: pointer))
         unregisterActiveWorker(handle: Int(bitPattern: pointer))
