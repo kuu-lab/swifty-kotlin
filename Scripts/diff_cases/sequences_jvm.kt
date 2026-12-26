@@ -485,6 +485,42 @@ private fun case_sequence_concat_join() {
     val emptyChild = TraceConcatSequence("E", emptyList(), cursorTrace)
     traceConcatCursor(sequenceOf(emptyChild, observedLeft, observedRight).flatten(), cursorTrace)
     cursorTrace.clear()
+    val observedOuter = TraceConcatSequence("O", listOf(0, 1, 2), cursorTrace)
+    val iterableChildren: Sequence<Iterable<Int>> = observedOuter.map { value ->
+        cursorTrace.add("child:$value")
+        if (value == 0) {
+            Iterable {
+                cursorTrace.add("failed:iterator")
+                object : Iterator<Int> {
+                    var firstProbe = true
+                    var consumed = false
+                    override fun hasNext(): Boolean {
+                        cursorTrace.add("failed:has")
+                        if (firstProbe) {
+                            firstProbe = false
+                            throw IllegalStateException("first child probe")
+                        }
+                        return !consumed
+                    }
+                    override fun next(): Int {
+                        cursorTrace.add("failed:next")
+                        consumed = true
+                        return 0
+                    }
+                }
+            }
+        } else {
+            Iterable { TraceConcatSequence("I$value", listOf(value), cursorTrace).iterator() }
+        }
+    }
+    val iterableCursor = iterableChildren.flatten().iterator()
+    try { iterableCursor.hasNext(); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+    println("${iterableCursor.hasNext()}:${iterableCursor.hasNext()}:$cursorTrace")
+    println("${iterableCursor.next()}:$cursorTrace")
+    println("${iterableCursor.next()}:$cursorTrace")
+    println("${iterableCursor.hasNext()}:${iterableCursor.hasNext()}:$cursorTrace")
+    try { iterableCursor.next(); println("unexpected") } catch (_: NoSuchElementException) { println("exhausted:$cursorTrace") }
+    cursorTrace.clear()
     val once = observedLeft.constrainOnce()
     val composed = once + observedRight
     val unused = composed.iterator()
