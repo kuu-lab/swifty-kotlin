@@ -89,6 +89,42 @@ extension CallTypeChecker {
         }
     }
 
+    func markResolvedMemScopedIntrinsic(
+        _ id: ExprID, chosen: SymbolID, args: [CallArgument], sema: SemaModule
+    ) {
+        guard args.count == 1,
+              sema.symbols.isSyntheticStubSymbol(chosen),
+              sema.symbols.symbol(chosen)?.fqName == ["kotlinx", "cinterop", "memScoped"].map(driver.interner.intern),
+              let signature = sema.symbols.functionSignature(for: chosen), signature.receiverType == nil
+        else { return }
+        // Ordinary resolution owns the declaration. Only the selected shim
+        // needs arena lowering and its exception-aware closure convention.
+        sema.bindings.markScopeFunctionExpr(id, kind: .scopeMemScoped)
+        sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
+    }
+
+    /// Wasm can invoke the concrete enum's generated lookup, but does not
+    /// yet support this template's runtime lookup with a symbolic enum token.
+    func validateWasmEnumTypeArgument(
+        _ chosen: SymbolID, resolved: ResolvedCall, range: SourceRange, sema: SemaModule
+    ) -> Bool {
+        guard driver.compilationContext?.options.target.isWasm == true,
+              let intrinsic = sema.wellKnownSymbols.enumIntrinsic(for: chosen),
+              intrinsic == .enumValueOf || intrinsic == .enumEntries,
+              resolved.substitutedTypeArguments.values.contains(where: {
+                  if case .typeParam = sema.types.kind(of: $0) { return true }
+                  return false
+              })
+        else { return true }
+        let operation = intrinsic == .enumValueOf ? "enum value lookup" : "enum entries lookup"
+        sema.diagnostics.error(
+            "KSWIFTK-SEMA-0002",
+            "WebAssembly \(operation) requires a concrete enum type argument.",
+            range: range
+        )
+        return false
+    }
+
     func bindCallAndResolveReturnType(
         _ id: ExprID,
         chosen initialCallee: SymbolID,
@@ -99,9 +135,12 @@ extension CallTypeChecker {
     ) -> TypeID {
         let chosen = nullableConsoleCallee(id, chosen: initialCallee, sema: sema)
         if let range = driver.ast.arena.exprRange(id),
-           !validateReifiedTypeArguments(for: chosen, substitutedTypeArguments: resolved.substitutedTypeArguments, range: range, sema: sema) {
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+           !validateReifiedTypeArguments(
+               for: chosen, substitutedTypeArguments: resolved.substitutedTypeArguments,
+               range: range, sema: sema
+           ) || !validateWasmEnumTypeArgument(chosen, resolved: resolved, range: range, sema: sema)
+        {
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
         bindResolvedFunctionValueSamArguments(id, chosen: chosen, resolved: resolved, sema: sema)
         let resolvedDispatchReceiver = dispatchReceiverSymbol
@@ -121,6 +160,16 @@ extension CallTypeChecker {
             )
         )
         sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
+        switch sema.wellKnownSymbols.enumIntrinsic(for: chosen) {
+        case .enumValues:
+            sema.bindings.markStdlibSpecialCallExpr(id, kind: .enumValues)
+            sema.bindings.markCollectionExpr(id)
+        case .enumEntries:
+            sema.bindings.markStdlibSpecialCallExpr(id, kind: .enumEntries)
+            sema.bindings.markCollectionExpr(id)
+        default:
+            break
+        }
         maybeRecordPowerAssertCall(callExprID: id, chosenCallee: chosen, sema: sema)
         if sema.symbols.symbol(chosen)?.fqName == ["kotlin", "reflect", "full", "findAnnotation"].map(driver.interner.intern),
            let searchType = sema.bindings.callBindings[id]?.substitutedTypeArguments.first {
@@ -167,6 +216,7 @@ extension CallTypeChecker {
                 sema.bindings.markScopeFunctionExpr(id, kind: .scopeUsePinned)
                 sema.bindings.markCollectionHOFLambdaExpr(arguments[0].expr)
             }
+            markResolvedMemScopedIntrinsic(id, chosen: chosen, args: arguments, sema: sema)
             for (index, argument) in arguments.enumerated() where !argument.isSpread {
                 guard let parameterIndex = resolved.parameterMapping[index],
                       signature.parameterTypes.indices.contains(parameterIndex),
@@ -392,8 +442,7 @@ extension CallTypeChecker {
                     : "Reference has a nullable type '\(calleeTypeDisplayName(calleeType, ctx: ctx))'. Use explicit '?.invoke' to make a function-like call instead.",
                 range: range
             )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
         let contextTypes = functionType.contextReceivers
         let availableContextTypes = ctx.contextReceiverTypes
@@ -576,8 +625,7 @@ extension CallTypeChecker {
                 "No viable overload found for call.",
                 range: range
             )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
         guard let layout else {
             if let parameterName = missingCallableValueParameterName() {
@@ -593,8 +641,7 @@ extension CallTypeChecker {
                     range: range
                 )
             }
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
         let contextArgumentCount = layout.contextArgumentCount
         let receiverArgOffset = layout.receiverOffset
@@ -714,6 +761,58 @@ extension CallTypeChecker {
         }
         sema.bindings.bindExprType(id, type: functionType.returnType)
         return functionType.returnType
+    }
+
+    // The structural invoke member cannot be called through a nullable
+    // receiver that has no non-null flow fact. A visible ordinary extension
+    // can nevertheless accept that receiver. Probe actual argument/receiver
+    // applicability before the structural invocation emits its diagnostic.
+    // Keep contextual argument and builder inference handling with the
+    // original path until their normal applicability can be probed.
+    func hasApplicableExtensionForUnsafeStructuralInvoke(
+        _ request: MemberCallInferenceRequest,
+        receiverType: TypeID,
+        argTypes: [TypeID],
+        locals: LocalBindings
+    ) -> Bool {
+        guard !request.safeCall,
+              request.ctx.builderInference == nil,
+              request.sema.types.canHoldNull(receiverType),
+              !hasNonNullCalleeFlowFact(
+                  calleeValueExpr: request.receiverID,
+                  callableTarget: driver.helpers.callableTargetForCalleeExpr(
+                      request.receiverID, sema: request.sema
+                  ),
+                  locals: locals,
+                  ctx: request.ctx
+              ),
+              !request.args.contains(where: {
+                  $0.isTrailingLambda
+                      || isLambdaOrCallableRefArg($0.expr, ast: request.ast)
+                      || request.ast.arena.isAnonymousFunction($0.expr)
+                      || isInferableNestedCallExpr($0.expr, ast: request.ast)
+              }),
+              !argTypes.contains(where: { typeContainsErrorType($0, sema: request.sema) })
+        else { return false }
+
+        let candidates = request.ctx.scope.lookupMergingChain(request.calleeName).filter {
+            isScopeExtensionCandidate($0, ctx: request.ctx)
+                && !request.ctx.isCandidateBlockedByDslMarker($0)
+                && !request.ctx.isImportedSymbolShadowedBySource($0)
+                && !isHiddenByDeprecationOrVersionAnnotation($0, symbols: request.sema.symbols)
+        }
+        let visible = request.ctx.filterByVisibility(candidates).visible
+        guard !visible.isEmpty else { return false }
+        let call = preparedResolverCall(
+            candidates: visible, args: request.args, argTypes: argTypes,
+            range: request.range, calleeName: request.calleeName,
+            explicitTypeArgs: request.explicitTypeArgs, ctx: request.ctx
+        )
+        let viable = Set(request.ctx.resolver.probeCall(
+            candidates: visible, call: call, expectedType: request.expectedType,
+            implicitReceiverType: receiverType, ctx: request.sema
+        ).viableCandidates.map(\.symbol))
+        return !request.ctx.valueScopeLookup(request.calleeName, matching: viable.contains).matches.isEmpty
     }
 
     private func hasNonNullCalleeFlowFact(

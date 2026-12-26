@@ -203,6 +203,40 @@ struct PhaseTimerTests {
         #expect(timer.phaseRecords[0].subRecords[0].durationNanos <= timer.totalNanos)
     }
 
+    @Test
+    func progressSinkRecordsStartsBeforeWorkAndEndsAfterFailureWithoutPerInvocationNoise() throws {
+        enum ProbeError: Error { case expected }
+        var lines: [String] = []
+        let timer = PhaseTimer(progressSink: { lines.append($0) })
+        timer.beginPhase("Sema")
+        #expect(lines.count == 1)
+        withSubPhaseTiming("DataFlowSema", timer: timer) {
+            #expect(lines.last?.contains("\tsubphase-begin\tSema\tDataFlowSema\t") == true)
+            #expect(throws: ProbeError.self) {
+                try PhaseTimer.measureSubPhase("collectAllHeaders", timer: timer) {
+                    #expect(lines.last?.contains("\tsubphase-begin\tSema\tcollectAllHeaders\t") == true)
+                    throw ProbeError.expected
+                }
+            }
+            for _ in 0..<100 {
+                withSubPhaseTiming("imports.lazyMaterialize", timer: timer, accumulating: true) {}
+            }
+        }
+        timer.endPhase()
+        let events = lines.map { $0.split(separator: "\t").prefix(4).map(String.init) }
+        #expect(events == [
+            ["kswiftk-phase", "phase-begin", "Sema", "Sema"],
+            ["kswiftk-phase", "subphase-begin", "Sema", "DataFlowSema"],
+            ["kswiftk-phase", "subphase-begin", "Sema", "collectAllHeaders"],
+            ["kswiftk-phase", "subphase-end", "Sema", "collectAllHeaders"],
+            ["kswiftk-phase", "subphase-end", "Sema", "DataFlowSema"],
+            ["kswiftk-phase", "phase-end", "Sema", "Sema"],
+        ])
+        let phase = try #require(timer.phaseRecords.first)
+        #expect(phase.subRecords.map(\.name) == ["DataFlowSema", "imports.lazyMaterialize"])
+        #expect(phase.subRecords.first?.subRecords.map(\.name) == ["collectAllHeaders"])
+    }
+
     // MARK: - totalNanos / totalMs
 
     @Test

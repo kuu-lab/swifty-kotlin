@@ -444,3 +444,51 @@ struct CoroutineLauncherFunctionValueTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
+
+@Suite
+struct AmbientCancellationSourceOwnershipTests {
+    enum Mode: CaseIterable { case bare, source, artifact }
+
+    @Test(arguments: Mode.allCases)
+    func cancelOverloadsKeepTheirSuspendContractAndOrdinaryOwner(mode: Mode) throws {
+        if mode == .artifact { TestStdlibCache.shared.prepare() }
+        let ctx = try semaContext(
+            from: """
+            import kotlin.coroutines.cancellation.cancel as cancelAmbient
+            suspend fun probe(cause: Any?) {
+                cancelAmbient(message = "one")
+                cancelAmbient(message = "two", cause = cause)
+                cancelAmbient(message = "three", cause = null)
+            }
+            """,
+            emit: mode == .artifact ? .executable : .kirDump,
+            includeStdlib: mode != .bare,
+            allowDefaultStdlibLibrary: mode == .artifact
+        )
+        #expect((ctx.options.stdlibLibraryPath != nil) == (mode == .artifact))
+        let sema = try #require(ctx.sema)
+        let pkg = ["kotlin", "coroutines", "cancellation"].map(ctx.interner.intern)
+        let functions = sema.symbols.lookupAll(fqName: pkg + [ctx.interner.intern("cancel")])
+        #expect(functions.count == 2)
+        var shapes: Set<[TypeID]> = []
+        for id in functions {
+            let signature = try #require(sema.symbols.functionSignature(for: id))
+            shapes.insert(signature.parameterTypes)
+            #expect(signature.isSuspend && signature.receiverType == nil && signature.returnType == sema.types.unitType)
+            #expect(sema.symbols.symbol(id)?.visibility == .public)
+            #expect(sema.symbols.isSyntheticStubSymbol(id) == (mode == .bare))
+            if mode == .source { #expect(sema.symbols.isSourceBackedSymbol(id)) }
+            if mode == .artifact { #expect(sema.symbols.isImportedStdlibSymbol(id)) }
+        }
+        #expect(shapes == [[sema.types.stringType], [sema.types.stringType, sema.types.nullableAnyType]])
+        let selected = sema.bindings.callBindings.filter { isUserSourceExpr($0.key, in: ctx) }.map { $0.value.chosenCallee }
+        #expect(selected.count == 3)
+        #expect(Set(selected) == Set(functions))
+        #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("cancel") })
+        if mode == .source {
+            let bridge = try #require(sema.symbols.lookup(fqName: pkg + [ctx.interner.intern("cancelCurrent")]))
+            let signature = try #require(sema.symbols.functionSignature(for: bridge))
+            #expect(sema.symbols.symbol(bridge)?.visibility == .private && !signature.isSuspend)
+        }
+    }
+}

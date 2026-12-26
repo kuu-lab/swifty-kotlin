@@ -5,19 +5,73 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 SELF="$(basename "${BASH_SOURCE[0]:-$0}")"
+script_jobs="${KSWIFTK_SCRIPT_TEST_JOBS:-1}"
+if ! [[ "$script_jobs" =~ ^[1-9][0-9]?$ ]]; then
+  echo "KSWIFTK_SCRIPT_TEST_JOBS must be an integer from 1 to 99" >&2
+  exit 2
+fi
 
 passed=0
 failed=()
-for test_script in "$SCRIPT_DIR"/test_*.sh; do
-  name="$(basename "$test_script")"
-  [[ "$name" != "$SELF" ]] || continue
-  echo "=== $name"
-  if bash "$test_script"; then
+record_result() {
+  if [[ "$2" == 0 ]]; then
     passed=$((passed + 1))
   else
-    failed+=("$name")
+    failed+=("$1")
   fi
-done
+}
+
+if ((script_jobs == 1)); then
+  # Keep streaming diagnostics and the existing execution order by default.
+  for test_script in "$SCRIPT_DIR"/test_*.sh; do
+    name="$(basename "$test_script")"
+    [[ "$name" != "$SELF" ]] || continue
+    echo "=== $name"
+    bash "$test_script"
+    record_result "$name" "$?"
+  done
+else
+  # Refill a free worker immediately; waiting for a whole batch leaves idle
+  # workers when one script is slow. Keep logs and results in discovery order.
+  exec python3 - "$script_jobs" "$SELF" "$SCRIPT_DIR"/test_*.sh <<'PYPOOL'
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import shutil
+import subprocess
+import sys
+
+jobs, own_name, *paths = sys.argv[1:]
+scripts = [Path(path) for path in paths if Path(path).name != own_name]
+failed = []
+with TemporaryDirectory() as scratch:
+    def run(script):
+        log = Path(scratch) / (script.name + ".log")
+        with log.open("wb") as output:
+            try:
+                status = subprocess.run(
+                    ["bash", str(script)], stdout=output, stderr=subprocess.STDOUT
+                ).returncode
+            except OSError as error:
+                output.write(f"could not launch test script: {error}\n".encode())
+                status = 1
+        return script.name, status, log
+
+    with ThreadPoolExecutor(max_workers=int(jobs)) as workers:
+        for name, status, log in workers.map(run, scripts):
+            print(f"=== {name}", flush=True)
+            with log.open("rb") as stream:
+                shutil.copyfileobj(stream, sys.stdout.buffer)
+                sys.stdout.buffer.flush()
+            if status:
+                failed.append(name)
+
+print(f"\nSummary: passed={len(scripts) - len(failed)} failed={len(failed)}", flush=True)
+for name in failed:
+    print(f"FAILED: {name}", file=sys.stderr)
+sys.exit(bool(failed))
+PYPOOL
+fi
 
 echo
 echo "Summary: passed=$passed failed=${#failed[@]}"
