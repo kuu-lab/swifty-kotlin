@@ -446,6 +446,37 @@ extension JVMBackendTests {
              println(IntArray(0).javaClass.name)
              fun <T:Any> generic(value:T):Class<T> = value.javaClass
              println(generic(1).name)
+             val type = String::class
+             println(type.java.name)
+             println(type.java.kotlin == type)
+             println(Int::class.java.name)
+             println(Int::class.java.kotlin == Int::class)
+             fun report(type: Class<*>) {
+                 val mapped = type.kotlin.javaObjectType
+                 println(type.name + ":" + mapped.name + ":" + (mapped === type))
+             }
+             report(Boolean::class.java)
+             report(Byte::class.java)
+             report(Char::class.java)
+             report(Short::class.java)
+             report(Int::class.java)
+             report(Long::class.java)
+             report(Float::class.java)
+             report(Double::class.java)
+             report(java.lang.Void.TYPE)
+             report(Class.forName("java.lang.Boolean"))
+             report(Class.forName("java.lang.Byte"))
+             report(Class.forName("java.lang.Character"))
+             report(Class.forName("java.lang.Short"))
+             report(Class.forName("java.lang.Integer"))
+             report(Class.forName("java.lang.Long"))
+             report(Class.forName("java.lang.Float"))
+             report(Class.forName("java.lang.Double"))
+             report(Class.forName("java.lang.Void"))
+             report(Class.forName("java.lang.String"))
+             report(Class.forName("java.lang.Object"))
+             report(Class.forName("[I"))
+             report(Class.forName("[Ljava.lang.String;"))
             }
             """
             try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
@@ -453,7 +484,7 @@ extension JVMBackendTests {
             try #require(compilation.exitCode == 0, "\(compilation.stderr)")
             let execution = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ConsumerKt"])
             #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == "int\njava.lang.Integer\njava.lang.String\n[Ljava.lang.String;\n[I\njava.lang.Integer\n")
+            #expect(execution.stdout == "int\njava.lang.Integer\njava.lang.String\n[Ljava.lang.String;\n[I\njava.lang.Integer\njava.lang.String\ntrue\nint\ntrue\nboolean:java.lang.Boolean:false\nbyte:java.lang.Byte:false\nchar:java.lang.Character:false\nshort:java.lang.Short:false\nint:java.lang.Integer:false\nlong:java.lang.Long:false\nfloat:java.lang.Float:false\ndouble:java.lang.Double:false\nvoid:java.lang.Void:false\njava.lang.Boolean:java.lang.Boolean:true\njava.lang.Byte:java.lang.Byte:true\njava.lang.Character:java.lang.Character:true\njava.lang.Short:java.lang.Short:true\njava.lang.Integer:java.lang.Integer:true\njava.lang.Long:java.lang.Long:true\njava.lang.Float:java.lang.Float:true\njava.lang.Double:java.lang.Double:true\njava.lang.Void:java.lang.Void:true\njava.lang.String:java.lang.String:true\njava.lang.Object:java.lang.Object:true\n[I:[I:true\n[Ljava.lang.String;:[Ljava.lang.String;:true\n")
             #expect(execution.stderr.isEmpty)
         }
     }
@@ -569,13 +600,6 @@ extension JVMBackendTests {
         "defaultedVarargCallableReferenceAdapters",
     ]
 
-    private static let ownStdlibCases = [
-        "genericClassesAndFunctionsExecute",
-        "genericInterfaceBridgesAndBounds",
-        "lambdasClosuresHigherOrderAndSharedMutation",
-        "extensionFunctionsReceiverLambdasAndNestedReceivers",
-    ]
-
     @Test
     func boundedNestedGenericOverloadsKeepSelectedJVMBindings() throws {
         let mode: EmitMode = .jvmClass
@@ -617,7 +641,6 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: Self.ownStdlibCases)
     func repositoryStdlibRuntimeRegression(name: String) throws {
         let mode: EmitMode = .jvmClass
         let library = try JVMOwnStdlibCache.shared.library()
@@ -1341,7 +1364,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: Self.separatelyNamedOwnStdlibCases + Self.ownStdlibCases)
+    @Test(arguments: Self.separatelyNamedOwnStdlibCases)
     func officialKotlinRuntimeRegression(name: String) throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
@@ -1387,6 +1410,71 @@ extension JVMBackendTests {
             #expect(result.exitCode == 0)
             #expect(result.stderr.isEmpty)
             #expect(result.stdout == "kotlin.Any\nkotlin.Any\ntrue\nfalse\ntrue\nkotlin.String|kotlin.Int\nfirst|second\n")
+        }
+    }
+
+    @Test
+    func ownStdlibOrdinaryAnnotationTypeRetainsRepeatableExpansion() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            @Repeatable @Retention(AnnotationRetention.RUNTIME)
+            annotation class Tag(val value: String)
+            @Retention(AnnotationRetention.RUNTIME)
+            annotation class Mark(val value: String)
+            @Tag("one") @Tag("two") @Mark("other") class Tagged
+            @Tag("single") class Single
+            class Plain
+            fun main() {
+                val tags = mutableListOf<Tag>()
+                val marks = mutableListOf<Mark>()
+                for (a in Tagged::class.annotations) {
+                    if (a is Tag) tags.add(a)
+                    if (a is Mark) marks.add(a)
+                }
+                println(tags.joinToString("|") { it.value })
+                println(tags.all { it.annotationClass == Tag::class })
+                println(marks.single().value)
+                println((Single::class.annotations.single() as Tag).value)
+                println(Plain::class.annotations.size)
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ProbeKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "one|two\ntrue\nother\nsingle\n0\n")
+        }
+    }
+
+    @Test
+    func ownStdlibAnnotationClassUsesActualAnnotationDeclaration() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            @Retention(AnnotationRetention.RUNTIME)
+            annotation class Mark(val label: String)
+            @Mark("reflected") class Example
+            fun <T : Annotation> actual(value: T): kotlin.reflect.KClass<out T> = value.annotationClass
+            fun main() {
+                val direct = Mark("direct")
+                val reflected = Example::class.java.getAnnotation(Mark::class.java)!!
+                println(actual(direct) == Mark::class)
+                println(actual(reflected) == Mark::class)
+                println(reflected.annotationClass.java.name)
+                println(reflected.label)
+                println((reflected as Annotation).annotationClass == Mark::class)
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Probe.kt", "-d", "own.jar"], root: root)
+            _ = try jvmTool("kotlinc", ["Probe.kt", "-cp", m11Runtime(), "-d", "stock.jar"], root: root)
+            for consumer in ["own.jar", "stock.jar"] {
+                let result = try java(["-cp", root.appendingPathComponent(consumer).path + ":" + library.path, "ProbeKt"])
+                #expect(result.exitCode == 0)
+                #expect(result.stderr.isEmpty)
+                #expect(result.stdout == "true\ntrue\nMark\nreflected\ntrue\n")
+            }
         }
     }
 

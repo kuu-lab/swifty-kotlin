@@ -438,6 +438,14 @@ extension JVMClasspathIndex {
                 method("java/util/Queue", "peek", [], object, interface: true),
                 method("java/util/Queue", "remove", [], object, interface: true),
             ]),
+            ("java/lang/annotation/Annotation", """
+            package java.lang.annotation
+            interface Annotation {
+                fun annotationType(): java.lang.Class<out kotlin.Annotation>
+            }
+            """, 0x0601, "java/lang/Object", [
+                method("java/lang/annotation/Annotation", "annotationType", [], .reference("java/lang/Class", nullable: false), interface: true),
+            ]),
             ("java/lang/Void", """
             package java.lang
             class Void private constructor()

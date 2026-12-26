@@ -88,6 +88,7 @@ extension NativeEmitter {
     func emitPartitionedObjects(
         outputObjectsDir: String,
         moduleName: String,
+        serial: Bool = false,
         reportPlan: Bool = false
     ) throws -> [String] {
         let runtimeCallbackRawABISymbols = Self.collectRuntimeCallbackRawABISymbols(
@@ -99,7 +100,17 @@ extension NativeEmitter {
             let names = emittableFunctionNames()
             return (names, names.sorted { $0.1 < $1.1 })
         }
-        guard canEmitFunctionBodiesInParallel(emittableCount: emittableFunctions.count) else {
+        if serial {
+            // Keep the existing partition eligibility constraints. In particular,
+            // do not silently switch to one large module for a low-memory request.
+            if let error = Self.serialPartitionEligibilityError(
+                emittableCount: emittableFunctions.count, debugInfo: debugInfo,
+                hasLinkModules: bindings.linkModules2Fn != nil,
+                lazySymbols: symbols?.hasLazySymbolMaterialization == true
+            ) {
+                throw LLVMBackendError.nativeEmissionFailed(error)
+            }
+        } else if !canEmitFunctionBodiesInParallel(emittableCount: emittableFunctions.count) {
             if reportPlan {
                 NativeObjectPartitionPlanReceipt.write(NativeObjectPartitionPlanReceipt.unavailableLine(
                     target: targetTripleString(), opt: optLevel.rawValue, reason: "partition-eligibility"
@@ -110,7 +121,7 @@ extension NativeEmitter {
             return [relPath]
         }
 
-        let workerCount = min(parallelJobs, emittableFunctions.count)
+        let workerCount = serial ? 1 : min(parallelJobs, emittableFunctions.count)
         let startupIndices = optLevel == .O0 ? [] : emittableFunctions.indices.filter {
             Self.isStartupReflectionInitializer(interner.resolve(emittableFunctions[$0].0.name))
         }
@@ -134,7 +145,7 @@ extension NativeEmitter {
                 weightAt: { emittableFunctions[$0].0.body.count }
             )
             NativeObjectPartitionPlanReceipt.write(receipt.line(
-                target: targetTripleString(), opt: optLevel.rawValue, schedule: "parallel",
+                target: targetTripleString(), opt: optLevel.rawValue, schedule: serial ? "serial" : "parallel",
                 bodyWorkers: workerCount, functions: emittableFunctions.count,
                 instructionBudget: maxInstructionsPerObjectPartition, bodyPartitions: partitionCount,
                 startupPartitions: startupPlan.count
@@ -164,22 +175,64 @@ extension NativeEmitter {
             runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
         )
 
-        PhaseTimer.measureSubPhase("IR+obj/partition parallel", timer: phaseTimer) {
-            DispatchQueue.concurrentPerform(iterations: workerCount + 1) { taskIndex in
-                if taskIndex == workerCount {
-                    driver.runPrimaryGlobalsWorker(outputPath: primaryOutPath, workerIndex: taskIndex)
-                } else {
-                    while let partitionIndex = driver.claimNextPartition() {
-                        driver.runPartitionWorker(at: partitionIndex, workerIndex: taskIndex)
+        if serial {
+            defer {
+                if let lockProfile {
+                    reportLinuxLLVMProcessLockProfile(lockProfile, logicalWorkers: 1, objectPartitions: partitionCount + 1)
+                }
+            }
+            try PhaseTimer.measureSubPhase("IR+obj/partition serial", timer: phaseTimer) {
+                // Each worker disposes its module/context before returning.
+                // The primary object never overlaps a function partition.
+                try Self.runSerialObjectPartitions(
+                    primary: {
+                        driver.runPrimaryGlobalsWorker(outputPath: primaryOutPath, workerIndex: 0)
+                        try driver.rethrowFirstError()
+                    },
+                    next: { driver.claimNextPartition() },
+                    emit: { partitionIndex in
+                        driver.runPartitionWorker(at: partitionIndex, workerIndex: 0)
+                        try driver.rethrowFirstError()
+                    }
+                )
+            }
+        } else {
+            PhaseTimer.measureSubPhase("IR+obj/partition parallel", timer: phaseTimer) {
+                DispatchQueue.concurrentPerform(iterations: workerCount + 1) { taskIndex in
+                    if taskIndex == workerCount {
+                        driver.runPrimaryGlobalsWorker(outputPath: primaryOutPath, workerIndex: taskIndex)
+                    } else {
+                        while let partitionIndex = driver.claimNextPartition() {
+                            driver.runPartitionWorker(at: partitionIndex, workerIndex: taskIndex)
+                        }
                     }
                 }
             }
         }
-        if let lockProfile {
+        if !serial, let lockProfile {
             reportLinuxLLVMProcessLockProfile(lockProfile, logicalWorkers: workerCount + 1, objectPartitions: partitionCount + 1)
         }
         try driver.rethrowFirstError()
         return [primaryRelPath] + partitionRelPaths
+    }
+
+    static func serialPartitionEligibilityError(
+        emittableCount: Int, debugInfo: Bool, hasLinkModules: Bool, lazySymbols: Bool
+    ) -> String? {
+        if emittableCount <= 1 { return "serial library partitions require multiple functions" }
+        if debugInfo { return "serial library partitions do not support debug info" }
+        if !hasLinkModules { return "serial library partitions require LLVM partition support" }
+        if lazySymbols { return "serial library partitions require fully materialized symbols" }
+        return nil
+    }
+
+    static func runSerialObjectPartitions(
+        primary: () throws -> Void, next: () -> Int?, emit: (Int) throws -> Void
+    ) rethrows {
+        try primary()
+        while let index = next() {
+            try emit(index)
+        }
     }
 
     static func isStartupReflectionInitializer(_ name: String) -> Bool {

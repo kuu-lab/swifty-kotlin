@@ -453,22 +453,10 @@ extension KIRLoweringDriver {
         body.append(.jump(doneLabel))
         body.append(.label(initLabel))
 
-        let layout = sema.symbols.nominalLayout(for: objectSymbol)
-        let slotCount = Int64(max(layout?.instanceSizeWords ?? 1, 1))
-        let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: intType)
-        body.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
-        let classIDValue = RuntimeTypeCheckToken.stableNominalTypeID(
-            symbol: objectSymbol, sema: sema, interner: interner
+        let (allocatedObject, classIDValue, _) = emitNominalAllocation(
+            of: objectSymbol, type: companionType, intType: intType, sema: sema,
+            arena: arena, interner: interner, instructions: &body
         )
-        let classIDExpr = arena.appendExpr(.intLiteral(classIDValue), type: intType)
-        body.append(.constValue(result: classIDExpr, value: .intLiteral(classIDValue)))
-        let allocatedObject = arena.appendTemporary(type: companionType)
-        body.append(.call(
-            callee: interner.intern("kk_object_new"),
-            arguments: [slotCountExpr, classIDExpr],
-            result: allocatedObject,
-            canThrow: false
-        ))
         body.append(.storeGlobal(value: allocatedObject, symbol: objectSymbol))
 
         appendNominalSupertypeEdgeRegistrations(

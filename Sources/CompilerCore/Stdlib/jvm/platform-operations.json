@@ -1092,13 +1092,6 @@
     "kind": "interface"
   },
   {
-    "symbol": "__jvmAnnotationType",
-    "owner": "java/lang/annotation/Annotation",
-    "name": "annotationType",
-    "descriptor": "()Ljava/lang/Class;",
-    "kind": "interface"
-  },
-  {
     "symbol": "__jvmProxy",
     "owner": "java/lang/reflect/Proxy",
     "name": "newProxyInstance",

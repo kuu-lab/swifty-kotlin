@@ -60,6 +60,11 @@ extension ExprTypeChecker {
             return sema.types.errorType
         }
         let nonNullReceiver = sema.types.makeNonNullable(receiverType)
+        let potentiallyNullableReceiver = if case .typeParam = sema.types.kind(of: receiverType) {
+            sema.types.canHoldNull(receiverType)
+        } else {
+            sema.types.nullability(of: receiverType) == .nullable
+        }
         // Class-name receivers (`A.x = v`) denote A's companion scope — the
         // same target the read path resolves before ordinary member lookup.
         // `retypeClassNameAsCompanionValue` only covers `companion object`s;
@@ -87,6 +92,23 @@ extension ExprTypeChecker {
                     sema.bindings.bindExprType(receiver, type: scopeType)
                     break
                 }
+            }
+        }
+        // The non-null member setter is inapplicable on a direct nullable
+        // receiver. Try a visible extension setter before typing the RHS as
+        // the member property type or reporting unsafe access.
+        if memberResult != nil, classNameOwnerNominal == nil, !isSafeCall,
+           potentiallyNullableReceiver
+        {
+            let errorsBeforeResolution = sema.diagnostics.errorCount
+            let setter = driver.callChecker.resolveExtensionPropertySetter(
+                id: id, calleeName: name, range: range, receiverType: receiverType,
+                value: value, locals: &locals, ctx: ctx,
+                emitUnresolvedDiagnostics: false, requireInScope: true
+            )
+            if setter != nil || sema.diagnostics.errorCount != errorsBeforeResolution {
+                sema.bindings.bindExprType(id, type: sema.types.unitType)
+                return sema.types.unitType
             }
         }
         if let member = memberResult {
@@ -147,7 +169,7 @@ extension ExprTypeChecker {
                         for: property, name: ctx.interner.resolve(name), range: range, diagnostics: sema.diagnostics
                     )
                 } else if isValProperty {
-                    if !isSafeCall, sema.types.nullability(of: receiverType) == .nullable {
+                    if !isSafeCall, potentiallyNullableReceiver {
                         sema.diagnostics.error(
                             "KSWIFTK-SEMA-0026",
                             "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
@@ -201,7 +223,7 @@ extension ExprTypeChecker {
                     )
                 }
             }
-            if !isSafeCall, sema.types.nullability(of: receiverType) == .nullable {
+            if !isSafeCall, potentiallyNullableReceiver {
                 sema.diagnostics.error(
                     "KSWIFTK-SEMA-0026",
                     "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",

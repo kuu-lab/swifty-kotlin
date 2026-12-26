@@ -68,6 +68,32 @@ extension CallTypeChecker {
         return []
     }
 
+    /// Named Sequence.foldIndexed operations have enough information for
+    /// the declared accumulator constraints to resolve without HOF inference.
+    func requiresDeclaredSequenceIndexedFoldValue(
+        named name: InternedString, args: [CallArgument], receiverType: TypeID,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        let names = KnownCompilerNames(interner: ctx.interner)
+        guard name == names.foldIndexed, args.count == 2,
+              case .nameRef = ctx.ast.arena.expr(args[1].expr),
+              let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
+              receiver.args.count == 1, owner.fqName == names.kotlinSequenceFQName
+        else { return false }
+        return sema.symbols.lookupAll(fqName: Array(names.kotlinSequenceFQName.dropLast()) + [name]).contains { candidate in
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  !sema.symbols.isSyntheticStubSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  let receiver = signature.receiverType,
+                  resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == names.kotlinSequenceFQName,
+                  signature.parameterTypes.count == 2,
+                  case .functionType = sema.types.kind(of: signature.parameterTypes[1])
+            else { return false }
+            return true
+        }
+    }
+
     private func stdlibSurfaceSpecsForCollectionFallback(
         memberName: InternedString,
         ownerKinds: [StdlibSurfaceOwnerKind],
@@ -622,7 +648,7 @@ extension CallTypeChecker {
 
     /// Typed named reduction values must preserve the declared S/T accumulator
     /// constraints instead of replacing S with the receiver element type.
-    func requiresDeclaredSequenceReductionValue(
+    func requiresDeclaredReductionValue(
         named name: InternedString, args: [CallArgument], receiverType: TypeID,
         ctx: TypeInferenceContext
     ) -> Bool {
@@ -632,14 +658,27 @@ extension CallTypeChecker {
                 || name == names.reduceIndexed || name == names.reduceIndexedOrNull,
               args.count == 1, case .nameRef = ctx.ast.arena.expr(args[0].expr),
               let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
-              receiver.args.count == 1, owner.fqName == names.kotlinSequenceFQName
+              receiver.args.count == 1
         else { return false }
-        return sema.symbols.lookupAll(fqName: Array(names.kotlinSequenceFQName.dropLast()) + [name]).contains { candidate in
+        let requiredReceiver: [InternedString]
+        if owner.fqName == names.kotlinSequenceFQName {
+            requiredReceiver = names.kotlinSequenceFQName
+        } else if let collection = sema.symbols.lookupNominal(fqName: names.kotlinCollectionsCollectionFQName),
+                  receiver.classSymbol == collection || sema.types.isNominalSubtypeSymbol(receiver.classSymbol, of: collection)
+        {
+            // All left-reduction collection receivers inherit the generic Iterable
+            // accumulator contract; ordinary resolution selects any more specific
+            // applicable overload. Right reductions are not part of this gate.
+            requiredReceiver = names.kotlinCollectionsIterableFQName
+        } else {
+            return false
+        }
+        return sema.symbols.lookupAll(fqName: Array(requiredReceiver.dropLast()) + [name]).contains { candidate in
             guard sema.symbols.isSourceBackedSymbol(candidate),
                   !sema.symbols.isSyntheticStubSymbol(candidate),
                   let signature = sema.symbols.functionSignature(for: candidate),
                   let receiver = signature.receiverType,
-                  resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == names.kotlinSequenceFQName,
+                  resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == requiredReceiver,
                   signature.parameterTypes.count == 1,
                   case .functionType = sema.types.kind(of: signature.parameterTypes[0])
             else { return false }

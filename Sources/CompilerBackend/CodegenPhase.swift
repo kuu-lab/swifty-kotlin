@@ -14,6 +14,10 @@ public final class CodegenPhase: CompilerPhase {
     init(session: LLVMBackendSession) { self.session = session }
 
     public func run(_ ctx: CompilationContext) throws {
+        if let error = NativeLibraryPartitionConfiguration.validationError(ctx.options) {
+            ctx.diagnostics.error("KSWIFTK-PIPELINE-0004", error, range: nil)
+            throw CompilerPipelineError.invalidInput(error)
+        }
         if ctx.options.emit.isJVM {
             try JVMCodegenPhase().run(ctx)
             return
@@ -223,6 +227,7 @@ public final class CodegenPhase: CompilerPhase {
                     sourceManager: ctx.sourceManager,
                     symbols: ctx.sema?.symbols
                 ),
+                serialPartitions: NativeLibraryPartitionConfiguration.isEnabled(ctx.options),
                 reportPartitionPlan: ctx.options.frontendFlags.contains("report-native-partition-plan"),
                 bitcodeOutputPath: bitcodePath
             )

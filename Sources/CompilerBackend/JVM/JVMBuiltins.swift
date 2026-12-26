@@ -210,6 +210,16 @@ enum JVMBuiltins {
                     functions.append(root.function(operation, own, [("other", own)], flags: 518))
                 }
             }
+            // These open-ended primitive signatures have physical RangesKt.until
+            // overloads. Int/Int is emitted separately by closed-range metadata.
+            let halfOpenIntegralOperands = ["Byte", "Short", "Int", "Long"]
+            if halfOpenIntegralOperands.contains(name) || name == "Char" {
+                let operands = name == "Char" ? ["Char"] : halfOpenIntegralOperands
+                for other in operands where name != "Int" || other != "Int" {
+                    let range = name == "Char" ? "CharRange" : [name, other].contains("Long") ? "LongRange" : "IntRange"
+                    functions.append(root.function("rangeUntil", root.type("kotlin/ranges/" + range), [("other", root.type("kotlin/" + other))], flags: 262))
+                }
+            }
             if ["Int", "Long"].contains(name) {
                 for operation in ["shl", "shr", "ushr"] {
                     functions.append(root.function(operation, own, [("bitCount", int)], flags: 518))
@@ -239,7 +249,8 @@ enum JVMBuiltins {
         let stringCompanion = try companion("String")
         root.declaration("kotlin/String", supertypes: [root.type("kotlin/CharSequence"), root.type("kotlin/Comparable", [root.type("kotlin/String")])], functions: [root.function("plus", root.type("kotlin/String"), [("other", root.type("kotlin/Any", nullable: true))], flags: 262), root.function("subSequence", root.type("kotlin/CharSequence"), [("startIndex", int), ("endIndex", int)], flags: 6)],
                          constructor: [], nestedClasses: stringCompanion.map { [$0] } ?? [], companion: stringCompanion)
-        root.declaration("kotlin/Array", parameters: [("T", 2)], supertypes: [any], functions: [root.function("get", root.parameterType(0), [("index", int)], flags: 294), root.function("set", root.type("kotlin/Unit"), [("index", int), ("value", root.parameterType(0))], flags: 294), root.function("iterator", root.type("kotlin/collections/Iterator", [root.parameterType(0)]), flags: 262)], properties: [root.property("size", int)])
+        root.declaration("kotlin/Array", parameters: [("T", 2)], supertypes: [any], functions: [root.function("get", root.parameterType(0), [("index", int)], flags: 294), root.function("set", root.type("kotlin/Unit"), [("index", int), ("value", root.parameterType(0))], flags: 294), root.function("iterator", root.type("kotlin/collections/Iterator", [root.parameterType(0)]), flags: 262)], properties: [root.property("size", int)],
+                         constructor: [("size", int), ("init", root.type("kotlin/Function1", [int, root.parameterType(0)]))])
 
         let c = Fragment("kotlin/collections")
         let e = c.parameterType(0), k = c.parameterType(0), v = c.parameterType(1)
@@ -275,7 +286,10 @@ enum JVMBuiltins {
                           c.function("retainAll", b, [("elements", t("Collection", [e]))]),
                           c.function("clear", unit)
                       ])
-        c.declaration("kotlin/collections/MutableList", flags: 102, parameters: [("E", 2)], supertypes: [t("List", [e]), t("MutableCollection", [e])], functions: [c.function("set", e, [("index", i), ("element", e)], flags: 294), c.function("removeAt", e, [("index", i)]), c.function("subList", t("MutableList", [e]), [("fromIndex", i), ("toIndex", i)]), c.function("add", unit, [("index", i), ("element", e)]), c.function("addAll", b, [("index", i), ("elements", t("Collection", [e]))])])
+        c.declaration("kotlin/collections/MutableListIterator", flags: 102, parameters: [("T", 2)],
+                      supertypes: [t("ListIterator", [e]), t("MutableIterator", [e])],
+                      functions: [c.function("add", unit, [("element", e)]), c.function("set", unit, [("element", e)])])
+        c.declaration("kotlin/collections/MutableList", flags: 102, parameters: [("E", 2)], supertypes: [t("List", [e]), t("MutableCollection", [e])], functions: [c.function("set", e, [("index", i), ("element", e)], flags: 294), c.function("removeAt", e, [("index", i)]), c.function("subList", t("MutableList", [e]), [("fromIndex", i), ("toIndex", i)]), c.function("add", unit, [("index", i), ("element", e)]), c.function("addAll", b, [("index", i), ("elements", t("Collection", [e]))]), c.function("listIterator", t("MutableListIterator", [e])), c.function("listIterator", t("MutableListIterator", [e]), [("index", i)])])
         c.declaration("kotlin/collections/MutableSet", flags: 102, parameters: [("E", 2)], supertypes: [t("Set", [e]), t("MutableCollection", [e])])
         c.declaration("kotlin/collections/MutableMap", flags: 102, parameters: [("K", 2), ("V", 2)], supertypes: [t("Map", [k, v])], functions: [c.function("put", c.parameterType(1, nullable: true), [("key", k), ("value", v)]), c.function("putAll", unit, [("from", c.type("kotlin/collections/Map", [k, v], outArguments: [0]))]), c.function("remove", c.parameterType(1, nullable: true), [("key", k)]), c.function("clear", unit)], properties: [c.property("keys", t("MutableSet", [k])), c.property("values", t("MutableCollection", [v])), c.property("entries", t("MutableSet", [t("MutableMap.MutableEntry", [k, v])]))], nestedClasses: ["MutableEntry"])
         c.declaration("kotlin/collections/MutableMap.MutableEntry", flags: 102, parameters: [("K", 2), ("V", 2)], supertypes: [t("Map.Entry", [k, v])], functions: [c.function("setValue", v, [("newValue", v)])])
