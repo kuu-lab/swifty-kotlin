@@ -13,6 +13,7 @@ final class LLVMBackend {
     private let phaseTimer: PhaseTimer?
     private let parallelJobs: Int
     private let maxInstructionsPerObjectPartition: Int
+    private let profileLinuxLLVMProcessLock: Bool
 
     init(
         target: TargetTriple,
@@ -23,6 +24,7 @@ final class LLVMBackend {
         phaseTimer: PhaseTimer? = nil,
         parallelJobs: Int = 1,
         maxInstructionsPerObjectPartition: Int = CompilerOptions.defaultCodegenPartitionInstructions,
+        profileLinuxLLVMProcessLock: Bool = false,
         session: LLVMBackendSession = LLVMBackendSession()
     ) throws {
         self.target = target
@@ -30,6 +32,7 @@ final class LLVMBackend {
         self.phaseTimer = phaseTimer
         self.parallelJobs = parallelJobs
         self.maxInstructionsPerObjectPartition = maxInstructionsPerObjectPartition
+        self.profileLinuxLLVMProcessLock = profileLinuxLLVMProcessLock
         self.optLevel = optLevel
         self.debugInfo = debugInfo
         self.diagnostics = diagnostics
@@ -213,7 +216,8 @@ final class LLVMBackend {
             linkOnceODRSymbols: linkOnceODRSymbols,
             parallelJobs: parallelJobs,
             maxInstructionsPerObjectPartition: maxInstructionsPerObjectPartition,
-            phaseTimer: phaseTimer
+            phaseTimer: phaseTimer,
+            profileLinuxLLVMProcessLock: profileLinuxLLVMProcessLock
         )
     }
 

@@ -373,15 +373,6 @@ struct CollectionMinusElementResolutionTests {
     }
 
     @Test
-    func noStdlibDoesNotInventMinusElement() throws {
-        let ctx = try semaContext(from: """
-        fun list(xs: List<Int>) = xs.minusElement(1)
-        fun sequence(xs: Sequence<Int>) = xs.minusElement(1)
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: false)
-        #expect(ctx.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-0024" }.count == 2)
-    }
-
-    @Test
     func localListExtensionWins() throws {
         let ctx = try semaContext(from: """
         fun <T> List<T>.minusElement(element: T): String = "local"

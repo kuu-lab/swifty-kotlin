@@ -155,22 +155,7 @@ final class OperatorLoweringPass: LoweringPass {
         guard case let .primitive(primitiveType, .nonNull) = typeKind else {
             return nil
         }
-        switch primitiveType {
-        case .int, .byte, .short, .ubyte, .ushort, .uint:
-            return interner.intern("kk_unbox_int")
-        case .long:
-            return interner.intern("kk_unbox_long")
-        case .ulong:
-            return interner.intern("kk_unbox_ulong")
-        case .boolean:
-            return interner.intern("kk_unbox_bool")
-        case .char:
-            return interner.intern("kk_unbox_char")
-        case .float:
-            return interner.intern("kk_unbox_float")
-        case .double:
-            return interner.intern("kk_unbox_double")
-        }
+        return BoxingCalleeTable.unboxCalleeName(for: primitiveType).map { interner.intern($0) }
     }
 
     private func lowerBinaryInstruction(
@@ -249,16 +234,14 @@ final class OperatorLoweringPass: LoweringPass {
         // the sentinel), so they keep using the cheaper kk_structural_eq/ne
         // below via needsStructuralEquality.
         if op == .equal || op == .notEqual {
-            let sentinelCollidingKinds: Set<PrimitiveType> = [.long, .ulong, .double, .float]
             let lhsNullableKind = nullablePrimitiveKind(lhs, arena: arena, types: types, symbols: symbols)
             let rhsNullableKind = nullablePrimitiveKind(rhs, arena: arena, types: types, symbols: symbols)
-            let lhsNeedsSentinelSafeCompare = (lhsNullableKind.map(sentinelCollidingKinds.contains) ?? false)
+            let lhsNeedsSentinelSafeCompare = (lhsNullableKind.map(\.rawValueCollidesWithNullSentinel) ?? false)
                 || isNullableSentinelCollidingValueClass(lhs, arena: arena, types: types, symbols: symbols)
-            let rhsNeedsSentinelSafeCompare = (rhsNullableKind.map(sentinelCollidingKinds.contains) ?? false)
+            let rhsNeedsSentinelSafeCompare = (rhsNullableKind.map(\.rawValueCollidesWithNullSentinel) ?? false)
                 || isNullableSentinelCollidingValueClass(rhs, arena: arena, types: types, symbols: symbols)
             if lhsNeedsSentinelSafeCompare || rhsNeedsSentinelSafeCompare {
-                let nullableSide: KIRExprID
-                let peerSide: KIRExprID
+                let (nullableSide, peerSide) = lhsNeedsSentinelSafeCompare ? (lhs, rhs) : (rhs, lhs)
                 // peerIsNullable must mean "the peer's static type admits null
                 // at runtime" — not "the peer is a nullable primitive". A
                 // `null` literal is `Nothing?`, and the peer can also be
@@ -268,16 +251,7 @@ final class OperatorLoweringPass: LoweringPass {
                 // registry just like the nullable side. Restricting the flag
                 // to nullable primitives would mark a `null` literal
                 // "provably non-null" and turn `null == null` into false.
-                let peerIsNullable: Bool
-                if lhsNeedsSentinelSafeCompare {
-                    nullableSide = lhs
-                    peerSide = rhs
-                    peerIsNullable = isNullableOrPlatform(rhs, arena: arena, types: types, symbols: symbols)
-                } else {
-                    nullableSide = rhs
-                    peerSide = lhs
-                    peerIsNullable = isNullableOrPlatform(lhs, arena: arena, types: types, symbols: symbols)
-                }
+                let peerIsNullable = isNullableOrPlatform(peerSide, arena: arena, types: types, symbols: symbols)
                 let intType = types?.make(.primitive(.int, .nonNull))
                 // The flag encodes the peer's nature, not just nullability:
                 //   0 — provably non-null, non-floating peer: structural/value
@@ -432,16 +406,27 @@ final class OperatorLoweringPass: LoweringPass {
         nullablePrimitiveKind(exprID, arena: arena, types: types) != nil
     }
 
+    private func resolvedOperandType(
+        _ exprID: KIRExprID,
+        arena: KIRArena,
+        types: TypeSystem,
+        symbols: SymbolTable?
+    ) -> TypeID? {
+        guard let typeID = arena.exprType(exprID) else { return nil }
+        return symbols.flatMap {
+            resolvePrimitiveValueUpperBound(of: typeID, types: types, symbols: $0)
+        } ?? typeID
+    }
+
     private func nullablePrimitiveKind(
         _ exprID: KIRExprID,
         arena: KIRArena,
         types: TypeSystem?,
         symbols: SymbolTable? = nil
     ) -> PrimitiveType? {
-        guard let types, let typeID = arena.exprType(exprID) else { return nil }
-        let resolvedType = symbols.flatMap {
-            resolvePrimitiveValueUpperBound(of: typeID, types: types, symbols: $0)
-        } ?? typeID
+        guard let types,
+              let resolvedType = resolvedOperandType(exprID, arena: arena, types: types, symbols: symbols)
+        else { return nil }
         if case let .primitive(primitiveType, .nullable) = types.kind(of: resolvedType) {
             return primitiveType
         }
@@ -468,10 +453,9 @@ final class OperatorLoweringPass: LoweringPass {
         types: TypeSystem?,
         symbols: SymbolTable?
     ) -> PrimitiveType? {
-        guard let types, let typeID = arena.exprType(exprID) else { return nil }
-        let resolvedType = symbols.flatMap {
-            resolvePrimitiveValueUpperBound(of: typeID, types: types, symbols: $0)
-        } ?? typeID
+        guard let types,
+              let resolvedType = resolvedOperandType(exprID, arena: arena, types: types, symbols: symbols)
+        else { return nil }
         if case let .primitive(primitiveType, .nonNull) = types.kind(of: resolvedType) {
             return primitiveType
         }
@@ -484,10 +468,9 @@ final class OperatorLoweringPass: LoweringPass {
         types: TypeSystem?,
         symbols: SymbolTable?
     ) -> Bool {
-        guard let types, let typeID = arena.exprType(exprID) else { return false }
-        let resolvedType = symbols.flatMap {
-            resolvePrimitiveValueUpperBound(of: typeID, types: types, symbols: $0)
-        } ?? typeID
+        guard let types,
+              let resolvedType = resolvedOperandType(exprID, arena: arena, types: types, symbols: symbols)
+        else { return false }
         return types.nullability(of: resolvedType) != .nonNull
     }
 

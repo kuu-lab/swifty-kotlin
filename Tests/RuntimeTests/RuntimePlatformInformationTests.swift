@@ -111,6 +111,13 @@ struct RuntimePlatformInfoTests {
         #expect(a == b)
     }
 
+    @Test
+    func testIsLittleEndianMatchesHostByteOrder() {
+        var value: UInt32 = 0x0102_0304
+        let expected = withUnsafeBytes(of: &value) { $0.first == 0x04 }
+        #expect(kk_platform_isLittleEndian(0) == (expected ? 1 : 0))
+    }
+
     // MARK: - canAccessUnaligned
 
     @Test
@@ -181,6 +188,7 @@ struct RuntimePlatformInfoTests {
 
 #if canImport(Testing)
 @testable import Runtime
+import Foundation
 import Testing
 
 @Suite
@@ -269,6 +277,23 @@ struct RuntimePlatformTests {
         let raw = kk_platform_getAvailableProcessorsEnv(0)
         if raw != runtimeNullSentinelInt {
             #expect(runtimeStringFromRaw(raw) != nil)
+        }
+    }
+
+    @Test
+    func testPlatformStringQueriesMatchHostValues() {
+        let cases: [(Int, String?)] = [
+            (kk_platform_programName(0), CommandLine.arguments.first),
+            (kk_platform_getAvailableProcessorsEnv(0), ProcessInfo.processInfo.environment["KOTLIN_NATIVE_AVAILABLE_PROCESSORS"]),
+        ]
+        for (raw, expected) in cases {
+            if let expected {
+                #expect(raw != runtimeNullSentinelInt)
+                let result = runtimeStringFromRaw(raw).map(runtimeKotlinStringUTF16CodeUnits)
+                #expect(result == Array(expected.utf16))
+            } else {
+                #expect(raw == runtimeNullSentinelInt)
+            }
         }
     }
 

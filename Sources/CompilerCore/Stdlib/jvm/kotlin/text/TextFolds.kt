@@ -53,7 +53,7 @@ public inline fun CharSequence.sumOf(selector: (Char) -> ULong): ULong {
     return sum
 }
 
-inline fun <R> CharSequence.fold(initial: R, operation: (R, Char) -> R): R { var accumulator = initial; var i = 0; for (c in this) { accumulator = operation(accumulator, c); i++ }; return accumulator }
+inline fun <R> CharSequence.fold(initial: R, operation: (R, Char) -> R): R { var accumulator = initial; for (c in this) { accumulator = operation(accumulator, c) }; return accumulator }
 inline fun <R> CharSequence.foldIndexed(initial: R, operation: (Int, R, Char) -> R): R { var accumulator = initial; var i = 0; for (c in this) { accumulator = operation(i, accumulator, c); i++ }; return accumulator }
 inline fun <R> CharSequence.foldRight(initial: R, operation: (Char, R) -> R): R { var accumulator = initial; var i = this.length - 1; while (i >= 0) { accumulator = operation(this[i], accumulator); i-- }; return accumulator }
 inline fun <R> CharSequence.foldRightIndexed(initial: R, operation: (Int, Char, R) -> R): R { var accumulator = initial; var i = this.length - 1; while (i >= 0) { accumulator = operation(i, this[i], accumulator); i-- }; return accumulator }

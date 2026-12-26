@@ -109,31 +109,33 @@ private func runtimeStringIntegerOrNullRadix<T: FixedWidthInteger>(
     }
 }
 
-public func __kk_string_toInt(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
-    return runtimeThrowingBridge(outThrown) {
-        guard let value = runtimeParseKotlinInteger(source, radix: 10, as: Int32.self) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
-                message: "For input string: \"\(source)\""
-            ))
-        }
-        return Int(value)
-    }
-}
-
-public func __kk_string_toInt_radix(_ strRaw: Int, _ radix: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
+private func runtimeStringToSignedInteger<T: FixedWidthInteger & SignedInteger>(
+    _ strRaw: Int,
+    radix: Int = 10,
+    as _: T.Type,
+    caller: StaticString,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    let source = runtimeStringFromRawOrPanic(strRaw, caller: caller)
     return runtimeThrowingBridge(outThrown) {
         guard (2 ... 36).contains(radix) else {
             throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "radix \(radix) was not in valid range 2..36"))
         }
-        guard let value = runtimeParseKotlinInteger(source, radix: radix, as: Int32.self) else {
+        guard let value = runtimeParseKotlinInteger(source, radix: radix, as: T.self) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
                 message: runtimeNumberFormatInputMessage(source, radix: radix)
             ))
         }
-        return Int(value)
+        return Int(truncatingIfNeeded: value)
     }
+}
+
+public func __kk_string_toInt(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeStringToSignedInteger(strRaw, as: Int32.self, caller: #function, outThrown)
+}
+
+public func __kk_string_toInt_radix(_ strRaw: Int, _ radix: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeStringToSignedInteger(strRaw, radix: radix, as: Int32.self, caller: #function, outThrown)
 }
 
 @_cdecl("__kk_string_toIntOrNull")
@@ -220,7 +222,9 @@ private func runtimeDroppingFloatingTypeSuffix(_ source: String) -> String {
     return String(source.dropLast())
 }
 
-private func runtimeParseDouble(_ trimmed: String) -> Double? {
+private func runtimeParseFloating<T: BinaryFloatingPoint & LosslessStringConvertible>(
+    _ trimmed: String, as _: T.Type
+) -> T? {
     switch trimmed {
     case "NaN", "+NaN", "-NaN":
         return .nan
@@ -237,7 +241,7 @@ private func runtimeParseDouble(_ trimmed: String) -> Double? {
     else {
         return nil
     }
-    return Double(runtimeDroppingFloatingTypeSuffix(trimmed))
+    return T(runtimeDroppingFloatingTypeSuffix(trimmed))
 }
 
 @_cdecl("__kk_string_toDouble")
@@ -249,7 +253,7 @@ public func __kk_string_toDouble(_ strRaw: Int, _ outThrown: UnsafeMutablePointe
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "empty String"))
         }
 
-        guard let parsed = runtimeParseDouble(trimmed) else {
+        guard let parsed = runtimeParseFloating(trimmed, as: Double.self) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
                 message: "For input string: \"\(trimmed)\""
             ))
@@ -277,7 +281,7 @@ public func __kk_string_toDoubleOrNull(_ strRaw: Int) -> Int {
         return runtimeNullSentinelInt
     }
 
-    guard let parsed = runtimeParseDouble(trimmed) else {
+    guard let parsed = runtimeParseFloating(trimmed, as: Double.self) else {
         return runtimeNullSentinelInt
     }
     // Double? slots hold box-or-sentinel: -0.0 bit-equals the sentinel (KUU-854).
@@ -298,36 +302,8 @@ public func __kk_string_toDoubleOrNull_flat(
 #error("Long conversion assumes 64-bit Int")
 #endif
 
-private func runtimeParseFloat(_ trimmed: String) -> Float? {
-    switch trimmed {
-    case "NaN", "+NaN", "-NaN":
-        return .nan
-    case "Infinity", "+Infinity":
-        return .infinity
-    case "-Infinity":
-        return -.infinity
-    default:
-        break
-    }
-
-    guard runtimeMatchesEntireRegex(trimmed, pattern: runtimeDecimalFloatingLiteralPattern)
-        || runtimeMatchesEntireRegex(trimmed, pattern: runtimeHexFloatingLiteralPattern)
-    else {
-        return nil
-    }
-    return Float(runtimeDroppingFloatingTypeSuffix(trimmed))
-}
-
 public func __kk_string_toLong(_ strRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
-    return runtimeThrowingBridge(outThrown) {
-        guard let value = runtimeParseKotlinInteger(source, radix: 10, as: Int64.self) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
-                message: "For input string: \"\(source)\""
-            ))
-        }
-        return Int(truncatingIfNeeded: value)
-    }
+    runtimeStringToSignedInteger(strRaw, as: Int64.self, caller: #function, outThrown)
 }
 
 public func __kk_string_toLongOrNull(_ strRaw: Int) -> Int {
@@ -339,18 +315,7 @@ public func __kk_string_toLongOrNull(_ strRaw: Int) -> Int {
 }
 
 public func __kk_string_toLong_radix(_ strRaw: Int, _ radix: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    let source = runtimeStringFromRawOrPanic(strRaw, caller: #function)
-    return runtimeThrowingBridge(outThrown) {
-        guard (2 ... 36).contains(radix) else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "radix \(radix) was not in valid range 2..36"))
-        }
-        guard let value = runtimeParseKotlinInteger(source, radix: radix, as: Int64.self) else {
-            throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
-                message: runtimeNumberFormatInputMessage(source, radix: radix)
-            ))
-        }
-        return Int(truncatingIfNeeded: value)
-    }
+    runtimeStringToSignedInteger(strRaw, radix: radix, as: Int64.self, caller: #function, outThrown)
 }
 
 public func __kk_string_toLongOrNull_radix(
@@ -374,7 +339,7 @@ public func __kk_string_toFloat(_ strRaw: Int, _ outThrown: UnsafeMutablePointer
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(message: "empty String"))
         }
 
-        guard let parsed = runtimeParseFloat(trimmed) else {
+        guard let parsed = runtimeParseFloating(trimmed, as: Float.self) else {
             throw RuntimeThrownHandle(runtimeAllocateNumberFormatException(
                 message: "For input string: \"\(trimmed)\""
             ))
@@ -391,7 +356,7 @@ public func __kk_string_toFloatOrNull(_ strRaw: Int) -> Int {
         return runtimeNullSentinelInt
     }
 
-    guard let parsed = runtimeParseFloat(trimmed) else {
+    guard let parsed = runtimeParseFloating(trimmed, as: Float.self) else {
         return runtimeNullSentinelInt
     }
     // Float? slots hold box-or-sentinel: -0.0f collides with the sentinel
@@ -600,17 +565,13 @@ private func runtimeBigDecimalIntegerBits(_ source: String) -> UInt64 {
     let value = parseBigDecimalParts(source)
     guard !value.digits.isEmpty, value.pointExponent > 0 else { return 0 }
 
-    let digits = Array(value.digits.utf8)
-    let integerDigitCount = value.pointExponent
-    let retainedDigitCount = min(integerDigitCount, digits.count)
+    let digits = value.digits.utf8.prefix(value.pointExponent)
     var bits: UInt64 = 0
-    if retainedDigitCount > 0 {
-        for index in 0 ..< retainedDigitCount {
-            bits = bits &* 10 &+ UInt64(digits[index] - UInt8(ascii: "0"))
-        }
+    for digit in digits {
+        bits = bits &* 10 &+ UInt64(digit - UInt8(ascii: "0"))
     }
 
-    let appendedZeroCount = integerDigitCount - retainedDigitCount
+    let appendedZeroCount = value.pointExponent - digits.count
     if appendedZeroCount >= 64 {
         bits = 0
     } else if appendedZeroCount > 0 {
