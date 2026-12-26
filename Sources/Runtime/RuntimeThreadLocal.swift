@@ -2,21 +2,53 @@ import Foundation
 
 private final class RuntimeThreadLocalBox {}
 
+// The production caller owns the thread-local lock while operating on this
+// state. Independent, unregistered state fixtures can exercise the same
+// transitions without touching the runtime singleton or GC.
+extension ThreadLocalState {
+    func value(receiver: UInt, owner: ObjectIdentifier) -> Int? {
+        threadLocalValues[receiver]?[owner]
+    }
+
+    mutating func store(receiver: UInt, owner: ObjectIdentifier, value: Int) {
+        threadLocalValues[receiver, default: [:]][owner] = value
+        threadLocalReceiversByOwner[owner, default: []].insert(receiver)
+    }
+
+    // Remove the value and any empty receiver row. The caller updates the
+    // reverse owner index in the appropriate order.
+    private mutating func removeValue(receiver: UInt, owner: ObjectIdentifier) {
+        threadLocalValues[receiver]?.removeValue(forKey: owner)
+        if threadLocalValues[receiver]?.isEmpty == true {
+            threadLocalValues.removeValue(forKey: receiver)
+        }
+    }
+
+    mutating func remove(receiver: UInt, owner: ObjectIdentifier) {
+        removeValue(receiver: receiver, owner: owner)
+        threadLocalReceiversByOwner[owner]?.remove(receiver)
+        if threadLocalReceiversByOwner[owner]?.isEmpty == true {
+            threadLocalReceiversByOwner.removeValue(forKey: owner)
+        }
+    }
+
+    mutating func retireOwner(_ owner: ObjectIdentifier) {
+        guard let receivers = threadLocalReceiversByOwner.removeValue(forKey: owner) else {
+            return
+        }
+        for receiver in receivers {
+            removeValue(receiver: receiver, owner: owner)
+        }
+    }
+}
+
 /// The pthread owns this token until the thread actually terminates. A
 /// Foundation Thread object's address alone does not provide that lifetime.
 private final class RuntimeThreadLocalOwner {
     deinit {
         let owner = ObjectIdentifier(self)
         runtimeStorage.withThreadLocalLock { state in
-            guard let receivers = state.threadLocalReceiversByOwner.removeValue(forKey: owner) else {
-                return
-            }
-            for receiver in receivers {
-                state.threadLocalValues[receiver]?.removeValue(forKey: owner)
-                if state.threadLocalValues[receiver]?.isEmpty == true {
-                    state.threadLocalValues.removeValue(forKey: receiver)
-                }
-            }
+            state.retireOwner(owner)
         }
     }
 }
@@ -64,7 +96,7 @@ public func __kk_thread_local_has_value(_ receiver: Int) -> Int {
     guard let owner = runtimeThreadLocalOwner(create: false) else { return 0 }
     let threadKey = ObjectIdentifier(owner)
     return runtimeStorage.withThreadLocalLock { state in
-        state.threadLocalValues[UInt(bitPattern: receiver)]?[threadKey] == nil ? 0 : 1
+        state.value(receiver: UInt(bitPattern: receiver), owner: threadKey) == nil ? 0 : 1
     }
 }
 
@@ -73,7 +105,7 @@ public func __kk_thread_local_value(_ receiver: Int) -> Int {
     guard let owner = runtimeThreadLocalOwner(create: false) else { return runtimeNullSentinelInt }
     let threadKey = ObjectIdentifier(owner)
     return runtimeStorage.withThreadLocalLock { state in
-        state.threadLocalValues[UInt(bitPattern: receiver)]?[threadKey] ?? runtimeNullSentinelInt
+        state.value(receiver: UInt(bitPattern: receiver), owner: threadKey) ?? runtimeNullSentinelInt
     }
 }
 
@@ -85,8 +117,7 @@ public func __kk_thread_local_store(_ receiver: Int, _ value: Int) -> Int {
     let threadKey = ObjectIdentifier(owner)
     let receiverKey = UInt(bitPattern: receiver)
     runtimeStorage.withThreadLocalLock { state in
-        state.threadLocalValues[receiverKey, default: [:]][threadKey] = value
-        state.threadLocalReceiversByOwner[threadKey, default: []].insert(receiverKey)
+        state.store(receiver: receiverKey, owner: threadKey, value: value)
     }
     return 0
 }
@@ -99,14 +130,7 @@ public func __kk_thread_local_remove(_ receiver: Int) -> Int {
     let threadKey = ObjectIdentifier(owner)
     let receiverKey = UInt(bitPattern: receiver)
     runtimeStorage.withThreadLocalLock { state in
-        state.threadLocalValues[receiverKey]?.removeValue(forKey: threadKey)
-        if state.threadLocalValues[receiverKey]?.isEmpty == true {
-            state.threadLocalValues.removeValue(forKey: receiverKey)
-        }
-        state.threadLocalReceiversByOwner[threadKey]?.remove(receiverKey)
-        if state.threadLocalReceiversByOwner[threadKey]?.isEmpty == true {
-            state.threadLocalReceiversByOwner.removeValue(forKey: threadKey)
-        }
+        state.remove(receiver: receiverKey, owner: threadKey)
     }
     return 0
 }

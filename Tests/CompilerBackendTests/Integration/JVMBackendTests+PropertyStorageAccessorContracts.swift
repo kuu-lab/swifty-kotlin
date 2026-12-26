@@ -1,0 +1,154 @@
+#if canImport(Testing)
+@testable import CompilerCore
+@testable import CompilerBackend
+import Foundation
+import Testing
+
+extension JVMBackendTests {
+    @Test
+    func explicitBackingFieldKeepsStorageTypeBehindPublicProperty() throws {
+        let mode: EmitMode = .jvmClass
+        let source = #"""
+        class Holder {
+            val values: List<Int>
+                field = mutableListOf<Int>()
+            val arrayValues: List<Int>
+                field: ArrayList<Int> = arrayListOf<Int>()
+
+            fun add(value: Int) {
+                values.add(value)
+                this.arrayValues.add(value)
+            }
+        }
+        fun main() {
+            val holder = Holder()
+            holder.add(3)
+            println(holder.values.size)
+            println(holder.arrayValues.size)
+        }
+        """#
+        try withWorkspace { root in
+            try runM11(source, expected: "1\n1\n", mode: .jvmClass, root: root)
+
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let inspection = try javap(["-v", "-p", "-classpath", artifact, "Holder"])
+            #expect(inspection.stdout.contains("private final java.util.ArrayList<java.lang.Integer> arrayValues;"))
+            #expect(inspection.stdout.contains("Ljava/util/ArrayList<Ljava/lang/Integer;>;"))
+            #expect(inspection.stdout.contains("public final java.util.List<java.lang.Integer> getArrayValues();"))
+            #expect(inspection.stdout.contains("descriptor: ()Ljava/util/List;"))
+            #expect(inspection.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func invalidExplicitBackingFieldTypesAreRejected() throws {
+        let invalidSources = [
+            """
+            class Holder {
+                val values: List<Int>
+                    field: MutableList<Int> = mutableListOf<String>()
+            }
+            fun main() {}
+            """,
+            """
+            class Holder {
+                val values: List<Int>
+                    field: String = "bad"
+            }
+            fun main() {}
+            """,
+            """
+            class Holder {
+                val values: List<Int>
+                    field = mutableListOf<Int>()
+            }
+            fun main() {
+                val holder = Holder()
+                holder.values.add(4)
+            }
+            """,
+        ]
+        try withWorkspace { root in
+            for (index, source) in invalidSources.enumerated() {
+                let caseRoot = root.appendingPathComponent("invalid-\(index)", isDirectory: true)
+                try FileManager.default.createDirectory(at: caseRoot, withIntermediateDirectories: true)
+                let result = try compile(source, root: caseRoot, mode: .jvmJar)
+                let diagnostics = result.1.map { "\($0.severity) \($0.code): \($0.message)" }
+                #expect(result.0 == 1, "case \(index): \(diagnostics)")
+                #expect(result.1.contains { $0.severity == .error }, "case \(index): \(diagnostics)")
+                #expect(!result.1.contains { $0.code == "KSWIFTK-JVM-0001" }, "case \(index): \(diagnostics)")
+                #expect(!FileManager.default.fileExists(atPath: caseRoot.appendingPathComponent("hello.jar").path))
+
+                try source.write(to: caseRoot.appendingPathComponent("Invalid.kt"), atomically: true, encoding: .utf8)
+                do {
+                    _ = try jvmTool("kotlinc", ["Invalid.kt", "-d", "reference.jar"], root: caseRoot)
+                    Issue.record("kotlinc accepted invalid explicit backing field case \(index)")
+                } catch CommandRunnerError.nonZeroExit(let error) {
+                    #expect(error.exitCode != 0, "case \(index)")
+                }
+            }
+        }
+    }
+}
+
+extension JVMBackendTests {
+    @Test
+    func covariantAbstractInterfaceBridgeDispatchesForExternalImplementor() throws {
+        let declarations = """
+        interface BridgeRoot { fun produce(): Any }
+        interface BridgeChild : BridgeRoot { override fun produce(): String }
+        """
+        let consumer = """
+        import java.lang.invoke.MethodHandles
+        import java.lang.invoke.MethodType
+
+        class ExternalBridge : BridgeChild { override fun produce(): String = "covariant" }
+
+        fun main() {
+            val bridge = MethodHandles.privateLookupIn(BridgeChild::class.java, MethodHandles.lookup()).findSpecial(
+                BridgeChild::class.java, "produce", MethodType.methodType(Any::class.java), BridgeChild::class.java
+            )
+            println(bridge.bindTo(ExternalBridge()).invokeWithArguments())
+        }
+        """
+        try withWorkspace { root in
+            let compiled = try compile(declarations, root: root, mode: .jvmClass)
+            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
+            try consumer.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
+            let official = try m11Runtime()
+            let reference = try jvmTool("kotlinc", ["hello.kt", "consumer.kt", "-cp", official, "-d", "reference.jar"], root: root)
+            try #require(reference.exitCode == 0, "\(reference.stderr)")
+            let artifact = root.appendingPathComponent("reference.jar").path
+            let classes = root.appendingPathComponent("classes").path
+            for classpath in [artifact + ":" + official, classes + ":" + artifact + ":" + official] {
+                let execution = try java(["-cp", classpath, "ConsumerKt"])
+                #expect(execution.exitCode == 0, "\(execution.stderr)")
+                #expect(execution.stdout == "covariant\n")
+                #expect(execution.stderr.isEmpty)
+            }
+        }
+    }
+
+    @Test
+    func officialPropertyAccessorConsumerRunsWithOwnStdlib() throws {
+        let fixture = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/JVMOwnStdlibInterop/kuu3699PrecompiledConsumer.kt")
+        try withWorkspace { root in
+            try FileManager.default.copyItem(at: fixture, to: root.appendingPathComponent("hello.kt"))
+            let official = try m11Runtime()
+            let library = try ownStdlibLibrary()
+            _ = try jvmTool("kotlinc", ["hello.kt", "-cp", official, "-d", "reference.jar"], root: root)
+            let consumer = root.appendingPathComponent("reference.jar").path
+            let expected = "base-get=3\nzero-get=4\nfinal=5\ninterface-default-getter=5\ninterface-default-setter=6\n"
+            for runtime in [official, library.path] {
+                let execution = try java(["-cp", consumer + ":" + runtime, "HelloKt"])
+                #expect(execution.exitCode == 0, "\(execution.stderr)")
+                #expect(execution.stdout == expected)
+                #expect(execution.stderr.isEmpty)
+            }
+        }
+    }
+}
+#endif

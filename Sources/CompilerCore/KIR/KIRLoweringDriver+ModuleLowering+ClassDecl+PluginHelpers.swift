@@ -1,4 +1,31 @@
 extension KIRLoweringDriver {
+    func emitNominalAllocation<C: RangeReplaceableCollection>(
+        of symbol: SymbolID,
+        type: TypeID?,
+        intType: TypeID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout C
+    ) -> (object: KIRExprID, classIDValue: Int64, classIDExpr: KIRExprID) where C.Element == KIRInstruction {
+        let slotCount = Int64(max(sema.symbols.nominalLayout(for: symbol)?.instanceSizeWords ?? 1, 1))
+        let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: intType)
+        instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
+        let classIDValue = RuntimeTypeCheckToken.stableNominalTypeID(
+            symbol: symbol, sema: sema, interner: interner
+        )
+        let classIDExpr = arena.appendExpr(.intLiteral(classIDValue), type: intType)
+        instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classIDValue)))
+        let allocatedObj = arena.appendTemporary(type: type)
+        instructions.append(.call(
+            callee: interner.intern("kk_object_new"),
+            arguments: [slotCountExpr, classIDExpr],
+            result: allocatedObj,
+            canThrow: false
+        ))
+        return (allocatedObj, classIDValue, classIDExpr)
+    }
+
     func emitAllocatePluginNominalInstance(
         ownerSymbol: SymbolID,
         resultType: TypeID,
@@ -8,23 +35,10 @@ extension KIRLoweringDriver {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
         let intType = sema.types.intType
-        let slotCount = Int64(max(sema.symbols.nominalLayout(for: ownerSymbol)?.instanceSizeWords ?? 1, 1))
-        let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: intType)
-        instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
-        let classIDValue = RuntimeTypeCheckToken.stableNominalTypeID(
-            symbol: ownerSymbol,
-            sema: sema,
-            interner: interner
+        let (allocatedObj, _, classIDExpr) = emitNominalAllocation(
+            of: ownerSymbol, type: resultType, intType: intType, sema: sema,
+            arena: arena, interner: interner, instructions: &instructions
         )
-        let classIDExpr = arena.appendExpr(.intLiteral(classIDValue), type: intType)
-        instructions.append(.constValue(result: classIDExpr, value: .intLiteral(classIDValue)))
-        let allocatedObj = arena.appendTemporary(type: resultType)
-        instructions.append(.call(
-            callee: interner.intern("kk_object_new"),
-            arguments: [slotCountExpr, classIDExpr],
-            result: allocatedObj,
-            canThrow: false
-        ))
         for superSymbol in sema.symbols.directSupertypes(for: ownerSymbol) {
             let parentTypeID = RuntimeTypeCheckToken.stableNominalTypeID(
                 symbol: superSymbol,
