@@ -249,7 +249,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             // A non-lambda comparator or unusual arity needs actual overload
             // applicability, not the collection element result shortcut.
             // Keep contextual SAM-lambda inference and bootstrap compatibility.
-            if receiverClassifier.isConcreteListLikeType(receiverType),
+            let isNominalSet: Bool = {
+                guard let (classType, symbol) = resolveClassTypeSymbol(receiverType, sema: sema)
+                else { return false }
+                return classType.args.count == 1 && symbol.fqName == knownNames.kotlinCollectionsSetFQName
+            }()
+            if receiverClassifier.isConcreteListLikeType(receiverType) || isNominalSet,
                (args.count != 1 || ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true),
                sema.symbols.lookupAll(fqName: [
                    interner.intern("kotlin"), interner.intern("collections"), calleeName,
@@ -300,7 +305,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             // together. Do not force a selector result for a scalar comparator
             // or an unrelated lexical overload. Preserve the special context
             // for comparator SAM literals and the source-free bootstrap.
-            if receiverClassifier.isConcreteListLikeType(receiverType),
+            let isNominalSet: Bool = {
+                guard let (classType, symbol) = resolveClassTypeSymbol(receiverType, sema: sema)
+                else { return false }
+                return classType.args.count == 1 && symbol.fqName == knownNames.kotlinCollectionsSetFQName
+            }()
+            if receiverClassifier.isConcreteListLikeType(receiverType) || isNominalSet,
                (args.count != 2 || ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef != true),
                sema.symbols.lookupAll(fqName: [
                    interner.intern("kotlin"), interner.intern("collections"), calleeName,

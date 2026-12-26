@@ -509,7 +509,25 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_error", "__kk_wasm_todo",
     ]
 
-    private static let fixedArityHelpers = [
+    // Charset is an ordinary source object. Only its private bridge uses
+    // the Int tags (RuntimeStringEncoding.CharsetTag) and canonical names.
+    private static let charsetNames: [(bridge: String, name: String)] = [
+        ("__kk_charset_utf_8", "UTF-8"),
+        ("__kk_charset_iso_8859_1", "ISO-8859-1"),
+        ("__kk_charset_us_ascii", "US-ASCII"),
+        ("__kk_charset_utf_16", "UTF-16"),
+        ("__kk_charset_utf_16be", "UTF-16BE"),
+        ("__kk_charset_utf_16le", "UTF-16LE"),
+        ("__kk_charset_utf_32", "UTF-32"),
+        ("__kk_charset_utf_32be", "UTF-32BE"),
+        ("__kk_charset_utf_32le", "UTF-32LE"),
+    ]
+
+    private static let charsetTags = Dictionary(uniqueKeysWithValues:
+        charsetNames.enumerated().map { ($0.element.bridge, $0.offset) }
+    )
+
+    private static let fixedArityHelpers: [String: Int] = [
         "__kk_string_codePointCount": 1,
         "__kk_system_exitProcess": 1,
         "__kk_string_codePointCount_from": 2,
@@ -631,6 +649,7 @@ enum WasmRuntimeHelpers {
         "__kk_atomic_long_decrementAndFetch": 1,
         "__kk_string_compareTo_member": 2,
         "__kk_string_intern": 1,
+        "__kk_charset_name": 1,
         "__kk_byteArray_toKString": 4,
         "kk_atomic_ref_array_of": 1,
         "kk_atomic_ref_array_new": 1,
@@ -663,6 +682,7 @@ enum WasmRuntimeHelpers {
         "__kk_auto_closeable_create": 2,
         "__kk_closeable_create": 2,
         "$__kk_wasm_factory_close": 1,
+        "kk_list_is_empty": 1,
         "__kk_kclass_nested_classes": 1,
         "__kk_kclass_sealed_subclasses": 1,
         "__kk_kclass_companion_object": 1,
@@ -674,7 +694,7 @@ enum WasmRuntimeHelpers {
         "kk_assertions_set_enabled": 1,
         "__kk_kclass_object_instance": 1,
         "__kk_enum_entries_from_array": 1,
-    ]
+    ].merging(charsetTags.mapValues { _ in 0 }) { _, new in new }
 
     static func isEmittedHelperName(_ name: String) -> Bool {
         fixedArityHelpers[name] != nil || kclassMetadataFlagMasks[name] != nil
@@ -701,6 +721,20 @@ enum WasmRuntimeHelpers {
         return isEmittedHelperName(name)
     }
 
+    static func emitCharsetNameBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        for (tag, charset) in charsetNames.enumerated() {
+            code.localGet(0)
+            code.i64Const(Int64(tag))
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            emitLiteralString(&code, ctx: ctx, charset.name)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+        // Native rejects invalid private tags rather than returning null.
+        code.op(WasmOpcode.unreachable)
+    }
+
     static func emittedBody(
         for name: String,
         argumentCount: Int,
@@ -720,6 +754,10 @@ enum WasmRuntimeHelpers {
             return finish(code: &code, extraLocals: 1)
         }
         var code = WasmCode()
+        if let tag = charsetTags[name] {
+            code.i64Const(Int64(tag))
+            return finish(code: &code, extraLocals: 0)
+        }
         let extraLocals: Int
         if let mask = kfunctionModifierFlagMasks[name] {
             guard argumentCount == 1 else { return nil }
@@ -1233,6 +1271,9 @@ enum WasmRuntimeHelpers {
         case "kk_string_get", "__kk_string_get_flat":
             extraLocals = 2
             emitStringUTF16GetBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_charset_name":
+            extraLocals = 0
+            emitCharsetNameBody(&code, ctx: ctx)
         case "__kk_string_concat_flat":
             extraLocals = 9
             emitConcatFlatBody(&code, ctx: ctx)
@@ -2700,7 +2741,7 @@ enum WasmRuntimeHelpers {
             code.i64Const(1)
             code.op(WasmOpcode.i64Sub)
             emitHelperCall(&code, ctx: ctx, "__kk_list_get", 2)
-        case "__kk_list_is_empty":
+        case "kk_list_is_empty", "__kk_list_is_empty":
             extraLocals = 0
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
