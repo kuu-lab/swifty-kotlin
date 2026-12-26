@@ -69,3 +69,37 @@ public inline fun <K, V> Map<out K, V>.minWithOrNull(
     }
     return minEntry
 }
+
+@SinceKotlin("1.7")
+@kotlin.jvm.JvmName("maxWithOrThrow")
+@Suppress("CONFLICTING_OVERLOADS")
+@kotlin.internal.InlineOnly
+public inline fun <K, V> Map<out K, V>.maxWith(
+    comparator: Comparator<in Map.Entry<K, V>>
+): Map.Entry<K, V> {
+    val iterator = this.entries.iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var maxEntry = iterator.next()
+    while (iterator.hasNext()) {
+        val entry = iterator.next()
+        if (comparator.compare(maxEntry, entry) < 0) maxEntry = entry
+    }
+    return maxEntry
+}
+
+@SinceKotlin("1.7")
+@kotlin.jvm.JvmName("minWithOrThrow")
+@kotlin.internal.InlineOnly
+@Suppress("CONFLICTING_OVERLOADS")
+public inline fun <K, V> Map<out K, V>.minWith(
+    comparator: Comparator<in Map.Entry<K, V>>
+): Map.Entry<K, V> {
+    val iterator = this.entries.iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var minEntry = iterator.next()
+    while (iterator.hasNext()) {
+        val entry = iterator.next()
+        if (comparator.compare(minEntry, entry) > 0) minEntry = entry
+    }
+    return minEntry
+}

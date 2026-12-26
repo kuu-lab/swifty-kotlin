@@ -3305,6 +3305,15 @@ private fun caseDeclaredMapComparatorExtremaJvm() {
     println(values.minWithOrNull(comparator = comparator)?.key)
 }
 
+private fun caseDeclaredMapComparatorRequiringEntryJvm() {
+    val values: Map<out Number, String?> = linkedMapOf(8 to "aaa", 6 to "bbb", 4 to null, 2 to null)
+    val comparator = Comparator<Map.Entry<Number, String?>> { a, b ->
+        (a.value?.length ?: 0).compareTo(b.value?.length ?: 0)
+    }
+    println(values.maxWith(comparator = comparator).key)
+    println(values.minWith(comparator = comparator).key)
+}
+
 private class ObjectArrayDistinctKey(private val value: String, private val trace: MutableList<String>) {
     override fun hashCode(): Int { trace.add("hash:$value"); return 1 }
     override fun equals(other: Any?): Boolean {
@@ -6748,6 +6757,8 @@ fun main() {
     caseDeclaredMapEntryExtremaJvm()
     println("[jvm_declared_map_comparator_extrema]")
     caseDeclaredMapComparatorExtremaJvm()
+    println("[jvm_declared_map_comparator_requiring_entry]")
+    caseDeclaredMapComparatorRequiringEntryJvm()
     println("[object_array_distinct_quantifiers]")
     caseObjectArrayDistinctQuantifiers()
 }

@@ -296,23 +296,6 @@ public inline fun <K, V, R> Map<out K, V>.maxOfWithOrNull(
     return maxValue
 }
 
-@SinceKotlin("1.7")
-@kotlin.jvm.JvmName("maxWithOrThrow")
-@Suppress("CONFLICTING_OVERLOADS")
-@kotlin.internal.InlineOnly
-public inline fun <K, V> Map<out K, V>.maxWith(
-    comparator: Comparator<in Map.Entry<K, V>>
-): Map.Entry<K, V> {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    var maxEntry = iterator.next()
-    while (iterator.hasNext()) {
-        val entry = iterator.next()
-        if (comparator.compare(maxEntry, entry) < 0) maxEntry = entry
-    }
-    return maxEntry
-}
-
 @SinceKotlin("1.4")
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
@@ -489,23 +472,6 @@ public inline fun <K, V, R> Map<out K, V>.minOfWithOrNull(
         if (comparator.compare(minValue, value) > 0) minValue = value
     } while (iterator.hasNext())
     return minValue
-}
-
-@SinceKotlin("1.7")
-@kotlin.jvm.JvmName("minWithOrThrow")
-@kotlin.internal.InlineOnly
-@Suppress("CONFLICTING_OVERLOADS")
-public inline fun <K, V> Map<out K, V>.minWith(
-    comparator: Comparator<in Map.Entry<K, V>>
-): Map.Entry<K, V> {
-    val iterator = this.entries.iterator()
-    if (!iterator.hasNext()) throw NoSuchElementException()
-    var minEntry = iterator.next()
-    while (iterator.hasNext()) {
-        val entry = iterator.next()
-        if (comparator.compare(minEntry, entry) > 0) minEntry = entry
-    }
-    return minEntry
 }
 
 @Suppress("UNCHECKED_CAST")
