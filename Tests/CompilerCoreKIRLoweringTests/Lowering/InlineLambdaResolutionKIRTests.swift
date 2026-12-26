@@ -43,6 +43,39 @@ struct InlineLambdaResolutionKIRTests {
     }
 
     @Test
+    func wireEncodingKeepsUTF8ProducerOrderAndSignedIdentifiers() throws {
+        typealias Planner = LeanInlineLambdaResolutionPlanner
+        let first = SymbolID(rawValue: Int32.min)
+        let second = SymbolID(rawValue: -1)
+        let missing = SymbolID(rawValue: Int32.max)
+        let capture = KIRExprID(rawValue: Int32.min)
+        let symbols: Set<SymbolID> = [first, second]
+        let producers: [Planner.ProducerCallSite] = [
+            .init(calleeName: "", argumentSymbol: nil, captureArgument: nil),
+            .init(calleeName: "非factory🚀", argumentSymbol: first, captureArgument: nil),
+            .init(calleeName: "kk_function_create_é\u{0}🚀", argumentSymbol: second, captureArgument: capture),
+            .init(calleeName: "kk_suspend_function_create", argumentSymbol: first, captureArgument: nil),
+        ]
+        let fallback = try #require(Planner.resolve(
+            producerCount: 1, directSymbol: missing, functionSymbols: symbols, producers: producers
+        ))
+        #expect(fallback.symbol == second)
+        #expect(fallback.captureArgument == capture)
+
+        let direct = try #require(Planner.resolve(
+            producerCount: 1, directSymbol: first, functionSymbols: symbols, producers: producers
+        ))
+        #expect(direct.symbol == first)
+        #expect(direct.captureArgument == nil)
+        #expect(Planner.resolve(
+            producerCount: 2, directSymbol: first, functionSymbols: symbols, producers: producers
+        ) == nil)
+        #expect(Planner.resolve(
+            producerCount: 0, directSymbol: nil, functionSymbols: [], producers: []
+        ) == nil)
+    }
+
+    @Test
     func multiplyDefinedCallableRemainsDynamic() {
         let interner = StringInterner()
         let arena = KIRArena()

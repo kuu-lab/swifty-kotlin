@@ -153,8 +153,14 @@ extension CallTypeChecker {
             }
         }
         func isInInvocationScope(_ candidate: SymbolID) -> Bool {
-            guard requireInScope else { return true }
+            // Global recovery must not import an ordinary top-level user
+            // extension property. Keep source-free and bundled compatibility
+            // recovery separate from lexical lookup of user declarations.
+            let requiresUserSourceScope = isUserSourceDeclaration(candidate)
+                && sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
+            guard requireInScope || requiresUserSourceScope else { return true }
             if visible.contains(candidate) { return true }
+            if !requireInScope, reachableScopeCandidates.contains(candidate) { return true }
             guard let symbol = sema.symbols.symbol(candidate) else { return false }
             if let owner = sema.symbols.parentSymbol(for: candidate),
                let ownerInfo = sema.symbols.symbol(owner),

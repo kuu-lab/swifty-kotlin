@@ -48,7 +48,7 @@ extension WasmCodegenTests {
       body.append(.returnValue(res))
       function(Int32(i + 1), "flag" + String(i), p, body)
     }
-    for (i, name) in ["create", "tag", "property", "unrelated", "object"].enumerated() {
+    for (i, name) in ["create", "tag", "property", "unrelated", "object", "constructorRow"].enumerated() {
       let p = param(name == "tag" ? 2 : 1)
       let a = p.map { arena.appendExpr(.symbolRef($0.symbol)) }
       var body: [KIRInstruction] = zip(a, p).map {
@@ -67,6 +67,10 @@ extension WasmCodegenTests {
         result = call(
           "__kk_kcallable_register",
           [a[0], int(0), int(0), int(0), int(0), int(31), int(0), int(0), int(0)], &body)
+      case "constructorRow":
+        let record = call("$__kk_wasm_token_record", a, &body)
+        _ = call("__kk_kconstructor_set_parameter_type", [record, int(31), int(456)], &body)
+        result = record
       default: result = call("kk_object_new", [int(8), a[0]], &body)
       }
       body.append(.returnValue(result))
@@ -102,9 +106,15 @@ extension WasmCodegenTests {
          e.tag(ref,BigInt(bits));e.unrelated(ref);
          const expected=[1,2,4,8,16].map(m=>(bits&m)?'1':'0').join('');
          check(row(ref)===expected,'retag '+bits);check(row(e.create(BigInt(bits)))===expected,'box '+bits);
+         // Deliberately mix the existing constructor row into the token record.
+         const rec=e.constructorRow(ref),mem=new DataView(e.memory.buffer);
+         const head=Number(mem.getBigInt64(Number(rec)+80,true));
+         check(mem.getBigInt64(head+16,true)===18n && mem.getBigInt64(head+24,true)===2n && mem.getBigInt64(head+32,true)===31n && mem.getBigInt64(head+40,true)===456n,'constructor record intact');
+         check(row(ref)===expected,'constructor metadata cannot alias function flags');
         }
         check(e.property(ref)===ref,'property identity');
         check(row(ref)==='00000','property tagged flags');
+        e.constructorRow(ref);check(row(ref)==='00000','constructor metadata cannot alias property flags');
         e.tag(ref,31n);check(row(ref)==='11111','retag function after property');
         const boxed=e.create(4n);e.tag(boxed,31n);e.property(boxed);check(row(boxed)==='00100','direct box wins');
         for(const v of [0n,-9223372036854775808n,9223372036854775807n,e.object(42n)])check(row(v)==='00000','unregistered');

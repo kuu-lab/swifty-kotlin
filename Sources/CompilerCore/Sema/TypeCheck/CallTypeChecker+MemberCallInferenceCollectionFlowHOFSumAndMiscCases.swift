@@ -1,6 +1,23 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
+    private func requiresDeclaredListSelectorAggregateShape() -> Bool {
+        guard receiverClassifier.isConcreteListLikeType(receiverType) else { return false }
+        // sumOf has return-type overloads needing existing selector inference.
+        // For sumBy/sumByDouble the declared selector signature suffices for
+        // non-lambda values. All three must resolve unusual arity normally.
+        if args.count == 1,
+           calleeName == knownNames.sumOf || ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == true
+        {
+            return false
+        }
+        return sema.symbols.lookupAll(fqName: [
+            interner.intern("kotlin"), interner.intern("collections"), calleeName,
+        ]).contains {
+            sema.symbols.isSourceBackedSymbol($0) && !sema.symbols.isSyntheticStubSymbol($0)
+        }
+    }
+
     func inferCollectionHOFSumAndMiscCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeName {
         case knownNames.zipWithNext:
@@ -58,6 +75,36 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     return nil
                 }
                 guard explicitTypeArgs.count <= 1 else {
+                    // The declared transform overload has both receiver and
+                    // result type parameters. A named function value needs
+                    // ordinary applicability, not a fabricated Any result.
+                    if explicitTypeArgs.count == 2,
+                       case .nameRef = ast.arena.expr(args[0].expr),
+                       let (receiverClass, receiverSymbol) = resolveClassTypeSymbol(receiverType, sema: sema),
+                       receiverClass.args.count == 1
+                    {
+                        let kotlin = interner.intern("kotlin")
+                        let sequencePackage = interner.intern("sequences")
+                        let sequenceFQName = [kotlin, sequencePackage, interner.intern("Sequence")]
+                        let isNominalSequence = receiverSymbol.fqName == sequenceFQName
+                        let isNominalList = receiverSymbol.fqName == knownNames.kotlinCollectionsListFQName
+                        let package = isNominalSequence ? sequencePackage : interner.intern("collections")
+                        if (isNominalList || isNominalSequence),
+                           sema.symbols.lookupAll(fqName: [kotlin, package, calleeName]).contains(where: { candidate in
+                               guard sema.symbols.isSourceBackedSymbol(candidate),
+                                     !sema.symbols.isSyntheticStubSymbol(candidate),
+                                     let signature = sema.symbols.functionSignature(for: candidate),
+                                     signature.typeParameterSymbols.count == 2,
+                                     signature.parameterTypes.count == 1,
+                                     case let .functionType(transform) = sema.types.kind(of: signature.parameterTypes[0])
+                               else { return false }
+                               return transform.params.count == 2
+                           })
+                        {
+                            didReturnNil = true
+                            return nil
+                        }
+                    }
                     sema.bindings.bindExprType(id, type: sema.types.anyType)
                     return sema.types.anyType
                 }
@@ -102,6 +149,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.sumOf, knownNames.sumBy:
+            if requiresDeclaredListSelectorAggregateShape() {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
@@ -248,6 +299,10 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.sumByDouble:
+            if requiresDeclaredListSelectorAggregateShape() {
+                didReturnNil = true
+                return nil
+            }
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType

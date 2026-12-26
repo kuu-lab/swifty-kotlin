@@ -142,6 +142,32 @@ struct RuntimeStringInternTests {
     }
 
     @Test
+    func testLiteralPoolUsesExactByteKeys() {
+        let pool = RuntimeStringLiteralPool()
+        let inputs: [[UInt8]] = [
+            [],
+            Array("ascii".utf8),
+            Array("é".utf8),
+            Array("e\u{301}".utf8),
+            Array("Å".utf8),
+            Array("Å".utf8),
+            Array("😀".utf8),
+            [0x00],
+            [0x80],
+            [0x81],
+        ]
+        var handles: Set<Int> = []
+        for bytes in inputs {
+            let first = pool.intern(bytes: bytes)
+            let duplicate = pool.intern(bytes: bytes.map { $0 })
+            #expect(first == duplicate)
+            let inserted = handles.insert(first).inserted
+            #expect(inserted)
+            #expect(Array(stringFromRaw(first).utf8) == Array(String(decoding: bytes, as: UTF8.self).utf8))
+        }
+    }
+
+    @Test
     func testInternIsIdempotent() {
         let raw = makeRaw("idempotent")
         let interned1 = __kk_string_intern(raw)

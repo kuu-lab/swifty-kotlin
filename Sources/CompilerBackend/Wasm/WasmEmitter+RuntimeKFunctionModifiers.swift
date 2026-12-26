@@ -13,8 +13,8 @@ extension WasmRuntimeHelpers {
 
   // Callable references retain their invocable value. Metadata is keyed by
   // that exact value, separately from KCallable's visibility flags (kind 14).
-  static let functionModifierRegistrationKind: Int64 = 18
-  static let propertyModifierRegistrationKind: Int64 = 19
+  static let functionModifierRegistrationKind: Int64 = 19
+  static let propertyModifierRegistrationKind: Int64 = 20
 
   static func emitCallableModifierTagBody(
     _ code: inout WasmCode, ctx: WasmModuleContext, isFunction: Bool
