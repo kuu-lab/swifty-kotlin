@@ -33,24 +33,31 @@ private final class RuntimeProcessPipeInputStreamBox: RuntimeInputStreamBox, Run
 
     override var readError: String? { failure }
 
-    override func readByte() -> Int {
-        failure = nil
-        guard !streamClosed, !reachedEOF else { return -1 }
-        var byte: UInt8 = 0
+    /// Read once successfully or reach EOF/error, retrying EINTR only.
+    /// The operation borrows its storage inside the GC blocking interval.
+    private func readOnce(_ operation: () -> Int) -> Int {
         while true {
             let gcBlocking = runtimeGCSafepoints.beginBlockingIfEnrolled()
-            let count = withUnsafeMutableBytes(of: &byte) { read(fd, $0.baseAddress, 1) }
+            let count = operation()
             let readErrno = errno
             if gcBlocking { runtimeGCSafepoints.endBlocking() }
-            if count == 1 { return Int(byte) }
+            if count > 0 { return count }
             if count == 0 {
                 reachedEOF = true
-                return -1
+                return 0
             }
             if readErrno == EINTR { continue }
             failure = String(cString: strerror(readErrno))
             return -1
         }
+    }
+
+    override func readByte() -> Int {
+        failure = nil
+        guard !streamClosed, !reachedEOF else { return -1 }
+        var byte: UInt8 = 0
+        let count = readOnce { withUnsafeMutableBytes(of: &byte) { read(fd, $0.baseAddress, 1) } }
+        return count == 1 ? Int(byte) : -1
     }
 
     /// One `read(2)` per call: a blocking pipe must not loop for more data
@@ -59,22 +66,9 @@ private final class RuntimeProcessPipeInputStreamBox: RuntimeInputStreamBox, Run
     func readChunk(_ maxCount: Int) -> [Int] {
         guard !streamClosed, !reachedEOF, maxCount > 0 else { return [] }
         var chunk = [UInt8](repeating: 0, count: maxCount)
-        while true {
-            let gcBlocking = runtimeGCSafepoints.beginBlockingIfEnrolled()
-            let count = chunk.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
-            let readErrno = errno
-            if gcBlocking { runtimeGCSafepoints.endBlocking() }
-            if count > 0 {
-                return (0 ..< count).map { Int(Int8(bitPattern: chunk[$0])) }
-            }
-            if count == 0 {
-                reachedEOF = true
-                return []
-            }
-            if readErrno == EINTR { continue }
-            failure = String(cString: strerror(readErrno))
-            return []
-        }
+        let count = readOnce { chunk.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) } }
+        guard count > 0 else { return [] }
+        return (0 ..< count).map { Int(Int8(bitPattern: chunk[$0])) }
     }
 
     override func available() -> Int {
@@ -85,21 +79,9 @@ private final class RuntimeProcessPipeInputStreamBox: RuntimeInputStreamBox, Run
         var skipped = 0
         var scratch: UInt8 = 0
         while skipped < max(0, count) {
-            let gcBlocking = runtimeGCSafepoints.beginBlockingIfEnrolled()
-            let n = withUnsafeMutableBytes(of: &scratch) { read(fd, $0.baseAddress, 1) }
-            let readErrno = errno
-            if gcBlocking { runtimeGCSafepoints.endBlocking() }
-            if n > 0 {
-                skipped += 1
-                continue
-            }
-            if n == 0 {
-                reachedEOF = true
-                break
-            }
-            if readErrno == EINTR { continue }
-            failure = String(cString: strerror(readErrno))
-            break
+            let n = readOnce { withUnsafeMutableBytes(of: &scratch) { read(fd, $0.baseAddress, 1) } }
+            guard n > 0 else { break }
+            skipped += 1
         }
         return skipped
     }
@@ -253,7 +235,6 @@ final class RuntimeProcessBox: @unchecked Sendable {
     private var outputStreamRawValue = 0
     private var errorStreamRawValue = 0
     private var nullInputStreamRawValue = 0
-    private var nullOutputStreamRawValue = 0
 
     init(process: Foundation.Process, pid: pid_t, stdinPipe: Pipe?, stdoutPipe: Pipe?, stderrPipe: Pipe?) {
         self.process = process
@@ -364,23 +345,19 @@ final class RuntimeProcessBox: @unchecked Sendable {
         return nullInputStreamRawValue
     }
 
-    private func sharedNullOutputStreamRaw() -> Int {
-        if nullOutputStreamRawValue != 0 { return nullOutputStreamRawValue }
-        let box = RuntimeOutputStreamBox(sink: RuntimeNullOutputStreamSink())
-        nullOutputStreamRawValue = runtimeRegisterIoStream(box, fqName: "java.io.OutputStream", input: false)
-        return nullOutputStreamRawValue
+    private func makeInputStreamRaw(_ pipe: Pipe?) -> Int {
+        if let pipe {
+            let box = RuntimeProcessPipeInputStreamBox(fileHandle: pipe.fileHandleForReading)
+            return runtimeRegisterIoStream(box, fqName: "java.io.InputStream", input: true)
+        }
+        return sharedNullInputStreamRaw()
     }
 
     func inputStreamRaw() -> Int {
         streamLock.lock()
         defer { streamLock.unlock() }
         if inputStreamRawValue != 0 { return inputStreamRawValue }
-        if let stdoutPipe {
-            let box = RuntimeProcessPipeInputStreamBox(fileHandle: stdoutPipe.fileHandleForReading)
-            inputStreamRawValue = runtimeRegisterIoStream(box, fqName: "java.io.InputStream", input: true)
-        } else {
-            inputStreamRawValue = sharedNullInputStreamRaw()
-        }
+        inputStreamRawValue = makeInputStreamRaw(stdoutPipe)
         return inputStreamRawValue
     }
 
@@ -392,7 +369,8 @@ final class RuntimeProcessBox: @unchecked Sendable {
             let box = RuntimeOutputStreamBox(sink: RuntimeProcessPipeOutputSink(fileHandle: stdinPipe.fileHandleForWriting))
             outputStreamRawValue = runtimeRegisterIoStream(box, fqName: "java.io.OutputStream", input: false)
         } else {
-            outputStreamRawValue = sharedNullOutputStreamRaw()
+            let box = RuntimeOutputStreamBox(sink: RuntimeNullOutputStreamSink())
+            outputStreamRawValue = runtimeRegisterIoStream(box, fqName: "java.io.OutputStream", input: false)
         }
         return outputStreamRawValue
     }
@@ -401,12 +379,7 @@ final class RuntimeProcessBox: @unchecked Sendable {
         streamLock.lock()
         defer { streamLock.unlock() }
         if errorStreamRawValue != 0 { return errorStreamRawValue }
-        if let stderrPipe {
-            let box = RuntimeProcessPipeInputStreamBox(fileHandle: stderrPipe.fileHandleForReading)
-            errorStreamRawValue = runtimeRegisterIoStream(box, fqName: "java.io.InputStream", input: true)
-        } else {
-            errorStreamRawValue = sharedNullInputStreamRaw()
-        }
+        errorStreamRawValue = makeInputStreamRaw(stderrPipe)
         return errorStreamRawValue
     }
 }
@@ -537,50 +510,46 @@ private func runtimeProcessSpawn(
         return 0
     }
 
-    switch stdoutSpec.kind {
-    case .pipe:
-        let pipe = Pipe()
-        stdoutPipe = pipe
-        process.standardOutput = pipe.fileHandleForWriting
-    case .inherit:
-        process.standardOutput = FileHandle.standardOutput
-    case .discard:
-        guard let handle = runtimeOpenDevNull(writing: true) else { return 0 }
-        ownedHandles.append(handle)
-        process.standardOutput = handle
-    case .fileWrite, .fileAppend:
-        guard let path = stdoutSpec.path,
-              let handle = runtimeOpenProcessRedirectFile(path: path, writing: true, append: stdoutSpec.kind == .fileAppend)
-        else { return 0 }
-        ownedHandles.append(handle)
-        process.standardOutput = handle
-    case .fileRead:
-        return 0
+    func configureOutput(
+        _ spec: RuntimeProcessRedirectSpec,
+        inherited: () -> FileHandle,
+        pipe: inout Pipe?,
+        assign: (FileHandle) -> Void
+    ) -> Bool {
+        switch spec.kind {
+        case .pipe:
+            let newPipe = Pipe()
+            pipe = newPipe
+            assign(newPipe.fileHandleForWriting)
+        case .inherit:
+            assign(inherited())
+        case .discard:
+            guard let handle = runtimeOpenDevNull(writing: true) else { return false }
+            ownedHandles.append(handle)
+            assign(handle)
+        case .fileWrite, .fileAppend:
+            guard let path = spec.path,
+                  let handle = runtimeOpenProcessRedirectFile(path: path, writing: true, append: spec.kind == .fileAppend)
+            else { return false }
+            ownedHandles.append(handle)
+            assign(handle)
+        case .fileRead:
+            return false
+        }
+        return true
     }
 
+    guard configureOutput(
+        stdoutSpec, inherited: { FileHandle.standardOutput }, pipe: &stdoutPipe,
+        assign: { process.standardOutput = $0 }
+    ) else { return 0 }
     if mergeErrorStream {
         process.standardError = process.standardOutput
     } else {
-        switch stderrSpec.kind {
-        case .pipe:
-            let pipe = Pipe()
-            stderrPipe = pipe
-            process.standardError = pipe.fileHandleForWriting
-        case .inherit:
-            process.standardError = FileHandle.standardError
-        case .discard:
-            guard let handle = runtimeOpenDevNull(writing: true) else { return 0 }
-            ownedHandles.append(handle)
-            process.standardError = handle
-        case .fileWrite, .fileAppend:
-            guard let path = stderrSpec.path,
-                  let handle = runtimeOpenProcessRedirectFile(path: path, writing: true, append: stderrSpec.kind == .fileAppend)
-            else { return 0 }
-            ownedHandles.append(handle)
-            process.standardError = handle
-        case .fileRead:
-            return 0
-        }
+        guard configureOutput(
+            stderrSpec, inherited: { FileHandle.standardError }, pipe: &stderrPipe,
+            assign: { process.standardError = $0 }
+        ) else { return 0 }
     }
 
     // `Swift.print` buffers through libc stdout; flush all stdio streams
@@ -640,19 +609,7 @@ public func __kk_process_start(_ commandRaw: Int) -> Int {
 
 @_cdecl("__kk_process_start_ex")
 public func __kk_process_start_ex(_ commandRaw: Int, _ envpRaw: Int, _ dirRaw: Int) -> Int {
-    var envp: [String]? = nil
-    if envpRaw != runtimeNullSentinelInt,
-       let array = runtimeArrayBox(from: envpRaw)
-    {
-        envp = array.elements.compactMap { runtimeStringFromRaw($0) }
-    }
-    return runtimeProcessSpawn(
-        commandRaw: commandRaw,
-        envp: envp,
-        dirPath: runtimeStringFromRaw(dirRaw),
-        redirects: nil,
-        mergeErrorStream: false
-    )
+    __kk_process_start_full(commandRaw, envpRaw, dirRaw, runtimeNullSentinelInt, 0)
 }
 
 @_cdecl("__kk_process_start_full")
@@ -725,35 +682,31 @@ public func __kk_process_destroy_forcibly(_ handle: Int) {
     runtimeProcessRegistry.process(for: handle)?.destroyForcibly()
 }
 
-@_cdecl("__kk_process_input_stream")
-public func __kk_process_input_stream(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+private func runtimeProcessStream(
+    _ handle: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?,
+    _ select: (RuntimeProcessBox) -> Int
+) -> Int {
     return runtimeThrowingBridge(outThrown) {
         guard let process = runtimeProcessRegistry.process(for: handle) else {
             outThrown?.pointee = runtimeAllocateIOException(message: "No such process")
             return 0
         }
-        return process.inputStreamRaw()
+        return select(process)
     }
+}
+
+@_cdecl("__kk_process_input_stream")
+public func __kk_process_input_stream(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeProcessStream(handle, outThrown) { $0.inputStreamRaw() }
 }
 
 @_cdecl("__kk_process_output_stream")
 public func __kk_process_output_stream(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let process = runtimeProcessRegistry.process(for: handle) else {
-            outThrown?.pointee = runtimeAllocateIOException(message: "No such process")
-            return 0
-        }
-        return process.outputStreamRaw()
-    }
+    runtimeProcessStream(handle, outThrown) { $0.outputStreamRaw() }
 }
 
 @_cdecl("__kk_process_error_stream")
 public func __kk_process_error_stream(_ handle: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    return runtimeThrowingBridge(outThrown) {
-        guard let process = runtimeProcessRegistry.process(for: handle) else {
-            outThrown?.pointee = runtimeAllocateIOException(message: "No such process")
-            return 0
-        }
-        return process.errorStreamRaw()
-    }
+    runtimeProcessStream(handle, outThrown) { $0.errorStreamRaw() }
 }

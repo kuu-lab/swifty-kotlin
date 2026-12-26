@@ -116,7 +116,6 @@ example : planAt (kotlinType "Char") "SIZE_BYTES" = some ⟨.int32, .int, 2⟩ :
 example : planAt mathPath "PI" true = some ⟨.double64, .double, 0x400921FB54442D18⟩ := by decide +kernel
 example : planAt mathPath "E" true = some ⟨.double64, .double, 0x4005BF0A8B145769⟩ := by decide +kernel
 example : planAt mathPath "PI" false = none := by decide +kernel
-example : planAt mathPath "PI" = none := by decide +kernel
 example : planAt mathPath "MAX_VALUE" true = none := by decide +kernel
 example : planAt mathPath "pi" true = none := by decide +kernel
 
@@ -166,6 +165,16 @@ def frame (components : List (List UInt8)) (member : List UInt8) : ByteArray :=
 
 example : decodeFrame (frame (kotlinType "Int") (lit "MAX_VALUE")).toList =
     some (kotlinType "Int", lit "MAX_VALUE") := by decide +kernel
+
+-- Preserve component order, empty components, member tail, and strict truncation.
+example : decodeFrame (frame [[], lit "A", [], lit "B"] (lit "tail")).toList =
+    some ([[], lit "A", [], lit "B"], lit "tail") := by decide +kernel
+example : decodeFrame (frame [] (lit "member")).toList = some ([], lit "member") := by decide +kernel
+example : readComponents 0 [255, 1] = some ([], [255, 1]) := by decide +kernel
+example : readComponents 1 [0, 0, 0] = none := by decide +kernel
+example : readComponents 1 [0, 0, 0, 2, 65] = none := by decide +kernel
+example : readComponents 2 [0, 0, 0, 1, 65, 0, 0, 0] = none := by decide +kernel
+example : decodeFrame [255, 255, 255, 255] = none := by decide +kernel
 
 example : run ⟨frame (kotlinType "Int") (lit "MAX_VALUE"), false⟩ = ⟨1, 0, 0x7FFFFFFF⟩ := by decide +kernel
 example : run ⟨frame (kotlinType "ULong") (lit "MAX_VALUE"), false⟩ = ⟨2, 9, 0xFFFFFFFFFFFFFFFF⟩ := by decide +kernel

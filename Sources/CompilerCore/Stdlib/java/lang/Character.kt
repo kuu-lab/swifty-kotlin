@@ -165,10 +165,7 @@ public class Character(private val value: Char) {
 
         public fun getNumericValue(ch: Char): Int = getNumericValue(ch.code)
 
-        public fun getNumericValue(codePoint: Int): Int {
-            val digitValue = digit(codePoint, 36)
-            return if (digitValue >= 0) digitValue else __charNumericValue(codePoint)
-        }
+        public fun getNumericValue(codePoint: Int): Int = __charNumericValue(codePoint)
 
         public fun valueOf(value: Char): Character = Character(value)
 
