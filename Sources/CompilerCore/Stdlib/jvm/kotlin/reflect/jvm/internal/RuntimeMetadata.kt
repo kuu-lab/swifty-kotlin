@@ -254,7 +254,7 @@ internal fun expandAnnotations(annotations: Array<Annotation>): List<Annotation>
     val repeatableType = __jvmLoadClass("java.lang.annotation.Repeatable", false, null)
     for (annotation in annotations) {
         if (annotation is kotlin.Metadata) continue
-        val type = __jvmAnnotationType(annotation)
+        val type = (annotation as java.lang.annotation.Annotation).annotationType()
         var expanded = false
         for (method in __jvmDeclaredMethods(type)) {
             if ((method as java.lang.reflect.Method).getName() != "value") continue
