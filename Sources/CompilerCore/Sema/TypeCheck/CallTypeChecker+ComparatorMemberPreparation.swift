@@ -1,16 +1,7 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker {
-    func tryInferMemberCallStringRangeComparatorSpecials(
-        _ request: MemberCallInferenceRequest,
-        receiverType: TypeID,
-        locals: inout LocalBindings
-    ) -> TypeID? {
-        prepareComparatorMemberCall(request, receiverType: receiverType, locals: &locals)
-        return nil
-    }
-
-    private func prepareComparatorMemberCall(
+    func prepareComparatorMemberCall(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
         locals: inout LocalBindings
