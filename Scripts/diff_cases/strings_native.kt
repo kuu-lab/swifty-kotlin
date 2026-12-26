@@ -3268,6 +3268,61 @@ private fun caseEdgeStringHOFPartition() {
     val p4 = "bbb".partition { it == 'a' }
     println(p4.first)
     println(p4.second)
+    class PartitionText(var value: String) : CharSequence {
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (input in listOf("", "abz", "\u0000\uD800\uDC00", "zzz")) {
+        val receiver = PartitionText(input)
+        val pair: Pair<CharSequence, CharSequence> = receiver.partition { c ->
+            receiver.events.add("predicate:${c.code}")
+            c == 'z'
+        }
+        println("${pair.first.map { it.code }}:${pair.second.map { it.code }}")
+        println("${pair.first is StringBuilder}:${pair.second is StringBuilder}:${pair.first === pair.second}:${receiver.events}")
+        if (pair.first is StringBuilder && pair.second is StringBuilder) {
+            (pair.first as StringBuilder).append('!')
+            (pair.second as StringBuilder).append('?')
+            println("${pair.first.map { it.code }}:${pair.second.map { it.code }}")
+        }
+        println(receiver.value.map { it.code })
+    }
+    for (replacement in listOf("abz", "a", "")) {
+        val receiver = PartitionText("ab")
+        var calls = 0
+        try {
+            val pair = receiver.partition { c ->
+                receiver.events.add("predicate:${c.code}")
+                if (calls++ == 0) receiver.value = replacement
+                c == 'z'
+            }
+            println("${pair.first.map { it.code }}:${pair.second.map { it.code }}")
+        } catch (_: IndexOutOfBoundsException) { println("partition:index-error") }
+        println(receiver.events)
+    }
+    val receiver = PartitionText("ab")
+    try {
+        receiver.partition { c -> receiver.events.add("predicate:${c.code}"); if (c == 'b') error("partition:callback"); true }
+    } catch (e: IllegalStateException) { println("${e.message}:${receiver.events}") }
+    val stringPair: Pair<String, String> = "az".partition { it == 'z' }
+    println("${stringPair.first}:${stringPair.second}")
+    fun partitionSequenceNonlocal(): String {
+        val receiver: CharSequence = "ab"
+        receiver.partition { if (it == 'b') return "partition:sequence-return"; false }
+        return "missed"
+    }
+    fun partitionStringNonlocal(): String {
+        "ab".partition { if (it == 'b') return "partition:string-return"; false }
+        return "missed"
+    }
+    println(partitionSequenceNonlocal())
+    println(partitionStringNonlocal())
 }
 
 private fun caseEdgeStringHOFReduce() {
