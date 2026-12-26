@@ -352,6 +352,38 @@ extension BuildKIRRegressionTests {
         try BuildKIRPhase().run(ctx)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "useMemberCall", in: module, interner: ctx.interner)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let memberName = source.contains("floorDiv") ? "floorDiv" : "mod"
+        let isMemberExtension = source.hasPrefix("class Holder")
+        let expectedReceiver = source.contains("Long.") ? sema.types.longType : sema.types.intType
+        let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let expression = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(expression, in: ctx),
+                  case let .memberCall(_, callee, _, arguments, _) = ast.arena.expr(expression),
+                  ctx.interner.resolve(callee) == memberName, arguments.count == 1
+            else { return nil }
+            return expression
+        }
+        try #require(calls.count == 1)
+        let expression = try #require(calls.first)
+        let binding = try #require(sema.bindings.callBinding(for: expression))
+        let selected = binding.chosenCallee
+        let declaration = try #require(sema.symbols.symbol(selected))
+        let signature = try #require(sema.symbols.functionSignature(for: selected))
+        #expect(declaration.fqName.map(ctx.interner.resolve) == (isMemberExtension ? ["Holder", memberName] : [memberName]))
+        #expect(sema.symbols.isSourceBackedSymbol(selected))
+        #expect(!sema.symbols.isSyntheticStubSymbol(selected))
+        #expect(signature.receiverType == expectedReceiver)
+        #expect(signature.parameterTypes == [sema.types.intType])
+        #expect(signature.returnType == sema.types.intType)
+        #expect(binding.parameterMapping == [0: 0])
+        let selectedCalls = body.filter { instruction in
+            guard case let .call(symbol, _, arguments, result, _, _, _, _) = instruction else { return false }
+            return symbol == selected && arguments.count == (isMemberExtension ? 3 : 2) && result != nil
+        }
+        #expect(selectedCalls.count == 1)
+
         let callees = Set(extractCallees(from: body, interner: ctx.interner))
         #expect(!callees.isDisjoint(with: ["floorDiv", "mod"]), "Expected a call to the user extension, got \(callees)")
         #expect(callees.isDisjoint(with: ["kk_op_floor_div", "kk_op_floor_mod", "kk_op_lfloor_mod"]))
@@ -491,5 +523,40 @@ extension BuildKIRRegressionTests {
         })
         #expect(!extractCallees(from: body, interner: ctx.interner).contains(runtimeCallee(.stringConcatFlat)))
     }
+
+    @Test func testCoroutineContextLookalikeUsesOwnMembersAndOperator() throws {
+        let source = """
+        package kotlinx.coroutines.demo
+
+        class CoroutineContext(val label: String) {
+            fun cancel(): String = "custom:" + label
+            operator fun plus(other: CoroutineContext): CoroutineContext =
+                CoroutineContext(label + other.label)
+        }
+        fun ordinary(context: CoroutineContext): String = context.cancel()
+        fun safe(context: CoroutineContext?): String? = context?.cancel()
+        fun combine(left: CoroutineContext, right: CoroutineContext): CoroutineContext = left + right
+        fun actual(left: kotlin.coroutines.CoroutineContext,
+                   right: kotlin.coroutines.CoroutineContext): kotlin.coroutines.CoroutineContext =
+            left + right
+        """
+        // The real bundled declaration must coexist with the user lookalike.
+        let ctx = try kirContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        let interner = ctx.interner
+        let owner = ["kotlinx", "coroutines", "demo", "CoroutineContext"].map(interner.intern)
+        let cancel = try #require(sema.symbols.lookup(fqName: owner + [interner.intern("cancel")]))
+        let plus = try #require(sema.symbols.lookup(fqName: owner + [interner.intern("plus")]))
+        for (name, selected) in [("ordinary", cancel), ("safe", cancel), ("combine", plus)] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: interner)
+            #expect(body.contains { instruction in
+                guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return false }
+                return symbol == selected
+            }, "\(name) must call the user's selected declaration")
+        }
+    }
+
 }
 #endif

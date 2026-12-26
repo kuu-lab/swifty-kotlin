@@ -131,10 +131,14 @@ extension NativeEmitter {
         let catalog = PhaseTimer.measureSubPhase("IR/partition declaration catalog", timer: phaseTimer) {
             FunctionDeclarationCatalog(rows: arenaOrderedNames, interner: interner)
         }
+        let globalPlan = PhaseTimer.measureSubPhase("IR/partition global catalog", timer: phaseTimer) {
+            makeGlobalDeclarationPlan()
+        }
         let driver = PartitionedObjectEmissionDriver(
             emitter: self,
             buckets: buckets,
             catalog: catalog,
+            globalPlan: globalPlan,
             optimizationLevels: plan.map(\.1),
             outputPaths: partitionOutPaths,
             runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols
@@ -168,7 +172,7 @@ extension NativeEmitter {
         return plan
     }
 
-    fileprivate func emitPrimaryGlobalsObject(outputPath: String) throws {
+    fileprivate func emitPrimaryGlobalsObject(outputPath: String, globalPlan: GlobalDeclarationPlan) throws {
         guard let context = bindings.createContext() else {
             throw LLVMBackendError.nativeEmissionFailed("LLVMContextCreate returned null")
         }
@@ -187,14 +191,15 @@ extension NativeEmitter {
             llvmModule: llvmModule,
             int64Type: int64Type,
             emitDefinitions: true,
-            definitionsUsedOnlyByOtherObjects: true
+            definitionsUsedOnlyByOtherObjects: true,
+            plan: globalPlan
         )
         ensureImportedGlobalReferences(
-            module: module,
             llvmModule: llvmModule,
             int64Type: int64Type,
             emitDefinitions: true,
-            globalVariables: &globalVariables
+            globalVariables: &globalVariables,
+            plan: globalPlan
         )
         RuntimeReflectionMetadataEmitter.emitGlobals(
             records: reflectionMetadataRecords,
@@ -230,6 +235,18 @@ extension NativeEmitter {
         runtimeCallbackRawABISymbols: Set<SymbolID>,
         catalog: FunctionDeclarationCatalog? = nil
     ) throws -> PartitionModule {
+        try emitFunctionPartitionModule(
+            functions: functions, runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
+            catalog: catalog, globalPlan: nil
+        )
+    }
+
+    func emitFunctionPartitionModule(
+        functions: ArraySlice<(KIRFunction, String)>,
+        runtimeCallbackRawABISymbols: Set<SymbolID>,
+        catalog: FunctionDeclarationCatalog?,
+        globalPlan: GlobalDeclarationPlan?
+    ) throws -> PartitionModule {
         guard let context = bindings.createContext() else {
             throw LLVMBackendError.nativeEmissionFailed("LLVMContextCreate returned null")
         }
@@ -247,14 +264,15 @@ extension NativeEmitter {
             var globalVariables = declareGlobals(
                 llvmModule: llvmModule,
                 int64Type: int64Type,
-                emitDefinitions: false
+                emitDefinitions: false,
+                plan: globalPlan
             )
             ensureImportedGlobalReferences(
-                module: module,
                 llvmModule: llvmModule,
                 int64Type: int64Type,
                 emitDefinitions: false,
-                globalVariables: &globalVariables
+                globalVariables: &globalVariables,
+                plan: globalPlan
             )
             let definedSymbols = Set(functions.map { $0.0.symbol })
             let internalFunctions: InternalFunctionAccess
@@ -415,6 +433,7 @@ extension NativeEmitter {
         let emitter: NativeEmitter
         let buckets: [[(KIRFunction, String)]]
         let catalog: FunctionDeclarationCatalog
+        let globalPlan: GlobalDeclarationPlan
         let optimizationLevels: [OptimizationLevel]
         let outputPaths: [String]
         let runtimeCallbackRawABISymbols: Set<SymbolID>
@@ -426,6 +445,7 @@ extension NativeEmitter {
             emitter: NativeEmitter,
             buckets: [[(KIRFunction, String)]],
             catalog: FunctionDeclarationCatalog,
+            globalPlan: GlobalDeclarationPlan,
             optimizationLevels: [OptimizationLevel],
             outputPaths: [String],
             runtimeCallbackRawABISymbols: Set<SymbolID>
@@ -433,6 +453,7 @@ extension NativeEmitter {
             self.emitter = emitter
             self.buckets = buckets
             self.catalog = catalog
+            self.globalPlan = globalPlan
             self.optimizationLevels = optimizationLevels
             self.outputPaths = outputPaths
             self.runtimeCallbackRawABISymbols = runtimeCallbackRawABISymbols
@@ -449,7 +470,7 @@ extension NativeEmitter {
 
         func runPrimaryGlobalsWorker(outputPath: String) {
             do {
-                try emitter.emitPrimaryGlobalsObject(outputPath: outputPath)
+                try emitter.emitPrimaryGlobalsObject(outputPath: outputPath, globalPlan: globalPlan)
             } catch {
                 recordError(error)
             }
@@ -460,7 +481,8 @@ extension NativeEmitter {
                 let partition = try emitter.emitFunctionPartitionModule(
                     functions: ArraySlice(buckets[index]),
                     runtimeCallbackRawABISymbols: runtimeCallbackRawABISymbols,
-                    catalog: catalog
+                    catalog: catalog,
+                    globalPlan: globalPlan
                 )
                 defer {
                     emitter.bindings.disposeModule(partition.module)

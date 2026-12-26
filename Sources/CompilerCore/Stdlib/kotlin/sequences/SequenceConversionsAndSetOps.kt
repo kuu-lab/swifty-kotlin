@@ -7,29 +7,9 @@ public inline fun <T> Sequence<T>.forEach(action: (T) -> Unit): Unit {
     for (element in this) action(element)
 }
 
-public inline fun <T> Sequence<T>.forEachIndexed(action: (index: Int, T) -> Unit): Unit {
-    var index = 0
-    for (item in this) action(checkIndexOverflow(index++), item)
-}
+public inline fun <T> Sequence<T>.find(predicate: (T) -> Boolean): T? = this.firstOrNull(predicate)
 
-public inline fun <T> Sequence<T>.find(predicate: (T) -> Boolean): T? {
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (predicate(element)) return element
-    }
-    return null
-}
-
-public inline fun <T> Sequence<T>.findLast(predicate: (T) -> Boolean): T? {
-    var last: T? = null
-    val iterator = this.iterator()
-    while (iterator.hasNext()) {
-        val element = iterator.next()
-        if (predicate(element)) last = element
-    }
-    return last
-}
+public inline fun <T> Sequence<T>.findLast(predicate: (T) -> Boolean): T? = this.lastOrNull(predicate)
 
 public fun <T> Sequence<T>.first(): T {
     val iterator = iterator()
@@ -80,17 +60,6 @@ public inline fun <T, R : Any> Sequence<T>.firstNotNullOf(transform: (T) -> R?):
 public inline fun <T, R> Sequence<T>.fold(initial: R, operation: (acc: R, T) -> R): R {
     var accumulator = initial
     for (element in this) accumulator = operation(accumulator, element)
-    return accumulator
-}
-
-public inline fun <T, R> Sequence<T>.foldIndexed(initial: R, operation: (index: Int, acc: R, T) -> R): R {
-    var index = 0
-    var accumulator = initial
-    for (element in this) {
-        if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        accumulator = operation(index, accumulator, element)
-        index += 1
-    }
     return accumulator
 }
 
@@ -238,52 +207,6 @@ public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: 
 }
 
 
-// KSP-1355: The accumulator may widen to a supertype of the element type
-// (`<S, T : S>`), matching the Iterable declarations.
-public inline fun <S, T : S> Sequence<T>.reduce(operation: (acc: S, T) -> S): S {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) throw UnsupportedOperationException("Empty sequence can't be reduced.")
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(accumulator, iterator.next())
-    }
-    return accumulator
-}
-
-public inline fun <S, T : S> Sequence<T>.reduceIndexed(operation: (index: Int, acc: S, T) -> S): S {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) throw UnsupportedOperationException("Empty sequence can't be reduced.")
-    var index = 1
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
-}
-
-public inline fun <S, T : S> Sequence<T>.reduceOrNull(operation: (acc: S, T) -> S): S? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(accumulator, iterator.next())
-    }
-    return accumulator
-}
-
-public inline fun <S, T : S> Sequence<T>.reduceIndexedOrNull(operation: (index: Int, acc: S, T) -> S): S? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var index = 1
-    var accumulator: S = iterator.next()
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
-}
-
 @KsSymbolName("kk_sequence_to_list")
 public fun <T> Sequence<T>.toList(): List<T> {
     val result = mutableListOf<T>()
@@ -295,12 +218,6 @@ public fun <T> Sequence<T>.toMutableList(): MutableList<T> {
     val result = mutableListOf<T>()
     for (element in this) result.add(element)
     return result
-}
-
-@KsSymbolName("kk_sequence_toCollection")
-public fun <T, C : MutableCollection<in T>> Sequence<T>.toCollection(destination: C): C {
-    for (element in this) destination.add(element)
-    return destination
 }
 
 public fun <T> Sequence<T>.toSet(): Set<T> {
@@ -316,21 +233,12 @@ public fun <T> Sequence<T>.toMutableSet(): MutableSet<T> {
     return result
 }
 
-@KsSymbolName("kk_sequence_toHashSet")
-public fun <T> Sequence<T>.toHashSet(): MutableSet<T> = toMutableSet()
-
 // KUU-1361: `kk_sequence_toSortedSet` now produces a sorted runtime box
 // carrying the java.util.TreeSet identity, so the declared return type can
 // match JVM (`SortedSet`).
 @KsSymbolName("kk_sequence_toSortedSet")
 public fun <T : Comparable<T>> Sequence<T>.toSortedSet(): java.util.SortedSet<T> =
     java.util.TreeSet(toMutableList())
-
-public fun <T> Sequence<T>.toSortedSet(comparator: Comparator<in T>): java.util.SortedSet<T> {
-    val result = java.util.TreeSet<T>(comparator)
-    for (element in this) result.add(element)
-    return result
-}
 
 public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> {
     val source = this
@@ -599,15 +507,6 @@ public fun <T> Sequence<T>.minus(predicate: (T) -> Boolean): Sequence<T> {
     }
 }
 
-public fun <T> Sequence<T>.ifEmpty(defaultValue: () -> Sequence<T>): Sequence<T> = sequence {
-    val iterator = this@ifEmpty.iterator()
-    if (iterator.hasNext()) {
-        yieldAll(iterator)
-    } else {
-        yieldAll(defaultValue())
-    }
-}
-
 // These checks use the iterator directly: materializing the sequence reads
 // past the first decisive element, including for the zero-argument checks.
 public fun <T> Sequence<T>.any(): Boolean = this.iterator().hasNext()
@@ -654,32 +553,10 @@ public fun <T> Sequence<T>.constrainOnce(): Sequence<T> {
 // A stateful but lazy sequence: buffer on the first traversal, then choose
 // one element at a time. Each iterator owns a new buffer, and the supplied
 // random instance is shared just as in Kotlin's ordinary Sequence API.
+@SinceKotlin("1.4")
 public fun <T> Sequence<T>.shuffled(): Sequence<T> = shuffled(Random.Default)
 
-public fun <T> Sequence<T>.shuffled(random: Random): Sequence<T> = sequence {
-    val buffer = this@shuffled.toMutableList()
-    while (buffer.isNotEmpty()) {
-        val index = if (random === Random.Default) Random.Default.nextInt(buffer.size) else random.nextInt(buffer.size)
-        val last = buffer.removeAt(buffer.size - 1)
-        if (index < buffer.size) {
-            val selected = buffer[index]
-            buffer[index] = last
-            yield(selected)
-        } else {
-            yield(last)
-        }
-    }
-}
-
 public fun <T> Sequence<T>?.orEmpty(): Sequence<T> = this ?: emptySequence()
-
-public inline fun <T, K> Sequence<T>.groupingBy(crossinline keySelector: (T) -> K): Grouping<T, K> {
-    val source = this
-    return object : Grouping<T, K> {
-        override fun sourceIterator(): Iterator<T> = source.iterator()
-        override fun keyOf(element: T): K = keySelector(element)
-    }
-}
 
 // KSP-1359: The sibling Int and Double sumOf overloads already live in
 // SequenceAggregateHOF.kt (kotlin.collections), and Sequence<Int>.sum() lives
@@ -767,68 +644,4 @@ public inline fun <T> Sequence<T>.sumOf(selector: (T) -> ULong): ULong {
     var sum = 0uL
     for (element in this) sum += selector(element)
     return sum
-}
-
-// KUU-1413: These averages mirror the Iterable counterparts in Iterables.kt —
-// Double accumulation and NaN for empty input — while iterating lazily instead
-// of materializing. Sequence<Int>.average() lives in SequenceAggregateHOF.kt
-// (kotlin.collections) alongside the Int sum decl.
-private fun checkSequenceAverageCountOverflow(count: Int): Int {
-    if (count < 0) throw ArithmeticException("Count overflow has happened.")
-    return count
-}
-
-public fun Sequence<Byte>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        checkSequenceAverageCountOverflow(count)
-    }
-    return if (count == 0) Double.NaN else sum / count
-}
-
-public fun Sequence<Short>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        checkSequenceAverageCountOverflow(count)
-    }
-    return if (count == 0) Double.NaN else sum / count
-}
-
-public fun Sequence<Long>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        checkSequenceAverageCountOverflow(count)
-    }
-    return if (count == 0) Double.NaN else sum / count
-}
-
-public fun Sequence<Float>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        checkSequenceAverageCountOverflow(count)
-    }
-    return if (count == 0) Double.NaN else sum / count
-}
-
-public fun Sequence<Double>.average(): Double {
-    var sum: Double = 0.0
-    var count: Int = 0
-    for (element in this) {
-        sum += element
-        count += 1
-        checkSequenceAverageCountOverflow(count)
-    }
-    return if (count == 0) Double.NaN else sum / count
 }

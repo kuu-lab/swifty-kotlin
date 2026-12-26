@@ -193,4 +193,10 @@ example : select "kotlin.fromBits" 2 .residualStdlib .other "other.Float.Compani
 example : select "kotlin.toBits" 1 .bundledStdlib .float "" 0 0 false = none := by decide
 example : select "ext.toBits" 2 .residualStdlib .float "" 0 0 false = none := by decide
 
+
+-- The generated scan has one byte sequence and an explicit split.
+example : (run ⟨"kotlin.toBits".toUTF8, 13, 2, 1, 1, 0, 0, false⟩).tag = 2 := by decide
+example : (run ⟨"kotlin.fromBitskotlin.Double.Companion".toUTF8, 15, 2, 1, 0, 3, 1, false⟩).tag = 6 := by decide
+example : (run ⟨⟨#[255]⟩, 1, 2, 1, 1, 0, 0, false⟩).tag = 0 := by decide
+example : (run ⟨⟨#[]⟩, 1, 2, 1, 1, 0, 0, false⟩).tag = 255 := by decide
 end ParserProofs.Tests.JVMBitIntrinsics

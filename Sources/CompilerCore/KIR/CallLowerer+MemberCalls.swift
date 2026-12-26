@@ -386,7 +386,12 @@ extension CallLowerer {
             )
         }()
         if isFlowReceiver, !hasBundledFlowDeclaration {
-            if callee == "transform", args.count == 1 {
+            if callee == "transform", args.count == 1,
+               !(sema.bindings.callBindings[exprID].map { binding in
+                   sema.symbols.isSourceBackedSymbol(binding.chosenCallee)
+                       && !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee)
+               } ?? false)
+            {
                 let boundType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
                 let result = arena.appendTemporary(type: boundType
                 )
@@ -408,25 +413,6 @@ extension CallLowerer {
                     arguments: [loweredReceiver, loweredLambda, tagExpr],
                     result: result,
                     canThrow: false
-                ))
-                return result
-            }
-            if callee == "single", args.isEmpty {
-                let boundType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
-                let result = arena.appendTemporary(type: boundType
-                )
-                let loweredReceiver = driver.lowerExpr(
-                    receiverExpr,
-                    shared: shared,
-                    emit: &instructions
-                )
-                let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                instructions.append(.call(
-                    callee: interner.intern("__kk_flow_single"),
-                    arguments: [loweredReceiver, zeroExpr],
-                    result: result,
-                    canThrow: true
                 ))
                 return result
             }

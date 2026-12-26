@@ -1,5 +1,5 @@
-import Std.Data.HashSet
-import ParserProofs.TypeConstraintBoundPlans
+import Std.Data.HashSet.Basic
+import SemaProofs.TypeConstraintBoundPlans
 
 namespace ParserProofs.Runtime.ReceiverConstraintBounds
 

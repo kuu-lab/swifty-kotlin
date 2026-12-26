@@ -7,17 +7,25 @@
 | `build_lean.sh` | ✓ | Build the Lean parser resource bundled by SwiftPM |
 | `check_lean.sh` | ✓ | Run Lean regression checks declared in `lean_checks.tsv` (via `check_lean.py`) |
 | `resolve_ci_test_sources.py` | ✓ | Select Swift test sources and shared helpers for the PR FFI gate |
-| `check_test_growth.py <base> [head]` | ✓ | Advisory review of newly added simple stdout wrappers, literal KIR presence pins, and stdlib opt-in in the FFI smoke file. Existing tests are not reported; the runtime FFI guard remains the enforcement mechanism. |
+| `check_test_growth.py <base> [head]` | ✓ | Advisory review of newly added simple stdout wrappers, literal KIR presence pins, stdlib opt-in in the FFI smoke file, and net growth of recognizable literal stdlib opt-ins elsewhere. Existing tests are not reported; the runtime FFI guard remains the enforcement mechanism. |
 | `swift_test.sh` | ✓ | `swift test` wrapper: parallel defaults, grouped failure summary, golden-update hint, GitHub annotations, crash-signal retry |
 | `swift_build.sh` | – | Thin `swift build` wrapper matching `swift_test.sh` flags |
 | `shard_swift_tests.sh` | ✓ | Split one slow test target across CI jobs (`--mode dynamic` per-test / `--mode static` per-suite) |
 | `diff_kotlinc.sh` | ✓ | Compare `kswiftc` E2E behavior with the real `kotlinc` oracle over compact domain suites |
-| `test_all.sh` | ✓ | Run every `Scripts/test_*.sh` regression test and summarize; new `test_*.sh` files are picked up automatically |
+| `test_all.sh` | ✓ | Run every `Scripts/test_*.sh` regression test and summarize; new `test_*.sh` files are picked up automatically; optional bounded workers via `KSWIFTK_SCRIPT_TEST_JOBS` |
 | `merge_lean_domains.py` | – | Plan Lean module consolidation by domain; manual maintenance only |
 | `validate_runtime_abi_links.sh` | – | Shorthand for the `RuntimeABIExternalLinkValidationTests` filter |
 | `validate_jvm_stdlib.py` | – | Check Kotlin class/member references in repository-built JVM stdlib and consumer JARs; see [JVM stdlib](../docs/jvm-stdlib.md) |
 | `lib/common.sh` | (sourced) | Shared Swift script helpers: worker detection, compiler-cache flags, Testing plugin paths |
-| `lib/scriptkit.py` | (imported) | Shared Python helpers (`sha256_*`, `write_json`, `run_process` with process-group timeout kill); consumers add `sys.path.insert(0, str(Path(__file__).resolve().parents[N]))` for the `Scripts/` dir, then `from lib.scriptkit import ...` |
+
+## Script regression concurrency
+
+`bash Scripts/test_all.sh` runs scripts serially by default, streaming their
+output. To use bounded parallel batches for independently isolated regression
+scripts, run `KSWIFTK_SCRIPT_TEST_JOBS=4 bash Scripts/test_all.sh`. Parallel
+output is buffered per script and printed in discovery order, and every failure
+still contributes to the final summary and nonzero exit status. CI keeps the
+serial default until measured runner capacity justifies changing it.
 
 ## Manual Lean domain consolidation
 
@@ -41,7 +49,7 @@ Add an entry to `Scripts/lean_checks.tsv` (tab-separated `<scope>\t<filter>[\t<a
 ```tsv
 ffi	^CompilerCoreTests\.JVMReifiedClonesTests/	oracle=JVMInstructionLengthVectors.lean:KSWIFTK_JVM_INSTRUCTION_LENGTH_VECTORS_ORACLE
 ffi	^CompilerCoreKIRLoweringTests\.KIRVerifierTests/leanLabels	env=KSWIFTK_KIR_VERIFY=1
-ffi	^CompilerCoreFrontendTests\.ExampleLeanParityTests/
+ffi	^CompilerCoreFrontendTests\.ExampleParserContractTests/
 sema	^CompilerCoreSemaTests\.ExampleIntegrationTests/
 ```
 
@@ -58,12 +66,29 @@ each selected manifest filter against the full, already-built test bundle
 before running grouped checks. Without this check, a combined filter can
 succeed even when one of its constituent filters matches no test.
 
+The test-growth review also recognizes simple positive literal runtime-name
+presence assertions in Sema, Core, and Backend tests. This remains an advisory:
+ABI contract assertions and RuntimeTests are not targets of the check.
+
 ## swift_test.sh
 
 `Scripts/swift_test.sh` wraps `swift test` with parallel execution enabled by default.
 
 - Tune XCTest and Swift Testing workers (including Golden): `SWIFT_TEST_WORKERS=4 bash Scripts/swift_test.sh`
 - Tune build jobs: `SWIFT_TEST_BUILD_JOBS=4 bash Scripts/swift_test.sh`
+- Cap WMO frontend threads separately from build jobs (explicit native SwiftPM only):
+  `SWIFT_BUILD_SYSTEM=native SWIFT_FRONTEND_THREADS=2 SWIFT_TEST_BUILD_JOBS=4 bash Scripts/swift_test.sh`
+
+`SWIFT_FRONTEND_THREADS` is an optional positive integer, supported by
+`swift_build.sh`, `build_swift_tests.sh` and normal `swift_test.sh` invocations.
+Set the same value for builds and tests (including `--skip-build`) so compiler
+flags stay identical. Explicit `-Xswiftc -num-threads -Xswiftc N` takes
+precedence. Native SwiftPM's `-j` alone does not limit a WMO frontend's
+thread pool; this does not cap process-wide CPU use or test workers.
+The swiftbuild engine can override user-supplied `-num-threads`, so the
+wrapper rejects the opt-in unless native is explicitly selected. It never
+changes build systems automatically. No compiler flags are added by default,
+and discovery/listing invocations are unchanged.
 - Disable parallel mode: `bash Scripts/swift_test.sh --no-parallel`
 
 `SWIFT_TEST_WORKERS` must be a positive integer. Explicit Swift Testing
@@ -232,6 +257,32 @@ paired with its compiler in the same verified archive.
 `DIFF_KSWIFTC_FLAGS`, `DIFF_COMPILE_TIMEOUT`, and `DIFF_RUN_TIMEOUT` configure
 candidate flags and process timeouts.
 
+To verify a source-backed Native case independently of cached/fresh artifacts,
+opt in with `DIFF_NATIVE_STDLIB_MODE=source`. The runner uses
+`--stdlib-from-source` for each candidate compile, does not build or discover a
+default stdlib artifact, and rejects `DIFF_STDLIB_LIBRARY` and conflicting
+stdlib options in `DIFF_KSWIFTC_FLAGS`. The default remains `artifact`, and
+this mode is Native-only. For example, reuse the exact BUG-214 SharedFixture
+and original module identity without duplicating the Swift ABI/diagnostic test:
+
+```bash
+for opt in O0 O2; do
+  DIFF_NATIVE_STDLIB_MODE=source DIFF_KSWIFTC_FLAGS="-$opt -m Bug214PairTripleDoubleABI" \
+    bash Scripts/diff_kotlinc.sh Tests/SharedFixtures/Kotlin/bug_214_pair_double.kt || exit
+done
+```
+
+The same fixture is expected to print `1.0` three times and then
+`[1, s, 1.0]`. This is an opt-in parity command, not a claim of equivalence
+to the original Swift test or the cached/fresh artifact lanes.
+For repeated local Native runs with spare memory/CPU, set
+`DIFF_PARALLEL_NATIVE_COMPILE=1` to overlap the independent official and
+candidate compiles for each ordinary execution case. Both compilers still run
+once with their original timeout and flags, and program execution/comparison
+remains sequential. The default is 0 (sequential); compile-fail, JVM and Wasm
+lanes remain sequential to preserve their existing contracts. No results are
+cached or reused across compiler invocations.
+
 ## CI test sharding
 
 `shard_swift_tests.sh` splits one test target across several CI jobs. XCTest
@@ -283,6 +334,17 @@ Each run creates a previously nonexistent directory, with `receipt.json`,
 `stdout.log`, `stderr.log`, a fresh runtime cache, and the measured artifact.
 The tool does not remove pre-existing files or caches. Use
 `--warm-runtime-cache PATH` deliberately to reuse an existing runtime cache.
+Explicit warm-cache runs record deterministic initial and final content
+identities outside the child timing interval, including regular file bytes,
+relative file/directory names and contained symlink targets. An empty explicit
+cache is recorded as empty, not proof of a warm cache hit. A successful producer
+may legitimately populate or change its cache; those snapshots must not be
+treated as the same initial warm state merely because the path matches.
+Missing, escaping, dangling, special-file or observably changing cache entries
+cannot establish a snapshot. A failed final snapshot retains the measured
+receipt but cannot establish a successful warm-cache measurement. It does not
+clear, lock or synchronize the cache; use an isolated cache without concurrent
+writers. The fresh-only comparator and fresh receipt shape are unchanged.
 Fresh runtime cache does not mean cold OS page cache; it also does not clear
 unrelated process or system caches. Explicit-jobs runs disable incremental
 compilation. The `--cli-default` mode preserves the packaged producer CLI
@@ -290,6 +352,24 @@ defaults (including its default incremental policy) and is recorded separately.
 A failed compile retains its entry and exit status in the receipt; a zero exit
 without an artifact (or without phase timing when requested) is not reported
 as a successful measurement.
+
+A successful Native producer receipt also records `artifact_tree_identity`:
+a versioned SHA-256 snapshot of all regular file contents and relative
+file/directory names inside the generated `.kklib`, calculated after the child
+timing interval. It retains the existing manifest-only `artifact_identity`
+for the timing comparator. Symlink/special-file artifacts cannot produce a
+successful full-tree snapshot. To check whether the artifact next to an
+existing receipt still matches that snapshot:
+
+```bash
+python3 Scripts/verify_native_stdlib_artifact.py "$SCRATCH/native-j8-serial-codegen/receipt.json"
+```
+
+Legacy manifest-only receipts are not full-tree evidence. A matching snapshot
+does not prove manifest schema validity, external link inputs, actual loader
+identity, or product parity. `product_validation: not-run` precisely
+distinguishes the measurement from independent source/fresh artifact O0/O2
+consumer validation.
 
 For a small instrumentation check without building the stdlib, use the same
 explicit-jobs arguments with `--fixture path/to/small.kt`; this emits KIR without stdlib and
@@ -325,12 +405,40 @@ Do not compare failed producers, different machine types, or mixed release/debug
 binaries as an optimization result. The tool deliberately does not dump the
 process environment or credentials.
 
+Aggregate at least three completed matched serial/capped observations, with
+alternating run order to help reduce ordering effects. The pair arguments
+always place the serial receipt first and capped receipt second, regardless
+of their actual execution order:
+
+```bash
+python3 Scripts/aggregate_native_codegen_benchmarks.py \
+  --pair serial-first "$SCRATCH/a1/receipt.json" "$SCRATCH/b1/receipt.json" \
+  --pair capped-first "$SCRATCH/a2/receipt.json" "$SCRATCH/b2/receipt.json" \
+  --pair serial-first "$SCRATCH/a3/receipt.json" "$SCRATCH/b3/receipt.json"
+```
+
+Each pair must pass the existing strict comparator, all pairs must use the
+same recorded controls and phase sets, and no receipt, log, output directory
+or fresh cache identity may be reused. Reports include serial/capped
+median/min/max for process metrics and top-level phases and the distribution
+of **paired** percentage changes (not a ratio of medians). Undefined changes
+with a zero serial denominator are excluded from that percentage distribution
+and the count is reported. Run order is caller-declared: receipt files do not
+prove chronology, host load, actual loader identity, product equivalence or
+causal speedup. Cross-revision comparisons are separate.
+
 For the existing Nightly Full Verification workflow, the manual
 `native_stdlib_benchmark` input defaults to **off**. Scheduled and ordinary
 manual runs retain the existing packaged Native and Wasm producer commands.
 Select one of the measurement modes only when an extra full Native build is
 wanted: `cli-default-timed`, `cli-default-untimed`, `jobs8-timed`, or
-`jobs8-codegen-parallel-timed`. The two CLI-default modes add no explicit
+`jobs8-codegen-parallel-timed`, or `jobs8-codegen2-timed`. The last mode
+keeps eight frontend jobs and explicitly caps Native function-body workers
+at two; the separate primary-globals task is unchanged. It supplies the
+explicit cap required by the serial/capped receipt comparator. Compare it to
+`jobs8-timed` only when all recorded inputs match, including an explicit
+LLVM library identity and the same host; it is not an automatic A/B run.
+The two CLI-default modes add no explicit
 jobs, profile, optimization or incremental flags to the normal producer
 arguments; timing (if selected), output directory and fresh runtime cache are
 the deliberate differences. The explicit-jobs modes are separate experiments,

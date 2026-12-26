@@ -36,16 +36,6 @@ internal fun String.splitIntoLines(): List<String> {
     return result
 }
 
-private fun String.isBlankLine(): Boolean {
-    var i = 0
-    while (i < length) {
-        val c = this[i]
-        if (!c.isWhitespace()) return false
-        i++
-    }
-    return true
-}
-
 private fun String.leadingWhitespaceCount(): Int {
     var count = 0
     while (count < length) {
@@ -60,8 +50,8 @@ private fun String.trimBlankEdges(): List<String> {
     val lines = splitIntoLines()
     var start = 0
     var end = lines.size
-    if (start < end && lines[start].isBlankLine()) start++
-    if (end > start && lines[end - 1].isBlankLine()) end--
+    if (start < end && lines[start].isBlank()) start++
+    if (end > start && lines[end - 1].isBlank()) end--
     return lines.subList(start, end)
 }
 
@@ -75,7 +65,7 @@ public fun String.replaceIndent(newIndent: String = ""): String {
 
     var minimumIndent = Int.MAX_VALUE
     for (line in lines) {
-        if (!line.isBlankLine()) {
+        if (!line.isBlank()) {
             val indent = line.leadingWhitespaceCount()
             if (indent < minimumIndent) {
                 minimumIndent = indent
@@ -104,7 +94,7 @@ public fun String.trimMargin(marginPrefix: String = "|"): String {
 }
 
 public fun String.replaceIndentByMargin(newIndent: String = "", marginPrefix: String = "|"): String {
-    if (marginPrefix.isBlankLine()) {
+    if (marginPrefix.isBlank()) {
         throw IllegalArgumentException("marginPrefix must be non-blank string.")
     }
     val lines = trimBlankEdges()
@@ -132,7 +122,7 @@ public fun String.prependIndent(indent: String = "    "): String {
     var first = true
     for (line in lines) {
         if (!first) sb.append('\n')
-        if (line.isBlankLine()) {
+        if (line.isBlank()) {
             if (line.length < indent.length) {
                 sb.append(indent)
             } else {

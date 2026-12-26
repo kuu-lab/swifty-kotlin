@@ -77,6 +77,52 @@ struct InlineExprAliasingTests {
     }
 
     @Test
+    func reachableAliasEncodingMatchesTheFullLeanGraph() throws {
+        func id(_ raw: Int32) -> KIRExprID { KIRExprID(rawValue: raw) }
+        // Reproduce the previous full/sorted graph encoding as the oracle.
+        func fullGraph(_ start: KIRExprID, _ aliases: [KIRExprID: KIRExprID]) throws -> KIRExprID {
+            var nodeSet: Set<KIRExprID> = [start]
+            for (source, target) in aliases {
+                nodeSet.insert(source)
+                nodeSet.insert(target)
+            }
+            let nodes = nodeSet.sorted { $0.rawValue < $1.rawValue }
+            let indexes = Dictionary(uniqueKeysWithValues: nodes.enumerated().map { ($1, $0) })
+            let startIndex = try #require(indexes[start])
+            var words = [UInt64(nodes.count), UInt64(startIndex)]
+            for node in nodes {
+                words.append(UInt64(aliases[node].flatMap { indexes[$0] } ?? nodes.count))
+            }
+            let decision = try #require(LeanParser.runScan(
+                InlineExprAliasResolutionInput(words: words), capacityBoost: 4
+            ))
+            #expect(decision.valid != 0)
+            let position = try #require(Int(exactly: decision.resolved))
+            try #require(nodes.indices.contains(position))
+            return nodes[position]
+        }
+
+        let a = id(Int32.min), b = id(-7), c = id(30), d = id(Int32.max)
+        let island = (100 ... 130).reduce(into: [KIRExprID: KIRExprID]()) {
+            $0[id(Int32($1))] = id(Int32($1 + 1))
+        }
+        let cases: [([KIRExprID: KIRExprID], KIRExprID, KIRExprID)] = [
+            ([:], a, a), ([b: c], a, a), ([a: a], a, a),
+            ([a: b], a, b), ([a: b, b: c, c: d], a, d),
+            ([a: b, b: c, c: b], a, b),
+            ([a: b, b: a], a, a), ([a: b, b: a], b, b),
+            ([a: b, b: b], a, b), ([a: b, b: c, c: d], c, d),
+        ]
+        for (aliases, start, expected) in cases {
+            for graph in [aliases, aliases.merging(island) { old, _ in old }] {
+                let old = try fullGraph(start, graph)
+                #expect(old == expected)
+                #expect(LeanParser.inlineExprAliasResolve(of: start, aliases: graph) == old)
+            }
+        }
+    }
+
+    @Test
     func testRewriteInstructionResolvesCallArgumentsButLeavesSymbolAndChannelsAlone() {
         let interner = StringInterner()
         let argument = KIRExprID(rawValue: 1)

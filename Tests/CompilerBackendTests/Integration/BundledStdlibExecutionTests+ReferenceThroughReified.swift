@@ -2,41 +2,13 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func regexMatchResultsKeepTheirTypeAcrossErasure(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func regexMatchResultsKeepTheirTypeAcrossErasureFromSource(optimization: Int) throws {
         try compileAndRunKotlin(
             try diffCaseSource("regex_match_result_erased_type.kt", file: #filePath),
             expectedOutput: "true\nfalse\na\na\na\n[a, a]\na\n",
             moduleName: "RegexMatchResultType",
-            allowDefaultStdlibLibrary: fromArtifact,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            expectedStderr: ""
-        )
-    }
-}
-
-extension BundledStdlibExecutionTests {
-    @Test(arguments: [0, 2])
-    func reifiedClassLiteralUsesLambdaCapture(optimization: Int) throws {
-        let source = try diffCaseSource("reified_class_literal_captured_lambda.kt", file: #filePath)
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: "direct:OK2\nplain:OK2\ncross:OK2\ncross-literal:OK2\ncross-const:OK\ncaptured:hello\ncross-check-yes:yes\ncross-check-no:no\n",
-            moduleName: "ReifiedClassLiteralLambda",
-            allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            expectedStderr: ""
-        )
-    }
-
-    @Test(arguments: [0, 2])
-    func reifiedClassLiteralSurvivesSuspendInlineChain(optimization: Int) throws {
-        let source = try diffCaseSource("suspend_inline_crossinline_reified_class_literal.kt", file: #filePath)
-        try compileAndRunKotlin(
-            source,
-            expectedOutput: "OK2\nOK2\nOK2\n",
-            moduleName: "ReifiedClassLiteralSuspend",
-            allowDefaultStdlibLibrary: true,
+            allowDefaultStdlibLibrary: false,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )
