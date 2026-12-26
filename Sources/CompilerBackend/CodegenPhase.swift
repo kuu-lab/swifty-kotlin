@@ -143,6 +143,16 @@ public final class CodegenPhase: CompilerPhase {
             diagnostics: ctx.diagnostics,
             assertionsMode: ctx.options.assertionsMode
         )
+        // Keep WasmEmitter available for backend inspection, but never
+        // publish an executable containing its unresolved zero-return stubs.
+        guard result.stubbedCallees.isEmpty else {
+            ctx.diagnostics.error(
+                "KSWIFTK-WASM-0006",
+                "Cannot emit a Wasm executable with unresolved runtime callees; see KSWIFTK-WASM-0001.",
+                range: nil
+            )
+            throw CompilerPipelineError.outputUnavailable
+        }
         try Data(result.bytes).write(to: URL(fileURLWithPath: outputPath), options: .atomic)
     }
 
