@@ -137,6 +137,24 @@ example : (classRow "java/lang/Comparable").columns =
 open ParserProofs.Runtime.JVMJavaToKotlinClassMap in
 example : (run ⟨ByteArray.empty⟩).words[0]! = UInt64.ofNat encode.length := by native_decide
 
+open ParserProofs.Runtime.JVMJavaToKotlinClassMap in
+#guard packOutput [] == #[0]
+
+open ParserProofs.Runtime.JVMJavaToKotlinClassMap in
+#guard packOutput [255] == #[1, 255]
+
+open ParserProofs.Runtime.JVMJavaToKotlinClassMap in
+#guard packOutput [0, 1, 2, 3, 4, 5, 6, 255] == #[8, 0xFF06050403020100]
+
+open ParserProofs.Runtime.JVMJavaToKotlinClassMap in
+#guard packOutput [0, 1, 2, 3, 4, 5, 6, 255, 128] == #[9, 0xFF06050403020100, 128]
+
+open ParserProofs.Runtime.JVMJavaToKotlinClassMap in
+#guard packOutput (List.replicate 17 255) == #[17, 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 255]
+
+open ParserProofs.Runtime.JVMJavaToKotlinClassMap in
+#guard (run ⟨ByteArray.empty⟩).words[1]! == 57
+
 end ParserProofs.Tests.JVMJavaToKotlinClassMap
 
 end
