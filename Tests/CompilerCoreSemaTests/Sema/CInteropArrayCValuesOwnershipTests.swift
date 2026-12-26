@@ -4,9 +4,9 @@ import Foundation
 import Testing
 
 @Suite
-struct UnsignedArrayCValuesOwnershipTests {
+struct CInteropArrayCValuesOwnershipTests {
     @Test(arguments: NativeStdlibOwnershipMode.allCases)
-    func unsignedArraysRetainDistinctConcreteLinkedOverloads(mode: NativeStdlibOwnershipMode) throws {
+    func arraysRetainDistinctConcreteLinkedOverloads(mode: NativeStdlibOwnershipMode) throws {
         let ctx = try mode.context(for: """
             @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlin.ExperimentalUnsignedTypes::class)
             import kotlinx.cinterop.*
@@ -54,11 +54,29 @@ struct UnsignedArrayCValuesOwnershipTests {
             #expect(signature.returnType == expectedResult)
             #expect(!signature.canThrow)
         }
-        // The pre-existing signed ByteArray route is not claimed by any new
-        // same-name zero-argument source declaration.
+        // The signed ByteArray result uses the ByteVarOf<Byte>
+        // nominal shape underneath the Kotlin ByteVar alias.
+        let byteArray = try #require(symbols.lookupNominal(fqName: ["kotlin", "ByteArray"].map(ctx.interner.intern)))
+        let byteVar = try #require(ctx.symbol("kotlinx.cinterop.ByteVarOf"))
+        let byteReceiver = sema.types.make(.classType(ClassType(
+            classSymbol: byteArray, args: [], nullability: .nonNull
+        )))
+        let byteElement = sema.types.make(.classType(ClassType(
+            classSymbol: byteVar, args: [.invariant(sema.types.byteType)], nullability: .nonNull
+        )))
+        let byteResult = sema.types.make(.classType(ClassType(
+            classSymbol: cValuesSymbol, args: [.invariant(byteElement)], nullability: .nonNull
+        )))
         let byteCallees = calls.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee }
             .filter { symbols.externalLinkName(for: $0) == "kk_byteArray_toCValues" }
         #expect(byteCallees.count == 1)
+        let byteCallee = try #require(byteCallees.first)
+        let byteSignature = try #require(symbols.functionSignature(for: byteCallee))
+        #expect(mode.matchesOrigin(of: byteCallee, in: ctx))
+        #expect(byteSignature.receiverType == byteReceiver)
+        #expect(byteSignature.parameterTypes.isEmpty)
+        #expect(byteSignature.returnType == byteResult)
+        #expect(!byteSignature.canThrow)
     }
 
     @Test(arguments: [false, true])
@@ -66,6 +84,7 @@ struct UnsignedArrayCValuesOwnershipTests {
         let invalid = [
             "fun bad(values: String) = values.toCValues()",
             "fun bad(values: UIntArray): CValues<ULongVar> = values.toCValues()",
+            "fun bad(values: ByteArray): CValues<UByteVar> = values.toCValues()",
         ]
         for source in invalid {
             let path = "/virtual/invalid-cvalues.kt"
