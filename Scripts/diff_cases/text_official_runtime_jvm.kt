@@ -465,7 +465,33 @@ private fun caseLastIndexOfAnyResolvesOnExplicitCharSequenceReceiver() {
     checkTextOfficial(text.lastIndexOfAny(listOf("ot", "li"), 5, false), "3")
 }
 
+private class ForwardCharSearchObserved(private var value: String, private val mode: Int): CharSequence {
+    var trace = ""
+    private var lengthReads = 0
+    override val length: Int get() {
+        trace += "L${value.length};"
+        if (mode == 2 && lengthReads++ > 0) error("second length")
+        return value.length
+    }
+    override fun get(index: Int): Char {
+        trace += "G$index;"
+        val ch = value[index]
+        if (mode == 1 && index == 0) value += "z"
+        return ch
+    }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = value.substring(startIndex, endIndex)
+}
+
 private fun caseFindAnyOfAndFindLastAnyOfMatchKotlinRuntime() {
+    for (mode in 0..2) {
+        val observed = ForwardCharSearchObserved("abc", mode)
+        try { println(observed.indexOfAny(charArrayOf('x', 'z'), -1, false)) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(observed.trace)
+    }
+    val emptyNeedles = ForwardCharSearchObserved("abc", 0)
+    println(emptyNeedles.indexOfAny(charArrayOf(), -1, false))
+    println(emptyNeedles.trace)
     val text = "こんにちは世界こんにちは"
     val needles = listOf("世界", "こんにちは")
     checkTextOfficial(text.indexOfAny(charArrayOf('世', '界')), "5")
