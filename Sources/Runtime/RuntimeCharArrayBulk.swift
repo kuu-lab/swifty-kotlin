@@ -9,7 +9,7 @@
 // handles; anything outside the UTF-16 range is decoded through kk_unbox_char.
 
 @inline(__always)
-private func runtimeCharArrayUnit(_ raw: Int) -> UInt16 {
+func runtimeCharArrayUnit(_ raw: Int) -> UInt16 {
     if raw >= 0, raw <= 0xFFFF {
         return UInt16(raw)
     }

@@ -96,6 +96,20 @@ extension CollectionLiteralConstructionLoweringPass {
             return
         }
 
+        // The nullable receiver is part of a selected source extension's
+        // signature. The receiver's non-null collection representation cannot
+        // turn that ordinary iterator/listIterator call into a runtime bridge.
+        if callee == lookup.iteratorName || callee == lookup.listIteratorMemberName,
+           let symbol, let sema = ctx.sema,
+           sema.symbols.isSourceBackedSymbol(symbol),
+           !sema.symbols.isSyntheticStubSymbol(symbol),
+           let receiver = sema.symbols.functionSignature(for: symbol)?.receiverType,
+           sema.types.canHoldNull(receiver)
+        {
+            loweredBody.append(instruction)
+            return
+        }
+
         if rewriteArrayAndIteratorBridgeCall(
             symbol: symbol,
             callee: callee,

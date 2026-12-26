@@ -1,4 +1,3 @@
-import Std.Data.HashSet
 import Std.Data.HashSet.Lemmas
 
 section

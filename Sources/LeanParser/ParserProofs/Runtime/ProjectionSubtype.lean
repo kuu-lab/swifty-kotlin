@@ -1,4 +1,4 @@
-import ParserProofs.TypeRelationRules
+import SemaProofs.TypeRelationRules
 
 namespace ParserProofs.Runtime.ProjectionSubtype
 

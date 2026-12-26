@@ -100,12 +100,6 @@ public fun <T> Iterable<T>.toHashSet(): HashSet<T> {
     return result
 }
 
-@IgnorableReturnValue
-public fun <T, C : MutableCollection<in T>> Iterable<T>.toCollection(destination: C): C {
-    for (element in this) destination.add(element)
-    return destination
-}
-
 @Suppress("UNCHECKED_CAST")
 public inline fun <T, K, V> Iterable<T>.associate(transform: (T) -> Pair<K, V>): Map<K, V> {
     val result = mutableMapOf<K, V>()
@@ -134,25 +128,6 @@ public inline fun <T, K, V> Iterable<T>.associateBy(
 }
 
 @IgnorableReturnValue
-public inline fun <T, K, M : MutableMap<in K, in T>> Iterable<T>.associateByTo(
-    destination: M,
-    keySelector: (T) -> K
-): M {
-    for (element in this) destination.put(keySelector(element), element)
-    return destination
-}
-
-@IgnorableReturnValue
-public inline fun <T, K, V, M : MutableMap<in K, in V>> Iterable<T>.associateByTo(
-    destination: M,
-    keySelector: (T) -> K,
-    valueTransform: (T) -> V
-): M {
-    for (element in this) destination.put(keySelector(element), valueTransform(element))
-    return destination
-}
-
-@IgnorableReturnValue
 public inline fun <T, K, V, M : MutableMap<in K, in V>> Iterable<T>.associateTo(
     destination: M,
     transform: (T) -> Pair<K, V>
@@ -170,24 +145,6 @@ public inline fun <K, V> Iterable<K>.associateWith(valueSelector: (K) -> V): Map
     val result = mutableMapOf<K, V>()
     for (element in this) result[element] = valueSelector(element)
     return result as Map<K, V>
-}
-
-@SinceKotlin("1.3")
-@IgnorableReturnValue
-public inline fun <K, V, M : MutableMap<in K, in V>> Iterable<K>.associateWithTo(
-    destination: M,
-    valueSelector: (K) -> V
-): M {
-    for (element in this) destination.put(element, valueSelector(element))
-    return destination
-}
-
-public fun <T> Iterable<Iterable<T>>.flatten(): List<T> {
-    val result = mutableListOf<T>()
-    for (element in this) {
-        for (nestedElement in element) result.add(nestedElement)
-    }
-    return result
 }
 
 @Suppress("UNCHECKED_CAST")
@@ -225,45 +182,6 @@ public inline fun <T, K, V> Iterable<T>.groupBy(
         }
     }
     return result as Map<K, List<V>>
-}
-
-@IgnorableReturnValue
-public inline fun <T, K, M : MutableMap<in K, MutableList<T>>> Iterable<T>.groupByTo(
-    destination: M,
-    keySelector: (T) -> K
-): M {
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<T>()
-            bucket.add(element)
-            destination[key] = bucket
-        } else {
-            existing.add(element)
-        }
-    }
-    return destination
-}
-
-@IgnorableReturnValue
-public inline fun <T, K, V, M : MutableMap<in K, MutableList<V>>> Iterable<T>.groupByTo(
-    destination: M,
-    keySelector: (T) -> K,
-    valueTransform: (T) -> V
-): M {
-    for (element in this) {
-        val key = keySelector(element)
-        val existing = destination[key]
-        if (existing == null) {
-            val bucket = mutableListOf<V>()
-            bucket.add(valueTransform(element))
-            destination[key] = bucket
-        } else {
-            existing.add(valueTransform(element))
-        }
-    }
-    return destination
 }
 
 // KSP-974: Keep the Iterable and Sequence inner-result overloads distinct so
@@ -364,34 +282,6 @@ public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapIndexed
         if (currentIndex < 0) throw ArithmeticException("Index overflow has happened.")
         index += 1
         val nestedIterator = transform(currentIndex, element).iterator()
-        while (nestedIterator.hasNext()) destination.add(nestedIterator.next())
-    }
-    return destination
-}
-
-@IgnorableReturnValue
-public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapTo(
-    destination: C,
-    transform: (T) -> Iterable<R>
-): C {
-    for (element in this) {
-        val nestedIterator = transform(element).iterator()
-        while (nestedIterator.hasNext()) destination.add(nestedIterator.next())
-    }
-    return destination
-}
-
-@SinceKotlin("1.4")
-@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
-@OverloadResolutionByLambdaReturnType
-@kotlin.jvm.JvmName("flatMapSequenceTo")
-@IgnorableReturnValue
-public inline fun <T, R, C : MutableCollection<in R>> Iterable<T>.flatMapTo(
-    destination: C,
-    transform: (T) -> Sequence<R>
-): C {
-    for (element in this) {
-        val nestedIterator = transform(element).iterator()
         while (nestedIterator.hasNext()) destination.add(nestedIterator.next())
     }
     return destination
@@ -641,18 +531,6 @@ public inline fun <T, R> Iterable<T>.mapIndexed(transform: (Int, T) -> R): List<
     return result
 }
 
-public inline fun <T, R : Any> Iterable<T>.mapIndexedNotNull(transform: (Int, T) -> R?): List<R> {
-    val result = mutableListOf<R>()
-    var index = 0
-    for (element in this) {
-        if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        val transformed = transform(index, element)
-        if (transformed != null) result.add(transformed)
-        index += 1
-    }
-    return result
-}
-
 @IgnorableReturnValue
 public inline fun <T, R : Any, C : MutableCollection<in R>> Iterable<T>.mapIndexedNotNullTo(
     destination: C,
@@ -727,16 +605,6 @@ public inline fun <T> Iterable<T>.findLast(predicate: (T) -> Boolean): T? {
     return last
 }
 
-public inline fun <T> Iterable<T>.filterIndexed(predicate: (Int, T) -> Boolean): List<T> {
-    val result = mutableListOf<T>()
-    var index = 0
-    for (element in this) {
-        if (predicate(index, element)) result.add(element)
-        index++
-    }
-    return result
-}
-
 public inline fun <reified R> Iterable<*>.filterIsInstance(): List<R> {
     val destination = mutableListOf<R>()
     for (element in this) {
@@ -768,15 +636,6 @@ public fun <T : Any> Iterable<T?>.filterNotNull(): List<T> {
         if (element != null) result.add(element)
     }
     return result
-}
-
-public fun <C : MutableCollection<in T>, T : Any> Iterable<T?>.filterNotNullTo(
-    destination: C
-): C {
-    for (element in this) {
-        if (element != null) destination.add(element)
-    }
-    return destination
 }
 
 public inline fun <T> Iterable<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, List<T>> {
@@ -813,30 +672,6 @@ public inline fun <T> Iterable<T>.takeWhile(predicate: (T) -> Boolean): List<T> 
         result.add(element)
     }
     return result
-}
-
-public inline fun <S, T : S> Iterable<T>.reduceIndexed(operation: (index: Int, acc: S, T) -> S): S {
-    val iterator = iterator()
-    if (!iterator.hasNext()) throw UnsupportedOperationException("Empty collection can't be reduced.")
-    var accumulator: S = iterator.next()
-    var index = 1
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
-}
-
-public inline fun <S, T : S> Iterable<T>.reduceIndexedOrNull(operation: (index: Int, acc: S, T) -> S): S? {
-    val iterator = iterator()
-    if (!iterator.hasNext()) return null
-    var accumulator: S = iterator.next()
-    var index = 1
-    while (iterator.hasNext()) {
-        accumulator = operation(index, accumulator, iterator.next())
-        index += 1
-    }
-    return accumulator
 }
 
 public fun <T> Iterable<T>.single(): T {
@@ -1000,26 +835,6 @@ public inline fun <T, R : Any> Iterable<T>.firstNotNullOf(transform: (T) -> R?):
         if (result != null) return result
     }
     throw NoSuchElementException("No element of the collection was transformed to a non-null value.")
-}
-
-@Suppress("UNCHECKED_CAST")
-public fun <T : Any> Iterable<T?>.requireNoNulls(): Iterable<T> {
-    for (element in this) {
-        if (element == null) {
-            throw IllegalArgumentException("null element found in $this.")
-        }
-    }
-    return this as Iterable<T>
-}
-
-@Suppress("UNCHECKED_CAST")
-public fun <T : Any> List<T?>.requireNoNulls(): List<T> {
-    for (element in this) {
-        if (element == null) {
-            throw IllegalArgumentException("null element found in $this.")
-        }
-    }
-    return this as List<T>
 }
 
 // Kotlin 2.3.10 models joinTo's transform as a nullable function with a null
@@ -1444,17 +1259,6 @@ public fun <T : Comparable<T>> Iterable<T>.minOrNull(): T? {
 public inline fun <T, R> Iterable<T>.fold(initial: R, operation: (acc: R, T) -> R): R {
     var accumulator = initial
     for (element in this) accumulator = operation(accumulator, element)
-    return accumulator
-}
-
-public inline fun <T, R> Iterable<T>.foldIndexed(initial: R, operation: (index: Int, acc: R, T) -> R): R {
-    var index = 0
-    var accumulator = initial
-    for (element in this) {
-        if (index < 0) throw ArithmeticException("Index overflow has happened.")
-        accumulator = operation(index, accumulator, element)
-        index += 1
-    }
     return accumulator
 }
 
