@@ -74,7 +74,7 @@ enum JVMBuiltins {
             return p.bytes
         }
 
-        func declaration(_ name: String, flags: Int = 6, parameters: [(String, Int)] = [], parameterBounds: [Int: Data] = [:], supertypes: [Data] = [], functions: [Data] = [], properties: [Data] = [], constructor: [(String, Data)]? = nil, nestedClasses: [String] = [], companion: String? = nil) {
+        func declaration(_ name: String, flags: Int = 6, parameters: [(String, Int)] = [], parameterBounds: [Int: Data] = [:], supertypes: [Data] = [], functions: [Data] = [], properties: [Data] = [], constructor: [(String, Data)]? = nil, secondaryConstructors: [[(String, Data)]] = [], nestedClasses: [String] = [], companion: String? = nil) {
             var p = Proto(); p.int(1, flags); p.int(3, qualified(name))
             if let companion { p.int(4, index(companion)) }
             for (i, pair) in parameters.enumerated() {
@@ -82,8 +82,9 @@ enum JVMBuiltins {
             }
             for type in supertypes { p.data(6, type) }
             for nestedClass in nestedClasses { p.int(7, index(nestedClass)) }
-            if let constructor {
-                var c = Proto(); c.int(1, 6)
+            let constructors = (constructor.map { [(6, $0)] } ?? []) + secondaryConstructors.map { (22, $0) }
+            for (flags, constructor) in constructors {
+                var c = Proto(); c.int(1, flags)
                 for (name, type) in constructor {
                     var parameter = Proto()
                     parameter.int(2, index(name))
@@ -137,7 +138,13 @@ enum JVMBuiltins {
         // protected open Object.clone member exposed by Kotlin built-ins.
         root.declaration("kotlin/Cloneable", flags: 102, supertypes: [any],
                          functions: [root.function("clone", any, flags: 20)])
-        root.declaration("kotlin/Throwable", flags: 22, supertypes: [any], properties: [root.property("message", root.type("kotlin/String", nullable: true)), root.property("cause", root.type("kotlin/Throwable", nullable: true))])
+        let throwableMessage = root.type("kotlin/String", nullable: true)
+        let throwableCause = root.type("kotlin/Throwable", nullable: true)
+        root.declaration("kotlin/Throwable", flags: 22, supertypes: [any],
+                         properties: [root.property("message", throwableMessage, flags: 534, getterFlags: 22),
+                                      root.property("cause", throwableCause, flags: 534, getterFlags: 22)],
+                         constructor: [("message", throwableMessage), ("cause", throwableCause)],
+                         secondaryConstructors: [[("message", throwableMessage)], [("cause", throwableCause)], []])
         root.declaration("kotlin/Unit", flags: 326, supertypes: [any])
         root.declaration("kotlin/Comparable", flags: 102, parameters: [("T", 0)], supertypes: [any], functions: [root.function("compareTo", int, [("other", root.parameterType(0))], flags: 294)])
         let enumParameter = root.parameterType(0)
@@ -227,7 +234,8 @@ enum JVMBuiltins {
                 arrayFunctions.append(root.function("iterator", root.type("kotlin/collections/" + name + "Iterator"), flags: 262))
             }
             root.declaration("kotlin/" + name + "Array", supertypes: [any], functions: arrayFunctions,
-                             properties: [root.property("size", int)], constructor: [("size", int)])
+                             properties: [root.property("size", int)], constructor: [("size", int)],
+                             secondaryConstructors: [[("size", int), ("init", root.type("kotlin/Function1", [int, own]))]])
         }
         root.declaration("kotlin/CharSequence", flags: 102, supertypes: [any], functions: [root.function("get", root.type("kotlin/Char"), [("index", int)], flags: 294)], properties: [root.property("length", int)])
         let stringCompanion = try companion("String")

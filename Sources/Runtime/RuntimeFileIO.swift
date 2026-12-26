@@ -668,7 +668,6 @@ public func __kk_reader_read_range(
                 message: "offset=\(offset) length=\(length) size=\(array.count)"
             ))
         }
-        if length == 0 { return 0 }
         // Kotlin-source readers (StringReader, user `Reader` subclasses) dispatch
         // their own 3-arg implementation straight into the caller's buffer —
         // staging through this transient charSource would buffer up to 4096
@@ -682,6 +681,7 @@ public func __kk_reader_read_range(
                 outThrown: outThrown
             )
         }
+        if length == 0 { return 0 }
         var copied = 0
         while copied < length {
             let value = source.read()
@@ -765,7 +765,7 @@ public func __kk_string_writer_new_default() -> Int {
 public func __kk_string_writer_new(_ initialSize: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
         guard initialSize >= 0 else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "negative initial size"))
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Negative buffer size"))
         }
         return runtimeStringWriterNew(initialCapacity: initialSize)
     }
