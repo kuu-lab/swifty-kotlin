@@ -164,7 +164,6 @@ def group_checks(checks: list[LeanCheck], *, per_module: bool) -> list[CheckGrou
     groups: list[tuple[str, tuple[tuple[str, str], ...], dict[str, str], list[str]]] = []
     for check in checks:
         target_module = check.module if per_module else ""
-        placed = False
         for mod, env_pairs, oracle_map, filters in groups:
             if mod != target_module or env_pairs != check.env:
                 continue
@@ -173,9 +172,8 @@ def group_checks(checks: list[LeanCheck], *, per_module: bool) -> list[CheckGrou
             for fname, var in check.oracles:
                 oracle_map[var] = fname
             filters.append(check.test_filter)
-            placed = True
             break
-        if not placed:
+        else:
             oracle_map = {var: fname for fname, var in check.oracles}
             groups.append((target_module, check.env, oracle_map, [check.test_filter]))
     return [
@@ -220,7 +218,6 @@ def generate_oracles(
     work_dir: Path,
     skip_build: bool,
     base_env: dict[str, str],
-    selected_imports_only: bool = False,
 ) -> dict[str, Path]:
     if not formal_files:
         return {}
@@ -242,15 +239,13 @@ def generate_oracles(
     lake_bin = str(Path(lean_prefix) / "bin" / "lake")
 
     oracle_modules: list[str] = []
-    seen_mods: set[str] = set()
     formal_dir = repo_root / "Tests" / "Formal"
     if formal_dir.is_dir():
-        import_sources = (formal_dir / fname for fname in sorted(formal_files)) if selected_imports_only else sorted(formal_dir.glob("*.lean"))
-        for lean_file in import_sources:
-            for mod in parse_header_imports(str(lean_file)):
-                if mod.split(".", 1)[0] in LOCAL_ORACLE_MODULE_ROOTS and mod not in seen_mods:
-                    seen_mods.add(mod)
-                    oracle_modules.append(mod)
+        oracle_modules = list(dict.fromkeys(
+            mod for fname in sorted(formal_files)
+            for mod in parse_header_imports(str(formal_dir / fname))
+            if mod.split(".", 1)[0] in LOCAL_ORACLE_MODULE_ROOTS
+        ))
 
     build_cmd = [lake_bin, "build", *oracle_modules] if oracle_modules else [lake_bin, "build"]
     subprocess.run(build_cmd, cwd=lean_parser_dir, env=lean_env, check=True)
@@ -275,8 +270,22 @@ def generate_oracles(
 
 
 def verify_discovered_filters(
-    checks: list[LeanCheck], *, args: list[str], repo_root: Path, env: dict[str, str]
+    checks: list[LeanCheck], *, args: list[str], repo_root: Path, env: dict[str, str],
+    per_module: bool = False,
 ) -> bool:
+    # swiftbuild has per-target test products rather than a PackageTests
+    # bundle. List each selected product once, just as execution does below.
+    if per_module:
+        by_module: dict[str, list[LeanCheck]] = {}
+        for check in checks:
+            by_module.setdefault(check.module, []).append(check)
+        for module, module_checks in sorted(by_module.items()):
+            if not verify_discovered_filters(
+                module_checks, args=args, repo_root=repo_root,
+                env={**env, "SWIFT_TEST_PRODUCT": module},
+            ):
+                return False
+        return True
     # A combined filter can pass while an individual filter matches no tests.
     # Verify each original filter against the actual built test bundle.
     started = time.monotonic()
@@ -293,11 +302,8 @@ def verify_discovered_filters(
     if proc.returncode:
         return False
     tests = proc.stdout.splitlines()
-    missing = []
-    for check in checks:
-        pattern = re.compile(check.test_filter)
-        if not any(pattern.search(test) for test in tests):
-            missing.append(check.test_filter)
+    missing = [check.test_filter for check in checks
+               if not any(map(re.compile(check.test_filter).search, tests))]
     if missing:
         print("error: built test bundle does not cover these Lean regression filters:", file=sys.stderr)
         for test_filter in missing:
@@ -380,7 +386,9 @@ def main(argv: list[str] | None = None) -> int:
     if skip_build and not oracle_output and (
         verify_discovery or (scope == "ffi" and "KSWIFTK_CI_TEST_SOURCES_JSON" in env)
     ):
-        if not verify_discovered_filters(selected, args=args, repo_root=repo_root, env=env):
+        if not verify_discovered_filters(
+            selected, args=args, repo_root=repo_root, env=env, per_module=per_module
+        ):
             return 1
     needed_oracles = {fname for group in groups for fname, _ in group.oracles}
     if oracle_output or oracle_input:
@@ -394,8 +402,7 @@ def main(argv: list[str] | None = None) -> int:
         directory = Path(oracle_output)
         directory.mkdir(parents=True, exist_ok=False)
         generate_oracles(needed_oracles, repo_root=repo_root, lean_bin=lean_bin,
-                         work_dir=directory, skip_build=True, base_env=env,
-                         selected_imports_only=True)
+                         work_dir=directory, skip_build=True, base_env=env)
         (directory / "commit").write_text(head + "\n", encoding="utf-8")
         return 0
     if not skip_build:
@@ -427,14 +434,12 @@ def main(argv: list[str] | None = None) -> int:
                 work_dir=Path(tmp),
                 skip_build=skip_build,
                 base_env=env,
-                selected_imports_only=True,
             )
         for group in groups:
             label = f"{group.module or 'all'} ({len(group.filters)} checks)"
             print(f"check_lean: {label}", file=sys.stderr)
             run_env = env.copy()
-            for key, value in group.env:
-                run_env[key] = value
+            run_env.update(group.env)
             for fname, var in group.oracles:
                 run_env[var] = str(oracle_paths[fname])
             if per_module and group.module:

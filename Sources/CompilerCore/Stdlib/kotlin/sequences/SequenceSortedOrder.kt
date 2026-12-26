@@ -6,13 +6,3 @@
  */
 
 package kotlin.sequences
-
-import kotlin.collections.isSortedBySelector
-
-@SinceKotlin("2.4")
-public inline fun <T, R : Comparable<R>> Sequence<T>.isSortedBy(selector: (T) -> R?): Boolean =
-    iterator().isSortedBySelector(false, selector)
-
-@SinceKotlin("2.4")
-public inline fun <T, R : Comparable<R>> Sequence<T>.isSortedByDescending(selector: (T) -> R?): Boolean =
-    iterator().isSortedBySelector(true, selector)

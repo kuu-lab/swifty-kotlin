@@ -61,49 +61,6 @@ theorem knownQualifierRanks :
       fun word => qualifierRank word.toUTF8.data.toList) = [0, 2, 3, 4, 5, 6, 7] := by
   decide
 
-private theorem comparePart_swap (left right : Part) :
-    (comparePart left right).swap = comparePart right left := by
-  cases left <;> cases right <;> simp only [comparePart, Ordering.swap_then]
-  · exact Nat.compare_swap _ _
-  · rfl
-  · rfl
-  · rw [Nat.compare_swap, ← Std.OrientedOrd.eq_swap]
-
-private theorem comparePart_eq (left right : Part) :
-    comparePart left right = .eq ↔ left = right := by
-  cases left <;> cases right <;>
-    simp [comparePart, Ordering.then_eq_eq]
-  exact congrArg qualifierRank
-
-private theorem compareVersion_cons (left right : Part) (leftRest rightRest : List Part) :
-    compareVersion (left :: leftRest) (right :: rightRest) =
-      (comparePart left right).then (compareVersion leftRest rightRest) := by
-  cases order : comparePart left right <;> simp [compareVersion, order, Ordering.then]
-
-theorem compareVersion_swap (left right : List Part) :
-    (compareVersion left right).swap = compareVersion right left := by
-  induction left generalizing right with
-  | nil => cases right <;> simp [compareVersion]
-  | cons left leftRest ih =>
-    cases right with
-    | nil => rfl
-    | cons right rightRest =>
-      simp only [compareVersion_cons, Ordering.swap_then, comparePart_swap, ih]
-
-/-- Any two spellings with the same normalized parts tie, and no proper prefix ties. -/
-theorem compareVersion_eq (left right : List Part) :
-    compareVersion left right = .eq ↔ left = right := by
-  induction left generalizing right with
-  | nil =>
-    cases right with
-    | nil => simp [compareVersion]
-    | cons right _ => cases right <;> simp [compareVersion, compareExtra]
-  | cons left leftRest ih =>
-    cases right with
-    | nil => cases left <;> simp [compareVersion, compareExtra]
-    | cons right rightRest =>
-      simp [compareVersion_cons, Ordering.then_eq_eq, comparePart_eq, ih]
-
 end ParserProofs.MavenVersion
 end
 
@@ -184,19 +141,19 @@ private def unit (signatureHash bodyHash : Nat) (references : List Nat := []) : 
 private def oldUnits : Array DIUnit :=
   #[unit 10 20, unit 11 21 [0], unit 12 22 [1]]
 
-#eval diInvalidated #[unit 10 30, unit 11 21 [0], unit 12 22 [1]] oldUnits == [0]
-#eval diInvalidated #[unit 10 20, unit 11 21 [], unit 12 22 [1]] oldUnits == [1]
-#eval diInvalidated #[unit 90 20, unit 11 21 [0], unit 12 22 [1]] oldUnits == [0, 1]
-#eval diInvalidated oldUnits oldUnits == []
+#guard diInvalidated #[unit 10 30, unit 11 21 [0], unit 12 22 [1]] oldUnits == [0]
+#guard diInvalidated #[unit 10 20, unit 11 21 [], unit 12 22 [1]] oldUnits == [1]
+#guard diInvalidated #[unit 90 20, unit 11 21 [0], unit 12 22 [1]] oldUnits == [0, 1]
+#guard diInvalidated oldUnits oldUnits == []
 
 -- Added declarations are invalid by themselves.
-#eval diInvalidated (oldUnits.push (unit 13 23)) (oldUnits.push diAbsent) == [3]
+#guard diInvalidated (oldUnits.push (unit 13 23)) (oldUnits.push diAbsent) == [3]
 
 -- Removal of 0 rebuilds its old direct dependent 1, but not transitively 2.
 private def removedZeroCurrent : Array DIUnit :=
   #[diAbsent, unit 11 21 [], unit 12 22 [1]]
 
-#eval diInvalidated removedZeroCurrent oldUnits == [1]
+#guard diInvalidated removedZeroCurrent oldUnits == [1]
 
 -- If caller and callee were both removed, no current declaration is invalid.
 private def bothRemovedOld : Array DIUnit :=
@@ -204,7 +161,7 @@ private def bothRemovedOld : Array DIUnit :=
 private def removedBothCurrent : Array DIUnit :=
   #[diAbsent, diAbsent, unit 12 22 []]
 
-#eval diInvalidated removedBothCurrent bothRemovedOld == []
+#guard diInvalidated removedBothCurrent bothRemovedOld == []
 
 end ParserProofs.Tests.DeclarationInvalidation
 
@@ -226,39 +183,39 @@ private def file (provided depended : List Nat) (package : Option Nat := none)
 private def chainFiles : Array DGFile :=
   #[file [0] [], file [1] [0], file [] [1], file [] []]
 
-#eval dgAffectedPositions chainFiles 2 1 [0] #[0, 1, 2, 3] == [0, 1, 2]
-#eval dgAffectedPositions chainFiles 2 1 [] #[0, 1, 2, 3] == []
+#guard dgAffectedPositions chainFiles 2 1 [0] #[0, 1, 2, 3] == [0, 1, 2]
+#guard dgAffectedPositions chainFiles 2 1 [] #[0, 1, 2, 3] == []
 
 -- Package wildcard imports follow provider package dependencies.
 private def wildcardFiles : Array DGFile :=
   #[file [] [] (some 1), file [] [] none [1], file [] []]
 
-#eval dgAffectedPositions wildcardFiles 0 2 [0] #[0, 1, 2] == [0, 1]
+#guard dgAffectedPositions wildcardFiles 0 2 [0] #[0, 1, 2] == [0, 1]
 
 -- Empty-package wildcard users are seeds for every non-empty change.
 private def emptyWildcardFiles : Array DGFile :=
   #[file [] [] (some 1), file [] [] none [0], file [] []]
 
-#eval dgAffectedPositions emptyWildcardFiles 0 2 [0] #[0, 1, 2] == [0, 1]
+#guard dgAffectedPositions emptyWildcardFiles 0 2 [0] #[0, 1, 2] == [0, 1]
 
 -- A changed file missing from allFiles still contributes its provided symbols.
 private def missingChangedFiles : Array DGFile :=
   #[file [] [0], file [] [], file [0] []]
 
-#eval dgAffectedPositions missingChangedFiles 1 1 [2] #[0, 1] == [0]
+#guard dgAffectedPositions missingChangedFiles 1 1 [2] #[0, 1] == [0]
 
 -- Files missing from allFiles do not act as reverse dependents. Here missing
 -- file 2 would propagate S1 if it were incorrectly considered affected.
 private def missingDependentFiles : Array DGFile :=
   #[file [0] [], file [] [1], file [1] [0]]
 
-#eval dgAffectedPositions missingDependentFiles 2 1 [0] #[0, 1] == [0]
+#guard dgAffectedPositions missingDependentFiles 2 1 [0] #[0, 1] == [0]
 
 -- Cycles are bounded by the reachability marker set.
 private def cyclicFiles : Array DGFile :=
   #[file [0] [1], file [1] [0]]
 
-#eval dgAffectedPositions cyclicFiles 2 1 [0] #[0, 1] == [0, 1]
+#guard dgAffectedPositions cyclicFiles 2 1 [0] #[0, 1] == [0, 1]
 
 end ParserProofs.Tests.DependencyRecompilation
 

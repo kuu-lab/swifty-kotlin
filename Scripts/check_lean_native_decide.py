@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep explicit production Lean native decisions within the reviewed per-file budget."""
+"""Check production Lean proof hygiene and the reviewed native-decision budget."""
 
 import os
 from pathlib import Path, PurePosixPath
@@ -31,7 +31,7 @@ QUOTED = re.compile(r'(?:[^"\\]|\\[\s\S])*"')
 BLOCK_DELIMITER = re.compile(r"/-|-/")
 
 
-def code_tokens(source: str):
+def code_tokens(source: str, *, include_line_comments: bool = False):
     """Yield Lean tokens, treating literals as opaque and skipping nested comments."""
     offset, line = 0, 1
     while match := TOKEN.search(source, offset):
@@ -41,6 +41,8 @@ def code_tokens(source: str):
         if match[0] == "--":
             newline = source.find("\n", end)
             end = len(source) if newline == -1 else newline
+            if include_line_comments:
+                yield source[start:end], line
         elif match[0] == "/-":
             depth = 1
             while depth:
@@ -114,14 +116,33 @@ def native_decide_option(tokens: list[str], start: int) -> bool:
     return False
 
 
-def uses(path: Path) -> list[int]:
-    located = list(code_tokens(path.read_text(encoding="utf-8")))
+def native_decision_uses(located: list[tuple[str, int]]) -> list[int]:
     tokens = [token for token, _ in located]
     return [
         line for index, (token, line) in enumerate(located)
         if token == "native_decide"
         or (token == "decide" and native_decide_option(tokens, index + 1))
     ]
+
+
+def production_hygiene(located: list[tuple[str, int]]) -> list[tuple[int, str]]:
+    tokens = [token for token, _ in located]
+    violations = []
+    quoted_identifier = False
+    for index, (token, line) in enumerate(located):
+        if token == "«":
+            quoted_identifier = True
+        if token == "»":
+            quoted_identifier = False
+        if quoted_identifier:
+            continue
+        if token == "example":
+            violations.append((line, "production example; move concrete examples to TestSources/"))
+        elif token == "partial" and tokens[index + 1:index + 2] == ["def"]:
+            violations.append((line, "production partial def; use a terminating definition"))
+        elif token == "import" and tokens[index + 1:index + 2] == ["Std"] and tokens[index + 2:index + 3] != ["."]:
+            violations.append((line, "umbrella import Std; import only required submodules"))
+    return violations
 
 
 def read_baseline(root: Path) -> dict[Path, int]:
@@ -164,7 +185,10 @@ def check(root: Path) -> list[str]:
                 violations.append(f"{source / relative}: cannot check a symlinked proof source")
             elif path.is_file() and path.suffix == ".lean":
                 try:
-                    lines = uses(path)
+                    located = list(code_tokens(path.read_text(encoding="utf-8")))
+                    lines = native_decision_uses(located)
+                    for line, message in production_hygiene(located):
+                        violations.append(f"{source / relative}:{line}: {message}")
                 except (OSError, ValueError) as error:
                     violations.append(f"{source / relative}: {error}")
                     continue
@@ -186,7 +210,7 @@ def main() -> int:
     if violations:
         print("\n".join(violations), file=sys.stderr)
         return 1
-    print("Production Lean native decisions stay within its reviewed per-file budget.")
+    print("Production Lean proof hygiene and native-decision budget passed.")
     return 0
 
 

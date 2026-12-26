@@ -260,7 +260,7 @@ def run (input : Input) : Result :=
       ⟨0, #[]⟩
     else
       let bytes := (List.range count).map fun i =>
-        UInt8.ofNat ((values.getD (1 + i) 0).toNat % 256)
+        (values.getD (1 + i) 0).toUInt8
       let suffix := jhSuffix bytes
       if suffix.length != 7 then
         ⟨0, #[]⟩

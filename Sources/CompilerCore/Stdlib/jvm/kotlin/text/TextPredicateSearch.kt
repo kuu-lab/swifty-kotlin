@@ -332,3 +332,19 @@ inline fun CharSequence.indexOfLast(predicate: (Char) -> Boolean): Int { var i =
 inline fun CharSequence.single(predicate: (Char) -> Boolean): Char { var found = false; var result = ' '; for (c in this) { if (predicate(c)) { if (found) { throw IllegalArgumentException("Char sequence contains more than one matching element.") }; found = true; result = c } }; if (!found) { throw NoSuchElementException("Char sequence contains no character matching the predicate.") }; return result }
 
 inline fun CharSequence.singleOrNull(predicate: (Char) -> Boolean): Char? { var found = false; var result = ' '; for (c in this) { if (predicate(c)) { if (found) { return null }; found = true; result = c } }; if (!found) { return null }; return result }
+
+@SinceKotlin("1.5")
+@kotlin.internal.InlineOnly
+public inline fun <R : Any> CharSequence.firstNotNullOf(transform: (Char) -> R?): R {
+    return firstNotNullOfOrNull(transform) ?: throw NoSuchElementException("No element of the char sequence was transformed to a non-null value.")
+}
+
+@SinceKotlin("1.5")
+@kotlin.internal.InlineOnly
+public inline fun <R : Any> CharSequence.firstNotNullOfOrNull(transform: (Char) -> R?): R? {
+    for (element in this) {
+        val result = transform(element)
+        if (result != null) return result
+    }
+    return null
+}

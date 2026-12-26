@@ -13,15 +13,6 @@ public fun <T> Array<out T>.drop(n: Int): List<T> = asList().drop(n)
 
 public fun <T> Array<out T>.dropLast(n: Int): List<T> = asList().dropLast(n)
 
-// JVM `Array.slice` is `copyOfRange(start, endInclusive + 1).asList()`:
-// it materializes a copy (not a view) and its bounds errors come from the
-// copyOfRange checks.
-public fun <T> Array<out T>.slice(indices: IntRange): List<T> {
-    if (indices.isEmpty()) return emptyList()
-    @Suppress("UNCHECKED_CAST")
-    return (this as Array<T>).copyOfRange(indices.start, indices.endInclusive + 1).asList()
-}
-
 public fun <T> Array<out T>.elementAt(index: Int): T = this[index]
 
 public fun <T> Array<out T>.elementAtOrNull(index: Int): T? =

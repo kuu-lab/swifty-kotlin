@@ -889,3 +889,24 @@ theorem branchLoopCaptureSolverIsLeast (candidate : State branchLoopCaptureProgr
 end ParserProofs.Tests.CoroutineLiveness
 
 end
+
+section
+namespace ParserProofs.Tests.SharedFlowReachability
+
+open ParserProofs.FlowArgumentClosure
+
+-- Two root components, a cycle, duplicate seeds, and an unreachable vertex.
+#guard reachableNodes ⟨6, [4, 1, 4], #[[], [2], [1], [], [], []],
+    #[[], [], [], [], [3], []]⟩ == [1, 2, 3, 4]
+
+#guard reachableNodes ⟨3, [], #[[1], [2], []], #[]⟩ == []
+
+-- Even malformed direct model inputs skip out-of-bounds vertices.
+#guard reachableNodes ⟨3, [8, 1], #[[], [0, 9]], #[[], [2, 7]]⟩ ==
+    [0, 1, 2]
+
+#guard CoroutineReachability.reachableMask #[[1], [0], [], [2]] [3, 9] ==
+    #[false, false, true, true]
+
+end ParserProofs.Tests.SharedFlowReachability
+end
