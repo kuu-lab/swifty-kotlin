@@ -54,7 +54,7 @@ internal enum BundledStdlibTemplate {
             var types: [Int]
             var flags: UInt64
             var fileName: String?
-            var fileTypes: [String]
+            var fileTypes: [(name: String, position: Int)]
         }
         var parsed: [ParsedLine] = []
         var fileNamesSeen: Set<String> = []
@@ -83,7 +83,7 @@ internal enum BundledStdlibTemplate {
                 if !name.isEmpty { fileNamesSeen.insert(name) }
                 let typeNames = Array(arguments.dropFirst())
                 let pos = positions(for: typeNames)
-                parsed.append(ParsedLine(cls: 1, types: pos, flags: flags, fileName: name, fileTypes: typeNames))
+                parsed.append(ParsedLine(cls: 1, types: pos, flags: flags, fileName: name, fileTypes: zip(typeNames, pos).map { (name: $0.0, position: $0.1) }))
             case "header": parsed.append(ParsedLine(cls: 2, types: [], flags: 0, fileName: nil, fileTypes: []))
             case "body": parsed.append(ParsedLine(cls: 3, types: [], flags: 0, fileName: nil, fileTypes: []))
             case "only":
@@ -158,7 +158,7 @@ internal enum BundledStdlibTemplate {
             throw BundledStdlib.LoadError.templateExpansionFailed(path: path, reason: "line \(outcome.errorLine): \(reason)")
         }
         // Stamp the outputs using the plan roles/conditions.
-        var outputs: [(name: String, types: [String])] = []
+        var outputs: [(name: String, types: [(name: String, position: Int)])] = []
         var header: [String] = []
         var bodyLines: [(text: String, mask: UInt64, keeps: Bool)] = []
         for (index, line) in sourceLines.enumerated() {
@@ -175,14 +175,14 @@ internal enum BundledStdlibTemplate {
         let headerText = header.map { $0 + "\n" }.joined()
         let result = outputs.map { output -> (relativePath: String, contents: Data) in
             let bodies = output.types.map { type -> String in
-                guard let typePos = typePositions[type] else { return "" }
+                let typePos = type.position
                 var lines = bodyLines.compactMap { entry -> String? in
                     if entry.mask != 0 {
                         let inSet = entry.mask & (1 << UInt64(typePos)) != 0
                         if inSet != entry.keeps { return nil }
                     }
                     guard entry.text.utf8.contains(0x7b) else { return entry.text }
-                    return entry.text.replacingOccurrences(of: placeholder, with: type)
+                    return entry.text.replacingOccurrences(of: placeholder, with: type.name)
                 }
                 while lines.last == "" { lines.removeLast() }
                 return lines.joined(separator: "\n")

@@ -1,21 +1,6 @@
 import Dispatch
 import Foundation
 
-private let workerIDCounter = WorkerIDCounter()
-
-private final class WorkerIDCounter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var next: Int = 1
-
-    func nextID() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        let id = next
-        next += 1
-        return id
-    }
-}
-
 private let workerIDRegistry = WorkerIDRegistry()
 
 private final class WorkerIDRegistry: @unchecked Sendable {
@@ -28,7 +13,10 @@ private final class WorkerIDRegistry: @unchecked Sendable {
         if let existing = table[address] {
             return existing
         }
-        let newID = workerIDCounter.nextID()
+        // The append-only table already counts every assigned ID. The old
+        // counter performed a checked increment before returning, so keep
+        // the same overflow boundary rather than issuing Int.max.
+        let newID = (table.count + 2) - 1
         table[address] = newID
         return newID
     }

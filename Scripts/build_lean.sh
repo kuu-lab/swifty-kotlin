@@ -378,10 +378,15 @@ for index, src in enumerate(all_sources):
     obj_dir = bridge_dir if kind == "bridge" else ir_dir
     h = hashlib.sha256()
     h.update(f"{len(src)}:{src}\0".encode())
-    with open(src, "rb") as f:
-        src_bytes = f.read()
-    h.update(src_bytes)
-    if kind == "bridge":
+    if kind == "ir":
+        with open(src, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+    else:
+        # Bridge keys also need the source text to select referenced prototypes.
+        with open(src, "rb") as f:
+            src_bytes = f.read()
+        h.update(src_bytes)
         if prototypes is None:
             ffi_key = ffi_header
         else:

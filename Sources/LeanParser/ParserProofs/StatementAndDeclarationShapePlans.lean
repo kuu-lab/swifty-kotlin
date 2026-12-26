@@ -28,18 +28,14 @@ def skCandidate : Nat → SKKind
   | _ => .statement
 
 /-- Whether any child is a block node or an `(` token. -/
-def skHasParensOrBlock : List Nat → Bool
-  | [] => false
-  | b :: rest => (b % 2 == 1) || ((b / 2) % 2 == 1) || skHasParensOrBlock rest
+def skHasParensOrBlock (children : List Nat) : Bool :=
+  children.any fun b => b % 2 == 1 || (b / 2) % 2 == 1
 
 /-- Resolution over the child bit list. -/
 def skResolve (candidate : SKKind) (children : List Nat) : SKKind :=
   match candidate with
-  | .ifExpr | .whenExpr | .tryExpr => candidate
-  | .callExpr =>
-    if skHasParensOrBlock children then .callExpr
-    else .statement
-  | .statement => .statement
+  | .callExpr => if skHasParensOrBlock children then .callExpr else .statement
+  | _ => candidate
 
 /-- Full pipeline. -/
 def skClassify (leadClass : Nat) (children : List Nat) : SKKind :=
@@ -62,7 +58,8 @@ theorem skHasParensOrBlock_false (children : List Nat)
     have hrest : ∀ bits ∈ rest, bits % 2 = 0 ∧ (bits / 2) % 2 = 0 :=
       fun bits hb2 => h bits (List.mem_cons_of_mem b hb2)
     have ih' := ih hrest
-    simp [skHasParensOrBlock, hb.1, hb.2, ih']
+    simp [skHasParensOrBlock, hb.1, hb.2] at ih' ⊢
+    exact ih'
 
 /-- A call candidate without parens or a block collapses to statement. -/
 theorem sk_call_candidate_no_parens (children : List Nat)

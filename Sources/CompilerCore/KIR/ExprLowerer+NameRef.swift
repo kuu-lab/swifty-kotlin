@@ -1,6 +1,23 @@
 // swiftlint:disable file_length
 
 extension ExprLowerer {
+    private func materializeSmartcastedNameValue(
+        _ value: KIRExprID,
+        boundType: TypeID?,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID? {
+        driver.callLowerer.materializeSmartcastedValueClassValue(
+            value, boundType: boundType, sema: sema, arena: arena,
+            interner: interner, instructions: &instructions
+        ) ?? driver.callLowerer.materializeSmartcastedPrimitiveValue(
+            value, boundType: boundType, sema: sema, arena: arena,
+            instructions: &instructions
+        )
+    }
+
     func lowerNameRefExpr(
         name: InternedString,
         exprID: ExprID,
@@ -24,13 +41,9 @@ extension ExprLowerer {
            }) ?? true,
            let localValue = driver.ctx.localValue(for: paramSymbol)
         {
-            return driver.callLowerer.materializeSmartcastedValueClassValue(
+            return materializeSmartcastedNameValue(
                 localValue, boundType: boundType, sema: sema, arena: arena,
-                interner: interner,
-                instructions: &instructions
-            ) ?? driver.callLowerer.materializeSmartcastedPrimitiveValue(
-                localValue, boundType: boundType, sema: sema, arena: arena,
-                instructions: &instructions
+                interner: interner, instructions: &instructions
             ) ?? localValue
         }
         if name == thisID,
@@ -216,13 +229,9 @@ extension ExprLowerer {
                !driver.ctx.isMutableCaptureBoxed(symbol),
                let localValue = driver.ctx.localValue(for: symbol)
             {
-                return driver.callLowerer.materializeSmartcastedValueClassValue(
+                return materializeSmartcastedNameValue(
                     localValue, boundType: boundType, sema: sema, arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                ) ?? driver.callLowerer.materializeSmartcastedPrimitiveValue(
-                    localValue, boundType: boundType, sema: sema, arena: arena,
-                    instructions: &instructions
+                    interner: interner, instructions: &instructions
                 ) ?? localValue
             }
             let receiverExprID: KIRExprID
@@ -685,16 +694,9 @@ extension ExprLowerer {
                     return delegateValue
                 }
                 if let localValue = driver.ctx.localValue(for: symbol) {
-                    if let narrowed = driver.callLowerer.materializeSmartcastedValueClassValue(
+                    if let narrowed = materializeSmartcastedNameValue(
                         localValue, boundType: boundType, sema: sema, arena: arena,
-                        interner: interner,
-                        instructions: &instructions
-                    ) {
-                        return narrowed
-                    }
-                    if let narrowed = driver.callLowerer.materializeSmartcastedPrimitiveValue(
-                        localValue, boundType: boundType, sema: sema, arena: arena,
-                        instructions: &instructions
+                        interner: interner, instructions: &instructions
                     ) {
                         return narrowed
                     }
@@ -744,16 +746,9 @@ extension ExprLowerer {
                    instructions: &instructions
                )
             {
-                if let narrowed = driver.callLowerer.materializeSmartcastedValueClassValue(
+                if let narrowed = materializeSmartcastedNameValue(
                     loadedValue, boundType: boundType, sema: sema, arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                ) {
-                    return narrowed
-                }
-                if let narrowed = driver.callLowerer.materializeSmartcastedPrimitiveValue(
-                    loadedValue, boundType: boundType, sema: sema, arena: arena,
-                    instructions: &instructions
+                    interner: interner, instructions: &instructions
                 ) {
                     return narrowed
                 }
@@ -766,13 +761,9 @@ extension ExprLowerer {
                 symbol: symbol, sema: sema, arena: arena, interner: interner,
                 instructions: &instructions
             ) {
-                return driver.callLowerer.materializeSmartcastedValueClassValue(
+                return materializeSmartcastedNameValue(
                     delegateValue, boundType: boundType, sema: sema, arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                ) ?? driver.callLowerer.materializeSmartcastedPrimitiveValue(
-                    delegateValue, boundType: boundType, sema: sema, arena: arena,
-                    instructions: &instructions
+                    interner: interner, instructions: &instructions
                 ) ?? delegateValue
             }
             if let localValue = driver.ctx.localValue(for: symbol) {
@@ -783,16 +774,9 @@ extension ExprLowerer {
                 // primitive here so every downstream consumer (conversion
                 // callees, operator intrinsics, member calls) sees a raw
                 // value, not the box handle.
-                if let narrowed = driver.callLowerer.materializeSmartcastedValueClassValue(
+                if let narrowed = materializeSmartcastedNameValue(
                     localValue, boundType: boundType, sema: sema, arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                ) {
-                    return narrowed
-                }
-                if let narrowed = driver.callLowerer.materializeSmartcastedPrimitiveValue(
-                    localValue, boundType: boundType, sema: sema, arena: arena,
-                    instructions: &instructions
+                    interner: interner, instructions: &instructions
                 ) {
                     return narrowed
                 }
