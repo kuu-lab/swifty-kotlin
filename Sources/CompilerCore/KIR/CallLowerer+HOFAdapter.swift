@@ -327,13 +327,7 @@ extension CallLowerer {
                interner: interner,
                namePrefix: "kk_transform_result_adapter",
                symbolIDOffsetBase: -730_000,
-               erasedFunctionType: FunctionType(
-                   receiver: concreteFunctionType.receiver.map { _ in sema.types.anyType },
-                   params: concreteFunctionType.params.map { _ in sema.types.anyType },
-                   returnType: sema.types.anyType,
-                   isSuspend: concreteFunctionType.isSuspend,
-                   isCallableReference: concreteFunctionType.isCallableReference
-               )
+               erasedFunctionType: concreteFunctionType.erasedForCallableValueABI(to: sema.types.anyType)
            )
         {
             let adaptedExpr = arena.appendExpr(

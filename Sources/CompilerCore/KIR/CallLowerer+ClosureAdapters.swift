@@ -777,13 +777,7 @@ extension CallLowerer {
                 }).first else {
                     continue
                 }
-                functionType = FunctionType(
-                    receiver: concreteFunctionType.receiver.map { _ in sema.types.anyType },
-                    params: concreteFunctionType.params.map { _ in sema.types.anyType },
-                    returnType: sema.types.anyType,
-                    isSuspend: concreteFunctionType.isSuspend,
-                    isCallableReference: concreteFunctionType.isCallableReference
-                )
+                functionType = concreteFunctionType.erasedForCallableValueABI(to: sema.types.anyType)
                 identityCheckFunctionType = resolvedDeclaredParameterFunctionType(
                     parameterType: parameterType,
                     signature: signature,
@@ -1619,4 +1613,15 @@ extension CallLowerer {
         )
     }
 
+}
+
+extension FunctionType {
+    /// The existing erased callable-value adapter shape deliberately uses
+    /// default context receivers, nullability and throws information.
+    func erasedForCallableValueABI(to anyType: TypeID) -> FunctionType {
+        FunctionType(
+            receiver: receiver.map { _ in anyType }, params: params.map { _ in anyType },
+            returnType: anyType, isSuspend: isSuspend, isCallableReference: isCallableReference
+        )
+    }
 }
