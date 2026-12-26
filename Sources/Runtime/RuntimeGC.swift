@@ -883,7 +883,7 @@ private let runtimeGCDefaultMainThreadFinalizerBatchSize = 100
 private let runtimeGCDefaultMainThreadFinalizerMaxTimeInTaskNs = 10_000_000
 private let runtimeGCDefaultMainThreadFinalizerMinTimeBetweenTasksNs = 0
 
-private final class RuntimeGCTuningState: @unchecked Sendable {
+final class RuntimeGCTuningState: @unchecked Sendable {
     private let lock = NSLock()
     private var targetHeapBytes = runtimeGCDefaultTargetHeapBytes
     private var targetHeapUtilization = 0.5
@@ -895,87 +895,69 @@ private final class RuntimeGCTuningState: @unchecked Sendable {
     private var mainThreadFinalizerProcessorMaxTimeInTaskNs = runtimeGCDefaultMainThreadFinalizerMaxTimeInTaskNs
     private var mainThreadFinalizerProcessorMinTimeBetweenTasksNs = runtimeGCDefaultMainThreadFinalizerMinTimeBetweenTasksNs
 
-    func currentTargetHeapBytes() -> Int {
+    private func withLock<R>(_ body: () -> R) -> R {
         lock.lock()
         defer { lock.unlock() }
-        return targetHeapBytes
+        return body()
+    }
+
+    func currentTargetHeapBytes() -> Int {
+        withLock { targetHeapBytes }
     }
 
     func setTargetHeapBytes(_ value: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        targetHeapBytes = value
+        withLock { targetHeapBytes = value }
     }
 
     func currentTargetHeapUtilization() -> Double {
-        lock.lock()
-        defer { lock.unlock() }
-        return targetHeapUtilization
+        withLock { targetHeapUtilization }
     }
 
     func setTargetHeapUtilization(_ value: Double) {
-        lock.lock()
-        defer { lock.unlock() }
-        targetHeapUtilization = value
+        withLock { targetHeapUtilization = value }
     }
 
     func currentMaxHeapBytes() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return maxHeapBytes
+        withLock { maxHeapBytes }
     }
 
     func setMaxHeapBytes(_ value: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        maxHeapBytes = value
+        withLock { maxHeapBytes = value }
     }
 
     func reset() {
-        lock.lock()
-        defer { lock.unlock() }
-        targetHeapBytes = runtimeGCDefaultTargetHeapBytes
-        targetHeapUtilization = 0.5
-        maxHeapBytes = max(
-            runtimeGCDefaultTargetHeapBytes,
-            Int(clamping: ProcessInfo.processInfo.physicalMemory)
-        )
+        withLock {
+            targetHeapBytes = runtimeGCDefaultTargetHeapBytes
+            targetHeapUtilization = 0.5
+            maxHeapBytes = max(
+                runtimeGCDefaultTargetHeapBytes,
+                Int(clamping: ProcessInfo.processInfo.physicalMemory)
+            )
+        }
     }
 
     func currentMainThreadFinalizerProcessorBatchSize() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return mainThreadFinalizerProcessorBatchSize
+        withLock { mainThreadFinalizerProcessorBatchSize }
     }
 
     func setMainThreadFinalizerProcessorBatchSize(_ value: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        mainThreadFinalizerProcessorBatchSize = value
+        withLock { mainThreadFinalizerProcessorBatchSize = value }
     }
 
     func currentMainThreadFinalizerProcessorMaxTimeInTaskNs() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return mainThreadFinalizerProcessorMaxTimeInTaskNs
+        withLock { mainThreadFinalizerProcessorMaxTimeInTaskNs }
     }
 
     func setMainThreadFinalizerProcessorMaxTimeInTaskNs(_ value: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        mainThreadFinalizerProcessorMaxTimeInTaskNs = value
+        withLock { mainThreadFinalizerProcessorMaxTimeInTaskNs = value }
     }
 
     func currentMainThreadFinalizerProcessorMinTimeBetweenTasksNs() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return mainThreadFinalizerProcessorMinTimeBetweenTasksNs
+        withLock { mainThreadFinalizerProcessorMinTimeBetweenTasksNs }
     }
 
     func setMainThreadFinalizerProcessorMinTimeBetweenTasksNs(_ value: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        mainThreadFinalizerProcessorMinTimeBetweenTasksNs = value
+        withLock { mainThreadFinalizerProcessorMinTimeBetweenTasksNs = value }
     }
 }
 
