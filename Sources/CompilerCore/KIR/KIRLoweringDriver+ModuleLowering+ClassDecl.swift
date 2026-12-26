@@ -140,63 +140,34 @@ extension KIRLoweringDriver {
             else {
                 continue
             }
+            let name: InternedString
             switch decl {
-            case let .classDecl(nestedClass):
-                declIDs.append(contentsOf: synthesizeNominalReflectionInitializer(
-                    ownerSymbol: nestedSymbol,
-                    ownerName: nestedClass.name,
-                    ownerRange: nestedClass.range,
-                    shared: shared
-                ))
-                var deeper = nestedClass.nestedClasses + nestedClass.nestedObjects
-                if let companionDeclID = nestedClass.companionObject {
-                    deeper.append(companionDeclID)
-                }
-                lowerNestedClassConstructors(
-                    nestedDecls: deeper,
-                    shared: shared,
-                    compilationCtx: compilationCtx,
-                    declIDs: &declIDs
-                )
+            case let .classDecl(nestedClass): name = nestedClass.name
+            case let .objectDecl(nestedObject): name = nestedObject.name
+            case let .interfaceDecl(nestedInterface): name = nestedInterface.name
+            default: continue
+            }
 
+            declIDs.append(contentsOf: synthesizeNominalReflectionInitializer(
+                ownerSymbol: nestedSymbol,
+                ownerName: name,
+                ownerRange: decl.range,
+                shared: shared
+            ))
+            lowerNestedClassConstructors(
+                nestedDecls: decl.nestedNominalDecls,
+                shared: shared,
+                compilationCtx: compilationCtx,
+                declIDs: &declIDs
+            )
+
+            if case let .classDecl(nestedClass) = decl {
                 declIDs.append(contentsOf: synthesizeEnumConstructorPropertyHelperFunctions(
                     classDecl: nestedClass,
                     ownerSymbol: nestedSymbol,
                     shared: shared,
                     compilationCtx: compilationCtx
                 ))
-            case let .objectDecl(nestedObject):
-                declIDs.append(contentsOf: synthesizeNominalReflectionInitializer(
-                    ownerSymbol: nestedSymbol,
-                    ownerName: nestedObject.name,
-                    ownerRange: nestedObject.range,
-                    shared: shared
-                ))
-                lowerNestedClassConstructors(
-                    nestedDecls: nestedObject.nestedClasses + nestedObject.nestedObjects,
-                    shared: shared,
-                    compilationCtx: compilationCtx,
-                    declIDs: &declIDs
-                )
-            case let .interfaceDecl(nestedInterface):
-                declIDs.append(contentsOf: synthesizeNominalReflectionInitializer(
-                    ownerSymbol: nestedSymbol,
-                    ownerName: nestedInterface.name,
-                    ownerRange: nestedInterface.range,
-                    shared: shared
-                ))
-                var deeper = nestedInterface.nestedClasses + nestedInterface.nestedObjects
-                if let companionDeclID = nestedInterface.companionObject {
-                    deeper.append(companionDeclID)
-                }
-                lowerNestedClassConstructors(
-                    nestedDecls: deeper,
-                    shared: shared,
-                    compilationCtx: compilationCtx,
-                    declIDs: &declIDs
-                )
-            default:
-                break
             }
         }
     }
@@ -346,15 +317,15 @@ extension KIRLoweringDriver {
 
             for (target, label) in zip(dispatchTargets, branchLabels) {
                 body.append(.label(label))
-                let targetCalleeName: InternedString = if let externalLinkName = sema.symbols.externalLinkName(for: target.methodSymbol),
+                let targetCalleeName: InternedString = if let externalLinkName = sema.symbols.externalLinkName(for: target.symbol),
                                                           !externalLinkName.isEmpty
                 {
                     shared.interner.intern(externalLinkName)
                 } else {
-                    sema.symbols.symbol(target.methodSymbol)?.name ?? calleeName
+                    sema.symbols.symbol(target.symbol)?.name ?? calleeName
                 }
                 body.append(.call(
-                    symbol: target.methodSymbol,
+                    symbol: target.symbol,
                     callee: targetCalleeName,
                     arguments: [delegateResultID] + callArgExprs,
                     result: resultExprID,
@@ -626,10 +597,10 @@ extension KIRLoweringDriver {
         let callArgs = [delegateResultID] + accessorArguments
         for (target, label) in zip(dispatchTargets, branchLabels) {
             body.append(.label(label))
-            let targetCallee = sema.symbols.externalLinkName(for: target.accessorSymbol)
+            let targetCallee = sema.symbols.externalLinkName(for: target.symbol)
                 .map { interner.intern($0) } ?? accessorName
             body.append(.call(
-                symbol: target.accessorSymbol,
+                symbol: target.symbol,
                 callee: targetCallee,
                 arguments: callArgs,
                 result: resultExprID,
@@ -773,55 +744,20 @@ extension KIRLoweringDriver {
         }
     }
 
-    private struct ClassDelegationPropertyAccessorDispatchTarget {
-        let typeID: Int64
-        let accessorSymbol: SymbolID
-    }
-
     private func classDelegationPropertyAccessorDispatchTargets(
         interfaceSymbol: SymbolID,
         interfacePropertySymbol: SymbolID,
         accessorKind: PropertyAccessorKind,
         sema: SemaModule,
         interner: StringInterner
-    ) -> [ClassDelegationPropertyAccessorDispatchTarget] {
-        var targets: [ClassDelegationPropertyAccessorDispatchTarget] = []
-        var queue = sema.symbols.directSubtypes(of: interfaceSymbol)
-        var visited: Set<SymbolID> = []
-
-        while !queue.isEmpty {
-            let candidate = queue.removeFirst()
-            guard visited.insert(candidate).inserted,
-                  let candidateSymbol = sema.symbols.symbol(candidate)
-            else {
-                continue
-            }
-            queue.append(contentsOf: sema.symbols.directSubtypes(of: candidate))
-
-            guard candidateSymbol.kind == .class || candidateSymbol.kind == .object || candidateSymbol.kind == .enumClass,
-                  !candidateSymbol.flags.contains(.abstractType),
-                  let accessorSymbol = resolveClassDelegationDispatchPropertyAccessor(
-                      interfacePropertySymbol: interfacePropertySymbol,
-                      accessorKind: accessorKind,
-                      concreteTypeSymbol: candidate,
-                      sema: sema
-                  )
-            else {
-                continue
-            }
-
-            targets.append(ClassDelegationPropertyAccessorDispatchTarget(
-                typeID: RuntimeTypeCheckToken.stableNominalTypeID(
-                    symbol: candidate,
-                    sema: sema,
-                    interner: interner
-                ),
-                accessorSymbol: accessorSymbol
-            ))
-        }
-
-        return targets.sorted { lhs, rhs in
-            lhs.typeID < rhs.typeID
+    ) -> [ClassDelegationDispatchTarget] {
+        classDelegationDispatchTargets(interfaceSymbol: interfaceSymbol, sema: sema, interner: interner) { candidate in
+            resolveClassDelegationDispatchPropertyAccessor(
+                interfacePropertySymbol: interfacePropertySymbol,
+                accessorKind: accessorKind,
+                concreteTypeSymbol: candidate,
+                sema: sema
+            )
         }
     }
 
@@ -919,7 +855,7 @@ extension KIRLoweringDriver {
 
     private struct ClassDelegationDispatchTarget {
         let typeID: Int64
-        let methodSymbol: SymbolID
+        let symbol: SymbolID
     }
 
     private func classDelegationDispatchTargets(
@@ -927,6 +863,21 @@ extension KIRLoweringDriver {
         interfaceMethodSymbol: SymbolID,
         sema: SemaModule,
         interner: StringInterner
+    ) -> [ClassDelegationDispatchTarget] {
+        classDelegationDispatchTargets(interfaceSymbol: interfaceSymbol, sema: sema, interner: interner) { candidate in
+            resolveClassDelegationDispatchMethod(
+                interfaceMethodSymbol: interfaceMethodSymbol,
+                concreteTypeSymbol: candidate,
+                sema: sema
+            )
+        }
+    }
+
+    private func classDelegationDispatchTargets(
+        interfaceSymbol: SymbolID,
+        sema: SemaModule,
+        interner: StringInterner,
+        resolve: (SymbolID) -> SymbolID?
     ) -> [ClassDelegationDispatchTarget] {
         var targets: [ClassDelegationDispatchTarget] = []
         var queue = sema.symbols.directSubtypes(of: interfaceSymbol)
@@ -943,11 +894,7 @@ extension KIRLoweringDriver {
 
             guard candidateSymbol.kind == .class || candidateSymbol.kind == .object || candidateSymbol.kind == .enumClass,
                   !candidateSymbol.flags.contains(.abstractType),
-                  let methodSymbol = resolveClassDelegationDispatchMethod(
-                      interfaceMethodSymbol: interfaceMethodSymbol,
-                      concreteTypeSymbol: candidate,
-                      sema: sema
-                  )
+                  let symbol = resolve(candidate)
             else {
                 continue
             }
@@ -958,7 +905,7 @@ extension KIRLoweringDriver {
                     sema: sema,
                     interner: interner
                 ),
-                methodSymbol: methodSymbol
+                symbol: symbol
             ))
         }
 

@@ -29,18 +29,23 @@ requires both runtime stderr streams to be empty. Wasm compilation must not
 report zero-return stubs, even for XFAIL cases. Cases under compile_fail/ pass
 when both compilers reject them.
 
-Environment: KSWIFTC, KOTLINC, JAVA_BIN, DIFF_BACKEND (native|jvm|wasm),
+Environment: KSWIFTC, KOTLINC, JAVA_BIN, DIFF_BACKEND (native|jvm|wasm|wasm-js),
 DIFF_ENGINE (node|wasmtime), DIFF_NATIVE_STDLIB_MODE (artifact|source),
 DIFF_STDLIB_LIBRARY, DIFF_JVM_STDLIB_JAR,
 DIFF_WASM_STDLIB, DIFF_KSWIFTC_FLAGS, DIFF_STDLIB_COMPILE_TIMEOUT,
 DIFF_COMPILE_TIMEOUT, DIFF_RUN_TIMEOUT, DIFF_PARALLEL_NATIVE_COMPILE (0|1),
 KOTLINC_CLASSPATH,
 KOTLINC_COROUTINES_JAR.
+wasm-js is an opt-in no-stdlib, zero-argument Long export lane (Node only);
+use DIFF_WASM_JS_EXPORT: <function> and DIFF_SKIP_NATIVE. O0/O2 by default.
 USAGE
 }
 
 if [[ $# -eq 1 && "$1" == "--help" ]]; then usage; exit 0; fi
 if [[ $# -ne 1 ]]; then usage >&2; exit 1; fi
+if [[ "$DIFF_BACKEND" == wasm-js ]]; then
+  exec python3 "$SCRIPT_DIR/diff_wasm_js_exports.py" "$1"
+fi
 TARGET="$1"
 if [[ ! -f "$TARGET" && ! -d "$TARGET" ]]; then echo "Target does not exist: $TARGET" >&2; exit 1; fi
 case "$DIFF_BACKEND" in native|jvm|wasm) ;; *) echo "Invalid DIFF_BACKEND: $DIFF_BACKEND" >&2; exit 1 ;; esac

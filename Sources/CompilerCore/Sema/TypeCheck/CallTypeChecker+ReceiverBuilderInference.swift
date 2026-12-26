@@ -34,42 +34,11 @@ extension CallTypeChecker {
         ) else { return nil }
         let actual = sema.types.makeNonNullable(callSiteReceiver)
         let declared = sema.types.makeNonNullable(declaredReceiver)
-        let decomposed = ctx.resolver.decomposeSubtypeConstraint(
-            subtype: actual,
-            supertype: declared,
-            typeVarBySymbol: session.typeVarBySymbol,
-            typeSystem: sema.types,
-            blameRange: blameRange
+        return solvableBuilderReceiverConstraints(
+            actual: actual, declared: declared,
+            variables: session.typeVarBySymbol,
+            session: session, ctx: ctx, blameRange: blameRange
         )
-        guard let constraints = LeanParser.selectBuilderReceiverConstraints(
-            decomposed, variables: session.typeVarBySymbol, types: sema.types
-        ) else { return nil }
-
-        let proposedConstraints = session.constraints + constraints
-        let solution = ConstraintSolver().solve(
-            vars: ctx.resolver.usedTypeVariables(from: proposedConstraints),
-            constraints: proposedConstraints,
-            typeSystem: sema.types
-        )
-        guard solution.isSuccess else { return nil }
-        let resolvedActual = sema.types.substituteTypeParameters(
-            in: actual,
-            substitution: solution.substitution,
-            typeVarBySymbol: session.typeVarBySymbol
-        )
-        let resolvedDeclared = sema.types.substituteTypeParameters(
-            in: declared,
-            substitution: solution.substitution,
-            typeVarBySymbol: session.typeVarBySymbol
-        )
-        guard extensionSyntheticFallbackReceiverMatches(
-            callSiteReceiver: resolvedActual,
-            declaredReceiver: resolvedDeclared,
-            sema: sema
-        ) else {
-            return nil
-        }
-        return constraints
     }
 
     func deferredMemberExtensionReceiverConstraints(
@@ -119,6 +88,22 @@ extension CallTypeChecker {
             variables[symbol] = TypeVarID(rawValue: freshBase + freshIndex)
             freshIndex += 1
         }
+        return solvableBuilderReceiverConstraints(
+            actual: actual, declared: declared,
+            variables: variables,
+            session: session, ctx: ctx, blameRange: blameRange
+        )
+    }
+
+    private func solvableBuilderReceiverConstraints(
+        actual: TypeID,
+        declared: TypeID,
+        variables: [SymbolID: TypeVarID],
+        session: BuilderInferenceSession,
+        ctx: TypeInferenceContext,
+        blameRange: SourceRange?
+    ) -> [VariableConstraint]? {
+        let sema = ctx.sema
         let decomposed = ctx.resolver.decomposeSubtypeConstraint(
             subtype: actual,
             supertype: declared,

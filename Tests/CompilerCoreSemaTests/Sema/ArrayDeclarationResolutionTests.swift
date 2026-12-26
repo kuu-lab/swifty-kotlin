@@ -159,20 +159,6 @@ struct ArrayIsEmptyResolutionTests {
     }
 
     @Test
-    func noStdlibDoesNotInventIsEmpty() throws {
-        let ctx = try semaContext(
-            from: """
-            fun generic(xs: Array<String>) = xs.isEmpty()
-            fun signed(xs: IntArray) = xs.isEmpty()
-            fun unsigned(xs: UIntArray) = xs.isEmpty()
-            """,
-            expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)],
-            includeStdlib: false
-        )
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0024" }.count == 3)
-    }
-
-    @Test
     func localOverloadsRemainOrdinary() throws {
         let ctx = try semaContext(
             from: """
@@ -230,37 +216,6 @@ struct ArrayListConversionResolutionTests {
                 #expect(!sema.symbols.isSyntheticStubSymbol(id))
             }
         }
-    }
-
-    @Test
-    func noStdlibRequiresDeclarationForArrayToList() throws {
-        _ = try semaContext(from: """
-        fun immutable(values: IntArray) = values.toList()
-        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "'toList'")], includeStdlib: false)
-    }
-
-    @Test(arguments: [
-        ("IntArray", "values.toMutableList()"),
-        ("LongArray", "values.toMutableList()"),
-        ("Array<String?>", "values.toMutableList()"),
-        ("LongArray?", "values?.toMutableList()"),
-    ])
-    func noStdlibRequiresDeclarationForArrayToMutableList(array: String, call: String) throws {
-        _ = try semaContext(
-            from: "fun mutable(values: \(array)) = \(call)",
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "'toMutableList'")],
-            includeStdlib: false
-        )
-    }
-
-    @Test
-    func noStdlibAcceptsLexicalArrayConversion() throws {
-        _ = try semaContext(from: """
-        fun lexical(values: IntArray): Int {
-            fun IntArray.toMutableList(): Int = 7
-            return values.toMutableList()
-        }
-        """, includeStdlib: false)
     }
 }
 

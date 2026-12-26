@@ -187,6 +187,34 @@ struct LateinitIsInitializedLeanTests {
         )
     }
 
+    @Test func rejectsDelegatedLateinitPropertiesButKeepsOrdinaryDelegation() throws {
+        let delegate = """
+        import kotlin.reflect.KProperty
+        class Delegate {
+            operator fun getValue(thisRef: Any?, property: KProperty<*>): String = ""
+            operator fun setValue(thisRef: Any?, property: KProperty<*>, value: String) {}
+        }
+        """
+        _ = try semaContext(from: delegate + """
+
+        lateinit var top: String by Delegate()
+        class Owner {
+            lateinit var item: String by Delegate()
+        }
+        """, expecting: [
+            .error("KSWIFTK-SEMA-LATEINIT", containing: "not allowed on delegated properties", count: 2),
+        ], includeStdlib: false)
+
+        _ = try semaContext(from: delegate + """
+
+        var top: String by Delegate()
+        class Owner {
+            var item: String by Delegate()
+            lateinit var text: String
+        }
+        """, includeStdlib: false)
+    }
+
     @Test func distinguishesValueAndNonLateinitLiteralDiagnostics() throws {
         _ = try semaContext(
             from: """
@@ -202,6 +230,35 @@ struct LateinitIsInitializedLeanTests {
             ],
             includeStdlib: false
         )
+    }
+
+    @Test func rejectsDirectLateinitValueClassPropertiesWithoutRejectingReferenceOrGenericStorage() throws {
+        let marker = """
+        package kotlin.jvm
+        annotation class JvmInline
+        """
+        _ = try semaContext(from: [marker, """
+        import kotlin.jvm.JvmInline
+        @JvmInline value class Word(val value: Int)
+        @JvmInline value class Label(val value: String)
+        lateinit var top: Word
+        class Owner { lateinit var item: Label }
+        typealias Alias = Word
+        class Aliased { lateinit var item: Alias }
+        lateinit var nullable: Word?
+        """], expecting: [
+            .error("KSWIFTK-SEMA-LATEINIT", containing: "property types that are value classes", count: 4),
+            .error("KSWIFTK-SEMA-LATEINIT", containing: "property type must be non-null"),
+        ], includeStdlib: false)
+        _ = try semaContext(from: [marker, """
+        import kotlin.jvm.JvmInline
+        @JvmInline value class Word(val value: Int)
+        class Box(val value: Word)
+        lateinit var top: Box
+        class Owner<T: Any> { lateinit var item: T }
+        class Normal { lateinit var item: String }
+        class Generic<T: Word> { lateinit var item: T }
+        """], includeStdlib: false)
     }
 
     @Test func preservesOrdinaryMemberResolution() throws {
