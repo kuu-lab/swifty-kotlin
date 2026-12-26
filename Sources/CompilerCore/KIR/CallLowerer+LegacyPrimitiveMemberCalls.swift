@@ -116,11 +116,8 @@ extension CallLowerer {
             }
         }
 
-        let isRangePlusMinusReceiver = ["plus", "minus"].contains(calleeNameStr)
-            && (sema.bindings.isRangeExpr(receiverExpr)
-                || ControlFlowTypeChecker.isRangeExpression(receiverExpr, ast: ast))
         if !isSourceArithmeticExtension, !selectsUserNumericExtension, args.count == 1,
-           !isRangePlusMinusReceiver,
+           explicitFloatingOrCharArithmeticOp(calleeNameStr) == nil,
            shouldLowerPrimitiveInv(receiverExpr: receiverExpr, sema: sema, nullableReceiverAllowed: requireNonNullableReceiverForConstFold),
            isNumericPrimitiveOperand(args[0].expr, sema: sema)
         {
