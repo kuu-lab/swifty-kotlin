@@ -160,4 +160,29 @@ struct RangeGenericOverloadResolutionTests {
         ], includeStdlib: false)
     }
 
+    @Test
+    func bootstrapRangeReductionsRequireDeclarationsWhenNoRuntimeRouteExists() throws {
+        _ = try semaContext(from: """
+        fun reduceValues() = (1..3).reduce { acc, value -> acc + value }
+        fun reduceWithIndex() = (1..3).reduceIndexed { i, acc, value -> i + acc + value }
+        fun foldWithIndex() = (1..3).foldIndexed(0) { i, acc, value -> i + acc + value }
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 3)], includeStdlib: false)
+
+        _ = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class IntRange
+            fun IntRange.reduce(operation: (Int, Int) -> Int): Int = operation(1, 2)
+            fun IntRange.reduceIndexed(operation: (Int, Int, Int) -> Int): Int = operation(0, 1, 2)
+            fun IntRange.foldIndexed(initial: Int, operation: (Int, Int, Int) -> Int): Int =
+                operation(0, initial, 1)
+            """,
+            """
+            fun reduceValues(range: IntRange): Int = range.reduce { acc, value -> acc + value }
+            fun reduceWithIndex(range: IntRange): Int = range.reduceIndexed { i, acc, value -> i + acc + value }
+            fun foldWithIndex(range: IntRange): Int = range.foldIndexed(0) { i, acc, value -> i + acc + value }
+            """,
+        ], includeStdlib: false)
+    }
+
 }
