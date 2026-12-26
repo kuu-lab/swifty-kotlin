@@ -648,6 +648,45 @@ extension RuntimeStringArrayTests {
     }
 
     @Test
+    func testStringFormatRecognizesASCIISyntaxInsideGraphemeClusters() {
+        let argument = rawFromRuntimeString("abc")
+        let args = makeRuntimeArray([argument])
+        let cases: [(String, String)] = [
+            ("%%\u{0301}", "%\u{0301}"), ("%s\u{0301}", "abc\u{0301}"),
+            ("%1$s\u{0301}", "abc\u{0301}"), ("%-5s\u{0301}", "abc  \u{0301}"),
+            ("%.2s\u{0301}", "ab\u{0301}"), ("%n\u{0301}", "\n\u{0301}"),
+            ("before e\u{0301} %s after", "before e\u{0301} abc after"),
+            ("\u{0600}%s", "\u{0600}abc"), ("before \u{0600}%%", "before \u{0600}%"),
+            ("%1$s\u{0301}%1$s", "abc\u{0301}abc"),
+            ("%1$s\u{034F}", "abc\u{034F}"), ("%1$s\u{FE0F}", "abc\u{FE0F}"),
+            ("%s", "abc"), ("a\u{0301}", "a\u{0301}"), ("%%", "%"), ("%5s", "  abc"),
+        ]
+        for (template, expected) in cases {
+            var thrown = 0
+            let actual = flatStringReturnValue(template, intArg: args, using: __kk_string_format_flat, outThrown: &thrown)
+            #expect(thrown == 0)
+            #expect(Array(actual.utf16) == Array(expected.utf16))
+            thrown = 0
+            let localized = flatStringReturnValue(template, leadingIntArg: runtimeNullSentinelInt,
+                trailingIntArg: args, using: __kk_string_format_locale_flat, outThrown: &thrown)
+            #expect(thrown == 0)
+            #expect(Array(localized.utf16) == Array(expected.utf16))
+        }
+        expectFormatError("%\u{0301}", [argument], "UnknownFormatConversionException",
+                          expectedMessage: "Conversion = '\u{0301}'")
+        expectFormatError("%1\u{0301}s", [argument], "UnknownFormatConversionException",
+                          expectedMessage: "Conversion = '1'")
+        expectFormatError("%\r\n", [argument], "UnknownFormatConversionException",
+                          expectedMessage: "Conversion = '\r'")
+
+        // Preserve the intentional byte budget at literal grapheme boundaries,
+        // even when tokenization must split another ASCII-containing cluster.
+        let prefix = String(repeating: "x", count: runtimeFormatMaxOutputBudget - 2)
+        let limited = flatStringReturnValue(prefix + "a\u{0301}%s", intArg: args, using: __kk_string_format_flat)
+        #expect(Array(limited.utf8) == Array(prefix.utf8))
+    }
+
+    @Test
     func testStringFormatSupportsStringIntAndDoubleSpecifiers() {
         let args = makeRuntimeArray([
             rawFromRuntimeString("age"),

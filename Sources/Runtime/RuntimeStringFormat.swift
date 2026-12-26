@@ -374,7 +374,21 @@ private func runtimeFormatString(_ template: String, values arguments: [RuntimeV
     if template.utf8.count <= runtimeFormatMaxOutputBudget, !template.utf8.contains(0x25) {
         return template
     }
-    let characters = Array(template)
+    let originalCharacters = Array(template)
+    // Java Formatter recognizes its ASCII syntax at UTF-16 boundaries,
+    // even when an ASCII character belongs to a Swift grapheme cluster.
+    // Split only clusters containing ASCII; other clusters retain their
+    // existing parsing behavior.
+    func containsClusteredASCII(_ character: Character) -> Bool {
+        let scalars = character.unicodeScalars
+        return scalars.count > 1 && scalars.contains { $0.value < 0x80 }
+    }
+    let splitClusters = originalCharacters.contains(where: containsClusteredASCII)
+    let characters: [Character] = splitClusters
+        ? originalCharacters.flatMap { character in
+            containsClusteredASCII(character) ? character.unicodeScalars.map(Character.init) : [character]
+        }
+        : originalCharacters
     // Formatter validates the entire template before consuming any arguments.
     var validationCursor = 0
     while validationCursor < characters.count {
@@ -394,16 +408,28 @@ private func runtimeFormatString(_ template: String, values arguments: [RuntimeV
     var remainingBudget = runtimeFormatMaxOutputBudget
     var outputStopped = false
 
+    func appendLiteral(_ ch: Character) {
+        let byteCount = ch.utf8.count
+        if byteCount > remainingBudget { outputStopped = true }
+        if !outputStopped {
+            result.append(ch)
+            remainingBudget -= byteCount
+        }
+    }
+
     while cursor < characters.count {
         guard characters[cursor] == "%" else {
-            let ch = characters[cursor]
-            let byteCount = ch.utf8.count
-            if byteCount > remainingBudget { outputStopped = true }
-            if !outputStopped {
-                result.append(ch)
-                remainingBudget -= byteCount
+            if splitClusters {
+                // Re-form literal grapheme clusters for the existing UTF-8
+                // output budget; splitting format syntax must not split a
+                // literal grapheme just because the remaining budget is small.
+                let literalStart = cursor
+                while cursor < characters.count, characters[cursor] != "%" { cursor += 1 }
+                for ch in String(characters[literalStart ..< cursor]) { appendLiteral(ch) }
+            } else {
+                appendLiteral(characters[cursor])
+                cursor += 1
             }
-            cursor += 1
             continue
         }
 
