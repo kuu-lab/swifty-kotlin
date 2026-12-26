@@ -193,9 +193,19 @@ struct NativeEmitter {
             interner.intern("kk_array_set"),
             interner.intern("kk_coroutine_launcher_arg_set"),
         ]
+        var topLevelStringCallableRefThunkSymbols: Set<SymbolID> = []
+        var needsTopLevelNameRescan = false
         let lambdaSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
             guard case let .function(function) = declaration else { return nil }
-            guard interner.resolve(function.name).hasPrefix("kk_lambda_")
+            let name = interner.resolve(function.name)
+            // Nonempty names are immutable. If an ID is unresolved (or empty),
+            // retain the original later scan rather than snapshotting emptiness.
+            if name.isEmpty {
+                needsTopLevelNameRescan = true
+            } else if name.hasPrefix("kk_top_level_string_callable_ref_") {
+                topLevelStringCallableRefThunkSymbols.insert(function.symbol)
+            }
+            guard name.hasPrefix("kk_lambda_")
                 || symbols?.isAnonymousFunction(function.symbol, interner: interner) == true
             else { return nil }
             return function.symbol
@@ -204,14 +214,16 @@ struct NativeEmitter {
             guard case let .global(global) = declaration else { return nil }
             return global.symbol
         })
-        let topLevelStringCallableRefThunkSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
-            guard case let .function(function) = declaration,
-                  interner.resolve(function.name).hasPrefix("kk_top_level_string_callable_ref_")
-            else {
-                return nil
-            }
-            return function.symbol
-        })
+        if needsTopLevelNameRescan {
+            topLevelStringCallableRefThunkSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
+                guard case let .function(function) = declaration,
+                      interner.resolve(function.name).hasPrefix("kk_top_level_string_callable_ref_")
+                else {
+                    return nil
+                }
+                return function.symbol
+            })
+        }
         let anonymousFunctionSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
             guard case let .function(function) = declaration else { return nil }
             guard symbols?.isAnonymousFunction(function.symbol, interner: interner) == true
