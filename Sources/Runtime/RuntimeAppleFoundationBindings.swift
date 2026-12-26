@@ -199,9 +199,9 @@ private func runtimeFoundationCompressionAlgorithm(_ raw: Int) -> NSData.Compres
 }
 #endif
 
-@_cdecl("__kk_foundation_data_compressed")
-public func __kk_foundation_data_compressed(_ handle: Int, _ algorithm: Int,
-                                            _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+private func runtimeFoundationTransformCompressedData(
+    _ handle: Int, _ algorithm: Int, _ outThrown: UnsafeMutablePointer<Int>?, decompress: Bool
+) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
         guard let data = runtimeForeignResource(handle, as: NSData.self) else {
@@ -211,8 +211,12 @@ public func __kk_foundation_data_compressed(_ handle: Int, _ algorithm: Int,
             try throwFoundationFailure("Unknown NSDataCompressionAlgorithm")
         }
         do {
-            let compressed = try data.compressed(using: algorithm)
-            return kk_box_long_nonnull(runtimeForeignResourceCreate(compressed as NSData))
+            let transformed = if decompress {
+                try data.decompressed(using: algorithm)
+            } else {
+                try data.compressed(using: algorithm)
+            }
+            return kk_box_long_nonnull(runtimeForeignResourceCreate(transformed as NSData))
         } catch {
             return runtimeNullSentinelInt
         }
@@ -222,27 +226,16 @@ public func __kk_foundation_data_compressed(_ handle: Int, _ algorithm: Int,
     }
 }
 
+@_cdecl("__kk_foundation_data_compressed")
+public func __kk_foundation_data_compressed(_ handle: Int, _ algorithm: Int,
+                                            _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeFoundationTransformCompressedData(handle, algorithm, outThrown, decompress: false)
+}
+
 @_cdecl("__kk_foundation_data_decompressed")
 public func __kk_foundation_data_decompressed(_ handle: Int, _ algorithm: Int,
                                               _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        #if canImport(Darwin)
-        guard let data = runtimeForeignResource(handle, as: NSData.self) else {
-            try throwFoundationFailure("Invalid NSData")
-        }
-        guard let algorithm = runtimeFoundationCompressionAlgorithm(algorithm) else {
-            try throwFoundationFailure("Unknown NSDataCompressionAlgorithm")
-        }
-        do {
-            let decompressed = try data.decompressed(using: algorithm)
-            return kk_box_long_nonnull(runtimeForeignResourceCreate(decompressed as NSData))
-        } catch {
-            return runtimeNullSentinelInt
-        }
-        #else
-        try throwFoundationFailure("Apple Foundation requires Darwin")
-        #endif
-    }
+    runtimeFoundationTransformCompressedData(handle, algorithm, outThrown, decompress: true)
 }
 
 @_cdecl("__kk_foundation_string_data_using_encoding")

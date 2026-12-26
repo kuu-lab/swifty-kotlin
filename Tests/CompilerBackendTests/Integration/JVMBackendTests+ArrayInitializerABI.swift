@@ -38,6 +38,22 @@ extension JVMBackendTests {
         let expected = try String(contentsOf: fixtures.appendingPathComponent("array_constructor_reified_contracts_jvm.out"), encoding: .utf8)
         try withWorkspace { root in
             try runM11(source, expected: expected, mode: .jvmClass, root: root)
+
+            let fixture = "primitiveArrayConstructorMetadata.kt"
+            let ownFixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let fixtureSource = try String(contentsOf: ownFixtures.appendingPathComponent(fixture), encoding: .utf8)
+            let fixtureExpected = try String(contentsOf: ownFixtures.appendingPathComponent("primitiveArrayConstructorMetadata.out"), encoding: .utf8)
+            try fixtureSource.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let own = try ownStdlibLibrary().path
+            let external = root.appendingPathComponent("primitive-array-constructor.jar").path
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", own, fixture, "-d", external], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let run = try java(["-Xverify:all", "-cp", external + ":" + own, "PrimitiveArrayConstructorMetadataKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stderr.isEmpty)
+            #expect(run.stdout == fixtureExpected)
         }
     }
 
