@@ -384,6 +384,63 @@ private fun case_sequence_forEach_flatMap() {
 
     val result = sequenceOf(1, 2, 3).flatMap { sequenceOf(it, it * 10) }.toList()
     println(result)
+
+    for (failAt in listOf("none", "outer-h:1", "transform:1", "inner-init:0", "inner-h:0:0", "inner-n:0:0")) {
+        val trace = mutableListOf<String>()
+        var failed = false
+        val record: (String) -> Unit = { event ->
+            trace.add(event)
+            if (!failed && event == failAt) {
+                failed = true
+                throw IllegalStateException(event)
+            }
+        }
+        val source = Sequence {
+            record("outer-init")
+            object : Iterator<Int> {
+                var index = 0
+                override fun hasNext(): Boolean {
+                    record("outer-h:$index")
+                    return index < 3
+                }
+                override fun next(): Int {
+                    val current = index++
+                    record("outer-n:$current")
+                    return current
+                }
+            }
+        }
+        val transform: (Int) -> Sequence<String?> = { outer ->
+            record("transform:$outer")
+            Sequence {
+                record("inner-init:$outer")
+                object : Iterator<String?> {
+                    var index = 0
+                    override fun hasNext(): Boolean {
+                        record("inner-h:$outer:$index")
+                        return index < if (outer == 1) 0 else 2
+                    }
+                    override fun next(): String? {
+                        val current = index++
+                        record("inner-n:$outer:$current")
+                        return if (current == 0) null else "$outer:$current"
+                    }
+                }
+            }
+        }
+        val iterator = source.flatMap(transform).iterator()
+        for (op in "hhnhnnhhhnhnnhnh") {
+            try {
+                if (op == 'h') trace.add("has:${iterator.hasNext()}")
+                else trace.add("next:${iterator.next()}")
+            } catch (e: IllegalStateException) {
+                trace.add("failure:${e.message}")
+            } catch (_: NoSuchElementException) {
+                trace.add("end")
+            }
+        }
+        println(trace)
+    }
 }
 
 // Deliberately asymmetric equality exposes which operand owns Sequence.contains' comparison.
