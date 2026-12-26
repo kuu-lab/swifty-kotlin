@@ -106,20 +106,14 @@ extension CallLowerer {
                 hasClosureParam: callableInfo.hasClosureParam
             )
             finalArgs.append(fnPtrExpr)
-            let boxedCaptureArguments = makeBoxedCallableCaptureArguments(
+            let closureRaw = makeClosureRawOrBoxedArgument(
                 callableInfo: callableInfo,
                 sema: sema,
                 arena: arena,
                 interner: interner,
                 instructions: &instructions
             )
-            if let boxedCaptureArgument = boxedCaptureArguments.first {
-                finalArgs.append(boxedCaptureArgument)
-            } else {
-                let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                finalArgs.append(zeroExpr)
-            }
+            finalArgs.append(closureRaw)
         }
 
         return finalArgs
