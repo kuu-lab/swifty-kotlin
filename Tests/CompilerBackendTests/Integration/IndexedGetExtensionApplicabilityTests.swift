@@ -62,35 +62,4 @@ struct IndexedGetExtensionApplicabilityTests {
             }
         }
     }
-
-    @Test
-    func inapplicableMembersAllowOperatorExtensions() throws {
-        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let input = repository.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/indexed_get_extension_applicability.kt"
-        ).path
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-
-        let output = directory.appendingPathComponent("indexed-get").path
-        let options = CompilerOptions(
-            moduleName: "IndexedGetExtensionApplicability",
-            inputs: [input],
-            outputPath: output,
-            emit: .executable,
-            target: defaultTargetTriple(),
-            optLevel: .O0,
-            stdlibLibraryPath: try testStdlibArtifactPath(),
-            allowDefaultStdlibLibrary: true
-        )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
-
-        let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, "fromSource=\(false), O\(0): \(result.stderr)")
-        #expect(result.stderr.isEmpty, "fromSource=\(false), O\(0): \(result.stderr)")
-        #expect(result.stdout == "null\n)\n)\nnull\nnull\n)\nnull\n42\n9\n9\n9\n9\n9\n7\n11\n23\n33\n41\ntrue\n",
-                "fromSource=\(false), O\(0): \(result.stdout)")
-    }
 }

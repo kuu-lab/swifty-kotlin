@@ -19,27 +19,33 @@ package kotlin.text
 // window can occur (e.g. "hi".windowed(100, 1, true) is [2, 1], not just [2]) — matches real
 // kotlinc's `while (index in 0 until thisSize)` shape.
 
+private fun requireCharSequenceWindowSizeStep(size: Int, step: Int) {
+    if (size <= 0 || step <= 0) {
+        val message = if (size != step) {
+            "Both size $size and step $step must be greater than zero."
+        } else {
+            "size $size must be greater than zero."
+        }
+        throw IllegalArgumentException(message)
+    }
+}
+
 internal fun <R> CharSequence.kswiftkWindowedTransform(
     size: Int,
     step: Int = 1,
     partialWindows: Boolean = false,
     transform: (CharSequence) -> R
 ): List<R> {
-    require(size > 0) { "size must be positive, but was $size" }
-    require(step > 0) { "step must be positive, but was $step" }
+    requireCharSequenceWindowSizeStep(size, step)
     val length = this.length
     val result = ArrayList<R>()
     var index = 0
     while (index < length) {
-        val end = index + size
-        if (end > length) {
-            if (partialWindows) {
-                result.add(transform(this.subSequence(index, length)))
-            }
-        } else {
+        val end = clampedCharSequenceWindowEnd(index, length, size)
+        if (end - index == size || partialWindows) {
             result.add(transform(this.subSequence(index, end)))
         }
-        index += step
+        index = clampedCharSequenceWindowEnd(index, length, step)
     }
     return result
 }
@@ -51,58 +57,39 @@ private fun charSequenceWindow(source: CharSequence, start: Int, end: Int): Stri
     source.subSequence(start, end).toString()
 
 public fun CharSequence.chunked(size: Int): List<String> {
-    require(size > 0) { "size must be positive, but was $size" }
+    requireCharSequenceWindowSizeStep(size, size)
     val length = this.length
     val result = mutableListOf<String>()
     var index = 0
     while (index < length) {
-        val end = if (index + size < length) index + size else length
+        val end = clampedCharSequenceWindowEnd(index, length, size)
         result.add(charSequenceWindow(this, index, end))
-        index += size
+        index = end
     }
     return result
 }
 
 public fun <R> CharSequence.chunked(size: Int, transform: (CharSequence) -> R): List<R> {
-    require(size > 0) { "size $size must be greater than zero." }
+    requireCharSequenceWindowSizeStep(size, size)
     val length = this.length
     val result = ArrayList<R>()
     var index = 0
     while (index < length) {
-        val end = index + size
-        val coercedEnd = if (end < 0 || end > length) length else end
-        result.add(transform(this.subSequence(index, coercedEnd)))
-        index += size
+        val end = clampedCharSequenceWindowEnd(index, length, size)
+        result.add(transform(this.subSequence(index, end)))
+        index = end
     }
     return result
 }
 
-public fun CharSequence.chunkedSequence(size: Int): Sequence<String> {
-    require(size > 0) { "size must be positive, but was $size" }
-    val source = this
-    val length = source.length
-    return object : Sequence<String> {
-        override fun iterator(): Iterator<String> = object : Iterator<String> {
-            var index = 0
-
-            override fun hasNext(): Boolean = index < length
-
-            override fun next(): String {
-                if (!hasNext()) throw NoSuchElementException()
-                val end = if (index + size < length) index + size else length
-                val result = charSequenceWindow(source, index, end)
-                index += size
-                return result
-            }
-        }
-    }
-}
+public fun CharSequence.chunkedSequence(size: Int): Sequence<String> =
+    this.chunkedSequence(size) { it.toString() }
 
 public fun <R> CharSequence.chunkedSequence(
     size: Int,
     transform: (CharSequence) -> R
 ): Sequence<R> {
-    require(size > 0) { "size must be positive, but was $size" }
+    requireCharSequenceWindowSizeStep(size, size)
     val source = this
     val length = source.length
     return object : Sequence<R> {
@@ -113,9 +100,9 @@ public fun <R> CharSequence.chunkedSequence(
 
             override fun next(): R {
                 if (!hasNext()) throw NoSuchElementException()
-                val end = if (index + size < length) index + size else length
+                val end = clampedCharSequenceWindowEnd(index, length, size)
                 val result = transform(charSequenceWindow(source, index, end))
-                index += size
+                index = end
                 return result
             }
         }
@@ -127,17 +114,16 @@ public fun CharSequence.windowed(
     step: Int = 1,
     partialWindows: Boolean = false
 ): List<String> {
-    require(size > 0) { "size must be positive, but was $size" }
-    require(step > 0) { "step must be positive, but was $step" }
+    requireCharSequenceWindowSizeStep(size, step)
     val length = this.length
     val result = mutableListOf<String>()
     var index = 0
     while (index < length) {
-        val end = if (index + size < length) index + size else length
+        val end = clampedCharSequenceWindowEnd(index, length, size)
         if (end - index == size || partialWindows) {
             result.add(charSequenceWindow(this, index, end))
         }
-        index += step
+        index = clampedCharSequenceWindowEnd(index, length, step)
     }
     return result
 }
@@ -148,17 +134,16 @@ public fun <R> CharSequence.windowed(
     partialWindows: Boolean = false,
     transform: (CharSequence) -> R
 ): List<R> {
-    require(size > 0) { "size must be positive, but was $size" }
-    require(step > 0) { "step must be positive, but was $step" }
+    requireCharSequenceWindowSizeStep(size, step)
     val length = this.length
     val result = mutableListOf<R>()
     var index = 0
     while (index < length) {
-        val end = if (index + size < length) index + size else length
+        val end = clampedCharSequenceWindowEnd(index, length, size)
         if (end - index == size || partialWindows) {
             result.add(transform(charSequenceWindow(this, index, end)))
         }
-        index += step
+        index = clampedCharSequenceWindowEnd(index, length, step)
     }
     return result
 }
@@ -176,8 +161,7 @@ public fun <R> CharSequence.windowedSequence(
     partialWindows: Boolean = false,
     transform: (CharSequence) -> R
 ): Sequence<R> {
-    require(size > 0) { "size must be positive, but was $size" }
-    require(step > 0) { "step must be positive, but was $step" }
+    requireCharSequenceWindowSizeStep(size, step)
     val source = this
     val length = source.length
     return object : Sequence<R> {
@@ -186,16 +170,16 @@ public fun <R> CharSequence.windowedSequence(
 
             private fun hasWindow(): Boolean {
                 if (index >= length) return false
-                return partialWindows || index + size <= length
+                return partialWindows || size <= length - index
             }
 
             override fun hasNext(): Boolean = hasWindow()
 
             override fun next(): R {
                 if (!hasWindow()) throw NoSuchElementException()
-                val end = if (index + size < length) index + size else length
+                val end = clampedCharSequenceWindowEnd(index, length, size)
                 val result = transform(charSequenceWindow(source, index, end))
-                index += step
+                index = clampedCharSequenceWindowEnd(index, length, step)
                 return result
             }
         }
@@ -249,4 +233,11 @@ public fun <R> CharSequence.zipWithNext(transform: (Char, Char) -> R): List<R> {
         index++
     }
     return result
+}
+
+// The caller has checked a positive size/step and index < length.
+// Subtract first, so neither an oversized window nor a large next step wraps.
+private fun clampedCharSequenceWindowEnd(index: Int, length: Int, amount: Int): Int {
+    val remaining = length - index
+    return index + if (amount < remaining) amount else remaining
 }

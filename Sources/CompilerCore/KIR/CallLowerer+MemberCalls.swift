@@ -386,7 +386,12 @@ extension CallLowerer {
             )
         }()
         if isFlowReceiver, !hasBundledFlowDeclaration {
-            if callee == "transform", args.count == 1 {
+            if callee == "transform", args.count == 1,
+               !(sema.bindings.callBindings[exprID].map { binding in
+                   sema.symbols.isSourceBackedSymbol(binding.chosenCallee)
+                       && !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee)
+               } ?? false)
+            {
                 let boundType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
                 let result = arena.appendTemporary(type: boundType
                 )
