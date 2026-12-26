@@ -1,6 +1,6 @@
 import ParserProofs.JVMClassfile
-import ParserProofs.JVMConstantToReified
-import Batteries.Data.List.Basic
+import BackendProofs.JVMConstantToReified
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -87,24 +87,22 @@ structure ScanResult where
 def u64LE (value : Nat) : List UInt8 :=
   ((List.range 8).map fun index => UInt8.ofNat ((value / 256 ^ index) % 256))
 
-def readU64LE (bytes : List UInt8) : Option (Nat × List UInt8) :=
-  let head := bytes.take 8
-  if head.length != 8 then
-    none
-  else
-    let value := head.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0
-    some (value, bytes.drop 8)
+def readU64LE (bytes : List UInt8) : Option (Nat × List UInt8) := do
+  let (value, next) ← DescriptionTransport.readU64 (bytes.take 8).toByteArray 0
+  some (value, bytes.drop next)
 
-def parseEntries : Nat → List UInt8 → Option (List PoolEntry × List UInt8)
-  | 0, rest => some ([], rest)
-  | count + 1, rest => do
-    let (length, afterLength) ← readU64LE rest
-    let entry := afterLength.take length
-    if entry.length != length then
-      none
-    else do
-      let (entries, final) ← parseEntries count (afterLength.drop length)
-      some (entry :: entries, final)
+private def readEntry (bytes : ByteArray) (pos : Nat) : Option (PoolEntry × Nat) := do
+  let (length, start) ← DescriptionTransport.readU64 bytes pos
+  let stop := start + length
+  if stop ≤ bytes.size then
+    some ((bytes.extract start stop).toList, stop)
+  else
+    none
+
+def parseEntries (count : Nat) (bytes : List UInt8) : Option (List PoolEntry × List UInt8) := do
+  if count == 0 then return ([], bytes)
+  let (entries, finish) ← DescriptionTransport.readMany (readEntry bytes.toByteArray) count 0
+  some (entries, bytes.drop finish)
 
 def encodeEntry : PoolEntry × Bool → List UInt8
   | (entry, indexed) =>
@@ -121,20 +119,15 @@ def packChunk (chunk : List UInt8) : UInt64 :=
   UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
 
 def packOutput (bytes : List UInt8) : Array UInt64 :=
-  let packed := ((bytes.toChunks 8).map packChunk).toArray
-  #[UInt64.ofNat bytes.length] ++ packed
+  DescriptionTransport.packByteArray bytes.toByteArray
 
 -- @describe word ParserProofs.Runtime.JVMConstantPoolSeeding.run
 def run (input : ScanInput) : ScanResult :=
-  let bytes := input.bytes.toList
-  let encoded :=
-    match readU64LE bytes with
-    | some (count, rest) =>
-      match parseEntries count rest with
-      | some (entries, _) => encodePlan (seedPlan entries)
-      | none => encodePlan none
-    | none => encodePlan none
-  ⟨packOutput encoded⟩
+  let entries : Option (List PoolEntry) := do
+    let (count, next) ← DescriptionTransport.readU64 input.bytes 0
+    let (entries, _) ← DescriptionTransport.readMany (readEntry input.bytes) count next
+    return entries
+  ⟨packOutput (encodePlan (entries.bind seedPlan))⟩
 
 end ParserProofs.Runtime.JVMConstantPoolSeeding
 

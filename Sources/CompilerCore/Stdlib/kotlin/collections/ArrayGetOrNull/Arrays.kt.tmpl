@@ -1,0 +1,10 @@
+//@ file Arrays Int Long Byte Short Char Boolean Float Double
+//@ header
+package kotlin.collections
+
+public fun <T> Array<out T>.getOrNull(index: Int): T? =
+    if (index >= 0 && index < size) this[index] else null
+
+//@ body
+public fun {{T}}Array.getOrNull(index: Int): {{T}}? =
+    if (index >= 0 && index < size) this[index] else null

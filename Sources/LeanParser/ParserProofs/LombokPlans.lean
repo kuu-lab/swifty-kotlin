@@ -28,15 +28,12 @@ def lowerFirst (text : String) : String :=
   | [] => text
   | first :: rest => String.ofList (lowerScalars first ++ rest)
 
-def startsWithChars (pfx value : List Char) : Bool :=
-  pfx.length <= value.length && value.take pfx.length == pfx
-
 def dropUnderscores : List Char → List Char
   | '_' :: rest => dropUnderscores rest
   | chars => chars
 
 def stripMatchingPrefix (name pfx : List Char) : Option String :=
-  if pfx == [] || !startsWithChars pfx name then
+  if pfx == [] || !pfx.isPrefixOf name then
     none
   else
     let remainder := name.drop pfx.length
@@ -72,54 +69,6 @@ def makeGetterName (baseName : String) (isBoolean fluent noIsPrefix : Bool) : St
 
 def makeSetterName (baseName : String) (fluent : Bool) : String :=
   if fluent then baseName else String.ofList ("set".toList ++ (upperFirst baseName).toList)
-
-def accessorNames (input : AccessorInput) : String × String :=
-  let baseName := stripPrefixes input.propertyName input.prefixes
-  (makeGetterName baseName input.isBoolean input.fluent input.noIsPrefix,
-   makeSetterName baseName input.fluent)
-
-def readU64 (bytes : List UInt8) (pos : Nat) : Option (Nat × Nat) :=
-  if pos + 8 <= bytes.length then
-    let value := ((bytes.drop pos).take 8).zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0
-    some (value, pos + 8)
-  else
-    none
-
-def byteArrayOf (bytes : List UInt8) : ByteArray :=
-  bytes.toByteArray
-
-def stringOfBytes (bytes : List UInt8) : Option String :=
-  String.fromUTF8? (byteArrayOf bytes)
-
-def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) := do
-  let (count, afterLength) ← readU64 bytes pos
-  if afterLength + count <= bytes.length then do
-    let text ← stringOfBytes ((bytes.drop afterLength).take count)
-    some (text, afterLength + count)
-  else
-    none
-
-def readPrefixes (bytes : List UInt8) (pos : Nat) : Nat → Option (List String × Nat)
-  | 0 => some ([], pos)
-  | count + 1 => do
-    let (pfx, next) ← readString bytes pos
-    let (prefixes, finish) ← readPrefixes bytes next count
-    some (pfx :: prefixes, finish)
-
-def readBool (bytes : List UInt8) (pos : Nat) : Option (Bool × Nat) :=
-  if pos < bytes.length then some (bytes.getD pos 0 != 0, pos + 1) else none
-
-def parseInput (bytes : List UInt8) : Option AccessorInput := do
-  let (propertyName, afterName) ← readString bytes 0
-  let (prefixCount, afterCount) ← readU64 bytes afterName
-  let (prefixes, afterPrefixes) ← readPrefixes bytes afterCount prefixCount
-  let (isBoolean, afterBoolean) ← readBool bytes afterPrefixes
-  let (fluent, afterFluent) ← readBool bytes afterBoolean
-  let (noIsPrefix, finish) ← readBool bytes afterFluent
-  if finish == bytes.length then
-    some ⟨propertyName, prefixes, isBoolean, fluent, noIsPrefix⟩
-  else
-    none
 
 theorem overlapping_prefixes_use_first_success
     (name pfx : String) (rest : List String) (stripped : String)
