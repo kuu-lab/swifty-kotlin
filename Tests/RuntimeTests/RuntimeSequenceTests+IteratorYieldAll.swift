@@ -101,6 +101,56 @@ extension RuntimeSequenceTests {
         #expect(thrown == 0)
     }
 
+    @Test(arguments: [false, true])
+    func iteratorBuilderYieldResumesBeforeDeliveringFailure(usesCPS: Bool) {
+        let legacy: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { builder, thrown in
+            let failure = runtimeAllocateIllegalArgumentException(message: "after yield")
+            let root = RuntimeGCRootedValue(failure)
+            defer { withExtendedLifetime(root) {} }
+            let result = __kk_iterator_builder_yield(builder, failure)
+            thrown?.pointee = result == 0 ? failure
+                : runtimeAllocateIllegalStateException(message: "legacy yield result")
+            return 0
+        }
+        let cps: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { continuation, thrown in
+            let failure = Int(kk_coroutine_launcher_arg_get(continuation, 0))
+            let builder = Int(kk_coroutine_launcher_arg_get(continuation, 1))
+            switch kk_coroutine_state_enter(continuation, 734_409) {
+            case 0:
+                _ = kk_coroutine_state_set_label(continuation, 1)
+                let result = __kk_iterator_builder_yield(builder, failure)
+                if result == Int(bitPattern: kk_coroutine_suspended()) { return result }
+                thrown?.pointee = runtimeAllocateIllegalStateException(message: "CPS yield result")
+                return 0
+            default:
+                thrown?.pointee = failure
+                return 0
+            }
+        }
+        let failure = runtimeAllocateIllegalArgumentException(message: "after yield")
+        let root = RuntimeGCRootedValue(failure)
+        defer { withExtendedLifetime(root) {} }
+        let iterator = usesCPS
+            ? __kk_iterator_builder_build_coro(unsafeBitCast(cps, to: Int.self), 734_409, failure)
+            : __kk_iterator_builder_build(unsafeBitCast(legacy, to: Int.self))
+        var thrown = failure
+        #expect(kk_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_iterator_hasNext(iterator, &thrown) == 1)
+        #expect(thrown == 0)
+        let value = kk_iterator_next(iterator, &thrown)
+        let valueRoot = RuntimeGCRootedValue(value)
+        defer { withExtendedLifetime(valueRoot) {} }
+        #expect(runtimeThrowableBox(from: value)?.message == "after yield")
+        if usesCPS { #expect(value == failure) }
+        #expect(thrown == 0)
+        #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(thrown == value)
+        #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
+        #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalStateException")
+    }
+
     @Test
     func iteratorYieldAllCPSKeepsNestedIteratorLazyAndPropagatesFailure() throws {
         let inner: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { builder, thrown in
