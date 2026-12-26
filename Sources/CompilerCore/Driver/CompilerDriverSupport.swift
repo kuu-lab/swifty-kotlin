@@ -290,14 +290,15 @@ public struct FileFingerprint: Equatable, Codable {
 
     static func sha256Hex(_ data: Data) -> String {
         let bytes = sha256Bytes(data)
-        let hexChars: [Character] = Array("0123456789abcdef")
-        var out = String()
-        out.reserveCapacity(bytes.count * 2)
+        var output = [UInt8]()
+        output.reserveCapacity(bytes.count * 2)
         for byte in bytes {
-            out.append(hexChars[Int(byte >> 4)])
-            out.append(hexChars[Int(byte & 0x0F)])
+            let high = byte >> 4
+            let low = byte & 0x0F
+            output.append(high < 10 ? high + 48 : high + 87)
+            output.append(low < 10 ? low + 48 : low + 87)
         }
-        return out
+        return String(decoding: output, as: UTF8.self)
     }
 
     static func sha256Bytes(_ data: Data) -> [UInt8] {
