@@ -256,6 +256,14 @@ private def overrideInput : List UInt8 :=
 
 example : canonicalQualifierKey overrideInput = some (bytes "LQa=I2,z=I3") := by decide +kernel
 
+-- Canonical key order is UTF-8 byte order, including prefixes and high bytes.
+private def orderInput : List UInt8 :=
+  ann "LQ" (intElement "é" 1 ++ intElement "aa" 2 ++ intElement "a" 3 ++ intElement "z" 4) 4
+
+example : canonicalQualifierKey orderInput = some (bytes "LQa=I3,aa=I2,z=I4,é=I1") := by decide +kernel
+example : canonicalQualifierKey (orderInput ++ [0]) = none := by decide +kernel
+
+
 theorem array_order_is_preserved :
     text (encodeValue (.array [.int 1, .int 2])) = "[I1,I2]" ∧
     text (encodeValue (.array [.int 2, .int 1])) = "[I2,I1]" := by

@@ -1,6 +1,6 @@
 import ParserProofs.Runtime.FrontendDeclarationsRuntime
 import ParserProofs.FrontendDeclarations
-import ParserProofs.DeclarationValidationPlans
+import ParserProofs.StatementAndDeclarationShapePlans
 
 section
 

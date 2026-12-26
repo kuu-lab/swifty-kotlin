@@ -16,6 +16,7 @@ extension CallLowerer {
         "kk_sequence_reduceRightIndexed", "kk_sequence_reduceRightOrNull",
         "kk_sequence_reduceRight", "kk_sequence_reduce",
         "kk_sequence_reduceRightIndexedOrNull",
+        "kk_sequence_none",
     ]
 
     func lowerLegacySequenceIterableSingleArgFallback(
@@ -38,6 +39,17 @@ extension CallLowerer {
         let useIterableRuntimeForCollectionFallback = (sema.bindings.isCollectionExpr(receiverExpr)
                 || isIterableOrCollectionInterfaceType(nonNullReceiverType, sema: sema, interner: interner))
             && !isConcreteCollectionLikeType(nonNullReceiverType, sema: sema, interner: interner)
+        // A real Sequence (including a Sequence-bounded type parameter)
+        // cannot use the Iterable-only right reduction compatibility ABI.
+        if useSequenceRuntimeForCollectionFallback
+            || isSequenceBoundTypeParameterType(nonNullReceiverType, sema: sema, interner: interner),
+           rightReductionCompatibilityRuntimeCallee(
+               memberName: calleeName, sourceArgumentCount: args.count,
+               isSequenceReceiver: false, interner: interner
+           ) != nil
+        {
+            return nil
+        }
         if useSequenceRuntimeForCollectionFallback || useIterableRuntimeForCollectionFallback {
             let runtimeCallee: String?
             switch interner.resolve(calleeName) {
