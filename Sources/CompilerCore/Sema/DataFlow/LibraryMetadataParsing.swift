@@ -354,21 +354,15 @@ extension DataFlowSemaPhase {
                 range: nil
             )
         }
-        var valueParameterIsVararg = Array(repeating: false, count: functionType.params.count)
-        for index in record.valueParameterIsVararg.indices where index < valueParameterIsVararg.count {
-            valueParameterIsVararg[index] = record.valueParameterIsVararg[index]
+        func padded(_ mask: [Bool], with fill: Bool) -> [Bool] {
+            functionType.params.indices.map { mask.indices.contains($0) ? mask[$0] : fill }
         }
-        var valueParameterHasDefaultValues = Array(repeating: false, count: functionType.params.count)
-        for index in record.valueParameterHasDefaultValues.indices where index < valueParameterHasDefaultValues.count {
-            valueParameterHasDefaultValues[index] = record.valueParameterHasDefaultValues[index]
-        }
+        let valueParameterIsVararg = padded(record.valueParameterIsVararg, with: false)
+        let valueParameterHasDefaultValues = padded(record.valueParameterHasDefaultValues, with: false)
         // Metadata emitted before BUG-209 has no non-local-return mask. Such
         // artifacts predate crossinline/noinline tracking, so retain the
         // historical permissive behavior for their inline function parameters.
-        var valueParameterAllowsNonLocalReturn = Array(repeating: true, count: functionType.params.count)
-        for index in record.valueParameterAllowsNonLocalReturn.indices where index < valueParameterAllowsNonLocalReturn.count {
-            valueParameterAllowsNonLocalReturn[index] = record.valueParameterAllowsNonLocalReturn[index]
-        }
+        let valueParameterAllowsNonLocalReturn = padded(record.valueParameterAllowsNonLocalReturn, with: true)
         var typeParameterSymbols = collectTypeParameterSymbols(
             from: functionType,
             types: types
