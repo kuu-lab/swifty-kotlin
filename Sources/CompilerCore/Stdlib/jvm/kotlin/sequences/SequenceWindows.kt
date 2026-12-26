@@ -360,6 +360,7 @@ public fun <T> Sequence<T>.distinct(): Sequence<T> {
 
             fun compute() {
                 if (nextState == 0 || nextState == -1) return
+                nextState = -3
                 while (sourceIterator.hasNext()) {
                     val item = sourceIterator.next()
                     val key = item as Any?
@@ -373,6 +374,7 @@ public fun <T> Sequence<T>.distinct(): Sequence<T> {
             }
 
             override fun hasNext(): Boolean {
+                if (nextState == -3) throw IllegalArgumentException("hasNext called when the iterator is in the FAILED state.")
                 compute()
                 return nextState == 0
             }
@@ -400,6 +402,7 @@ public fun <T, K> Sequence<T>.distinctBy(selector: (T) -> K): Sequence<T> {
 
             fun compute() {
                 if (nextState == 0 || nextState == -1) return
+                nextState = -3
                 while (sourceIterator.hasNext()) {
                     val item = sourceIterator.next()
                     val key = selector(item) as Any?
@@ -413,6 +416,7 @@ public fun <T, K> Sequence<T>.distinctBy(selector: (T) -> K): Sequence<T> {
             }
 
             override fun hasNext(): Boolean {
+                if (nextState == -3) throw IllegalArgumentException("hasNext called when the iterator is in the FAILED state.")
                 compute()
                 return nextState == 0
             }

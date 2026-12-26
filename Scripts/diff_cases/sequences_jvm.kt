@@ -218,6 +218,43 @@ private fun case_sequence_distinct_reiterate() {
     val outer = distinct.iterator()
     val inner = distinct.iterator()
     println("${outer.next()} ${inner.next()} ${outer.next()} ${inner.next()}")
+
+    var firstRead = true
+    val failingSource = Sequence {
+        object : Iterator<String?> {
+            var index = 0
+            override fun hasNext(): Boolean = index < 2
+            override fun next(): String? {
+                if (firstRead) {
+                    firstRead = false
+                    throw IllegalStateException("source failure")
+                }
+                return if (index++ == 0) null else "x"
+            }
+        }
+    }
+    val failingDistinct = failingSource.distinct().iterator()
+    try { failingDistinct.hasNext(); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+    try { failingDistinct.hasNext(); println("unexpected") } catch (e: IllegalArgumentException) { println(e.message) }
+    println(failingDistinct.next())
+    println(failingDistinct.hasNext())
+    println(failingDistinct.next())
+    println(failingDistinct.hasNext())
+
+    var firstSelect = true
+    val failingBy = sequenceOf("a", "b", "b", "c").distinctBy {
+        if (firstSelect) {
+            firstSelect = false
+            throw IllegalStateException("selector failure")
+        }
+        it
+    }.iterator()
+    try { failingBy.next(); println("unexpected") } catch (e: IllegalStateException) { println(e.message) }
+    try { failingBy.hasNext(); println("unexpected") } catch (e: IllegalArgumentException) { println(e.message) }
+    println(failingBy.next())
+    println(failingBy.hasNext())
+    println(failingBy.next())
+    println(failingBy.hasNext())
 }
 
 private fun case_sequence_drop_distinct_zip() {
