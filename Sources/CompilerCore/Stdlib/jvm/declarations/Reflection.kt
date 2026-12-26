@@ -39,6 +39,7 @@ interface KDeclarationContainer {
 }
 
 interface KClass<T : Any>: KAnnotatedElement, KClassifier, KDeclarationContainer {
+    val visibility: KVisibility?
     val simpleName: String?
     val qualifiedName: String?
     val supertypes: List<KType>

@@ -240,9 +240,16 @@ enum JVMBuiltins {
         let b = c.type("kotlin/Boolean"), i = c.type("kotlin/Int"), unit = c.type("kotlin/Unit")
         let t = { (name: String, arguments: [Data]) in c.type("kotlin/collections/" + name, arguments) }
         c.declaration("kotlin/collections/Iterator", flags: 102, parameters: [("T", 1)], supertypes: [c.type("kotlin/Any")], functions: [c.function("hasNext", b, flags: 294), c.function("next", e, flags: 294)])
+        c.declaration("kotlin/collections/ListIterator", flags: 102, parameters: [("T", 1)],
+                      supertypes: [t("Iterator", [e])], functions: [
+                          c.function("hasPrevious", b),
+                          c.function("previous", e),
+                          c.function("nextIndex", i),
+                          c.function("previousIndex", i),
+                      ])
         c.declaration("kotlin/collections/Iterable", flags: 102, parameters: [("T", 1)], supertypes: [c.type("kotlin/Any")], functions: [c.function("iterator", t("Iterator", [e]), flags: 294)])
         c.declaration("kotlin/collections/Collection", flags: 102, parameters: [("E", 1)], supertypes: [t("Iterable", [e])], functions: [c.function("isEmpty", b), c.function("contains", b, [("element", e)], flags: 294), c.function("containsAll", b, [("elements", t("Collection", [e]))])], properties: [c.property("size", i)])
-        c.declaration("kotlin/collections/List", flags: 102, parameters: [("E", 1)], supertypes: [t("Collection", [e])], functions: [c.function("get", e, [("index", i)], flags: 294), c.function("indexOf", i, [("element", e)])])
+        c.declaration("kotlin/collections/List", flags: 102, parameters: [("E", 1)], supertypes: [t("Collection", [e])], functions: [c.function("get", e, [("index", i)], flags: 294), c.function("indexOf", i, [("element", e)]), c.function("listIterator", t("ListIterator", [e])), c.function("listIterator", t("ListIterator", [e]), [("index", i)])])
         c.declaration("kotlin/collections/Set", flags: 102, parameters: [("E", 1)], supertypes: [t("Collection", [e])])
         c.declaration("kotlin/collections/Map", flags: 102, parameters: [("K", 2), ("V", 1)], supertypes: [c.type("kotlin/Any")], functions: [c.function("get", c.parameterType(1, nullable: true), [("key", k)], flags: 294), c.function("containsKey", b, [("key", k)]), c.function("containsValue", b, [("value", v)]), c.function("isEmpty", b)], properties: [c.property("size", i), c.property("keys", t("Set", [k])), c.property("values", t("Collection", [v])), c.property("entries", t("Set", [t("Map.Entry", [k, v])]))], nestedClasses: ["Entry"])
         c.declaration("kotlin/collections/Map.Entry", flags: 102, parameters: [("K", 1), ("V", 1)], supertypes: [c.type("kotlin/Any")], properties: [c.property("key", k), c.property("value", v)])
@@ -262,7 +269,7 @@ enum JVMBuiltins {
                           c.function("retainAll", b, [("elements", t("Collection", [e]))]),
                           c.function("clear", unit)
                       ])
-        c.declaration("kotlin/collections/MutableList", flags: 102, parameters: [("E", 2)], supertypes: [t("List", [e]), t("MutableCollection", [e])], functions: [c.function("set", e, [("index", i), ("element", e)], flags: 294), c.function("removeAt", e, [("index", i)])])
+        c.declaration("kotlin/collections/MutableList", flags: 102, parameters: [("E", 2)], supertypes: [t("List", [e]), t("MutableCollection", [e])], functions: [c.function("set", e, [("index", i), ("element", e)], flags: 294), c.function("removeAt", e, [("index", i)]), c.function("add", unit, [("index", i), ("element", e)]), c.function("addAll", b, [("index", i), ("elements", t("Collection", [e]))])])
         c.declaration("kotlin/collections/MutableSet", flags: 102, parameters: [("E", 2)], supertypes: [t("Set", [e]), t("MutableCollection", [e])])
         c.declaration("kotlin/collections/MutableMap", flags: 102, parameters: [("K", 2), ("V", 2)], supertypes: [t("Map", [k, v])], functions: [c.function("put", c.parameterType(1, nullable: true), [("key", k), ("value", v)]), c.function("putAll", unit, [("from", c.type("kotlin/collections/Map", [k, v], outArguments: [0]))]), c.function("remove", c.parameterType(1, nullable: true), [("key", k)]), c.function("clear", unit)], properties: [c.property("keys", t("MutableSet", [k])), c.property("values", t("MutableCollection", [v])), c.property("entries", t("MutableSet", [t("MutableMap.MutableEntry", [k, v])]))], nestedClasses: ["MutableEntry"])
         c.declaration("kotlin/collections/MutableMap.MutableEntry", flags: 102, parameters: [("K", 2), ("V", 2)], supertypes: [t("Map.Entry", [k, v])], functions: [c.function("setValue", v, [("newValue", v)])])

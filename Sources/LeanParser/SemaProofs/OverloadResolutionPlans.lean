@@ -474,26 +474,15 @@ def explicitTypeArgumentOffset
   else
     memberClassTypeParameterCount
 
-def planFrom
-    (validities : List Bool) (index offset typeParameterCount : Nat) : List (Option Nat) :=
-  match validities with
-  | [] => []
-  | valid :: rest =>
-    let target := offset + index
-    let assignment := if valid && target < typeParameterCount then some target else none
-    assignment :: planFrom rest (index + 1) offset typeParameterCount
-
-def assignmentTargets (validities : List Bool) (offset typeParameterCount : Nat) : List (Option Nat) :=
-  planFrom validities 0 offset typeParameterCount
-
 def plan
     (validities : List Bool)
     (isConstructor hasConstructorOwner : Bool)
     (enclosingOwnerTypeParameterCount memberClassTypeParameterCount typeParameterCount : Nat) : List (Option Nat) :=
-  assignmentTargets validities
-    (explicitTypeArgumentOffset isConstructor hasConstructorOwner
-      enclosingOwnerTypeParameterCount memberClassTypeParameterCount)
-    typeParameterCount
+  let offset := explicitTypeArgumentOffset isConstructor hasConstructorOwner
+    enclosingOwnerTypeParameterCount memberClassTypeParameterCount
+  validities.mapIdx fun index valid =>
+    let target := offset + index
+    if valid && target < typeParameterCount then some target else none
 
 theorem constructor_without_owner_starts_at_zero (enclosingOwnerTypeParameterCount memberClassTypeParameterCount : Nat) :
     explicitTypeArgumentOffset true false enclosingOwnerTypeParameterCount memberClassTypeParameterCount = 0 := rfl
@@ -508,39 +497,13 @@ theorem member_function_skips_class_parameters
     explicitTypeArgumentOffset false true enclosingOwnerTypeParameterCount memberClassTypeParameterCount =
       memberClassTypeParameterCount := rfl
 
-theorem planFrom_length
-    (validities : List Bool) (index offset typeParameterCount : Nat) :
-    (planFrom validities index offset typeParameterCount).length = validities.length := by
-  induction validities generalizing index with
-  | nil => rfl
-  | cons valid rest ih =>
-    simp [planFrom, ih]
-
 theorem plan_length
     (validities : List Bool)
     (isConstructor hasConstructorOwner : Bool)
     (enclosingOwnerTypeParameterCount memberClassTypeParameterCount typeParameterCount : Nat) :
     (plan validities isConstructor hasConstructorOwner
       enclosingOwnerTypeParameterCount memberClassTypeParameterCount typeParameterCount).length = validities.length := by
-  simp [plan, assignmentTargets, planFrom_length]
-
-theorem planFrom_getElem?
-    (validities : List Bool) (index offset typeParameterCount pos : Nat) :
-    (planFrom validities index offset typeParameterCount)[pos]? =
-      match validities[pos]? with
-      | none => none
-      | some valid =>
-        let target := offset + (index + pos)
-        some (if valid && target < typeParameterCount then some target else none) := by
-  induction validities generalizing index pos with
-  | nil =>
-    simp [planFrom]
-  | cons valid rest ih =>
-    cases pos with
-    | zero =>
-      simp [planFrom]
-    | succ pos' =>
-      simp [planFrom, ih (index + 1) pos', Nat.add_assoc, Nat.add_comm 1 pos']
+  simp [plan, List.length_mapIdx]
 
 theorem assigned_target_is_offset_plus_index
     (validities : List Bool)
@@ -554,7 +517,7 @@ theorem assigned_target_is_offset_plus_index
       enclosingOwnerTypeParameterCount memberClassTypeParameterCount typeParameterCount)[pos]? =
       some (some (explicitTypeArgumentOffset isConstructor hasConstructorOwner
         enclosingOwnerTypeParameterCount memberClassTypeParameterCount + pos)) := by
-  simp [plan, assignmentTargets, planFrom_getElem?, hValid, hInRange]
+  simp [plan, List.getElem?_mapIdx, hValid, hInRange]
 
 theorem placeholder_preserves_position_without_assigning
     (validities : List Bool)
@@ -564,7 +527,7 @@ theorem placeholder_preserves_position_without_assigning
     (plan validities isConstructor hasConstructorOwner
       enclosingOwnerTypeParameterCount memberClassTypeParameterCount typeParameterCount)[pos]? =
       some none := by
-  simp [plan, assignmentTargets, planFrom_getElem?, hInvalid]
+  simp [plan, List.getElem?_mapIdx, hInvalid]
 
 theorem excess_arguments_and_everything_after_them_are_unassigned
     (validities : List Bool)
@@ -583,7 +546,7 @@ theorem excess_arguments_and_everything_after_them_are_unassigned
       ¬ (explicitTypeArgumentOffset isConstructor hasConstructorOwner
         enclosingOwnerTypeParameterCount memberClassTypeParameterCount + pos < typeParameterCount) :=
     Nat.not_lt.mpr hOutOfRange
-  simp [plan, assignmentTargets, planFrom_getElem?, hPresent, hNotLt]
+  simp [plan, List.getElem?_mapIdx, hPresent, hNotLt]
 
 end ParserProofs.ExplicitTypeArgumentAssignment
 end
