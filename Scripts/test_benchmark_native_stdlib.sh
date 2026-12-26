@@ -44,6 +44,10 @@ else:
     output.write_text("KIR")
 if "time-phases" in args and os.environ.get("BENCHMARK_FAKE_OMIT_PHASE") != "1":
     print("===== Phase Timing Summary =====", file=sys.stderr)
+    if "--stdlib-only" in args:
+        for phase in ["LoadSources", "Lex", "Parse", "BuildAST", "Sema", "BuildKIR", "Lowerings", "Codegen", "Link"]:
+            print(f"{phase}   100.00   11.1%", file=sys.stderr)
+        print("TOTAL   900.00   100.0%", file=sys.stderr)
 print("fixture compiler stdout")
 PY
 chmod +x "$scratch/compiler with spaces"
