@@ -1,9 +1,7 @@
 import ParserProofs.LSPProtocolPlans
 import ParserProofs.Runtime.DiagnosticOrder
-import ParserProofs.Runtime.LSPCodeActionSourceRoute
-import ParserProofs.Runtime.LSPDiagnosticsRuntime
+import ParserProofs.Runtime.LSPCodeToHover
 import ParserProofs.Runtime.LSPDocumentAndCodeActionRuntime
-import ParserProofs.Runtime.LSPHoverMarkdown
 
 section
 
@@ -19,15 +17,15 @@ namespace ParserProofs.Tests.DiagnosticJSON
 
 open ParserProofs.DiagnosticJSON
 
-example : quote "" = "\"\"" := by native_decide
+example : quote "" = "\"\"" := by rw [quote, String.foldl_eq_foldl_toList]; decide +kernel
 
 example :
     quote (String.ofList ((List.range 32).map Char.ofNat)) =
       ("\"\\u0000\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000B\\f\\r\\u000E\\u000F" ++
         "\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017\\u0018\\u0019\\u001A\\u001B\\u001C\\u001D\\u001E\\u001F\"") := by
-  native_decide
+  rw [quote, String.foldl_eq_foldl_toList]; decide +kernel
 
-example : quote "é/é/日本語/😀/\"/\\" = "\"é/é/日本語/😀/\\\"/\\\\\"" := by native_decide
+example : quote "é/é/日本語/😀/\"/\\" = "\"é/é/日本語/😀/\\\"/\\\\\"" := by rw [quote, String.foldl_eq_foldl_toList]; decide +kernel
 
 end ParserProofs.Tests.DiagnosticJSON
 
@@ -49,7 +47,7 @@ example :
             0, 4, 9, 1, 2, 9,
             0, 4, 9, 0, 9, 9,
             0, 4, 8, 3, 9, 9,
-            0, 3, 9, 3, 9, 9]⟩).indices = #[7, 6, 5, 4, 3, 1, 2, 0] := by native_decide
+            0, 3, 9, 3, 9, 9]⟩).indices = #[7, 6, 5, 4, 3, 1, 2, 0] := by cbv
 
 example : (run ⟨#[0, 1, 2]⟩).indices = #[] := by decide
 

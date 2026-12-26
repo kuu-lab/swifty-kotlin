@@ -1,0 +1,168 @@
+//@ file AssertContentEquals Byte Short Int Long Float Double Boolean Char UByte UShort UInt ULong
+//@ header
+/*
+ * Copyright 2010-2021 JetBrains s.r.o. and Kotlin Programming Language contributors.
+ * Licensed under the Apache License, Version 2.0.
+ * Derived from JetBrains/kotlin revision 150f34458460c5d688ba80e13f269ca6715f32b4.
+ * Stable APIs follow Kotlin 2.3.10; experimental lazy messages retain their 2.4 version marker.
+ */
+@file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+@file:OptIn(kotlin.contracts.ExperimentalContracts::class, kotlin.ExperimentalUnsignedTypes::class)
+package kotlin.test
+
+import kotlin.internal.OnlyInputTypes
+
+/**
+ * Two iterables are considered structurally equal if they have the same size, and elements at corresponding positions,
+ * following the iteration order, are equal. Elements are compared for equality using the [equals][Any.equals] function.
+ *
+ * The iterables are also considered equal if both are `null`.
+ */
+@SinceKotlin("1.5")
+public fun <@OnlyInputTypes T> assertContentEquals(expected: Iterable<T>?, actual: Iterable<T>?, message: String? = null) {
+    assertIterableContentEquals("Iterable", message, expected, actual, Iterable<*>::iterator)
+}
+
+/**
+ * Two iterables are considered structurally equal if they have the same size, and elements at corresponding positions,
+ * following the iteration order, are equal. Elements are compared for equality using the [equals][Any.equals] function.
+ *
+ * The iterables are also considered equal if both are `null`.
+ */
+@SinceKotlin("2.4")
+@ExperimentalKotlinTestApi
+public fun <@OnlyInputTypes T> assertContentEquals(expected: Iterable<T>?, actual: Iterable<T>?, lazyMessage: () -> String) {
+    assertIterableContentEquals("Iterable", lazyMessage, expected, actual, Iterable<*>::iterator)
+}
+
+/**
+ * Two sets are compared by the order of their elements.
+ *
+ * The sets are also considered equal if both are `null`.
+ */
+@SinceKotlin("1.5")
+@Deprecated(
+    "'assertContentEquals' for Set arguments is ambiguous. Use 'assertEquals' to compare content with the unordered set equality, or cast one of arguments to Iterable to compare the set elements in order of iteration.",
+    level = DeprecationLevel.ERROR,
+    replaceWith = ReplaceWith("assertContentEquals(expected, actual?.asIterable(), message)")
+)
+public fun <@OnlyInputTypes T> assertContentEquals(expected: Set<T>?, actual: Set<T>?, message: String? = null): Unit =
+    assertContentEquals(expected, actual?.asIterable(), message)
+
+/**
+ * Two sets are compared by the order of their elements.
+ *
+ * The sets are also considered equal if both are `null`.
+ */
+@SinceKotlin("2.4")
+@ExperimentalKotlinTestApi
+@Deprecated(
+    "'assertContentEquals' for Set arguments is ambiguous. Use 'assertEquals' to compare content with the unordered set equality, or cast one of arguments to Iterable to compare the set elements in order of iteration.",
+    level = DeprecationLevel.ERROR,
+    replaceWith = ReplaceWith("assertContentEquals(expected, actual?.asIterable(), lazyMessage)")
+)
+public fun <@OnlyInputTypes T> assertContentEquals(expected: Set<T>?, actual: Set<T>?, lazyMessage: () -> String): Unit =
+    assertContentEquals(expected, actual?.asIterable(), lazyMessage)
+
+/**
+ * Two sequences are considered structurally equal if they have the same size, and elements at corresponding positions,
+ * following the iteration order, are equal. Elements are compared for equality using the [equals][Any.equals] function.
+ *
+ * The sequences are also considered equal if both are `null`.
+ */
+@SinceKotlin("1.5")
+public fun <@OnlyInputTypes T> assertContentEquals(expected: Sequence<T>?, actual: Sequence<T>?, message: String? = null) {
+    assertIterableContentEquals("Sequence", message, expected, actual, Sequence<*>::iterator)
+}
+
+/**
+ * Two sequences are considered structurally equal if they have the same size, and elements at corresponding positions,
+ * following the iteration order, are equal. Elements are compared for equality using the [equals][Any.equals] function.
+ *
+ * The sequences are also considered equal if both are `null`.
+ */
+@SinceKotlin("2.4")
+@ExperimentalKotlinTestApi
+public fun <@OnlyInputTypes T> assertContentEquals(expected: Sequence<T>?, actual: Sequence<T>?, lazyMessage: () -> String) {
+    assertIterableContentEquals("Sequence", lazyMessage, expected, actual, Sequence<*>::iterator)
+}
+
+/**
+ * Two arrays are considered structurally equal if they have the same size, and elements at corresponding indices are equal.
+ * Elements are compared for equality using the [equals][Any.equals] function.
+ * For floating point numbers, this means `NaN` is equal to itself and `-0.0` is not equal to `0.0`.
+ *
+ * The arrays are also considered equal if both are `null`.
+ */
+@SinceKotlin("1.5")
+public fun <@OnlyInputTypes T> assertContentEquals(expected: Array<T>?, actual: Array<T>?, message: String? = null) {
+    assertArrayContentEquals(message, expected, actual, { it.size }, Array<*>::get, Array<*>?::contentToString, Array<*>?::contentEquals)
+}
+
+/**
+ * Two arrays are considered structurally equal if they have the same size, and elements at corresponding indices are equal.
+ * Elements are compared for equality using the [equals][Any.equals] function.
+ * For floating point numbers, this means `NaN` is equal to itself and `-0.0` is not equal to `0.0`.
+ *
+ * The arrays are also considered equal if both are `null`.
+ */
+@SinceKotlin("2.4")
+@ExperimentalKotlinTestApi
+public fun <@OnlyInputTypes T> assertContentEquals(expected: Array<T>?, actual: Array<T>?, lazyMessage: () -> String) {
+    assertArrayContentEquals(
+        lazyMessage,
+        expected,
+        actual,
+        { it.size },
+        Array<*>::get,
+        Array<*>?::contentToString,
+        Array<*>?::contentEquals
+    )
+}
+
+//@ body
+//@ only ULong
+
+//@ end
+/**
+ * Two arrays are considered structurally equal if they have the same size, and elements at corresponding indices are equal.
+//@ only Float Double
+ * Elements are compared for equality using the [equals][Any.equals] function.
+ * For floating point numbers, this means `NaN` is equal to itself and `-0.0` is not equal to `0.0`.
+//@ end
+ *
+ * The arrays are also considered equal if both are `null`.
+ */
+@SinceKotlin("1.5")
+//@ only UByte UShort UInt ULong
+@OptIn(ExperimentalUnsignedTypes::class)
+//@ end
+public fun assertContentEquals(expected: {{T}}Array?, actual: {{T}}Array?, message: String? = null) {
+    assertArrayContentEquals(message, expected, actual, { it.size }, {{T}}Array::get, {{T}}Array?::contentToString, {{T}}Array?::contentEquals)
+}
+
+/**
+ * Two arrays are considered structurally equal if they have the same size, and elements at corresponding indices are equal.
+//@ only Float Double
+ * Elements are compared for equality using the [equals][Any.equals] function.
+ * For floating point numbers, this means `NaN` is equal to itself and `-0.0` is not equal to `0.0`.
+//@ end
+ *
+ * The arrays are also considered equal if both are `null`.
+ */
+@SinceKotlin("2.4")
+@ExperimentalKotlinTestApi
+//@ only UByte UShort UInt ULong
+@OptIn(ExperimentalUnsignedTypes::class)
+//@ end
+public fun assertContentEquals(expected: {{T}}Array?, actual: {{T}}Array?, lazyMessage: () -> String) {
+    assertArrayContentEquals(
+        lazyMessage,
+        expected,
+        actual,
+        { it.size },
+        {{T}}Array::get,
+        {{T}}Array?::contentToString,
+        {{T}}Array?::contentEquals
+    )
+}

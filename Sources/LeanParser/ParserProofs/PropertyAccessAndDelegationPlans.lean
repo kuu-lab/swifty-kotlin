@@ -435,6 +435,7 @@ inductive Diagnostic where
   | mustInitialize
   | interfaceBackingField
   | mustInitializeOrBeAbstract
+  | ordinaryExtensionInitializer
   deriving Repr, DecidableEq
 
 inductive Plan where
@@ -455,6 +456,7 @@ structure Facts where
   allowsImperativeInit : Bool := false
   defersInitialization : Bool := false
   isExtension : Bool := false
+  isCompanion : Bool := false
   isVar : Bool := false
   getter : Accessor := .absent
   setter : Accessor := .absent
@@ -477,8 +479,18 @@ def missingInitialization (facts : Facts) : Diagnostic :=
     if facts.getter == .withBody || facts.setter == .withBody then .mustInitialize
     else .mustInitializeOrBeAbstract
 
+-- Stored companion extensions are explicitly supported. Other special
+-- initializer diagnostics (e.g. interface or custom accessor) are separate.
+def hasOrdinaryExtensionInitializer (facts : Facts) : Bool :=
+  facts.isExtension && facts.hasInitializer && !facts.isCompanion &&
+    !facts.hasDelegate && !facts.hasExplicitBackingField &&
+    facts.getter == .absent && facts.setter == .absent &&
+    (facts.owner == .file || facts.owner == .nominal)
+
 def plan (facts : Facts) : Plan :=
-  if facts.isAbstract || facts.isLateinit || facts.isExpect || facts.isExternal ||
+  if hasOrdinaryExtensionInitializer facts then
+    .done .ordinaryExtensionInitializer
+  else if facts.isAbstract || facts.isLateinit || facts.isExpect || facts.isExternal ||
      facts.hasInitializer || facts.hasDelegate || facts.hasExplicitBackingField ||
      ownerExempts facts then
     .done .none
@@ -489,9 +501,19 @@ def plan (facts : Facts) : Plan :=
     let hasRequiredBodies := facts.getter == .withBody && (!facts.isVar || facts.setter == .withBody)
     .scan (if hasRequiredBodies then .none else missing) missing
 
-theorem initializedSkipsScan (facts : Facts) (h : facts.hasInitializer = true) :
+theorem initializedSkipsScan (facts : Facts) (h : facts.hasInitializer = true)
+    (ordinary : hasOrdinaryExtensionInitializer facts = false) :
     plan facts = .done .none := by
-  simp [plan, h]
+  simp [plan, ordinary, h]
+
+theorem ordinaryExtensionInitializerRejected (facts : Facts)
+    (ordinary : hasOrdinaryExtensionInitializer facts = true) :
+    plan facts = .done .ordinaryExtensionInitializer := by
+  simp [plan, ordinary]
+
+theorem companionExtensionInitializerSkipsScan :
+    plan { isExtension := true, isCompanion := true, hasInitializer := true } =
+      .done .none := rfl
 
 theorem extensionWithMissingAccessorSkipsScan :
     plan { owner := .nominal, isExtension := true, isVar := true, getter := .withBody } =
@@ -513,9 +535,9 @@ namespace ParserProofs.PropertyReferenceInterfaceRegistration
 
 structure Input where
   methodKind : UInt8
-  setterAvailable : UInt8
-  implementationReturnsString : UInt8
-  interfaceSignatureAvailable : UInt8
+  setterAvailable : Bool
+  implementationReturnsString : Bool
+  interfaceSignatureAvailable : Bool
   deriving BEq, DecidableEq, Repr
 
 inductive Route where
@@ -528,11 +550,11 @@ inductive Route where
 
 def select (input : Input) : Route :=
   if input.methodKind == 1 || input.methodKind == 2 then
-    if input.implementationReturnsString != 0 && input.interfaceSignatureAvailable != 0 then
+    if input.implementationReturnsString && input.interfaceSignatureAvailable then
       .getterErasedStringBridge
     else
       .getterItableBridge
-  else if input.methodKind == 3 && input.setterAvailable != 0 then
+  else if input.methodKind == 3 && input.setterAvailable then
     .setterItableBridge
   else if input.methodKind == 4 then
     .getDelegateItableBridge
@@ -548,27 +570,27 @@ def routeTag : Route → UInt8
 
 theorem get_string_return_uses_erased_bridge (input : Input)
     (hmethod : input.methodKind = 1)
-    (hstring : input.implementationReturnsString ≠ 0)
-    (hsignature : input.interfaceSignatureAvailable ≠ 0) :
+    (hstring : input.implementationReturnsString = true)
+    (hsignature : input.interfaceSignatureAvailable = true) :
     select input = .getterErasedStringBridge := by
   simp [select, hmethod, hstring, hsignature]
 
 theorem invoke_string_return_uses_erased_bridge (input : Input)
     (hmethod : input.methodKind = 2)
-    (hstring : input.implementationReturnsString ≠ 0)
-    (hsignature : input.interfaceSignatureAvailable ≠ 0) :
+    (hstring : input.implementationReturnsString = true)
+    (hsignature : input.interfaceSignatureAvailable = true) :
     select input = .getterErasedStringBridge := by
   simp [select, hmethod, hstring, hsignature]
 
 theorem set_requires_setter_implementation (input : Input)
     (hmethod : input.methodKind = 3)
-    (hsetter : input.setterAvailable = 0) :
+    (hsetter : input.setterAvailable = false) :
     select input = .omitted := by
   simp [select, hmethod, hsetter]
 
 theorem set_uses_standard_itable_bridge (input : Input)
     (hmethod : input.methodKind = 3)
-    (hsetter : input.setterAvailable ≠ 0) :
+    (hsetter : input.setterAvailable = true) :
     select input = .setterItableBridge := by
   simp [select, hmethod, hsetter]
 

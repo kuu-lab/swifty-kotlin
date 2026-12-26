@@ -114,23 +114,9 @@ extension ExprTypeChecker {
             return nil
         }
 
-        let dispatchReceiverSymbol: SymbolID?
-        if let dispatchOwner = sema.symbols.memberExtensionOwnerSymbol(for: chosen) {
-            let dispatchReceiver = ctx.implicitReceiverMemberLookupEntries().first { entry in
-                driver.helpers.allNominalSymbols(
-                    of: entry.type,
-                    types: sema.types,
-                    symbols: sema.symbols
-                ).contains(dispatchOwner)
-            }
-            sema.bindings.markImplicitReceiverMember(exprID, name: operatorNames[0])
-            dispatchReceiverSymbol = dispatchReceiver?.symbol
-            if let symbol = dispatchReceiverSymbol {
-                sema.bindings.markImplicitReceiverOuterReceiver(exprID, symbol: symbol)
-            }
-        } else {
-            dispatchReceiverSymbol = nil
-        }
+        let dispatchReceiverSymbol = bindCompoundMemberExtensionDispatchReceiver(
+            exprID: exprID, chosen: chosen, operatorName: operatorNames[0], ctx: ctx
+        )
 
         let returnType: TypeID
         if bindCall {
@@ -189,6 +175,31 @@ extension ExprTypeChecker {
         return sema.types.unitType
     }
 
+    private func bindCompoundMemberExtensionDispatchReceiver(
+        exprID: ExprID,
+        chosen: SymbolID,
+        operatorName: @autoclosure () -> InternedString,
+        ctx: TypeInferenceContext
+    ) -> SymbolID? {
+        let sema = ctx.sema
+        guard let dispatchOwner = sema.symbols.memberExtensionOwnerSymbol(for: chosen) else {
+            return nil
+        }
+        let dispatchReceiver = ctx.implicitReceiverMemberLookupEntries().first { entry in
+            driver.helpers.allNominalSymbols(
+                of: entry.type,
+                types: sema.types,
+                symbols: sema.symbols
+            ).contains(dispatchOwner)
+        }
+        sema.bindings.markImplicitReceiverMember(exprID, name: operatorName())
+        let dispatchReceiverSymbol = dispatchReceiver?.symbol
+        if let symbol = dispatchReceiverSymbol {
+            sema.bindings.markImplicitReceiverOuterReceiver(exprID, symbol: symbol)
+        }
+        return dispatchReceiverSymbol
+    }
+
     private func resolveIncrementDecrementOperator(
         exprID: ExprID,
         op: CompoundAssignOp,
@@ -240,23 +251,9 @@ extension ExprTypeChecker {
             return .noViableOverload
         }
 
-        let dispatchReceiverSymbol: SymbolID?
-        if let dispatchOwner = sema.symbols.memberExtensionOwnerSymbol(for: chosen) {
-            let dispatchReceiver = ctx.implicitReceiverMemberLookupEntries().first { entry in
-                driver.helpers.allNominalSymbols(
-                    of: entry.type,
-                    types: sema.types,
-                    symbols: sema.symbols
-                ).contains(dispatchOwner)
-            }
-            sema.bindings.markImplicitReceiverMember(exprID, name: operatorName)
-            dispatchReceiverSymbol = dispatchReceiver?.symbol
-            if let symbol = dispatchReceiverSymbol {
-                sema.bindings.markImplicitReceiverOuterReceiver(exprID, symbol: symbol)
-            }
-        } else {
-            dispatchReceiverSymbol = nil
-        }
+        let dispatchReceiverSymbol = bindCompoundMemberExtensionDispatchReceiver(
+            exprID: exprID, chosen: chosen, operatorName: operatorName, ctx: ctx
+        )
 
         let returnType = driver.callChecker.bindCallAndResolveReturnType(
             exprID,
@@ -801,27 +798,10 @@ extension ExprTypeChecker {
             ) else {
                 return sema.types.errorType
             }
-            let resultType: TypeID = switch underlyingOp {
-            case .add:
-                if sema.types.makeNonNullable(propType) == stringType || valueType == stringType {
-                    stringType
-                } else if propType == charType, valueType == intType {
-                    charType
-                } else {
-                    intType
-                }
-            case .subtract:
-                if propType == charType, valueType == intType {
-                    charType
-                } else {
-                    intType
-                }
-            case .multiply, .divide, .modulo:
-                intType
-            default:
-                propType
+            if case .add = underlyingOp {
+                // Preserve type interning performed by the old discarded result computation.
+                _ = sema.types.makeNonNullable(propType)
             }
-            _ = resultType
             sema.bindings.bindExprType(id, type: sema.types.unitType)
             return sema.types.unitType
         }

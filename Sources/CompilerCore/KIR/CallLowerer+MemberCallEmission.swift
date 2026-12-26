@@ -279,6 +279,21 @@ extension CallLowerer {
         return result
     }
 
+    // This ABI adapter implements the standard floating range coercion
+    // overload. A real lexical overload owns its own arguments and result.
+    func shouldLowerFloatingRangeCoercion(
+        chosenCallee: SymbolID?,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> Bool {
+        guard let chosenCallee,
+              sema.symbols.isSourceBackedSymbol(chosenCallee),
+              !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+        else { return true }
+        let names = KnownCompilerNames(interner: interner)
+        return sema.symbols.symbol(chosenCallee)?.fqName == names.kotlinRangesPackage + [names.coerceIn]
+    }
+
     func sequenceBuilderRuntimeCalleeName(
         chosenCallee: SymbolID?,
         calleeName: InternedString,
@@ -882,7 +897,7 @@ extension CallLowerer {
             receiverTypeOverride: receiver.typeOverride
         )
         let loweredCalleeText = interner.resolve(loweredCallee)
-        adaptReduceRightOrNullRuntimeArguments(
+        let usesSingleCallbackRuntime = adaptSingleCallbackCollectionRuntimeArguments(
             callee: loweredCallee, sourceArgExprs: sourceArgExprs,
             arguments: &finalArguments, sema: sema, arena: arena,
             interner: interner, instructions: &instructions
@@ -982,6 +997,7 @@ extension CallLowerer {
         let runtimeProgressionMemberCallee = runtimeBackedULongProgressionMemberCallee(
             memberName: calleeName,
             receiverType: receiverType,
+            chosenCallee: chosenCallee,
             sema: sema,
             interner: interner
         )
@@ -1005,7 +1021,8 @@ extension CallLowerer {
             : chosenCallee
         if calleeName == knownNames.coerceIn,
            sourceArgExprs.count == 1,
-           sema.bindings.isFloatingPointRangeExpr(sourceArgExprs[0])
+           sema.bindings.isFloatingPointRangeExpr(sourceArgExprs[0]),
+           shouldLowerFloatingRangeCoercion(chosenCallee: chosenCallee, sema: sema, interner: interner)
         {
             let receiverType = sema.types.makeNonNullable(
                 receiver.type(in: sema) ?? sema.types.anyType
@@ -1132,29 +1149,27 @@ extension CallLowerer {
                 arguments: &finalArguments
             )
         }
-        let isStringRuntimeHOFCallee = switch loweredCalleeText {
+        adaptBufferedReaderRuntimeCallback(
+            callee: loweredCallee, sourceArgExprs: sourceArgExprs,
+            arguments: &finalArguments, sema: sema, arena: arena,
+            interner: interner, instructions: &instructions
+        )
+        let splitsSingleCallback = switch loweredCalleeText {
         case "kk_string_indexOfFirst",
-             "kk_string_indexOfLast":
+             "kk_string_indexOfLast",
+             "kk_sequence_firstNotNullOf",
+             "kk_sequence_firstNotNullOfOrNull",
+             "kk_sequence_indexOfFirst",
+             "kk_sequence_indexOfLast",
+             "__kk_iterable_firstNotNullOf",
+             "__kk_iterable_firstNotNullOfOrNull",
+             "__kk_iterable_any",
+             "__kk_iterable_all":
             true
         default:
             false
         }
-        if isStringRuntimeHOFCallee,
-           finalArguments.count == 2
-        {
-            let (fnPtrExpr, envPtrExpr) = splitCallableLambdaArgument(
-                finalArguments[1],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            finalArguments = [finalArguments[0], fnPtrExpr, envPtrExpr]
-        }
-        if loweredCalleeText == "kk_sequence_firstNotNullOf"
-            || loweredCalleeText == "kk_sequence_firstNotNullOfOrNull"
-            || loweredCalleeText == "kk_sequence_indexOfFirst"
-            || loweredCalleeText == "kk_sequence_indexOfLast",
+        if splitsSingleCallback,
            finalArguments.count == 2
         {
             let (fnPtrExpr, envPtrExpr) = splitCallableLambdaArgument(
@@ -1177,21 +1192,6 @@ extension CallLowerer {
                 instructions: &instructions
             )
             finalArguments = [finalArguments[0], finalArguments[1], fnPtrExpr, envPtrExpr]
-        }
-        if loweredCalleeText == "__kk_iterable_firstNotNullOf"
-            || loweredCalleeText == "__kk_iterable_firstNotNullOfOrNull"
-            || loweredCalleeText == "__kk_iterable_any"
-            || loweredCalleeText == "__kk_iterable_all",
-           finalArguments.count == 2
-        {
-            let (fnPtrExpr, envPtrExpr) = splitCallableLambdaArgument(
-                finalArguments[1],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            finalArguments = [finalArguments[0], fnPtrExpr, envPtrExpr]
         }
         if Self.resultFunction1CalleeNames.contains(loweredCalleeText),
            finalArguments.count == 2,
@@ -1256,6 +1256,7 @@ extension CallLowerer {
         // loweredMemberCalleeName intentionally retains those names so the
         // implementation can be selected through its dynamic itable.
         let listIteratorInheritedDispatch = listIteratorInheritedDispatchCallee(
+            selectedCallee: chosenCallee,
             receiverType: receiver.type(in: sema),
             calleeName: loweredCallee,
             sema: sema,
@@ -1431,7 +1432,8 @@ extension CallLowerer {
         let thrownResult: KIRExprID? = needsOutThrown
             ? arena.appendTemporary(type: sema.types.nullableAnyType)
             : nil
-        let canThrow = throwingCallees.contains(loweredCalleeText) || thrownResult != nil
+        let canThrow = usesSingleCallbackRuntime
+            || throwingCallees.contains(loweredCalleeText) || thrownResult != nil
         instructions.append(.call(
             symbol: callSymbol,
             callee: loweredCallee,
@@ -1780,12 +1782,12 @@ extension CallLowerer {
         return (interner.intern(callee), canThrow)
     }
 
-    /// Runtime reduceRightOrNull takes (receiver, function, environment)
+    /// These compatibility HOFs take (receiver, function, environment)
     /// plus the implicit thrown channel. A source callback may already be
     /// split by HOF adaptation, or be a single raw/boxed function value.
     /// Share the same normalization after ordinary and safe-call selection.
     @discardableResult
-    func adaptReduceRightOrNullRuntimeArguments(
+    func adaptSingleCallbackCollectionRuntimeArguments(
         callee: InternedString,
         sourceArgExprs: [ExprID],
         arguments: inout [KIRExprID],
@@ -1794,7 +1796,10 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> Bool {
-        guard callee == interner.intern("kk_sequence_reduceRightOrNull"),
+        guard callee == interner.intern("kk_sequence_reduceRightOrNull")
+                || callee == interner.intern("kk_sequence_reduce")
+                || callee == interner.intern("kk_sequence_reduceOrNull")
+                || callee == interner.intern("kk_list_sortedBy"),
               sourceArgExprs.count == 1
         else { return false }
         if arguments.count == 2 {

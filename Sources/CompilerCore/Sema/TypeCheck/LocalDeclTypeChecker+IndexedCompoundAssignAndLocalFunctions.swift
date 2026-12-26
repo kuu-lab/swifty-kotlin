@@ -768,6 +768,11 @@ extension LocalDeclTypeChecker {
         let ast = ctx.ast
         let sema = ctx.sema
         let interner = ctx.interner
+        if !isAnonymousFunction {
+            DataFlowSemaPhase.validateDistinctNamedFunctionValueParameters(
+                valueParams, range: range, diagnostics: sema.diagnostics
+            )
+        }
         let localFunAnnotationRecords = driver.helpers.localDeclarationAnnotationRecords(for: id, ctx: ctx)
         let localFunOptInMarkers = driver.helpers.optInMarkers(
             from: localFunAnnotationRecords,
@@ -775,6 +780,11 @@ extension LocalDeclTypeChecker {
             ctx: ctx
         )
         let localFunctionScope = FunctionScope(parent: ctx.scope, symbols: sema.symbols)
+        DeclarationPositionValidator(
+            astArena: ast.arena,
+            interner: interner,
+            diagnostics: sema.diagnostics
+        ).validateDuplicateTypeParamNames(typeParams, range: range)
         var typeParameterSymbols: [SymbolID] = []
         var reifiedTypeParameterIndices: Set<Int> = []
         for (index, typeParam) in typeParams.enumerated() {
@@ -826,6 +836,13 @@ extension LocalDeclTypeChecker {
                 )
             }
             if !upperBounds.isEmpty {
+                if !sema.jvmClasspathStubFiles.contains(range.start.file) {
+                    DataFlowSemaPhase.checkRepeatedNominalUpperBounds(
+                        typeParamName: typeParam.name, bounds: upperBounds, declSite: range,
+                        symbols: sema.symbols, types: sema.types, interner: interner,
+                        diagnostics: sema.diagnostics
+                    )
+                }
                 sema.symbols.setTypeParameterUpperBounds(upperBounds, for: typeParamSymbol)
             }
         }
@@ -890,6 +907,13 @@ extension LocalDeclTypeChecker {
         var parameterTypes: [TypeID] = []
         var paramSymbols: [SymbolID] = []
         for (index, param) in valueParams.enumerated() {
+            if isAnonymousFunction, let defaultValue = param.defaultValue {
+                sema.diagnostics.error(
+                    "KSWIFTK-SEMA-ANONYMOUS-DEFAULT-VALUE",
+                    "Anonymous functions cannot specify default values for their parameters.",
+                    range: ast.arena.exprRange(defaultValue) ?? range
+                )
+            }
             let paramType: TypeID = if let typeRefID = param.type {
                 driver.helpers.resolveTypeRef(
                     typeRefID,
@@ -1019,7 +1043,7 @@ extension LocalDeclTypeChecker {
             isSuspend: isSuspend,
             valueParameterSymbols: paramSymbols,
             valueParameterHasDefaultValues: valueParams.map(\.hasDefaultValue),
-            valueParameterIsVararg: valueParams.map(\.isVararg),
+            valueParameterIsVararg: valueParams.map { !isAnonymousFunction && $0.isVararg },
             valueParameterAllowsNonLocalReturn: valueParams.map { !$0.isCrossinline && !$0.isNoinline },
             typeParameterSymbols: typeParameterSymbols,
             reifiedTypeParameterIndices: reifiedTypeParameterIndices,
@@ -1105,6 +1129,16 @@ extension LocalDeclTypeChecker {
             diagnostics: sema.diagnostics,
             baseLocals: defaultBaseLocals
         )
+
+        if isAnonymousFunction {
+            for param in valueParams where param.isVararg {
+                sema.diagnostics.warning(
+                    "KSWIFTK-SEMA-USELESS-ANONYMOUS-VARARG",
+                    "The 'vararg' modifier is ignored on parameters of anonymous functions.",
+                    range: param.varargRange ?? range
+                )
+            }
+        }
 
         // The function's own name stays bound in value position for
         // recursion-relevant lookups, but a same-named parameter shadows it:
@@ -1213,6 +1247,10 @@ extension LocalDeclTypeChecker {
             }
         }
 
+        driver.declChecker.diagnoseImplicitNothingReturnType(
+            inferredBodyType, declaredReturnType: returnTypeRef, body: body,
+            isNamedNonOverride: !isAnonymousFunction, range: range, ctx: ctx
+        )
         let signatureReturnType: TypeID? = if returnTypeRef != nil {
             nil
         } else if isAnonymousFunction, case .block = body,
@@ -1225,23 +1263,7 @@ extension LocalDeclTypeChecker {
             nil
         }
         if let signatureReturnType {
-            let inferredSignature = FunctionSignature(
-                receiverType: receiverType,
-                contextReceiverTypes: contextReceiverTypes,
-                contextParameterSymbols: contextParameterDeclarations.map(\.symbol),
-                contextParameterTypes: contextParameterDeclarations.map(\.type),
-                parameterTypes: parameterTypes,
-                returnType: signatureReturnType,
-                isSuspend: isSuspend,
-                valueParameterSymbols: paramSymbols,
-                valueParameterHasDefaultValues: valueParams.map(\.hasDefaultValue),
-                valueParameterIsVararg: valueParams.map(\.isVararg),
-                valueParameterAllowsNonLocalReturn: valueParams.map { !$0.isCrossinline && !$0.isNoinline },
-                typeParameterSymbols: typeParameterSymbols,
-                reifiedTypeParameterIndices: reifiedTypeParameterIndices,
-                typeParameterUpperBoundsList: typeParameterUpperBoundsList
-            )
-            sema.symbols.setFunctionSignature(inferredSignature, for: funSymbol)
+            sema.symbols.setFunctionSignature(signature.replacingReturnType(signatureReturnType), for: funSymbol)
         }
         let finalReturnType = sema.symbols.functionSignature(for: funSymbol)?.returnType ?? resolvedReturnType
         let finalFunType = sema.types.make(.functionType(FunctionType(

@@ -230,19 +230,10 @@ extension CallTypeChecker {
                     }
                 }
                 let elementTypes = name == knownNames.listOfNotNull
-                    ? zip(args, argTypes).compactMap { argument, type -> TypeID? in
-                        let elementType = argument.isSpread
-                            ? driver.helpers.arrayElementType(for: type, sema: sema, interner: interner)
-                            : type
-                        guard let elementType else { return nil }
-                        return elementType == sema.types.nullableNothingType
-                            ? nil : sema.types.makeNonNullable(elementType)
+                    ? argTypes.compactMap { type -> TypeID? in
+                        type == sema.types.nullableNothingType ? nil : sema.types.makeNonNullable(type)
                     }
-                    : zip(args, argTypes).compactMap { argument, type in
-                        argument.isSpread
-                            ? driver.helpers.arrayElementType(for: type, sema: sema, interner: interner)
-                            : type
-                    }
+                    : argTypes
                 let contextualElementType = expectedType.flatMap { typeArgs(from: $0).first }
                 let explicitElementType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
                 let integerConstantArguments = args.indices.filter { index in
@@ -404,13 +395,7 @@ extension CallTypeChecker {
                         return (expectedType, typeArgs(from: expectedType))
                     }
                 }
-                let pairTypes = zip(args, argTypes).map { argument, type in
-                    argument.isSpread
-                        ? (driver.helpers.arrayElementType(for: type, sema: sema, interner: interner)
-                            ?? sema.types.errorType)
-                        : type
-                }
-                let inferred = inferSyntheticMapKeyValueTypes(from: pairTypes, ctx: ctx)
+                let inferred = inferSyntheticMapKeyValueTypes(from: argTypes, ctx: ctx)
                 let keyType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
                     ?? inferred?.keyType
                     ?? sema.types.nothingType
@@ -495,14 +480,28 @@ extension CallTypeChecker {
             default:
                 nil
             }
+            // An explicit type argument must satisfy the declaration's
+            // arity, bounds and every actual argument constraint. The
+            // synthetic result constructor would otherwise accept
+            // setOf<String>(1) and silently discard extra type arguments.
+            // Ordinary resolution also contextualizes integer literals using
+            // the selected substituted parameter type.
+            if factoryTypeArity != nil, !explicitTypeArgs.isEmpty {
+                return nil
+            }
             // listOf must use the declaration's argument and result constraints,
             // including explicit type arguments and spread arrays. Assigning the
             // expected result directly would accept List<String> = listOf(1).
             // mapOf also needs regular resolution to select its fixed/vararg
             // overloads for non-empty calls.
+            // Every spread-bearing factory call also needs the ordinary
+            // declaration's vararg argument constraints. The shortcut can
+            // accept a non-array operand or infer Set<Array<T>> instead of
+            // Set<T>, and may select a non-vararg singleton overload.
             // JVM factories retain their declared overload, vararg, and type constraints.
-            if !sema.requiresResolvedLibraryCalls, !(calleeName == knownNames.listOf && !args.isEmpty), !(calleeName == knownNames.mapOf && !args.isEmpty),
-               let factoryTypeArity,
+            if !sema.requiresResolvedLibraryCalls, let factoryTypeArity,
+               !args.contains(where: \.isSpread),
+               !(calleeName == knownNames.listOf && !args.isEmpty), !(calleeName == knownNames.mapOf && !args.isEmpty),
                !hasNonStdlibCollectionFactoryShadow(calleeName, locals: locals, ctx: ctx),
                // Named arguments require the declared parameter mapping and
                // array-valued vararg constraints, not an assumed slot zero.
@@ -516,7 +515,7 @@ extension CallTypeChecker {
                    if calleeName == knownNames.listOfNotNull {
                        let isVararg = sema.symbols.functionSignature(for: candidate)?
                            .valueParameterIsVararg.first ?? false
-                       return isVararg == (args.count != 1 || args.contains(where: \.isSpread))
+                       return isVararg == (args.count != 1)
                    }
                    return args.isEmpty || (sema.symbols.functionSignature(for: candidate)?.parameterTypes.isEmpty == false)
                }),
@@ -721,6 +720,7 @@ extension CallTypeChecker {
                     }
                 } : nil)
                 ?? sema.types.anyType
+            let resultType: TypeID
             switch calleeName {
             case knownNames.arrayList:
                 let arrayListElementType: TypeID = if let explicit = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) {
@@ -739,36 +739,27 @@ extension CallTypeChecker {
                 } else {
                     constructorElementType
                 }
-                let resultType = makeSyntheticListConstructorType(
+                resultType = makeSyntheticListConstructorType(
                     name: resolvedName,
                     symbols: sema.symbols,
                     types: sema.types,
                     interner: interner,
                     elementType: arrayListElementType
                 )
-                sema.bindings.markCollectionExpr(id)
-                sema.bindings.bindExprType(id, type: resultType)
-                return resultType
             case knownNames.hashSet:
-                let resultType = makeSyntheticHashSetType(
+                resultType = makeSyntheticHashSetType(
                     symbols: sema.symbols,
                     types: sema.types,
                     interner: interner,
                     elementType: constructorElementType
                 )
-                sema.bindings.markCollectionExpr(id)
-                sema.bindings.bindExprType(id, type: resultType)
-                return resultType
             case knownNames.linkedHashSet:
-                let resultType = makeSyntheticLinkedHashSetType(
+                resultType = makeSyntheticLinkedHashSetType(
                     symbols: sema.symbols,
                     types: sema.types,
                     interner: interner,
                     elementType: constructorElementType
                 )
-                sema.bindings.markCollectionExpr(id)
-                sema.bindings.bindExprType(id, type: resultType)
-                return resultType
             case knownNames.hashMap, knownNames.linkedHashMap:
                 let inferredMapTypes = inferMapTypeArgumentsFromConstructorArgument(from: argTypes, ctx: ctx)
                 let keyType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
@@ -779,7 +770,7 @@ extension CallTypeChecker {
                     ?? expectedCollectionArgs.dropFirst().first
                     ?? inferredMapTypes?.valueType
                     ?? sema.types.anyType
-                let resultType = calleeName == knownNames.hashMap
+                resultType = calleeName == knownNames.hashMap
                     ? makeSourceBackedHashMapType(
                         symbols: sema.symbols,
                         types: sema.types,
@@ -794,12 +785,12 @@ extension CallTypeChecker {
                         keyType: keyType,
                         valueType: valueType
                     )
-                sema.bindings.markCollectionExpr(id)
-                sema.bindings.bindExprType(id, type: resultType)
-                return resultType
             default:
-                break
+                return nil
             }
+            sema.bindings.markCollectionExpr(id)
+            sema.bindings.bindExprType(id, type: resultType)
+            return resultType
         }
         return nil
     }

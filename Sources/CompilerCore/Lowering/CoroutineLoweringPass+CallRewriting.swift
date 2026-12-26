@@ -250,20 +250,10 @@ extension CoroutineLoweringPass {
             loweredBody.currentSourceRange = index < function.instructionLocations.count
                 ? function.instructionLocations[index]
                 : nil
-            guard case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, _) = instruction else {
+            guard let call = CallRewriteInput(instruction) else {
                 loweredBody.append(instruction)
                 continue
             }
-            let call = CallRewriteInput(
-                instruction: instruction,
-                symbol: symbol,
-                callee: callee,
-                arguments: arguments,
-                result: result,
-                canThrow: canThrow,
-                thrownResult: thrownResult,
-                isSuperCall: isSuperCall
-            )
 
             if let createInstructions = rewriteSuspendFunctionValueCreation(
                 call: call, symbolByExprRaw: symbolByExprRaw, using: rewrite
@@ -272,17 +262,17 @@ extension CoroutineLoweringPass {
                 continue
             }
 
-            let awaitNeedsContinuation = callee == rewrite.ctx.interner.intern("kk_kxmini_async_await")
-                && arguments.count == 1
+            let awaitNeedsContinuation = call.callee == rewrite.ctx.interner.intern("kk_kxmini_async_await")
+                && call.arguments.count == 1
             if callerContinuationSymbol == nil,
-               rewrite.ctx.interner.resolve(callee).hasPrefix("kk_suspend_function_invoke")
+               rewrite.ctx.interner.resolve(call.callee).hasPrefix("kk_suspend_function_invoke")
                    || awaitNeedsContinuation
             {
                 let noContinuation = rewrite.module.arena.appendExpr(.intLiteral(0), type: rewrite.intType)
                 loweredBody.append(.call(
-                    symbol: symbol, callee: callee, arguments: arguments + [noContinuation],
-                    result: result, canThrow: canThrow, thrownResult: thrownResult,
-                    isSuperCall: isSuperCall
+                    symbol: call.symbol, callee: call.callee, arguments: call.arguments + [noContinuation],
+                    result: call.result, canThrow: call.canThrow, thrownResult: call.thrownResult,
+                    isSuperCall: call.isSuperCall
                 ))
                 continue
             }
@@ -450,20 +440,10 @@ extension CoroutineLoweringPass {
             loweredBody.currentSourceRange = index < function.instructionLocations.count
                 ? function.instructionLocations[index]
                 : nil
-            guard case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, _) = instruction else {
+            guard let call = CallRewriteInput(instruction) else {
                 loweredBody.append(instruction)
                 continue
             }
-            let call = CallRewriteInput(
-                instruction: instruction,
-                symbol: symbol,
-                callee: callee,
-                arguments: arguments,
-                result: result,
-                canThrow: canThrow,
-                thrownResult: thrownResult,
-                isSuperCall: isSuperCall
-            )
             if let builderInstruction = rewriteCoroutineBuilderBuildCall(
                 call: call,
                 symbolByExprRaw: symbolByExprRaw,
@@ -486,7 +466,7 @@ extension CoroutineLoweringPass {
     func propagatedSymbolReferences(
         for function: KIRFunction,
         interner: StringInterner,
-        callableRefTagFunctionCallee: InternedString
+        callableRefTagFunctionCallee: InternedString?
     ) -> [Int32: SymbolID] {
         var symbolByExprRaw: [Int32: SymbolID] = [:]
         var ambiguousSymbolExprRaws: Set<Int32> = []
@@ -536,32 +516,51 @@ extension CoroutineLoweringPass {
             return true
         }
 
-        var propagated = true
+        // With neither direct symbol evidence nor an ambiguous seed, no
+        // propagation edge can introduce evidence.
+        guard !symbolByExprRaw.isEmpty || !ambiguousSymbolExprRaws.isEmpty else {
+            return symbolByExprRaw
+        }
+
+        // Keep the first propagation round in the original body order.
+        // Eligibility is independent of the changing symbol/ambiguity maps,
+        // so retain that exact ordered edge list for subsequent rounds
+        // instead of resolving every call name and rescanning inert KIR.
+        var edges: [(from: KIRExprID, to: KIRExprID)] = []
+        var propagated = false
+        for instruction in function.body {
+            let edge: (from: KIRExprID, to: KIRExprID)
+            switch instruction {
+            case let .copy(from, to):
+                edge = (from, to)
+            case let .call(_, callee, arguments, result, _, _, _, _):
+                // Copy-only Flow analysis must not follow or inspect callable wrappers.
+                guard let callableRefTagFunctionCallee else { continue }
+                let name = interner.resolve(callee)
+                guard callee == callableRefTagFunctionCallee
+                    || name.hasPrefix("kk_function_create_")
+                    || name == "kk_suspend_function_create"
+                    || name == "kk_function_value_fn_ptr",
+                      let result,
+                      let callableExpr = arguments.first
+                else {
+                    continue
+                }
+                edge = (callableExpr, result)
+            default:
+                continue
+            }
+            edges.append(edge)
+            if propagateSymbol(from: edge.from, to: edge.to) {
+                propagated = true
+            }
+        }
 
         while propagated {
             propagated = false
-            for instruction in function.body {
-                switch instruction {
-                case let .copy(from, to):
-                    if propagateSymbol(from: from, to: to) {
-                        propagated = true
-                    }
-                case let .call(_, callee, arguments, result, _, _, _, _):
-                    let name = interner.resolve(callee)
-                    guard callee == callableRefTagFunctionCallee
-                        || name.hasPrefix("kk_function_create_")
-                        || name == "kk_suspend_function_create"
-                        || name == "kk_function_value_fn_ptr",
-                          let result,
-                          let callableExpr = arguments.first
-                    else {
-                        continue
-                    }
-                    if propagateSymbol(from: callableExpr, to: result) {
-                        propagated = true
-                    }
-                default:
-                    continue
+            for edge in edges {
+                if propagateSymbol(from: edge.from, to: edge.to) {
+                    propagated = true
                 }
             }
         }
@@ -583,5 +582,23 @@ extension CoroutineLoweringPass {
             return symbol
         }
         return module.arena.callableValueInfo(for: exprID)?.symbol
+    }
+}
+
+extension CoroutineLoweringPass.CallRewriteInput {
+    init?(_ instruction: KIRInstruction) {
+        guard case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, _) = instruction else {
+            return nil
+        }
+        self.init(
+            instruction: instruction,
+            symbol: symbol,
+            callee: callee,
+            arguments: arguments,
+            result: result,
+            canThrow: canThrow,
+            thrownResult: thrownResult,
+            isSuperCall: isSuperCall
+        )
     }
 }
