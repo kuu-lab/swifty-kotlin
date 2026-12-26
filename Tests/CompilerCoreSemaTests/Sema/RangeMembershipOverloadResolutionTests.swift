@@ -83,6 +83,47 @@ struct RangeMembershipOverloadResolutionTests {
     }
 
     @Test
+    func selectsTheOrdinaryUIntRangeDeclarationByArgumentLabel() throws {
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.ranges
+            interface ClosedRange<T> {
+                operator fun contains(element: T): Boolean = false
+            }
+            class UIntRange : ClosedRange<UInt>
+            operator fun UIntRange.contains(value: UInt): Boolean = true
+            """,
+            """
+            private fun UIntRange.contains(marker: UInt): Boolean = true
+            fun canonical(r: UIntRange, n: UInt): Boolean = r.contains(value = n)
+            fun safe(r: UIntRange?, n: UInt): Boolean? = r?.contains(value = n)
+            fun lexical(r: UIntRange, n: UInt): Boolean = r.contains(marker = n)
+            """,
+        ])
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let contains = ctx.interner.intern("contains")
+        var labels: [String] = []
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            switch expression {
+            case let .memberCall(_, callee, _, _, _), let .safeMemberCall(_, callee, _, _, _):
+                guard callee == contains else { continue }
+            default:
+                continue
+            }
+            let id = ExprID(rawValue: Int32(index))
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            let parameterSymbol = try #require(signature.valueParameterSymbols.first)
+            let parameter = try #require(sema.symbols.symbol(parameterSymbol))
+            #expect(signature.parameterTypes == [sema.types.uintType])
+            #expect(binding.parameterMapping == [0: 0])
+            labels.append(ctx.interner.resolve(parameter.name))
+        }
+        #expect(labels.sorted() == ["marker", "value", "value"])
+    }
+
+    @Test
     func rejectsAnUnknownUnsignedMembershipLabel() throws {
         _ = try semaContext(from: [
             """

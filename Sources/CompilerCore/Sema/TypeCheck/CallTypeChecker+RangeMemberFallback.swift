@@ -595,21 +595,6 @@ extension CallTypeChecker {
         ]).first(where: matches)
     }
 
-    func bindSourceRangeHOFCall(
-        _ id: ExprID,
-        calleeName: InternedString,
-        receiverID: ExprID,
-        args: [CallArgument],
-        safeCall: Bool,
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings
-    ) -> TypeID? {
-        bindSourceRangeHOFCall(
-            id, calleeName: calleeName, receiverID: receiverID, args: args,
-            safeCall: safeCall, earlySource: nil, ctx: ctx, locals: &locals
-        )
-    }
-
     private func bindSourceRangeHOFCall(
         _ id: ExprID,
         calleeName: InternedString,
