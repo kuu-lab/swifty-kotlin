@@ -104,6 +104,46 @@ struct CollectionIndexedHOFResolutionTests {
         }
         #expect(names.sorted() == ["kotlin.collections.zipWithNext", "kotlin.sequences.zipWithNext"])
     }
+
+    @Test(arguments: [
+        "fun invalid(xs: List<Int>) = xs.zipWithNext(1)",
+        "fun invalid(xs: Sequence<Int>) = xs.zipWithNext(1)",
+        "fun invalid(xs: Set<Int>) = xs.zipWithNext(1)",
+    ])
+    func rejectsScalarZipTransform(source: String) throws {
+        _ = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+    }
+
+    @Test func zipTransformPreservesFunctionValuesAndLexicalScalarOverloads() throws {
+        let ctx = try semaContext(from: """
+            package probe
+            fun List<Int>.zipWithNext(a: Int): String = "list:" + a
+            fun Sequence<Int>.zipWithNext(a: Int): String = "seq:" + a
+            fun Set<Int>.zipWithNext(a: Int): String = "set:" + a
+            fun a(xs: List<Int>, f:(Int,Int)->Int): List<Int> = xs.zipWithNext(f)
+            fun b(xs: Sequence<Int>, f:(Int,Int)->Int): Sequence<Int> = xs.zipWithNext(f)
+            fun c(xs: Set<Int>, f:(Int,Int)->Int): List<Int> = xs.zipWithNext(f)
+            fun l(xs:List<Int>): String = xs.zipWithNext(3)
+            fun s(xs:Sequence<Int>): String = xs.zipWithNext(4)
+            fun e(xs:Set<Int>): String = xs.zipWithNext(5)
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+            return ctx.interner.resolve(name) == "zipWithNext"
+        }
+        var names: [String] = []
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            names.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
+        }
+        #expect(names.sorted() == [
+            "kotlin.collections.zipWithNext", "kotlin.collections.zipWithNext",
+            "kotlin.sequences.zipWithNext", "probe.zipWithNext", "probe.zipWithNext", "probe.zipWithNext",
+        ])
+    }
 }
 
 @Suite
