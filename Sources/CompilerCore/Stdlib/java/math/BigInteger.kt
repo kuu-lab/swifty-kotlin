@@ -1081,10 +1081,7 @@ private fun signedBitsToDecimal(bits: IntArray): String {
     return if (magnitude == "0") "0" else "-" + magnitude
 }
 
-private fun twosComplementToDecimal(bytes: ByteArray): String {
-    if (bytes.isEmpty()) {
-        throw NumberFormatException("Zero length BigInteger")
-    }
+private fun bytesToBits(bytes: ByteArray): IntArray {
     val bits = IntArray(bytes.size * 8)
     var index = 0
     while (index < bits.size) {
@@ -1092,6 +1089,14 @@ private fun twosComplementToDecimal(bytes: ByteArray): String {
         bits[index] = (byte ushr (index % 8)) and 1
         index++
     }
+    return bits
+}
+
+private fun twosComplementToDecimal(bytes: ByteArray): String {
+    if (bytes.isEmpty()) {
+        throw NumberFormatException("Zero length BigInteger")
+    }
+    val bits = bytesToBits(bytes)
     return signedBitsToDecimal(bits)
 }
 
@@ -1099,13 +1104,7 @@ private fun signMagnitudeToDecimal(signum: Int, magnitude: ByteArray): String {
     if (signum < -1 || signum > 1) {
         throw NumberFormatException("Invalid signum value")
     }
-    val bits = IntArray(magnitude.size * 8)
-    var index = 0
-    while (index < bits.size) {
-        val byte = magnitude[magnitude.size - 1 - index / 8].toInt()
-        bits[index] = (byte ushr (index % 8)) and 1
-        index++
-    }
+    val bits = bytesToBits(magnitude)
     val result = bitsToMagnitude(bits)
     if (result == "0") {
         return "0"
