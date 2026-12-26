@@ -1,5 +1,17 @@
 
 extension CallTypeChecker {
+    private func visibleSamScopeCallables(
+        named calleeName: InternedString,
+        ctx: TypeInferenceContext
+    ) -> [SymbolID] {
+        ctx.filterByVisibility(
+            ctx.cachedScopeLookup(calleeName).filter { candidate in
+                guard let symbol = ctx.cachedSymbol(candidate) else { return false }
+                return symbol.kind == .function || symbol.kind == .constructor
+            }
+        ).visible
+    }
+
     func inferableSamConstructorSymbol(_ exprID: ExprID, ctx: TypeInferenceContext) -> SymbolID? {
         guard let expr = ctx.ast.arena.expr(exprID),
               case let .call(callee, typeArgs, args, _) = expr,
@@ -11,12 +23,7 @@ extension CallTypeChecker {
         else {
             return nil
         }
-        var visibleCallables = ctx.filterByVisibility(
-            ctx.cachedScopeLookup(calleeName).filter { candidate in
-                guard let symbol = ctx.cachedSymbol(candidate) else { return false }
-                return symbol.kind == .function || symbol.kind == .constructor
-            }
-        ).visible
+        var visibleCallables = visibleSamScopeCallables(named: calleeName, ctx: ctx)
         if visibleCallables.isEmpty {
             visibleCallables = ctx.sema.symbols.lookupAll(fqName: [calleeName]).filter { candidate in
                 guard let symbol = ctx.sema.symbols.symbol(candidate) else { return false }
@@ -88,14 +95,7 @@ extension CallTypeChecker {
             return nil
         }
 
-        var visibleCandidates = ctx.filterByVisibility(
-            ctx.cachedScopeLookup(calleeName).filter { candidate in
-                guard let symbol = ctx.cachedSymbol(candidate) else {
-                    return false
-                }
-                return symbol.kind == .function || symbol.kind == .constructor
-            }
-        ).visible
+        var visibleCandidates = visibleSamScopeCallables(named: calleeName, ctx: ctx)
         if visibleCandidates.isEmpty {
             visibleCandidates = ctx.filterByVisibility(ctx.sema.symbols.lookupAll(fqName: [calleeName]).filter { candidate in
                 guard let symbol = ctx.sema.symbols.symbol(candidate) else {
@@ -329,12 +329,7 @@ extension CallTypeChecker {
                   named: calleeName, qualifiedName: qualifiedName, ctx: ctx
               )
         else { return nil }
-        let hasCallable = !ctx.filterByVisibility(
-            ctx.cachedScopeLookup(calleeName).filter { candidate in
-                guard let symbol = ctx.cachedSymbol(candidate) else { return false }
-                return symbol.kind == .function || symbol.kind == .constructor
-            }
-        ).visible.isEmpty
+        let hasCallable = !visibleSamScopeCallables(named: calleeName, ctx: ctx).isEmpty
         guard !hasCallable else { return nil }
 
         let argExpr = args[0].expr
