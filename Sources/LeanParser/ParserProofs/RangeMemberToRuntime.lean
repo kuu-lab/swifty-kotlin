@@ -101,7 +101,7 @@ private def unsignedProgressionSourceMembers : List String :=
     "contains", "isEmpty", "count", "sum", "reversed", "toList" ]
 
 private def intSourceMembers : List String :=
-  [ "toList", "forEach", "map", "mapIndexed", "mapNotNull", "filter", "filterIndexed",
+  [ "forEach", "map", "mapIndexed", "mapNotNull", "filter", "filterIndexed",
     "filterNot", "reduce", "reduceIndexed", "fold", "foldIndexed", "find", "findLast",
     "first_predicate", "firstOrNull", "firstOrNull_predicate", "last_predicate", "lastOrNull",
     "lastOrNull_predicate", "any", "all", "none", "chunked", "windowed", "take", "drop",
@@ -196,8 +196,8 @@ private def hasRuntimeRoute (receiver : Receiver) (member : String) (arity : Nat
 
 private def allowsResultFallback (receiver : Receiver) (member : String) (arity : Nat) : Bool :=
   match member with
-  | "start" | "end" | "endInclusive" | "endExclusive" | "toList" => arity == 0
-  | "count" | "reversed" | "sum" | "sorted" =>
+  | "start" | "end" | "endInclusive" | "endExclusive" => arity == 0
+  | "count" | "reversed" | "sum" | "sorted" | "toList" =>
     arity == 0 && hasRuntimeRoute receiver member arity
   | "firstOrNull" | "lastOrNull" =>
     arity == 1 || (arity == 0 && hasRuntimeRoute receiver member arity)
