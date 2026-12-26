@@ -270,18 +270,10 @@ extension CallLowerer {
         // KUU-2154: source extension bodies own Iterable/Sequence/Array
         // traversal and throwing mutation dispatch. Do not rewrite them to
         // native-only bridges.
-        if memberName == knownNames.addAll || memberName == knownNames.removeAll || memberName == knownNames.retainAll,
-           parameterName == knownNames.iterable || parameterName == knownNames.sequence || parameterName == knownNames.array,
-           let chosenCallee,
-           sema.symbols.isSourceBackedSymbol(chosenCallee)
-        {
-            return nil
-        }
         // `+=`/`-=` with a bulk operand resolve to the `MutableCollection`
         // `plusAssign`/`minusAssign` extensions; no residual bridge exists for
         // their Iterable/Sequence/Array overloads, so keep the source body.
-        if memberName == plusAssignName || memberName == minusAssignName,
-           parameterName == knownNames.iterable || parameterName == knownNames.sequence || parameterName == knownNames.array,
+        if parameterName == knownNames.iterable || parameterName == knownNames.sequence || parameterName == knownNames.array,
            let chosenCallee,
            sema.symbols.isSourceBackedSymbol(chosenCallee)
         {
