@@ -190,10 +190,6 @@ extension LeanParser {
 
 
 extension LeanParser {
-    private static let annotationRetentionEntry = featureSymbol(
-        "kswiftk_lean_batch_annotation_retention", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func annotationRetentionKind(_ argument: String) -> AnnotationRetentionKind {
         retentionDecision(for: argument, imports: [0]).kind
     }
@@ -223,10 +219,10 @@ extension LeanParser {
         var input: [UInt64] = []
         appendRetentionSpelling(normalized, to: &input)
         input.append(contentsOf: imports)
-        let output = requireLeanResult(try? LeanBatchCall.invoke(
-            annotationRetentionEntry, input: input, outputCapacity: 64
-        ).get())
-        precondition(output.count >= 2, "Invalid Lean annotation retention result")
+        let result = requireLeanResult(runScan(AnnotationRetentionInput(words: input)))
+        precondition(result.valid && result.words.count >= 2 && result.words.count <= 64,
+                     "Invalid Lean annotation retention result")
+        let output = result.words
         let kind: AnnotationRetentionKind
         switch output[0] {
         case 0: kind = .runtime

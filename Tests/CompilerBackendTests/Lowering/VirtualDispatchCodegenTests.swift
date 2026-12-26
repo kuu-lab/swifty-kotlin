@@ -270,7 +270,7 @@ struct VirtualDispatchCodegenTests {
         module: KIRModule
     ) -> CompilationContext {
         let sema = makeSemaModule(symbols: symbols, types: types, bindings: BindingTable(), diagnostics: DiagnosticEngine()).ctx
-        let ctx = makeCompilationContext(inputs: [], moduleName: moduleName, interner: interner)
+        let ctx = makeCompilationContext(inputs: [], moduleName: moduleName, includeStdlib: true, interner: interner)
         ctx.kir = module
         ctx.sema = sema
         return ctx

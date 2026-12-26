@@ -885,21 +885,15 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem
     ) -> Bool {
-        guard expectTypes.count == actualTypes.count else {
-            return false
-        }
-        for (expectType, actualType) in zip(expectTypes, actualTypes) {
-            guard expectActualTypesMatch(
-                expectType,
-                actualType,
+        expectTypes.count == actualTypes.count && zip(expectTypes, actualTypes).allSatisfy {
+            expectActualTypesMatch(
+                $0,
+                $1,
                 typeParamMapping: typeParamMapping,
                 symbols: symbols,
                 types: types
-            ) else {
-                return false
-            }
+            )
         }
-        return true
     }
 
     private func expectActualTypeBoundListsMatch(
@@ -909,21 +903,15 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem
     ) -> Bool {
-        guard expectBounds.count == actualBounds.count else {
-            return false
-        }
-        for (expectList, actualList) in zip(expectBounds, actualBounds) {
-            guard expectActualTypeListsMatch(
-                expectList,
-                actualList,
+        expectBounds.count == actualBounds.count && zip(expectBounds, actualBounds).allSatisfy {
+            expectActualTypeListsMatch(
+                $0,
+                $1,
                 typeParamMapping: typeParamMapping,
                 symbols: symbols,
                 types: types
-            ) else {
-                return false
-            }
+            )
         }
-        return true
     }
 
     private func expectActualOptionalTypeListsMatch(
@@ -933,21 +921,15 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem
     ) -> Bool {
-        guard expectTypes.count == actualTypes.count else {
-            return false
-        }
-        for (expectType, actualType) in zip(expectTypes, actualTypes) {
-            guard expectActualOptionalTypeMatch(
-                expectType,
-                actualType,
+        expectTypes.count == actualTypes.count && zip(expectTypes, actualTypes).allSatisfy {
+            expectActualOptionalTypeMatch(
+                $0,
+                $1,
                 typeParamMapping: typeParamMapping,
                 symbols: symbols,
                 types: types
-            ) else {
-                return false
-            }
+            )
         }
-        return true
     }
 
     private func expectActualOptionalTypeMatch(

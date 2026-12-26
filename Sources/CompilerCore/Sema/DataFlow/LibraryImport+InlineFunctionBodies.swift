@@ -1,5 +1,26 @@
 import Foundation
 
+/// Address-bearing operands of the Wasm boxed FunctionN constructor ABI.
+/// Neither tagging a function value nor recording reflection metadata creates
+/// an indirect-call dependency.
+package struct WasmArchivedFunctionValueFactories {
+    private let valueArities: [InternedString: Int]
+
+    package init(interner: StringInterner) {
+        valueArities = Dictionary(uniqueKeysWithValues: (0...6).map {
+            (interner.intern("kk_function_create_\($0)"), $0)
+        })
+    }
+
+    package func closureBody(
+        callee: InternedString, arguments: [KIRExprID]
+    ) -> (expression: KIRExprID, parameterCount: Int)? {
+        guard let valueArity = valueArities[callee], arguments.count == 2 else { return nil }
+        // The body slot is called with the closure payload before its arguments.
+        return (arguments[0], valueArity + 1)
+    }
+}
+
 extension DataFlowSemaPhase {
     func importedInlineUsesComponentTokens(
         _ binding: ImportedLibraryBinding, symbol: SymbolID, symbols: SymbolTable
@@ -61,12 +82,10 @@ extension DataFlowSemaPhase {
             return
         }
         importedInlineFunctions.register(
-            ImportedInlineFunctionStore.Descriptor(
-                path: inlinePath,
-                signature: signature,
+            makeImportedInlineDescriptor(
+                binding, symbol: symbol, signature: signature, path: inlinePath,
                 name: record.fqName.last ?? interner.intern("_"),
-                reifiedComponentTokens: importedInlineUsesComponentTokens(binding, symbol: symbol, symbols: symbols),
-                packedValueParameterTypes: importedInlinePackedValueTypes(signature, binding: binding, symbol: symbol, symbols: symbols, types: types, interner: interner)
+                symbols: symbols, types: types, interner: interner
             ),
             for: symbol
         )
@@ -267,12 +286,34 @@ extension DataFlowSemaPhase {
             return state.pendingInlineSymbolsByName[calleeName] ?? []
         }
 
+        // Only add dependencies for raw Wasm dispatch table and function value entries. Other
+        // serialized address consumers (notably reflection registration) do
+        // not establish a virtual dispatch edge and keep their existing
+        // backend behavior.
+        let registerVtableMethod = materializeInitBodiesForWasm
+            ? interner.intern("kk_object_register_vtable_method") : nil
+        let registerItableMethod = materializeInitBodiesForWasm
+            ? interner.intern("kk_object_register_itable_method") : nil
+        let functionValueFactories = materializeInitBodiesForWasm
+            ? WasmArchivedFunctionValueFactories(interner: interner) : nil
         var scannedSymbols: Set<SymbolID> = []
-        var bodiesToScan: [[KIRInstruction]] = module.arena.declarations.compactMap { decl in
+        var bodiesToScan: [(body: [KIRInstruction], fromArchive: Bool)] = module.arena.declarations.compactMap { decl in
             guard case let .function(function) = decl else { return nil }
-            return function.body
+            return (function.body, false)
         }
-        while let body = bodiesToScan.popLast() {
+        while let (body, fromArchive) = bodiesToScan.popLast() {
+            var callableAddresses: Set<KIRExprID> = []
+            if fromArchive, let registerVtableMethod, let registerItableMethod, let functionValueFactories {
+                for case let .call(_, callee, arguments, _, _, _, _, _) in body {
+                    if callee == registerVtableMethod, arguments.count == 3 {
+                        callableAddresses.insert(arguments[2])
+                    } else if callee == registerItableMethod, arguments.count == 4 {
+                        callableAddresses.insert(arguments[3])
+                    } else if let closure = functionValueFactories.closureBody(callee: callee, arguments: arguments) {
+                        callableAddresses.insert(closure.expression)
+                    }
+                }
+            }
             for instruction in body {
                 // `.virtualCall` also reaches kklib member bodies (`getValue`
                 // on Lazy, enum `values` adapters) — without scanning it the
@@ -286,6 +327,11 @@ extension DataFlowSemaPhase {
                 case let .call(s, n, _, _, _, _, _, _): callSite = (s, n)
                 case let .virtualCall(s, n, _, _, _, _, _, _): callSite = (s, n)
                 case let .constValue(_, .symbolRef(s)): callSite = (s, nil)
+                case let .constValue(result, .externSymbolAddress(name)) where callableAddresses.contains(result):
+                    // A deserialized address names the producer's exact
+                    // function, even when no public metadata symbol exists.
+                    let linkName = interner.resolve(name)
+                    callSite = (initSymbolsByLinkName[linkName] ?? linkNameDrivenShellSymbol(linkName), nil)
                 default: callSite = nil
                 }
                 guard let (callSymbol, calleeName) = callSite else { continue }
@@ -314,7 +360,8 @@ extension DataFlowSemaPhase {
                         }
                     }
                     if let function {
-                        bodiesToScan.append(function.body)
+                        // resolveOne reads only imported inline or Wasm body records.
+                        bodiesToScan.append((function.body, true))
                     }
                 }
             }
@@ -514,23 +561,36 @@ extension DataFlowSemaPhase {
         else {
             return nil
         }
-        let descriptor = ImportedInlineFunctionStore.Descriptor(
-            path: inlinePath,
-            signature: signature,
+        let descriptor = makeImportedInlineDescriptor(
+            binding, symbol: symbol, signature: signature, path: inlinePath,
             name: record.fqName.last ?? interner.intern("_"),
-            reifiedComponentTokens: importedInlineUsesComponentTokens(binding, symbol: symbol, symbols: symbols),
-            packedValueParameterTypes: importedInlinePackedValueTypes(
-                signature,
-                binding: binding,
-                symbol: symbol,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
+            symbols: symbols, types: types, interner: interner
         )
         state.importedInlineFunctions.register(descriptor, for: symbol)
         state.descriptorSink?(symbol, descriptor)
         return descriptor
+    }
+
+    private func makeImportedInlineDescriptor(
+        _ binding: ImportedLibraryBinding,
+        symbol: SymbolID,
+        signature: FunctionSignature,
+        path: String,
+        name: @autoclosure () -> InternedString,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) -> ImportedInlineFunctionStore.Descriptor {
+        ImportedInlineFunctionStore.Descriptor(
+            path: path,
+            signature: signature,
+            name: name(),
+            reifiedComponentTokens: importedInlineUsesComponentTokens(binding, symbol: symbol, symbols: symbols),
+            packedValueParameterTypes: importedInlinePackedValueTypes(
+                signature, binding: binding, symbol: symbol,
+                symbols: symbols, types: types, interner: interner
+            )
+        )
     }
 
     private func resolvedImportedInlineKIRPath(

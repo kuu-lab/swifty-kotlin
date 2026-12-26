@@ -1,0 +1,120 @@
+//@ file RecordingAtomic Int Long Boolean
+//@ header
+/* KSwiftK explicit recording mode; ordinary Native scalar APIs remain unchanged.
+ * Modification message conventions derive from atomicfu 0.33.0 JVM AtomicFU.kt.
+ * Copyright JetBrains s.r.o. Licensed under the Apache License, Version 2.0. */
+@file:Suppress("DEPRECATION")
+package kswiftk.atomicfu
+
+import kotlin.reflect.KProperty
+import kotlinx.atomicfu.TraceBase
+import kotlinx.atomicfu.AtomicInt
+import kotlinx.atomicfu.AtomicLong
+import kotlinx.atomicfu.AtomicBoolean
+import kotlinx.atomicfu.AtomicRef
+import kotlinx.atomicfu.atomic
+
+//@ body
+public fun recordingAtomic(initial: {{T}}, trace: TraceBase = RecordingTrace()): RecordingAtomic{{T}} =
+    RecordingAtomic{{T}}(atomic(initial), trace)
+
+public class RecordingAtomic{{T}} internal constructor(
+    private val delegate: Atomic{{T}},
+    public val trace: TraceBase
+) {
+    // Log after the genuine mutation. A callback failure propagates without rollback.
+    // None bypasses interpolation, so no payload.toString side effect is introduced.
+    public var value: {{T}}
+        get() = delegate.value
+        set(value) {
+            delegate.value = value
+            if (trace !== TraceBase.None) trace.append("set($value)")
+        }
+    public operator fun getValue(thisRef: Any?, property: KProperty<*>): {{T}} = value
+    public operator fun setValue(thisRef: Any?, property: KProperty<*>, value: {{T}}) { this.value = value }
+    public fun lazySet(value: {{T}}) {
+        delegate.lazySet(value)
+        if (trace !== TraceBase.None) trace.append("lazySet($value)")
+    }
+    public fun compareAndSet(expect: {{T}}, update: {{T}}): Boolean {
+        val result = delegate.compareAndSet(expect, update)
+        if (result && trace !== TraceBase.None) trace.append("CAS($expect, $update)")
+        return result
+    }
+    public fun getAndSet(value: {{T}}): {{T}} {
+        val previous = delegate.getAndSet(value)
+        if (trace !== TraceBase.None) trace.append("getAndSet($value):$previous")
+        return previous
+    }
+//@ except Boolean
+    public fun getAndIncrement(): {{T}} {
+        val result = delegate.getAndIncrement()
+        if (trace !== TraceBase.None) trace.append("getAndInc():$result")
+        return result
+    }
+    public fun getAndDecrement(): {{T}} {
+        val result = delegate.getAndDecrement()
+        if (trace !== TraceBase.None) trace.append("getAndDec():$result")
+        return result
+    }
+    public fun getAndAdd(delta: {{T}}): {{T}} {
+        val result = delegate.getAndAdd(delta)
+        if (trace !== TraceBase.None) trace.append("getAndAdd($delta):$result")
+        return result
+    }
+    public fun addAndGet(delta: {{T}}): {{T}} {
+        val result = delegate.addAndGet(delta)
+        if (trace !== TraceBase.None) trace.append("addAndGet($delta):$result")
+        return result
+    }
+    public fun incrementAndGet(): {{T}} {
+        val result = delegate.incrementAndGet()
+        if (trace !== TraceBase.None) trace.append("incAndGet():$result")
+        return result
+    }
+    public fun decrementAndGet(): {{T}} {
+        val result = delegate.decrementAndGet()
+        if (trace !== TraceBase.None) trace.append("decAndGet():$result")
+        return result
+    }
+    public operator fun plusAssign(delta: {{T}}) { getAndAdd(delta) }
+    public operator fun minusAssign(delta: {{T}}) { getAndAdd(-delta) }
+//@ end
+    override fun toString(): String = value.toString()
+}
+//@ only Boolean
+
+public fun <T> recordingAtomic(initial: T, trace: TraceBase = RecordingTrace()): RecordingAtomicRef<T> =
+    RecordingAtomicRef(atomic<T>(initial), trace)
+
+public class RecordingAtomicRef<T> internal constructor(
+    private val delegate: AtomicRef<T>,
+    public val trace: TraceBase
+) {
+    // Log after the genuine mutation. A callback failure propagates without rollback.
+    // None bypasses interpolation, so no payload.toString side effect is introduced.
+    public var value: T
+        get() = delegate.value
+        set(value) {
+            delegate.value = value
+            if (trace !== TraceBase.None) trace.append("set($value)")
+        }
+    public operator fun getValue(thisRef: Any?, property: KProperty<*>): T = value
+    public operator fun setValue(thisRef: Any?, property: KProperty<*>, value: T) { this.value = value }
+    public fun lazySet(value: T) {
+        delegate.lazySet(value)
+        if (trace !== TraceBase.None) trace.append("lazySet($value)")
+    }
+    public fun compareAndSet(expect: T, update: T): Boolean {
+        val result = delegate.compareAndSet(expect, update)
+        if (result && trace !== TraceBase.None) trace.append("CAS($expect, $update)")
+        return result
+    }
+    public fun getAndSet(value: T): T {
+        val previous = delegate.getAndSet(value)
+        if (trace !== TraceBase.None) trace.append("getAndSet($value):$previous")
+        return previous
+    }
+    override fun toString(): String = value.toString()
+}
+//@ end

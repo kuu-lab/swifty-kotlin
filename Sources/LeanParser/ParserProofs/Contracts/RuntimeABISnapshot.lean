@@ -1,5 +1,5 @@
 import Lean.Data.Json
-import Std.Data.HashSet
+import Std.Data.HashSet.Basic
 
 set_option warningAsError true
 
@@ -133,7 +133,13 @@ def validParameter (parameter : Parameter) (type : LLVMType)
 
 def Declaration.validateParameters (declaration : Declaration) (layout : TargetLayout)
     (receiverParameterCount : Nat) : Except String Unit := do
+  let mut names : Std.HashSet String := {}
   for (parameter, index) in declaration.parameters.zipIdx do
+    if parameter.name.isEmpty then
+      throw s!"empty Runtime ABI parameter name: {declaration.name}"
+    if names.contains parameter.name then
+      throw s!"duplicate Runtime ABI parameter: {declaration.name}.{parameter.name}"
+    names := names.insert parameter.name
     let type := parameter.type.llvmType layout
     let isReceiver := index < receiverParameterCount
     let role := parameterRole parameter.name isReceiver

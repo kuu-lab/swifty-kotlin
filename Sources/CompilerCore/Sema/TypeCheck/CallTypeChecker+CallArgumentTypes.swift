@@ -181,6 +181,22 @@ extension CallTypeChecker {
         candidates: [SymbolID],
         sema: SemaModule
     ) -> TypeID? {
+        uniformIntegerLiteralParameterType(
+            at: index, argumentLabel: argumentLabel, candidates: candidates, sema: sema,
+            defaultPrimitive: .int, ignoresCandidatesWithoutParameter: true,
+            canWidenTo: { $0 == .long || $0 == .byte || $0 == .short }
+        )
+    }
+
+    private func uniformIntegerLiteralParameterType(
+        at index: Int,
+        argumentLabel: InternedString?,
+        candidates: [SymbolID],
+        sema: SemaModule,
+        defaultPrimitive: PrimitiveType,
+        ignoresCandidatesWithoutParameter: Bool,
+        canWidenTo: (PrimitiveType) -> Bool
+    ) -> TypeID? {
         var result: TypeID?
         for candidate in candidates {
             guard let signature = sema.symbols.functionSignature(for: candidate) else {
@@ -192,19 +208,17 @@ extension CallTypeChecker {
                 in: signature,
                 sema: sema
             ) else {
-                continue
+                if ignoresCandidatesWithoutParameter { continue }
+                return nil
             }
             let nonNullParameterType = sema.types.makeNonNullable(parameterType)
             guard let primitive = sema.types.primitiveTypeForIntegerLiteralContext(parameterType) else {
                 continue
             }
-            if primitive == .int {
+            if primitive == defaultPrimitive {
                 return nil
             }
-            guard primitive == .long || primitive == .byte || primitive == .short
-            else {
-                continue
-            }
+            guard canWidenTo(primitive) else { continue }
             if let result, result != nonNullParameterType {
                 return nil
             }
@@ -359,36 +373,11 @@ extension CallTypeChecker {
         candidates: [SymbolID],
         sema: SemaModule
     ) -> TypeID? {
-        var result: TypeID?
-        for candidate in candidates {
-            guard let signature = sema.symbols.functionSignature(for: candidate),
-                  let parameterType = parameterTypeForArgument(
-                      at: index,
-                      argumentLabel: argumentLabel,
-                      in: signature,
-                      sema: sema
-                  )
-            else {
-                return nil
-            }
-            let nonNullParameterType = sema.types.makeNonNullable(parameterType)
-            guard let primitive = sema.types.primitiveTypeForIntegerLiteralContext(parameterType) else {
-                continue
-            }
-            if primitive == .uint {
-                return nil
-            }
-            guard primitive == .ubyte || primitive == .ushort ||
-                  primitive == .uint || primitive == .ulong
-            else {
-                continue
-            }
-            if let result, result != nonNullParameterType {
-                return nil
-            }
-            result = nonNullParameterType
-        }
-        return result
+        uniformIntegerLiteralParameterType(
+            at: index, argumentLabel: argumentLabel, candidates: candidates, sema: sema,
+            defaultPrimitive: .uint, ignoresCandidatesWithoutParameter: false,
+            canWidenTo: { $0 == .ubyte || $0 == .ushort || $0 == .ulong }
+        )
     }
 
     func integerLiteralFitsParameter(
