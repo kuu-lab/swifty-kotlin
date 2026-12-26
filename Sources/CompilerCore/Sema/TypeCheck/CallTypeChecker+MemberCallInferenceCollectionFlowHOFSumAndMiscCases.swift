@@ -1,8 +1,14 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
-    private func requiresDeclaredListSelectorAggregateShape() -> Bool {
-        guard receiverClassifier.isConcreteListLikeType(receiverType) else { return false }
+    private func requiresDeclaredCollectionSelectorAggregateShape() -> Bool {
+        let isNominalSet: Bool = {
+            guard let (classType, symbol) = resolveClassTypeSymbol(receiverType, sema: sema)
+            else { return false }
+            return classType.args.count == 1 && symbol.fqName == knownNames.kotlinCollectionsSetFQName
+        }()
+        guard receiverClassifier.isConcreteListLikeType(receiverType) || isNominalSet
+        else { return false }
         // sumOf has return-type overloads needing existing selector inference.
         // For sumBy/sumByDouble the declared selector signature suffices for
         // non-lambda values. All three must resolve unusual arity normally.
@@ -150,7 +156,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.sumOf, knownNames.sumBy:
-            if requiresDeclaredListSelectorAggregateShape() {
+            if requiresDeclaredCollectionSelectorAggregateShape() {
                 didReturnNil = true
                 return nil
             }
@@ -300,7 +306,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case knownNames.sumByDouble:
-            if requiresDeclaredListSelectorAggregateShape() {
+            if requiresDeclaredCollectionSelectorAggregateShape() {
                 didReturnNil = true
                 return nil
             }
