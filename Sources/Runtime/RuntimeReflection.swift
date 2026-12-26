@@ -327,6 +327,22 @@ private func runtimeAssociatedObjectHandle(from arguments: [String]) -> Int {
     return runtimeNullSentinelInt
 }
 
+private func runtimeRegisterClassAnnotation(
+    _ typeToken: Int, _ fqNameRaw: Int, _ argsEncodedRaw: Int, _ argCount: Int, _ factory: Int,
+    readEncodedWhenEmpty: Bool
+) -> Int {
+    let fqName = extractString(from: UnsafeMutableRawPointer(bitPattern: fqNameRaw)) ?? "Unknown"
+    guard runtimeShouldExposeAnnotation(fqName: fqName) else { return 0 }
+    var encoded = ""
+    if readEncodedWhenEmpty || argCount > 0 {
+        encoded = extractString(from: UnsafeMutableRawPointer(bitPattern: argsEncodedRaw)) ?? ""
+    }
+    let record = RuntimeAnnotationRecord(annotationFQName: fqName,
+        arguments: argCount > 0 && !encoded.isEmpty ? encoded.components(separatedBy: "|") : [], factory: factory)
+    runtimeKClassMetadataRegistry.appendAnnotations(typeToken: typeToken, annotations: [record])
+    return 0
+}
+
 @_cdecl("__kk_kclass_register_single_annotation")
 public func __kk_kclass_register_single_annotation(
     _ typeToken: Int,
@@ -334,35 +350,14 @@ public func __kk_kclass_register_single_annotation(
     _ argsEncodedRaw: Int,
     _ argCount: Int
 ) -> Int {
-    let fqName = extractString(from: UnsafeMutableRawPointer(bitPattern: fqNameRaw)) ?? "Unknown"
-    guard runtimeShouldExposeAnnotation(fqName: fqName) else {
-        return 0
-    }
-
-    var arguments: [String] = []
-    if argCount > 0,
-       let argsEncoded = extractString(from: UnsafeMutableRawPointer(bitPattern: argsEncodedRaw)),
-       !argsEncoded.isEmpty
-    {
-        arguments = argsEncoded.components(separatedBy: "|")
-    }
-
-    let record = RuntimeAnnotationRecord(annotationFQName: fqName, arguments: arguments)
-    runtimeKClassMetadataRegistry.appendAnnotations(typeToken: typeToken, annotations: [record])
-    return 0
+    runtimeRegisterClassAnnotation(typeToken, fqNameRaw, argsEncodedRaw, argCount, 0, readEncodedWhenEmpty: false)
 }
 
 @_cdecl("__kk_kclass_register_annotation_factory")
 public func __kk_kclass_register_annotation_factory(
     _ typeToken: Int, _ fqNameRaw: Int, _ argsEncodedRaw: Int, _ argCount: Int, _ factory: Int
 ) -> Int {
-    let fqName = extractString(from: UnsafeMutableRawPointer(bitPattern: fqNameRaw)) ?? "Unknown"
-    guard runtimeShouldExposeAnnotation(fqName: fqName) else { return 0 }
-    let encoded = extractString(from: UnsafeMutableRawPointer(bitPattern: argsEncodedRaw)) ?? ""
-    let record = RuntimeAnnotationRecord(annotationFQName: fqName,
-        arguments: argCount > 0 && !encoded.isEmpty ? encoded.components(separatedBy: "|") : [], factory: factory)
-    runtimeKClassMetadataRegistry.appendAnnotations(typeToken: typeToken, annotations: [record])
-    return 0
+    runtimeRegisterClassAnnotation(typeToken, fqNameRaw, argsEncodedRaw, argCount, factory, readEncodedWhenEmpty: true)
 }
 
 private func runtimeKFunctionBox(from raw: Int) -> RuntimeKFunctionBox? {
