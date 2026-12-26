@@ -1,5 +1,6 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
+import Foundation
 import Testing
 
 @Suite
@@ -39,5 +40,76 @@ struct MutableListNamedAddResolutionTests {
         _ = try semaContext(from: """
         fun addProjected(list: MutableList<out CharSequence>): Boolean = list.add(element = "x")
         """, expecting: [.error("KSWIFTK-SEMA-VAR-OUT", containing: "add")], includeStdlib: true)
+    }
+}
+
+extension MutableListNamedAddResolutionTests {
+    private func declaredZeroArgContext(_ source: String) throws -> CompilationContext {
+        let ctx = makeContextFromSource(source, includeStdlib: false)
+        let declarations = """
+        package kotlin.collections
+        public external fun <T> MutableList<T>.reverse(): Unit
+        public external fun <T> MutableList<T>.removeFirstOrNull(): T?
+        public external fun <T> MutableList<T>.removeLastOrNull(): T?
+        """
+        _ = ctx.sourceManager.addFile(path: "__bundled_kotlin/collections/ZeroArgFixture.kt",
+            contents: Data(declarations.utf8), origin: .bundledStdlib)
+        try runSema(ctx)
+        return ctx
+    }
+
+    @Test func zeroArgExtensionsPreserveLexicalPrecedence() throws {
+        let ctx = try declaredZeroArgContext("""
+        package probe
+        fun MutableList<Int>.reverse(): String = "reverse"
+        fun MutableList<Int>.removeFirstOrNull(): String = "firstNull"
+        fun MutableList<Int>.removeLastOrNull(): String = "lastNull"
+        fun localReverse(xs: MutableList<Int>): String = xs.reverse()
+        fun localFirst(xs: MutableList<Int>): String = xs.removeFirstOrNull()
+        fun localLast(xs: MutableList<Int>): String = xs.removeLastOrNull()
+        """)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        for name in ["reverse", "removeFirstOrNull", "removeLastOrNull"] {
+            #expect(sema.bindings.callBindings.values.contains {
+                sema.symbols.symbol($0.chosenCallee)?.fqName.map(ctx.interner.resolve) == ["probe", name]
+            })
+        }
+    }
+
+    @Test func zeroArgExtensionsBindDeclaredSourceAndKeepSafeCallResults() throws {
+        let ctx = try declaredZeroArgContext("""
+        fun directReverse(xs: MutableList<Int>) { xs.reverse() }
+        fun directFirst(xs: MutableList<Int>): Int? = xs.removeFirstOrNull()
+        fun directLast(xs: MutableList<Int>): Int? = xs.removeLastOrNull()
+        """)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        for name in ["reverse", "removeFirstOrNull", "removeLastOrNull"] {
+            #expect(sema.bindings.callBindings.values.contains {
+                sema.symbols.isSourceBackedSymbol($0.chosenCallee)
+                    && sema.symbols.symbol($0.chosenCallee)?.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", name]
+            })
+        }
+        let safe = try declaredZeroArgContext("""
+        fun safeReverse(xs: MutableList<Int>?): Unit? = xs?.reverse()
+        fun safeFirst(xs: MutableList<Int>?): Int? = xs?.removeFirstOrNull()
+        fun safeLast(xs: MutableList<Int>?): Int? = xs?.removeLastOrNull()
+        """)
+        #expect(safe.errorDiagnostics.isEmpty)
+    }
+
+    @Test func zeroArgExtensionsRejectUnexpectedArgumentsAndRequireDeclarations() throws {
+        let ctx = try declaredZeroArgContext("""
+        fun wrongReverse(xs: MutableList<Int>) = xs.reverse(nope = 1)
+        fun wrongFirst(xs: MutableList<Int>) = xs.removeFirstOrNull(1)
+        fun wrongLast(xs: MutableList<Int>) = xs.removeLastOrNull(nope = 1)
+        """)
+        #expect(ctx.errorDiagnostics.count == 3)
+        _ = try semaContext(from: """
+        fun bareReverse(xs: MutableList<Int>) { xs.reverse() }
+        fun bareFirst(xs: MutableList<Int>): Int? = xs.removeFirstOrNull()
+        fun bareLast(xs: MutableList<Int>): Int? = xs.removeLastOrNull()
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 3)], includeStdlib: false)
     }
 }

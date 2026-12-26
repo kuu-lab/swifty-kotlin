@@ -193,13 +193,11 @@ extension CallLowerer {
         return order.map { providedArguments[$0] }
     }
 
-    func recoverMemberCallBinding(
+    /// Reuse an already selected declaration without running nominal fallback lookup.
+    func recoverSelectedMemberCallBinding(
         exprID: ExprID,
-        receiverExpr: ExprID,
-        calleeName: InternedString,
-        argumentExprs: [ExprID],
-        sema: SemaModule,
-        interner: StringInterner
+        argumentCount: Int,
+        sema: SemaModule
     ) -> CallBinding? {
         let existingBinding = sema.bindings.callBindings[exprID]
         if let existing = existingBinding,
@@ -215,7 +213,7 @@ extension CallLowerer {
         {
             let parameterMapping = normalizedParameterMapping(
                 existingBinding?.parameterMapping,
-                argumentCount: argumentExprs.count
+                argumentCount: argumentCount
             )
             return CallBinding(
                 chosenCallee: symbol,
@@ -223,7 +221,23 @@ extension CallLowerer {
                 parameterMapping: parameterMapping
             )
         }
+        return nil
+    }
 
+    func recoverMemberCallBinding(
+        exprID: ExprID,
+        receiverExpr: ExprID,
+        calleeName: InternedString,
+        argumentExprs: [ExprID],
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> CallBinding? {
+        if let selected = recoverSelectedMemberCallBinding(
+            exprID: exprID, argumentCount: argumentExprs.count, sema: sema
+        ) {
+            return selected
+        }
+        let existingBinding = sema.bindings.callBindings[exprID]
         guard let receiverType = sema.bindings.exprTypes[receiverExpr] else {
             return nil
         }

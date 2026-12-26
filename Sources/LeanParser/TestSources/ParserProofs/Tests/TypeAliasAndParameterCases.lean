@@ -1,3 +1,4 @@
+import Std.Data.HashSet.Lemmas
 import ParserProofs.Runtime.TypeAliasNullReifiedRuntime
 import SemaProofs.OverloadResolutionPlans
 import ParserProofs.TypeAliasToDisplay
@@ -359,9 +360,9 @@ namespace ParserProofs.Tests.DuplicateTypeParameterNames
 
 open ParserProofs.Runtime.DuplicateTypeParameterNames
 
-example : duplicates #[] = #[] := by native_decide
-example : duplicates #[1, 2, 3] = #[] := by native_decide
-example : duplicates #[1, 2, 2, 1, 2] = #[2, 1] := by native_decide
+example : duplicates #[] = #[] := by simp [duplicates]
+example : duplicates #[1, 2, 3] = #[] := by simp [duplicates]
+example : duplicates #[1, 2, 2, 1, 2] = #[2, 1] := by simp [duplicates]
 
 end ParserProofs.Tests.DuplicateTypeParameterNames
 
