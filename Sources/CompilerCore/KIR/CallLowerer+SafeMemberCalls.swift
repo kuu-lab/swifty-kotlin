@@ -1,5 +1,22 @@
 
 extension CallLowerer {
+    // The recovered defaults describe the bundled collection, sequence and
+    // range APIs, not other declarations sharing their short name.
+    func isSourceBackedStdlibJoinToString(
+        chosenCallee: SymbolID?,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> Bool {
+        guard let chosenCallee,
+              sema.symbols.isSourceBackedSymbol(chosenCallee),
+              let declaration = sema.symbols.symbol(chosenCallee)
+        else { return false }
+        let names = KnownCompilerNames(interner: interner)
+        return [names.kotlinCollectionsPackage, names.kotlinSequencesPackage, names.kotlinRangesPackage].contains {
+            declaration.fqName == $0 + [names.joinToString]
+        }
+    }
+
     // swiftlint:disable:next cyclomatic_complexity
     func lowerSafeMemberCallExpr(
         _ exprID: ExprID,
@@ -1121,10 +1138,12 @@ extension CallLowerer {
         // omitted parameters, including the limit and truncation marker.
         // Recover the mask from the source call labels and materialize the
         // Kotlin defaults before emitting the direct source-backed call.
+        let usesStdlibJoinToStringDefaults = calleeStr == "joinToString" && isSourceBackedStdlibJoinToString(
+            chosenCallee: chosen, sema: sema, interner: interner
+        )
         let sourceBackedJoinToStringMask: Int64 = {
             guard calleeStr == "joinToString",
-                  let chosen,
-                  sema.symbols.isSourceBackedSymbol(chosen),
+                  usesStdlibJoinToStringDefaults,
                   finalArguments.count >= 4,
                   !args.contains(where: { ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true })
             else {
@@ -1135,8 +1154,7 @@ extension CallLowerer {
         let joinToStringMask = safeNormalized.defaultMask | sourceBackedJoinToStringMask
         if joinToStringMask != 0,
            calleeStr == "joinToString",
-           let chosen,
-           sema.symbols.isSourceBackedSymbol(chosen),
+           usesStdlibJoinToStringDefaults,
            finalArguments.count >= 4
         {
             materializeJoinToStringDefaultArguments(
@@ -1222,7 +1240,13 @@ extension CallLowerer {
                 // compatibility ABI as well as the receiver classification.
                 // Its coroutine arity includes the receiver inserted above.
                 resolvedViaGeneralCollectionFallback = !isUnresolvedCoroutineHandleMember
-                resolvedCalleeName = loweredMemberCalleeName(
+                resolvedCalleeName = concreteListSortedByCompatibilityCallee(
+                    memberName: effectiveCalleeName,
+                    receiverType: nonNullSafeReceiverType,
+                    sourceArgExprs: args.map(\.expr),
+                    chosenCallee: nil,
+                    sema: sema, interner: interner
+                ) ?? loweredMemberCalleeName(
                     chosenCallee: nil,
                     fallback: effectiveCalleeName,
                     receiverExpr: receiverExpr,
@@ -1247,7 +1271,7 @@ extension CallLowerer {
                     arguments: &finalArguments
                 )
             }
-            let usesReductionRuntime = adaptReduceRightOrNullRuntimeArguments(
+            let usesSingleCallbackRuntime = adaptSingleCallbackCollectionRuntimeArguments(
                 callee: resolvedCalleeName, sourceArgExprs: args.map(\.expr),
                 arguments: &finalArguments, sema: sema, arena: arena,
                 interner: interner, instructions: &instructions.instructions
@@ -1263,6 +1287,11 @@ extension CallLowerer {
                 ) != nil
             } ?? false
             let hasExternalLink = chosen.map { kirIsRuntimeBridgedCallee($0, sema: sema) } ?? false
+            adaptBufferedReaderRuntimeCallback(
+                callee: resolvedCalleeName, sourceArgExprs: args.map(\.expr),
+                arguments: &finalArguments, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions.instructions
+            )
             let usesIteratorRuntimeVirtualBridge = chosen.map {
                 isIteratorRuntimeVirtualBridge(
                     $0,
@@ -1351,7 +1380,7 @@ extension CallLowerer {
                     callee: resolvedCalleeName,
                     arguments: finalArguments,
                     result: memberResult,
-                    canThrow: usesReductionRuntime,
+                    canThrow: usesSingleCallbackRuntime,
                     isSuperCall: isSuperCall
                 ))
             }

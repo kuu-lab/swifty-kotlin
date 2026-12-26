@@ -969,7 +969,10 @@ extension CallTypeChecker {
             let adjustedReturnType: TypeID = if let calleeName,
                 let blockArgument = args.first(where: { $0.label == interner.intern("block") }) ?? args.last,
                 isCoroutineBuilderCandidate(chosen)
-                    || calleeName == knownNames.coroutineScope || calleeName == knownNames.supervisorScope
+                    || ((calleeName == knownNames.coroutineScope || calleeName == knownNames.supervisorScope)
+                        && ctx.cachedSymbol(chosen)?.fqName == [
+                            interner.intern("kotlinx"), interner.intern("coroutines"), calleeName,
+                        ])
             {
                 coroutineBuilderNarrowedReturnType(
                     id: id,

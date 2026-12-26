@@ -4,25 +4,6 @@ set_option warningAsError true
 
 /- Consolidated ReceiverExtension modules. Declarations remain in their original namespaces. -/
 
-namespace ParserProofs.Runtime.ArrayMemberFallback
-
-structure Input where
-  memberTag : UInt8
-  argumentCount : UInt8
-
-structure Result where
-  supported : UInt8
-  arityValid : UInt8
-  returnsCollection : UInt8
-  resultKind : UInt8
-
--- @describe scalar ParserProofs.Runtime.ArrayMemberFallback.run
-def run (input : Input) : Result :=
-  let decision := ParserProofs.arrayMemberFallbackDecision input.memberTag input.argumentCount
-  ⟨decision.supported, decision.arityValid, decision.returnsCollection, decision.resultKind⟩
-
-end ParserProofs.Runtime.ArrayMemberFallback
-
 namespace ParserProofs.Runtime.ComponentOperatorExtensionFFI
 
 open ParserProofs.ComponentOperatorExtension
@@ -168,7 +149,7 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.DefinitelyNullReceiverResolverOutcome
 
-/- Typed word-ABI bridge for one extension-call argument applicability step. -/
+/- Typed scalar-ABI bridge for one extension-call argument applicability step. -/
 
 namespace ParserProofs.Runtime.ExtensionCallArgumentApplicability
 
@@ -225,7 +206,7 @@ def encodeAction : ArgumentAction → UInt8
   | .needIntegerLiteral => 5
   | .needParameterSAM => 6
 
--- @describe word ParserProofs.Runtime.ExtensionCallArgumentApplicability.run
+-- @describe scalar ParserProofs.Runtime.ExtensionCallArgumentApplicability.run
 def run (input : Input) : Result :=
   let facts : ArgumentFacts := {
     shape := decodeShape input.shape
@@ -272,7 +253,7 @@ structure Input where
 structure Result where
   accepted : Bool
 
--- @describe word ParserProofs.Runtime.ExtensionCallTypeArguments.run
+-- @describe scalar ParserProofs.Runtime.ExtensionCallTypeArguments.run
 def run (input : Input) : Result :=
   ⟨explicitTypeArgsMatch
     input.hasExplicitTypeArgs input.isConstructor
