@@ -89,6 +89,7 @@
     "kotlin/collections/ArrayFolds.kt",
     "kotlin/collections/CollectionOrEmpty.kt",
     "kotlin/Unit.kt",
+    "kotlin/UnsignedFlooring.kt",
     "kotlin/collections/ArrayExplicitRandom.kt",
     "kotlin/collections/IterableIndexedReductions.kt",
     "kotlin/annotations/ExperimentalUnsignedTypes.kt",
@@ -190,6 +191,13 @@
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/text/HexExtensionsKt"
+    },
+    {
+      "path": "kotlin/UnsignedFlooring.kt",
+      "virtualPath": "<kswiftk-jvm>/m20-unsigned-flooring-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "consumerIdentifiers": ["floorDiv", "mod"]
     },
     {
       "path": "kotlin/text/HexFormatFactory.kt",
