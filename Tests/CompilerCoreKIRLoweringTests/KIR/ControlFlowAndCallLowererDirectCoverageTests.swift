@@ -274,8 +274,12 @@ struct ControlFlowAndCallLowererDirectCoverageTests {
             iterableExpr: iterableExpr,
             bodyExpr: bodyExpr,
             syntax: .parentheses,
-            shared: shared,
-            emit: &emitted
+            ast: shared.ast,
+            sema: shared.sema,
+            arena: shared.arena,
+            interner: shared.interner,
+            propertyConstantInitializers: shared.propertyConstantInitializers,
+            instructions: &emitted.instructions
         )
 
         _ = fixture.driver.controlFlowLowerer.lowerWhenExpr(
@@ -283,8 +287,12 @@ struct ControlFlowAndCallLowererDirectCoverageTests {
             subject: nil,
             branches: [WhenBranch(conditions: [conditionA, conditionB], body: bodyExpr, range: range)],
             elseExpr: bodyExpr,
-            shared: shared,
-            emit: &emitted
+            ast: shared.ast,
+            sema: shared.sema,
+            arena: shared.arena,
+            interner: shared.interner,
+            propertyConstantInitializers: shared.propertyConstantInitializers,
+            instructions: &emitted.instructions
         )
 
         #expect(emitted.instructions.contains { instruction in

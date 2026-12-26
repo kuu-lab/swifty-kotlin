@@ -25,13 +25,33 @@ extension TypeCheckHelpers {
               let declaredType = sema.symbols.jvmJavaFieldWriteTypes[symbol] ?? sema.symbols.propertyType(for: symbol),
               let receiver = propertyReceiverClassType(receiverType, owner: owner, sema: sema)
         else { return fallback }
+        return approximateMemberPropertyType(
+            declaredType, receiver: receiver, owner: owner, bound: .lower, sema: sema
+        ) ?? fallback
+    }
+
+    func contravariantMemberPropertyReadType(
+        _ declaredType: TypeID, receiverType: TypeID, owner: SymbolID, sema: SemaModule
+    ) -> TypeID? {
+        guard let receiver = propertyReceiverClassType(receiverType, owner: owner, sema: sema),
+              receiver.args.contains(where: { if case .in = $0 { true } else { false } })
+        else { return nil }
+        return approximateMemberPropertyType(
+            declaredType, receiver: receiver, owner: owner, bound: .upper, sema: sema
+        )
+    }
+
+    private func approximateMemberPropertyType(
+        _ declaredType: TypeID, receiver: ClassType, owner: SymbolID,
+        bound: WriteApproximation.Bound, sema: SemaModule
+    ) -> TypeID? {
         let parameters = sema.types.nominalTypeParameterSymbols(for: receiver.classSymbol)
         let symbolicArguments = parameters.map {
             TypeArg.invariant(sema.types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull))))
         }
         guard let ownerArguments = sema.types.liftedNominalSupertypeArgs(
             from: receiver.classSymbol, childArgs: symbolicArguments, to: owner
-        ) else { return fallback }
+        ) else { return nil }
         let ownerParameters = sema.types.nominalTypeParameterSymbols(for: owner)
         let ownerVariables = sema.types.makeTypeVarBySymbol(ownerParameters)
         var ownerSubstitution: [TypeVarID: TypeID] = [:]
@@ -66,7 +86,7 @@ extension TypeCheckHelpers {
             let (lower, upper) = WriteApproximation.receiverBounds(for: argument)
             bounds[parameter] = PropertyBounds(lower: resolve(lower), upper: resolve(upper))
         }
-        return approximatePropertyType(symbolicType, bound: .lower, bounds: bounds, types: sema.types)
+        return approximatePropertyType(symbolicType, bound: bound, bounds: bounds, types: sema.types)
     }
 
     private func propertyReceiverClassType(_ type: TypeID, owner: SymbolID, sema: SemaModule) -> ClassType? {

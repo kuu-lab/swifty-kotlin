@@ -16,7 +16,7 @@ public enum SyntheticSymbolScheme {
     /// Originals are also allowed to be synthetic themselves — a reified type
     /// token is derived from a metadata type-parameter symbol, which is already
     /// negative. Those pairs get the same interleaved layout in a second band
-    /// (`mirrorBandBase`) keyed by the original's magnitude, because negating a
+    /// keyed by the original's magnitude, because negating a
     /// negative original would produce a *positive* rawValue aliasing a real
     /// symbol.
     ///
@@ -25,25 +25,6 @@ public enum SyntheticSymbolScheme {
     /// kinds whose offsets differ by less than the symbol count overlap. In
     /// particular a property's setter accessor collided with another property's
     /// getter accessor once symbol IDs exceeded the getter/setter offset gap.
-    private static let bandBase: Int32 = 10000
-    private static let kindCount: Int32 = 9
-    /// Exclusive lower end of the band. Values at or below it belong to other
-    /// synthetic families (type parameters, lambda parameters), so an original
-    /// symbol large enough to push its derived symbols past this limit must not
-    /// be encoded silently.
-    private static let bandLimit: Int32 = 1_000_000
-
-    private static let firstBandCapacity: Int32 = (bandLimit - bandBase) / kindCount
-    private static let overflowBandBase: Int32 = 800_000_000
-    private static let overflowBandLimit: Int32 = 900_000_000
-    static let maxOriginalRawValue: Int32 = firstBandCapacity + (overflowBandLimit - overflowBandBase) / kindCount - 1
-
-    /// Band for negative (already synthetic) originals. It starts far below
-    /// every other synthetic family so the two bands cannot meet.
-    private static let mirrorBandBase: Int32 = 1_000_000_000
-
-    static let maxMirrorOriginalMagnitude: Int32 = (Int32.max - mirrorBandBase) / kindCount - 1
-
     private enum Kind: Int32 {
         case receiver = 0
         case getter = 1

@@ -172,6 +172,20 @@ struct RuntimeCharEdgeCaseTests {
         #expect(runtimeTestStringValue(result) == "\u{0131}")
     }
 
+    @Test
+    func testLocaleCaseMappingPreservesSurrogateCodeUnits() {
+        for locale in [makeLocale(language: "tr", country: "TR"), makeLocale(language: "en", country: "US"), 0] {
+            for unit: UInt16 in [0xD800, 0xDBFF, 0xDC00, 0xDFFF] {
+                #expect(runtimeStringUTF16CodeUnits(__kk_char_uppercase_locale(Int(unit), locale)) == [unit])
+                #expect(runtimeStringUTF16CodeUnits(__kk_char_lowercase_locale(Int(unit), locale)) == [unit])
+            }
+        }
+        for invalid in [-1, 0x110000] {
+            #expect(runtimeStringUTF16CodeUnits(__kk_char_uppercase_locale(invalid, 0)) == [0xFFFD])
+            #expect(runtimeStringUTF16CodeUnits(__kk_char_lowercase_locale(invalid, 0)) == [0xFFFD])
+        }
+    }
+
     // MARK: - titlecase edge cases
 
     @Test
@@ -530,6 +544,14 @@ struct RuntimeCharEdgeCaseTests {
     // MARK: - isUpperCase / isLowerCase follow Unicode Uppercase/Lowercase
     // Kotlin: isUpperCase == (category Lu) || Other_Uppercase, and likewise for
     // lowercase. This differs from "Lu+Lt" / "Ll" letter sets.
+
+    @Test
+    func testCasePredicatesRejectInvalidScalarsAndSurrogatesWithoutThrowing() {
+        for code in [-1, 0xD800, 0xDFFF, 0x110000, Int.max] {
+            #expect(!boolValue(__kk_char_is_uppercase(code)))
+            #expect(!boolValue(__kk_char_is_lowercase(code)))
+        }
+    }
 
     @Test
     func testTitlecaseLetterIsNeitherUpperNorLower() {

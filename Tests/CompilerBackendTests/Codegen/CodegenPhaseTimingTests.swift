@@ -7,6 +7,64 @@ import Testing
 
 @Suite
 struct CodegenPhaseTimingTests {
+    @Test
+    func libraryLinkageSelectionKeepsBothBundledOriginsForConsumersOnly() {
+        let sourceManager = SourceManager()
+        let bundled = sourceManager.addFile(path: "bundled.kt", contents: Data(), origin: .bundledStdlib)
+        let residual = sourceManager.addFile(path: "residual.kt", contents: Data(), origin: .residualStdlib)
+        let user = sourceManager.addFile(path: "user.kt", contents: Data())
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        func define(_ name: String, file: FileID?) -> SymbolID {
+            let id = interner.intern(name)
+            let site = file.map { file in
+                let location = SourceLocation(file: file, offset: 0)
+                return SourceRange(start: location, end: location)
+            }
+            return symbols.define(
+                kind: .function, name: id, fqName: [id], declSite: site, visibility: .public
+            )
+        }
+        let bundledSymbol = define("bundled", file: bundled)
+        let residualSymbol = define("residual", file: residual)
+        _ = define("user", file: user)
+        _ = define("imported", file: nil)
+        #expect(CodegenPhase.libraryLinkOnceODRSymbols(
+            stdlibOnly: false, sourceManager: sourceManager, symbols: symbols
+        ) == [bundledSymbol, residualSymbol])
+        #expect(CodegenPhase.libraryLinkOnceODRSymbols(
+            stdlibOnly: true, sourceManager: sourceManager, symbols: symbols
+        ).isEmpty)
+        #expect(CodegenPhase.libraryLinkOnceODRSymbols(
+            stdlibOnly: false, sourceManager: sourceManager, symbols: nil
+        ).isEmpty)
+    }
+
+    @Test
+    func inlineArtifactReferenceSetPreservesExistingInstructionUseRules() {
+        let ids = (0..<14).map { KIRExprID(rawValue: Int32($0)) }
+        let name = StringInterner().intern("callee")
+        let symbol = SymbolID(rawValue: 1)
+        let body: [KIRInstruction] = [
+            .constValue(result: ids[0], value: .symbolRef(symbol)),
+            .constValue(result: ids[1], value: .symbolRef(symbol)),
+            .binary(op: .add, lhs: ids[0], rhs: ids[2], result: ids[3]),
+            .unary(op: .not, operand: ids[4], result: ids[5]),
+            .call(callee: name, arguments: [ids[0], ids[6]], result: ids[7], canThrow: false),
+            .virtualCall(callee: name, receiver: ids[8], arguments: [ids[9], ids[6]],
+                         result: nil, canThrow: false, dispatch: .vtable(slot: 0)),
+            .copy(from: ids[10], to: ids[11]),
+            .nonLocalReturn(nil),
+            .nonLocalReturn(ids[12]),
+            .returnValue(ids[13]),
+        ]
+
+        let expected: Set<KIRExprID> = [ids[0], ids[2], ids[4], ids[6], ids[8], ids[9],
+                                       ids[10], ids[11], ids[12], ids[13]]
+        #expect(CodegenPhase.inlineReferencedExpressions(in: body) == expected)
+        #expect(CodegenPhase.inlineReferencedExpressions(in: []).isEmpty)
+    }
+
     @Test(arguments: [false, true])
     func runtimeProjectionPreservesSerializedMetadata(includeNonPublic: Bool) throws {
         let source = """

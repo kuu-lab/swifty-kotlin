@@ -39,7 +39,7 @@ struct ContextParameterDefaultArgumentExecutionTests {
 
             let output = directory.appendingPathComponent("consumer").path
             let context = makeCompilationContext(
-                inputs: [source], emit: .executable, outputPath: output, searchPaths: [libraryPath]
+                inputs: [source], emit: .executable, outputPath: output, searchPaths: [libraryPath], includeStdlib: true
             )
             try runToLowering(context)
             #expect(!context.diagnostics.hasError, "unexpected diagnostics: \(context.diagnostics.diagnostics)")
