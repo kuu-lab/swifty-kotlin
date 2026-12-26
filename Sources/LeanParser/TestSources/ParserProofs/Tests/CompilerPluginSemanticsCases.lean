@@ -80,6 +80,33 @@ example : (List.range 16).all (fun seen =>
 
 end ParserProofs.Tests
 
+section
+namespace ParserProofs.Tests.LombokConfigWire
+
+open ParserProofs.Runtime.LombokConfig (readFiles parseInput run)
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE pushStringFrame)
+
+private def file (lines : List String) : ByteArray :=
+  lines.foldl pushStringFrame (pushU64LE ByteArray.empty lines.length)
+
+private def frame (files : List (List String)) : ByteArray :=
+  files.foldl (fun bytes lines => bytes ++ file lines) (pushU64LE ByteArray.empty files.length)
+
+private def sample := frame [[], ["lombok.accessors.fluent = true", "日本語"], [""]]
+
+#guard readFiles ByteArray.empty 3 0 == some ([], 3)
+#guard readFiles sample 8 3 == some ([[], ["lombok.accessors.fluent = true", "日本語"], [""]], sample.size)
+#guard parseInput (frame []) == some []
+#guard parseInput sample == some [[], ["lombok.accessors.fluent = true", "日本語"], [""]]
+#guard (parseInput (sample ++ ⟨#[0]⟩)).isNone
+#guard (parseInput (sample.extract 0 (sample.size - 1))).isNone
+#guard (parseInput (pushU64LE ByteArray.empty 0xFFFFFFFFFFFFFFFF)).isNone
+#guard (parseInput (pushU64LE (pushU64LE (pushU64LE ByteArray.empty 1) 1) 1 ++ ⟨#[255]⟩)).isNone
+#guard (run ⟨sample ++ ⟨#[0]⟩⟩).words == #[1, 0]
+
+end ParserProofs.Tests.LombokConfigWire
+end
+
 /-
 Tests for the serializer property selection: eligibility filtering with
 order preservation and the SerialName shaping rules.
@@ -126,31 +153,4 @@ example : spScan [⟨true, 5, []⟩, ⟨true, 6, [[34, 97, 34]]⟩, ⟨true, 7, 
     [⟨5, none⟩, ⟨6, some [97]⟩, ⟨7, none⟩] := by decide
 
 end ParserProofs.Tests
-end
-
-section
-namespace ParserProofs.Tests.LombokConfigWire
-
-open ParserProofs.Runtime.LombokConfig (readFiles parseInput run)
-open ParserProofs.Runtime.DescriptionTransport (pushU64LE pushStringFrame)
-
-private def file (lines : List String) : ByteArray :=
-  lines.foldl pushStringFrame (pushU64LE ByteArray.empty lines.length)
-
-private def frame (files : List (List String)) : ByteArray :=
-  files.foldl (fun bytes lines => bytes ++ file lines) (pushU64LE ByteArray.empty files.length)
-
-private def sample := frame [[], ["lombok.accessors.fluent = true", "日本語"], [""]]
-
-#guard readFiles ByteArray.empty 3 0 == some ([], 3)
-#guard readFiles sample 8 3 == some ([[], ["lombok.accessors.fluent = true", "日本語"], [""]], sample.size)
-#guard parseInput (frame []) == some []
-#guard parseInput sample == some [[], ["lombok.accessors.fluent = true", "日本語"], [""]]
-#guard (parseInput (sample ++ ⟨#[0]⟩)).isNone
-#guard (parseInput (sample.extract 0 (sample.size - 1))).isNone
-#guard (parseInput (pushU64LE ByteArray.empty 0xFFFFFFFFFFFFFFFF)).isNone
-#guard (parseInput (pushU64LE (pushU64LE (pushU64LE ByteArray.empty 1) 1) 1 ++ ⟨#[255]⟩)).isNone
-#guard (run ⟨sample ++ ⟨#[0]⟩⟩).words == #[1, 0]
-
-end ParserProofs.Tests.LombokConfigWire
 end
