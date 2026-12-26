@@ -482,60 +482,18 @@ extension DataEnumSealedSynthesisPass {
         existingFunctionSymbols: Set<SymbolID>,
         interner: StringInterner
     ) {
-        guard owner.kind == .object, let functionSymbol = existingSymbol else {
-            return
+        appendConstantDataObjectMember(
+            owner: owner, name: interner.intern("hashCode"),
+            returnType: sema.types.make(.primitive(.int, .nonNull)),
+            existingSymbol: existingSymbol, module: module, sema: sema,
+            existingFunctionSymbols: existingFunctionSymbols, interner: interner
+        ) {
+            var hashCode: Int32 = 0
+            for codeUnit in interner.resolve(objectName).utf16 {
+                hashCode = 31 &* hashCode &+ Int32(codeUnit)
+            }
+            return .intLiteral(Int64(hashCode))
         }
-        if existingFunctionSymbols.contains(functionSymbol) {
-            return
-        }
-
-        let receiverType = sema.types.make(.classType(ClassType(
-            classSymbol: owner.id,
-            args: [],
-            nullability: .nonNull
-        )))
-        let intType = sema.types.make(.primitive(.int, .nonNull))
-        let hashCodeName = interner.intern("hashCode")
-        let parameterName = interner.intern("$self")
-        let fqName = owner.fqName + [hashCodeName]
-        let parameterSymbol = sema.symbols.define(
-            kind: .valueParameter,
-            name: parameterName,
-            fqName: fqName + [parameterName],
-            declSite: owner.declSite,
-            visibility: .private,
-            flags: [.synthetic]
-        )
-        let parameter = KIRParameter(symbol: parameterSymbol, type: receiverType)
-
-        var hashCode: Int32 = 0
-        for codeUnit in interner.resolve(objectName).utf16 {
-            hashCode = 31 &* hashCode &+ Int32(codeUnit)
-        }
-        let resultExpr = module.arena.appendTemporary(type: intType)
-        let body: [KIRInstruction] = [
-            .constValue(result: resultExpr, value: .intLiteral(Int64(hashCode))),
-            .returnValue(resultExpr),
-        ]
-        let signature = FunctionSignature(
-            receiverType: receiverType,
-            parameterTypes: [],
-            returnType: intType,
-            isSuspend: false,
-            valueParameterSymbols: [],
-            valueParameterHasDefaultValues: [],
-            valueParameterIsVararg: [],
-            typeParameterSymbols: []
-        )
-        appendSyntheticFunctionWithSymbol(
-            functionSymbol: functionSymbol,
-            name: hashCodeName,
-            module: module,
-            sema: sema,
-            signature: signature,
-            params: [parameter],
-            body: body
-        )
     }
 
     func appendSyntheticDataObjectToStringIfNeeded(
@@ -547,6 +505,26 @@ extension DataEnumSealedSynthesisPass {
         sema: SemaModule,
         existingFunctionSymbols: Set<SymbolID>,
         interner: StringInterner
+    ) {
+        appendConstantDataObjectMember(
+            owner: owner, name: name, returnType: sema.types.stringType,
+            existingSymbol: existingSymbol, module: module, sema: sema,
+            existingFunctionSymbols: existingFunctionSymbols, interner: interner
+        ) {
+            .stringLiteral(objectName)
+        }
+    }
+
+    private func appendConstantDataObjectMember(
+        owner: SemanticSymbol,
+        name: @autoclosure () -> InternedString,
+        returnType: @autoclosure () -> TypeID,
+        existingSymbol: SymbolID?,
+        module: KIRModule,
+        sema: SemaModule,
+        existingFunctionSymbols: Set<SymbolID>,
+        interner: StringInterner,
+        literal: () -> KIRExprKind
     ) {
         guard owner.kind == .object, let functionSymbol = existingSymbol else {
             return
@@ -560,9 +538,10 @@ extension DataEnumSealedSynthesisPass {
             args: [],
             nullability: .nonNull
         )))
-        let stringType = sema.types.stringType
+        let memberReturnType = returnType()
+        let memberName = name()
         let parameterName = interner.intern("$self")
-        let fqName = owner.fqName + [name]
+        let fqName = owner.fqName + [memberName]
         let parameterSymbol = sema.symbols.define(
             kind: .valueParameter,
             name: parameterName,
@@ -572,16 +551,17 @@ extension DataEnumSealedSynthesisPass {
             flags: [.synthetic]
         )
         let parameter = KIRParameter(symbol: parameterSymbol, type: receiverType)
-        let resultExpr = module.arena.appendTemporary(type: stringType
-        )
+
+        let value = literal()
+        let resultExpr = module.arena.appendTemporary(type: memberReturnType)
         let body: [KIRInstruction] = [
-            .constValue(result: resultExpr, value: .stringLiteral(objectName)),
+            .constValue(result: resultExpr, value: value),
             .returnValue(resultExpr),
         ]
         let signature = FunctionSignature(
             receiverType: receiverType,
             parameterTypes: [],
-            returnType: stringType,
+            returnType: memberReturnType,
             isSuspend: false,
             valueParameterSymbols: [],
             valueParameterHasDefaultValues: [],
@@ -590,7 +570,7 @@ extension DataEnumSealedSynthesisPass {
         )
         appendSyntheticFunctionWithSymbol(
             functionSymbol: functionSymbol,
-            name: name,
+            name: memberName,
             module: module,
             sema: sema,
             signature: signature,
