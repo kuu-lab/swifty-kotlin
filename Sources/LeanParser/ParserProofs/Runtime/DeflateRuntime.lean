@@ -1,4 +1,4 @@
-import ParserProofs.Deflate
+import ParserProofs.DeflatePlans
 
 set_option warningAsError true
 
@@ -71,5 +71,20 @@ def compute (counts : Array Nat) (word : UInt64) (available maxLength : UInt8) :
   | .empty => 1
   | .noMatch width => width.toUInt64 * 4 + 2
   | .truncated width => width.toUInt64 * 4 + 3
+
+structure Input where
+  counts : List Nat
+  word : UInt64
+  available : UInt8
+  maxLength : UInt8
+
+structure Result where
+  encoded : UInt64
+
+-- @describe word ParserProofs.Runtime.DeflateHuffmanDecodeFFI.run
+def run (input : Input) : Result :=
+  let count := input.maxLength.toNat + 1
+  if input.counts.length < count then ⟨0xffffffffffffffff⟩
+  else ⟨compute (input.counts.take count).toArray input.word input.available input.maxLength⟩
 
 end ParserProofs.Runtime.DeflateHuffmanDecodeFFI

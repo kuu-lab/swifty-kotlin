@@ -31,9 +31,15 @@ public func __kk_input_stream_read_range(
             throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "expected ByteArray"))
         }
         guard offset >= 0, count >= 0, offset <= size - count else {
-            throw RuntimeThrownHandle(runtimeAllocateIndexOutOfBoundsException(message: "offset/count out of bounds"))
+            let message = input.isByteArrayBacked && array != nil
+                ? "Range [\(offset), \(offset) + \(count)) out of bounds for length \(size)"
+                : "offset/count out of bounds"
+            throw RuntimeThrownHandle(runtimeAllocateIndexOutOfBoundsException(message: message))
         }
-        if count == 0 { return 0 }
+        if let array, let copied = input.readByteArrayRange(into: array, offset: offset, count: count) {
+            return copied
+        }
+        if count == 0 { return input.emptyReadResult() }
         if let chunked = input as? RuntimeChunkedInputStream {
             let chunk = chunked.readChunk(count)
             for (index, value) in chunk.enumerated() {
@@ -75,7 +81,10 @@ public func __kk_output_stream_write_range(
                 return 0
             }
             guard offset >= 0, count >= 0, offset <= size - count else {
-                outThrown?.pointee = runtimeAllocateIndexOutOfBoundsException(message: "offset/count out of bounds")
+                let message = output.byteArraySink != nil && array != nil
+                    ? "Range [\(offset), \(offset) + \(count)) out of bounds for length \(size)"
+                    : "offset/count out of bounds"
+                outThrown?.pointee = runtimeAllocateIndexOutOfBoundsException(message: message)
                 return 0
             }
             let values = (offset ..< offset + count).map { array?[$0] ?? kk_unbox_int(list?[$0] ?? 0) }
@@ -89,15 +98,15 @@ public func __kk_output_stream_write_range(
     }
 }
 
-// The original one-word exported available/close functions remain untouched.
-// New source declarations select these bridges to propagate callback errors.
+// The native storage helpers are internal; these checked bridges are the ABI
+// entry points and propagate callback errors.
 @_cdecl("__kk_input_stream_available_throwing")
 public func __kk_input_stream_available_throwing(_ stream: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
         if let callback = runtimeKotlinInputStream(from: stream) { return callback.available(outThrown) }
         if let pointer = UnsafeMutableRawPointer(bitPattern: stream),
            let sequence = tryCast(pointer, to: RuntimeSequenceInputStreamBox.self) { return sequence.available(outThrown) }
-        return __kk_input_stream_available(stream)
+        return runtimeInputStreamAvailable(stream)
     }
 }
 
@@ -110,7 +119,7 @@ public func __kk_input_stream_close_throwing(_ stream: Int, _ outThrown: UnsafeM
         }
         if let pointer = UnsafeMutableRawPointer(bitPattern: stream),
            let sequence = tryCast(pointer, to: RuntimeSequenceInputStreamBox.self) { sequence.close(outThrown); return 0 }
-        return __kk_input_stream_close(stream)
+        return runtimeInputStreamClose(stream)
     }
 }
 

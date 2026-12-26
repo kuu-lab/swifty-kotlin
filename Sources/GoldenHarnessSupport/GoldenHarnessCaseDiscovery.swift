@@ -71,7 +71,9 @@ public enum GoldenHarnessCaseDiscovery {
             throw GoldenHarnessCaseDiscoveryError.missingSuiteDirectory(suiteURL.path)
         }
 
-        let sourceFiles = try fm.contentsOfDirectory(at: suiteURL, includingPropertiesForKeys: nil)
+        let entries = try fm.contentsOfDirectory(at: suiteURL, includingPropertiesForKeys: nil)
+        let goldensByName = goldenEntriesByName(entries)
+        let sourceFiles = entries
             .filter { $0.pathExtension == "kt" }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         guard !sourceFiles.isEmpty else {
@@ -85,12 +87,12 @@ public enum GoldenHarnessCaseDiscovery {
             violations.append(contentsOf: validationViolations(
                 for: caseFile,
                 suite: suite,
-                requireExpectedGolden: true
+                requireExpectedGolden: true,
+                goldensByName: goldensByName
             ))
         }
 
         let sourceNames = Set(sourceFiles.map(\.lastPathComponent))
-        let entries = try fm.contentsOfDirectory(at: suiteURL, includingPropertiesForKeys: nil)
         for entry in entries where entry.pathExtension == GoldenHarnessCaseSpec.specFileExtension {
             let sourceName = entry.deletingPathExtension().lastPathComponent + ".kt"
             if !sourceNames.contains(sourceName) {
@@ -235,22 +237,39 @@ public enum GoldenHarnessCaseDiscovery {
     static func validateCaseFile(
         _ caseFile: GoldenHarnessCaseFile,
         suite: GoldenHarnessGoldenSuite? = nil,
-        requireExpectedGolden: Bool
+        requireExpectedGolden: Bool,
+        indexedGoldens: [String: [URL]]? = nil
     ) throws {
+        // Ad-hoc rendering intentionally does not require a readable listing.
+        let goldensByName = indexedGoldens
+            ?? profileGoldenIndex(in: caseFile.sourceURL.deletingLastPathComponent()) ?? [:]
         let violations = validationViolations(
             for: caseFile,
             suite: suite,
-            requireExpectedGolden: requireExpectedGolden
+            requireExpectedGolden: requireExpectedGolden,
+            goldensByName: goldensByName
         )
         guard violations.isEmpty else {
             throw GoldenHarnessCaseDiscoveryError.inventoryValidation(violations.sorted())
         }
     }
 
+    static func profileGoldenIndex(in directory: URL) -> [String: [URL]]? {
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil
+        ) else { return nil }
+        return goldenEntriesByName(entries)
+    }
+
+    private static func goldenEntriesByName(_ entries: [URL]) -> [String: [URL]] {
+        Dictionary(grouping: entries.filter { $0.pathExtension == "golden" }, by: \.lastPathComponent)
+    }
+
     private static func validationViolations(
         for caseFile: GoldenHarnessCaseFile,
         suite: GoldenHarnessGoldenSuite?,
-        requireExpectedGolden: Bool
+        requireExpectedGolden: Bool,
+        goldensByName: [String: [URL]]
     ) -> [String] {
         var violations: [String] = []
         if let specLoadError = caseFile.specLoadError {
@@ -266,19 +285,12 @@ public enum GoldenHarnessCaseDiscovery {
         // path. Check only names belonging to this source so ad-hoc rendering
         // of one case is not coupled to unrelated sibling fixtures.
         let baseName = caseFile.sourceURL.deletingPathExtension().lastPathComponent
-        let relatedGoldenNames = Set(
-            ["\(baseName).golden"]
-                + GoldenStdlibProfile.allCases.map { "\(baseName).\($0.rawValue).golden" }
-        )
+        let relatedGoldenNames = ["\(baseName).golden"]
+            + GoldenStdlibProfile.allCases.map { "\(baseName).\($0.rawValue).golden" }
         let expectedGoldenName = caseFile.goldenURL.lastPathComponent
-        if let entries = try? FileManager.default.contentsOfDirectory(
-            at: caseFile.sourceURL.deletingLastPathComponent(),
-            includingPropertiesForKeys: nil
-        ) {
-            for entry in entries where relatedGoldenNames.contains(entry.lastPathComponent) {
-                if entry.lastPathComponent != expectedGoldenName {
-                    violations.append("stale or mismatched profile golden for \(caseFile.basename): \(entry.path)")
-                }
+        for name in relatedGoldenNames where name != expectedGoldenName {
+            for entry in goldensByName[name] ?? [] {
+                violations.append("stale or mismatched profile golden for \(caseFile.basename): \(entry.path)")
             }
         }
 

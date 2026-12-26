@@ -152,15 +152,12 @@ struct BlockExpressionTests {
         """,
     ]
 
-    private static nonisolated(unsafe) var _sharedBlockKIRCtx: CompilationContext?
+    private static let _sharedBlockKIRCtx = Result<CompilationContext, any Error> {
+        try makeSharedKIRContext(sources: Self.blockCaseSources)
+    }
 
     private func sharedBlockKIRCtx() throws -> CompilationContext {
-        if let cached = Self._sharedBlockKIRCtx {
-            return cached
-        }
-        let ctx = try makeSharedKIRContext(sources: Self.blockCaseSources)
-        Self._sharedBlockKIRCtx = ctx
-        return ctx
+        try Self._sharedBlockKIRCtx.get()
     }
 
     @Test

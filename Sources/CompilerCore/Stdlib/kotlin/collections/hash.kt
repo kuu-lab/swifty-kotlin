@@ -1,9 +1,9 @@
 package kotlin.collections
 
-public inline fun <K, V> hashMapOf(): HashMap<K, V> = mutableMapOf()
+public inline fun <K, V> hashMapOf(): HashMap<K, V> = HashMap<K, V>()
 
 public fun <K, V> hashMapOf(vararg pairs: Pair<K, V>): HashMap<K, V> {
-    val result: HashMap<K, V> = mutableMapOf()
+    val result = HashMap<K, V>(mapCapacity(pairs.size))
     for (pair in pairs) {
         result[pair.first] = pair.second
     }

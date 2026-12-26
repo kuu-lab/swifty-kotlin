@@ -150,6 +150,41 @@ struct GenericCallableReferenceInferenceTests {
     }
 
     @Test
+    func acceptsNullableGenericExtensionCallableReferences() throws {
+        let ctx = makeStarProjectionContext("""
+        class Box<T>
+        fun <T> Box<out T>?.render(): String = "ok"
+        fun <T> Box<out T>?.same(other: Box<out T>?): Boolean = true
+        fun use(render: (Box<*>?) -> String, same: (Box<*>?, Box<*>?) -> Boolean): String = render(null)
+        fun star(): String = use(Box<*>?::render, Box<*>?::same)
+        val concrete: (Box<String>?) -> String = Box<String>?::render
+        fun bound(value: Box<*>?): () -> String = value::render
+        fun <T> Array<out T>?.arrayRender(): String = "ok"
+        fun <T> Array<out T>?.arraySame(other: Array<out T>?): Boolean = true
+        fun arrayUse(render: (Array<*>?) -> String, same: (Array<*>?, Array<*>?) -> Boolean): String = render(null)
+        fun arrays(): String = arrayUse(Array<*>?::arrayRender, Array<*>?::arraySame)
+        """)
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.isEmpty, "Unexpected errors: \(ctx.errorDiagnostics)")
+        let sema = try #require(ctx.sema)
+        #expect(sema.bindings.callableReferenceBindings.values.filter {
+            !$0.substitutedTypeArguments.isEmpty
+        }.count >= 6)
+    }
+
+    @Test(arguments: [
+        "fun <T> Box<out T>.render(): String = \"ok\"; val ref: (Box<String>?) -> String = Box<String>?::render",
+        "fun <T : Any> Box<out T>?.render(): String = \"ok\"; val ref: (Box<String?>?) -> String = Box<String?>?::render",
+        "fun <T : Any> Box<out T>?.render(): String = \"ok\"; val ref: (Box<*>?) -> String = Box<*>?::render",
+        "fun <T> Box<out T>?.render(): String = \"ok\"; val ref: (Box<Int>?) -> String = Box<String>?::render"
+    ])
+    func rejectsInapplicableNullableGenericExtensionCallableReferences(source: String) throws {
+        let ctx = makeStarProjectionContext("class Box<T>\n" + source)
+        try runSema(ctx)
+        #expect(!ctx.errorDiagnostics.isEmpty)
+    }
+
+    @Test
     func rejectsStarProjectedCallableReferenceWhenTypeParameterBoundIsNarrower() throws {
         let ctx = makeStarProjectionContext("""
         class MutableList<T>

@@ -1,6 +1,5 @@
 package kotlin.collections
 
-import kotlin.jvm.internal.__jvmRemoveAllCollection
 import kotlin.jvm.internal.__jvmReverseOrder
 import kotlin.jvm.internal.__jvmSortListWithComparator
 import kotlin.jvm.internal.__jvmSortList
@@ -110,8 +109,6 @@ public fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T> {
     }
     return result
 }
-public fun <T> Iterable<T>.withIndex(): Iterable<IndexedValue<T>> = IndexingIterable(this)
-
 public inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
     for (element in this) if (predicate(element)) return element
     return null
@@ -206,83 +203,6 @@ public fun <T> arrayListOf(vararg elements: T): java.util.ArrayList<T> {
     return result
 }
 
-public operator fun <T> Collection<T>.plus(element: T): List<T> {
-    val result = this.toMutableList()
-    result.add(element)
-    return result
-}
-public operator fun <T> Iterable<T>.plus(element: T): List<T> {
-    val result = mutableListOf<T>()
-    for (item in this) result.add(item)
-    result.add(element)
-    return result
-}
-public operator fun <T> Collection<T>.plus(elements: Iterable<T>): List<T> {
-    val result = this.toMutableList()
-    for (item in elements) result.add(item)
-    return result
-}
-public operator fun <T> Iterable<T>.plus(elements: Iterable<T>): List<T> {
-    val result = mutableListOf<T>()
-    for (item in this) result.add(item)
-    for (item in elements) result.add(item)
-    return result
-}
-public operator fun <T> Iterable<T>.minus(element: T): List<T> {
-    val result = mutableListOf<T>()
-    var removed = false
-    for (item in this) {
-        if (!removed && item == element) removed = true else result.add(item)
-    }
-    return result
-}
-public operator fun <T> Iterable<T>.minus(elements: Iterable<T>): List<T> {
-    val removed = if (elements is Collection<*>) elements as Collection<T> else elements.toList()
-    val result = mutableListOf<T>()
-    for (item in this) if (!removed.contains(item)) result.add(item)
-    return result
-}
-
-public operator fun <T> Collection<T>.plus(elements: Array<out T>): List<T> {
-    val result = this.toMutableList()
-    for (item in elements) result.add(item)
-    return result
-}
-public operator fun <T> Iterable<T>.plus(elements: Array<out T>): List<T> {
-    val result = mutableListOf<T>()
-    for (item in this) result.add(item)
-    for (item in elements) result.add(item)
-    return result
-}
-public operator fun <T> Iterable<T>.minus(elements: Array<out T>): List<T> {
-    val result = mutableListOf<T>()
-    for (item in this) {
-        var removed = false
-        for (element in elements) if (item == element) { removed = true; break }
-        if (!removed) result.add(item)
-    }
-    return result
-}
-
-public operator fun <T> Collection<T>.plus(elements: kotlin.sequences.Sequence<T>): List<T> {
-    val result = this.toMutableList()
-    for (item in elements) result.add(item)
-    return result
-}
-public operator fun <T> Iterable<T>.plus(elements: kotlin.sequences.Sequence<T>): List<T> {
-    val result = mutableListOf<T>()
-    for (item in this) result.add(item)
-    for (item in elements) result.add(item)
-    return result
-}
-public operator fun <T> Iterable<T>.minus(elements: kotlin.sequences.Sequence<T>): List<T> {
-    val removed = mutableListOf<T>()
-    for (item in elements) removed.add(item)
-    val result = mutableListOf<T>()
-    for (item in this) if (!removed.contains(item)) result.add(item)
-    return result
-}
-
 public fun <T> MutableList<T>.removeAll(predicate: (T) -> Boolean): Boolean {
     val list: MutableList<T> = this
     if (this !is java.util.RandomAccess) return (this as MutableIterable<T>).removeAll(predicate)
@@ -311,29 +231,6 @@ public fun <T> MutableIterable<T>.removeAll(predicate: (T) -> Boolean): Boolean 
         }
     }
     return changed
-}
-
-public fun <T> MutableCollection<in T>.removeAll(elements: Iterable<T>): Boolean {
-    val removed = if (elements is Collection<*>) elements as Collection<T> else elements.toList()
-    return __jvmRemoveAllCollection(this, removed)
-}
-public fun <T> MutableCollection<in T>.removeAll(elements: Array<out T>): Boolean {
-    if (elements.size == 0) return false
-    return __jvmRemoveAllCollection(this, __jvmArrayList(elements))
-}
-public fun <T> MutableCollection<in T>.removeAll(elements: kotlin.sequences.Sequence<T>): Boolean {
-    val removed = elements.toList()
-    return !removed.isEmpty() && __jvmRemoveAllCollection(this, removed)
-}
-public fun <T> MutableCollection<in T>.retainAll(elements: Iterable<T>): Boolean {
-    val retained = if (elements is Collection<*>) elements as Collection<T> else elements.toList()
-    return this.retainAll(retained)
-}
-public fun <T> MutableCollection<in T>.retainAll(elements: Array<out T>): Boolean {
-    return this.retainAll(__jvmArrayList(elements))
-}
-public fun <T> MutableCollection<in T>.retainAll(elements: kotlin.sequences.Sequence<T>): Boolean {
-    return this.retainAll(elements.toList())
 }
 
 public fun <T> List<T>.asReversed(): List<T> = ReversedListView(this)

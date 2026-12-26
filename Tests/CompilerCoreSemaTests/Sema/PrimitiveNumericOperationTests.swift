@@ -56,6 +56,42 @@ struct PrimitiveBitFunctionTypeTests {
     ]
 
     @Test
+    func charArithmeticUsesTypedPrimitiveDeclarations() throws {
+        for (name, operand, result) in [("plus", "Int", "Char"), ("minus", "Int", "Char"), ("minus", "Char", "Int")] {
+            let context = try semaContext(from: """
+            fun Char.probe(rhs: \(operand)): \(result) = \(name)(other = rhs)
+            """, includeStdlib: false)
+            let ast = try #require(context.ast)
+            let sema = try #require(context.sema)
+            let call = try #require(nameRefCallExprID(named: name, in: ast, interner: context.interner))
+            let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            let symbol = try #require(sema.symbols.symbol(callee))
+            let signature = try #require(sema.symbols.functionSignature(for: callee))
+            #expect(symbol.fqName.map(context.interner.resolve) == ["kotlin", "Char", name])
+            #expect(symbol.flags.contains(.operatorFunction))
+            #expect(signature.parameterTypes == [operand == "Int" ? sema.types.intType : sema.types.charType])
+            #expect(signature.returnType == (result == "Int" ? sema.types.intType : sema.types.charType))
+        }
+    }
+
+    @Test(arguments: [
+        ("Byte", "Short", "Int"), ("Short", "Float", "Float"), ("Int", "Long", "Long"),
+        ("Long", "Float", "Float"), ("Float", "Double", "Double"), ("Double", "Byte", "Double"),
+    ])
+    func signedAdditionSelectsAPromotedPrimitiveMember(receiver: String, operand: String, result: String) throws {
+        let context = try semaContext(from: """
+        fun \(receiver).probe(rhs: \(operand)): \(result) = plus(other = rhs)
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: "plus", in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let symbol = try #require(sema.symbols.symbol(callee))
+        #expect(symbol.fqName.map(context.interner.resolve) == ["kotlin", receiver, "plus"])
+        #expect(symbol.flags.contains(.operatorFunction))
+    }
+
+    @Test
     func testLongBitFunctionsAndCompoundAssignmentsTypeCheck() throws {
         try withTemporaryFiles(contents: Self.sources) { paths in
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
@@ -186,6 +222,33 @@ struct PrimitiveBitFunctionTypeTests {
         let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
         #expect(sema.symbols.symbol(callee)?.fqName.map(context.interner.resolve) == ["kotlin", primitive, name])
         #expect(sema.symbols.functionSignature(for: callee)?.parameterTypes == [sema.types.intType])
+    }
+
+    @Test(arguments: ["Int", "Long", "UInt", "ULong", "UByte", "UShort"], ["and", "or", "xor"])
+    func implicitIntegralBitwiseCallBindsThePrimitiveMember(primitive: String, name: String) throws {
+        let context = try semaContext(from: """
+        fun \(primitive).probe(operand: \(primitive)): \(primitive) = \(name)(other = operand)
+        """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let call = try #require(nameRefCallExprID(named: name, in: ast, interner: context.interner))
+        let callee = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.symbol(callee)?.fqName.map(context.interner.resolve) == ["kotlin", primitive, name])
+        let signature = try #require(sema.symbols.functionSignature(for: callee))
+        #expect(signature.parameterTypes == [signature.returnType])
+        #expect(signature.receiverType == signature.returnType)
+    }
+
+    @Test
+    func longBitwiseLiteralArgumentsUseOrdinaryParameterContext() throws {
+        let context = try semaContext(from: """
+        fun Long.and(other: Int): String = "scoped"
+        fun named(value: Long): Long = value.and(other = 1)
+        fun infixLiteral(value: Long): Long = value or 4294967296
+        fun safe(value: Long?): Long? = value?.xor(other = -1)
+        fun typed(value: Long, operand: Int): String = value.and(other = operand)
+        """, includeStdlib: false)
+        #expect(!context.diagnostics.hasError)
     }
 
     @Test

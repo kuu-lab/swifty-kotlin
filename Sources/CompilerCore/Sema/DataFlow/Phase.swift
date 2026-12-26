@@ -138,7 +138,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                     }
                 }
             }
-            // Table-driven (`BundledPredeclareRow.early`): the row order fixes SymbolID assignment.
+            // Table-driven (`LeanBundledPredeclareRowInput.early`): the row order fixes SymbolID assignment.
             predeclareBundledEarlyHeaders(
                 ast: ast, fileScopes: fileScopes, symbols: symbols, types: types,
                 sourceManager: ctx.sourceManager, diagnostics: ctx.diagnostics,
@@ -228,7 +228,9 @@ final class DataFlowSemaPhase: CompilerPhase {
         // generated stdlib artifact supplies the rest of the synthetic surface.
         let kotlinPkg = [ctx.interner.intern("kotlin")]
         registerSyntheticBooleanOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
-        registerSyntheticIntegralInverseOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
+        registerSyntheticCharArithmetic(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
+        registerSyntheticSignedAddition(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
+        registerSyntheticIntegralBitwiseOperators(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         registerSyntheticIntegralShifts(symbols: symbols, types: types, interner: ctx.interner, kotlinPkg: kotlinPkg)
         // Apply imported class/interface layouts after synthetic bootstrap
         // registration and before bundled source headers are collected, so
@@ -316,6 +318,9 @@ final class DataFlowSemaPhase: CompilerPhase {
         registerMissingCInteropPointerFallbacks(
             symbols: symbols, types: types, interner: ctx.interner
         )
+        registerMissingCInteropFreeFallbacks(
+            symbols: symbols, types: types, interner: ctx.interner
+        )
         // Validate before normalization erases projections in function aliases.
         for alias in symbols.allSymbols() where alias.kind == .typeAlias
             && !alias.flags.contains(.importedLibrary)
@@ -328,6 +333,9 @@ final class DataFlowSemaPhase: CompilerPhase {
         }
         normalizeNestedTypeAliasUnderlyingTypes(symbols: symbols, types: types)
         registerMissingCInteropNativeNullPointerFallback(
+            symbols: symbols, types: types, interner: ctx.interner
+        )
+        registerMissingCInteropDeferFallback(
             symbols: symbols, types: types, interner: ctx.interner
         )
         patchSourceBackedNativeUnhandledExceptionHookContract(

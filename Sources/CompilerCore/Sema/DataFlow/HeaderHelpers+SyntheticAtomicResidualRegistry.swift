@@ -38,6 +38,7 @@ extension DataFlowSemaPhase {
             includeGetAndAddAlias: true,
             includeDecrementAndGetAlias: true,
             includeAddAndGetAlias: true,
+            compareAndSetLinkName: "kk_atomic_int_compareAndSet",
             symbols: symbols,
             interner: interner,
             types: types
@@ -59,6 +60,7 @@ extension DataFlowSemaPhase {
             includeGetAndAddAlias: true,
             includeDecrementAndGetAlias: true,
             includeAddAndGetAlias: true,
+            compareAndSetLinkName: "kk_atomic_long_compareAndSet",
             symbols: symbols,
             interner: interner,
             types: types
@@ -120,21 +122,6 @@ extension DataFlowSemaPhase {
             types: types
         )
 
-        let memoryOrderSymbol = ensureAtomicMemoryOrderEnum(
-            in: atomicsPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let memoryOrderType = types.make(.classType(ClassType(
-            classSymbol: memoryOrderSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        setAtomicEnumEntryTypes(
-            enumSymbol: memoryOrderSymbol,
-            enumType: memoryOrderType,
-            symbols: symbols
-        )
         registerAtomicScalarFamily(
             packageFQName: atomicsPkg,
             className: "AtomicInt",
@@ -189,13 +176,6 @@ extension DataFlowSemaPhase {
             constructorLinkName: "kk_atomic_ref_create",
             externalLinkPrefix: "__kk_atomic_ref",
             includeValueProperty: false
-        )
-        registerAtomicNativePtrSurface(
-            packageFQName: atomicsPkg,
-            packageSymbol: symbols.lookup(fqName: atomicsPkg),
-            symbols: symbols,
-            types: types,
-            interner: interner
         )
 
         // java.util.concurrent.atomic.* is a live compatibility surface
@@ -371,17 +351,5 @@ extension DataFlowSemaPhase {
             types: types
         )
 
-        let lockSymbol = ensureClassSymbol(
-            named: "Lock",
-            in: concurrentPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let lockType = types.make(.classType(ClassType(
-            classSymbol: lockSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        symbols.setPropertyType(lockType, for: lockSymbol)
     }
 }

@@ -46,7 +46,8 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 interner: interner,
                 bundledIndex: context.bundledIndex,
                 importedStdlibTopLevelFunctionExtension: context.importedStdlibTopLevelFunctionExtension,
-                skipStats: context.skipStats
+                skipStats: context.skipStats,
+                isJVMTarget: context.isJVMTarget
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "KClassBootstrapProperties") { phase, symbols, types, interner, context in
@@ -83,7 +84,13 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "Exception") { phase, symbols, types, interner, context in
-            phase.registerSyntheticExceptionStubs(symbols: symbols, types: types, interner: interner, kotlinPkg: context.kotlinPkg)
+            phase.registerSyntheticExceptionStubs(
+                symbols: symbols,
+                types: types,
+                interner: interner,
+                kotlinPkg: context.kotlinPkg,
+                nativeSourceIndex: context.nativeSourceIndex
+            )
         },
         SyntheticDelegateStubRegistryEntry(name: "Duration") { phase, symbols, types, interner, _ in
             phase.registerSyntheticDurationStubs(symbols: symbols, interner: interner)
@@ -174,8 +181,8 @@ private func extendedStdlibRegistryEntries(isJVMTarget: Bool) -> [SyntheticStubR
         SyntheticStubRegistryEntry(name: "NativeConcurrent") { phase, symbols, types, interner in
             phase.registerSyntheticNativeConcurrentStubs(symbols: symbols, types: types, interner: interner)
         },
-        SyntheticStubRegistryEntry(name: "ExperimentalMarker") { phase, symbols, types, interner in
-            phase.registerSyntheticExperimentalMarkerStubs(symbols: symbols, types: types, interner: interner)
+        SyntheticStubRegistryEntry(name: "ExperimentalMarker") { phase, symbols, _, interner in
+            phase.registerSyntheticExperimentalMarkerStubs(symbols: symbols, interner: interner)
         },
     ]
 }
