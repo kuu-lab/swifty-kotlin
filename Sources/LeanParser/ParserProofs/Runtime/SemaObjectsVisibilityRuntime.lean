@@ -1,5 +1,6 @@
 import ParserProofs.GeneratedEnumCodes
 import ParserProofs.SemaObjectsVisibility
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -407,17 +408,6 @@ structure Result where
   byteCount : UInt64
   packedBytes : Array UInt64
 
-private def pack (bytes : ByteArray) : Array UInt64 := Id.run do
-  let mut words := #[]
-  let mut word : UInt64 := 0
-  for i in [:bytes.size] do
-    word := word ||| (bytes[i]!.toUInt64 <<< UInt64.ofNat (8 * (i % 8)))
-    if i % 8 == 7 then
-      words := words.push word
-      word := 0
-  if bytes.size % 8 != 0 then words := words.push word
-  return words
-
 -- Swift supplies valid UTF-8. Captured names contain only ASCII identifier
 -- characters and dots, so newline separates the output names.
 -- @describe word ParserProofs.Runtime.OptInMarkerNames.run
@@ -427,7 +417,7 @@ def run (input : Input) : Result :=
   | some text =>
     let names := ("\n".intercalate (ParserProofs.OptInMarkerNames.markerNames text).toList).toUTF8
     if names.size > input.bytes.size then ⟨false, 0, #[]⟩
-    else ⟨true, names.size.toUInt64, pack names⟩
+    else ⟨true, names.size.toUInt64, DescriptionTransport.appendPacked #[] names⟩
 
 end ParserProofs.Runtime.OptInMarkerNames
 

@@ -164,6 +164,53 @@ struct RuntimeRegexTests {
     }
 
     @Test
+    func literalRegexPreservesWhitespaceAndHashWithCommentsOption() throws {
+        // JDK LITERAL (2) ignores COMMENTS (4), and still honors IGNORE_CASE (0).
+        let cases: [(pattern: String, input: String, plain: String?, folded: String?)] = [
+            ("a b", "a b", "a b", "a b"), ("a b", "ab", nil, nil),
+            ("a b", "xa by", "a b", "a b"), ("a b", "a  b", nil, nil),
+            ("a#b", "a#b", "a#b", "a#b"), ("a#b", "a", nil, nil),
+            ("a#b", "xa#by", "a#b", "a#b"),
+            ("a\nb", "a\nb", "a\nb", "a\nb"), ("a\tb", "a\tb", "a\tb", "a\tb"),
+            ("a\r\nb", "a\r\nb", "a\r\nb", "a\r\nb"),
+            (" \t", " \t", " \t", " \t"), (" \t", "", nil, nil),
+            (" \t", "x \ty", " \t", " \t"),
+            ("# comment", "# comment", "# comment", "# comment"), ("# comment", "", nil, nil),
+            ("A B", "a b", nil, "a b"), ("A#B", "a#b", nil, "a#b"),
+            ("a.b", "axb", nil, nil), ("a.b", "a.b", "a.b", "a.b"),
+        ]
+        for ordinals in [[2], [2, 4], [2, 0], [2, 4, 0]] {
+            let optionSet = registerRuntimeObject(RuntimeSetBox(elements: ordinals.map(kk_box_int)))
+            let expectedMask = ordinals.reduce(0) { $0 | (1 << $1) }
+            for entry in cases {
+                var thrown = 0
+                let regex = withFlatString(entry.pattern) { data, length, byteCount, hash in
+                    kk_regex_create_with_options_flat(data, length, byteCount, hash, optionSet, &thrown)
+                }
+                try #require(thrown == 0)
+                #expect(__kk_regex_option_mask(regex) == expectedMask)
+                #expect(runtimeStringUTF16CodeUnits(__kk_regex_pattern(regex)) == Array(entry.pattern.utf16))
+                let expected = ordinals.contains(0) ? entry.folded : entry.plain
+                withFlatString(entry.input) { data, length, byteCount, hash in
+                    #expect((kk_unbox_bool(kk_regex_matches_flat(regex, data, length, byteCount, hash)) != 0)
+                            == (expected == entry.input))
+                    #expect((kk_unbox_bool(kk_regex_containsMatchIn_flat(regex, data, length, byteCount, hash)) != 0)
+                            == (expected != nil))
+                }
+                let match = regexFind(regex, input: entry.input)
+                if let expected {
+                    #expect(match != runtimeNullSentinelInt)
+                    if match != runtimeNullSentinelInt {
+                        #expect(runtimeStringUTF16CodeUnits(__kk_match_result_group_value(match, 0)) == Array(expected.utf16))
+                    }
+                } else {
+                    #expect(match == runtimeNullSentinelInt)
+                }
+            }
+        }
+    }
+
+    @Test
     func matchGroupLookupByNameAndRange() {
         let regexRaw = withFlatString("(?<lhs>ab)(?<rhs>cd)") { data, length, byteCount, hash in
             kk_regex_create_flat(data, length, byteCount, hash, nil)
@@ -392,6 +439,42 @@ struct RuntimeRegexTests {
         #expect(runtimeString(resultRaw) == "-a-b-")
     }
 
+    @Test
+    func namedReplacementGroupsPreserveUnmatchedAndAdjacentLiteralDigits() {
+        let cases: [(String, String, String, String?, String?)] = [
+            ("(?<x>a)?b", "b ab", "<${x}>", "<> <a>", "<> ab"),
+            ("(?<x>a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)", "abcdefghijk", "${x}1", "a1", "a1"),
+            ("(?<x>a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)", "abcdefghijk", "${x}0", "a0", "a0"),
+            ("(?<x>[0-9])([A-Z])", "7A 8B", "$2${x}", "A7 B8", "A7 8B"),
+            ("(?<x>.+)", "a$\\7", "[${x}]", "[a$\\7]", "[a$\\7]"),
+            ("(?<x>.*)b", "b", "<${x}>", "<>", "<>"),
+            ("(?<x>a)", "a a", "\\${x}|${x}|\\\\${x}", "${x}|a|\\a ${x}|a|\\a", "${x}|a|\\a a"),
+            ("(?<x>a)", "b", "${missing}", "b", "b"),
+            ("(?<x>a)", "a", "${missing}", nil, nil),
+            ("(?<x>😀)", "😀x😀", "${x}9", "😀9x😀9", "😀9x😀"),
+        ]
+        for (pattern, input, template, expectedAll, expectedFirst) in cases {
+            var thrown = 0
+            let regex = withFlatString(pattern) { data, length, byteCount, hash in
+                kk_regex_create_flat(data, length, byteCount, hash, &thrown)
+            }
+            #expect(thrown == 0, "pattern=\(pattern)")
+            for first in [false, true] {
+                thrown = 0
+                let result = first
+                    ? kk_string_replaceFirst_regex(makeStringRaw(input), regex, makeStringRaw(template), &thrown)
+                    : kk_string_replace_regex(makeStringRaw(input), regex, makeStringRaw(template), &thrown)
+                if let expected = first ? expectedFirst : expectedAll {
+                    #expect(thrown == 0, "template=\(template), first=\(first)")
+                    #expect(runtimeStringUTF16CodeUnits(result) == Array(expected.utf16),
+                            "template=\(template), first=\(first)")
+                } else {
+                    #expect(thrown != 0, "template=\(template), first=\(first)")
+                }
+            }
+        }
+    }
+
     private func makeStringRaw(_ value: String) -> Int {
         value.withCString { cstr in
             cstr.withMemoryRebound(to: UInt8.self, capacity: value.utf8.count) { pointer in
@@ -415,6 +498,46 @@ struct RuntimeRegexTests {
         }
         withFlatString("axb") { data, length, byteCount, hash in
             #expect(kk_unbox_bool(kk_regex_matches_flat(literalRegex, data, length, byteCount, hash)) == 0)
+        }
+    }
+
+    @Test
+    func literalRegexDisablesCanonicalEquivalenceButRetainsOptions() throws {
+        // Kotlin/JVM RegexOptions: LITERAL (2), CANON_EQ (6), IGNORE_CASE (0).
+        let cases: [(pattern: String, input: String, exact: Bool, ignoreCase: Bool)] = [
+            ("\u{00E9}", "e\u{0301}", false, false),
+            ("e\u{0301}", "\u{00E9}", false, false),
+            ("\u{00E9}", "\u{00E9}", true, true),
+            ("a b", "a b", true, true), ("a b", "ab", false, false),
+            ("a#b", "a#b", true, true), ("a#b", "a", false, false),
+            ("a\nb", "a\nb", true, true),
+            ("A.B", "a.b", false, true), ("A.B", "axb", false, false),
+            ("A.B", "A.B", true, true), ("a\u{0301}", "a\u{0301}", true, true),
+        ]
+        for ordinals in [[2], [2, 6], [2, 0], [2, 6, 0]] {
+            let optionSet = registerRuntimeObject(RuntimeSetBox(elements: ordinals.map(kk_box_int)))
+            let expectedMask = ordinals.reduce(0) { $0 | (1 << $1) }
+            for entry in cases {
+                var thrown = 0
+                let regex = withFlatString(entry.pattern) { data, length, byteCount, hash in
+                    kk_regex_create_with_options_flat(data, length, byteCount, hash, optionSet, &thrown)
+                }
+                try #require(thrown == 0)
+                #expect(__kk_regex_option_mask(regex) == expectedMask)
+                #expect(runtimeStringUTF16CodeUnits(__kk_regex_pattern(regex)) == Array(entry.pattern.utf16))
+                let expected = ordinals.contains(0) ? entry.ignoreCase : entry.exact
+                withFlatString(entry.input) { data, length, byteCount, hash in
+                    #expect((kk_unbox_bool(kk_regex_matches_flat(regex, data, length, byteCount, hash)) != 0) == expected)
+                    #expect((kk_unbox_bool(kk_regex_containsMatchIn_flat(regex, data, length, byteCount, hash)) != 0) == expected)
+                }
+                let match = regexFind(regex, input: entry.input)
+                if expected {
+                    try #require(match != runtimeNullSentinelInt)
+                    #expect(runtimeStringUTF16CodeUnits(__kk_match_result_group_value(match, 0)) == Array(entry.input.utf16))
+                } else {
+                    #expect(match == runtimeNullSentinelInt)
+                }
+            }
         }
     }
 

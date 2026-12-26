@@ -54,6 +54,34 @@ extension StdlibArtifactRegressionTests {
             println(longs.get())
             println(longs.get())
             println(longs.get())
+
+            val intView = IntBuffer.wrap(intArrayOf(1, 2, 3, 4)).position(1).mark().limit(3)
+            val intCopy = intView.duplicate()
+            val intReadonly = intView.asReadOnlyBuffer()
+            println(intCopy.position())
+            println(intCopy.limit())
+            println(intCopy.capacity())
+            println(intReadonly.isReadOnly)
+            intCopy.put(1, 22)
+            println(intReadonly.get(1))
+            intView.position(2)
+            println(intCopy.reset().position())
+            println(intView.position())
+            try { intReadonly.put(1, 99) } catch (e: java.nio.ReadOnlyBufferException) { println("int-readonly") }
+
+            val longView = LongBuffer.wrap(longArrayOf(8L, 9L, 10L), 1, 1)
+            longView.mark()
+            val longCopy = longView.duplicate()
+            val longReadonly = longView.asReadOnlyBuffer()
+            println(longCopy.position())
+            println(longCopy.limit())
+            println(longCopy.capacity())
+            println(longReadonly.isReadOnly)
+            longCopy.put(1, Long.MAX_VALUE)
+            println(longReadonly.get())
+            println(longCopy.reset().position())
+            println(longView.position())
+            try { longReadonly.put(1, 99L) } catch (e: java.nio.ReadOnlyBufferException) { println("long-readonly") }
         }
         """
         let input = directory.appendingPathComponent("Main.kt")
@@ -78,6 +106,22 @@ extension StdlibArtifactRegressionTests {
         10
         11
         12
+        1
+        3
+        4
+        true
+        22
+        1
+        2
+        int-readonly
+        1
+        2
+        3
+        true
+        9223372036854775807
+        1
+        1
+        long-readonly
         """ + "\n"
 
         let artifactPath = try Self.buildStdlibArtifact()

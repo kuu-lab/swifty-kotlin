@@ -1,4 +1,4 @@
-import ParserProofs.ConstMemberToProperty
+import ParserProofs.ConstantEvaluationPlans
 
 set_option warningAsError true
 

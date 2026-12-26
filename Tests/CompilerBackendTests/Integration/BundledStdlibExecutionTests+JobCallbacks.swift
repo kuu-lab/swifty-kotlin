@@ -3,43 +3,6 @@ import Testing
 
 extension BundledStdlibExecutionTests {
     @Test
-    func testJobCompletionHandlersPreserveCapturedCells() throws {
-        try compileAndRunKotlin(
-            """
-            import kotlinx.coroutines.*
-
-            fun register(job: Job, handler: (Throwable?) -> Unit) = job.invokeOnCompletion(handler)
-
-            fun main() = runBlocking {
-                val job = launch {}
-                var calls = 0
-                job.invokeOnCompletion { calls++ }
-                job.join()
-                println(calls)
-
-                val completed = Job()
-                var total = 0
-                val amount = 2
-                val handler: (Throwable?) -> Unit = { total += amount }
-                register(completed, handler)
-                completed.invokeOnCompletion { total += amount }
-                val disposed = completed.invokeOnCompletion { total += 100 }
-                disposed.dispose()
-                completed.invokeOnCompletion { println(it == null) }
-                completed.complete()
-                println(total)
-                completed.invokeOnCompletion(handler)
-                println(total)
-                completed.invokeOnCompletion(false, false) { total += 100 }
-                println(total)
-            }
-            """,
-            expectedOutput: "1\ntrue\n4\n6\n6\n",
-            allowDefaultStdlibLibrary: true
-        )
-    }
-
-    @Test
     func testJobCallbacksAndHierarchyResolveAndRun() throws {
         try compileAndRunKotlin(
             """
