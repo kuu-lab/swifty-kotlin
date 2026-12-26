@@ -586,6 +586,7 @@ enum WasmRuntimeHelpers {
         "__kk_bytearray_decodeToString_charset": 2,
         "__kk_ktypeprojection_get_type": 1,
         "kk_char_toIntOrNull": 1,
+        "kk_char_compareTo": 2,
         "__kk_kclass_nested_classes": 1,
         "__kk_kclass_companion_object": 1,
         "__kk_debugging_is_thread_state_runnable": 0,
@@ -2866,6 +2867,28 @@ enum WasmRuntimeHelpers {
             }
             code.elseBranch()
             code.i64Const(L.nullSentinel)
+            code.end()
+        case "kk_char_compareTo":
+            // The callable-reference/Comparable ABI must also work when
+            // the statically typed inline path is inapplicable. Wasm Char
+            // boxing is identity: compare unsigned UTF-16 code units and
+            // return the normalized Native ABI sign, not their difference.
+            extraLocals = 0
+            func emitCodeUnit(_ local: Int) {
+                code.localGet(local)
+                code.i64Const(0xFFFF)
+                code.op(WasmOpcode.i64And)
+            }
+            emitCodeUnit(0)
+            emitCodeUnit(1)
+            code.op(WasmOpcode.i64LtU)
+            code.openIf(result: .i64)
+            code.i64Const(-1)
+            code.elseBranch()
+            emitCodeUnit(0)
+            emitCodeUnit(1)
+            code.op(WasmOpcode.i64GtU)
+            code.i64ExtendFromComparison()
             code.end()
         case "__kk_char_unicode_category", "__kk_char_is_uppercase", "__kk_char_is_lowercase":
             extraLocals = 0
