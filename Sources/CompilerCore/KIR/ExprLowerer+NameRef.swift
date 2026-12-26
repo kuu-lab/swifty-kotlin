@@ -1168,11 +1168,7 @@ extension ExprLowerer {
             }
             if let sym = sema.symbols.symbol(symbol),
                sym.kind == .property || sym.kind == .field,
-               {
-                   let p = sema.symbols.parentSymbol(for: symbol)
-                   let pk = p.flatMap { sema.symbols.symbol($0) }?.kind
-                   return pk == nil || pk == .package || pk == .object
-               }()
+               isGloballyOwned(symbol, sema: sema)
             {
                 // BUG-274: this branch also covers a same-class-body
                 // reference like `Companion.tag`, which Sema binds

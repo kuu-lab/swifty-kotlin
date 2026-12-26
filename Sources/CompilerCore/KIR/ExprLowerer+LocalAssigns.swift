@@ -94,11 +94,8 @@ extension ExprLowerer {
                     result: nil,
                     canThrow: false
                 ))
-            } else if let symInfo = sema.symbols.symbol(symbol), symInfo.kind == .backingField, {
-                let parent = sema.symbols.parentSymbol(for: symbol)
-                let parentKind = parent.flatMap { sema.symbols.symbol($0)?.kind }
-                return parentKind == nil || parentKind == .package || parentKind == .object
-            }() {
+            } else if let symInfo = sema.symbols.symbol(symbol), symInfo.kind == .backingField,
+                      isGloballyOwned(symbol, sema: sema) {
                 // Accessor `field` references bind directly to a backing-field
                 // symbol. Store global-backed fields directly because copies
                 // to backing-field symbols are rewritten as property setter calls.
@@ -110,11 +107,9 @@ extension ExprLowerer {
                     into: &instructions
                 )
                 instructions.append(.storeGlobal(value: storedValueID, symbol: symbol))
-            } else if let symInfo = sema.symbols.symbol(symbol), symInfo.kind == .property, {
-                let parent = sema.symbols.parentSymbol(for: symbol)
-                let parentKind = parent.flatMap { sema.symbols.symbol($0)?.kind }
-                return parentKind == nil || parentKind == .package || parentKind == .object
-            }(), driver.callLowerer.memberPropertyUsesSetterAccessor(symbol, ast: ast, sema: sema) {
+            } else if let symInfo = sema.symbols.symbol(symbol), symInfo.kind == .property,
+                      isGloballyOwned(symbol, sema: sema),
+                      driver.callLowerer.memberPropertyUsesSetterAccessor(symbol, ast: ast, sema: sema) {
                 let setterSymbol = sema.symbols.extensionPropertySetterAccessor(for: symbol)
                     ?? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: symbol)
                 var setterInputs = [valueID]
@@ -159,11 +154,8 @@ extension ExprLowerer {
                     result: arena.appendTemporary(type: sema.types.unitType),
                     canThrow: false
                 ))
-            } else if let symInfo = sema.symbols.symbol(symbol), symInfo.kind == .property || symInfo.kind == .field, {
-                let p = sema.symbols.parentSymbol(for: symbol)
-                let pk = p.flatMap { sema.symbols.symbol($0) }?.kind
-                return pk == nil || pk == .package || pk == .object
-            }() {
+            } else if let symInfo = sema.symbols.symbol(symbol), symInfo.kind == .property || symInfo.kind == .field,
+                      isGloballyOwned(symbol, sema: sema) {
                 if symInfo.kind == .property,
                    let ownerSymbol = sema.symbols.parentSymbol(for: symbol),
                    sema.symbols.symbol(ownerSymbol)?.kind == .object,
