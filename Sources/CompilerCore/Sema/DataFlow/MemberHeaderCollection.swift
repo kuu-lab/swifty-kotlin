@@ -705,6 +705,7 @@ extension DataFlowSemaPhase {
                 fallbackType: types.anyType
             )
 
+            let accessorReceiver: TypeID?
             if let receiverType = resolveTypeRef(
                 propertyDecl.receiverType,
                 ast: ast,
@@ -721,70 +722,20 @@ extension DataFlowSemaPhase {
             ) {
                 symbols.insertFlags(.memberExtension, for: memberSymbol)
                 symbols.setExtensionPropertyReceiverType(receiverType, for: memberSymbol)
-
-                let getterSymbol = symbols.define(
-                    kind: .function,
-                    name: interner.intern("get"),
-                    fqName: memberFQName + [interner.intern("$get")],
-                    declSite: propertyDecl.range,
-                    visibility: visibility(from: propertyDecl.modifiers),
-                    flags: [.synthetic]
-                )
-                symbols.setFunctionSignature(
-                    FunctionSignature(
-                        receiverType: receiverType,
-                        contextReceiverTypes: propertyContextReceiverTypes,
-                        contextParameterSymbols: propertyContextParams.paramSymbols,
-                        contextParameterTypes: propertyContextParams.paramTypes,
-                        parameterTypes: [],
-                        returnType: resolvedType,
-                        typeParameterSymbols: allPropertyParameters,
-                        reifiedTypeParameterIndices: Set(typeParamResult.reifiedIndices.map { $0 + classTypeParameterSymbols.count }),
-                        typeParameterUpperBoundsList: upperBounds,
-                        classTypeParameterCount: classTypeParameterSymbols.count
-                    ),
-                    for: getterSymbol
-                )
-                symbols.setParentSymbol(memberSymbol, for: getterSymbol)
-                symbols.setExtensionPropertyGetterAccessor(getterSymbol, for: memberSymbol)
-
-                if propertyDecl.isVar {
-                    let setterSymbol = symbols.define(
-                        kind: .function,
-                        name: interner.intern("set"),
-                        fqName: memberFQName + [interner.intern("$set")],
-                        declSite: propertyDecl.range,
-                        visibility: visibility(from: propertyDecl.modifiers),
-                        flags: [.synthetic]
-                    )
-                    symbols.setFunctionSignature(
-                        FunctionSignature(
-                            receiverType: receiverType,
-                            contextReceiverTypes: propertyContextReceiverTypes,
-                            contextParameterSymbols: propertyContextParams.paramSymbols,
-                            contextParameterTypes: propertyContextParams.paramTypes,
-                            parameterTypes: [resolvedType],
-                            returnType: unitType,
-                            typeParameterSymbols: allPropertyParameters,
-                            reifiedTypeParameterIndices: Set(typeParamResult.reifiedIndices.map { $0 + classTypeParameterSymbols.count }),
-                            typeParameterUpperBoundsList: upperBounds,
-                            classTypeParameterCount: classTypeParameterSymbols.count
-                        ),
-                        for: setterSymbol
-                    )
-                    symbols.setParentSymbol(memberSymbol, for: setterSymbol)
-                    symbols.setExtensionPropertySetterAccessor(setterSymbol, for: memberSymbol)
-                }
-            }
-
-            if propertyDecl.receiverType == nil, !propertyContextParams.paramSymbols.isEmpty {
-                let ownerType = types.make(.classType(ClassType(
+                accessorReceiver = receiverType
+            } else if propertyDecl.receiverType == nil, !propertyContextParams.paramSymbols.isEmpty {
+                accessorReceiver = types.make(.classType(ClassType(
                     classSymbol: ownerSymbol,
                     args: classTypeParameterSymbols.map {
                         .invariant(types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull))))
                     },
                     nullability: .nonNull
                 )))
+            } else {
+                accessorReceiver = nil
+            }
+
+            if let accessorReceiver {
                 let getterSymbol = symbols.define(
                     kind: .function,
                     name: interner.intern("get"),
@@ -795,7 +746,7 @@ extension DataFlowSemaPhase {
                 )
                 symbols.setFunctionSignature(
                     FunctionSignature(
-                        receiverType: ownerType,
+                        receiverType: accessorReceiver,
                         contextReceiverTypes: propertyContextReceiverTypes,
                         contextParameterSymbols: propertyContextParams.paramSymbols,
                         contextParameterTypes: propertyContextParams.paramTypes,
@@ -822,7 +773,7 @@ extension DataFlowSemaPhase {
                     )
                     symbols.setFunctionSignature(
                         FunctionSignature(
-                            receiverType: ownerType,
+                            receiverType: accessorReceiver,
                             contextReceiverTypes: propertyContextReceiverTypes,
                             contextParameterSymbols: propertyContextParams.paramSymbols,
                             contextParameterTypes: propertyContextParams.paramTypes,

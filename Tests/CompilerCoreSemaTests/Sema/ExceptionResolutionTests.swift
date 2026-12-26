@@ -103,6 +103,44 @@ private func sharedCatchTypeResolutionCtx() throws -> (ctx: CompilationContext, 
     return pair
 }
 
+@Suite
+struct ThrowOperandResolutionTests {
+    @Test(arguments: [
+        "fun <T : Throwable> probe(x: T?): Nothing = throw x",
+        "fun probe(x: Throwable?): Nothing = throw x",
+        "fun <T : Throwable?> probe(x: T): Nothing = throw x",
+        "fun <T> probe(x: T): Nothing = throw x",
+    ])
+    func nullableAndUnboundedThrowableOperandsAreRejected(source: String) throws {
+        let ctx = try semaContext(
+            from: source,
+            expecting: [.error("KSWIFTK-SEMA-0414")],
+            includeStdlib: false
+        )
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0414"])
+    }
+
+    @Test
+    func nonNullGenericAndSmartCastThrowableOperandsRemainValid() throws {
+        let ctx = try semaContext(from: """
+        fun <T : Throwable> probe(x: T): Nothing = throw x
+        fun <T : Throwable> guarded(x: T?, fallback: Throwable): Nothing =
+            if (x != null) throw x else throw fallback
+        fun <T : Throwable> asserted(x: T?): Nothing = throw x!!
+        fun direct(x: Throwable): Nothing = throw x
+        """, includeStdlib: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let thrown = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            guard case .throwExpr = ast.arena.exprs[index] else { return nil }
+            return ExprID(rawValue: Int32(index))
+        }
+        #expect(thrown.count == 5)
+        #expect(thrown.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.nothingType })
+    }
+}
+
 @Suite(.serialized)
 struct CatchClauseTypeResolutionTests {
     private func catchParamClassSymbol(

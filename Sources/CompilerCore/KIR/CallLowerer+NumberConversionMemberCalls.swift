@@ -61,6 +61,20 @@ extension CallLowerer {
         let slotLiteral = Int64(slot)
         let kindLiteral = Int64(targetKind.rawValue)
         let resultType = sema.bindings.exprTypes[exprID] ?? intType
+        func emitConversion(into instructions: inout [KIRInstruction]) -> KIRExprID {
+            let slotExpr = arena.appendExpr(.intLiteral(slotLiteral), type: intType)
+            instructions.append(.constValue(result: slotExpr, value: .intLiteral(slotLiteral)))
+            let kindExpr = arena.appendExpr(.intLiteral(kindLiteral), type: intType)
+            instructions.append(.constValue(result: kindExpr, value: .intLiteral(kindLiteral)))
+            let callResult = arena.appendTemporary(type: safeCall ? sema.types.makeNonNullable(resultType) : resultType)
+            instructions.append(.call(
+                callee: interner.intern("kk_number_to_primitive"),
+                arguments: [receiverID, slotExpr, kindExpr],
+                result: callResult,
+                canThrow: false
+            ))
+            return callResult
+        }
         if safeCall {
             let nonNullLabel = driver.ctx.makeLoopLabel()
             let endLabel = driver.ctx.makeLoopLabel()
@@ -71,32 +85,11 @@ extension CallLowerer {
             instructions.append(.copy(from: nullValue, to: result))
             instructions.append(.jump(endLabel))
             instructions.append(.label(nonNullLabel))
-            let slotExpr = arena.appendExpr(.intLiteral(slotLiteral), type: intType)
-            instructions.append(.constValue(result: slotExpr, value: .intLiteral(slotLiteral)))
-            let kindExpr = arena.appendExpr(.intLiteral(kindLiteral), type: intType)
-            instructions.append(.constValue(result: kindExpr, value: .intLiteral(kindLiteral)))
-            let callResult = arena.appendTemporary(type: sema.types.makeNonNullable(resultType))
-            instructions.append(.call(
-                callee: interner.intern("kk_number_to_primitive"),
-                arguments: [receiverID, slotExpr, kindExpr],
-                result: callResult,
-                canThrow: false
-            ))
+            let callResult = emitConversion(into: &instructions)
             instructions.append(.copy(from: callResult, to: result))
             instructions.append(.label(endLabel))
             return result
         }
-        let slotExpr = arena.appendExpr(.intLiteral(slotLiteral), type: intType)
-        instructions.append(.constValue(result: slotExpr, value: .intLiteral(slotLiteral)))
-        let kindExpr = arena.appendExpr(.intLiteral(kindLiteral), type: intType)
-        instructions.append(.constValue(result: kindExpr, value: .intLiteral(kindLiteral)))
-        let result = arena.appendTemporary(type: resultType)
-        instructions.append(.call(
-            callee: interner.intern("kk_number_to_primitive"),
-            arguments: [receiverID, slotExpr, kindExpr],
-            result: result,
-            canThrow: false
-        ))
-        return result
+        return emitConversion(into: &instructions)
     }
 }

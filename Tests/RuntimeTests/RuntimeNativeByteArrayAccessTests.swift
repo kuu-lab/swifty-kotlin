@@ -169,3 +169,48 @@ struct RuntimeNativeUnsignedByteArraySettersTests {
     }
 }
 #endif
+
+#if canImport(Testing)
+@testable import Runtime
+import Testing
+
+@Suite
+struct RuntimeCValuesLayoutTests {
+    private func expectedNativeBytes(_ values: [Int], width: Int) -> [UInt8] {
+        values.flatMap { value -> [UInt8] in
+            let bits = UInt64(truncatingIfNeeded: value)
+            let little = (0..<width).map { UInt8(truncatingIfNeeded: bits >> ($0 * 8)) }
+            return UInt16(1).littleEndian == 1 ? little : Array(little.reversed())
+        }
+    }
+
+    @Test func constructorsUseNativeWidthAndTruncatedBitPatterns() {
+        let values = [0, -1, Int.min, Int.max, 0x11223344, 0x1122334455667788]
+        let bytes = RuntimeCValuesBox(bytes: values)
+        let uints = RuntimeCValuesBox(uints: values)
+        let ulongs = RuntimeCValuesBox(ulongs: values)
+        for (box, width) in [(bytes, 1), (uints, 4), (ulongs, 8)] {
+            #expect(box.storage.count == values.count * width)
+            #expect(box.storage.map { UInt8(bitPattern: $0) } == expectedNativeBytes(values, width: width))
+        }
+    }
+
+    @Test func emptyAndIndependentCopiesRetainAllocationContracts() {
+        let empty = [RuntimeCValuesBox(bytes: []), RuntimeCValuesBox(uints: []), RuntimeCValuesBox(ulongs: [])]
+        for box in empty {
+            #expect(box.storage.count == 1)
+            #expect(box.storage.baseAddress != nil)
+            // The allocation is deliberately uninitialized; do not read it.
+        }
+        for (first, second, width) in [
+            (RuntimeCValuesBox(uints: [-1]), RuntimeCValuesBox(uints: [-1]), 4),
+            (RuntimeCValuesBox(ulongs: [-1]), RuntimeCValuesBox(ulongs: [-1]), 8),
+        ] {
+            #expect(first.storage.baseAddress != second.storage.baseAddress)
+            first.storage[0] = 0
+            #expect(first.storage.map { UInt8(bitPattern: $0) } == [0] + Array(repeating: 0xFF, count: width - 1))
+            #expect(second.storage.map { UInt8(bitPattern: $0) } == Array(repeating: 0xFF, count: width))
+        }
+    }
+}
+#endif
