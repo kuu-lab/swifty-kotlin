@@ -265,6 +265,56 @@ extension CollectionDestinationResolutionTests {
             "probe.\(member)", "probe.\(member)",
         ])
     }
+
+    @Test(arguments: ["List", "Set"], [false, true])
+    func eagerDestinationMapValueRequiresApplicableSignature(receiver: String, indexed: Bool) throws {
+        let params = indexed ? "String,Int" : "String"
+        let map = indexed ? "mapIndexedTo" : "mapTo"
+        let nullableMap = indexed ? "mapIndexedNotNullTo" : "mapNotNullTo"
+        for (member, result) in [(map, "Int"), (nullableMap, "Int?")] {
+            _ = try semaContext(from: """
+                fun invalid(xs: \(receiver)<Int>, dest: MutableList<Int>, f:(\(params))->\(result)) =
+                    xs.\(member)(dest,f)
+                """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func eagerDestinationMapValuesResolveTypedCanonicalAndLexicalOverloads(indexed: Bool) throws {
+        let map = indexed ? "mapIndexedTo" : "mapTo"
+        let nullableMap = indexed ? "mapIndexedNotNullTo" : "mapNotNullTo"
+        let params = indexed ? "Int,Int" : "Int"
+        let wrongParams = indexed ? "String,Int" : "String"
+        let call = indexed ? #"f("abc",3)"# : #"f("abc")"#
+        let ctx = try semaContext(from: """
+            package probe
+            fun List<Int>.\(map)(dest:MutableList<Int>, f:(\(wrongParams))->Int):String = "map:" + \(call)
+            fun Set<Int>.\(nullableMap)(dest:MutableList<Int>, f:(\(wrongParams))->Int?):String = "notNull:" + \(call)
+            fun a(xs:List<Int>, dest:MutableList<Int>, f:(\(params))->Int): MutableList<Int> = xs.\(map)(dest,f)
+            fun b(xs:Set<Int>, dest:MutableList<Int>, f:(\(params))->Int): MutableList<Int> = xs.\(map)(dest,f)
+            fun c(xs:List<Int>, dest:MutableList<Int>, f:(\(params))->Int?): MutableList<Int> = xs.\(nullableMap)(dest,f)
+            fun d(xs:Set<Int>, dest:MutableList<Int>, f:(\(params))->Int?): MutableList<Int> = xs.\(nullableMap)(dest,f)
+            fun e(xs:List<Int>, dest:MutableList<Int>, f:(\(wrongParams))->Int): String = xs.\(map)(dest,f)
+            fun f(xs:Set<Int>, dest:MutableList<Int>, f:(\(wrongParams))->Int?): String = xs.\(nullableMap)(dest,f)
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+            return [map, nullableMap].contains(ctx.interner.resolve(name))
+        }
+        var names: [String] = []
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            names.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
+        }
+        #expect(names.sorted() == [
+            "kotlin.collections.\(nullableMap)", "kotlin.collections.\(nullableMap)",
+            "kotlin.collections.\(map)", "kotlin.collections.\(map)",
+            "probe.\(nullableMap)", "probe.\(map)",
+        ])
+    }
 }
 
 @Suite
