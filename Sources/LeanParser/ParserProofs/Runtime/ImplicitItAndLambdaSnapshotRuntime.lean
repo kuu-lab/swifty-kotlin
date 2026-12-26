@@ -89,7 +89,7 @@ structure Result where
   owner : UInt32
   slot : UInt8
 
--- @describe word ParserProofs.Runtime.SnapshotLambdaSymbolDecode.run
+-- @describe scalar ParserProofs.Runtime.SnapshotLambdaSymbolDecode.run
 def run (input : Input) : Result :=
   match SnapshotLambdaSymbol.decode input.symbolBits.toInt32.toInt with
   | some (owner, slot) => ⟨true, UInt32.ofNat owner.toNat, UInt8.ofNat slot.toNat⟩
@@ -109,7 +109,7 @@ structure Result where
   valid : Bool
   symbolBits : UInt32
 
--- @describe word ParserProofs.Runtime.SnapshotLambdaSymbolEncode.run
+-- @describe scalar ParserProofs.Runtime.SnapshotLambdaSymbolEncode.run
 def run (input : Input) : Result :=
   let owner := input.ownerBits.toInt32.toInt
   let slot := input.slotBits.toInt64.toInt

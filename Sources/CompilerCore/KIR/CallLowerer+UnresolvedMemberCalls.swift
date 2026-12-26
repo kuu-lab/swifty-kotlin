@@ -836,6 +836,33 @@ extension CallLowerer {
         return interner.intern("kk_sequence_reduceRightOrNull")
     }
 
+    /// Only the legacy non-primitive-key List selector needs this runtime
+    /// compatibility route. Real source selections and typed primitive
+    /// comparator plans stay on their existing paths.
+    func concreteListSortedByCompatibilityCallee(
+        memberName: InternedString,
+        receiverType: TypeID,
+        sourceArgExprs: [ExprID],
+        chosenCallee: SymbolID?,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> InternedString? {
+        guard memberName == KnownCompilerNames(interner: interner).sortedBy,
+              sourceArgExprs.count == 1,
+              isConcreteListLikeType(
+                  sema.types.makeNonNullable(receiverType), sema: sema, interner: interner
+              ),
+              collectionSelectorPrimitiveCompareKind(of: sourceArgExprs.first, sema: sema) == nil
+        else { return nil }
+        if let chosenCallee,
+           sema.symbols.symbol(chosenCallee)?.kind == .function,
+           sema.symbols.isSourceBackedSymbol(chosenCallee)
+        {
+            return nil
+        }
+        return interner.intern("kk_list_sortedBy")
+    }
+
     func unresolvedCollectionMemberCallee(
         memberName: InternedString,
         receiverType: TypeID,

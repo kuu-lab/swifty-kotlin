@@ -1,5 +1,5 @@
 import Std.Data.HashSet.Basic
-import ParserProofs.NativeObjectEmissionPlans
+import BackendProofs.NativeObjectEmissionPlans
 
 set_option warningAsError true
 

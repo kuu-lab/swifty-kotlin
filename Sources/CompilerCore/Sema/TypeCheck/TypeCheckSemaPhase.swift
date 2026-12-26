@@ -115,6 +115,10 @@ final class TypeCheckSemaPhase: CompilerPhase {
                 )
                 ctx.deferredExpectActualTypePairs = []
             }
+            validateInferredNothingProperties(
+                activeDeclIDs: activeDeclIDs, ast: ast, sema: sema,
+                sourceManager: ctx.sourceManager, diagnostics: ctx.diagnostics
+            )
             let (inlineLambdaArguments, inlineAnonymousFunctionArguments, suspendLambdaArguments) =
                 collectInlineLambdaArguments(ast: ast, sema: sema)
             validateOperatorResultTypes(
@@ -387,14 +391,14 @@ final class TypeCheckSemaPhase: CompilerPhase {
             guard sourceManager.origin(of: range.start.file) == .user,
                   !sema.jvmClasspathStubFiles.contains(range.start.file),
                   let signature = sema.symbols.functionSignature(for: symbol),
-                  let expected = Self.operatorResultTypeViolation(
+                  let violation = Self.operatorResultTypeViolation(
                       name: interner.resolve(name), returnType: signature.returnType,
-                      types: sema.types
+                      receiverType: signature.receiverType, types: sema.types
                   )
             else { return }
             diagnostics.error(
                 "KSWIFTK-SEMA-OPERATOR-RESULT-TYPE",
-                "'operator' modifier is not applicable to function: must return '\(expected)'.",
+                "'operator' modifier is not applicable to function: \(violation).",
                 range: range
             )
         }
@@ -423,6 +427,7 @@ final class TypeCheckSemaPhase: CompilerPhase {
     static func operatorResultTypeViolation(
         name: String,
         returnType: TypeID,
+        receiverType: TypeID?,
         types: TypeSystem
     ) -> String? {
         guard returnType != types.errorType,
@@ -433,8 +438,39 @@ final class TypeCheckSemaPhase: CompilerPhase {
         case .boolean: expected = (types.booleanType, "Boolean")
         case .int: expected = (types.intType, "Int")
         case .unit: expected = (types.unitType, "Unit")
+        case .receiverSupertype:
+            guard let receiverType, receiverType != types.errorType else { return nil }
+            return types.isSubtype(returnType, receiverType)
+                ? nil : "receiver must be a supertype of the return type"
         }
-        return returnType == expected.0 ? nil : expected.1
+        return returnType == expected.0 ? nil : "must return '\(expected.1)'"
+    }
+
+    /// Validate the final property type after prechecking and all accessor/body inference.
+    /// Local variables are expression declarations, not propertyDecls.
+    private func validateInferredNothingProperties(
+        activeDeclIDs: Set<DeclID>,
+        ast: ASTModule,
+        sema: SemaModule,
+        sourceManager: SourceManager,
+        diagnostics: DiagnosticEngine
+    ) {
+        for declID in activeDeclIDs.sorted(by: { $0.rawValue < $1.rawValue }) {
+            guard case let .propertyDecl(property)? = ast.arena.decl(declID),
+                  property.type == nil,
+                  !property.modifiers.contains(.override),
+                  !property.isSynthesizedPrimaryConstructorProperty,
+                  sourceManager.origin(of: property.range.start.file) == .user,
+                  !sema.jvmClasspathStubFiles.contains(property.range.start.file),
+                  let symbol = sema.bindings.declSymbols[declID],
+                  sema.symbols.propertyType(for: symbol) == sema.types.nothingType
+            else { continue }
+            diagnostics.error(
+                "KSWIFTK-SEMA-IMPLICIT-NOTHING-PROPERTY",
+                "Property type 'Nothing' needs to be specified explicitly.",
+                range: property.range
+            )
+        }
     }
 
     private func validateInlineParameterUsages(
@@ -476,7 +512,47 @@ final class TypeCheckSemaPhase: CompilerPhase {
             functionDeclBySymbol: functionDeclBySymbol
         )
         for (funDecl, signature) in inlineFunctions {
+            if sourceManager.origin(of: funDecl.range.start.file) == .user,
+               !sema.jvmClasspathStubFiles.contains(funDecl.range.start.file)
+            {
+                for (parameter, parameterType) in zip(funDecl.valueParams, signature.parameterTypes) {
+                    if Self.hasIllegalInlineParameterModifier(
+                        parameter, parameterType: parameterType, types: sema.types
+                    ) {
+                        diagnostics.error(
+                            "KSWIFTK-SEMA-ILLEGAL-INLINE-PARAMETER-MODIFIER",
+                            "Modifier is only allowed for function parameters of an inline function ('\(interner.resolve(parameter.name))').",
+                            range: funDecl.range
+                        )
+                    }
+                }
+            }
             walker.check(funDecl: funDecl, signature: signature)
+        }
+    }
+
+    /// A vararg signature records the element, not array storage type.
+    /// Function-valued elements are not eligible inline parameters. For
+    /// nominal types use known callable-interface identities, not arbitrary
+    /// functional-interface inheritance or name spelling.
+    static func hasIllegalInlineParameterModifier(
+        _ parameter: ValueParamDecl,
+        parameterType: TypeID,
+        types: TypeSystem
+    ) -> Bool {
+        guard parameter.isCrossinline || parameter.isNoinline else { return false }
+        if parameter.isVararg { return true }
+        switch types.kind(of: parameterType) {
+        case .functionType:
+            return false
+        case let .classType(classType):
+            return types.nominalFunctionInterfaceShape(of: classType.classSymbol) == nil
+                && types.nominalFunctionType(for: parameterType) == nil
+        case .error, .intersection:
+            // Preserve existing recovery and structural-bound diagnostics.
+            return false
+        default:
+            return true
         }
     }
 }

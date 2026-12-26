@@ -68,6 +68,30 @@ assert "UInt16($0.rawValue) + 1" in scalar_swift
 assert "def decodeOptEnum_0 : UInt16 → Option (Option _root_.ParserProofs.Wide.Byte256)" in scalar_lean
 assert "_root_.ParserProofs.Demo.Mode.«in»" in scalar_lean
 
+# Mixed-width fields exercise the shared offsets in all three word layouts.
+mixed_inputs = [["maybe", {"kind": "option", "inner": "UInt16"}], ["mode", enum_a], ["flag", "Bool"]]
+mixed_outputs = [["maybe", {"kind": "option", "inner": "Bool"}], ["top", enum_b]]
+for inputs, outputs, input_base, output_base in (
+    (mixed_inputs, mixed_outputs, "1 + i * 4 + ", "i * 3 + "),
+    ([["bytes", "ByteArray"]] + mixed_inputs, mixed_outputs, "2 + packedWords + ", ""),
+    (mixed_inputs, mixed_outputs + [["words", "Array UInt64"]], "1 + ", ""),
+):
+    decoded, encoded = {}, {}
+    body = "\n".join(Generate.lean_operation("Demo.run", inputs, outputs, 1, decoded, encoded))
+    # Option consumes two words, not one; following enum and flag keep their slots.
+    assert f"readWord ctx ({input_base}0).toUInt64" in body
+    assert f"readWord ctx ({input_base}1).toUInt64" in body
+    assert f"readWord ctx ({input_base}2).toUInt64" in body
+    assert f"readWord ctx ({input_base}3).toUInt64" in body
+    if output_base:
+        assert f"writeWord ctx ({output_base}2).toUInt64 (encodeEnum_0 result.top)" in body
+    else:
+        assert "writeWord ctx (2 : UInt64) (encodeEnum_0 result.top)" in body
+    assert decoded[enum_a["name"]][0] == "decodeEnum_0"
+    assert encoded[enum_b["name"]][0] == "encodeEnum_0"
+    if outputs[-1][1] == "Array UInt64":
+        assert "writeWord ctx (3 + j).toUInt64" in body
+
 # Reordering enum cases must change both word key and scalar symbol.
 enum_a_reordered = {"kind": "enum", "name": "ParserProofs.Demo.Mode", "cases": ["default", "in", "class"]}
 op1 = ops[0]["signature"]
@@ -127,6 +151,19 @@ except ValueError:
     pass
 else:
     raise AssertionError("expected Swift enum path collision error")
+
+# Large-message operations use the shared word-packing helper; ordinary
+# ByteArray operations continue to use their existing generated encoder.
+for feature, fixed in (("SourceLineStarts", []), ("CompactMetadataStrings", [["fieldCount", "UInt64"]]),
+                       ("OrdinaryShortScan", [])):
+    scan_op = {"module": "ParserProofs.Runtime." + feature,
+               "signature": {"abi": "word", "function": "ParserProofs.Runtime." + feature + ".run",
+                             "input": {"name": "Input", "fields": [["bytes", "ByteArray"]] + fixed},
+                             "output": {"name": "Result", "fields": [["words", "Array UInt64"]]}}}
+    Generate.generate([scan_op], out)
+    rendered = (out / "Generated.swift").read_text()
+    uses_helper = "Self.encodeByteInvocationWords" in rendered
+    assert uses_helper == (feature != "OrdinaryShortScan")
 
 # Nullary legacy table export must keep its two-argument C ABI even though
 # the generated typed caller has a one-field request.
@@ -507,6 +544,10 @@ EOF
 
 (cd "$lean_proj" && lake env lean "$TMP_DIR/GoodDescribe.lean") > "$TMP_DIR/schema.jsonl"
 python3 -B "$REPO_ROOT/Scripts/lean_bindings/Generate.py" "$lean_proj/gen" < "$TMP_DIR/schema.jsonl"
+if grep -q 'Self.encodeByteInvocationWords' "$lean_proj/gen/Generated.swift"; then
+  echo "FAIL: ordinary WordScan must retain its short request encoder" >&2
+  exit 1
+fi
 
 cp "$lean_proj/gen"/TypedDispatch*.lean "$lean_proj/ParserProofs/Runtime/"
 cp "$lean_proj/gen/TypedScalar.lean" "$lean_proj/ParserProofs/Runtime/"
@@ -777,6 +818,26 @@ let badSwiftOptWords: [UInt64] = [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] // none
 precondition(badSwiftOptWords.withUnsafeBufferPointer { WordFixedInput.decode($0, at: 0) } == nil)
 
 // 2. Word scan: ByteArray + Enum + Option UInt32 -> Option Nat + Enum + Array UInt64.
+// Preserve the exact v1 framing and little-endian zero-padded partial words,
+// including empty input and every byte-count remainder.
+for count in 0...65 {
+    let bytes = (0..<count).map { UInt8(truncatingIfNeeded: $0 * 73 + 255) }
+    let row = WordScanInput(bytes: bytes, mode: .class, limit: 2)
+    var expected: [UInt64] = [WordScanInput.key, UInt64(count)]
+    for start in stride(from: 0, to: bytes.count, by: 8) {
+        var word: UInt64 = 0
+        for (index, byte) in bytes[start..<min(start+8, bytes.count)].enumerated() {
+            word |= UInt64(byte) << (index * 8)
+        }
+        expected.append(word)
+    }
+    // The fixed enum and optional field remain exactly after the byte payload.
+    let packed = WordScanInput.encodeByteInvocationWords(bytes, fixedWordCount: 3)
+    expected += [2, 1, 2]
+    precondition(packed + [2, 1, 2] == expected)
+    precondition(row.encodeInvocationWords() == expected)
+}
+
 guard let scan1 = LeanParser.runScan(WordScanInput(bytes: [1, 42, 3, 4], mode: .class, limit: 2)) else {
     fatalError("WordScan 1 failed")
 }

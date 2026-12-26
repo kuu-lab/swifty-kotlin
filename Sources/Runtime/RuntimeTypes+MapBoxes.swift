@@ -359,6 +359,26 @@ final class RuntimeMapBox {
         }
     }
 
+    /// Poll a sorted endpoint by its already-resolved storage index. Searching
+    /// again by key would call user comparators unnecessarily after selection.
+    func pollNavigationEntry(first: Bool) throws -> (RuntimeValue, RuntimeValue)? {
+        guard hasSortedViewChain else { return nil }
+        let root = storageRoot
+        guard !root.isReadOnly else {
+            throw RuntimeThrownHandle(runtimeAllocateUnsupportedOperationException(message: nil))
+        }
+        let window = try orderedWindow(root: root, compare: { try $0.sortedCompareChecked($1, $2) })
+        guard window.count > 0 else { return nil }
+        let atLower = first != window.isReversed
+        let index = atLower ? window.lowerBound : window.upperBound - 1
+        // Both storages are aligned by orderedWindow; sorted storage has no
+        // structural hash index to rebuild. Preserve the root's mutation count.
+        let key = root.keyStorage.remove(at: index)
+        let value = root.valueStorage.remove(at: index)
+        root.directModCount += 1
+        return (key, value)
+    }
+
     private var orderedEntries: [(RuntimeValue, RuntimeValue)] {
         guard let backingMap else {
             return Array(zip(keyStorage, valueStorage))
