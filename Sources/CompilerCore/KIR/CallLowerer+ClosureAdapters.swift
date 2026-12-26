@@ -1,4 +1,17 @@
 extension CallLowerer {
+    func emitRegisteredCallableRef(
+        _ info: KIRCallableValueInfo, type: TypeID,
+        arena: KIRArena, instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let ref = arena.appendExpr(.symbolRef(info.symbol), type: type)
+        instructions.append(.constValue(result: ref, value: .symbolRef(info.symbol)))
+        driver.ctx.registerCallableValue(
+            ref, symbol: info.symbol, callee: info.callee,
+            captureArguments: info.captureArguments, hasClosureParam: info.hasClosureParam
+        )
+        return ref
+    }
+
     func adaptCoroutineLauncherBlock(
         chosenCallee: SymbolID?,
         sourceArgExprs: [ExprID],
@@ -228,17 +241,9 @@ extension CallLowerer {
                instructions: &instructions
             )
         {
-            let adaptedExpr = arena.appendExpr(
-                .symbolRef(adaptedInfo.symbol),
-                type: arena.exprType(lambdaID) ?? sema.types.anyType
-            )
-            instructions.append(.constValue(result: adaptedExpr, value: .symbolRef(adaptedInfo.symbol)))
-            driver.ctx.registerCallableValue(
-                adaptedExpr,
-                symbol: adaptedInfo.symbol,
-                callee: adaptedInfo.callee,
-                captureArguments: adaptedInfo.captureArguments,
-                hasClosureParam: adaptedInfo.hasClosureParam
+            let adaptedExpr = emitRegisteredCallableRef(
+                adaptedInfo, type: arena.exprType(lambdaID) ?? sema.types.anyType,
+                arena: arena, instructions: &instructions
             )
             lambdaID = adaptedExpr
             resolvedCallableInfo = adaptedInfo
@@ -307,17 +312,9 @@ extension CallLowerer {
                 symbolIDOffsetBase: -710_000
            )
         {
-            let adaptedExpr = arena.appendExpr(
-                .symbolRef(adapted.symbol),
-                type: arena.exprType(loweredArgID) ?? sema.types.anyType
-            )
-            instructions.append(.constValue(result: adaptedExpr, value: .symbolRef(adapted.symbol)))
-            driver.ctx.registerCallableValue(
-                adaptedExpr,
-                symbol: adapted.symbol,
-                callee: adapted.callee,
-                captureArguments: adapted.captureArguments,
-                hasClosureParam: adapted.hasClosureParam
+            let adaptedExpr = emitRegisteredCallableRef(
+                adapted, type: arena.exprType(loweredArgID) ?? sema.types.anyType,
+                arena: arena, instructions: &instructions
             )
             loweredCallableID = adaptedExpr
         }
@@ -544,17 +541,9 @@ extension CallLowerer {
                 erasedFunctionType: functionType
            )
         {
-            let adaptedExpr = arena.appendExpr(
-                .symbolRef(adaptedInfo.symbol),
-                type: arena.exprType(loweredCallableID) ?? sema.types.anyType
-            )
-            instructions.append(.constValue(result: adaptedExpr, value: .symbolRef(adaptedInfo.symbol)))
-            driver.ctx.registerCallableValue(
-                adaptedExpr,
-                symbol: adaptedInfo.symbol,
-                callee: adaptedInfo.callee,
-                captureArguments: adaptedInfo.captureArguments,
-                hasClosureParam: adaptedInfo.hasClosureParam
+            let adaptedExpr = emitRegisteredCallableRef(
+                adaptedInfo, type: arena.exprType(loweredCallableID) ?? sema.types.anyType,
+                arena: arena, instructions: &instructions
             )
             loweredCallableID = adaptedExpr
             resolvedCallableInfo = adaptedInfo
@@ -1093,17 +1082,9 @@ extension CallLowerer {
                 arena: arena,
                 interner: interner
             )
-            let adapterExpr = arena.appendExpr(
-                .symbolRef(adapterInfo.symbol),
-                type: arena.exprType(loweredArgID) ?? sema.types.anyType
-            )
-            instructions.append(.constValue(result: adapterExpr, value: .symbolRef(adapterInfo.symbol)))
-            driver.ctx.registerCallableValue(
-                adapterExpr,
-                symbol: adapterInfo.symbol,
-                callee: adapterInfo.callee,
-                captureArguments: adapterInfo.captureArguments,
-                hasClosureParam: true
+            let adapterExpr = emitRegisteredCallableRef(
+                adapterInfo, type: arena.exprType(loweredArgID) ?? sema.types.anyType,
+                arena: arena, instructions: &instructions
             )
             fnPtr = adapterExpr
             callableInfo = adapterInfo
