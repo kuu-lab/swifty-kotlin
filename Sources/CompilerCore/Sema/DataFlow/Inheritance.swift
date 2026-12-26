@@ -1081,67 +1081,37 @@ extension DataFlowSemaPhase {
         var result: [TypeArg] = []
         result.reserveCapacity(argRefs.count)
         for argRef in argRefs {
+            let innerRef: TypeRefID
+            let wrap: (TypeID) -> TypeArg
             switch argRef {
-            case let .invariant(innerRef):
-                guard let resolved = resolveTypeRefForInheritance(
-                    innerRef,
-                    currentPackage: currentPackage,
-                    imports: imports,
-                    enclosingTypeParameters: enclosingTypeParameters,
-                    enclosingClassScopes: enclosingClassScopes,
-                    ast: ast,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner,
-                    reportUnresolved: reportUnresolved,
-                    candidateIsVisible: candidateIsVisible,
-                    diagnostics: diagnostics,
-                    usageRange: usageRange
-                ) else {
-                    return []
-                }
-                result.append(.invariant(resolved))
-            case let .out(innerRef):
-                guard let resolved = resolveTypeRefForInheritance(
-                    innerRef,
-                    currentPackage: currentPackage,
-                    imports: imports,
-                    enclosingTypeParameters: enclosingTypeParameters,
-                    enclosingClassScopes: enclosingClassScopes,
-                    ast: ast,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner,
-                    reportUnresolved: reportUnresolved,
-                    candidateIsVisible: candidateIsVisible,
-                    diagnostics: diagnostics,
-                    usageRange: usageRange
-                ) else {
-                    return []
-                }
-                result.append(.out(resolved))
-            case let .in(innerRef):
-                guard let resolved = resolveTypeRefForInheritance(
-                    innerRef,
-                    currentPackage: currentPackage,
-                    imports: imports,
-                    enclosingTypeParameters: enclosingTypeParameters,
-                    enclosingClassScopes: enclosingClassScopes,
-                    ast: ast,
-                    symbols: symbols,
-                    types: types,
-                    interner: interner,
-                    reportUnresolved: reportUnresolved,
-                    candidateIsVisible: candidateIsVisible,
-                    diagnostics: diagnostics,
-                    usageRange: usageRange
-                ) else {
-                    return []
-                }
-                result.append(.in(resolved))
+            case let .invariant(ref):
+                (innerRef, wrap) = (ref, TypeArg.invariant)
+            case let .out(ref):
+                (innerRef, wrap) = (ref, TypeArg.out)
+            case let .in(ref):
+                (innerRef, wrap) = (ref, TypeArg.in)
             case .star:
                 result.append(.star)
+                continue
             }
+            guard let resolved = resolveTypeRefForInheritance(
+                innerRef,
+                currentPackage: currentPackage,
+                imports: imports,
+                enclosingTypeParameters: enclosingTypeParameters,
+                enclosingClassScopes: enclosingClassScopes,
+                ast: ast,
+                symbols: symbols,
+                types: types,
+                interner: interner,
+                reportUnresolved: reportUnresolved,
+                candidateIsVisible: candidateIsVisible,
+                diagnostics: diagnostics,
+                usageRange: usageRange
+            ) else {
+                return []
+            }
+            result.append(wrap(resolved))
         }
         return result
     }
