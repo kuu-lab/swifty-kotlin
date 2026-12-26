@@ -36,10 +36,6 @@ private partial def describeFieldType (allowSeq : Bool) (allowOption : Bool) (fi
       return toJson scalar.toString
     if let some enumJson ← describeSimpleEnum? scalar then
       return enumJson
-    let reduced ← whnfR type
-    if reduced != type then
-      return ← describeFieldType allowSeq allowOption field reduced
-    throwError "unsupported field {field}: {type}"
   | .app (.const fn _) arg =>
     if allowOption && fn == ``Option then
       let inner ← describeFieldType false false field arg
@@ -52,15 +48,11 @@ private partial def describeFieldType (allowSeq : Bool) (allowOption : Bool) (fi
         if fn == ``List && elem == ``Nat then
           return toJson "List Nat"
       | _ => pure ()
-    let reduced ← whnfR type
-    if reduced != type then
-      return ← describeFieldType allowSeq allowOption field reduced
-    throwError "unsupported field {field}: {type}"
-  | _ =>
-    let reduced ← whnfR type
-    if reduced != type then
-      return ← describeFieldType allowSeq allowOption field reduced
-    throwError "unsupported field {field}: {type}"
+  | _ => pure ()
+  let reduced ← whnfR type
+  if reduced != type then
+    return ← describeFieldType allowSeq allowOption field reduced
+  throwError "unsupported field {field}: {type}"
 
 private def describeRecord (name : Name) : MetaM Json := do
   let some info := getStructureInfo? (← getEnv) name

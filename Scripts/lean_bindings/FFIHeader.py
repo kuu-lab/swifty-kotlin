@@ -8,6 +8,7 @@ includes replaces the prototypes that each bridge used to declare by hand.
 import argparse
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 PREFIX = "kswiftk_lean_"
@@ -115,9 +116,13 @@ def main():
     rendered = render(signatures)
     if not output.exists() or output.read_text() != rendered:
         output.parent.mkdir(parents=True, exist_ok=True)
-        temporary = output.with_name(output.name + ".tmp")
-        temporary.write_text(rendered)
-        temporary.replace(output)
+        # An independent private directory avoids overwriting another
+        # producer's temporary file. Keep it on the output filesystem for
+        # atomic replacement, and remove only this invocation's staging.
+        with tempfile.TemporaryDirectory(prefix=f".{output.name}.", dir=output.parent) as directory:
+            temporary = Path(directory) / output.name
+            temporary.write_text(rendered)
+            temporary.replace(output)
 
 
 if __name__ == "__main__":

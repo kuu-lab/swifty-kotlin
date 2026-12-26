@@ -189,9 +189,45 @@ private fun caseGenerateSequenceNoArg() {
     println(generateSequence { null }.toList())
 }
 
+private class SharedSequenceViewProbe(private val values: MutableList<String?>) : Sequence<String?> {
+    var acquisitions = 0
+    var pulls = 0
+    override fun iterator(): Iterator<String?> {
+        acquisitions++
+        val delegate = values.iterator()
+        return object : Iterator<String?> {
+            override fun hasNext(): Boolean = delegate.hasNext()
+            override fun next(): String? { pulls++; return delegate.next() }
+        }
+    }
+}
+
+private fun sharedSequenceViewProbe() {
+    val values = mutableListOf<String?>("a", null)
+    val source = SharedSequenceViewProbe(values)
+    val view = source.asIterable()
+    println("${source.acquisitions}/${source.pulls}")
+    values.add("b")
+    println(view.toList())
+    values.add("c")
+    println(view.toList())
+    println("${source.acquisitions}/${source.pulls}")
+    val empty = emptySequence<String?>().asIterable().iterator()
+    println(empty.hasNext())
+    try { empty.next() } catch (_: NoSuchElementException) { println("exhausted") }
+    val once = sequenceOf("one").constrainOnce().asIterable()
+    println(once.toList())
+    try { once.iterator() } catch (_: IllegalStateException) { println("second rejected") }
+    val throwing = object : Sequence<Int> { override fun iterator(): Iterator<Int> = throw IllegalStateException("acquire") }
+    val delayed = throwing.asIterable()
+    println("created")
+    try { delayed.iterator() } catch (e: IllegalStateException) { println(e.message) }
+}
+
 private fun caseSequenceAsIterableToList() {
     val iterable = sequenceOf(1, 2, 3).asIterable()
     println(iterable.toList())
+    sharedSequenceViewProbe()
 }
 
 private fun caseSequenceBuilderPrimitives() {
@@ -1547,6 +1583,27 @@ private fun caseEdgeSequenceWindowedTransformEdgeCases() {
         window.joinToString("|")
     }
     println(labels.toList())
+
+    for (step in listOf(1, 3, 5)) {
+        for (partial in listOf(false, true)) {
+            val source = sequenceOf(1, 2, 3, 4, 5)
+            println(source.windowed(3, step, partial).toList())
+            println(source.windowed(3, step, partial) { it.joinToString(":") }.toList())
+        }
+    }
+    val empty = emptySequence<Int>()
+    println(empty.windowed(2, 1, true).toList())
+    println(empty.windowed(2, 1, true) { it.size }.toList())
+    val replay = sequenceOf(1, 2, 3).windowed(2, 1, true)
+    println(replay.toList())
+    println(replay.toList())
+    val cursor = sequenceOf(1).windowed(2, 1, true) { it.size }.iterator()
+    println(cursor.hasNext())
+    println(cursor.hasNext())
+    println(cursor.next())
+    println(cursor.hasNext())
+    try { cursor.next(); println("next: accepted") }
+    catch (e: NoSuchElementException) { println("next: exhausted") }
 }
 
 private fun caseEdgeSequenceChunkedEdgeCases() {
@@ -1696,12 +1753,23 @@ private fun caseShuffledDeferredFailure() {
     } catch (failure: IllegalStateException) {
         println("caught:${failure.message}:$reads")
     }
+    try {
+        println(iterator.hasNext())
+    } catch (failure: IllegalStateException) {
+        println("failed:${failure.message}:$reads")
+    }
     val other = sequenceOf(1, 2).shuffled(ShuffleThrowingRandom())
     println("random-created")
+    val otherIterator = other.iterator()
     try {
-        println(other.iterator().next())
+        println(otherIterator.next())
     } catch (failure: IllegalArgumentException) {
         println("caught:${failure.message}")
+    }
+    try {
+        println(otherIterator.hasNext())
+    } catch (failure: IllegalStateException) {
+        println("failed:${failure.message}")
     }
 }
 
