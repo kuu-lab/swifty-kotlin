@@ -216,14 +216,24 @@ public final class KIRArena {
 
     private var functionIndexBySymbol: [SymbolID: Int]?
 
+    // Feature scans depend only on function flags, parameter emptiness, and
+    // instruction bodies, not on expression storage or source locations.
+    private(set) var featureScanInputsRevision: UInt64 = 0
+    // A transform can replace any existing function, including when it also
+    // appends declarations. Conservatively abandon append-only scan reuse on
+    // every transform invocation, without comparing additional function bodies.
+    fileprivate(set) var featureScanTransformGeneration: UInt64 = 0
+
     public init() {}
 
     public func appendDecl(_ decl: KIRDecl) -> KIRDeclID {
         let id = KIRDeclID(rawValue: Int32(declarations.count))
         declarations.append(decl)
-        if case let .function(function) = decl,
-           functionIndexBySymbol?[function.symbol] == nil {
-            functionIndexBySymbol?[function.symbol] = Int(id.rawValue)
+        if case let .function(function) = decl {
+            featureScanInputsRevision &+= 1
+            if functionIndexBySymbol?[function.symbol] == nil {
+                functionIndexBySymbol?[function.symbol] = Int(id.rawValue)
+            }
         }
         return id
     }
@@ -386,20 +396,45 @@ public final class KIRArena {
     }
 
     public func transformFunctions(_ transform: (KIRFunction) -> KIRFunction) {
+        featureScanTransformGeneration &+= 1
+        // A caller can explicitly scan from inside a transform closure. That
+        // snapshot is no longer an append-only prefix after later replacements.
+        defer { featureScanTransformGeneration &+= 1 }
         if isParallelTransformActive {
             transformFunctionsParallel(transform)
             return
         }
+        let startingRevision = featureScanInputsRevision
         for index in declarations.indices {
             guard case let .function(function) = declarations[index] else {
                 continue
             }
-            let transformed = transform(function)
-            if transformed.symbol != function.symbol {
-                functionIndexBySymbol = nil
-            }
-            declarations[index] = .function(transformed)
+            storeTransformedFunction(
+                transform(function), replacing: function, at: index,
+                startingRevision: startingRevision
+            )
         }
+    }
+
+    private func storeTransformedFunction(
+        _ transformed: KIRFunction, replacing original: KIRFunction,
+        at index: Int, startingRevision: UInt64
+    ) {
+        if transformed.symbol != original.symbol {
+            functionIndexBySymbol = nil
+        }
+        // Once any input changed during this transform, later functions do
+        // not need body comparisons. An unchanged body/flags keeps the
+        // whole-module feature snapshot reusable.
+        if featureScanInputsRevision == startingRevision,
+           transformed.isTailrec != original.isTailrec
+            || transformed.isInline != original.isInline
+            || transformed.isSuspend != original.isSuspend
+            || transformed.params.isEmpty != original.params.isEmpty
+            || transformed.body != original.body {
+            featureScanInputsRevision &+= 1
+        }
+        declarations[index] = .function(transformed)
     }
 
     private func transformFunctionsParallel(_ transform: (KIRFunction) -> KIRFunction) {
@@ -408,13 +443,13 @@ public final class KIRArena {
             return (index, function)
         }
         let count = functionIndices.count
+        let startingRevision = featureScanInputsRevision
         guard count > 4 else {
             for (index, function) in functionIndices {
-                let transformed = transform(function)
-                if transformed.symbol != function.symbol {
-                    functionIndexBySymbol = nil
-                }
-                declarations[index] = .function(transformed)
+                storeTransformedFunction(
+                    transform(function), replacing: function, at: index,
+                    startingRevision: startingRevision
+                )
             }
             return
         }
@@ -432,10 +467,10 @@ public final class KIRArena {
             }
             for i in 0..<count {
                 if let result = work.results[i] {
-                    if result.symbol != functionIndices[i].1.symbol {
-                        functionIndexBySymbol = nil
-                    }
-                    declarations[functionIndices[i].0] = .function(result)
+                    storeTransformedFunction(
+                        result, replacing: functionIndices[i].1, at: functionIndices[i].0,
+                        startingRevision: startingRevision
+                    )
                 }
             }
         }
@@ -513,9 +548,20 @@ public final class KIRModule {
     public private(set) var features: KIRModuleFeatures = []
     public private(set) var usedCallees: Set<InternedString> = []
     private var featuresScanned = false
+    private var scannedFeaturePrefix: (declarationCount: Int, transformGeneration: UInt64)?
 
     public func ensureFeaturesScanned() {
-        if !featuresScanned { scanFeatures() }
+        guard !featuresScanned else { return }
+        if let prefix = scannedFeaturePrefix,
+           prefix.transformGeneration == arena.featureScanTransformGeneration,
+           prefix.declarationCount <= arena.declarations.count {
+            // Only appendDecl has changed the declaration list since this
+            // snapshot. Existing function bodies/flags are value-semantic;
+            // appends can only add features and used callees.
+            scanFeatures(from: prefix.declarationCount, features: features, callees: usedCallees)
+        } else {
+            scanFeatures()
+        }
     }
 
     /// Lowering passes synthesize new instructions (e.g.
@@ -523,6 +569,13 @@ public final class KIRModule {
     /// data-class `hashCode`), so a snapshot taken before the pass pipeline
     /// must not drive later `shouldRun` gates.
     public func invalidateFeatureScan() {
+        featuresScanned = false
+        scannedFeaturePrefix = nil
+    }
+
+    // LoweringPhase has already checked the tracked arena revision. Only this
+    // path may preserve the prefix; explicit external invalidation stays full.
+    func invalidateFeatureScanForTrackedArenaChange() {
         featuresScanned = false
     }
 
@@ -538,9 +591,16 @@ public final class KIRModule {
     }
 
     public func scanFeatures() {
-        var feats: KIRModuleFeatures = []
-        var callees: Set<InternedString> = []
-        for decl in arena.declarations {
+        scanFeatures(from: 0, features: [], callees: [])
+    }
+
+    private func scanFeatures(
+        from start: Int, features initialFeatures: KIRModuleFeatures,
+        callees initialCallees: Set<InternedString>
+    ) {
+        var feats = initialFeatures
+        var callees = initialCallees
+        for decl in arena.declarations[start...] {
             guard case let .function(function) = decl else { continue }
             if function.isTailrec { feats.insert(.hasTailrecFunction) }
             if function.isInline { feats.insert(.hasInlineFunction) }
@@ -574,6 +634,7 @@ public final class KIRModule {
         }
         features = feats
         usedCallees = callees
+        scannedFeaturePrefix = (arena.declarations.count, arena.featureScanTransformGeneration)
         featuresScanned = true
     }
 

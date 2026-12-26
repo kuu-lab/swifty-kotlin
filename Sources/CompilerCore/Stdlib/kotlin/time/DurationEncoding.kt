@@ -21,6 +21,12 @@ internal fun durationIsInfinite(value: Long): Boolean {
     return value == Long.MAX_VALUE || value == NEGATIVE_INFINITY
 }
 
+internal fun saturatingAdd(lhs: Long, rhs: Long): Long {
+    if (rhs > 0L && lhs > Long.MAX_VALUE - rhs) return Long.MAX_VALUE
+    if (rhs < 0L && lhs < Long.MIN_VALUE - rhs) return Long.MIN_VALUE
+    return lhs + rhs
+}
+
 internal fun saturatingMultiply(lhs: Long, rhs: Long): Long {
     if (lhs == 0L || rhs == 0L) return 0L
     if (lhs == Long.MIN_VALUE && rhs == -1L) return Long.MAX_VALUE
@@ -89,16 +95,7 @@ internal fun durationToString(value: Long): String {
             parts.append(seconds)
             if (nanos != 0L) {
                 parts.append('.')
-                var width = 9
-                var divisor = 1L
-                if (nanos % NANOS_PER_MILLISECOND == 0L) {
-                    width = 3
-                    divisor = NANOS_PER_MILLISECOND
-                } else if (nanos % NANOS_PER_MICROSECOND == 0L) {
-                    width = 6
-                    divisor = NANOS_PER_MICROSECOND
-                }
-                parts.append(durationFraction(nanos / divisor, width))
+                parts.append(durationFraction(nanos, 9))
             }
             parts.append('s')
         } else if (nanos >= NANOS_PER_MILLISECOND) {

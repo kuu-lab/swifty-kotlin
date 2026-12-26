@@ -40,6 +40,13 @@ extension CallTypeChecker {
         }
         let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
+        // A nominal Sequence has an ordinary requireNoNulls declaration.
+        // Do not synthesize a narrowed Sequence when that declaration is absent
+        // or inapplicable. Keep the separate synthetic-marker and Iterable
+        // compatibility paths until their receiver representation is migrated.
+        if calleeName == knownNames.requireNoNulls, receiverClassifier.isSequenceLikeType(receiverType) {
+            return nil
+        }
         // A nominal member with a value parameter is not a callback target.
         // When the callable argument has an ordinary extension candidate, let
         // overload resolution handle its scope, labels and expected type before
@@ -188,6 +195,9 @@ extension CallTypeChecker {
                 return nil
             }
         }
+        if requiresDeclaredSequenceReductionValue(named: calleeName, args: args, receiverType: receiverType, ctx: ctx) {
+            return nil
+        }
         // List.reduce must keep normal overload applicability and the distinct
         // S/T callback types; this fallback only models an erased accumulator.
         if calleeName == knownNames.reduce,
@@ -206,6 +216,11 @@ extension CallTypeChecker {
             else {
                 return nil
             }
+        }
+        if requiresDeclaredCollectionCallbackShape(
+            named: calleeName, args: args, receiverType: receiverType, ctx: ctx
+        ) {
+            return nil
         }
         let receiverClassification = receiverClassifier.classify(receiverID: receiverID)
         if prefersDeclaredSort(
@@ -247,7 +262,6 @@ extension CallTypeChecker {
         let admitIterableReceiver = admitNominalIterableReceiver
             && receiverClassification.isIterableReceiver
         guard !isClassNameReceiver,
-              !(isArrayReceiver && isSupportedArrayMember(calleeName, knownNames: knownNames)),
               isCollectionReceiver
                 || isSequenceReceiver
                 // Array factories intentionally stay out of the generic
@@ -726,7 +740,8 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext,
         locals: LocalBindings,
         requiresUpperBoundReceiver: Bool = false,
-        includesBundledDeclarations: Bool = false
+        includesBundledDeclarations: Bool = false,
+        allowsTypedFunctionArguments: Bool = false
     ) -> Bool {
         let range: SourceRange
         switch ctx.ast.arena.expr(callID) {
@@ -766,7 +781,9 @@ extension CallTypeChecker {
                               local.type, typeVarBySymbol: [:], typeSystem: sema.types
                           )
                     else { return false }
-                    if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(local.type)) {
+                    if !allowsTypedFunctionArguments,
+                       case .functionType = sema.types.kind(of: sema.types.makeNonNullable(local.type))
+                    {
                         return false
                     }
                     argumentType = local.type
@@ -839,46 +856,6 @@ extension CallTypeChecker {
         let knownNames = KnownCompilerNames(interner: interner)
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
         let receiverClassifier = ReceiverClassifier(sema: sema, interner: interner)
-        if memberName == knownNames.putAll,
-           argCount == 1,
-           receiverClassifier.isMutableMapType(receiverType),
-           let firstArgExpr = argExprs.first,
-           let firstArgType = sema.bindings.exprTypes[firstArgExpr],
-           !receiverClassifier.isMapLikeCollectionType(firstArgType)
-        {
-            let isArrayArgument = receiverClassifier.isArrayLikeReceiver(receiverID: firstArgExpr)
-            let isSequenceArgument = receiverClassifier.isSequenceLikeType(firstArgType)
-            if let chosen = sema.symbols.lookupAll(fqName: knownNames.kotlinCollectionsPackage + [memberName]).first(where: { candidate in
-                   guard let symbol = sema.symbols.symbol(candidate),
-                         symbol.kind == .function,
-                         (!symbol.flags.contains(.synthetic) || sema.symbols.isSourceBackedSymbol(candidate)),
-                         let signature = sema.symbols.functionSignature(for: candidate),
-                         signature.parameterTypes.count == 1,
-                         let receiver = signature.receiverType,
-                         let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: sema.types),
-                         let receiverInfo = sema.symbols.symbol(receiverSymbol),
-                         let parameterSymbol = driver.helpers.nominalSymbol(
-                             of: signature.parameterTypes[0], types: sema.types
-                         ),
-                         let parameterInfo = sema.symbols.symbol(parameterSymbol)
-                   else {
-                       return false
-                   }
-                   guard receiverInfo.fqName == knownNames.kotlinCollectionsMutableMapFQName else {
-                       return false
-                   }
-                   if isArrayArgument {
-                       return parameterInfo.fqName == knownNames.kotlinArrayFQName
-                   }
-                   if isSequenceArgument {
-                       return parameterInfo.fqName == knownNames.kotlinSequenceFQName
-                   }
-                   return parameterInfo.fqName == knownNames.kotlinCollectionsIterableFQName
-               })
-            {
-                return chosen
-            }
-        }
         let roots = driver.helpers.allNominalSymbols(
             of: sema.types.makeNonNullable(receiverType),
             types: sema.types,
@@ -899,7 +876,7 @@ extension CallTypeChecker {
                 continue
             }
             let memberFQName = ownerSymbol.fqName + [memberName]
-            var allCandidates = sema.symbols.lookupAll(fqName: memberFQName).filter { candidate in
+            func isOwnedFunction(_ candidate: SymbolID) -> Bool {
                 guard let symbol = sema.symbols.symbol(candidate),
                       symbol.kind == .function,
                       sema.symbols.parentSymbol(for: candidate) == owner,
@@ -909,13 +886,9 @@ extension CallTypeChecker {
                 }
                 return true
             }
+            var allCandidates = sema.symbols.lookupAll(fqName: memberFQName).filter(isOwnedFunction)
             for candidate in sema.symbols.lookupByShortName(memberName) {
-                guard !allCandidates.contains(candidate),
-                      let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      sema.symbols.parentSymbol(for: candidate) == owner,
-                      sema.symbols.functionSignature(for: candidate) != nil
-                else {
+                guard !allCandidates.contains(candidate), isOwnedFunction(candidate) else {
                     continue
                 }
                 allCandidates.append(candidate)
