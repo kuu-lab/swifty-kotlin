@@ -1283,6 +1283,51 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibTypeParameterBoundsUseInlineAndIndexedMetadata() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let source = """
+            import kotlin.reflect.*
+            open class Base<T>
+            class Unbounded<T> : Base<T>()
+            class Bounded<T> : Base<T>() where T: Number, T: Comparable<T>
+            class NamedScope<out T> {
+                fun <T: Comparable<T>> echo(value: T): T = value
+            }
+            fun <T:Comparable<T>> echoTop(value:T):T = value
+            fun report(type: KClass<*>) {
+                val parameter = type.supertypes[0].arguments[0].type!!.classifier as KTypeParameter
+                println(parameter.upperBounds.joinToString("|"))
+                println(parameter.upperBounds[0].isMarkedNullable)
+            }
+            fun main() {
+                report(Unbounded::class)
+                report(Bounded::class)
+                val f = NamedScope::class.members.first { it.name == "echo" }
+                val p = f.typeParameters[0]
+                val bound = p.upperBounds[0]
+                println(bound)
+                println(bound.arguments[0].type!!.classifier == p)
+                val top: KFunction1<String, String> = ::echoTop
+                val topParameter = top.typeParameters[0]
+                println(topParameter.upperBounds[0])
+                println(topParameter.upperBounds[0].arguments[0].type!!.classifier == topParameter)
+            }
+            """
+            try source.write(to: root.appendingPathComponent("Bounds.kt"), atomically: true, encoding: .utf8)
+            for indexed in [false, true] {
+                let jar = indexed ? "indexed.jar" : "inline.jar"
+                let flags = indexed ? ["-Xuse-type-table"] : []
+                _ = try jvmTool("kotlinc", flags + ["-no-stdlib", "-no-reflect", "-cp", library.path, "Bounds.kt", "-d", jar], root: root)
+                let result = try java(["-cp", root.appendingPathComponent(jar).path + ":" + library.path, "BoundsKt"])
+                #expect(result.exitCode == 0)
+                #expect(result.stderr.isEmpty)
+                #expect(result.stdout == "kotlin.Any?\ntrue\nkotlin.Number|kotlin.Comparable<T>\nfalse\nkotlin.Comparable<T>\ntrue\nkotlin.Comparable<T>\ntrue\n")
+            }
+        }
+    }
+
+    @Test
     func ownStdlibMapOrEmptyRetainsLegacyJavaCompatibility() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
