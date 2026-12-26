@@ -350,20 +350,10 @@ final class LambdaLowerer {
                 symbol: syntheticLambdaClosureParamSymbol(lambdaExprID: exprID),
                 type: closureParamType
             )
-            let valueParams = (0 ..< lambdaParameterTypes.count).map { index in
-                KIRParameter(
-                    symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: index),
-                    type: lambdaParameterTypes[index]
-                )
-            }
+            let valueParams = makeLambdaValueParameters(exprID: exprID, types: lambdaParameterTypes)
             lambdaParameters = [closureParam] + valueParams
         } else {
-            lambdaParameters = (0 ..< lambdaParameterTypes.count).map { index in
-                KIRParameter(
-                    symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: index),
-                    type: lambdaParameterTypes[index]
-                )
-            }
+            lambdaParameters = makeLambdaValueParameters(exprID: exprID, types: lambdaParameterTypes)
         }
         let usesClosureRawCapture = needsClosureParam && captureBindings.count == 1
         let usesClosureObjectCapture = needsClosureParam && captureBindings.count >= 2
@@ -763,6 +753,15 @@ final class LambdaLowerer {
         }
     }
 
+    private func makeLambdaValueParameters(exprID: ExprID, types: [TypeID]) -> [KIRParameter] {
+        (0 ..< types.count).map { index in
+            KIRParameter(
+                symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: index),
+                type: types[index]
+            )
+        }
+    }
+
     private func lowerNonCapturingLambda(
         exprID: ExprID,
         params: [InternedString],
@@ -790,12 +789,7 @@ final class LambdaLowerer {
         let contextParameterTypes = functionType?.contextReceivers ?? []
         let contextParameterCount = contextParameterTypes.count
 
-        let lambdaParameters = (0 ..< lambdaParameterTypes.count).map { index in
-            KIRParameter(
-                symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: index),
-                type: lambdaParameterTypes[index]
-            )
-        }
+        let lambdaParameters = makeLambdaValueParameters(exprID: exprID, types: lambdaParameterTypes)
 
         let scopeSnapshot = driver.ctx.saveScope()
         defer { driver.ctx.restoreScope(scopeSnapshot) }
