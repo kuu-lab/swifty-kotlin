@@ -392,10 +392,9 @@ public inline fun CharSequence.elementAtOrElse(index: Int, defaultValue: (Int) -
 public inline fun CharSequence.elementAtOrNull(index: Int): Char? =
     if (index >= 0 && index < length) get(index) else null
 
-public fun <R : Any> CharSequence.firstNotNullOf(transform: (Char) -> R?): R {
+public inline fun <R : Any> CharSequence.firstNotNullOf(transform: (Char) -> R?): R {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val transformed = transform(this[i])
         if (transformed != null) return transformed
         i++
@@ -419,10 +418,9 @@ public inline fun CharSequence.first(predicate: (Char) -> Boolean): Char {
     throw NoSuchElementException("Char sequence contains no character matching the predicate.")
 }
 
-public fun <R : Any> CharSequence.firstNotNullOfOrNull(transform: (Char) -> R?): R? {
+public inline fun <R : Any> CharSequence.firstNotNullOfOrNull(transform: (Char) -> R?): R? {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val transformed = transform(this[i])
         if (transformed != null) return transformed
         i++
