@@ -161,6 +161,24 @@ namespace ParserProofs.Tests.CompactMetadataRecord
 
 open ParserProofs.CompactMetadataRecord
 
+private def compactStringWords (bytes : Array UInt8) (count : UInt64) : Array UInt64 :=
+  (Runtime.CompactMetadataStrings.run ⟨ByteArray.mk bytes, count⟩).words
+
+-- Preserve the existing table header and nil-field index, without a second length word.
+#guard compactStringWords #[] 0 == #[1, 4, 0]
+#guard compactStringWords #[0] 1 == #[1, 4, 0, 0]
+-- Partial final word is little-endian and zero padded; exact word boundaries do not pad again.
+#guard compactStringWords #[1, 1, 0, 0, 0, 97] 1 == #[2, 9, 1, 0x100000000, 97]
+#guard compactStringWords #[1, 8, 0, 0, 0, 97, 98, 99, 100, 101, 102, 103, 104] 1 ==
+  #[2, 16, 1, 0x800000000, 0x6867666564636261]
+-- Canonical duplicate key reuses first spelling and index.
+#guard compactStringWords #[1, 1, 0, 0, 0, 97, 2, 1, 0, 0, 0, 120, 1, 0, 0, 0, 97] 2 ==
+  #[2, 9, 1, 1, 0x100000000, 97]
+#guard compactStringWords #[3] 1 == #[]
+#guard compactStringWords #[1, 1, 0, 0, 0] 1 == #[]
+#guard compactStringWords #[0, 0] 1 == #[]
+#guard compactStringWords #[1, 1, 0, 0, 0, 255] 1 == #[]
+
 private theorem low32_pack (low high : UInt32) : low32 (pack low high) = low := by
   unfold pack low32
   rw [UInt32.eq_iff_toBitVec_eq]
