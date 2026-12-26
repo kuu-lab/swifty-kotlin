@@ -125,46 +125,9 @@ section
 
 namespace ParserProofs.Runtime.VirtualCallABI
 
-structure VirtualCallABIInput where
-  typeLoweringAvailable : Bool
-  dispatchIsVTable : Bool
-  getterArityOne : Bool
-  declaredPropertyAggregateResult : Option Bool
-  declaredFunctionAggregateResult : Option Bool
-  callSiteResultIsAggregate : Bool
-  receiverThrowableMessageSlotMatches : Bool
-  symbolThrowableMessageSlotMatches : Bool
-  receiverAnyToStringSlotMatches : Bool
-  symbolIsAnyToString : Bool
-  ownerAnyToStringSlotMatches : Bool
-
-structure VirtualCallABIResult where
-  declaredAggregateResult : Option Bool
-  isThrowableMessageVirtualGetter : Bool
-  isAnyToStringRawABISlot : Bool
-  returnsAggregate : Bool
-
 -- @describe scalar ParserProofs.Runtime.VirtualCallABI.run
-def run (input : VirtualCallABIInput) : VirtualCallABIResult :=
-  let decision := ParserProofs.decideVirtualCallABI {
-    typeLoweringAvailable := input.typeLoweringAvailable,
-    dispatchIsVTable := input.dispatchIsVTable,
-    getterArityOne := input.getterArityOne,
-    declaredPropertyAggregateResult := input.declaredPropertyAggregateResult,
-    declaredFunctionAggregateResult := input.declaredFunctionAggregateResult,
-    callSiteResultIsAggregate := input.callSiteResultIsAggregate,
-    receiverThrowableMessageSlotMatches := input.receiverThrowableMessageSlotMatches,
-    symbolThrowableMessageSlotMatches := input.symbolThrowableMessageSlotMatches,
-    receiverAnyToStringSlotMatches := input.receiverAnyToStringSlotMatches,
-    symbolIsAnyToString := input.symbolIsAnyToString,
-    ownerAnyToStringSlotMatches := input.ownerAnyToStringSlotMatches
-  }
-  {
-    declaredAggregateResult := decision.declaredAggregateResult,
-    isThrowableMessageVirtualGetter := decision.isThrowableMessageVirtualGetter,
-    isAnyToStringRawABISlot := decision.isAnyToStringRawABISlot,
-    returnsAggregate := decision.returnsAggregate
-  }
+def run (input : ParserProofs.VirtualCallABIInput) : ParserProofs.VirtualCallABIDecision :=
+  ParserProofs.decideVirtualCallABI input
 
 end ParserProofs.Runtime.VirtualCallABI
 
@@ -245,31 +208,12 @@ end
 section
 namespace ParserProofs.Runtime.VirtualDispatchVtable
 
-structure Input where
-  extensionAccessor : Bool
-  anyRuntimeBridge : Bool
-  internalMember : Bool
-  finalMember : Bool
-  virtualMemberFlag : Bool
-  ownerHasSubtypes : Bool
-  ownerAbstract : Bool
-  ownerOpen : Bool
-
 structure Result where
   useVtable : Bool
 
 -- @describe scalar ParserProofs.Runtime.VirtualDispatchVtable.run
-def run (input : Input) : Result :=
-  ⟨VirtualDispatch.usesVtable {
-      extensionAccessor := input.extensionAccessor
-      anyRuntimeBridge := input.anyRuntimeBridge
-      internalMember := input.internalMember
-      finalMember := input.finalMember
-      virtualMemberFlag := input.virtualMemberFlag
-      ownerHasSubtypes := input.ownerHasSubtypes
-      ownerAbstract := input.ownerAbstract
-      ownerOpen := input.ownerOpen
-    }⟩
+def run (input : VirtualDispatch.VtableFacts) : Result :=
+  ⟨VirtualDispatch.usesVtable input⟩
 
 end ParserProofs.Runtime.VirtualDispatchVtable
 end
@@ -279,43 +223,12 @@ namespace ParserProofs.Runtime.VirtualFunctionReference
 
 open ParserProofs.VirtualFunctionReference
 
-structure Input where
-  targetIsFunction : Bool
-  hasSignature : Bool
-  contextFree : Bool
-  hasNoExtensionReceiver : Bool
-  hasOwnerReceiverType : Bool
-  ownerKind : OwnerKind
-  parameterCountMatches : Bool
-  ownerIsSyntheticOrImported : Bool
-  isAddMember : Bool
-  hasSingleValueParameter : Bool
-  returnsBoolean : Bool
-  runtimeBackedListMemberAvailable : Bool
-  enumDispatchHelperAvailable : Bool
-  virtualDispatchAvailable : Bool
-
 structure Result where
   plan : Plan
 
 -- @describe scalar ParserProofs.Runtime.VirtualFunctionReference.run
-def run (input : Input) : Result :=
-  ⟨plan {
-    targetIsFunction := input.targetIsFunction
-    hasSignature := input.hasSignature
-    contextFree := input.contextFree
-    hasNoExtensionReceiver := input.hasNoExtensionReceiver
-    hasOwnerReceiverType := input.hasOwnerReceiverType
-    ownerKind := input.ownerKind
-    parameterCountMatches := input.parameterCountMatches
-    ownerIsSyntheticOrImported := input.ownerIsSyntheticOrImported
-    isAddMember := input.isAddMember
-    hasSingleValueParameter := input.hasSingleValueParameter
-    returnsBoolean := input.returnsBoolean
-    runtimeBackedListMemberAvailable := input.runtimeBackedListMemberAvailable
-    enumDispatchHelperAvailable := input.enumDispatchHelperAvailable
-    virtualDispatchAvailable := input.virtualDispatchAvailable
-  }⟩
+def run (input : Facts) : Result :=
+  ⟨plan input⟩
 
 end ParserProofs.Runtime.VirtualFunctionReference
 end

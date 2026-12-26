@@ -7,6 +7,40 @@ import Testing
 /// ABI-005 (idempotent kk_unpin_object).
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeNativeABIEdgeCaseTests {
+    @Test func testObjectBoxInitialDefaultsAreIndependent() {
+        let first = RuntimeObjectBox(length: 2, classID: 41)
+        let second = RuntimeObjectBox(length: 1, classID: 42)
+        #expect(first.classID == 41)
+        #expect(second.classID == 42)
+        #expect(first.elements == [0, 0])
+        #expect(second.elements == [0])
+        for box in [first, second] {
+            #expect(box.coroutineJobHandle == 0)
+            #expect(box.backingListBox == nil)
+            #expect(box.backingSetBox == nil)
+            #expect(box.backingMapBox == nil)
+            #expect(box.backingMapRaw == 0)
+            #expect(box.throwableMessage == nil)
+            #expect(box.throwableMessageRaw == 0)
+            #expect(box.throwableCause == 0)
+            #expect(!box.throwableCauseInitialized)
+            #expect(box.throwableStackTraceAddresses == nil)
+            #expect(box.throwableStackTraceFrames == nil)
+            #expect(box.throwableStackTraceElementsRaw == 0)
+            #expect(box.throwableSuppressed.isEmpty)
+            #expect(box.throwableSuppressionEnabled)
+            #expect(box.throwableWritableStackTrace)
+            #expect(!box.annotationReflectionMaterialized)
+        }
+        first.throwableSuppressed.append(7)
+        first.throwableSuppressionEnabled = false
+        first.throwableCauseInitialized = true
+        #expect(first.throwableSuppressed == [7])
+        #expect(second.throwableSuppressed.isEmpty)
+        #expect(second.throwableSuppressionEnabled)
+        #expect(!second.throwableCauseInitialized)
+    }
+
     // MARK: - ABI-004: Recursive freeze
 
     /// Freezing a parent object must also freeze a directly referenced child.

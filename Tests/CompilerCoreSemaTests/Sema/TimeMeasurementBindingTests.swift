@@ -1,6 +1,9 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
 import Testing
+import Foundation
+import RuntimeABI
+import TestStdlibCache
 
 @Suite
 struct AbstractTimeSourceBindingTests {
@@ -276,5 +279,84 @@ struct TimedValueBindingTests {
         #expect(propertyRefs == [prefix + "value", prefix + "duration"])
         #expect(destructured == ["v", "d"])
         #expect(optIns == 2)
+    }
+}
+
+@Suite
+struct AbstractDoubleTimeSourceConstructorTests {
+    @Test
+    func constructorMatchesKotlin2310VisibilityAndSignature() throws {
+        let source = """
+        @file:Suppress("DEPRECATION", "DEPRECATION_ERROR")
+
+        import kotlin.time.AbstractDoubleTimeSource
+        import kotlin.time.DurationUnit
+        import kotlin.time.ExperimentalTime
+
+        @OptIn(ExperimentalTime::class)
+        abstract class Probe : AbstractDoubleTimeSource(DurationUnit.MILLISECONDS)
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+
+        let sema = try #require(ctx.sema)
+        let kotlinTime = ["kotlin", "time"].map { ctx.interner.intern($0) }
+        let ownerSymbol = try #require(sema.symbols.lookup(fqName: kotlinTime + [
+            ctx.interner.intern("AbstractDoubleTimeSource"),
+        ]))
+        let ownerType = sema.types.make(.classType(ClassType(
+            classSymbol: ownerSymbol,
+            args: [],
+            nullability: .nonNull
+        )))
+        let durationUnitSymbol = try #require(sema.symbols.lookup(fqName: kotlinTime + [
+            ctx.interner.intern("DurationUnit"),
+        ]))
+        let durationUnitType = sema.types.make(.classType(ClassType(
+            classSymbol: durationUnitSymbol,
+            args: [],
+            nullability: .nonNull
+        )))
+        let constructorSymbol = try #require(sema.symbols.lookupAll(
+            fqName: kotlinTime + [
+                ctx.interner.intern("AbstractDoubleTimeSource"),
+                ctx.interner.intern("<init>"),
+            ]
+        ).first { sema.symbols.symbol($0)?.kind == .constructor })
+        let constructorInfo = try #require(sema.symbols.symbol(constructorSymbol))
+        #expect(constructorInfo.visibility == .public)
+
+        let signature = try #require(sema.symbols.functionSignature(for: constructorSymbol))
+        #expect(signature.receiverType == ownerType)
+        #expect(signature.parameterTypes == [durationUnitType])
+        #expect(signature.returnType == ownerType)
+        // TimeSources.kt supplies these concrete/abstract library types. The
+        // ordinary declarations, rather than invented shells, own their hierarchy.
+        let comparableMarksName = ["kotlin", "time", "TimeSource", "WithComparableMarks"].map(ctx.interner.intern)
+        let comparableMarks = try #require(sema.symbols.lookup(fqName: comparableMarksName))
+        let longSource = try #require(sema.symbols.lookup(fqName: kotlinTime + [ctx.interner.intern("AbstractLongTimeSource")]))
+        let testSource = try #require(sema.symbols.lookup(fqName: kotlinTime + [ctx.interner.intern("TestTimeSource")]))
+        for (nominal, parent) in [(ownerSymbol, comparableMarks), (longSource, comparableMarks), (testSource, longSource)] {
+            #expect(sema.symbols.isSourceBackedSymbol(nominal))
+            #expect(!sema.symbols.isSyntheticStubSymbol(nominal))
+            #expect(sema.symbols.directSupertypes(for: nominal).contains(parent))
+        }
+    }
+
+    @Test
+    func noStdlibDoesNotInventConcreteTimeSources() throws {
+        let ctx = makeContextFromSource("""
+        import kotlin.time.AbstractDoubleTimeSource
+        import kotlin.time.AbstractLongTimeSource
+        import kotlin.time.TestTimeSource
+
+        fun probe(a: AbstractDoubleTimeSource, b: AbstractLongTimeSource, c: TestTimeSource) {}
+        """)
+        try runSema(ctx)
+        #expect(ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        for name in ["AbstractDoubleTimeSource", "AbstractLongTimeSource", "TestTimeSource"] {
+            #expect(sema.symbols.lookupAll(fqName: ["kotlin", "time", name].map(ctx.interner.intern)).isEmpty)
+        }
     }
 }

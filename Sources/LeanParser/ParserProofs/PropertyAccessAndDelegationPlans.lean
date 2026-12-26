@@ -513,9 +513,9 @@ namespace ParserProofs.PropertyReferenceInterfaceRegistration
 
 structure Input where
   methodKind : UInt8
-  setterAvailable : UInt8
-  implementationReturnsString : UInt8
-  interfaceSignatureAvailable : UInt8
+  setterAvailable : Bool
+  implementationReturnsString : Bool
+  interfaceSignatureAvailable : Bool
   deriving BEq, DecidableEq, Repr
 
 inductive Route where
@@ -528,11 +528,11 @@ inductive Route where
 
 def select (input : Input) : Route :=
   if input.methodKind == 1 || input.methodKind == 2 then
-    if input.implementationReturnsString != 0 && input.interfaceSignatureAvailable != 0 then
+    if input.implementationReturnsString && input.interfaceSignatureAvailable then
       .getterErasedStringBridge
     else
       .getterItableBridge
-  else if input.methodKind == 3 && input.setterAvailable != 0 then
+  else if input.methodKind == 3 && input.setterAvailable then
     .setterItableBridge
   else if input.methodKind == 4 then
     .getDelegateItableBridge
@@ -548,27 +548,27 @@ def routeTag : Route → UInt8
 
 theorem get_string_return_uses_erased_bridge (input : Input)
     (hmethod : input.methodKind = 1)
-    (hstring : input.implementationReturnsString ≠ 0)
-    (hsignature : input.interfaceSignatureAvailable ≠ 0) :
+    (hstring : input.implementationReturnsString = true)
+    (hsignature : input.interfaceSignatureAvailable = true) :
     select input = .getterErasedStringBridge := by
   simp [select, hmethod, hstring, hsignature]
 
 theorem invoke_string_return_uses_erased_bridge (input : Input)
     (hmethod : input.methodKind = 2)
-    (hstring : input.implementationReturnsString ≠ 0)
-    (hsignature : input.interfaceSignatureAvailable ≠ 0) :
+    (hstring : input.implementationReturnsString = true)
+    (hsignature : input.interfaceSignatureAvailable = true) :
     select input = .getterErasedStringBridge := by
   simp [select, hmethod, hstring, hsignature]
 
 theorem set_requires_setter_implementation (input : Input)
     (hmethod : input.methodKind = 3)
-    (hsetter : input.setterAvailable = 0) :
+    (hsetter : input.setterAvailable = false) :
     select input = .omitted := by
   simp [select, hmethod, hsetter]
 
 theorem set_uses_standard_itable_bridge (input : Input)
     (hmethod : input.methodKind = 3)
-    (hsetter : input.setterAvailable ≠ 0) :
+    (hsetter : input.setterAvailable = true) :
     select input = .setterItableBridge := by
   simp [select, hmethod, hsetter]
 

@@ -1171,6 +1171,45 @@ extension DataFlowSemaPhase {
         return false
     }
 
+    private func validateOperatorEqualsOverride(
+        _ memberDecl: Decl,
+        memberSymbol: SymbolID,
+        ownerSymbol: SymbolID,
+        ctx: OpenFinalOverrideContext
+    ) {
+        guard case let .funDecl(fun) = memberDecl,
+              fun.modifiers.contains(.operator),
+              DeclarationPositionValidator.operatorRequiresAnyEqualsOverride(ctx.interner.resolve(fun.name)),
+              fun.valueParams.count == 1,
+              // Suspend and vararg override identity have separate validation.
+              !fun.isSuspend,
+              !fun.valueParams[0].isVararg,
+              ownerSymbol != ctx.types.anyClassSymbol,
+              let signature = ctx.symbols.functionSignature(for: memberSymbol),
+              !signature.parameterTypes.contains(ctx.types.errorType)
+        else { return }
+
+        // An overload of another equality method is not enough. Compare to
+        // the root Any declaration using the ordinary override identity policy
+        // (including receiver and method type parameters), not return type.
+        let candidates = findAnyMembers(named: fun.name, ctx: ctx).filter {
+            ctx.symbols.functionSignature(for: $0.memberID) != nil
+        }
+        guard !candidates.isEmpty,
+              !candidates.contains(where: {
+                  overrideFunctionSignatureMatches(
+                      childMember: memberSymbol, parentMember: $0.memberID,
+                      childOwner: ownerSymbol, requireCovariantReturn: false, ctx: ctx
+                  )
+              })
+        else { return }
+        ctx.diagnostics.error(
+            "KSWIFTK-SEMA-OPERATOR-EQUALS-OVERRIDE",
+            "'operator' modifier is not applicable: must override 'equals()' in Any.",
+            range: fun.range
+        )
+    }
+
     private func validateMemberOverrides(
         _ memberDeclIDs: [DeclID],
         symbol: SymbolID,
@@ -1183,6 +1222,10 @@ extension DataFlowSemaPhase {
 
             let memberMeta = extractMemberMeta(memberDecl, declID: memberDeclID, ctx: ctx)
             guard let memberMeta else { continue }
+
+            validateOperatorEqualsOverride(
+                memberDecl, memberSymbol: memberSymbol, ownerSymbol: symbol, ctx: ctx
+            )
 
             validateModifierCombinations(
                 memberMeta: memberMeta,
