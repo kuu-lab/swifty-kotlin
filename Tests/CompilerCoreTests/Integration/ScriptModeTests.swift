@@ -162,7 +162,7 @@ struct ScriptModeTests {
         1 + 2
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try LoadSourcesPhase().run(ctx)
             try LexPhase().run(ctx)
             try ParsePhase().run(ctx)
@@ -213,7 +213,7 @@ struct ScriptModeTests {
         println(greet("World"))
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try LoadSourcesPhase().run(ctx)
             try LexPhase().run(ctx)
             try ParsePhase().run(ctx)

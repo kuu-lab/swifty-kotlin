@@ -45,6 +45,31 @@ struct CallableRefTypeIdentityTests {
         #expect(function.returnType == sema.types.intType)
     }
 
+    @Test func callBySpellingDoesNotReplaceSelectedUserExtensionInKIR() throws {
+        let ctx = try kirContext(from: """
+        package sample
+        fun (() -> Int).callBy(label: String): String = "custom:" + label
+        fun (() -> Int).callBy(args: Map<String, Any?>): String = "custom-map"
+        fun target(): Int = 7
+
+        fun main() {
+            val ref = ::target
+            println(ref.callBy("value"))
+            println(ref.callBy(emptyMap<String, Any?>()))
+            println(ref.callBy(emptyMap()))
+        }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        let extensionName = ["sample", "callBy"].map(ctx.interner.intern)
+        let extensionOverloads = Set(sema.symbols.lookupAll(fqName: extensionName))
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let emitted = kirCalls(in: body).compactMap(\.symbol).filter { extensionOverloads.contains($0) }
+        #expect(emitted.count == 2)
+        #expect(Set(emitted) == extensionOverloads)
+    }
+
     @Test func testExplicitTypeReceiverSpecializesGenericOwnerSignature() throws {
         let ctx = try kirContext(from: """
         class Box<T> { fun echo(value: T): T = value }

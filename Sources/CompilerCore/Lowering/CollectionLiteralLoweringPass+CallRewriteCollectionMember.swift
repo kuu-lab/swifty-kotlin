@@ -63,101 +63,57 @@ extension CollectionLiteralConstructionLoweringPass {
             return true
         }
 
-        if callee == lookup.firstName || callee == lookup.lastName
-            || callee == lookup.endExclusiveName
+        guard let receiverID = arguments.first else { return false }
+        let rewrite: (callee: InternedString, arguments: [KIRExprID], canThrow: Bool, thrownResult: KIRExprID?)
+        if (callee == lookup.firstName || callee == lookup.lastName || callee == lookup.endExclusiveName),
+           arguments.count == 1, state.rangeExprIDs.contains(receiverID.rawValue)
         {
-            if arguments.count == 1 {
-                let receiverID = arguments[0]
-                if state.rangeExprIDs.contains(receiverID.rawValue),
-                   callee == lookup.firstName || callee == lookup.lastName || callee == lookup.endExclusiveName
-                {
-                    let kkName: InternedString = switch callee {
-                    case lookup.firstName: lookup.kkRangeFirstName
-                    case lookup.lastName: lookup.kkRangeLastName
-                    case lookup.endExclusiveName: lookup.kkRangeEndExclusiveName
-                    default: callee
-                    }
-                    loweredBody.append(.call(
-                        callee: kkName,
-                        arguments: [receiverID],
-                        result: result,
-                        canThrow: callee == lookup.endExclusiveName,
-                        thrownResult: callee == lookup.endExclusiveName ? thrownResult : nil
-                    ))
-                    return true
-                }
+            let kkName: InternedString = switch callee {
+            case lookup.firstName: lookup.kkRangeFirstName
+            case lookup.lastName: lookup.kkRangeLastName
+            case lookup.endExclusiveName: lookup.kkRangeEndExclusiveName
+            default: callee
             }
+            rewrite = (
+                kkName, [receiverID], callee == lookup.endExclusiveName,
+                callee == lookup.endExclusiveName ? thrownResult : nil
+            )
+        } else if callee == lookup.getName, arguments.count == 2,
+                  state.listExprIDs.contains(receiverID.rawValue)
+        {
+            rewrite = (lookup.kkListGetName, arguments, canThrow, thrownResult)
+        } else if callee == lookup.getName, arguments.count == 2,
+                  state.mapExprIDs.contains(receiverID.rawValue)
+        {
+            rewrite = (lookup.kkMapGetName, arguments, canThrow, thrownResult)
+        } else if callee == lookup.containsName, arguments.count == 2,
+                  state.setExprIDs.contains(receiverID.rawValue)
+        {
+            rewrite = (lookup.kkSetContainsName, arguments, false, nil)
+        } else if callee == lookup.addName, arguments.count == 2,
+                  state.setExprIDs.contains(receiverID.rawValue)
+        {
+            rewrite = (lookup.kkMutableSetAddName, arguments, false, nil)
+        } else if callee == lookup.removeName, arguments.count == 2,
+                  state.setExprIDs.contains(receiverID.rawValue)
+        {
+            rewrite = (lookup.kkMutableSetRemoveName, arguments, false, nil)
+        } else if callee == lookup.sumName, arguments.count == 1,
+                  state.rangeExprIDs.contains(receiverID.rawValue)
+        {
+            guard !state.ulongRangeExprIDs.contains(receiverID.rawValue) else { return false }
+            rewrite = (lookup.kkRangeSumName, [receiverID], false, nil)
+        } else {
+            return false
         }
 
-        if callee == lookup.getName {
-            if arguments.count == 2 {
-                let receiverID = arguments[0]
-                if state.listExprIDs.contains(receiverID.rawValue) {
-                    loweredBody.append(.call(
-                        callee: lookup.kkListGetName,
-                        arguments: arguments,
-                        result: result,
-                        canThrow: canThrow,
-                        thrownResult: thrownResult
-                    ))
-                    return true
-                }
-                if state.mapExprIDs.contains(receiverID.rawValue) {
-                    loweredBody.append(.call(
-                        callee: lookup.kkMapGetName,
-                        arguments: arguments,
-                        result: result,
-                        canThrow: canThrow,
-                        thrownResult: thrownResult
-                    ))
-                    return true
-                }
-            }
-        }
-
-        if callee == lookup.containsName {
-            if arguments.count == 2 {
-                let receiverID = arguments[0]
-                if state.setExprIDs.contains(receiverID.rawValue) {
-                    loweredBody.append(.call(callee: lookup.kkSetContainsName, arguments: arguments, result: result, canThrow: false))
-                    return true
-                }
-            }
-        }
-
-        if callee == lookup.addName {
-            if arguments.count == 2 {
-                let receiverID = arguments[0]
-                if state.setExprIDs.contains(receiverID.rawValue) {
-                    loweredBody.append(.call(callee: lookup.kkMutableSetAddName, arguments: arguments, result: result, canThrow: false))
-                    return true
-                }
-            }
-        }
-
-        if callee == lookup.removeName {
-            if arguments.count == 2 {
-                let receiverID = arguments[0]
-                if state.setExprIDs.contains(receiverID.rawValue) {
-                    loweredBody.append(.call(callee: lookup.kkMutableSetRemoveName, arguments: arguments, result: result, canThrow: false))
-                    return true
-                }
-            }
-        }
-
-        if callee == lookup.sumName {
-            if arguments.count == 1 {
-                let receiverID = arguments[0]
-                if state.rangeExprIDs.contains(receiverID.rawValue) {
-                    if state.ulongRangeExprIDs.contains(receiverID.rawValue) {
-                        return false
-                    }
-                    loweredBody.append(.call(callee: lookup.kkRangeSumName, arguments: [receiverID], result: result, canThrow: false))
-                    return true
-                }
-            }
-        }
-
-        return false
+        loweredBody.append(.call(
+            callee: rewrite.callee,
+            arguments: rewrite.arguments,
+            result: result,
+            canThrow: rewrite.canThrow,
+            thrownResult: rewrite.thrownResult
+        ))
+        return true
     }
 }

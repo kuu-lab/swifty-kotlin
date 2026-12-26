@@ -1,4 +1,4 @@
-import ParserProofs.Lambda
+import ParserProofs.LambdaAndDestructuring
 import ParserProofs.LambdaParameters
 import ParserProofs.Runtime.TypeArgumentScans
 import ParserProofs.Runtime.BlockTrailingExpression

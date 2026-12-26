@@ -102,6 +102,23 @@ struct RuntimeKTypeReflectionTests {
         #expect(kk_any_hashCode(firstLong, 0) != firstLong)
     }
 
+    @Test func ktypeProjectionRenderingKeepsStarAndVarianceSemantics() {
+        func render(_ variance: RuntimeKVariance?, type: Int) -> String {
+            runtimeKTypeProjectionToString(RuntimeKTypeProjectionBox(typeRaw: type, variance: variance))
+        }
+        let typeRaw = makeKTypeHandle(name: "kotlin.String", typeToken: 1024, isNullable: true)
+        #expect(render(nil, type: typeRaw) == "*")
+        #expect(render(.invariant, type: typeRaw) == "kotlin.String?")
+        #expect(render(.in, type: typeRaw) == "in kotlin.String?")
+        #expect(render(.out, type: typeRaw) == "out kotlin.String?")
+        for missing in [0, runtimeNullSentinelInt] {
+            #expect(render(nil, type: missing) == "*")
+            #expect(render(.invariant, type: missing) == "kotlin.Any")
+            #expect(render(.in, type: missing) == "in kotlin.Any")
+            #expect(render(.out, type: missing) == "out kotlin.Any")
+        }
+    }
+
     @Test func ktypeToStringRendersGenericArgumentsAndNullability() {
         let stringType = makeKTypeHandle(name: "kotlin.String", typeToken: 10)
         let nullableStringType = makeKTypeHandle(name: "kotlin.String", typeToken: 11, isNullable: true)

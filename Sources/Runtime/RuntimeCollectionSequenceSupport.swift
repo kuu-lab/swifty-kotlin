@@ -218,9 +218,17 @@ public func __kk_sequence_generate_noarg(_ fnPtr: Int, _ closureRaw: Int) -> Int
 @_cdecl("kk_sequence_constrainOnce")
 public func kk_sequence_constrainOnce(_ seqRaw: Int) -> Int {
     guard let seq = runtimeSequenceBox(from: seqRaw) else {
-        let sourceElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
+        // A source Sequence owns its iterator; do not traverse it while
+        // constructing a one-shot view. Legacy non-Sequence handles retain
+        // their existing compatibility route.
+        let step: SequenceStepKind
+        if runtimeHasSourceSequenceIterator(seqRaw) {
+            step = .delegatedSource(raw: seqRaw)
+        } else {
+            step = .source(elements: runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function))
+        }
         let constrained = RuntimeSequenceBox(
-            steps: [.source(elements: sourceElements)],
+            steps: [step],
             constrainOnceState: RuntimeSequenceConstrainOnceState()
         )
         return registerRuntimeObject(constrained)

@@ -261,7 +261,7 @@ private func runtimeArrayBoxesDeepEqual(
     lhs: RuntimeArrayBox,
     rhs: RuntimeArrayBox,
     visited: inout Set<RuntimeArrayDeepEqualityPair>
-) -> Bool {
+) throws -> Bool {
     guard lhs.count == rhs.count else {
         return false
     }
@@ -289,7 +289,7 @@ private func runtimeArrayBoxesDeepEqual(
             ) else {
                 return false
             }
-        } else if !runtimeValuesDeepEqual(lhsElements[index], rhsElements[index], visited: &visited) {
+        } else if try !runtimeValuesDeepEqual(lhsElements[index], rhsElements[index], visited: &visited) {
             return false
         }
     }
@@ -300,14 +300,14 @@ private func runtimeValuesDeepEqual(
     _ lhsRaw: Int,
     _ rhsRaw: Int,
     visited: inout Set<RuntimeArrayDeepEqualityPair>
-) -> Bool {
+) throws -> Bool {
     if lhsRaw == rhsRaw {
         return true
     }
     if let lhs = runtimePlainArrayBox(from: lhsRaw),
        let rhs = runtimePlainArrayBox(from: rhsRaw)
     {
-        return runtimeArrayBoxesDeepEqual(
+        return try runtimeArrayBoxesDeepEqual(
             lhsRaw: lhsRaw,
             rhsRaw: rhsRaw,
             lhs: lhs,
@@ -315,32 +315,47 @@ private func runtimeValuesDeepEqual(
             visited: &visited
         )
     }
+    // A non-null element may execute a user-defined equals. Preserve its
+    // exact thrown handle and stop traversing immediately. Unlike Java
+    // Arrays.deepEquals, Kotlin contentDeepEquals does not call equals(null).
+    if lhsRaw != runtimeNullSentinelInt && rhsRaw != runtimeNullSentinelInt {
+        var thrown = 0
+        if let result = runtimeObjectEqualsOverride(lhsRaw, rhsRaw, outThrown: &thrown) {
+            if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+            return result
+        }
+    }
     return runtimeValuesEqual(lhsRaw, rhsRaw)
 }
 
 @_cdecl("__kk_array_contentDeepEquals")
-public func __kk_array_contentDeepEquals(_ arrayRaw: Int, _ otherRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return kk_box_bool(runtimeArrayBox(from: otherRaw) == nil ? 1 : 0)
+public func __kk_array_contentDeepEquals(
+    _ arrayRaw: Int, _ otherRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeThrowingBridge(outThrown) {
+        guard let array = runtimeArrayBox(from: arrayRaw) else {
+            return kk_box_bool(runtimeArrayBox(from: otherRaw) == nil ? 1 : 0)
+        }
+        guard let other = runtimeArrayBox(from: otherRaw) else {
+            return kk_box_bool(0)
+        }
+        var visited: Set<RuntimeArrayDeepEqualityPair> = []
+        return kk_box_bool(try runtimeArrayBoxesDeepEqual(
+            lhsRaw: arrayRaw,
+            rhsRaw: otherRaw,
+            lhs: array,
+            rhs: other,
+            visited: &visited
+        ) ? 1 : 0)
     }
-    guard let other = runtimeArrayBox(from: otherRaw) else {
-        return kk_box_bool(0)
-    }
-    var visited: Set<RuntimeArrayDeepEqualityPair> = []
-    return kk_box_bool(runtimeArrayBoxesDeepEqual(
-        lhsRaw: arrayRaw,
-        rhsRaw: otherRaw,
-        lhs: array,
-        rhs: other,
-        visited: &visited
-    ) ? 1 : 0)
 }
 
 private func runtimeArrayBoxDeepToString(
     raw: Int,
     box: RuntimeArrayBox,
-    visited: inout Set<Int>
-) -> String {
+    visited: inout Set<Int>,
+    checked: Bool
+) throws -> String {
     guard visited.insert(raw).inserted else {
         return "[...]"
     }
@@ -355,17 +370,21 @@ private func runtimeArrayBoxDeepToString(
             .map { runtimePrimitiveArrayElementToString($0, kind: kind) }
             .joined(separator: ", ") + "]"
     }
-    let rendered = box.elements
-        .map { runtimeValueDeepToString($0, visited: &visited) }
+    let rendered = try box.elements
+        .map { try runtimeValueDeepToString($0, visited: &visited, checked: checked) }
         .joined(separator: ", ")
     return "[\(rendered)]"
 }
 
-private func runtimeValueDeepToString(_ raw: Int, visited: inout Set<Int>) -> String {
+private func runtimeValueDeepToString(_ raw: Int, visited: inout Set<Int>, checked: Bool) throws -> String {
     if let array = runtimePlainArrayBox(from: raw) {
-        return runtimeArrayBoxDeepToString(raw: raw, box: array, visited: &visited)
+        return try runtimeArrayBoxDeepToString(raw: raw, box: array, visited: &visited, checked: checked)
     }
-    return runtimeElementToString(raw)
+    guard checked else { return runtimeElementToString(raw) }
+    var thrown = 0
+    let rendered = runtimeElementToString(raw, outThrown: &thrown)
+    if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+    return rendered
 }
 
 private func runtimeArrayStringPointer(_ value: String) -> UnsafeMutableRawPointer {
@@ -373,12 +392,19 @@ private func runtimeArrayStringPointer(_ value: String) -> UnsafeMutableRawPoint
 }
 
 @_cdecl("__kk_array_contentDeepToString")
-public func __kk_array_contentDeepToString(_ arrayRaw: Int) -> UnsafeMutableRawPointer {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return runtimeArrayStringPointer("null")
+public func __kk_array_contentDeepToString(
+    _ arrayRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> UnsafeMutableRawPointer {
+    let rendered: String? = runtimeThrowingBridge(outThrown, defaultOnFailure: nil) {
+        guard let array = runtimeArrayBox(from: arrayRaw) else {
+            return "null"
+        }
+        var visited: Set<Int> = []
+        return try runtimeArrayBoxDeepToString(
+            raw: arrayRaw, box: array, visited: &visited, checked: outThrown != nil
+        )
     }
-    var visited: Set<Int> = []
-    return runtimeArrayStringPointer(runtimeArrayBoxDeepToString(raw: arrayRaw, box: array, visited: &visited))
+    return runtimeArrayStringPointer(rendered ?? "")
 }
 
 /// JVM `AnnotationInvocationHandler.memberValueToString`: String/Char are
@@ -488,7 +514,7 @@ private func runtimeArrayBoxDeepHash(
     raw: Int,
     box: RuntimeArrayBox,
     visited: inout Set<Int>
-) -> Int {
+) throws -> Int {
     guard visited.insert(raw).inserted else {
         return 0
     }
@@ -506,23 +532,30 @@ private func runtimeArrayBoxDeepHash(
         return Int(result)
     }
     for element in box.elements {
-        result = 31 &* result &+ Int32(truncatingIfNeeded: runtimeValueDeepHash(element, visited: &visited))
+        result = 31 &* result &+ Int32(truncatingIfNeeded: try runtimeValueDeepHash(element, visited: &visited))
     }
     return Int(result)
 }
 
-private func runtimeValueDeepHash(_ raw: Int, visited: inout Set<Int>) -> Int {
+private func runtimeValueDeepHash(_ raw: Int, visited: inout Set<Int>) throws -> Int {
     if let array = runtimePlainArrayBox(from: raw) {
-        return runtimeArrayBoxDeepHash(raw: raw, box: array, visited: &visited)
+        return try runtimeArrayBoxDeepHash(raw: raw, box: array, visited: &visited)
     }
-    return kk_any_hashCode(raw, 0)
+    var thrown = 0
+    let hash = runtimeAnyHashCodeWord(raw, 0, outThrown: &thrown)
+    if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+    return hash
 }
 
 @_cdecl("__kk_array_contentDeepHashCode")
-public func __kk_array_contentDeepHashCode(_ arrayRaw: Int) -> Int {
-    guard let array = runtimeArrayBox(from: arrayRaw) else {
-        return 0
+public func __kk_array_contentDeepHashCode(
+    _ arrayRaw: Int, _ outThrown: UnsafeMutablePointer<Int>? = nil
+) -> Int {
+    runtimeThrowingBridge(outThrown) {
+        guard let array = runtimeArrayBox(from: arrayRaw) else {
+            return 0
+        }
+        var visited: Set<Int> = []
+        return try runtimeArrayBoxDeepHash(raw: arrayRaw, box: array, visited: &visited)
     }
-    var visited: Set<Int> = []
-    return runtimeArrayBoxDeepHash(raw: arrayRaw, box: array, visited: &visited)
 }

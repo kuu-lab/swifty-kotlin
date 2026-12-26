@@ -321,15 +321,136 @@ theorem transfer_bit (gen kill liveOut : UInt64) (i : Nat) (h : i < 64) :
   simp [transfer, UInt64.toBitVec_or, UInt64.toBitVec_and,
     UInt64.toBitVec_not, h]
 
-private partial def propagate (ctx : USize) (succ pred : Array (Array Nat))
-    (words : Nat) (initial : Array Nat) : IO Unit := do
-  let mut pending := initial
-  let mut queued := Array.replicate succ.size true
-  let size := succ.size * words
-  while !pending.isEmpty do
+-- A transfer step is monotone in every live-out bit: gen and kill are
+-- fixed while propagation runs, and successors contribute by bitwise union.
+theorem transfer_mono_bit (gen kill old new : UInt64) (i : Nat) (h : i < 64)
+    (monotone : old.toBitVec.getLsbD i = true → new.toBitVec.getLsbD i = true) :
+    (transfer gen kill old).toBitVec.getLsbD i = true →
+      (transfer gen kill new).toBitVec.getLsbD i = true := by
+  rw [transfer_bit gen kill old i h, transfer_bit gen kill new i h]
+  cases hg : gen.toBitVec.getLsbD i <;> cases hk : kill.toBitVec.getLsbD i <;>
+    cases ho : old.toBitVec.getLsbD i <;> cases hn : new.toBitVec.getLsbD i <;>
+    simp_all
+
+-- The runtime checks that each replacement is a superset of the prior word.
+-- A distinct superset necessarily introduces at least one previously unset bit.
+theorem strictGrowthBit (old new : UInt64) (subset : old &&& ~~~new = 0)
+    (changed : old ≠ new) :
+    ∃ i : Nat, i < 64 ∧ old.toBitVec.getLsbD i = false ∧ new.toBitVec.getLsbD i = true := by
+  apply Classical.byContradiction
+  intro noGrowth
+  apply changed
+  apply UInt64.toBitVec_inj.mp
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have removed := congrArg (fun w : UInt64 => w.toBitVec.getLsbD i) subset
+  simp [UInt64.toBitVec_and, UInt64.toBitVec_not, hi] at removed
+  cases ho : old.toBitVec.getLsbD i <;> cases hn : new.toBitVec.getLsbD i <;>
+    simp_all
+
+private def wordWeight (word : UInt64) : Nat → Nat
+  | 0 => 0
+  | n + 1 => wordWeight word n + if word.toBitVec.getLsbD n then 1 else 0
+
+private theorem wordWeight_bound (word : UInt64) : ∀ n, wordWeight word n ≤ n := by
+  intro n
+  induction n with
+  | zero => simp [wordWeight]
+  | succ n ih =>
+    cases h : word.toBitVec.getLsbD n <;> simp_all [wordWeight] <;> omega
+
+private theorem wordWeight_mono (old new : UInt64) : ∀ n,
+    (∀ i, i < n → old.toBitVec.getLsbD i = true → new.toBitVec.getLsbD i = true) →
+    wordWeight old n ≤ wordWeight new n := by
+  intro n
+  induction n with
+  | zero => intro _; simp [wordWeight]
+  | succ n ih =>
+    intro subset
+    have hPrefix := ih (by intro i hi bit; exact subset i (by omega) bit)
+    have last := subset n (by omega)
+    cases ho : old.toBitVec.getLsbD n <;> cases hn : new.toBitVec.getLsbD n <;>
+      simp_all [wordWeight] <;> omega
+
+private theorem wordWeight_strict (old new : UInt64) : ∀ n,
+    (∀ i, i < n → old.toBitVec.getLsbD i = true → new.toBitVec.getLsbD i = true) →
+    (∃ i, i < n ∧ old.toBitVec.getLsbD i = false ∧ new.toBitVec.getLsbD i = true) →
+    wordWeight old n < wordWeight new n := by
+  intro n
+  induction n with
+  | zero => intro _ witness; obtain ⟨_, hi, _, _⟩ := witness; omega
+  | succ n ih =>
+    intro subset witness
+    obtain ⟨i, hi, ho, hn⟩ := witness
+    have hPrefix := wordWeight_mono old new n (by intro j hj bit; exact subset j (by omega) bit)
+    by_cases last : i = n
+    · subst i
+      simp [wordWeight, ho, hn]
+      omega
+    · have strict := ih (by intro j hj bit; exact subset j (by omega) bit)
+          ⟨i, by omega, ho, hn⟩
+      have lastBit := subset n (by omega)
+      cases ho' : old.toBitVec.getLsbD n <;> cases hn' : new.toBitVec.getLsbD n <;>
+        simp_all [wordWeight] <;> omega
+
+private theorem subsetBit (old new : UInt64) (subset : old &&& ~~~new = 0)
+    (i : Nat) (hi : i < 64) :
+    old.toBitVec.getLsbD i = true → new.toBitVec.getLsbD i = true := by
+  have removed := congrArg (fun w : UInt64 => w.toBitVec.getLsbD i) subset
+  simp [UInt64.toBitVec_and, UInt64.toBitVec_not, hi] at removed
+  cases ho : old.toBitVec.getLsbD i <;> cases hn : new.toBitVec.getLsbD i <;> simp_all
+
+private def liveWeight : List UInt64 → Nat
+  | [] => 0
+  | word :: rest => wordWeight word 64 + liveWeight rest
+
+private theorem liveWeight_bound (words : List UInt64) :
+    liveWeight words ≤ words.length * 64 := by
+  induction words with
+  | nil => simp [liveWeight]
+  | cons word rest ih =>
+    have bound := wordWeight_bound word 64
+    simp only [liveWeight, List.length_cons, Nat.add_mul]
+    omega
+
+private theorem liveWeight_append (left right : List UInt64) :
+    liveWeight (left ++ right) = liveWeight left + liveWeight right := by
+  induction left with
+  | nil => simp [liveWeight]
+  | cons word rest ih => simp [liveWeight, ih, Nat.add_assoc]
+
+private theorem replaceWordIncreasesWeight (before after : List UInt64) (old new : UInt64)
+    (subset : old &&& ~~~new = 0) (changed : old ≠ new) :
+    liveWeight (before ++ old :: after) < liveWeight (before ++ new :: after) := by
+  have progress := wordWeight_strict old new 64 (subsetBit old new subset)
+    (strictGrowthBit old new subset changed)
+  simp only [liveWeight_append, liveWeight]
+  omega
+
+-- A run that records the initial weight and a strictly larger weight after
+-- every changed iteration has at most capacity + 1 observations.
+private theorem strictRunBound (weights : List Nat) (capacity : Nat)
+    (progress : weights.Pairwise (· < ·)) (bounded : ∀ weight ∈ weights, weight ≤ capacity) :
+    weights.length ≤ capacity + 1 := by
+  have distinct : weights.Nodup := progress.imp (fun h => Nat.ne_of_lt h)
+  have subset : weights ⊆ List.range (capacity + 1) :=
+    fun weight present => List.mem_range.mpr (by have := bounded weight present; omega)
+  simpa using distinct.length_le_of_subset subset
+
+-- Each successful changed iteration adds at least one live-in bit. In the
+-- actual bridge those words are zero-initialized, retained, and never reset.
+-- There are only (block count * words * 64) such bits. Count changed
+-- iterations conservatively, by one each, not an arbitrary iteration cap.
+-- A malformed/nonmonotone foreign state or exhausted progress bound fails the
+-- entire result, never allowing partially computed liveness to be consumed.
+private def propagate (ctx : USize) (succ pred : Array (Array Nat))
+    (words remainingChanges : Nat) (pending : Array Nat) (queued : Array Bool) : IO Bool := do
+  if empty : pending.isEmpty then return true
+  else
     let b := pending.back!
-    pending := pending.pop
-    queued := queued.set! b false
+    let rest := pending.pop
+    let mut queued := queued.set! b false
+    let size := succ.size * words
     let mut changed := false
     for w in [:words] do
       let idx := (b * words + w).toUSize
@@ -338,14 +459,29 @@ private partial def propagate (ctx : USize) (succ pred : Array (Array Nat))
         liveOut := liveOut ||| (← getWord ctx true (s * words + w).toUSize)
       let liveIn := transfer (← getWord ctx false idx) (← getWord ctx false (size.toUSize + idx)) liveOut
       setWord ctx true (size.toUSize + idx) liveOut
-      if liveIn != (← getWord ctx true idx) then
+      let old ← getWord ctx true idx
+      if liveIn != old then
+        if old &&& ~~~liveIn != 0 then return false
         changed := true
         setWord ctx true idx liveIn
     if changed then
-      for p in pred[b]! do
-        if !queued[p]! then
-          queued := queued.set! p true
-          pending := pending.push p
+      if haveChange : remainingChanges > 0 then
+        let mut next := rest
+        for p in pred[b]! do
+          if !queued[p]! then
+            queued := queued.set! p true
+            next := next.push p
+        propagate ctx succ pred words (remainingChanges - 1) next queued
+      else return false
+    else
+      propagate ctx succ pred words remainingChanges rest queued
+termination_by (remainingChanges, pending.size)
+decreasing_by
+  · exact Prod.Lex.left _ _ (Nat.sub_lt haveChange (by decide))
+  · apply Prod.Lex.right
+    have nonempty : pending.size ≠ 0 := fun zero => empty (Array.isEmpty_iff_size_eq_zero.mpr zero)
+    simp only [Array.size_pop]
+    omega
 
 -- Input: block count, root count, then successor count, successors, event count and events per block.
 -- Each event is twice a root index plus 0 for a use or 1 for a definition, in instruction order.
@@ -387,7 +523,8 @@ def compute (ctx count : USize) : IO UInt64 := do
       else if kill &&& mask == 0 then
         setWord ctx false idx ((← getWord ctx false idx) ||| mask)
   if cursor != count.toNat then return (18446744073709551615 : UInt64)
-  propagate ctx succ pred words (Array.range blocks)
+  unless ← propagate ctx succ pred words (size * 64) (Array.range blocks) (Array.replicate blocks true) do
+    return (18446744073709551615 : UInt64)
   return (2 * size).toUInt64
 
 end ParserProofs.Runtime.GCRootLivenessFFI

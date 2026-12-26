@@ -18,6 +18,44 @@ struct ImpossibleIsCheckSuppressionTests {
         try semaContext(from: [source], expecting: expected, includeStdlib: true)
     }
 
+    @Test(arguments: [
+        "fun probe(x: Int): Boolean = x !is String",
+        "fun probe(x: String): Boolean = x !is Int",
+        "fun probe(x: Int?): Boolean = x !is String",
+        "@Suppress(\"IMPOSSIBLE_IS_CHECK_WARNING\") fun probe(x: Int): Boolean = x !is String",
+    ])
+    func impossibleNegatedCheckReportsAlwaysTrue(source: String) throws {
+        let ctx = try semaContext(from: source, expecting: [.error("KSWIFTK-SEMA-0415")], includeStdlib: false)
+        let diagnostic = try #require(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0415").first)
+        #expect(diagnostic.severity == .error)
+        #expect(diagnostic.message == "check for instance is always 'true'.")
+    }
+
+    @Test
+    func negatedCheckOnlyUnderSmartCastIsWarning() throws {
+        let ctx = try semaContext(from: """
+        fun probe(x: Any): Boolean = if (x is String) x !is Int else false
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0415")], includeStdlib: false)
+        let diagnostic = try #require(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0415").first)
+        #expect(diagnostic.severity == .warning)
+        #expect(diagnostic.message == "check for instance is always 'true'.")
+    }
+
+    @Test
+    func negatedOverlapsAndMatchingSuppressionRemainAccepted() throws {
+        let ctx = try semaContext(from: """
+        fun broad(x: Any): Boolean = x !is Int
+        fun number(x: Number): Boolean = x !is Double
+        fun local(): Boolean { val x: Any = "a"; return x !is Int }
+        @Suppress("IMPOSSIBLE_IS_CHECK_ERROR")
+        fun suppressed(x: Int): Boolean = x !is String
+        @Suppress("IMPOSSIBLE_IS_CHECK_WARNING")
+        fun warningSuppressed(x: Any): Boolean = if (x is String) x !is Int else false
+        """, includeStdlib: false)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0415").isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
+    }
+
     @Test func impossibleIsCheckSuppressedByKotlincErrorName() throws {
         // JetBrains testData casts/kt59022.kt shape.
         let ctx = try context(for: """
@@ -205,6 +243,42 @@ struct CastToAnySmartCastTests {
 
 @Suite
 struct UncheckedCastDiagnosticTests {
+    @Test(arguments: [
+        ("fun <T> probe(x: Any): T = x as T", true),
+        ("fun <T> probe(x: Any): T? = x as? T", true),
+        ("fun <T> probe(x: Any?): T? = x as T?", true),
+        ("fun <T : Any> probe(x: Any): T = x as T", true),
+        ("fun <T : CharSequence> probe(x: CharSequence): T = x as T", true),
+        ("fun <U, T : U> probe(x: U): T = x as T", true),
+        ("fun <T : Any> probe(x: T?): T = x as T", false),
+        ("fun <T> probe(x: T?): T? = x as T?", false),
+        ("fun <T> probe(x: T): T? = x as? T", false),
+        ("fun <U, T : U> probe(x: T): U = x as U", false),
+        ("inline fun <reified T> probe(x: Any): T = x as T", false),
+        ("inline fun <reified T> probe(x: Any): T? = x as? T", false),
+        ("@Suppress(\"UNCHECKED_CAST\") fun <T> probe(x: Any): T = x as T", false),
+        ("fun <T> probe(): T? = null as T?", false),
+    ])
+    func erasedTypeParameterCastWarningsUseResolvedTypes(source: String, warned: Bool) throws {
+        let ctx = try semaContext(
+            from: source,
+            expecting: warned ? [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST")] : [],
+            includeStdlib: false
+        )
+        let warnings = ctx.diagnosticsWithCode("KSWIFTK-SEMA-UNCHECKED-CAST")
+        #expect(warnings.count == (warned ? 1 : 0))
+        #expect(warnings.allSatisfy { $0.severity == .warning })
+    }
+
+    @Test(arguments: [
+        "fun <T> probe(): T = missing as T",
+        "fun probe(x: Any): Any = x as Missing",
+    ])
+    func erroneousCastTypesDoNotAddErasedParameterWarnings(source: String) throws {
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-UNCHECKED-CAST").isEmpty)
+    }
+
     @Test
     func bundledSuppressionDoesNotHideUserUncheckedCastWarnings() throws {
         let context = try semaContext(from: """
@@ -295,6 +369,41 @@ struct EqualitySmartCastTests {
         fun markPrev(prev: Any, other: Node): Node {
             if (prev == other) return prev
             return other
+        }
+        """)
+    }
+
+    @Test
+    func escapedBooleanNamesAreNotLiterals() throws {
+        for (name, condition) in [
+            ("true", "(x != null) == `true`"),
+            ("false", "(x != null) != `false`"),
+            ("true", "`true` == (x != null)"),
+            ("false", "`false` != (x != null)"),
+        ] {
+            let source = """
+            fun probe(x: String?, `\(name)`: Boolean): String {
+                if (\(condition)) return x
+                return ""
+            }
+            """
+            let ctx = try semaContext(from: source, expecting: [.error("KSWIFTK-SEMA-0469")], includeStdlib: false)
+            let diagnostic = try #require(ctx.errorDiagnostics.first)
+            let range = try #require(diagnostic.primaryRange)
+            #expect(ctx.sourceManager.lineColumn(of: range.start).line == 2)
+        }
+    }
+
+    @Test
+    func actualBooleanLiteralsStillNarrow() throws {
+        try expectClean("""
+        fun positive(x: String?, `true`: Boolean): String {
+            if ((x != null) == true) return x
+            return ""
+        }
+        fun negative(x: String?, `false`: Boolean): String {
+            if (false != (x != null)) return x
+            return ""
         }
         """)
     }
