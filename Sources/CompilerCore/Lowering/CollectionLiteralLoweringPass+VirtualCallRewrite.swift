@@ -380,25 +380,12 @@ extension CollectionVirtualCallRewriteLoweringPass {
         let classSymbol = classType.classSymbol
         guard let symInfo = symbols.symbol(classSymbol) else { return }
 
-        switch trackedStaticTypeKind(of: symInfo, lookup: context.lookup) {
-        case .list:
-            state.listExprIDs.insert(raw)
-        case .set:
-            state.setExprIDs.insert(raw)
-        case .map:
-            state.mapExprIDs.insert(raw)
-        case .array:
-            state.arrayExprIDs.insert(raw)
-        case .sequence:
+        if let kind = trackedStaticTypeKind(of: symInfo, lookup: context.lookup), kind != .string {
             // RF-LOWER-STATE-009: the static type alone does not confirm a
             // RuntimeSequenceBox — see Classification.sequence's doc. Do not
             // insert into `sequenceExprIDs`: direct-call lowering treats that
             // set as evidence of a runtime box, not just a Sequence type.
-            state.sequenceTypeExprIDs.insert(raw)
-        case .string:
-            break
-        case nil:
-            break
+            state.tag(receiver, as: kind)
         }
     }
 

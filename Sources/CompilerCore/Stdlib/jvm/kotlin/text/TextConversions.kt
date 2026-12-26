@@ -147,7 +147,7 @@ fun String.trimIndent(): String {
     return result.joinToString("\n")
 }
 fun String.replaceIndent(newIndent: String = ""): String {
-    val lines = splitStrings(this, arrayOf("\r\n", "\n", "\r"), false, 0)
+    val lines = lines()
     var minimumIndent = Int.MAX_VALUE
     for (line in lines) {
         if (!line.isBlank()) {

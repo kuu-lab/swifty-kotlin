@@ -1176,6 +1176,20 @@ private fun case_string_collection_conversions() {
     println(text.toMutableList().size)
     println(text.toCharArray().size)
 
+    val destinationChars = charArrayOf('_', '_')
+    for (offset in listOf(Int.MAX_VALUE, Int.MAX_VALUE - 1)) {
+        try {
+            "ab".toCharArray(destinationChars, destinationOffset = offset)
+            println("unexpected destination success")
+        } catch (_: IndexOutOfBoundsException) {
+            println("destination bounds")
+        }
+        println(destinationChars.concatToString())
+    }
+    println("ab".toCharArray(destinationChars, destinationOffset = 2, startIndex = 2, endIndex = 2) === destinationChars)
+    println("x".toCharArray(destinationChars, destinationOffset = 1) === destinationChars)
+    println(destinationChars.concatToString())
+
     val destination = mutableListOf<Char>('!')
     text.toCollection(destination)
     println(destination.size)
@@ -1359,6 +1373,70 @@ private fun case_string_firstnotnullof() {
     } catch (e: NoSuchElementException) {
         println("firstNotNullOf none: ${e.message}")
     }
+    class FirstNotNullText(var value: String) : CharSequence {
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (input in listOf("", "abz", "\u0000\uD800\uDC00", "zzz")) {
+        for (required in listOf(true, false)) {
+            val receiver = FirstNotNullText(input)
+            val transform: (Char) -> Int? = { c ->
+                receiver.events.add("transform:${c.code}")
+                if (c == 'z' || c.code == 0) c.code else null
+            }
+            try {
+                val result: Int? = if (required) receiver.firstNotNullOf(transform) else receiver.firstNotNullOfOrNull(transform)
+                println(result)
+            } catch (e: NoSuchElementException) { println("missing:${e.message}") }
+            println(receiver.events)
+        }
+    }
+    for (replacement in listOf("abz", "a", "")) {
+        for (required in listOf(true, false)) {
+            val receiver = FirstNotNullText("ab")
+            var calls = 0
+            val transform: (Char) -> String? = { c ->
+                receiver.events.add("transform:${c.code}")
+                if (calls++ == 0) receiver.value = replacement
+                if (c == 'z') c.toString() else null
+            }
+            try {
+                println(if (required) receiver.firstNotNullOf(transform) else receiver.firstNotNullOfOrNull(transform))
+            } catch (e: NoSuchElementException) { println("missing:${e.message}") }
+              catch (_: IndexOutOfBoundsException) { println("firstNotNullOf:index-error") }
+            println(receiver.events)
+        }
+    }
+    for (required in listOf(true, false)) {
+        val receiver = FirstNotNullText("ab")
+        val transform: (Char) -> Int? = { c ->
+            receiver.events.add("transform:${c.code}")
+            if (c == 'b') error("firstNotNullOf:callback")
+            null
+        }
+        try { if (required) receiver.firstNotNullOf(transform) else receiver.firstNotNullOfOrNull(transform) }
+        catch (e: IllegalStateException) { println("${e.message}:${receiver.events}") }
+    }
+    val result: Pair<Char, Int> = "ab".firstNotNullOf { c -> if (c == 'a') c to c.code else null }
+    println(result)
+    val zero: Char? = "\u0000a".firstNotNullOfOrNull { c -> if (c.code == 0) c else null }
+    println(zero?.code)
+    fun firstNotNullOfNonlocal(): String {
+        "ab".firstNotNullOf<Int> { if (it == 'b') return "firstNotNullOf:return"; null }
+        return "missed"
+    }
+    fun firstNotNullOfOrNullNonlocal(): String {
+        "ab".firstNotNullOfOrNull<Int> { if (it == 'b') return "firstNotNullOfOrNull:return"; null }
+        return "missed"
+    }
+    println(firstNotNullOfNonlocal())
+    println(firstNotNullOfOrNullNonlocal())
 }
 
 private fun case_string_format_byte_short_hex() {
@@ -2805,6 +2883,16 @@ private fun caseEdgeNumberFormatExceptionCatch() {
 }
 
 private fun caseEdgeStringHOFFilter() {
+    fun filterStringNonlocal(): String {
+        "abc".filter { if (it == 'b') return "filter-return"; true }
+        return "missed"
+    }
+    fun filterNotStringNonlocal(): String {
+        "abc".filterNot { if (it == 'b') return "filterNot-return"; false }
+        return "missed"
+    }
+    println(filterStringNonlocal())
+    println(filterNotStringNonlocal())
     println("hello".filter { it == 'l' })
     println("hello".filter { it == 'z' })
     println("aaa".filter { it == 'a' })
@@ -2862,17 +2950,325 @@ private fun caseEdgeStringHOFFilter() {
     println(filterBuilderNonlocal())
     println("hello".filterNot { it == 'l' })
     println("".filterNot { it == 'a' })
+    class FilterNotText(var value: String) : CharSequence {
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (input in listOf("", "ab", "\u0000\uD800\uDC00", "zzz")) {
+        val receiver = FilterNotText(input)
+        val selected: CharSequence = receiver.filterNot { char ->
+            receiver.events.add("predicate:${char.code}")
+            char == 'z'
+        }
+        println(selected.map { it.code })
+        println("${selected is StringBuilder}:${selected === receiver}:${receiver.events}")
+        if (selected is StringBuilder) {
+            selected.append('!')
+            println(selected.map { it.code })
+        }
+        println(receiver.value.map { it.code })
+        val second: CharSequence = receiver.filterNot { true }
+        val third: CharSequence = receiver.filterNot { true }
+        println("${second is StringBuilder}:${second === third}")
+    }
+    for (replacement in listOf("abz", "a", "")) {
+        for (useDestination in listOf(false, true)) {
+            val receiver = FilterNotText("ab")
+            var calls = 0
+            val predicate: (Char) -> Boolean = { char ->
+                receiver.events.add("predicate:${char.code}")
+                if (calls++ == 0) receiver.value = replacement
+                false
+            }
+            try {
+                val destination = StringBuilder()
+                val selected: CharSequence = if (useDestination) receiver.filterNotTo(destination, predicate) else receiver.filterNot(predicate)
+                println(selected.map { it.code })
+                println("${selected is StringBuilder}:${selected === destination}")
+            } catch (_: IndexOutOfBoundsException) { println("filterNot:index-error") }
+            println(receiver.events)
+        }
+    }
+    class FilterNotAppendDestination(private val receiver: FilterNotText, private val replacement: String) : Appendable {
+        val result = StringBuilder()
+        override fun append(value: Char): Appendable {
+            receiver.events.add("append:${value.code}")
+            if (result.length == 0) receiver.value = replacement
+            result.append(value)
+            return this
+        }
+        override fun append(value: CharSequence?): Appendable = error("unexpected append sequence")
+        override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable = error("unexpected append range")
+    }
+    for (replacement in listOf("abz", "")) {
+        val receiver = FilterNotText("ab")
+        val destination = FilterNotAppendDestination(receiver, replacement)
+        try {
+            println(receiver.filterNotTo(destination) { char ->
+                receiver.events.add("predicate:${char.code}")
+                false
+            } === destination)
+            println(destination.result.map { it.code })
+        } catch (_: IndexOutOfBoundsException) { println("filterNot:append-index-error") }
+        println(receiver.events)
+    }
+    val filterNotString: String = "ab".filterNot { it != 'a' }
+    println(filterNotString)
+    fun filterNotNonlocal(): String {
+        val source: CharSequence = "ab"
+        source.filterNot { if (it == 'a') return "filterNot:nonlocal"; true }
+        return "missed"
+    }
+    println(filterNotNonlocal())
     println("abcde".filterIndexed { i, c -> i % 2 == 0 })
     println("".filterIndexed { i, c -> true })
+    class FilterIndexedText(var value: String) : CharSequence {
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (input in listOf("", "ab", "\u0000\uD800\uDC00", "zzz")) {
+        val receiver = FilterIndexedText(input)
+        val selected: CharSequence = receiver.filterIndexed { index, char ->
+            receiver.events.add("predicate:$index:${char.code}")
+            char != 'z'
+        }
+        println(selected.map { it.code })
+        println("${selected is StringBuilder}:${selected === receiver}:${receiver.events}")
+        if (selected is StringBuilder) {
+            selected.append('!')
+            println(selected.map { it.code })
+        }
+        println(receiver.value.map { it.code })
+        val second: CharSequence = receiver.filterIndexed { _, _ -> false }
+        val third: CharSequence = receiver.filterIndexed { _, _ -> false }
+        println("${second is StringBuilder}:${second === third}")
+    }
+    for (replacement in listOf("abz", "a", "")) {
+        for (useDestination in listOf(false, true)) {
+            val receiver = FilterIndexedText("ab")
+            val predicate: (Int, Char) -> Boolean = { index, char ->
+                receiver.events.add("predicate:$index:${char.code}")
+                if (index == 0) receiver.value = replacement
+                true
+            }
+            try {
+                val destination = StringBuilder()
+                val selected: CharSequence = if (useDestination) receiver.filterIndexedTo(destination, predicate) else receiver.filterIndexed(predicate)
+                println(selected.map { it.code })
+                println("${selected is StringBuilder}:${selected === destination}")
+            } catch (_: IndexOutOfBoundsException) { println("filterIndexed:index-error") }
+            println(receiver.events)
+        }
+    }
+    class FilterIndexedAppendDestination(private val receiver: FilterIndexedText, private val replacement: String) : Appendable {
+        val result = StringBuilder()
+        override fun append(value: Char): Appendable {
+            receiver.events.add("append:${value.code}")
+            if (result.length == 0) receiver.value = replacement
+            result.append(value)
+            return this
+        }
+        override fun append(value: CharSequence?): Appendable = error("unexpected append sequence")
+        override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable = error("unexpected append range")
+    }
+    for (replacement in listOf("abz", "")) {
+        val receiver = FilterIndexedText("ab")
+        val destination = FilterIndexedAppendDestination(receiver, replacement)
+        try {
+            println(receiver.filterIndexedTo(destination) { index, char ->
+                receiver.events.add("predicate:$index:${char.code}")
+                true
+            } === destination)
+            println(destination.result.map { it.code })
+        } catch (_: IndexOutOfBoundsException) { println("filterIndexed:append-index-error") }
+        println(receiver.events)
+    }
+    val filterIndexedString: String = "ab".filterIndexed { index, _ -> index == 0 }
+    println(filterIndexedString)
+    fun filterIndexedNonlocal(): String {
+        val source: CharSequence = "ab"
+        source.filterIndexed { index, _ -> if (index == 0) return "filterIndexed:nonlocal"; false }
+        return "missed"
+    }
+    println(filterIndexedNonlocal())
 }
 
 private fun caseEdgeStringHOFMap() {
     println("abc".map { it })
     println("".map { it })
+    class MapText(var value: String, private val firstLength: Int? = null) : CharSequence {
+        val events = mutableListOf<String>()
+        private var reads = 0
+        override val length: Int
+            get() {
+                val current = if (reads++ == 0) firstLength ?: value.length else value.length
+                events.add("length:$current")
+                return current
+            }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (input in listOf("", "abz", "\u0000\uD800\uDC00")) {
+        val receiver = MapText(input)
+        val result: List<Pair<Char, Int>> = receiver.map { c ->
+            receiver.events.add("transform:${c.code}")
+            c to c.code
+        }
+        println(result.map { it.second })
+        println(receiver.events)
+        val nullable: List<String?> = receiver.map { c -> if (c == 'a' || c.code == 0) null else c.code.toString() }
+        println(nullable)
+    }
+    for (replacement in listOf("abz", "a", "")) {
+        val receiver = MapText("ab")
+        var calls = 0
+        try {
+            val result: List<Int?> = receiver.map { c ->
+                receiver.events.add("transform:${c.code}")
+                if (calls++ == 0) receiver.value = replacement
+                if (c == 'a') null else c.code
+            }
+            println(result)
+        } catch (_: IndexOutOfBoundsException) { println("map:index-error") }
+        println(receiver.events)
+    }
+    for (first in listOf(0, 1, 3)) {
+        val receiver = MapText("ab", first)
+        try { println(receiver.map { c -> receiver.events.add("transform:${c.code}"); c.code }) }
+        catch (_: IndexOutOfBoundsException) { println("map:length-index-error") }
+        println(receiver.events)
+    }
+    val mapFailureReceiver = MapText("ab")
+    try { mapFailureReceiver.map { c -> mapFailureReceiver.events.add("transform:${c.code}"); if (c == 'b') error("map:callback"); c } }
+    catch (e: IllegalStateException) { println("${e.message}:${mapFailureReceiver.events}") }
+    val mapIdentityReceiver: CharSequence = "ab"
+    val m1 = mapIdentityReceiver.map { it.code }
+    val m2 = mapIdentityReceiver.map { it.code }
+    println("${m1 === m2}:${m1 is MutableList<*>}")
+    if (m1 is MutableList<Int>) { m1.add(33); println(m1); println(m2) }
+    fun mapNonlocal(): String {
+        mapIdentityReceiver.map { if (it == 'b') return "map:return"; it.code }
+        return "missed"
+    }
+    println(mapNonlocal())
     println("abc".mapIndexed { i, c -> i })
+    class MapIndexedText(var value: String, private val firstLength: Int? = null) : CharSequence {
+        val events = mutableListOf<String>()
+        private var reads = 0
+        override val length: Int
+            get() {
+                val current = if (reads++ == 0) firstLength ?: value.length else value.length
+                events.add("length:$current")
+                return current
+            }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (input in listOf("", "abz", "\u0000\uD800\uDC00")) {
+        val receiver = MapIndexedText(input)
+        val result: List<Pair<Int, Int>> = receiver.mapIndexed { index, c ->
+            receiver.events.add("transform:$index:${c.code}")
+            index to c.code
+        }
+        println(result)
+        println(receiver.events)
+        val nullable: List<String?> = receiver.mapIndexed { index, c -> if (index % 2 == 0) null else c.toString() }
+        println(nullable)
+    }
+    for (replacement in listOf("abz", "a", "")) {
+        val receiver = MapIndexedText("ab")
+        try {
+            val result: List<Int?> = receiver.mapIndexed { index, c ->
+                receiver.events.add("transform:$index:${c.code}")
+                if (index == 0) receiver.value = replacement
+                if (index == 0) null else c.code
+            }
+            println(result)
+        } catch (_: IndexOutOfBoundsException) { println("mapIndexed:index-error") }
+        println(receiver.events)
+    }
+    for (first in listOf(0, 1, 3)) {
+        val receiver = MapIndexedText("ab", first)
+        try { println(receiver.mapIndexed { index, c -> receiver.events.add("transform:$index:${c.code}"); index }) }
+        catch (_: IndexOutOfBoundsException) { println("mapIndexed:length-index-error") }
+        println(receiver.events)
+    }
+    val mapIndexedFailureReceiver = MapIndexedText("ab")
+    try { mapIndexedFailureReceiver.mapIndexed { index, c -> mapIndexedFailureReceiver.events.add("transform:$index:${c.code}"); if (index == 1) error("mapIndexed:callback"); c } }
+    catch (e: IllegalStateException) { println("${e.message}:${mapIndexedFailureReceiver.events}") }
+    fun mapIndexedNonlocal(): String {
+        val receiver: CharSequence = "ab"
+        receiver.mapIndexed { index, _ -> if (index == 1) return "mapIndexed:return"; index }
+        return "missed"
+    }
+    println(mapIndexedNonlocal())
     println("abc".mapNotNull { if (it != 'b') it else null })
     println("xyz".mapNotNull { if (it == 'a') it else null })
     println("".mapNotNull { it })
+    class MapNotNullText(var value: String) : CharSequence {
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (input in listOf("", "abz", "\u0000\uD800\uDC00", "zzz")) {
+        val receiver = MapNotNullText(input)
+        val result: List<Int> = receiver.mapNotNull { c ->
+            receiver.events.add("transform:${c.code}")
+            if (c == 'z') null else c.code
+        }
+        println(result)
+        println(receiver.events)
+        val allNull: List<String> = receiver.mapNotNull { null }
+        println(allNull)
+    }
+    for (replacement in listOf("abz", "a", "")) {
+        val receiver = MapNotNullText("ab")
+        var calls = 0
+        try {
+            val result: List<String> = receiver.mapNotNull { c ->
+                receiver.events.add("transform:${c.code}")
+                if (calls++ == 0) receiver.value = replacement
+                if (c == 'a') null else c.toString()
+            }
+            println(result)
+        } catch (_: IndexOutOfBoundsException) { println("mapNotNull:index-error") }
+        println(receiver.events)
+    }
+    val receiver = MapNotNullText("ab")
+    try {
+        receiver.mapNotNull<Int> { c -> receiver.events.add("transform:${c.code}"); if (c == 'b') error("mapNotNull:callback"); null }
+    } catch (e: IllegalStateException) { println("${e.message}:${receiver.events}") }
+    val pairResults: List<Pair<Char, Int>> = "ab".mapNotNull { c -> if (c == 'a') c to c.code else null }
+    println(pairResults)
+    fun mapNotNullNonlocal(): String {
+        val receiver: CharSequence = "ab"
+        receiver.mapNotNull<Int> { if (it == 'b') return "mapNotNull:return"; null }
+        return "missed"
+    }
+    println(mapNotNullNonlocal())
 }
 
 private fun scanCharSequenceWithNone(source: CharSequence): String {
@@ -3107,6 +3503,61 @@ private fun caseEdgeStringHOFPartition() {
     val p4 = "bbb".partition { it == 'a' }
     println(p4.first)
     println(p4.second)
+    class PartitionText(var value: String) : CharSequence {
+        val events = mutableListOf<String>()
+        override val length: Int
+            get() { events.add("length:${value.length}"); return value.length }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (input in listOf("", "abz", "\u0000\uD800\uDC00", "zzz")) {
+        val receiver = PartitionText(input)
+        val pair: Pair<CharSequence, CharSequence> = receiver.partition { c ->
+            receiver.events.add("predicate:${c.code}")
+            c == 'z'
+        }
+        println("${pair.first.map { it.code }}:${pair.second.map { it.code }}")
+        println("${pair.first is StringBuilder}:${pair.second is StringBuilder}:${pair.first === pair.second}:${receiver.events}")
+        if (pair.first is StringBuilder && pair.second is StringBuilder) {
+            (pair.first as StringBuilder).append('!')
+            (pair.second as StringBuilder).append('?')
+            println("${pair.first.map { it.code }}:${pair.second.map { it.code }}")
+        }
+        println(receiver.value.map { it.code })
+    }
+    for (replacement in listOf("abz", "a", "")) {
+        val receiver = PartitionText("ab")
+        var calls = 0
+        try {
+            val pair = receiver.partition { c ->
+                receiver.events.add("predicate:${c.code}")
+                if (calls++ == 0) receiver.value = replacement
+                c == 'z'
+            }
+            println("${pair.first.map { it.code }}:${pair.second.map { it.code }}")
+        } catch (_: IndexOutOfBoundsException) { println("partition:index-error") }
+        println(receiver.events)
+    }
+    val receiver = PartitionText("ab")
+    try {
+        receiver.partition { c -> receiver.events.add("predicate:${c.code}"); if (c == 'b') error("partition:callback"); true }
+    } catch (e: IllegalStateException) { println("${e.message}:${receiver.events}") }
+    val stringPair: Pair<String, String> = "az".partition { it == 'z' }
+    println("${stringPair.first}:${stringPair.second}")
+    fun partitionSequenceNonlocal(): String {
+        val receiver: CharSequence = "ab"
+        receiver.partition { if (it == 'b') return "partition:sequence-return"; false }
+        return "missed"
+    }
+    fun partitionStringNonlocal(): String {
+        "ab".partition { if (it == 'b') return "partition:string-return"; false }
+        return "missed"
+    }
+    println(partitionSequenceNonlocal())
+    println(partitionStringNonlocal())
 }
 
 private fun caseEdgeStringHOFReduce() {

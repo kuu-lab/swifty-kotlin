@@ -311,11 +311,6 @@ public fun <T> Iterable<T>.toSet(): Set<T> {
     return result as Set<T>
 }
 
-public fun <T> Iterable<T>.first(): T {
-    for (element in this) return element
-    throw NoSuchElementException("Collection is empty.")
-}
-
 public inline fun <T> Iterable<T>.first(predicate: (T) -> Boolean): T {
     for (element in this) {
         if (predicate(element)) return element
@@ -328,18 +323,6 @@ public inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
         if (predicate(element)) return element
     }
     return null
-}
-
-@Suppress("UNCHECKED_CAST")
-public fun <T> Iterable<T>.last(): T {
-    var found = false
-    var last: T? = null
-    for (element in this) {
-        last = element
-        found = true
-    }
-    if (!found) throw NoSuchElementException("Collection is empty.")
-    return last as T
 }
 
 private fun checkAverageCountOverflow(count: Int) {
@@ -595,15 +578,6 @@ public inline fun <T> Iterable<T>.findLast(predicate: (T) -> Boolean): T? {
 
 public inline fun <reified R> Iterable<*>.filterIsInstance(): List<R> {
     val destination = mutableListOf<R>()
-    for (element in this) {
-        if (element is R) destination.add(element)
-    }
-    return destination
-}
-
-public inline fun <reified R, C : MutableCollection<in R>> Iterable<*>.filterIsInstanceTo(
-    destination: C
-): C {
     for (element in this) {
         if (element is R) destination.add(element)
     }

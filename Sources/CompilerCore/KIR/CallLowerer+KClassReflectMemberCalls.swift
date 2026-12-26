@@ -3,6 +3,17 @@
 /// being able to freely shadow it with a real user-declared extension.
 extension CallLowerer {
 
+    private static let kclassAnyMemberCallees: [String: String] = [
+        "sealedSubclasses": "__kk_kclass_sealed_subclasses",
+        "constructors": "__kk_kclass_constructors",
+        "members": "__kk_kclass_members",
+        "nestedClasses": "__kk_kclass_nested_classes",
+        "typeParameters": "__kk_kclass_type_parameters",
+        "supertypes": "__kk_kclass_supertypes",
+        "visibility": "__kk_kclass_visibility",
+        "properties": "__kk_kclass_properties",
+    ]
+
     func lowerKClassReifiedTypeNameHint(
         exprID: ExprID,
         sema: SemaModule,
@@ -233,21 +244,18 @@ extension CallLowerer {
             return result
         }
 
+        if let callee = Self.kclassAnyMemberCallees[memberName] {
+            return emitRuntimeCall(
+                callee: callee, arguments: [kclassExpr],
+                fallbackType: sema.types.anyType
+            )
+        }
+
         switch memberName {
         case "objectInstance":
             return emitRuntimeCall(
                 callee: "__kk_kclass_object_instance", arguments: [kclassExpr],
                 fallbackType: sema.types.makeNullable(sema.types.anyType), canThrow: true
-            )
-        case "sealedSubclasses":
-            return emitRuntimeCall(
-                callee: "__kk_kclass_sealed_subclasses", arguments: [kclassExpr],
-                fallbackType: sema.types.anyType
-            )
-        case "constructors":
-            return emitRuntimeCall(
-                callee: "__kk_kclass_constructors", arguments: [kclassExpr],
-                fallbackType: sema.types.anyType
             )
         case "simpleName":
             return emitRuntimeCall(
@@ -270,31 +278,6 @@ extension CallLowerer {
                 callee: "__kk_kclass_is_" + memberName.dropFirst(2).lowercased(),
                 arguments: [kclassExpr],
                 fallbackType: sema.types.booleanType
-            )
-        case "members":
-            return emitRuntimeCall(
-                callee: "__kk_kclass_members", arguments: [kclassExpr],
-                fallbackType: sema.types.anyType
-            )
-        case "nestedClasses":
-            return emitRuntimeCall(
-                callee: "__kk_kclass_nested_classes", arguments: [kclassExpr],
-                fallbackType: sema.types.anyType
-            )
-        case "typeParameters":
-            return emitRuntimeCall(
-                callee: "__kk_kclass_type_parameters", arguments: [kclassExpr],
-                fallbackType: sema.types.anyType
-            )
-        case "supertypes":
-            return emitRuntimeCall(
-                callee: "__kk_kclass_supertypes", arguments: [kclassExpr],
-                fallbackType: sema.types.anyType
-            )
-        case "visibility":
-            return emitRuntimeCall(
-                callee: "__kk_kclass_visibility", arguments: [kclassExpr],
-                fallbackType: sema.types.anyType
             )
         case "findAnnotation":
             let searchType = sema.bindings.findAnnotationSearchType(for: exprID)
@@ -327,13 +310,6 @@ extension CallLowerer {
                 callee: "__kk_kclass_find_associated_object",
                 arguments: [kclassExpr, keyNameExpr],
                 fallbackType: sema.types.makeNullable(sema.types.anyType)
-            )
-
-        case "properties":
-            return emitRuntimeCall(
-                callee: "__kk_kclass_properties",
-                arguments: [kclassExpr],
-                fallbackType: sema.types.anyType
             )
 
         default:
@@ -789,20 +765,16 @@ extension CallLowerer {
             })
         }
 
-        var memberKind: Int64 = 0
-        var memberName = ""
-        var memberSignature = ""
+        var memberMetadata: (kind: Int64, name: String, signature: String)? = nil
         if let enclosingMember {
             if enclosingMember.kind == .constructor {
-                memberKind = 2
-                memberName = "<init>"
                 var parameterTypes = sema.symbols.functionSignature(for: enclosingMember.id)?.parameterTypes ?? []
                 let constructorOwner = sema.symbols.parentSymbol(for: enclosingMember.id)
                     .flatMap(sema.symbols.symbol)
                 if constructorOwner?.kind == .enumClass {
                     parameterTypes = [sema.types.stringType, sema.types.intType] + parameterTypes
                 }
-                memberSignature = javaMemberDescriptor(
+                let memberSignature = javaMemberDescriptor(
                     parameterTypes: parameterTypes,
                     returnType: sema.symbols.parentSymbol(for: enclosingMember.id)
                         .map { sema.types.make(.classType(ClassType(classSymbol: $0, args: [], nullability: .nonNull))) }
@@ -813,20 +785,21 @@ extension CallLowerer {
                         ?? "java.lang.Object",
                     sema: sema, interner: interner
                 )
+                memberMetadata = (2, "<init>", memberSignature)
             } else if let signature = sema.symbols.functionSignature(for: enclosingMember.id) {
-                memberKind = 1
-                memberName = interner.resolve(enclosingMember.name)
+                let memberName = interner.resolve(enclosingMember.name)
                 var parameterTypes = signature.contextParameterTypes
                 if let receiverType = signature.receiverType {
                     parameterTypes.append(receiverType)
                 }
                 parameterTypes.append(contentsOf: signature.parameterTypes)
-                memberSignature = javaMemberDescriptor(
+                let memberSignature = javaMemberDescriptor(
                     parameterTypes: parameterTypes,
                     returnType: signature.returnType,
                     returnName: javaReflectionTypeName(signature.returnType, sema: sema, interner: interner),
                     sema: sema, interner: interner
                 )
+                memberMetadata = (1, memberName, memberSignature)
             }
         }
 
@@ -844,10 +817,11 @@ extension CallLowerer {
 
         let enclosingClassExpr = stringExpression(enclosingClassName)
         let declaringClassExpr = stringExpression(declaringClassName)
+        let memberKind = memberMetadata?.kind ?? 0
         let memberKindExpr = arena.appendExpr(.intLiteral(memberKind), type: intType)
         instructions.append(.constValue(result: memberKindExpr, value: .intLiteral(memberKind)))
-        let memberNameExpr = stringExpression(memberKind == 0 ? nil : memberName)
-        let memberSignatureExpr = stringExpression(memberKind == 0 ? nil : memberSignature)
+        let memberNameExpr = stringExpression(memberMetadata?.name)
+        let memberSignatureExpr = stringExpression(memberMetadata?.signature)
         instructions.append(.call(
             callee: interner.intern("__kk_kclass_register_enclosing_metadata"),
             arguments: [

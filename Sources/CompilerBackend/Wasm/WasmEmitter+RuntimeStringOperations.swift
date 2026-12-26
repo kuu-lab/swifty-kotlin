@@ -3289,20 +3289,7 @@ extension WasmRuntimeHelpers {
     ) {
         let c = argumentCount, buf = argumentCount + 1
         let len = argumentCount + 2, cl = argumentCount + 3, obj = argumentCount + 4
-        code.localGet(0)
-        code.i64Const(upper ? 97 : 65)
-        code.op(WasmOpcode.i64GeU)
-        code.localGet(0)
-        code.i64Const(upper ? 122 : 90)
-        code.op(WasmOpcode.i64LeU)
-        code.op(WasmOpcode.i32And)
-        code.openIf(result: .i64)
-        code.localGet(0)
-        code.i64Const(32)
-        code.op(upper ? WasmOpcode.i64Sub : WasmOpcode.i64Add)
-        code.elseBranch()
-        code.localGet(0)
-        code.end()
+        emitCharCaseBody(&code, upper: upper)
         code.localSet(c)
         code.i64Const(4)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)

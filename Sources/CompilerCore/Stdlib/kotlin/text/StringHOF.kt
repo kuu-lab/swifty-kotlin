@@ -113,7 +113,7 @@ public fun CharSequence.replaceRange(
 public fun CharSequence.replaceRange(range: IntRange, replacement: CharSequence): CharSequence =
     replaceRange(range.start, range.endInclusive + 1, replacement)
 
-public fun String.filter(predicate: (Char) -> Boolean): String {
+public inline fun String.filter(predicate: (Char) -> Boolean): String {
     val sb = StringBuilder()
     var i = 0
     val sz = length
@@ -125,7 +125,7 @@ public fun String.filter(predicate: (Char) -> Boolean): String {
     return sb.toString()
 }
 
-public fun String.filterNot(predicate: (Char) -> Boolean): String {
+public inline fun String.filterNot(predicate: (Char) -> Boolean): String {
     val sb = StringBuilder()
     var i = 0
     val sz = length
@@ -152,13 +152,12 @@ public inline fun CharSequence.filter(predicate: (Char) -> Boolean): CharSequenc
 public inline fun CharSequence.filterIndexed(predicate: (index: Int, Char) -> Boolean): CharSequence {
     val sb = StringBuilder()
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val c = this[i]
         if (predicate(i, c)) sb.append(c)
         i++
     }
-    return sb.toString()
+    return sb
 }
 
 public inline fun String.filterIndexed(predicate: (index: Int, Char) -> Boolean): String {
@@ -179,8 +178,7 @@ public inline fun <C : Appendable> CharSequence.filterIndexedTo(
     predicate: (index: Int, Char) -> Boolean
 ): C {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val c = this[i]
         if (predicate(i, c)) destination.append(c)
         i++
@@ -191,13 +189,12 @@ public inline fun <C : Appendable> CharSequence.filterIndexedTo(
 public inline fun CharSequence.filterNot(predicate: (Char) -> Boolean): CharSequence {
     val sb = StringBuilder()
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val c = this[i]
         if (!predicate(c)) sb.append(c)
         i++
     }
-    return sb.toString()
+    return sb
 }
 
 @IgnorableReturnValue
@@ -206,8 +203,7 @@ public inline fun <C : Appendable> CharSequence.filterNotTo(
     predicate: (Char) -> Boolean
 ): C {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val c = this[i]
         if (!predicate(c)) destination.append(c)
         i++
@@ -231,21 +227,19 @@ public inline fun <C : Appendable> CharSequence.filterTo(
 }
 
 public inline fun <R> CharSequence.map(transform: (Char) -> R): List<R> {
-    val result = mutableListOf<R>()
+    val result = ArrayList<R>(this.length)
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         result.add(transform(this[i]))
         i++
     }
     return result
 }
 
-public fun <R> CharSequence.mapIndexed(transform: (Int, Char) -> R): List<R> {
-    val result = mutableListOf<R>()
+public inline fun <R> CharSequence.mapIndexed(transform: (index: Int, Char) -> R): List<R> {
+    val result = ArrayList<R>(this.length)
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         result.add(transform(i, this[i]))
         i++
     }
@@ -283,11 +277,10 @@ public inline fun <R, C : MutableCollection<in R>> CharSequence.mapIndexedTo(
     return destination
 }
 
-public fun <R : Any> CharSequence.mapNotNull(transform: (Char) -> R?): List<R> {
+public inline fun <R : Any> CharSequence.mapNotNull(transform: (Char) -> R?): List<R> {
     val result = mutableListOf<R>()
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val transformed = transform(this[i])
         if (transformed != null) result.add(transformed)
         i++
@@ -399,10 +392,9 @@ public inline fun CharSequence.elementAtOrElse(index: Int, defaultValue: (Int) -
 public inline fun CharSequence.elementAtOrNull(index: Int): Char? =
     if (index >= 0 && index < length) get(index) else null
 
-public fun <R : Any> CharSequence.firstNotNullOf(transform: (Char) -> R?): R {
+public inline fun <R : Any> CharSequence.firstNotNullOf(transform: (Char) -> R?): R {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val transformed = transform(this[i])
         if (transformed != null) return transformed
         i++
@@ -426,10 +418,9 @@ public inline fun CharSequence.first(predicate: (Char) -> Boolean): Char {
     throw NoSuchElementException("Char sequence contains no character matching the predicate.")
 }
 
-public fun <R : Any> CharSequence.firstNotNullOfOrNull(transform: (Char) -> R?): R? {
+public inline fun <R : Any> CharSequence.firstNotNullOfOrNull(transform: (Char) -> R?): R? {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val transformed = transform(this[i])
         if (transformed != null) return transformed
         i++
@@ -532,7 +523,19 @@ public inline fun <S : CharSequence> S.onEach(action: (Char) -> Unit): S {
     return this
 }
 
-public fun CharSequence.partition(predicate: (Char) -> Boolean): Pair<String, String> {
+public inline fun CharSequence.partition(predicate: (Char) -> Boolean): Pair<CharSequence, CharSequence> {
+    val matched = StringBuilder()
+    val unmatched = StringBuilder()
+    var i = 0
+    while (i < this.length) {
+        val c = this[i]
+        if (predicate(c)) matched.append(c) else unmatched.append(c)
+        i++
+    }
+    return Pair(matched, unmatched)
+}
+
+public inline fun String.partition(predicate: (Char) -> Boolean): Pair<String, String> {
     val matched = StringBuilder()
     val unmatched = StringBuilder()
     var i = 0

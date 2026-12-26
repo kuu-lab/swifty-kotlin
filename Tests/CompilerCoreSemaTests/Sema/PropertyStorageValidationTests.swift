@@ -187,6 +187,34 @@ struct LateinitIsInitializedLeanTests {
         )
     }
 
+    @Test func rejectsDelegatedLateinitPropertiesButKeepsOrdinaryDelegation() throws {
+        let delegate = """
+        import kotlin.reflect.KProperty
+        class Delegate {
+            operator fun getValue(thisRef: Any?, property: KProperty<*>): String = ""
+            operator fun setValue(thisRef: Any?, property: KProperty<*>, value: String) {}
+        }
+        """
+        _ = try semaContext(from: delegate + """
+
+        lateinit var top: String by Delegate()
+        class Owner {
+            lateinit var item: String by Delegate()
+        }
+        """, expecting: [
+            .error("KSWIFTK-SEMA-LATEINIT", containing: "not allowed on delegated properties", count: 2),
+        ], includeStdlib: false)
+
+        _ = try semaContext(from: delegate + """
+
+        var top: String by Delegate()
+        class Owner {
+            var item: String by Delegate()
+            lateinit var text: String
+        }
+        """, includeStdlib: false)
+    }
+
     @Test func distinguishesValueAndNonLateinitLiteralDiagnostics() throws {
         _ = try semaContext(
             from: """

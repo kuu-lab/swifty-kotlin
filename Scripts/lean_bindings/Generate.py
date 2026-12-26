@@ -29,6 +29,7 @@ SCAN_INPUT_TYPES = ("ByteArray", "Array UInt64", "List Nat")
 # warrants a bulk writer. This is a transport choice, not part of the v1 layout
 # or the operation's hashed signature.
 BULK_WORD_SCAN_OUTPUTS = {
+    "ParserProofs.Runtime.CompactMetadataStrings.run",
     "ParserProofs.Runtime.DeflateHuffman.run",
     "ParserProofs.Runtime.SourceLineStarts.run",
 }
@@ -627,6 +628,7 @@ def lean_word_encode_field(field, typ, idx_at, encode_enums, indent):
 # These scans receive potentially large packed byte arrays (Kotlin metadata
 # and complete source files). Keep the v1 frame and exported keys unchanged.
 BULK_BYTE_SCAN_INPUTS = {
+    "ParserProofs.Runtime.CompactMetadataStrings.run",
     "ParserProofs.Runtime.KotlinMetadataD1Decode.run",
     "ParserProofs.Runtime.SourceLineStarts.run",
 }
@@ -672,6 +674,29 @@ def lean_encode_outputs(fields, index_at, encode_enums, indent):
     return lines, offset
 
 
+def lean_single_row_result(function, outputs, field_assigns, encode_enums, has_array, bulk_array=False):
+    lean = [f"  let result := {function} {{"]
+    lean.extend(f"    {assign}" for assign in field_assigns)
+    lean.append("  }")
+    fixed_out = outputs[:-1] if has_array else outputs
+    encoded, out_offset = lean_encode_outputs(
+        fixed_out, lambda offset: f"({offset} : UInt64)", encode_enums, "  "
+    )
+    lean.extend(encoded)
+    if has_array:
+        afield = lean_ident(outputs[-1][0])
+        lean.append(f"  let outCount := result.{afield}.size")
+        if bulk_array:
+            lean.append(f"  writeWords ctx {out_offset} result.{afield}")
+        else:
+            lean.append("  for j in [0:outCount] do")
+            lean.append(f"    writeWord ctx ({out_offset} + j).toUInt64 (result.{afield}.getD j 0)")
+        lean.append(f"  return (({out_offset} + outCount) : Nat).toUInt64")
+    else:
+        lean.append(f"  return ({out_offset} : UInt64)")
+    return lean
+
+
 def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enums):
     """Single-row word operation whose first input field is a variable-length
     sequence (ByteArray, Array UInt64 or List Nat).
@@ -715,30 +740,14 @@ def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enu
     lean.extend(prelude)
     field_assigns.extend(fixed_assigns)
 
-    lean.append(f"  let result := {function} {{")
-    lean.extend(f"    {assign}" for assign in field_assigns)
-    lean.append("  }")
     array_out = [typ == "Array UInt64" for _, typ in outputs]
     if any(array_out):
         if sum(array_out) != 1 or not array_out[-1]:
             raise ValueError(f"Array UInt64 output must be the only array output and come last in {function}")
-    fixed_out = outputs[:-1] if any(array_out) else outputs
-    encoded, out_offset = lean_encode_outputs(
-        fixed_out, lambda offset: f"({offset} : UInt64)", encode_enums, "  "
+    return lean + lean_single_row_result(
+        function, outputs, field_assigns, encode_enums, any(array_out),
+        bulk_array=function in BULK_WORD_SCAN_OUTPUTS,
     )
-    lean.extend(encoded)
-    if any(array_out):
-        afield = lean_ident(outputs[-1][0])
-        lean.append(f"  let outCount := result.{afield}.size")
-        if function in BULK_WORD_SCAN_OUTPUTS:
-            lean.append(f"  writeWords ctx {out_offset} result.{afield}")
-        else:
-            lean.append("  for j in [0:outCount] do")
-            lean.append(f"    writeWord ctx ({out_offset} + j).toUInt64 (result.{afield}.getD j 0)")
-        lean.append(f"  return (({out_offset} + outCount) : Nat).toUInt64")
-    else:
-        lean.append(f"  return ({out_offset} : UInt64)")
-    return lean
 
 
 LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.JVMAnnotationProxyOrder.run"] = (
@@ -756,7 +765,6 @@ def lean_fixed_variable_operation(function, inputs, outputs, key, decode_enums, 
     array_out = [typ == "Array UInt64" for _, typ in outputs]
     if sum(array_out) != 1 or not array_out[-1]:
         raise ValueError(f"Array UInt64 output must be the only array output and come last in {function}")
-    fixed_out = outputs[:-1]
     lean = [f"@[export kswiftk_typed_op_{key}]",
             f"def op_{key} (ctx : USize) (size : UInt64) : IO UInt64 := do",
             f"  if size.toNat != 1 + {in_words} then return 0xffffffffffffffff"]
@@ -764,19 +772,7 @@ def lean_fixed_variable_operation(function, inputs, outputs, key, decode_enums, 
         inputs, lambda offset: f"(readWord ctx (1 + {offset}).toUInt64)", decode_enums, "  "
     )
     lean.extend(prelude)
-    lean.append(f"  let result := {function} {{")
-    lean.extend(f"    {assign}" for assign in field_assigns)
-    lean.append("  }")
-    encoded, out_offset = lean_encode_outputs(
-        fixed_out, lambda offset: f"({offset} : UInt64)", encode_enums, "  "
-    )
-    lean.extend(encoded)
-    afield = lean_ident(outputs[-1][0])
-    lean.append(f"  let outCount := result.{afield}.size")
-    lean.append("  for j in [0:outCount] do")
-    lean.append(f"    writeWord ctx ({out_offset} + j).toUInt64 (result.{afield}.getD j 0)")
-    lean.append(f"  return (({out_offset} + outCount) : Nat).toUInt64")
-    return lean
+    return lean + lean_single_row_result(function, outputs, field_assigns, encode_enums, True)
 
 
 def lean_operation(function, inputs, outputs, key, decode_enums, encode_enums):
@@ -976,17 +972,30 @@ def swift_records(name, inputs, outputs):
     return swift
 
 
-def swift_scan_operation(name, inputs, outputs, key):
-    fixed = inputs[1:]
-    fixed_in_words = sum(field_word_width(typ) for _, typ in fixed)
-    array_out = [typ == "Array UInt64" for _, typ in outputs]
-    has_array = any(array_out)
+def swift_single_row_operation(name, inputs, outputs, key, fixed, encode, has_array):
     fixed_out = outputs[:-1] if has_array else outputs
     fixed_out_words = sum(field_word_width(typ) for _, typ in fixed_out)
     output_width = fixed_out_words + (1 if has_array else 0)
     swift = swift_records(name, inputs, outputs)
-    if key is None:
-        return swift
+    swift += [f"extension {name}Input: LeanScanRequest {{",
+              f"    static let key: UInt64 = {key}",
+              f"    static let outputWidth = {output_width}",
+              "    func encodeInvocationWords() -> [UInt64] {"] + encode
+    for field, typ in fixed:
+        swift.extend(swift_append_encode_field(field, typ))
+    decode_lines, args = swift_decode_word_fields(outputs, fixed_out_words)
+    swift += ["        return words", "    }",
+              f"    static var fixedOutputWidth: Int {{ {fixed_out_words} }}",
+              f"    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> {name}Result? {{"]
+    swift.extend(decode_lines)
+    swift += [f"        return {name}Result(" + ", ".join(args) + ")", "    }", "}"]
+    return swift
+
+
+def swift_scan_operation(name, inputs, outputs, key):
+    fixed = inputs[1:]
+    fixed_in_words = sum(field_word_width(typ) for _, typ in fixed)
+    has_array = any(typ == "Array UInt64" for _, typ in outputs)
     wordlist = inputs[0][1] != "ByteArray"
     first_field = swift_ident(inputs[0][0])
     if wordlist:
@@ -1013,42 +1022,13 @@ def swift_scan_operation(name, inputs, outputs, key):
                   "            }",
                   "            words.append(word)",
                   "        }"]
-    swift += [f"extension {name}Input: LeanScanRequest {{",
-              f"    static let key: UInt64 = {key}",
-              f"    static let outputWidth = {output_width}",
-              "    func encodeInvocationWords() -> [UInt64] {"] + encode
-    for field, typ in fixed:
-        swift.extend(swift_append_encode_field(field, typ))
-    decode_lines, args = swift_decode_word_fields(outputs, fixed_out_words)
-    swift += ["        return words", "    }",
-              f"    static var fixedOutputWidth: Int {{ {fixed_out_words} }}",
-              f"    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> {name}Result? {{"]
-    swift.extend(decode_lines)
-    swift += [f"        return {name}Result(" + ", ".join(args) + ")", "    }", "}"]
-    return swift
+    return swift_single_row_operation(name, inputs, outputs, key, fixed, encode, has_array)
 
 
 def swift_fixed_variable_operation(name, inputs, outputs, key):
-    fixed_out = outputs[:-1]
-    fixed_out_words = sum(field_word_width(typ) for _, typ in fixed_out)
-    output_width = fixed_out_words + 1
-    swift = swift_records(name, inputs, outputs)
-    if key is None:
-        return swift
-    swift += [f"extension {name}Input: LeanScanRequest {{",
-              f"    static let key: UInt64 = {key}",
-              f"    static let outputWidth = {output_width}",
-              "    func encodeInvocationWords() -> [UInt64] {",
-              "        var words: [UInt64] = [Self.key]"]
-    for field, typ in inputs:
-        swift.extend(swift_append_encode_field(field, typ))
-    decode_lines, args = swift_decode_word_fields(outputs, fixed_out_words)
-    swift += ["        return words", "    }",
-              f"    static var fixedOutputWidth: Int {{ {fixed_out_words} }}",
-              f"    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> {name}Result? {{"]
-    swift.extend(decode_lines)
-    swift += [f"        return {name}Result(" + ", ".join(args) + ")", "    }", "}"]
-    return swift
+    return swift_single_row_operation(
+        name, inputs, outputs, key, inputs, ["        var words: [UInt64] = [Self.key]"], True
+    )
 
 
 # Preserve the shipped raw manifest-resolution word-plan export.
@@ -1065,6 +1045,8 @@ LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.ReifiedTypeTokenCaptureFFI.run"] 
 
 
 def swift_operation(name, inputs, outputs, key):
+    if key is None:
+        return swift_records(name, inputs, outputs)
     if inputs and isinstance(inputs[0][1], str) and inputs[0][1] in SCAN_INPUT_TYPES:
         return swift_scan_operation(name, inputs, outputs, key)
     if any(typ == "Array UInt64" for _, typ in outputs):
@@ -1072,8 +1054,6 @@ def swift_operation(name, inputs, outputs, key):
     ni = sum(field_word_width(typ) for _, typ in inputs)
     no = sum(field_word_width(typ) for _, typ in outputs)
     swift = swift_records(name, inputs, outputs)
-    if key is None:
-        return swift
     swift += [f"extension {name}Input: LeanWordRequest {{",
               f"    static let key: UInt64 = {key}",
               f"    static let inputWidth = {ni}",
