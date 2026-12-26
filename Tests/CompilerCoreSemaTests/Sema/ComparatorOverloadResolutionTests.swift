@@ -10,6 +10,123 @@ import Testing
 /// naturalOrder() / reverseOrder(), nullsFirst() / nullsLast() wrapping.
 @Suite
 struct ComparatorOverloadResolutionTests {
+    @Test func userComparatorLookalikeNamesUseOrdinaryResolution() throws {
+        let ctx = try semaContext(from: """
+        package custom
+        fun compareBy(selector: (Int) -> Int): Int = selector(1)
+        fun compareByDescending(selector: (Int) -> Int): Int = selector(2)
+        fun test(): Int = compareBy { it } + compareByDescending { it }
+        """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let names = KnownCompilerNames(interner: ctx.interner)
+        for name in [names.compareBy, names.compareByDescending] {
+            let call = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+                guard case let .call(callee, _, _, _) = expr,
+                      case let .nameRef(calleeName, _) = ast.arena.expr(callee)
+                else { return false }
+                return calleeName == name
+            })
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(chosen.fqName == [ctx.interner.intern("custom"), name])
+            #expect(sema.bindings.exprType(for: call) == sema.types.intType)
+        }
+    }
+
+
+    private static let comparatorDeclaration = """
+    package kotlin
+    fun interface Comparator<in T> { fun compare(a: T, b: T): Int }
+    """
+
+    private static let reversedDeclaration = """
+    package kotlin.comparisons
+    fun <T> Comparator<T>.reversed(): Comparator<T> = this
+    """
+
+    @Test
+    func reversedUsesOrdinaryGenericReceiverSubstitution() throws {
+        let ctx = makeContextFromSources([
+            Self.comparatorDeclaration, Self.reversedDeclaration,
+            """
+            fun concrete(c: Comparator<String>): Comparator<String> = c.reversed()
+            fun safe(c: Comparator<String>?): Comparator<String>? = c?.reversed()
+            fun <T> generic(c: Comparator<T>): Comparator<T> = c.reversed()
+            """,
+        ], includeStdlib: false)
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let name = ctx.interner.intern("reversed")
+        var count = 0
+        for offset in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(offset))
+            switch ast.arena.expr(id) {
+            case let .memberCall(_, callee, _, _, _)?,
+                 let .safeMemberCall(_, callee, _, _, _)?:
+                guard callee == name else { continue }
+            default: continue
+            }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(chosen.fqName.map(ctx.interner.resolve) == ["kotlin", "comparisons", "reversed"])
+            #expect(binding.substitutedTypeArguments.count == 1)
+            #expect(binding.parameterMapping.isEmpty)
+            count += 1
+        }
+        #expect(count == 3)
+    }
+
+    @Test
+    func reversedRespectsNearerSourceDeclaration() throws {
+        let ctx = makeContextFromSources([
+            Self.comparatorDeclaration, Self.reversedDeclaration,
+            """
+            package user
+            fun Comparator<String>.reversed(): String = "local"
+            fun read(c: Comparator<String>): String = c.reversed()
+            """,
+        ], includeStdlib: false)
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let call = try #require(firstExprID(in: ast) { _, expr in
+            guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
+            return ctx.interner.resolve(callee) == "reversed"
+        })
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(chosen.fqName.map(ctx.interner.resolve) == ["user", "reversed"])
+        #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
+    }
+
+    @Test
+    func reversedCannotRecoverFilePrivatePackageDeclaration() throws {
+        try withTemporaryFiles(contents: [
+            Self.comparatorDeclaration,
+            Self.reversedDeclaration.replacingOccurrences(of: "fun <T>", with: "private fun <T>") + """
+
+            fun owner(c: Comparator<String>): Comparator<String> = c.reversed()
+            """,
+            """
+            package reader
+            fun read(c: Comparator<String>): Comparator<String> = c.reversed()
+            """,
+        ]) { paths in
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
+            try? runSema(ctx)
+            let ownerErrors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
+            let readerErrors = diagnosticsForPath(paths[2], in: ctx).filter { $0.severity == .error }
+            #expect(ownerErrors.isEmpty)
+            #expect(readerErrors.count == 1)
+            #expect(readerErrors.contains {
+                $0.code == "KSWIFTK-SEMA-0024" && $0.message.contains("reversed")
+            })
+        }
+    }
 
     // MARK: - Helpers
 
@@ -681,6 +798,91 @@ struct ComparatorOverloadResolutionTests {
         #expect(errors.isEmpty, "Expected implicit `it` to resolve in both lambdas, got: \(errors)")
     }
 
+    @Test func conditionalComparatorSelectorsUseTheExtensionReceiverType() throws {
+        let source = """
+        class ConditionalComparatorRow(val rank: Int)
+
+        fun <T> Array<out T>.sortUsing(comparator: Comparator<in T>): List<T> =
+            sortedWith(comparator)
+        fun Array<ConditionalComparatorRow>.sortUsing(label: String): String = label
+
+        fun sample(rows: Array<ConditionalComparatorRow>, ascending: Boolean): List<ConditionalComparatorRow> {
+            val label: String = rows.sortUsing("user")
+            return rows.sortUsing(
+                if (ascending) compareBy { it.rank } else compareByDescending { it.rank }
+            )
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        #expect(ctx.errorDiagnostics.isEmpty)
+
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let rowType = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("ConditionalComparatorRow")]))
+        let implicitIt = ctx.interner.intern("it")
+        var selectorReceivers: [TypeID] = []
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            let id = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .nameRef(name, _) = expr,
+                  name == implicitIt
+            else { continue }
+            selectorReceivers.append(try #require(sema.bindings.exprType(for: id)))
+        }
+
+        #expect(selectorReceivers.count == 2)
+        for receiver in selectorReceivers {
+            guard case let .classType(type) = sema.types.kind(of: receiver) else {
+                Issue.record("Expected the selector receiver to be a concrete row type")
+                continue
+            }
+            #expect(type.classSymbol == rowType)
+        }
+    }
+
+    @Test func arraySortedWithUsesTheDeclaredComparatorAndUserOverload() throws {
+        let source = """
+        class ArraySortedWithRow(val rank: Int)
+
+        fun Array<ArraySortedWithRow>.sortedWith(label: String): String = label
+
+        fun sample(rows: Array<ArraySortedWithRow>, ascending: Boolean): List<ArraySortedWithRow> {
+            val label: String = rows.sortedWith("user")
+            return rows.sortedWith(
+                if (ascending) compareBy { it.rank } else compareByDescending { it.rank }
+            )
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let name = ctx.interner.intern("sortedWith")
+        let conditionalCall = try #require(firstExprID(in: ast) { id, expr in
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .memberCall(_, callee, _, args, _) = expr,
+                  callee == name, let argument = args.first
+            else { return false }
+            if case .ifExpr = ast.arena.expr(argument.expr) { return true }
+            return false
+        })
+        let bundledCallee = try #require(sema.bindings.callBindings[conditionalCall]?.chosenCallee)
+        let collections = [ctx.interner.intern("kotlin"), ctx.interner.intern("collections"), name]
+        #expect(sema.symbols.symbol(bundledCallee)?.fqName == collections)
+        #expect(sema.symbols.isSourceBackedSymbol(bundledCallee))
+
+        let stringCall = try #require(firstExprID(in: ast) { id, expr in
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .memberCall(_, callee, _, args, _) = expr,
+                  callee == name, let argument = args.first
+            else { return false }
+            if case .stringLiteral = ast.arena.expr(argument.expr) { return true }
+            return false
+        })
+        let userCallee = try #require(sema.bindings.callBindings[stringCall]?.chosenCallee)
+        #expect(sema.symbols.symbol(userCallee)?.fqName == [name])
+        #expect(sema.bindings.exprType(for: stringCall) == sema.types.stringType)
+    }
+
     @Test func compareValuesByTrailingSelectorInfersInputFromComparedValues() throws {
         let source = """
         fun main() {
@@ -759,5 +961,111 @@ struct ComparatorOverloadResolutionTests {
         }
         #expect(functionType.params == [sema.types.intType])
     }
+
+    private static let comparatorObjectNominalSource = """
+    package kotlin
+    fun interface Comparator<in T> { fun compare(a: T, b: T): Int }
+    """
+
+    private static let comparatorObjectCompositionSource = """
+    package kotlin.comparisons
+    fun <T> Comparator<T>.thenDescending(comparator: (T, T) -> Int): Comparator<T> = this
+    infix fun <T> Comparator<T>.then(comparator: Comparator<in T>): Comparator<T> = this
+    infix fun <T> Comparator<T>.thenDescending(comparator: Comparator<in T>): Comparator<T> = this
+    """
+
+    @Test
+    func comparatorObjectCompositionUsesOrdinaryOverloads() throws {
+        let ctx = makeContextFromSources([
+            Self.comparatorObjectNominalSource, Self.comparatorObjectCompositionSource,
+            """
+            fun named(c: Comparator<String>, d: Comparator<Any>): Comparator<String> = c.then(comparator = d)
+            fun namedDesc(c: Comparator<String>, d: Comparator<Any>): Comparator<String> = c.thenDescending(comparator = d)
+            fun infixCall(c: Comparator<String>, d: Comparator<Any>): Comparator<String> = c then d
+            fun infixDesc(c: Comparator<String>, d: Comparator<Any>): Comparator<String> = c thenDescending d
+            fun safe(c: Comparator<String>?, d: Comparator<Any>): Comparator<String>? = c?.then(d)
+            fun safeDesc(c: Comparator<String>?, d: Comparator<Any>): Comparator<String>? = c?.thenDescending(d)
+            fun <T> generic(c: Comparator<T>, d: Comparator<T>): Comparator<T> = c.then(d)
+            fun <T> genericDesc(c: Comparator<T>, d: Comparator<T>): Comparator<T> = c.thenDescending(d)
+            fun stored(c: Comparator<String>, f: (String, String) -> Int): Comparator<String> = c.thenDescending(f)
+            fun direct(c: Comparator<String>): Comparator<String> = c.thenDescending { a, b -> 0 }
+            """,
+        ], includeStdlib: false)
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        var objectCount = 0
+        var callbackCount = 0
+        for binding in sema.bindings.callBindings.values {
+            guard let chosen = sema.symbols.symbol(binding.chosenCallee) else { continue }
+            let fqName = chosen.fqName.map(ctx.interner.resolve)
+            guard fqName == ["kotlin", "comparisons", "then"] || fqName == ["kotlin", "comparisons", "thenDescending"] else { continue }
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            let parameter = try #require(signature.parameterTypes.first)
+            switch sema.types.kind(of: parameter) {
+            case .classType:
+                #expect(binding.substitutedTypeArguments.count == 1)
+                #expect(binding.parameterMapping == [0: 0])
+                objectCount += 1
+            case .functionType:
+                #expect(fqName.last == "thenDescending")
+                #expect(binding.parameterMapping == [0: 0])
+                callbackCount += 1
+            default:
+                Issue.record("Expected comparator object or callback declaration")
+            }
+        }
+        #expect(objectCount == 8)
+        #expect(callbackCount == 2)
+    }
+
+    @Test
+    func comparatorObjectCompositionRespectsLexicalPrecedence() throws {
+        let ctx = makeContextFromSources([
+            Self.comparatorObjectNominalSource, Self.comparatorObjectCompositionSource,
+            """
+            package client
+            fun Comparator<String>.then(comparator: Comparator<Any>): String = "then"
+            fun Comparator<String>.thenDescending(comparator: Comparator<Any>): String = "descending"
+            fun local(c: Comparator<String>, d: Comparator<Any>): String = c.then(d)
+            fun localDesc(c: Comparator<String>, d: Comparator<Any>): String = c.thenDescending(d)
+            """,
+        ], includeStdlib: false)
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let names = sema.bindings.callBindings.values.compactMap { binding in
+            sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve)
+        }.filter { $0 == ["client", "then"] || $0 == ["client", "thenDescending"] }
+        #expect(names.count == 2)
+        #expect(names.contains(["client", "then"]))
+        #expect(names.contains(["client", "thenDescending"]))
+    }
+
+    @Test
+    func comparatorObjectCompositionCannotRecoverPrivatePackageDeclarations() throws {
+        let owner = Self.comparatorObjectCompositionSource
+            .replacingOccurrences(of: "infix fun", with: "private infix fun")
+            .replacingOccurrences(of: "\nfun <T>", with: "\nprivate fun <T>")
+        try withTemporaryFiles(contents: [
+            Self.comparatorObjectNominalSource,
+            owner,
+            """
+            fun read(c: Comparator<String>, d: Comparator<Any>): Comparator<String> = c.then(d)
+            fun readDesc(c: Comparator<String>, d: Comparator<Any>): Comparator<String> = c.thenDescending(d)
+            """,
+        ]) { paths in
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
+            try? runSema(ctx)
+            let ownerErrors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
+            let readerErrors = diagnosticsForPath(paths[2], in: ctx).filter { $0.severity == .error }
+            #expect(ownerErrors.isEmpty)
+            #expect(readerErrors.count == 2)
+            #expect(readerErrors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" })
+            #expect(readerErrors.contains { $0.message.contains("'then'") })
+            #expect(readerErrors.contains { $0.message.contains("'thenDescending'") })
+        }
+    }
+
 }
 #endif

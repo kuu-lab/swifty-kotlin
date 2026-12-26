@@ -74,41 +74,6 @@ extension DataFlowSemaPhase {
         )))
     }
 
-    func syntheticThrowableType(
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> TypeID {
-        let kotlinPkg = ensurePackage(
-            path: ["kotlin"],
-            symbols: symbols,
-            interner: interner
-        )
-        let throwableName = interner.intern("Throwable")
-        let throwableFQName = kotlinPkg + [throwableName]
-        let throwableSymbol: SymbolID
-        if let existing = symbols.lookup(fqName: throwableFQName) {
-            throwableSymbol = existing
-        } else {
-            throwableSymbol = symbols.define(
-                kind: .class,
-                name: throwableName,
-                fqName: throwableFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            if let kotlinPkgSymbol = symbols.lookup(fqName: kotlinPkg) {
-                symbols.setParentSymbol(kotlinPkgSymbol, for: throwableSymbol)
-            }
-        }
-        return types.make(.classType(ClassType(
-            classSymbol: throwableSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-    }
-
     func registerSyntheticCInteropTypeAlias(
         named aliasName: String,
         in packageFQName: [InternedString],

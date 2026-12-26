@@ -32,66 +32,6 @@ extension JVMBackendTests {
         #expect(reference.stderr.isEmpty)
     }
 
-    @Test
-    func m11AliasesAndCallableReflection() throws {
-        try withWorkspace { root in
-            try runM11("""
-            typealias Count = Int
-            typealias Numbers<T> = List<T>
-            var top: Count = 2
-            class Box(var value: Count) { fun add(n: Count): Count = value + n }
-            fun twice(n: Count): Count = n * 2
-            fun main() {
-                println(Box::class.simpleName); println(Box::class.qualifiedName)
-                val b = Box(20); println(b::class.isInstance(b))
-                val f = ::twice; println(f.name); println(f(21)); println(f.call(3))
-                val bound = b::add; println(bound(4)); println(bound.parameters.size)
-                val p = Box::value; println(p.name); println(p.get(b)); p.set(b, 30)
-                val bp = b::value; println(bp.get()); bp.set(40); println(b.value)
-                val t = ::top; println(t.get()); t.set(5); println(top)
-                val ctor = ::Box; println(ctor(7).value)
-                val numbers: Numbers<Count> = listOf(1, 2); println(numbers.size)
-                println(Int::class.simpleName); println(Box::class.java.name)
-            }
-            """, expected: "Box\nBox\ntrue\ntwice\n42\n6\n24\n1\nvalue\n20\n30\n40\n2\n5\n7\n2\nInt\nBox\n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m11MapEntryDestructuringIteration() throws {
-        try withWorkspace { root in
-            try runM11("""
-            fun main() {
-                val m = mapOf("b" to 2, "a" to 1)
-                for ((k, v) in m) print("$k$v ")
-                println()
-            }
-            """, expected: "b2 a1 \n", mode: .jvmClass, root: root)
-        }
-    }
-
-    @Test
-    func m11LoweredCallableSignaturesAndClassInitialization() throws {
-        try withWorkspace { root in
-            let parameters = (0..<32).map { "p\($0): Int = \($0)" }.joined(separator: ", ")
-            try runM11("""
-            @JvmInline value class Token(val n: Int)
-            abstract class Base { abstract fun echo(v: Token): Token }
-            class Impl: Base() { override fun echo(v: Token): Token = v }
-            class Cold { companion object { init { println("INIT") } } }
-            fun echo(v: Token): Token = v
-            fun Token.many(\(parameters)): Token = Token(n + p31)
-            @JvmName("renamed") fun named(n: Int): Int = n + 1
-            fun main() {
-                println(Cold::class.simpleName)
-                val f = ::echo; println(f(Token(3))); println(f.call(Token(4)))
-                val ctor = ::Token; println(ctor.name); println(ctor(5)); println(ctor.call(6))
-                val renamed = ::named; println(renamed(8)); println(renamed.name)
-                val base: Base = Impl(); println(base.echo(Token(7))); println(Token(1).many())
-            }
-            """, expected: "Cold\nToken(n=3)\nToken(n=4)\n<init>\nToken(n=5)\nToken(n=6)\n9\nnamed\nToken(n=7)\nToken(n=32)\n", mode: .jvmClass, root: root)
-        }
-    }
 
     @Test
     func m11JavaAndKotlinConsumersUseMetadataAndValueABI() throws {

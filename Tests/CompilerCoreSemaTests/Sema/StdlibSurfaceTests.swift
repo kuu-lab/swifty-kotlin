@@ -333,19 +333,10 @@ struct StdlibSurfaceSpecTests {
     @Test func testCollectionHOFSpecContainsV1Surface() {
         let expected: Set<SpecKey> = [
             list("forEach", 1),
-            list("firstNotNullOf", 1),
-            list("firstNotNullOfOrNull", 1),
-            list("maxOfOrNull", 1),
 
             // Map and Set HOFs are source-backed and intentionally have no
             // runtime surface-spec entries.
             // `intersect` is a Collection/Iterable operation, not a Sequence one.
-            sequence("map", 1),
-            sequence("filter", 1),
-            sequence("filterNot", 1),
-            sequence("mapNotNull", 1),
-            sequence("flatMap", 1),
-            sequence("flatMapIndexed", 1),
             sequence("plus", 1),
             sequence("plusElement", 1),
             sequence("contains", 1),
@@ -358,7 +349,6 @@ struct StdlibSurfaceSpecTests {
             sequence("elementAt", 1),
             sequence("elementAtOrElse", 2),
             sequence("none", 0),
-            sequence("none", 1),
             sequence("first", 0),
             sequence("firstOrNull", 0),
             sequence("minOrNull", 0),
@@ -366,10 +356,6 @@ struct StdlibSurfaceSpecTests {
             sequence("maxOrNull", 0),
             sequence("indexOfFirst", 1),
             sequence("min", 0),
-            sequence("onEach", 1),
-            sequence("onEachIndexed", 1),
-            sequence("mapIndexed", 1),
-            sequence("filterIndexed", 1),
             sequence("filterNotNull", 0),
             sequence("requireNoNulls", 0),
             sequence("minus", 1),
@@ -382,41 +368,49 @@ struct StdlibSurfaceSpecTests {
         )
     }
 
-    @Test func testCollectionHOFSpecRuntimeLinksMatchRegisteredSyntheticMembers() throws {
+    @Test func testSequenceShuffledSourceOverloadsPreserveLegacyABIContracts() throws {
         let ctx = try semaContext(from: "fun noop() {}", includeStdlib: true)
         let sema = try #require(ctx.sema)
+        let memberFQName = ["kotlin", "sequences", "Sequence", "shuffled"].map(ctx.interner.intern)
+        let extensionFQName = ["kotlin", "sequences", "shuffled"].map(ctx.interner.intern)
+        #expect(sema.symbols.lookupAll(fqName: memberFQName).isEmpty)
 
-        let cases: [(ownerKind: StdlibSurfaceOwnerKind, ownerFQName: [String], memberName: String, arity: Int)] = [
-            // Source-backed members (ListHOF.kt / Sequence*.kt) have no
-            // synthetic runtime-bridge stub; remaining entries are still
-            // synthetically registered with their runtime links.
-            // KSP-435 migrated Iterable.firstNotNullOf to bundled Kotlin
-            // source, so it no longer registers a synthetic bridge member.
-            // KSP-1344 migrated the Sequence firstNotNullOf family to
-            // bundled Kotlin source as well.
-            // KSP-632 migrated Iterable.sumBy to bundled Kotlin source too.
-            (.sequence, ["kotlin", "sequences", "Sequence"], "shuffled", 0),
-            (.sequence, ["kotlin", "sequences", "Sequence"], "shuffled", 1),
-        ]
-
-        for testCase in cases {
-            let spec = try #require(
-                StdlibSurfaceSpec.collectionHOFMember(
-                    ownerKind: testCase.ownerKind,
-                    memberName: testCase.memberName,
-                    arity: testCase.arity
-                ),
-                "Expected spec for \(testCase.ownerKind.rawValue).\(testCase.memberName)/\(testCase.arity)"
-            )
-            let fqName = (testCase.ownerFQName + [testCase.memberName]).map { ctx.interner.intern($0) }
-            let links = Set(
-                sema.symbols.lookupAll(fqName: fqName)
-                    .compactMap { sema.symbols.externalLinkName(for: $0) }
-            )
-            #expect(
-                links.contains(spec.runtimeLinkName),
-                "Expected \(testCase.memberName) to register \(spec.runtimeLinkName), got \(links)"
-            )
+        let declarations = sema.symbols.lookupAll(fqName: extensionFQName)
+        #expect(declarations.count == 2)
+        let runtimeSpecs = Dictionary(uniqueKeysWithValues: RuntimeABISpec.allFunctions.map { ($0.name, $0) })
+        for arity in 0...1 {
+            let spec = try #require(StdlibSurfaceSpec.collectionHOFMember(
+                ownerKind: .sequence, memberName: "shuffled", arity: arity
+            ))
+            let declaration = try #require(declarations.first {
+                sema.symbols.functionSignature(for: $0)?.parameterTypes.count == arity
+            })
+            #expect(sema.symbols.isSourceBackedSymbol(declaration))
+            #expect(!sema.symbols.isSyntheticStubSymbol(declaration))
+            #expect(sema.symbols.externalLinkName(for: declaration) != spec.runtimeLinkName)
+            let signature = try #require(sema.symbols.functionSignature(for: declaration))
+            let receiver = try #require(signature.receiverType)
+            guard case let .classType(receiverClass) = sema.types.kind(of: receiver) else {
+                Issue.record("Expected a nominal Sequence receiver")
+                continue
+            }
+            let owner = try #require(sema.symbols.symbol(receiverClass.classSymbol))
+            #expect(owner.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", "Sequence"])
+            if arity == 1 {
+                guard case let .classType(randomClass) = sema.types.kind(of: signature.parameterTypes[0]) else {
+                    Issue.record("Expected a nominal Random parameter")
+                    continue
+                }
+                let random = try #require(sema.symbols.symbol(randomClass.classSymbol))
+                #expect(random.fqName.map(ctx.interner.resolve) == ["kotlin", "random", "Random"])
+            }
+            // The old runtime path is still available to the stdlib-free
+            // bootstrap, but no longer owns the public source declaration.
+            let runtime = try #require(runtimeSpecs[spec.runtimeLinkName])
+            #expect(runtime.parameters.count == arity + 1)
+            #expect(runtime.parameters.allSatisfy { $0.type == .intptr })
+            #expect(runtime.returnType == .intptr)
+            #expect(!runtime.isThrowing)
         }
     }
 
@@ -443,7 +437,7 @@ struct StdlibSurfaceSpecTests {
         }
 
         fun sequenceFirstNotNullOfSpec(values: Sequence<Int>): String {
-            return values.firstNotNullOf<String> { value -> if (value == 2) "two" else null }
+            return values.firstNotNullOf<Int, String> { value -> if (value == 2) "two" else null }
         }
         """
 

@@ -23,6 +23,9 @@ open class BaseScope: Scope {
     public let parent: Scope?
     private let symbols: SymbolTable
     private var locals: [InternedString: [SymbolID]] = [:]
+    // Raw local name lookups can be memoized only while this binding list
+    // remains unchanged. The parent chain is stamped separately by the caller.
+    private(set) var localLookupVersion: UInt64 = 0
     private var localValueOrClassifierDeclarations: [InternedString: Set<ExprID>] = [:]
     private var localTypeParameterSymbols: Set<SymbolID> = []
 
@@ -55,6 +58,18 @@ open class BaseScope: Scope {
             merged.append(symbol)
         }
         return merged
+    }
+
+    /// The local-only lookup prefix of a known scope class. Deferred package
+    /// and member scopes already validate their own dependency versions;
+    /// an outer memo must not bypass those checks. Unknown subclasses may
+    /// override lookup or supply additional candidates, so decline caching.
+    func cacheableLocalCandidates(for name: InternedString) -> [SymbolID]? {
+        guard type(of: self) == BaseScope.self || type(of: self) == ImportScope.self
+            || self is FileScope || self is PackageScope || self is ExplicitImportScope
+            || self is FunctionScope || self is BlockScope
+        else { return nil }
+        return locals[name] ?? []
     }
 
     open func lookup(_ name: InternedString) -> [SymbolID] {
@@ -169,8 +184,9 @@ open class BaseScope: Scope {
         var bucket = locals[symbol.name, default: []]
         if !bucket.contains(sym) {
             bucket.append(sym)
+            locals[symbol.name] = bucket
+            localLookupVersion &+= 1
         }
-        locals[symbol.name] = bucket
         if symbol.kind == .typeParameter {
             localTypeParameterSymbols.insert(sym)
         }
@@ -192,8 +208,9 @@ open class BaseScope: Scope {
         var bucket = locals[asName, default: []]
         if !bucket.contains(sym) {
             bucket.append(sym)
+            locals[asName] = bucket
+            localLookupVersion &+= 1
         }
-        locals[asName] = bucket
         if symbols.symbol(sym)?.kind == .typeParameter {
             localTypeParameterSymbols.insert(sym)
         }

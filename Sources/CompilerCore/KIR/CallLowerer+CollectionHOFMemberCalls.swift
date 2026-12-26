@@ -93,33 +93,19 @@ extension CallLowerer {
                 continue
             }
 
-            let fnPtrExpr = arena.appendExpr(
-                .symbolRef(callableInfo.symbol),
-                type: arena.exprType(loweredArgID) ?? sema.types.anyType
-            )
-            instructions.append(.constValue(result: fnPtrExpr, value: .symbolRef(callableInfo.symbol)))
-            driver.ctx.registerCallableValue(
-                fnPtrExpr,
-                symbol: callableInfo.symbol,
-                callee: callableInfo.callee,
-                captureArguments: callableInfo.captureArguments,
-                hasClosureParam: callableInfo.hasClosureParam
+            let fnPtrExpr = emitRegisteredCallableRef(
+                callableInfo, type: arena.exprType(loweredArgID) ?? sema.types.anyType,
+                arena: arena, instructions: &instructions
             )
             finalArgs.append(fnPtrExpr)
-            let boxedCaptureArguments = makeBoxedCallableCaptureArguments(
+            let closureRaw = makeClosureRawOrBoxedArgument(
                 callableInfo: callableInfo,
                 sema: sema,
                 arena: arena,
                 interner: interner,
                 instructions: &instructions
             )
-            if let boxedCaptureArgument = boxedCaptureArguments.first {
-                finalArgs.append(boxedCaptureArgument)
-            } else {
-                let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                finalArgs.append(zeroExpr)
-            }
+            finalArgs.append(closureRaw)
         }
 
         return finalArgs
@@ -161,68 +147,5 @@ extension CallLowerer {
             arena: arena,
             instructions: &instructions
         )
-    }
-
-    func adaptComparatorBackedCollectionArguments(
-        loweredCallee: InternedString,
-        finalArguments: [KIRExprID],
-        sourceArgExprs: [ExprID],
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) -> [KIRExprID] {
-        let comparatorOnlyCallees: Set<InternedString> = [
-            interner.intern("kk_list_maxWith"),
-            interner.intern("kk_list_maxWithOrNull"),
-            interner.intern("kk_list_minWith"),
-            interner.intern("kk_list_minWithOrNull"),
-        ]
-        if comparatorOnlyCallees.contains(loweredCallee),
-           finalArguments.count == 2
-        {
-            let comparatorArgs = makeComparatorObjectArgumentPair(
-                loweredComparatorID: finalArguments[1],
-                sema: sema,
-                arena: arena,
-                instructions: &instructions
-            )
-            return [finalArguments[0]] + comparatorArgs
-        }
-
-        let comparatorSelectorCallees: Set<InternedString> = [
-            interner.intern("kk_list_maxOfWith"),
-            interner.intern("kk_list_maxOfWithOrNull"),
-            interner.intern("kk_list_minOfWith"),
-            interner.intern("kk_list_minOfWithOrNull"),
-        ]
-        if comparatorSelectorCallees.contains(loweredCallee),
-           sourceArgExprs.count == 2
-        {
-            let hasReceiver = finalArguments.count >= 4
-            let receiverArg = hasReceiver ? finalArguments[0] : nil
-            let comparatorIndex = hasReceiver ? 1 : 0
-            let selectorStartIndex = hasReceiver ? 2 : 1
-            let comparatorArgs = makeComparatorObjectArgumentPair(
-                loweredComparatorID: finalArguments[comparatorIndex],
-                sema: sema,
-                arena: arena,
-                instructions: &instructions
-            )
-            guard finalArguments.count >= selectorStartIndex + 2
-            else {
-                return finalArguments
-            }
-
-            var adapted: [KIRExprID] = []
-            if let receiverArg {
-                adapted.append(receiverArg)
-            }
-            adapted.append(contentsOf: comparatorArgs)
-            adapted.append(contentsOf: finalArguments[selectorStartIndex...])
-            return adapted
-        }
-
-        return finalArguments
     }
 }

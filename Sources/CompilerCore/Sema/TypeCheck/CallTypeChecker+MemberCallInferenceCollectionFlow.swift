@@ -1,6 +1,43 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker {
+    /// A receiver marked as a collection can still have a type-parameter
+    /// upper bound. Do not let legacy aggregate inference erase a closed
+    /// extension receiver's type arguments before ordinary overload resolution.
+    func boundedCollectionExtensionLookupType(
+        _ request: MemberCallInferenceRequest,
+        receiverType: TypeID
+    ) -> TypeID? {
+        guard request.args.isEmpty, request.explicitTypeArgs.isEmpty,
+              request.ctx.builderInference == nil,
+              request.knownNames.collectionHOFNames.contains(request.calleeName),
+              case .typeParam = request.sema.types.kind(of: request.sema.types.makeNonNullable(receiverType))
+        else { return nil }
+        return request.safeCall ? request.sema.types.makeNonNullable(receiverType) : receiverType
+    }
+
+    func isClosedBoundedCollectionExtension(
+        _ candidate: SymbolID,
+        receiverType: TypeID,
+        request: MemberCallInferenceRequest
+    ) -> Bool {
+        let sema = request.sema
+        guard let symbol = sema.symbols.symbol(candidate),
+              symbol.kind == .function,
+              !symbol.flags.contains(.synthetic) || sema.symbols.isSourceBackedSymbol(candidate),
+              !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
+              request.ctx.visibilityChecker.isAccessible(
+                  symbol, fromFile: request.ctx.currentFileID, enclosingClass: request.ctx.enclosingClassSymbol
+              ),
+              let signature = sema.symbols.functionSignature(for: candidate),
+              signature.typeParameterSymbols.isEmpty,
+              signature.parameterTypes.isEmpty,
+              signature.contextReceiverTypes.isEmpty,
+              let declaredReceiver = signature.receiverType
+        else { return false }
+        return sema.types.isSubtype(receiverType, declaredReceiver)
+    }
+
     func tryInferMemberCallCollectionFlowSpecials(
         _ request: MemberCallInferenceRequest,
         receiverType: TypeID,
@@ -13,6 +50,12 @@ extension CallTypeChecker {
         // property applies regular resolution still binds the function so
         // enforceFunctionInvocationSyntax reports SEMA-0309 (KUU-4387).
         if request.args.isEmpty, !request.ast.arena.isExplicitCall(request.id) {
+            return nil
+        }
+        if prefersDeclaredSort(
+            named: request.calleeName, receiverID: request.receiverID, receiverType: receiverType,
+            ctx: request.ctx, locals: locals
+        ) {
             return nil
         }
         // Primitive-array source members are bundled Kotlin extensions, not collection or
@@ -60,16 +103,6 @@ extension CallTypeChecker {
         } else {
             false
         }
-        if isFlowReceiver, request.calleeName == request.interner.intern("collect") {
-            let flowPackage = [request.interner.intern("kotlinx"), request.interner.intern("coroutines"), request.interner.intern("flow")]
-            if request.sema.bundledIndex.contains(
-                ownerFQName: flowPackage + [request.interner.intern("Flow")], name: request.calleeName, arity: request.args.count
-            ) || request.sema.symbols.lookupAll(fqName: flowPackage + [request.calleeName]).contains(where: {
-                request.sema.symbols.isSourceBackedSymbol($0)
-            }) {
-                return nil
-            }
-        }
         let flowElementType: TypeID = if let firstArg = receiverFlowClassType?.args.first {
             switch firstArg {
             case let .invariant(t), let .out(t), let .in(t):
@@ -87,7 +120,6 @@ extension CallTypeChecker {
         } else {
             request.sema.types.anyType
         }
-        let isFlowHOF = isFlowReceiver && request.knownNames.flowHOFNames.contains(request.calleeName)
         let receiverClassifier = ReceiverClassifier(sema: request.sema, interner: request.interner)
         let receiverClassification = receiverClassifier.classify(
             receiverID: request.receiverID,
@@ -130,13 +162,14 @@ extension CallTypeChecker {
             interner: request.interner
         ) != nil
         let isActiveCollectionHOFName: Bool = {
-            guard request.knownNames.collectionHOFNames.contains(request.calleeName),
-                  request.calleeName != request.knownNames.zip
-            else { return false }
+            guard request.knownNames.collectionHOFNames.contains(request.calleeName) else { return false }
             if !isMutableListReceiver, request.knownNames.mutableListOnlyCollectionHOFNames.contains(request.calleeName) {
                 return false
             }
             if !isSequenceReceiver {
+                if request.knownNames.collectionSpecificMembers.contains(request.calleeName) {
+                    return false
+                }
                 if request.calleeName == request.knownNames.flatMapIndexed,
                    (!isIterableReceiver
                        || receiverClassification.isListReceiver
@@ -249,14 +282,6 @@ extension CallTypeChecker {
         {
             return nil
         }
-        if calleeStr == "subList",
-           let listOwner = request.sema.symbols.lookupNominal(fqName: request.knownNames.kotlinCollectionsListFQName),
-           driver.helpers.allNominalSymbols(of: receiverType, types: request.sema.types, symbols: request.sema.symbols).contains(where: {
-               request.sema.types.isNominalSubtypeSymbol($0, of: listOwner)
-           })
-        {
-            return nil
-        }
         if request.knownNames.iterableMaxFamilyNames.contains(request.calleeName),
            (isCollectionReceiver || isIterableReceiver),
            !isSequenceReceiver,
@@ -268,21 +293,17 @@ extension CallTypeChecker {
             return nil
         }
         let isIterableFilterFamilyHOF = [
-            "filterIndexedTo", "filterIsInstanceTo",
-            "filterNotNullTo", "filterNotTo", "filterTo",
+            "filterIndexedTo",
+            "filterNotTo", "filterTo",
         ].contains(calleeStr)
-            && (!isMapReceiver || request.knownNames.mapFilterFamilyHOFNames.contains(request.calleeName))
+            && !isMapReceiver
         let isCollectionHOF = (isActiveCollectionHOFName || isIterableFilterFamilyHOF)
             && (isCollectionReceiver
                 || isSequenceReceiver
                 || (isIterableFilterFamilyHOF && isIterableReceiver)
-                || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference)
-                || (calleeStr == "asSequence" && isIterableReceiver)
-                || ((calleeStr == "runningReduce" || calleeStr == "runningReduceIndexed") && isIterableReceiver))
+                || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference))
             && !(isArrayReceiver && calleeStr == "map")
             && progressionExtremumSourceLookupType(request, receiverType: receiverType) == nil
-            && !(calleeStr == "binarySearch"
-                && isArrayReceiver)
             // KUU-1432: every destination HOF takes exactly two arguments
             // (destination + lambda). The destination arm below only handles
             // the arity-2 shape, so a call at any other arity fell through to
@@ -293,15 +314,41 @@ extension CallTypeChecker {
             // parameter" rejection.
             && !(request.knownNames.destinationCollectionHOFs.contains(request.calleeName) && request.args.count != 2)
 
+        if isCollectionHOF,
+           let lookupType = boundedCollectionExtensionLookupType(request, receiverType: receiverType)
+        {
+            let candidates = collectExtensionCallCandidates(
+                named: request.calleeName,
+                memberLookupType: lookupType,
+                isSuperCall: false,
+                supertypeSymbols: [],
+                ctx: request.ctx,
+                locals: locals,
+                sema: request.sema,
+                interner: request.interner,
+                callShapeMatches: { candidate in
+                    self.isClosedBoundedCollectionExtension(candidate, receiverType: lookupType, request: request)
+                }
+            )
+            if candidates.contains(where: {
+                isClosedBoundedCollectionExtension($0, receiverType: lookupType, request: request)
+            }) {
+                return nil
+            }
+        }
+
         let isSourceBackedGenericOnEach = !isSequenceReceiver
             && !isArrayReceiver
             && !isListReceiver
             && !isStringReceiver
             && (isCollectionReceiver || isIterableReceiver || isMapReceiver)
             && (calleeStr == "onEach" || calleeStr == "onEachIndexed")
-        let isIterableDropFamily = !isSequenceReceiver
-            && (calleeStr == "drop" || calleeStr == "dropWhile")
-            && (isCollectionReceiver || isIterableReceiver)
+        if isCollectionHOF, hasApplicableScopedCollectionExtension(
+            callID: request.id, named: request.calleeName, args: request.args, receiverType: receiverType,
+            safeCall: request.safeCall, ctx: request.ctx, locals: locals
+        ) {
+            return nil
+        }
         let flow = MemberCallCollectionFlowContext(
             checker: self,
             driver: driver,
@@ -324,33 +371,14 @@ extension CallTypeChecker {
             calleeStr: calleeStr,
             isIterableFilterFamilyHOF: isIterableFilterFamilyHOF,
             isCollectionHOF: isCollectionHOF,
-            isSourceBackedGenericOnEach: isSourceBackedGenericOnEach,
-            isIterableDropFamily: isIterableDropFamily
+            isSourceBackedGenericOnEach: isSourceBackedGenericOnEach
         )
 
-        if let inferredType = flow.inferIterableDropFamilySpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
-        if let inferredType = flow.inferIterableElementFamilySpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
-
-        if let mapIteratorType = flow.bindBundledMapIteratorSourceFunction() {
-            request.sema.bindings.bindExprType(request.id, type: mapIteratorType)
-            return mapIteratorType
-        }
-
         if let inferredType = flow.inferMutableListMemberSpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
-        if let inferredType = flow.inferAsFlowMemberSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferZipMemberSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferToCollectionSpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
-        if let inferredType = flow.inferFilterIsInstanceToSpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
-        if let inferredType = flow.inferFilterNotNullToSpecial(locals: &locals) { return inferredType }
-        if flow.didReturnNil { return nil }
-        if let inferredType = flow.inferBinarySearchLambdaSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
         if let inferredType = flow.inferGenericOnEachSpecial(locals: &locals) { return inferredType }
         if flow.didReturnNil { return nil }
@@ -358,14 +386,6 @@ extension CallTypeChecker {
         if flow.didReturnNil { return nil }
 
         if flow.didReturnNil { return nil }
-
-        if isFlowHOF,
-           let lambdaArg = request.args.first?.expr,
-           let lambdaExpr = request.ast.arena.expr(lambdaArg),
-           lambdaExpr.isLambdaOrCallableRef
-        {
-            request.sema.bindings.markCollectionHOFLambdaExpr(lambdaArg)
-        }
 
         // KSP-499 Stage 3: a real bundled/user Kotlin declaration for this
         // exact (Flow owner, member name, arity) takes priority over the
@@ -388,6 +408,19 @@ extension CallTypeChecker {
                 name: request.calleeName
             )
         } ?? false
+        if isFlowReceiver, request.args.isEmpty, hasBundledFlowDeclaration,
+           let ownerFQName = flowOwnerFQNameForPriorityCheck,
+           hasSourceFlowElementTerminal(
+               name: request.calleeName,
+               ownerFQName: ownerFQName,
+               sema: request.sema
+           )
+        {
+            // A declared suspend terminal returning the receiver's element has
+            // no callback inference to rescue. Keep ordinary visibility,
+            // substitutions, nullability and suspend diagnostics.
+            return nil
+        }
         if isFlowReceiver, hasBundledFlowDeclaration,
            let ownerFQName = flowOwnerFQNameForPriorityCheck,
            hasSourceFlowTransformResult(
@@ -403,7 +436,6 @@ extension CallTypeChecker {
         }
         if isFlowReceiver,
            hasBundledFlowDeclaration,
-           !["buffer", "transform", "takeWhile", "dropWhile", "catch", "retry", "retryWhen"].contains(request.interner.resolve(request.calleeName)),
            let bundledFlowType = tryBuiltinFlowMemberCall(
                request.id,
                calleeName: request.calleeName,
@@ -589,6 +621,27 @@ extension CallTypeChecker {
 // swiftlint:enable cyclomatic_complexity file_length function_body_length
 
 extension CallTypeChecker {
+    private func hasSourceFlowElementTerminal(
+        name: InternedString,
+        ownerFQName: [InternedString],
+        sema: SemaModule
+    ) -> Bool {
+        let types = sema.types
+        return sema.symbols.lookupAll(fqName: Array(ownerFQName.dropLast()) + [name]).contains { candidate in
+            guard sema.symbols.isSourceBackedSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.isSuspend,
+                  signature.parameterTypes.isEmpty,
+                  let receiver = signature.receiverType,
+                  case let .classType(receiverClass) = types.kind(of: receiver),
+                  case let .typeParam(result) = types.kind(of: signature.returnType),
+                  sema.symbols.symbol(receiverClass.classSymbol)?.fqName == ownerFQName
+            else { return false }
+            return signature.typeParameterSymbols.contains(result.symbol)
+                && types.typeContainsTypeParam(receiver, symbol: result.symbol)
+        }
+    }
+
     private func hasSourceFlowTransformResult(
         name: InternedString,
         ownerFQName: [InternedString],

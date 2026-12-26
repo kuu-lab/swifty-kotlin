@@ -370,3 +370,171 @@ theorem pf_non_start_table :
   decide
 
 end ParserProofs
+
+section
+
+namespace ParserProofs.IndexedCompoundOperation
+
+open ParserProofs.BinaryOperators
+
+inductive OperandKind where
+  | other | string | nullableString | float | double
+  | int | long | uint | ulong | byte | short | ubyte | ushort
+  deriving DecidableEq
+
+inductive Conversion where
+  | identity | stringify | floatToDouble | intToFloat | intToDouble
+  | longToFloat | longToDouble | toByte | toShort | toUByte | toUShort
+  deriving DecidableEq
+
+structure Plan where
+  callee : UInt8
+  elementConversion : Conversion := .identity
+  valueConversion : Conversion := .identity
+  resultConversion : Conversion := .identity
+  deriving DecidableEq
+
+private def OperandKind.unsigned : OperandKind → Bool
+  | .uint | .ulong | .ubyte | .ushort => true
+  | _ => false
+
+private def floatingConversion : OperandKind → OperandKind → Conversion
+  | .double, .float => .floatToDouble
+  | .float, .int | .float, .byte | .float, .short => .intToFloat
+  | .double, .int | .double, .byte | .double, .short => .intToDouble
+  | .float, .long => .longToFloat
+  | .double, .long => .longToDouble
+  | _, _ => .identity
+
+private def writeBackConversion : OperandKind → Conversion
+  | .byte => .toByte
+  | .short => .toShort
+  | .ubyte => .toUByte
+  | .ushort => .toUShort
+  | _ => .identity
+
+private def arithmeticCallee (op : BinaryOperator) (element : OperandKind) : UInt8 :=
+  let operation := UInt8.ofNat (operatorCode op)
+  match element with
+  | .float => operation + 5
+  | .double => operation + 10
+  | _ =>
+    match op with
+    | .divide => if element.unsigned then 16 else operation
+    | .modulo => if element.unsigned then 17 else operation
+    | _ => operation
+
+def plan (op : BinaryOperator) (element value result : OperandKind)
+    (wrapResult : Bool) : Plan :=
+  if op == .add && (element == .string || element == .nullableString) then
+    { callee := 18
+      elementConversion := if element == .string then .identity else .stringify
+      valueConversion := if value == .string then .identity else .stringify }
+  else
+    { callee := arithmeticCallee op element
+      valueConversion := floatingConversion element value
+      resultConversion := if wrapResult then writeBackConversion result else .identity }
+
+theorem nullable_string_converts_both_operands :
+    plan .add .nullableString .nullableString .nullableString false =
+      { callee := 18, elementConversion := .stringify, valueConversion := .stringify } := rfl
+
+theorem float_widening_precedes_double_arithmetic :
+    plan .multiply .double .float .double true =
+      { callee := 13, valueConversion := .floatToDouble } := rfl
+
+theorem unsigned_remainder_wraps_narrow_result :
+    plan .modulo .ubyte .ubyte .ubyte true =
+      { callee := 17, resultConversion := .toUByte } := rfl
+
+theorem unsigned_division_uses_unsigned_callee (element value result : OperandKind)
+    (wrapResult : Bool) (unsigned : element.unsigned = true) :
+    (plan .divide element value result wrapResult).callee = 16 := by
+  cases element <;> simp_all [OperandKind.unsigned, plan, arithmeticCallee]
+
+end ParserProofs.IndexedCompoundOperation
+
+end
+
+section
+
+/-!
+KUU-4781: Lean port of the prefix-unary dispatcher.
+
+Input token words use these bits:
+- 0 `@`, 1 `!!`, 2 `!`, 3 `-`, 4 `+`, 5 `++`, 6 `--`
+- 7 `is`, 8 `in` (used for the following-token lookahead)
+- 9 integer literal text that is exactly the `Int32.min` operand
+
+The result is one dispatch action. Operand parsing, numeric AST construction,
+annotations, and increment/decrement desugaring remain in Swift.
+-/
+namespace ParserProofs
+
+def puBit (word bit : Nat) : Bool :=
+  word.testBit bit
+
+def puAt (w : Nat) : Bool := puBit w 0
+def puBangBang (w : Nat) : Bool := puBit w 1
+def puBang (w : Nat) : Bool := puBit w 2
+def puMinus (w : Nat) : Bool := puBit w 3
+def puPlus (w : Nat) : Bool := puBit w 4
+def puPlusPlus (w : Nat) : Bool := puBit w 5
+def puMinusMinus (w : Nat) : Bool := puBit w 6
+def puIs (w : Nat) : Bool := puBit w 7
+def puIn (w : Nat) : Bool := puBit w 8
+def puIntMinOperand (w : Nat) : Bool := puBit w 9
+
+def puActionPostfixOrPrimary : Nat := 0
+def puActionAnnotated : Nat := 1
+def puActionDoubleNot : Nat := 2
+def puActionLogicalNot : Nat := 3
+def puActionNegativeIntMin : Nat := 4
+def puActionUnaryMinus : Nat := 5
+def puActionUnaryPlus : Nat := 6
+def puActionPrefixMutation : Nat := 7
+
+/-- Priority-ordered prefix-unary dispatch. -/
+def puDispatch (current next : Nat) : Nat :=
+  if puAt current then puActionAnnotated
+  else if puBangBang current then puActionDoubleNot
+  else if puBang current then
+    if puIs next || puIn next then puActionPostfixOrPrimary else puActionLogicalNot
+  else if puMinus current then
+    if puIntMinOperand next then puActionNegativeIntMin else puActionUnaryMinus
+  else if puPlus current then puActionUnaryPlus
+  else if puPlusPlus current || puMinusMinus current then puActionPrefixMutation
+  else puActionPostfixOrPrimary
+
+/-- Number of operator/literal tokens the selected prefix form owns before
+    operand parsing. `prefixMutation` is speculative in Swift and may consume
+    zero tokens when it falls back to postfix/primary parsing. -/
+def puOwnedTokenCount (action : Nat) : Nat :=
+  if action == puActionNegativeIntMin then 2
+  else if action == puActionAnnotated || action == puActionDoubleNot ||
+      action == puActionLogicalNot || action == puActionUnaryMinus ||
+      action == puActionUnaryPlus then 1
+  else 0
+
+theorem pu_bangbang_priority :
+    puDispatch 2 0 = puActionDoubleNot := by
+  decide
+
+theorem pu_bang_before_is_is_not_prefix (next : Nat) (h : puIs next) :
+    puDispatch 4 next = puActionPostfixOrPrimary := by
+  have hAt : puAt 4 = false := by decide
+  have hBangBang : puBangBang 4 = false := by decide
+  have hBang : puBang 4 = true := by decide
+  simp [puDispatch, hAt, hBangBang, hBang, h]
+
+theorem pu_minus_intmin_priority :
+    puDispatch 8 (2 ^ 9) = puActionNegativeIntMin := by
+  decide
+
+theorem pu_owned_count_nonnegative (action : Nat) :
+    0 ≤ puOwnedTokenCount action := by
+  omega
+
+end ParserProofs
+
+end

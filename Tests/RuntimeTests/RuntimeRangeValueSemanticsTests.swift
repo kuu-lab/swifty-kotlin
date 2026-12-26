@@ -165,6 +165,34 @@ struct RuntimeRangeValueSemanticsTests {
     }
 
     @Test
+    func erasedNumericRangesAndProgressionsKeepTypedEndpointRendering() {
+        let cases: [(RuntimeRangeBox, String)] = [
+            (RuntimeRangeBox(first: -2, last: 2, step: 1, kind: .intRange), "-2..2"),
+            (RuntimeRangeBox(first: 5, last: 1, step: -2, kind: .intProgression), "5 downTo 1 step 2"),
+            (RuntimeRangeBox(first: 4_294_967_297, last: 4_294_967_299, step: 1, kind: .longRange), "4294967297..4294967299"),
+            (RuntimeRangeBox(first: -5, last: 1, step: 3, kind: .longProgression), "-5..1 step 3"),
+            (RuntimeRangeBox(first: 4_294_967_294, last: 4_294_967_295, step: 1, kind: .uintRange), "4294967294..4294967295"),
+            (RuntimeRangeBox(first: 4_294_967_295, last: 4_294_967_293, step: -2, kind: .uintProgression), "4294967295 downTo 4294967293 step 2"),
+            (RuntimeRangeBox(first: -3, last: -1, step: 1, kind: .ulongRange), "18446744073709551613..18446744073709551615"),
+            (RuntimeRangeBox(first: -1, last: -3, step: -2, kind: .ulongProgression), "18446744073709551615 downTo 18446744073709551613 step 2"),
+            (RuntimeRangeBox(first: 5, last: 2, step: 1, kind: .intRange), "5..2"),
+        ]
+        for (box, expected) in cases {
+            #expect(runtimeElementToString(registerRuntimeObject(box)) == expected)
+        }
+
+        // Floating ranges use separate receiver types and retain their own renderers.
+        let doubleStart = Int(bitPattern: UInt(Double(1.25).bitPattern))
+        let doubleEnd = Int(bitPattern: UInt(Double(2.5).bitPattern))
+        let floatStart = Int(Float(1.25).bitPattern)
+        let floatEnd = Int(Float(2.5).bitPattern)
+        #expect(runtimeElementToString(__kk_double_rangeTo(doubleStart, doubleEnd)) == "1.25..2.5")
+        #expect(runtimeElementToString(__kk_double_rangeUntil(doubleStart, doubleEnd)) == "1.25..<2.5")
+        #expect(runtimeElementToString(__kk_float_rangeTo(floatStart, floatEnd)) == "1.25..2.5")
+        #expect(runtimeElementToString(__kk_float_rangeUntil(floatStart, floatEnd)) == "1.25..<2.5")
+    }
+
+    @Test
     func erasedCharEqualityPreservesRangeOverrides() {
         let range = kk_char_rangeTo(kk_box_char(97), kk_box_char(99))
         let progression = __kk_char_range_step(range, 1, nil)

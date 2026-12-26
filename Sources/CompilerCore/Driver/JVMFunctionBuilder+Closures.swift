@@ -86,13 +86,34 @@ extension JVMFunctionBuilder {
         }
         return try jdkCall("kotlin/jvm/functions/Function" + String(parameters.count), "invoke", Array(repeating: object, count: args.count), object, receiver: function, arguments: args, interface: true, resolved: result == .unit ? object : result).flatMap { result == .unit ? nil : $0 }
     }
+    private func selectedInheritedInvokeType(_ receiver: ExprID, argumentCount: Int, id: ExprID) -> FunctionType? {
+        let sema = program.sema
+        guard let semantic = sema.bindings.exprType(for: receiver),
+              case let .classType(nominal) = sema.types.kind(of: program.specialized(semantic)),
+              let binding = sema.bindings.callBinding(for: id),
+              let chosen = sema.symbols.symbol(binding.chosenCallee),
+              context.interner.resolve(chosen.name) == "invoke",
+              let owner = sema.symbols.parentSymbol(for: binding.chosenCallee),
+              let signature = sema.symbols.functionSignature(for: binding.chosenCallee),
+              signature.parameterTypes.count == argumentCount, signature.contextParameterTypes.isEmpty,
+              !signature.isSuspend,
+              let inherited = sema.types.inheritedFunctionNClassType(of: nominal, arity: argumentCount)
+        else { return nil }
+        // An exact inherited FunctionN member can use the erased invoke ABI.
+        // A zero-argument override has the same slot; do not capture a distinct
+        // overload offered by an implementing class.
+        guard owner == inherited.classSymbol || (argumentCount == 0
+              && sema.types.isNominalSubtypeSymbol(owner, of: inherited.classSymbol)) else { return nil }
+        return sema.types.nominalFunctionType(for: sema.types.make(.classType(inherited)))
+    }
+
     func functionValueCall(_ callee: ExprID, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
         if case let .nameRef(name, _) = arena.expr(callee), let lambda = inlineArgument(name) { return JVMIntrinsicResult(value: try expandLambda(lambda, args: args, id: id)) }
         if let binding = program.sema.bindings.callBinding(for: id), program.references[binding.chosenCallee] != nil || program.methods[binding.chosenCallee] != nil || context.jvmImports?.method(for: binding.chosenCallee) != nil { return nil }
         var signature = functionType(callee)
         if let bound = program.sema.bindings.callableValueCallBinding(for: id), case let .functionType(f) = program.sema.types.kind(of: bound.functionType) { signature = f }
         if signature == nil, case let .nameRef(name, _) = arena.expr(callee) { signature = try? lookup(name).functionType }
-        guard let signature else { return nil }
+        guard let signature = signature ?? selectedInheritedInvokeType(callee, argumentCount: args.count, id: id) else { return nil }
         guard args.allSatisfy({ $0.label == nil && !$0.isSpread }) else { throw fail("Unsupported JVM function arguments.", id) }
         let function = try requireValue(callee)
         var values: [JVMValue] = []
@@ -109,7 +130,8 @@ extension JVMFunctionBuilder {
         if context.interner.resolve(name) == "invoke", case let .nameRef(n, _) = arena.expr(receiver), let lambda = inlineArgument(n) { return JVMIntrinsicResult(value: try expandLambda(lambda, args: args, id: id)) }
         // An explicit invoke receiver is already the function value. Reading
         // its property again would use that function as the getter's owner.
-        if context.interner.resolve(name) == "invoke", let signature = functionType(receiver) {
+        if context.interner.resolve(name) == "invoke",
+           let signature = functionType(receiver) ?? selectedInheritedInvokeType(receiver, argumentCount: args.count, id: id) {
             let function = try requireValue(receiver)
             var values: [JVMValue] = []
             for arg in args { values.append(try requireValue(arg.expr)) }

@@ -1,0 +1,162 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+@Suite
+struct SignedWidthConversionSourceTests {
+    @Test(arguments: [false, true])
+    func signedWidthConversionsPreserveBootstrapIdentities(bundled: Bool) throws {
+        let usage = """
+        fun Int.widen(): Long = toLong()
+        fun Long.narrow(): Int = toInt()
+        fun Int.keepInt(): Int = toInt()
+        fun Long.keepLong(): Long = toLong()
+        """
+        try withTemporaryFile(contents: usage) { path in
+            let context = makeCompilationContext(inputs: [path])
+            let bridgePath = "__bundled_native/SignedWidthConversions.kt"
+            if bundled {
+                let sources = try BundledStdlib.collectBundledStdlibSources()
+                for name in ["__bundled_kotlin/internal/Annotations.kt", bridgePath] {
+                    let source = try #require(sources.first { $0.path == name })
+                    _ = context.sourceManager.addFile(
+                        path: source.path, contents: source.contents, origin: .bundledStdlib
+                    )
+                }
+            }
+
+            try runSema(context)
+            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            #expect(!context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
+            let ast = try #require(context.ast)
+            let sema = try #require(context.sema)
+            let calls = sema.bindings.callBindings.filter { expr, _ in
+                guard case .call = ast.arena.expr(expr), let range = ast.arena.exprRange(expr) else {
+                    return false
+                }
+                return context.sourceManager.path(of: range.start.file) == path
+            }
+            #expect(calls.count == 4)
+
+            let cases = [
+                ("Int", "toLong", sema.types.intType, sema.types.longType, "kk_int_to_long"),
+                ("Long", "toInt", sema.types.longType, sema.types.intType, "kk_long_to_int"),
+                ("Int", "toInt", sema.types.intType, sema.types.intType, "kk_primitive_identity"),
+                ("Long", "toLong", sema.types.longType, sema.types.longType, "kk_primitive_identity"),
+            ]
+            for (owner, name, receiver, result, linkName) in cases {
+                let fqName = ["kotlin", name].map(context.interner.intern)
+                let overloads = sema.symbols.lookupAll(fqName: fqName).filter { symbol in
+                    guard let signature = sema.symbols.functionSignature(for: symbol) else { return false }
+                    return signature.receiverType == receiver && signature.parameterTypes.isEmpty
+                }
+                #expect(overloads.count == 1, "\(owner).\(name)")
+                let id = try #require(overloads.first)
+                let symbol = try #require(sema.symbols.symbol(id))
+                let signature = try #require(sema.symbols.functionSignature(for: id))
+                let targets = calls.values.filter { $0.chosenCallee == id }
+                #expect(targets.count == 1, "\(owner).\(name)")
+                #expect(signature.returnType == result)
+                let sourceExpected = bundled && receiver != result
+                #expect(symbol.flags.contains(.synthetic) != sourceExpected)
+                #expect(sema.symbols.externalLinkName(for: id) == linkName)
+                let sourcePath = symbol.declSite.map { context.sourceManager.path(of: $0.start.file) }
+                #expect(sourcePath == (sourceExpected ? bridgePath : nil))
+            }
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func smallSignedConversionsPreserveBootstrapIdentities(bundled: Bool) throws {
+        let usage = """
+        fun Byte.byteUIntValue(): UInt = toUInt()
+        fun Byte.byteULongValue(): ULong = toULong()
+        fun Byte.byteFloatValue(): Float = toFloat()
+        fun Byte.byteDoubleValue(): Double = toDouble()
+        fun Byte.byteUByteValue(): UByte = toUByte()
+        fun Byte.byteUShortValue(): UShort = toUShort()
+        fun Byte.byteIntValue(): Int = toInt()
+        fun Byte.byteLongValue(): Long = toLong()
+        fun Byte.byteShortValue(): Short = toShort()
+        fun Byte.byteByteValue(): Byte = toByte()
+        fun Short.shortUIntValue(): UInt = toUInt()
+        fun Short.shortULongValue(): ULong = toULong()
+        fun Short.shortFloatValue(): Float = toFloat()
+        fun Short.shortDoubleValue(): Double = toDouble()
+        fun Short.shortUByteValue(): UByte = toUByte()
+        fun Short.shortUShortValue(): UShort = toUShort()
+        fun Short.shortByteValue(): Byte = toByte()
+        fun Short.shortIntValue(): Int = toInt()
+        fun Short.shortLongValue(): Long = toLong()
+        fun Short.shortShortValue(): Short = toShort()
+        """
+        try withTemporaryFile(contents: usage) { path in
+            let context = makeCompilationContext(inputs: [path])
+            let bridgePath = "__bundled_native/SmallSignedConversions.kt"
+            if bundled {
+                let sources = try BundledStdlib.collectBundledStdlibSources()
+                for name in ["__bundled_kotlin/internal/Annotations.kt", bridgePath] {
+                    let source = try #require(sources.first { $0.path == name })
+                    _ = context.sourceManager.addFile(
+                        path: source.path, contents: source.contents, origin: .bundledStdlib
+                    )
+                }
+            }
+
+            try runSema(context)
+            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            #expect(!context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
+            let ast = try #require(context.ast)
+            let sema = try #require(context.sema)
+            let calls = sema.bindings.callBindings.filter { expr, _ in
+                guard case .call = ast.arena.expr(expr), let range = ast.arena.exprRange(expr) else {
+                    return false
+                }
+                return context.sourceManager.path(of: range.start.file) == path
+            }
+            #expect(calls.count == 20)
+
+            let cases = [
+                ("Byte", "toUInt", sema.types.byteType, sema.types.uintType, "kk_int_to_uint", true),
+                ("Byte", "toULong", sema.types.byteType, sema.types.ulongType, "kk_int_to_ulong", true),
+                ("Byte", "toFloat", sema.types.byteType, sema.types.floatType, "kk_int_to_float", true),
+                ("Byte", "toDouble", sema.types.byteType, sema.types.doubleType, "kk_int_to_double_bits", true),
+                ("Byte", "toUByte", sema.types.byteType, sema.types.ubyteType, "kk_int_to_ubyte", true),
+                ("Byte", "toUShort", sema.types.byteType, sema.types.ushortType, "kk_int_to_ushort", true),
+                ("Byte", "toInt", sema.types.byteType, sema.types.intType, "kk_primitive_identity", false),
+                ("Byte", "toLong", sema.types.byteType, sema.types.longType, "kk_primitive_identity", false),
+                ("Byte", "toShort", sema.types.byteType, sema.types.shortType, "kk_primitive_identity", false),
+                ("Byte", "toByte", sema.types.byteType, sema.types.byteType, "kk_primitive_identity", false),
+                ("Short", "toUInt", sema.types.shortType, sema.types.uintType, "kk_int_to_uint", true),
+                ("Short", "toULong", sema.types.shortType, sema.types.ulongType, "kk_int_to_ulong", true),
+                ("Short", "toFloat", sema.types.shortType, sema.types.floatType, "kk_int_to_float", true),
+                ("Short", "toDouble", sema.types.shortType, sema.types.doubleType, "kk_int_to_double_bits", true),
+                ("Short", "toUByte", sema.types.shortType, sema.types.ubyteType, "kk_int_to_ubyte", true),
+                ("Short", "toUShort", sema.types.shortType, sema.types.ushortType, "kk_int_to_ushort", true),
+                ("Short", "toByte", sema.types.shortType, sema.types.byteType, "kk_int_to_byte", true),
+                ("Short", "toInt", sema.types.shortType, sema.types.intType, "kk_primitive_identity", false),
+                ("Short", "toLong", sema.types.shortType, sema.types.longType, "kk_primitive_identity", false),
+                ("Short", "toShort", sema.types.shortType, sema.types.shortType, "kk_primitive_identity", false),
+            ]
+            for (owner, name, receiver, result, linkName, sourceBacked) in cases {
+                let fqName = ["kotlin", name].map(context.interner.intern)
+                let overloads = sema.symbols.lookupAll(fqName: fqName).filter { symbol in
+                    guard let signature = sema.symbols.functionSignature(for: symbol) else { return false }
+                    return signature.receiverType == receiver && signature.parameterTypes.isEmpty
+                }
+                #expect(overloads.count == 1, "\(owner).\(name)")
+                let id = try #require(overloads.first)
+                let symbol = try #require(sema.symbols.symbol(id))
+                let signature = try #require(sema.symbols.functionSignature(for: id))
+                let targets = calls.values.filter { $0.chosenCallee == id }
+                #expect(targets.count == 1, "\(owner).\(name)")
+                #expect(signature.returnType == result)
+                let sourceExpected = bundled && sourceBacked
+                #expect(symbol.flags.contains(.synthetic) != sourceExpected)
+                #expect(sema.symbols.externalLinkName(for: id) == linkName)
+                let sourcePath = symbol.declSite.map { context.sourceManager.path(of: $0.start.file) }
+                #expect(sourcePath == (sourceExpected ? bridgePath : nil))
+            }
+        }
+    }
+}

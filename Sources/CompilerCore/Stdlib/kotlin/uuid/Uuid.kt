@@ -47,36 +47,45 @@ public class Uuid private constructor(
 
         public fun random(): Uuid = __kk_uuid_random()
 
-        public fun parse(uuidString: String): Uuid {
-            val parsed = parseOrNull(uuidString)
-            if (parsed == null) throw IllegalArgumentException("Invalid UUID string: $uuidString")
-            return parsed!!
+        public fun parse(uuidString: String): Uuid =
+            parseOrNull(uuidString) ?: throw IllegalArgumentException("Invalid UUID string: $uuidString")
+
+        public fun parseOrNull(uuidString: String): Uuid? = when (uuidString.length) {
+            36 -> parseHexDashOrNull(uuidString)
+            32 -> parseHexOrNull(uuidString)
+            else -> null
         }
 
-        public fun parseOrNull(uuidString: String): Uuid? =
-            parseStringOrNull(uuidString)
+        public fun parseHex(hexString: String): Uuid =
+            parseHexOrNull(hexString) ?: throw IllegalArgumentException("Invalid UUID hex string: $hexString")
 
-        public fun parseHex(hexString: String): Uuid {
-            val parsed = parseHexOrNull(hexString)
-            if (parsed == null) throw IllegalArgumentException("Invalid UUID hex string: $hexString")
-            return parsed!!
+        public fun parseHexOrNull(hexString: String): Uuid? {
+            if (hexString.length != 32) return null
+            var msb = 0L
+            var lsb = 0L
+            var i = 0
+            while (i < 16) {
+                val digit = hexDigit(hexString[i])
+                if (digit < 0) return null
+                msb = (msb shl 4) or digit.toLong()
+                i += 1
+            }
+            while (i < 32) {
+                val digit = hexDigit(hexString[i])
+                if (digit < 0) return null
+                lsb = (lsb shl 4) or digit.toLong()
+                i += 1
+            }
+            return Uuid(msb, lsb)
         }
 
-        public fun parseHexOrNull(hexString: String): Uuid? =
-            parseHexBodyOrNull(hexString)
-
-        public fun parseHexDash(hexDashString: String): Uuid {
-            val hex = hexFromHexDashString(hexDashString)
-            if (hex == null) throw IllegalArgumentException("Invalid UUID hex-and-dash string: $hexDashString")
-            val parsed = parseHexBodyOrNull(hex!!)
-            if (parsed == null) throw IllegalArgumentException("Invalid UUID hex-and-dash string: $hexDashString")
-            return parsed!!
-        }
+        public fun parseHexDash(hexDashString: String): Uuid =
+            parseHexDashOrNull(hexDashString)
+                ?: throw IllegalArgumentException("Invalid UUID hex-and-dash string: $hexDashString")
 
         public fun parseHexDashOrNull(hexDashString: String): Uuid? {
-            val hex = hexFromHexDashString(hexDashString)
-            if (hex == null) return null
-            return parseHexBodyOrNull(hex!!)
+            val hex = hexFromHexDashString(hexDashString) ?: return null
+            return parseHexOrNull(hex)
         }
 
         public fun fromLongs(mostSignificantBits: Long, leastSignificantBits: Long): Uuid =
@@ -108,18 +117,7 @@ public class Uuid private constructor(
             if (ubyteArray.size != SIZE_BYTES) {
                 throw IllegalArgumentException("ubyteArray.size must be 16, was ${ubyteArray.size}")
             }
-            var msb = 0L
-            var lsb = 0L
-            var i = 0
-            while (i < 8) {
-                msb = (msb shl 8) or (ubyteArray[i].toLong() and 0xffL)
-                i += 1
-            }
-            while (i < 16) {
-                lsb = (lsb shl 8) or (ubyteArray[i].toLong() and 0xffL)
-                i += 1
-            }
-            return Uuid(msb, lsb)
+            return fromByteArray(ubyteArray.asByteArray())
         }
 
         @SinceKotlin("2.3")
@@ -164,38 +162,6 @@ public class Uuid private constructor(
             return fromLongs(tsVerAndRandA, variantAndRandB)
         }
 
-        private fun parseStringOrNull(uuidString: String): Uuid? {
-            if (uuidString.length == 36) {
-                val hex = hexFromHexDashString(uuidString)
-                if (hex == null) return null
-                return parseHexBodyOrNull(hex!!)
-            }
-            if (uuidString.length == 32) {
-                return parseHexBodyOrNull(uuidString)
-            }
-            return null
-        }
-
-        private fun parseHexBodyOrNull(hex: String): Uuid? {
-            if (hex.length != 32) return null
-            var msb = 0L
-            var lsb = 0L
-            var i = 0
-            while (i < 16) {
-                val digit = hexDigit(hex[i])
-                if (digit < 0) return null
-                msb = (msb shl 4) or digit.toLong()
-                i += 1
-            }
-            while (i < 32) {
-                val digit = hexDigit(hex[i])
-                if (digit < 0) return null
-                lsb = (lsb shl 4) or digit.toLong()
-                i += 1
-            }
-            return Uuid(msb, lsb)
-        }
-
         private fun hexFromHexDashString(hexDashString: String): String? {
             if (hexDashString.length != 36) return null
             val sb = StringBuilder()
@@ -205,7 +171,6 @@ public class Uuid private constructor(
                 if (i == 8 || i == 13 || i == 18 || i == 23) {
                     if (ch != '-') return null
                 } else {
-                    if (hexDigit(ch) < 0) return null
                     sb.append(ch)
                 }
                 i += 1
@@ -270,15 +235,7 @@ public class Uuid private constructor(
     }
 
     @ExperimentalUnsignedTypes
-    public fun toUByteArray(): UByteArray {
-        val msb = mostSignificantBits
-        val lsb = leastSignificantBits
-        return UByteArray(SIZE_BYTES) { i ->
-            val shift = 56 - (if (i < 8) i else i - 8) * 8
-            val value = if (i < 8) (msb ushr shift) and 0xffL else (lsb ushr shift) and 0xffL
-            value.toUByte()
-        }
-    }
+    public fun toUByteArray(): UByteArray = toByteArray().asUByteArray()
 
     public override fun compareTo(other: Uuid): Int {
         val msbSelf = mostSignificantBits.toULong()
@@ -421,16 +378,10 @@ private fun readUuidFromByteBuffer(buffer: ByteBuffer, offset: Int): Uuid {
 }
 
 private fun writeUuidToByteBuffer(buffer: ByteBuffer, offset: Int, uuid: Uuid) {
-    val msb = uuid.mostSignificantBits
-    val lsb = uuid.leastSignificantBits
+    val bytes = uuid.toByteArray()
     var i = 0
-    while (i < 8) {
-        buffer.put(offset + i, ((msb ushr (56 - i * 8)) and 0xFFL).toByte())
-        i += 1
-    }
-    i = 0
-    while (i < 8) {
-        buffer.put(offset + 8 + i, ((lsb ushr (56 - i * 8)) and 0xFFL).toByte())
+    while (i < Uuid.SIZE_BYTES) {
+        buffer.put(offset + i, bytes[i])
         i += 1
     }
 }
