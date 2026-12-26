@@ -617,6 +617,7 @@ enum WasmRuntimeHelpers {
 
     static func isEmittedHelperName(_ name: String) -> Bool {
         fixedArityHelpers[name] != nil || kclassMetadataFlagMasks[name] != nil
+            || kfunctionModifierFlagMasks[name] != nil || name == "kk_callable_ref_tag_kproperty"
             || functionCalleeNames.contains(name) || wasiClockBridgeArities[name] != nil
             || name == wasiRandomSeedBridge || name == wasiCloseBridge || name == wasiReadBridge || name == wasiWriteBridge
             || channelResultHelperArities[name] != nil
@@ -632,6 +633,9 @@ enum WasmRuntimeHelpers {
         if let arity = fixedArityHelpers[name] { return argumentCount == arity }
         if ktypeParameterNameGetters.contains(name) { return argumentCount == 1 }
         if name == "__kk_ktypeparameter_set_upper_bounds" { return argumentCount == 2 }
+        if kfunctionModifierFlagMasks[name] != nil { return argumentCount == 1 }
+        if name == "kk_callable_ref_tag_kfunction" { return argumentCount == 5 }
+        if name == "kk_callable_ref_tag_kproperty" { return argumentCount == 4 }
         if kparameterMetadataGetters.contains(name) { return argumentCount == 1 }
         return isEmittedHelperName(name)
     }
@@ -652,6 +656,11 @@ enum WasmRuntimeHelpers {
         }
         var code = WasmCode()
         let extraLocals: Int
+        if let mask = kfunctionModifierFlagMasks[name] {
+            guard argumentCount == 1 else { return nil }
+            emitKFunctionModifierFlagBody(&code, ctx: ctx, mask: mask)
+            return finish(code: &code, extraLocals: 1)
+        }
         switch name {
         case "$__kk_wasm_alloc":
             extraLocals = 5
@@ -1876,12 +1885,11 @@ enum WasmRuntimeHelpers {
                 &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 4,
                 fields: [16: 0, 24: 1], boxLocal: argumentCount
             )
-        case "kk_callable_ref_tag_kfunction":
+        case "kk_callable_ref_tag_kfunction", "kk_callable_ref_tag_kproperty":
+            let isFunction = name == "kk_callable_ref_tag_kfunction"
+            guard argumentCount == (isFunction ? 5 : 4) else { return nil }
             extraLocals = 0
-            // Preserve the existing invocable value. KIR emits the separate
-            // KCallable metadata registrations after tagging; this does not
-            // implement the remaining KFunction reflection surface on Wasm.
-            code.localGet(0)
+            emitCallableModifierTagBody(&code, ctx: ctx, isFunction: isFunction)
         case "__kk_kfunction_create":
             extraLocals = 1
             emitSmallBoxBody(
