@@ -90,42 +90,39 @@ public final class DependencyGraph: Codable {
             return id
         }
 
-        for filePath in unionFiles {
-            for symbol in (providedSymbols[filePath] ?? []).sorted() { _ = internSymbol(symbol) }
-            for symbol in (dependedSymbols[filePath] ?? []).sorted() { _ = internSymbol(symbol) }
-            if let package = providedPackages[filePath] { _ = internPackage(package) }
-            for package in (wildcardImportedPackages[filePath] ?? []).sorted() { _ = internPackage(package) }
-        }
-
-        let fileCount = unionFiles.count
-        let symbolCount = symbolIDs.count
-        let packageCount = packageIDs.count
         let changed = changedFiles.sorted().compactMap { fileIndices[$0] }
         guard changed.count == changedFiles.count else { return nil }
 
         var input: [UInt64] = [
-            UInt64(fileCount), UInt64(symbolCount), UInt64(packageCount),
+            UInt64(unionFiles.count), 0, 0,
             UInt64(changed.count), UInt64(allFiles.count),
         ]
         input.append(contentsOf: changed.map { UInt64($0) })
         input.append(contentsOf: allFiles.compactMap { fileIndices[$0] }.map { UInt64($0) })
         guard input.count == 5 + changed.count + allFiles.count else { return nil }
 
-        func appendIDs(_ ids: [Int]) {
-            input.append(UInt64(ids.count))
-            input.append(contentsOf: ids.map { UInt64($0) })
+        // Reserve the symbol/package counts in the header until all rows have
+        // been encoded. Intern in the same sorted order, but only once.
+        func appendIDs(_ names: Set<String>, intern: (String) -> Int) {
+            input.append(UInt64(names.count))
+            for name in names.sorted() {
+                input.append(UInt64(intern(name)))
+            }
         }
         for filePath in unionFiles {
-            appendIDs((providedSymbols[filePath] ?? []).sorted().map(internSymbol))
-            appendIDs((dependedSymbols[filePath] ?? []).sorted().map(internSymbol))
+            appendIDs(providedSymbols[filePath] ?? [], intern: internSymbol)
+            appendIDs(dependedSymbols[filePath] ?? [], intern: internSymbol)
             if let package = providedPackages[filePath] {
                 input.append(1)
                 input.append(UInt64(internPackage(package)))
             } else {
                 input.append(0)
             }
-            appendIDs((wildcardImportedPackages[filePath] ?? []).sorted().map(internPackage))
+            appendIDs(wildcardImportedPackages[filePath] ?? [], intern: internPackage)
         }
+
+        input[1] = UInt64(symbolIDs.count)
+        input[2] = UInt64(packageIDs.count)
 
         guard let positions = LeanParser.dependencyRecompilation(input, outputCapacity: allFiles.count) else {
             return nil

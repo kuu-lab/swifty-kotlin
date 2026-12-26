@@ -1,4 +1,4 @@
-import ParserProofs.PropertyAccessorToStub
+import ParserProofs.PropertyAccessAndDelegationPlans
 
 set_option warningAsError true
 
@@ -56,33 +56,12 @@ namespace ParserProofs.Runtime.PropertyFieldTarget
 
 open ParserProofs.PropertyFieldTarget
 
-structure Input where
-  isExtension : Bool
-  isDelegated : Bool
-  hasAbstractModifier : Bool
-  hasAbstractSymbol : Bool
-  isInterfaceMember : Bool
-  hasExplicitBackingField : Bool
-  isMutable : Bool
-  getterHasBody : Bool
-  setterHasBody : Bool
-
 structure Result where
   plan : Plan
 
 -- @describe scalar ParserProofs.Runtime.PropertyFieldTarget.run
-def run (input : Input) : Result :=
-  ⟨plan {
-    isExtension := input.isExtension
-    isDelegated := input.isDelegated
-    hasAbstractModifier := input.hasAbstractModifier
-    hasAbstractSymbol := input.hasAbstractSymbol
-    isInterfaceMember := input.isInterfaceMember
-    hasExplicitBackingField := input.hasExplicitBackingField
-    isMutable := input.isMutable
-    getterHasBody := input.getterHasBody
-    setterHasBody := input.setterHasBody
-  }⟩
+def run (input : Facts) : Result :=
+  ⟨plan input⟩
 
 end ParserProofs.Runtime.PropertyFieldTarget
 end
@@ -126,6 +105,7 @@ def run (input : Input) : Result :=
     hasDelegate := input.hasDelegate
     hasExplicitBackingField := input.hasExplicitBackingField
     isExtension := input.isExtension
+    isCompanion := input.modifiers &&& ((1 : UInt32) <<< 24) != 0
     isVar := input.isVar
     getter := input.getter
     setter := input.setter }
@@ -139,23 +119,12 @@ end
 section
 namespace ParserProofs.Runtime.PropertyReferenceInterfaceRegistration
 
-structure Input where
-  methodKind : UInt8
-  setterAvailable : Bool
-  implementationReturnsString : Bool
-  interfaceSignatureAvailable : Bool
-
 structure Result where
   route : ParserProofs.PropertyReferenceInterfaceRegistration.Route
 
 -- @describe scalar ParserProofs.Runtime.PropertyReferenceInterfaceRegistration.run
-def run (input : Input) : Result :=
-  ⟨ParserProofs.PropertyReferenceInterfaceRegistration.select {
-    methodKind := input.methodKind
-    setterAvailable := if input.setterAvailable then 1 else 0
-    implementationReturnsString := if input.implementationReturnsString then 1 else 0
-    interfaceSignatureAvailable := if input.interfaceSignatureAvailable then 1 else 0
-  }⟩
+def run (input : ParserProofs.PropertyReferenceInterfaceRegistration.Input) : Result :=
+  ⟨ParserProofs.PropertyReferenceInterfaceRegistration.select input⟩
 
 end ParserProofs.Runtime.PropertyReferenceInterfaceRegistration
 end

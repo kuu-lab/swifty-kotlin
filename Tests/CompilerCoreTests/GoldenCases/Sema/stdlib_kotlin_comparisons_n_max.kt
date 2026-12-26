@@ -20,3 +20,6 @@ fun maxOfComparable3(a: String, b: String, c: String): String = maxOf(a, b, c)
 fun maxOfByte3(a: Byte, b: Byte, c: Byte): Byte = maxOf(a, b, c)
 fun maxOfShort3(a: Short, b: Short, c: Short): Short = maxOf(a, b, c)
 fun maxOfComparator3(a: String, b: String, c: String, comparator: Comparator<Any>): String = maxOf(a, b, c, comparator)
+
+// STDLIB-COMP-FN-007: retain literal Comparable vararg inference.
+fun maxOfVarargString(): String = maxOf("d", "b", "a", "c")

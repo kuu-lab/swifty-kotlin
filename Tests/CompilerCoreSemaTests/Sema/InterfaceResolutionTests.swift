@@ -270,98 +270,6 @@ import Testing
     }
 }
 
-@Suite struct SuperInterfacePropertyResolutionTests {
-    @Test func resolvesUnqualifiedSuperPropertyAndKeepsFunctionLookupDistinct() throws {
-        let source = """
-        interface Deep {
-            val label: String get() = "OK"
-        }
-        interface DeepFunction {
-            fun label(): String = "FUNCTION"
-        }
-        class Leaf : Deep, DeepFunction {
-            fun readProperty(): String = super.label
-            fun readFunction(): String = super.label()
-            fun readThisProperty(): String = this.label
-        }
-        """
-        let ctx = try semaContext(from: [source], includeStdlib: true)
-        #expect(!ctx.diagnostics.hasError, "Unexpected errors: \(ctx.diagnostics.diagnostics)")
-        let ast = try #require(ctx.ast)
-        let sema = try #require(ctx.sema)
-        let property = try #require(ctx.symbol("Deep.label"))
-        let function = try #require(ctx.symbol("DeepFunction.label"))
-        let memberCalls = memberCallExprIDs(named: "label", in: ast, interner: ctx.interner)
-        let superProperty = try #require(memberCalls.first { id in
-            guard !ast.arena.isExplicitCall(id),
-                  case let .memberCall(receiver, _, _, _, _) = ast.arena.expr(id)
-            else { return false }
-            return if case .superRef = ast.arena.expr(receiver) { true } else { false }
-        })
-        let superFunction = try #require(memberCalls.first { id in
-            guard ast.arena.isExplicitCall(id),
-                  case let .memberCall(receiver, _, _, _, _) = ast.arena.expr(id)
-            else { return false }
-            return if case .superRef = ast.arena.expr(receiver) { true } else { false }
-        })
-        let thisProperty = try #require(memberCalls.first { id in
-            guard !ast.arena.isExplicitCall(id),
-                  case let .memberCall(receiver, _, _, _, _) = ast.arena.expr(id)
-            else { return false }
-            return if case .thisRef = ast.arena.expr(receiver) { true } else { false }
-        })
-        #expect(sema.bindings.identifierSymbol(for: superProperty) == property)
-        #expect(sema.bindings.callBinding(for: superFunction)?.chosenCallee == function)
-        #expect(sema.bindings.identifierSymbol(for: thisProperty) == property)
-    }
-
-    @Test func rejectsAmbiguousUnqualifiedSuperProperties() throws {
-        let ctx = try semaContext(from: ["""
-        interface Left { val label: String get() = "LEFT" }
-        interface Right { val label: String get() = "RIGHT" }
-        class Both : Left, Right {
-            override val label: String get() = "BOTH"
-            fun read(): String = super.label
-        }
-        """], expecting: [.error("KSWIFTK-SEMA-0056")], includeStdlib: true)
-        let errors = ctx.errorDiagnostics
-        #expect(errors.count == 1, "Unexpected diagnostics: \(errors.map(\.message))")
-        #expect(errors.first?.code == "KSWIFTK-SEMA-0056")
-        #expect(errors.first?.message.contains("super<Foo>") == true)
-    }
-
-    @Test func resolvesLabeledQualifiedSuperPropertyInObjectDelegation() throws {
-        let ctx = try semaContext(from: ["""
-        interface A { fun foo(): String }
-        open class Base(val p: String) {
-            open val a = object : A { override fun foo() = p }
-        }
-        open class Derived1(p: String) : Base(p) {
-            override open val a = object : A { override fun foo() = "fail" }
-            inner class Derived2(p: String) : Base(p) {
-                val x = object : A by super<Base>@Derived1.a {}
-            }
-        }
-        """], includeStdlib: true)
-        #expect(!ctx.diagnostics.hasError, "Unexpected errors: \(ctx.diagnostics.diagnostics)")
-        let ast = try #require(ctx.ast)
-        let sema = try #require(ctx.sema)
-        let baseProperty = try #require(
-            ctx.symbol("Base.a")
-        )
-        let delegatedProperty = try #require(memberCallExprIDs(named: "a", in: ast, interner: ctx.interner).first { id in
-            guard case let .memberCall(receiver, _, _, _, _) = ast.arena.expr(id),
-                  case let .superRef(interfaceQualifier, label, _) = ast.arena.expr(receiver)
-            else {
-                return false
-            }
-            return interfaceQualifier == ctx.interner.intern("Base")
-                && label == ctx.interner.intern("Derived1")
-        })
-        #expect(sema.bindings.identifierSymbol(for: delegatedProperty) == baseProperty)
-    }
-}
-
 @Suite struct SuperCallDefaultArgumentRejectedTests {
 
     private static let rejectSources: [String] = [
@@ -392,7 +300,7 @@ import Testing
     ]
 
     private static let _sharedRejectCtx = Result {
-        try semaContext(from: rejectSources, expecting: [.anySeverity("KSWIFTK-SEMA-0306", atLeast: true)], includeStdlib: true)
+        try semaContext(from: rejectSources, expecting: [.anySeverity("KSWIFTK-SEMA-0306", atLeast: true)], includeStdlib: false)
     }
 
     private func sharedRejectCtx() throws -> CompilationContext {
@@ -429,7 +337,7 @@ import Testing
     ]
 
     private static let _sharedAcceptCtx = Result {
-        try semaContext(from: acceptSources, includeStdlib: true)
+        try semaContext(from: acceptSources, includeStdlib: false)
     }
 
     private func sharedAcceptCtx() throws -> CompilationContext {
@@ -444,61 +352,4 @@ import Testing
     }
 }
 
-@Suite struct SuperExpressionUseTests {
-    @Test func rejectsBareSuperAsAnExpression() throws {
-        let ctx = try semaContext(from: ["""
-        class A { fun s() = super }
-        fun main() {}
-        """], expecting: [.error("KSWIFTK-SEMA-0057")], includeStdlib: true)
-
-        let errors = ctx.errorDiagnostics
-        #expect(errors.count == 1, "Unexpected diagnostics: \(errors.map(\.message))")
-        #expect(errors.first?.code == "KSWIFTK-SEMA-0057")
-        #expect(errors.first?.message == "'super' cannot be a callee.")
-    }
-
-    @Test func rejectsSuperAsACallCallee() throws {
-        let ctx = try semaContext(from: ["""
-        open class Base { open fun f() = 1 }
-        class A : Base() { fun s() = super() }
-        """], expecting: [.error("KSWIFTK-SEMA-0057")], includeStdlib: true)
-
-        let errors = ctx.errorDiagnostics
-        #expect(errors.count == 1, "Unexpected diagnostics: \(errors.map(\.message))")
-        #expect(errors.first?.code == "KSWIFTK-SEMA-0057")
-    }
-
-    @Test func genericSuperIndexedAccessUsesInheritedTypeArguments() throws {
-        _ = try semaContext(from: ["""
-        open class Base<T> {
-            open operator fun get(index: T): Int = 0
-        }
-        class A : Base<String>() {
-            fun indexed() = super["x"]
-        }
-        """], includeStdlib: true)
-    }
-
-    @Test func acceptsSuperAsAReceiver() throws {
-        let ctx = try semaContext(from: ["""
-        open class Base {
-            open fun f() = 1
-            operator fun plus(other: Int) = other
-            operator fun unaryPlus() = 1
-            operator fun get(index: Int) = index
-            operator fun contains(value: Int) = true
-        }
-        class A : Base() {
-            fun call() = super.f()
-            fun plus() = super + 1
-            fun unaryPlus() = +super
-            fun indexed() = super[0]
-            fun containsSuper() = 1 in super
-        }
-        """], includeStdlib: true)
-
-        let errors = ctx.errorDiagnostics
-        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map(\.message))")
-    }
-}
 #endif

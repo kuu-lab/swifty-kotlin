@@ -263,15 +263,7 @@ public fun List<Double>.average(): Double {
 public fun <T> Iterable<T>.reversed(): List<T> {
     val result = mutableListOf<T>()
     for (element in this) result.add(element)
-    var left = 0
-    var right = result.size - 1
-    while (left < right) {
-        val temporary = result[left]
-        result[left] = result[right]
-        result[right] = temporary
-        left++
-        right--
-    }
+    result.reverse()
     return result
 }
 
@@ -282,22 +274,6 @@ public fun <T> List<T>.asReversed(): List<T> {
     return __kk_list_as_reversed(this)
 }
 
-public fun <T> Iterable<T>.plusElement(element: T): List<T> {
-    val result = mutableListOf<T>()
-    for (item in this) result.add(item)
-    result.add(element)
-    return result
-}
+public fun <T> Iterable<T>.plusElement(element: T): List<T> = plus(element = element)
 
-public fun <T> Iterable<T>.minusElement(element: T): List<T> {
-    val result = mutableListOf<T>()
-    var removed = false
-    for (item in this) {
-        if (!removed && __valuesEqual(item, element)) {
-            removed = true
-        } else {
-            result.add(item)
-        }
-    }
-    return result
-}
+public fun <T> Iterable<T>.minusElement(element: T): List<T> = minus(element = element)

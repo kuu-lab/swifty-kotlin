@@ -143,7 +143,6 @@ public enum RuntimeABISpec {
     ] as [[RuntimeABIFunctionSpec]]).flatMap { $0 }
 
     public static let byName: [String: RuntimeABIFunctionSpec] = Dictionary(
-        allFunctions.map { ($0.name, $0) },
-        uniquingKeysWith: { first, _ in first }
+        uniqueKeysWithValues: allFunctions.map { ($0.name, $0) }
     )
 }

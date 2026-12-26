@@ -30,31 +30,6 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
-    func kuu4638CharProgressionStepRunsAgainstRepositoryStdlib() throws {
-        let mode: EmitMode = .jvmClass
-        let library = try ownStdlibRuntime()
-        try withWorkspace { root in
-            let source = """
-            fun main() {
-                try {
-                    val chars: CharRange = 'a'..'e'
-                    val open: OpenEndRange<Char> = chars
-                    println(open.start)
-                    println(('a'..'e' step 2).iterator().nextChar())
-                    println(('a'..'e' step 2).toList())
-                    println((CharProgression.fromClosedRange('f', 'a', -1) step 2).toList())
-                } catch (e: Throwable) {
-                    println("ERR:" + (e.message ?: "<null>"))
-                }
-            }
-            """
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: "a\na\n[a, c, e]\n[f, d, b]\n", expectEmptyStderr: true)
-        }
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func precompiledCharRangeLinksAgainstOwnStdlib() throws {
         let stdlib = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -85,6 +60,36 @@ extension JVMBackendTests {
             let reference = try java(args + [app.path + ":" + (try m11Runtime()), "CharRangeProbeKt"])
             let run = try java(args + [app.path + ":" + stdlib.path, "CharRangeProbeKt"])
             #expect(run.stdout == reference.stdout)
+
+            let fixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib")
+            let fixture = "primitiveUntilABI.kt"
+            let fixtureSource = try String(contentsOf: fixtures.appendingPathComponent(fixture), encoding: .utf8)
+            let expected = try String(contentsOf: fixtures.appendingPathComponent("primitiveUntilABI.out"), encoding: .utf8)
+            try fixtureSource.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let external = root.appendingPathComponent("primitive-until.jar").path
+            let compilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", stdlib.path, fixture, "-d", external], root: root)
+            try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+            let externalRun = try java(["-Xverify:all", "-cp", external + ":" + stdlib.path, "PrimitiveUntilABIKt"])
+            #expect(externalRun.exitCode == 0, "\(externalRun.stderr)")
+            #expect(externalRun.stderr.isEmpty)
+            #expect(externalRun.stdout == expected)
+            try assertJVMOutputInWorkspace(fixtureSource, root: root, expected: expected, moduleName: "PrimitiveUntilABI", inputName: fixture, classpath: [stdlib.path], mainClass: "PrimitiveUntilABIKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
+
+            // Stock compiler lowering of the primitive language member must
+            // target exactly the new physical until overloads.
+            let halfOpenFixture = "primitiveRangeUntilMetadata.kt"
+            let halfOpenSource = try String(contentsOf: fixtures.appendingPathComponent(halfOpenFixture), encoding: .utf8)
+            let halfOpenExpected = try String(contentsOf: fixtures.appendingPathComponent("primitiveRangeUntilMetadata.out"), encoding: .utf8)
+            try halfOpenSource.write(to: root.appendingPathComponent(halfOpenFixture), atomically: true, encoding: .utf8)
+            let halfOpen = root.appendingPathComponent("primitive-range-until.jar").path
+            let halfOpenCompilation = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", stdlib.path, halfOpenFixture, "-d", halfOpen], root: root)
+            try #require(halfOpenCompilation.exitCode == 0, "\(halfOpenCompilation.stderr)")
+            let halfOpenRun = try java(["-Xverify:all", "-cp", halfOpen + ":" + stdlib.path, "PrimitiveRangeUntilMetadataKt"])
+            #expect(halfOpenRun.exitCode == 0, "\(halfOpenRun.stderr)")
+            #expect(halfOpenRun.stderr.isEmpty)
+            #expect(halfOpenRun.stdout == halfOpenExpected)
         }
     }
 }

@@ -200,10 +200,7 @@ public fun <T> Comparator<T>.thenDescending(comparator: (T, T) -> Int): Comparat
     val self = this
     return Comparator { a, b ->
         val r = self.compare(a, b)
-        if (r != 0) r else {
-            val r2 = comparator(a, b)
-            if (r2 == 0) 0 else -r2
-        }
+        if (r != 0) r else comparator(b, a)
     }
 }
 

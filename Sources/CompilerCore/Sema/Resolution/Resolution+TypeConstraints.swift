@@ -282,6 +282,21 @@ extension OverloadResolver {
         typeSystem: TypeSystem
     ) -> Bool {
         guard !typeVarBySymbol.isEmpty else { return false }
+        // Only terminal roots bypass the callback graph walk. The decision is
+        // still obtained from Lean; compound types retain the existing search.
+        switch typeSystem.kind(of: type) {
+        case let .typeParam(parameter):
+            return requireLeanResult(LeanParser.containsTerminalTypeVariable(
+                root: type, node: .parameter(
+                    isMapped: typeVarBySymbol[parameter.symbol] != nil,
+                    isCaptured: parameter.capture != nil
+                )
+            ))
+        case .intersection, .classType, .kClassType, .functionType:
+            break
+        default:
+            return requireLeanResult(LeanParser.containsTerminalTypeVariable(root: type, node: .children([])))
+        }
         return requireLeanResult(LeanParser.containsTypeVariable(root: type) { type in
             switch typeSystem.kind(of: type) {
             case let .typeParam(parameter):
@@ -308,6 +323,64 @@ extension OverloadResolver {
                 return .children([])
             }
         })
+    }
+
+    // Invariant receiver argument equality with T? entails that the actual
+    // argument contains null. In particular, a capture's readable upper
+    // bound can be nullable without promising that null fits its lower bound.
+    func nullableInvariantExtensionReceiverRequirements(
+        _ receiver: TypeID,
+        declaredReceiver: TypeID,
+        typeVarBySymbol: [SymbolID: TypeVarID],
+        typeSystem: TypeSystem,
+        blameRange: SourceRange
+    ) -> [VariableConstraint] {
+        guard case let .classType(actual) = typeSystem.kind(of: receiver),
+              case let .classType(declared) = typeSystem.kind(of: declaredReceiver)
+        else { return [] }
+
+        let declaredArgs = typeSystem.allTypeArguments(for: declared)
+        let variances = typeSystem.allTypeParameterVariances(for: declared.classSymbol)
+        let nullableSlots = declaredArgs.indices.filter { index in
+            guard variances.indices.contains(index), variances[index] == .invariant,
+                  case let .invariant(declaredArg) = declaredArgs[index],
+                  case let .typeParam(parameter) = typeSystem.kind(of: declaredArg),
+                  parameter.capture == nil, parameter.nullability == .nullable
+            else { return false }
+            return typeVarBySymbol[parameter.symbol] != nil
+        }
+        guard !nullableSlots.isEmpty,
+              let actualArgs = typeSystem.liftedNominalSupertypeArgs(
+                  from: actual, to: declared.classSymbol
+              )
+        else { return [] }
+
+        return nullableSlots.compactMap { index in
+            guard actualArgs.indices.contains(index),
+                  case let .invariant(actualArg) = actualArgs[index]
+            else { return nil }
+            let lowerBound: TypeID
+            if case let .typeParam(parameter) = typeSystem.kind(of: actualArg) {
+                // A rigid, unmarked lexical parameter isn't proven to be
+                // non-null by its spelling. Leave it to ordinary inference.
+                guard let capture = parameter.capture else { return nil }
+                lowerBound = capture.lower
+            } else {
+                lowerBound = actualArg
+            }
+            if case let .typeParam(parameter) = typeSystem.kind(of: lowerBound),
+               parameter.capture == nil {
+                return nil
+            }
+            guard !typeSystem.isSubtype(typeSystem.nullableNothingType, lowerBound)
+            else { return nil }
+            return VariableConstraint(
+                kind: .subtype,
+                left: .type(typeSystem.nullableNothingType),
+                right: .type(lowerBound),
+                blameRange: blameRange
+            )
+        }
     }
 
     func decomposeSubtypeConstraint(
@@ -435,9 +508,28 @@ extension OverloadResolver {
                 )]
             case .nonNullSubtypeToVar:
                 let nonNullSubtype = typeSystem.makeNonNullable(subtype)
+                // A nullable caller parameter still has an implicit Any? bound
+                // after removing its written '?'. For an inferred U : Any in
+                // a nullable parameter U?, the admitted non-null portion is
+                // T & Any, not T. Keep the ordinary unconstrained U? inference
+                // (which can infer T itself), platform types and captures.
+                let lowerBound: TypeID
+                if typeParam.nullability == .nullable,
+                   case let .typeParam(callerParameter) = typeSystem.kind(of: subtype),
+                   callerParameter.capture == nil,
+                   callerParameter.nullability != .platformType,
+                   typeVarBySymbol[callerParameter.symbol] == nil
+                       || rigidSubtypeTypeParameters.contains(callerParameter.symbol),
+                   typeSystem.canHoldNull(nonNullSubtype),
+                   !typeSystem.canHoldNull(typeSystem.makeNonNullable(supertype))
+                {
+                    lowerBound = typeSystem.definitelyNonNullForm(of: nonNullSubtype)
+                } else {
+                    lowerBound = nonNullSubtype
+                }
                 return [VariableConstraint(
                     kind: .subtype,
-                    left: .type(nonNullSubtype),
+                    left: .type(lowerBound),
                     right: .variable(variable),
                     blameRange: blameRange
                 )]
