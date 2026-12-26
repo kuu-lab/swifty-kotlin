@@ -1590,6 +1590,42 @@ private fun caseCodegenCollectionPlusElementAppendsElementToIterableAsList() {
     println(trace)
 }
 
+private class NativeMutableShuffleObserved(
+    initial: List<Int?>,
+    private val mode: Int
+) : AbstractMutableList<Int?>() {
+    val values = initial.toMutableList()
+    var trace = ""
+    override val size: Int get() {
+        trace += "size;"
+        return values.size
+    }
+    override fun get(index: Int): Int? {
+        trace += "get$index;"
+        return values[index]
+    }
+    override fun set(index: Int, element: Int?): Int? {
+        trace += "set$index=$element;"
+        val previous = values.set(index, element)
+        if (mode == 1) return 99
+        if (mode == 2) error("after-set")
+        return previous
+    }
+    override fun add(index: Int, element: Int?) { values.add(index, element) }
+    override fun removeAt(index: Int): Int? = values.removeAt(index)
+}
+
+private class NativeMutableShuffleObservedRandom(
+    private val traceList: NativeMutableShuffleObserved,
+    private val self: Boolean
+) : kotlin.random.Random() {
+    override fun nextBits(bitCount: Int): Int = error("unexpected bits")
+    override fun nextInt(until: Int): Int {
+        traceList.trace += "draw$until;"
+        return if (self) until - 1 else 0
+    }
+}
+
 private fun caseDeclaredMutableListShuffle() {
     val values = mutableListOf(1, 2, 3, 4, 5)
     values.shuffle(random = kotlin.random.Random(7))
@@ -1605,6 +1641,18 @@ private fun caseDeclaredMutableListShuffle() {
     println(empty)
     val nullable: MutableList<Int>? = null
     println(nullable?.shuffle(random = kotlin.random.Random(8)))
+    for (mode in 0..2) {
+        for (self in listOf(false, true)) {
+            val observed = NativeMutableShuffleObserved(listOf(1, null, 3), mode)
+            val list: MutableList<Int?> = observed
+            try { list.shuffle(NativeMutableShuffleObservedRandom(observed, self)) }
+            catch (e: IllegalStateException) { println(e.message) }
+            println("${observed.values}:${observed.trace}")
+        }
+    }
+    val seeded = mutableListOf(1, 2, 3, 4, 5)
+    seeded.shuffle(kotlin.random.Random(42))
+    println(seeded)
 }
 
 private fun caseCodegenCollectionRandomReadsCollectionReceivers() {
