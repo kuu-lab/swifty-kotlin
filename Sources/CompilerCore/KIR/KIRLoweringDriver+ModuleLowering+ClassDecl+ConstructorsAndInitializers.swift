@@ -1036,16 +1036,7 @@ extension KIRLoweringDriver {
                     classDecl: classDecl, shared: shared, body: &body
                 )
             }
-            switch secondaryCtor.body {
-            case let .block(exprIDs, _):
-                for exprID in exprIDs {
-                    _ = lowerExpr(exprID, shared: shared, emit: &body)
-                }
-            case let .expr(exprID, _):
-                _ = lowerExpr(exprID, shared: shared, emit: &body)
-            case .unit:
-                break
-            }
+            emitInitBlock(secondaryCtor.body, shared: shared, body: &body)
             break
         }
     }
