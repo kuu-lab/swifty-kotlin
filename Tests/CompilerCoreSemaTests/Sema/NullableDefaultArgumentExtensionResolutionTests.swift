@@ -176,4 +176,67 @@ struct NullableDefaultArgumentExtensionResolutionTests {
         let member = try #require(sema.bindings.callBinding(for: safe)?.chosenCallee)
         #expect(sema.symbols.symbol(member)?.fqName.map(ctx.interner.resolve) == ["kotlin", "Any", "toString"])
     }
+
+    @Test(arguments: ["<T>", "<T : Any?>"])
+    func bareTypeParameterMayInferNullableReceiver(typeParameters: String) throws {
+        let ctx = try semaContext(from: """
+            package probe
+            class Box
+            fun \(typeParameters) T.toString(): Int = 42
+            fun \(typeParameters) T.hashCode(): String = "local"
+            fun a(value: String?): Int = value.toString()
+            fun b(value: Box?): String = value.hashCode()
+            """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let path = try #require(ctx.options.inputs.first)
+        for (name, type) in [("toString", sema.types.intType), ("hashCode", sema.types.stringType)] {
+            let call = try #require(memberCallExprIDs(named: name, in: ast, path: path, ctx: ctx, interner: ctx.interner).first)
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            #expect(sema.symbols.symbol(binding.chosenCallee)?.fqName.map(ctx.interner.resolve) == ["probe", name])
+            #expect(sema.bindings.exprType(for: call) == type)
+            #expect(binding.substitutedTypeArguments.count == 1)
+            #expect(sema.types.nullability(of: try #require(binding.substitutedTypeArguments.first)) == .nullable)
+        }
+    }
+
+    @Test(arguments: ["T", "List<T>"])
+    func nonnullableReceiverConstraintsStillUseBuiltinFallback(receiver: String) throws {
+        let ctx = try semaContext(from: """
+            package probe
+            fun <T : Any> \(receiver).toString(): Int = 42
+            fun <T : Any> \(receiver).hashCode(): String = "local"
+            fun a(value: \(receiver == "T" ? "String" : "List<Int>")?): String = value.toString()
+            fun b(value: \(receiver == "T" ? "String" : "List<String>")?): Int = value.hashCode()
+            """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let path = try #require(ctx.options.inputs.first)
+        for (name, result) in [("toString", sema.types.stringType), ("hashCode", sema.types.intType)] {
+            let call = try #require(memberCallExprIDs(named: name, in: ast, path: path, ctx: ctx, interner: ctx.interner).first)
+            #expect(sema.bindings.callBinding(for: call) == nil)
+            #expect(sema.bindings.exprType(for: call) == result)
+        }
+    }
+
+    @Test func safeCallKeepsMemberBeforeBareGenericExtension() throws {
+        let ctx = try semaContext(from: """
+            package probe
+            fun <T> T.toString(): Int = 42
+            fun <T> T.hashCode(): String = "local"
+            fun a(value: String?): String? = value?.toString()
+            fun b(value: String?): Int? = value?.hashCode()
+            """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var count = 0
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            guard case let .safeMemberCall(_, name, _, _, _) = expression else { continue }
+            let call = ExprID(rawValue: Int32(index))
+            let selected = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.symbol(selected)?.fqName.map(ctx.interner.resolve) == ["kotlin", "Any", ctx.interner.resolve(name)])
+            count += 1
+        }
+        #expect(count == 2)
+    }
 }
