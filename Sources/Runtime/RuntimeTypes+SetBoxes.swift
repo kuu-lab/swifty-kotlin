@@ -393,6 +393,44 @@ final class RuntimeSetBox {
         return isReadOnly
     }
 
+    /// Checked sorted insertion leaves storage untouched until every range
+    /// and ordering comparison has succeeded.
+    func insertSortedChecked(value: RuntimeValue) throws -> Bool {
+        guard !isEffectivelyReadOnly else {
+            throw RuntimeThrownHandle(runtimeAllocateUnsupportedOperationException(message: nil))
+        }
+        let raw = value.legacyRawValue
+        if let rangeView, try !rangeView.contains(raw, using: sortedCompareChecked) {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Element outside range view"))
+        }
+        if let viewParent {
+            return try viewParent.insertSortedChecked(value: value)
+        }
+        guard backingMapRaw == nil else {
+            throw RuntimeThrownHandle(runtimeAllocateUnsupportedOperationException(message: nil))
+        }
+        if storage.isEmpty {
+            // TreeSet delegates to TreeMap, which compares the first key to itself.
+            _ = try sortedCompareChecked(raw, raw)
+        }
+        var low = 0
+        var high = storage.count - 1
+        while low <= high {
+            let mid = low + (high - low) / 2
+            let comparison = try sortedCompareChecked(raw, storage[mid].legacyRawValue)
+            if comparison < 0 {
+                high = mid - 1
+            } else if comparison > 0 {
+                low = mid + 1
+            } else {
+                return false
+            }
+        }
+        storage.insert(value, at: low)
+        directModCount += 1
+        return true
+    }
+
     @discardableResult
     func insert(rawValue: Int) -> Bool {
         insert(value: RuntimeValue(raw: rawValue))

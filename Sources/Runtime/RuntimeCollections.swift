@@ -993,7 +993,11 @@ public func kk_mutable_collection_add_throwing(
             return kk_box_bool(1)
         }
         if let set = runtimeSetBox(from: collectionRaw) {
-            return kk_box_bool(set.insert(value: runtimeValueFromCollectionABI(elem)) ? 1 : 0)
+            let value = runtimeValueFromCollectionABI(elem)
+            if set.sorted, outThrown != nil {
+                return kk_box_bool(try set.insertSortedChecked(value: value) ? 1 : 0)
+            }
+            return kk_box_bool(set.insert(value: value) ? 1 : 0)
         }
         if let sourceResult = runtimeSourceMutableCollectionAdd(collectionRaw, elem, outThrown: outThrown) {
             return sourceResult

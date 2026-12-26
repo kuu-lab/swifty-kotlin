@@ -328,6 +328,9 @@ public func kk_mutable_set_add(
             return 0
         }
         let value = runtimeValueFromCollectionABI(elem)
+        if set.sorted, outThrown != nil {
+            return try set.insertSortedChecked(value: value) ? 1 : 0
+        }
         guard set.acceptsInsertion(rawValue: value.legacyRawValue) else {
             throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(message: "Element outside range view"))
         }
