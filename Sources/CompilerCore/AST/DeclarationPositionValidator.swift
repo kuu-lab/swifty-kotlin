@@ -532,6 +532,13 @@ struct DeclarationPositionValidator {
         switch diagnostic {
         case .none:
             return
+        case .ordinaryExtensionInitializer:
+            diagnostics?.error(
+                "KSWIFTK-SEMA-EXTENSION-PROPERTY-INITIALIZER",
+                "Extension property cannot be initialized because it has no backing field.",
+                range: decl.initializer.flatMap(astArena.exprRange) ?? decl.range
+            )
+            return
         case .extensionNeedsAccessors:
             diagnostics?.error(
                 "KSWIFTK-SEMA-0425",
