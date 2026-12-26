@@ -31,6 +31,27 @@ end
 
 section
 
+namespace ParserProofs.Tests.AndroidDuplicateRuntimeEncoding
+
+open ParserProofs.Runtime.HiltViewModelMethodIdentity (versionTag)
+open ParserProofs.Runtime.GlanceActivityActionTarget (encodeIndex)
+
+#guard versionTag .none == 0
+#guard versionTag .legacy == 1
+#guard versionTag .keyed == 2
+#guard encodeIndex none == 0
+#guard encodeIndex (some 0) == 1
+#guard encodeIndex (some 1) == 2
+#guard encodeIndex (some 18446744073709551614) == 18446744073709551615
+#guard encodeIndex (some 18446744073709551615) == 0
+#guard encodeIndex (some 18446744073709551616) == 1
+
+end ParserProofs.Tests.AndroidDuplicateRuntimeEncoding
+
+end
+
+section
+
 /- Original module: AndroidResourceOverlay. -/
 
 namespace ParserProofs.Tests.AndroidResourceOverlay
