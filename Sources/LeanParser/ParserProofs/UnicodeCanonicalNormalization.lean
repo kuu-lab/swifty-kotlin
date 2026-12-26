@@ -316,21 +316,13 @@ def composeOne (state : ComposeState) (char : Char) : ComposeState :=
   let width := canonicalCombiningClass char
   match state.starter with
   | some starter =>
-    match compositionTarget starter char with
-    | some composite =>
-      if state.lastClass == 0 || state.lastClass < width then
-        { state with starter := some composite }
-      else if width == 0 then
-        let flushed := flushStarter state
-        { flushed with starter := some char, lastClass := 0 }
-      else
-        { state with marksRev := char :: state.marksRev, lastClass := width }
+    let composite :=
+      if state.lastClass == 0 || state.lastClass < width then compositionTarget starter char else none
+    match composite with
+    | some composite => { state with starter := some composite }
     | none =>
-      if width == 0 then
-        let flushed := flushStarter state
-        { flushed with starter := some char, lastClass := 0 }
-      else
-        { state with marksRev := char :: state.marksRev, lastClass := width }
+      if width == 0 then { flushStarter state with starter := some char, lastClass := 0 }
+      else { state with marksRev := char :: state.marksRev, lastClass := width }
   | none =>
     if width == 0 then
       { state with starter := some char, lastClass := 0 }

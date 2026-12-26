@@ -1,0 +1,9 @@
+BLUE:1
+-1
+color:RED
+[color:RED, color:BLUE]
+[color:RED, color:BLUE]
+true
+true
+false
+missing

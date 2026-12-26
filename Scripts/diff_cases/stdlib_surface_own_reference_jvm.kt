@@ -444,6 +444,59 @@ private fun caseStringFormattingAndCaseHelpers() {
     println(calls)
 }
 
+private class TrimCharactersObserved(private val text: String): CharSequence {
+    val trace = mutableListOf<String>()
+    override val length: Int get() { trace.add("length"); return text.length }
+    override fun get(index: Int): Char { trace.add("read:$index"); return text[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+        trace.add("slice:$startIndex:$endIndex")
+        return StringBuilder(text.substring(startIndex, endIndex))
+    }
+    override fun toString(): String = "not-content"
+}
+
+private fun showTrimCharacters(result: CharSequence, source: TrimCharactersObserved) {
+    println("$result:${result is StringBuilder}:${source.trace}")
+}
+
+private fun caseCharSequenceTrimCharacters() {
+    val a = TrimCharactersObserved("**ab##")
+    showTrimCharacters(a.trim('*', '#'), a)
+    val b = TrimCharactersObserved("**ab##")
+    showTrimCharacters(b.trimStart('*', '#'), b)
+    val c = TrimCharactersObserved("**ab##")
+    showTrimCharacters(c.trimEnd('*', '#'), c)
+    val d = TrimCharactersObserved("abc")
+    showTrimCharacters(d.trim(*charArrayOf()), d)
+    val e = TrimCharactersObserved("abc")
+    showTrimCharacters(e.trimStart('z'), e)
+    val f = TrimCharactersObserved("abc")
+    showTrimCharacters(f.trimEnd('z'), f)
+    val g = TrimCharactersObserved("***")
+    showTrimCharacters(g.trim('*'), g)
+    val h = TrimCharactersObserved("***")
+    showTrimCharacters(h.trimStart('*'), h)
+    val i = TrimCharactersObserved("***")
+    showTrimCharacters(i.trimEnd('*'), i)
+    val j = TrimCharactersObserved("")
+    showTrimCharacters(j.trim('*'), j)
+    val k = TrimCharactersObserved("")
+    showTrimCharacters(k.trimStart('*'), k)
+    val l = TrimCharactersObserved("")
+    showTrimCharacters(l.trimEnd('*'), l)
+    val surrogate: CharSequence = StringBuilder("x😀x")
+    println(surrogate.trim('x'))
+    val mutable = StringBuilder("xxabxx")
+    val text: CharSequence = mutable
+    val snapshot = text.trim('x')
+    mutable.append('z')
+    println("$snapshot:$mutable")
+    val ordinary: String = "xxabxx".trim('x')
+    val start: String = "xxabxx".trimStart('x')
+    val end: String = "xxabxx".trimEnd('x')
+    println("$ordinary:$start:$end")
+}
+
 private fun caseArrayListFactoryABI() {
     val values = arrayListOf("a", "b")
     values.add("c")
@@ -1205,7 +1258,60 @@ private fun caseIndexedValueSequencePlusAndSlice() {
     println("".slice(4..2))
 }
 
+private fun caseCharSequencePadding() {
+    val b = StringBuilder("ab")
+    val s: CharSequence = b
+    val start = s.padStart(length = 5, padChar = 'x')
+    val end = s.padEnd(length = 5)
+    println("$start:${start is StringBuilder}")
+    println("$end:${end is StringBuilder}")
+    println(s.padStart(1)); println(s.padEnd(1)); println(s.padStart(2)); println(s.padEnd(2))
+    b.append('c'); println(start); println(end); println(b)
+    val empty: CharSequence = ""
+    println(empty.padStart(2, '_')); println(empty.padEnd(2, '_')); println(empty.padStart(0))
+    val emoji: CharSequence = "😀"
+    println(emoji.padStart(3, 'x')); println(emoji.padEnd(3, 'x'))
+    try { s.padStart(-1) } catch(e: IllegalArgumentException) { println(e.message) }
+    try { s.padEnd(-1) } catch(e: IllegalArgumentException) { println(e.message) }
+    val original = "a"
+    val strStart: String = original.padStart(3)
+    val strEnd: String = original.padEnd(3)
+    println(strStart); println(strEnd); println(original.padStart(0) === original)
+}
+
+private class PaddingObserved(val text: String): CharSequence {
+    var lengths = 0
+    var reads = 0
+    var slices = 0
+    override val length: Int get() { lengths++; return text.length }
+    override fun get(index: Int): Char { reads++; return text[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence {
+        slices++
+        val result = StringBuilder()
+        var i = startIndex
+        while (i < endIndex) { result.append(text[i]); i++ }
+        return result.toString()
+    }
+    override fun toString(): String = "not-content"
+}
+private fun caseObservedCharSequencePadding() {
+    val a = PaddingObserved("ab")
+    val b = PaddingObserved("ab")
+    val c = PaddingObserved("ab")
+    val d = PaddingObserved("ab")
+    val start = a.padStart(5, '_')
+    val end = b.padEnd(5, '_')
+    println(start); println(end)
+    println("${a.lengths}:${a.reads}:${a.slices}"); println("${b.lengths}:${b.reads}:${b.slices}")
+    println(c.padStart(1)); println(d.padEnd(2)); println("${c.lengths}:${c.reads}:${c.slices}"); println("${d.lengths}:${d.reads}:${d.slices}")
+    if (start is StringBuilder) println(start.capacity())
+    if (end is StringBuilder) println(end.capacity())
+}
+
 fun main() {
+    println("[char_sequence_padding]")
+    caseCharSequencePadding()
+    caseObservedCharSequencePadding()
     println("[m22_bundled_array_sort_by_function_references]")
     caseM22BundledArraySortByFunctionReferences()
     println("[own_char_surrogate_predicates]")
@@ -1255,6 +1361,8 @@ fun main() {
     caseCallableReferenceToString()
     println("[string_formatting_and_case_helpers]")
     caseStringFormattingAndCaseHelpers()
+    println("[char_sequence_trim_characters]")
+    caseCharSequenceTrimCharacters()
     println("[array_list_factory_a_b_i]")
     caseArrayListFactoryABI()
     println("[int_array_to_list]")

@@ -93,43 +93,6 @@ extension LeanParser {
     }
 }
 
-struct ArrayMemberFallbackDecision: Equatable {
-    let isSupported: Bool
-    let hasValidArity: Bool
-    let returnsCollection: Bool
-    let resultKind: UInt8
-}
-
-extension LeanParser {
-    private static let arrayMemberFallbackScalarBinding: ArrayMemberFallbackScalar? = {
-        ArrayMemberFallbackScalar(resolve: resolveFeatureSymbol)
-    }()
-
-    static func arrayMemberFallbackDecision(
-        memberTag: UInt8,
-        argumentCount: Int
-    ) -> ArrayMemberFallbackDecision? {
-        guard let argumentCount = UInt8(exactly: argumentCount),
-              let result = arrayMemberFallbackScalarBinding?.call(ArrayMemberFallbackInput(
-                  memberTag: memberTag,
-                  argumentCount: argumentCount
-              )),
-              result.supported <= 1,
-              result.arityValid <= 1,
-              result.returnsCollection <= 1,
-              result.resultKind <= 8
-        else {
-            return nil
-        }
-        return ArrayMemberFallbackDecision(
-            isSupported: result.supported == 1,
-            hasValidArity: result.arityValid == 1,
-            returnsCollection: result.returnsCollection == 1,
-            resultKind: result.resultKind
-        )
-    }
-}
-
 extension LeanParser {
     /// Closure capture decisions run through the generated word-ABI batch
     /// dispatch: a missing word batch entry or operation key disables only
@@ -243,8 +206,13 @@ extension LeanParser {
         let shouldRetry: Bool
     }
 
-    /// Runs the fixed-width contextual retry gate through the generated word
-    /// ABI. Boolean outputs are validated before they are exposed to Sema.
+    private static let compoundContextualGateScalarBinding =
+        CompoundContextualGateScalar(resolve: resolveFeatureSymbol)
+    private static let compoundContextualDiagnosticScalarBinding =
+        CompoundContextualDiagnosticScalar(resolve: resolveFeatureSymbol)
+
+    /// Runs the contextual retry gate through the generated scalar ABI.
+    /// Boolean outputs are validated before they are exposed to Sema.
     static func compoundContextualGate(
         isInferableNestedCall: Bool,
         originalIsError: Bool,
@@ -252,13 +220,13 @@ extension LeanParser {
         hasCandidates: Bool,
         originalResolutionClean: Bool
     ) -> CompoundContextualGateDecision? {
-        guard let result = runWordBatch([CompoundContextualGateInput(
+        guard let result = compoundContextualGateScalarBinding?.call(CompoundContextualGateInput(
             isInferableNestedCall: isInferableNestedCall ? 1 : 0,
             originalIsError: originalIsError ? 1 : 0,
             originalContainsNothing: originalContainsNothing ? 1 : 0,
             hasCandidates: hasCandidates ? 1 : 0,
             originalResolutionClean: originalResolutionClean ? 1 : 0
-        )])?.first, result.eligible <= 1, result.shouldRetry <= 1 else {
+        )), result.eligible <= 1, result.shouldRetry <= 1 else {
             return nil
         }
         return CompoundContextualGateDecision(
@@ -285,19 +253,19 @@ extension LeanParser {
         return (true, TypeID(rawValue: rawValue))
     }
 
-    /// Runs the retry-diagnostic restoration rule through the generated word ABI.
+    /// Runs the retry-diagnostic restoration rule through the generated scalar ABI.
     static func compoundContextualDiagnosticRestore(
         retryEmittedError: Bool,
         recoveredIsError: Bool,
         recoveredContainsError: Bool,
         hasRemovedDiagnostics: Bool
     ) -> Bool? {
-        guard let result = runWordBatch([CompoundContextualDiagnosticInput(
+        guard let result = compoundContextualDiagnosticScalarBinding?.call(CompoundContextualDiagnosticInput(
             retryEmittedError: retryEmittedError ? 1 : 0,
             recoveredIsError: recoveredIsError ? 1 : 0,
             recoveredContainsError: recoveredContainsError ? 1 : 0,
             hasRemovedDiagnostics: hasRemovedDiagnostics ? 1 : 0
-        )])?.first, result.restore <= 1 else {
+        )), result.restore <= 1 else {
             return nil
         }
         return result.restore == 1
