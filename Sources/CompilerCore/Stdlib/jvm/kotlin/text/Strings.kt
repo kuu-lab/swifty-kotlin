@@ -186,8 +186,9 @@ public fun CharSequence.indexOf(string: String, startIndex: Int = 0, ignoreCase:
 }
 public fun CharSequence.indexOf(char: Char, startIndex: Int = 0, ignoreCase: Boolean = false): Int {
     var i = if (startIndex < 0) 0 else startIndex
-    while (i < this.length) {
-        if (this[i].equals(char, ignoreCase)) return i
+    val end = this.length - 1
+    while (i <= end) {
+        if (char.equals(this[i], ignoreCase)) return i
         i++
     }
     return -1
