@@ -4935,6 +4935,30 @@ private fun caseIterablePlusOverloads() {
     println(iteratorOnly + sequenceOf("b", null))
     println(iteratorOnly + emptyArray<String?>())
     println(source)
+    for (reportedSize in listOf(0, 3, -2, -3)) {
+        val access = mutableListOf<String>()
+        val backing = listOf("b", null, "a")
+        val observed: Collection<String?> = object : Collection<String?> by backing {
+            override val size: Int
+                get() {
+                    access.add("size")
+                    if (reportedSize == -3) error("size failed")
+                    return reportedSize
+                }
+            override fun iterator(): Iterator<String?> {
+                access.add("iterator")
+                return backing.iterator()
+            }
+        }
+        try {
+            println(observed.plus(element = "x"))
+        } catch (e: IllegalArgumentException) {
+            println(e.message)
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+        println(access)
+    }
 }
 
 @OptIn(ExperimentalUnsignedTypes::class)
