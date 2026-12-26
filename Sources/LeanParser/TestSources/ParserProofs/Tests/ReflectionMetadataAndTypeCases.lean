@@ -416,6 +416,36 @@ end
 
 section
 
+/-! ## KClass supertypes unprefixed byte packing -/
+
+namespace ParserProofs.Tests.KClassSupertypesPacking
+
+open ParserProofs.Runtime.KClassSupertypesJoin
+open ParserProofs.Runtime.DescriptionTransport (pushStringFrame)
+open ParserProofs.GeneratedEnumCodes
+
+private def header (qualified simple : String) :=
+  pushStringFrame (pushStringFrame ByteArray.empty qualified) simple
+private def entry (display : String) :=
+  (pushStringFrame (pushStringFrame (pushStringFrame ByteArray.empty display) "pkg.Base") "").push 1
+private def input (display : String) := run ⟨header "pkg.X" "X" ++ entry display, UInt8.ofNat symbolKindClass, 1⟩
+private def empty := run ⟨header "kotlin.Any" "Any", UInt8.ofNat symbolKindClass, 0⟩
+private def exactWord := input "abcdefgh"
+private def partialWord := input "abcdefghi"
+private def unicode := input "日本語"
+
+#guard empty.valid && empty.byteCount == 0 && empty.packedBytes.isEmpty
+#guard exactWord.valid && exactWord.byteCount == 8 && exactWord.packedBytes == #[0x6867666564636261]
+#guard partialWord.valid && partialWord.byteCount == 9 && partialWord.packedBytes == #[0x6867666564636261, 0x69]
+#guard unicode.valid && unicode.byteCount == 9 && unicode.packedBytes == #[0xAAE8AC9CE6A597E6, 0x9E]
+#guard !(run ⟨header "pkg.X" "X" ++ entry "x" ++ ByteArray.mk #[0], UInt8.ofNat symbolKindClass, 1⟩).valid
+
+end ParserProofs.Tests.KClassSupertypesPacking
+
+end
+
+section
+
 /- Original module: TypeDisplay. -/
 
 namespace ParserProofs.Tests.TypeDisplay

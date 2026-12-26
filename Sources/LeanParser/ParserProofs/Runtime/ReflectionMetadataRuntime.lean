@@ -429,16 +429,7 @@ private def decode (input : Input) : Option String := do
 def run (input : Input) : Result := Id.run do
   let some text := decode input | return ⟨false, 0, #[]⟩
   let bytes := text.toUTF8
-  let mut words := #[]
-  let mut word : UInt64 := 0
-  for i in [:bytes.size] do
-    word := word ||| (bytes[i]!.toUInt64 <<< UInt64.ofNat (8 * (i % 8)))
-    if i % 8 == 7 then
-      words := words.push word
-      word := 0
-  if bytes.size % 8 != 0 then
-    words := words.push word
-  return ⟨true, bytes.size.toUInt64, words⟩
+  return ⟨true, bytes.size.toUInt64, DescriptionTransport.appendPacked #[] bytes⟩
 
 end ParserProofs.Runtime.KClassSupertypesJoin
 
