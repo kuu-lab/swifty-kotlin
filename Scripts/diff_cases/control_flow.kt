@@ -1,3 +1,4 @@
+// DIFF_EXPECT_STDERR_EMPTY
 // KUU-2093: independently boxed Booleans share the JVM singleton cache.
 private fun box(b: Boolean): Any = b
 private fun nullableBox(b: Boolean?): Any? = b
@@ -1068,6 +1069,55 @@ private fun caseSafeNullablePrimitiveArithmetic() {
     println(argumentEvaluations)
 }
 
+
+// KUU-1927: keep the when suffix and following declarations in their own bodies.
+
+class WhenToDemo1894 {
+    private fun choose(flag: Boolean): Pair<Int, Int> = when (flag) {
+        true -> 1
+        false -> 2
+    } to 3
+    fun run() = choose(true)
+}
+
+fun whenToPairBlock1894(flag: Boolean): Pair<Int, Int> {
+    return when (flag) {
+        true -> 1
+        false -> 2
+    } to 3
+}
+
+fun whenToPairTopLevel(flag: Boolean): Pair<Int, Int> = when (flag) {
+    true -> 1
+    false -> 2
+} to 3
+fun afterFunction() = 4
+
+fun whenBeforeClass(flag: Boolean): Pair<Int, Int> = when (flag) {
+    true -> 1
+    false -> 2
+} to 3
+class AfterClass(val marker: Int = 5)
+
+fun whenBeforeProperty(flag: Boolean): Pair<Int, Int> = when (flag) {
+    true -> 1
+    false -> 2
+} to 3
+val afterProperty = 6
+
+private fun caseWhenExpressionBodyInfixTo() {
+    println(WhenToDemo1894().run())
+    println(whenToPairBlock1894(true))
+    println(whenToPairBlock1894(false))
+    println(whenToPairTopLevel(true))
+    println(whenToPairTopLevel(false))
+    println(whenBeforeClass(true))
+    println(whenBeforeProperty(false))
+    println(afterFunction())
+    println(AfterClass().marker)
+    println(afterProperty)
+}
+
 private fun inputWhenTypedSubject(): Int? = 7
 private fun caseWhenTypedSubjects() {
     println(when (val missing: Int? = null) {
@@ -1098,8 +1148,11 @@ private fun caseWhenTypedSubjects() {
 }
 
 fun main() {
+    caseLongRangeForEachNonLocalReturn()
     println("[typed_when_subjects]")
     caseWhenTypedSubjects()
+    println("[when_expression_body_infix_to]")
+    caseWhenExpressionBodyInfixTo()
     println("[list_for_each_non_local_return_with_default_stdlib]")
     caseListForEachNonLocalReturnWithDefaultStdlib()
     println("[member_extension_for_loop_all_operators]")
@@ -1208,4 +1261,37 @@ private fun nonLocalFilteredForEachSearch(values: List<Int>): Int {
 private fun caseListForEachNonLocalReturnWithDefaultStdlib() {
     println(nonLocalForEachSearch(listOf(1, 2, 3)))
     println(nonLocalFilteredForEachSearch(listOf(1, 2, 3)))
+}
+
+// KUU-1892: LongRange.forEach returns leave the enclosing function.
+private fun findLongRangeNonLocal(): Long {
+    (1L..3L).forEach { n -> if (n == 2L) return n }
+    return -1L
+}
+
+private fun nestedFindLongRangeNonLocal(): Long {
+    val range = 1L..3L
+    while (true) {
+        range.forEach { x ->
+            range.forEach { y ->
+                if (x == 2L && y == 2L) {
+                    range.forEach { z ->
+                        if (z == 2L) return x * 100L + y * 10L + z
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun normalCompletionLongRangeNonLocal(): Long {
+    var total = 0L
+    (1L..3L).forEach { total += it }
+    return total
+}
+
+private fun caseLongRangeForEachNonLocalReturn() {
+    println(findLongRangeNonLocal())
+    println(nestedFindLongRangeNonLocal())
+    println(normalCompletionLongRangeNonLocal())
 }

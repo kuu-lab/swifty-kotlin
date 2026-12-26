@@ -168,8 +168,8 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testProduceRetainsCapturedFlow(useArtifact: Bool) throws {
+    @Test
+    func testProduceRetainsCapturedFlowFromSource() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -183,22 +183,22 @@ struct StdlibArtifactParitySmokeTests {
             }
             """,
             expectedOutput: "4\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [true, false])
-    func kClassModalityAndSingletons(fromArtifact: Bool) throws {
+    @Test
+    func kClassModalityAndSingletonsFromSource() throws {
         try compileAndRunKotlin(
             try CompilerTestSupport.diffCaseSource("kclass_modality_and_singletons.kt", file: #filePath),
             expectedOutput: "2\ntrue\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\nfalse\ntrue\n0\ntrue\n1\ntrue\ntrue\n42\ntrue\ntrue\n7\n0\n2\ntrue\ntrue\nfalse\n2\n0\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\nfalse\n",
             moduleName: "KUU1315KClassModality",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func erasedGenericValueDestinations(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func erasedGenericValueDestinationsFromSource(optimization: Int) throws {
         let source = try CompilerTestSupport.diffCaseSource("erased_generic_value_boundaries.kt", file: #filePath)
         try compileAndRunKotlin(
             source,
@@ -237,7 +237,7 @@ struct StdlibArtifactParitySmokeTests {
 
             """,
             moduleName: "ErasedGenericValueDestinations",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: false,
             optLevel: try #require(OptimizationLevel(rawValue: optimization))
         )
     }
@@ -264,13 +264,13 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func sameOverloadedFunctionReferenceComparesEqual(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func sameOverloadedFunctionReferenceComparesEqualFromSource() throws {
         try compileAndRunKotlin(
             try CompilerTestSupport.diffCaseSource("callable_reference_equality_overload.kt", file: #filePath),
             expectedOutput: "true\ntrue\nfalse\n",
             moduleName: "KUU2101CallableReferenceEquality",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }

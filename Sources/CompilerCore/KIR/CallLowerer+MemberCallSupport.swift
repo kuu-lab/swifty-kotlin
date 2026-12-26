@@ -16,7 +16,6 @@ struct MemberCallReceiver {
 }
 
 /// Selects the runtime operator after the direct or safe call admits the receiver.
-/// Keep the raw right-hand type for bitwise and shift validation.
 func integralMemberOperatorCallee(
     _ name: String,
     receiverType nonNullReceiverType: TypeID,
@@ -24,15 +23,8 @@ func integralMemberOperatorCallee(
     types: TypeSystem,
     interner: StringInterner
 ) -> InternedString? {
-    let intType = types.intType
     let longType = types.longType
-    let uintType = types.uintType
-    let ulongType = types.ulongType
-    let ubyteType = types.ubyteType
-    let ushortType = types.ushortType
     let nonNullRhsType = types.makeNonNullable(rawRhsType)
-    let isShiftReceiver = nonNullReceiverType == intType || nonNullReceiverType == longType || nonNullReceiverType == uintType || nonNullReceiverType == ulongType
-    let isBitwiseReceiver = isShiftReceiver || nonNullReceiverType == ubyteType || nonNullReceiverType == ushortType
     let isUnsignedReceiver = types.isUnsigned(nonNullReceiverType)
     return switch name {
     case "plus":
@@ -55,18 +47,6 @@ func integralMemberOperatorCallee(
             // swiftlint:disable:next void_function_in_ternary
             ? interner.intern("kk_op_urem")
             : interner.intern(nonNullReceiverType == longType || nonNullRhsType == longType ? "kk_op_lfloor_mod" : "kk_op_floor_mod")
-    case "and":
-        isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_and") : nil
-    case "or":
-        isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_or") : nil
-    case "xor":
-        isBitwiseReceiver && rawRhsType == nonNullReceiverType ? interner.intern("kk_bitwise_xor") : nil
-    case "shl":
-        isShiftReceiver && rawRhsType == intType ? interner.intern("kk_op_shl") : nil
-    case "shr":
-        isShiftReceiver && rawRhsType == intType ? interner.intern("kk_op_shr") : nil
-    case "ushr":
-        (nonNullReceiverType == intType || nonNullReceiverType == longType) && rawRhsType == intType ? interner.intern("kk_op_ushr") : nil
     default:
         nil
     }
@@ -74,7 +54,7 @@ func integralMemberOperatorCallee(
 
 /// Selects the runtime conversion shared by direct and safe primitive member calls.
 /// Callers still own identity conversions, operand materialization and null handling.
-func primitiveMemberConversionCallee(
+private func primitiveMemberConversionCallee(
     _ name: String,
     receiverType: TypeID,
     resultType: TypeID,
@@ -169,6 +149,52 @@ func primitiveMemberConversionCallee(
     case ("toUShort", ubyteType, ushortType): interner.intern("kk_ubyte_to_ushort")
     default: nil
     }
+}
+
+enum PrimitiveMemberConversionPlan: Equatable {
+    case runtime(InternedString)
+    case identity
+    case representationPreserving
+}
+
+/// Shared primitive conversion selection for ordinary and safe member calls.
+/// The caller still owns nullable storage and boxing; no call is emitted
+/// merely because a receiver happens to be a primitive.
+func primitiveMemberConversionPlan(
+    _ name: String,
+    receiverType: TypeID,
+    resultType: TypeID,
+    types: TypeSystem,
+    interner: StringInterner
+) -> PrimitiveMemberConversionPlan? {
+    if let callee = primitiveMemberConversionCallee(
+        name, receiverType: receiverType, resultType: resultType,
+        types: types, interner: interner
+    ) {
+        return .runtime(callee)
+    }
+    guard case let .primitive(receiver, .nonNull) = types.kind(of: receiverType),
+          case let .primitive(result, .nonNull) = types.kind(of: resultType),
+          receiver != .boolean
+    else { return nil }
+
+    switch (name, receiver, result) {
+    case ("toLong", .ulong, .long),
+         ("toULong", .long, .ulong),
+         ("toInt", .char, .int),
+         ("toInt", .byte, .int), ("toInt", .short, .int),
+         ("toLong", .byte, .long), ("toLong", .short, .long),
+         ("toShort", .byte, .short):
+        return .representationPreserving
+    default:
+        break
+    }
+    // An identity conversion must also name its actual result type. Do
+    // not hijack a different same-named operation with a mismatched result.
+    if receiver == result, name == "to" + receiver.kotlinName {
+        return .identity
+    }
+    return nil
 }
 
 /// Tag scheme shared by every `kk_any_to_string`/`kk_any_hashCode`/`kk_any_equals`
@@ -951,19 +977,7 @@ extension CallLowerer {
         guard let (_, symbol) = resolveClassTypeSymbol(receiverType, sema: sema) else {
             return false
         }
-        guard interner.resolve(symbol.name) == "CoroutineContext" else {
-            return false
-        }
-        let kotlinxCoroutinesPkg: [InternedString] = [
-            interner.intern("kotlinx"),
-            interner.intern("coroutines"),
-        ]
-        let kotlinCoroutinesPkg: [InternedString] = [
-            interner.intern("kotlin"),
-            interner.intern("coroutines"),
-        ]
-        return symbol.fqName.starts(with: kotlinxCoroutinesPkg)
-            || symbol.fqName.starts(with: kotlinCoroutinesPkg)
+        return symbol.fqName == KnownCompilerNames(interner: interner).kotlinCoroutinesCoroutineContextFQName
     }
     static let unresolvedCollectionMemberNames: Set<String> = [
         "size", "get", "contains", "containsAll", "containsKey", "containsValue",

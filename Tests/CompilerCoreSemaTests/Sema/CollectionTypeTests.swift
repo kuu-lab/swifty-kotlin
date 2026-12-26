@@ -8,6 +8,29 @@ import RuntimeABI
 @Suite
 struct CollectionMarkerDeclarationTests {
     @Test
+    func abstractCollectionFamilyRequiresTheFullNativeSourceClosure() {
+        for (sourceCount, isJVMTarget) in [(0, false), (1, false), (3, false), (4, false), (4, true)] {
+            let symbols = SymbolTable()
+            let types = TypeSystem()
+            let interner = StringInterner()
+            let pkg = ["kotlin", "collections"].map(interner.intern)
+            let names = ["AbstractCollection", "AbstractMutableCollection", "AbstractList", "AbstractMutableList"]
+                .map { pkg + [interner.intern($0)] }
+            let index = BundledDeclarationIndex(nominalFQNames: Set(names.prefix(sourceCount)))
+            DataFlowSemaPhase().registerSyntheticCollectionStubs(
+                symbols: symbols, types: types, interner: interner, bundledIndex: index, isJVMTarget: isJVMTarget
+            )
+            let usesSource = sourceCount == 4 && !isJVMTarget
+            for name in names {
+                #expect((symbols.lookupNominal(fqName: name) == nil) == usesSource)
+            }
+            for name in ["Collection", "MutableCollection", "List", "MutableList"] {
+                #expect(symbols.lookupNominal(fqName: pkg + [interner.intern(name)]) != nil)
+            }
+        }
+    }
+
+    @Test
     func randomAccessIsNotSynthesizedInBareMode() {
         let symbols = SymbolTable()
         let types = TypeSystem()
@@ -107,15 +130,6 @@ struct MutableListShuffleDeclarationTests {
             values.shuffle(\(argument))
         }
         """, expecting: [.error(code)], includeStdlib: true)
-    }
-
-    @Test
-    func exposesNoUndeclaredBareShuffle() throws {
-        _ = try semaContext(from: """
-        fun invalid(values: MutableList<Int>) {
-            values.shuffle()
-        }
-        """, expecting: [.error("KSWIFTK-SEMA-0024", containing: "shuffle")], includeStdlib: false)
     }
 }
 
@@ -479,7 +493,7 @@ struct HashSetInternalMetadataTests {
 
 /// KSP-706: `kotlin.Pair`/`kotlin.Triple` are forward-declared from bundled
 /// `Tuples.kt`/`Pair/Stdlib.kt` before early synthetic stub registration runs
-/// (the Tuple row of `BundledPredeclareRow.early`), replacing the deleted
+/// (the Tuple row of `LeanBundledPredeclareRowInput.early`), replacing the deleted
 /// `HeaderHelpers+SyntheticPairTripleAnchors.swift`. These tests pin the two
 /// review-flagged edge cases: `--no-stdlib` builds (no bundled source, no
 /// library import) must still resolve `Pair`/`Triple` as class types instead

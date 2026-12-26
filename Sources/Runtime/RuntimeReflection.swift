@@ -246,8 +246,7 @@ public func __kk_kcallable_get_annotations_typed(_ callableRaw: Int, _ outThrown
     }
 }
 
-@_cdecl("__kk_kcallable_register_annotation_factory")
-public func __kk_kcallable_register_annotation_factory(
+private func runtimeRegisterCallableAnnotation(
     _ callableRaw: Int, _ fqNameRaw: Int, _ argsEncodedRaw: Int, _ argCount: Int, _ factory: Int
 ) -> Int {
     let fqName = extractString(from: UnsafeMutableRawPointer(bitPattern: fqNameRaw)) ?? "Unknown"
@@ -263,21 +262,18 @@ public func __kk_kcallable_register_annotation_factory(
     return 0
 }
 
+@_cdecl("__kk_kcallable_register_annotation_factory")
+public func __kk_kcallable_register_annotation_factory(
+    _ callableRaw: Int, _ fqNameRaw: Int, _ argsEncodedRaw: Int, _ argCount: Int, _ factory: Int
+) -> Int {
+    runtimeRegisterCallableAnnotation(callableRaw, fqNameRaw, argsEncodedRaw, argCount, factory)
+}
+
 @_cdecl("__kk_kcallable_register_single_annotation")
 public func __kk_kcallable_register_single_annotation(
     _ callableRaw: Int, _ fqNameRaw: Int, _ argsEncodedRaw: Int, _ argCount: Int
 ) -> Int {
-    let fqName = extractString(from: UnsafeMutableRawPointer(bitPattern: fqNameRaw)) ?? "Unknown"
-    guard runtimeShouldExposeAnnotation(fqName: fqName) else { return 0 }
-    let encoded = extractString(from: UnsafeMutableRawPointer(bitPattern: argsEncodedRaw)) ?? ""
-    let arguments = argCount > 0 && !encoded.isEmpty ? encoded.components(separatedBy: "|") : []
-    let record = RuntimeAnnotationRecord(annotationFQName: fqName, arguments: arguments)
-    runtimeStorage.withDelegateLock { state in
-        guard var metadata = state.callableRefMetadataByValue[callableRaw] else { return }
-        runtimeAppendAnnotationRecord(record, to: &metadata.annotations)
-        state.callableRefMetadataByValue[callableRaw] = metadata
-    }
-    return 0
+    runtimeRegisterCallableAnnotation(callableRaw, fqNameRaw, argsEncodedRaw, argCount, 0)
 }
 
 @_cdecl("__kk_kclass_find_annotation_typed")

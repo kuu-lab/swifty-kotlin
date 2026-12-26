@@ -251,47 +251,9 @@ extension CoroutineLoweringPass {
             guard case let .function(function) = decl else {
                 continue
             }
-            var symbolByExprRaw: [Int32: SymbolID] = [:]
-            for instruction in function.body {
-                if case let .constValue(result, .symbolRef(symbol)) = instruction {
-                    symbolByExprRaw[result.rawValue] = symbol
-                }
-            }
-            var propagatedSeedSymbols = true
-            while propagatedSeedSymbols {
-                propagatedSeedSymbols = false
-                for instruction in function.body {
-                    if case let .copy(from, to) = instruction,
-                       let symbol = symbolByExprRaw[from.rawValue],
-                       symbolByExprRaw[to.rawValue] == nil
-                    {
-                        symbolByExprRaw[to.rawValue] = symbol
-                        propagatedSeedSymbols = true
-                    }
-                }
-            }
-            var producerByResultRaw: [Int32: KIRInstruction] = [:]
-            var writtenValuesByTargetRaw: [Int32: [KIRExprID]] = [:]
-            for instruction in function.body {
-                switch instruction {
-                case let .copy(from, to):
-                    writtenValuesByTargetRaw[to.rawValue, default: []].append(from)
-                case let .call(_, callee, arguments, result, _, _, _, _):
-                    if let result {
-                        producerByResultRaw[result.rawValue] = instruction
-                    }
-                    if arguments.count == 3, containerWriteCallees.contains(callee) {
-                        writtenValuesByTargetRaw[arguments[0].rawValue, default: []]
-                            .append(arguments[2])
-                    }
-                case let .virtualCall(_, _, _, _, result, _, _, _):
-                    if let result {
-                        producerByResultRaw[result.rawValue] = instruction
-                    }
-                default:
-                    break
-                }
-            }
+            // A function without callback seed arguments cannot contribute
+            // closure reachability. Avoid constructing and propagating its
+            // producer, symbol and container-write maps in that case.
             var seedArguments: [KIRExprID] = []
             for instruction in function.body {
                 let instructionSeedArguments: [KIRExprID]?
@@ -314,46 +276,88 @@ extension CoroutineLoweringPass {
                     )
                 }
             }
-            if !seedArguments.isEmpty {
-                var exprRaws = Set(seedArguments.map(\.rawValue))
-                for (resultRaw, producer) in producerByResultRaw {
-                    exprRaws.insert(resultRaw)
-                    for input in inputExprs(of: producer) {
-                        exprRaws.insert(input.rawValue)
-                    }
-                }
-                for (targetRaw, writes) in writtenValuesByTargetRaw {
-                    exprRaws.insert(targetRaw)
-                    for write in writes {
-                        exprRaws.insert(write.rawValue)
-                    }
-                }
+            guard !seedArguments.isEmpty else { continue }
 
-                let orderedExprRaws = exprRaws.sorted()
-                var nodeIndexByRaw: [Int32: Int] = [:]
-                nodeIndexByRaw.reserveCapacity(orderedExprRaws.count)
-                for (index, raw) in orderedExprRaws.enumerated() {
-                    nodeIndexByRaw[raw] = index
-                }
-                let denseSeeds = seedArguments.compactMap { nodeIndexByRaw[$0.rawValue] }
-                let denseProducerInputs = orderedExprRaws.map { raw in
-                    producerByResultRaw[raw].map { producer in
-                        inputExprs(of: producer).compactMap { nodeIndexByRaw[$0.rawValue] }
-                    } ?? []
-                }
-                let denseContainerWrites = orderedExprRaws.map { raw in
-                    writtenValuesByTargetRaw[raw]?.compactMap { nodeIndexByRaw[$0.rawValue] } ?? []
-                }
-                let reachableNodes = requireLeanResult(LeanFlowArgumentClosurePlanner.reachableNodes(
-                    nodeCount: orderedExprRaws.count,
-                    seeds: denseSeeds,
-                    producerInputs: denseProducerInputs,
-                    containerWrites: denseContainerWrites
-                ))
-                for node in reachableNodes {
-                    if let symbol = symbolByExprRaw[orderedExprRaws[node]] {
-                        addFlowScopeSymbol(symbol)
+            var symbolByExprRaw: [Int32: SymbolID] = [:]
+            var producerByResultRaw: [Int32: KIRInstruction] = [:]
+            var writtenValuesByTargetRaw: [Int32: [KIRExprID]] = [:]
+            var copyEdges: [(from: KIRExprID, to: KIRExprID)] = []
+            // The initial symbol seeds and producer/write facts are separate
+            // maps. Collect both in the original instruction order in one
+            // pass, retaining the exact copy order for fixed-point rounds.
+            for instruction in function.body {
+                switch instruction {
+                case let .constValue(result, .symbolRef(symbol)):
+                    symbolByExprRaw[result.rawValue] = symbol
+                case let .copy(from, to):
+                    copyEdges.append((from, to))
+                    writtenValuesByTargetRaw[to.rawValue, default: []].append(from)
+                case let .call(_, callee, arguments, result, _, _, _, _):
+                    if let result {
+                        producerByResultRaw[result.rawValue] = instruction
                     }
+                    if arguments.count == 3, containerWriteCallees.contains(callee) {
+                        writtenValuesByTargetRaw[arguments[0].rawValue, default: []]
+                            .append(arguments[2])
+                    }
+                case let .virtualCall(_, _, _, _, result, _, _, _):
+                    if let result {
+                        producerByResultRaw[result.rawValue] = instruction
+                    }
+                default:
+                    break
+                }
+            }
+            var propagatedSeedSymbols = true
+            while propagatedSeedSymbols {
+                propagatedSeedSymbols = false
+                for (from, to) in copyEdges {
+                    if let symbol = symbolByExprRaw[from.rawValue],
+                       symbolByExprRaw[to.rawValue] == nil
+                    {
+                        symbolByExprRaw[to.rawValue] = symbol
+                        propagatedSeedSymbols = true
+                    }
+                }
+            }
+            var exprRaws = Set(seedArguments.map(\.rawValue))
+            for (resultRaw, producer) in producerByResultRaw {
+                exprRaws.insert(resultRaw)
+                for input in inputExprs(of: producer) {
+                    exprRaws.insert(input.rawValue)
+                }
+            }
+            for (targetRaw, writes) in writtenValuesByTargetRaw {
+                exprRaws.insert(targetRaw)
+                for write in writes {
+                    exprRaws.insert(write.rawValue)
+                }
+            }
+
+            let orderedExprRaws = exprRaws.sorted()
+            var nodeIndexByRaw: [Int32: Int] = [:]
+            nodeIndexByRaw.reserveCapacity(orderedExprRaws.count)
+            for (index, raw) in orderedExprRaws.enumerated() {
+                nodeIndexByRaw[raw] = index
+            }
+            let denseSeeds = seedArguments.compactMap { nodeIndexByRaw[$0.rawValue] }
+            let denseProducerInputs = orderedExprRaws.map { raw in
+                producerByResultRaw[raw].map { producer in
+                    inputExprs(of: producer).compactMap { nodeIndexByRaw[$0.rawValue] }
+                } ?? []
+            }
+            let denseContainerWrites = orderedExprRaws.map { raw in
+                writtenValuesByTargetRaw[raw]?.compactMap { nodeIndexByRaw[$0.rawValue] } ?? []
+            }
+            let reachableNodes = requireLeanResult(LeanFlowArgumentClosurePlanner.reachableNodes(
+                nodeCount: orderedExprRaws.count,
+                seeds: denseSeeds,
+                producerInputs: denseProducerInputs,
+                containerWrites: denseContainerWrites
+            ))
+            for node in reachableNodes {
+                if let symbol = symbolByExprRaw[orderedExprRaws[node]] {
+                    addFlowScopeSymbol(symbol)
                 }
             }
         }

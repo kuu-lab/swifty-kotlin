@@ -6,6 +6,53 @@ import Testing
 @Suite
 struct GenericFunctionValueOverloadResolutionTests {
     @Test
+    func annotatedGenericSelectorKeepsViableWiderReceiverUntilLambdaRefinement() throws {
+        let ctx = try semaContext(from: """
+            open class Base
+            class Child: Base()
+            class Box<T>(val value:T)
+            class Bag<T>(val value:T)
+            @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+            @OverloadResolutionByLambdaReturnType
+            fun <R> Base.choose(value: (Int)->Box<R>): R = value(1).value
+            fun <R> Child.choose(value: (Int)->Bag<R>): R = value(1).value
+            fun check(x: Child): String = x.choose { Box("ok") }
+            fun control(x: Child): Int = x.choose { Bag(2) }
+            fun named(x: Child): String = x.choose(value = { Box("named") })
+            fun safe(x: Child?): String? = x?.choose { Box("safe") }
+            fun typed(x: Child, value: (Int) -> Box<String>): String = x.choose(value)
+
+            @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+            @OverloadResolutionByLambdaReturnType
+            fun <R> Base.same(value: (Int)->Box<R>): String = "base"
+            fun <R> Child.same(value: (Int)->Box<R>): Int = 2
+            fun sameControl(x: Child): Int = x.same { Box("ok") }
+            """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let expr = ExprID(rawValue: Int32(index))
+            switch ast.arena.expr(expr) {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                let spelling = ctx.interner.resolve(name)
+                return spelling == "choose" || spelling == "same" ? expr : nil
+            default:
+                return nil
+            }
+        }
+        let owners = try calls.map { expr in
+            let binding = try #require(sema.bindings.callBinding(for: expr))
+            let receiver = try #require(sema.symbols.functionSignature(for: binding.chosenCallee)?.receiverType)
+            guard case let .classType(owner) = sema.types.kind(of: receiver) else {
+                Issue.record("Expected the selected extension receiver to be nominal")
+                return ""
+            }
+            return ctx.interner.resolve(try #require(sema.symbols.symbol(owner.classSymbol)?.name))
+        }
+        #expect(owners == ["Base", "Child", "Base", "Base", "Base", "Child"])
+    }
+
+    @Test
     func functionTypeOverloadWinsWhenGenericValueOverloadInfersFunctionType() throws {
         let source = """
         fun <C : Any> choose(value: C): String = "value"
@@ -171,7 +218,7 @@ struct GenericBoundOverloadConflictTests {
             fun <T : Number> echo(value: T): T
         }
         """,
-            includeStdlib: true
+            includeStdlib: false
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -190,7 +237,7 @@ struct GenericBoundOverloadConflictTests {
         "fun <T : CharSequence> f(value: List<T>) = 1; fun <U : Number> f(value: List<U>) = 2",
     ])
     func distinctNestedUpperBoundsPermitOverloads(source: String) throws {
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -203,7 +250,7 @@ struct GenericBoundOverloadConflictTests {
         fun <E, T : Iterable<E>> Assert<T>.atLeast(t: Int) {}
         """,
             expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)],
-            includeStdlib: true
+            includeStdlib: false
         )
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" },
                 "Expected a conflicting declaration: \(ctx.diagnostics.diagnostics)")
@@ -218,7 +265,7 @@ struct GenericBoundOverloadConflictTests {
         "fun <T> f(value: T) = 1; fun <U : Any?> f(value: U) = 2",
     ])
     func matchingOrErasedBoundsStillConflict(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: false)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" },
                 "Expected a conflicting declaration: \(ctx.diagnostics.diagnostics)")
     }

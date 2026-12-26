@@ -24,50 +24,6 @@ extension JVMForeignMethod {
     }
 }
 
-final class JVMClasspathArchiveCache: @unchecked Sendable {
-    static let shared = JVMClasspathArchiveCache()
-
-    private struct Entry {
-        let path: String
-        let data: Data
-        let classes: [JVMClassInfo]
-    }
-
-    private static let maximumBytes = 64 * 1024 * 1024
-    private static let maximumClasses = 32_768
-    private static let maximumEntries = 8
-
-    private let lock = NSLock()
-    private var entries: [Entry] = []
-
-    func load(path: String, data: Data, decode: () throws -> [JVMClassInfo]) rethrows -> [JVMClassInfo] {
-        guard data.count <= Self.maximumBytes else { return try decode() }
-        let cached = lock.withLock { () -> [JVMClassInfo]? in
-            guard let index = entries.firstIndex(where: { $0.path == path && $0.data == data }) else { return nil }
-            let entry = entries.remove(at: index)
-            entries.append(entry)
-            return entry.classes
-        }
-        if let cached { return cached }
-
-        let classes = try decode()
-        if classes.count <= Self.maximumClasses {
-            lock.withLock {
-                entries.removeAll { $0.path == path }
-                entries.append(Entry(path: path, data: data, classes: classes))
-                var bytes = entries.reduce(0) { $0 + $1.data.count }
-                var classCount = entries.reduce(0) { $0 + $1.classes.count }
-                while bytes > Self.maximumBytes || classCount > Self.maximumClasses || entries.count > Self.maximumEntries {
-                    let removed = entries.removeFirst()
-                    bytes -= removed.data.count
-                    classCount -= removed.classes.count
-                }
-            }
-        }
-        return classes
-    }
-}
-
 extension JVMFunctionBuilder {
     private enum ContextArgumentCandidate {
         case value(JVMValue)
@@ -326,11 +282,17 @@ extension JVMClasspathIndex {
             companion object {
                 external fun isRegularFile(path: Path, vararg options: LinkOption): Boolean
                 external fun notExists(path: Path, vararg options: LinkOption): Boolean
+                external fun exists(path: Path, vararg options: LinkOption): Boolean
+                external fun isDirectory(path: Path, vararg options: LinkOption): Boolean
+                external fun isSymbolicLink(path: Path): Boolean
             }
         }
         """, flags: 0x0011, methods: [
             try method(files, "isRegularFile", filePredicate, isStatic: true, isVarargs: true),
             try method(files, "notExists", filePredicate, isStatic: true, isVarargs: true),
+            try method(files, "exists", filePredicate, isStatic: true, isVarargs: true),
+            try method(files, "isDirectory", filePredicate, isStatic: true, isVarargs: true),
+            try method(files, "isSymbolicLink", "(Ljava/nio/file/Path;)Z", isStatic: true),
         ])
     }
 }
@@ -409,7 +371,9 @@ extension JVMPreparationPhase {
         guard let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) else { throw JVMFrontendError(message: "Missing JVM stdlib implementation directory.") }
         let platform = enumerator.compactMap { $0 as? URL }.filter { $0.pathExtension == "kt" }.sorted { $0.path < $1.path }
         guard !platform.isEmpty else { throw JVMFrontendError(message: "Empty JVM stdlib implementation profile.") }
-        for relativePath in try JVMStdlibCatalog.manifest().commonSources {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let facades = try manifest.producerCommonSourceFacades()
+        for relativePath in manifest.commonSources {
             let source = try JVMStdlibCatalog.read(relativePath, commonSource: true)
             if relativePath.hasSuffix(BundledStdlibTemplate.fileSuffix) {
                 for output in try BundledStdlibTemplate.expand(source, at: relativePath) {
@@ -417,11 +381,13 @@ extension JVMPreparationPhase {
                     guard !ctx.sourceManager.containsFile(path: path) else {
                         throw JVMFrontendError(message: "Duplicate JVM stdlib implementation path: " + output.relativePath)
                     }
-                    _ = ctx.sourceManager.addFile(path: path, contents: output.contents, origin: .user)
+                    let file = ctx.sourceManager.addFile(path: path, contents: output.contents, origin: .user)
+                    ctx.jvmStdlibProducerFacades[file] = facades[relativePath]
                 }
             } else {
                 let path = base.appendingPathComponent(relativePath).path
-                _ = ctx.sourceManager.addFile(path: path, contents: source, origin: .user)
+                let file = ctx.sourceManager.addFile(path: path, contents: source, origin: .user)
+                ctx.jvmStdlibProducerFacades[file] = facades[relativePath]
             }
         }
         for url in platform {
@@ -459,16 +425,19 @@ extension JVMProgramBuilder {
     }
 }
 
-extension JVMForeignMethod {
-    var isReifiedWorkBuilder: Bool {
-        owner == "androidx/work/OneTimeWorkRequestKt" && isStatic && name == "OneTimeWorkRequestBuilder"
-            && descriptor == "()Landroidx/work/OneTimeWorkRequest$Builder;"
-    }
-}
-
 extension JVMClasspathIndex {
+    func isReifiedWorkBuilder(_ method: JVMForeignMethod) -> Bool {
+        // A Java class can have the same facade name and descriptor. Only
+        // Kotlin-origin classfile metadata identifies the reified ABI contract,
+        // consistently with the classfile access planner.
+        classes[method.owner]?.hasKotlinMetadata == true
+            && method.owner == "androidx/work/OneTimeWorkRequestKt"
+            && method.isStatic && method.name == "OneTimeWorkRequestBuilder"
+            && method.descriptor == "()Landroidx/work/OneTimeWorkRequest$Builder;"
+    }
+
     var oneTimeWorkRequestConstructor: JVMForeignMethod? {
-        guard classes["androidx/work/OneTimeWorkRequestKt"]?.methods.contains(where: \.isReifiedWorkBuilder) == true,
+        guard classes["androidx/work/OneTimeWorkRequestKt"]?.methods.contains(where: isReifiedWorkBuilder) == true,
               let builder = classes["androidx/work/OneTimeWorkRequest$Builder"] else { return nil }
         return builder.methods.first {
             $0.isConstructor && !$0.isProtected && $0.descriptor == "(Ljava/lang/Class;)V"

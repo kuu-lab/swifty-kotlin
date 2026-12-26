@@ -1,7 +1,7 @@
 import ParserProofs.Runtime.AnnotationRuntime
 import ParserProofs.Annotation
-import ParserProofs.OptInDiagnosticPlans
-import ParserProofs.Runtime.AnnotationDuplicateToRepeatability
+import ParserProofs.AnnotationApplicationAndPolicy
+import ParserProofs.Runtime.AnnotationApplicationAndPolicyRuntime
 import ParserProofs.Runtime.JVMAnnotationsReifiedRuntime
 
 section
@@ -216,11 +216,11 @@ namespace ParserProofs.Tests.AnnotationOptInDiagnosticMarkers
 
 open ParserProofs.AnnotationOptInDiagnosticMarkers
 
-example : choose #[0, 1, 2, 1, 0] 3 = #[2] := by native_decide
+example : choose #[0, 1, 2, 1, 0] 3 = #[2] := by exact optedIn_markers_are_omitted_instance
 
-example : choose #[7, 2, 7, 3, 2] 5 = #[7, 2, 3] := by native_decide
+example : choose #[7, 2, 7, 3, 2] 5 = #[7, 2, 3] := by exact first_required_occurrence_wins_in_input_order_instance
 
-example : choose #[1, 2] 3 = #[] := by native_decide
+example : choose #[1, 2] 3 = #[] := by exact malformed_input_has_no_plan_instance
 
 end ParserProofs.Tests.AnnotationOptInDiagnosticMarkers
 

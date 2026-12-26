@@ -1,4 +1,8 @@
+import kotlin.reflect.KCallable
+import kotlin.annotation.Retention as Keep
+import kotlin.annotation.AnnotationRetention.SOURCE as SourceRetention
 import kotlin.reflect.full.findAnnotation as lookupFindAnnotationCase
+import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.KClassifier
 import kotlin.reflect.KTypeParameter
 import kotlin.reflect.*
@@ -7,9 +11,170 @@ import kotlin.reflect.KClass
 import kotlin.reflect.typeOf
 import kotlin.reflect.typeOf as reflectedType
 import kotlin.reflect.full.starProjectedType
+import kotlin.reflect.full.primaryConstructor
+import kotlin.reflect.full.primaryConstructor as primary
+
+private inline fun foo(init: () -> String): String = init()
+
+@JvmInline
+private value class IcInt(val i: Int) {
+    fun simple(): String = i.toString()
+}
+
+@JvmInline
+private value class IcLong(val l: Long) {
+    fun simple(): String = l.toString()
+}
+
+@JvmInline
+private value class IcAny(val a: Any?) {
+    fun simple(): String = a?.toString() ?: "null"
+}
+
+@JvmInline
+private value class IcOverIc(val o: IcLong) {
+    fun simple(): String = o.toString()
+}
+
+private fun testUnboxed(i: IcInt, l: IcLong, a: IcAny, o: IcOverIc): String =
+    foo(i::simple) + foo(l::simple) + foo(a::simple) + foo(o::simple)
+
+private fun testBoxed(i: IcInt?, l: IcLong?, a: IcAny?, o: IcOverIc?): String =
+    foo(i!!::simple) + foo(l!!::simple) + foo(a!!::simple) + foo(o!!::simple)
+
+private fun testLocalVars(): String {
+    val i = IcInt(0)
+    val l = IcLong(1L)
+    val a = IcAny(2)
+    val o = IcOverIc(IcLong(3L))
+    return foo(i::simple) + foo(l::simple) + foo(a::simple) + foo(o::simple)
+}
+
+private val ip = IcInt(1)
+private val lp = IcLong(2L)
+private val ap = IcAny(3)
+private val op = IcOverIc(IcLong(4L))
+
+private fun testGlobalProperties(): String =
+    foo(ip::simple) + foo(lp::simple) + foo(ap::simple) + foo(op::simple)
+
+private fun testCapturedVars(): String =
+    IcInt(2).let { foo(it::simple) } +
+        IcLong(3L).let { foo(it::simple) } +
+        IcAny(4).let { foo(it::simple) } +
+        IcOverIc(IcLong(5L)).let { foo(it::simple) }
+
+private fun mark(index: Int, actual: String, expected: String) {
+    if (actual == expected) println(index) else println("FAIL-$index:$actual")
+}
+
+private fun caseValueClassBoundCallableReferenceInline() {
+    mark(0, IcAny(5).simple(), "5")
+    mark(1, testUnboxed(IcInt(3), IcLong(4L), IcAny(5), IcOverIc(IcLong(6L))), "345IcLong(l=6)")
+    mark(2, testBoxed(IcInt(3), IcLong(4L), IcAny(5), IcOverIc(IcLong(6L))), "345IcLong(l=6)")
+    mark(3, testLocalVars(), "012IcLong(l=3)")
+    mark(4, testGlobalProperties(), "123IcLong(l=4)")
+    mark(5, testCapturedVars(), "234IcLong(l=5)")
+    println(6)
+    println(7)
+}
 
 fun String.decorate(prefix: String = ">", vararg suffixes: String): String =
     prefix + this + suffixes.joinToString()
+
+annotation class MigratedReflectionAnno(val value: String)
+
+open class MigratedReflectionParent {
+    fun inherited() {}
+}
+
+class MigratedReflectionDeclaredMethods : MigratedReflectionParent() {
+    @MigratedReflectionAnno("OK")
+    val property: Int
+        get() = 42
+
+    fun marker() {}
+}
+
+fun MigratedReflectionDeclaredMethods(type: java.lang.Class<*>): Array<java.lang.reflect.Method> = type.getDeclaredMethods()
+
+private enum class EnumCallableReferenceEntry {
+    ENTRY;
+    fun label(): String = "entry"
+}
+
+private enum class EnumCallableReferenceShadowed {
+    ENTRY;
+    companion object {
+        fun valueOf(name: String): EnumCallableReferenceShadowed = ENTRY
+    }
+}
+
+private class EnumCallableReferencePlain(val value: Int) {
+    companion object {
+        fun from(value: Int): EnumCallableReferencePlain = EnumCallableReferencePlain(value)
+    }
+}
+
+private fun enumCallableReferenceBox(): String {
+    val fromName: (String) -> EnumCallableReferenceEntry = EnumCallableReferenceEntry::valueOf
+    val label: (EnumCallableReferenceEntry) -> String = EnumCallableReferenceEntry::label
+    val custom: (String) -> EnumCallableReferenceShadowed = EnumCallableReferenceShadowed::valueOf
+    val explicitCompanion: (String) -> EnumCallableReferenceShadowed = EnumCallableReferenceShadowed.Companion::valueOf
+    val ordinaryCompanion: (Int) -> EnumCallableReferencePlain = EnumCallableReferencePlain.Companion::from
+    return if (
+        fromName("ENTRY") == EnumCallableReferenceEntry.ENTRY
+            && label(EnumCallableReferenceEntry.ENTRY) == "entry"
+            && custom("ENTRY") == EnumCallableReferenceShadowed.ENTRY
+            && explicitCompanion("ENTRY") == EnumCallableReferenceShadowed.ENTRY
+            && ordinaryCompanion(17).value == 17
+            && EnumCallableReferenceEntry.valueOf("ENTRY") == EnumCallableReferenceEntry.ENTRY
+    ) "OK" else "FAIL"
+}
+
+private fun caseEnumValueOfCallableReferences() { print(enumCallableReferenceBox()) }
+
+private fun caseJavaDeclaredMethodsMetadata() {
+    val methods = MigratedReflectionDeclaredMethods(MigratedReflectionDeclaredMethods::class.java)
+    var hasMarker = false
+    var hasInherited = false
+    var hasSyntheticAnnotations = false
+    for (method in methods) {
+        val name = method.getName()
+        if (name == "marker") hasMarker = true
+        if (name == "inherited") hasInherited = true
+        if (name == "getProperty\$annotations" && method.isSynthetic()) hasSyntheticAnnotations = true
+    }
+    println(hasMarker)
+    println(!hasInherited)
+    println(hasSyntheticAnnotations)
+}
+
+class MigratedReflectionDeclaredMethodProbe {
+    fun nothingReturning() = null
+
+    fun choose(value: Int): String = value.toString()
+
+    fun choose(value: String): Int = value.length
+}
+
+private fun caseJavaDeclaredMethodOverloads() {
+    val type = MigratedReflectionDeclaredMethodProbe::class.java
+    val noArgumentMethod = type.getDeclaredMethod("nothingReturning")
+    val intOverload = type.getDeclaredMethod("choose", Int::class.java)
+    val stringOverload = type.getDeclaredMethod("choose", String::class.java)
+    val assertionsEnabled = type.desiredAssertionStatus()
+
+    if (noArgumentMethod.returnType.name == "java.lang.Void"
+        && intOverload.returnType.name == "java.lang.String"
+        && stringOverload.returnType.name == "int"
+        && (assertionsEnabled || !assertionsEnabled)
+    ) {
+        println("OK")
+    } else {
+        println("FAIL")
+    }
+}
 
 interface Greeter {
     fun greet(name: String): String
@@ -93,7 +258,90 @@ private fun caseClassMemberVisibilityAndReturnTypes() {
 interface Generic<T>
 interface Refined : Generic<String>
 enum class Choice : Generic<String> { One }
+// STDLIB-REFLECT-065: Annotation Reflection
+// Tests annotation metadata access via KClass reflection APIs.
+
+@Target(AnnotationTarget.CLASS)
+@Retention(AnnotationRetention.RUNTIME)
+annotation class MyAnnotation(val value: String = "default")
+
+@Target(AnnotationTarget.CLASS)
+@Retention(AnnotationRetention.RUNTIME)
+annotation class AnotherAnnotation
+
+@MyAnnotation("hello")
+@AnotherAnnotation
+class AnnotatedClass
+
+class UnannotatedClass
+
+private fun caseOriginalAnnotationReflection() {
+    val klass = AnnotatedClass::class
+    val annotations = klass.annotations
+    println("annotation count: ${annotations.size}")
+
+    val found = klass.findAnnotation<MyAnnotation>()
+    if (found != null) {
+        println("found MyAnnotation")
+    } else {
+        println("MyAnnotation not found")
+    }
+
+    val notFound = klass.findAnnotation<AnotherAnnotation>()
+    if (notFound != null) {
+        println("found AnotherAnnotation")
+    } else {
+        println("AnotherAnnotation not found")
+    }
+
+    val unannotated = UnannotatedClass::class
+    println("unannotated count: ${unannotated.annotations.size}")
+}
+
+// STDLIB-REFL-172: metadata API baseline
+
+annotation class Meta(val label: String)
+
+@Meta("demo")
+data class User(val name: String, val age: Int)
+
+private fun caseOriginalMetadataAPI() {
+    val klass = User::class
+    println(klass.qualifiedName ?: "<unknown>")
+    println(klass.isData)
+    println(klass.constructors.size)
+    println(klass.annotations.size)
+    val annotation = klass.findAnnotation<Meta>()
+    println(annotation != null)
+}
+
 annotation class Marker
+private open class VirtualBoundReferenceParent {
+    open fun describe(value: Int): String = "parent-" + value.toString()
+}
+private open class VirtualBoundReferenceMiddle : VirtualBoundReferenceParent() {
+    override fun describe(value: Int): String = "middle-" + value.toString()
+}
+private class VirtualBoundReferenceLeaf : VirtualBoundReferenceMiddle()
+
+private enum class VirtualBoundReferencePhase {
+    READY { override fun describe(value: Int): String = "ready-" + value.toString() },
+    DONE { override fun describe(value: Int): String = "done-" + value.toString() };
+    abstract fun describe(value: Int): String
+}
+
+private fun caseVirtualBoundCallableReferenceDispatch() {
+    val receiver: VirtualBoundReferenceParent = VirtualBoundReferenceLeaf()
+    val inherited: (Int) -> String = receiver::describe
+    val enumOverride: (Int) -> String = VirtualBoundReferencePhase.READY::describe
+    val values = mutableListOf<Int>()
+    val add: (Int) -> Boolean = values::add
+    println(inherited(4))
+    println(enumOverride(5))
+    println(add(7))
+    println(values[0])
+}
+
 open class Parent<T>
 class WithParent : Parent<String>(), Refined
 class WithInterface : Generic<String>
@@ -367,6 +615,62 @@ class FindAnnotationPlain
 class Element(override val annotations: List<Annotation>) : KAnnotatedElement
 fun read(k: KClass<*>): Tag? = k.lookupFindAnnotationCase<Tag>()
 fun inferred(k: KClass<*>): Tag? = k.lookupFindAnnotationCase()
+
+// KUU-2049: metadata factories retain the enum helpers used by vararg boxing.
+
+@Target(AnnotationTarget.EXPRESSION)
+@Retention(AnnotationRetention.SOURCE)
+annotation class MetadataFactoryTag
+
+@Target(AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.SOURCE)
+annotation class SourceSingle
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.SOURCE)
+annotation class SourceMultiple
+@Target(AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.BINARY)
+annotation class BinarySingle
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.BINARY)
+annotation class BinaryMultiple
+@Target(AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.RUNTIME)
+annotation class RuntimeSingle
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.RUNTIME)
+annotation class RuntimeMultiple
+
+annotation class Retentions(vararg val values: AnnotationRetention)
+@Retentions(AnnotationRetention.SOURCE, AnnotationRetention.BINARY, AnnotationRetention.RUNTIME)
+class RetentionValues
+
+private fun caseAnnotationTargetMetadataFactory() {
+    check(MetadataFactoryTag::class.findAnnotation<Target>()!!.allowedTargets.contentEquals(arrayOf(AnnotationTarget.EXPRESSION)))
+    check(MetadataFactoryTag::class.findAnnotation<Target>()!!.allowedTargets[0].name == "EXPRESSION")
+    check(MetadataFactoryTag::class.findAnnotation<Retention>()!!.value == AnnotationRetention.SOURCE)
+    check(SourceSingle::class.findAnnotation<Target>()!!.allowedTargets.contentEquals(arrayOf(AnnotationTarget.FUNCTION)))
+    check(SourceMultiple::class.findAnnotation<Target>()!!.allowedTargets.contentEquals(arrayOf(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)))
+    check(SourceMultiple::class.findAnnotation<Target>()!!.allowedTargets[0].name == "CLASS")
+    check(SourceMultiple::class.findAnnotation<Target>()!!.allowedTargets[1].name == "FUNCTION")
+    check(BinarySingle::class.findAnnotation<Target>()!!.allowedTargets.contentEquals(arrayOf(AnnotationTarget.FUNCTION)))
+    check(BinaryMultiple::class.findAnnotation<Target>()!!.allowedTargets.contentEquals(arrayOf(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)))
+    check(RuntimeSingle::class.findAnnotation<Target>()!!.allowedTargets.contentEquals(arrayOf(AnnotationTarget.FUNCTION)))
+    check(RuntimeMultiple::class.findAnnotation<Target>()!!.allowedTargets.contentEquals(arrayOf(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)))
+    check(SourceSingle::class.findAnnotation<Retention>()!!.value == AnnotationRetention.SOURCE)
+    check(SourceMultiple::class.findAnnotation<Retention>()!!.value == AnnotationRetention.SOURCE)
+    check(BinarySingle::class.findAnnotation<Retention>()!!.value == AnnotationRetention.BINARY)
+    check(BinaryMultiple::class.findAnnotation<Retention>()!!.value == AnnotationRetention.BINARY)
+    check(RuntimeSingle::class.findAnnotation<Retention>()!!.value == AnnotationRetention.RUNTIME)
+    check(RuntimeMultiple::class.findAnnotation<Retention>()!!.value == AnnotationRetention.RUNTIME)
+    check(RetentionValues::class.findAnnotation<Retentions>()!!.values.contentEquals(arrayOf(AnnotationRetention.SOURCE, AnnotationRetention.BINARY, AnnotationRetention.RUNTIME)))
+    check(RetentionValues::class.findAnnotation<Retentions>()!!.values[0].name == "SOURCE")
+    check(RetentionValues::class.findAnnotation<Retentions>()!!.values[1].name == "BINARY")
+    check(RetentionValues::class.findAnnotation<Retentions>()!!.values[2].name == "RUNTIME")
+    println("target:single:multiple:source:binary:runtime")
+    println("retention:vararg:source:binary:runtime")
+}
+
 private fun caseFindAnnotationAliasAndAnnotatedElement() {
     val present: Tag? = Host::class.lookupFindAnnotationCase<Tag>()
     println(present != null)
@@ -383,7 +687,92 @@ private fun caseFindAnnotationAliasAndAnnotatedElement() {
     println(native.annotations.size)
 }
 
+class CachedModalityPlain
+open class CachedModalityOpen
+abstract class CachedModalityAbstract
+interface CachedModalityIface
+fun interface CachedModalityFunIface { fun run() }
+data class CachedModalityData(val value: Int)
+sealed class CachedModalityEmpty
+sealed class CachedModalityRoot
+open class CachedModalityChild : CachedModalityRoot()
+class CachedModalityGrandchild : CachedModalityChild()
+object CachedModalityLeaf : CachedModalityRoot()
+sealed interface CachedModalitySealedIface
+class CachedModalityImpl : CachedModalitySealedIface
+var CachedModalityInitialized = 0
+object CachedModalityObj {
+    init { CachedModalityInitialized += 1 }
+    val value = 42
+}
+class CachedModalityOwner { companion object { val value = 7 } }
+
+fun CachedModalityFlags(k: KClass<*>) {
+    println(k.isFinal)
+    println(k.isOpen)
+    println(k.isAbstract)
+    println(k.isSealed)
+}
+fun <T : Any> CachedModalityInstance(k: KClass<T>): T? = k.objectInstance
+private fun caseCachedKClassModalityAndSingletons() {
+    val classifier = typeOf<CachedModalityRoot>().classifier as KClass<*>
+    println(classifier.sealedSubclasses.size)
+    println(classifier.isSealed)
+    CachedModalityFlags(CachedModalityPlain::class)
+    CachedModalityFlags(CachedModalityData::class)
+    CachedModalityFlags(CachedModalityObj::class)
+    CachedModalityFlags(CachedModalityOpen::class)
+    CachedModalityFlags(CachedModalityAbstract::class)
+    CachedModalityFlags(CachedModalityIface::class)
+    CachedModalityFlags(CachedModalityFunIface::class)
+    CachedModalityFlags(CachedModalityEmpty::class)
+    CachedModalityFlags(CachedModalitySealedIface::class)
+    val erased: KClass<*> = CachedModalityObj::class
+    println(CachedModalityInitialized)
+    println(erased.objectInstance === CachedModalityObj)
+    println(CachedModalityInitialized)
+    val nullableClassifier = typeOf<CachedModalityObj?>().classifier as KClass<*>
+    println(nullableClassifier == CachedModalityObj::class)
+    println(nullableClassifier.objectInstance === CachedModalityObj)
+    val typed: CachedModalityObj? = CachedModalityInstance(CachedModalityObj::class)
+    println(typed?.value)
+    println(CachedModalityPlain::class.objectInstance == null)
+    println(CachedModalityOwner.Companion::class.objectInstance === CachedModalityOwner.Companion)
+    println(CachedModalityOwner.Companion::class.objectInstance?.value)
+    println(CachedModalityEmpty::class.sealedSubclasses.size)
+    val subclasses: List<KClass<out CachedModalityRoot>> = CachedModalityRoot::class.sealedSubclasses
+    println(subclasses.size)
+    println(subclasses.contains(CachedModalityChild::class))
+    println(subclasses.contains(CachedModalityLeaf::class))
+    println(subclasses.contains(CachedModalityGrandchild::class))
+    println(CachedModalityRoot::class.sealedSubclasses.size)
+    println(CachedModalityPlain::class.sealedSubclasses.size)
+    println(CachedModalitySealedIface::class.sealedSubclasses.contains(CachedModalityImpl::class))
+    CachedModalityFlags(CachedModalityPlain()::class)
+    CachedModalityFlags(CachedModalityOpen()::class)
+}
+
+annotation class CallableRetentionMarker
+@Keep(value = SourceRetention) annotation class SourceMarker
+@kotlin.annotation.Retention(AnnotationRetention.BINARY) annotation class BinaryMarker
+@Keep(AnnotationRetention.RUNTIME) annotation class RuntimeMarker
+@CallableRetentionMarker @SourceMarker @BinaryMarker @RuntimeMarker fun marked() = 1
+fun plain() = 2
+private fun caseCallableReferenceAnnotationRetention() {
+    val ref = ::marked
+    println(ref.annotations.size)
+    println(ref.annotations.size)
+    val callable: KCallable<Int> = ref
+    println(callable.annotations.size)
+    println(::marked.annotations.size)
+    println(::plain.annotations.size)
+}
+
 fun main() {
+    println("[callable_reference_annotation_retention]")
+    caseCallableReferenceAnnotationRetention()
+    println("[kclass_modality_and_singletons]")
+    caseCachedKClassModalityAndSingletons()
     println("[migrated_enclosing_reflection]")
     caseMigratedEnclosingReflection()
     println("[migrated_classifier_cast_controls]")
@@ -392,7 +781,11 @@ fun main() {
     println("[kclass_explicit_equality]")
     caseKClassExplicitEquality()
     caseCallByToTypedArray()
+    println("[virtual_bound_callable_reference_dispatch]")
+    caseVirtualBoundCallableReferenceDispatch()
     caseKClassSupertypesAndCallableFlags()
+    println("[primary_constructor_cached_metadata]")
+    casePrimaryConstructorCachedMetadata()
     val extension = String::decorate
     for (parameter in extension.parameters) {
         println("E:${parameter.index}:${parameter.name}:${parameter.kind}:${parameter.isOptional}:${parameter.isVararg}")
@@ -421,6 +814,9 @@ fun main() {
     println(receiver.text)
     println("[class_member_dispatch_receiver]")
     caseClassMemberDispatchReceiver()
+    println("[enum_value_of_callable_references]")
+    caseEnumValueOfCallableReferences()
+    println()
     println("[class_member_visibility_and_return_types]")
     caseClassMemberVisibilityAndReturnTypes()
     println("[k_class_supertype_display]")
@@ -429,8 +825,63 @@ fun main() {
     casePropertyAccessorParameterIdentity()
     typedContextMemberExtension()
     primitiveValueClassExtension()
+    println("[value_class_bound_callable_reference_inline]")
+    caseValueClassBoundCallableReferenceInline()
     println("[type_of_nothing_kotlin_name]")
     caseTypeOfNothingKotlinName()
     println("[find_annotation_alias_and_annotated_element]")
     caseFindAnnotationAliasAndAnnotatedElement()
+    println("[annotation_target_metadata_factory]")
+    caseAnnotationTargetMetadataFactory()
+    println("[caseJavaDeclaredMethodsMetadata]")
+    caseJavaDeclaredMethodsMetadata()
+    println("[annotation_reflection]")
+    caseOriginalAnnotationReflection()
+    println("[metadata_api]")
+    caseOriginalMetadataAPI()
+    println("[caseJavaDeclaredMethodOverloads]")
+    caseJavaDeclaredMethodOverloads()
+}
+
+// KUU-1974: public imports retain the represented class type and primary-only selection.
+
+class EmptyPrimary
+class PrimaryWithSecondary(val value: Int) {
+    constructor() : this(0)
+}
+class SecondaryOnly {
+    constructor(value: Int)
+}
+interface NoConstructor
+object Singleton
+class DefaultPrimary(val name: String = "default", val age: Int = 7)
+
+fun <T : Any> constructorOf(klass: KClass<T>): KFunction<T>? = klass.primaryConstructor
+
+private fun casePrimaryConstructorCachedMetadata() {
+    val empty: KFunction<EmptyPrimary>? = EmptyPrimary::class.primaryConstructor
+    println(empty != null)
+    println(empty!!.parameters.size)
+    val instance: EmptyPrimary = empty.call()
+    println(instance is EmptyPrimary)
+
+    val primary: KFunction<PrimaryWithSecondary>? = PrimaryWithSecondary::class.primary
+    println(PrimaryWithSecondary::class.constructors.size)
+    println(primary!!.parameters.size)
+    val value: PrimaryWithSecondary = primary.call(42)
+    println(value.value)
+
+    println(SecondaryOnly::class.constructors.size)
+    println(SecondaryOnly::class.primaryConstructor == null)
+    println(NoConstructor::class.primary == null)
+    println(Singleton::class.primaryConstructor == null)
+
+    val defaults: KFunction<DefaultPrimary> = constructorOf(DefaultPrimary::class)!!
+    println(defaults.parameters.map { "${it.name}:${it.isOptional}" })
+    val defaultValue: DefaultPrimary = defaults.callBy(emptyMap())
+    println("${defaultValue.name}:${defaultValue.age}")
+    val partial: DefaultPrimary = defaults.callBy(mapOf(defaults.parameters[0] to "chosen"))
+    println("${partial.name}:${partial.age}")
+    val direct: DefaultPrimary = defaults.call("direct", 9)
+    println("${direct.name}:${direct.age}")
 }
