@@ -4,6 +4,85 @@ import Testing
 import Foundation
 import RuntimeABI
 
+@Suite(.runtimeIsolation(.gcOnly))
+struct RuntimeProcessStreamCacheTests {
+    @Test
+    func processWithoutPipesSharesNullInputButNotOutput() throws {
+        let first = RuntimeProcessBox(process: Process(), pid: 0, stdinPipe: nil, stdoutPipe: nil, stderrPipe: nil)
+        let second = RuntimeProcessBox(process: Process(), pid: 0, stdinPipe: nil, stdoutPipe: nil, stderrPipe: nil)
+
+        let error = first.errorStreamRaw()
+        let input = first.inputStreamRaw()
+        let output = first.outputStreamRaw()
+        try #require(input != 0 && output != 0)
+        #expect(error == input)
+        #expect(output != input)
+        #expect(first.errorStreamRaw() == error)
+        #expect(first.inputStreamRaw() == input)
+        #expect(first.outputStreamRaw() == output)
+        #expect(second.inputStreamRaw() == second.errorStreamRaw())
+        #expect(second.inputStreamRaw() != input)
+        #expect(second.outputStreamRaw() != output)
+        #expect(second.outputStreamRaw() == second.outputStreamRaw())
+        var thrown = 123
+        #expect(__kk_input_stream_read(input, &thrown) == -1)
+        #expect(thrown == 0)
+        let bytes = runtimeTestMakeArray([65])
+        #expect(__kk_output_stream_write_range(output, bytes, 0, 0, &thrown) == 0)
+        #expect(thrown == 0)
+        #expect(__kk_output_stream_write_range(output, bytes, 0, 1, &thrown) == 0)
+        #expect(throwableBox(from: thrown)?.message == "Stream closed")
+    }
+
+    @Test
+    func processPipeAndNullStreamCachesRemainDistinct() throws {
+        let stdout = Pipe()
+        let stderr = Pipe()
+        defer {
+            try? stdout.fileHandleForReading.close()
+            try? stdout.fileHandleForWriting.close()
+            try? stderr.fileHandleForReading.close()
+            try? stderr.fileHandleForWriting.close()
+        }
+        let process = RuntimeProcessBox(process: Process(), pid: 0, stdinPipe: nil, stdoutPipe: stdout, stderrPipe: stderr)
+        try stdout.fileHandleForWriting.write(contentsOf: Data([65]))
+        try stderr.fileHandleForWriting.write(contentsOf: Data([66]))
+        try stdout.fileHandleForWriting.close()
+        try stderr.fileHandleForWriting.close()
+
+        let input = process.inputStreamRaw()
+        let error = process.errorStreamRaw()
+        let output = process.outputStreamRaw()
+        try #require(Set([input, error, output]).count == 3)
+        #expect(process.inputStreamRaw() == input)
+        #expect(process.errorStreamRaw() == error)
+        #expect(process.outputStreamRaw() == output)
+        var thrown = 123
+        #expect(__kk_input_stream_read(input, &thrown) == 65)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read(error, &thrown) == 66)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read(input, &thrown) == -1)
+        #expect(thrown == 0)
+        #expect(__kk_input_stream_read(error, &thrown) == -1)
+        #expect(thrown == 0)
+
+        let onePipe = Pipe()
+        defer {
+            try? onePipe.fileHandleForReading.close()
+            try? onePipe.fileHandleForWriting.close()
+        }
+        let mixed = RuntimeProcessBox(process: Process(), pid: 0, stdinPipe: nil, stdoutPipe: onePipe, stderrPipe: nil)
+        let nullError = mixed.errorStreamRaw()
+        let pipeInput = mixed.inputStreamRaw()
+        try #require(nullError != pipeInput)
+        #expect(mixed.errorStreamRaw() == nullError)
+        #expect(mixed.inputStreamRaw() == pipeInput)
+        #expect(__kk_input_stream_read(nullError, &thrown) == -1)
+        #expect(thrown == 0)
+    }
+}
+
 /// KUU-815: flat String buffers used to be pinned forever by a strong
 /// process-global registry with no release path. Storages are now managed
 /// runtime objects (`objectPointers` + `kk_flat_string_release`), the index

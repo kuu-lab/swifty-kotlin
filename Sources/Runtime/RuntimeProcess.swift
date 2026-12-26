@@ -253,7 +253,6 @@ final class RuntimeProcessBox: @unchecked Sendable {
     private var outputStreamRawValue = 0
     private var errorStreamRawValue = 0
     private var nullInputStreamRawValue = 0
-    private var nullOutputStreamRawValue = 0
 
     init(process: Foundation.Process, pid: pid_t, stdinPipe: Pipe?, stdoutPipe: Pipe?, stderrPipe: Pipe?) {
         self.process = process
@@ -364,23 +363,19 @@ final class RuntimeProcessBox: @unchecked Sendable {
         return nullInputStreamRawValue
     }
 
-    private func sharedNullOutputStreamRaw() -> Int {
-        if nullOutputStreamRawValue != 0 { return nullOutputStreamRawValue }
-        let box = RuntimeOutputStreamBox(sink: RuntimeNullOutputStreamSink())
-        nullOutputStreamRawValue = runtimeRegisterIoStream(box, fqName: "java.io.OutputStream", input: false)
-        return nullOutputStreamRawValue
+    private func makeInputStreamRaw(_ pipe: Pipe?) -> Int {
+        if let pipe {
+            let box = RuntimeProcessPipeInputStreamBox(fileHandle: pipe.fileHandleForReading)
+            return runtimeRegisterIoStream(box, fqName: "java.io.InputStream", input: true)
+        }
+        return sharedNullInputStreamRaw()
     }
 
     func inputStreamRaw() -> Int {
         streamLock.lock()
         defer { streamLock.unlock() }
         if inputStreamRawValue != 0 { return inputStreamRawValue }
-        if let stdoutPipe {
-            let box = RuntimeProcessPipeInputStreamBox(fileHandle: stdoutPipe.fileHandleForReading)
-            inputStreamRawValue = runtimeRegisterIoStream(box, fqName: "java.io.InputStream", input: true)
-        } else {
-            inputStreamRawValue = sharedNullInputStreamRaw()
-        }
+        inputStreamRawValue = makeInputStreamRaw(stdoutPipe)
         return inputStreamRawValue
     }
 
@@ -392,7 +387,8 @@ final class RuntimeProcessBox: @unchecked Sendable {
             let box = RuntimeOutputStreamBox(sink: RuntimeProcessPipeOutputSink(fileHandle: stdinPipe.fileHandleForWriting))
             outputStreamRawValue = runtimeRegisterIoStream(box, fqName: "java.io.OutputStream", input: false)
         } else {
-            outputStreamRawValue = sharedNullOutputStreamRaw()
+            let box = RuntimeOutputStreamBox(sink: RuntimeNullOutputStreamSink())
+            outputStreamRawValue = runtimeRegisterIoStream(box, fqName: "java.io.OutputStream", input: false)
         }
         return outputStreamRawValue
     }
@@ -401,12 +397,7 @@ final class RuntimeProcessBox: @unchecked Sendable {
         streamLock.lock()
         defer { streamLock.unlock() }
         if errorStreamRawValue != 0 { return errorStreamRawValue }
-        if let stderrPipe {
-            let box = RuntimeProcessPipeInputStreamBox(fileHandle: stderrPipe.fileHandleForReading)
-            errorStreamRawValue = runtimeRegisterIoStream(box, fqName: "java.io.InputStream", input: true)
-        } else {
-            errorStreamRawValue = sharedNullInputStreamRaw()
-        }
+        errorStreamRawValue = makeInputStreamRaw(stderrPipe)
         return errorStreamRawValue
     }
 }
