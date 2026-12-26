@@ -1,0 +1,56 @@
+//@ file RecordingAtomicUpdates Int Long Boolean
+//@ header
+package kswiftk.atomicfu
+
+//@ body
+public inline fun RecordingAtomic{{T}}.loop(action: ({{T}}) -> Unit): Nothing {
+    while (true) action(value)
+}
+public inline fun RecordingAtomic{{T}}.update(function: ({{T}}) -> {{T}}) {
+    while (true) {
+        val current = value
+        val updated = function(current)
+        if (compareAndSet(current, updated)) return
+    }
+}
+public inline fun RecordingAtomic{{T}}.getAndUpdate(function: ({{T}}) -> {{T}}): {{T}} {
+    while (true) {
+        val current = value
+        val updated = function(current)
+        if (compareAndSet(current, updated)) return current
+    }
+}
+public inline fun RecordingAtomic{{T}}.updateAndGet(function: ({{T}}) -> {{T}}): {{T}} {
+    while (true) {
+        val current = value
+        val updated = function(current)
+        if (compareAndSet(current, updated)) return updated
+    }
+}
+//@ only Boolean
+
+public inline fun <T> RecordingAtomicRef<T>.loop(action: (T) -> Unit): Nothing {
+    while (true) action(value)
+}
+public inline fun <T> RecordingAtomicRef<T>.update(function: (T) -> T) {
+    while (true) {
+        val current = value
+        val updated = function(current)
+        if (compareAndSet(current, updated)) return
+    }
+}
+public inline fun <T> RecordingAtomicRef<T>.getAndUpdate(function: (T) -> T): T {
+    while (true) {
+        val current = value
+        val updated = function(current)
+        if (compareAndSet(current, updated)) return current
+    }
+}
+public inline fun <T> RecordingAtomicRef<T>.updateAndGet(function: (T) -> T): T {
+    while (true) {
+        val current = value
+        val updated = function(current)
+        if (compareAndSet(current, updated)) return updated
+    }
+}
+//@ end

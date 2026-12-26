@@ -143,7 +143,7 @@ public class ArrayDeque<E>(initialCapacity: Int) : AbstractMutableList<E>(), jav
         return previous
     }
 
-    public fun clear() {
+    public override fun clear() {
         while (count > 0) removeLast()
         head = 0
     }
