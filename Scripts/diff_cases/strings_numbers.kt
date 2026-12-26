@@ -2442,6 +2442,24 @@ private fun case_implicit_numeric_multiplication_promotes_both_operands() {
     println(safeMultiplyFloatForPrimitivePromotion(null, 2.5f))
 }
 
+private fun Byte.divideFloatForPrimitivePromotion(other: Float): Float = div(other = other)
+private fun Float.divideDoubleForPrimitivePromotion(other: Double): Double = div(other = other)
+
+private fun safeDivideFloatForPrimitivePromotion(value: Int?, other: Float): Float? =
+    value?.div(other = other)
+
+private fun Int.catchesPrimitiveDivisionByZero(other: Int): String =
+    try { "value:" + div(other = other) } catch (e: ArithmeticException) { "caught" }
+
+private fun case_implicit_numeric_division_promotes_and_preserves_exceptions() {
+    println(2.toByte().divideFloatForPrimitivePromotion(0.5f))
+    println(8.0f.divideDoubleForPrimitivePromotion(0.5))
+    println(safeDivideFloatForPrimitivePromotion(3, 0.5f))
+    println(safeDivideFloatForPrimitivePromotion(null, 0.5f))
+    println(7.catchesPrimitiveDivisionByZero(0))
+    println((-2147483647 - 1).catchesPrimitiveDivisionByZero(-1))
+}
+
 fun main() {
     println("[generic_string_empty_blank_extensions]")
     caseGenericStringEmptyBlankExtensions()
@@ -2670,6 +2688,8 @@ fun main() {
     case_implicit_numeric_subtraction_promotes_both_operands()
     println("[implicit_numeric_multiplication_promotes_both_operands]")
     case_implicit_numeric_multiplication_promotes_both_operands()
+    println("[implicit_numeric_division_promotes_and_preserves_exceptions]")
+    case_implicit_numeric_division_promotes_and_preserves_exceptions()
     println("[shift_amount_masking]")
     case_shift_amount_masking()
     println("[boxed_long_to_u_long_preserves_unsigned_equality]")

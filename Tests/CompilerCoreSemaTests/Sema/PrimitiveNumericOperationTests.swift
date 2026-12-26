@@ -79,7 +79,7 @@ struct PrimitiveBitFunctionTypeTests {
         ("Long", "Float", "Float"), ("Float", "Double", "Double"), ("Double", "Byte", "Double"),
     ])
     func signedArithmeticOperatorsSelectPromotedPrimitiveMembers(receiver: String, operand: String, result: String) throws {
-        for operatorName in ["plus", "minus", "times"] {
+        for operatorName in ["plus", "minus", "times", "div"] {
             let context = try semaContext(from: """
             fun \(receiver).probe(rhs: \(operand)): \(result) = \(operatorName)(other = rhs)
             """, includeStdlib: false)
@@ -90,6 +90,8 @@ struct PrimitiveBitFunctionTypeTests {
             let symbol = try #require(sema.symbols.symbol(callee))
             #expect(symbol.fqName.map(context.interner.resolve) == ["kotlin", receiver, operatorName])
             #expect(symbol.flags.contains(.operatorFunction))
+            let signature = try #require(sema.symbols.functionSignature(for: callee))
+            #expect(signature.canThrow == (operatorName == "div" && (result == "Int" || result == "Long")))
         }
     }
 
