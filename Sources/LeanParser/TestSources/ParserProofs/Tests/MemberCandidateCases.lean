@@ -1,5 +1,6 @@
 import ParserProofs.NullableAnyExtensionFallback
 import SemaProofs.MemberCallCandidatePlans
+import ParserProofs.Runtime.MemberCallToCandidate
 
 section
 
@@ -12,6 +13,27 @@ section
 namespace ParserProofs.Tests.MemberApplicabilityScope
 
 open ParserProofs.MemberApplicabilityScope
+
+-- The transport preserves candidate order, flag decoding, mask width and remainder.
+private def wireA : CandidateFacts := ⟨10, true, false, false, true, true, [3]⟩
+private def wireB : CandidateFacts := ⟨20, false, true, true, false, false, [5]⟩
+
+#guard decide (Runtime.MemberApplicabilityScope.parseCandidates [99] 2 0 = some ([], [99]))
+#guard decide (Runtime.MemberApplicabilityScope.parseCandidates [10, 25, 3, 20, 6, 5, 99] 1 2 =
+  some ([wireA, wireB], [99]))
+#guard decide (Runtime.MemberApplicabilityScope.parseCandidates [10, 25, 3, 5, 99] 2 1 =
+  some ([{ wireA with receiverMask := [3, 5] }], [99]))
+#guard decide (Runtime.MemberApplicabilityScope.parseCandidates [10, 25, 99] 0 1 =
+  some ([{ wireA with receiverMask := [] }], [99]))
+#guard decide (Runtime.MemberApplicabilityScope.parseCandidates [10] 0 1 = none)
+#guard decide (Runtime.MemberApplicabilityScope.parseCandidates [10, 25, 3] 2 1 = none)
+#guard decide (Runtime.MemberApplicabilityScope.parseCandidates [10, 25, 3, 20] 1 2 = none)
+#guard decide (Runtime.MemberApplicabilityScope.parseSeedInput [2, 1, 10, 25, 3, 1, 20, 6, 5] =
+  some (2, [wireA], [wireB]))
+#guard decide (Runtime.MemberApplicabilityScope.parseSeedInput [2, 1, 10, 25, 3, 1, 20, 6, 5, 99] = none)
+#guard decide (Runtime.MemberApplicabilityScope.parseRetryInput [2, 1, 10, 25, 3, 1, 99] =
+  some (2, [wireA], [99]))
+#guard decide (Runtime.MemberApplicabilityScope.parseRetryInput [2, 1, 10, 25, 3, 1, 99, 88] = none)
 
 private def member (symbol : Nat) (mask : Nat) : CandidateFacts :=
   ⟨symbol, true, false, false, true, true, [mask]⟩

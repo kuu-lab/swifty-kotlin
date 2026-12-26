@@ -182,9 +182,9 @@ private fun case_sequence_scalar_extrema() {
     println(emptySequence<Double>().minOrNull())
     println(emptySequence<Float>().maxOrNull())
     try { emptySequence<Double>().min(); println("unexpected") }
-    catch (_: NoSuchElementException) { println("empty-double") }
+    catch (error: NoSuchElementException) { println("empty-double"); println(error.message) }
     try { emptySequence<Float>().max(); println("unexpected") }
-    catch (_: NoSuchElementException) { println("empty-float") }
+    catch (error: NoSuchElementException) { println("empty-float"); println(error.message) }
     val marks = mutableListOf<String>()
     val ranks = sequenceOf(ScalarExtremeRank(2, "first-max"), ScalarExtremeRank(1, "first-min"), ScalarExtremeRank(2, "second-max"), ScalarExtremeRank(1, "second-min")).onEach { marks.add(it.name) }
     println(ranks.min())
@@ -193,7 +193,13 @@ private fun case_sequence_scalar_extrema() {
     println(ranks.maxOrNull())
     println(marks)
     try { emptySequence<String>().max(); println("unexpected") }
-    catch (_: NoSuchElementException) { println("empty-comparable") }
+    catch (error: NoSuchElementException) { println("empty-comparable"); println(error.message) }
+    try { emptySequence<Double>().max(); println("unexpected") }
+    catch (error: NoSuchElementException) { println("empty-double-max"); println(error.message) }
+    try { emptySequence<Float>().min(); println("unexpected") }
+    catch (error: NoSuchElementException) { println("empty-float-min"); println(error.message) }
+    try { emptySequence<String>().min(); println("unexpected") }
+    catch (error: NoSuchElementException) { println("empty-comparable-min"); println(error.message) }
 }
 
 private fun case_sequence_distinct_reiterate() {
@@ -957,7 +963,8 @@ private fun escapeSequenceAggregate(input: Sequence<Int>, kind: Int): String {
         3 -> input.first { return "first" }
         4 -> input.fold(1) { _, _ -> return "fold" }
         5 -> input.forEach { return "forEach" }
-        else -> input.indexOfLast { return "indexOfLast" }
+        6 -> input.indexOfLast { return "indexOfLast" }
+        else -> input.indexOfFirst { return "indexOfFirst" }
     }
     return "unexpected"
 }
@@ -979,6 +986,16 @@ private fun case_sequence_inline_aggregates() {
     println(numbers.lastOrNull { it % 2 == 1 })
     println(numbers.indexOfFirst { it > 2 })
     println(numbers.indexOfLast { it % 2 == 0 })
+
+    val indexEvents = mutableListOf<String>()
+    val indexed = sequenceOf<Int?>(1, null, 2, null).onEach { indexEvents.add("pull:$it") }
+    println(indexed.indexOfFirst { indexEvents.add("predicate:$it"); it == null })
+    println(indexEvents)
+    indexEvents.clear()
+    println(indexed.indexOfLast { indexEvents.add("predicate:$it"); it == null })
+    println(indexEvents)
+    println(emptySequence<Int>().indexOfFirst { true })
+    println(sequenceOf(1, 2).indexOfLast { it == 3 })
     println(numbers.partition { it % 2 == 0 })
     println(numbers.groupBy { it % 2 })
     println(numbers.groupBy({ it % 2 }, { "n$it" }))
@@ -991,7 +1008,7 @@ private fun case_sequence_inline_aggregates() {
     println(numbers.sumByDouble { it.toDouble() })
     try { emptySequence<Int>().first { true }; println("unexpected") }
     catch (_: NoSuchElementException) { println("empty-first") }
-    for (kind in 0..6) println(escapeSequenceAggregate(numbers, kind))
+    for (kind in 0..7) println(escapeSequenceAggregate(numbers, kind))
 }
 
 private fun escapeFindLast(source: Sequence<Int>, visits: MutableList<Int>): String {

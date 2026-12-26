@@ -959,13 +959,7 @@ extension CallLowerer {
             thrownResult: thrownResult
         ))
         if let thrownResult {
-            let continueLabel = driver.ctx.makeLoopLabel()
-            let rethrowLabel = driver.ctx.makeLoopLabel()
-            body.append(.jumpIfNotNull(value: thrownResult, target: rethrowLabel))
-            body.append(.jump(continueLabel))
-            body.append(.label(rethrowLabel))
-            body.append(.rethrow(value: thrownResult))
-            body.append(.label(continueLabel))
+            driver.ctx.emitRethrowIfThrown(thrownResult, into: &body)
         }
 
         let boxedResult = arena.appendTemporary(type: returnType)
@@ -1565,13 +1559,7 @@ extension CallLowerer {
             thrownResult: thrownResult
         ))
         if let thrownResult {
-            let continueLabel = driver.ctx.makeLoopLabel()
-            let rethrowLabel = driver.ctx.makeLoopLabel()
-            body.append(.jumpIfNotNull(value: thrownResult, target: rethrowLabel))
-            body.append(.jump(continueLabel))
-            body.append(.label(rethrowLabel))
-            body.append(.rethrow(value: thrownResult))
-            body.append(.label(continueLabel))
+            driver.ctx.emitRethrowIfThrown(thrownResult, into: &body)
         }
 
         let adapterReturnType = returnsErasedValue ? sema.types.anyType : functionType.returnType

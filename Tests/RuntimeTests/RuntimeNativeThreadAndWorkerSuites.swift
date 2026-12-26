@@ -18,6 +18,30 @@ struct RuntimeNativeConcurrentTopLevelTests {
     }
 
     @Test
+    func liveHandleCastsPreserveNilWrongKindAndFutureState() {
+        let wrongKind = registerRuntimeObject(RuntimeStringBox("not a worker or future"))
+        for handle in [0, wrongKind] {
+            #expect(kk_future_is_ready(handle) == 0)
+            #expect(kk_future_getState(handle) == 0)
+            #expect(__kk_native_concurrent_wait_worker_termination(handle) == 0)
+            #expect(kk_worker_process_queue(handle) == 0)
+            #expect(kk_worker_park(handle, 0, 0) == 0)
+            #expect(kk_worker_platform_thread_id(handle) == 0)
+            #expect(kk_worker_execute_after(handle, 0, 0, 0) == 0)
+        }
+
+        let future = kk_future_new()
+        #expect(kk_future_is_ready(future) == 0)
+        #expect(kk_future_getState(future) == 1)
+        _ = kk_future_complete(future, 42)
+        #expect(kk_future_is_ready(future) == 1)
+        #expect(kk_future_getState(future) == 2)
+        #expect(kk_future_consume(future) == 42)
+        #expect(kk_future_is_ready(future) == 1)
+        #expect(kk_future_getState(future) == 0)
+    }
+
+    @Test
     func consumeFutureBridgeIsOneShot() {
         let future = kk_future_new()
         _ = kk_future_complete(future, 42)
@@ -90,6 +114,37 @@ struct RuntimeNativeConcurrentTopLevelTests {
         let set = try #require(tryCast(pointer, to: RuntimeSetBox.self))
 
         #expect(set.elements == [boxedReadyA])
+    }
+
+    @Test
+    func workerIDsRemainStableAcrossActiveRegistryRemoval() {
+        let first = __kk_native_concurrent_start_worker(1, 0)
+        let second = __kk_native_concurrent_start_worker(1, 0)
+        defer {
+            _ = __kk_native_concurrent_terminate_worker(second)
+            _ = __kk_native_concurrent_wait_worker_termination(second)
+        }
+        #expect(first != 0)
+        #expect(second != 0)
+        #expect(first != second)
+        let firstID = kk_worker_id(first)
+        let secondID = kk_worker_id(second)
+        #expect(firstID > 0)
+        #expect(secondID > 0)
+        #expect(firstID != secondID)
+        #expect(kk_worker_id(first) == firstID)
+        #expect(kk_worker_id(second) == secondID)
+        let firstPointer = kk_cpointer_new(firstID)
+        let secondPointer = kk_cpointer_new(secondID)
+        #expect(__kk_native_concurrent_worker_from_cpointer(firstPointer) == first)
+        #expect(__kk_native_concurrent_worker_from_cpointer(secondPointer) == second)
+
+        _ = __kk_native_concurrent_terminate_worker(first)
+        _ = __kk_native_concurrent_wait_worker_termination(first)
+        #expect(kk_worker_id(first) == firstID)
+        #expect(kk_worker_id(second) == secondID)
+        #expect(__kk_native_concurrent_worker_from_cpointer(firstPointer) == 0)
+        #expect(__kk_native_concurrent_worker_from_cpointer(secondPointer) == second)
     }
 
     @Test

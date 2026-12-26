@@ -1,5 +1,6 @@
 import ParserProofs.GeneratedEnumCodes
 import ParserProofs.ReflectionMetadata
+import ParserProofs.Runtime.DescriptionTransport
 import Std.Data.HashMap.Basic
 import Std.Data.HashSet.Basic
 import Batteries.Data.List.Basic
@@ -399,30 +400,20 @@ structure Result where
   byteCount : UInt64
   packedBytes : Array UInt64
 
-private def readText (bytes : ByteArray) (start : Nat) : Option (String × Nat) := do
-  if start + 8 > bytes.size then return ← none
-  let mut length : UInt64 := 0
-  for i in [:8] do
-    length := length ||| (bytes[start + i]!.toUInt64 <<< UInt64.ofNat (8 * i))
-  let stop := start + 8 + length.toNat
-  if stop > bytes.size then return ← none
-  let text ← String.fromUTF8? (bytes.extract (start + 8) stop)
-  return (text, stop)
-
 private def decode (input : Input) : Option String := do
   let kind := if input.kindTag.toNat == symbolKindEnumClass then Kind.enumClass
     else if input.kindTag.toNat == symbolKindAnnotationClass then Kind.annotationClass
     else if input.kindTag.toNat == symbolKindInterface then Kind.interface
     else Kind.other
-  let (qualified, next) ← readText input.bytes 0
-  let (simple, next) ← readText input.bytes next
+  let (qualified, next) ← DescriptionTransport.readString input.bytes 0
+  let (simple, next) ← DescriptionTransport.readString input.bytes next
   if input.entryCount.toNat > (input.bytes.size - next) / 25 then return ← none
   let mut offset := next
   let mut entries := #[]
   for _ in [:input.entryCount.toNat] do
-    let (display, next) ← readText input.bytes offset
-    let (key, next) ← readText input.bytes next
-    let (prefixText, next) ← readText input.bytes next
+    let (display, next) ← DescriptionTransport.readString input.bytes offset
+    let (key, next) ← DescriptionTransport.readString input.bytes next
+    let (prefixText, next) ← DescriptionTransport.readString input.bytes next
     let flag ← input.bytes[next]?
     entries := entries.push {
       display := display
@@ -438,16 +429,7 @@ private def decode (input : Input) : Option String := do
 def run (input : Input) : Result := Id.run do
   let some text := decode input | return ⟨false, 0, #[]⟩
   let bytes := text.toUTF8
-  let mut words := #[]
-  let mut word : UInt64 := 0
-  for i in [:bytes.size] do
-    word := word ||| (bytes[i]!.toUInt64 <<< UInt64.ofNat (8 * (i % 8)))
-    if i % 8 == 7 then
-      words := words.push word
-      word := 0
-  if bytes.size % 8 != 0 then
-    words := words.push word
-  return ⟨true, bytes.size.toUInt64, words⟩
+  return ⟨true, bytes.size.toUInt64, DescriptionTransport.appendPacked #[] bytes⟩
 
 end ParserProofs.Runtime.KClassSupertypesJoin
 
@@ -488,20 +470,6 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-def readU64LE (bytes : List UInt8) : Option (Nat × List UInt8) :=
-  let head := bytes.take 8
-  if head.length != 8 then none
-  else
-    let value := head.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0
-    some (value, bytes.drop 8)
-
-def readUnits : Nat → List UInt8 → Option (List Nat)
-  | 0, _ => some []
-  | count + 1, bytes => do
-    let (unit, rest) ← readU64LE bytes
-    let units ← readUnits count rest
-    some (unit :: units)
-
 def packChunk (chunk : List UInt8) : UInt64 :=
   UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
 
@@ -511,13 +479,10 @@ def packOutput (bytes : List UInt8) : Array UInt64 :=
 
 -- @describe word ParserProofs.Runtime.KotlinMetadataD1Decode.run
 def run (input : ScanInput) : ScanResult :=
-  let encoded :=
-    match readU64LE input.bytes.toList with
-    | some (count, rest) =>
-      match readUnits count rest with
-      | some units => decodeUnits units
-      | none => []
-    | none => []
+  let encoded := (do
+    let (count, next) ← DescriptionTransport.readU64 input.bytes 0
+    let (units, _) ← DescriptionTransport.readMany (DescriptionTransport.readU64 input.bytes) count next
+    some (decodeUnits units)).getD []
   ⟨packOutput encoded⟩
 
 end ParserProofs.Runtime.KotlinMetadataD1Decode
@@ -845,25 +810,10 @@ private def serializeFast (recordCount : Nat) (bytes : ByteArray) : Option ByteA
 
   return some out
 
-def packOutput (bytes : ByteArray) : Array UInt64 := Id.run do
-  let total := bytes.size
-  let wordCount := (total + 7) / 8
-  let mut words : Array UInt64 := Array.mkEmpty (wordCount + 1)
-  words := words.push (UInt64.ofNat total)
-  for w in [0:wordCount] do
-    let base := w * 8
-    let mut word : UInt64 := 0
-    for b in [0:8] do
-      let idx := base + b
-      if idx < total then
-        word := word ||| ((bytes.get! idx).toUInt64 <<< (UInt64.ofNat (b * 8)))
-    words := words.push word
-  return words
-
 -- @describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
 def run (input : ScanInput) : ScanResult :=
   match serializeFast input.recordCount.toNat input.bytes with
-  | some encoded => ⟨packOutput encoded⟩
+  | some encoded => ⟨DescriptionTransport.packByteArray encoded⟩
   | none => ⟨#[0]⟩
 
 end ParserProofs.Runtime.ReflectionMetadataSerialization

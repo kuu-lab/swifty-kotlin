@@ -87,13 +87,10 @@ def encodeConfig (config : Config) : ByteArray :=
   let out := pushStringFrame out config.builderClassName
   pushStringFrame out config.logFieldName
 
-def readFiles (bytes : ByteArray) (pos : Nat) : Nat → Option (List (List String) × Nat)
-  | 0 => some ([], pos)
-  | count + 1 => do
-    let (lineCount, afterCount) ← readU64 bytes pos
-    let (lines, afterLines) ← readStrings bytes afterCount lineCount
-    let (files, finish) ← readFiles bytes afterLines count
-    some (lines :: files, finish)
+def readFiles (bytes : ByteArray) (pos count : Nat) : Option (List (List String) × Nat) :=
+  ParserProofs.Runtime.DescriptionTransport.readMany (fun cursor => do
+    let (lineCount, afterCount) ← readU64 bytes cursor
+    readStrings bytes afterCount lineCount) count pos
 
 def parseInput (bytes : ByteArray) : Option (List (List String)) := do
   let (fileCount, afterCount) ← readU64 bytes 0

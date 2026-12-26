@@ -248,6 +248,58 @@ private func makeUserComparable(_ value: Int) -> Int {
 @Suite(.runtimeIsolation(.all))
 struct RuntimeComparableSortedTests {
     @Test
+    func comparableResolverPreservesSlotFallbackAndThrownChannels() {
+        let lhs = kk_object_new(1, 0)
+        let rhs = kk_object_new(1, 0)
+        runtimeRegisterObjectType(rawValue: lhs, classID: userClassTypeID)
+        runtimeRegisterObjectType(rawValue: rhs, classID: userClassTypeID)
+        runtimeRegisterTypeEdge(childTypeID: userClassTypeID, parentTypeID: comparableTypeID)
+        // Register only the legacy slot zero, no dynamic interface registration.
+        let callback: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, _, outThrown in
+            outThrown?.pointee = runtimeAllocateThrowable(message: "compare failure")
+            return kk_box_int(7)
+        }
+        _ = kk_object_register_itable_method(lhs, 0, 0, unsafeBitCast(callback, to: Int.self))
+        #expect(kk_itable_lookup_dynamic(lhs, Int(comparableTypeID), 0) == 0)
+        #expect(kk_itable_lookup(lhs, 0, 0) != 0)
+        var thrown = 0
+        #expect(runtimeInvokeComparable(lhs: lhs, rhs: rhs, outThrown: &thrown) == 7)
+        #expect(throwableBox(from: thrown)?.message == "compare failure")
+        #expect(runtimeInvokeComparable(lhs: lhs, rhs: rhs, outThrown: nil) == 7)
+        thrown = 0
+        #expect(runtimeCompareComparableValues(lhs: lhs, rhs: rhs, outThrown: &thrown) == 0)
+        #expect(throwableBox(from: thrown)?.message == "compare failure")
+
+        let unrelated = kk_object_new(1, 0)
+        runtimeRegisterObjectType(rawValue: unrelated, classID: runtimeStableNominalTypeID(fqName: "test.Unrelated"))
+        thrown = 0
+        #expect(runtimeCompareComparableValues(lhs: lhs, rhs: unrelated, outThrown: &thrown) == nil)
+        #expect(thrown == 0)
+        #expect(runtimeInvokeComparable(lhs: lhs, rhs: unrelated, outThrown: &thrown) == 7)
+        #expect(throwableBox(from: thrown)?.message == "compare failure")
+        #expect(runtimeInvokeComparable(lhs: rhs, rhs: lhs, outThrown: nil) == nil)
+        #expect(runtimeCompareComparableValues(lhs: rhs, rhs: lhs) == nil)
+    }
+
+    @Test
+    func primitiveFloatingCompareUsesRegisteredBoxesAndRawBits() {
+        let floatKind: Int32 = 6
+        let doubleKind: Int32 = 7
+        let floatNegativeZero = kk_float_to_bits(-0.0)
+        let doubleNegativeZero = kk_double_to_bits(-0.0)
+        let boxedFloat = kk_box_float(floatNegativeZero)
+        let boxedDouble = kk_box_double_nonnull(doubleNegativeZero)
+        #expect(kk_primitive_compareTo(boxedFloat, 0, floatKind) == -1)
+        #expect(kk_primitive_compareTo(0, boxedDouble, doubleKind) == 1)
+        #expect(kk_primitive_compareTo(boxedFloat, boxedDouble, floatKind) == 0)
+        #expect(kk_primitive_compareTo(boxedDouble, doubleNegativeZero, doubleKind) == 0)
+        #expect(kk_primitive_compareTo(floatNegativeZero, 0, floatKind) == -1)
+        #expect(kk_primitive_compareTo(kk_box_float(kk_float_to_bits(.nan)), 0, floatKind) == 1)
+        #expect(kk_primitive_compareTo(kk_double_to_bits(.infinity), boxedDouble, doubleKind) == 1)
+        #expect(kk_primitive_compareTo(0, 0, doubleKind) == 0)
+    }
+
+    @Test
     func compareValuesUnboxesUserCompareToResult() {
         let smaller = makeUserComparable(1)
         let larger = makeUserComparable(2)

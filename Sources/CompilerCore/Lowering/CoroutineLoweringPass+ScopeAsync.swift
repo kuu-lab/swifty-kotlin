@@ -126,55 +126,22 @@ extension CoroutineLoweringPass {
         let scopeSlot = receiverFirst ? 0
             : (leadingCaptureParamCount(for: symbol, using: rewrite) ?? captures.count)
 
-        let functionIDExpr = arena.appendExpr(
-            .intLiteral(Int64(lowered.symbol.rawValue)), type: rewrite.intType
-        )
-        let continuationExpr = arena.appendTemporary(type: rewrite.intType)
-        let zeroExpr = arena.appendExpr(.intLiteral(0), type: rewrite.intType)
-        var instructions: [KIRInstruction] = [
-            .call(
-                callee: rewrite.continuationFactory,
-                arguments: [functionIDExpr],
-                result: continuationExpr,
-                canThrow: false
-            ),
-        ]
-
-        func appendLauncherArgSet(_ slot: Int, _ value: KIRExprID) {
-            let slotExpr = arena.appendExpr(.intLiteral(Int64(slot)), type: rewrite.intType)
-            instructions.append(.call(
-                callee: rewrite.launcherArgSetCallee,
-                arguments: [continuationExpr, slotExpr, value],
-                result: nil,
-                canThrow: false
-            ))
-        }
-
-        if receiverFirst {
-            for (index, capture) in captures.enumerated() {
-                appendLauncherArgSet(index + 1, capture)
-            }
-        } else {
-            for index in 0..<scopeSlot {
-                appendLauncherArgSet(index, index < captures.count ? captures[index] : zeroExpr)
-            }
-        }
-        appendLauncherArgSet(scopeSlot, zeroExpr)
-
-        let entryExpr = arena.appendTemporary(type: rewrite.intType)
-        let scopeSlotExpr = arena.appendExpr(.intLiteral(Int64(scopeSlot)), type: rewrite.intType)
-        instructions.append(.constValue(result: entryExpr, value: .symbolRef(entrySymbol)))
-        instructions.append(.call(
-            callee: rewrite.ctx.interner.intern(
+        return emitScopedLauncherContinuation(
+            runtimeCallee: rewrite.ctx.interner.intern(
                 rewrite.ctx.interner.resolve(call.callee) == "__kk_coroutine_scope_launch_context"
                     ? "__kk_coroutine_scope_launch_context_with_cont"
                     : "kk_coroutine_scope_async_with_cont"
             ),
-            arguments: Array(arguments.prefix(3)) + [entryExpr, continuationExpr, scopeSlotExpr],
-            result: call.result,
-            canThrow: call.canThrow,
-            thrownResult: call.thrownResult
-        ))
-        return instructions
+            firstLeading: arguments[0],
+            secondLeading: arguments[1],
+            thirdLeading: arguments[2],
+            loweredSymbol: lowered.symbol,
+            entrySymbol: entrySymbol,
+            receiverFirst: receiverFirst,
+            scopeSlot: scopeSlot,
+            captures: captures,
+            call: call,
+            using: rewrite
+        )
     }
 }

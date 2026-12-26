@@ -6,17 +6,13 @@ struct InlineExpansion {
     var callAncestries: [Int: [SymbolID]] = [:]
     var callExternalLoopAliases: [Int: [InlineLoopLabelAliases]] = [:]
 
-    var callPaths: [[SymbolID]] {
+    var callsInOrder: [InlinePendingCall] {
         instructions.enumerated().compactMap { offset, instruction in
             guard case .call = instruction else { return nil }
-            return callAncestries[offset] ?? []
-        }
-    }
-
-    var callExternalLoopAliasPaths: [[InlineLoopLabelAliases]] {
-        instructions.enumerated().compactMap { offset, instruction in
-            guard case .call = instruction else { return nil }
-            return callExternalLoopAliases[offset] ?? []
+            return InlinePendingCall(
+                ancestry: callAncestries[offset] ?? [],
+                externalLoopAliases: callExternalLoopAliases[offset] ?? []
+            )
         }
     }
 
@@ -158,14 +154,20 @@ final class InlineLoweringPass: LoweringPass {
         budget: InlineExpansionBudget) -> (body: [KIRInstruction], locations: [SourceRange?], didExpand: Bool, pending: [Int: InlinePendingCall]) {
         stats.expandRounds += 1
         stats.expandRoundInstructions += callerBody.count
-        var labels = InlineLabelAllocator(callerBody: callerBody)
-        if labels.hasOverflowed {
+        func labelOverflowResult() -> (
+            body: [KIRInstruction], locations: [SourceRange?], didExpand: Bool, pending: [Int: InlinePendingCall]
+        ) {
             ctx.diagnostics.error(
                 "KSWIFTK-KIR-0003",
                 "Inline label allocator overflow in function '\(ctx.interner.resolve(function.name))'",
                 range: function.sourceRange
             )
             return (callerBody, callerLocations, false, [:])
+        }
+
+        var labels = InlineLabelAllocator(callerBody: callerBody)
+        if labels.hasOverflowed {
+            return labelOverflowResult()
         }
 
         var loweredBody = KIRLoweringEmitContext()
@@ -181,19 +183,19 @@ final class InlineLoweringPass: LoweringPass {
             let pendingCall = pending[instructionIndex]
             let ancestry = pendingCall?.ancestry
             var expandedSymbol: SymbolID?
-            var emittedCallAncestries: [Int: [SymbolID]] = [:]
-            var emittedCallExternalLoopAliases: [Int: [InlineLoopLabelAliases]] = [:]
+            var emittedCalls: [Int: InlinePendingCall] = [:]
             var retryInvoke = false
             defer {
                 if let ancestry {
                     for offset in outputStart ..< loweredBody.instructions.count {
                         guard case .call = loweredBody.instructions[offset] else { continue }
                         if let expandedSymbol {
-                            let path = emittedCallAncestries[offset] ?? (ancestry + [expandedSymbol])
+                            let emitted = emittedCalls[offset]
+                            let path = emitted?.ancestry ?? (ancestry + [expandedSymbol])
                             if budget.consumeWork(path.count, arena: module.arena) {
                                 nextPending[offset] = InlinePendingCall(
                                     ancestry: path,
-                                    externalLoopAliases: emittedCallExternalLoopAliases[offset]
+                                    externalLoopAliases: emitted?.externalLoopAliases
                                         ?? pendingCall?.externalLoopAliases
                                         ?? []
                                 )
@@ -287,13 +289,11 @@ final class InlineLoweringPass: LoweringPass {
                         labels: &labels
                     )
                     let relocatedLambda = expandedLambda.remappingCallExternalLoopAliases(using: relocation)
-                    let paths = relocatedLambda.callPaths
-                    let aliasPaths = relocatedLambda.callExternalLoopAliasPaths
+                    let calls = relocatedLambda.callsInOrder
                     var callIndex = 0
                     for instruction in reroutedInstructions {
                         if case .call = instruction {
-                            emittedCallAncestries[loweredBody.instructions.count] = paths[callIndex]
-                            emittedCallExternalLoopAliases[loweredBody.instructions.count] = aliasPaths[callIndex]
+                            emittedCalls[loweredBody.instructions.count] = calls[callIndex]
                             callIndex += 1
                         }
                         loweredBody.append(instruction)
@@ -319,21 +319,13 @@ final class InlineLoweringPass: LoweringPass {
                                 into: &loweredBody
                             )
                             loweredBody.append(.copy(from: finalExpr, to: result))
-                        } else if let unitType = unitType {
-                            let unitExpr = module.arena.appendExpr(.unit, type: unitType)
-                            loweredBody.append(.copy(from: unitExpr, to: result))
                         } else {
-                            let unitExpr = module.arena.appendExpr(.unit, type: nil)
+                            let unitExpr = module.arena.appendExpr(.unit, type: unitType)
                             loweredBody.append(.copy(from: unitExpr, to: result))
                         }
                     }
                     if labels.hasOverflowed {
-                        ctx.diagnostics.error(
-                            "KSWIFTK-KIR-0003",
-                            "Inline label allocator overflow in function '\(ctx.interner.resolve(function.name))'",
-                            range: function.sourceRange
-                        )
-                        return (callerBody, callerLocations, false, [:])
+                        return labelOverflowResult()
                     }
                     continue
                 }
@@ -422,8 +414,7 @@ final class InlineLoweringPass: LoweringPass {
                 callerThrownResult: callerThrownResult,
                 labels: &labels
             )
-            let callPaths = relocatedExpansion.callPaths
-            let callAliasPaths = relocatedExpansion.callExternalLoopAliasPaths
+            let calls = relocatedExpansion.callsInOrder
             var callIndex = 0
 
             if expansion.hasNonLocalReturn {
@@ -437,8 +428,9 @@ final class InlineLoweringPass: LoweringPass {
                     let callPath: [SymbolID]?
                     let callAliases: [InlineLoopLabelAliases]?
                     if case .call = expandedInstruction {
-                        callPath = callPaths[callIndex]
-                        callAliases = callAliasPaths[callIndex]
+                        let call = calls[callIndex]
+                        callPath = call.ancestry
+                        callAliases = call.externalLoopAliases
                         callIndex += 1
                     } else {
                         callPath = nil
@@ -468,21 +460,20 @@ final class InlineLoweringPass: LoweringPass {
                     case .resumeNonLocalReturn:
                         loweredBody.append(expandedInstruction)
                         afterTerminator = true
-                    case .label:
-                        loweredBody.append(expandedInstruction)
                     case .returnValue, .returnUnit:
                         if let exitLabel {
                             loweredBody.append(.jump(exitLabel))
                         }
                         afterTerminator = true
-                    case .returnIfEqual:
-                        if let exitLabel, case let .returnIfEqual(lhs, rhs) = expandedInstruction {
+                    case let .returnIfEqual(lhs, rhs):
+                        if let exitLabel {
                             loweredBody.append(.jumpIfEqual(lhs: lhs, rhs: rhs, target: exitLabel))
                         }
                     default:
                         if let callPath {
-                            emittedCallAncestries[loweredBody.instructions.count] = callPath
-                            emittedCallExternalLoopAliases[loweredBody.instructions.count] = callAliases ?? []
+                            emittedCalls[loweredBody.instructions.count] = InlinePendingCall(
+                                ancestry: callPath, externalLoopAliases: callAliases ?? []
+                            )
                         }
                         loweredBody.append(expandedInstruction)
                     }
@@ -502,8 +493,7 @@ final class InlineLoweringPass: LoweringPass {
                 }
                 for instruction in filtered {
                     if case .call = instruction {
-                        emittedCallAncestries[loweredBody.instructions.count] = callPaths[callIndex]
-                        emittedCallExternalLoopAliases[loweredBody.instructions.count] = callAliasPaths[callIndex]
+                        emittedCalls[loweredBody.instructions.count] = calls[callIndex]
                         callIndex += 1
                     }
                     loweredBody.append(instruction)
@@ -541,22 +531,12 @@ final class InlineLoweringPass: LoweringPass {
                 }
             }
             if labels.hasOverflowed {
-                ctx.diagnostics.error(
-                    "KSWIFTK-KIR-0003",
-                    "Inline label allocator overflow in function '\(ctx.interner.resolve(function.name))'",
-                    range: function.sourceRange
-                )
-                return (callerBody, callerLocations, false, [:])
+                return labelOverflowResult()
             }
         }
 
         if labels.hasOverflowed {
-            ctx.diagnostics.error(
-                "KSWIFTK-KIR-0003",
-                "Inline label allocator overflow in function '\(ctx.interner.resolve(function.name))'",
-                range: function.sourceRange
-            )
-            return (callerBody, callerLocations, false, [:])
+            return labelOverflowResult()
         }
 
         guard budget.permitsOutput(loweredBody.instructions.count, arena: module.arena) else {
