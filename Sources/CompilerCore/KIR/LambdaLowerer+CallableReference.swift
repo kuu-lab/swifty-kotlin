@@ -2271,11 +2271,8 @@ extension LambdaLowerer {
         var substitution: [TypeVarID: TypeID] = [:]
         for (index, arg) in lifted.enumerated() where declaringParameters.indices.contains(index) {
             guard let typeVar = typeVarBySymbol[declaringParameters[index]] else { continue }
-            switch arg {
-            case let .invariant(type), let .out(type), let .in(type):
+            if let type = arg.projectionComponents.type {
                 substitution[typeVar] = type
-            case .star:
-                continue
             }
         }
         guard !substitution.isEmpty else { return nil }
