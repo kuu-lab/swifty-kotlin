@@ -117,6 +117,22 @@ struct RuntimeBufferedReaderTests {
         _ = __kk_buffered_reader_close(readerRaw)
     }
 
+    @Test func testLineTerminatorsAcrossConsumedPrefixAndRefill() throws {
+        let content = "a\nb\r\n\r日本語\r"
+        let expected = ["a", "b", "", "日本語"]
+        let file = try makeTempFile(contents: content)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let buffered = RuntimeBufferedReaderBox(fileHandle: try FileHandle(forReadingFrom: file), chunkSize: 4)
+        let inMemory = RuntimeBufferedReaderBox(data: Data(content.utf8))
+        for reader in [buffered, inMemory] {
+            for line in expected { #expect(reader.readLine() == line) }
+            #expect(reader.readLine() == nil)
+            #expect(reader.readLine() == nil)
+            reader.close()
+            #expect(reader.readLine() == nil)
+        }
+    }
+
     @Test func testBufferedReaderHandlesMixedLineEndingsAndNoTrailingEmptyLine() throws {
         let fileURL = try makeTempFile(contents: "alpha\r\nbeta\rgamma\n")
         defer { try? FileManager.default.removeItem(at: fileURL) }

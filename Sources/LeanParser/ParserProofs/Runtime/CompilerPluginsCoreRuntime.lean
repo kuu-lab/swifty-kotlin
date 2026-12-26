@@ -1,4 +1,4 @@
-import Std.Data.HashSet
+import Std.Data.HashSet.Basic
 import ParserProofs.CompilerPluginsCore
 import ParserProofs.Runtime.DescriptionTransport
 
@@ -15,29 +15,6 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-private def readU64LE (bytes : ByteArray) (pos : Nat) : Option (Nat × Nat) :=
-  if pos + 8 <= bytes.size then
-    let v : Nat :=
-      (bytes.get! pos).toNat +
-      (bytes.get! (pos + 1)).toNat * 256 +
-      (bytes.get! (pos + 2)).toNat * 65536 +
-      (bytes.get! (pos + 3)).toNat * 16777216 +
-      (bytes.get! (pos + 4)).toNat * 4294967296 +
-      (bytes.get! (pos + 5)).toNat * 1099511627776 +
-      (bytes.get! (pos + 6)).toNat * 281474976710656 +
-      (bytes.get! (pos + 7)).toNat * 72057594037927936
-    some (v, pos + 8)
-  else
-    none
-
-private def readString (bytes : ByteArray) (pos : Nat) : Option (String × Nat) := do
-  let (count, afterLength) ← readU64LE bytes pos
-  if afterLength + count <= bytes.size then
-    let text ← String.fromUTF8? (bytes.extract afterLength (afterLength + count))
-    return (text, afterLength + count)
-  else
-    none
-
 private structure ParsedEntity where
   kind : Nat
   parentPlusOne : Nat
@@ -47,27 +24,27 @@ private structure ParsedEntity where
   deriving Inhabited
 
 private def selectFast (bytes : ByteArray) : Option (Array UInt64) := Id.run do
-  let some (triggerCount, pos0) := readU64LE bytes 0 | return none
+  let some (triggerCount, pos0) := DescriptionTransport.readU64 bytes 0 | return none
   let mut pos := pos0
   let mut triggerSet : Std.HashSet String := {}
   for _ in [0:triggerCount] do
-    let some (text, nextPos) := readString bytes pos | return none
+    let some (text, nextPos) := DescriptionTransport.readString bytes pos | return none
     triggerSet := triggerSet.insert text
     pos := nextPos
 
-  let some (entityCount, pos1) := readU64LE bytes pos | return none
+  let some (entityCount, pos1) := DescriptionTransport.readU64 bytes pos | return none
   pos := pos1
   let mut entities : Array ParsedEntity := Array.mkEmpty entityCount
   for _ in [0:entityCount] do
-    let some (kind, p1) := readU64LE bytes pos | return none
-    let some (parent, p2) := readU64LE bytes p1 | return none
-    let some (privateFlag, p3) := readU64LE bytes p2 | return none
-    let some (flags, p4) := readU64LE bytes p3 | return none
-    let some (annotationCount, p5) := readU64LE bytes p4 | return none
+    let some (kind, p1) := DescriptionTransport.readU64 bytes pos | return none
+    let some (parent, p2) := DescriptionTransport.readU64 bytes p1 | return none
+    let some (privateFlag, p3) := DescriptionTransport.readU64 bytes p2 | return none
+    let some (flags, p4) := DescriptionTransport.readU64 bytes p3 | return none
+    let some (annotationCount, p5) := DescriptionTransport.readU64 bytes p4 | return none
     pos := p5
     let mut matched := false
     for _ in [0:annotationCount] do
-      let some (ann, nextPos) := readString bytes pos | return none
+      let some (ann, nextPos) := DescriptionTransport.readString bytes pos | return none
       if !matched && triggerSet.contains ann then
         matched := true
       pos := nextPos
@@ -207,21 +184,6 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-private def readU64LE (bytes : ByteArray) (pos : Nat) : Option (Nat × Nat) :=
-  if pos + 8 <= bytes.size then
-    let v : Nat :=
-      (bytes.get! pos).toNat +
-      (bytes.get! (pos + 1)).toNat * 256 +
-      (bytes.get! (pos + 2)).toNat * 65536 +
-      (bytes.get! (pos + 3)).toNat * 16777216 +
-      (bytes.get! (pos + 4)).toNat * 4294967296 +
-      (bytes.get! (pos + 5)).toNat * 1099511627776 +
-      (bytes.get! (pos + 6)).toNat * 281474976710656 +
-      (bytes.get! (pos + 7)).toNat * 72057594037927936
-    some (v, pos + 8)
-  else
-    none
-
 private def pushU64LE (out : ByteArray) (value : Nat) : ByteArray := Id.run do
   let mut acc := out
   let mut v := value
@@ -261,13 +223,13 @@ private structure OptionSlice where
   valStop : Nat
 
 private def planFast (bytes : ByteArray) : ByteArray := Id.run do
-  let some (flagCount, pos0) := readU64LE bytes 0 | return ByteArray.empty
+  let some (flagCount, pos0) := DescriptionTransport.readU64 bytes 0 | return ByteArray.empty
   let mut pos := pos0
   let total := bytes.size
   let mut options : Array OptionSlice := #[]
   let mut payloadBytes : Nat := 0
   for _ in [0:flagCount] do
-    let some (len, start) := readU64LE bytes pos | return ByteArray.empty
+    let some (len, start) := DescriptionTransport.readU64 bytes pos | return ByteArray.empty
     if len > total - start then
       return ByteArray.empty
     let stop := start + len
