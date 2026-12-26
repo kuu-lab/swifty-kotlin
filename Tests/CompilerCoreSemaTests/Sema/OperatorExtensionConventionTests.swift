@@ -4,6 +4,81 @@ import Testing
 
 @Suite
 struct ComponentOperatorExtensionLeanTests {
+    private let componentModel = """
+    package model
+    class P
+    """
+    private let componentExtensions = """
+    package extensions
+    import model.P
+    operator fun P.component1(): Int = 1
+    private operator fun P.component2(): String = "private"
+    fun local(p: P): String { val (x, y) = p; return y }
+    """
+
+    @Test
+    func importedExtensionsAndApplicableOuterLexicalTiersRemainAvailable() throws {
+        _ = try semaContext(from: [componentModel, componentExtensions, """
+        package consumer
+        import model.P
+        import extensions.component1
+        fun direct(p: P): Int { val (x) = p; return x }
+        fun lambda(): (P) -> Int = { (x) -> x }
+        fun loop(xs: Array<P>): Int { for ((x) in xs) return x; return 0 }
+        fun shadow(p: P): Int {
+            operator fun String.component1(): Int = 2
+            val (x) = p
+            return x
+        }
+        fun near(p: P): String {
+            operator fun P.component1(): String = "local"
+            val (x) = p
+            return x
+        }
+        """, """
+        package localtier
+        import model.P
+        import extensions.component1
+        operator fun P.component1(): String = "package"
+        fun shadow(p: P): Int {
+            operator fun String.component1(): Int = 2
+            val (x) = p
+            return x
+        }
+        """], includeStdlib: false)
+    }
+
+    @Test
+    func unimportedAndRenamedExtensionsDoNotRecoverByGlobalComponentName() throws {
+        let ctx = try semaContext(from: [componentModel, componentExtensions, """
+        package consumer
+        import model.P
+        fun direct(p: P): Int { val (x) = p; return x }
+        fun lambda(): (P) -> Int = { (x) -> x }
+        fun loop(xs: Array<P>): Int { for ((x) in xs) return x; return 0 }
+        """, """
+        package aliaser
+        import model.P
+        import extensions.component1 as first
+        fun direct(p: P): Int { val (x) = p; return x }
+        fun explicit(p: P): Int = p.first()
+        """], expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0086", severity: .error).count == 3)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0087", severity: .error).count == 1)
+    }
+
+    @Test
+    func privateCrossFileExtensionDoesNotRecoverByGlobalName() throws {
+        let ctx = try semaContext(from: [componentModel, componentExtensions, """
+        package extensions
+        import model.P
+        fun denied(p: P): String { val (x, y) = p; return y }
+        """], expecting: [.error(atLeast: true)], includeStdlib: false)
+        // The exact invisible-extension diagnostic is a separate recovery
+        // contract; the inaccessible real declaration must not be selected.
+        #expect(ctx.diagnostics.hasError)
+    }
+
 
     @Test
     func memberAndExtensionComponentsAreInferredInDeclarationAndLoop() throws {

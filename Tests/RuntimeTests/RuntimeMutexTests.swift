@@ -65,6 +65,29 @@ struct RuntimeMutexTests {
         #expect(kk_mutex_unlock(handle) == 0)
     }
 
+    @Test func plainAndExplicitZeroOwnerTryLockHaveSameStateTransitions() {
+        let plain = RuntimeMutexHandle()
+        let explicit = RuntimeMutexHandle()
+        #expect(plain.tryLock())
+        #expect(explicit.tryLock(owner: 0) == .acquired)
+        #expect(!plain.tryLock())
+        #expect(explicit.tryLock(owner: 0) == .busy)
+        for mutex in [plain, explicit] {
+            #expect(mutex.isLocked)
+            #expect(!mutex.holdsLock(owner: 0))
+            #expect(mutex.tryLock(owner: 7) == .busy)
+            #expect(mutex.unlock() == 0)
+            #expect(!mutex.isLocked)
+            #expect(mutex.tryLock(owner: 7) == .acquired)
+            #expect(!mutex.tryLock())
+            #expect(mutex.tryLock(owner: 0) == .busy)
+            #expect(mutex.tryLock(owner: 7) == .alreadyLockedByOwner)
+            #expect(mutex.holdsLock(owner: 7))
+            #expect(mutex.unlock() == 0)
+            #expect(!mutex.isLocked)
+        }
+    }
+
     @Test func mutexUnlockOnUnlockedMutexThrowsIllegalStateException() throws {
         let handle = __kk_mutex_create()
         #expect(handle != 0)
