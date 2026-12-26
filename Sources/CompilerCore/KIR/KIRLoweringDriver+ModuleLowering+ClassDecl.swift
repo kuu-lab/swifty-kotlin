@@ -140,63 +140,34 @@ extension KIRLoweringDriver {
             else {
                 continue
             }
+            let name: InternedString
             switch decl {
-            case let .classDecl(nestedClass):
-                declIDs.append(contentsOf: synthesizeNominalReflectionInitializer(
-                    ownerSymbol: nestedSymbol,
-                    ownerName: nestedClass.name,
-                    ownerRange: nestedClass.range,
-                    shared: shared
-                ))
-                var deeper = nestedClass.nestedClasses + nestedClass.nestedObjects
-                if let companionDeclID = nestedClass.companionObject {
-                    deeper.append(companionDeclID)
-                }
-                lowerNestedClassConstructors(
-                    nestedDecls: deeper,
-                    shared: shared,
-                    compilationCtx: compilationCtx,
-                    declIDs: &declIDs
-                )
+            case let .classDecl(nestedClass): name = nestedClass.name
+            case let .objectDecl(nestedObject): name = nestedObject.name
+            case let .interfaceDecl(nestedInterface): name = nestedInterface.name
+            default: continue
+            }
 
+            declIDs.append(contentsOf: synthesizeNominalReflectionInitializer(
+                ownerSymbol: nestedSymbol,
+                ownerName: name,
+                ownerRange: decl.range,
+                shared: shared
+            ))
+            lowerNestedClassConstructors(
+                nestedDecls: decl.nestedNominalDecls,
+                shared: shared,
+                compilationCtx: compilationCtx,
+                declIDs: &declIDs
+            )
+
+            if case let .classDecl(nestedClass) = decl {
                 declIDs.append(contentsOf: synthesizeEnumConstructorPropertyHelperFunctions(
                     classDecl: nestedClass,
                     ownerSymbol: nestedSymbol,
                     shared: shared,
                     compilationCtx: compilationCtx
                 ))
-            case let .objectDecl(nestedObject):
-                declIDs.append(contentsOf: synthesizeNominalReflectionInitializer(
-                    ownerSymbol: nestedSymbol,
-                    ownerName: nestedObject.name,
-                    ownerRange: nestedObject.range,
-                    shared: shared
-                ))
-                lowerNestedClassConstructors(
-                    nestedDecls: nestedObject.nestedClasses + nestedObject.nestedObjects,
-                    shared: shared,
-                    compilationCtx: compilationCtx,
-                    declIDs: &declIDs
-                )
-            case let .interfaceDecl(nestedInterface):
-                declIDs.append(contentsOf: synthesizeNominalReflectionInitializer(
-                    ownerSymbol: nestedSymbol,
-                    ownerName: nestedInterface.name,
-                    ownerRange: nestedInterface.range,
-                    shared: shared
-                ))
-                var deeper = nestedInterface.nestedClasses + nestedInterface.nestedObjects
-                if let companionDeclID = nestedInterface.companionObject {
-                    deeper.append(companionDeclID)
-                }
-                lowerNestedClassConstructors(
-                    nestedDecls: deeper,
-                    shared: shared,
-                    compilationCtx: compilationCtx,
-                    declIDs: &declIDs
-                )
-            default:
-                break
             }
         }
     }
