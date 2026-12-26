@@ -355,14 +355,27 @@ public func kk_sequence_elementAtOrNull(_ seqRaw: Int, _ index: Int) -> Int {
 @_cdecl("kk_sequence_elementAt")
 public func kk_sequence_elementAt(_ seqRaw: Int, _ index: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-        guard elements.indices.contains(index) else {
-            outThrown?.pointee = runtimeAllocateIndexOutOfBoundsException(
-                message: "Sequence index \(index) out of bounds for length \(elements.count)."
-            )
-            return runtimeNullSentinelInt
+        var currentIndex = 0
+        var found = false
+        var result = runtimeNullSentinelInt
+        if index >= 0 {
+            runtimeTraverseSequenceSource(seqRaw, caller: #function, outThrown: outThrown) { element in
+                if currentIndex == index {
+                    result = element
+                    found = true
+                    return false
+                }
+                currentIndex += 1
+                return true
+            }
         }
-        return elements[index]
+        if let outThrown, outThrown.pointee != 0 { return runtimeNullSentinelInt }
+        if !found {
+            outThrown?.pointee = runtimeAllocateIndexOutOfBoundsException(
+                message: "Sequence doesn't contain element at index \(index)."
+            )
+        }
+        return result
     }
 }
 
