@@ -49,6 +49,22 @@ reject MissingNamespace '-- @describe scalar'
 reject Unqualified '-- @describe word run'
 reject 'Invalid-Name' '-- @describe word ParserProofs.Runtime.Other.run'
 reject '' '-- @describe word ParserProofs.Runtime.Other.run'
+# The same operation would elaborate to the same schema and collide in
+# Generate.py, so reject it before invoking Lake or Lean.
+cp "$fixture/runtime/Alpha.lean" "$fixture/Alpha.backup"
+printf '%s\n' '-- @describe word ParserProofs.Runtime.Alpha.run' >> "$fixture/runtime/Alpha.lean"
+if python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixture/runtime" --count > "$fixture/duplicate.out" 2>"$fixture/duplicate.err"; then
+    echo 'FAIL: accepted duplicate directive in the same module' >&2
+    exit 1
+fi
+grep -Fq 'Duplicate -- @describe word ParserProofs.Runtime.Alpha.run' "$fixture/duplicate.err"
+mv "$fixture/Alpha.backup" "$fixture/runtime/Alpha.lean"
+reject DuplicateAcrossFiles '-- @describe word ParserProofs.Runtime.Alpha.run'
+# Different ABI keys have separate operation identities; discovery does
+# not impose new type/ABI restrictions beyond its existing contract.
+printf '%s\n' '-- @describe scalar ParserProofs.Runtime.Alpha.run' > "$fixture/runtime/OtherABI.lean"
+python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixture/runtime" --count | grep -qx 4
+rm "$fixture/runtime/OtherABI.lean"
 mkdir "$fixture/empty"
 if python3 -B "$REPO_ROOT/Scripts/lean_bindings/Discover.py" --runtime-dir "$fixture/empty" --count > /dev/null 2>&1; then
     echo 'FAIL: accepted empty runtime directory' >&2

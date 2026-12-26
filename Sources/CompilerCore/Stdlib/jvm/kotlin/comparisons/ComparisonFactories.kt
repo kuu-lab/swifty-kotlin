@@ -107,8 +107,7 @@ private class ThenFunctionComparator<T>(
     override fun compare(a: T, b: T): Int {
         val result = first.compare(a, b)
         if (result != 0) return result
-        val next = comparison(a, b)
-        return if (descending && next != 0) -next else next
+        return if (descending) comparison(b, a) else comparison(a, b)
     }
 }
 

@@ -52,61 +52,6 @@ func invalidContainerPanic(_ caller: StaticString, _ kind: StaticString) -> Neve
     fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: \(caller) received invalid \(kind) handle")
 }
 
-@discardableResult
-func mapInsertOrUpdate(
-    dest: RuntimeMapBox,
-    keyIndex: inout [Int: Int],
-    key: Int,
-    value: Int
-) -> Int {
-    if let index = keyIndex[key] {
-        dest.updateValue(at: index, rawValue: value)
-        return index
-    }
-    let newIndex = dest.count
-    dest.appendEntry(key: key, value: value)
-    keyIndex[key] = newIndex
-    return newIndex
-}
-
-@inline(__always)
-func runtimeSortedWithComparatorInvoke(
-    fnPtr: Int,
-    closureRaw: Int
-) -> (Int, Int, UnsafeMutablePointer<Int>?) -> Int {
-    if closureRaw == 0,
-       let rawPointer = UnsafeMutableRawPointer(bitPattern: fnPtr),
-       runtimeStorage.withGCLock({ state in state.objectPointers.contains(UInt(bitPattern: rawPointer)) })
-    {
-        let compareFnPtr = kk_itable_lookup(fnPtr, 0, 0)
-        if compareFnPtr != 0 {
-            let compareFn = unsafeBitCast(compareFnPtr, to: RuntimeCollectionLambda2.self)
-            return { lhs, rhs, outThrown in
-                compareFn(fnPtr, maybeUnbox(lhs), maybeUnbox(rhs), outThrown)
-            }
-        }
-
-        if runtimeIsHeapObject(fnPtr) {
-            let vtableCompareFnPtr = kk_vtable_lookup(fnPtr, 0)
-            guard vtableCompareFnPtr != 0 else {
-                fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: runtimeSortedWithComparatorInvoke received a heap object comparator with null vtable compare method at slot 0")
-            }
-            let vtableCompareFn = unsafeBitCast(vtableCompareFnPtr, to: RuntimeCollectionLambda2.self)
-            return { lhs, rhs, outThrown in
-                vtableCompareFn(fnPtr, maybeUnbox(lhs), maybeUnbox(rhs), outThrown)
-            }
-        }
-
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: runtimeSortedWithComparatorInvoke received a registered comparator object without an itable or vtable compare method")
-    }
-
-    let compareFn = unsafeBitCast(fnPtr, to: RuntimeCollectionLambda2.self)
-    return { lhs, rhs, outThrown in
-        compareFn(maybeUnbox(closureRaw), maybeUnbox(lhs), maybeUnbox(rhs), outThrown)
-    }
-}
-
-
 private final class RuntimeAutoCloseableBox {
     let fnPtr: Int
     let closureRaw: Int
