@@ -21,6 +21,7 @@ struct ClockNowKIRRegressionTests {
             let ctx = makeCompilationContext(
                 inputs: [path],
                 emit: .kirDump,
+                includeStdlib: true,
                 allowDefaultStdlibLibrary: false
             )
             try runToLowering(ctx)

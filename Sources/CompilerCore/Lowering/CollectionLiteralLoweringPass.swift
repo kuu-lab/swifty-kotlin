@@ -15,10 +15,12 @@ extension CollectionLiteralConstructionLoweringPass {
         // stub for `kotlin.io.Reader.useLines` (resolved against `BufferedReader`).
         // STDLIB-IO-FN-017: covers `__kk_buffered_reader_forEachLine`, the synthetic
         // stub for `kotlin.io.Reader.forEachLine` (resolved against `BufferedReader`).
-        // When the KIR callee is already rewritten via externalLinkName,
-        // the lambda argument must be supplemented with closureRaw (0)
-        // so the runtime receives (receiverRaw, fnPtr, closureRaw, outThrown).
-        if callee == lookup.kkBufferedReaderUseLinesName
+        // Known raw callbacks are already expanded by member lowering.
+        // For a single opaque function value the runtime resolves the boxed
+        // callback itself, with a zero environment placeholder. Never append
+        // another slot to an already expanded pair.
+        if arguments.count == 2,
+           callee == lookup.kkBufferedReaderUseLinesName
             || callee == lookup.kkBufferedReaderForEachLineName
         {
             let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
@@ -177,41 +179,6 @@ extension CollectionLiteralConstructionLoweringPass {
 }
 
 extension CollectionLiteralConstructionLoweringPass {
-
-    func rewriteRuntimeAdapterCall(
-        callee: InternedString,
-        arguments: [KIRExprID],
-        result: KIRExprID?,
-        canThrow: Bool,
-        thrownResult: KIRExprID?,
-        module: KIRModule,
-        lookup: CollectionLiteralLookupTables,
-        state: inout CollectionRewriteState,
-        loweredBody: inout KIRLoweringEmitContext
-    ) -> Bool {
-        if callee == lookup.kkListSortedWithName, arguments.count == 2 {
-            let receiverID = arguments[0]
-            let comparatorExpr = arguments[1]
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            loweredBody.append(.call(
-                callee: lookup.kkListSortedWithName,
-                arguments: [receiverID, comparatorExpr, zeroExpr],
-                result: result,
-                canThrow: canThrow,
-                thrownResult: thrownResult
-            ))
-            if let result {
-                state.listExprIDs.insert(result.rawValue)
-            }
-            return true
-        }
-
-        return false
-    }
-}
-
-extension CollectionLiteralConstructionLoweringPass {
     func rewriteSequenceCollectionCall(
         symbol: SymbolID?,
         callee: InternedString,
@@ -361,26 +328,14 @@ struct ListLookupNames {
     let kkListIteratorPreviousIndexName: InternedString
     let kkCollectionToArrayListName: InternedString
     let kkCollectionToCollectionName: InternedString
-    let kkListGroupByName: InternedString
-    let kkListGroupByTransformName: InternedString
-    let kkListAssociateByName: InternedString
-    let kkListAssociateByTransformName: InternedString
-    let kkListAssociateWithName: InternedString
-    let kkListAssociateName: InternedString
-    let kkListAssociateByToName: InternedString
-    let kkListAssociateWithToName: InternedString
-    let kkListGroupByToName: InternedString
     let kkListZipBridgeName: InternedString
     let kkListZipTransformBridgeName: InternedString
     let kkListZipWithNextBridgeName: InternedString
     let kkListZipWithNextTransformBridgeName: InternedString
-    let kkListUnzipName: InternedString
     let kkListChunkedBridgeName: InternedString
     let kkListChunkedTransformBridgeName: InternedString
     let kkListWindowedBridgeName: InternedString
     let kkListWindowedTransformBridgeName: InternedString
-    let kkListSortedWithName: InternedString
-    let kkListPartitionName: InternedString
     let listIteratorMemberName: InternedString
     let hasPreviousName: InternedString
     let previousName: InternedString
@@ -410,26 +365,14 @@ struct ListLookupNames {
         kkListIteratorPreviousIndexName = interner.intern("kk_list_iterator_previousIndex")
         kkCollectionToArrayListName = interner.intern("__kk_collection_toArrayList")
         kkCollectionToCollectionName = interner.intern("__kk_collection_toCollection")
-        kkListGroupByName = .invalid
-        kkListGroupByTransformName = .invalid
-        kkListAssociateByName = .invalid
-        kkListAssociateByTransformName = .invalid
-        kkListAssociateWithName = .invalid
-        kkListAssociateName = .invalid
-        kkListAssociateByToName = .invalid
-        kkListAssociateWithToName = .invalid
-        kkListGroupByToName = .invalid
         kkListZipBridgeName = interner.intern("__kk_list_zip")
         kkListZipTransformBridgeName = interner.intern("__kk_list_zip_transform")
         kkListZipWithNextBridgeName = interner.intern("__kk_list_zipWithNext")
         kkListZipWithNextTransformBridgeName = interner.intern("__kk_list_zipWithNextTransform")
-        kkListUnzipName = .invalid
         kkListChunkedBridgeName = interner.intern("__kk_list_chunked")
         kkListChunkedTransformBridgeName = interner.intern("__kk_list_chunked_transform")
         kkListWindowedBridgeName = interner.intern("__kk_list_windowed")
         kkListWindowedTransformBridgeName = interner.intern("__kk_list_windowed_transform")
-        kkListSortedWithName = interner.intern("kk_list_sortedWith")
-        kkListPartitionName = .invalid
         listIteratorMemberName = interner.intern("listIterator")
         hasPreviousName = interner.intern("hasPrevious")
         previousName = interner.intern("previous")

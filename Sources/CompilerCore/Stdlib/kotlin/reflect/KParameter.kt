@@ -7,13 +7,16 @@
 
 package kotlin.reflect
 
-// The member properties below are backed by the runtime KParameter box and
-// dispatch through the `__kk_kparameter_*` bridges via the member-access
-// fast path in CallLowerer+KCallableMemberCalls.swift.
+import kotlin.internal.KsSymbolName
+
+// The runtime KParameter box supplies these properties. Linked declarations
+// use ordinary external property reads; the remaining getters still use the
+// legacy member-access fast path.
 
 public interface KParameter : KAnnotatedElement {
     public val index: Int
 
+    @KsSymbolName("__kk_kparameter_get_name")
     public val name: String?
 
     /**

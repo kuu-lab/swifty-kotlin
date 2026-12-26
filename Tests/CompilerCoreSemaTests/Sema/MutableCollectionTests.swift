@@ -420,3 +420,77 @@ struct MutableMapJava8DefaultMethodsTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
+
+extension MutableListDispatchContractTests {
+    private func predicateContext(_ source: String) throws -> CompilationContext {
+        let ctx = makeContextFromSource(source, includeStdlib: false)
+        let declarations = """
+        package kotlin.collections
+        public external fun <T> MutableList<T>.removeAll(predicate: (T) -> Boolean): Boolean
+        public external fun <T> MutableIterable<T>.removeAll(predicate: (T) -> Boolean): Boolean
+        public external fun <T> MutableList<T>.retainAll(predicate: (T) -> Boolean): Boolean
+        public external fun <T> MutableIterable<T>.retainAll(predicate: (T) -> Boolean): Boolean
+        """
+        _ = ctx.sourceManager.addFile(path: "__bundled_kotlin/collections/PredicateFixture.kt",
+            contents: Data(declarations.utf8), origin: .bundledStdlib)
+        try runSema(ctx)
+        return ctx
+    }
+
+    @Test func ordinaryPredicateExtensionsRespectLabelsAndCallableReferences() throws {
+        let ctx = try predicateContext("""
+        fun positive(v: Int): Boolean = v > 0
+        fun probe(xs: MutableList<Int>, values: Collection<Int>) {
+            xs.removeAll { it > 0 }; xs.retainAll { it > 0 }
+            xs.removeAll(predicate = { it > 0 }); xs.retainAll(predicate = { it > 0 })
+            xs.removeAll(::positive); xs.retainAll(::positive)
+            xs.removeAll(values); xs.retainAll(elements = values)
+        }
+        """)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        let bindings = sema.bindings.callBindings.values.compactMap { binding -> SemanticSymbol? in
+            guard let signature = sema.symbols.functionSignature(for: binding.chosenCallee),
+                  let receiver = signature.receiverType,
+                  resolveClassTypeSymbol(receiver, sema: sema)?.symbol.fqName == ["kotlin", "collections", "MutableList"].map(ctx.interner.intern),
+                  sema.symbols.isSourceBackedSymbol(binding.chosenCallee)
+            else { return nil }
+            return sema.symbols.symbol(binding.chosenCallee)
+        }
+        for name in ["removeAll", "retainAll"] {
+            #expect(bindings.filter { $0.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", name] }.count == 3)
+        }
+    }
+
+    @Test func predicateExtensionsRejectWrongLabelsAndNonLocalReturns() throws {
+        let ctx = try predicateContext("""
+        fun wrongRemove(xs: MutableList<Int>) = xs.removeAll(wrong = { x: Int -> x > 0 })
+        fun wrongRetain(xs: MutableList<Int>) = xs.retainAll(wrong = { x: Int -> x > 0 })
+        fun escapeRemove(xs: MutableList<Int>): Int { xs.removeAll { if (it > 0) return it; false }; return -1 }
+        fun escapeRetain(xs: MutableList<Int>): Int { xs.retainAll { if (it > 0) return it; true }; return -1 }
+        """)
+        #expect(ctx.errorDiagnostics.count == 4)
+    }
+
+    @Test func predicateExtensionsKeepLexicalPriorityAndSafeReceivers() throws {
+        let ctx = try predicateContext("""
+        package probe
+        fun MutableList<Int>.removeAll(local: (Int) -> Boolean): String = "localRemove"
+        fun MutableList<Int>.retainAll(local: (Int) -> Boolean): String = "localRetain"
+        fun remove(xs: MutableList<Int>): String = xs.removeAll(local = { it > 0 })
+        fun retain(xs: MutableList<Int>): String = xs.retainAll(local = { it > 0 })
+        """)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let sema = try #require(ctx.sema)
+        for name in ["removeAll", "retainAll"] {
+            #expect(sema.bindings.callBindings.values.contains {
+                sema.symbols.symbol($0.chosenCallee)?.fqName.map(ctx.interner.resolve) == ["probe", name]
+            })
+        }
+        let safe = try predicateContext("""
+        fun remove(xs: MutableList<Int>?): Boolean? = xs?.removeAll { it > 0 }
+        fun retain(xs: MutableList<Int>?): Boolean? = xs?.retainAll { it > 0 }
+        """)
+        #expect(safe.errorDiagnostics.isEmpty)
+    }
+}

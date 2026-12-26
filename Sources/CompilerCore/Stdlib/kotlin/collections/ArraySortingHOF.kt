@@ -26,22 +26,6 @@ public fun <T> Array<out T>.sort() {
     (this as Array<Any?>).stableSortWith(naturalOrderUnchecked())
 }
 
-public fun <T : Comparable<T>> Array<out T>.sorted(): List<T> = sortedWith(naturalOrder<T>())
-
-public fun <T : Comparable<T>> Array<out T>.sortedDescending(): List<T> = sortedWith(reverseOrder<T>())
-
-public fun <T> Array<out T>.sortedWith(comparator: Comparator<in T>): List<T> {
-    val result = this.toList().toMutableList()
-    result.stableSortWith(comparator)
-    return result
-}
-
-public fun <T, R : Comparable<R>> Array<out T>.sortedBy(selector: (T) -> R?): List<T> {
-    val result = this.toList().toMutableList()
-    result.stableSortBySelector(selector, false)
-    return result
-}
-
 public inline fun <T, R : Comparable<R>> Array<out T>.sortedByDescending(
     crossinline selector: (T) -> R?
 ): List<T> {
@@ -82,14 +66,20 @@ public fun <T : Comparable<T>> Array<out T>.sortDescending() {
 }
 
 public fun <T : Comparable<T>> Array<T>.sortedArray(): Array<T> {
-    return sortedArrayWith(naturalOrder<T>())
+    return sortedArrayCopyWith(naturalOrder<T>())
 }
 
 public fun <T : Comparable<T>> Array<T>.sortedArrayDescending(): Array<T> {
-    return sortedArrayWith(reverseOrder<T>())
+    return sortedArrayCopyWith(reverseOrder<T>())
 }
 
-public fun <T> Array<T>.sortedArrayWith(comparator: Comparator<in T>): Array<T> {
+@Suppress("UNCHECKED_CAST")
+public fun <T> Array<out T>.sortedArrayWith(comparator: Comparator<in T>): Array<out T> {
+    if (this.size == 0) return this
+    return (this as Array<T>).sortedArrayCopyWith(comparator)
+}
+
+private fun <T> Array<T>.sortedArrayCopyWith(comparator: Comparator<in T>): Array<T> {
     val result = this.copyOf()
     result.stableSortWith(comparator)
     return result

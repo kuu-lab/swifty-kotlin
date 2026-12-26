@@ -7,6 +7,12 @@ func runtimeThrowIfReadOnlyList(_ list: RuntimeListBox, _ outThrown: UnsafeMutab
     return true
 }
 
+func runtimeThrowIfFixedSizeList(_ list: RuntimeListBox, _ outThrown: UnsafeMutablePointer<Int>?) -> Bool {
+    guard list.isEffectivelyFixedSize else { return false }
+    runtimeSetThrown(outThrown, runtimeAllocateUnsupportedOperationException(message: nil))
+    return true
+}
+
 func runtimeCheckMutableCollection(_ raw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Bool {
     if let list = runtimeListBox(from: raw) {
         return !runtimeThrowIfReadOnlyList(list, outThrown)
@@ -42,6 +48,21 @@ public func kk_mutable_collection_retainAll_checked(_ raw: Int, _ argument: Int,
     kk_mutable_collection_retainAll_throwing(raw, argument, outThrown)
 }
 
+// Fixed-size views reject a removal only if at least one element matches.
+// Nil means the ordinary, resizable-list path should continue.
+func runtimeCheckFixedSizeListFilter(
+    _ list: RuntimeListBox, _ elementsRaw: Int, retain: Bool, _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int? {
+    guard list.isEffectivelyFixedSize else { return nil }
+    guard let elements = runtimeCollectionValues(from: elementsRaw) else { return kk_box_bool(0) }
+    let contains = runtimeCollectionMembership(elementsRaw, values: elements)
+    if list.values.contains(where: { contains($0.legacyRawValue) != retain }) {
+        _ = runtimeThrowIfFixedSizeList(list, outThrown)
+        return 0
+    }
+    return kk_box_bool(0)
+}
+
 @_cdecl("__kk_mutable_list_addAll_checked")
 public func kk_mutable_list_addAll_checked(_ raw: Int, _ argument: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown) {
@@ -55,7 +76,7 @@ public func kk_mutable_list_addAll_checked(_ raw: Int, _ argument: Int, _ outThr
                 outThrown: outThrown
             ) ?? kk_box_bool(0)
         }
-        return kk_mutable_list_addAll(raw, argument)
+        return kk_mutable_collection_addAll_throwing(raw, argument, outThrown)
     }
 }
 
@@ -89,7 +110,7 @@ public func kk_mutable_list_clear_checked(_ raw: Int, _ outThrown: UnsafeMutable
                 outThrown: outThrown
             ) ?? 0
         }
-        return kk_mutable_list_clear(raw)
+        return kk_mutable_collection_clear_throwing(raw, outThrown)
     }
 }
 
@@ -106,7 +127,7 @@ public func kk_mutable_list_removeAll_checked(_ raw: Int, _ argument: Int, _ out
                 outThrown: outThrown
             ) ?? kk_box_bool(0)
         }
-        return kk_mutable_list_removeAll(raw, argument)
+        return kk_mutable_collection_removeAll_throwing(raw, argument, outThrown)
     }
 }
 
@@ -123,6 +144,6 @@ public func kk_mutable_list_retainAll_checked(_ raw: Int, _ argument: Int, _ out
                 outThrown: outThrown
             ) ?? kk_box_bool(0)
         }
-        return kk_mutable_list_retainAll(raw, argument)
+        return kk_mutable_collection_retainAll_throwing(raw, argument, outThrown)
     }
 }

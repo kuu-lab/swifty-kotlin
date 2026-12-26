@@ -124,12 +124,6 @@ inductive AMResult where
   | success (mapping : List (Nat × Nat))
   deriving Repr, DecidableEq
 
-private def mem (n : Nat) : List Nat → Bool
-  | [] => false
-  | x :: xs => x == n || mem n xs
-
-private def listMem (n : Nat) (l : List Nat) : Bool := mem n l
-
 def amCallableValueOrder (parameterCount mappingCount : Nat) (targets : Array Nat) :
     Option (Array Nat) := do
   guard (parameterCount > 0 && parameterCount == targets.size && parameterCount == mappingCount)
@@ -143,7 +137,7 @@ def amCallableValueOrder (parameterCount mappingCount : Nat) (targets : Array Na
 private def lowbit (value : Nat) : Nat :=
   value &&& (value ^^^ (value - 1))
 
-private def bitAdd (tree : Array Nat) (size index delta : Nat) : Array Nat :=
+private def bitAdjust (tree : Array Nat) (size index : Nat) (increase : Bool) : Array Nat :=
   let rec go (tree : Array Nat) (position fuel : Nat) : Array Nat :=
     match fuel with
     | 0 => tree
@@ -151,18 +145,8 @@ private def bitAdd (tree : Array Nat) (size index delta : Nat) : Array Nat :=
       if position == 0 || position > size then tree
       else
         let current := tree.getD position 0
-        go (tree.setIfInBounds position (current + delta)) (position + lowbit position) fuel
-  go tree (index + 1) (size + 1)
-
-private def bitRemove (tree : Array Nat) (size index : Nat) : Array Nat :=
-  let rec go (tree : Array Nat) (position fuel : Nat) : Array Nat :=
-    match fuel with
-    | 0 => tree
-    | fuel + 1 =>
-      if position == 0 || position > size then tree
-      else
-        let current := tree.getD position 0
-        go (tree.setIfInBounds position (current - 1)) (position + lowbit position) fuel
+        go (tree.setIfInBounds position (if increase then current + 1 else current - 1))
+          (position + lowbit position) fuel
   go tree (index + 1) (size + 1)
 
 private def bitSum (tree : Array Nat) (count : Nat) : Nat :=
@@ -191,9 +175,6 @@ private def bitFindLast (tree : Array Nat) (size : Nat) : Option Nat :=
           else go lo (mid - 1) fuel
     some (go 0 (size - 1) (size + 1))
 
-private def requiredParameter (params : AMParams) (index : Nat) : Bool :=
-  !(params.vararg[index]?.getD false) && !(params.hasDefault[index]?.getD false)
-
 private def callableParameter (params : AMParams) (index : Nat) : Bool :=
   params.callableType[index]?.getD false && !(params.vararg[index]?.getD false)
 
@@ -201,22 +182,18 @@ private def buildParameterTrees (params : AMParams) (paramCount : Nat) : Array N
   let mut required := Array.replicate (paramCount + 1) 0
   let mut callable := Array.replicate (paramCount + 1) 0
   for index in [0:paramCount] do
-    if requiredParameter params index then
-      required := bitAdd required paramCount index 1
+    if params.isRequired index then
+      required := bitAdjust required paramCount index true
     if callableParameter params index then
-      callable := bitAdd callable paramCount index 1
+      callable := bitAdjust callable paramCount index true
   return (required, callable)
-
-/-- Count of required (non-vararg, unbound, no-default) parameters after `paramIndex`. -/
-private def trailingRequiredCount (st : AMState) (paramCount paramIndex : Nat) : Nat :=
-  bitSum st.requiredTree paramCount - bitSum st.requiredTree (paramIndex + 1)
 
 private def bindNonVararg (params : AMParams) (st : AMState) (paramCount index : Nat) : AMState :=
   if st.boundNonVararg.contains index then st
   else { st with
     boundNonVararg := st.boundNonVararg.insert index
-    requiredTree := if requiredParameter params index then bitRemove st.requiredTree paramCount index else st.requiredTree
-    callableTree := if callableParameter params index then bitRemove st.callableTree paramCount index else st.callableTree }
+    requiredTree := if params.isRequired index then bitAdjust st.requiredTree paramCount index false else st.requiredTree
+    callableTree := if callableParameter params index then bitAdjust st.callableTree paramCount index false else st.callableTree }
 
 private def addMapping (st : AMState) (argIndex paramIndex : Nat) : AMState :=
   { st with
@@ -239,7 +216,7 @@ private def advanceCursor (params : AMParams) (st : AMState) (paramCount argInde
           else
             if argTrailingMarked then cursor
             else
-              let trailingCount := trailingRequiredCount st paramCount cursor
+              let trailingCount := bitRangeSum st.requiredTree (cursor + 1) paramCount
               if argCount - argIndex <= trailingCount then go (cursor + 1) fuel
               else cursor
         else cursor
@@ -380,7 +357,7 @@ def amScan (params : AMParams) (paramCount argCount : Nat) (args : List AMArg) :
   | some st =>
     -- epilogue: first required unbound non-vararg param without default
     let missing := (List.range paramCount).find? (fun i =>
-      requiredParameter params i && bitRangeSum st.requiredTree i (i + 1) != 0)
+      params.isRequired i && bitRangeSum st.requiredTree i (i + 1) != 0)
     match missing with
     | some i => .missingParameterValue (i + 1)
     | none => .success st.mappingReversed.reverse
@@ -462,10 +439,11 @@ def classify (superclassMembers : List Nat) (uncovered : List InterfaceProvider)
   if !superclassMembers.isEmpty && uncovered.any (·.isConcrete) then
     some (.superclass (superclassMembers ++ uncovered.map (·.implementation)))
   else do
-    let depth ← (uncovered.map (·.depth)).min?
-    let nearest := uncovered.filter (·.depth == depth)
-    let branches := (nearest.map (·.directInterface)).eraseDups
-    if nearest.any (·.isConcrete) && 1 < (nearest.map (·.implementation)).eraseDups.length &&
+    -- An unrelated inherited implementation remains a competitor even
+    -- when its path is longer. Specificity comes from override ancestry,
+    -- not a globally shortest distance to the implementing class.
+    let branches := (uncovered.map (·.directInterface)).eraseDups
+    if uncovered.any (·.isConcrete) && 1 < (uncovered.map (·.implementation)).eraseDups.length &&
         1 < branches.length then
       some (.interfaces (branches.mergeSort (· ≤ ·)))
     else none
@@ -509,10 +487,8 @@ private def classifyFast (superclassMembers : List Nat) (uncovered : List Interf
   if !superclassMembers.isEmpty && uncovered.any (·.isConcrete) then
     some (.superclass (superclassMembers ++ uncovered.map (·.implementation)))
   else do
-    let depth ← (uncovered.map (·.depth)).min?
-    let nearest := uncovered.filter (·.depth == depth)
-    let branches := dedupNatFastGo (nearest.map (·.directInterface)) {} []
-    if nearest.any (·.isConcrete) && 1 < (dedupNatFastGo (nearest.map (·.implementation)) {} []).length &&
+    let branches := dedupNatFastGo (uncovered.map (·.directInterface)) {} []
+    if uncovered.any (·.isConcrete) && 1 < (dedupNatFastGo (uncovered.map (·.implementation)) {} []).length &&
         1 < branches.length then
       some (.interfaces (branches.mergeSort (· ≤ ·)))
     else none
@@ -814,23 +790,12 @@ def candidateFactsIsUser (facts : CandidateFacts) : Bool :=
 
 /-- Scan candidate words in priority order. The first applicable user
 extension is decisive; later candidates are not decoded after that success. -/
-def scanCandidateWords : List UInt64 → Bool
-  | [] => false
-  | word :: rest =>
-      if candidateFactsIsUser (decodeCandidate word) then
-        true
-      else
-        scanCandidateWords rest
-
-def scanWords (words : Array UInt64) : Bool :=
-  scanCandidateWords words.toList
+def scanCandidateWords (words : List UInt64) : Bool :=
+  words.any fun word => candidateFactsIsUser (decodeCandidate word)
 
 /-- Non-primitive receivers never enter the primitive `floorDiv` override. -/
 def hasUserExtension (receiverIsPrimitive : Bool) (words : Array UInt64) : Bool :=
-  if receiverIsPrimitive then
-    scanWords words
-  else
-    false
+  receiverIsPrimitive && scanCandidateWords words.toList
 
 theorem non_primitive_receiver_never_overrides (words : Array UInt64) :
     hasUserExtension false words = false := by
@@ -905,18 +870,10 @@ structure PhysicalCallPlan where
   argumentPositions : List Nat
   thrownChannelPosition : Option Nat
 
-def physicalPositions : Nat → List Nat
-  | 0 => []
-  | n + 1 => 0 :: (physicalPositions n).map Nat.succ
-
 def plan (argumentCount : Nat) (selector : DispatchSelector) (appendThrownChannel : Bool) : PhysicalCallPlan :=
   { selector,
-    argumentPositions := physicalPositions argumentCount,
+    argumentPositions := List.range argumentCount,
     thrownChannelPosition := if appendThrownChannel then some argumentCount else none }
-
-theorem physical_positions_length : (count : Nat) → (physicalPositions count).length = count
-  | 0 => rfl
-  | n + 1 => by simp [physicalPositions, physical_positions_length n]
 
 theorem selector_is_input (argumentCount : Nat) (selector : DispatchSelector) (appendThrownChannel : Bool) :
     (plan argumentCount selector appendThrownChannel).selector = selector := rfl
@@ -926,10 +883,10 @@ theorem receiver_is_first (argumentCount : Nat) (selector : DispatchSelector) (a
     (plan argumentCount selector appendThrownChannel).argumentPositions.head? = some 0 := by
   cases argumentCount with
   | zero => contradiction
-  | succ _ => rfl
+  | succ _ => simp [plan, List.range_succ_eq_map]
 
 theorem argument_positions_are_physical_order (argumentCount : Nat) (selector : DispatchSelector) (appendThrownChannel : Bool) :
-    (plan argumentCount selector appendThrownChannel).argumentPositions = physicalPositions argumentCount := rfl
+    (plan argumentCount selector appendThrownChannel).argumentPositions = List.range argumentCount := rfl
 
 theorem thrown_channel_follows_arguments (argumentCount : Nat) (selector : DispatchSelector) :
     (plan argumentCount selector true).thrownChannelPosition = some argumentCount := rfl
