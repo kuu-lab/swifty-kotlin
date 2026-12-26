@@ -86,12 +86,7 @@ extension CallTypeChecker {
             sema: sema,
             ctx: ctx
         ).type
-        guard let contextualType = contextualCallableArgumentType(
-            expectation,
-            callResultType: nil,
-            candidates: callCandidates,
-            sema: sema
-        ) else {
+        guard let contextualType = expectation else {
             return nil
         }
         let resolvedContextualType = contextualCallableReferenceInputType(
@@ -1833,11 +1828,11 @@ extension CallTypeChecker {
         _ expectation: TypeID?,
         callResultType: TypeID?,
         candidates: [SymbolID],
-        argumentIndex: Int? = nil,
-        argumentLabel: InternedString? = nil,
-        args: [CallArgument] = [],
-        inferredNonLambdaArgTypes: [Int: TypeID] = [:],
-        allowsUnconstrainedLambdaInput: Bool = false,
+        argumentIndex: Int?,
+        argumentLabel: InternedString?,
+        args: [CallArgument],
+        inferredNonLambdaArgTypes: [Int: TypeID],
+        allowsUnconstrainedLambdaInput: Bool,
         sema: SemaModule
     ) -> TypeID? {
         func fallback() -> TypeID? {

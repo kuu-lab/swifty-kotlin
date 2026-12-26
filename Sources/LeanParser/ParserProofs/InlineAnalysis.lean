@@ -1,7 +1,7 @@
 import ParserProofs.CoroutineGC
 import ParserProofs.TypeAliasToDisplay
-import Std.Data.HashMap
-import Std.Data.HashSet
+import Std.Data.HashMap.Basic
+import Std.Data.HashSet.Basic
 
 /-!
 # Inline accessor start scan (KUU-4793)
@@ -103,44 +103,28 @@ def iaSkipType : IADepth → List Nat → List Nat
     if d.isTop && (c == 8 || c == 9) then c :: rest
     else iaSkipType (d.track c) rest
 
-/-- The outcome of evaluating one candidate position. -/
-inductive IACandidate where
-  | found
-  | notCandidate
-  | keepSearching
-  deriving Repr, DecidableEq
-
 /-- Evaluate a get/set candidate at the head position. `rest` is the token
     list after the keyword; `pfx` is the bare-setter state as updated
     through the keyword itself; `sibling` is bodyIsSiblingBlock. -/
-def iaEvalCandidate (c : Nat) (rest : List Nat) (pfx : IAPrefixState) (sibling : Bool) : IACandidate :=
+def iaIsAccessor (c : Nat) (rest : List Nat) (pfx : IAPrefixState) (sibling : Bool) : Bool :=
   -- Bare default setter: `set` at end or `set` with exactly one trailing `;`.
-  if c == 2 then
-    let bareShape := rest.isEmpty || rest == [11]
-    if bareShape && pfx.hasValVar && pfx.sawColon && pfx.sawTypeToken && !pfx.invalid then
-      .found
-    else if rest.isEmpty then
-      .keepSearching
-    else
-      iaParenCase rest sibling
-  else
-    iaParenCase rest sibling
+  (c == 2 && (rest.isEmpty || rest == [11]) && pfx.hasValVar && pfx.sawColon &&
+    pfx.sawTypeToken && !pfx.invalid) || iaParenCase rest sibling
 where
-  iaParenCase (rest : List Nat) (sibling : Bool) : IACandidate :=
+  iaParenCase (rest : List Nat) (sibling : Bool) : Bool :=
     match rest with
     | 5 :: afterOpen =>
       match iaSkipParens 1 afterOpen with
-      | none => .keepSearching
+      | none => false
       | some afterClose =>
         let afterType :=
           match afterClose with
           | 7 :: typeRest => iaSkipType ⟨0, 0, 0⟩ typeRest
           | _ => afterClose
         match afterType with
-        | [] => if sibling then .found else .keepSearching
-        | c2 :: _ =>
-          if c2 == 8 || c2 == 9 then .found else .keepSearching
-    | _ => .keepSearching
+        | [] => sibling
+        | c2 :: _ => c2 == 8 || c2 == 9
+    | _ => false
 
 /-- Main forward search. `idx` is the absolute index of the head token.
     Returns the 1-based index of the first real accessor, or 0. -/
@@ -148,12 +132,8 @@ def iaScanAux : List Nat → Nat → IAPrefixState → Bool → Nat → Nat
   | [], _, _, _, _ => 0
   | c :: rest, idx, pfx, sibling, prev =>
     let pfx' := iaPrefixUpdate pfx c
-    let isAccessorKw := c == 1 || c == 2
-    let dotted := prev == 3 || prev == 4
-    if isAccessorKw && !dotted then
-      match iaEvalCandidate c rest pfx' sibling with
-      | .found => idx
-      | _ => iaScanAux rest (idx + 1) pfx' sibling c
+    if (c == 1 || c == 2) && !(prev == 3 || prev == 4) && iaIsAccessor c rest pfx' sibling then
+      idx
     else
       iaScanAux rest (idx + 1) pfx' sibling c
 
@@ -238,7 +218,7 @@ structure IBSParams where
   stopComma : Bool
 
 /-- One scan step: mirrors the loop iteration order exactly. -/
-def ibsScanList (params : IBSParams) (words : List Nat) : List Nat → IBSState → Nat → Nat
+def ibsScanList (params : IBSParams) : List Nat → IBSState → Nat → Nat
   | [], _, acc => acc
   | w :: rest, state, acc =>
     if (state.atTopLevel && state.template == 0) && ibsStop w then acc
@@ -254,20 +234,13 @@ def ibsScanList (params : IBSParams) (words : List Nat) : List Nat → IBSState 
         match rest with
         | [] => acc + 1
         | next :: _ =>
-          if !params.inBlock && ibsNewline next then
-            if !state'.atTopLevel || state'.template > 0 then
-              ibsScanList params words rest state' (acc + 1)
-            else if ibsContSym next then
-              ibsScanList params words rest state' (acc + 1)
-            else if ibsPendInfix next then
-              ibsScanList params words rest state' (acc + 1)
-            else acc + 1
-          else
-            ibsScanList params words rest state' (acc + 1)
+          if !params.inBlock && ibsNewline next && state'.atTopLevel && state'.template == 0 &&
+              !ibsContSym next && !ibsPendInfix next then acc + 1
+          else ibsScanList params rest state' (acc + 1)
 
 /-- Entry point. -/
 def ibsScan (params : IBSParams) (words : List Nat) : Nat :=
-  ibsScanList params words words IBSState.zero 0
+  ibsScanList params words IBSState.zero 0
 
 end ParserProofs
 
@@ -356,10 +329,7 @@ def chargeWork (workLimit expressionLimit currentWork count expressionDelta : Na
 
 def consumeWork (limits : Limits) (state : State) (count expressionDelta : Nat) : Bool × State :=
   let result := chargeWork limits.work limits.expressions state.work count expressionDelta
-  if result.1 then
-    (true, { state with work := result.2 })
-  else
-    (false, state)
+  (result.1, { state with work := result.2 })
 
 def insertSymbol (symbol : Nat) (symbols : List Nat) : List Nat :=
   if symbols.contains symbol then symbols else symbols ++ [symbol]

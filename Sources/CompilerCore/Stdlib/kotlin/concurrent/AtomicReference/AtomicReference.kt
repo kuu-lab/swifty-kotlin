@@ -50,6 +50,38 @@ public class AtomicReference<T> {
     public override fun toString(): String =
         load().toString()
 
+    public fun getAndUpdate(transform: (T) -> T): T {
+        while (true) {
+            val old = load()
+            val newValue = transform(old)
+            if (compareAndExchange(old, newValue) === old) return old
+        }
+    }
+
+    public fun updateAndGet(transform: (T) -> T): T {
+        while (true) {
+            val old = load()
+            val newValue = transform(old)
+            if (compareAndExchange(old, newValue) === old) return newValue
+        }
+    }
+
+    public fun fetchAndUpdate(transform: (T) -> T): T {
+        while (true) {
+            val old = load()
+            val newValue = transform(old)
+            if (compareAndExchange(old, newValue) === old) return old
+        }
+    }
+
+    public fun updateAndFetch(transform: (T) -> T): T {
+        while (true) {
+            val old = load()
+            val newValue = transform(old)
+            if (compareAndExchange(old, newValue) === old) return newValue
+        }
+    }
+
     public var value: T
         get() = load()
         set(value) {

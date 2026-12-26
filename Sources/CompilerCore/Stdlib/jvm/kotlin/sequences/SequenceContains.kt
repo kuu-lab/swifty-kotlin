@@ -1,10 +1,8 @@
 @file:kotlin.jvm.JvmName("SequencesKt")
 package kotlin.sequences
 
-public operator fun <T> Sequence<T>.contains(element: T): Boolean {
-    for (candidate in this) if (candidate == element) return true
-    return false
-}
+public operator fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.contains(element: T): Boolean =
+    indexOf(element) >= 0
 
 public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.indexOf(element: T): Int {
     var index = 0

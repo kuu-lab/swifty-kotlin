@@ -7,9 +7,12 @@ must add --codegen-parallel --codegen-jobs N and change only its output director
 This reports one A/B observation; it does not verify product equivalence, host
 load, the dynamic loader, or establish a causal speedup. Repeat matched runs and
 verify both produced archives with the same Kotlin oracle separately.
+Linux receipts must include the observed inherited CPU affinity; regenerate
+older Linux receipts without it. Affinity does not establish CPU quota or load.
 """
 
 import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -65,6 +68,12 @@ def load(path, parallel):
     check(host["os"] in ("Darwin", "Linux") and host["release"] and host["arch"]
           and type(host["logical_cpus"]) is int and host["logical_cpus"] > 0,
           "incomplete host identity")
+    if host["os"] == "Linux":
+        affinity = host.get("cpu_affinity")
+        check(isinstance(affinity, list) and affinity
+              and all(type(cpu) is int and cpu >= 0 for cpu in affinity)
+              and affinity == sorted(set(affinity)),
+              "missing or invalid Linux CPU affinity; record new receipts")
     controls = receipt["compiler_environment_controls"]
     check(isinstance(controls, dict) and all(
         isinstance(value, str) and re.fullmatch(r"[0-9]{1,10}", value)
@@ -80,7 +89,12 @@ def load(path, parallel):
                  "llvm_library_override"):
         check(provenance[name]["path"] and digest(provenance[name]["sha256"]),
               "missing declared identity: " + name)
-    check(digest(receipt["artifact_identity"]["sha256"]), "missing artifact identity")
+    artifact_digest = receipt["artifact_identity"]["sha256"]
+    check(digest(artifact_digest), "missing artifact identity")
+    # Older receipts did not distinguish an existing empty output file.
+    check(artifact_digest != hashlib.sha256(b"").hexdigest()
+          and receipt.get("artifact_nonempty", True) is True,
+          "empty benchmark artifact")
     jobs = receipt["jobs"]
     check(type(jobs) is int and jobs > 1, "expected more than one explicit frontend worker")
     cap = receipt.get("codegen_jobs_requested")

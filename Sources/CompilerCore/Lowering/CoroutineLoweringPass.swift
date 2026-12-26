@@ -148,6 +148,7 @@ final class CoroutineLoweringPass: LoweringPass {
             ctx.interner.intern("__kk_deep_recursive_function_callRecursive"),
             kxMiniWithContextCallee,
         ]
+        let symbolIdentityRequiredCallees: Set<InternedString> = [suspendCoroutineUninterceptedOrReturnCallee]
         let kxMiniLauncherRuntimeCallees: [InternedString: InternedString] = [
             kxMiniRunBlockingCallee: runtimeRunBlockingCallee,
             kxMiniLaunchCallee: runtimeLaunchCallee,
@@ -220,14 +221,16 @@ final class CoroutineLoweringPass: LoweringPass {
                 module: module,
                 suspendFunctionSymbols: suspendFunctionSymbols,
                 suspendFunctionNames: suspendFunctionNames,
-                runtimeSuspendCallNames: runtimeSuspendCallNames
+                runtimeSuspendCallNames: runtimeSuspendCallNames,
+                symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
             )
             if isInterceptionTransparentBody(
                 originalBody: suspendFunction.body,
                 interner: ctx.interner,
                 suspendFunctionSymbols: suspendFunctionSymbols,
                 suspendFunctionNames: suspendFunctionNames,
-                runtimeSuspendCallNames: runtimeSuspendCallNames
+                runtimeSuspendCallNames: runtimeSuspendCallNames,
+                symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
             ) {
                 interceptionTransparentSymbols.insert(loweredSymbol)
             }
@@ -259,6 +262,7 @@ final class CoroutineLoweringPass: LoweringPass {
                 suspendFunctionSymbols: suspendFunctionSymbols,
                 suspendFunctionNames: suspendFunctionNames,
                 runtimeSuspendCallNames: runtimeSuspendCallNames,
+                symbolIdentityRequiredCallees: symbolIdentityRequiredCallees,
                 runtimeDelayCallee: runtimeDelayCallee,
                 runtimeYieldCallee: runtimeYieldCallee,
                 sourceYieldCallee: kxMiniYieldCallee,
