@@ -195,33 +195,19 @@ final class ObjectLiteralLowerer {
         if emittedNominal {
             let scopeSnapshot = driver.ctx.saveScope()
             defer { driver.ctx.restoreScope(scopeSnapshot) }
-            lowerObjectLiteralNestedMembers(
-                objectDecl,
+            let shared = KIRLoweringSharedContext(
                 ast: ast,
                 sema: sema,
                 arena: arena,
                 interner: interner,
                 propertyConstantInitializers: propertyConstantInitializers
             )
-            lowerObjectLiteralMemberFunctions(
-                objectDecl,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers
-            )
+            lowerObjectLiteralNestedMembers(objectDecl, shared: shared)
+            lowerObjectLiteralMemberFunctions(objectDecl, shared: shared)
             lowerObjectLiteralPropertyAccessors(
                 objectDecl.memberProperties,
                 ownerFQName: sema.symbols.symbol(objectSymbol)?.fqName ?? [objectDecl.name],
                 objectSymbol: objectSymbol,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers
-            )
-            let shared = KIRLoweringSharedContext(
                 ast: ast,
                 sema: sema,
                 arena: arena,
@@ -870,11 +856,7 @@ final class ObjectLiteralLowerer {
 
     private func lowerObjectLiteralMemberFunctions(
         _ objectDecl: ObjectDecl,
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind]
+        shared: KIRLoweringSharedContext
     ) {
         guard !objectDecl.memberFunctions.isEmpty else {
             return
@@ -884,11 +866,7 @@ final class ObjectLiteralLowerer {
             memberProperties: [],
             nestedClasses: [],
             nestedObjects: [],
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers
+            shared: shared
         )
         for declID in allDecls {
             driver.ctx.appendGeneratedCallableDecl(declID)
@@ -897,11 +875,7 @@ final class ObjectLiteralLowerer {
 
     private func lowerObjectLiteralNestedMembers(
         _ objectDecl: ObjectDecl,
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind]
+        shared: KIRLoweringSharedContext
     ) {
         guard !objectDecl.nestedClasses.isEmpty || !objectDecl.nestedObjects.isEmpty else {
             return
@@ -911,11 +885,7 @@ final class ObjectLiteralLowerer {
             memberProperties: [],
             nestedClasses: objectDecl.nestedClasses,
             nestedObjects: objectDecl.nestedObjects,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers
+            shared: shared
         )
         for declID in allDecls {
             driver.ctx.appendGeneratedCallableDecl(declID)
