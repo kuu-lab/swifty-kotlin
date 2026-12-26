@@ -221,6 +221,13 @@ public func kk_instant_is_distant_future(_ instantRaw: Int) -> Int {
 }
 
 
+private func registerRuntimeInstantArithmeticResult(_ instant: RuntimeInstantBox) -> Int {
+    guard (runtimeInstantMinimumEpochSeconds ... runtimeInstantMaximumEpochSeconds).contains(instant.epochSeconds) else {
+        return kk_instant_from_epoch_seconds(Int(instant.epochSeconds), Int(instant.nanoOfSecond))
+    }
+    return registerRuntimeInstantBox(instant)
+}
+
 @_cdecl("kk_instant_plus_duration")
 public func kk_instant_plus_duration(_ instantRaw: Int, _ durationRaw: Int) -> Int {
     guard let ibox = runtimeInstantBox(from: instantRaw)
@@ -233,7 +240,7 @@ public func kk_instant_plus_duration(_ instantRaw: Int, _ durationRaw: Int) -> I
         epochSeconds: runtimeSaturatingAdd(ibox.epochSeconds, addedSec),
         nanoOfSecond: ibox.nanoOfSecond + addedNano
     )
-    return registerRuntimeInstantBox(result)
+    return registerRuntimeInstantArithmeticResult(result)
 }
 
 @_cdecl("kk_instant_minus_duration")
@@ -248,7 +255,7 @@ public func kk_instant_minus_duration(_ instantRaw: Int, _ durationRaw: Int) -> 
         epochSeconds: runtimeSaturatingAdd(ibox.epochSeconds, subSec == Int64.min ? Int64.max : -subSec),
         nanoOfSecond: ibox.nanoOfSecond - subNano
     )
-    return registerRuntimeInstantBox(result)
+    return registerRuntimeInstantArithmeticResult(result)
 }
 
 @_cdecl("kk_instant_compare")

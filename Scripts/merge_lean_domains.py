@@ -37,6 +37,7 @@ COMMENT = (
 
 sys.path.insert(0, os.path.join(ROOT, "Scripts", "lean_bindings"))
 import RuntimeModules  # noqa: E402
+from check_lean_native_decide import code_tokens  # noqa: E402
 
 IMPORT_RE = re.compile(r"^import\s+([A-Za-z_][A-Za-z0-9_.]*)\s*$")
 TOKEN_RE = re.compile(r"[A-Z]+(?![a-z])|[A-Z][a-z]+|[0-9]+")
@@ -172,6 +173,11 @@ def scan_decls(text: str) -> set[tuple[tuple[str, ...], str]] | None:
             found.add((ns_name, name))
     except ScanError:
         return None
+    # Lean permits namespaces and sections to remain open at module EOF.
+    # Their implicit close will not happen when another source is appended
+    # inside a merged module, so leave these sources in separate files.
+    if stack:
+        return None
     return found
 
 
@@ -223,35 +229,73 @@ def read_text(path: str) -> str:
         return handle.read()
 
 
+def header_lines(text: str) -> tuple[dict[int, str], set[int]]:
+    """Recognize active header lines, not identical text inside comments/literals."""
+    first_token: dict[int, str] = {}
+    for token, line in code_tokens(text):
+        first_token.setdefault(line, token)
+    imports = {}
+    settings = set()
+    lines = text.splitlines()
+    for index, line in enumerate(lines, 1):
+        if first_token.get(index) == "import" and (match := IMPORT_RE.match(line)):
+            imports[index] = match.group(1)
+        elif first_token.get(index) == "set_option" and line.strip() == "set_option warningAsError true":
+            settings.add(index)
+    # Remove the tool's canonical generated header comment only before the
+    # first body token, never if an identical line is part of a string value.
+    first_body = min((line for line in first_token if line not in imports and line not in settings),
+                     default=len(lines) + 1)
+    comments = set()
+    for index, line in enumerate(lines, 1):
+        if line != COMMENT:
+            continue
+        next_line = index + 1
+        while next_line <= len(lines) and not lines[next_line - 1].strip():
+            next_line += 1
+        # Already-merged sections can contain nested canonical comments; the
+        # next real section command distinguishes them from literal content.
+        if index < first_body or (next_line <= len(lines)
+                and lines[next_line - 1] == "section"
+                and first_token.get(next_line) == "section"):
+            comments.add(index)
+    return imports, settings | comments
+
+
 def import_mods(text: str) -> list[str]:
-    return [match.group(1) for line in text.splitlines() if (match := IMPORT_RE.match(line))]
+    imports, _ = header_lines(text)
+    return list(imports.values())
 
 
 def body_without_header(text: str) -> str:
-    kept = []
-    for line in text.splitlines():
-        if IMPORT_RE.match(line):
-            continue
-        if line.strip() == "set_option warningAsError true":
-            continue
-        if line == COMMENT:
-            continue
-        kept.append(line)
-    return "\n".join(kept).strip("\n")
+    imports, settings = header_lines(text)
+    return "\n".join(line for index, line in enumerate(text.splitlines(), 1)
+                     if index not in imports and index not in settings).strip("\n")
 
 
 def body_is_wrapped_sections(body: str) -> bool:
-    lines = [line for line in body.splitlines() if line.strip()]
-    if not lines or lines[0] != "section":
+    from check_lean_native_decide import code_tokens
+
+    # Recognize complete existing section wrappers with nested sections.
+    # Ignore text inside comments/strings and reject code between wrappers.
+    try:
+        active: dict[int, list[str]] = {}
+        for token, line in code_tokens(body):
+            active.setdefault(line, []).append(token)
+    except ValueError:
         return False
+    if not active or scan_decls(body) is None:
+        return False
+    lines = body.split("\n")
     depth = 0
     saw_inner = False
-    for line in lines:
-        if line == "section":
+    for line, tokens in active.items():
+        raw = lines[line - 1]
+        if tokens == ["section"] and not raw.startswith((" ", "\t")):
             depth += 1
             if depth > 1:
                 saw_inner = True
-        elif line == "end":
+        elif tokens == ["end"] and not raw.startswith((" ", "\t")):
             depth -= 1
             if depth < 0:
                 return False
@@ -260,21 +304,30 @@ def body_is_wrapped_sections(body: str) -> bool:
     return depth == 0 and saw_inner
 
 
-def explicit_describe(text: str, stem: str) -> str:
-    def repl(match: re.Match[str]) -> str:
-        if match.group(2):
-            return match.group(0)
-        return f"-- @describe {match.group(1)} ParserProofs.Runtime.{stem}.run"
+def active_describes(text: str):
+    """Yield column-zero describe directives, excluding opaque Lean payloads."""
+    from check_lean_native_decide import code_tokens
 
-    return DESCRIBE_RE.sub(repl, text)
+    lines = text.split("\n")
+    for token, line in code_tokens(text, include_line_comments=True):
+        if not token.startswith("-- @describe ") or token != lines[line - 1]:
+            continue
+        match = DESCRIBE_RE.fullmatch(token)
+        if match:
+            yield line - 1, match
+
+
+def explicit_describe(text: str, stem: str) -> str:
+    lines = text.split("\n")
+    for index, match in active_describes(text):
+        if not match.group(2):
+            lines[index] = f"-- @describe {match.group(1)} ParserProofs.Runtime.{stem}.run"
+    return "\n".join(lines)
 
 
 def describe_names(text: str, stem: str) -> list[str]:
     names = []
-    for line in text.splitlines():
-        match = DESCRIBE_RE.match(line)
-        if not match:
-            continue
+    for _, match in active_describes(text):
         fn = match.group(2) or f"ParserProofs.Runtime.{stem}.run"
         names.append(f"{match.group(1)} {fn}")
     return names
@@ -643,16 +696,9 @@ def payload(text: str, stem: str, runtime: bool) -> Counter[str]:
     if runtime:
         text = explicit_describe(text, stem)
     counts: Counter[str] = Counter()
-    for line in text.splitlines():
-        if not line.strip():
-            continue
-        if IMPORT_RE.match(line):
-            continue
-        if line.strip() == "set_option warningAsError true":
-            continue
-        if line == COMMENT:
-            continue
-        counts[line] += 1
+    for line in body_without_header(text).splitlines():
+        if line.strip():
+            counts[line] += 1
     return counts
 
 
@@ -721,9 +767,13 @@ def check_plan(sources: list[Source], bins: list[Bin], module_map: dict[str, str
             if len(text.splitlines()) > BUDGET:
                 raise SystemExit(f"{bin.rel} is {len(text.splitlines())} lines")
             after.update(payload(text, bin.name, bin.layer == "runtime"))
-            extra_section += len(bin.files)
-            extra_end += len(bin.files)
             for source in bin.files:
+                body = body_without_header(source.text)
+                if source.layer == "runtime":
+                    body = explicit_describe(body, source.stem)
+                if not body_is_wrapped_sections(body):
+                    extra_section += 1
+                    extra_end += 1
                 if describe_names(source.text, source.stem) != describe_names(
                     explicit_describe(source.text, source.stem), source.stem
                 ):
@@ -770,12 +820,13 @@ def rewrite_imports(text: str, module_map: dict[str, str], self_module: str | No
     lines = []
     seen: set[str] = set()
     newline = text.endswith("\n")
-    for line in text.splitlines():
-        match = IMPORT_RE.match(line)
-        if not match:
+    imports, _ = header_lines(text)
+    for index, line in enumerate(text.splitlines(), 1):
+        if index not in imports:
             lines.append(line)
             continue
-        mapped = module_map.get(match.group(1), match.group(1))
+        module = imports[index]
+        mapped = module_map.get(module, module)
         if mapped == self_module or mapped in seen:
             continue
         seen.add(mapped)
