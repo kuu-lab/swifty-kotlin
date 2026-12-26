@@ -56,11 +56,29 @@ struct AtomicLongArrayArithmeticOwnershipTests {
     @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact], ["kotlin.concurrent", "kotlin.concurrent.atomics"])
     func primitiveArrayIncrementOwnersAndCompatibilityImportsRemainOrdinary(mode: NativeStdlibOwnershipMode, package: String) throws {
         let legacyImports = package == "kotlin.concurrent" ? "import kotlin.concurrent.*" : ""
+        let higherOrderImports = package == "kotlin.concurrent.atomics" ? """
+            import kotlin.concurrent.atomics.fetchAndUpdateAt
+            import kotlin.concurrent.atomics.updateAt
+            import kotlin.concurrent.atomics.updateAndFetchAt as aliasNew
+            """ : ""
+        let higherOrderCalls = package == "kotlin.concurrent.atomics" ? """
+            fun intUpdates(a: AtomicIntArray) {
+                a.fetchAndUpdateAt(0) { it + 1 }
+                a.updateAt(0) { it + 1 }
+                a.aliasNew(0) { it + 1 }
+            }
+            fun longUpdates(a: AtomicLongArray) {
+                a.fetchAndUpdateAt(0) { it + 1L }
+                a.updateAt(0) { it + 1L }
+                a.aliasNew(0) { it + 1L }
+            }
+            """ : ""
         let ctx = try mode.context(for: """
             @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class, kotlin.ExperimentalStdlibApi::class)
             import \(package).AtomicIntArray
             import \(package).AtomicLongArray
             \(legacyImports)
+            \(higherOrderImports)
             import \(package).fetchAndIncrementAt as aliasFI
             import \(package).fetchAndDecrementAt as aliasFD
             import \(package).incrementAndFetchAt as aliasIF
@@ -75,6 +93,7 @@ struct AtomicLongArrayArithmeticOwnershipTests {
                 a.aliasFI(0) + a.aliasFD(0) + a.aliasIF(0) + a.aliasDF(0)
             fun longAliases(a: AtomicLongArray): Long =
                 a.aliasFI(0) + a.aliasFD(0) + a.aliasIF(0) + a.aliasDF(0)
+            \(higherOrderCalls)
             """)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -125,6 +144,64 @@ struct AtomicLongArrayArithmeticOwnershipTests {
                 #expect(matchingAliases == [extensionOwner])
             }
             #expect(results == [sema.types.intType, sema.types.longType])
+        }
+        if package == "kotlin.concurrent.atomics" {
+            let intOwner = try #require(sema.symbols.lookupNominal(
+                fqName: packageFQName + [ctx.interner.intern("AtomicIntArray")]
+            ))
+            let longOwner = try #require(sema.symbols.lookupNominal(
+                fqName: packageFQName + [ctx.interner.intern("AtomicLongArray")]
+            ))
+            for (visibleName, declarationName) in [
+                ("fetchAndUpdateAt", "fetchAndUpdateAt"), ("updateAt", "updateAt"),
+                ("aliasNew", "updateAndFetchAt"),
+            ] {
+                let calls = memberCallExprIDs(named: visibleName, in: ast, interner: ctx.interner)
+                    .filter { isUserSourceExpr($0, in: ctx) }
+                #expect(calls.count == 2)
+                var owners: Set<SymbolID> = []
+                for call in calls {
+                    let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+                    #expect(mode.matchesOrigin(of: chosen, in: ctx))
+                    #expect(sema.symbols.symbol(chosen)?.fqName == packageFQName + [ctx.interner.intern(declarationName)])
+                    let receiver = try #require(sema.symbols.functionSignature(for: chosen)?.receiverType)
+                    guard case let .classType(receiverClass) = sema.types.kind(of: receiver) else {
+                        Issue.record("Expected primitive atomic array extension")
+                        continue
+                    }
+                    owners.insert(receiverClass.classSymbol)
+                }
+                #expect(owners == [intOwner, longOwner])
+            }
+        }
+    }
+
+    @Test
+    func typeOnlyPrimitiveArrayImportsDoNotAdmitHigherOrderExtensions() throws {
+        let ctx = try semaContext(from: """
+            @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+            import kotlin.concurrent.atomics.AtomicIntArray
+            import kotlin.concurrent.atomics.AtomicLongArray
+            fun missingInts(a: AtomicIntArray, transform: (Int) -> Int) {
+                a.fetchAndUpdateAt(0, transform)
+                a.updateAt(0, transform)
+                a.updateAndFetchAt(0, transform)
+            }
+            fun missingLongs(a: AtomicLongArray, transform: (Long) -> Long) {
+                a.fetchAndUpdateAt(0, transform)
+                a.updateAt(0, transform)
+                a.updateAndFetchAt(0, transform)
+            }
+            """, expecting: [.error(atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(ctx.errorDiagnostics.count == 6)
+        #expect(ctx.errorDiagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" })
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        for name in ["fetchAndUpdateAt", "updateAt", "updateAndFetchAt"] {
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == 2)
+            #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0) == nil })
         }
     }
 
