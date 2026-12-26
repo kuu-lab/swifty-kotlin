@@ -1,9 +1,43 @@
 import ParserProofs.CompilerPluginsCore
 import ParserProofs.ComposePlans
+import ParserProofs.Runtime.CompilerPluginsCoreRuntime
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+
+/-! ## All-open and plugin option byte readers -/
+
+namespace ParserProofs.Tests.PluginTransport
+
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE pushStringFrame)
+
+private def entity (kind parent privateFlag flags : Nat) (annotations : List String) : ByteArray :=
+  annotations.foldl pushStringFrame
+    ([kind, parent, privateFlag, flags, annotations.length].foldl pushU64LE ByteArray.empty)
+
+private def openBytes := pushStringFrame (pushU64LE ByteArray.empty 1) "Ann" ++
+  pushU64LE ByteArray.empty 2 ++ entity 0 0 0 0 ["Ann"] ++ entity 1 1 0 0 []
+
+#guard (ParserProofs.Runtime.AllOpenSelection.run ⟨openBytes⟩).words == #[2,0,1]
+#guard (ParserProofs.Runtime.AllOpenSelection.run ⟨openBytes ++ ByteArray.mk #[0]⟩).words == #[0]
+#guard (ParserProofs.Runtime.AllOpenSelection.run ⟨openBytes.extract 0 (openBytes.size - 1)⟩).words == #[0]
+#guard (ParserProofs.Runtime.AllOpenSelection.run ⟨pushU64LE ByteArray.empty 0xFFFFFFFFFFFFFFFF⟩).words == #[0]
+#guard (ParserProofs.Runtime.AllOpenSelection.run ⟨pushU64LE (pushU64LE ByteArray.empty 1) 1 ++ ByteArray.mk #[0xFF]⟩).words == #[0]
+
+private def flags := pushStringFrame (pushU64LE ByteArray.empty 1) "plugin:a:b=c"
+
+#guard (ParserProofs.Runtime.PluginOptions.run ⟨flags⟩).words == #[35,1,1,0x161,0x16200,0x630000]
+#guard (ParserProofs.Runtime.PluginOptions.run ⟨pushU64LE ByteArray.empty 0⟩).words == #[8,0]
+#guard (ParserProofs.Runtime.PluginOptions.run ⟨flags ++ ByteArray.mk #[0]⟩).words == #[0]
+#guard (ParserProofs.Runtime.PluginOptions.run ⟨pushU64LE (pushU64LE ByteArray.empty 1) 0xFFFFFFFFFFFFFFFF⟩).words == #[0]
+
+end ParserProofs.Tests.PluginTransport
+
+end
 
 section
 namespace ParserProofs.Tests.ComposableContext

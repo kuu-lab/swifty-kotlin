@@ -143,7 +143,18 @@ extension CallLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-        let argumentCallBinding = sema.bindings.callBindings[exprID]
+        // A real source declaration selected via callableTarget must control
+        // argument adaptation even when its full CallBinding is absent.
+        // Preserve the existing bootstrap treatment of synthetic targets;
+        // nominal recovery still runs only at the late lookup.
+        let selectedCallBinding = recoverSelectedMemberCallBinding(
+            exprID: exprID, argumentCount: args.count, sema: sema
+        )
+        let selectedSourceBinding: CallBinding? = selectedCallBinding.flatMap { binding in
+            sema.symbols.isSourceBackedSymbol(binding.chosenCallee)
+                && !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee) ? binding : nil
+        }
+        let argumentCallBinding = selectedSourceBinding ?? sema.bindings.callBindings[exprID]
         let loweredArgIDs = args.enumerated().map { argumentIndex, argument in
             let previousAllowance = driver.ctx.pendingLambdaNonLocalReturnAllowance
             driver.ctx.pendingLambdaNonLocalReturnAllowance = allowsNonLocalReturn(
@@ -189,7 +200,7 @@ extension CallLowerer {
                 instructions: &instructions
             )
         }
-        let chosenCalleeForArgumentAdaptation = sema.bindings.callBindings[exprID]?.chosenCallee
+        let chosenCalleeForArgumentAdaptation = argumentCallBinding?.chosenCallee
         let isSourceBackedMemberCall: Bool = {
             guard let chosenCallee = chosenCalleeForArgumentAdaptation,
                   chosenCallee != .invalid,
@@ -353,7 +364,7 @@ extension CallLowerer {
                 instructions: &instructions
             )
         }()
-        let callBinding = recoverMemberCallBinding(
+        let callBinding = selectedCallBinding ?? recoverMemberCallBinding(
             exprID: exprID,
             receiverExpr: receiverExpr,
             calleeName: calleeName,
@@ -373,7 +384,7 @@ extension CallLowerer {
                 : (boundType ?? sema.types.anyType)
         )
         let chosenBase64Callee: SymbolID? = {
-            guard let selected = sema.bindings.callBindings[exprID]?.chosenCallee, selected != .invalid else {
+            guard let selected = argumentCallBinding?.chosenCallee, selected != .invalid else {
                 return nil
             }
             return selected

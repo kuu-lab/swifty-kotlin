@@ -1,13 +1,9 @@
 extension InlineLoweringPass {
-    func lambdaCaptureArguments(
-        for callableExpr: KIRExprID,
+    private func selectedLambdaCaptures(
+        for callable: KIRExprID,
         symbol: SymbolID,
-        aliases: [KIRExprID: KIRExprID],
-        arena: KIRArena,
-        ctx: KIRContext,
-        into body: inout KIRLoweringEmitContext
-    ) -> [KIRExprID] {
-        let callable = InlineExprAliasing.resolveAlias(of: callableExpr, aliases: aliases)
+        arena: KIRArena
+    ) -> (captures: [KIRExprID], packsEnvironment: Bool) {
         let expressionCaptures = lambdaCaptureArgsByExpr[callable]
         let symbolCaptures = arena.lambdaCaptureArgsBySymbol[symbol]
         let decision = LeanInlineLambdaCapturePlanner.authoritativeDecision(
@@ -25,8 +21,21 @@ extension InlineLoweringPass {
             captures = []
         }
         precondition(captures.count == decision.captureCount)
+        return (captures, decision.packsEnvironment)
+    }
+
+    func lambdaCaptureArguments(
+        for callableExpr: KIRExprID,
+        symbol: SymbolID,
+        aliases: [KIRExprID: KIRExprID],
+        arena: KIRArena,
+        ctx: KIRContext,
+        into body: inout KIRLoweringEmitContext
+    ) -> [KIRExprID] {
+        let callable = InlineExprAliasing.resolveAlias(of: callableExpr, aliases: aliases)
+        let (captures, packsEnvironment) = selectedLambdaCaptures(for: callable, symbol: symbol, arena: arena)
         let resolved = captures.map { InlineExprAliasing.resolveAlias(of: $0, aliases: aliases) }
-        guard decision.packsEnvironment,
+        guard packsEnvironment,
               let types = ctx.sema?.types else { return resolved }
         // A HOF closure parameter receives one environment; passing its captured fields separately binds the final capture as that environment.
         let layout = LeanClosureCapturePlanner.authoritativeDecision(
@@ -59,23 +68,7 @@ extension InlineLoweringPass {
         arena: KIRArena
     ) {
         guard case let .symbolRef(symbol) = value else { return }
-        let expressionCaptures = lambdaCaptureArgsByExpr[source]
-        let symbolCaptures = arena.lambdaCaptureArgsBySymbol[symbol]
-        let decision = LeanInlineLambdaCapturePlanner.authoritativeDecision(
-            expressionCaptureCount: expressionCaptures?.count,
-            symbolCaptureCount: symbolCaptures?.count,
-            hasClosureParameter: arena.callableValueInfo(for: source)?.hasClosureParam == true
-        )
-        let captures: [KIRExprID]
-        switch decision.captureSource {
-        case .expression:
-            captures = expressionCaptures ?? []
-        case .symbol:
-            captures = symbolCaptures ?? []
-        case .none:
-            captures = []
-        }
-        precondition(captures.count == decision.captureCount)
+        let (captures, _) = selectedLambdaCaptures(for: source, symbol: symbol, arena: arena)
         guard !captures.isEmpty else { return }
         let clonedCaptures = captures.map {
             InlineExprAliasing.resolveAlias(of: $0, aliases: aliases)
@@ -175,21 +168,11 @@ extension InlineLoweringPass {
         defer { budget.leave() }
         guard budget.permitsAdditional(arguments.count, outputCount: 0, arena: module.arena) else { return nil }
         var lambdaParamValues: [SymbolID: KIRExprID] = [:]
-        let paramCount = lambdaFunction.params.count
-        if arguments.count == paramCount {
-            for (param, arg) in zip(lambdaFunction.params, arguments) {
-                lambdaParamValues[param.symbol] = arg
-            }
-        } else if arguments.count < paramCount {
-            let offset = paramCount - arguments.count
-            for i in 0 ..< arguments.count {
-                lambdaParamValues[lambdaFunction.params[offset + i].symbol] = arguments[i]
-            }
-        } else {
-            let offset = arguments.count - paramCount
-            for i in 0 ..< paramCount {
-                lambdaParamValues[lambdaFunction.params[i].symbol] = arguments[offset + i]
-            }
+        for (param, arg) in zip(
+            lambdaFunction.params.suffix(arguments.count),
+            arguments.suffix(lambdaFunction.params.count)
+        ) {
+            lambdaParamValues[param.symbol] = arg
         }
 
         var localExprMap: [KIRExprID: KIRExprID] = [:]
@@ -272,29 +255,12 @@ extension InlineLoweringPass {
             case .beginBlock, .endBlock:
                 continue
 
-            case .nop:
-                lowered.append(.nop)
-
-            case let .label(id):
-                lowered.append(.label(labelRemap[id] ?? id))
-
-            case let .jump(target):
-                let remappedTarget: Int32
-                if let externalTarget = KIRExternalLoopJump.label(for: target) {
-                    remappedTarget = KIRExternalLoopJump.marker(for: labelRemap[externalTarget] ?? externalTarget)
-                } else {
-                    remappedTarget = labelRemap[target] ?? target
-                }
-                lowered.append(.jump(remappedTarget))
-
-            case let .jumpIfEqual(lhs, rhs, target):
-                lowered.append(
-                    .jumpIfEqual(
-                        lhs: InlineExprAliasing.resolveAlias(of: lhs, aliases: localExprMap),
-                        rhs: InlineExprAliasing.resolveAlias(of: rhs, aliases: localExprMap),
-                        target: labelRemap[target] ?? target
-                    )
-                )
+            case .nop, .label, .jump, .jumpIfEqual, .jumpIfNotNull,
+                 .beginFinallyGuard, .endFinallyGuard, .beginFinallyCleanup, .endFinallyCleanup,
+                 .endNonLocalReturnScope:
+                lowered.append(InlineExprCloning.cloneControlFlowInstruction(
+                    instruction, aliases: localExprMap, labelRemap: labelRemap
+                ))
 
             case .returnUnit:
                 hasNormalReturn = true
@@ -373,14 +339,6 @@ extension InlineLoweringPass {
                     )
                 )
 
-            case let .jumpIfNotNull(value, target):
-                lowered.append(
-                    .jumpIfNotNull(
-                        value: InlineExprAliasing.resolveAlias(of: value, aliases: localExprMap),
-                        target: labelRemap[target] ?? target
-                    )
-                )
-
             case let .copy(from, to):
                 // A copy defines its destination, so it clones like a call's
                 // result rather than merely resolving an alias: a temporary
@@ -399,24 +357,13 @@ extension InlineLoweringPass {
                     lowered.append(.nonLocalReturn(nil, target: target))
                 }
 
-            case .beginFinallyGuard:
-                lowered.append(.beginFinallyGuard)
-
-            case .beginFinallyCleanup, .endFinallyCleanup:
-                lowered.append(instruction)
-
             case let .beginNonLocalReturnScope(value, target, function):
                 let slot = InlineExprCloning.cloneOrReuseExpr(value, localExprMap: &localExprMap, in: module.arena)
                 lowered.append(.beginNonLocalReturnScope(value: slot, target: labelRemap[target] ?? target, function: function))
 
-            case .endNonLocalReturnScope:
-                lowered.append(.endNonLocalReturnScope)
-
             case let .resumeNonLocalReturn(value):
                 lowered.append(.resumeNonLocalReturn(InlineExprAliasing.resolveAlias(of: value, aliases: localExprMap)))
 
-            case .endFinallyGuard:
-                lowered.append(.endFinallyGuard)
             }
         }
 
@@ -461,19 +408,63 @@ extension InlineLoweringPass {
             labels: &labels,
             dispatchLabel: dispatchLabel
         )
-        let paths = lambdaExpansion.callPaths
-        let aliasPaths = lambdaExpansion.callExternalLoopAliasPaths
+        let calls = lambdaExpansion.callsInOrder
         var callIndex = 0
         for instruction in routed.instructions {
             if case .call = instruction {
-                callAncestries[lowered.instructions.count] = paths[callIndex]
-                callExternalLoopAliases[lowered.instructions.count] = aliasPaths[callIndex]
+                let call = calls[callIndex]
+                callAncestries[lowered.instructions.count] = call.ancestry
+                callExternalLoopAliases[lowered.instructions.count] = call.externalLoopAliases
                 callIndex += 1
             }
             lowered.append(instruction)
         }
         if let label = routed.throwDispatchLabel {
             lowered.append(.label(label))
+        }
+    }
+}
+
+extension InlineExprCloning {
+    static func cloneControlFlowInstruction(
+        _ instruction: KIRInstruction,
+        aliases: [KIRExprID: KIRExprID],
+        labelRemap: [Int32: Int32]
+    ) -> KIRInstruction {
+        switch instruction {
+        case .nop, .beginFinallyGuard, .endFinallyGuard, .beginFinallyCleanup, .endFinallyCleanup,
+             .endNonLocalReturnScope:
+            return instruction
+
+        case let .label(id):
+            return .label(labelRemap[id] ?? id)
+
+        case let .jump(target):
+            let remappedTarget: Int32
+            if let externalTarget = KIRExternalLoopJump.label(for: target) {
+                remappedTarget = KIRExternalLoopJump.marker(for: labelRemap[externalTarget] ?? externalTarget)
+            } else {
+                remappedTarget = labelRemap[target] ?? target
+            }
+            return .jump(remappedTarget)
+
+        case let .jumpIfEqual(lhs, rhs, target):
+            return .jumpIfEqual(
+                lhs: InlineExprAliasing.resolveAlias(of: lhs, aliases: aliases),
+                rhs: InlineExprAliasing.resolveAlias(of: rhs, aliases: aliases),
+                target: labelRemap[target] ?? target
+            )
+
+        case let .jumpIfNotNull(value, target):
+            return .jumpIfNotNull(
+                value: InlineExprAliasing.resolveAlias(of: value, aliases: aliases),
+                target: labelRemap[target] ?? target
+            )
+
+        case .beginBlock, .endBlock, .returnUnit, .returnValue, .returnIfEqual, .constValue,
+             .binary, .unary, .nullAssert, .call, .virtualCall, .copy, .storeGlobal, .loadGlobal,
+             .rethrow, .nonLocalReturn, .resumeNonLocalReturn, .beginNonLocalReturnScope:
+            preconditionFailure("Expected an inline control-flow instruction")
         }
     }
 }
