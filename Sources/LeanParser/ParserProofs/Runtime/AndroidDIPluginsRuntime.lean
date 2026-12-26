@@ -82,38 +82,19 @@ structure ScanResult where
   modelPlusOne : UInt64
   observations : UInt64
 
-def byteArrayOf (bytes : List UInt8) : ByteArray := bytes.toByteArray
-
-def stringOfBytes (bytes : List UInt8) : Option String :=
-  String.fromUTF8? (byteArrayOf bytes)
-
-def readU64 (bytes : List UInt8) (pos : Nat) : Option (Nat × Nat) :=
-  if pos + 8 <= bytes.length then
-    some ((((bytes.drop pos).take 8).zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0), pos + 8)
-  else none
-
-def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) := do
-  let (count, afterLength) ← readU64 bytes pos
-  if afterLength + count <= bytes.length then
-    let text ← stringOfBytes ((bytes.drop afterLength).take count)
-    some (text, afterLength + count)
-  else none
+open ParserProofs.Runtime.DescriptionTransport (readU64 readString readBool readMany)
 
 def hasBit (flags bit : Nat) : Bool :=
   bit != 0 && (flags / bit) % 2 == 1
 
-def readMethod (bytes : List UInt8) (pos : Nat) : Option (MethodRow × Nat) := do
+def readMethod (bytes : ByteArray) (pos : Nat) : Option (MethodRow × Nat) := do
   let (name, afterName) ← readString bytes pos
   let (descriptor, afterDescriptor) ← readString bytes afterName
   let (flags, finish) ← readU64 bytes afterDescriptor
   some (⟨name, descriptor, hasBit flags 1, hasBit flags 2, hasBit flags 4⟩, finish)
 
-def readMethods (bytes : List UInt8) (pos : Nat) : Nat → Option (List MethodRow × Nat)
-  | 0 => some ([], pos)
-  | count + 1 => do
-    let (method, next) ← readMethod bytes pos
-    let (methods, finish) ← readMethods bytes next count
-    some (method :: methods, finish)
+def readMethods (bytes : ByteArray) (pos count : Nat) : Option (List MethodRow × Nat) :=
+  readMany (readMethod bytes) count pos
 
 def statusOf (present : Bool) : Nat → FacadeStatus
   | 1 => .nonKotlin
@@ -121,26 +102,23 @@ def statusOf (present : Bool) : Nat → FacadeStatus
   | 3 => .kotlinFile
   | _ => if present then .nonKotlin else .missing
 
-def readClassInput (bytes : List UInt8) (pos : Nat) : Option (ClassInput × Nat) := do
-  let (presentWord, afterPresent) ← readU64 bytes pos
-  if presentWord != 0 && presentWord != 1 then none
-  let present := presentWord == 1
+def readClassInput (bytes : ByteArray) (pos : Nat) : Option (ClassInput × Nat) := do
+  let (present, afterPresent) ← readBool bytes pos
   let (statusWord, afterStatus) ← readU64 bytes afterPresent
   let (owner, afterOwner) ← readString bytes afterStatus
   let (methodCount, afterCount) ← readU64 bytes afterOwner
   let (methods, finish) ← readMethods bytes afterCount methodCount
   some (⟨present, statusOf present statusWord, owner, methods⟩, finish)
 
-def parseInput (bytes : List UInt8) : Option ClasspathFacts := do
+def parseInput (bytes : ByteArray) : Option ClasspathFacts := do
   let (schema, afterSchema) ← readU64 bytes 0
   if schema != 1 then none
-  let (composeWord, afterCompose) ← readU64 bytes afterSchema
-  if composeWord != 0 && composeWord != 1 then none
+  let (compose, afterCompose) ← readBool bytes afterSchema
   let (hiltFacade, afterHilt) ← readClassInput bytes afterCompose
   let (localOwner, afterLocal) ← readClassInput bytes afterHilt
   let (viewModelFacade, finish) ← readClassInput bytes afterLocal
-  if finish == bytes.length then
-    some ⟨composeWord == 1, hiltFacade, localOwner, viewModelFacade⟩
+  if finish == bytes.size then
+    some ⟨compose, hiltFacade, localOwner, viewModelFacade⟩
   else none
 
 def versionTag : Version → UInt64
@@ -180,7 +158,7 @@ def malformed : ScanResult :=
 
 -- @describe word ParserProofs.Runtime.HiltViewModelClasspath.run
 def run (input : ScanInput) : ScanResult :=
-  match parseInput input.bytes.toList with
+  match parseInput input.bytes with
   | none => malformed
   | some facts => encode 1 (selectClasspath facts)
 
