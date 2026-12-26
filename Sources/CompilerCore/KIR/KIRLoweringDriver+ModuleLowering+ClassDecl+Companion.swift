@@ -33,26 +33,10 @@ extension KIRLoweringDriver {
         let needsDispatchObject = sema.symbols.isSourceBackedSymbol(companionSymbol)
             || (sema.symbols.nominalLayout(for: companionSymbol)?.vtableSize ?? 0) > 0
         if needsDispatchObject {
-            let layout = sema.symbols.nominalLayout(for: companionSymbol)
-            let slotCount = Int64(max(layout?.instanceSizeWords ?? 1, 1))
-            let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: sema.types.intType)
-            body.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
-
-            let classIDValue = RuntimeTypeCheckToken.stableNominalTypeID(
-                symbol: companionSymbol,
-                sema: sema,
-                interner: interner
+            let (allocatedObject, _, classIDExpr) = emitNominalAllocation(
+                of: companionSymbol, type: companionType, intType: sema.types.intType, sema: sema,
+                arena: arena, interner: interner, instructions: &body
             )
-            let classIDExpr = arena.appendExpr(.intLiteral(classIDValue), type: sema.types.intType)
-            body.append(.constValue(result: classIDExpr, value: .intLiteral(classIDValue)))
-
-            let allocatedObject = arena.appendTemporary(type: companionType)
-            body.append(.call(
-                callee: interner.intern("kk_object_new"),
-                arguments: [slotCountExpr, classIDExpr],
-                result: allocatedObject,
-                canThrow: false
-            ))
             body.append(.storeGlobal(value: allocatedObject, symbol: companionSymbol))
 
             for superSymbol in sema.symbols.directSupertypes(for: companionSymbol) {
