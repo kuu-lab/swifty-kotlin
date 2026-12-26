@@ -291,6 +291,31 @@ struct RuntimeProcessArgumentsTests {
     }
 
     @Test
+    func nilArgvEntryAndMalformedUTF8PreserveTypedArguments() throws {
+        let raw = withArgv(["program", "ignored", "x", "last"]) { argv, buffers in
+            let vector = UnsafeMutableRawPointer(mutating: argv).assumingMemoryBound(to: UnsafePointer<UInt8>?.self)
+            vector[1] = nil
+            buffers[2][0] = 0xFF
+            return __kk_process_args_from_argv(4, argv)
+        }
+        #expect(try strings(raw) == ["", "\u{FFFD}", "last"])
+        #expect(runtimeArrayHasType(rawValue: raw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.Array")))
+    }
+
+#if os(Linux)
+    @Test
+    func processInfoArgumentsMatchCurrentProcessAndRetainNullForMissingPID() throws {
+        let cmdline = try #require(FileManager.default.contents(atPath: "/proc/self/cmdline"))
+        let arguments = cmdline.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+        #expect(!arguments.isEmpty)
+        let raw = __kk_process_info_arguments(Int(ProcessInfo.processInfo.processIdentifier))
+        #expect(try strings(raw) == Array(arguments.dropFirst()))
+        #expect(runtimeArrayHasType(rawValue: raw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.Array")))
+        #expect(__kk_process_info_arguments(-1) == runtimeNullSentinelInt)
+    }
+#endif
+
+    @Test
     func startupBridgeUsesExactCWidthsWithoutThrownParameter() throws {
         let specs = RuntimeABISpec.allFunctions.filter { $0.name == "__kk_process_args_from_argv" }
         #expect(specs.count == 1)

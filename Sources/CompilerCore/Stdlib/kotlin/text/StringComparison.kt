@@ -209,12 +209,8 @@ public fun String.compareTo(other: String, ignoreCase: Boolean): Int {
     return selfChars.size - otherChars.size
 }
 
-public fun CharSequence?.contentEquals(other: CharSequence?): Boolean {
-    val value = this
-    if (value == null) return other == null
-    if (other == null) return false
-    return __kkContentEquals(value!!.toString().toList(), other!!.toString().toList(), false)
-}
+public fun CharSequence?.contentEquals(other: CharSequence?): Boolean =
+    this.contentEquals(other, ignoreCase = false)
 
 public fun CharSequence?.contentEquals(other: CharSequence?, ignoreCase: Boolean): Boolean {
     val value = this

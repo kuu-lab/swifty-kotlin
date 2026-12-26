@@ -4,6 +4,32 @@ import Testing
 
 @Suite
 struct ConflictingClassUpperBoundsTests {
+    @Test
+    func repeatedResolvedClassifiersAreDiagnosedBeforeCanonicalBoundDeduplication() throws {
+        let ctx = try semaContext(from: """
+        interface A
+        interface B
+        interface G<T>
+        typealias AliasA = A
+        fun <T> repeated(x: T): T where T: A, T: A = x
+        fun <T> nullable(x: T): T where T: A, T: A? = x
+        fun <T> alias(x: T): T where T: AliasA, T: A = x
+        fun <T> arguments(x: T): T where T: G<Int>, T: G<String> = x
+        fun <T> primitive(x: T): T where T: Int, T: Int? = x
+        class RepeatedClass<T> where T: A, T: A
+        interface RepeatedInterface<T> where T: A, T: A
+        fun local(): Int {
+            fun <T> repeat(x: T): T where T: A, T: A = x
+            return 1
+        }
+        val <T> T.prop: T where T: A, T: A get() = this
+        fun <T> distinct(x: T): T where T: A, T: B = x
+        @Suppress("REPEATED_BOUND")
+        fun <T> quiet(x: T): T where T: A, T: A = x
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-REPEATED-BOUND", severity: .error).count == 9)
+    }
+
 
     @Test
     func reportsTheFirstIncomparablePairInDeclarationOrder() throws {
@@ -176,5 +202,43 @@ struct CapturedUpperBoundApproximationTests {
         for type in [invalidBesideParameter, invalidContainsParameter] {
             #expect(!types.canApproximateCapturedUpperBound(in: type, parameter: symbol))
         }
+    }
+}
+
+@Suite
+struct NullableBoundInferenceProjectionTests {
+    private let declarations = """
+    fun fail(): Nothing = fail()
+    class Box<T>(val value: T)
+    fun <U : Any> required(x: U?): U = x ?: fail()
+    fun <U> unconstrained(x: U?): Box<U> = Box(x!!)
+    fun <U : Any> constrained(x: U?): Box<U> = Box(required(x))
+    """
+
+    @Test(arguments: [
+        "fun <T> probe(x: T?): T = required(x)",
+        "fun <T> probe(x: T?): T = required<T & Any>(x)",
+        "fun <T> probe(x: T?): Box<T & Any> = constrained(x)",
+        "fun <T> probe(x: T?): Box<T> = unconstrained(x)",
+        "fun <T : Any> probe(x: T?): T = required(x)",
+        "fun <T : CharSequence?> probe(x: T?): T = required(x)",
+        "fun <T> probe(x: T?): Box<T> { val y = unconstrained(x); return y }",
+    ])
+    func acceptsBoundedProjectionAndPreservesUnconstrainedInference(source: String) throws {
+        let ctx = try semaContext(from: declarations + "\n" + source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
+        "fun <T> probe(x: T): Any = x",
+        "fun <T> probe(x: T?): Box<T> = constrained(x)",
+        "fun <T> probe(x: T?): T = required<T>(x)",
+        "fun <T> probe(x: T?): Int = required(x)",
+        "fun <T> probe(x: T?): Box<T & Any> { val y = unconstrained(x); return y }",
+        "fun <T> probe(x: T): Box<T & Any> { val y = unconstrained(x); return y }",
+    ])
+    func rejectsWrongBoundInvariantAndUnconstrainedProjection(source: String) throws {
+        let ctx = try semaContext(from: declarations + "\n" + source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

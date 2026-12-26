@@ -46,42 +46,31 @@ fi
 # 2. Verify build_lean.sh --print-source-fingerprint ignores proof-only edits/additions
 #    and invalidates on runtime or transitively imported definition edits.
 fake_repo="$TMP_DIR/repo"
-mkdir -p \
-  "$fake_repo/Scripts/lean_bindings" \
-  "$fake_repo/Sources/CompilerCore/Sema/Models" \
-  "$fake_repo/Sources/CompilerCore/AST" \
-  "$fake_repo/Sources/CompilerCore/Sema/TypeSystem" \
-  "$fake_repo/Sources/CompilerCore/Sema/DataFlow" \
-  "$fake_repo/Sources/CompilerCore/Parser/LeanFeatures" \
-  "$fake_repo/Sources/CompilerCore/Parser" \
-  "$fake_repo/Sources/CompilerCore/Driver" \
-  "$fake_repo/Sources/LeanParser/ParserProofs/Runtime" \
-  "$fake_repo/Sources/LeanParser/BackendProofs" \
-  "$fake_repo/Sources/LeanParser/SemaProofs" \
-  "$fake_repo/Sources/LeanParser/KIRProofs" \
-  "$fake_repo/Sources/LeanParser/TestSources/ParserProofs/Tests" \
-  "$fake_repo/Sources/LeanParser/Bridge"
-
-cp "$REPO_ROOT/Scripts/build_lean.sh" "$fake_repo/Scripts/build_lean.sh"
-cp "$REPO_ROOT/Scripts/lean_bindings/RuntimeModules.py" "$fake_repo/Scripts/lean_bindings/RuntimeModules.py"
-cp "$REPO_ROOT/Scripts/lean_bindings/Describe.lean" "$fake_repo/Scripts/lean_bindings/Describe.lean"
-cp "$REPO_ROOT/Sources/CompilerCore/Sema/Models/SemanticsModels.swift" "$fake_repo/Sources/CompilerCore/Sema/Models/SemanticsModels.swift"
-cp "$REPO_ROOT/Sources/CompilerCore/AST/ASTModels.swift" "$fake_repo/Sources/CompilerCore/AST/ASTModels.swift"
-cp "$REPO_ROOT/Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift" "$fake_repo/Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift"
-cp "$REPO_ROOT/Sources/CompilerCore/Sema/NameMangler.swift" "$fake_repo/Sources/CompilerCore/Sema/NameMangler.swift"
-cp "$REPO_ROOT/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift" \
-  "$fake_repo/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift"
-cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift" \
-  "$fake_repo/Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift"
-cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanEnumModels.swift" \
-  "$fake_repo/Sources/CompilerCore/Parser/LeanEnumModels.swift"
-cp "$REPO_ROOT/Sources/CompilerCore/Driver/JVMProgram.swift" \
-  "$fake_repo/Sources/CompilerCore/Driver/JVMProgram.swift"
-cp "$REPO_ROOT/Sources/CompilerCore/AST/ASTExprModels.swift" \
-  "$fake_repo/Sources/CompilerCore/AST/ASTExprModels.swift"
-cp "$REPO_ROOT/Sources/LeanParser/lakefile.toml" "$fake_repo/Sources/LeanParser/lakefile.toml"
-cp "$REPO_ROOT/Sources/LeanParser/lake-manifest.json" "$fake_repo/Sources/LeanParser/lake-manifest.json"
-cp "$REPO_ROOT/Sources/LeanParser/lean-toolchain" "$fake_repo/Sources/LeanParser/lean-toolchain"
+# Keep this fixture inventory independent of build_lean.sh so an omitted
+# enum input in the production list is caught by the fingerprint controls.
+enum_source_fixtures=(
+  Sources/CompilerCore/Sema/Models/SemanticsModels.swift
+  Sources/CompilerCore/AST/ASTModels.swift
+  Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift
+  Sources/CompilerCore/Sema/NameMangler.swift
+  Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift
+  Sources/CompilerCore/Parser/LeanFeatures/LeanFeaturesAnnotations.swift
+  Sources/CompilerCore/Parser/LeanEnumModels.swift
+  Sources/CompilerCore/Driver/JVMProgram.swift
+  Sources/CompilerCore/AST/ASTExprModels.swift
+)
+for path in \
+  Scripts/build_lean.sh \
+  Scripts/lean_bindings/RuntimeModules.py \
+  Scripts/lean_bindings/Describe.lean \
+  "${enum_source_fixtures[@]}" \
+  Sources/LeanParser/lakefile.toml \
+  Sources/LeanParser/lake-manifest.json \
+  Sources/LeanParser/lean-toolchain; do
+  mkdir -p "$fake_repo/$(dirname "$path")"
+  cp "$REPO_ROOT/$path" "$fake_repo/$path"
+done
+mkdir -p "$fake_repo/Sources/LeanParser"/{ParserProofs/Runtime,BackendProofs,SemaProofs,KIRProofs,TestSources/ParserProofs/Tests,Bridge}
 printf '/* bridge */\n' > "$fake_repo/Sources/LeanParser/Bridge.c"
 printf '/* header */\n' > "$fake_repo/Sources/LeanParser/BridgeSupport.h"
 printf 'def sharedVal : Nat := 1\n' > "$fake_repo/Sources/LeanParser/ParserProofs/Shared.lean"
@@ -127,14 +116,15 @@ if [[ "$fp_base" != "$fp_after_bridge" ]]; then
 fi
 rm -f "$fake_repo/Sources/CompilerCore/Parser/LeanParser.swift"
 
-printf '\n' >> "$fake_repo/Sources/CompilerCore/Parser/LeanEnumModels.swift"
-fp_after_enum="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
-if [[ "$fp_base" == "$fp_after_enum" ]]; then
-  echo "FAIL: editing LeanEnumModels.swift must change build_lean.sh source fingerprint" >&2
-  exit 1
-fi
-cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanEnumModels.swift" \
-  "$fake_repo/Sources/CompilerCore/Parser/LeanEnumModels.swift"
+for path in "${enum_source_fixtures[@]}"; do
+  printf '\n' >> "$fake_repo/$path"
+  fp_after_enum="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
+  if [[ "$fp_base" == "$fp_after_enum" ]]; then
+    echo "FAIL: editing $path must change build_lean.sh source fingerprint" >&2
+    exit 1
+  fi
+  cp "$REPO_ROOT/$path" "$fake_repo/$path"
+done
 
 printf 'import ParserProofs.Shared\ntheorem t2 : sharedVal = 1 := rfl\n' \
   > "$fake_repo/Sources/LeanParser/ParserProofs/NewProof.lean"
@@ -222,6 +212,15 @@ printf 'import ParserProofs.UsesMathlib\ndef leaked : Nat := 0\n' \
 if python3 -B "$fake_repo/Scripts/lean_bindings/RuntimeModules.py" --source-dir "$fake_repo/Sources/LeanParser" \
     --format modules >/dev/null 2>&1; then
   echo "FAIL: RuntimeModules.py must reject Mathlib reachable from ParserRuntime" >&2
+  exit 1
+fi
+# A runtime discovery failure must not produce a partial source fingerprint.
+if invalid_fp="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint 2>"$TMP_DIR/fingerprint-error")"; then
+  echo "FAIL: build_lean.sh fingerprint must reject a runtime-reachable proof-only import" >&2
+  exit 1
+fi
+if [[ -n "$invalid_fp" ]] || ! grep -Fq 'proof-only' "$TMP_DIR/fingerprint-error"; then
+  echo "FAIL: a failed runtime discovery must report the error without a fingerprint" >&2
   exit 1
 fi
 rm -f "$fake_repo/Sources/LeanParser/ParserProofs/Runtime/Leak.lean" "$fake_repo/Sources/LeanParser/ParserProofs/UsesMathlib.lean"
