@@ -153,16 +153,14 @@ final class LambdaLowerer {
             "<suspendCoroutineUninterceptedOrReturn>",
         ]
         for instruction in body {
-            let calleeInfo: (symbol: SymbolID?, callee: InternedString)?
+            let calleeInfo: (symbol: SymbolID?, callee: InternedString)
             switch instruction {
-            case let .call(symbol, callee, _, _, _, _, _, _):
-                calleeInfo = (symbol, callee)
-            case let .virtualCall(symbol, callee, _, _, _, _, _, _):
+            case let .call(symbol, callee, _, _, _, _, _, _),
+                 let .virtualCall(symbol, callee, _, _, _, _, _, _):
                 calleeInfo = (symbol, callee)
             default:
-                calleeInfo = nil
+                continue
             }
-            guard let calleeInfo else { continue }
             let calleeName = interner.resolve(calleeInfo.callee)
             // The unqualified source spelling is also legal for an ordinary
             // user declaration. Only the symbol-less form is a marker;
@@ -592,7 +590,6 @@ final class LambdaLowerer {
         }
 
         let lambdaValueType = effectiveFuncTypeID
-            ?? boundType
             ?? sema.types.make(
                 .functionType(
                     FunctionType(
@@ -907,7 +904,6 @@ final class LambdaLowerer {
         }
 
         let lambdaValueType = effectiveFuncTypeID
-            ?? boundType
             ?? sema.types.make(
                 .functionType(
                     FunctionType(
