@@ -1137,7 +1137,7 @@ extension CallLowerer {
                     thrownResult: thrownResult,
                     dispatch: implicitReceiverDispatch.kind
                 )
-                if let probeEndLabel = emitFloatingPointRangeMemberProbe(
+                let probeEndLabel = emitFloatingPointRangeMemberProbe(
                     chosenCallee: chosen,
                     receiverID: implicitReceiverDispatch.receiver,
                     arguments: finalArgIDs,
@@ -1146,11 +1146,10 @@ extension CallLowerer {
                     arena: arena,
                     interner: interner,
                     instructions: &instructions
-                ) {
-                    instructions.append(implicitVirtualInstruction)
+                )
+                instructions.append(implicitVirtualInstruction)
+                if let probeEndLabel {
                     instructions.append(.label(probeEndLabel))
-                } else {
-                    instructions.append(implicitVirtualInstruction)
                 }
             } else {
                 instructions.append(.call(
