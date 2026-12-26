@@ -2391,6 +2391,60 @@ private fun caseArrayToHashSet() {
     println("${singleton.remove("x")}:${singleton.isEmpty()}")
 }
 
+private class SetMaterializationKey(val key: Int, val label: String) {
+    override fun hashCode(): Int = key
+    override fun equals(other: Any?): Boolean = other is SetMaterializationKey && other.key == key
+    override fun toString(): String = label
+}
+
+private class SetMaterializationObserved(
+    private val values: List<SetMaterializationKey?>,
+    private val firstSize: Int,
+    private val secondSize: Int,
+    private val failSecond: Boolean = false
+) : Collection<SetMaterializationKey?> {
+    var trace = ""
+    private var reads = 0
+    override val size: Int get() {
+        reads++
+        trace += "size$reads;"
+        if (reads == 2 && failSecond) error("second size")
+        return if (reads == 1) firstSize else secondSize
+    }
+    override fun isEmpty(): Boolean = values.isEmpty()
+    override fun contains(element: SetMaterializationKey?): Boolean = values.contains(element)
+    override fun containsAll(elements: Collection<SetMaterializationKey?>): Boolean = values.containsAll(elements)
+    override fun iterator(): Iterator<SetMaterializationKey?> {
+        trace += "iterator;"
+        val delegate = values.iterator()
+        return object : Iterator<SetMaterializationKey?> {
+            override fun hasNext(): Boolean {
+                trace += "has;"
+                return delegate.hasNext()
+            }
+            override fun next(): SetMaterializationKey? {
+                trace += "next;"
+                return delegate.next()
+            }
+        }
+    }
+}
+
+private class SetMaterializationObservedList(private val value: SetMaterializationKey) : AbstractList<SetMaterializationKey>() {
+    var trace = ""
+    private var reads = 0
+    override val size: Int get() {
+        reads++
+        trace += "size$reads;"
+        if (reads > 1) error("second size")
+        return 1
+    }
+    override fun get(index: Int): SetMaterializationKey {
+        trace += "get$index;"
+        return value
+    }
+}
+
 private fun case_iterable_set_conversions() {
     val values: Iterable<String?> = listOf("b", null, "a", "b", null, "c")
     println(values.toSet().joinToString(","))
@@ -2404,6 +2458,31 @@ private fun case_iterable_set_conversions() {
     println(values.toSet().joinToString(","))
     println(emptyList<Int>().toSet().size)
     println(listOf("one").toSet().joinToString(","))
+    val first = SetMaterializationKey(1, "first")
+    val same = SetMaterializationKey(1, "same")
+    val distinct = SetMaterializationKey(2, "distinct")
+    for (observed in listOf(
+        SetMaterializationObserved(listOf(first), 1, 2, true),
+        SetMaterializationObserved(listOf(first, same, null, distinct), 4, 4),
+        SetMaterializationObserved(listOf(first, same), 2, -1),
+        SetMaterializationObserved(listOf(first, same), 2, 2, true)
+    )) {
+        val input: Iterable<SetMaterializationKey?> = observed
+        try {
+            val result = input.toSet()
+            println("$result:${result.firstOrNull() === first}")
+        } catch (e: IllegalArgumentException) {
+            println("capacity:${e.message}")
+        } catch (e: IllegalStateException) {
+            println(e.message)
+        }
+        println(observed.trace)
+    }
+    val single = SetMaterializationObservedList(first)
+    val listInput: Iterable<SetMaterializationKey> = single
+    try { println(listInput.toSet().first() === first) }
+    catch (e: IllegalStateException) { println(e.message) }
+    println(single.trace)
 }
 
 private fun flatMapNestedTrace(value: String?, trace: MutableList<String>, fail: Boolean): Iterable<String?> =
