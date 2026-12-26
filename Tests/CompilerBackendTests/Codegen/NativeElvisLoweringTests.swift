@@ -90,8 +90,15 @@ struct NativeElvisLoweringTests {
             #expect(ir.contains("select i1 %elvis_isnull_"))
             #expect(ir.contains("string_bridge_data_elvis_"))
             #expect(ir.contains("string_raw_elvis_"))
+            // The erased null sentinel must reach the aggregate bridge along
+            // with its three output slots, regardless of the helper's name.
             #expect(ir.split(separator: "\n").contains { line in
-                line.contains("string_bridge_data_elvis_") && line.contains("@kk_string_to_flat(i64 -9223372036854775808,")
+                line.contains("%string_bridge_data_elvis_")
+                    && line.contains(" = call ")
+                    && line.contains("(i64 \(Int64.min),")
+                    && line.contains("%string_bridge_length_elvis_")
+                    && line.contains("%string_bridge_bytes_elvis_")
+                    && line.contains("%string_bridge_hash_elvis_")
             })
             #expect(!ir.contains("call i64 @kk_op_elvis("))
         }

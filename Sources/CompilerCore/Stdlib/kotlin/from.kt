@@ -16,3 +16,7 @@ private external fun __bitsToFloat(bits: Int): Float
 public fun fromBits(bits: Long): Double = __bitsToDouble(bits)
 
 public fun fromBits(bits: Int): Float = __bitsToFloat(bits)
+
+public fun Double.Companion.fromBits(bits: Long): Double = __bitsToDouble(bits)
+
+public fun Float.Companion.fromBits(bits: Int): Float = __bitsToFloat(bits)

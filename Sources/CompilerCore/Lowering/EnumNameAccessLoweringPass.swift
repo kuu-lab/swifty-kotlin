@@ -76,6 +76,23 @@ final class EnumNameAccessLoweringPass: LoweringPass {
                     newBody.append(instruction)
                     continue
                 }
+                // A selected source function is not a property accessor,
+                // even when its name and enum receiver resemble one.
+                let selectedSymbol: SymbolID? = switch instruction {
+                case let .call(symbol, _, _, _, _, _, _, _),
+                     let .virtualCall(symbol, _, _, _, _, _, _, _):
+                    symbol
+                default:
+                    nil
+                }
+                if let selectedSymbol,
+                   sema.symbols.symbol(selectedSymbol)?.kind == .function,
+                   sema.symbols.isSourceBackedSymbol(selectedSymbol),
+                   !sema.symbols.isSyntheticStubSymbol(selectedSymbol)
+                {
+                    newBody.append(instruction)
+                    continue
+                }
                 let classSymbol: SymbolID? = {
                     if let argType = module.arena.exprType(receiver),
                        let (classType, sym) = resolveClassTypeSymbol(argType, sema: sema),

@@ -6,6 +6,14 @@ extension CallTypeChecker {
         request: MemberCallInferenceRequest,
         lookupReceiverType: TypeID
     ) {
+        // These List and nominal Set calls deliberately use ordinary source applicability.
+        // Retain Iterable.forEach so function-valued arguments can select it.
+        if requiresDeclaredCollectionCallbackShape(
+            named: request.calleeName, args: request.args,
+            receiverType: lookupReceiverType, ctx: request.ctx
+        ) {
+            return
+        }
         let receiverClassification = ReceiverClassifier(sema: request.sema, interner: request.interner).classify(
             receiverID: request.receiverID,
             receiverType: lookupReceiverType,
@@ -57,7 +65,6 @@ extension CallTypeChecker {
         isNullLiteralReceiver: Bool,
         isFlowReceiver: Bool,
         flowElementType: TypeID,
-        hasLeadingLocaleArgument: Bool,
         isSuperCall: Bool,
         supertypeSymbols: Set<SymbolID>,
         locals: inout LocalBindings
@@ -101,6 +108,45 @@ extension CallTypeChecker {
             && request.ast.arena.isExplicitCall(request.id)
             && request.sema.types.nullability(of: receiverType) == .nullable
             && nullableAnyMember != .other
+        // A zero-argument call can bind a declaration with omitted defaults
+        // or an empty vararg. Use the ordinary argument mapper instead of
+        // treating only zero-parameter declarations as applicable.
+        func nullableExtensionAcceptsCall(_ candidate: SymbolID) -> Bool {
+            guard let signature = request.sema.symbols.functionSignature(for: candidate),
+                  let declaredReceiver = signature.receiverType
+            else {
+                return false
+            }
+            let explicitlyNullable = request.sema.types.nullability(of: declaredReceiver) == .nullable
+            // A bare T may also infer a nullable argument when its bounds
+            // allow it. Do not relax nullability for nonnullable nominal types.
+            let isTypeParameter = if case .typeParam = request.sema.types.kind(of: declaredReceiver) {
+                true
+            } else {
+                false
+            }
+            guard explicitlyNullable || isTypeParameter,
+                  extensionCandidateMatchesCallShape(
+                      candidate, request: request, argumentTypes: argTypes, receiverType: lookupReceiverType
+                  )
+            else { return false }
+            if explicitlyNullable, request.sema.types.isSubtype(receiverType, declaredReceiver) {
+                return true
+            }
+            // A generic receiver such as T? or List<T>? needs a substitution
+            // before subtype comparison. Probe the ordinary overload solver
+            // without binding the call or emitting speculative diagnostics.
+            guard request.sema.types.typeContainsAnyTypeParam(declaredReceiver) else { return false }
+            return !request.ctx.resolver.probeCall(
+                candidates: [candidate],
+                call: CallExpr(
+                    range: request.range, calleeName: request.calleeName, args: [],
+                    dispatchReceiverTypes: request.ctx.implicitReceiverMemberLookupEntries().map(\.type)
+                ),
+                expectedType: nil, implicitReceiverType: receiverType,
+                ctx: request.sema
+            ).viableCandidates.isEmpty
+        }
         let applicableNullableExtensionCandidates: [SymbolID] = nullableAnyFallbackShape
             ? collectExtensionCallCandidates(
                 named: request.calleeName,
@@ -116,29 +162,11 @@ extension CallTypeChecker {
                         $0, request: request, argumentTypes: argTypes, receiverType: lookupReceiverType
                     )
                 }
-            ).filter { candidate in
-                guard let signature = request.sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.isEmpty,
-                      let declaredReceiver = signature.receiverType,
-                      request.sema.types.nullability(of: declaredReceiver) == .nullable
-                else {
-                    return false
-                }
-                return request.sema.types.isSubtype(receiverType, declaredReceiver)
-            }
+            ).filter(nullableExtensionAcceptsCall)
             : []
         let hasApplicableNullableExtension = nullableAnyFallbackShape
             && (!applicableNullableExtensionCandidates.isEmpty
-                || visible.contains(where: { candidate in
-                    guard let signature = request.sema.symbols.functionSignature(for: candidate),
-                          signature.parameterTypes.isEmpty,
-                          let declaredReceiver = signature.receiverType,
-                          request.sema.types.nullability(of: declaredReceiver) == .nullable
-                    else {
-                        return false
-                    }
-                    return request.sema.types.isSubtype(receiverType, declaredReceiver)
-                }))
+                || visible.contains(where: nullableExtensionAcceptsCall))
         if let resultType = NullableAnyExtensionFallbackPolicy.resultType(
             isClassNameReceiver: isClassNameReceiver,
             safeCall: request.safeCall,
@@ -217,22 +245,6 @@ extension CallTypeChecker {
                 interner: request.interner
             )
         }
-        if request.calleeName == request.knownNames.take {
-            candidates = preferListTakeCandidates(
-                candidates,
-                receiverType: lookupReceiverType,
-                sema: request.sema,
-                interner: request.interner
-            )
-        }
-        if request.calleeName == request.knownNames.unzip {
-            candidates = preferListUnzipCandidates(
-                candidates,
-                receiverType: lookupReceiverType,
-                sema: request.sema,
-                interner: request.interner
-            )
-        }
         if isNullLiteralReceiver,
            request.args.isEmpty,
            request.calleeName == request.knownNames.isNullOrEmpty,
@@ -249,60 +261,6 @@ extension CallTypeChecker {
             request.sema.bindings.bindExprType(request.id, type: request.sema.types.errorType)
             return (candidates, request.sema.types.errorType)
         }
-        if hasLeadingLocaleArgument {
-            candidates.removeAll { candidate in
-                isSyntheticStringFormatCandidate(candidate, sema: request.sema, interner: request.interner)
-            }
-        }
-        if request.calleeName == request.knownNames.trimMargin {
-            let receiverTypeForCheck = request.safeCall
-                ? request.sema.types.makeNonNullable(lookupReceiverType)
-                : lookupReceiverType
-            if request.sema.types.isSubtype(receiverTypeForCheck, request.sema.types.stringType) {
-                if !request.explicitTypeArgs.isEmpty {
-                    request.ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0002",
-                        "No viable overload found for call.",
-                        range: request.range
-                    )
-                    request.sema.bindings.bindExprType(request.id, type: request.sema.types.errorType)
-                    return (candidates, request.sema.types.errorType)
-                }
-                let trimMarginFQName = request.knownNames.kotlinTextPackage + [request.calleeName]
-                let chosen = request.sema.symbols.lookupAll(fqName: trimMarginFQName).first(where: { symbolID in
-                    guard let signature = request.sema.symbols.functionSignature(for: symbolID),
-                          signature.receiverType == request.sema.types.stringType
-                    else {
-                        return false
-                    }
-                    switch request.args.count {
-                    case 0:
-                        return signature.parameterTypes.isEmpty
-                    case 1:
-                        return signature.parameterTypes.count == 1
-                            && request.sema.types.isSubtype(request.sema.types.makeNonNullable(argTypes[0]), signature.parameterTypes[0])
-                    default:
-                        return false
-                    }
-                })
-                if let chosen {
-                    let returnType = bindCallAndResolveReturnType(
-                        request.id,
-                        chosen: chosen,
-                        resolved: ResolvedCall(
-                            chosenCallee: chosen,
-                            substitutedTypeArguments: [:],
-                            parameterMapping: request.args.isEmpty ? [:] : [0: 0],
-                            diagnostic: nil
-                        ),
-                        sema: request.sema
-                    )
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(returnType) : returnType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return (candidates, finalType)
-                }
-            }
-        }
         if candidates.isEmpty {
             return (candidates, inferRegularMemberCallWithoutCandidates(
                 request,
@@ -312,10 +270,8 @@ extension CallTypeChecker {
                 argTypes: argTypes,
                 isClassNameReceiver: isClassNameReceiver,
                 classNameReceiverNominalSymbol: classNameReceiverNominalSymbol,
-                isNullLiteralReceiver: isNullLiteralReceiver,
                 isFlowReceiver: isFlowReceiver,
                 flowElementType: flowElementType,
-                hasLeadingLocaleArgument: hasLeadingLocaleArgument,
                 invisibleCandidates: invisible,
                 isSuperCall: isSuperCall,
                 locals: &locals

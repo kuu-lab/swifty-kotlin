@@ -1,4 +1,4 @@
-import ParserProofs.ConsolePrintPrimitive
+import KIRProofs.InlineAndAliasLoweringPlans
 
 namespace ParserProofs.Tests.ConsolePrintPrimitiveCases
 

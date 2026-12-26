@@ -188,11 +188,6 @@ public func kk_pair_first(_ pairRaw: Int) -> Int {
     return pairBox.first
 }
 
-@_cdecl("component1")
-public func component1(_ pairRaw: Int) -> Int {
-    kk_pair_first(pairRaw)
-}
-
 @_cdecl("__kk_pair_second")
 public func kk_pair_second(_ pairRaw: Int) -> Int {
     if pairRaw == runtimeNullSentinelInt {
@@ -216,11 +211,6 @@ public func kk_pair_second(_ pairRaw: Int) -> Int {
         return kk_map_get(pairBox.mutableMapRaw, pairBox.mutableMapKey)
     }
     return pairBox.second
-}
-
-@_cdecl("component2")
-public func component2(_ pairRaw: Int) -> Int {
-    kk_pair_second(pairRaw)
 }
 
 
@@ -480,7 +470,11 @@ private func kk_array_asList(_ arrayRaw: Int, functionName: String, elementKind:
     guard let array = runtimeArrayBox(from: arrayRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid array handle in \(functionName)")
     }
-    return registerRuntimeObject(RuntimeListBox(arrayViewOf: array, elementKind: elementKind))
+    let view = RuntimeListBox(arrayViewOf: array, elementKind: elementKind)
+    if elementKind == nil {
+        return registerRuntimeObject(view, typeID: runtimeListViewTypeID(mutable: true, randomAccess: true))
+    }
+    return registerRuntimeObject(view)
 }
 
 @_cdecl("__kk_array_asList")

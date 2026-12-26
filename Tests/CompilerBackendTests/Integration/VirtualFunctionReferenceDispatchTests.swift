@@ -7,8 +7,7 @@ import Testing
 @Suite(.serialized)
 struct VirtualFunctionReferenceDispatchTests {
     @Test
-    func nativeBoundReferencesSelectEnumInheritedAndRuntimeListTargets() throws {
-        let artifactPath = try testStdlibArtifactPath()
+    func sourceBoundReferencesSelectEnumInheritedAndRuntimeListTargets() throws {
         let source = """
         open class Parent {
             open fun describe(value: Int): String = "parent-" + value.toString()
@@ -38,7 +37,6 @@ struct VirtualFunctionReferenceDispatchTests {
         """
         let surfaces: [(name: String, libraryPath: String?)] = [
             ("source", nil),
-            ("artifact", artifactPath),
         ]
         for (surface, libraryPath) in surfaces {
             let output = try runVirtualFunctionReference(

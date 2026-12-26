@@ -115,39 +115,21 @@ extension CallTypeChecker {
                 diagnosticCode: "KSWIFTK-SEMA-0473",
                 failureMessage: "Argument type mismatch."
             )
-            if args.count == 1 {
+            func bindArrayConstructorResult(elementType: () -> TypeID) -> TypeID {
                 sema.bindings.markStdlibSpecialCallExpr(id, kind: .arrayConstructor)
                 if isKotlinArray {
                     sema.bindings.markCollectionExpr(id)
                 }
-                let resultType: TypeID = if isKotlinArray {
-                    makeSyntheticArrayType(
+                let resultType: TypeID
+                if isKotlinArray {
+                    resultType = makeSyntheticArrayType(
                         symbols: sema.symbols,
                         types: sema.types,
                         interner: interner,
-                        elementType: {
-                            if let explicitTypeArg = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) {
-                                explicitTypeArg
-                            } else if let kotlinArraySymbol = sema.symbols.lookup(
-                                fqName: [interner.intern("kotlin"), interner.intern("Array")]
-                            ), let expectedType,
-                                      case let .classType(expectedClassType) = sema.types.kind(of: expectedType),
-                                      expectedClassType.classSymbol == kotlinArraySymbol,
-                                      let firstArg = expectedClassType.args.first
-                            {
-                                switch firstArg {
-                                case let .invariant(type), let .in(type), let .out(type):
-                                    type
-                                case .star:
-                                    sema.types.anyType
-                                }
-                            } else {
-                                sema.types.anyType
-                            }
-                        }()
+                        elementType: elementType()
                     )
                 } else {
-                    makeSyntheticPrimitiveArrayType(
+                    resultType = makeSyntheticPrimitiveArrayType(
                         symbols: sema.symbols,
                         types: sema.types,
                         interner: interner,
@@ -156,6 +138,28 @@ extension CallTypeChecker {
                 }
                 sema.bindings.bindExprType(id, type: resultType)
                 return resultType
+            }
+            if args.count == 1 {
+                return bindArrayConstructorResult {
+                    if let explicitTypeArg = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) {
+                        explicitTypeArg
+                    } else if let kotlinArraySymbol = sema.symbols.lookup(
+                        fqName: [interner.intern("kotlin"), interner.intern("Array")]
+                    ), let expectedType,
+                              case let .classType(expectedClassType) = sema.types.kind(of: expectedType),
+                              expectedClassType.classSymbol == kotlinArraySymbol,
+                              let firstArg = expectedClassType.args.first
+                    {
+                        switch firstArg {
+                        case let .invariant(type), let .in(type), let .out(type):
+                            type
+                        case .star:
+                            sema.types.anyType
+                        }
+                    } else {
+                        sema.types.anyType
+                    }
+                }
             }
             let arrayFQName: [InternedString] = [
                 interner.intern("kotlin"),
@@ -231,28 +235,7 @@ extension CallTypeChecker {
                 locals: &locals,
                 expectedType: initExpectedType
             )
-            sema.bindings.markStdlibSpecialCallExpr(id, kind: .arrayConstructor)
-            if isKotlinArray {
-                sema.bindings.markCollectionExpr(id)
-            }
-            let resultType: TypeID
-            if isKotlinArray {
-                resultType = makeSyntheticArrayType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    elementType: elementReturnType
-                )
-            } else {
-                resultType = makeSyntheticPrimitiveArrayType(
-                    symbols: sema.symbols,
-                    types: sema.types,
-                    interner: interner,
-                    arrayName: arrayName
-                )
-            }
-            sema.bindings.bindExprType(id, type: resultType)
-            return resultType
+            return bindArrayConstructorResult { elementReturnType }
         }
         return nil
     }
