@@ -17,12 +17,12 @@ declare -a command=(swift build)
 
 # Match swift_test.sh so alternating focused builds and tests does not change
 # SwiftPM's build system, plugin search path, debug info, or compilation cache settings.
-kswiftk_append_fast_build_flags command "$SCRIPT_DIR/.." build
-kswiftk_append_debug_info_flags command build "$@"
+kswiftk_append_fast_build_flags command "$SCRIPT_DIR/.."
+kswiftk_append_debug_info_flags command "$@"
 kswiftk_append_linux_linker_flags command build "$@"
 kswiftk_append_build_system_flag command
 kswiftk_append_testing_plugin_path command
-kswiftk_setup_compile_cache_env
+kswiftk_setup_compile_cache_env "${command[@]}" "$@"
 kswiftk_append_compile_cache_flags command
 kswiftk_append_frontend_thread_flags command "$@"
 

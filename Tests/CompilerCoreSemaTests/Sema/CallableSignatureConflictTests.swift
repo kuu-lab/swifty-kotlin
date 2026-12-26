@@ -2,6 +2,7 @@
 @testable import CompilerTestSupport
 import Testing
 import Foundation
+import TestStdlibCache
 
 @Suite
 struct ConstructorFunctionConflictLeanTests {
@@ -84,6 +85,43 @@ struct ConstructorFunctionConflictLeanTests {
 #if canImport(Testing)
 @Suite
 struct CallableConflictResolutionTests {
+    @Test func namedLocalFunctionsRequireDistinctValueParameterNames() throws {
+        let source = """
+        fun bad(): Int {
+            fun repeated(x: Int, x: Int): Int = x
+            return 1
+        }
+        fun badPairs(): Int {
+            fun duplicate(a: Int, b: Int, a: Int, b: Int): Int = a
+            return 1
+        }
+        fun escaped(): Int {
+            fun duplicate(`_`: Int, `_`: Int): Int = 1
+            return 1
+        }
+        fun different(x: Int): Int {
+            fun local(x: Int, y: Int): Int = x + y
+            return local(x, 1)
+        }
+        fun separate(): Int {
+            fun first(x: Int): Int = x
+            fun second(x: Int): Int = x
+            return first(1) + second(2)
+        }
+        @Suppress("REDECLARATION")
+        fun quiet(): Int {
+            fun repeated(x: Int, x: Int): Int = x
+            return 1
+        }
+        val anonymousIgnored = fun(_: Int, _: Int): Int = 1
+        """
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-TYPE-0002", severity: .error)
+        let ranges = Set(diagnostics.compactMap(\.primaryRange))
+        #expect(ranges.count == 3)
+        #expect(ctx.errorDiagnostics.allSatisfy { $0.code == "KSWIFTK-TYPE-0002" })
+    }
+
     private static let sourceConflict = ExpectedDiagnostic.error(
         "KSWIFTK-SEMA-0001", containing: "Conflicting overloads: callable declarations have the same signature"
     )
@@ -176,3 +214,72 @@ struct CallableConflictResolutionTests {
     }
 }
 #endif
+
+@Suite
+struct LocalRedeclarationTests {
+    @Test
+    func sameScopeLocalValuesAndClassifiersCannotRedeclareNames() throws {
+        let source = """
+        fun duplicateVals() {
+            val x = 1
+            val x = 2
+        }
+        fun duplicateValAndVar() {
+            val x = 1
+            var x = 2
+        }
+        fun duplicateVarAndVal() {
+            var x = 1
+            val x = 2
+        }
+        fun duplicateValueAndClass() {
+            val Local = 1
+            class Local
+        }
+        """
+
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
+
+        let conflicts = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0001" && $0.message.contains("Conflicting local declarations")
+        }
+        #expect(conflicts.count == 4, "Expected one diagnostic for each redeclaration, got \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func nestedShadowingAndLocalFunctionNameSharingRemainValid() throws {
+        let source = """
+        fun main() {
+            val x = 1
+            if (true) {
+                val x = 2
+            }
+            fun x() = 2
+        }
+        """
+
+        let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
+
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func separateTopLevelAccessorBodiesHaveIndependentLocalScopes() throws {
+        let source = """
+        val first: Int
+            get() {
+                val value = 1
+                return value
+            }
+        val second: Int
+            get() {
+                val value = 2
+                return value
+            }
+        """
+
+        let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
+
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+}
