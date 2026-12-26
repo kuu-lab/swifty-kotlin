@@ -822,8 +822,9 @@ extension KIRLoweringDriver {
             return
         }
 
+        guard prop.explicitBackingField != nil || prop.initializer != nil else { return }
+        let targetSymbol = sema.symbols.backingFieldSymbol(for: propSymbol) ?? propSymbol
         if let explicitField = prop.explicitBackingField {
-            let targetSymbol = sema.symbols.backingFieldSymbol(for: propSymbol) ?? propSymbol
             let backingFieldType = sema.symbols.propertyType(for: targetSymbol) ?? sema.types.anyType
             if let initializer = explicitField.initializer,
                !isDefaultFieldInitializer(initializer, fieldType: backingFieldType, shared: shared)
@@ -838,22 +839,9 @@ extension KIRLoweringDriver {
                     shared: shared, body: &body
                 )
             }
-            if let initExpr = prop.initializer {
-                let propType = sema.symbols.propertyType(for: propSymbol) ?? sema.types.anyType
-                if !isDefaultFieldInitializer(initExpr, fieldType: propType, shared: shared) {
-                    let propInitValue = lowerPropertyInitializerValue(initExpr, shared: shared, emit: &body)
-                    emitFieldStore(
-                        propSymbol: propSymbol, targetSymbol: targetSymbol,
-                        value: propInitValue, valueType: propType,
-                        shared: shared, body: &body
-                    )
-                }
-            }
-            return
         }
 
         guard let initExpr = prop.initializer else { return }
-        let targetSymbol = sema.symbols.backingFieldSymbol(for: propSymbol) ?? propSymbol
         let propType = sema.symbols.propertyType(for: propSymbol) ?? sema.types.anyType
         guard !isDefaultFieldInitializer(initExpr, fieldType: propType, shared: shared) else { return }
         let initValue = lowerPropertyInitializerValue(
@@ -908,22 +896,31 @@ extension KIRLoweringDriver {
         )
     }
 
+    private func emitNullFieldSentinel(
+        propSymbol: SymbolID, targetSymbol: SymbolID, valueType: TypeID,
+        shared: KIRLoweringSharedContext, body: inout KIRLoweringEmitContext
+    ) {
+        let nullExpr = shared.arena.appendExpr(.null, type: valueType)
+        body.append(.constValue(result: nullExpr, value: .null))
+        emitFieldStore(
+            propSymbol: propSymbol, targetSymbol: targetSymbol,
+            value: nullExpr, valueType: valueType,
+            shared: shared, body: &body
+        )
+    }
+
     private func emitLateinitFieldSentinels(
         classDecl: ClassDecl,
         shared: KIRLoweringSharedContext,
         body: inout KIRLoweringEmitContext
     ) {
         let sema = shared.sema
-        let arena = shared.arena
         for propSymbol in lateinitSentinelPropertySymbols(classDecl.memberProperties, shared: shared) {
             let targetSymbol = sema.symbols.backingFieldSymbol(for: propSymbol) ?? propSymbol
             let propType = sema.symbols.propertyType(for: propSymbol) ?? sema.types.anyType
-            let nullExpr = arena.appendExpr(.null, type: propType)
-            body.append(.constValue(result: nullExpr, value: .null))
-            emitFieldStore(
+            emitNullFieldSentinel(
                 propSymbol: propSymbol, targetSymbol: targetSymbol,
-                value: nullExpr, valueType: propType,
-                shared: shared, body: &body
+                valueType: propType, shared: shared, body: &body
             )
         }
     }
@@ -936,19 +933,15 @@ extension KIRLoweringDriver {
         body: inout KIRLoweringEmitContext
     ) {
         let sema = shared.sema
-        let arena = shared.arena
         for propSymbol in nullInitializerPropertySymbols(classDecl.memberProperties, shared: shared) {
             let targetSymbol = sema.symbols.backingFieldSymbol(for: propSymbol) ?? propSymbol
             let fieldType = sema.symbols.propertyType(for: propSymbol) ?? sema.types.anyType
             guard KIRDefaultFieldInitializer.isDefaultValue(.null, for: fieldType, types: sema.types) else {
                 continue
             }
-            let nullExpr = arena.appendExpr(.null, type: fieldType)
-            body.append(.constValue(result: nullExpr, value: .null))
-            emitFieldStore(
+            emitNullFieldSentinel(
                 propSymbol: propSymbol, targetSymbol: targetSymbol,
-                value: nullExpr, valueType: fieldType,
-                shared: shared, body: &body
+                valueType: fieldType, shared: shared, body: &body
             )
         }
     }
