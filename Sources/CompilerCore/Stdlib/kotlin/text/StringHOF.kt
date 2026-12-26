@@ -189,13 +189,12 @@ public inline fun <C : Appendable> CharSequence.filterIndexedTo(
 public inline fun CharSequence.filterNot(predicate: (Char) -> Boolean): CharSequence {
     val sb = StringBuilder()
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val c = this[i]
         if (!predicate(c)) sb.append(c)
         i++
     }
-    return sb.toString()
+    return sb
 }
 
 @IgnorableReturnValue
@@ -204,8 +203,7 @@ public inline fun <C : Appendable> CharSequence.filterNotTo(
     predicate: (Char) -> Boolean
 ): C {
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         val c = this[i]
         if (!predicate(c)) destination.append(c)
         i++
