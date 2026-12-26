@@ -41,6 +41,7 @@
     "kotlin/collections/ArrayFloatingRequiredExtrema.kt",
     "kotlin/collections/SignedArrayIndexedFilters.kt.tmpl",
     "kotlin/collections/ArrayRangeSnapshots.kt",
+    "kotlin/collections/CollectionRequiredEnds.kt",
     "kotlin/collections/SignedArrayFoldIndexed.kt.tmpl",
     "kotlin/collections/ArrayForwardReductions.kt",
     "kotlin/collections/ArraySortedSelectors.kt",
@@ -1006,6 +1007,7 @@
       "path": "kotlin/collections/CollectionRequiredEnds.kt",
       "virtualPath": "<kswiftk-jvm>/m20-collection-required-ends.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
