@@ -1,0 +1,76 @@
+#if canImport(Testing)
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+@Suite
+struct PropertyReadRewriteContractTests {
+    @Test
+    func respectsReadShapePriorityAndAvoidsGetterSelfCalls() throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let arena = KIRArena()
+
+        func property(_ name: String, flags: SymbolFlags = []) -> SymbolID {
+            let interned = interner.intern(name)
+            let symbol = symbols.define(
+                kind: .property, name: interned, fqName: [interned],
+                declSite: nil, visibility: .public, flags: flags
+            )
+            symbols.setPropertyType(types.intType, for: symbol)
+            return symbol
+        }
+        let constant = property("constant", flags: [.constValue])
+        let constantWithGetter = property("constantWithGetter", flags: [.constValue])
+        let computed = property("computed")
+        symbols.setConstValueExprKind(.intLiteral(7), for: constant)
+        symbols.setConstValueExprKind(.intLiteral(8), for: constantWithGetter)
+        let constantGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: constantWithGetter)
+        let computedGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: computed)
+        let getterName = interner.intern("get")
+
+        func reads(_ property: SymbolID) -> (load: KIRExprID, reference: KIRExprID, body: [KIRInstruction]) {
+            let load = arena.appendTemporary(type: types.intType)
+            let reference = arena.appendTemporary(type: types.intType)
+            return (load, reference, [.loadGlobal(result: load, symbol: property),
+                                      .constValue(result: reference, value: .symbolRef(property))])
+        }
+        let plainReads = reads(constant)
+        let priorityReads = reads(constantWithGetter)
+        let computedReads = reads(computed)
+        let ownConstantReads = reads(constantWithGetter)
+        let ownComputedReads = reads(computed)
+        func function(_ symbol: SymbolID, _ name: String, _ body: [KIRInstruction]) -> KIRDeclID {
+            arena.appendDecl(.function(KIRFunction(
+                symbol: symbol, name: interner.intern(name), params: [],
+                returnType: types.unitType, body: body + [.returnUnit],
+                isSuspend: false, isInline: false
+            )))
+        }
+        let caller = function(SymbolID(rawValue: 100), "caller", plainReads.body + priorityReads.body + computedReads.body)
+        let ownConstant = function(constantGetter, "constantGetter", ownConstantReads.body)
+        let ownComputed = function(computedGetter, "computedGetter", ownComputedReads.body)
+        let module = KIRModule(files: [], arena: arena)
+        try PropertyLoweringPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+
+        func getter(_ symbol: SymbolID, _ result: KIRExprID) -> KIRInstruction {
+            .call(symbol: symbol, callee: getterName, arguments: [], result: result, canThrow: false)
+        }
+        let callerExpected: [KIRInstruction] = [
+            .constValue(result: plainReads.load, value: .intLiteral(7)),
+            .constValue(result: plainReads.reference, value: .intLiteral(7)),
+            getter(constantGetter, priorityReads.load),
+            .constValue(result: priorityReads.reference, value: .intLiteral(8)),
+            getter(computedGetter, computedReads.load),
+            getter(computedGetter, computedReads.reference),
+            .returnUnit,
+        ]
+        #expect(arena.decl(caller)?.function?.body == callerExpected)
+        #expect(arena.decl(ownConstant)?.function?.body == [
+            .constValue(result: ownConstantReads.load, value: .intLiteral(8)),
+            .constValue(result: ownConstantReads.reference, value: .intLiteral(8)),
+            .returnUnit,
+        ])
+        #expect(arena.decl(ownComputed)?.function?.body == ownComputedReads.body + [.returnUnit])
+    }
+}
+#endif

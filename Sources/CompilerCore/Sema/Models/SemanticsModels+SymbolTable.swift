@@ -477,7 +477,7 @@ public final class SymbolTable {
     /// through field offsets and global slots directly (KUU-4327).
     private var defaultPropertyAccessorSymbols: Set<SymbolID> = []
     private var typeParameterUpperBoundsMap: [SymbolID: [TypeID]] = [:]
-    private var pendingTypeParameterBoundConflictChecks: [(symbol: SymbolID, declSite: SourceRange?)] = []
+    private var pendingTypeParameterBoundConflictChecks: [(symbol: SymbolID, declSite: SourceRange?, declaredBounds: [TypeID]?)] = []
     private var pendingTypeArgumentBoundChecks: [PendingTypeArgumentBoundCheck] = []
     private var sourceFileIDs: [SymbolID: FileID] = [:]
     // JVM classpath access is scoped by the binary package, independently of Kotlin visibility.
@@ -2423,10 +2423,24 @@ public final class SymbolTable {
     /// so `TypeSystem.isSubtype` sees a fully-populated class hierarchy instead of treating
     /// every not-yet-linked class pair as unrelated.
     public func recordTypeParameterForBoundConflictCheck(_ symbol: SymbolID, declSite: SourceRange?) {
-        pendingTypeParameterBoundConflictChecks.append((symbol, declSite))
+        pendingTypeParameterBoundConflictChecks.append((symbol, declSite, nil))
+    }
+
+    /// Keep the source-declared sequence for repeated-bound diagnostics. The
+    /// canonical upper-bound table intentionally deduplicates its entries.
+    func recordTypeParameterForBoundConflictCheck(
+        _ symbol: SymbolID,
+        declSite: SourceRange?,
+        declaredBounds: [TypeID]
+    ) {
+        pendingTypeParameterBoundConflictChecks.append((symbol, declSite, declaredBounds))
     }
 
     public func typeParametersPendingBoundConflictCheck() -> [(symbol: SymbolID, declSite: SourceRange?)] {
+        pendingTypeParameterBoundConflictChecks.map { ($0.symbol, $0.declSite) }
+    }
+
+    func typeParametersPendingDeclaredBoundCheck() -> [(symbol: SymbolID, declSite: SourceRange?, declaredBounds: [TypeID]?)] {
         pendingTypeParameterBoundConflictChecks
     }
 

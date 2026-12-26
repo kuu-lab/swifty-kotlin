@@ -152,7 +152,12 @@ final class LambdaLowerer {
                 calleeInfo = nil
             }
             guard let calleeInfo else { continue }
-            if suspendIndicatorNames.contains(interner.resolve(calleeInfo.callee)) {
+            let calleeName = interner.resolve(calleeInfo.callee)
+            // The unqualified source spelling is also legal for an ordinary
+            // user declaration. Only the symbol-less form is a marker;
+            // symbol-backed calls rely on their actual suspend identity below.
+            if suspendIndicatorNames.contains(calleeName),
+               calleeName != "suspendCoroutineUninterceptedOrReturn" || calleeInfo.symbol == nil {
                 return true
             }
             if let symbol = calleeInfo.symbol {
@@ -369,24 +374,32 @@ final class LambdaLowerer {
         }
 
         var lambdaBody: [KIRInstruction] = [.beginBlock]
-        for capture in functionCaptureBindings {
-            let captureExpr = arena.appendExpr(.symbolRef(capture.param.symbol), type: capture.param.type)
-            lambdaBody.append(.constValue(result: captureExpr, value: .symbolRef(capture.param.symbol)))
-            bindCapturedLambdaValue(captureExpr, capture: capture, sema: sema, arena: arena, interner: interner, instructions: &lambdaBody)
+        func bindCapture(
+            _ capture: (capturedSymbol: SymbolID, param: KIRParameter, valueExpr: KIRExprID, declaredType: TypeID),
+            value: KIRExprID,
+            receiverSymbol: SymbolID,
+            into lambdaBody: inout [KIRInstruction]
+        ) {
+            bindCapturedLambdaValue(value, capture: capture, sema: sema, arena: arena, interner: interner, instructions: &lambdaBody)
             if capture.capturedSymbol == savedReceiverSymbol {
                 // A captured outer `this` is the implicit receiver only when the
                 // lambda has no receiver of its own; a `SequenceScope.() -> Unit`-style
                 // receiver lambda must keep its receiver param innermost so member
                 // calls like `yield` dispatch on it.
                 if !needsExplicitReceiver {
-                    driver.ctx.setImplicitReceiver(symbol: capture.param.symbol, exprID: captureExpr)
+                    driver.ctx.setImplicitReceiver(symbol: receiverSymbol, exprID: value)
                 }
-                driver.ctx.setLocalDeclaredType(capture.declaredType, for: capture.param.symbol)
-                bindCapturedOuterLambdaReceiver(captureExpr, type: capture.param.type, sema: sema, overwriteExisting: false)
+                driver.ctx.setLocalDeclaredType(capture.declaredType, for: receiverSymbol)
+                bindCapturedOuterLambdaReceiver(value, type: capture.param.type, sema: sema, overwriteExisting: false)
                 if capturesRuntimeScopeReceiver {
-                    driver.ctx.runtimeCoroutineScopeReceiverExprIDs.insert(captureExpr)
+                    driver.ctx.runtimeCoroutineScopeReceiverExprIDs.insert(value)
                 }
             }
+        }
+        for capture in functionCaptureBindings {
+            let captureExpr = arena.appendExpr(.symbolRef(capture.param.symbol), type: capture.param.type)
+            lambdaBody.append(.constValue(result: captureExpr, value: .symbolRef(capture.param.symbol)))
+            bindCapture(capture, value: captureExpr, receiverSymbol: capture.param.symbol, into: &lambdaBody)
         }
         for (paramIndex, lambdaParam) in lambdaParameters.enumerated() {
             let paramExpr = arena.appendExpr(.symbolRef(lambdaParam.symbol), type: lambdaParam.type)
@@ -416,17 +429,7 @@ final class LambdaLowerer {
            let closureParam = lambdaParameters.first,
            let closureExpr = driver.ctx.localValue(for: closureParam.symbol)
         {
-            bindCapturedLambdaValue(closureExpr, capture: closureCapture, sema: sema, arena: arena, interner: interner, instructions: &lambdaBody)
-            if closureCapture.capturedSymbol == savedReceiverSymbol {
-                if !needsExplicitReceiver {
-                    driver.ctx.setImplicitReceiver(symbol: closureParam.symbol, exprID: closureExpr)
-                }
-                driver.ctx.setLocalDeclaredType(closureCapture.declaredType, for: closureParam.symbol)
-                bindCapturedOuterLambdaReceiver(closureExpr, type: closureCapture.param.type, sema: sema, overwriteExisting: false)
-                if capturesRuntimeScopeReceiver {
-                    driver.ctx.runtimeCoroutineScopeReceiverExprIDs.insert(closureExpr)
-                }
-            }
+            bindCapture(closureCapture, value: closureExpr, receiverSymbol: closureParam.symbol, into: &lambdaBody)
         }
         if usesClosureObjectCapture,
            let closureParam = lambdaParameters.first,
@@ -439,17 +442,7 @@ final class LambdaLowerer {
                 lambdaBody.append(.constValue(result: offsetExpr, value: .intLiteral(fieldOffset)))
                 let loadedExpr = arena.appendTemporary(type: capture.param.type)
                 lambdaBody.append(.call(callee: kkArrayGet, arguments: [closureObjExpr, offsetExpr], result: loadedExpr, canThrow: false))
-                bindCapturedLambdaValue(loadedExpr, capture: capture, sema: sema, arena: arena, interner: interner, instructions: &lambdaBody)
-                if capture.capturedSymbol == savedReceiverSymbol {
-                    if !needsExplicitReceiver {
-                        driver.ctx.setImplicitReceiver(symbol: capture.param.symbol, exprID: loadedExpr)
-                    }
-                    driver.ctx.setLocalDeclaredType(capture.declaredType, for: capture.param.symbol)
-                    bindCapturedOuterLambdaReceiver(loadedExpr, type: capture.param.type, sema: sema, overwriteExisting: false)
-                    if capturesRuntimeScopeReceiver {
-                        driver.ctx.runtimeCoroutineScopeReceiverExprIDs.insert(loadedExpr)
-                    }
-                }
+                bindCapture(capture, value: loadedExpr, receiverSymbol: capture.param.symbol, into: &lambdaBody)
             }
         }
         var capturedValues: [KIRExprID: KIRExprID] = [:]

@@ -84,84 +84,46 @@ final class PropertyLoweringPass: LoweringPass {
                     ? function.instructionLocations[index]
                     : nil
                 guard case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, _) = instruction else {
-                    if case let .loadGlobal(lgResult, sym) = instruction,
-                       packageOrObjectAccessorPropertySymbols.contains(sym)
-                    {
-                        let getterSymbol = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: sym)
-                        if function.symbol != getterSymbol {
+                    let read: (result: KIRExprID, symbol: SymbolID, isLoad: Bool)? = switch instruction {
+                    case let .loadGlobal(result, symbol): (result, symbol, true)
+                    case let .constValue(result, .symbolRef(symbol)): (result, symbol, false)
+                    default: nil
+                    }
+                    if let read {
+                        if read.isLoad, packageOrObjectAccessorPropertySymbols.contains(read.symbol) {
+                            let getterSymbol = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: read.symbol)
+                            if function.symbol != getterSymbol {
+                                loweredBody.append(
+                                    .call(symbol: getterSymbol, callee: getterName, arguments: [], result: read.result, canThrow: false)
+                                )
+                                continue
+                            }
+                        }
+
+                        if let sema, let constant = constValue(for: read.symbol, sema: sema) {
+                            loweredBody.append(.constValue(result: read.result, value: constant))
+                            continue
+                        }
+
+                        if computedPropertySymbols.contains(read.symbol) {
+                            let getterSymbol = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: read.symbol)
+                            if function.symbol != getterSymbol {
+                                loweredBody.append(
+                                    .call(symbol: getterSymbol, callee: getterName, arguments: [], result: read.result, canThrow: false)
+                                )
+                                continue
+                            }
+                        }
+
+                        if let externalCallee = externalGlobalPropertyCallee(read.symbol), let sema {
+                            let getterArguments = externalGlobalPropertyGetterArguments(
+                                for: read.symbol, sema: sema, arena: module.arena, into: &loweredBody
+                            )
                             loweredBody.append(
-                                .call(symbol: getterSymbol, callee: getterName, arguments: [], result: lgResult, canThrow: false)
+                                .call(callee: externalCallee, arguments: getterArguments, result: read.result, canThrow: false)
                             )
                             continue
                         }
-                    }
-
-                    if case let .loadGlobal(lgResult, sym) = instruction,
-                       let sema,
-                       let constant = constValue(for: sym, sema: sema)
-                    {
-                        loweredBody.append(.constValue(result: lgResult, value: constant))
-                        continue
-                    }
-
-                    if case let .loadGlobal(lgResult, sym) = instruction,
-                       computedPropertySymbols.contains(sym)
-                    {
-                        let getterSymbol = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: sym)
-                        if function.symbol != getterSymbol {
-                            loweredBody.append(
-                                .call(symbol: getterSymbol, callee: getterName, arguments: [], result: lgResult, canThrow: false)
-                            )
-                            continue
-                        }
-                    }
-
-                    if case let .loadGlobal(lgResult, sym) = instruction,
-                       let externalCallee = externalGlobalPropertyCallee(sym),
-                       let sema
-                    {
-                        let getterArguments = externalGlobalPropertyGetterArguments(
-                            for: sym, sema: sema, arena: module.arena, into: &loweredBody
-                        )
-                        loweredBody.append(
-                            .call(callee: externalCallee, arguments: getterArguments, result: lgResult, canThrow: false)
-                        )
-                        continue
-                    }
-                    if case let .constValue(cvResult, value) = instruction,
-                       case let .symbolRef(sym) = value,
-                       let sema,
-                       let constant = constValue(for: sym, sema: sema)
-                    {
-                        loweredBody.append(.constValue(result: cvResult, value: constant))
-                        continue
-                    }
-
-                    if case let .constValue(cvResult, value) = instruction,
-                       case let .symbolRef(sym) = value,
-                       computedPropertySymbols.contains(sym)
-                    {
-                        let getterSymbol = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: sym)
-                        if function.symbol != getterSymbol {
-                            loweredBody.append(
-                                .call(symbol: getterSymbol, callee: getterName, arguments: [], result: cvResult, canThrow: false)
-                            )
-                            continue
-                        }
-                    }
-
-                    if case let .constValue(cvResult, value) = instruction,
-                       case let .symbolRef(sym) = value,
-                       let externalCallee = externalGlobalPropertyCallee(sym),
-                       let sema
-                    {
-                        let getterArguments = externalGlobalPropertyGetterArguments(
-                            for: sym, sema: sema, arena: module.arena, into: &loweredBody
-                        )
-                        loweredBody.append(
-                            .call(callee: externalCallee, arguments: getterArguments, result: cvResult, canThrow: false)
-                        )
-                        continue
                     }
                     if case let .copy(from, to) = instruction,
                        let sema = ctx.sema
