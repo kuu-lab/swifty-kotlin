@@ -2805,6 +2805,16 @@ private fun caseEdgeNumberFormatExceptionCatch() {
 }
 
 private fun caseEdgeStringHOFFilter() {
+    fun filterStringNonlocal(): String {
+        "abc".filter { if (it == 'b') return "filter-return"; true }
+        return "missed"
+    }
+    fun filterNotStringNonlocal(): String {
+        "abc".filterNot { if (it == 'b') return "filterNot-return"; false }
+        return "missed"
+    }
+    println(filterStringNonlocal())
+    println(filterNotStringNonlocal())
     println("hello".filter { it == 'l' })
     println("hello".filter { it == 'z' })
     println("aaa".filter { it == 'a' })
