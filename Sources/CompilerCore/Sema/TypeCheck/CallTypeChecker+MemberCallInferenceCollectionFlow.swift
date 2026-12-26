@@ -130,7 +130,6 @@ extension CallTypeChecker {
         } else {
             request.sema.types.anyType
         }
-        let isFlowHOF = isFlowReceiver && request.knownNames.flowHOFNames.contains(request.calleeName)
         let receiverClassifier = ReceiverClassifier(sema: request.sema, interner: request.interner)
         let receiverClassification = receiverClassifier.classify(
             receiverID: request.receiverID,
@@ -397,14 +396,6 @@ extension CallTypeChecker {
         if flow.didReturnNil { return nil }
 
         if flow.didReturnNil { return nil }
-
-        if isFlowHOF,
-           let lambdaArg = request.args.first?.expr,
-           let lambdaExpr = request.ast.arena.expr(lambdaArg),
-           lambdaExpr.isLambdaOrCallableRef
-        {
-            request.sema.bindings.markCollectionHOFLambdaExpr(lambdaArg)
-        }
 
         // KSP-499 Stage 3: a real bundled/user Kotlin declaration for this
         // exact (Flow owner, member name, arity) takes priority over the

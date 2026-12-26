@@ -759,7 +759,6 @@ package struct KnownCompilerNames {
     let progressionFirstLastMemberNames: Set<InternedString>
     let instantValueSemanticsMemberNames: Set<InternedString>
     let collectionHOFNames: Set<InternedString>
-    let flowHOFNames: Set<InternedString>
     let mapCollectionHOFNames: Set<InternedString>
     let mutableListOnlyCollectionHOFNames: Set<InternedString>
     let sequenceExcludedCollectionHOFNames: Set<InternedString>
@@ -1668,9 +1667,6 @@ package struct KnownCompilerNames {
             "sortBy",
             "sortByDescending",
         ].map { interner.intern($0) })
-        flowHOFNames = Set([
-            "collect",
-        ].map { interner.intern($0) })
         mapCollectionHOFNames = Set([
             "contains",
             "maxBy",
@@ -1936,7 +1932,6 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         flowChainMemberNames = Set([
             "take",
-            "collect",
         ].map { interner.intern($0) })
         use = interner.intern("use")
         usePinned = interner.intern("usePinned")
