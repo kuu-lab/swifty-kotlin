@@ -18,6 +18,30 @@ struct RuntimeNativeConcurrentTopLevelTests {
     }
 
     @Test
+    func liveHandleCastsPreserveNilWrongKindAndFutureState() {
+        let wrongKind = registerRuntimeObject(RuntimeStringBox("not a worker or future"))
+        for handle in [0, wrongKind] {
+            #expect(kk_future_is_ready(handle) == 0)
+            #expect(kk_future_getState(handle) == 0)
+            #expect(__kk_native_concurrent_wait_worker_termination(handle) == 0)
+            #expect(kk_worker_process_queue(handle) == 0)
+            #expect(kk_worker_park(handle, 0, 0) == 0)
+            #expect(kk_worker_platform_thread_id(handle) == 0)
+            #expect(kk_worker_execute_after(handle, 0, 0, 0) == 0)
+        }
+
+        let future = kk_future_new()
+        #expect(kk_future_is_ready(future) == 0)
+        #expect(kk_future_getState(future) == 1)
+        _ = kk_future_complete(future, 42)
+        #expect(kk_future_is_ready(future) == 1)
+        #expect(kk_future_getState(future) == 2)
+        #expect(kk_future_consume(future) == 42)
+        #expect(kk_future_is_ready(future) == 1)
+        #expect(kk_future_getState(future) == 0)
+    }
+
+    @Test
     func consumeFutureBridgeIsOneShot() {
         let future = kk_future_new()
         _ = kk_future_complete(future, 42)
