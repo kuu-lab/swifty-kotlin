@@ -38,6 +38,12 @@ extension RuntimeSequenceTests {
         }
         #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
         #expect(thrown == 0)
+        for _ in 0..<2 {
+            #expect(kk_iterator_next(iterator, &thrown) == 0)
+            #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.NoSuchElementException")
+        }
+        #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(thrown == 0)
     }
 
     @Test(arguments: [false, true])
@@ -54,6 +60,12 @@ extension RuntimeSequenceTests {
             #expect(thrown == 0)
         }
         #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
+        #expect(thrown == 0)
+        for _ in 0..<2 {
+            #expect(kk_iterator_next(iterator, &thrown) == 0)
+            #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.NoSuchElementException")
+        }
         #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
         #expect(thrown == 0)
     }
