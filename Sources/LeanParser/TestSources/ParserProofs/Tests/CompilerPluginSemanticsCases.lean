@@ -1,4 +1,5 @@
 import ParserProofs.CompilerPluginsCore
+import ParserProofs.Runtime.ParcelRuntime
 import ParserProofs.ComposePlans
 import ParserProofs.Runtime.CompilerPluginsCoreRuntime
 import ParserProofs.Runtime.DescriptionTransport
@@ -159,4 +160,36 @@ example : spScan [⟨true, 5, []⟩, ⟨true, 6, [[34, 97, 34]]⟩, ⟨true, 7, 
     [⟨5, none⟩, ⟨6, some [97]⟩, ⟨7, none⟩] := by decide
 
 end ParserProofs.Tests
+end
+
+
+section
+
+/-! ## ParcelizeEligibility byte transport -/
+
+namespace ParserProofs.Tests.ParcelizeEligibilityWire
+
+open ParserProofs.Runtime.ParcelizeEligibility
+open ParserProofs.Runtime.DescriptionTransport (pushStringFrame pushU64LE)
+
+private def nodeBytes (fq simple : String) (edges : List Nat) : ByteArray :=
+  edges.foldl pushU64LE (pushU64LE (pushStringFrame (pushStringFrame ByteArray.empty fq) simple) edges.length)
+
+private def graphBytes (kind inner origin : Nat) (nodes : List ByteArray) : ByteArray :=
+  nodes.foldl (· ++ ·) (pushU64LE (pushU64LE (pushU64LE (pushU64LE ByteArray.empty kind) inner) origin) nodes.length)
+
+private def validGraph : ByteArray :=
+  graphBytes 1 0 0 [nodeBytes "Example" "Example" [1], nodeBytes "android.os.Parcelable" "Parcelable" []]
+
+#guard (run ⟨validGraph⟩).words == #[1]
+#guard (run ⟨validGraph ++ ByteArray.mk #[0]⟩).words == #[0]
+#guard (run ⟨validGraph.extract 0 (validGraph.size - 1)⟩).words == #[0]
+#guard (run ⟨graphBytes 1 0 0 [nodeBytes "Example" "Example" []]⟩).words == #[484]
+#guard (run ⟨graphBytes 1 1 0 []⟩).words == #[486]
+#guard (run ⟨graphBytes 2 0 0 []⟩).words == #[485]
+#guard (run ⟨graphBytes 1 0 9 []⟩).words == #[0]
+#guard (run ⟨graphBytes 1 0 0 [pushU64LE ByteArray.empty 2 ++ ByteArray.mk #[0xFF, 0xFE]]⟩).words == #[0]
+
+end ParserProofs.Tests.ParcelizeEligibilityWire
+
 end
