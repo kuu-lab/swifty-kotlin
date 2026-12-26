@@ -19,6 +19,45 @@ struct KIRLabelRelocationLeanTests {
     }
 
     @Test
+    func labelExtractionAndEmitContextInitializersPreserveBoundarySemantics() {
+        let value = KIRExprID(rawValue: 0)
+        let cases: [(KIRInstruction, Int32?)] = [
+            (.label(12), 12),
+            (.jump(13), 13),
+            (.jump(KIRExternalLoopJump.marker(for: 14)), nil),
+            (.jumpIfEqual(lhs: value, rhs: value, target: 15), 15),
+            (.jumpIfNotNull(value: value, target: 16), 16),
+            (.beginNonLocalReturnScope(value: value, target: 17), 17),
+            (.returnValue(value), nil),
+            (.label(Int32.min), Int32.min),
+        ]
+        for (instruction, expected) in cases {
+            #expect(KIRLabelRelocation.maxLabelID(of: instruction) == expected)
+            #expect(KIRLabelRelocation.labelIDs(of: instruction) == (expected.map { [$0] } ?? []))
+        }
+        // Preserve the existing aggregate sentinel behavior, not Swift's
+        // optional maximum of a nonempty sequence.
+        #expect(KIRLabelRelocation.maxLabelID(in: [.label(Int32.min)]) == nil)
+        #expect(KIRLabelRelocation.maxLabelID(in: [.label(Int32.min), .label(-1)]) == -1)
+        #expect(KIRLabelRelocation.maxLabelID(in: [.jump(KIRExternalLoopJump.marker(for: 14))]) == nil)
+        let explicit = KIRLoweringEmitContext([.label(12), .jump(13)])
+        let literal: KIRLoweringEmitContext = [.label(12), .jump(13)]
+        let emptyLiteral: KIRLoweringEmitContext = []
+        for context in [explicit, literal] {
+            #expect(context.instructions == [.label(12), .jump(13)])
+            #expect(context.instructionLocations == [nil, nil])
+            #expect(context.currentSourceRange == nil)
+            #expect(context.maxLabelID == 13)
+        }
+        for context in [KIRLoweringEmitContext(), KIRLoweringEmitContext([]), emptyLiteral] {
+            #expect(context.instructions.isEmpty)
+            #expect(context.instructionLocations.isEmpty)
+            #expect(context.currentSourceRange == nil)
+            #expect(context.maxLabelID == nil)
+        }
+    }
+
+    @Test
     func everyTargetKindRoundTripsThroughTheRelocationRows() {
         let value = KIRExprID(rawValue: 0)
         let body: [KIRInstruction] = [

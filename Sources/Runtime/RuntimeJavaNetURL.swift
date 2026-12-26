@@ -37,13 +37,6 @@ private func javaNetURLConnection(_ raw: Int) -> RuntimeURLConnectionBox? {
     return tryCast(ptr, to: RuntimeURLConnectionBox.self)
 }
 
-private func javaNetURLString(_ raw: Int) -> String? {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: raw),
-          let surrogate = extractString(from: ptr)
-    else { return nil }
-    return KotlinStringSurrogateEncoding.unicodeString(surrogate)
-}
-
 private func javaNetFilePath(from spec: String) -> String? {
     guard spec.lowercased().hasPrefix("file:") else { return nil }
     var rest = String(spec.dropFirst(5))
@@ -173,12 +166,12 @@ func javaNetRequestHeaders(_ elements: [Int]) -> [(String, String)]? {
     let namePunctuation = Set("!#$%&'*+-.^_`|~".utf8)
     var headers: [(String, String)] = []
     for index in stride(from: 0, to: elements.count, by: 2) {
-        guard let name = javaNetURLString(elements[index]), !name.isEmpty,
+        guard let name = javaNetString(elements[index]), !name.isEmpty,
               name.utf8.allSatisfy({
                   (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0)
                       || namePunctuation.contains($0)
               }),
-              let value = javaNetURLString(elements[index + 1]),
+              let value = javaNetString(elements[index + 1]),
               value.utf8.allSatisfy({ $0 == 9 || ($0 >= 32 && $0 != 127) })
         else { return nil }
         headers.append((name, value))
@@ -189,7 +182,7 @@ func javaNetRequestHeaders(_ elements: [Int]) -> [(String, String)]? {
 @_cdecl("__kk_net_url_open_stream")
 public func __kk_net_url_open_stream(_ specRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let spec = javaNetURLString(specRaw) ?? ""
+        let spec = javaNetString(specRaw) ?? ""
         let box = RuntimeURLConnectionBox(spec: spec)
         guard javaNetPerformConnect(
             box, headers: [], followRedirects: true,
@@ -206,14 +199,14 @@ public func __kk_net_url_open_stream(_ specRaw: Int, _ outThrown: UnsafeMutableP
 
 @_cdecl("__kk_net_url_connection_new")
 public func __kk_net_url_connection_new(_ specRaw: Int) -> Int {
-    let spec = javaNetURLString(specRaw) ?? ""
+    let spec = javaNetString(specRaw) ?? ""
     return registerRuntimeObject(RuntimeURLConnectionBox(spec: spec))
 }
 
 @_cdecl("__kk_net_url_connection_set_method")
 public func __kk_net_url_connection_set_method(_ boxRaw: Int, _ methodRaw: Int) {
     guard let box = javaNetURLConnection(boxRaw) else { return }
-    box.method = javaNetURLString(methodRaw) ?? "GET"
+    box.method = javaNetString(methodRaw) ?? "GET"
 }
 
 @_cdecl("__kk_net_url_connection_set_do_output")
@@ -228,7 +221,7 @@ public func __kk_net_url_connection_connect(
 ) {
     runtimeThrowingBridge(outThrown) {
         guard let box = javaNetURLConnection(boxRaw) else { return }
-        guard javaNetURLString(headersRaw) == "" else {
+        guard javaNetString(headersRaw) == "" else {
             outThrown?.pointee = runtimeAllocateIOException(message: "URLConnection headers require a current runtime binding")
             return
         }
@@ -307,7 +300,7 @@ public func __kk_net_url_connection_body_text(_ boxRaw: Int) -> Int {
 @_cdecl("__kk_net_url_connection_header")
 public func __kk_net_url_connection_header(_ boxRaw: Int, _ nameRaw: Int) -> Int {
     guard let box = javaNetURLConnection(boxRaw) else { return runtimeNullSentinelInt }
-    let name = (javaNetURLString(nameRaw) ?? "").lowercased()
+    let name = (javaNetString(nameRaw) ?? "").lowercased()
     guard let value = box.headerFields.first(where: { $0.0.lowercased() == name })?.1.first else {
         return runtimeNullSentinelInt
     }
@@ -317,7 +310,7 @@ public func __kk_net_url_connection_header(_ boxRaw: Int, _ nameRaw: Int) -> Int
 @_cdecl("__kk_net_url_connection_header_long")
 public func __kk_net_url_connection_header_long(_ boxRaw: Int, _ nameRaw: Int) -> Int {
     guard let box = javaNetURLConnection(boxRaw) else { return 0 }
-    let name = (javaNetURLString(nameRaw) ?? "").lowercased()
+    let name = (javaNetString(nameRaw) ?? "").lowercased()
     guard let value = box.headerFields.first(where: { $0.0.lowercased() == name })?.1.first,
           let parsed = Int(value.trimmingCharacters(in: .whitespaces))
     else { return 0 }

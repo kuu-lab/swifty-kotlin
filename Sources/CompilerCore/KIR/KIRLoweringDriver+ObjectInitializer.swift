@@ -25,6 +25,26 @@ extension KIRLoweringDriver {
         return (flagSymbol, globalDeclID)
     }
 
+    func emitLazyInitFlagCheck(
+        _ flagSymbol: SymbolID, shared: KIRLoweringSharedContext,
+        body: inout KIRLoweringEmitContext
+    ) -> Int32 {
+        let sema = shared.sema
+        let arena = shared.arena
+        let boolType = sema.types.booleanType
+        let trueExpr = arena.appendExpr(.boolLiteral(true), type: boolType)
+        body.append(.constValue(result: trueExpr, value: .boolLiteral(true)))
+        let flagLoadExpr = arena.appendExpr(.symbolRef(flagSymbol), type: boolType)
+        body.append(.loadGlobal(result: flagLoadExpr, symbol: flagSymbol))
+        let alreadyInitializedLabel = ctx.makeLoopLabel()
+        body.append(.jumpIfEqual(lhs: flagLoadExpr, rhs: trueExpr, target: alreadyInitializedLabel))
+        // Set the flag before constructing entries or running the body so
+        // reentrant access from an init block sees an initialized singleton
+        // and does not recurse, even while its own state is still being set up.
+        body.append(.storeGlobal(value: trueExpr, symbol: flagSymbol))
+        return alreadyInitializedLabel
+    }
+
     func emitObjectLazyInitGuardIfNeeded(
         objectSymbol: SymbolID,
         arena: KIRArena,
@@ -547,18 +567,7 @@ extension KIRLoweringDriver {
         var body: KIRLoweringEmitContext = [.beginBlock]
         body.append(.loadGlobal(result: objectHandleExpr, symbol: objectSymbol))
 
-        let boolType = sema.types.booleanType
-        let trueExpr = arena.appendExpr(.boolLiteral(true), type: boolType)
-        body.append(.constValue(result: trueExpr, value: .boolLiteral(true)))
-        let flagLoadExpr = arena.appendExpr(.symbolRef(flagSymbol), type: boolType)
-        body.append(.loadGlobal(result: flagLoadExpr, symbol: flagSymbol))
-        let alreadyInitializedLabel = ctx.makeLoopLabel()
-        body.append(.jumpIfEqual(lhs: flagLoadExpr, rhs: trueExpr, target: alreadyInitializedLabel))
-        // Not yet initialized: set the flag *before* running the body so a
-        // reentrant access from within an `init` block (Kotlin allows a
-        // singleton's own init code to read its not-yet-fully-set-up state)
-        // sees "already initialized" and does not recurse.
-        body.append(.storeGlobal(value: trueExpr, symbol: flagSymbol))
+        let alreadyInitializedLabel = emitLazyInitFlagCheck(flagSymbol, shared: shared, body: &body)
 
         let companionBlockOwnerSymbol = sema.symbols.parentSymbolIfKnown(for: objectSymbol).flatMap { owner in
             sema.symbols.companionBlockObjectSymbol(for: owner, interner: interner) == objectSymbol ? owner : nil
@@ -725,7 +734,7 @@ extension KIRLoweringDriver {
         return selectedIndex.map { candidates[$0] }
     }
 
-    private func emitObjectBodyInitializers(
+    func emitObjectBodyInitializers(
         _ objectDecl: ObjectDecl,
         shared: KIRLoweringSharedContext,
         body: inout KIRLoweringEmitContext
@@ -758,20 +767,12 @@ extension KIRLoweringDriver {
                 let targetSymbol = sema.symbols.backingFieldSymbol(for: propertySymbol) ?? propertySymbol
                 // Initialization writes storage directly, without invoking a
                 // virtual getter or setter synthesized for this property.
+                // In particular, a companion initializer has no setter receiver.
                 body.append(.storeGlobal(value: initializerValue, symbol: targetSymbol))
             case let .initBlock(index):
                 guard index < objectDecl.initBlocks.count else { continue }
                 let initBlock = objectDecl.initBlocks[index]
-                switch initBlock {
-                case let .block(exprIDs, _):
-                    for exprID in exprIDs {
-                        _ = lowerExpr(exprID, shared: shared, emit: &body)
-                    }
-                case let .expr(exprID, _):
-                    _ = lowerExpr(exprID, shared: shared, emit: &body)
-                case .unit:
-                    break
-                }
+                emitInitBlock(initBlock, shared: shared, body: &body)
             }
         }
     }

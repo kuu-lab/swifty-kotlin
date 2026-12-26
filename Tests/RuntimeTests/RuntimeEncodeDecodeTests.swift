@@ -17,12 +17,28 @@ struct RuntimeEncodeDecodeTests {
         (6, [0xff, 0xfe, 0, 0, 0x41, 0, 0, 0], "A"),
         (7, [0, 0, 0xfe, 0xff, 0, 0, 0, 0x41], "A"),
         (8, [0, 0xf6, 1, 0], "😀"),
-        (7, [0, 0, 0xd8, 0], "\u{FFFD}"),
+        (7, [0, 0x11, 0, 0], "\u{FFFD}"),
         (8, [0x41, 0], "\u{FFFD}"),
     ])
     func testDecodeToStringUnicodeCharsets(sample: (Int, [Int], String)) {
         let result = __kk_bytearray_decodeToString_charset(makeListRaw(sample.1), sample.0)
         #expect(extractSwiftString(result) == sample.2)
+    }
+
+    @Test(arguments: [
+        (6, [0, 0, 0xd8, 0], [0xd800]),
+        (7, [0, 0, 0xd8, 0], [0xd800]),
+        (8, [0, 0xd8, 0, 0], [0xd800]),
+        (7, [0, 0, 0xdc, 0], [0xdc00]),
+        (7, [0, 0, 0xd8, 0, 0, 0, 0xdc, 0], [0xd800, 0xdc00]),
+        (8, [0, 0xd8, 0, 0, 0, 0xdc, 0, 0], [0xd800, 0xdc00]),
+        (7, [0, 0, 0xd8, 0, 0, 0, 0, 65], [0xd800, 65]),
+    ])
+    func utf32CharsetPreservesJDKSurrogateCodeUnits(sample: (Int, [Int], [Int])) {
+        let listResult = __kk_bytearray_decodeToString_charset(makeListRaw(sample.1), sample.0)
+        let arrayResult = __kk_bytearray_decodeToString_charset(makeArrayRaw(sample.1), sample.0)
+        #expect(runtimeStringUTF16CodeUnits(listResult).map(Int.init) == sample.2)
+        #expect(runtimeStringUTF16CodeUnits(arrayResult).map(Int.init) == sample.2)
     }
 
     // MARK: - Helpers
@@ -69,10 +85,13 @@ struct RuntimeEncodeDecodeTests {
         return registerRuntimeObject(box)
     }
 
-    private func expectMalformedInputException(_ thrown: Int) throws {
+    private func expectMalformedInputException(
+        _ thrown: Int,
+        expectedMessage: String = runtimeMalformedInputExceptionDefaultMessage
+    ) throws {
         let box = try #require(runtimeThrowableBox(from: thrown))
         #expect(box.exceptionFQName == "java.nio.charset.MalformedInputException")
-        #expect(box.message == runtimeMalformedInputExceptionDefaultMessage)
+        #expect(box.message == expectedMessage)
         #expect(runtimeThrowableBoxHasExactType(box, RuntimeMalformedInputExceptionBox.self))
         #expect(box.exceptionHierarchyFQNames.contains("kotlin.text.CharacterCodingException"))
         #expect(box.exceptionHierarchyFQNames.contains("kotlin.Exception"))
@@ -381,6 +400,48 @@ struct RuntimeEncodeDecodeTests {
     }
 
     @Test
+    func testStrictUtf8DecodePreservesBomCodeUnits() throws {
+        let valid: [([Int], Int, Int, [UInt16])] = [
+            ([], 0, 0, []),
+            ([0xef, 0xbb, 0xbf], 0, 3, [0xfeff]),
+            ([0xef, 0xbb, 0xbf, 65], 0, 4, [0xfeff, 65]),
+            ([65, 0xef, 0xbb, 0xbf, 66], 0, 5, [65, 0xfeff, 66]),
+            ([65, 0xef, 0xbb, 0xbf, 66], 1, 5, [0xfeff, 66]),
+            ([0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf], 0, 6, [0xfeff, 0xfeff]),
+            ([0xee, 0xa0, 0x80, 0xee, 0x80, 0x80, 0xf0, 0x9f, 0x98, 0x80],
+             0, 10, [0xe800, 0xe000, 0xd83d, 0xde00]),
+        ]
+        for (bytes, start, end, expected) in valid {
+            for raw in [makeListRaw(bytes), makeArrayRaw(bytes)] {
+                for strict in [0, 1] {
+                    var thrown = 0
+                    let range = __kk_bytearray_decodeToString_range_throw(raw, start, end, strict, &thrown)
+                    #expect(thrown == 0)
+                    #expect(runtimeStringUTF16CodeUnits(range) == expected, "bytes=\(bytes), strict=\(strict)")
+                    let cString = __kk_byteArray_toKString(raw, start, end, strict, &thrown)
+                    #expect(thrown == 0)
+                    #expect(runtimeStringUTF16CodeUnits(cString) == expected, "bytes=\(bytes), strict=\(strict)")
+                }
+            }
+        }
+
+        // JVM strict decoding reports the complete malformed subsequence length;
+        // Native CInterop retains its independent default diagnostic.
+        let malformed: [([Int], Int)] = [([0xef, 0xbb], 2), ([0xed, 0xa0, 0x80], 3), ([0xc3, 0x28], 1)]
+        for (bytes, malformedLength) in malformed {
+            let raw = makeArrayRaw(bytes)
+            var thrown = 0
+            _ = __kk_bytearray_decodeToString_range_throw(raw, 0, bytes.count, 1, &thrown)
+            try expectMalformedInputException(thrown, expectedMessage: "Input length = \(malformedLength)")
+            _ = __kk_byteArray_toKString(raw, 0, bytes.count, 1, &thrown)
+            try expectMalformedInputException(thrown)
+        }
+        var thrown = 0
+        _ = __kk_bytearray_decodeToString_range_throw(makeArrayRaw([65]), 0, 2, 1, &thrown)
+        #expect(thrown != 0)
+    }
+
+    @Test
     func testDecodeToStringRangeStrictMalformedUTF8Throws() throws {
         var thrown = 0
         let byteArray = makeListRaw([0xC3, 0x28])
@@ -393,6 +454,32 @@ struct RuntimeEncodeDecodeTests {
         var thrown = 0
         let byteArray = makeArrayRaw([0x61, Int(Int8(bitPattern: 0xE9)), 0x62])
         _ = __kk_byteArray_toKString(byteArray, 0, 3, 1, &thrown)
+        try expectMalformedInputException(thrown)
+    }
+
+    @Test
+    func defaultDecoderMatchesJDKMalformedSurrogatePrefixesAndKeepsCInteropPolicy() throws {
+        let array = makeArrayRaw([0xED, Int(Int8(bitPattern: 0xA0)), Int(Int8(bitPattern: 0x80))])
+        var thrown = 0
+        let result = __kk_bytearray_decodeToString_range_throw(array, 0, 3, 0, &thrown)
+        #expect(thrown == 0)
+        #expect(extractSwiftString(result) == "\u{FFFD}")
+        #expect(extractSwiftString(__kk_bytearray_decodeToString(array)) == "\u{FFFD}")
+        for length in [1, 2, 3] {
+            thrown = 0
+            let strict = __kk_bytearray_decodeToString_range_throw(array, 0, length, 1, &thrown)
+            let error = try #require(runtimeThrowableBox(from: thrown))
+            #expect(runtimeThrowableBoxHasExactType(error, RuntimeMalformedInputExceptionBox.self))
+            #expect(error.message == "Input length = \(length)")
+            #expect(extractSwiftString(strict) == "")
+        }
+        // Kotlin/Native CInterop keeps Swift maximal-subpart replacement,
+        // including its existing strict malformed-input diagnostic.
+        thrown = 0
+        let cinterop = __kk_byteArray_toKString(array, 0, 3, 0, &thrown)
+        #expect(thrown == 0)
+        #expect(extractSwiftString(cinterop) == "\u{FFFD}\u{FFFD}\u{FFFD}")
+        _ = __kk_byteArray_toKString(array, 0, 3, 1, &thrown)
         try expectMalformedInputException(thrown)
     }
 
