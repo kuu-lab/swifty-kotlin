@@ -337,9 +337,6 @@ struct StdlibSurfaceSpecTests {
             // Map and Set HOFs are source-backed and intentionally have no
             // runtime surface-spec entries.
             // `intersect` is a Collection/Iterable operation, not a Sequence one.
-            sequence("filter", 1),
-            sequence("flatMap", 1),
-            sequence("flatMapIndexed", 1),
             sequence("plus", 1),
             sequence("plusElement", 1),
             sequence("contains", 1),
@@ -352,7 +349,6 @@ struct StdlibSurfaceSpecTests {
             sequence("elementAt", 1),
             sequence("elementAtOrElse", 2),
             sequence("none", 0),
-            sequence("none", 1),
             sequence("first", 0),
             sequence("firstOrNull", 0),
             sequence("minOrNull", 0),

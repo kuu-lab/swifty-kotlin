@@ -114,23 +114,9 @@ extension ExprTypeChecker {
             return nil
         }
 
-        let dispatchReceiverSymbol: SymbolID?
-        if let dispatchOwner = sema.symbols.memberExtensionOwnerSymbol(for: chosen) {
-            let dispatchReceiver = ctx.implicitReceiverMemberLookupEntries().first { entry in
-                driver.helpers.allNominalSymbols(
-                    of: entry.type,
-                    types: sema.types,
-                    symbols: sema.symbols
-                ).contains(dispatchOwner)
-            }
-            sema.bindings.markImplicitReceiverMember(exprID, name: operatorNames[0])
-            dispatchReceiverSymbol = dispatchReceiver?.symbol
-            if let symbol = dispatchReceiverSymbol {
-                sema.bindings.markImplicitReceiverOuterReceiver(exprID, symbol: symbol)
-            }
-        } else {
-            dispatchReceiverSymbol = nil
-        }
+        let dispatchReceiverSymbol = bindCompoundMemberExtensionDispatchReceiver(
+            exprID: exprID, chosen: chosen, operatorName: operatorNames[0], ctx: ctx
+        )
 
         let returnType: TypeID
         if bindCall {
@@ -189,6 +175,31 @@ extension ExprTypeChecker {
         return sema.types.unitType
     }
 
+    private func bindCompoundMemberExtensionDispatchReceiver(
+        exprID: ExprID,
+        chosen: SymbolID,
+        operatorName: @autoclosure () -> InternedString,
+        ctx: TypeInferenceContext
+    ) -> SymbolID? {
+        let sema = ctx.sema
+        guard let dispatchOwner = sema.symbols.memberExtensionOwnerSymbol(for: chosen) else {
+            return nil
+        }
+        let dispatchReceiver = ctx.implicitReceiverMemberLookupEntries().first { entry in
+            driver.helpers.allNominalSymbols(
+                of: entry.type,
+                types: sema.types,
+                symbols: sema.symbols
+            ).contains(dispatchOwner)
+        }
+        sema.bindings.markImplicitReceiverMember(exprID, name: operatorName())
+        let dispatchReceiverSymbol = dispatchReceiver?.symbol
+        if let symbol = dispatchReceiverSymbol {
+            sema.bindings.markImplicitReceiverOuterReceiver(exprID, symbol: symbol)
+        }
+        return dispatchReceiverSymbol
+    }
+
     private func resolveIncrementDecrementOperator(
         exprID: ExprID,
         op: CompoundAssignOp,
@@ -240,23 +251,9 @@ extension ExprTypeChecker {
             return .noViableOverload
         }
 
-        let dispatchReceiverSymbol: SymbolID?
-        if let dispatchOwner = sema.symbols.memberExtensionOwnerSymbol(for: chosen) {
-            let dispatchReceiver = ctx.implicitReceiverMemberLookupEntries().first { entry in
-                driver.helpers.allNominalSymbols(
-                    of: entry.type,
-                    types: sema.types,
-                    symbols: sema.symbols
-                ).contains(dispatchOwner)
-            }
-            sema.bindings.markImplicitReceiverMember(exprID, name: operatorName)
-            dispatchReceiverSymbol = dispatchReceiver?.symbol
-            if let symbol = dispatchReceiverSymbol {
-                sema.bindings.markImplicitReceiverOuterReceiver(exprID, symbol: symbol)
-            }
-        } else {
-            dispatchReceiverSymbol = nil
-        }
+        let dispatchReceiverSymbol = bindCompoundMemberExtensionDispatchReceiver(
+            exprID: exprID, chosen: chosen, operatorName: operatorName, ctx: ctx
+        )
 
         let returnType = driver.callChecker.bindCallAndResolveReturnType(
             exprID,
@@ -505,6 +502,111 @@ extension ExprTypeChecker {
         return isMutable && initializer != nil && !isDelegated
     }
 
+    private func inferPropertyCompoundAssignmentOperators(
+        _ id: ExprID,
+        op: CompoundAssignOp,
+        name: InternedString,
+        propType: TypeID,
+        valueType: TypeID,
+        setter: SymbolID,
+        deprecationTarget: SymbolID,
+        isMutable: Bool,
+        range: SourceRange,
+        ctx: TypeInferenceContext,
+        locals: LocalBindings
+    ) -> TypeID? {
+        let sema = ctx.sema
+        let interner = ctx.interner
+        if let resolvedType = inferIncrementDecrementIfNeeded(
+            exprID: id,
+            op: op,
+            receiverType: propType,
+            assignmentType: propType,
+            isMutable: isMutable,
+            range: range,
+            locals: locals,
+            ctx: ctx
+        ) {
+            if isMutable, !checkPropertySetterAccessibility(propertyID: setter, name: name, range: range, ctx: ctx) {
+                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+            }
+            if isMutable, !checkPropertySetterDeprecation(propertyID: deprecationTarget, range: range, ctx: ctx) {
+                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+            }
+            return resolvedType.expressionType
+        }
+
+        if let resolvedType = bindCompoundAssignmentOperatorCall(
+            exprID: id,
+            op: op,
+            receiverType: propType,
+            valueType: valueType,
+            range: range,
+            locals: locals,
+            ctx: ctx,
+            requireUnitReturn: true
+        ) {
+            if isMutable,
+               isPropertySetterAccessible(propertyID: setter, ctx: ctx),
+               let binaryFallback = bindCompoundAssignmentOperatorCall(
+                   exprID: id,
+                   op: op,
+                   receiverType: propType,
+                   valueType: valueType,
+                   range: range,
+                   locals: locals,
+                   ctx: ctx,
+                   requireUnitReturn: false,
+                   emitDiagnostics: false,
+                   bindCall: false
+               ),
+               binaryFallback != sema.types.errorType
+            {
+                ctx.sema.diagnostics.error(
+                    "KSWIFTK-SEMA-0302",
+                    "Assignment operator is ambiguous because both '\(interner.resolve(operatorFunctionNames(for: op, interner: interner)[0]))' and the corresponding binary operator are applicable.",
+                    range: range
+                )
+                sema.bindings.bindExprType(id, type: sema.types.errorType)
+                return sema.types.errorType
+            }
+            return resolvedType
+        }
+
+        if isMutable, !checkPropertySetterAccessibility(propertyID: setter, name: name, range: range, ctx: ctx) {
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+        }
+        if isMutable, !checkPropertySetterDeprecation(propertyID: deprecationTarget, range: range, ctx: ctx) {
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+        }
+
+        if let resolvedType = bindCompoundAssignmentOperatorCall(
+            exprID: id,
+            op: op,
+            receiverType: propType,
+            valueType: valueType,
+            range: range,
+            locals: locals,
+            ctx: ctx,
+            requireUnitReturn: false
+        ) {
+            if resolvedType == sema.types.errorType || !isMutable {
+                if !isMutable, resolvedType != sema.types.errorType {
+                    ctx.sema.diagnostics.error(
+                        "KSWIFTK-SEMA-0014",
+                        "Val cannot be reassigned.",
+                        range: range
+                    )
+                }
+                return resolvedType == sema.types.errorType ? resolvedType : sema.types.errorType
+            }
+            sema.bindings.bindExprType(id, type: sema.types.unitType)
+            return sema.types.unitType
+        }
+
+        return nil
+    }
+
     func inferCompoundAssignExpr(
         _ id: ExprID,
         op: CompoundAssignOp,
@@ -705,88 +807,12 @@ extension ExprTypeChecker {
             if let cachedValue = ctx.ast.arena.incrementDecrementCachedValue(for: id) {
                 _ = driver.inferExpr(cachedValue, ctx: ctx, locals: &locals, expectedType: propType)
             }
-            if let resolvedType = inferIncrementDecrementIfNeeded(
-                exprID: id,
-                op: op,
-                receiverType: propType,
-                assignmentType: propType,
-                isMutable: isMutable,
-                range: range,
-                locals: locals,
-                ctx: ctx
+            if let resolvedType = inferPropertyCompoundAssignmentOperators(
+                id, op: op, name: name, propType: propType, valueType: valueType,
+                setter: propSymbol.id, deprecationTarget: propSymbol.id, isMutable: isMutable,
+                range: range, ctx: ctx, locals: locals
             ) {
-                if isMutable, !checkPropertySetterAccessibility(propertyID: propSymbol.id, name: name, range: range, ctx: ctx) {
-                    return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-                }
-                if isMutable, !checkPropertySetterDeprecation(propertyID: propSymbol.id, range: range, ctx: ctx) {
-                    return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-                }
-                return resolvedType.expressionType
-            }
-            if let resolvedType = bindCompoundAssignmentOperatorCall(
-                exprID: id,
-                op: op,
-                receiverType: propType,
-                valueType: valueType,
-                range: range,
-                locals: locals,
-                ctx: ctx,
-                requireUnitReturn: true
-            ) {
-                if isMutable,
-                   isPropertySetterAccessible(propertyID: propSymbol.id, ctx: ctx),
-                   let binaryFallback = bindCompoundAssignmentOperatorCall(
-                       exprID: id,
-                       op: op,
-                       receiverType: propType,
-                       valueType: valueType,
-                       range: range,
-                       locals: locals,
-                       ctx: ctx,
-                       requireUnitReturn: false,
-                       emitDiagnostics: false,
-                       bindCall: false
-                   ),
-                   binaryFallback != sema.types.errorType
-                {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0302",
-                        "Assignment operator is ambiguous because both '\(interner.resolve(operatorFunctionNames(for: op, interner: interner)[0]))' and the corresponding binary operator are applicable.",
-                        range: range
-                    )
-                    sema.bindings.bindExprType(id, type: sema.types.errorType)
-                    return sema.types.errorType
-                }
                 return resolvedType
-            }
-            if isMutable, !checkPropertySetterAccessibility(propertyID: propSymbol.id, name: name, range: range, ctx: ctx) {
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            if isMutable, !checkPropertySetterDeprecation(propertyID: propSymbol.id, range: range, ctx: ctx) {
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            if let resolvedType = bindCompoundAssignmentOperatorCall(
-                exprID: id,
-                op: op,
-                receiverType: propType,
-                valueType: valueType,
-                range: range,
-                locals: locals,
-                ctx: ctx,
-                requireUnitReturn: false
-            ) {
-                if resolvedType == sema.types.errorType || !isMutable {
-                    if !isMutable, resolvedType != sema.types.errorType {
-                        ctx.sema.diagnostics.error(
-                            "KSWIFTK-SEMA-0014",
-                            "Val cannot be reassigned.",
-                            range: range
-                        )
-                    }
-                    return resolvedType == sema.types.errorType ? resolvedType : sema.types.errorType
-                }
-                sema.bindings.bindExprType(id, type: sema.types.unitType)
-                return sema.types.unitType
             }
             if !isMutable {
                 ctx.sema.diagnostics.error(
@@ -801,27 +827,10 @@ extension ExprTypeChecker {
             ) else {
                 return sema.types.errorType
             }
-            let resultType: TypeID = switch underlyingOp {
-            case .add:
-                if sema.types.makeNonNullable(propType) == stringType || valueType == stringType {
-                    stringType
-                } else if propType == charType, valueType == intType {
-                    charType
-                } else {
-                    intType
-                }
-            case .subtract:
-                if propType == charType, valueType == intType {
-                    charType
-                } else {
-                    intType
-                }
-            case .multiply, .divide, .modulo:
-                intType
-            default:
-                propType
+            if case .add = underlyingOp {
+                // Preserve type interning performed by the old discarded result computation.
+                _ = sema.types.makeNonNullable(propType)
             }
-            _ = resultType
             sema.bindings.bindExprType(id, type: sema.types.unitType)
             return sema.types.unitType
         }
@@ -1030,91 +1039,12 @@ extension ExprTypeChecker {
             _ = driver.inferExpr(cachedValue, ctx: ctx, locals: &locals, expectedType: propType)
         }
 
-        if let resolvedType = inferIncrementDecrementIfNeeded(
-            exprID: id,
-            op: op,
-            receiverType: propType,
-            assignmentType: propType,
-            isMutable: isMutable,
-            range: range,
-            locals: locals,
-            ctx: ctx
+        if let resolvedType = inferPropertyCompoundAssignmentOperators(
+            id, op: op, name: calleeName, propType: propType, valueType: valueType,
+            setter: writeSymbol, deprecationTarget: propResult.symbol, isMutable: isMutable,
+            range: range, ctx: ctx, locals: locals
         ) {
-            if isMutable, !checkPropertySetterAccessibility(propertyID: writeSymbol, name: calleeName, range: range, ctx: ctx) {
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            if isMutable, !checkPropertySetterDeprecation(propertyID: propResult.symbol, range: range, ctx: ctx) {
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-            }
-            return resolvedType.expressionType
-        }
-
-        if let resolvedType = bindCompoundAssignmentOperatorCall(
-            exprID: id,
-            op: op,
-            receiverType: propType,
-            valueType: valueType,
-            range: range,
-            locals: locals,
-            ctx: ctx,
-            requireUnitReturn: true
-        ) {
-            if isMutable,
-               isPropertySetterAccessible(propertyID: writeSymbol, ctx: ctx),
-               let binaryFallback = bindCompoundAssignmentOperatorCall(
-                   exprID: id,
-                   op: op,
-                   receiverType: propType,
-                   valueType: valueType,
-                   range: range,
-                   locals: locals,
-                   ctx: ctx,
-                   requireUnitReturn: false,
-                   emitDiagnostics: false,
-                   bindCall: false
-               ),
-               binaryFallback != sema.types.errorType
-            {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0302",
-                    "Assignment operator is ambiguous because both '\(interner.resolve(operatorFunctionNames(for: op, interner: interner)[0]))' and the corresponding binary operator are applicable.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
-            }
             return resolvedType
-        }
-
-        if isMutable, !checkPropertySetterAccessibility(propertyID: writeSymbol, name: calleeName, range: range, ctx: ctx) {
-            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-        }
-        if isMutable, !checkPropertySetterDeprecation(propertyID: propResult.symbol, range: range, ctx: ctx) {
-            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
-        }
-
-        if let resolvedType = bindCompoundAssignmentOperatorCall(
-            exprID: id,
-            op: op,
-            receiverType: propType,
-            valueType: valueType,
-            range: range,
-            locals: locals,
-            ctx: ctx,
-            requireUnitReturn: false
-        ) {
-            if resolvedType == sema.types.errorType || !isMutable {
-                if !isMutable, resolvedType != sema.types.errorType {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0014",
-                        "Val cannot be reassigned.",
-                        range: range
-                    )
-                }
-                return resolvedType == sema.types.errorType ? resolvedType : sema.types.errorType
-            }
-            sema.bindings.bindExprType(id, type: sema.types.unitType)
-            return sema.types.unitType
         }
 
         let underlyingOp = driver.helpers.compoundAssignToBinaryOp(op)

@@ -242,6 +242,18 @@ struct PrimitiveBitFunctionTypeTests {
     }
 
     @Test
+    func longBitwiseLiteralArgumentsUseOrdinaryParameterContext() throws {
+        let context = try semaContext(from: """
+        fun Long.and(other: Int): String = "scoped"
+        fun named(value: Long): Long = value.and(other = 1)
+        fun infixLiteral(value: Long): Long = value or 4294967296
+        fun safe(value: Long?): Long? = value?.xor(other = -1)
+        fun typed(value: Long, operand: Int): String = value.and(other = operand)
+        """, includeStdlib: false)
+        #expect(!context.diagnostics.hasError)
+    }
+
+    @Test
     func testUnsignedRotationsPreserveReceiverType() throws {
         let source = """
         fun probe(ui: UInt, ul: ULong, count: Int) {

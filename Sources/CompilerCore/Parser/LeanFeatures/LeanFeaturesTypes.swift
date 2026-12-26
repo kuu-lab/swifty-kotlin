@@ -53,61 +53,43 @@ extension LeanParser {
         }
     }
 
-    private typealias TypeArgumentSubstitution = @convention(c) (UnsafePointer<UInt8>?, Int) -> UInt8
-
-    private static let typeArgumentSubstitutionEntry = featureSymbol(
-        "kswiftk_lean_type_argument_substitution_projection", as: TypeArgumentSubstitution.self
-    )
-
     static func typeArgumentSubstitutionProjection(_ chain: [UInt8]) -> TypeArgumentProjection {
-        guard let select = typeArgumentSubstitutionEntry else {
+        guard let result = runScan(TypeArgumentSubstitutionInput(bytes: chain)) else {
             preconditionFailure("Lean type argument substitution is unavailable")
         }
-        return chain.withUnsafeBufferPointer { tags in
-            guard let projection = TypeArgumentProjection(rawValue: select(tags.baseAddress, tags.count)) else {
-                preconditionFailure("Lean could not select a type argument projection")
-            }
-            return projection
+        guard let projection = TypeArgumentProjection(rawValue: result.projection) else {
+            preconditionFailure("Lean could not select a type argument projection")
         }
+        return projection
     }
 }
 
 extension LeanParser {
-    private static let typeSignatureEncodingEntry = featureSymbol(
-        "kswiftk_lean_parser_type_signature_encoding", as: LeanBatchCall.EntryPoint.self
-    )
-
-    private typealias TypeSignatureValueClassPolicy = @convention(c) (UInt8, UInt8, UInt8) -> UInt8
-
-    private static let typeSignatureValueClassPolicyEntry = featureSymbol(
-        "kswiftk_lean_parser_type_signature_value_class_policy", as: TypeSignatureValueClassPolicy.self
-    )
+    private static let typeSignaturePolicy = TypeSignaturePolicyScalar(resolve: resolveFeatureSymbol)
 
     static func typeSignatureUsesValueClassUnderlyingType(
         nullabilityTag: UInt8, unboxValueClasses: Bool, preservePlatformNullability: Bool
     ) -> Bool? {
-        switch typeSignatureValueClassPolicyEntry?(
-            nullabilityTag, unboxValueClasses ? 1 : 0, preservePlatformNullability ? 1 : 0
-        ) {
-        case 0: false
-        case 1: true
-        default: nil
-        }
+        guard let result = typeSignaturePolicy?.call(TypeSignaturePolicyInput(
+            nullabilityTag: nullabilityTag,
+            unbox: unboxValueClasses,
+            preservePlatform: preservePlatformNullability
+        )), result.valid else { return nil }
+        return result.useUnderlying
     }
 
     static func typeSignatureEncoding(_ input: [UInt64]) -> String? {
-        var capacity = max(16, input.count)
-        while true {
-            switch LeanBatchCall.invoke(typeSignatureEncodingEntry, input: input, outputCapacity: capacity) {
-            case let .success(output):
-                return String(decoding: output.map(UInt8.init), as: UTF8.self)
-            case .failure(.outputTooSmall):
-                guard capacity <= Int.max / 2 else { return nil }
-                capacity *= 2
-            case .failure:
-                return nil
-            }
+        // Signature bytes are packed in eight-byte words. Additional framing
+        // space covers per-operation tags, punctuation and decimal IDs/counts.
+        guard let result = runScan(TypeSignatureEncodeInput(words: input), capacityBoost: input.count),
+              result.valid,
+              let count = Int(exactly: result.byteCount),
+              result.packedBytes.count == count / 8 + (count % 8 == 0 ? 0 : 1)
+        else { return nil }
+        let bytes = (0 ..< count).map { index in
+            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
         }
+        return String(decoding: bytes, as: UTF8.self)
     }
 }
 
@@ -160,10 +142,6 @@ extension LeanParser {
         let reifiedIndices: Set<Int>
     }
 
-    private static let typeAliasConstructorPlanEntry = featureSymbol(
-        "kswiftk_lean_parser_type_alias_constructor_plan", as: WordPlan.self
-    )
-
     static func typeAliasConstructorPlan(
         classCount: Int,
         parameterCount: Int,
@@ -172,27 +150,21 @@ extension LeanParser {
         reifiedIndices: Set<Int>
     ) -> AliasConstructorPlan? {
         guard let classCount = UInt64(exactly: classCount) else { return nil }
-        let entry = requireLeanResult(typeAliasConstructorPlanEntry)
+
         var input = [classCount, UInt64(parameterCount), UInt64(ownerArguments.count), UInt64(aliasSymbols.count)]
         input.append(contentsOf: ownerArguments.map(\.word))
         input.append(contentsOf: aliasSymbols.map { UInt64(UInt32(bitPattern: $0.rawValue)) })
         input.append(contentsOf: reifiedIndices.compactMap(UInt64.init(exactly:)))
-        var output = [UInt64](repeating: 0, count: 2 + parameterCount + reifiedIndices.count)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        if written == 1, output[0] == 0 { return nil }
-        let constructorStart = 2 + ownerArguments.count
-        precondition(written >= UInt64(constructorStart) && written <= UInt64(output.count) && output[0] == 1,
-                     "Invalid Lean type alias constructor plan")
-        precondition(output[1] <= written - UInt64(constructorStart), "Invalid Lean constructor parameter count")
-        let reifiedStart = constructorStart + Int(output[1])
+        let result = requireLeanResult(runScan(TypeAliasConstructorPlanFFIInput(words: input)))
+        if !result.valid { return nil }
+        precondition(classCount <= UInt64(parameterCount)
+            && result.constructorCount == UInt64(parameterCount) - classCount
+            && result.words.count >= ownerArguments.count,
+            "Invalid Lean type alias constructor plan")
         return AliasConstructorPlan(
-            aliasBoundTargets: output[2 ..< constructorStart].map { $0 == UInt64.max ? nil : Int($0) },
-            constructorIndices: output[constructorStart ..< reifiedStart].map(Int.init),
-            reifiedIndices: Set(output[reifiedStart ..< Int(written)].map(Int.init))
+            aliasBoundTargets: result.words.prefix(ownerArguments.count).map { $0 == UInt64.max ? nil : Int($0) },
+            constructorIndices: Array(Int(classCount) ..< parameterCount),
+            reifiedIndices: Set(result.words.dropFirst(ownerArguments.count).map(Int.init))
         )
     }
 }
@@ -220,6 +192,38 @@ extension LeanParser {
         init(loadNode: @escaping (TypeID) -> TypeVariableNode) {
             self.loadNode = loadNode
         }
+    }
+
+    // A terminal root has five possible input shapes. Populate the immutable
+    // table through the same Lean graph search rather than reproduce its
+    // mapped/captured rule in Swift. Nonterminal searches retain their original
+    // graph transport and never consult the table.
+    private static let typeVariableTerminalDecisions: [Bool]? = {
+        let root = TypeID(rawValue: 0)
+        let nodes: [TypeVariableNode] = (0 ..< 4).map { bits in
+            .parameter(isMapped: bits & 1 != 0, isCaptured: bits & 2 != 0)
+        } + [.children([])]
+        var decisions: [Bool] = []
+        for node in nodes {
+            guard let matches = containsTypeVariable(root: root, loadNode: { _ in node }) else { return nil }
+            decisions.append(matches)
+        }
+        return decisions
+    }()
+
+    static func containsTerminalTypeVariable(root: TypeID, node: TypeVariableNode) -> Bool? {
+        let index: Int
+        switch node {
+        case let .parameter(isMapped, isCaptured):
+            index = (isMapped ? 1 : 0) | (isCaptured ? 2 : 0)
+        case let .children(children):
+            precondition(children.isEmpty, "Expected a terminal type variable node")
+            index = 4
+        }
+        if let decisions = typeVariableTerminalDecisions { return decisions[index] }
+        // If initialization failed, retain the original search and its failure
+        // semantics instead of permanently memoizing an unavailable binding.
+        return containsTypeVariable(root: root, loadNode: { _ in node })
     }
 
     static func containsTypeVariable(
@@ -525,32 +529,19 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias EmitProjectedReceiverVariance = @convention(c) (
-        UnsafeMutableRawPointer, UnsafePointer<CChar>
-    ) -> Void
+    private static let projectedReceiverVarianceSizeBinding = ProjectedReceiverVarianceSizeScalar(resolve: resolveFeatureSymbol)
 
-    private typealias LoadProjectedReceiverVariance = @convention(c) (
-        UnsafeMutableRawPointer, EmitProjectedReceiverVariance
-    ) -> Void
-
-    private static let projectedReceiverVarianceEntry = featureSymbol(
-        "kswiftk_lean_parser_projected_receiver_variance",
-        as: LoadProjectedReceiverVariance.self
-    )
-
-    // Like bindings, both caches are process-lifetime. In particular a failed
-    // lookup or a malformed policy remains unavailable, and the borrowed C
-    // string is copied and decoded before the callback returns.
+    // Cache success or failure for the process lifetime, as with generated bindings.
     private static let cachedProjectedReceiverVariance: ProjectedReceiverVariancePolicy? = {
-        guard let load = projectedReceiverVarianceEntry else { return nil }
-        var policy: ProjectedReceiverVariancePolicy?
-        withUnsafeMutablePointer(to: &policy) { state in
-            load(state) { state, rules in
-                state.assumingMemoryBound(to: ProjectedReceiverVariancePolicy?.self).pointee =
-                    ProjectedReceiverVariancePolicy(serialized: String(cString: rules))
-            }
-        }
-        return policy
+        guard let size = projectedReceiverVarianceSizeBinding?.call(
+            ProjectedReceiverVarianceSizeInput(limit: UInt64(Int32.max))
+        ), size.count > 0, let count = Int(exactly: size.count),
+            let result = runScan(ProjectedReceiverVarianceInput(expectedCount: UInt64(count)), capacityBoost: count),
+            result.bytes.count == count
+        else { return nil }
+        let bytes = result.bytes.compactMap(UInt8.init(exactly:))
+        guard bytes.count == count, let serialized = String(bytes: bytes, encoding: .utf8) else { return nil }
+        return ProjectedReceiverVariancePolicy(serialized: serialized)
     }()
 
     static func projectedReceiverVariancePolicy() -> ProjectedReceiverVariancePolicy? {
@@ -559,10 +550,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let liftedTypeArgumentSubstitutionEntry = featureSymbol(
-        "kswiftk_lean_batch_lifted_type_argument_substitution", as: LeanBatchCall.EntryPoint.self
-    )
-
     static func liftedTypeArgumentSubstitution(
         variables: [TypeVarID?],
         arguments: [TypeArg]
@@ -578,11 +565,11 @@ extension LeanParser {
             case .star: 3 << 32
             }
         }
-        guard case let .success(output) = LeanBatchCall.invoke(
-            liftedTypeArgumentSubstitutionEntry,
-            input: [UInt64(variables.count)] + variableWords + argumentWords,
-            outputCapacity: 2 * min(variables.count, arguments.count)
-        ), output.count.isMultiple(of: 2) else { return nil }
+        guard let result = runScan(LiftedTypeArgumentSubstitutionFFIInput(
+            words: [UInt64(variables.count)] + variableWords + argumentWords
+        )), result.valid, result.pairs.count.isMultiple(of: 2),
+            result.pairs.count <= 2 * min(variables.count, arguments.count) else { return nil }
+        let output = result.pairs
 
         var substitution: [TypeVarID: TypeID] = [:]
         for index in stride(from: 0, to: output.count, by: 2) {
@@ -977,26 +964,11 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias ExpectActualTypeShapeMatcher = @convention(c) (
-        UnsafePointer<UInt64>?, Int
-    ) -> UInt8
-
-    private static let expectActualTypeShapeEntry = featureSymbol(
-        "kswiftk_lean_parser_match_expect_actual_type_shape", as: ExpectActualTypeShapeMatcher.self
-    )
-
     static func matchExpectActualTypeShape(words: [UInt64]) -> Bool {
-        guard let match = expectActualTypeShapeEntry else {
+        guard let result = runScan(ExpectActualTypeShapeInput(words: words)) else {
             preconditionFailure("Lean expect/actual type shape matching is unavailable")
         }
-        let result = words.withUnsafeBufferPointer { buffer in
-            match(buffer.baseAddress, buffer.count)
-        }
-        switch result {
-        case 0: return false
-        case 1: return true
-        default: preconditionFailure("Lean returned an invalid expect/actual type shape decision")
-        }
+        return result.matched
     }
 }
 

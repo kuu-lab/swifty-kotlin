@@ -1,4 +1,5 @@
 import ParserProofs.JVMNumeric
+import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
@@ -58,9 +59,8 @@ theorem spreadNeverSelected (callee companion : String) (calleeParts companionPa
   cases origin <;> cases argumentCount <;> simp [select]
   all_goals split <;> rfl
 
-@[export kswiftk_lean_jvm_select_bit_intrinsic]
-def run (callee : String) (calleeParts : USize) (origin receiver : UInt8)
-    (companion : String) (companionParts argumentCount : USize) (spread : Bool) : UInt8 :=
+private def selectCode (callee : String) (calleeParts : Nat) (origin receiver : UInt8)
+    (companion : String) (companionParts argumentCount : Nat) (spread : Bool) : UInt8 :=
   let origin := match origin with
     | 0 => Origin.synthetic
     | 1 => .bundledStdlib
@@ -71,7 +71,7 @@ def run (callee : String) (calleeParts : USize) (origin receiver : UInt8)
     | 1 => PrimitiveReceiver.float
     | 2 => .double
     | _ => .other
-  match select callee calleeParts.toNat origin receiver companion companionParts.toNat argumentCount.toNat spread with
+  match select callee calleeParts origin receiver companion companionParts argumentCount spread with
   | none => 0
   | some .floatToRawIntBits => 1
   | some .floatToIntBits => 2
@@ -79,6 +79,32 @@ def run (callee : String) (calleeParts : USize) (origin receiver : UInt8)
   | some .doubleToLongBits => 4
   | some .intBitsToFloat => 5
   | some .longBitsToDouble => 6
+
+structure Input where
+  bytes : ByteArray
+  calleeByteCount : UInt64
+  calleeParts : UInt64
+  origin : UInt8
+  receiver : UInt8
+  companionParts : UInt64
+  argumentCount : UInt64
+  spread : Bool
+
+structure Result where
+  tag : UInt8
+
+-- Concatenate the two UTF-8 spellings and carry an explicit byte boundary.
+-- Invalid UTF-8 cannot equal any intrinsic spelling; an empty representative
+-- preserves the old comparison outcome without constructing an invalid String.
+-- @describe word ParserProofs.Runtime.JVMBitIntrinsics.run
+def run (input : Input) : Result :=
+  let split := input.calleeByteCount.toNat
+  if split > input.bytes.size then ⟨255⟩
+  else
+    let callee := (String.fromUTF8? (input.bytes.extract 0 split)).getD ""
+    let companion := (String.fromUTF8? (input.bytes.extract split input.bytes.size)).getD ""
+    ⟨selectCode callee input.calleeParts.toNat input.origin input.receiver
+      companion input.companionParts.toNat input.argumentCount.toNat input.spread⟩
 
 end ParserProofs.Runtime.JVMBitIntrinsics
 
@@ -213,26 +239,20 @@ def readU32BE : List UInt8 → Option (Nat × List UInt8)
     some (b0.toNat * 16777216 + b1.toNat * 65536 + b2.toNat * 256 + b3.toNat, rest)
   | _ => none
 
+private def readComponent (bytes : List UInt8) : Option (List UInt8 × List UInt8) := do
+  let (size, rest) ← readU32BE bytes
+  if rest.length < size then none
+  else some (rest.take size, rest.drop size)
+
 /-- Read `count` length-prefixed components, returning them in order with
 the unconsumed tail. -/
 def readComponents (count : Nat) (bytes : List UInt8) : Option (List (List UInt8) × List UInt8) :=
-  match count with
-  | 0 => some ([], bytes)
-  | count + 1 => do
-    let (size, rest) ← readU32BE bytes
-    if rest.length < size then none
-    else
-      let component := rest.take size
-      do
-        let (components, tail) ← readComponents count (rest.drop size)
-        some (component :: components, tail)
-termination_by count
+  DescriptionTransport.readMany readComponent count bytes
 
 /-- Decode the frame into the receiver components and the member name. -/
 def decodeFrame (bytes : List UInt8) : Option (List (List UInt8) × List UInt8) := do
   let (count, rest) ← readU32BE bytes
-  let (components, member) ← readComponents count rest
-  some (components, member)
+  readComponents count rest
 
 def formTag : Form → UInt8
   | .int32 => 1

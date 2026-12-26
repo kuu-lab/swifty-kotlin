@@ -1,0 +1,46 @@
+//@ file RangeCoercion Int Long Double Float Byte Short UByte UShort UInt ULong
+//@ header
+package kotlin.ranges
+
+// MIGRATION-RANGE-003
+// coerceIn / coerceAtLeast / coerceAtMost migrated to Kotlin source for
+// Int, Long, Double, Float, Byte, Short, UByte, UShort, UInt, ULong.
+
+// KSP-641: Nullable bounds are treated as unbounded on their respective sides.
+public fun <T : Comparable<T>> T.coerceIn(minimumValue: T?, maximumValue: T?): T {
+    if (minimumValue != null && maximumValue != null && minimumValue > maximumValue) {
+        throw IllegalArgumentException("Cannot coerce value to an empty range: maximum $maximumValue is less than minimum $minimumValue.")
+    }
+    if (minimumValue != null && this < minimumValue) return minimumValue
+    if (maximumValue != null && this > maximumValue) return maximumValue
+    return this
+}
+
+// KSP-641: concrete Double/Float calls are lowered to the runtime range bridge,
+// which applies ClosedFloatingPointRange's empty-range and NaN semantics. The
+// range interface members remain compiler residuals until KSP-451, so this
+// source declaration is an intrinsic fallback for erased generic bodies.
+public fun <T : Comparable<T>> T.coerceIn(range: ClosedFloatingPointRange<T>): T {
+    return this
+}
+
+//@ body
+public fun {{T}}.coerceIn(minimumValue: {{T}}, maximumValue: {{T}}): {{T}} {
+    if (minimumValue > maximumValue) {
+        throw IllegalArgumentException("Cannot coerce value to an empty range: maximum $maximumValue is less than minimum $minimumValue.")
+    }
+    return if (this < minimumValue) minimumValue else if (this > maximumValue) maximumValue else this
+}
+
+public fun {{T}}.coerceAtLeast(minimumValue: {{T}}): {{T}} = if (this < minimumValue) minimumValue else this
+
+public fun {{T}}.coerceAtMost(maximumValue: {{T}}): {{T}} = if (this > maximumValue) maximumValue else this
+
+//@ only Int Long UInt ULong
+public fun {{T}}.coerceIn(range: {{T}}Range): {{T}} {
+    if (range.isEmpty()) {
+        throw IllegalArgumentException("Cannot coerce value to an empty range: maximum ${range.last} is less than minimum ${range.first}.")
+    }
+    return if (this < range.first) range.first else if (this > range.last) range.last else this
+}
+//@ end

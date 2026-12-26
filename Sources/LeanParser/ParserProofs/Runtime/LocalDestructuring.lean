@@ -5,7 +5,7 @@ and bareFullForm are fixed parameters. Output: opening/closing/initializerStart
 fixed with (name, property, binding) entry triples in the trailing array,
 or a zero status when the scan fails.
 -/
-import ParserProofs.LocalDestructuring
+import ParserProofs.LambdaAndDestructuring
 
 namespace ParserProofs.Runtime.LocalDestructuring
 
@@ -37,8 +37,7 @@ private def encodeIndex : Option Nat → UInt64
 -- @describe word
 def run (input : Input) : Result :=
   let tokens := input.words.toList.map fun w => decode w.toUInt32
-  let read := fun index =>
-    if index < tokens.length then tokens.getD index .other else decode 0
+  let read := fun index => tokens.getD index .other
   let stream : ParserProofs.LocalDestructuring.Input := ⟨tokens.length, read⟩
   match scan stream input.afterKeyword.toNat (input.bareFullForm != 0) with
   | none => ⟨0, 0, 0, 0, #[]⟩

@@ -1,0 +1,353 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+@Suite
+struct CallableReflectionParameterPlanTests {
+    @Test func parameterMetadataDoesNotReplaceLookalikeUserProperties() throws {
+        let ctx = try kirContext(from: """
+        package sample
+        class KParameter(val index: Int, val name: String?, val isOptional: Boolean)
+        fun check(value: KParameter): String = "${value.index}/${value.name}/${value.isOptional}"
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "check", in: module, interner: ctx.interner)
+        #expect(!kirCalls(in: body).contains { ctx.interner.resolve($0.callee).hasPrefix("__kk_kparameter_") })
+    }
+
+    @Test
+    func unboundReceiverAndContextParametersSelectSymbolsAndFlags() throws {
+        let plans = try #require(CallableReflectionParameterPlanner.plan(
+            parameterCount: 4,
+            receiverCount: 1,
+            contextParameterCount: 1,
+            contextParameterSymbolCount: 2,
+            valueParameterSymbolCount: 2,
+            optionalFlags: [true, false],
+            varargFlags: [false, true],
+            isSetter: false,
+            hasReceiverTargetInfo: true,
+            receiverMatchesContext: false,
+            isExtensionPropertyReceiver: false,
+            receiverOwnerIsClassLike: true
+        ))
+
+        #expect(plans.map(\.nameSource) == [.none, .context, .value, .value])
+        #expect(plans.map(\.nameIndex) == [nil, 1, 0, 1])
+        #expect(plans.map(\.valueParameterIndex) == [nil, nil, 0, 1])
+        #expect(plans.map(\.isOptional) == [false, false, true, false])
+        #expect(plans.map(\.isVararg) == [false, false, false, true])
+        #expect(plans.map(\.kind) == [0, 3, 2, 2])
+    }
+
+    @Test
+    func setterFinalNameOverridesParameterSymbolAndReceiverKindUsesFacts() throws {
+        let plans = try #require(CallableReflectionParameterPlanner.plan(
+            parameterCount: 2,
+            receiverCount: 1,
+            contextParameterCount: 0,
+            contextParameterSymbolCount: 0,
+            valueParameterSymbolCount: 1,
+            optionalFlags: [false],
+            varargFlags: [false],
+            isSetter: true,
+            hasReceiverTargetInfo: true,
+            receiverMatchesContext: true,
+            isExtensionPropertyReceiver: true,
+            receiverOwnerIsClassLike: true
+        ))
+
+        #expect(plans.map(\.nameSource) == [.none, .setter])
+        #expect(plans.map(\.kind) == [3, 2])
+        #expect(plans.map(\.valueParameterIndex) == [nil, 0])
+    }
+
+    @Test
+    func receiverDefaultsToInstanceWhenTargetInfoIsUnavailable() throws {
+        let plans = try #require(CallableReflectionParameterPlanner.plan(
+            parameterCount: 1,
+            receiverCount: 1,
+            contextParameterCount: 0,
+            contextParameterSymbolCount: 0,
+            valueParameterSymbolCount: 0,
+            optionalFlags: [],
+            varargFlags: [],
+            isSetter: false,
+            hasReceiverTargetInfo: false,
+            receiverMatchesContext: true,
+            isExtensionPropertyReceiver: true,
+            receiverOwnerIsClassLike: true
+        ))
+
+        #expect(plans.map(\.kind) == [0])
+    }
+
+    @Test
+    func memberExtensionReceiversPrecedeContextsAndValueFlags() throws {
+        let plans = try #require(CallableReflectionParameterPlanner.plan(
+            parameterCount: 5,
+            receiverCount: 2,
+            contextParameterCount: 1,
+            contextParameterSymbolCount: 2,
+            valueParameterSymbolCount: 2,
+            optionalFlags: [true, false],
+            varargFlags: [false, true],
+            isSetter: false,
+            hasReceiverTargetInfo: true,
+            receiverMatchesContext: false,
+            isExtensionPropertyReceiver: false,
+            receiverOwnerIsClassLike: true
+        ))
+
+        #expect(plans.map(\.nameSource) == [.none, .none, .context, .value, .value])
+        #expect(plans.map(\.nameIndex) == [nil, nil, 1, 0, 1])
+        #expect(plans.map(\.kind) == [0, 1, 3, 2, 2])
+        #expect(plans.map(\.isOptional) == [false, false, false, true, false])
+        #expect(plans.map(\.isVararg) == [false, false, false, false, true])
+    }
+
+    @Test
+    func memberExtensionLayoutKeepsDefaultMaskIndicesInPhysicalABIOrder() {
+        let layout = CallableReflectionArgumentLayout(
+            parameterCount: 6, receiverCount: 2, contextParameterCount: 2, unboundMemberFunction: true
+        )
+        #expect(layout.publicOrder.map(\.abiIndex) == [0, 2, 3, 1, 4, 5])
+        #expect(layout.abiOrder.map(\.publicIndex) == [0, 3, 1, 2, 4, 5])
+        #expect(layout.abiOrder.map(\.valueParameterIndex) == [nil, nil, nil, nil, 0, 1])
+    }
+
+    @Test
+    func nonExtensionContextMemberKeepsPublicAndPhysicalOrderEqual() {
+        let layout = CallableReflectionArgumentLayout(
+            parameterCount: 5, receiverCount: 1, contextParameterCount: 2, unboundMemberFunction: true
+        )
+        #expect(layout.publicOrder == layout.abiOrder)
+        #expect(layout.abiOrder.map(\.valueParameterIndex) == [nil, nil, nil, 0, 1])
+    }
+
+    @Test
+    func memberExtensionReflectionRegistrationPlacesContextBeforeExtensionReceiver() throws {
+        let ctx = try kirContext(from: """
+        class MemberExtensionHost {
+            context(suffix: String)
+            fun String.decorate(prefix: String = "", vararg suffixes: String) {}
+        }
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let rows = findAllKIRFunctions(in: module).flatMap { function in
+            function.body.compactMap { instruction -> [Int]? in
+                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                      ctx.interner.resolve(callee) == "__kk_kparameter_create_typed",
+                      arguments.count >= 5
+                else { return nil }
+                func integer(_ expression: KIRExprID) -> Int? {
+                    for definition in function.body {
+                        guard case let .constValue(result, .intLiteral(value)) = definition,
+                              result == expression else { continue }
+                        return Int(exactly: value)
+                    }
+                    return nil
+                }
+                guard let index = integer(arguments[0]),
+                      let flags = integer(arguments[3]),
+                      let kind = integer(arguments[4]) else { return nil }
+                return [index, flags, kind]
+            }
+        }
+
+        #expect(rows.contains([0, 0, 0]))
+        #expect(rows.contains([1, 0, 3]))
+        #expect(rows.contains([2, 0, 1]))
+        #expect(rows.contains([3, 1, 2]))
+        #expect(rows.contains([4, 2, 2]))
+    }
+}
+
+@Suite
+struct CallableReflectionTypeDisplayTests {
+    @Test
+    func callableReferencePassesDeclaredTypeNamesToRuntime() throws {
+        let ctx = try kirContext(from: """
+        package sample
+
+        class 包<A, B, C>
+        fun describe(
+            box: 包<in String?, out Int, *>?,
+            handler: (String.(Int) -> Boolean?)?
+        ): Int = 0
+
+        class Holder<T> {
+            fun generic(value: T?): T? = value
+        }
+
+        fun main() {
+            val description = ::describe
+            val genericDescription = Holder<String>::generic
+        }
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let main = try findKIRFunction(named: "main", in: module, interner: ctx.interner)
+        let parameters = main.body.compactMap { instruction -> KIRExprID? in
+            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                  ctx.interner.resolve(callee) == "__kk_kparameter_create_typed",
+                  arguments.indices.contains(2)
+            else { return nil }
+            return arguments[2]
+        }
+        let names = try parameters.map { argument in
+            let expression = try #require(module.arena.expr(argument))
+            guard case let .stringLiteral(name) = expression else {
+                Issue.record("Expected a string literal for KParameter type name")
+                return ""
+            }
+            return ctx.interner.resolve(name)
+        }
+        #expect(names == [
+            "sample.包<in kotlin.String?, out kotlin.Int, *>?",
+            "(kotlin.String.(kotlin.Int) -> kotlin.Boolean?)?",
+            "sample.Holder<T>",
+            "T?",
+        ])
+    }
+
+    @Test
+    func displayModesPreservePlatformAndIntersectionSpelling() {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let platformString = types.make(.stringStruct(.platformType))
+        let platformUnit = types.make(.platformUnit)
+        let parameter = types.make(.typeParam(TypeParamType(symbol: SymbolID(rawValue: 42), nullability: .nullable)))
+        let intersection = types.make(.intersection([parameter, platformString]))
+        let kClass = types.make(.kClassType(KClassType(argument: platformString, nullability: .nullable)))
+        let function = types.make(.functionType(FunctionType(
+            contextReceivers: [platformString, types.intType],
+            receiver: types.longType,
+            params: [intersection],
+            returnType: platformUnit,
+            isSuspend: true,
+            nullability: .platformType
+        )))
+        #expect(types.renderDisplayName(of: function, symbols: symbols, interner: interner, reflectionModule: sema)
+            == "context(kotlin.String, kotlin.Int) suspend kotlin.Long.(T? & kotlin.String) -> kotlin.Unit!")
+        #expect(types.displayName(of: function, symbols: symbols, interner: interner)
+            == "context(String!, Int) suspend Long.(T#42? & String!) -> Unit!!")
+        #expect(types.renderDisplayName(of: kClass, symbols: symbols, interner: interner, reflectionModule: sema)
+            == "kotlin.reflect.KClass<kotlin.String>?")
+        #expect(types.displayName(of: kClass, symbols: symbols, interner: interner) == "KClass<String!>?")
+    }
+
+    @Test
+    func reflectionPreservesDiagnosticFallbackForMissingNominalName() {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let missing = types.make(.classType(ClassType(
+            classSymbol: SymbolID(rawValue: 42),
+            args: [.out(types.intType)],
+            nullability: .nullable
+        )))
+        #expect(types.displayName(of: missing, symbols: symbols, interner: interner) == "Class#42<out Int>?")
+        #expect(types.renderDisplayName(of: missing, symbols: symbols, interner: interner, reflectionModule: sema)
+            == "Class#42<out Int>?<out kotlin.Int>?")
+    }
+}
+
+#if canImport(Testing)
+@Suite
+struct CallableReferenceDescriptionLeanTests {
+
+    @Test
+    func leanBoundaryRendersSelectedReferenceDescriptions() {
+        let int = "kotlin.Int"
+        let string = "kotlin.String"
+        let named = "Named"
+
+        // Exercise the generated Lean transport used by LambdaLowerer, without
+        // compiling bundled stdlib. An unbound member's callable parameters
+        // can include the receiver; the declared signature supplies parameters
+        // for rendering and the owner supplies the member prefix.
+        #expect(LeanParser.renderFunctionReferenceDescription(
+            name: "top",
+            targetKind: .other,
+            targetIsMemberExtension: false,
+            callableType: .init(parameterTypeNames: [int], returnTypeName: int, isSuspend: false),
+            signature: .init(receiverTypeName: nil, parameterTypeNames: [int], returnTypeName: int),
+            ownerReceiverTypeName: nil,
+            innerConstructorOuterTypeName: nil
+        ) == "fun top(kotlin.Int): kotlin.Int")
+        #expect(LeanParser.renderFunctionReferenceDescription(
+            name: "method",
+            targetKind: .other,
+            targetIsMemberExtension: false,
+            callableType: .init(parameterTypeNames: [named, int], returnTypeName: int, isSuspend: false),
+            signature: .init(receiverTypeName: nil, parameterTypeNames: [int], returnTypeName: int),
+            ownerReceiverTypeName: named,
+            innerConstructorOuterTypeName: nil
+        ) == "fun Named.method(kotlin.Int): kotlin.Int")
+        #expect(LeanParser.renderFunctionReferenceDescription(
+            name: "<init>",
+            targetKind: .constructor,
+            targetIsMemberExtension: false,
+            callableType: .init(parameterTypeNames: [int, string], returnTypeName: named, isSuspend: false),
+            signature: .init(receiverTypeName: nil, parameterTypeNames: [int, string], returnTypeName: named),
+            ownerReceiverTypeName: named,
+            innerConstructorOuterTypeName: nil
+        ) == "fun `<init>`(kotlin.Int, kotlin.String): Named")
+
+        #expect(LeanParser.renderPropertyReferenceDescription(
+            memberName: "value", isMutable: false, returnTypeName: int,
+            hasPropertySymbol: true, ownerKind: .class, ownerQualifiedName: named,
+            extensionReceiverTypeName: nil
+        ) == "val Named.value: kotlin.Int")
+        #expect(LeanParser.renderPropertyReferenceDescription(
+            memberName: "mutable", isMutable: true, returnTypeName: string,
+            hasPropertySymbol: true, ownerKind: .class, ownerQualifiedName: named,
+            extensionReceiverTypeName: nil
+        ) == "var Named.mutable: kotlin.String")
+        #expect(LeanParser.renderPropertyReferenceDescription(
+            memberName: "topMutable", isMutable: true, returnTypeName: int,
+            hasPropertySymbol: true, ownerKind: .none, ownerQualifiedName: "",
+            extensionReceiverTypeName: nil
+        ) == "var topMutable: kotlin.Int")
+        #expect(LeanParser.renderPropertyReferenceDescription(
+            memberName: "extVal", isMutable: false, returnTypeName: int,
+            hasPropertySymbol: true, ownerKind: .none, ownerQualifiedName: "",
+            extensionReceiverTypeName: string
+        ) == "val kotlin.String.extVal: kotlin.Int")
+    }
+
+    @Test
+    func compiledKIREmitsLeanSelectedReferenceDescriptions() throws {
+        let ctx = try kirContext(from: """
+        class Named(val value: Int, var mutable: String) {
+            fun method(x: Int): Int = x
+        }
+        var topMutable: Int = 7
+        val String.extVal: Int get() = length
+        fun top(x: Int): Int = x
+        fun main() {
+            val functionRef = ::top
+            val memberRef = Named::method
+            val constructorRef = ::Named
+            val propertyRef = Named::value
+            val mutableRef = Named::mutable
+            val topPropertyRef = ::topMutable
+            val extensionRef = String::extVal
+        }
+        """, includeStdlib: true)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let descriptions = kirCalls(to: .functionSetDescription, in: body, interner: ctx.interner).compactMap { call -> String? in
+            guard call.arguments.count == 3,
+                  case let .stringLiteral(text) = module.arena.expr(call.arguments[1])
+            else { return nil }
+            return ctx.interner.resolve(text)
+        }
+        #expect(descriptions.contains("fun top(kotlin.Int): kotlin.Int"))
+        #expect(descriptions.contains("fun Named.method(kotlin.Int): kotlin.Int"))
+        #expect(descriptions.contains("fun `<init>`(kotlin.Int, kotlin.String): Named"))
+        #expect(descriptions.contains("val Named.value: kotlin.Int"))
+        #expect(descriptions.contains("var Named.mutable: kotlin.String"))
+        #expect(descriptions.contains("var topMutable: kotlin.Int"))
+        #expect(descriptions.contains("val kotlin.String.extVal: kotlin.Int"))
+    }
+}
+#endif
