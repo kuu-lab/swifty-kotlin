@@ -210,6 +210,16 @@ enum JVMBuiltins {
                     functions.append(root.function(operation, own, [("other", own)], flags: 518))
                 }
             }
+            // These open-ended primitive signatures have physical RangesKt.until
+            // overloads. Int/Int is emitted separately by closed-range metadata.
+            let halfOpenIntegralOperands = ["Byte", "Short", "Int", "Long"]
+            if halfOpenIntegralOperands.contains(name) || name == "Char" {
+                let operands = name == "Char" ? ["Char"] : halfOpenIntegralOperands
+                for other in operands where name != "Int" || other != "Int" {
+                    let range = name == "Char" ? "CharRange" : [name, other].contains("Long") ? "LongRange" : "IntRange"
+                    functions.append(root.function("rangeUntil", root.type("kotlin/ranges/" + range), [("other", root.type("kotlin/" + other))], flags: 262))
+                }
+            }
             if ["Int", "Long"].contains(name) {
                 for operation in ["shl", "shr", "ushr"] {
                     functions.append(root.function(operation, own, [("bitCount", int)], flags: 518))
