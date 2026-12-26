@@ -227,10 +227,9 @@ public inline fun <C : Appendable> CharSequence.filterTo(
 }
 
 public inline fun <R> CharSequence.map(transform: (Char) -> R): List<R> {
-    val result = mutableListOf<R>()
+    val result = ArrayList<R>(this.length)
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         result.add(transform(this[i]))
         i++
     }
