@@ -135,15 +135,12 @@ extension CallTypeChecker {
     ) -> TypeID {
         let chosen = nullableConsoleCallee(id, chosen: initialCallee, sema: sema)
         if let range = driver.ast.arena.exprRange(id),
-           !validateReifiedTypeArguments(for: chosen, substitutedTypeArguments: resolved.substitutedTypeArguments, range: range, sema: sema) {
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
-        }
-        if let range = driver.ast.arena.exprRange(id),
-           !validateWasmEnumTypeArgument(chosen, resolved: resolved, range: range, sema: sema)
+           !validateReifiedTypeArguments(
+               for: chosen, substitutedTypeArguments: resolved.substitutedTypeArguments,
+               range: range, sema: sema
+           ) || !validateWasmEnumTypeArgument(chosen, resolved: resolved, range: range, sema: sema)
         {
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
         bindResolvedFunctionValueSamArguments(id, chosen: chosen, resolved: resolved, sema: sema)
         let resolvedDispatchReceiver = dispatchReceiverSymbol
@@ -445,8 +442,7 @@ extension CallTypeChecker {
                     : "Reference has a nullable type '\(calleeTypeDisplayName(calleeType, ctx: ctx))'. Use explicit '?.invoke' to make a function-like call instead.",
                 range: range
             )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
         let contextTypes = functionType.contextReceivers
         let availableContextTypes = ctx.contextReceiverTypes
@@ -629,8 +625,7 @@ extension CallTypeChecker {
                 "No viable overload found for call.",
                 range: range
             )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
         guard let layout else {
             if let parameterName = missingCallableValueParameterName() {
@@ -646,8 +641,7 @@ extension CallTypeChecker {
                     range: range
                 )
             }
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
         let contextArgumentCount = layout.contextArgumentCount
         let receiverArgOffset = layout.receiverOffset
@@ -767,6 +761,58 @@ extension CallTypeChecker {
         }
         sema.bindings.bindExprType(id, type: functionType.returnType)
         return functionType.returnType
+    }
+
+    // The structural invoke member cannot be called through a nullable
+    // receiver that has no non-null flow fact. A visible ordinary extension
+    // can nevertheless accept that receiver. Probe actual argument/receiver
+    // applicability before the structural invocation emits its diagnostic.
+    // Keep contextual argument and builder inference handling with the
+    // original path until their normal applicability can be probed.
+    func hasApplicableExtensionForUnsafeStructuralInvoke(
+        _ request: MemberCallInferenceRequest,
+        receiverType: TypeID,
+        argTypes: [TypeID],
+        locals: LocalBindings
+    ) -> Bool {
+        guard !request.safeCall,
+              request.ctx.builderInference == nil,
+              request.sema.types.canHoldNull(receiverType),
+              !hasNonNullCalleeFlowFact(
+                  calleeValueExpr: request.receiverID,
+                  callableTarget: driver.helpers.callableTargetForCalleeExpr(
+                      request.receiverID, sema: request.sema
+                  ),
+                  locals: locals,
+                  ctx: request.ctx
+              ),
+              !request.args.contains(where: {
+                  $0.isTrailingLambda
+                      || isLambdaOrCallableRefArg($0.expr, ast: request.ast)
+                      || request.ast.arena.isAnonymousFunction($0.expr)
+                      || isInferableNestedCallExpr($0.expr, ast: request.ast)
+              }),
+              !argTypes.contains(where: { typeContainsErrorType($0, sema: request.sema) })
+        else { return false }
+
+        let candidates = request.ctx.scope.lookupMergingChain(request.calleeName).filter {
+            isScopeExtensionCandidate($0, ctx: request.ctx)
+                && !request.ctx.isCandidateBlockedByDslMarker($0)
+                && !request.ctx.isImportedSymbolShadowedBySource($0)
+                && !isHiddenByDeprecationOrVersionAnnotation($0, symbols: request.sema.symbols)
+        }
+        let visible = request.ctx.filterByVisibility(candidates).visible
+        guard !visible.isEmpty else { return false }
+        let call = preparedResolverCall(
+            candidates: visible, args: request.args, argTypes: argTypes,
+            range: request.range, calleeName: request.calleeName,
+            explicitTypeArgs: request.explicitTypeArgs, ctx: request.ctx
+        )
+        let viable = Set(request.ctx.resolver.probeCall(
+            candidates: visible, call: call, expectedType: request.expectedType,
+            implicitReceiverType: receiverType, ctx: request.sema
+        ).viableCandidates.map(\.symbol))
+        return !request.ctx.valueScopeLookup(request.calleeName, matching: viable.contains).matches.isEmpty
     }
 
     private func hasNonNullCalleeFlowFact(

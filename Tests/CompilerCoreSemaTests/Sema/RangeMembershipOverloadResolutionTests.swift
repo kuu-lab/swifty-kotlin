@@ -50,6 +50,39 @@ struct RangeMembershipOverloadResolutionTests {
     }
 
     @Test
+    func contextualizesSignedLiteralsOnlyAfterMatchingTheMemberArgumentLabel() throws {
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class LongRange {
+                operator fun contains(value: Long): Boolean = true
+            }
+            """,
+            """
+            private fun LongRange.contains(marker: Int): Boolean = true
+            fun lexical(): Boolean = (1L..4L).contains(marker = 7)
+            fun literal(): Boolean = (-4L..-1L).contains(value = -3)
+            """,
+        ])
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let name = ctx.interner.intern("contains")
+        var boundParameters: [String: TypeID] = [:]
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            guard case let .memberCall(_, callee, _, _, _) = expression, callee == name else { continue }
+            let id = ExprID(rawValue: Int32(index))
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            let parameterType = try #require(signature.parameterTypes.first)
+            let parameterSymbol = try #require(signature.valueParameterSymbols.first)
+            let parameter = try #require(sema.symbols.symbol(parameterSymbol))
+            #expect(binding.parameterMapping == [0: 0])
+            boundParameters[ctx.interner.resolve(parameter.name)] = parameterType
+        }
+        #expect(boundParameters == ["marker": sema.types.intType, "value": sema.types.longType])
+    }
+
+    @Test
     func rejectsAnUnknownUnsignedMembershipLabel() throws {
         _ = try semaContext(from: [
             """
