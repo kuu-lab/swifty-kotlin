@@ -85,15 +85,10 @@ public class ByteBuffer private constructor(
     public override fun flip(): ByteBuffer { currentLimit = currentPosition; currentPosition = 0; currentMark = -1; return this }
     public override fun rewind(): ByteBuffer { currentPosition = 0; currentMark = -1; return this }
     public fun slice(): ByteBuffer = ByteBuffer(bytes, start + currentPosition, remaining(), readOnly, direct)
-    public fun duplicate(): ByteBuffer {
-        val view = ByteBuffer(bytes, start, extent, readOnly, direct)
-        view.currentPosition = currentPosition
-        view.currentLimit = currentLimit
-        view.currentMark = currentMark
-        return view
-    }
-    public fun asReadOnlyBuffer(): ByteBuffer {
-        val view = ByteBuffer(bytes, start, extent, true, direct)
+    public fun duplicate(): ByteBuffer = copyView(readOnly)
+    public fun asReadOnlyBuffer(): ByteBuffer = copyView(true)
+    private fun copyView(asReadOnly: Boolean): ByteBuffer {
+        val view = ByteBuffer(bytes, start, extent, asReadOnly, direct)
         view.currentPosition = currentPosition
         view.currentLimit = currentLimit
         view.currentMark = currentMark

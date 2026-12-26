@@ -201,6 +201,11 @@ struct RuntimeIsCheckCollectionBoxTests {
         // the source-backed data class layout, not a `Pair` box — read the
         // fields like compiled component calls do.
         #expect(kk_op_is(value, token("kotlin.collections.IndexedValue")) == 1)
+        let expectedTypeID: Int64 = 0x25_3BB7_F7B6_E1F9
+        #expect(indexedValueRuntimeTypeID == expectedTypeID)
+        #expect(runtimeStableNominalTypeID(fqName: "kotlin.collections.IndexedValue") == expectedTypeID)
+        #expect(runtimeObjectTypeID(rawValue: value) == expectedTypeID)
+        #expect(runtimeRenderIndexedValueObject(value) { String($0.legacyRawValue) } == "IndexedValue(index=0, value=9)")
         #expect(kk_array_get(value, 2, &thrown) == 0) // index
         #expect(kk_array_get(value, 3, &thrown) == 9) // element
         #expect(thrown == 0)
