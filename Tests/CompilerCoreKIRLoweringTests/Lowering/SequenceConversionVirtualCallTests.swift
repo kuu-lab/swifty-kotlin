@@ -188,4 +188,90 @@ struct SequenceConversionVirtualCallTests {
         })
     }
 
+    @Test(arguments: ["map", "mapNotNull", "onEach", "flatMap", "flatMapIndexed",
+                      "any", "none", "all", "takeWhile", "dropWhile", "takeLastWhile",
+                      "dropLastWhile", "mapTo", "flatMapTo", "mapNotNullTo", "mapIndexedTo",
+                      "mapIndexedNotNullTo", "flatMapIndexedTo", "associateTo"])
+    func missingListRegistryRowsDoNotEmitVirtualInstructions(name: String) {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let module = KIRModule(files: [], arena: arena)
+        let lookup = CollectionLiteralLookupTables(interner: interner)
+        let pass = CollectionVirtualCallRewriteLoweringPass(
+            sourceBackedPreservation: SourceBackedCallPreservationPolicy()
+        )
+        let context = CollectionVirtualCallRewriteLoweringPass.VirtualCallRewriteContext(
+            module: module, lookup: lookup, sema: nil, interner: interner
+        )
+        let callee = interner.intern(name)
+        let arity = name.hasSuffix("To") ? 2 : 1
+        #expect(lookup.collectionHOFRuntimeName(ownerKind: .list, callee: callee, arity: arity) == nil)
+        for argumentCount in arity ... (arity == 2 ? 3 : arity) {
+            let receiver = arena.appendTemporary(type: nil)
+            let result = arena.appendTemporary(type: nil)
+            let args = (0 ..< argumentCount).map { _ in arena.appendTemporary(type: nil) }
+            var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+            state.listExprIDs.insert(receiver.rawValue)
+            var emitted = KIRLoweringEmitContext()
+            #expect(!pass.rewriteVirtualCallInstruction(
+                symbol: nil, callee: callee, receiver: receiver, arguments: args, result: result,
+                origCanThrow: false, origThrownResult: nil, context: context,
+                state: &state, loweredBody: &emitted
+            ))
+            #expect(emitted.isEmpty)
+            #expect(!state.listExprIDs.contains(result.rawValue))
+            #expect(!state.mapExprIDs.contains(result.rawValue))
+        }
+    }
+
+    @Test(arguments: ["forEach", "toCollection"])
+    func liveListVirtualRewritesRetainTheirABI(name: String) {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let module = KIRModule(files: [], arena: arena)
+        let lookup = CollectionLiteralLookupTables(interner: interner)
+        let pass = CollectionVirtualCallRewriteLoweringPass(
+            sourceBackedPreservation: SourceBackedCallPreservationPolicy()
+        )
+        let context = CollectionVirtualCallRewriteLoweringPass.VirtualCallRewriteContext(
+            module: module, lookup: lookup, sema: nil, interner: interner
+        )
+        let callee = interner.intern(name)
+        let isForEach = name == "forEach"
+        let receiver = arena.appendTemporary(type: nil)
+        let arg = arena.appendTemporary(type: nil)
+        let result = arena.appendTemporary(type: nil)
+        let thrown = arena.appendTemporary(type: nil)
+        var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
+        state.listExprIDs.insert(receiver.rawValue)
+        if !isForEach {
+            state.listExprIDs.insert(arg.rawValue)
+            var emitted = KIRLoweringEmitContext()
+            #expect(!pass.rewriteVirtualCallInstruction(
+                symbol: nil, callee: callee, receiver: receiver, arguments: [arg], result: result,
+                origCanThrow: false, origThrownResult: nil,
+                context: context, state: &state, loweredBody: &emitted
+            ))
+            #expect(emitted.isEmpty)
+            #expect(!state.listExprIDs.contains(result.rawValue))
+            return
+        }
+        let expected = lookup.collectionHOFRuntimeName(ownerKind: .list, callee: callee, arity: 1)
+        #expect(expected != nil)
+        var emitted = KIRLoweringEmitContext()
+        #expect(pass.rewriteVirtualCallInstruction(
+            symbol: nil, callee: callee, receiver: receiver, arguments: [arg], result: result,
+            origCanThrow: isForEach, origThrownResult: isForEach ? thrown : nil,
+            context: context, state: &state, loweredBody: &emitted
+        ))
+        #expect(emitted.contains { instruction in
+            guard case let .call(_, target, args, _, canThrow, thrownResult, _, _) = instruction else {
+                return false
+            }
+            return target == expected && args.count == (isForEach ? 3 : 2)
+                && Array(args.prefix(2)) == [receiver, arg] && canThrow == isForEach
+                && thrownResult == (isForEach ? thrown : nil)
+        })
+        #expect(state.listExprIDs.contains(result.rawValue) == !isForEach)
+    }
 }
