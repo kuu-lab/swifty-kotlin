@@ -31,7 +31,6 @@ protocol RuntimeReaderCharSource: AnyObject {
 final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildReferenceProviding {
     private var inputStream: (any RuntimeReaderInputStream)?
     private var upstreamReader: (any RuntimeReaderCharSource)?
-    private var fileHandle: FileHandle?
     private var pendingData: Data
     /// Offset (from `pendingData.startIndex`) of the first unconsumed byte.
     /// `read()`/`readLine()` advance this cursor instead of removing bytes
@@ -51,17 +50,7 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
         pendingData.count - readOffset
     }
 
-    init(fileHandle: FileHandle, chunkSize: Int = 4096) {
-        self.fileHandle = fileHandle
-        self.pendingData = Data()
-        self.readOffset = 0
-        self.closed = false
-        self.reachedEOF = false
-        self.chunkSize = max(1, chunkSize)
-    }
-
     init(data: Data, chunkSize: Int = 4096) {
-        self.fileHandle = nil
         self.pendingData = data
         self.readOffset = 0
         self.closed = false
@@ -69,8 +58,8 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
         self.chunkSize = max(1, chunkSize)
     }
 
-    convenience init(inputStream: any RuntimeReaderInputStream) {
-        self.init(data: Data())
+    convenience init(inputStream: any RuntimeReaderInputStream, chunkSize: Int = 4096) {
+        self.init(data: Data(), chunkSize: chunkSize)
         self.inputStream = inputStream
         self.reachedEOF = false
     }
@@ -195,8 +184,6 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
         inputStream = nil
         upstreamReader?.close()
         upstreamReader = nil
-        try? fileHandle?.close()
-        fileHandle = nil
         pendingData.removeAll(keepingCapacity: false)
         readOffset = 0
         closed = true
@@ -211,26 +198,14 @@ final class RuntimeBufferedReaderBox: RuntimeReaderCharSource, RuntimeChildRefer
     }
 
     private func readNextChunk(checked: Bool) throws -> Bool {
-        if let inputStream {
-            var chunk = Data()
-            for _ in 0 ..< chunkSize {
-                let byte = try checked ? readCheckedByte(inputStream) : inputStream.readByte()
-                if byte < 0 { break }
-                chunk.append(UInt8(truncatingIfNeeded: byte))
-            }
-            guard !chunk.isEmpty else { return false }
-            dropConsumedPrefix()
-            pendingData.append(chunk)
-            return true
+        guard let inputStream else { return false }
+        var chunk = Data()
+        for _ in 0 ..< chunkSize {
+            let byte = try checked ? readCheckedByte(inputStream) : inputStream.readByte()
+            if byte < 0 { break }
+            chunk.append(UInt8(truncatingIfNeeded: byte))
         }
-        guard let fileHandle else { return false }
-        let chunk: Data?
-        do { chunk = try fileHandle.read(upToCount: chunkSize) }
-        catch {
-            if checked { throw RuntimeThrownHandle(runtimeAllocateIOException(message: error.localizedDescription)) }
-            return false
-        }
-        guard let chunk, !chunk.isEmpty else { return false }
+        guard !chunk.isEmpty else { return false }
         dropConsumedPrefix()
         pendingData.append(chunk)
         return true
