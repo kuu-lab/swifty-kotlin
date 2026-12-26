@@ -148,7 +148,6 @@ final class CoroutineLoweringPass: LoweringPass {
             ctx.interner.intern("__kk_deep_recursive_function_callRecursive"),
             kxMiniWithContextCallee,
         ]
-        let symbolIdentityRequiredCallees: Set<InternedString> = [suspendCoroutineUninterceptedOrReturnCallee]
         let kxMiniLauncherRuntimeCallees: [InternedString: InternedString] = [
             kxMiniRunBlockingCallee: runtimeRunBlockingCallee,
             kxMiniLaunchCallee: runtimeLaunchCallee,
@@ -157,8 +156,13 @@ final class CoroutineLoweringPass: LoweringPass {
             runtimeProduceCallee: runtimeProduceCallee,
         ]
 
+        var ordinaryFunctionSymbols: Set<SymbolID> = []
         let suspendFunctions = module.arena.declarations.compactMap { decl -> KIRFunction? in
-            guard case let .function(function) = decl, function.isSuspend else {
+            guard case let .function(function) = decl else {
+                return nil
+            }
+            guard function.isSuspend else {
+                ordinaryFunctionSymbols.insert(function.symbol)
                 return nil
             }
             return function
@@ -182,6 +186,10 @@ final class CoroutineLoweringPass: LoweringPass {
             }
         }
         let suspendFunctionNames = Set(suspendFunctions.map(\.name))
+        let identityPolicy = SuspendCallIdentityPolicy(
+            symbolIdentityRequiredCallees: [suspendCoroutineUninterceptedOrReturnCallee],
+            ordinaryFunctionSymbols: ordinaryFunctionSymbols
+        )
 
         var existingFunctionNames: Set<InternedString> = Set(module.arena.declarations.compactMap { decl in
             guard case let .function(function) = decl else {
@@ -222,7 +230,7 @@ final class CoroutineLoweringPass: LoweringPass {
                 suspendFunctionSymbols: suspendFunctionSymbols,
                 suspendFunctionNames: suspendFunctionNames,
                 runtimeSuspendCallNames: runtimeSuspendCallNames,
-                symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
+                identityPolicy: identityPolicy
             )
             if isInterceptionTransparentBody(
                 originalBody: suspendFunction.body,
@@ -230,7 +238,7 @@ final class CoroutineLoweringPass: LoweringPass {
                 suspendFunctionSymbols: suspendFunctionSymbols,
                 suspendFunctionNames: suspendFunctionNames,
                 runtimeSuspendCallNames: runtimeSuspendCallNames,
-                symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
+                identityPolicy: identityPolicy
             ) {
                 interceptionTransparentSymbols.insert(loweredSymbol)
             }
@@ -262,7 +270,7 @@ final class CoroutineLoweringPass: LoweringPass {
                 suspendFunctionSymbols: suspendFunctionSymbols,
                 suspendFunctionNames: suspendFunctionNames,
                 runtimeSuspendCallNames: runtimeSuspendCallNames,
-                symbolIdentityRequiredCallees: symbolIdentityRequiredCallees,
+                identityPolicy: identityPolicy,
                 runtimeDelayCallee: runtimeDelayCallee,
                 runtimeYieldCallee: runtimeYieldCallee,
                 sourceYieldCallee: kxMiniYieldCallee,

@@ -1,4 +1,17 @@
 
+struct SuspendCallIdentityPolicy {
+    let symbolIdentityRequiredCallees: Set<InternedString>
+    let ordinaryFunctionSymbols: Set<SymbolID>
+
+    init(
+        symbolIdentityRequiredCallees: Set<InternedString> = [],
+        ordinaryFunctionSymbols: Set<SymbolID> = []
+    ) {
+        self.symbolIdentityRequiredCallees = symbolIdentityRequiredCallees
+        self.ordinaryFunctionSymbols = ordinaryFunctionSymbols
+    }
+}
+
 extension CoroutineLoweringPass {
     func analyzeSuspendLoweringPlan(
         originalBody: [KIRInstruction],
@@ -6,14 +19,14 @@ extension CoroutineLoweringPass {
         suspendFunctionSymbols: Set<SymbolID>,
         suspendFunctionNames: Set<InternedString>,
         runtimeSuspendCallNames: Set<InternedString>,
-        symbolIdentityRequiredCallees: Set<InternedString> = []
+        identityPolicy: SuspendCallIdentityPolicy = .init()
     ) -> SuspendLoweringPlan {
         let stateBlocks = buildSuspendStateBlocks(
             originalBody: originalBody,
             suspendFunctionSymbols: suspendFunctionSymbols,
             suspendFunctionNames: suspendFunctionNames,
             runtimeSuspendCallNames: runtimeSuspendCallNames,
-            symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
+            identityPolicy: identityPolicy
         )
         let liveOutByInstruction = computeLiveOutByInstruction(
             originalBody,
@@ -35,7 +48,7 @@ extension CoroutineLoweringPass {
                       suspendFunctionSymbols: suspendFunctionSymbols,
                       suspendFunctionNames: suspendFunctionNames,
                       runtimeSuspendCallNames: runtimeSuspendCallNames,
-                      symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
+                      identityPolicy: identityPolicy
                   )
             else {
                 continue
@@ -65,7 +78,7 @@ extension CoroutineLoweringPass {
         suspendFunctionSymbols: Set<SymbolID>,
         suspendFunctionNames: Set<InternedString>,
         runtimeSuspendCallNames: Set<InternedString>,
-        symbolIdentityRequiredCallees: Set<InternedString> = []
+        identityPolicy: SuspendCallIdentityPolicy = .init()
     ) -> [SuspendStateBlock] {
         let cfgBlocks = buildControlFlowBlocks(originalBody)
         let reachableOrder = reachableBlockOrder(cfgBlocks: cfgBlocks)
@@ -90,7 +103,7 @@ extension CoroutineLoweringPass {
                     suspendFunctionSymbols: suspendFunctionSymbols,
                     suspendFunctionNames: suspendFunctionNames,
                     runtimeSuspendCallNames: runtimeSuspendCallNames,
-                    symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
+                    identityPolicy: identityPolicy
                 ) else {
                     continue
                 }
@@ -526,7 +539,7 @@ extension CoroutineLoweringPass {
         suspendFunctionSymbols: Set<SymbolID>,
         suspendFunctionNames: Set<InternedString>,
         runtimeSuspendCallNames: Set<InternedString>,
-        symbolIdentityRequiredCallees: Set<InternedString> = []
+        identityPolicy: SuspendCallIdentityPolicy = .init()
     ) -> Bool {
         if let symbol, suspendFunctionSymbols.contains(symbol) {
             return true
@@ -534,10 +547,14 @@ extension CoroutineLoweringPass {
         // Certain legacy plain marker names are valid source spellings.
         // A bound non-suspend declaration must not become a suspend call just
         // because its spelling matches a symbol-less runtime marker.
-        if symbol != nil, symbolIdentityRequiredCallees.contains(callee) {
+        if symbol != nil, identityPolicy.symbolIdentityRequiredCallees.contains(callee) {
             return false
         }
-        if suspendFunctionNames.contains(callee) {
+        // A known ordinary overload can share a name with a suspend
+        // declaration. Keep name fallback for symbol-less/unknown targets,
+        // and leave existing runtime-name detection unchanged below.
+        if suspendFunctionNames.contains(callee),
+           symbol.map({ !identityPolicy.ordinaryFunctionSymbols.contains($0) }) ?? true {
             return true
         }
         return runtimeSuspendCallNames.contains(callee)
@@ -563,7 +580,7 @@ extension CoroutineLoweringPass {
         suspendFunctionSymbols: Set<SymbolID>,
         suspendFunctionNames: Set<InternedString>,
         runtimeSuspendCallNames: Set<InternedString>,
-        symbolIdentityRequiredCallees: Set<InternedString> = []
+        identityPolicy: SuspendCallIdentityPolicy = .init()
     ) -> Bool {
         var labelToInstructionIndex: [Int32: Int] = [:]
         for (index, instruction) in originalBody.enumerated() {
@@ -581,7 +598,7 @@ extension CoroutineLoweringPass {
                       suspendFunctionSymbols: suspendFunctionSymbols,
                       suspendFunctionNames: suspendFunctionNames,
                       runtimeSuspendCallNames: runtimeSuspendCallNames,
-                      symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
+                      identityPolicy: identityPolicy
                   )
             else {
                 continue
@@ -617,7 +634,7 @@ extension CoroutineLoweringPass {
                             suspendFunctionSymbols: suspendFunctionSymbols,
                             suspendFunctionNames: suspendFunctionNames,
                             runtimeSuspendCallNames: runtimeSuspendCallNames,
-                            symbolIdentityRequiredCallees: symbolIdentityRequiredCallees
+                            identityPolicy: identityPolicy
                         ),
                         hasDerivedArgument: nextCallInfo.arguments.contains(where: { derived.contains($0) }),
                         hasResult: nextCallInfo.result != nil
