@@ -185,15 +185,15 @@ func runtimeInvokeComparator(_ comparatorRaw: Int, _ lhs: Int, _ rhs: Int, outTh
     return maybeUnbox(result)
 }
 
-enum RuntimePrimitiveCompareKind {
-    case int
-    case long
-    case uint
-    case ulong
-    case boolean
-    case char
-    case float
-    case double
+enum RuntimePrimitiveCompareKind: Int32 {
+    case int = 0
+    case long = 1
+    case uint = 2
+    case ulong = 3
+    case boolean = 4
+    case char = 5
+    case float = 6
+    case double = 7
 }
 
 private enum RuntimeComparableScalarValue {

@@ -1176,6 +1176,20 @@ private fun case_string_collection_conversions() {
     println(text.toMutableList().size)
     println(text.toCharArray().size)
 
+    val destinationChars = charArrayOf('_', '_')
+    for (offset in listOf(Int.MAX_VALUE, Int.MAX_VALUE - 1)) {
+        try {
+            "ab".toCharArray(destinationChars, destinationOffset = offset)
+            println("unexpected destination success")
+        } catch (_: IndexOutOfBoundsException) {
+            println("destination bounds")
+        }
+        println(destinationChars.concatToString())
+    }
+    println("ab".toCharArray(destinationChars, destinationOffset = 2, startIndex = 2, endIndex = 2) === destinationChars)
+    println("x".toCharArray(destinationChars, destinationOffset = 1) === destinationChars)
+    println(destinationChars.concatToString())
+
     val destination = mutableListOf<Char>('!')
     text.toCollection(destination)
     println(destination.size)

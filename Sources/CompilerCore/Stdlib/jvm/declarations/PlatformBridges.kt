@@ -174,7 +174,6 @@ fun __jvmConstructorInvoke(constructor: Any, arguments: Array<Any?>): Any = null
 fun __jvmSetAccessible(element: Any, accessible: Boolean): Unit {}
 fun __jvmInvocationCause(exception: Any): Throwable? = null
 fun __jvmRepeatableContainer(annotation: Any): Any = null!!
-fun __jvmAnnotationType(annotation: Annotation): Any = null!!
 fun __jvmProxy(loader: Any?, types: Array<java.lang.Class<*>>, handler: java.lang.reflect.InvocationHandler): Any = null!!
 fun __jvmDeepEquals(first: Any?, second: Any?): Boolean = false
 fun __jvmDeepHash(values: Array<Any?>): Int = 0

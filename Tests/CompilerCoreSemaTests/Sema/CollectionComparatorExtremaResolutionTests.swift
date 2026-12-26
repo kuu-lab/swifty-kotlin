@@ -3,7 +3,7 @@
 import Testing
 
 @Suite
-struct ListComparatorExtremaResolutionTests {
+struct CollectionComparatorExtremaResolutionTests {
     @Test(arguments: [
         "listOf(1,2).maxWith(1)",
         "listOf(1,2).minWith(1)",
@@ -11,25 +11,30 @@ struct ListComparatorExtremaResolutionTests {
         "listOf(1,2).minWithOrNull(1)",
         "listOf(1,2).maxWith()",
         "listOf(1,2).minWith(1,2)",
+        "setOf(1,2).maxWith(1)", "setOf(1,2).minWith(1)",
+        "setOf(1,2).maxWithOrNull(1)", "setOf(1,2).minWithOrNull(1)",
+        "setOf(1,2).maxWith()", "setOf(1,2).minWith(1,2)",
     ])
     func requiresApplicableComparatorOverload(call: String) throws {
         _ = try semaContext(from: "fun invalid() = \(call)",
             expecting: [.error(atLeast: true)], includeStdlib: true)
     }
 
-    @Test func selectsComparatorValueAndLexicalOverloads() throws {
+    @Test(arguments: ["List", "Set"])
+    func selectsComparatorValueAndLexicalOverloads(receiver: String) throws {
+        let factory = receiver == "List" ? "listOf" : "setOf"
         let ctx = try semaContext(from: """
         package probe
-        fun List<Int>.maxWith(a: Int): String = "max:" + a
-        fun List<Int>.minWith(a: Int, b: Int): String = "min:" + (a+b)
-        fun maximum(comparator: Comparator<Int>): Int = listOf(1,3,2).maxWith(comparator)
-        fun minimum(comparator: Comparator<Int>): Int = listOf(1,3,2).minWith(comparator)
+        fun \(receiver)<Int>.maxWith(a: Int): String = "max:" + a
+        fun \(receiver)<Int>.minWith(a: Int, b: Int): String = "min:" + (a+b)
+        fun maximum(comparator: Comparator<Int>): Int = \(factory)(1,3,2).maxWith(comparator)
+        fun minimum(comparator: Comparator<Int>): Int = \(factory)(1,3,2).minWith(comparator)
         fun maximumOrNull(comparator: Comparator<Int>): Int? =
-            listOf(1,3,2).maxWithOrNull(comparator)
+            \(factory)(1,3,2).maxWithOrNull(comparator)
         fun minimumOrNull(comparator: Comparator<Int>): Int? =
-            listOf(1,3,2).minWithOrNull(comparator)
-        fun ownMax(): String = listOf(1,2).maxWith(7)
-        fun ownMin(): String = listOf(1,2).minWith(2,3)
+            \(factory)(1,3,2).minWithOrNull(comparator)
+        fun ownMax(): String = \(factory)(1,2).maxWith(7)
+        fun ownMin(): String = \(factory)(1,2).minWith(2,3)
         """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
