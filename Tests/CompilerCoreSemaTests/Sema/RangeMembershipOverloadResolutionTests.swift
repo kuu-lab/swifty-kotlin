@@ -177,4 +177,29 @@ struct RangeMembershipOverloadResolutionTests {
             """,
         ], expecting: [.error("KSWIFTK-SEMA-0002")])
     }
+
+    @Test
+    func diagnosesAmbiguousImportedRangeOperatorExtensions() throws {
+        _ = try semaContext(from: [
+            """
+            package kotlin.ranges
+            class ULongRange
+            operator fun ULongRange.contains(value: UInt): Boolean = false
+            """,
+            """
+            package alpha
+            operator fun ULongRange.contains(value: UInt): Boolean = true
+            """,
+            """
+            package beta
+            operator fun ULongRange.contains(value: UInt): Boolean = true
+            """,
+            """
+            import alpha.contains
+            import beta.contains
+            fun ambiguous(range: ULongRange, element: UInt): Boolean = element in range
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0003")])
+    }
+
 }
