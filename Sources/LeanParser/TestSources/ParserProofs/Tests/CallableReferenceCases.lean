@@ -97,6 +97,48 @@ end ParserProofs.Tests.CallableReferenceDescription
 end
 
 section
+namespace ParserProofs.Tests.CallableCoreHelpers
+open ParserProofs.CallableReferenceDescription
+
+private theorem foldl_prefix (items : List String) (pre acc : String) :
+    items.foldl (fun rendered item => rendered ++ ", " ++ item) (pre ++ acc) =
+      pre ++ items.foldl (fun rendered item => rendered ++ ", " ++ item) acc := by
+  induction items generalizing acc with
+  | nil => rfl
+  | cons first rest ih =>
+    simp only [List.foldl_cons]
+    simpa only [String.append_assoc] using ih (acc ++ ", " ++ first)
+
+private theorem intercalate_eq_foldl (rest : List String) (first : String) :
+    String.intercalate ", " (first :: rest) =
+      rest.foldl (fun rendered item => rendered ++ ", " ++ item) first := by
+  induction rest generalizing first with
+  | nil => simp
+  | cons head tail ih =>
+    rw [String.intercalate_cons_cons, ih head, List.foldl_cons]
+    exact (foldl_prefix tail (first ++ ", ") head).symm
+
+private def legacyCommaJoin : List String → String
+  | [] => ""
+  | first :: rest => rest.foldl (fun rendered item => rendered ++ ", " ++ item) first
+
+-- The replacement preserves every possible list of strings, not only the fixtures.
+private theorem intercalate_eq_legacy (items : List String) :
+    String.intercalate ", " items = legacyCommaJoin items := by
+  cases items with
+  | nil => rfl
+  | cons first rest => exact intercalate_eq_foldl rest first
+
+#guard commaJoin [] == ""
+#guard commaJoin [""] == ""
+#guard commaJoin ["", ""] == ", "
+#guard commaJoin ["Int", "", "資料", "é🙂", "A, B"] == "Int, , 資料, é🙂, A, B"
+#guard commaJoin ["Map<String, Int>", "List<🙂>"] == "Map<String, Int>, List<🙂>"
+
+end ParserProofs.Tests.CallableCoreHelpers
+end
+
+section
 
 /- Original module: CallableReferenceInferenceContext. -/
 
@@ -293,46 +335,4 @@ example (incoming existing context : UInt8) :
 
 end ParserProofs.Tests.CallableConflictScalar
 
-end
-
-section
-namespace ParserProofs.Tests.CallableCoreHelpers
-open ParserProofs.CallableReferenceDescription
-
-private theorem foldl_prefix (items : List String) (pre acc : String) :
-    items.foldl (fun rendered item => rendered ++ ", " ++ item) (pre ++ acc) =
-      pre ++ items.foldl (fun rendered item => rendered ++ ", " ++ item) acc := by
-  induction items generalizing acc with
-  | nil => rfl
-  | cons first rest ih =>
-    simp only [List.foldl_cons]
-    simpa only [String.append_assoc] using ih (acc ++ ", " ++ first)
-
-private theorem intercalate_eq_foldl (rest : List String) (first : String) :
-    String.intercalate ", " (first :: rest) =
-      rest.foldl (fun rendered item => rendered ++ ", " ++ item) first := by
-  induction rest generalizing first with
-  | nil => simp
-  | cons head tail ih =>
-    rw [String.intercalate_cons_cons, ih head, List.foldl_cons]
-    exact (foldl_prefix tail (first ++ ", ") head).symm
-
-private def legacyCommaJoin : List String → String
-  | [] => ""
-  | first :: rest => rest.foldl (fun rendered item => rendered ++ ", " ++ item) first
-
--- The replacement preserves every possible list of strings, not only the fixtures.
-private theorem intercalate_eq_legacy (items : List String) :
-    String.intercalate ", " items = legacyCommaJoin items := by
-  cases items with
-  | nil => rfl
-  | cons first rest => exact intercalate_eq_foldl rest first
-
-#guard commaJoin [] == ""
-#guard commaJoin [""] == ""
-#guard commaJoin ["", ""] == ", "
-#guard commaJoin ["Int", "", "資料", "é🙂", "A, B"] == "Int, , 資料, é🙂, A, B"
-#guard commaJoin ["Map<String, Int>", "List<🙂>"] == "Map<String, Int>, List<🙂>"
-
-end ParserProofs.Tests.CallableCoreHelpers
 end
