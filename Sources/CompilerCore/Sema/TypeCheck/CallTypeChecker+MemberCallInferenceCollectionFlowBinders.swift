@@ -75,10 +75,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             calleeName,
         ]
         guard let chosenCallee = sema.symbols.lookupAll(fqName: sourceFQName).first(where: { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   signature.parameterTypes.count == args.count,
                   let signatureReceiver = signature.receiverType,
                   receiverClassifier.isSequenceLikeType(signatureReceiver)
@@ -147,10 +144,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             calleeName,
         ]
         guard let chosenCallee = sema.symbols.lookupAll(fqName: sourceFQName).first(where: { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   signature.parameterTypes.count == args.count,
                   let signatureReceiver = signature.receiverType
             else {
@@ -213,10 +207,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }
         let sourceFQName = [interner.intern("kotlin"), interner.intern("collections"), calleeName]
         let candidates = sema.symbols.lookupAll(fqName: sourceFQName).filter { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   let signatureReceiver = signature.receiverType
             else {
                 return false
@@ -276,10 +267,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }
         let actualClassSymbol = actualReceiverClassType.classSymbol
         guard let chosenCallee = sema.symbols.lookupAll(fqName: sourceFQName).first(where: { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   signature.parameterTypes.count == args.count,
                   let signatureReceiver = signature.receiverType
             else {
@@ -364,6 +352,16 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         return true
     }
 
+    private func sourceBackedFunctionSignature(_ candidate: SymbolID) -> FunctionSignature? {
+        guard let symbol = sema.symbols.symbol(candidate),
+              symbol.kind == .function,
+              sema.symbols.isSourceBackedSymbol(candidate)
+        else {
+            return nil
+        }
+        return sema.symbols.functionSignature(for: candidate)
+    }
+
     func isComparatorTypedArgument(_ argExprID: ExprID) -> Bool {
         let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
         guard let comparatorSymbol = sema.symbols.lookup(fqName: comparatorFQName),
@@ -394,10 +392,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             calleeName,
         ]
         let chosen = sema.symbols.lookupAll(fqName: sourceFQName).first { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   signature.parameterTypes.isEmpty,
                   let signatureReceiver = signature.receiverType,
                   receiverClassifier.isIterableLikeType(signatureReceiver)
@@ -438,10 +433,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             interner.intern("Iterable"),
         ]
         let chosen = sema.symbols.lookupAll(fqName: sourceFQName).first { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   signature.parameterTypes.count == 1,
                   let signatureReceiver = signature.receiverType,
                   let (_, receiverSymbol) = resolveClassTypeSymbol(signatureReceiver, sema: sema),
@@ -558,10 +550,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             interner.intern("Sequence"),
         ]
         guard let chosenCallee = sema.symbols.lookupAll(fqName: sourceFQName).first(where: { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   signature.parameterTypes.count == args.count,
                   let signatureReceiver = signature.receiverType,
                   let receiverSymbol = resolveClassTypeSymbol(signatureReceiver, sema: sema)?.1,
@@ -729,10 +718,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         }
         let actualClassSymbol = actualReceiverClassType.classSymbol
         let sourceCandidates = sema.symbols.lookupAll(fqName: sourceFQName).filter { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   signature.parameterTypes.count == args.count,
                   let signatureReceiver = signature.receiverType
             else {
@@ -895,10 +881,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         ]
         let sourceCandidates = sema.symbols.lookupAll(fqName: sourceFQName)
         return sourceCandidates.first(where: { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
+            guard let signature = sourceBackedFunctionSignature(candidate),
                   signature.parameterTypes.count == args.count,
                   signature.typeParameterSymbols.count == typeArgumentCount,
                   let signatureReceiver = signature.receiverType,
@@ -980,10 +963,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         var chosenCallee: SymbolID?
         for packageFQName in sourcePackages {
             if let candidate = sema.symbols.lookupAll(fqName: packageFQName + [calleeName]).first(where: { candidate in
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = sema.symbols.functionSignature(for: candidate),
+                guard let signature = sourceBackedFunctionSignature(candidate),
                       signature.parameterTypes.count == args.count,
                       let signatureReceiver = signature.receiverType
                 else {
@@ -1026,10 +1006,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         ]
         for packageFQName in sourcePackages {
             if let chosen = sema.symbols.lookupAll(fqName: packageFQName + [calleeName]).first(where: { candidate in
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = sema.symbols.functionSignature(for: candidate),
+                guard let signature = sourceBackedFunctionSignature(candidate),
                       signature.parameterTypes.isEmpty,
                       let signatureReceiver = signature.receiverType
                 else {
@@ -1062,10 +1039,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         ]
         for packageFQName in sourcePackages {
             if let chosen = sema.symbols.lookupAll(fqName: packageFQName + [calleeName]).first(where: { candidate in
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = sema.symbols.functionSignature(for: candidate),
+                guard let signature = sourceBackedFunctionSignature(candidate),
                       signature.parameterTypes.count == 1,
                       let signatureReceiver = signature.receiverType,
                       receiverClassifier.isSequenceLikeType(signatureReceiver),
@@ -1144,10 +1118,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         var chosenCallee: SymbolID?
         for packageFQName in sourcePackages {
             let candidates = sema.symbols.lookupAll(fqName: packageFQName + [calleeName]).filter { candidate in
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = sema.symbols.functionSignature(for: candidate),
+                guard let signature = sourceBackedFunctionSignature(candidate),
                       signature.parameterTypes.count == args.count,
                       let signatureReceiver = signature.receiverType
                 else {
