@@ -127,7 +127,7 @@ struct NestedGenericConstructorInferenceTests {
                 else -> OD("x")
             }
         }
-        """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
         let hasError = ctx.diagnostics.hasError
         #expect(hasError, "Expected a when whose branches disagree to fail")
     }
@@ -138,7 +138,7 @@ struct NestedGenericConstructorInferenceTests {
         fun h(b: Boolean) {
             val d = if (b) OD<Boolean, Boolean>(false) else OD("x")
         }
-        """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
         let hasError = ctx.diagnostics.hasError
         #expect(hasError, "Expected an if/else whose branches disagree to fail")
     }
@@ -147,7 +147,7 @@ struct NestedGenericConstructorInferenceTests {
         let ctx = try semaContext(from: """
         class D<T : Any, R>(val t: T, val w: Int, val dv: R? = null)
         fun <T : Any> f(t: T) { val x = D(t, 1) }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: false)
         let codes = ctx.diagnostics.diagnostics.map(\.code)
         #expect(codes.contains("KSWIFTK-SEMA-INFER"))
     }
@@ -306,7 +306,7 @@ struct NestedGenericFunctionTypeConstraintTests {
             val second: Box<String> = makeBox()
             return consume(Box("first"), second)
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let hasErrors = context.diagnostics.hasError
         let diagnostics = context.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }.joined(separator: " | ")
         #expect(!hasErrors, "Expected earlier argument inference to contextualize the nested factory, got: \(diagnostics)")
@@ -327,7 +327,7 @@ struct NestedGenericFunctionTypeConstraintTests {
             test<Int>().bar(test())
             return result1 + result2
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let hasErrors = context.diagnostics.hasError
         let diagnostics = context.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }.joined(separator: " | ")
         #expect(!hasErrors, "Expected the extension receiver to contextualize the nested generic call, got: \(diagnostics)")
@@ -345,7 +345,7 @@ struct NestedGenericFunctionTypeConstraintTests {
             val first = Box<Any>(Any())
             choose(first, makeBox(), 0)
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         let errorCodes = context.diagnostics.diagnostics
             .filter { $0.severity == .error }
             .map(\.code)

@@ -20,7 +20,7 @@ struct KIRLoweringEmitContext: RandomAccessCollection, MutableCollection, RangeR
     /// used as the relocation target.
     private(set) var maxLabelID: Int32?
 
-    init(_ instructions: [KIRInstruction] = []) {
+    init(_ instructions: [KIRInstruction]) {
         self.instructions = instructions
         instructionLocations = Array(repeating: nil, count: instructions.count)
         currentSourceRange = nil
@@ -28,17 +28,11 @@ struct KIRLoweringEmitContext: RandomAccessCollection, MutableCollection, RangeR
     }
 
     init() {
-        instructions = []
-        instructionLocations = []
-        currentSourceRange = nil
-        maxLabelID = nil
+        self.init([])
     }
 
     init(arrayLiteral elements: KIRInstruction...) {
-        instructions = elements
-        instructionLocations = Array(repeating: nil, count: elements.count)
-        currentSourceRange = nil
-        maxLabelID = KIRLabelRelocation.maxLabelID(in: elements)
+        self.init(elements)
     }
 
     var startIndex: Index {

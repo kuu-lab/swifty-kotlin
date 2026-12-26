@@ -19,7 +19,7 @@ import Testing
 //               repeated unpin on already-unpinned handle is safe (returns 0),
 //               multiple pins on one target are independent refcounts: unpinning one
 //               keeps the object rooted until the last pin is released (KUU-792)
-//   freeze    - kk_freeze_object returns same handle (positive return),
+//   freeze    - runtimeFreezeObject returns same handle (positive return),
 //               repeated freeze is idempotent, isFrozen is stable across multiple queries,
 //               freeze propagation: freezing parent does NOT auto-freeze child (registry is flat),
 //               child can be independently frozen; both parent and child frozen state independent
@@ -198,6 +198,35 @@ struct RuntimeNativeRefWeakReferenceTests {
             kk_gc_collect()
 
             #expect(kk_weak_ref_get(weakRaw) == runtimeNullSentinelInt)
+        }
+    }
+
+    @Test func weakReferenceToCollectedHeapObjectStaysNullWithLiveSurvivor() {
+        withDummyNativeRefTypeInfo { ti in
+            let dead = kk_alloc(16, ti)
+            let survivor = kk_alloc(16, ti)
+            let deadRaw = Int(bitPattern: dead)
+            let survivorRaw = Int(bitPattern: survivor)
+            let deadWeak = kk_weak_ref_create(deadRaw)
+            let deadRootedWeak = kk_weak_ref_create(deadRaw)
+            let survivorWeak = kk_weak_ref_create(survivorRaw)
+            var root: UnsafeMutableRawPointer? = survivor
+            withUnsafeMutablePointer(to: &root) { slot in
+                kk_register_global_root(slot)
+                defer { kk_unregister_global_root(slot) }
+                #expect(kk_weak_ref_get(deadWeak) == deadRaw)
+                #expect(kk_weak_ref_get(survivorWeak) == survivorRaw)
+                kk_gc_collect()
+                #expect(kk_weak_ref_get(deadWeak) == runtimeNullSentinelInt)
+                #expect(kk_weak_ref_get(deadWeak) == runtimeNullSentinelInt)
+                #expect(kk_weak_ref_get(survivorWeak) == survivorRaw)
+
+                kk_gc_shadow_push()
+                defer { kk_gc_shadow_pop(0, 0) }
+                #expect(kk_weak_ref_get_rooted(deadRootedWeak, 0) == runtimeNullSentinelInt)
+                #expect(kk_weak_ref_get_rooted(deadRootedWeak, 0) == runtimeNullSentinelInt)
+                #expect(kk_weak_ref_get_rooted(survivorWeak, 1) == survivorRaw)
+            }
         }
     }
 
@@ -452,19 +481,19 @@ struct RuntimeNativeRefPinnedTests {
 struct RuntimeNativeRefFreezeTests {
     @Test func freezeObjectReturnsPositiveHandleForNonZeroInput() {
         let handle = makeNativeRefFreezeHandle()
-        let returned = kk_freeze_object(handle)
+        let returned = runtimeFreezeObject(handle)
         #expect(returned > 0,
                 "Freezing an object must return a positive (non-zero) handle")
     }
 
     @Test func freezeObjectReturnsOriginalHandle() {
         let handle = makeNativeRefFreezeHandle()
-        #expect(kk_freeze_object(handle) == handle)
+        #expect(runtimeFreezeObject(handle) == handle)
     }
 
     @Test func isFrozenStableAcrossRepeatedQueries() {
         let handle = makeNativeRefFreezeHandle()
-        kk_freeze_object(handle)
+        runtimeFreezeObject(handle)
         // Query three times; each must return 1.
         #expect(kk_is_frozen(handle) == 1)
         #expect(kk_is_frozen(handle) == 1)
@@ -473,9 +502,9 @@ struct RuntimeNativeRefFreezeTests {
 
     @Test func repeatedFreezeIsIdempotent() {
         let handle = makeNativeRefFreezeHandle()
-        kk_freeze_object(handle)
-        kk_freeze_object(handle)
-        kk_freeze_object(handle)
+        runtimeFreezeObject(handle)
+        runtimeFreezeObject(handle)
+        runtimeFreezeObject(handle)
         #expect(kk_is_frozen(handle) == 1,
                 "Repeated freeze calls must leave the object frozen (idempotent)")
     }
@@ -485,7 +514,7 @@ struct RuntimeNativeRefFreezeTests {
         // handle does NOT automatically propagate frozen state to the child handle.
         let parent = makeNativeRefFreezeHandle()
         let child = makeNativeRefFreezeHandle()
-        kk_freeze_object(parent)
+        runtimeFreezeObject(parent)
         #expect(kk_is_frozen(parent) == 1)
         #expect(kk_is_frozen(child) == 0,
                 "Freezing parent must NOT auto-freeze the child (flat registry)")
@@ -494,15 +523,15 @@ struct RuntimeNativeRefFreezeTests {
     @Test func freezeChildAfterParentFreezeIsIndependent() {
         let parent = makeNativeRefFreezeHandle()
         let child = makeNativeRefFreezeHandle()
-        kk_freeze_object(parent)
-        kk_freeze_object(child)
+        runtimeFreezeObject(parent)
+        runtimeFreezeObject(child)
         #expect(kk_is_frozen(parent) == 1)
         #expect(kk_is_frozen(child) == 1,
                 "Child can be independently frozen after parent is frozen")
     }
 
     @Test func freezeNullIsNoOpAndReturnsZero() {
-        #expect(kk_freeze_object(0) == 0)
+        #expect(runtimeFreezeObject(0) == 0)
         #expect(kk_is_frozen(0) == 0)
     }
 
@@ -518,7 +547,7 @@ struct RuntimeNativeRefFreezeTests {
                 slot.deallocate()
             }
             let objectRaw = Int(bitPattern: slot.pointee)
-            kk_freeze_object(objectRaw)
+            runtimeFreezeObject(objectRaw)
             let pinHandle = kk_pin_object(objectRaw)
             #expect(kk_is_frozen(objectRaw) == 1,
                     "Pinning a frozen object must not change its frozen state")
@@ -539,7 +568,7 @@ struct RuntimeNativeRefFreezeTests {
             }
             let objectRaw = Int(bitPattern: slot.pointee)
             let pinHandle = kk_pin_object(objectRaw)
-            kk_freeze_object(objectRaw)
+            runtimeFreezeObject(objectRaw)
             #expect(kk_is_frozen(objectRaw) == 1)
             #expect(kk_pinned_get(pinHandle) == objectRaw,
                     "Freezing a pinned object must not invalidate the pin handle")
