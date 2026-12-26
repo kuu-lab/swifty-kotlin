@@ -3,32 +3,37 @@
 import Testing
 
 @Suite
-struct ListCallbackArgumentShapeTests {
+struct CollectionCallbackArgumentShapeTests {
     @Test(arguments: [
         "listOf(1,2).count(1)", "listOf(1,2).count(1,2)",
         "listOf(1,2).forEach(1)", "listOf(1,2).forEach()",
         "listOf(1,2).forEach(1,2)",
+        "setOf(1,2).count(1)", "setOf(1,2).count(1,2)",
+        "setOf(1,2).forEach(1)", "setOf(1,2).forEach()",
+        "setOf(1,2).forEach(1,2)",
     ])
     func rejectsInvalidCallbackShapes(call: String) throws {
         _ = try semaContext(from: "fun invalid() = \(call)",
             expecting: [.error(atLeast: true)], includeStdlib: true)
     }
 
-    @Test func resolvesLexicalOverloadAndFunctionValues() throws {
+    @Test(arguments: ["List", "Set"])
+    func resolvesLexicalOverloadAndFunctionValues(receiver: String) throws {
+        let factory = receiver == "List" ? "listOf" : "setOf"
         let ctx = try semaContext(from: """
         package probe
-        fun List<Int>.count(a: Int, b: Int): String = "count:" + (a+b)
-        fun List<Int>.forEach(a: Int): String = "each:" + a
-        fun ownCount(): String = listOf(1,2).count(1,2)
-        fun ownEach(): String = listOf(1,2).forEach(3)
+        fun \(receiver)<Int>.count(a: Int, b: Int): String = "count:" + (a+b)
+        fun \(receiver)<Int>.forEach(a: Int): String = "each:" + a
+        fun ownCount(): String = \(factory)(1,2).count(1,2)
+        fun ownEach(): String = \(factory)(1,2).forEach(3)
         fun makePredicate(): (Int)->Boolean = { it > 1 }
         fun functionValues(p: (Int)->Boolean, a: (Int)->Unit): Int {
-            listOf(1,2).forEach(a)
-            return listOf(1,2).count(p) + listOf(1,2).count(makePredicate())
+            \(factory)(1,2).forEach(a)
+            return \(factory)(1,2).count(p) + \(factory)(1,2).count(makePredicate())
         }
         fun contextual(): Int {
-            listOf(1,2).forEach { println(it) }
-            return listOf(1,2).count { it > 1 }
+            \(factory)(1,2).forEach { println(it) }
+            return \(factory)(1,2).count { it > 1 }
         }
         """, includeStdlib: true)
         let ast = try #require(ctx.ast)

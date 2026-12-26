@@ -217,7 +217,7 @@ extension CallTypeChecker {
                 return nil
             }
         }
-        if requiresDeclaredListCallbackShape(
+        if requiresDeclaredCollectionCallbackShape(
             named: calleeName, args: args, receiverType: receiverType, ctx: ctx
         ) {
             return nil

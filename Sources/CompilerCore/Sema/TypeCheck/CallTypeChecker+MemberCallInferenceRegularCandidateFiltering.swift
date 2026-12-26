@@ -6,9 +6,9 @@ extension CallTypeChecker {
         request: MemberCallInferenceRequest,
         lookupReceiverType: TypeID
     ) {
-        // These List calls deliberately use ordinary source applicability.
+        // These List and nominal Set calls deliberately use ordinary source applicability.
         // Retain Iterable.forEach so function-valued arguments can select it.
-        if requiresDeclaredListCallbackShape(
+        if requiresDeclaredCollectionCallbackShape(
             named: request.calleeName, args: request.args,
             receiverType: lookupReceiverType, ctx: request.ctx
         ) {
