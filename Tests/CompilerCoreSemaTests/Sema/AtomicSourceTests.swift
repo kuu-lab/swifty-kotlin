@@ -624,6 +624,88 @@ struct AtomicIntSourceMigrationTests {
 @Suite(.serialized)
 struct AtomicLongSourceMigrationTests {
 
+    @Test(arguments: [NativeStdlibOwnershipMode.source, .artifact])
+    func javaNumericAtomicsUseOrdinaryMembersAndExplicitAliases(mode: NativeStdlibOwnershipMode) throws {
+        let ctx = try mode.context(for: """
+            import java.util.concurrent.atomic.AtomicInteger
+            import java.util.concurrent.atomic.AtomicLong
+            import java.util.concurrent.atomic.lazySet as aliasLazy
+            import java.util.concurrent.atomic.weakCompareAndSet as aliasWeak
+            import java.util.concurrent.atomic.getAndAccumulate as aliasAccumulate
+            import java.util.concurrent.atomic.updateAndGet as aliasLongUpdate
+            import kotlin.concurrent.getAndUpdate as aliasIntUpdate
+            import kotlin.concurrent.fetchAndUpdate as aliasFetch
+            fun integer(a: AtomicInteger) {
+                a.lazySet(newValue = 1)
+                a.weakCompareAndSet(expect = 1, update = 2)
+                a.getAndUpdate(transform = { it + 1 })
+                a.updateAndGet(transform = { it + 1 })
+                a.getAndAccumulate(x = 1, accumulator = { x, y -> x + y })
+                a.accumulateAndGet(x = 1, accumulator = { x, y -> x + y })
+                a.fetchAndUpdate(transform = { it + 1 })
+                a.aliasLazy(2)
+                a.aliasWeak(2, 3)
+                a.aliasAccumulate(1) { x, y -> x + y }
+                a.aliasIntUpdate { it + 1 }
+                a.aliasFetch { it + 1 }
+            }
+            fun long(a: AtomicLong) {
+                a.lazySet(newValue = 1L)
+                a.weakCompareAndSet(expect = 1L, update = 2L)
+                a.getAndUpdate(transform = { it + 1L })
+                a.updateAndGet(transform = { it + 1L })
+                a.getAndAccumulate(x = 1L, accumulator = { x, y -> x + y })
+                a.accumulateAndGet(x = 1L, accumulator = { x, y -> x + y })
+                a.aliasLazy(2L)
+                a.aliasWeak(2L, 3L)
+                a.aliasAccumulate(1L) { x, y -> x + y }
+                a.aliasLongUpdate { it + 1L }
+            }
+            """)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let javaPackage = ["java", "util", "concurrent", "atomic"].map(ctx.interner.intern)
+        let kotlinPackage = ["kotlin", "concurrent"].map(ctx.interner.intern)
+        let owners = try Set(["AtomicInteger", "AtomicLong"].map {
+            try #require(sema.symbols.lookupNominal(fqName: javaPackage + [ctx.interner.intern($0)]))
+        })
+        let names = KnownCompilerNames(interner: ctx.interner)
+        for className in ["AtomicInteger", "AtomicLong"] {
+            let fqName = javaPackage + [ctx.interner.intern(className)]
+            #expect(names.atomicScalarFactoryFQNames.contains(fqName))
+            #expect(!names.atomicMigrationReceiverFQNames.contains(fqName))
+        }
+        for name in ["lazySet", "weakCompareAndSet", "getAndUpdate", "updateAndGet",
+                     "getAndAccumulate", "accumulateAndGet", "fetchAndUpdate"] {
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == (name == "fetchAndUpdate" ? 1 : 2))
+            for call in calls {
+                let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+                let owner = try #require(sema.symbols.parentSymbol(for: chosen))
+                #expect(owners.contains(owner))
+                #expect(mode.matchesOrigin(of: chosen, in: ctx))
+            }
+        }
+        for (alias, name, package, count) in [
+            ("aliasLazy", "lazySet", javaPackage, 2),
+            ("aliasWeak", "weakCompareAndSet", javaPackage, 2),
+            ("aliasAccumulate", "getAndAccumulate", javaPackage, 2),
+            ("aliasLongUpdate", "updateAndGet", javaPackage, 1),
+            ("aliasIntUpdate", "getAndUpdate", kotlinPackage, 1),
+            ("aliasFetch", "fetchAndUpdate", kotlinPackage, 1),
+        ] {
+            let calls = memberCallExprIDs(named: alias, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == count)
+            for call in calls {
+                let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+                #expect(sema.symbols.symbol(chosen)?.fqName == package + [ctx.interner.intern(name)])
+                #expect(mode.matchesOrigin(of: chosen, in: ctx))
+            }
+        }
+    }
+
     @Test(arguments: [false, true])
     func javaLongNativeCompatibilityUsesOrdinaryCoreMembers(hasBundledSource: Bool) throws {
         let path = "java-atomic-long-native.kt"
@@ -1255,6 +1337,109 @@ struct AtomicReferenceSourceMigrationTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func legacyReferenceUpdatesUseClassGenericSourceMembers(hasBundledSource: Bool) throws {
+        let path = "legacy-atomic-reference-updates.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let aliases = hasBundledSource ? """
+            import kotlin.concurrent.getAndUpdate as aliasGet
+            import kotlin.concurrent.updateAndGet as aliasNew
+            import kotlin.concurrent.fetchAndUpdate as aliasFetch
+            import kotlin.concurrent.updateAndFetch as aliasUpdateFetch
+            fun <T> aliases(a: AtomicReference<T>, transform: (T) -> T): T {
+                a.aliasGet(transform)
+                a.aliasNew(transform)
+                a.aliasFetch(transform)
+                return a.aliasUpdateFetch(transform)
+            }
+            """ : ""
+        let source = """
+            import kotlin.concurrent.AtomicReference
+            \(aliases)
+            fun <T> probe(a: AtomicReference<T>, transform: (T) -> T): T {
+                a.getAndUpdate(transform)
+                a.updateAndGet(transform)
+                a.fetchAndUpdate(transform)
+                return a.updateAndFetch(transform)
+            }
+            """
+        let nullable = hasBundledSource ? """
+            fun nullable(a: AtomicReference<Int?>): Int? {
+                a.getAndUpdate(transform = { null })
+                a.updateAndGet(transform = { 7 })
+                a.fetchAndUpdate(transform = { null })
+                return a.updateAndFetch(transform = { 9 })
+            }
+            """ : ""
+        _ = ctx.sourceManager.addFile(path: path, contents: Data((source + "\n" + nullable).utf8))
+        if hasBundledSource {
+            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
+                path.deletingLastPathComponent()
+            }
+            for relative in ["AtomicReference/AtomicReference.kt", "AtomicMigration.kt"] {
+                let file = root.appendingPathComponent("Sources/CompilerCore/Stdlib/kotlin/concurrent/" + relative)
+                _ = ctx.sourceManager.addFile(path: "bundled/" + relative, contents: try Data(contentsOf: file), origin: .bundledStdlib)
+            }
+        }
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlin", "concurrent", "AtomicReference"].map(ctx.interner.intern)
+        let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
+        let classParameter = try #require(sema.types.allTypeParameterSymbols(for: owner).first)
+        let ast = try #require(ctx.ast)
+        if !hasBundledSource {
+            #expect(ctx.errorDiagnostics.count == 4)
+            #expect(ctx.errorDiagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" })
+        } else {
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        }
+        for (name, alias) in [
+            ("getAndUpdate", "aliasGet"),
+            ("updateAndGet", "aliasNew"),
+            ("fetchAndUpdate", "aliasFetch"),
+            ("updateAndFetch", "aliasUpdateFetch"),
+        ] {
+            let members = sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern(name)])
+                .filter { sema.symbols.symbol($0)?.kind == .function }
+            if !hasBundledSource {
+                #expect(members.isEmpty)
+                continue
+            }
+            let member = try #require(members.count == 1 ? members.first : nil)
+            #expect(sema.symbols.parentSymbol(for: member) == owner)
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+            #expect(!sema.symbols.isSyntheticStubSymbol(member))
+            let signature = try #require(sema.symbols.functionSignature(for: member))
+            #expect(signature.classTypeParameterCount == 1)
+            #expect(signature.typeParameterSymbols == [classParameter])
+            #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve) == ["transform"])
+            let parameter = try #require(signature.parameterTypes.count == 1 ? signature.parameterTypes.first : nil)
+            guard case let .functionType(transform) = sema.types.kind(of: parameter) else {
+                Issue.record("The update must accept a class-generic callback")
+                continue
+            }
+            #expect(transform.params.count == 1)
+            for type in transform.params + [transform.returnType, signature.returnType] {
+                guard case let .typeParam(generic) = sema.types.kind(of: type) else {
+                    Issue.record("The callback and method result must use the class type parameter")
+                    continue
+                }
+                #expect(generic.symbol == classParameter)
+            }
+            let calls = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == 2)
+            #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
+            let aliasCalls = memberCallExprIDs(named: alias, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            let call = try #require(aliasCalls.count == 1 ? aliasCalls.first : nil)
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(chosen != member)
+            #expect(sema.symbols.symbol(chosen)?.fqName == Array(fqName.dropLast()) + [ctx.interner.intern(name)])
+            #expect(sema.symbols.isSourceBackedSymbol(chosen))
+        }
+    }
+
     @Test
     func testCanonicalAtomicReferenceLoadUsesClassGenericMember() throws {
         let ctx = try semaContext(from: """
@@ -1349,8 +1534,22 @@ struct AtomicReferenceSourceMigrationTests {
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
         import kotlin.concurrent.atomics.AtomicReference
+        import kotlin.concurrent.atomics.compareAndExchange as aliasExchange
+        import kotlin.concurrent.atomics.compareAndSet as aliasSet
 
         fun makeBoxed(): AtomicReference<String> = AtomicReference("value")
+        fun <T> cas(ref: AtomicReference<T>, expected: T, replacement: T): T {
+            ref.compareAndSet(expectedValue = expected, newValue = replacement)
+            return ref.compareAndExchange(expectedValue = expected, newValue = replacement)
+        }
+        fun nullable(ref: AtomicReference<Int?>): Int? {
+            ref.compareAndSet(expectedValue = null, newValue = 7)
+            return ref.compareAndExchange(expectedValue = 7, newValue = null)
+        }
+        fun <T> aliases(ref: AtomicReference<T>, value: T): T {
+            ref.aliasSet(expectedValue = value, newValue = value)
+            return ref.aliasExchange(expectedValue = value, newValue = value)
+        }
         """
 
         let ctx = try semaContext(from: source, includeStdlib: true)
@@ -1426,6 +1625,57 @@ struct AtomicReferenceSourceMigrationTests {
             chosenCallee == factory
                 || sema.symbols.externalLinkName(for: chosenCallee) == runtimeABIName(.atomicRefCreate)
         )
+
+        let classParameters = sema.types.allTypeParameterSymbols(for: canonicalSymbol)
+        let typeParameter = try #require(classParameters.first)
+        for (name, alias) in [("compareAndExchange", "aliasExchange"), ("compareAndSet", "aliasSet")] {
+            let members = sema.symbols.lookupAll(fqName: constructorFQName + [interner.intern(name)])
+                .filter { sema.symbols.symbol($0)?.kind == .function }
+            let member = try #require(members.count == 1 ? members.first : nil)
+            #expect(sema.symbols.parentSymbol(for: member) == canonicalSymbol)
+            #expect(sema.symbols.isSourceBackedSymbol(member))
+            let signature = try #require(sema.symbols.functionSignature(for: member))
+            #expect(signature.classTypeParameterCount == 1)
+            #expect(signature.typeParameterSymbols == classParameters)
+            #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(interner.resolve) == ["expectedValue", "newValue"])
+            #expect(signature.parameterTypes.count == 2)
+            for parameter in signature.parameterTypes {
+                guard case let .typeParam(type) = sema.types.kind(of: parameter) else {
+                    Issue.record("\(name) must accept the class type parameter")
+                    continue
+                }
+                #expect(type.symbol == typeParameter)
+            }
+            if name == "compareAndSet" {
+                #expect(signature.returnType == sema.types.booleanType)
+            } else {
+                guard case let .typeParam(result) = sema.types.kind(of: signature.returnType) else {
+                    Issue.record("\(name) must return the class type parameter")
+                    continue
+                }
+                #expect(result.symbol == typeParameter)
+            }
+            let calls = memberCallExprIDs(named: name, in: ast, interner: interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(calls.count == 2)
+            #expect(calls.allSatisfy { sema.bindings.callBinding(for: $0)?.chosenCallee == member })
+            let aliasCall = try #require(memberCallExprIDs(named: alias, in: ast, interner: interner)
+                .first { isUserSourceExpr($0, in: ctx) })
+            let aliasCallee = try #require(sema.bindings.callBinding(for: aliasCall)?.chosenCallee)
+            #expect(aliasCallee != member)
+            #expect(sema.symbols.symbol(aliasCallee)?.fqName == Array(constructorFQName.dropLast()) + [interner.intern(name)])
+            #expect(sema.symbols.isSourceBackedSymbol(aliasCallee))
+        }
+
+        let bridges = sema.symbols.lookupAll(fqName: constructorFQName + [interner.intern("__kkAtomicRefCompareAndExchangeMember")])
+            .filter { sema.symbols.symbol($0)?.kind == .function }
+        let bridge = try #require(bridges.count == 1 ? bridges.first : nil)
+        #expect(sema.symbols.parentSymbol(for: bridge) == canonicalSymbol)
+        #expect(sema.symbols.symbol(bridge)?.visibility == .internal)
+        #expect(sema.symbols.isSourceBackedSymbol(bridge))
+        let bridgeSignature = try #require(sema.symbols.functionSignature(for: bridge))
+        #expect(bridgeSignature.classTypeParameterCount == 1)
+        #expect(bridgeSignature.typeParameterSymbols == classParameters)
     }
 }
 

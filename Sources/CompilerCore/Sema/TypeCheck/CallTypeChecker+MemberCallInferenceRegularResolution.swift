@@ -56,8 +56,10 @@ extension CallTypeChecker {
                 interner: request.interner
             ) == .ulongRange
             && driver.callChecker.isContextualizableUnsignedIntegerLiteral(request.args[0].expr, ast: request.ast)
+        let longRangeLiteralMember = isLongRangeLiteralContainsCall
+            ? applicableWideRangeContainsMember(request, receiverType: receiverType, kind: .longRange) : nil
         let ulongRangeLiteralMember = isULongRangeLiteralContainsCall
-            ? applicableULongRangeContainsMember(request, receiverType: receiverType) : nil
+            ? applicableWideRangeContainsMember(request, receiverType: receiverType, kind: .ulongRange) : nil
         // Skip lambda literals and callable refs so that their first inference
         // happens inside prepareCallArguments with a contextual expected type,
         // preventing a stale no-expectedType binding from poisoning the cache.
@@ -141,7 +143,7 @@ extension CallTypeChecker {
                     break
                 }
             }
-            if isLongRangeLiteralContainsCall {
+            if longRangeLiteralMember != nil {
                 return driver.inferExpr(
                     arg.expr,
                     ctx: memberArgumentCtx,
@@ -248,6 +250,9 @@ extension CallTypeChecker {
         if request.calleeName == request.knownNames.invoke,
            request.explicitTypeArgs.isEmpty,
            request.sema.types.uniqueStructuralFunctionType(for: baseLookupReceiverType) != nil,
+           !hasApplicableExtensionForUnsafeStructuralInvoke(
+               request, receiverType: baseLookupReceiverType, argTypes: argTypes, locals: locals
+           ),
            let result = inferCallableValueInvocation(
                request.id,
                calleeType: baseLookupReceiverType,
@@ -478,29 +483,6 @@ extension CallTypeChecker {
             return sourceType
         }
 
-        if !isSuperCall,
-           request.calleeName == request.knownNames.isEmpty,
-           request.args.isEmpty,
-           sourceLevelRangeMemberReceiverKind(
-               receiverExpr: request.receiverID,
-               receiverType: lookupReceiverType,
-               sema: request.sema,
-               interner: request.interner,
-               allowSyntacticRangeExpression: true
-           ) == .ulongRange,
-           let sourceType = bindSourceRangeHOFCall(
-               request.id,
-               calleeName: request.calleeName,
-               receiverID: request.receiverID,
-               args: request.args,
-               safeCall: request.safeCall,
-               ctx: request.ctx,
-               locals: &locals
-           )
-        {
-            return sourceType
-        }
-
         let classNameReceiverNominalSymbol: SymbolID? = {
             func nominalSymbol(for symbolID: SymbolID) -> SymbolID? {
                 guard let symbol = request.sema.symbols.symbol(symbolID) else { return nil }
@@ -608,8 +590,8 @@ extension CallTypeChecker {
             rangeSourceMemberLookupType: rangeSourceMemberLookupType,
             declaredRangeCandidates: declaredRangeSource?.candidates,
             isSourceBackedProgressionExtremum: progressionExtremumLookupType != nil,
-            isLongRangeLiteralContainsCall: isLongRangeLiteralContainsCall,
-            ulongRangeLiteralMember: ulongRangeLiteralMember,
+            isLongRangeLiteralContainsCall: longRangeLiteralMember != nil,
+            wideRangeLiteralMember: longRangeLiteralMember ?? ulongRangeLiteralMember,
             callableReferenceFunctionType: callableReferenceFunctionType,
             locals: locals,
             typeAliasConstructor: &typeAliasConstructor
@@ -700,7 +682,7 @@ extension CallTypeChecker {
             isClassNameReceiver: isClassNameReceiver,
             isSuperCall: isSuperCall,
             companionReceiverType: companionReceiverType,
-            isLongRangeLiteralContainsCall: isLongRangeLiteralContainsCall,
+            isLongRangeLiteralContainsCall: longRangeLiteralMember != nil,
             isULongRangeLiteralContainsCall: ulongRangeLiteralMember != nil,
             typeAliasConstructor: typeAliasConstructor,
             locals: &locals
