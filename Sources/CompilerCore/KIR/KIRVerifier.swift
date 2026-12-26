@@ -78,7 +78,7 @@ struct KIRVerifier {
     ) {
         let functionName = interner.resolve(function.name)
         var emitted = 0
-        func report(_ kind: KIRVerificationFailure.Kind, _ index: Int?, _ message: String) {
+        func report(_ kind: KIRVerificationFailure.Kind, _ message: String) {
             guard emitted < maxFailuresPerFunction else { return }
             emitted += 1
             failures.append(KIRVerificationFailure(
@@ -107,10 +107,21 @@ struct KIRVerifier {
             }
         }
 
+        func checkRead(_ exprID: KIRExprID) {
+            if definedExprs.contains(exprID) { return }
+            if let kind = module.arena.expr(exprID), case let .temporary(raw) = kind {
+                // `ImportedInlineKIRMaterializer` maps imported-body IDs that have
+                // no defining instruction (implicit exception slots observed only
+                // by throw checks) to the `.temporary(0)` sentinel; codegen emits
+                // it as the constant-zero fallback, so the read is legal.
+                if raw == 0 { return }
+                report(.undefinedRegisterRead, "expression \(exprID.rawValue) is read but never defined in this function")
+            }
+        }
+
         if function.instructionLocations.count != function.body.count {
             report(
                 .instructionLocationCountMismatch,
-                nil,
                 "instructionLocations has \(function.instructionLocations.count) entries for \(function.body.count) instructions"
             )
         }
@@ -128,30 +139,30 @@ struct KIRVerifier {
             if failedLabelCheck { nextLabelFailure = labelFailureIndices.next() }
             switch instruction {
             case let .label(id) where failedLabelCheck:
-                report(.duplicateLabel, index, "duplicate label \(id)")
+                report(.duplicateLabel, "duplicate label \(id)")
             case let .jump(target) where failedLabelCheck:
-                report(.undefinedJumpTarget, index, "jump to undefined label \(target)")
+                report(.undefinedJumpTarget, "jump to undefined label \(target)")
             case let .jumpIfEqual(lhs, rhs, target):
                 if failedLabelCheck {
-                    report(.undefinedJumpTarget, index, "jumpIfEqual to undefined label \(target)")
+                    report(.undefinedJumpTarget, "jumpIfEqual to undefined label \(target)")
                 }
-                checkRead(lhs, index: index, definedExprs: definedExprs, module: module, report: report)
-                checkRead(rhs, index: index, definedExprs: definedExprs, module: module, report: report)
+                checkRead(lhs)
+                checkRead(rhs)
             case let .jumpIfNotNull(value, target):
                 if failedLabelCheck {
-                    report(.undefinedJumpTarget, index, "jumpIfNotNull to undefined label \(target)")
+                    report(.undefinedJumpTarget, "jumpIfNotNull to undefined label \(target)")
                 }
-                checkRead(value, index: index, definedExprs: definedExprs, module: module, report: report)
+                checkRead(value)
             case let .binary(_, lhs, rhs, _):
-                checkRead(lhs, index: index, definedExprs: definedExprs, module: module, report: report)
-                checkRead(rhs, index: index, definedExprs: definedExprs, module: module, report: report)
+                checkRead(lhs)
+                checkRead(rhs)
             case let .unary(_, operand, _):
-                checkRead(operand, index: index, definedExprs: definedExprs, module: module, report: report)
+                checkRead(operand)
             case let .nullAssert(operand, _):
-                checkRead(operand, index: index, definedExprs: definedExprs, module: module, report: report)
+                checkRead(operand)
             case let .call(symbol, callee, arguments, _, _, _, _, _):
                 for argument in arguments {
-                    checkRead(argument, index: index, definedExprs: definedExprs, module: module, report: report)
+                    checkRead(argument)
                 }
                 if !isResolvableCallee(
                     callee: callee,
@@ -165,51 +176,32 @@ struct KIRVerifier {
                 ) {
                     report(
                         .unresolvableCallee,
-                        index,
                         "call to '\(interner.resolve(callee))' does not resolve to a module function, an external link name, or a runtime ABI function"
                     )
                 }
             case let .virtualCall(_, _, receiver, arguments, _, _, _, _):
-                checkRead(receiver, index: index, definedExprs: definedExprs, module: module, report: report)
+                checkRead(receiver)
                 for argument in arguments {
-                    checkRead(argument, index: index, definedExprs: definedExprs, module: module, report: report)
+                    checkRead(argument)
                 }
             case let .copy(from, _):
-                checkRead(from, index: index, definedExprs: definedExprs, module: module, report: report)
+                checkRead(from)
             case let .storeGlobal(value, _):
-                checkRead(value, index: index, definedExprs: definedExprs, module: module, report: report)
+                checkRead(value)
             case let .rethrow(value):
-                checkRead(value, index: index, definedExprs: definedExprs, module: module, report: report)
+                checkRead(value)
             case let .returnIfEqual(lhs, rhs):
-                checkRead(lhs, index: index, definedExprs: definedExprs, module: module, report: report)
-                checkRead(rhs, index: index, definedExprs: definedExprs, module: module, report: report)
+                checkRead(lhs)
+                checkRead(rhs)
             case let .returnValue(value):
-                checkRead(value, index: index, definedExprs: definedExprs, module: module, report: report)
+                checkRead(value)
             case let .nonLocalReturn(value, _):
                 if let value {
-                    checkRead(value, index: index, definedExprs: definedExprs, module: module, report: report)
+                    checkRead(value)
                 }
             default:
                 break
             }
-        }
-    }
-
-    private static func checkRead(
-        _ exprID: KIRExprID,
-        index: Int,
-        definedExprs: Set<KIRExprID>,
-        module: KIRModule,
-        report: (KIRVerificationFailure.Kind, Int?, String) -> Void
-    ) {
-        if definedExprs.contains(exprID) { return }
-        if let kind = module.arena.expr(exprID), case let .temporary(raw) = kind {
-            // `ImportedInlineKIRMaterializer` maps imported-body IDs that have
-            // no defining instruction (implicit exception slots observed only
-            // by throw checks) to the `.temporary(0)` sentinel; codegen emits
-            // it as the constant-zero fallback, so the read is legal.
-            if raw == 0 { return }
-            report(.undefinedRegisterRead, index, "expression \(exprID.rawValue) is read but never defined in this function")
         }
     }
 
@@ -255,27 +247,15 @@ struct KIRVerifier {
         if calleeName.hasPrefix(RuntimeABISpec.compilerGeneratedLinkNamePrefix) {
             return true
         }
-        if symbol == nil,
-           let symbols,
-           symbols.lookupByShortName(callee).contains(where: {
-               let kind = symbols.symbol($0)?.kind
-               return kind == .function || kind == .constructor
-           })
-        {
-            return true
+        guard symbol == nil, let symbols else { return false }
+        func namesCallable(_ name: InternedString) -> Bool {
+            symbols.lookupByShortName(name).contains {
+                let kind = symbols.symbol($0)?.kind
+                return kind == .function || kind == .constructor
+            }
         }
-        if symbol == nil,
-           calleeName.hasSuffix("$default"),
-           let symbols,
-           symbols.lookupByShortName(
-               interner.intern(String(calleeName.dropLast("$default".count)))
-           ).contains(where: {
-               let kind = symbols.symbol($0)?.kind
-               return kind == .function || kind == .constructor
-           })
-        {
-            return true
-        }
-        return false
+        return namesCallable(callee)
+            || (calleeName.hasSuffix("$default")
+                && namesCallable(interner.intern(String(calleeName.dropLast("$default".count)))))
     }
 }

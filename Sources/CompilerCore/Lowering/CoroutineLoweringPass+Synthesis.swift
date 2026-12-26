@@ -81,17 +81,21 @@ extension CoroutineLoweringPass {
         )
         sema.symbols.setPropertyType(anyNullableType, for: completionFieldSymbol)
 
-        let spilledExprs = plan.spillPlan.slotByExpr.keys.sorted(by: { lhs, rhs in
-            let lhsSlot = plan.spillPlan.slotByExpr[lhs] ?? 0
-            let rhsSlot = plan.spillPlan.slotByExpr[rhs] ?? 0
-            if lhsSlot != rhsSlot {
-                return lhsSlot < rhsSlot
+        let spilledExprs = plan.spillPlan.slotByExpr.sorted { lhs, rhs in
+            if lhs.value != rhs.value {
+                return lhs.value < rhs.value
             }
-            return lhs.rawValue < rhs.rawValue
-        })
+            return lhs.key.rawValue < rhs.key.rawValue
+        }.map(\.key)
 
-        var spillFieldByExpr: [KIRExprID: SymbolID] = [:]
-        for (index, exprID) in spilledExprs.enumerated() {
+        let objectHeaderWords = 2
+        var fieldOffsets: [SymbolID: Int] = [:]
+        var nextFieldOffset = objectHeaderWords
+        fieldOffsets[labelFieldSymbol] = nextFieldOffset
+        nextFieldOffset += 1
+        fieldOffsets[completionFieldSymbol] = nextFieldOffset
+        nextFieldOffset += 1
+        for index in spilledExprs.indices {
             let spillFieldName = interner.intern("$spill\(index)")
             let spillFieldSymbol = sema.symbols.define(
                 kind: .field,
@@ -102,21 +106,7 @@ extension CoroutineLoweringPass {
                 flags: [.synthetic]
             )
             sema.symbols.setPropertyType(anyNullableType, for: spillFieldSymbol)
-            spillFieldByExpr[exprID] = spillFieldSymbol
-        }
-
-        let objectHeaderWords = 2
-        var fieldOffsets: [SymbolID: Int] = [:]
-        var nextFieldOffset = objectHeaderWords
-        fieldOffsets[labelFieldSymbol] = nextFieldOffset
-        nextFieldOffset += 1
-        fieldOffsets[completionFieldSymbol] = nextFieldOffset
-        nextFieldOffset += 1
-        for exprID in spilledExprs {
-            guard let spillField = spillFieldByExpr[exprID] else {
-                continue
-            }
-            fieldOffsets[spillField] = nextFieldOffset
+            fieldOffsets[spillFieldSymbol] = nextFieldOffset
             nextFieldOffset += 1
         }
 
@@ -136,17 +126,9 @@ extension CoroutineLoweringPass {
         )
 
         var spillSlotByExpr: [KIRExprID: Int64] = [:]
-        if let firstSpillExpr = spilledExprs.first,
-           let firstSpillField = spillFieldByExpr[firstSpillExpr],
-           fieldOffsets[firstSpillField] != nil
-        {
+        if !spilledExprs.isEmpty {
             let plannedSlots = requireLeanResult(LeanSpillSlotLayoutPlanner.slots(count: spilledExprs.count))
             for (index, exprID) in spilledExprs.enumerated() {
-                guard let fieldSymbol = spillFieldByExpr[exprID],
-                      fieldOffsets[fieldSymbol] != nil
-                else {
-                    continue
-                }
                 spillSlotByExpr[exprID] = plannedSlots[index]
             }
         }
