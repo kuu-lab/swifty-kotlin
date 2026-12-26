@@ -1644,7 +1644,6 @@ package struct KnownCompilerNames {
             "mapValuesTo",
             "sumOf",
             "sumBy",
-            "sumByDouble",
             "maxWith",
             "maxWithOrNull",
             "minWith",
@@ -1727,7 +1726,6 @@ package struct KnownCompilerNames {
             "reduceRightOrNull",
             "reduceRightIndexedOrNull",
             "sumBy",
-            "sumByDouble",
         ].map { interner.intern($0) })
         // Names shared with generic Array are handled by arraySourceBackedNames,
         // whose exact-receiver candidates already outrank this primitive tier.

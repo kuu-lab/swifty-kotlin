@@ -893,8 +893,6 @@ extension CallTypeChecker {
                 ? sema.types.make(.primitive(.boolean, .nonNull))
                 : memberName == knownNames.sumOf || memberName == knownNames.sumBy
                 ? sema.types.intType
-                : memberName == knownNames.sumByDouble
-                ? sema.types.doubleType
                 : memberName == knownNames.sortedBy || memberName == knownNames.sortedByDescending
                 ? sema.types.nullableAnyType
                 : memberName == knownNames.sortBy || memberName == knownNames.sortByDescending
