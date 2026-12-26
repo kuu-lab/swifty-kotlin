@@ -582,16 +582,7 @@ extension KIRLoweringDriver {
             ctx.setCurrentFunctionSymbol(ensureInitSymbol)
             ctx.beginCallableLoweringScope()
             var body: KIRLoweringEmitContext = [.beginBlock]
-            let boolType = sema.types.booleanType
-            let trueExpr = arena.appendExpr(.boolLiteral(true), type: boolType)
-            body.append(.constValue(result: trueExpr, value: .boolLiteral(true)))
-            let flagLoadExpr = arena.appendExpr(.symbolRef(flagSymbol), type: boolType)
-            body.append(.loadGlobal(result: flagLoadExpr, symbol: flagSymbol))
-            let doneLabel = ctx.makeLoopLabel()
-            body.append(.jumpIfEqual(lhs: flagLoadExpr, rhs: trueExpr, target: doneLabel))
-            // Set the flag before constructing entries so reentrant reads
-            // from initializers (e.g. `init { println(id) }`) do not recurse.
-            body.append(.storeGlobal(value: trueExpr, symbol: flagSymbol))
+            let doneLabel = emitLazyInitFlagCheck(flagSymbol, shared: shared, body: &body)
             let initializerInstructionsStart = body.count
 
             // KUU-3225: `$enumEnsureInit$` is the enum class's <clinit> —
