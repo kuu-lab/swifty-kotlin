@@ -47,6 +47,21 @@ struct CodegenBackendBitSetTests {
             same.set(4)
             println(bits.equals(same))
             println(bits.hashCode() == same.hashCode())
+
+            var calls = 0
+            val initialized = BitSet(130) { index ->
+                calls += 1
+                index == 0 || index == 63 || index == 64 || index == 129
+            }
+            println(calls)
+            println(initialized.toString())
+            println(initialized[65])
+            initialized.set(192)
+            println(initialized.size)
+            println(initialized.toString())
+            val empty = BitSet(0) { calls += 1; true }
+            println(empty.isEmpty)
+            println(calls)
         }
         """
 
@@ -68,6 +83,13 @@ struct CodegenBackendBitSetTests {
             false
             true
             true
+            130
+            [0|63|64|129]
+            false
+            193
+            [0|63|64|129|192]
+            true
+            130
             """ + "\n"
         )
     }

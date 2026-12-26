@@ -157,33 +157,31 @@ extension LeanParser {
 
 extension LeanParser {
     /// Resolves one KIR expression alias through the Lean finite functional-graph
-    /// walker. Swift compacts the arbitrary signed expression IDs to contiguous
-    /// node indexes; `nodeCount` is the terminal sentinel in the FFI stream.
+    /// walker. Only the functional component reachable from the start can
+    /// influence the result; compact it in deterministic discovery order.
+    /// Preserve missing successors, self edges and the edge to the first
+    /// previously visited node so Lean still decides termination and cycles.
     static func inlineExprAliasResolve(of expr: KIRExprID, aliases: [KIRExprID: KIRExprID]) -> KIRExprID? {
-
-        var nodeSet = Set<KIRExprID>()
-        nodeSet.insert(expr)
-        for (source, target) in aliases {
-            nodeSet.insert(source)
-            nodeSet.insert(target)
-        }
-        let nodes = nodeSet.sorted { $0.rawValue < $1.rawValue }
-        var indexes: [KIRExprID: Int] = [:]
-        indexes.reserveCapacity(nodes.count)
-        for (index, node) in nodes.enumerated() {
-            indexes[node] = index
-        }
-        guard let start = indexes[expr] else { return nil }
-
-        var input: [UInt64] = [UInt64(nodes.count), UInt64(start)]
-        input.reserveCapacity(nodes.count + 2)
-        for node in nodes {
-            if let target = aliases[node], let targetIndex = indexes[target] {
-                input.append(UInt64(targetIndex))
-            } else {
+        var nodes = [expr]
+        var indexes = [expr: 0]
+        // Header: [nodeCount, startIndex]. The start is always index zero.
+        var input: [UInt64] = [0, 0]
+        while true {
+            let current = nodes[nodes.count - 1]
+            guard let target = aliases[current] else {
                 input.append(UInt64(nodes.count))
+                break
             }
+            if let existing = indexes[target] {
+                input.append(UInt64(existing))
+                break
+            }
+            let position = nodes.count
+            indexes[target] = position
+            nodes.append(target)
+            input.append(UInt64(position))
         }
+        input[0] = UInt64(nodes.count)
 
         guard let result = runScan(
             InlineExprAliasResolutionInput(words: input),

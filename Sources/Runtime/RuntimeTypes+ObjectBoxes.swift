@@ -346,30 +346,18 @@ final class RuntimeObjectBox: RuntimeArrayBox {
     var backingMapRaw: Int = 0
     var throwableMessage: String?
     var throwableMessageRaw: Int = 0
-    var throwableCause: Int
-    var throwableCauseInitialized: Bool
+    var throwableCause: Int = 0
+    var throwableCauseInitialized: Bool = false
     var throwableStackTraceAddresses: [Int]?
     var throwableStackTraceFrames: [RuntimeLogicalStackTraceFrame]?
-    var throwableStackTraceElementsRaw: Int
-    var throwableSuppressed: [Int]
-    var throwableSuppressionEnabled: Bool
-    var throwableWritableStackTrace: Bool
+    var throwableStackTraceElementsRaw: Int = 0
+    var throwableSuppressed: [Int] = []
+    var throwableSuppressionEnabled: Bool = true
+    var throwableWritableStackTrace: Bool = true
     var annotationReflectionMaterialized = false
 
     init(length: Int, classID: Int64) {
         self.classID = classID
-        self.backingListBox = nil
-        self.backingSetBox = nil
-        self.backingMapBox = nil
-        self.throwableMessage = nil
-        self.throwableCause = 0
-        self.throwableCauseInitialized = false
-        self.throwableStackTraceAddresses = nil
-        self.throwableStackTraceFrames = nil
-        self.throwableStackTraceElementsRaw = 0
-        self.throwableSuppressed = []
-        self.throwableSuppressionEnabled = true
-        self.throwableWritableStackTrace = true
         super.init(length: length)
     }
 }

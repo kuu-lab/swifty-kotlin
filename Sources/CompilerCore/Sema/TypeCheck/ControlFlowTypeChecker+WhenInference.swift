@@ -377,43 +377,30 @@ extension ControlFlowTypeChecker {
                     isGuarded: isGuarded
                 ))
 
-                func recordResolvedConditionSymbol(_ conditionSymbolID: SymbolID, fallbackName: InternedString?) {
+                func recordResolvedConditionSymbol(_ conditionSymbolID: SymbolID, fallbackName: InternedString) {
                     guard let conditionSymbol = sema.symbols.symbol(conditionSymbolID) else {
-                        if let fallbackName {
-                            covered.insert(fallbackName)
-                        }
+                        covered.insert(fallbackName)
                         return
                     }
+                    let coversSubject: Bool
                     switch conditionSymbol.kind {
                     case .field:
-                        if let ownerID = sema.symbols.enumOwnerSymbol(for: conditionSymbol),
-                           ownerID == subjectNominalSymbol
-                        {
-                            covered.insert(conditionSymbol.name)
-                        } else if let fallbackName {
-                            covered.insert(fallbackName)
-                        } else {
-                            covered.insert(conditionSymbol.name)
-                        }
+                        coversSubject = sema.symbols.enumOwnerSymbol(for: conditionSymbol)
+                            .map { $0 == subjectNominalSymbol } ?? false
 
                     case .class, .interface, .object, .enumClass, .annotationClass, .typeAlias:
-                        if let subjectNominalSymbol,
-                           driver.helpers.isNominalSubtype(conditionSymbolID, of: subjectNominalSymbol, symbols: sema.symbols)
-                        {
-                            covered.insert(conditionSymbol.name)
-                        } else if let fallbackName {
-                            covered.insert(fallbackName)
+                        if let subjectNominalSymbol {
+                            coversSubject = driver.helpers.isNominalSubtype(
+                                conditionSymbolID, of: subjectNominalSymbol, symbols: sema.symbols
+                            )
                         } else {
-                            covered.insert(conditionSymbol.name)
+                            coversSubject = false
                         }
 
                     default:
-                        if let fallbackName {
-                            covered.insert(fallbackName)
-                        } else {
-                            covered.insert(conditionSymbol.name)
-                        }
+                        coversSubject = false
                     }
+                    covered.insert(coversSubject ? conditionSymbol.name : fallbackName)
                 }
 
                 if actions.contains(.trueCase) {

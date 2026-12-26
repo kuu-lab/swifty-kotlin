@@ -352,7 +352,14 @@ extension JVMProgramBuilder {
         }
         func transform(_ functions: [JVMFunction], owner: String, properties: inout [JVMProperty]) throws -> [JVMFunction] {
             var result: [JVMFunction] = [], defaultNames: [String: String] = [:]
+            var annotationCarriers: [(Int, JVMFunction)] = []
             for f in functions where !f.reference.name.hasSuffix("$default") {
+                if f.isSynthetic, let index = properties.firstIndex(where: {
+                    $0.annotationsMethod?.name == f.reference.name && $0.annotationsMethod?.descriptor == f.reference.descriptor
+                }) {
+                    annotationCarriers.append((index, f))
+                    continue
+                }
                 let functions = try bridge(f, owner: owner, properties: properties)
                 if let exposed = functions.last(where: { !$0.isSynthetic }) {
                     defaultNames[f.reference.name + f.reference.descriptor] = exposed.reference.name
@@ -398,6 +405,9 @@ extension JVMProgramBuilder {
                     else { bridged[0].forwardedSuspendValueResult = representation }
                 }
                 result += bridged
+            }
+            for (index, carrier) in annotationCarriers {
+                result.append(properties[index].lowerAnnotationCarrier(carrier, valueClassOwner: values[owner] != nil))
             }
             return result
         }
@@ -555,5 +565,30 @@ extension JVMProgramBuilder {
             return JVMStdlibRequirement(owner: row.owner, name: String(signature[..<start]), descriptor: String(signature[start...]), source: row.source)
         }
         return output
+    }
+}
+
+extension JVMProperty {
+    /// A property annotation carrier is an empty static method. It takes only
+    /// the extension receiver, not the dispatch receiver of a value class.
+    /// Use the already-lowered getter name and physical receiver so metadata
+    /// and the actual carrier stay in agreement without an executable bridge.
+    mutating func lowerAnnotationCarrier(_ original: JVMFunction, valueClassOwner: Bool) -> JVMFunction {
+        let carrier = annotationsMethod!
+        let baseGetter = String(carrier.name.dropLast("$annotations".count))
+        let getterName = valueClassOwner && getter.name == baseGetter + "-impl" ? baseGetter : getter.name
+        let name = getterName + "$annotations"
+        let parameters = Array(getter.parameters.suffix(carrier.parameters.count))
+        var function = original
+        function.reference = JVMFunctionReference(name: name, parameters: parameters, result: .unit)
+        var slot = 0
+        function.locals = parameters.map { type in
+            defer { slot += type.width }
+            return JVMValue(slot: slot, type: type)
+        }
+        function.parameterCount = parameters.count
+        annotationsMethod = JVMForeignMethod(owner: carrier.owner, name: name, descriptor: function.reference.descriptor,
+            parameters: parameters, result: .unit, isStatic: true, isInterface: carrier.isInterface, isAbstract: false)
+        return function
     }
 }
