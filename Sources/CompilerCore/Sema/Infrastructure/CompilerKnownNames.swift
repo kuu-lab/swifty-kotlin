@@ -759,7 +759,6 @@ package struct KnownCompilerNames {
     let progressionFirstLastMemberNames: Set<InternedString>
     let instantValueSemanticsMemberNames: Set<InternedString>
     let collectionHOFNames: Set<InternedString>
-    let flowHOFNames: Set<InternedString>
     let mapCollectionHOFNames: Set<InternedString>
     let mutableListOnlyCollectionHOFNames: Set<InternedString>
     let sequenceExcludedCollectionHOFNames: Set<InternedString>
@@ -776,7 +775,6 @@ package struct KnownCompilerNames {
     let inheritedOperatorNames: Set<InternedString>
 
     let builtinFlowMemberNames: Set<InternedString>
-    let flowChainMemberNames: Set<InternedString>
     let use: InternedString
     let usePinned: InternedString
     let useContents: InternedString
@@ -1067,6 +1065,9 @@ package struct KnownCompilerNames {
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicLongName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicReferenceName],
             [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicArrayName],
+            // Primitive arrays own their scalar members; callback APIs stay extensions.
+            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicIntArrayName],
+            [kotlin, kotlinConcurrent, kotlinConcurrentAtomics, atomicLongArrayName],
         ])
 
         // KUU-556: LinkedHashMap is a real HashMap subclass (its own symbol),
@@ -1479,7 +1480,6 @@ package struct KnownCompilerNames {
             "indexOfLast",
             "count",
             "iterator",
-            "foldIndexed",
             "reduce",
             "reduceRight",
             "reduceRightIndexed",
@@ -1627,7 +1627,6 @@ package struct KnownCompilerNames {
             "reduceRightOrNull",
             "reduceRightIndexed",
             "reduceRightIndexedOrNull",
-            "foldIndexed",
             "reduceIndexed",
             "reduceIndexedOrNull",
             "sortedBy",
@@ -1664,9 +1663,6 @@ package struct KnownCompilerNames {
             "average",
             "sortBy",
             "sortByDescending",
-        ].map { interner.intern($0) })
-        flowHOFNames = Set([
-            "collect",
         ].map { interner.intern($0) })
         mapCollectionHOFNames = Set([
             "contains",
@@ -1929,10 +1925,6 @@ package struct KnownCompilerNames {
         builtinFlowMemberNames = Set([
             "map",
             "filter",
-            "collect",
-        ].map { interner.intern($0) })
-        flowChainMemberNames = Set([
-            "take",
             "collect",
         ].map { interner.intern($0) })
         use = interner.intern("use")

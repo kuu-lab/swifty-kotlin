@@ -728,20 +728,6 @@
     "kind": "virtual"
   },
   {
-    "symbol": "__jvmGenericInterfaces",
-    "owner": "java/lang/Class",
-    "name": "getGenericInterfaces",
-    "descriptor": "()[Ljava/lang/reflect/Type;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmClassGenericSuperclass",
-    "owner": "java/lang/Class",
-    "name": "getGenericSuperclass",
-    "descriptor": "()Ljava/lang/reflect/Type;",
-    "kind": "virtual"
-  },
-  {
     "symbol": "__jvmAtomicReference",
     "owner": "java/util/concurrent/atomic/AtomicReference",
     "name": "<init>",
@@ -1015,20 +1001,6 @@
     "kind": "virtual"
   },
   {
-    "symbol": "__jvmDeclaredMethods",
-    "owner": "java/lang/Class",
-    "name": "getDeclaredMethods",
-    "descriptor": "()[Ljava/lang/reflect/Method;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmPublicMethods",
-    "owner": "java/lang/Class",
-    "name": "getMethods",
-    "descriptor": "()[Ljava/lang/reflect/Method;",
-    "kind": "virtual"
-  },
-  {
     "symbol": "__jvmDeclaredConstructors",
     "owner": "java/lang/Class",
     "name": "getDeclaredConstructors",
@@ -1036,45 +1008,10 @@
     "kind": "virtual"
   },
   {
-    "symbol": "__jvmDeclaredClasses",
-    "owner": "java/lang/Class",
-    "name": "getDeclaredClasses",
-    "descriptor": "()[Ljava/lang/Class;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmDeclaredFields",
-    "owner": "java/lang/Class",
-    "name": "getDeclaredFields",
-    "descriptor": "()[Ljava/lang/reflect/Field;",
-    "kind": "virtual"
-  },
-  {
     "symbol": "__jvmClassLoader",
     "owner": "java/lang/Class",
     "name": "getClassLoader",
     "descriptor": "()Ljava/lang/ClassLoader;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmClassSuperclass",
-    "owner": "java/lang/Class",
-    "name": "getSuperclass",
-    "descriptor": "()Ljava/lang/Class;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmClassInterfaces",
-    "owner": "java/lang/Class",
-    "name": "getInterfaces",
-    "descriptor": "()[Ljava/lang/Class;",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmClassIsAnnotation",
-    "owner": "java/lang/Class",
-    "name": "isAnnotation",
-    "descriptor": "()Z",
     "kind": "virtual"
   },
   {
@@ -1096,13 +1033,6 @@
     "owner": "java/lang/Class",
     "name": "isAnonymousClass",
     "descriptor": "()Z",
-    "kind": "virtual"
-  },
-  {
-    "symbol": "__jvmClassInstance",
-    "owner": "java/lang/Class",
-    "name": "isInstance",
-    "descriptor": "(Ljava/lang/Object;)Z",
     "kind": "virtual"
   },
   {
@@ -1158,13 +1088,6 @@
     "symbol": "__jvmRepeatableContainer",
     "owner": "java/lang/annotation/Repeatable",
     "name": "value",
-    "descriptor": "()Ljava/lang/Class;",
-    "kind": "interface"
-  },
-  {
-    "symbol": "__jvmAnnotationType",
-    "owner": "java/lang/annotation/Annotation",
-    "name": "annotationType",
     "descriptor": "()Ljava/lang/Class;",
     "kind": "interface"
   },

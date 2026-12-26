@@ -11,7 +11,7 @@ package struct BundledDeclarationIndex: Sendable {
 
     private let keys: Set<BundledMemberKey>
     private let topLevelFunctionExtensions: Set<BundledMemberKey>
-    private let linkedZeroArgExtensions: Set<BundledLinkedZeroArgExtensionSignature>
+    private let linkedConcreteExtensions: Set<BundledLinkedConcreteExtensionSignature>
     private let sourceLinkedInterfaceProperties: [BundledMemberKey: Set<String>]
     private let nominalFQNames: Set<[InternedString]>
     private let importedMemberIndex: PrecomputedBundledMemberIndex?
@@ -19,14 +19,14 @@ package struct BundledDeclarationIndex: Sendable {
     init(
         keys: Set<BundledMemberKey> = [],
         topLevelFunctionExtensions: Set<BundledMemberKey> = [],
-        linkedZeroArgExtensions: Set<BundledLinkedZeroArgExtensionSignature> = [],
+        linkedConcreteExtensions: Set<BundledLinkedConcreteExtensionSignature> = [],
         nominalFQNames: Set<[InternedString]> = [],
         sourceLinkedInterfaceProperties: [BundledMemberKey: Set<String>] = [:],
         importedMemberIndex: PrecomputedBundledMemberIndex? = nil
     ) {
         self.keys = keys
         self.topLevelFunctionExtensions = topLevelFunctionExtensions
-        self.linkedZeroArgExtensions = linkedZeroArgExtensions
+        self.linkedConcreteExtensions = linkedConcreteExtensions
         self.nominalFQNames = nominalFQNames
         self.sourceLinkedInterfaceProperties = sourceLinkedInterfaceProperties
         self.importedMemberIndex = importedMemberIndex
@@ -58,8 +58,8 @@ package struct BundledDeclarationIndex: Sendable {
         topLevelFunctionExtensions.contains(BundledMemberKey(ownerFQName: ownerFQName, name: name, arity: arity))
     }
 
-    func containsSourceLinkedZeroArgExtension(_ signature: BundledLinkedZeroArgExtensionSignature) -> Bool {
-        linkedZeroArgExtensions.contains(signature)
+    func containsSourceLinkedConcreteExtension(_ signature: BundledLinkedConcreteExtensionSignature) -> Bool {
+        linkedConcreteExtensions.contains(signature)
     }
 
     func containsNominal(fqName: [InternedString]) -> Bool {
@@ -77,7 +77,7 @@ package struct BundledDeclarationIndex: Sendable {
         self = BundledDeclarationIndex(
             keys: keys.union([key]),
             topLevelFunctionExtensions: topLevelFunctionExtensions,
-            linkedZeroArgExtensions: linkedZeroArgExtensions,
+            linkedConcreteExtensions: linkedConcreteExtensions,
             nominalFQNames: nominalFQNames,
             sourceLinkedInterfaceProperties: sourceLinkedInterfaceProperties,
             importedMemberIndex: importedMemberIndex
@@ -94,7 +94,7 @@ package struct BundledDeclarationIndex: Sendable {
         self = BundledDeclarationIndex(
             keys: merged,
             topLevelFunctionExtensions: topLevelFunctionExtensions,
-            linkedZeroArgExtensions: linkedZeroArgExtensions,
+            linkedConcreteExtensions: linkedConcreteExtensions,
             nominalFQNames: nominalFQNames,
             sourceLinkedInterfaceProperties: sourceLinkedInterfaceProperties,
             importedMemberIndex: precomputedMemberIndex ?? importedMemberIndex
@@ -142,7 +142,7 @@ package struct BundledDeclarationIndex: Sendable {
         return BundledDeclarationIndex(
             keys: keys,
             topLevelFunctionExtensions: extensions,
-            linkedZeroArgExtensions: linkedExtensions,
+            linkedConcreteExtensions: linkedExtensions,
             nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager),
             sourceLinkedInterfaceProperties: buildSourceLinkedInterfaceProperties(ast: ast, sourceManager: sourceManager)
         )
@@ -163,7 +163,7 @@ package struct BundledDeclarationIndex: Sendable {
         return BundledDeclarationIndex(
             keys: keys,
             topLevelFunctionExtensions: extensions,
-            linkedZeroArgExtensions: linkedExtensions,
+            linkedConcreteExtensions: linkedExtensions,
             nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager, extraFiles: extraFiles),
             sourceLinkedInterfaceProperties: buildSourceLinkedInterfaceProperties(ast: ast, sourceManager: sourceManager)
         )
@@ -791,7 +791,7 @@ package struct BundledDeclarationIndex: Sendable {
         sourceManager: SourceManager,
         interner: StringInterner,
         extraFiles: Set<FileID> = []
-    ) -> (Set<BundledMemberKey>, Set<BundledMemberKey>, Set<BundledLinkedZeroArgExtensionSignature>) {
+    ) -> (Set<BundledMemberKey>, Set<BundledMemberKey>, Set<BundledLinkedConcreteExtensionSignature>) {
         let bundledFileIDs = bundledFileIDs(in: sourceManager).union(extraFiles)
         guard !bundledFileIDs.isEmpty else {
             return ([], [], [])
@@ -817,7 +817,7 @@ package struct BundledDeclarationIndex: Sendable {
 
         var keys: Set<BundledMemberKey> = []
         var extensions: Set<BundledMemberKey> = []
-        var linkedExtensions: Set<BundledLinkedZeroArgExtensionSignature> = []
+        var linkedExtensions: Set<BundledLinkedConcreteExtensionSignature> = []
         for file in bundledFiles {
             let topLevelNominalNames = topLevelNominalNamesByPackage[file.packageFQName] ?? []
             // The dedicated String representation is still kotlin.String.
@@ -841,7 +841,7 @@ package struct BundledDeclarationIndex: Sendable {
                 // Never let includeUserSources grant ownership of reserved
                 // external ABI declarations to a user file.
                 if sourceManager.origin(of: file.fileID)?.isBundledStdlib == true,
-                   let signature = BundledLinkedZeroArgExtensionSignature(
+                   let signature = BundledLinkedConcreteExtensionSignature(
                        declaration: declID, packageFQName: file.packageFQName, ast: ast
                    ) {
                     linkedExtensions.insert(signature)

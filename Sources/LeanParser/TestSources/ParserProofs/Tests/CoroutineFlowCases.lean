@@ -860,7 +860,7 @@ theorem fixedProgress_least (program : Program) (candidate : State program)
     (iterationBound program) (initialProgressState program) candidateProgress hStart hStepFixed
   exact hLeast
 
-#eval stateBit (liveOutState branchLoopCaptureProgram (solve branchLoopCaptureProgram)) 1 1
+#guard stateBit (liveOutState branchLoopCaptureProgram (solve branchLoopCaptureProgram)) 1 1 == false
 
 theorem captureUsedAfterSuspendIsLiveOut :
     stateBit (liveOutState branchLoopCaptureProgram (solve branchLoopCaptureProgram)) 1 2 = true := by

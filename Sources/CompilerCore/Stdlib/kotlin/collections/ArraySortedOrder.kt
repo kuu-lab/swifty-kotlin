@@ -6,14 +6,3 @@
  */
 
 package kotlin.collections
-
-import kotlin.comparisons.naturalOrder
-import kotlin.comparisons.reverseOrder
-
-@SinceKotlin("2.4")
-public fun <T : Comparable<T>> Array<out T>.isSorted(): Boolean =
-    isSortedWith(naturalOrder<T>())
-
-@SinceKotlin("2.4")
-public fun <T : Comparable<T>> Array<out T>.isSortedDescending(): Boolean =
-    isSortedWith(reverseOrder<T>())

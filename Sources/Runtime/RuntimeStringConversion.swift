@@ -672,16 +672,18 @@ private func compareBigDecimalMagnitudes(_ a: BigDecimalParts, _ b: BigDecimalPa
     if a.pointExponent != b.pointExponent {
         return a.pointExponent < b.pointExponent ? -1 : 1
     }
-    let aDigits = Array(a.digits.utf8)
-    let bDigits = Array(b.digits.utf8)
-    for i in 0 ..< max(aDigits.count, bDigits.count) {
-        let aDigit = i < aDigits.count ? aDigits[i] : UInt8(ascii: "0")
-        let bDigit = i < bDigits.count ? bDigits[i] : UInt8(ascii: "0")
+    var aDigits = a.digits.utf8.makeIterator()
+    var bDigits = b.digits.utf8.makeIterator()
+    while true {
+        let nextA = aDigits.next()
+        let nextB = bDigits.next()
+        guard nextA != nil || nextB != nil else { return 0 }
+        let aDigit = nextA ?? UInt8(ascii: "0")
+        let bDigit = nextB ?? UInt8(ascii: "0")
         if aDigit != bDigit {
             return aDigit < bDigit ? -1 : 1
         }
     }
-    return 0
 }
 
 private func compareBigDecimalValues(_ lhs: String, _ rhs: String) -> Int {

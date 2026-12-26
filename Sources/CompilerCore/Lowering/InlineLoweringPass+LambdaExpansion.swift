@@ -344,20 +344,16 @@ extension InlineLoweringPass {
                 let loweredTo = InlineExprCloning.cloneOrReuseExpr(to, localExprMap: &localExprMap, in: module.arena)
                 lowered.append(.copy(from: loweredFrom, to: loweredTo))
 
-            case let .nonLocalReturn(value, target):
+            case .nonLocalReturn:
                 hasNonLocalReturn = true
-                if let value {
-                    lowered.append(.nonLocalReturn(InlineExprAliasing.resolveAlias(of: value, aliases: localExprMap), target: target))
-                } else {
-                    lowered.append(.nonLocalReturn(nil, target: target))
-                }
+                lowered.append(InlineExprCloning.cloneNonLocalReturnInstruction(instruction, aliases: localExprMap))
 
             case let .beginNonLocalReturnScope(value, target, function):
                 let slot = InlineExprCloning.cloneOrReuseExpr(value, localExprMap: &localExprMap, in: module.arena)
                 lowered.append(.beginNonLocalReturnScope(value: slot, target: labelRemap[target] ?? target, function: function))
 
-            case let .resumeNonLocalReturn(value):
-                lowered.append(.resumeNonLocalReturn(InlineExprAliasing.resolveAlias(of: value, aliases: localExprMap)))
+            case .resumeNonLocalReturn:
+                lowered.append(InlineExprCloning.cloneNonLocalReturnInstruction(instruction, aliases: localExprMap))
 
             }
         }

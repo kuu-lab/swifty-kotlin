@@ -29,6 +29,7 @@ SCAN_INPUT_TYPES = ("ByteArray", "Array UInt64", "List Nat")
 # warrants a bulk writer. This is a transport choice, not part of the v1 layout
 # or the operation's hashed signature.
 BULK_WORD_SCAN_OUTPUTS = {
+    "ParserProofs.Runtime.CompactMetadataStrings.run",
     "ParserProofs.Runtime.DeflateHuffman.run",
     "ParserProofs.Runtime.SourceLineStarts.run",
 }
@@ -627,6 +628,7 @@ def lean_word_encode_field(field, typ, idx_at, encode_enums, indent):
 # These scans receive potentially large packed byte arrays (Kotlin metadata
 # and complete source files). Keep the v1 frame and exported keys unchanged.
 BULK_BYTE_SCAN_INPUTS = {
+    "ParserProofs.Runtime.CompactMetadataStrings.run",
     "ParserProofs.Runtime.KotlinMetadataD1Decode.run",
     "ParserProofs.Runtime.SourceLineStarts.run",
 }
