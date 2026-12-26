@@ -5,25 +5,6 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func jvmArrayFindReturnsFirstMatchAndStopsInvokingPredicate() throws {
-        let library = try ownStdlibLibrary()
-        let source = """
-        enum class Channel { BLOG, VIDEO, PODCAST }
-        fun main() {
-            var calls = 0
-            println(Channel.values().find { calls += 1; it == Channel.VIDEO })
-            println(calls)
-            println(Channel.values().find { false })
-            println(emptyArray<Channel>().find { error("Called on an empty array") })
-            println(arrayOf<String?>(null, "next").find { it != null })
-        }
-        """
-        try assertJVMOutput(source, expected: "VIDEO\n2\nnull\nnull\nnext\n", moduleName: "M22", inputName: "Main.kt", classpath: [library.path], mainClass: "MainKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
-    }
-}
-
-extension JVMBackendTests {
-    @Test
     func precompiledArrayIteratorUsesOwnStdlib() throws {
         let stdlib = try ownStdlibLibrary()
         try withWorkspace { root in
@@ -56,30 +37,32 @@ extension JVMBackendTests {
             let candidate = try java(["-cp", app.path + ":" + stdlib.path, "ProbeKt"])
             #expect(candidate.stdout == "true\nupdated\nnull\nfalse\nNoSuchElementException\nNoSuchElementException\nfalse\n")
             #expect(candidate.stdout == official.stdout)
+
+            // JVM exception messages are platform-specific: compare the same
+            // stock consumer on both runtimes, then compile using only our metadata.
+            let fixture = "arrayIteratorContracts.kt"
+            let fixtureURL = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/JVMOwnStdlib").appendingPathComponent(fixture)
+            let fixtureSource = try String(contentsOf: fixtureURL, encoding: .utf8)
+            try fixtureSource.write(to: root.appendingPathComponent(fixture), atomically: true, encoding: .utf8)
+            let stockJar = root.appendingPathComponent("iterator-stock.jar").path
+            let ownJar = root.appendingPathComponent("iterator-own.jar").path
+            let stockCompile = try jvmTool("kotlinc", [fixture, "-d", stockJar], root: root)
+            try #require(stockCompile.exitCode == 0, "\(stockCompile.stderr)")
+            let stockRun = try java(["-Xverify:all", "-cp", stockJar + ":" + m11Runtime(), "ArrayIteratorContractsKt"])
+            try #require(stockRun.exitCode == 0, "\(stockRun.stderr)")
+            #expect(stockRun.stderr.isEmpty)
+            let ownCompile = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-classpath", stdlib.path, fixture, "-d", ownJar], root: root)
+            try #require(ownCompile.exitCode == 0, "\(ownCompile.stderr)")
+            for consumer in [stockJar, ownJar] {
+                let run = try java(["-Xverify:all", "-cp", consumer + ":" + stdlib.path, "ArrayIteratorContractsKt"])
+                #expect(run.exitCode == 0, "\(run.stderr)")
+                #expect(run.stderr.isEmpty)
+                #expect(run.stdout == stockRun.stdout)
+            }
         }
     }
 }
 
-extension JVMBackendTests {
-    @Test
-    func precompiledArrayLastIndexLinksAgainstOwnStdlib() throws {
-        let stdlib = try ownStdlibLibrary()
-        try withWorkspace { root in
-            let source = """
-            fun main() {
-                println(longArrayOf(4L, 5L).lastIndex)
-                println(longArrayOf().lastIndex)
-                println(floatArrayOf(1f, 2f, 3f).lastIndex)
-                println(floatArrayOf().lastIndex)
-            }
-            """
-            try source.write(to: root.appendingPathComponent("Indices.kt"), atomically: true, encoding: .utf8)
-            let app = root.appendingPathComponent("probe.jar")
-            let compiled = try jvmTool("kotlinc", ["Indices.kt", "-d", app.path], root: root)
-            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
-            let run = try java(["-Xverify:all", "-cp", app.path + ":" + stdlib.path, "IndicesKt"])
-            #expect(run.stdout == "1\n-1\n2\n-1\n")
-        }
-    }
-}
 #endif

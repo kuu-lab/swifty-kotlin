@@ -74,13 +74,18 @@ struct CaptureAnalyzer {
         }
 
         var captured: Set<SymbolID> = []
-        func recordCapture(for targetExprID: ExprID) {
-            guard let symbol = sema.bindings.identifierSymbol(for: targetExprID),
-                  outerSymbols.contains(symbol)
-            else {
-                return
+        func capture(_ symbol: SymbolID?) {
+            if let symbol, outerSymbols.contains(symbol) {
+                captured.insert(symbol)
             }
-            captured.insert(symbol)
+        }
+
+        func captureAll(_ symbols: [SymbolID]) {
+            captured.formUnion(symbols.filter { outerSymbols.contains($0) })
+        }
+
+        func recordCapture(for targetExprID: ExprID) {
+            capture(sema.bindings.identifierSymbol(for: targetExprID))
         }
 
         func visitBody(_ body: FunctionBody) {
@@ -109,9 +114,7 @@ struct CaptureAnalyzer {
                 return
             }
             if let owner = sema.bindings.declSymbol(for: declID) {
-                captured.formUnion(sema.bindings.objectLiteralCaptureSymbols(for: owner).filter {
-                    outerSymbols.contains($0)
-                })
+                captureAll(sema.bindings.objectLiteralCaptureSymbols(for: owner))
             }
             let constructorArgExprs: [ExprID]
             let memberFunctionDecls: [DeclID]
@@ -174,11 +177,7 @@ struct CaptureAnalyzer {
             switch expr {
             case .nameRef:
                 recordCapture(for: currentExprID)
-                if let receiverSymbol = sema.bindings.implicitReceiverOuterReceiver(for: currentExprID),
-                   outerSymbols.contains(receiverSymbol)
-                {
-                    captured.insert(receiverSymbol)
-                }
+                capture(sema.bindings.implicitReceiverOuterReceiver(for: currentExprID))
                 // Enum-entry members are owned by the entry field in Sema but
                 // dispatched on the enum instance at runtime. A member read
                 // inside a nested object/lambda needs that enum instance as
@@ -186,10 +185,9 @@ struct CaptureAnalyzer {
                 if let symbol = sema.bindings.identifierSymbol(for: currentExprID),
                    let entryField = sema.symbols.parentSymbol(for: symbol),
                    let field = sema.symbols.symbol(entryField),
-                   let enumOwner = sema.symbols.enumOwnerSymbol(for: field),
-                   outerSymbols.contains(enumOwner)
+                   let enumOwner = sema.symbols.enumOwnerSymbol(for: field)
                 {
-                    captured.insert(enumOwner)
+                    capture(enumOwner)
                 }
 
             case let .forExpr(_, iterable, body, _, _):
@@ -221,11 +219,7 @@ struct CaptureAnalyzer {
 
             case let .memberAssign(receiver, _, value, _),
                  let .safeMemberAssign(receiver, _, value, _):
-                if let receiverSymbol = sema.bindings.callBinding(for: currentExprID)?.dispatchReceiverSymbol,
-                   outerSymbols.contains(receiverSymbol)
-                {
-                    captured.insert(receiverSymbol)
-                }
+                capture(sema.bindings.callBinding(for: currentExprID)?.dispatchReceiverSymbol)
                 visit(receiver)
                 visit(value)
 
@@ -241,48 +235,27 @@ struct CaptureAnalyzer {
                 let callBinding = sema.bindings.callBinding(for: currentExprID)
                 let calleeSymbol = callBinding?.chosenCallee
                     ?? sema.bindings.identifierSymbol(for: callee)
-                captured.formUnion(callBinding?.contextParameterReceiverSymbols.compactMap { $0 }.filter {
-                    outerSymbols.contains($0)
-                } ?? [])
-                captured.formUnion(sema.bindings.callableValueCalls[currentExprID]?.contextReceiverSymbols.compactMap { $0 }.filter {
-                    outerSymbols.contains($0)
-                } ?? [])
-                if let receiverSymbol = callBinding?.dispatchReceiverSymbol,
-                   outerSymbols.contains(receiverSymbol)
-                {
-                    captured.insert(receiverSymbol)
-                }
+                captureAll(callBinding?.contextParameterReceiverSymbols.compactMap { $0 } ?? [])
+                captureAll(sema.bindings.callableValueCalls[currentExprID]?.contextReceiverSymbols.compactMap { $0 } ?? [])
+                capture(callBinding?.dispatchReceiverSymbol)
                 if let calleeSymbol,
                    sema.symbols.symbol(calleeSymbol)?.flags.contains(.localFunction) == true
                 {
                     isLocalFunctionCall = true
-                    captured.formUnion(sema.bindings.localFunctionCaptureSymbols(for: calleeSymbol).filter {
-                        outerSymbols.contains($0)
-                    })
+                    captureAll(sema.bindings.localFunctionCaptureSymbols(for: calleeSymbol))
                 }
                 if let constructor = sema.bindings.callBinding(for: currentExprID)?.chosenCallee,
                    sema.symbols.symbol(constructor)?.kind == .constructor,
                    let owner = sema.symbols.parentSymbol(for: constructor)
                 {
-                    captured.formUnion(sema.bindings.objectLiteralCaptureSymbols(for: owner).filter {
-                        outerSymbols.contains($0)
-                    })
+                    captureAll(sema.bindings.objectLiteralCaptureSymbols(for: owner))
                 }
-                if let receiverSymbol = sema.bindings.implicitReceiverOuterReceiver(for: currentExprID),
-                   outerSymbols.contains(receiverSymbol)
-                {
-                    captured.insert(receiverSymbol)
-                }
-                if let receiverSymbol = sema.bindings.implicitExtensionReceiver(for: currentExprID),
-                   outerSymbols.contains(receiverSymbol)
-                {
-                    captured.insert(receiverSymbol)
-                }
+                capture(sema.bindings.implicitReceiverOuterReceiver(for: currentExprID))
+                capture(sema.bindings.implicitExtensionReceiver(for: currentExprID))
                 if let target = sema.bindings.callBinding(for: currentExprID)?.chosenCallee,
-                   let owner = sema.symbols.parentSymbol(for: target),
-                   outerSymbols.contains(owner)
+                   let owner = sema.symbols.parentSymbol(for: target)
                 {
-                    captured.insert(owner)
+                    capture(owner)
                 }
                 if !isLocalFunctionCall {
                     visit(callee)
@@ -293,19 +266,9 @@ struct CaptureAnalyzer {
 
             case let .memberCall(receiver, _, _, args, _):
                 let callBinding = sema.bindings.callBinding(for: currentExprID)
-                captured.formUnion(
-                    callBinding?.contextParameterReceiverSymbols.compactMap { $0 }.filter {
-                        outerSymbols.contains($0)
-                    } ?? []
-                )
-                captured.formUnion(sema.bindings.callableValueCalls[currentExprID]?.contextReceiverSymbols.compactMap { $0 }.filter {
-                    outerSymbols.contains($0)
-                } ?? [])
-                if let receiverSymbol = callBinding?.dispatchReceiverSymbol,
-                   outerSymbols.contains(receiverSymbol)
-                {
-                    captured.insert(receiverSymbol)
-                }
+                captureAll(callBinding?.contextParameterReceiverSymbols.compactMap { $0 } ?? [])
+                captureAll(sema.bindings.callableValueCalls[currentExprID]?.contextReceiverSymbols.compactMap { $0 } ?? [])
+                capture(callBinding?.dispatchReceiverSymbol)
                 visit(receiver)
                 for arg in args {
                     visit(arg.expr)
@@ -386,9 +349,7 @@ struct CaptureAnalyzer {
                 for arg in args {
                     visit(arg.expr)
                 }
-                captured.formUnion(sema.bindings.callableValueCalls[currentExprID]?.contextReceiverSymbols.compactMap { $0 }.filter {
-                    outerSymbols.contains($0)
-                } ?? [])
+                captureAll(sema.bindings.callableValueCalls[currentExprID]?.contextReceiverSymbols.compactMap { $0 } ?? [])
                 if sema.bindings.callableValueCalls[currentExprID]?.extensionCallableExpr != nil {
                     recordCapture(for: currentExprID)
                 }
@@ -426,16 +387,8 @@ struct CaptureAnalyzer {
                         }
                     }
                 }
-                if let receiverSymbol = sema.bindings.implicitReceiverOuterReceiver(for: currentExprID),
-                   outerSymbols.contains(receiverSymbol)
-                {
-                    captured.insert(receiverSymbol)
-                }
-                if let receiverSymbol = sema.bindings.implicitExtensionReceiver(for: currentExprID),
-                   outerSymbols.contains(receiverSymbol)
-                {
-                    captured.insert(receiverSymbol)
-                }
+                capture(sema.bindings.implicitReceiverOuterReceiver(for: currentExprID))
+                capture(sema.bindings.implicitExtensionReceiver(for: currentExprID))
                 if let receiver {
                     visit(receiver)
                 }
@@ -493,9 +446,7 @@ struct CaptureAnalyzer {
                     break
                 }
                 if let owner = sema.bindings.declSymbol(for: declID) {
-                    captured.formUnion(sema.bindings.objectLiteralCaptureSymbols(for: owner).filter {
-                        outerSymbols.contains($0)
-                    })
+                    captureAll(sema.bindings.objectLiteralCaptureSymbols(for: owner))
                 }
                 for arg in objectDecl.superTypeConstructorArgs {
                     visit(arg.expr)

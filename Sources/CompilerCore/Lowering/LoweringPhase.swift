@@ -85,13 +85,14 @@ public final class LoweringPhase: CompilerPhase {
                     produced: passType.producedStage
                 )
                 if pass.shouldRun(module: module, ctx: kirCtx) {
+                    let featureInputsRevision = module.arena.featureScanInputsRevision
                     try pass.run(module: module, ctx: kirCtx)
-                    // A pass that ran may have synthesized instructions the
-                    // pre-pipeline scan never saw; drop the snapshot so the next
-                    // `shouldRun` gate re-scans lazily instead of skipping on
-                    // stale features (e.g. IntegerNarrowing after data-class
-                    // hashCode synthesis in a module with no user arithmetic).
-                    module.invalidateFeatureScan()
+                    // New functions or changed bodies/feature flags must still
+                    // invalidate the snapshot (e.g. synthesized hashCode
+                    // arithmetic). Reuse it after no-op or metadata-only passes.
+                    if module.arena.featureScanInputsRevision != featureInputsRevision {
+                        module.invalidateFeatureScanForTrackedArenaChange()
+                    }
                 } else {
                     module.recordLowering(type(of: pass).name)
                 }

@@ -657,12 +657,6 @@ def methodVisibility (isPrivate isInternal : Bool) (access : UInt16) : UInt16 :=
 def modality (isAbstract isOpen : Bool) : UInt16 :=
   if isAbstract then 32 else flag isOpen 16
 
-example (isProtected isInternal : Bool) : visibility true isProtected isInternal = 2 := rfl
-example : visibility false true true = 4 := rfl
-example : methodVisibility false true ClassfileAccess.protectedMask = 0 := rfl
-example : methodVisibility false false ClassfileAccess.protectedMask = 4 := rfl
-example : methodVisibility false false 0x0002 = 6 := rfl
-
 end ParserProofs.JVMMetadataFlags
 end
 

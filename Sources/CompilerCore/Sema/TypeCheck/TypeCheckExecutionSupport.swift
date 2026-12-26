@@ -363,12 +363,7 @@ final class SemaBodyWorker: @unchecked Sendable {
     }
 
     func inferenceContext(file: ASTFile, scope: FileScope) -> TypeInferenceContext {
-        let invisibleAccessFiles: Set<Int32> = file.annotations.contains { annotation in
-            KnownCompilerAnnotation.suppress.matches(annotation.name) && annotation.arguments.contains {
-                let code = $0.filter { $0 != "\"" && $0 != "'" }
-                return code == "INVISIBLE_MEMBER" || code == "INVISIBLE_REFERENCE"
-            }
-        } ? [file.fileID.rawValue] : []
+        let invisibleAccessFiles: Set<Int32> = file.suppressesInvisibleAccess ? [file.fileID.rawValue] : []
         return TypeInferenceContext(
             ast: driver.ast, sema: driver.sema, resolver: driver.resolver,
             dataFlow: driver.dataFlow, interner: driver.interner, scope: scope,

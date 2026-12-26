@@ -48,6 +48,26 @@ extension DeclTypeChecker {
         )))
     }
 
+    private func isBottomBoundedVarargElement(_ type: TypeID, types: TypeSystem) -> Bool {
+        var pending = [type]
+        var visited: Set<TypeID> = []
+        while let candidate = pending.popLast() {
+            guard visited.insert(candidate).inserted else { continue }
+            switch types.kind(of: candidate) {
+            case .nothing:
+                return true
+            case let .typeParam(parameter):
+                pending.append(contentsOf: parameter.capture.map { [$0.upper] }
+                    ?? types.declaredUpperBounds(for: parameter.symbol))
+            case let .intersection(parts):
+                pending.append(contentsOf: parts)
+            default:
+                break
+            }
+        }
+        return false
+    }
+
     func typeCheckParameterDefaultValues(
         _ valueParams: [ValueParamDecl],
         signature: FunctionSignature,
@@ -65,6 +85,18 @@ extension DeclTypeChecker {
         var locals = baseLocals
         for (index, paramSymbol) in signature.valueParameterSymbols.enumerated() {
             guard let param = sema.symbols.symbol(paramSymbol) else { continue }
+            if valueParams.indices.contains(index), valueParams[index].isVararg,
+               signature.parameterTypes.indices.contains(index)
+            {
+                let elementType = signature.parameterTypes[index]
+                if isBottomBoundedVarargElement(elementType, types: sema.types) {
+                    diagnostics.error(
+                        "KSWIFTK-SEMA-FORBIDDEN-VARARG-TYPE",
+                        "Prohibited vararg parameter type '\(sema.types.displayName(of: elementType, symbols: sema.symbols, interner: ctx.interner))'.",
+                        range: valueParams[index].varargRange ?? param.declSite
+                    )
+                }
+            }
             let type = localTypeForParameter(
                 at: index, signature: signature, sema: sema, interner: ctx.interner
             )
@@ -100,7 +132,7 @@ extension DeclTypeChecker {
         diagnostics: DiagnosticEngine,
         baseLocals: LocalBindings = [:]
     ) {
-        guard classDecl.primaryConstructorParams.contains(where: { $0.defaultValue != nil }) else {
+        guard classDecl.primaryConstructorParams.contains(where: { $0.defaultValue != nil || $0.isVararg }) else {
             return
         }
         let sema = ctx.sema
@@ -1292,6 +1324,24 @@ extension DeclTypeChecker {
         )
     }
 
+    func diagnoseImplicitNothingReturnType(
+        _ inferredType: TypeID,
+        declaredReturnType: TypeRefID?,
+        body: FunctionBody,
+        isNamedNonOverride: Bool,
+        range: SourceRange,
+        ctx: TypeInferenceContext
+    ) {
+        guard isNamedNonOverride, declaredReturnType == nil, case .expr = body,
+              inferredType == ctx.sema.types.nothingType
+        else { return }
+        ctx.sema.diagnostics.error(
+            "KSWIFTK-SEMA-IMPLICIT-NOTHING-RETURN",
+            "Return type 'Nothing' needs to be specified explicitly.",
+            range: range
+        )
+    }
+
     private func updateInferredReturnType(
         function: FunDecl,
         symbol: SymbolID,
@@ -1300,6 +1350,11 @@ extension DeclTypeChecker {
         sema: SemaModule,
         ctx: TypeInferenceContext
     ) {
+        diagnoseImplicitNothingReturnType(
+            bodyType, declaredReturnType: function.returnType, body: function.body,
+            isNamedNonOverride: !function.modifiers.contains(.override) && !function.isScriptEntryPoint,
+            range: function.range, ctx: ctx
+        )
         let skipUpdate = if bodyType == sema.types.errorType {
             true
         } else if bodyType == sema.types.nothingType {

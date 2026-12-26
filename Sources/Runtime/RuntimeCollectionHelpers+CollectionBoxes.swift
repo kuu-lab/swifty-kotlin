@@ -1,13 +1,4 @@
-let mapEntryRuntimeTypeID: Int64 = {
-    var hash: UInt64 = 0xCBF2_9CE4_8422_2325
-    for byte in "kotlin.collections.Map.Entry".utf8 {
-        hash ^= UInt64(byte)
-        hash &*= 0x100_0000_01B3
-    }
-    let payloadMask: Int64 = (1 << 55) - 1
-    let payload = Int64(bitPattern: hash) & payloadMask
-    return payload == 0 ? 1 : payload
-}()
+let mapEntryRuntimeTypeID = runtimeStableNominalTypeID(fqName: "kotlin.collections.Map.Entry")
 
 let mutableMapEntryRuntimeTypeID = runtimeStableNominalTypeID(
     fqName: "kotlin.collections.MutableMap.MutableEntry"
@@ -280,6 +271,41 @@ func runtimeCollectionOrArrayValues(from rawValue: Int) -> [RuntimeValue]? {
         return values
     }
     return nil
+}
+
+func runtimeCheckedCollectionConversionValues(
+    from rawValue: Int,
+    outThrown: UnsafeMutablePointer<Int>
+) -> [RuntimeValue]? {
+    outThrown.pointee = 0
+    if let values = runtimeCollectionValues(from: rawValue) {
+        return values
+    }
+    if let indexingIterable = runtimeIndexingIterableBox(from: rawValue),
+       let list = runtimeListBox(from: indexingIterable.listRaw)
+    {
+        return list.values.enumerated().map { index, element in
+            RuntimeValue(raw: runtimeIndexedValueNew(index: index, value: element))
+        }
+    }
+    if runtimeSequenceBox(from: rawValue) != nil || runtimeHasSourceSequenceIterator(rawValue)
+        || runtimeRangeBox(from: rawValue) != nil || runtimeArrayBoxExcludingObjects(from: rawValue) != nil
+    {
+        let values = runtimeSequenceSourceValuesOrThrow(from: rawValue, caller: #function, outThrown: outThrown)
+        return outThrown.pointee == 0 ? values : nil
+    }
+    guard let iterator = runtimeSourceIterableIterator(rawValue, outThrown: outThrown) else {
+        return outThrown.pointee == 0 ? [] : nil
+    }
+    var values: [RuntimeValue] = []
+    while true {
+        let hasNext = kk_iterator_hasNext(iterator, outThrown)
+        guard outThrown.pointee == 0 else { return nil }
+        if hasNext == 0 { return values }
+        let element = kk_iterator_next(iterator, outThrown)
+        guard outThrown.pointee == 0 else { return nil }
+        values.append(runtimeSourceIteratorValue(element, iteratorRaw: iterator))
+    }
 }
 
 func runtimeIterableValues(from rawValue: Int) -> [RuntimeValue]? {

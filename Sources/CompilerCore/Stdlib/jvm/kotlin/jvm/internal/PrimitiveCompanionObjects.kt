@@ -2,6 +2,8 @@ package kotlin.jvm.internal
 
 public object StringCompanionObject
 
+internal object EnumCompanionObject
+
 public object BooleanCompanionObject
 
 public object ByteCompanionObject {

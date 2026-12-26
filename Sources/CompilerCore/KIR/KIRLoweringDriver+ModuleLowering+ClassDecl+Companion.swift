@@ -33,26 +33,10 @@ extension KIRLoweringDriver {
         let needsDispatchObject = sema.symbols.isSourceBackedSymbol(companionSymbol)
             || (sema.symbols.nominalLayout(for: companionSymbol)?.vtableSize ?? 0) > 0
         if needsDispatchObject {
-            let layout = sema.symbols.nominalLayout(for: companionSymbol)
-            let slotCount = Int64(max(layout?.instanceSizeWords ?? 1, 1))
-            let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: sema.types.intType)
-            body.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
-
-            let classIDValue = RuntimeTypeCheckToken.stableNominalTypeID(
-                symbol: companionSymbol,
-                sema: sema,
-                interner: interner
+            let (allocatedObject, _, classIDExpr) = emitNominalAllocation(
+                of: companionSymbol, type: companionType, intType: sema.types.intType, sema: sema,
+                arena: arena, interner: interner, instructions: &body
             )
-            let classIDExpr = arena.appendExpr(.intLiteral(classIDValue), type: sema.types.intType)
-            body.append(.constValue(result: classIDExpr, value: .intLiteral(classIDValue)))
-
-            let allocatedObject = arena.appendTemporary(type: companionType)
-            body.append(.call(
-                callee: interner.intern("kk_object_new"),
-                arguments: [slotCountExpr, classIDExpr],
-                result: allocatedObject,
-                canThrow: false
-            ))
             body.append(.storeGlobal(value: allocatedObject, symbol: companionSymbol))
 
             for superSymbol in sema.symbols.directSupertypes(for: companionSymbol) {
@@ -168,7 +152,6 @@ extension KIRLoweringDriver {
         needsDispatchObject: Bool,
         shared: KIRLoweringSharedContext
     ) -> [KIRDeclID] {
-        let ast = shared.ast
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
@@ -196,14 +179,7 @@ extension KIRLoweringDriver {
         }
         ctx.setImplicitReceiver(symbol: companionSymbol, exprID: companionObjectValue)
 
-        let boolType = sema.types.booleanType
-        let trueExpr = arena.appendExpr(.boolLiteral(true), type: boolType)
-        body.append(.constValue(result: trueExpr, value: .boolLiteral(true)))
-        let flagLoadExpr = arena.appendExpr(.symbolRef(flagSymbol), type: boolType)
-        body.append(.loadGlobal(result: flagLoadExpr, symbol: flagSymbol))
-        let alreadyInitializedLabel = ctx.makeLoopLabel()
-        body.append(.jumpIfEqual(lhs: flagLoadExpr, rhs: trueExpr, target: alreadyInitializedLabel))
-        body.append(.storeGlobal(value: trueExpr, symbol: flagSymbol))
+        let alreadyInitializedLabel = emitLazyInitFlagCheck(flagSymbol, shared: shared, body: &body)
 
         // KUU-3225: this ensure-init is the owner class's <clinit>. On the
         // JVM its supertype companions initialize first — the superclass
@@ -247,64 +223,7 @@ extension KIRLoweringDriver {
             body: &body
         )
 
-        for member in companionDecl.classBodyInitOrder {
-            switch member {
-            case let .property(index):
-                guard index < companionDecl.memberProperties.count else { continue }
-                let propertyDeclID = companionDecl.memberProperties[index]
-                guard let propertyDecl = ast.arena.decl(propertyDeclID),
-                      case let .propertyDecl(property) = propertyDecl,
-                      let propertySymbol = sema.bindings.declSymbols[propertyDeclID]
-                else {
-                    continue
-                }
-                if property.delegateExpression != nil {
-                    emitDelegatePropertyInitializer(
-                        propertyDecl: property,
-                        propSymbol: propertySymbol,
-                        sema: sema,
-                        arena: arena,
-                        shared: shared,
-                        body: &body
-                    )
-                    continue
-                }
-                guard let initializer = property.initializer else {
-                    continue
-                }
-                let initializerValue = lowerExpr(
-                    initializer,
-                    shared: shared,
-                    emit: &body
-                )
-                let targetSymbol = sema.symbols.backingFieldSymbol(for: propertySymbol) ?? propertySymbol
-                // Property initializers initialize backing storage directly.
-                // A copy into a backing-field symbol is later rewritten as a
-                // setter call, which has no companion receiver in this scope.
-                body.append(.storeGlobal(value: initializerValue, symbol: targetSymbol))
-            case let .initBlock(index):
-                guard index < companionDecl.initBlocks.count else { continue }
-                let initBlock = companionDecl.initBlocks[index]
-                switch initBlock {
-                case let .block(exprIDs, _):
-                    for exprID in exprIDs {
-                        _ = lowerExpr(
-                            exprID,
-                            shared: shared,
-                            emit: &body
-                        )
-                    }
-                case let .expr(exprID, _):
-                    _ = lowerExpr(
-                        exprID,
-                        shared: shared,
-                        emit: &body
-                    )
-                case .unit:
-                    break
-                }
-            }
-        }
+        emitObjectBodyInitializers(companionDecl, shared: shared, body: &body)
 
         body.append(.label(alreadyInitializedLabel))
         body.append(.returnUnit)
