@@ -103,6 +103,44 @@ private func sharedCatchTypeResolutionCtx() throws -> (ctx: CompilationContext, 
     return pair
 }
 
+@Suite
+struct ThrowOperandResolutionTests {
+    @Test(arguments: [
+        "fun <T : Throwable> probe(x: T?): Nothing = throw x",
+        "fun probe(x: Throwable?): Nothing = throw x",
+        "fun <T : Throwable?> probe(x: T): Nothing = throw x",
+        "fun <T> probe(x: T): Nothing = throw x",
+    ])
+    func nullableAndUnboundedThrowableOperandsAreRejected(source: String) throws {
+        let ctx = try semaContext(
+            from: source,
+            expecting: [.error("KSWIFTK-SEMA-0414")],
+            includeStdlib: false
+        )
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0414"])
+    }
+
+    @Test
+    func nonNullGenericAndSmartCastThrowableOperandsRemainValid() throws {
+        let ctx = try semaContext(from: """
+        fun <T : Throwable> probe(x: T): Nothing = throw x
+        fun <T : Throwable> guarded(x: T?, fallback: Throwable): Nothing =
+            if (x != null) throw x else throw fallback
+        fun <T : Throwable> asserted(x: T?): Nothing = throw x!!
+        fun direct(x: Throwable): Nothing = throw x
+        """, includeStdlib: false)
+        #expect(ctx.errorDiagnostics.isEmpty)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let thrown = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            guard case .throwExpr = ast.arena.exprs[index] else { return nil }
+            return ExprID(rawValue: Int32(index))
+        }
+        #expect(thrown.count == 5)
+        #expect(thrown.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.nothingType })
+    }
+}
+
 @Suite(.serialized)
 struct CatchClauseTypeResolutionTests {
     private func catchParamClassSymbol(
@@ -364,5 +402,55 @@ struct KotlinTestAnnotationTests {
             includeStdlib: true,
             allowDefaultStdlibLibrary: useArtifact
         )
+    }
+}
+
+@Suite
+struct NegativeArraySizeExceptionConstructorSourceTests {
+    enum Mode: CaseIterable {
+        case bare, source, artifact
+    }
+
+    @Test(arguments: Mode.allCases)
+    func constructorsHaveOneOwnerAndRetainTheirPublicShape(mode: Mode) throws {
+        if mode == .artifact { TestStdlibCache.shared.prepare() }
+        let ctx = try semaContext(
+            from: """
+            fun empty(): NegativeArraySizeException = NegativeArraySizeException()
+            fun text(): NegativeArraySizeException = NegativeArraySizeException("message")
+            fun nullable(): NegativeArraySizeException = NegativeArraySizeException(null)
+            """,
+            emit: mode == .artifact ? .executable : .kirDump,
+            includeStdlib: mode != .bare,
+            allowDefaultStdlibLibrary: mode == .artifact
+        )
+        #expect((ctx.options.stdlibLibraryPath != nil) == (mode == .artifact))
+        let sema = try #require(ctx.sema)
+        let owner = try #require(ctx.symbol("kotlin.NegativeArraySizeException"))
+        let base = try #require(ctx.symbol("kotlin.RuntimeException"))
+        #expect(sema.symbols.symbol(owner)?.flags.contains(.openType) == true)
+        #expect(sema.symbols.directSupertypes(for: owner).contains(base))
+        let constructors = sema.symbols.lookupAll(
+            fqName: ["kotlin", "NegativeArraySizeException", "<init>"].map(ctx.interner.intern)
+        ).filter { sema.symbols.symbol($0)?.kind == .constructor }
+        #expect(constructors.count == 2)
+        var parameterShapes: Set<[TypeID]> = []
+        for constructor in constructors {
+            let signature = try #require(sema.symbols.functionSignature(for: constructor))
+            parameterShapes.insert(signature.parameterTypes)
+            #expect(sema.symbols.parentSymbol(for: constructor) == owner)
+            #expect(sema.symbols.symbol(constructor)?.visibility == .public)
+            #expect(sema.symbols.isSyntheticStubSymbol(constructor) == (mode == .bare))
+            if mode == .source {
+                #expect(sema.symbols.isSourceBackedSymbol(constructor))
+            } else if mode == .artifact {
+                #expect(sema.symbols.isImportedStdlibSymbol(constructor))
+            }
+        }
+        #expect(parameterShapes == [[], [sema.types.makeNullable(sema.types.stringType)]])
+        let selected = sema.bindings.callBindings.filter { isUserSourceExpr($0.key, in: ctx) }
+            .map { $0.value.chosenCallee }
+        #expect(selected.count == 3)
+        #expect(Set(selected) == Set(constructors))
     }
 }

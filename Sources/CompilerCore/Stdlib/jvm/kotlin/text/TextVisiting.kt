@@ -1,10 +1,6 @@
 @file:kotlin.jvm.JvmName("StringsKt")
 package kotlin.text
 
-inline fun CharSequence.forEach(action: (Char) -> Unit): Unit { for (c in this) action(c) }
-
-inline fun CharSequence.forEachIndexed(action: (Int, Char) -> Unit): Unit { var i = 0; for (c in this) { action(i, c); i++ } }
-
 inline fun <S: CharSequence> S.onEach(action: (Char) -> Unit): S {
     val chars: CharSequence = this
     for (c in chars) action(c)

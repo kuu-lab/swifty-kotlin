@@ -683,15 +683,48 @@ struct NativeEmitter {
         return referencedSymbols
     }
 
+    /// LLVM globals must be created separately in each context, but their
+    /// names and deterministic declaration order are shared immutable input.
+    /// Construct this only after the parallel-emission eligibility check has
+    /// excluded lazy symbol materialization.
+    struct GlobalDeclarationPlan {
+        let declarations: [(slotName: String, global: KIRGlobal)]
+        let importedReferences: [(slotName: String, symbol: SymbolID)]
+    }
+
+    func makeGlobalDeclarationPlan() -> GlobalDeclarationPlan {
+        GlobalDeclarationPlan(
+            declarations: sortedGlobalDeclarations(),
+            importedReferences: sortedImportedGlobalReferences()
+        )
+    }
+
+    private func sortedImportedGlobalReferences() -> [(slotName: String, symbol: SymbolID)] {
+        importedGlobalReferenceCandidates
+            .map { (slotName: stableGlobalSlotName(for: $0), symbol: $0) }
+            .sorted { $0.slotName < $1.slotName }
+    }
+
     func ensureImportedGlobalReferences(
         llvmModule: LLVMCAPIBindings.LLVMModuleRef,
         int64Type: LLVMCAPIBindings.LLVMTypeRef,
         emitDefinitions: Bool,
         globalVariables: inout [SymbolID: LLVMCAPIBindings.LLVMValueRef]
     ) {
-        let sortedReferencedSymbols = importedGlobalReferenceCandidates
-            .map { (slotName: stableGlobalSlotName(for: $0), symbol: $0) }
-            .sorted { $0.slotName < $1.slotName }
+        ensureImportedGlobalReferences(
+            llvmModule: llvmModule, int64Type: int64Type, emitDefinitions: emitDefinitions,
+            globalVariables: &globalVariables, plan: nil
+        )
+    }
+
+    func ensureImportedGlobalReferences(
+        llvmModule: LLVMCAPIBindings.LLVMModuleRef,
+        int64Type: LLVMCAPIBindings.LLVMTypeRef,
+        emitDefinitions: Bool,
+        globalVariables: inout [SymbolID: LLVMCAPIBindings.LLVMValueRef],
+        plan: GlobalDeclarationPlan?
+    ) {
+        let sortedReferencedSymbols = plan?.importedReferences ?? sortedImportedGlobalReferences()
         for (slotName, symbol) in sortedReferencedSymbols {
             guard globalVariables[symbol] == nil,
                   shouldEmitImportedGlobalReference(for: symbol) || shouldUseWeakImportedGlobalReference(for: symbol)
@@ -864,14 +897,31 @@ struct NativeEmitter {
         emitDefinitions: Bool,
         definitionsUsedOnlyByOtherObjects: Bool = false
     ) -> [SymbolID: LLVMCAPIBindings.LLVMValueRef] {
-        var llvmGlobalVariables: [SymbolID: LLVMCAPIBindings.LLVMValueRef] = [:]
-        let globalDecls = module.arena.declarations.compactMap { decl -> (slotName: String, global: KIRGlobal)? in
+        declareGlobals(
+            llvmModule: llvmModule, int64Type: int64Type, emitDefinitions: emitDefinitions,
+            definitionsUsedOnlyByOtherObjects: definitionsUsedOnlyByOtherObjects, plan: nil
+        )
+    }
+
+    private func sortedGlobalDeclarations() -> [(slotName: String, global: KIRGlobal)] {
+        module.arena.declarations.compactMap { decl -> (slotName: String, global: KIRGlobal)? in
             guard case let .global(global) = decl else { return nil }
             return (stableGlobalSlotName(for: global.symbol), global)
         }.sorted { lhs, rhs in
             if lhs.slotName != rhs.slotName { return lhs.slotName < rhs.slotName }
             return lhs.global.symbol.rawValue < rhs.global.symbol.rawValue
         }
+    }
+
+    func declareGlobals(
+        llvmModule: LLVMCAPIBindings.LLVMModuleRef,
+        int64Type: LLVMCAPIBindings.LLVMTypeRef,
+        emitDefinitions: Bool,
+        definitionsUsedOnlyByOtherObjects: Bool = false,
+        plan: GlobalDeclarationPlan?
+    ) -> [SymbolID: LLVMCAPIBindings.LLVMValueRef] {
+        var llvmGlobalVariables: [SymbolID: LLVMCAPIBindings.LLVMValueRef] = [:]
+        let globalDecls = plan?.declarations ?? sortedGlobalDeclarations()
         for (slotName, global) in globalDecls {
             let isImported = symbols?.symbol(global.symbol)?.flags.contains(.importedLibrary) == true
                 && symbols?.isKlibDefinedGlobal(global.symbol) != true
