@@ -386,7 +386,12 @@ extension CallLowerer {
             )
         }()
         if isFlowReceiver, !hasBundledFlowDeclaration {
-            if callee == "transform", args.count == 1 {
+            if callee == "transform", args.count == 1,
+               !(sema.bindings.callBindings[exprID].map { binding in
+                   sema.symbols.isSourceBackedSymbol(binding.chosenCallee)
+                       && !sema.symbols.isSyntheticStubSymbol(binding.chosenCallee)
+               } ?? false)
+            {
                 let boundType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
                 let result = arena.appendTemporary(type: boundType
                 )
@@ -593,36 +598,20 @@ extension CallLowerer {
                     return result
                 }
             }
-            let maybeReceiverFnType: (FunctionType, Bool)
-            if fnType.receiver != nil {
-                maybeReceiverFnType = (fnType, fnType.params.count == args.count)
+            let callableReceiverType: TypeID? = if let receiver = fnType.receiver {
+                fnType.params.count == args.count ? receiver : nil
             } else if !fnType.params.isEmpty && args.count == fnType.params.count - 1 {
-                let syntheticReceiverType = fnType.params[0]
-                let syntheticFunction = FunctionType(
-                    receiver: syntheticReceiverType,
-                    params: Array(fnType.params.dropFirst()),
-                    returnType: fnType.returnType,
-                    isSuspend: fnType.isSuspend,
-                    nullability: fnType.nullability
-                )
-                maybeReceiverFnType = (syntheticFunction, true)
+                fnType.params[0]
             } else {
-                maybeReceiverFnType = (FunctionType(
-                    params: fnType.params,
-                    returnType: fnType.returnType,
-                    isSuspend: fnType.isSuspend,
-                    nullability: fnType.nullability
-                ), false)
+                nil
             }
-            if maybeReceiverFnType.1,
-               let receiverType = maybeReceiverFnType.0.receiver,
+            if let receiverType = callableReceiverType,
                sema.types.isSubtype(
                    sema.types.makeNonNullable(receiverExprType),
                    receiverType
                )
             {
-                let effectiveFnType = maybeReceiverFnType.0
-                let boundType = sema.bindings.exprTypes[exprID] ?? effectiveFnType.returnType
+                let boundType = sema.bindings.exprTypes[exprID] ?? fnType.returnType
                 let loweredReceiver = driver.lowerExpr(receiverExpr, shared: shared, emit: &instructions)
                 let lateinitFunction = lowerLateinitLocalCallableRead(
                     symbol: localSym, sema: sema, arena: arena,

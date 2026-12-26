@@ -1,10 +1,10 @@
 import ParserProofs.Runtime.JVMDefaultMethodPlanningRuntime
 import ParserProofs.Runtime.JVMInnerClasses
-import ParserProofs.Runtime.JVMOpcodePlanningRuntime
-import ParserProofs.Runtime.JVMBootstrapMethods
+import ParserProofs.Runtime.JVMAnnotationToSignature
+import ParserProofs.Runtime.JVMClassfileAndCodegenRuntime
 import ParserProofs.JVMCodegenPlans
 import ParserProofs.Runtime.JVMCodegenPlansRuntime
-import ParserProofs.Runtime.JVMCastToInstanceAndValidation
+import ParserProofs.Runtime.JVMCastToClasspath
 
 section
 
@@ -178,20 +178,20 @@ example : selectAction ⟨true, true, true, false, true⟩ .unknown = .erased :=
 example : selectAction ⟨true, true, true, true, false⟩ .unknown = .erased := by decide
 
 example : (ParserProofs.Runtime.JVMVarargElementSelection.run
-    ⟨true, true, true, true, true, .changed⟩).action = .specialized := by native_decide
+    ⟨true, true, true, true, true, .changed⟩).action = .specialized := by decide
 example : (ParserProofs.Runtime.JVMVarargElementSelection.run
-    ⟨true, true, true, true, true, .unchanged⟩).action = .erased := by native_decide
+    ⟨true, true, true, true, true, .unchanged⟩).action = .erased := by decide
 example : (ParserProofs.Runtime.JVMVarargElementSelection.run
-    ⟨true, true, true, true, true, .unknown⟩).action = .needsSubstitution := by native_decide
+    ⟨true, true, true, true, true, .unknown⟩).action = .needsSubstitution := by decide
 example : (ParserProofs.Runtime.JVMVarargElementSelection.run
-    ⟨true, false, true, true, true, .unknown⟩).action = .erased := by native_decide
+    ⟨true, false, true, true, true, .unknown⟩).action = .erased := by decide
 
-example : spreadNeedsCopy true .reference = true := by native_decide
-example : spreadNeedsCopy true .primitive = false := by native_decide
-example : spreadNeedsCopy false .reference = false := by native_decide
-example : (ParserProofs.Runtime.JVMVarargSpreadPlan.run { spread := true, componentIsReference := true }).copyArray = true := by native_decide
-example : (ParserProofs.Runtime.JVMVarargSpreadPlan.run { spread := true, componentIsReference := false }).copyArray = false := by native_decide
-example : (ParserProofs.Runtime.JVMVarargSpreadPlan.run { spread := false, componentIsReference := true }).copyArray = false := by native_decide
+example : spreadNeedsCopy true .reference = true := by decide
+example : spreadNeedsCopy true .primitive = false := by decide
+example : spreadNeedsCopy false .reference = false := by decide
+example : (ParserProofs.Runtime.JVMVarargSpreadPlan.run { spread := true, componentIsReference := true }).copyArray = true := by decide
+example : (ParserProofs.Runtime.JVMVarargSpreadPlan.run { spread := true, componentIsReference := false }).copyArray = false := by decide
+example : (ParserProofs.Runtime.JVMVarargSpreadPlan.run { spread := false, componentIsReference := true }).copyArray = false := by decide
 
 end ParserProofs.Tests.JVMVarargElement
 

@@ -18,3 +18,12 @@ public class Pinned<T : Any> private constructor() {
     @kotlin.internal.KsSymbolName("kk_unpin_object")
     public external fun unpin(): Unit
 }
+
+// The public inline factory has the same contract as Kotlin/Native's pin().
+// Its published internal bridge uses the runtime's independent pin handle.
+@PublishedApi
+@kotlin.internal.KsSymbolName("kk_pin_object")
+internal external fun <T : Any> __kkPinObject(value: T): Pinned<T>
+
+@Suppress("NOTHING_TO_INLINE")
+public inline fun <T : Any> T.pin(): Pinned<T> = __kkPinObject(this)

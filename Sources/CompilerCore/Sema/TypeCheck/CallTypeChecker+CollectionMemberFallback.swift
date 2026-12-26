@@ -867,6 +867,20 @@ extension CallTypeChecker {
             return surfaceExpectation
         }
 
+        func lambdaExpectation(
+            at index: @autoclosure () -> Int,
+            params: @autoclosure () -> [TypeID],
+            returns result: @autoclosure () -> TypeID
+        ) -> (argumentIndex: Int, expectedType: TypeID) {
+            let expectedType = sema.types.make(.functionType(FunctionType(
+                params: params(),
+                returnType: result(),
+                isSuspend: false,
+                nullability: .nonNull
+            )))
+            return (argumentIndex: index(), expectedType: expectedType)
+        }
+
         let boolOneParamMembers = knownNames.boolOneParamMembers
         let oneParamMembers = knownNames.oneParamMembers
         if memberName == knownNames.getOrDefault {
@@ -879,20 +893,12 @@ extension CallTypeChecker {
                 ? sema.types.make(.primitive(.boolean, .nonNull))
                 : memberName == knownNames.sumOf || memberName == knownNames.sumBy
                 ? sema.types.intType
-                : memberName == knownNames.sumByDouble
-                ? sema.types.doubleType
                 : memberName == knownNames.sortedBy || memberName == knownNames.sortedByDescending
                 ? sema.types.nullableAnyType
                 : memberName == knownNames.sortBy || memberName == knownNames.sortByDescending
                 ? sema.types.nullableAnyType
                 : sema.types.anyType
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [receiverElementType],
-                returnType: lambdaReturnType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 0, expectedType: expectedType)
+            return lambdaExpectation(at: 0, params: [receiverElementType], returns: lambdaReturnType)
         }
 
         if memberName == knownNames.maxWith
@@ -916,13 +922,7 @@ extension CallTypeChecker {
             || memberName == knownNames.minOfWithOrNull,
            argCount == 2
         {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [receiverElementType],
-                returnType: sema.types.nullableAnyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
+            return lambdaExpectation(at: 1, params: [receiverElementType], returns: sema.types.nullableAnyType)
         }
 
         if memberName == knownNames.zip, argCount == 2 {
@@ -942,13 +942,7 @@ extension CallTypeChecker {
             } else {
                 otherElementType = sema.types.anyType
             }
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [receiverElementType, otherElementType],
-                returnType: sema.types.nullableAnyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
+            return lambdaExpectation(at: 1, params: [receiverElementType, otherElementType], returns: sema.types.nullableAnyType)
         }
 
         if memberName == knownNames.chunked, argCount == 2 {
@@ -962,13 +956,7 @@ extension CallTypeChecker {
             } else {
                 listType = sema.types.anyType
             }
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [listType],
-                returnType: sema.types.nullableAnyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
+            return lambdaExpectation(at: 1, params: [listType], returns: sema.types.nullableAnyType)
         }
 
         if memberName == knownNames.windowed, (2...4).contains(argCount) {
@@ -989,13 +977,7 @@ extension CallTypeChecker {
                 } else {
                     listType = sema.types.anyType
                 }
-                let expectedType = sema.types.make(.functionType(FunctionType(
-                    params: [listType],
-                    returnType: sema.types.nullableAnyType,
-                    isSuspend: false,
-                    nullability: .nonNull
-                )))
-                return (argumentIndex: argCount - 1, expectedType: expectedType)
+                return lambdaExpectation(at: argCount - 1, params: [listType], returns: sema.types.nullableAnyType)
             }
         }
 
@@ -1007,86 +989,21 @@ extension CallTypeChecker {
                 false
             }
             if lastArgIsFunctionLike {
-                let expectedType = sema.types.make(.functionType(FunctionType(
-                    params: [receiverElementType],
-                    returnType: sema.types.anyType,
-                    isSuspend: false,
-                    nullability: .nonNull
-                )))
-                return (argumentIndex: argCount - 1, expectedType: expectedType)
+                return lambdaExpectation(at: argCount - 1, params: [receiverElementType], returns: sema.types.anyType)
             }
         }
 
-        if memberName == knownNames.foldIndexed, argCount == 2 {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType, sema.types.anyType, sema.types.anyType],
-                returnType: sema.types.anyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
-        }
-
-        if memberName == knownNames.foldRight, argCount == 2 {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.anyType, sema.types.anyType],
-                returnType: sema.types.anyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
-        }
-
-        if memberName == knownNames.foldRightIndexed, argCount == 2 {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType, sema.types.anyType, sema.types.anyType],
-                returnType: sema.types.anyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
-        }
-
-        if memberName == knownNames.reduceRight || memberName == knownNames.reduce || memberName == knownNames.reduceOrNull, argCount == 1 {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.anyType, sema.types.anyType],
-                returnType: sema.types.anyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 0, expectedType: expectedType)
+        if memberName == knownNames.reduce || memberName == knownNames.reduceOrNull, argCount == 1 {
+            return lambdaExpectation(at: 0, params: [sema.types.anyType, sema.types.anyType], returns: sema.types.anyType)
         }
 
         if memberName == knownNames.reduceIndexed, argCount == 1 {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType, sema.types.anyType, sema.types.anyType],
-                returnType: sema.types.anyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 0, expectedType: expectedType)
+            return lambdaExpectation(at: 0, params: [sema.types.intType, sema.types.anyType, sema.types.anyType], returns: sema.types.anyType)
         }
 
-        if memberName == knownNames.reduceRightIndexed
-            || memberName == knownNames.reduceRightIndexedOrNull
-            || memberName == knownNames.reduceRightOrNull
-            || memberName == knownNames.reduceIndexedOrNull, argCount == 1
-        {
-            let params: [TypeID] = if memberName == knownNames.reduceIndexedOrNull
-                || memberName == knownNames.reduceRightIndexed
-                || memberName == knownNames.reduceRightIndexedOrNull
-            {
-                [sema.types.intType, receiverElementType, receiverElementType]
-            } else {
-                [receiverElementType, receiverElementType]
-            }
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: params,
-                returnType: receiverElementType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 0, expectedType: expectedType)
+        if memberName == knownNames.reduceIndexedOrNull, argCount == 1 {
+            let params: [TypeID] = [sema.types.intType, receiverElementType, receiverElementType]
+            return lambdaExpectation(at: 0, params: params, returns: receiverElementType)
         }
 
         if memberName == knownNames.sortedWith, argCount == 1 {
@@ -1104,23 +1021,11 @@ extension CallTypeChecker {
         }
 
         if memberName == knownNames.getOrElse, !isMapReceiver, argCount == 2 {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType],
-                returnType: receiverElementType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
+            return lambdaExpectation(at: 1, params: [sema.types.intType], returns: receiverElementType)
         }
 
         if memberName == knownNames.elementAtOrElse, argCount == 2 {
-            let expectedType = sema.types.make(.functionType(FunctionType(
-                params: [sema.types.intType],
-                returnType: receiverElementType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            return (argumentIndex: 1, expectedType: expectedType)
+            return lambdaExpectation(at: 1, params: [sema.types.intType], returns: receiverElementType)
         }
 
         return nil

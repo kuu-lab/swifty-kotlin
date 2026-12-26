@@ -93,33 +93,19 @@ extension CallLowerer {
                 continue
             }
 
-            let fnPtrExpr = arena.appendExpr(
-                .symbolRef(callableInfo.symbol),
-                type: arena.exprType(loweredArgID) ?? sema.types.anyType
-            )
-            instructions.append(.constValue(result: fnPtrExpr, value: .symbolRef(callableInfo.symbol)))
-            driver.ctx.registerCallableValue(
-                fnPtrExpr,
-                symbol: callableInfo.symbol,
-                callee: callableInfo.callee,
-                captureArguments: callableInfo.captureArguments,
-                hasClosureParam: callableInfo.hasClosureParam
+            let fnPtrExpr = emitRegisteredCallableRef(
+                callableInfo, type: arena.exprType(loweredArgID) ?? sema.types.anyType,
+                arena: arena, instructions: &instructions
             )
             finalArgs.append(fnPtrExpr)
-            let boxedCaptureArguments = makeBoxedCallableCaptureArguments(
+            let closureRaw = makeClosureRawOrBoxedArgument(
                 callableInfo: callableInfo,
                 sema: sema,
                 arena: arena,
                 interner: interner,
                 instructions: &instructions
             )
-            if let boxedCaptureArgument = boxedCaptureArguments.first {
-                finalArgs.append(boxedCaptureArgument)
-            } else {
-                let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                finalArgs.append(zeroExpr)
-            }
+            finalArgs.append(closureRaw)
         }
 
         return finalArgs

@@ -37,8 +37,8 @@ extension JVMProgramBuilder {
         durationMangleElement(semantic).map { name + "-" + JVMNameHash.suffix(":" + $0) }
     }
 
-    // The public bundled Duration plus/compareTo contracts use parameter-only
-    // mangling (plus intentionally omits the value-class return element).
+    // The public bundled Duration plus/minus/compareTo contracts use parameter-only
+    // mangling (plus/minus intentionally omit the value-class return element).
     func durationParameterMangledName(_ name: String, symbol: SymbolID) -> String? {
         guard let signature = sema.symbols.functionSignature(for: symbol) else { return nil }
         let elements = signature.parameterTypes.map { durationMangleElement($0) ?? "_" }
@@ -58,7 +58,7 @@ extension JVMProgramBuilder {
             return name
         }
 
-        func method(_ symbol: SymbolID, owner: String, name: String, declarations: [ValueParamDecl], interface: Bool = false, extensionReceiver: JVMValueType? = nil, adaptation: String? = nil, staticMember: Bool = false) throws {
+        func method(_ symbol: SymbolID, owner: String, name: String, declarations: [ValueParamDecl], interface: Bool = false, extensionReceiver: JVMValueType? = nil, adaptation: String? = nil, staticMember: Bool = false, physicalResult: JVMValueType? = nil) throws {
             guard let signature = sema.symbols.functionSignature(for: symbol) else { return }
             let explicitName = staticMember ? externalJvmName(for: symbol) : nil
             let resolvedName = explicitName ?? name
@@ -73,7 +73,9 @@ extension JVMProgramBuilder {
                 || owner == "kotlin/time/MeasureTimeKt"
             let parameters = mapsDurationValues ? signatureParameters.map(durationPhysical) : signatureParameters
             let result: JVMValueType
-            if owner == "kotlin/collections/CharIterator", resolvedName == "next" {
+            if let physicalResult {
+                result = physicalResult
+            } else if owner == "kotlin/collections/CharIterator", resolvedName == "next" {
                 result = .reference("java/lang/Character", nullable: false)
             } else {
                 result = mapsDurationValues ? durationPhysical(signatureResult) : signatureResult
@@ -310,9 +312,16 @@ extension JVMProgramBuilder {
                         case "isNegative", "isPositive", "isInfinite", "isFinite",
                              "toDouble", "toLong", "toInt", "toString":
                             try method(symbol, owner: owner, name: name + "-impl", declarations: function.valueParams, extensionReceiver: .long, staticMember: true)
-                        case "compareTo", "plus":
+                        case "compareTo", "plus", "minus":
                             guard let mangled = durationParameterMangledName(name, symbol: symbol) else { continue }
                             try method(symbol, owner: owner, name: mangled, declarations: function.valueParams, extensionReceiver: .long, staticMember: true)
+                        case "unaryMinus":
+                            // The authored Duration declaration returns a
+                            // nonnullable value even if an imported boxed
+                            // compatibility bridge supplies a platform type.
+                            guard let signature = sema.symbols.functionSignature(for: symbol),
+                                  let mangled = durationReturnMangledName(name, semantic: sema.types.makeNonNullable(signature.returnType)) else { continue }
+                            try method(symbol, owner: owner, name: mangled, declarations: function.valueParams, extensionReceiver: .long, staticMember: true, physicalResult: .long)
                         default:
                             break
                         }

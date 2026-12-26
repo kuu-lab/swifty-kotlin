@@ -17,32 +17,76 @@ fi
 GOLDEN_UPDATE_CMD="UPDATE_GOLDEN=1 bash Scripts/swift_test.sh --filter matchesGolden -Xswiftc -swift-version -Xswiftc 6"
 
 detect_workers() {
-    local detected
+    local probe detected
+    local -a command
+    # Linux nproc first; on macOS prefer logical over physical cores.
+    for probe in nproc hw.logicalcpu hw.physicalcpu; do
+        if [[ "$probe" == nproc ]]; then
+            command=(nproc)
+        else
+            command=(sysctl -n "$probe")
+        fi
+        if detected="$("${command[@]}" 2>/dev/null)" \
+            && [[ "$detected" =~ ^[0-9]+$ ]] \
+            && (( detected > 0 )); then
+            printf "%s" "$detected"
+            return
+        fi
+    done
+    return 0
+}
 
-    # Linux: use nproc if available.
-    if detected="$(nproc 2>/dev/null)" \
-        && [[ "$detected" =~ ^[0-9]+$ ]] \
-        && (( detected > 0 )); then
-        printf "%s" "$detected"
+# An explicit caller-owned budget is opt-in. A job cap is not a memory limit:
+# callers choose a conservative per-job estimate and reserve other memory first.
+# Empty/missing pairs and out-of-range values fail before starting Swift.
+kswiftk_verification_worker_cap() {
+    local -n __cap="$1"
+    __cap=""
+    if [[ -z "${KSWIFTK_VERIFY_MEMORY_BUDGET_MIB+x}" && -z "${KSWIFTK_VERIFY_MEMORY_PER_WORKER_MIB+x}" ]]; then
+        return 0
+    fi
+    local budget="${KSWIFTK_VERIFY_MEMORY_BUDGET_MIB:-}"
+    local per_worker="${KSWIFTK_VERIFY_MEMORY_PER_WORKER_MIB:-}"
+    if ! [[ "$budget" =~ ^[1-9][0-9]{0,8}$ && "$per_worker" =~ ^[1-9][0-9]{0,8}$ ]]; then
+        echo "error: KSWIFTK_VERIFY_MEMORY_BUDGET_MIB and KSWIFTK_VERIFY_MEMORY_PER_WORKER_MIB must both be positive integers (at most 999999999)" >&2
+        return 2
+    fi
+    if (( budget < per_worker )); then
+        echo "error: verification memory budget is smaller than one worker" >&2
+        return 2
+    fi
+    __cap="$(( budget / per_worker ))"
+}
+
+kswiftk_verification_default_workers() {
+    local cap="$1" workers
+    if [[ -z "$cap" ]]; then
+        detect_workers
         return
     fi
-
-    # macOS: use logical cores by default to maximize XCTest worker concurrency.
-    if detected="$(sysctl -n hw.logicalcpu 2>/dev/null)" \
-        && [[ "$detected" =~ ^[0-9]+$ ]] \
-        && (( detected > 0 )); then
-        printf "%s" "$detected"
-        return
+    workers="$(detect_workers)"
+    if [[ -z "$workers" ]] || (( workers > cap )); then
+        workers="$cap"
     fi
+    printf '%s' "$workers"
+}
 
-    if detected="$(sysctl -n hw.physicalcpu 2>/dev/null)" \
-        && [[ "$detected" =~ ^[0-9]+$ ]] \
-        && (( detected > 0 )); then
-        printf "%s" "$detected"
-        return
-    fi
-
-    printf ""
+# Recognize SwiftPM job options without mistaking a forwarded compiler flag
+# for one. This is used only by the opt-in budget path.
+kswiftk_has_explicit_jobs_flag() {
+    local arg skip=false
+    for arg in "$@"; do
+        if [[ "$skip" == true ]]; then
+            skip=false
+            continue
+        fi
+        case "$arg" in
+            --) break ;;
+            -Xswiftc|-Xcc|-Xcxx|-Xlinker|--filter|--build-system) skip=true ;;
+            -j|-j[0-9]*|--jobs|--jobs=*) return 0 ;;
+        esac
+    done
+    return 1
 }
 
 # Append Swift 6.3+ compilation-caching flags to the named bash array when
@@ -69,36 +113,65 @@ kswiftk_append_compile_cache_flags() {
 # This is a separate mechanism from the -Xswiftc -cache-compile-job flags used
 # by the legacy native build system and must be set in the environment.
 kswiftk_setup_compile_cache_env() {
-    if [[ "${SWIFT_ENABLE_COMPILE_CACHE:-}" == "1" ]]; then
-        if [[ "${SWIFT_BUILD_SYSTEM:-}" == "swiftbuild" ]]; then
-            export EnableSwiftCachingByDefault=true
-            export EnableClangCachingByDefault=true
-            export EnableSwiftExplicitModulesByDefault=true
-        fi
+    [[ "${SWIFT_ENABLE_COMPILE_CACHE:-}" == "1" ]] || return 0
+    # Inspect the effective SwiftPM arguments, in command order, because
+    # wrappers may append either the environment override or CLI flags last.
+    local backend="${SWIFT_BUILD_SYSTEM:-}" previous="" arg
+    for arg in "$@"; do
+        [[ "$arg" != -- ]] || break
+        case "$previous" in
+            --build-system) backend="$arg"; previous=""; continue ;;
+            -Xswiftc|-Xcc|-Xcxx|-Xlinker) previous=""; continue ;;
+        esac
+        case "$arg" in
+            --build-system=*) backend="${arg#--build-system=}" ;;
+        esac
+        previous="$arg"
+    done
+    if [[ "$backend" == "swiftbuild" ]]; then
+        export EnableSwiftCachingByDefault=true
+        export EnableClangCachingByDefault=true
+        export EnableSwiftExplicitModulesByDefault=true
     fi
 }
 
-# Return 0 if Tests/ contains any Swift file importing XCTest.
+# Return 0 if XCTest is imported, 1 if not, and >1 on scan errors.
 kswiftk_tests_use_xctest() {
-    local repo_root="$1"
-    [[ -d "$repo_root/Tests" ]] && grep -rq --include='*.swift' "import XCTest" "$repo_root/Tests"
+    local repo_root="$1" status
+    [[ -d "$repo_root/Tests" ]] || return 1
+    if grep -rq --include='*.swift' "import XCTest" "$repo_root/Tests"; then
+        return 0
+    else
+        status=$?
+    fi
+    if (( status != 1 )); then
+        echo "error: failed to scan Swift test sources for XCTest imports." >&2
+    fi
+    return "$status"
 }
 
 # Append opt-in CI fast-build flags when KSWIFTK_CI_FAST_BUILD=1.
-# - mode=build (default): used by `swift build` and `swift test` invocations.
-#   Adds `-debug-info-format none`, and when the repo has no XCTest imports
-#   adds `--disable-xctest`. Note: `--disable-index-store` is intentionally NOT
-#   added because on Linux `swift build --build-tests` (native build system)
-#   still runs index-based test discovery for `all-discovered-tests.swift` even
-#   with `--disable-xctest`, failing with "index store path does not exist".
-# - mode=list: used by `swift test list`, which accepts `--disable-xctest`
-#   but not `-debug-info-format`.
+# Add `--disable-xctest` for build, test, and test-list when the repo has no
+# XCTest imports. `--disable-index-store` is intentionally NOT added because
+# on Linux `swift build --build-tests` (native build system) still runs
+# index-based test discovery for `all-discovered-tests.swift` even with
+# `--disable-xctest`, failing with "index store path does not exist".
 kswiftk_append_fast_build_flags() {
     local -n __flags_array="$1"
     local repo_root="$2"
-    local mode="${3:-build}"
     [[ "${KSWIFTK_CI_FAST_BUILD:-}" == "1" ]] || return 0
-    if ! kswiftk_tests_use_xctest "$repo_root"; then
+    # swift_test.sh already discovers XCTest availability for worker flags.
+    # Reuse that result within this invocation, never across source changes.
+    local uses_xctest="${3:-}"
+    if [[ -z "$uses_xctest" ]]; then
+        uses_xctest=false
+        if kswiftk_tests_use_xctest "$repo_root"; then
+            uses_xctest=true
+        elif (( $? != 1 )); then
+            return 2
+        fi
+    fi
+    if [[ "$uses_xctest" == false ]]; then
         __flags_array+=(--disable-xctest)
     fi
 }
@@ -110,9 +183,7 @@ kswiftk_append_fast_build_flags() {
 # - full:        keep SwiftPM's full DWARF (compressing ELF debug sections on Linux)
 kswiftk_append_debug_info_flags() {
     local -n __flags_array="$1"
-    local mode="${2:-build}"
-    shift 2 || true
-    [[ "$mode" == "build" ]] || return 0
+    shift
 
     local arg
     for arg in "$@"; do
@@ -211,6 +282,49 @@ kswiftk_append_build_system_flag() {
     if [[ -n "${SWIFT_BUILD_SYSTEM:-}" ]]; then
         __flags_array+=(--build-system "$SWIFT_BUILD_SYSTEM")
     fi
+}
+
+# SwiftPM -j limits driver jobs, not the WMO frontend's -num-threads.
+# Native SwiftPM places explicit -Xswiftc flags after its automatic thread
+# count; swiftbuild can append a higher automatic count after those flags.
+# Require explicit native selection rather than silently switching engines.
+# The array contains already-appended flags; trailing args will be appended
+# later by swift_build.sh/swift_test.sh, so examine actual command order.
+kswiftk_append_frontend_thread_flags() {
+    local -n __flags_array="$1"
+    shift
+    local threads="${SWIFT_FRONTEND_THREADS:-}"
+    [[ -n "$threads" ]] || return 0
+    if ! [[ "$threads" =~ ^[1-9][0-9]*$ ]]; then
+        echo "error: SWIFT_FRONTEND_THREADS must be a positive integer" >&2
+        return 1
+    fi
+
+    local backend="" previous="" arg
+    local explicit_threads=false
+    for arg in "${__flags_array[@]}" "$@"; do
+        [[ "$arg" != -- ]] || break
+        if [[ "$previous" == --build-system ]]; then
+            backend="$arg"
+        elif [[ "$previous" == -Xswiftc ]]; then
+            case "$arg" in
+                -num-threads|-num-threads=*) explicit_threads=true ;;
+            esac
+        else
+            case "$arg" in
+                --build-system=*) backend="${arg#--build-system=}" ;;
+                -Xswiftc=-num-threads|-Xswiftc=-num-threads=*) explicit_threads=true ;;
+            esac
+        fi
+        previous="$arg"
+    done
+
+    if [[ "$backend" != native ]]; then
+        echo "error: SWIFT_FRONTEND_THREADS requires explicit native SwiftPM (SWIFT_BUILD_SYSTEM=native or --build-system native); swiftbuild may override -num-threads" >&2
+        return 1
+    fi
+    [[ "$explicit_threads" == false ]] || return 0
+    __flags_array+=(-Xswiftc -num-threads -Xswiftc "$threads")
 }
 
 # On CLT-only macOS toolchains, libTestingMacros.dylib lives in the nested

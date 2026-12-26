@@ -15,11 +15,25 @@ extension JVMBackendTests {
         try withWorkspace { root in
             let sequenceSource = try String(contentsOf: fixtures.appendingPathComponent("sequenceAggregateDispatch.kt"), encoding: .utf8)
             let sequenceExpected = try String(contentsOf: fixtures.appendingPathComponent("sequenceAggregateDispatch.out"), encoding: .utf8)
-            let runtimes = [try m11Runtime(), try ownStdlibLibrary().path]
+            let factorySource = try String(contentsOf: fixtures.appendingPathComponent("iteratorFactoryContracts.kt"), encoding: .utf8)
+            let factoryExpected = try String(contentsOf: fixtures.appendingPathComponent("iteratorFactoryContracts.out"), encoding: .utf8)
+            let ownLibrary = try ownStdlibLibrary().path
+            let runtimes = [try m11Runtime(), ownLibrary]
             for (index, runtime) in runtimes.enumerated() {
                 let name = index == 0 ? "sequence-official" : "sequence-own"
                 try assertJVMAppOutput(root: root, sources: [("sequence.kt", sequenceSource)], name: name + (mode == .jvmJar ? ".jar" : "classes"), mode: .jvmClass, classpath: runtime.components(separatedBy: ":"), mainClass: "SequenceKt", expected: sequenceExpected, expectEmptyStderr: true)
+                try assertJVMAppOutput(root: root, sources: [("factory.kt", factorySource)], name: name + "-factory-classes", mode: .jvmClass, classpath: runtime.components(separatedBy: ":"), mainClass: "FactoryKt", expected: factoryExpected, expectEmptyStderr: true)
             }
+            // An official compiler must see the owned factory metadata, not
+            // the stock declaration hidden on an additional compile classpath.
+            try factorySource.write(to: root.appendingPathComponent("factory.kt"), atomically: true, encoding: .utf8)
+            let consumer = root.appendingPathComponent("own-factory-consumer.jar")
+            let compiled = try jvmTool("kotlinc", ["factory.kt", "-no-stdlib", "-no-reflect", "-classpath", ownLibrary, "-d", consumer.path], root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let run = try java(["-Xverify:all", "-cp", consumer.path + ":" + ownLibrary, "FactoryKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == factoryExpected)
+            #expect(run.stderr.isEmpty)
         }
     }
 }

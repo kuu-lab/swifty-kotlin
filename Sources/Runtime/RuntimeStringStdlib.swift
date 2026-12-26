@@ -287,6 +287,6 @@ public func __kk_chararray_concatToString(_ arrRaw: Int) -> Int {
     guard let box = runtimeArrayBox(from: arrRaw) else {
         return runtimeMakeStringRaw("")
     }
-    let units = box.elements.map { UInt16(truncatingIfNeeded: kk_unbox_char($0)) }
+    let units = box.elements.map(runtimeCharArrayUnit)
     return runtimeMakeStringRaw(runtimeKotlinStringFromUTF16CodeUnits(units))
 }

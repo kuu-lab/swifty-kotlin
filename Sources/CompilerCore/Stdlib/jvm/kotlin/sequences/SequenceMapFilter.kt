@@ -102,39 +102,7 @@ public fun <T> Sequence<T>.filter(predicate: (T) -> Boolean): Sequence<T> {
     }
 }
 
-public fun <T> Sequence<T>.filterNot(predicate: (T) -> Boolean): Sequence<T> {
-    val source = this
-    return object : Sequence<T> {
-        override fun iterator(): Iterator<T> = object : Iterator<T> {
-            val sourceIterator = source.iterator()
-            var nextState = -2
-            var nextItem: T? = null
-
-            override fun hasNext(): Boolean {
-                if (nextState == -1) return false
-                if (nextState == 0) return true
-                while (sourceIterator.hasNext()) {
-                    val item = sourceIterator.next()
-                    if (!predicate(item)) {
-                        nextItem = item
-                        nextState = 0
-                        return true
-                    }
-                }
-                nextState = -1
-                return false
-            }
-
-            override fun next(): T {
-                if (!hasNext()) throw NoSuchElementException()
-                nextState = -2
-                val result = nextItem as T
-                nextItem = null
-                return result
-            }
-        }
-    }
-}
+public fun <T> Sequence<T>.filterNot(predicate: (T) -> Boolean): Sequence<T> = filter { !predicate(it) }
 
 public fun <T> Sequence<T>.filterIndexed(predicate: (Int, T) -> Boolean): Sequence<T> {
     val source = this
