@@ -5,7 +5,8 @@ extension WasmRuntimeHelpers {
     /// Decode a checked UTF-8 range or a complete ByteArray using an explicit
     /// Charset. Preserve JDK malformed grouping and count exact WTF-8 output.
     static func emitByteArrayDecodeBody(
-        _ code: inout WasmCode, ctx: WasmModuleContext, explicitCharset: Bool = false
+        _ code: inout WasmCode, ctx: WasmModuleContext, explicitCharset: Bool = false,
+        javaUTF8Semantics: Bool = true
     ) {
         let size = 4, index = 5, first = 6, width = 7, consumed = 8
         let next = 9, valid = 10, second = 11, byteCount = 12
@@ -97,6 +98,40 @@ extension WasmRuntimeHelpers {
             code.i64Load(offset: 0)
             code.i64Const(255)
             code.op(WasmOpcode.i64And)
+        }
+        if !javaUTF8Semantics {
+            // Strict CInterop uses Foundation's String(data:encoding:), which
+            // consumes one initial UTF-8 BOM in the selected range. Its
+            // nonstrict String(decoding:) path preserves the BOM code unit.
+            code.localGet(3)
+            code.i64Truthy()
+            code.localGet(2)
+            code.localGet(1)
+            code.op(WasmOpcode.i64Sub)
+            code.i64Const(3)
+            code.op(WasmOpcode.i64GeU)
+            code.op(WasmOpcode.i32And)
+            code.openIf()
+            code.localGet(1)
+            code.localSet(index)
+            loadByte(&code, relativeOffset: nil)
+            code.i64Const(0xEF)
+            code.op(WasmOpcode.i64Eq)
+            for (position, byte): (Int64, Int64) in [(1, 0xBB), (2, 0xBF)] {
+                code.i64Const(position)
+                code.localSet(consumed)
+                loadByte(&code, relativeOffset: consumed)
+                code.i64Const(byte)
+                code.op(WasmOpcode.i64Eq)
+                code.op(WasmOpcode.i32And)
+            }
+            code.openIf()
+            code.localGet(1)
+            code.i64Const(3)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(1)
+            code.end()
+            code.end()
         }
         // Read a complete UTF-16 or UTF-32 word after its caller has checked
         // the byte span. ByteArray payload is signed i64 slots, not packed bytes.
@@ -444,11 +479,17 @@ extension WasmRuntimeHelpers {
             code.openIf()
             code.localGet(next)
             code.localSet(second)
-            for (lead, bound, comparison): (Int64, Int64, UInt8) in [
+            var restrictions: [(Int64, Int64, UInt8)] = [
                 (0xE0, 0xA0, WasmOpcode.i64LtU),
                 (0xF0, 0x90, WasmOpcode.i64LtU),
                 (0xF4, 0x8F, WasmOpcode.i64GtU),
-            ] {
+            ]
+            if !javaUTF8Semantics {
+                // Swift maximal-subpart recovery rejects a surrogate lead's
+                // second byte before consuming it.
+                restrictions.append((0xED, 0x9F, WasmOpcode.i64GtU))
+            }
+            for (lead, bound, comparison) in restrictions {
                 code.localGet(first)
                 code.i64Const(lead)
                 code.op(WasmOpcode.i64Eq)
@@ -513,8 +554,12 @@ extension WasmRuntimeHelpers {
         code.i64Truthy()
         code.op(WasmOpcode.i32And)
         code.openIf()
-        emitLiteralString(&code, ctx: ctx, "Input length = ")
-        appendInt(&code, consumed)
+        if javaUTF8Semantics {
+            emitLiteralString(&code, ctx: ctx, "Input length = ")
+            appendInt(&code, consumed)
+        } else {
+            emitLiteralString(&code, ctx: ctx, "Input length = 1")
+        }
         throwEmpty(&code, ctor: "$__kk_wasm_malformed_input_exception_new_message")
         code.end()
         code.localGet(byteCount)
