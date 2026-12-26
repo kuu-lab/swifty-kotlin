@@ -21,6 +21,7 @@ NORMAL_STRING = r'"(?:[^"\\\n]|\\.)*"'
 EXPECTED = rf'(?P<expected>{NORMAL_STRING}|"""[\s\S]*?"""(?:\s*\+\s*"\\n")?)'
 SUFFIX = re.compile(rf'\s*,\s*moduleName:\s*"(?P<module>[\w.-]+)",\s*expected:\s*{EXPECTED}\s*\)\s*\}}\s*\Z')
 EXCLUDED_DIRS = {"Fixtures", "GoldenCases", "SharedFixtures"}
+MASK_OPENER = re.compile(r'//|/\*|[#"]')
 
 
 def sha(data):
@@ -86,6 +87,10 @@ def swift_mask(source):
                 out[j] = " "
 
     while i < n:
+        opener = MASK_OPENER.search(source, i)
+        if opener is None:
+            break
+        i = opener.start()
         if source.startswith("//", i):
             end = source.find("\n", i)
             end = n if end < 0 else end
