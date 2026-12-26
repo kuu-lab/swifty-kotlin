@@ -544,6 +544,7 @@ enum WasmRuntimeHelpers {
         "kk_native_byteArray_setULongAt": 3,
         "kk_native_byteArray_getCharAt": 2,
         "kk_native_byteArray_setCharAt": 3,
+        "__kk_immutable_blob_of": 2,
         "__kk_ktypeprojection_star": 0,
         "kk_primitive_identity": 1,
         "__kk_bytearray_output_stream_new_default": 0,
@@ -858,12 +859,15 @@ enum WasmRuntimeHelpers {
         case "__kk_array_copyOf":
             extraLocals = 2
             emitArrayCopyBody(&code, ctx: ctx)
+        case "__kk_immutable_blob_of":
+            extraLocals = 3
+            emitImmutableBlobBody(&code, ctx: ctx)
         case "kk_vararg_spread_concat":
             extraLocals = 6
             emitVarargSpreadConcatBody(&code, ctx: ctx)
         case "kk_native_byteArray_getByteAt":
             extraLocals = 0
-            emitNativeByteArrayIntegralBody(&code, byteCount: 1, signed: true, store: false)
+            emitNativeByteArrayIntegralBody(&code, byteCount: 1, signed: true, store: false, allowImmutableBlob: true)
         case "kk_native_byteArray_setByteAt":
             extraLocals = 0
             emitNativeByteArrayIntegralBody(&code, byteCount: 1, signed: true, store: true)
