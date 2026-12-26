@@ -4888,6 +4888,45 @@ private fun case_list_reversed_view() {
     println(base)
 }
 
+private fun caseObjectArrayCountSnapshots() {
+    for (kind in 0..3) {
+        for (n in listOf(Int.MIN_VALUE, -1, 0, 1, 2, 4, 5, Int.MAX_VALUE)) {
+            val source: Array<String?> = arrayOf("a", null, "b", "c")
+            try {
+                val result = when (kind) {
+                    0 -> source.take(n)
+                    1 -> source.takeLast(n)
+                    2 -> source.drop(n)
+                    else -> source.dropLast(n)
+                }
+                source[0] = "mutated"
+                source[3] = "mutated"
+                println("$kind:$n:$result")
+                if (result.size > 1) {
+                    val writable = result as MutableList<String?>
+                    writable[0] = "set"
+                    println("set:$writable")
+                    try {
+                        writable.add("extra")
+                        println("add:$writable")
+                    } catch (_: UnsupportedOperationException) {
+                        println("fixed:add")
+                    }
+                }
+            } catch (e: IllegalArgumentException) {
+                println("$kind:$n:${e.message}")
+            }
+        }
+        val empty = emptyArray<String>()
+        println(when (kind) {
+            0 -> empty.take(3)
+            1 -> empty.takeLast(3)
+            2 -> empty.drop(3)
+            else -> empty.dropLast(3)
+        })
+    }
+}
+
 private fun caseMutableCollectionBulkFiltering() {
     val removed: MutableCollection<Int?> = arrayListOf(1, null, 2, 3, 2, 4, 5, 6)
     val iterable: Iterable<Int?> = SearchInput(listOf(null, 2))
@@ -5215,6 +5254,8 @@ fun main() {
     caseIterableIndexedTransforms()
     println("[mutable_collection_add_all]")
     caseMutableCollectionAddAll()
+    println("[object_array_count_snapshots]")
+    caseObjectArrayCountSnapshots()
     println("[mutable_collection_bulk_filtering]")
     caseMutableCollectionBulkFiltering()
     println("[iterable_minus_overloads]")

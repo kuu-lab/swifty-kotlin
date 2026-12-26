@@ -74,6 +74,7 @@
     "kotlin/collections/IterableIndexedRunningFolds.kt",
     "kotlin/collections/ListTakeLastWhile.kt",
     "kotlin/collections/MapFirstNotNull/Maps.kt",
+    "kotlin/collections/ArrayCountSnapshots.kt",
     "kotlin/collections/ArrayFoldIndexed.kt",
     "kotlin/IgnorableReturnValue.kt",
     "kotlin/MustUseReturnValues.kt",
@@ -1641,6 +1642,13 @@
     {
       "path": "kotlin/collections/ArrayToHashSet.kt",
       "virtualPath": "<kswiftk-jvm>/array-to-hash-set-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/ArraysKt"
+    },
+    {
+      "path": "kotlin/collections/ArrayCountSnapshots.kt",
+      "virtualPath": "<kswiftk-jvm>/array-count-snapshots-common.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
