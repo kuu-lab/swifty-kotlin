@@ -846,27 +846,19 @@ extension CallLowerer {
                 return nullStringID
             }
             switch op {
-            case .equal:
+            case .equal, .notEqual:
                 let actualLhsID = resolvedStringID(for: lhsID, isNull: lhsIsNullLiteral)
                 let actualRhsID = resolvedStringID(for: rhsID, isNull: rhsIsNullLiteral)
-                instructions.append(.call(
-                    callee: interner.intern("__kk_string_equals_flat"),
-                    arguments: [actualLhsID, actualRhsID],
-                    result: result,
-                    canThrow: false
-                ))
-                return result
-            case .notEqual:
-                let actualLhsID = resolvedStringID(for: lhsID, isNull: lhsIsNullLiteral)
-                let actualRhsID = resolvedStringID(for: rhsID, isNull: rhsIsNullLiteral)
-                let eqResult = arena.appendTemporary(type: boolType)
+                let eqResult = op == .equal ? result : arena.appendTemporary(type: boolType)
                 instructions.append(.call(
                     callee: interner.intern("__kk_string_equals_flat"),
                     arguments: [actualLhsID, actualRhsID],
                     result: eqResult,
                     canThrow: false
                 ))
-                instructions.append(.unary(op: .not, operand: eqResult, result: result))
+                if op == .notEqual {
+                    instructions.append(.unary(op: .not, operand: eqResult, result: result))
+                }
                 return result
             case .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
                 let compareResult = arena.appendTemporary(type: intType)
