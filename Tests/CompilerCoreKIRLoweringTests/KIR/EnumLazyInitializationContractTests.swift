@@ -1,0 +1,246 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+struct EnumLazyInitTriggerTests {
+    @Test(arguments: [false, true])
+    func entryReadsAndCompanionCallsPreserveOrder(hasEnumStorage: Bool) throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let context = KIRLoweringContext()
+        let arena = KIRArena()
+
+        func define(_ kind: SymbolKind, _ path: String...) -> SymbolID {
+            let fqName = path.map(interner.intern)
+            return symbols.define(
+                kind: kind, name: fqName.last!, fqName: fqName, declSite: nil, visibility: .public
+            )
+        }
+        func call(_ symbol: SymbolID) -> KIRInstruction {
+            .call(symbol: symbol, callee: symbols.symbol(symbol)!.name, arguments: [], result: nil, canThrow: true)
+        }
+        let owner = define(.enumClass, "E")
+        let entry = define(.field, "E", "A")
+        let companion = define(.object, "E", "Companion")
+        let block = define(.object, "E", "$CompanionBlocks")
+        let nested = define(.object, "E", "Nested")
+        for child in [entry, companion, block, nested] {
+            symbols.setParentSymbol(owner, for: child)
+        }
+        symbols.setCompanionObjectSymbol(companion, for: owner)
+
+        let enumInit = define(.function, "enumInit")
+        let companionInit = define(.function, "companionInit")
+        let importedCompanionInit = define(.function, "importedCompanionInit")
+        let blockInit = define(.function, "importedBlockInit")
+        let nestedInit = define(.function, "nestedInit")
+        if hasEnumStorage {
+            context.registerEnumLazyInit(for: owner, symbol: enumInit, name: symbols.symbol(enumInit)!.name)
+            context.registerObjectLazyInit(
+                for: companion, ensureInitSymbol: companionInit, ensureInitName: symbols.symbol(companionInit)!.name
+            )
+            symbols.setObjectLazyInitializerSymbol(importedCompanionInit, for: companion)
+        }
+        symbols.setObjectLazyInitializerSymbol(blockInit, for: block)
+        symbols.setObjectLazyInitializerSymbol(nestedInit, for: nested)
+
+        let read = arena.appendTemporary(type: types.intType)
+        let entryReference = KIRInstruction.constValue(result: read, value: .symbolRef(entry))
+        let entryLoad = KIRInstruction.loadGlobal(result: read, symbol: entry)
+        let original = [call(nestedInit), entryReference, call(companionInit), entryLoad, call(blockInit)]
+        let locations = original.indices.map { index in
+            let start = SourceLocation(file: FileID(rawValue: 0), offset: index)
+            return SourceRange(start: start, end: start)
+        }
+
+        func addFunction(_ symbol: SymbolID) -> KIRDeclID {
+            arena.appendDecl(.function(KIRFunction(
+                symbol: symbol, name: symbols.symbol(symbol)!.name, params: [], returnType: types.unitType,
+                body: original, isSuspend: false, isInline: false, instructionLocations: locations.map(Optional.some)
+            )))
+        }
+
+        let entryAccess = addFunction(define(.function, "entryAccess"))
+        let companionInitializer = addFunction(hasEnumStorage ? companionInit : blockInit)
+        let enumInitializer = addFunction(enumInit)
+        KIRLoweringDriver(ctx: context).insertEnumLazyInitTriggers(arena: arena, sema: sema, interner: interner)
+
+        func check(_ decl: KIRDeclID, prefixes: [[SymbolID]]) throws {
+            guard case let .function(function) = arena.decl(decl) else {
+                Issue.record("Missing rewritten KIR function")
+                return
+            }
+            let expected = original.indices.flatMap { index in
+                prefixes[index].map { Optional($0) } + [nil]
+            }
+            try #require(function.body.count == expected.count)
+            var originalIndex = 0
+            for (index, prefix) in expected.enumerated() {
+                #expect(function.instructionLocations[index] == locations[originalIndex])
+                let instruction = function.body[index]
+                if let prefix {
+                    guard case let .call(symbol, callee, arguments, result, canThrow, thrown, _, _) = instruction else {
+                        Issue.record("Missing initializer call")
+                        return
+                    }
+                    #expect(symbol == prefix)
+                    #expect(callee == symbols.symbol(prefix)?.name)
+                    #expect(arguments.isEmpty && result != nil && canThrow && thrown == nil)
+                } else {
+                    #expect(instruction == original[originalIndex])
+                    originalIndex += 1
+                }
+            }
+        }
+
+        if hasEnumStorage {
+            try check(
+                entryAccess, prefixes: [[], [enumInit, companionInit], [enumInit], [enumInit, companionInit], [enumInit]]
+            )
+            try check(companionInitializer, prefixes: [[], [enumInit], [enumInit], [enumInit], [enumInit]])
+            try check(enumInitializer, prefixes: [[], [], [], [], []])
+        } else {
+            try check(entryAccess, prefixes: [[], [blockInit], [], [blockInit], []])
+            try check(companionInitializer, prefixes: [[], [], [], [], []])
+        }
+    }
+}
+
+@Suite
+struct EnumLazyInitGuardTests {
+    private struct Fixture {
+        let sema: SemaModule
+        let symbols: SymbolTable
+        let types: TypeSystem
+        let interner: StringInterner
+        let arena: KIRArena
+        let enumSymbol: SymbolID
+        let entrySymbol: SymbolID
+        let companionSymbol: SymbolID
+    }
+
+    private func makeFixture(
+        enumFlags: SymbolFlags = [],
+        entryFlags: SymbolFlags = [],
+        companionFlags: SymbolFlags = []
+    ) -> Fixture {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let package = interner.intern("test")
+        let enumName = interner.intern("E")
+        let enumSymbol = symbols.define(
+            kind: .enumClass, name: enumName, fqName: [package, enumName],
+            declSite: nil, visibility: .public, flags: enumFlags
+        )
+        let entryName = interner.intern("A")
+        let entrySymbol = symbols.define(
+            kind: .field, name: entryName, fqName: [package, enumName, entryName],
+            declSite: nil, visibility: .public, flags: entryFlags
+        )
+        let companionName = interner.intern("Companion")
+        let companionSymbol = symbols.define(
+            kind: .object, name: companionName, fqName: [package, enumName, companionName],
+            declSite: nil, visibility: .public, flags: companionFlags
+        )
+        symbols.setParentSymbol(enumSymbol, for: entrySymbol)
+        symbols.setParentSymbol(enumSymbol, for: companionSymbol)
+        symbols.setCompanionObjectSymbol(companionSymbol, for: enumSymbol)
+        return Fixture(
+            sema: sema, symbols: symbols, types: types, interner: interner, arena: KIRArena(),
+            enumSymbol: enumSymbol, entrySymbol: entrySymbol, companionSymbol: companionSymbol
+        )
+    }
+
+    private func defineFunction(_ fixture: Fixture, name: InternedString, flags: SymbolFlags = []) -> SymbolID {
+        fixture.symbols.define(
+            kind: .function, name: name,
+            fqName: [fixture.interner.intern("test"), name],
+            declSite: nil, visibility: .public, flags: flags
+        )
+    }
+
+    private func addLocalFunction(_ fixture: Fixture, symbol: SymbolID, name: InternedString) {
+        _ = fixture.arena.appendDecl(.function(KIRFunction(
+            symbol: symbol, name: name, params: [], returnType: fixture.types.unitType,
+            body: [], isSuspend: false, isInline: false
+        )))
+    }
+
+    private func emittedInstructions(_ fixture: Fixture, includeEntryMarker: Bool = true) -> [KIRInstruction] {
+        var instructions: [KIRInstruction] = []
+        emitEnumLazyInitGuard(
+            enumSymbol: fixture.enumSymbol,
+            entryFieldSymbols: includeEntryMarker ? [fixture.entrySymbol] : [],
+            sema: fixture.sema,
+            arena: fixture.arena,
+            interner: fixture.interner,
+            instructions: &instructions
+        )
+        return instructions
+    }
+
+    private func selectedCallSymbol(_ instructions: [KIRInstruction]) -> SymbolID? {
+        guard let first = instructions.first,
+              case let .call(symbol, _, _, _, _, _, _, _) = first
+        else { return nil }
+        return symbol
+    }
+
+    @Test
+    func enumEnsureInitCarriesEntryBeforeCompanionInitialization() {
+        let fixture = makeFixture()
+        let ensureName = fixture.interner.intern("$enumEnsureInit$")
+        let ensureInit = fixture.symbols.define(
+            kind: .function, name: ensureName,
+            fqName: fixture.symbols.symbol(fixture.enumSymbol)!.fqName + [ensureName],
+            declSite: nil, visibility: .private
+        )
+        let localName = fixture.interner.intern("__companion_lazy_init_\(fixture.companionSymbol.rawValue)")
+        let localInit = defineFunction(fixture, name: localName)
+        addLocalFunction(fixture, symbol: localInit, name: localName)
+        let importedName = fixture.interner.intern("importedCompanionInit")
+        let importedInit = defineFunction(fixture, name: importedName, flags: [.importedLibrary])
+        fixture.symbols.setObjectLazyInitializerSymbol(importedInit, for: fixture.companionSymbol)
+
+        #expect(selectedCallSymbol(emittedInstructions(fixture)) == ensureInit)
+    }
+
+    @Test
+    func storageFreeEnumUsesLocalCompanionInitializer() {
+        let fixture = makeFixture()
+        let localName = fixture.interner.intern("__companion_lazy_init_\(fixture.companionSymbol.rawValue)")
+        let localInit = defineFunction(fixture, name: localName)
+        addLocalFunction(fixture, symbol: localInit, name: localName)
+
+        #expect(selectedCallSymbol(emittedInstructions(fixture)) == localInit)
+    }
+
+    @Test
+    func sourceForwardEnumUsesEntryMarkerUntilItsInitializerIsLowered() throws {
+        let fixture = makeFixture()
+        let instructions = emittedInstructions(fixture)
+        let first = try #require(instructions.first)
+        guard case let .constValue(_, value) = first,
+              case let .symbolRef(symbol) = value
+        else {
+            Issue.record("Expected a forward-reference entry marker")
+            return
+        }
+        #expect(symbol == fixture.entrySymbol)
+    }
+
+    @Test
+    func klibEnumUsesImportedCompanionInitializer() {
+        let fixture = makeFixture(enumFlags: [.importedLibrary], entryFlags: [.importedLibrary], companionFlags: [.importedLibrary])
+        let importedName = fixture.interner.intern("importedCompanionInit")
+        let importedInit = defineFunction(fixture, name: importedName, flags: [.importedLibrary])
+        fixture.symbols.setObjectLazyInitializerSymbol(importedInit, for: fixture.companionSymbol)
+
+        #expect(selectedCallSymbol(emittedInstructions(fixture)) == importedInit)
+    }
+
+    @Test
+    func missingInitializersAndEntriesEmitNoGuard() {
+        let fixture = makeFixture()
+
+        #expect(emittedInstructions(fixture, includeEntryMarker: false).isEmpty)
+    }
+}

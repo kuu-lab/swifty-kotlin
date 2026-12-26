@@ -192,38 +192,32 @@ def cpSkipParens : Nat → List Nat → Nat → Nat
 
 def catchParamScan (input : CPInput) : CPOutcome :=
   let toks := input.tokens
-  match toks with
-  | t :: _ =>
-    if t != 1 then
-      { hasOpenParen := false, namePresent := false, colonPresent := false,
-        diagDeclare := true, diagExpectColon := false, diagExpectType := false,
-        diagExpectClose := false, consumed := 0 }
-    else
-      let afterAnnot := 1 + input.annotationWidth
-      let nameTok := toks[afterAnnot]?.getD 0
-      let namePresent := nameTok == 5
-      let afterName := if namePresent then afterAnnot + 1 else afterAnnot
-      let colonTok := if namePresent then toks[afterName]?.getD 0 else 0
-      let colonPresent := namePresent && colonTok == 4
-      let typeEnd :=
-        if colonPresent then afterName + 1 + input.typeWidth
-        else afterName
-      let closeTok := toks[typeEnd]?.getD 0
-      let expectClose := closeTok != 2
-      let rest := toks.drop typeEnd
-      let consumed := typeEnd + cpSkipParens 1 rest 0
-      { hasOpenParen := true,
-        namePresent,
-        colonPresent,
-        diagDeclare := !namePresent,
-        diagExpectColon := namePresent && !colonPresent,
-        diagExpectType := colonPresent && !input.typeSuccess,
-        diagExpectClose := expectClose,
-        consumed }
-  | [] =>
+  if toks.head? != some 1 then
     { hasOpenParen := false, namePresent := false, colonPresent := false,
       diagDeclare := true, diagExpectColon := false, diagExpectType := false,
       diagExpectClose := false, consumed := 0 }
+  else
+    let afterAnnot := 1 + input.annotationWidth
+    let nameTok := toks[afterAnnot]?.getD 0
+    let namePresent := nameTok == 5
+    let afterName := if namePresent then afterAnnot + 1 else afterAnnot
+    let colonTok := if namePresent then toks[afterName]?.getD 0 else 0
+    let colonPresent := namePresent && colonTok == 4
+    let typeEnd :=
+      if colonPresent then afterName + 1 + input.typeWidth
+      else afterName
+    let closeTok := toks[typeEnd]?.getD 0
+    let expectClose := closeTok != 2
+    let rest := toks.drop typeEnd
+    let consumed := typeEnd + cpSkipParens 1 rest 0
+    { hasOpenParen := true,
+      namePresent,
+      colonPresent,
+      diagDeclare := !namePresent,
+      diagExpectColon := namePresent && !colonPresent,
+      diagExpectType := colonPresent && !input.typeSuccess,
+      diagExpectClose := expectClose,
+      consumed }
 
 end ParserProofs
 
@@ -437,7 +431,7 @@ def cbIsDoWhileExpressionPrefix (prevClasses : List Nat) : Bool :=
   (cbScanPrevious prevClasses).hasDoWhilePrefix
 
 def cbBit (oracle : Nat) (n : Nat) : Bool :=
-  (oracle / (2 ^ n)) % 2 == 1
+  oracle.testBit n
 
 /-- Line-end continuation: the last token is a binary operator other than
     `>` (unless it is part of a trailing `@label` reference), or `(` / `,`. -/
@@ -1222,7 +1216,7 @@ construction, type parsing, diagnostics, and expression parsing remain in Swift.
 namespace ParserProofs
 
 def fhBit (word bit : Nat) : Bool :=
-  (word / (2 ^ bit)) % 2 == 1
+  word.testBit bit
 
 def fhIn (w : Nat) : Bool := fhBit w 0
 def fhLParen (w : Nat) : Bool := fhBit w 1
@@ -1717,7 +1711,7 @@ theorem pts_final_progress_is_noop (i : PTSInput) (h : i.progress) :
 
 /-- Decode the FFI bit packing into the structured decision input. -/
 def ptsBit (word bit : Nat) : Bool :=
-  (word / (2 ^ bit)) % 2 == 1
+  word.testBit bit
 
 def ptsDecodeInput (token next state oracle : Nat) : PTSInput := {
   tokAt := ptsBit token 0
@@ -1864,7 +1858,7 @@ arguments are recognized by scanning backward with saturating depth.
 namespace ParserProofs
 
 def tlaBit (word bit : Nat) : Bool :=
-  (word / (2 ^ bit)) % 2 == 1
+  word.testBit bit
 
 def tlaLParen (w : Nat) : Bool := tlaBit w 0
 def tlaRParen (w : Nat) : Bool := tlaBit w 1
@@ -2088,7 +2082,7 @@ type-argument closing, and final stop positions are decided here.
 namespace ParserProofs
 
 def wbBit (word bit : Nat) : Bool :=
-  (word / (2 ^ bit)) % 2 == 1
+  word.testBit bit
 
 def wbLParen (w : Nat) : Bool := wbBit w 0
 def wbRParen (w : Nat) : Bool := wbBit w 1
@@ -2449,7 +2443,7 @@ Bits 36–39 are orthogonal facts: identifier, `downTo`/`step` identifier,
 namespace ParserProofs
 
 def whBit (word bit : Nat) : Bool :=
-  (word / (2 ^ bit)) % 2 == 1
+  word.testBit bit
 
 def whLParen (w : Nat) : Bool := whBit w 0
 def whRParen (w : Nat) : Bool := whBit w 1
@@ -2696,6 +2690,12 @@ def selectInput
   else if conditionKind == 5 && checksSubject != 0 && hasTargetType != 0 then
     if isNegated != 0 then 32 else 16
   else 0
+
+theorem selectInputFitsByte
+    (conditionKind conditionValue conditionTypeIsBoolean checksSubject hasTargetType isNegated isGuarded : Nat) :
+    selectInput conditionKind conditionValue conditionTypeIsBoolean checksSubject hasTargetType isNegated isGuarded < 256 := by
+  unfold selectInput
+  repeat' first | split | omega
 
 theorem guardedCoverageIsIgnored
     (conditionKind conditionValue conditionTypeIsBoolean checksSubject hasTargetType isNegated isGuarded : Nat)

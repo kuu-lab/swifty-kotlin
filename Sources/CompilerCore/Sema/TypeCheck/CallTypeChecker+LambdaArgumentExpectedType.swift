@@ -176,32 +176,9 @@ extension CallTypeChecker {
             {
                 continue
             }
-            var concreteType: TypeID
-            switch concreteClassArgs[index] {
-            case let .invariant(type), let .out(type), let .in(type):
-                concreteType = type
-            case .star:
-                let bounds = sema.symbols.typeParameterUpperBounds(for: declaredTypeParam.symbol)
-                concreteType = bounds.isEmpty ? sema.types.nullableAnyType : sema.types.glb(bounds)
-            }
-            // A nullable declared argument owns its `?`: matching `C<T?>`
-            // against `C<X?>` determines `T` only up to `{X, X?}`, mirroring
-            // the `X <: T` bound `decomposeSubtypeConstraintImpl` derives
-            // from `X? <: T?` (KUU-3976). When every upper bound of `T` is
-            // non-nullable (`T : Any`), `X` is the unique solution, so the
-            // substituted types must use it: binding `X?` here would violate
-            // the bound once it reaches the argument check. When a bound
-            // still admits null (`T : Any?`), the whole `X?` argument stays —
-            // it matches the variable Kotlin's `Nothing? <: T` picks.
-            if declaredTypeParam.nullability == .nullable {
-                let bounds = sema.symbols.typeParameterUpperBounds(for: declaredTypeParam.symbol)
-                if !bounds.isEmpty,
-                   bounds.allSatisfy({ sema.types.nullability(of: $0) == .nonNull })
-                {
-                    concreteType = sema.types.makeNonNullable(concreteType)
-                }
-            }
-            substitution[typeVar] = concreteType
+            substitution[typeVar] = concreteReceiverArgumentType(
+                concreteClassArgs[index], declaredTypeParam: declaredTypeParam, sema: sema
+            )
         }
         guard !substitution.isEmpty else { return parameterType }
         return sema.types.substituteTypeParameters(
@@ -278,23 +255,9 @@ extension CallTypeChecker {
             else {
                 continue
             }
-            var concreteType: TypeID
-            switch concreteClassArgs[index] {
-            case let .invariant(type), let .out(type), let .in(type):
-                concreteType = type
-            case .star:
-                let bounds = sema.symbols.typeParameterUpperBounds(for: declaredTypeParam.symbol)
-                concreteType = bounds.isEmpty ? sema.types.nullableAnyType : sema.types.glb(bounds)
-            }
-            if declaredTypeParam.nullability == .nullable {
-                let bounds = sema.symbols.typeParameterUpperBounds(for: declaredTypeParam.symbol)
-                if !bounds.isEmpty,
-                   bounds.allSatisfy({ sema.types.nullability(of: $0) == .nonNull })
-                {
-                    concreteType = sema.types.makeNonNullable(concreteType)
-                }
-            }
-            substitution[typeVar] = concreteType
+            substitution[typeVar] = concreteReceiverArgumentType(
+                concreteClassArgs[index], declaredTypeParam: declaredTypeParam, sema: sema
+            )
         }
         guard !substitution.isEmpty else { return parameterType }
         return sema.types.substituteTypeParameters(
@@ -302,6 +265,39 @@ extension CallTypeChecker {
             substitution: substitution,
             typeVarBySymbol: typeVarBySymbol
         )
+    }
+
+    private func concreteReceiverArgumentType(
+        _ argument: TypeArg,
+        declaredTypeParam: TypeParamType,
+        sema: SemaModule
+    ) -> TypeID {
+        var concreteType: TypeID
+        switch argument {
+        case let .invariant(type), let .out(type), let .in(type):
+            concreteType = type
+        case .star:
+            let bounds = sema.symbols.typeParameterUpperBounds(for: declaredTypeParam.symbol)
+            concreteType = bounds.isEmpty ? sema.types.nullableAnyType : sema.types.glb(bounds)
+        }
+        // A nullable declared argument owns its `?`: matching `C<T?>`
+        // against `C<X?>` determines `T` only up to `{X, X?}`, mirroring
+        // the `X <: T` bound `decomposeSubtypeConstraintImpl` derives
+        // from `X? <: T?` (KUU-3976). When every upper bound of `T` is
+        // non-nullable (`T : Any`), `X` is the unique solution, so the
+        // substituted types must use it: binding `X?` here would violate
+        // the bound once it reaches the argument check. When a bound
+        // still admits null (`T : Any?`), the whole `X?` argument stays —
+        // it matches the variable Kotlin's `Nothing? <: T` picks.
+        if declaredTypeParam.nullability == .nullable {
+            let bounds = sema.symbols.typeParameterUpperBounds(for: declaredTypeParam.symbol)
+            if !bounds.isEmpty,
+               bounds.allSatisfy({ sema.types.nullability(of: $0) == .nonNull })
+            {
+                concreteType = sema.types.makeNonNullable(concreteType)
+            }
+        }
+        return concreteType
     }
 
     private func receiverClassTypeFromUpperBounds(
@@ -435,8 +431,13 @@ extension CallTypeChecker {
                     returnOnlySafeVariables = Set(nonLambdaSubstitution.keys)
                         .subtracting(inputVariables)
                 }
-                substitution = substitution.filter {
-                    inputVariables.contains($0.key) || returnOnlySafeVariables.contains($0.key)
+                substitution = substitution.filter { variable, type in
+                    if inputVariables.contains(variable) { return true }
+                    guard returnOnlySafeVariables.contains(variable) else { return false }
+                    // A null seed is compatible with any nullable result. Do not fix a
+                    // return-only variable to Nothing? before the lambda body can infer it.
+                    if case .nothing = sema.types.kind(of: type) { return false }
+                    return true
                 }
                 // A direct null seed supplies only a nullability lower bound.
                 // Use the contextual result to type an otherwise bottom-typed

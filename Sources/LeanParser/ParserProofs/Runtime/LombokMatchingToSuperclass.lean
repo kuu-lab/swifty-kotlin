@@ -1,4 +1,4 @@
-import ParserProofs.LombokSignatureSelection
+import ParserProofs.LombokPlans
 
 set_option warningAsError true
 

@@ -45,11 +45,11 @@ public object Objects {
     }
 
     public fun <T> requireNonNullElse(value: T?, defaultObj: T?): T {
-        return if (value != null) value else requireNonNull(defaultObj)
+        return if (value != null) value else (defaultObj ?: throw NullPointerException())
     }
 
     public fun <T> requireNonNullElseGet(value: T?, supplier: Supplier<out T>): T {
-        return if (value != null) value else requireNonNull(supplier.get())
+        return if (value != null) value else (supplier.get() ?: throw NullPointerException())
     }
 
     public fun isNull(value: Any?): Boolean = value == null
