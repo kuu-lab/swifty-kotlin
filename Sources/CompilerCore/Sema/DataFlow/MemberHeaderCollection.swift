@@ -705,6 +705,7 @@ extension DataFlowSemaPhase {
                 fallbackType: types.anyType
             )
 
+            let accessorReceiver: TypeID?
             if let receiverType = resolveTypeRef(
                 propertyDecl.receiverType,
                 ast: ast,
@@ -721,70 +722,20 @@ extension DataFlowSemaPhase {
             ) {
                 symbols.insertFlags(.memberExtension, for: memberSymbol)
                 symbols.setExtensionPropertyReceiverType(receiverType, for: memberSymbol)
-
-                let getterSymbol = symbols.define(
-                    kind: .function,
-                    name: interner.intern("get"),
-                    fqName: memberFQName + [interner.intern("$get")],
-                    declSite: propertyDecl.range,
-                    visibility: visibility(from: propertyDecl.modifiers),
-                    flags: [.synthetic]
-                )
-                symbols.setFunctionSignature(
-                    FunctionSignature(
-                        receiverType: receiverType,
-                        contextReceiverTypes: propertyContextReceiverTypes,
-                        contextParameterSymbols: propertyContextParams.paramSymbols,
-                        contextParameterTypes: propertyContextParams.paramTypes,
-                        parameterTypes: [],
-                        returnType: resolvedType,
-                        typeParameterSymbols: allPropertyParameters,
-                        reifiedTypeParameterIndices: Set(typeParamResult.reifiedIndices.map { $0 + classTypeParameterSymbols.count }),
-                        typeParameterUpperBoundsList: upperBounds,
-                        classTypeParameterCount: classTypeParameterSymbols.count
-                    ),
-                    for: getterSymbol
-                )
-                symbols.setParentSymbol(memberSymbol, for: getterSymbol)
-                symbols.setExtensionPropertyGetterAccessor(getterSymbol, for: memberSymbol)
-
-                if propertyDecl.isVar {
-                    let setterSymbol = symbols.define(
-                        kind: .function,
-                        name: interner.intern("set"),
-                        fqName: memberFQName + [interner.intern("$set")],
-                        declSite: propertyDecl.range,
-                        visibility: visibility(from: propertyDecl.modifiers),
-                        flags: [.synthetic]
-                    )
-                    symbols.setFunctionSignature(
-                        FunctionSignature(
-                            receiverType: receiverType,
-                            contextReceiverTypes: propertyContextReceiverTypes,
-                            contextParameterSymbols: propertyContextParams.paramSymbols,
-                            contextParameterTypes: propertyContextParams.paramTypes,
-                            parameterTypes: [resolvedType],
-                            returnType: unitType,
-                            typeParameterSymbols: allPropertyParameters,
-                            reifiedTypeParameterIndices: Set(typeParamResult.reifiedIndices.map { $0 + classTypeParameterSymbols.count }),
-                            typeParameterUpperBoundsList: upperBounds,
-                            classTypeParameterCount: classTypeParameterSymbols.count
-                        ),
-                        for: setterSymbol
-                    )
-                    symbols.setParentSymbol(memberSymbol, for: setterSymbol)
-                    symbols.setExtensionPropertySetterAccessor(setterSymbol, for: memberSymbol)
-                }
-            }
-
-            if propertyDecl.receiverType == nil, !propertyContextParams.paramSymbols.isEmpty {
-                let ownerType = types.make(.classType(ClassType(
+                accessorReceiver = receiverType
+            } else if propertyDecl.receiverType == nil, !propertyContextParams.paramSymbols.isEmpty {
+                accessorReceiver = types.make(.classType(ClassType(
                     classSymbol: ownerSymbol,
                     args: classTypeParameterSymbols.map {
                         .invariant(types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull))))
                     },
                     nullability: .nonNull
                 )))
+            } else {
+                accessorReceiver = nil
+            }
+
+            if let accessorReceiver {
                 let getterSymbol = symbols.define(
                     kind: .function,
                     name: interner.intern("get"),
@@ -795,7 +746,7 @@ extension DataFlowSemaPhase {
                 )
                 symbols.setFunctionSignature(
                     FunctionSignature(
-                        receiverType: ownerType,
+                        receiverType: accessorReceiver,
                         contextReceiverTypes: propertyContextReceiverTypes,
                         contextParameterSymbols: propertyContextParams.paramSymbols,
                         contextParameterTypes: propertyContextParams.paramTypes,
@@ -822,7 +773,7 @@ extension DataFlowSemaPhase {
                     )
                     symbols.setFunctionSignature(
                         FunctionSignature(
-                            receiverType: ownerType,
+                            receiverType: accessorReceiver,
                             contextReceiverTypes: propertyContextReceiverTypes,
                             contextParameterSymbols: propertyContextParams.paramSymbols,
                             contextParameterTypes: propertyContextParams.paramTypes,
@@ -1174,6 +1125,40 @@ extension DataFlowSemaPhase {
 
             let ctorName = interner.intern("<init>")
             let nestedCtorFQName = nestedFQName + [ctorName]
+            func registerNestedConstructorSignature(
+                _ constructor: SymbolID, declarations: [ValueParamDecl],
+                localNamespaceFQName: [InternedString], declSite: SourceRange
+            ) {
+                let params = collectValueParameters(
+                    declarations,
+                    localNamespaceFQName: localNamespaceFQName,
+                    declSite: declSite,
+                    ast: ast, symbols: symbols, types: types,
+                    interner: interner,
+                    sourceManager: sourceManager,
+                    localTypeParameters: nestedLocalTypeParameters,
+                    relativeOwnerFQName: nestedFQName,
+                    currentPackageFQName: sourcePackageFQName,
+                    imports: sourceImports,
+                    diagnostics: diagnostics,
+                    fallbackType: anyType
+                )
+                symbols.setFunctionSignature(
+                    FunctionSignature(
+                        receiverType: nestedType,
+                        parameterTypes: params.paramTypes,
+                        returnType: nestedType,
+                        valueParameterSymbols: params.paramSymbols,
+                        valueParameterHasDefaultValues: params.paramHasDefaultValues,
+                        valueParameterIsVararg: params.paramIsVararg,
+                        valueParameterAllowsNonLocalReturn: params.paramAllowsNonLocalReturn,
+                        typeParameterSymbols: nestedClassTypeParameterSymbols,
+                        classTypeParameterCount: nestedClassTypeParameterSymbols.count
+                    ),
+                    for: constructor
+                )
+            }
+
             let nestedHasPrimaryCtorSyntax = nestedClass.hasPrimaryConstructorSyntax
             let nestedHasSecondaryCtors = !nestedClass.secondaryConstructors.isEmpty
             // A regular `expect class` has no implicit constructor — the same
@@ -1199,33 +1184,9 @@ extension DataFlowSemaPhase {
                 symbols.setParentSymbol(nestedSymbol, for: nestedPrimaryCtorSymbol)
                 do {
                     let localNamespaceFQName = nestedCtorFQName + [interner.intern("$\(nestedPrimaryCtorSymbol.rawValue)")]
-                    let params = collectValueParameters(
-                        nestedClass.primaryConstructorParams,
-                        localNamespaceFQName: localNamespaceFQName,
-                        declSite: nestedClass.range,
-                        ast: ast, symbols: symbols, types: types,
-                        interner: interner,
-                        sourceManager: sourceManager,
-                        localTypeParameters: nestedLocalTypeParameters,
-                        relativeOwnerFQName: nestedFQName,
-                        currentPackageFQName: sourcePackageFQName,
-                        imports: sourceImports,
-                        diagnostics: diagnostics,
-                        fallbackType: anyType
-                    )
-                    symbols.setFunctionSignature(
-                        FunctionSignature(
-                            receiverType: nestedType,
-                            parameterTypes: params.paramTypes,
-                            returnType: nestedType,
-                            valueParameterSymbols: params.paramSymbols,
-                            valueParameterHasDefaultValues: params.paramHasDefaultValues,
-                            valueParameterIsVararg: params.paramIsVararg,
-                            valueParameterAllowsNonLocalReturn: params.paramAllowsNonLocalReturn,
-                            typeParameterSymbols: nestedClassTypeParameterSymbols,
-                            classTypeParameterCount: nestedClassTypeParameterSymbols.count
-                        ),
-                        for: nestedPrimaryCtorSymbol
+                    registerNestedConstructorSignature(
+                        nestedPrimaryCtorSymbol, declarations: nestedClass.primaryConstructorParams,
+                        localNamespaceFQName: localNamespaceFQName, declSite: nestedClass.range
                     )
                     registerAnnotations(
                         nestedClass.primaryConstructorAnnotations,
@@ -1271,33 +1232,9 @@ extension DataFlowSemaPhase {
                     symbols: symbols,
                     diagnostics: diagnostics
                 )
-                let params = collectValueParameters(
-                    secondaryCtor.valueParams,
-                    localNamespaceFQName: localNamespaceFQName,
-                    declSite: secondaryCtor.range,
-                    ast: ast, symbols: symbols, types: types,
-                    interner: interner,
-                    sourceManager: sourceManager,
-                    localTypeParameters: nestedLocalTypeParameters,
-                    relativeOwnerFQName: nestedFQName,
-                    currentPackageFQName: sourcePackageFQName,
-                    imports: sourceImports,
-                    diagnostics: diagnostics,
-                    fallbackType: anyType
-                )
-                symbols.setFunctionSignature(
-                    FunctionSignature(
-                        receiverType: nestedType,
-                        parameterTypes: params.paramTypes,
-                        returnType: nestedType,
-                        valueParameterSymbols: params.paramSymbols,
-                        valueParameterHasDefaultValues: params.paramHasDefaultValues,
-                        valueParameterIsVararg: params.paramIsVararg,
-                        valueParameterAllowsNonLocalReturn: params.paramAllowsNonLocalReturn,
-                        typeParameterSymbols: nestedClassTypeParameterSymbols,
-                        classTypeParameterCount: nestedClassTypeParameterSymbols.count
-                    ),
-                    for: secCtorSymbol
+                registerNestedConstructorSignature(
+                    secCtorSymbol, declarations: secondaryCtor.valueParams,
+                    localNamespaceFQName: localNamespaceFQName, declSite: secondaryCtor.range
                 )
             }
 

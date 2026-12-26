@@ -144,6 +144,13 @@ final class LocalVariableStabilityAnalyzer {
         }
     }
 
+    private func visitParameters(_ parameters: [ValueParamDecl], ast: ASTModule, locals: inout [InternedString: ExprID]) {
+        for parameter in parameters {
+            if let value = parameter.defaultValue { visit(value, ast: ast, locals: &locals) }
+            locals.removeValue(forKey: parameter.name)
+        }
+    }
+
     private func visit(_ id: ExprID, ast: ASTModule, locals: inout [InternedString: ExprID]) {
         guard let expression = ast.arena.expr(id) else { return }
         analyzedRoots.insert(id)
@@ -154,6 +161,13 @@ final class LocalVariableStabilityAnalyzer {
         }
         func children(_ expressions: [ExprID]) {
             for expression in expressions { visit(expression, ast: ast, locals: &locals) }
+        }
+        func recordLambdaArguments(_ args: [CallArgument]) {
+            for (index, argument) in args.enumerated() {
+                if case .lambdaLiteral = ast.arena.expr(argument.expr) {
+                    lambdaCalls[argument.expr] = (id, index)
+                }
+            }
         }
         switch expression {
         case let .localDecl(name, _, _, initializer, _, _, _):
@@ -195,10 +209,7 @@ final class LocalVariableStabilityAnalyzer {
         case let .localFunDecl(_, _, params, _, body, _, _, _, _):
             closureScopes.append(id)
             var scope = locals
-            for param in params {
-                if let value = param.defaultValue { visit(value, ast: ast, locals: &scope) }
-                scope.removeValue(forKey: param.name)
-            }
+            visitParameters(params, ast: ast, locals: &scope)
             visitBody(body, ast: ast, locals: scope)
             closureScopes.removeLast()
         case let .forExpr(variable, iterable, body, _, _):
@@ -240,18 +251,10 @@ final class LocalVariableStabilityAnalyzer {
             for clause in catches { scoped(clause.body, hiding: clause.paramName.map { [$0] } ?? []) }
             if let finallyBody { scoped(finallyBody) }
         case let .call(callee, _, args, _):
-            for (index, argument) in args.enumerated() {
-                if case .lambdaLiteral = ast.arena.expr(argument.expr) {
-                    lambdaCalls[argument.expr] = (id, index)
-                }
-            }
+            recordLambdaArguments(args)
             children([callee] + args.map(\.expr))
         case let .memberCall(receiver, _, _, args, _), let .safeMemberCall(receiver, _, _, args, _):
-            for (index, argument) in args.enumerated() {
-                if case .lambdaLiteral = ast.arena.expr(argument.expr) {
-                    lambdaCalls[argument.expr] = (id, index)
-                }
-            }
+            recordLambdaArguments(args)
             children([receiver] + args.map(\.expr))
         case let .memberAssign(receiver, _, value, _), let .safeMemberAssign(receiver, _, value, _),
              let .memberCompoundAssign(_, receiver, _, value, _):
@@ -303,10 +306,7 @@ final class LocalVariableStabilityAnalyzer {
             arguments = decl.superTypeEntries.flatMap(\.constructorArgs).map(\.expr)
                 + decl.superTypeEntries.compactMap(\.delegateExpression)
             nestedDeclarations = decl.nestedClasses + decl.nestedObjects
-            for param in decl.primaryConstructorParams {
-                if let value = param.defaultValue { visit(value, ast: ast, locals: &scope) }
-                scope.removeValue(forKey: param.name)
-            }
+            visitParameters(decl.primaryConstructorParams, ast: ast, locals: &scope)
         case let .objectDecl(decl):
             functions = decl.memberFunctions
             properties = decl.memberProperties
@@ -323,18 +323,12 @@ final class LocalVariableStabilityAnalyzer {
         for function in functions {
             guard case let .funDecl(decl) = ast.arena.decl(function) else { continue }
             var functionScope = scope
-            for param in decl.valueParams {
-                if let value = param.defaultValue { visit(value, ast: ast, locals: &functionScope) }
-                functionScope.removeValue(forKey: param.name)
-            }
+            visitParameters(decl.valueParams, ast: ast, locals: &functionScope)
             visitBody(decl.body, ast: ast, locals: functionScope)
         }
         for constructor in constructors {
             var constructorScope = scope
-            for param in constructor.valueParams {
-                if let value = param.defaultValue { visit(value, ast: ast, locals: &constructorScope) }
-                constructorScope.removeValue(forKey: param.name)
-            }
+            visitParameters(constructor.valueParams, ast: ast, locals: &constructorScope)
             for argument in constructor.delegationCall?.args ?? [] {
                 visit(argument.expr, ast: ast, locals: &constructorScope)
             }

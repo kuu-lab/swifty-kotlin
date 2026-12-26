@@ -336,13 +336,6 @@ extension ABILoweringPass {
         return false
     }
 
-    func isNonNullableStringStruct(_ kind: TypeKind) -> Bool {
-        if case let .stringStruct(nullability) = kind {
-            return nullability == .nonNull
-        }
-        return false
-    }
-
     func isNonValueClassReference(_ kind: TypeKind, symbols: SymbolTable?) -> Bool {
         guard case let .classType(classType) = kind else { return false }
         if let symbols, let sym = symbols.symbol(classType.classSymbol) {
@@ -390,7 +383,7 @@ extension ABILoweringPass {
             targetNonNullPrimitive = nullability == .nonNull
             targetNullablePrimitive = nullability == .nullable
         }
-        return (category, sourcePrimitive, targetNonNullPrimitive, targetPrimitive, targetNullablePrimitive, isNonNullableStringStruct(targetKind))
+        return (category, sourcePrimitive, targetNonNullPrimitive, targetPrimitive, targetNullablePrimitive, BoxingCalleeTable.isNonNullableStringStruct(targetKind))
     }
 
     func needsUnboxing(
@@ -425,6 +418,17 @@ extension ABILoweringPass {
         ).boxForCopy
     }
 
+    private func isRawLiteral(_ operand: KIRExprID, arena: KIRArena) -> Bool {
+        guard let expr = arena.expr(operand) else { return false }
+        switch expr {
+        case .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral,
+             .floatLiteral, .doubleLiteral, .charLiteral, .boolLiteral:
+            return true
+        default:
+            return false
+        }
+    }
+
     func unboxBinaryOperandIfNeeded(
         operand: KIRExprID,
         resultExpr: KIRExprID,
@@ -436,14 +440,8 @@ extension ABILoweringPass {
     ) -> KIRExprID {
         // Literal expressions hold raw (never-boxed) values. Inserting kk_unbox_long
         // on a raw Long.MIN_VALUE literal would hit the null-sentinel path and return 0.
-        if let expr = module.arena.expr(operand) {
-            switch expr {
-            case .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral,
-                 .floatLiteral, .doubleLiteral, .charLiteral, .boolLiteral:
-                return operand
-            default:
-                break
-            }
+        if isRawLiteral(operand, arena: module.arena) {
+            return operand
         }
         guard let operandType = intrinsicArgType(operand, arena: module.arena, types: types),
               let resultType = module.arena.exprType(resultExpr)
@@ -480,14 +478,8 @@ extension ABILoweringPass {
         boxingCalleeTable: BoxingCalleeTable,
         newBody: inout KIRLoweringEmitContext
     ) -> KIRExprID {
-        if let expr = module.arena.expr(operand) {
-            switch expr {
-            case .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral,
-                 .floatLiteral, .doubleLiteral, .charLiteral, .boolLiteral:
-                return operand
-            default:
-                break
-            }
+        if isRawLiteral(operand, arena: module.arena) {
+            return operand
         }
         let operandType = intrinsicArgType(operand, arena: module.arena, types: types)
         let rawOperandKind: TypeKind? = operandType.map { types.kind(of: $0) }

@@ -15,9 +15,7 @@ extension CallLowerer {
         }
 
         if symbolID == sema.types.unitClassSymbol {
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
         }
 
         let resultType = sema.bindings.exprTypes[exprID]
@@ -27,9 +25,7 @@ extension CallLowerer {
             if let constant = sema.bindings.constExprValue(for: exprID)
                 ?? sema.symbols.constValueExprKind(for: symbolID)
             {
-                let result = arena.appendExpr(constant, type: resultType)
-                instructions.append(.constValue(result: result, value: constant))
-                return result
+                return emitConstant(constant, type: resultType, arena: arena, into: &instructions)
             }
             if let externalLinkName = sema.symbols.externalLinkName(for: symbolID),
                !externalLinkName.isEmpty
@@ -91,9 +87,7 @@ extension CallLowerer {
                 interner: interner,
                 instructions: &instructions
             )
-            let result = arena.appendExpr(.symbolRef(valueSymbol), type: resultType)
-            instructions.append(.constValue(result: result, value: .symbolRef(valueSymbol)))
-            return result
+            return emitConstant(.symbolRef(valueSymbol), type: resultType, arena: arena, into: &instructions)
         default:
             return nil
         }
@@ -126,6 +120,19 @@ extension CallLowerer {
             return nil
         }
 
+        if let scopedResult = lowerMemScopedCallExpr(
+            exprID,
+            args: args,
+            ast: ast,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        ) {
+            return scopedResult
+        }
+
         switch sema.bindings.stdlibSpecialCallKind(for: exprID) {
         case .enumValues:
             if let result = lowerEnumValuesCallExpr(
@@ -153,10 +160,21 @@ extension CallLowerer {
             break
         }
 
+        if let enumValue = lowerEnumValueOfCallExpr(
+            exprID,
+            args: args,
+            ast: ast,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers,
+            instructions: &instructions
+        ) {
+            return enumValue
+        }
+
         if let typeOfResult = lowerTypeOfCallExpr(
             exprID,
-            calleeExpr: exprID,
-            ast: ast,
             sema: sema,
             arena: arena,
             interner: interner,

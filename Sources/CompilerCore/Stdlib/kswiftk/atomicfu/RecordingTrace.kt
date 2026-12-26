@@ -39,38 +39,19 @@ public class RecordingTrace private constructor(
         storage.append(namedEvent(event))
     }
     override fun append(event1: Any, event2: Any) {
-        val first = namedEvent(event1)
-        val second = namedEvent(event2)
-        storage.append(first, second)
+        storage.append(namedEvent(event1), namedEvent(event2))
     }
     override fun append(event1: Any, event2: Any, event3: Any) {
-        val first = namedEvent(event1)
-        val second = namedEvent(event2)
-        val third = namedEvent(event3)
-        storage.append(first, second, third)
+        storage.append(namedEvent(event1), namedEvent(event2), namedEvent(event3))
     }
     override fun append(event1: Any, event2: Any, event3: Any, event4: Any) {
-        val first = namedEvent(event1)
-        val second = namedEvent(event2)
-        val third = namedEvent(event3)
-        val fourth = namedEvent(event4)
-        storage.append(first, second, third, fourth)
+        storage.append(namedEvent(event1), namedEvent(event2), namedEvent(event3), namedEvent(event4))
     }
 
     public fun snapshot(): List<RecordingTraceEntry> = storage.snapshot()
 
-    override fun toString(): String {
-        val entries = snapshot()
-        val result = StringBuilder()
-        var position = 0
-        while (position < entries.size) {
-            if (position != 0) result.append('\n')
-            val entry = entries[position]
-            result.append(storage.format.format(entry.index, entry.event))
-            position += 1
-        }
-        return result.toString()
-    }
+    override fun toString(): String =
+        snapshot().joinToString("\n") { storage.format.format(it.index, it.event) }
 }
 
 private class RecordingTraceStorage(size: Int, val format: TraceFormat) {

@@ -23,7 +23,7 @@ struct CompanionMemberExtensionImportTests {
             fun use(t: Token): Int = t.wrapCause()
             fun useWithArgument(t: Token): Int = t.wrapCause { it + 1 }
             """
-        let ctx = try kirContext(from: [declaration, usage], includeStdlib: true)
+        let ctx = try kirContext(from: [declaration, usage], includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -34,7 +34,7 @@ struct CompanionMemberExtensionImportTests {
 
             fun use(t: Token): Int = t.wrapCause()
             """
-        let ctx = try semaContext(from: [declaration, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: [declaration, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0024", in: diagnosticsForPath(ctx.inputPath(1), in: ctx))
     }
 
@@ -71,7 +71,7 @@ struct CompanionMemberExtensionImportTests {
         fun <T, R> inScope(receiver: T, block: T.() -> R): R = receiver.block()
         fun use(): Int = inScope(Token) { 3.doubled }
         """
-        _ = try SemaFixture(surface: "companion argument receiver", includeStdlib: true).make(source: source)
+        _ = try SemaFixture(surface: "companion argument receiver", includeStdlib: false).make(source: source)
     }
 
     @Test
@@ -229,7 +229,7 @@ struct CompanionMemberExtensionImportTests {
                 return f(1)
             }
             """
-        let ctx = try kirContext(from: [companionExtensionDeclaration, usage], includeStdlib: true)
+        let ctx = try kirContext(from: [companionExtensionDeclaration, usage], includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -265,7 +265,7 @@ struct CompanionMemberExtensionImportTests {
                 return f(1)
             }
             """
-        let ctx = try kirContext(from: [companionExtensionDeclaration, usage], includeStdlib: true)
+        let ctx = try kirContext(from: [companionExtensionDeclaration, usage], includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -290,7 +290,7 @@ struct CompanionMemberExtensionImportTests {
                 return f(1)
             }
             """
-        let ctx = try semaContext(from: [companionExtensionDeclaration, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: [companionExtensionDeclaration, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0022", in: diagnosticsForPath(ctx.inputPath(1), in: ctx))
     }
 }

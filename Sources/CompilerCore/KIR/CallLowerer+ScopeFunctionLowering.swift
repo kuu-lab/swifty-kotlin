@@ -1,5 +1,57 @@
 extension CallLowerer {
 
+    private func makeScopeExceptionSlots(
+        sema: SemaModule,
+        arena: KIRArena,
+        instructions: inout [KIRInstruction]
+    ) -> (exceptionSlot: KIRExprID, exceptionTypeSlot: KIRExprID) {
+        let intType = sema.types.make(.primitive(.int, .nonNull))
+
+        let exceptionSlot = arena.appendTemporary(type: sema.types.nullableAnyType)
+        let exceptionTypeSlot = arena.appendTemporary(type: intType)
+        let nullExceptionValue = arena.appendExpr(.null, type: sema.types.nullableAnyType)
+        let zeroTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
+        instructions.append(.constValue(result: nullExceptionValue, value: .null))
+        instructions.append(.constValue(result: zeroTypeToken, value: .intLiteral(0)))
+        instructions.append(.copy(from: nullExceptionValue, to: exceptionSlot))
+        instructions.append(.copy(from: zeroTypeToken, to: exceptionTypeSlot))
+        return (exceptionSlot, exceptionTypeSlot)
+    }
+
+    private func scopeCallableArguments(
+        _ info: KIRCallableValueInfo,
+        argument: KIRExprID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> [KIRExprID] {
+        var closureRawArg: KIRExprID? = nil
+        if info.hasClosureParam {
+            if info.captureArguments.isEmpty {
+                let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
+                instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+                closureRawArg = zeroExpr
+            } else if info.captureArguments.count == 1 {
+                closureRawArg = info.captureArguments[0]
+            } else {
+                let boxedArgs = makeBoxedCallableCaptureArguments(
+                    callableInfo: info,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner,
+                    instructions: &instructions
+                )
+                closureRawArg = boxedArgs[0]
+            }
+        }
+
+        if let closureRawArg {
+            return [closureRawArg, argument]
+        }
+        return info.captureArguments + [argument]
+    }
+
     func tryScopeFunctionLowering(
         _ exprID: ExprID,
         receiverExpr: ExprID,
@@ -92,225 +144,6 @@ extension CallLowerer {
             }
             return result
 
-        case .scopeUse:
-            let loweredLambdaID = driver.lowerExpr(
-                args[0].expr,
-                ast: ast, sema: sema, arena: arena, interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &instructions
-            )
-            let result = arena.appendTemporary(type: boundType
-            )
-            guard let info = driver.ctx.callableValueInfo(for: loweredLambdaID) else {
-                return nil
-            }
-
-            // `use` is an inline function: a nested block may own the
-            // non-local return before inline expansion exposes it in this
-            // block. Every literal use block must expand into its caller
-            // together with its cleanup (mirrors scopeUsePinned).
-            if case .lambdaLiteral = ast.arena.expr(args[0].expr) {
-                arena.transformFunctions { function in
-                    guard function.symbol == info.symbol else { return function }
-                    return KIRFunction(
-                        symbol: function.symbol, name: function.name, params: function.params,
-                        returnType: function.returnType, body: function.body,
-                        isSuspend: function.isSuspend, isInline: true, isInlineOnly: true,
-                        isTailrec: function.isTailrec, sourceRange: function.sourceRange,
-                        instructionLocations: function.instructionLocations
-                    )
-                }
-            }
-
-            let intType = sema.types.make(.primitive(.int, .nonNull))
-
-            let exceptionSlot = arena.appendTemporary(type: sema.types.nullableAnyType)
-            let exceptionTypeSlot = arena.appendTemporary(type: intType)
-            let nullExceptionValue = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-            let zeroTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
-            instructions.append(.constValue(result: nullExceptionValue, value: .null))
-            instructions.append(.constValue(result: zeroTypeToken, value: .intLiteral(0)))
-            instructions.append(.copy(from: nullExceptionValue, to: exceptionSlot))
-            instructions.append(.copy(from: zeroTypeToken, to: exceptionTypeSlot))
-
-            let finallyLabel = driver.ctx.makeLoopLabel()
-            let rethrowLabel = driver.ctx.makeLoopLabel()
-            let endLabel = driver.ctx.makeLoopLabel()
-
-            let nonLocalReturnLabel = driver.ctx.makeLoopLabel()
-            let nonLocalReturnValue = arena.appendTemporary(type: nil)
-            let returningNonLocally = arena.appendTemporary(type: sema.types.booleanType)
-            let notReturning = arena.appendExpr(.boolLiteral(false), type: sema.types.booleanType)
-            instructions.append(.constValue(result: notReturning, value: .boolLiteral(false)))
-            instructions.append(.copy(from: notReturning, to: returningNonLocally))
-            instructions.append(.beginNonLocalReturnScope(value: nonLocalReturnValue, target: nonLocalReturnLabel))
-
-            var closureRawArg: KIRExprID? = nil
-            if info.hasClosureParam {
-                if info.captureArguments.isEmpty {
-                    let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                    instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                    closureRawArg = zeroExpr
-                } else if info.captureArguments.count == 1 {
-                    closureRawArg = info.captureArguments[0]
-                } else {
-                    let boxedArgs = makeBoxedCallableCaptureArguments(
-                        callableInfo: info,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        instructions: &instructions
-                    )
-                    closureRawArg = boxedArgs[0]
-                }
-            }
-
-            var blockInstructions: [KIRInstruction] = []
-            let callArgs: [KIRExprID]
-            if let closureRawArg {
-                callArgs = [closureRawArg, loweredReceiverID]
-            } else {
-                callArgs = info.captureArguments + [loweredReceiverID]
-            }
-            blockInstructions.append(.call(symbol: info.symbol, callee: info.callee, arguments: callArgs, result: result, canThrow: true))
-
-            // CODE-001: the beginFinallyGuard/endFinallyGuard pair prevents
-            // an outer try/catch/use from re-wrapping this already-routed
-            // call if this `use` is itself nested inside one — otherwise the
-            // outer pass would race ahead of the close() cleanup below.
-            instructions.append(.beginFinallyGuard)
-            driver.controlFlowLowerer.appendThrowAwareInstructions(
-                blockInstructions,
-                exceptionSlot: exceptionSlot,
-                exceptionTypeSlot: exceptionTypeSlot,
-                thrownTarget: finallyLabel,
-                sema: sema,
-                interner: interner,
-                arena: arena,
-                instructions: &instructions
-            )
-            instructions.append(.endFinallyGuard)
-            instructions.append(.jump(finallyLabel))
-
-            instructions.append(.endNonLocalReturnScope)
-            instructions.append(.label(nonLocalReturnLabel))
-            instructions.append(.constValue(result: returningNonLocally, value: .boolLiteral(true)))
-            instructions.append(.jump(finallyLabel))
-
-            instructions.append(.label(finallyLabel))
-            let receiverTypeForDispatch = sema.bindings.exprTypes[receiverExpr]
-            let shouldGuardNullableClose = receiverTypeForDispatch.map {
-                sema.types.nullability(of: $0) != .nonNull
-            } ?? false
-            let closeEndLabel: Int32? = shouldGuardNullableClose ? driver.ctx.makeLoopLabel() : nil
-            if shouldGuardNullableClose, let closeEndLabel {
-                let closeCallLabel = driver.ctx.makeLoopLabel()
-                instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: closeCallLabel))
-                instructions.append(.jump(closeEndLabel))
-                instructions.append(.label(closeCallLabel))
-            }
-            let closeFinallyName = interner.intern("closeFinally")
-            let closeFinallyFQName = [interner.intern("kotlin"), closeFinallyName]
-            let closeFinallySymbol = sema.symbols.lookupAll(fqName: closeFinallyFQName).first { symbolID in
-                guard sema.symbols.symbol(symbolID)?.kind == .function,
-                      let signature = sema.symbols.functionSignature(for: symbolID)
-                else {
-                    return false
-                }
-                return signature.receiverType != nil && signature.parameterTypes.count == 1
-            }
-            let closeResult = arena.appendTemporary(type: sema.types.unitType)
-            let closeWithCauseLabel = driver.ctx.makeLoopLabel()
-            let closeAfterLabel = driver.ctx.makeLoopLabel()
-
-            // A successful block has no primary exception, so call close()
-            // directly. This preserves close-only exception propagation through
-            // the enclosing try/catch. The source-backed helper is used only
-            // when a primary exception needs suppression handling.
-            instructions.append(.jumpIfNotNull(value: exceptionSlot, target: closeWithCauseLabel))
-
-            var directCloseInstructions: [KIRInstruction] = []
-            let closeName = interner.intern("close")
-            let closeSymbol: SymbolID? = sema.types.closeableInterfaceSymbol.flatMap { closeableSymbol in
-                let closeableFQName = sema.symbols.symbol(closeableSymbol)?.fqName ?? []
-                return sema.symbols.lookup(fqName: closeableFQName + [closeName])
-            }
-            let closeDispatch: KIRDispatchKind? = closeSymbol.flatMap { sym in
-                resolveVirtualDispatch(callee: sym, receiverTypeID: receiverTypeForDispatch, sema: sema, interner: interner)
-            }
-            if let closeDispatch, let closeSymbol {
-                directCloseInstructions.append(.virtualCall(
-                    symbol: closeSymbol,
-                    callee: closeName,
-                    receiver: loweredReceiverID,
-                    arguments: [],
-                    result: closeResult,
-                    canThrow: true,
-                    dispatch: closeDispatch
-                ))
-            } else {
-                var concreteCloseSymbol: SymbolID?
-                var concreteCloseName = closeName
-                if let recvTypeID = receiverTypeForDispatch,
-                   case let .classType(recvClass) = sema.types.kind(of: recvTypeID)
-                {
-                    let recvSymbol = recvClass.classSymbol
-                    if let recvInfo = sema.symbols.symbol(recvSymbol) {
-                        let closeCandidateFQ = recvInfo.fqName + [closeName]
-                        if let concreteSym = sema.symbols.lookup(fqName: closeCandidateFQ) {
-                            concreteCloseSymbol = concreteSym
-                            if let extLink = sema.symbols.externalLinkName(for: concreteSym),
-                               !extLink.isEmpty
-                            {
-                                concreteCloseName = interner.intern(extLink)
-                            } else {
-                                concreteCloseName = sema.symbols.symbol(concreteSym)?.name ?? closeName
-                            }
-                        }
-                    }
-                }
-                let callSymbol = concreteCloseSymbol ?? closeSymbol
-                directCloseInstructions.append(.call(
-                    symbol: callSymbol,
-                    callee: concreteCloseName,
-                    arguments: [loweredReceiverID],
-                    result: closeResult,
-                    canThrow: true
-                ))
-            }
-            instructions.append(contentsOf: directCloseInstructions)
-            instructions.append(.jump(closeAfterLabel))
-
-            instructions.append(.label(closeWithCauseLabel))
-            if let closeFinallySymbol {
-                instructions.append(.call(
-                    symbol: closeFinallySymbol,
-                    callee: closeFinallyName,
-                    arguments: [loweredReceiverID, exceptionSlot],
-                    result: closeResult,
-                    canThrow: true
-                ))
-            } else {
-                instructions.append(contentsOf: directCloseInstructions)
-            }
-            instructions.append(.label(closeAfterLabel))
-            if let closeEndLabel {
-                instructions.append(.label(closeEndLabel))
-            }
-
-            instructions.append(.jumpIfNotNull(value: exceptionSlot, target: rethrowLabel))
-            instructions.append(.jump(endLabel))
-
-            instructions.append(.label(rethrowLabel))
-            instructions.append(.rethrow(value: exceptionSlot))
-
-            instructions.append(.label(endLabel))
-            let afterReturnLabel = driver.ctx.makeLoopLabel()
-            instructions.append(.jumpIfEqual(lhs: returningNonLocally, rhs: notReturning, target: afterReturnLabel))
-            instructions.append(.resumeNonLocalReturn(nonLocalReturnValue))
-            instructions.append(.label(afterReturnLabel))
-            return result
-
         case .scopeUsePinned:
             let loweredLambdaID = driver.lowerExpr(
                 args[0].expr,
@@ -381,16 +214,9 @@ extension CallLowerer {
             let result = arena.appendTemporary(type: boundType
             )
 
-            let intType = sema.types.make(.primitive(.int, .nonNull))
-
-            let exceptionSlot = arena.appendTemporary(type: sema.types.nullableAnyType)
-            let exceptionTypeSlot = arena.appendTemporary(type: intType)
-            let nullExceptionValue = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-            let zeroTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
-            instructions.append(.constValue(result: nullExceptionValue, value: .null))
-            instructions.append(.constValue(result: zeroTypeToken, value: .intLiteral(0)))
-            instructions.append(.copy(from: nullExceptionValue, to: exceptionSlot))
-            instructions.append(.copy(from: zeroTypeToken, to: exceptionTypeSlot))
+            let (exceptionSlot, exceptionTypeSlot) = makeScopeExceptionSlots(
+                sema: sema, arena: arena, instructions: &instructions
+            )
 
             let finallyLabel = driver.ctx.makeLoopLabel()
             let rethrowLabel = driver.ctx.makeLoopLabel()
@@ -404,33 +230,11 @@ extension CallLowerer {
             instructions.append(.copy(from: notReturning, to: returningNonLocally))
             instructions.append(.beginNonLocalReturnScope(value: nonLocalReturnValue, target: nonLocalReturnLabel))
 
-            var closureRawArg: KIRExprID? = nil
-            if info.hasClosureParam {
-                if info.captureArguments.isEmpty {
-                    let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                    instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                    closureRawArg = zeroExpr
-                } else if info.captureArguments.count == 1 {
-                    closureRawArg = info.captureArguments[0]
-                } else {
-                    let boxedArgs = makeBoxedCallableCaptureArguments(
-                        callableInfo: info,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        instructions: &instructions
-                    )
-                    closureRawArg = boxedArgs[0]
-                }
-            }
-
+            let callArgs = scopeCallableArguments(
+                info, argument: pinnedResult, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions
+            )
             var blockInstructions: [KIRInstruction] = []
-            let callArgs: [KIRExprID]
-            if let closureRawArg {
-                callArgs = [closureRawArg, pinnedResult]
-            } else {
-                callArgs = info.captureArguments + [pinnedResult]
-            }
             blockInstructions.append(.call(symbol: info.symbol, callee: info.callee, arguments: callArgs, result: result, canThrow: true))
 
             instructions.append(.beginFinallyGuard)
@@ -475,7 +279,7 @@ extension CallLowerer {
             instructions.append(.label(afterReturnLabel))
             return result
 
-        case .scopeContext, .scopeMemScoped:
+        case .scopeContext, .scopeMemScoped, .scopeUse:
             return nil
         }
     }
@@ -524,16 +328,9 @@ extension CallLowerer {
         instructions.append(.call(callee: interner.intern("kk_memscope_new"), arguments: [], result: scopeResult, canThrow: false))
 
         let result = arena.appendTemporary(type: boundType)
-        let intType = sema.types.make(.primitive(.int, .nonNull))
-
-        let exceptionSlot = arena.appendTemporary(type: sema.types.nullableAnyType)
-        let exceptionTypeSlot = arena.appendTemporary(type: intType)
-        let nullExceptionValue = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-        let zeroTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
-        instructions.append(.constValue(result: nullExceptionValue, value: .null))
-        instructions.append(.constValue(result: zeroTypeToken, value: .intLiteral(0)))
-        instructions.append(.copy(from: nullExceptionValue, to: exceptionSlot))
-        instructions.append(.copy(from: zeroTypeToken, to: exceptionTypeSlot))
+        let (exceptionSlot, exceptionTypeSlot) = makeScopeExceptionSlots(
+            sema: sema, arena: arena, instructions: &instructions
+        )
 
         let finallyLabel = driver.ctx.makeLoopLabel()
         let rethrowLabel = driver.ctx.makeLoopLabel()
@@ -541,27 +338,10 @@ extension CallLowerer {
 
         var blockInstructions: [KIRInstruction] = []
         if let info = driver.ctx.callableValueInfo(for: loweredLambdaID) {
-            var closureRawArg: KIRExprID? = nil
-            if info.hasClosureParam {
-                if info.captureArguments.isEmpty {
-                    let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                    blockInstructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                    closureRawArg = zeroExpr
-                } else if info.captureArguments.count == 1 {
-                    closureRawArg = info.captureArguments[0]
-                } else {
-                    let boxedArgs = makeBoxedCallableCaptureArguments(
-                        callableInfo: info,
-                        sema: sema,
-                        arena: arena,
-                        interner: interner,
-                        instructions: &blockInstructions
-                    )
-                    closureRawArg = boxedArgs[0]
-                }
-            }
-            let callArgs: [KIRExprID] = closureRawArg.map { [$0, scopeResult] }
-                ?? info.captureArguments + [scopeResult]
+            let callArgs = scopeCallableArguments(
+                info, argument: scopeResult, sema: sema, arena: arena,
+                interner: interner, instructions: &blockInstructions
+            )
             blockInstructions.append(.call(symbol: info.symbol, callee: info.callee, arguments: callArgs, result: result, canThrow: true))
         } else {
             blockInstructions.append(.call(

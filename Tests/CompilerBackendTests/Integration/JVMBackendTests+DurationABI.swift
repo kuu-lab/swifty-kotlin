@@ -5,6 +5,30 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func durationConsoleOutputUsesLogicalTypeWithBlankClasspath() throws {
+        try withWorkspace { root in
+            try runM11("""
+            import kotlin.time.Duration
+            typealias Delay = Duration
+            fun makeDelay(): Delay = Duration.parse("1h30m")
+            fun main() {
+                println(Duration.parse("0s"))
+                val delay: Delay = makeDelay()
+                print(delay)
+                print("|")
+                println(Duration.parse("-1.25s"))
+                println(Duration.parse("Infinity"))
+                val nullable: Duration? = Duration.parseOrNull("2s")
+                println(nullable)
+                println(Duration.parseOrNull("invalid"))
+                println(2_000_000_000L)
+                println()
+            }
+            """, expected: "0s\n1h 30m|-1.25s\nInfinity\n2s\nnull\n2000000000\n\n", mode: .jvmClass, root: root)
+        }
+    }
+
+    @Test
     func durationABIExecutesPrecompiledKotlinAgainstOwnStdlib() throws {
         let own = try ownStdlibLibrary()
         let official = try m11Runtime()

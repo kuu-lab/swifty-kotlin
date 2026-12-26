@@ -87,7 +87,20 @@ extension CollectionLiteralConstructionLoweringPass {
             default:
                 lookup.kkListIteratorPreviousIndexName
             }
-            loweredBody.append(.call(callee: runtimeCallee, arguments: arguments, result: result, canThrow: false))
+            if callee == lookup.previousName {
+                appendListIteratorNextWithUnboxing(
+                    callee: runtimeCallee,
+                    arguments: arguments,
+                    result: result,
+                    canThrow: true,
+                    thrownResult: thrownResult,
+                    module: module,
+                    ctx: ctx,
+                    loweredBody: &loweredBody
+                )
+            } else {
+                loweredBody.append(.call(callee: runtimeCallee, arguments: arguments, result: result, canThrow: false))
+            }
             return true
         }
 
