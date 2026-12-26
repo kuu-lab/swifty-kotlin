@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalUnsignedTypes::class)
+
 // KUU-2044: generic Array.fill defaults, nullable writes, and range validation.
 fun clear(xs: Array<Any?>) { xs.fill(null, 1, 2) }
 
@@ -25,6 +27,38 @@ fun checkRange(fromIndex: Int, toIndex: Int) {
         println("bounds:${e.message}")
     }
     println(xs.toList())
+}
+
+private fun checkUnsignedFillRange(fromIndex: Int, toIndex: Int) {
+    val array = UIntArray(2)
+    try {
+        array.fill(element = 9u, fromIndex = fromIndex, toIndex = toIndex)
+        println("ok")
+    } catch (e: ArrayIndexOutOfBoundsException) {
+        println("bounds")
+    } catch (e: IllegalArgumentException) {
+        println("order")
+    }
+    println(array[0] == 0u && array[1] == 0u)
+}
+
+private fun checkUnsignedFills() {
+    val bytes = UByteArray(2)
+    bytes.fill(element = 255u, fromIndex = 1)
+    println(bytes[0] == 0.toUByte() && bytes[1] == 255.toUByte())
+    val shorts = UShortArray(3)
+    shorts.fill(element = 65535u, toIndex = 2)
+    println(shorts[0] == 65535.toUShort() && shorts[1] == 65535.toUShort() && shorts[2] == 0.toUShort())
+    val ints = UIntArray(2)
+    ints.fill(element = 4294967295u)
+    println(ints[0] == 4294967295u && ints[1] == 4294967295u)
+    val longs = ULongArray(2)
+    longs.fill(element = 18446744073709551615uL, toIndex = 1)
+    println(longs[0] == 18446744073709551615uL && longs[1] == 0uL)
+    checkUnsignedFillRange(2, 2)
+    checkUnsignedFillRange(2, 1)
+    checkUnsignedFillRange(0, 3)
+    checkUnsignedFillRange(-1, 1)
 }
 
 fun main() {
@@ -75,4 +109,5 @@ fun main() {
     checkRange(4, 4)
     checkRange(-1, -2)
     checkRange(4, 3)
+    checkUnsignedFills()
 }

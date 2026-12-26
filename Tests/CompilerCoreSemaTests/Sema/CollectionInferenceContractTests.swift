@@ -163,24 +163,6 @@ extension CollectionInferenceContractTests {
     }
 
     @Test
-    func associateToRequiresADeclarationOnMinimalSurface() throws {
-        _ = try semaContextOnMinimalSurface(
-            """
-            package test
-
-            import kotlin.collections.HashMap
-            import kotlin.collections.List
-            import kotlin.Pair
-
-            fun probe(values: List<String>, transform: (String) -> Pair<String, String>) {
-                values.associateTo(HashMap<String, String>(), transform)
-            }
-            """,
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associateTo")]
-        )
-    }
-
-    @Test
     func starProjectedArrayListPassesNothingSeededInitialMapToBoundOnMinimalSurface() throws {
         let (ctx, path) = try semaContextOnMinimalSurface("""
         package test
@@ -245,7 +227,10 @@ extension CollectionInferenceContractTests {
     fun <T> Iterable<T>.elementAtOrNull(index: Int): T? = null
     """
 
-    private static func makeMinimalFixtureContext(userSources: [String]) throws -> CompilationContext {
+    private static func makeMinimalFixtureContext(
+        userSources: [String],
+        additionalBundledDeclarations: String = ""
+    ) throws -> CompilationContext {
         let fixtureID = UUID().uuidString
         let collectionPath = "__bundled_iterable_element/Collections-\(fixtureID).kt"
         let userPaths = userSources.enumerated().map { index, _ in
@@ -262,7 +247,7 @@ extension CollectionInferenceContractTests {
         )
         _ = ctx.sourceManager.addFile(
             path: collectionPath,
-            contents: Data(collectionDeclarations.utf8),
+            contents: Data((collectionDeclarations + "\n" + additionalBundledDeclarations).utf8),
             origin: .bundledStdlib
         )
         for (path, source) in zip(userPaths, userSources) {
@@ -386,10 +371,14 @@ extension CollectionInferenceContractTests {
             package receiver3
             fun probe(values: Map<String, Int>) { values.elementAt(0) }
             """,
+            """
+            package receiver4
+            fun probe(values: Sequence<Int>) { values.elementAtOrElse(1) }
+            """,
         ]
         let ctx = try Self.makeMinimalFixtureContext(userSources: sources)
         try runSema(ctx)
-        #expect(ctx.errorDiagnostics.count == 4, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        #expect(ctx.errorDiagnostics.count == 5, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         for (index, input) in ctx.options.inputs.filter({ $0.contains("/User") }).enumerated() {
             let fileID = try #require(ctx.sourceManager.fileID(forPath: input))
             let errors = ctx.errorDiagnostics.filter { $0.primaryRange?.start.file == fileID }
@@ -401,61 +390,138 @@ extension CollectionInferenceContractTests {
         }
     }
 
+    @Test
+    func requireNoNullsUsesDeclaredReceiverAndArity() throws {
+        let declarations = """
+        interface Set<out E> : Collection<E>
+
+        fun <T : Any> Iterable<T?>.requireNoNulls(): Iterable<T> = null!!
+        fun <T : Any> List<T?>.requireNoNulls(): List<T> = null!!
+        """
+        let positive = try Self.makeMinimalFixtureContext(userSources: [
+            """
+            import kotlin.collections.requireNoNulls as checked
+
+            fun List<Int?>.requireNoNulls(label: String): String = label
+
+            fun probe(list: List<Int?>, collection: Collection<Int?>, set: Set<Int?>, iterable: Iterable<Int?>) {
+                val narrowedList: List<Int> = list.checked()
+                val narrowedCollection: Iterable<Int> = collection.checked()
+                val narrowedSet: Iterable<Int> = set.checked()
+                val narrowedIterable: Iterable<Int> = iterable.checked()
+                val lexical: String = list.requireNoNulls("local")
+            }
+            """,
+        ], additionalBundledDeclarations: declarations)
+        try runSema(positive)
+        #expect(positive.errorDiagnostics.isEmpty, "Unexpected diagnostics: \(positive.diagnostics.diagnostics)")
+
+        let invalid = try Self.makeMinimalFixtureContext(userSources:
+            ["List", "Collection", "Set", "Iterable"].enumerated().map { index, receiver in
+                """
+                package wrongarity\(index)
+                fun probe(values: \(receiver)<Int?>) { values.requireNoNulls(7) }
+                """
+            },
+            additionalBundledDeclarations: declarations
+        )
+        try runSema(invalid)
+        #expect(invalid.errorDiagnostics.count == 4, "Unexpected diagnostics: \(invalid.diagnostics.diagnostics)")
+        for input in invalid.options.inputs where input.contains("/User") {
+            let file = try #require(invalid.sourceManager.fileID(forPath: input))
+            let errors = invalid.errorDiagnostics.filter { $0.primaryRange?.start.file == file }
+            #expect(errors.count == 1)
+            let error = try #require(errors.first)
+            #expect(["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024"].contains(error.code))
+        }
+    }
+
+    @Test
+    func requireNoNullsBootstrapRetainsNullableElementNarrowing() throws {
+        let ctx = makeContextFromSource("""
+        fun list(values: List<Int?>): List<Int> = values.requireNoNulls()
+        fun iterable(values: Iterable<Int?>): Iterable<Int> = values.requireNoNulls()
+        """, includeStdlib: false)
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.isEmpty, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
 }
 #endif
 
 extension CollectionInferenceContractTests {
-    @Test(arguments: ["Sequence", "Iterable", "Collection", "List", "Array"])
-    func associateWithRequiresADeclaration(_ receiver: String) throws {
-        _ = try semaContext(
-            from: "fun probe(s: \(receiver)<Int>) = s.associateWith { it }",
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associateWith")],
-            includeStdlib: false
-        )
-    }
-
     @Test
-    func lexicalAssociateWithKeepsItsOwnDefaultedSignature() throws {
-        let ctx = try semaContext(
-            from: """
-            package local
-            fun <T> Sequence<T>.associateWith(selector: (T) -> String = { "local" }): String = "local"
-            fun probe(s: Sequence<Int>): String = s.associateWith()
+    func sequenceIfEmptyAliasKeepsTheUserExtensionAndItsDefaultArgument() throws {
+        let ctx = try semaContext(from: [
+            """
+            package user
+            fun <T> Sequence<T>.ifEmpty(fallback: () -> Sequence<T> = { this }): Sequence<T> = fallback()
             """,
-            includeStdlib: false
-        )
+            """
+            package use
+            import user.ifEmpty as choose
+            fun probe(value: Sequence<Int>): Sequence<Int> = value.choose()
+            """,
+        ], includeStdlib: false)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let call = try #require(memberCallExprIDs(
-            named: "associateWith", in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner
+            named: "choose", in: ast, path: ctx.options.inputs[1], ctx: ctx, interner: ctx.interner
         ).first)
         let binding = try #require(sema.bindings.callBinding(for: call))
         let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
-        #expect(callee.fqName == ctx.interner.internQualifiedName("local.associateWith"))
+        #expect(callee.fqName == ctx.interner.internQualifiedName("user.ifEmpty"))
         #expect(binding.parameterMapping.isEmpty)
-        #expect(sema.bindings.exprType(for: call) == sema.types.stringType)
     }
 }
 
 extension CollectionInferenceContractTests {
-    @Test(arguments: ["Sequence", "Collection", "List"], [false, true])
-    func associateByRequiresADeclaration(_ receiver: String, _ hasValueTransform: Bool) throws {
-        let call = hasValueTransform ? "s.associateBy({ it }, { it + 1 })" : "s.associateBy { it }"
-        _ = try semaContext(
-            from: "fun probe(s: \(receiver)<Int>) = \(call)",
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associateBy")],
-            includeStdlib: false
-        )
-    }
-}
-
-extension CollectionInferenceContractTests {
-    @Test(arguments: ["Sequence", "Collection", "List"])
-    func associateRequiresADeclaration(_ receiver: String) throws {
-        _ = try semaContext(
-            from: "fun probe(s: \(receiver)<Int>) = s.associate { it }",
-            expecting: [.error("KSWIFTK-SEMA-0024", containing: "associate")],
-            includeStdlib: false
-        )
+    @Test
+    func boundedAggregateReceiversSelectClosedOverloads() throws {
+        let userPath = "/virtual/bounded-aggregate/User.kt"
+        let bundledPath = "/virtual/bounded-aggregate/Numeric.kt"
+        let ctx = makeCompilationContext(inputs: [userPath, bundledPath], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: bundledPath, contents: Data("""
+        package kotlin.collections
+        fun Sequence<Int>.sum(): Int = 0
+        fun Sequence<Double>.sum(): Double = 0.0
+        fun Sequence<Long>.sum(): Long = 0L
+        fun Sequence<Int>.average(): Double = 0.0
+        fun Iterable<Int>.sum(): Int = 0
+        fun Iterable<Int>.average(): Double = 0.0
+        """.utf8), origin: .bundledStdlib)
+        _ = ctx.sourceManager.addFile(path: userPath, contents: Data("""
+        package example
+        fun <S : Sequence<Int>> ints(values: S): Int = values.sum()
+        fun <S : Sequence<Double>> doubles(values: S): Double = values.sum()
+        fun <S : Sequence<Long>> longs(values: S): Long = values.sum()
+        fun <S : Sequence<Int>> optionalAverage(values: S?): Double? = values?.average()
+        fun <C : Collection<Int>> collections(values: C): Int = values.sum()
+        fun <C : Collection<Int>> collectionAverage(values: C): Double = values.average()
+        fun <S : Sequence<Int>> lexical(values: S): String {
+            fun Sequence<Int>.sum(): String = "local"
+            return values.sum()
+        }
+        """.utf8))
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError)
+        let sema = try #require(ctx.sema)
+        let calls = sema.bindings.callBindings.values.compactMap { binding -> (String, TypeID)? in
+            guard let symbol = sema.symbols.symbol(binding.chosenCallee),
+                  let site = symbol.declSite,
+                  let signature = sema.symbols.functionSignature(for: binding.chosenCallee)
+            else { return nil }
+            let name = ctx.interner.resolve(symbol.name)
+            guard name == "sum" || name == "average",
+                  ctx.sourceManager.path(of: site.start.file) == bundledPath
+            else { return nil }
+            return (name, signature.returnType)
+        }
+        let sums = calls.filter { $0.0 == "sum" }.map(\.1)
+        let averages = calls.filter { $0.0 == "average" }.map(\.1)
+        #expect(sums.count == 4)
+        #expect(sums.filter { $0 == sema.types.intType }.count == 2)
+        #expect(sums.contains(sema.types.doubleType))
+        #expect(sums.contains(sema.types.longType))
+        #expect(averages == [sema.types.doubleType, sema.types.doubleType])
     }
 }

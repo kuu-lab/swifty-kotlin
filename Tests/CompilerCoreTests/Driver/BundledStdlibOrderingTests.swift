@@ -14,6 +14,50 @@ struct BundledStdlibOrderingTests {
         #expect(!sources.contains { $0.path.hasPrefix("__bundled_jvm/") })
     }
 
+    @Test(arguments: StdlibProfile.allCases)
+    func nativeSourceSetDoesNotEnterWasm(profile: StdlibProfile) throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fileManager.removeItem(at: root) }
+        for folder in ["kotlin", "native", "wasm", "jvm"] {
+            let directory = root.appendingPathComponent("Stdlib/" + folder)
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data("package kotlin\n".utf8).write(to: directory.appendingPathComponent("DiscoveryMarker.kt"))
+        }
+
+        let template = """
+        //@ file ExpandedMarker Int
+        //@ header
+        package kotlin
+
+        //@ body
+        fun generatedMarker(value: {{T}}) = value
+        """
+        try Data(template.utf8).write(to: root.appendingPathComponent("Stdlib/native/Marker.kt.tmpl"))
+
+        let native = try BundledStdlib.collectBundledStdlibSources(resourcePath: root.path, profile: profile)
+        let wasm = try BundledStdlib.collectBundledStdlibSources(
+            resourcePath: root.path, profile: profile, forWasmTarget: true
+        )
+        let expanded = "__bundled_native/ExpandedMarker.kt"
+        #expect(Set(native.map(\.path)) == [
+            "__bundled_kotlin/DiscoveryMarker.kt", "__bundled_native/DiscoveryMarker.kt", expanded,
+        ])
+        let generated = try #require(native.first { $0.path == expanded })
+        #expect(String(decoding: generated.contents, as: UTF8.self).contains("fun generatedMarker(value: Int) = value"))
+        #expect(wasm.map(\.path) == ["__bundled_kotlin/DiscoveryMarker.kt", "__bundled_wasm/DiscoveryMarker.kt"])
+    }
+
+    @Test
+    func nativeSourceSetIsNotInJVMManifest() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let commonPaths = manifest.commonSources + manifest.declarations
+            .filter { $0.commonSource == true }
+            .map(\.path)
+        #expect(!commonPaths.isEmpty)
+        #expect(!commonPaths.contains { $0.hasPrefix("native/") })
+    }
+
     @Test
     func testBundledSourcesAreLoadedBeforeUserInputsInDictionaryOrder() throws {
         try withTemporaryFiles(contents: [

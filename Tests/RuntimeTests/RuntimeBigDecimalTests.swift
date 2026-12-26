@@ -21,6 +21,50 @@ struct RuntimeBigDecimalTests {
     }
 
     @Test
+    func testBigDecimalAcceptsBMPDecimalDigitsAcrossStringRepresentations() throws {
+        let cases: [(String, String?)] = [
+            ("١٢.٣٤", "12.34"), ("１２.３４", "12.34"),
+            ("१.२e-३", "0.0012"), ("-٠.٠", "0.0"),
+            ("1e１２", "1E+12"), ("١٢e+٠٣", "1.2E+4"),
+            ("𝟙", nil), ("²", nil), ("1́", nil),
+            ("1٫2", nil), ("１．２", nil), (" ١", nil), ("١e+", nil),
+            ("not-a-number", nil), ("1e999999999999999999999999", nil),
+        ]
+        for (input, expected) in cases {
+            var thrown = -1
+            let raw = __kk_string_toBigDecimal(runtimeString(input), &thrown)
+            var flatThrown = -1
+            let flat = withFlatString(input) { data, length, byteCount, hash in
+                __kk_string_toBigDecimal_flat(data, length, byteCount, hash, &flatThrown)
+            }
+            let nullable = __kk_string_toBigDecimalOrNull(runtimeString(input))
+            let flatNullable = withFlatString(input) { data, length, byteCount, hash in
+                __kk_string_toBigDecimalOrNull_flat(data, length, byteCount, hash)
+            }
+            if let expected {
+                #expect(thrown == 0 && flatThrown == 0)
+                for result in [raw, flat, nullable, flatNullable] {
+                    #expect(result != runtimeNullSentinelInt)
+                    #expect(stringValue(__kk_bignum_toString(result)) == expected)
+                }
+            } else {
+                #expect(raw == 0 && flat == 0)
+                let rawError = try requireThrownBox(thrown)
+                let flatError = try requireThrownBox(flatThrown)
+                #expect(rawError.exceptionFQName == "kotlin.NumberFormatException")
+                #expect(flatError.exceptionFQName == rawError.exceptionFQName)
+                #expect(flatError.message == rawError.message)
+                if input == "not-a-number" {
+                    #expect(rawError.message == "For input string: \"not-a-number\"")
+                } else if input == "1e999999999999999999999999" {
+                    #expect(rawError.message == "Exponent overflow.")
+                }
+                #expect(nullable == runtimeNullSentinelInt && flatNullable == runtimeNullSentinelInt)
+            }
+        }
+    }
+
+    @Test
     func testStringToBigDecimalAcceptsScientificNotation() {
         var thrown = 0
         let raw = withFlatString("1.25e3") { data, length, byteCount, hash in
@@ -167,6 +211,29 @@ struct RuntimeBigDecimalTests {
     }
 
     @Test
+    func testBigDecimalComparisonAndNarrowingIgnoreInsignificantZeros() {
+        let zero = makeBigDecimal("-0.0")
+        let tinyZero = makeBigDecimal("0E-2147483647")
+        #expect(__kk_bignum_compareTo(zero, tinyZero) == 0)
+        #expect(__kk_bignum_toDouble(tinyZero) == 0)
+        #expect(__kk_bignum_toFloat(tinyZero) == 0)
+
+        let first = makeBigDecimal("123000.00")
+        let second = makeBigDecimal("1.23000E+5")
+        #expect(__kk_bignum_compareTo(first, second) == 0)
+        #expect(__kk_bignum_toLong(first) == 123_000)
+        #expect(__kk_bignum_toLong(second) == 123_000)
+
+        let huge = makeBigDecimal("1E+2147483647")
+        let tiny = makeBigDecimal("-1E-2147483647")
+        #expect(__kk_bignum_compareTo(huge, first) > 0)
+        #expect(__kk_bignum_compareTo(tiny, zero) < 0)
+        #expect(__kk_bignum_toLong(huge) == 0)
+        #expect(__kk_bignum_toLong(tiny) == 0)
+        #expect(__kk_bignum_toDouble(tiny) == Int(bitPattern: UInt(Double(-0.0).bitPattern)))
+    }
+
+    @Test
     func testBigDecimalCompareToComparesNumerically() {
         func box(_ text: String) -> Int {
             var thrown = 0
@@ -184,6 +251,30 @@ struct RuntimeBigDecimalTests {
         #expect(__kk_bignum_compareTo(box("-0.0"), box("0")) == 0)
         #expect(__kk_bignum_compareTo(box("-2"), box("1")) < 0)
         #expect(__kk_bignum_compareTo(box("-1.5"), box("-1.4")) < 0)
+    }
+
+    @Test
+    func testZeroBigDecimalMultiplyClampsOnlyReceiverScaleOverflow() {
+        let cases: [(lhs: String, rhs: String, expected: String?, scale: Int)] = [
+            ("0E+2147483647", "1E+12", "0E+2147483648", Int(Int32.min)),
+            ("0E-2147483647", "1E-12", "0E-2147483647", Int(Int32.max)),
+            ("0E+2147483647", "0E+12", "0E+2147483648", Int(Int32.min)),
+            ("1E+2147483647", "0E+12", nil, 0),
+            ("1E-2147483647", "0E-12", nil, 0),
+            ("1E+2147483647", "1E+12", nil, 0),
+            ("0.00", "-1.0", "0.000", 3),
+        ]
+        for row in cases {
+            var thrown = 0
+            let result = __kk_bignum_multiply(makeBigDecimal(row.lhs), makeBigDecimal(row.rhs), &thrown)
+            if let expected = row.expected {
+                #expect(thrown == 0)
+                #expect(stringValue(__kk_bignum_toString(result)) == expected)
+                #expect(__kk_bignum_scale(result) == row.scale)
+            } else {
+                #expect(thrown != 0)
+            }
+        }
     }
 
     @Test
@@ -213,6 +304,30 @@ struct RuntimeBigDecimalTests {
     }
 
     @Test
+    func testZeroBigDecimalAdditionAndSubtractionPreservePreferredScale() {
+        let cases: [(lhs: String, rhs: String, sum: String, difference: String, scale: Int)] = [
+            ("0", "-1E-100000", "-1E-100000", "1E-100000", 100_000),
+            ("-1E-100000", "0", "-1E-100000", "-1E-100000", 100_000),
+            ("0E+12", "0E-100000", "0E-100000", "0E-100000", 100_000),
+            ("0.00", "1.2", "1.20", "-1.20", 2),
+            ("1.2", "0.00", "1.20", "1.20", 2),
+        ]
+        for row in cases {
+            let lhs = makeBigDecimal(row.lhs)
+            let rhs = makeBigDecimal(row.rhs)
+            var thrown = 0
+            let sum = __kk_bignum_add(lhs, rhs, &thrown)
+            #expect(thrown == 0)
+            #expect(stringValue(__kk_bignum_toString(sum)) == row.sum)
+            #expect(__kk_bignum_scale(sum) == row.scale)
+            let difference = __kk_bignum_subtract(lhs, rhs, &thrown)
+            #expect(thrown == 0)
+            #expect(stringValue(__kk_bignum_toString(difference)) == row.difference)
+            #expect(__kk_bignum_scale(difference) == row.scale)
+        }
+    }
+
+    @Test
     func testBigDecimalExactAndRoundedDivision() {
         func box(_ text: String) -> Int {
             var thrown = 0
@@ -238,6 +353,34 @@ struct RuntimeBigDecimalTests {
 
         _ = __kk_bignum_divide(box("1"), box("3"), &thrown)
         #expect(thrown != 0)
+    }
+
+    @Test
+    func testZeroBigDecimalExactAndMathContextDivisionClampPreferredScale() {
+        let cases: [(lhs: String, rhs: String, expected: String?, scale: Int)] = [
+            ("0E+2147483647", "1E-12", "0E+2147483648", Int(Int32.min)),
+            ("0E-2147483647", "1E+12", "0E-2147483647", Int(Int32.max)),
+            ("0.00", "-1.0", "0.0", 1),
+            ("0E-2147483647", "0", nil, 0),
+            ("0", "0E+2147483647", nil, 0),
+        ]
+        for row in cases {
+            let lhs = makeBigDecimal(row.lhs)
+            let rhs = makeBigDecimal(row.rhs)
+            for precision in [-1, 0, 1, 16] {
+                var thrown = 0
+                let result = precision < 0
+                    ? __kk_bignum_divide(lhs, rhs, &thrown)
+                    : __kk_bignum_divideMathContext(lhs, rhs, precision, 7, &thrown)
+                if let expected = row.expected {
+                    #expect(thrown == 0)
+                    #expect(stringValue(__kk_bignum_toString(result)) == expected)
+                    #expect(__kk_bignum_scale(result) == row.scale)
+                } else {
+                    #expect(thrown != 0)
+                }
+            }
+        }
     }
 
     @Test
@@ -320,6 +463,26 @@ struct RuntimeBigDecimalTests {
     }
 
     @Test
+    func testZeroBigDecimalScaleChangesDoNotNeedSignificantDigits() {
+        let cases: [(source: String, scale: Int, expected: String)] = [
+            ("0.00", 4, "0.0000"),
+            ("0E+12", 100_000, "0E-100000"),
+            ("-0.0", -3, "0E+3"),
+            ("0", Int(Int32.min), "0E+2147483648"),
+            ("0E-2147483647", Int(Int32.max), "0E-2147483647"),
+        ]
+        for row in cases {
+            for mode in 0...7 {
+                var thrown = 0
+                let value = __kk_bignum_setScale(makeBigDecimal(row.source), row.scale, mode, &thrown)
+                #expect(thrown == 0)
+                #expect(__kk_bignum_scale(value) == row.scale)
+                #expect(stringValue(__kk_bignum_toString(value)) == row.expected)
+            }
+        }
+    }
+
+    @Test
     func testBigDecimalNumberConversionsMatchJvmNarrowing() {
         func box(_ text: String) -> Int {
             var thrown = 0
@@ -344,6 +507,36 @@ struct RuntimeBigDecimalTests {
         #expect(__kk_bignum_toLong(box("18446744073709551617.9")) == 1)
         #expect(__kk_bignum_toShort(box("32768.9")) == -32768)
         #expect(__kk_bignum_toByte(box("-129.9")) == 127)
+
+        // Exact narrowing results from stock Kotlin/JVM 2.4.20.
+        let narrowing: [(String, Int, Int, Int, Int)] = [
+            ("0", 0, 0, 0, 0),
+            ("-0.000", 0, 0, 0, 0),
+            (".999999999999", 0, 0, 0, 0),
+            ("-.999999999999", 0, 0, 0, 0),
+            ("127.999", 127, 127, 127, 127),
+            ("-129.9", -129, -129, -129, 127),
+            ("32768.9", 32768, 32768, -32768, 0),
+            ("2147483648.9", 2147483648, -2147483648, 0, 0),
+            ("9223372036854775808.9", -9223372036854775808, 0, 0, 0),
+            ("18446744073709551617.9", 1, 1, 1, 1),
+            ("-18446744073709551617.9", -1, -1, -1, -1),
+            ("1E+63", -9223372036854775808, 0, 0, 0),
+            ("-1E+63", -9223372036854775808, 0, 0, 0),
+            ("1E+64", 0, 0, 0, 0),
+            ("1E+65", 0, 0, 0, 0),
+            ("123E+100", 0, 0, 0, 0),
+            ("1E-10000", 0, 0, 0, 0),
+            ("12345678901234567890123456789012345678901234567890.99999999999999999999999999999", -520181601930376494, -834729262, 2770, -46),
+            ("42.00000000000000000000000000000000000000000000000000000000000000001", 42, 42, 42, 42),
+        ]
+        for (text, long, int, short, byte) in narrowing {
+            let raw = box(text)
+            #expect(__kk_bignum_toLong(raw) == long)
+            #expect(__kk_bignum_toInt(raw) == int)
+            #expect(__kk_bignum_toShort(raw) == short)
+            #expect(__kk_bignum_toByte(raw) == byte)
+        }
     }
 
     @Test

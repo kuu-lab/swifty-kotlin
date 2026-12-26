@@ -45,6 +45,7 @@ enum WasmOpcode {
     static let localTee: UInt8 = 0x22
     static let globalGet: UInt8 = 0x23
     static let globalSet: UInt8 = 0x24
+    static let i32Load: UInt8 = 0x28
     static let i64Load: UInt8 = 0x29
     static let i32Store: UInt8 = 0x36
     static let i64Store: UInt8 = 0x37
@@ -59,6 +60,7 @@ enum WasmOpcode {
     static let i32And: UInt8 = 0x71
     static let i32Or: UInt8 = 0x72
     static let i32Shl: UInt8 = 0x74
+    static let i32ShrS: UInt8 = 0x75
     static let i32ShrU: UInt8 = 0x76
     static let i64Eqz: UInt8 = 0x50
     static let i64Eq: UInt8 = 0x51
@@ -110,7 +112,10 @@ enum WasmOpcode {
     static let f64Le: UInt8 = 0x65
     static let f64Ge: UInt8 = 0x66
     static let f64Trunc: UInt8 = 0x9D
+    static let f64Nearest: UInt8 = 0x9E
+    static let f64Ceil: UInt8 = 0x9B
     static let f64Floor: UInt8 = 0x9C
+    static let f64Sqrt: UInt8 = 0x9F
     static let f64Add: UInt8 = 0xA0
     static let f64Sub: UInt8 = 0xA1
     static let f64Mul: UInt8 = 0xA2
@@ -157,6 +162,9 @@ struct WasmCode {
     mutating func globalSet(_ index: Int) { op(WasmOpcode.globalSet); u(UInt64(index)) }
     mutating func i64Const(_ value: Int64) { op(WasmOpcode.i64Const); s(value) }
     mutating func truncSat(_ subopcode: UInt64) { op(WasmOpcode.truncSatPrefix); u(subopcode) }
+    mutating func memoryCopy() {
+        op(WasmOpcode.truncSatPrefix); u(WasmOpcode.memoryCopySubopcode); u(0); u(0)
+    }
     mutating func i32Const(_ value: Int32) { op(WasmOpcode.i32Const); s(Int64(value)) }
     mutating func call(_ index: Int) { op(WasmOpcode.call); u(UInt64(index)) }
     mutating func callIndirect(_ typeIndex: Int) {
@@ -168,11 +176,20 @@ struct WasmCode {
     mutating func i64Store(offset: UInt64, align: UInt64 = 0) {
         op(WasmOpcode.i64Store); u(align); u(offset)
     }
+    mutating func i32Load(offset: UInt64, align: UInt64 = 0) {
+        op(WasmOpcode.i32Load); u(align); u(offset)
+    }
+    mutating func i64Load8S() {
+        op(0x30); u(0); u(0)
+    }
     mutating func i32Store(offset: UInt64 = 0, align: UInt64 = 0) {
         op(WasmOpcode.i32Store); u(align); u(offset)
     }
     mutating func i32Load8U(offset: UInt64 = 0) {
         op(0x2D); u(0); u(offset)
+    }
+    mutating func i32Load16U(offset: UInt64 = 0) {
+        op(0x2F); u(0); u(offset)
     }
     mutating func i32Store8(offset: UInt64 = 0) {
         op(0x3A); u(0); u(offset)

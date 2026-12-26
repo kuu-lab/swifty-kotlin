@@ -15,7 +15,7 @@ enum LeanArraySourceBackedCandidatesPlanner {
     static func select(
         userCandidates: [Candidate],
         sourceCandidates: [Candidate],
-        suppressMatchingCharArraySumOf: Bool
+        shadowedSignatureArity: Int
     ) -> [SymbolID] {
         guard let userCount = UInt64(exactly: userCandidates.count),
               let sourceCount = UInt64(exactly: sourceCandidates.count)
@@ -26,7 +26,7 @@ enum LeanArraySourceBackedCandidatesPlanner {
         var words: [UInt64] = [
             userCount,
             sourceCount,
-            suppressMatchingCharArraySumOf ? 1 : 0,
+            UInt64(shadowedSignatureArity),
         ]
         words.reserveCapacity(3 + candidates.count * 8)
         for candidate in candidates {

@@ -41,14 +41,25 @@ extension JVMFunctionBuilder {
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
         let continuation: JVMValueType = .reference("kotlin/coroutines/Continuation", nullable: false)
         let signature = functionType(receiver)
-        let createCoroutineCalleeValid: Bool
-        if let binding = program.sema.bindings.callBinding(for: id),
-           let callee = program.sema.symbols.symbol(binding.chosenCallee) {
-            createCoroutineCalleeValid = callee.fqName.map(context.interner.resolve) == ["kotlin", "coroutines", "createCoroutine"]
-                && callee.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) == true
-        } else {
-            createCoroutineCalleeValid = false
+        let callee = program.sema.bindings.callBinding(for: id)
+            .flatMap { program.sema.symbols.symbol($0.chosenCallee) }
+        let declaredExtension = callee.flatMap { symbol -> SemanticSymbol? in
+            let path = symbol.fqName
+            guard path.count == 3,
+                  path[0] == context.interner.intern("kotlin"),
+                  path[1] == context.interner.intern("coroutines"),
+                  symbol.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) != false,
+                  program.sema.symbols.functionSignature(for: symbol.id)?.receiverType != nil
+            else { return nil }
+            return symbol
         }
+        // An import alias is syntax, not an intrinsic name. Use the selected
+        // coroutine extension's declaration when there is one.
+        let memberName = declaredExtension.map { context.interner.resolve($0.name) } ?? name
+        let createCoroutineCalleeValid = callee.map { symbol in
+            symbol.fqName.map(context.interner.resolve) == ["kotlin", "coroutines", "createCoroutine"]
+                && symbol.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) == true
+        } ?? false
         func nominal(_ id: TypeID, _ target: String, visited: Set<SymbolID> = []) -> Bool {
             switch program.sema.types.kind(of: id) {
             case let .classType(t):
@@ -63,7 +74,7 @@ extension JVMFunctionBuilder {
         }
         let semantic = program.sema.bindings.exprType(for: receiver)
         let decision = requireLeanResult(LeanJVMCoroutineMemberPlan.decision(
-            memberName: name,
+            memberName: memberName,
             argumentCount: args.count,
             hasSuspendFunctionType: signature?.isSuspend == true,
             suspendFunctionHasReceiver: signature?.receiver != nil,
@@ -96,7 +107,7 @@ extension JVMFunctionBuilder {
             else { throw fail("Unsupported \(name) arguments.", id) }
             let parameters: [JVMValueType] = [.reference("kotlin/jvm/functions/Function" + String(signature.receiver == nil ? 1 : 2), nullable: false)] + (signature.receiver == nil ? [] : [object]) + [continuation]
             let result: JVMValueType = decision.lowering == .createCoroutine ? continuation : .unit
-            return JVMIntrinsicResult(value: try jdkCall("kotlin/coroutines/ContinuationKt", name, parameters, result, arguments: values))
+            return JVMIntrinsicResult(value: try jdkCall("kotlin/coroutines/ContinuationKt", memberName, parameters, result, arguments: values))
         case .continuationContext:
             guard let source else { throw fail("Lean selected an invalid JVM coroutine member lowering.", id) }
             return JVMIntrinsicResult(value: try jdkCall(continuation.referenceName!, "getContext", [], .reference("kotlin/coroutines/CoroutineContext", nullable: false), receiver: source, interface: true))

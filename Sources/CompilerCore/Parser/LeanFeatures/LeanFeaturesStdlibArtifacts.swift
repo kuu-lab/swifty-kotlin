@@ -3,85 +3,55 @@ import Foundation
 // MARK: - StdlibArtifactSupport
 
 extension LeanParser {
-    private typealias CASEntryHeaderScan = @convention(c) (UnsafePointer<UInt8>?, Int) -> Int
-    private typealias CASDigestMatch = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafePointer<UInt8>?, Int) -> Int32
-    private typealias CASEncodeHeader = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>
-    ) -> UnsafeMutablePointer<UInt8>?
-
-    private static let casScanHeader = featureSymbol("kswiftk_lean_cas_scan_header", as: CASEntryHeaderScan.self)
-    private static let casDigestMatches = featureSymbol("kswiftk_lean_cas_digest_matches", as: CASDigestMatch.self)
-    private static let casEncodeHeader = featureSymbol("kswiftk_lean_cas_encode_header", as: CASEncodeHeader.self)
+    private static let casHeaderPrefix = ContentAddressedHeaderPrefixScalar(resolve: resolveFeatureSymbol)
 
     static func contentAddressedPayload(_ entry: Data) -> Data? {
-        guard let scan = casScanHeader, let matches = casDigestMatches else {
-            preconditionFailure("Lean content-addressed header validation is unavailable")
-        }
-        return entry.withUnsafeBytes { rawEntry in
-            let entryBytes = rawEntry.bindMemory(to: UInt8.self)
-            let offset = scan(entryBytes.baseAddress, entryBytes.count)
-            precondition((0 ... entryBytes.count).contains(offset), "Invalid Lean content-addressed payload offset")
-            guard offset > 0 else { return nil }
+        let prefix = requireLeanResult(casHeaderPrefix?.call(ContentAddressedHeaderPrefixInput(size: UInt64(entry.count))))
+        let header = Array(entry.prefix(Int(prefix.count)))
+        let scan = requireLeanResult(runScan(ContentAddressedHeaderScanInput(bytes: header)))
+        let offset = requireLeanResult(Int(exactly: scan.offset))
+        precondition((0 ... entry.count).contains(offset), "Invalid Lean content-addressed payload offset")
+        guard offset > 0 else { return nil }
 
-            let payload = Data(entry.dropFirst(offset))
-            let digest = Array(FileFingerprint.sha256Hex(payload).utf8)
-            let result = digest.withUnsafeBufferPointer {
-                matches(entryBytes.baseAddress, offset, $0.baseAddress, $0.count)
-            }
-            precondition(result == 0 || result == 1, "Invalid Lean content-addressed digest result")
-            return result == 1 ? payload : nil
-        }
+        let payload = Data(entry.dropFirst(offset))
+        let digest = Array(FileFingerprint.sha256Hex(payload).utf8)
+        let result = requireLeanResult(runScan(ContentAddressedHeaderDigestMatchInput(
+            bytes: header + digest, headerCount: UInt64(offset)
+        )))
+        return result.matched ? payload : nil
     }
 
     static func contentAddressedHeader(for payload: Data) -> Data? {
-        guard let encode = casEncodeHeader else {
-            preconditionFailure("Lean content-addressed header encoding is unavailable")
-        }
         let digest = Array(FileFingerprint.sha256Hex(payload).utf8)
-        var count = 0
-        guard let header = digest.withUnsafeBufferPointer({ encode($0.baseAddress, $0.count, &count) }) else {
-            return nil
-        }
-        return Data(bytesNoCopy: header, count: count, deallocator: .free)
+        let result = requireLeanResult(runScan(ContentAddressedHeaderEncodeInput(digest: digest)))
+        guard !result.words.isEmpty else { return nil }
+        return Data(result.words.map { requireLeanResult(UInt8(exactly: $0)) })
     }
 }
 
 extension LeanParser {
-    private typealias EmitKeyMaterial = @convention(c) (
-        UnsafeMutableRawPointer, UnsafePointer<UInt8>, Int
-    ) -> Void
-
-    private typealias EncodeKeyMaterial = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UnsafePointer<Int>?, Int, UnsafeMutableRawPointer, EmitKeyMaterial
-    ) -> Int32
-
-    private static let encodeKeyMaterial = featureSymbol(
-        "kswiftk_lean_parser_content_addressed_key_material", as: EncodeKeyMaterial.self
-    )
-
     static func contentAddressedKeyMaterial(_ parts: [String]) -> Data {
-        let encode = requireLeanResult(encodeKeyMaterial)
         var input: [UInt8] = []
-        var offsets = [0]
-        offsets.reserveCapacity(parts.count + 1)
         for var part in parts {
-            part.withUTF8 { input.append(contentsOf: $0) }
-            offsets.append(input.count)
-        }
-
-        var material = Data()
-        let success = withUnsafeMutablePointer(to: &material) { output in
-            input.withUnsafeBufferPointer { bytes in
-                offsets.withUnsafeBufferPointer { boundaries in
-                    encode(bytes.baseAddress, bytes.count, boundaries.baseAddress, boundaries.count, output) {
-                        context, contents, count in
-                        context.assumingMemoryBound(to: Data.self).pointee = Data(bytes: contents, count: count)
-                    }
-                }
+            part.withUTF8 { bytes in
+                var length = UInt64(bytes.count).littleEndian
+                withUnsafeBytes(of: &length) { input.append(contentsOf: $0) }
+                input.append(contentsOf: bytes)
             }
         }
-        precondition(success == 1, "Lean could not encode content-addressed key material")
-        return material
+        // Each part's decimal length + colon needs no more than 21 bytes.
+        // The typed input includes an eight-byte length, so three extra words
+        // per part conservatively cover the output's prefix expansion.
+        let result = requireLeanResult(runScan(ContentAddressedKeyInput(
+            bytes: input, partCount: UInt64(parts.count)
+        ), capacityBoost: parts.count * 3))
+        guard result.valid, let count = Int(exactly: result.byteCount), count <= Int.max - 7,
+              result.packedBytes.count == (count + 7) / 8
+        else { preconditionFailure("Lean could not encode content-addressed key material") }
+
+        return Data((0 ..< count).map { index in
+            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
+        })
     }
 }
 
@@ -121,18 +91,12 @@ extension LeanParser {
         case accepted
     }
 
-    private static let manifestSchemaEntry = featureSymbol(
-        "kswiftk_lean_parser_library_manifest_schema", as: WordPlan.self
-    )
-
     static func libraryManifestSchema(
         _ manifest: LibraryManifest,
         currentTarget: String,
         isStdlibArtifact: Bool,
         bundledHash: (StdlibProfile) -> String
     ) -> LibraryManifestSchema? {
-        guard let entry = manifestSchemaEntry else { return nil }
-
         func presence(_ value: String?) -> UInt64 {
             guard let value else { return 0 }
             return value.isEmpty ? 1 : 2
@@ -165,29 +129,25 @@ extension LeanParser {
         append(nil, to: &input)
 
         // Status, profile, and at most eight diagnostics (one per validated field).
-        var output = [UInt64](repeating: 0, count: 10)
-        func run() -> (status: ManifestSchemaStatus, profile: StdlibProfile, written: Int)? {
-            let written = input.withUnsafeBufferPointer { inputBuffer in
-                output.withUnsafeMutableBufferPointer { outputBuffer in
-                    entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-                }
-            }
-            guard written >= 2, written <= UInt64(output.count),
-                  let status = ManifestSchemaStatus(rawValue: output[0])
+        func run() -> (status: ManifestSchemaStatus, profile: StdlibProfile, output: [UInt64])? {
+            guard let result = runScan(LibraryManifestSchemaFFIInput(words: input), capacityBoost: 10),
+                  result.valid, result.words.count >= 2, result.words.count <= 10,
+                  let status = ManifestSchemaStatus(rawValue: result.words[0])
             else { return nil }
+            let output = result.words
             let profile: StdlibProfile
             switch output[1] {
             case 0: profile = .full
             case 1: profile = .minimal
             default: return nil
             }
-            return (status, profile, Int(written))
+            return (status, profile, output)
         }
 
         guard var result = run() else { return nil }
         let expectedHash: String?
         if result.status == .needsHash {
-            guard result.written == 2 else { return nil }
+            guard result.output.count == 2 else { return nil }
             let hash = bundledHash(result.profile)
             expectedHash = hash
             input.removeLast()
@@ -199,7 +159,7 @@ extension LeanParser {
         }
 
         var issues: [LibraryManifestSchema.Issue] = []
-        for word in output[2..<result.written] {
+        for word in result.output.dropFirst(2) {
             guard let kind = LibraryManifestSchema.Issue.Kind(rawValue: word / 2) else { return nil }
             issues.append(.init(kind: kind, severity: word % 2 == 1 ? .error : .warning))
         }
@@ -213,30 +173,19 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias ManifestMergePlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-
-    private static let manifestMergeEntry = featureSymbol("kswiftk_lean_parser_manifest_merge", as: ManifestMergePlan.self)
-
     /// Runs the Lean manifest merge. Input per the FFI layout; returns the
     /// merged tree words (pre-order encoding) or nil when unavailable.
     static func manifestMerge(_ input: [UInt64]) -> [UInt64]? {
-        guard let call = manifestMergeEntry, input.count >= 8 else { return nil }
-        var output = Array(repeating: UInt64.max, count: input.count * 2 + 64)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                call(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count >= 4, count <= output.count, count != UInt64.max else { return nil }
-        return Array(output[0 ..< Int(count)])
+        guard input.count >= 8,
+              let result = runScan(ManifestMergeFFIInput(words: input), capacityBoost: input.count),
+              result.valid, result.output.count >= 4,
+              result.output.count <= input.count * 2 + 64
+        else { return nil }
+        return result.output
     }
 }
 
 extension LeanParser {
-    private static let manifestResolutionEntry = featureSymbol(
-        "kswiftk_lean_parser_manifest_resolution", as: WordPlan.self
-    )
-
     static func resolveManifestAttributes(
         _ attributes: [(element: String, name: String, value: String)],
         package: String,
@@ -292,14 +241,10 @@ extension LeanParser {
     private static func runManifestResolution(
         _ input: [UInt64], count: Int, capacity: Int
     ) -> [String]? {
-        guard let entry = manifestResolutionEntry else { return nil }
-        var output = [UInt64](repeating: 0, count: capacity)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written <= UInt64(output.count) else { return nil }
+        guard let result = runScan(ManifestResolutionFFIInput(words: input), capacityBoost: capacity),
+              result.valid, result.words.count <= capacity else { return nil }
+        let output = result.words
+        let written = UInt64(output.count)
         var index = 0
         var values: [String] = []
         values.reserveCapacity(count)
@@ -343,11 +288,6 @@ public enum LeanManifestWrap {
 }
 
 extension LeanParser {
-    private static let stdlibArtifactCompatibilityEntry = featureSymbol(
-        "kswiftk_lean_parser_stdlib_artifact_compatibility",
-        as: WordPlan.self
-    )
-
     static func stdlibArtifactCompatibility(
         formatVersion: Int?,
         moduleName: String?,
@@ -363,9 +303,6 @@ extension LeanParser {
         stdlibManifestHash: String?,
         expectedManifestHash: String
     ) -> LeanStdlibArtifactCompatibility.Outcome {
-        guard let call = stdlibArtifactCompatibilityEntry else {
-            preconditionFailure("Lean stdlib artifact compatibility evaluation is unavailable")
-        }
         var input: [UInt64] = []
         if let formatVersion {
             input.append(1)
@@ -386,15 +323,11 @@ extension LeanParser {
         appendManifestString(requestedProfile, to: &input)
         appendManifestString(stdlibManifestHash, to: &input)
         appendManifestString(expectedManifestHash, to: &input)
-        var output = [UInt64](repeating: UInt64.max, count: 3)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                call(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written == 3 else {
+        guard let result = runScan(StdlibArtifactCompatibilityFFIInput(words: input)),
+              result.valid else {
             preconditionFailure("Lean stdlib artifact compatibility evaluation did not return a valid result")
         }
+        let output = [result.code, result.version, result.profile]
         switch output[0] {
         case 0, 1:
             guard let version = Int(exactly: output[1]), version == 1 || version == 2 else {
@@ -595,29 +528,13 @@ package enum LeanStdlibArtifactResolutionPlanner {
 }
 
 extension LeanParser {
-    private static let stdlibArtifactCandidatePathsEntry = featureSymbol(
-        "kswiftk_lean_parser_stdlib_artifact_candidate_paths", as: WordPlan.self
-    )
-    private static let stdlibArtifactResolutionEntry = featureSymbol(
-        "kswiftk_lean_parser_stdlib_artifact_resolution", as: WordPlan.self
-    )
-
     static func stdlibArtifactCandidatePaths(profileCode: UInt64) -> [String]? {
-        guard profileCode <= 1, let entry = stdlibArtifactCandidatePathsEntry else { return nil }
-        let input: [UInt64] = [profileCode]
-        var output = [UInt64](repeating: 0, count: 512)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written != UInt64.max,
-              written >= 1,
-              written <= UInt64(output.count),
-              output[0] == 6
-        else { return nil }
-
-        let count = Int(written)
+        guard profileCode <= 1,
+              let result = runScan(StdlibArtifactCandidatePathsInput(profile: profileCode), capacityBoost: 512),
+              result.valid, !result.words.isEmpty,
+              result.words.count <= 512, result.words[0] == 6 else { return nil }
+        let output = result.words
+        let count = output.count
         var offset = 1
         var paths: [String] = []
         paths.reserveCapacity(6)
@@ -658,15 +575,9 @@ extension LeanParser {
             countWord,
             UInt64(packageStatuses.count),
         ] + packageStatuses
-        guard let entry = stdlibArtifactResolutionEntry else { return nil }
-        var output = [UInt64](repeating: UInt64.max, count: 2)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written == 2, output[0] <= 9 else { return nil }
-        return output
+        guard let result = runScan(StdlibArtifactResolutionActionInput(words: input)),
+              result.valid, result.words.count == 2, result.words[0] <= 9 else { return nil }
+        return result.words
     }
 }
 
@@ -785,6 +696,9 @@ extension LeanParser {
 
 // MARK: - BundledPredeclare
 
+/// Which declaration kinds count as the target. Set/Map use
+/// `.classOrInterface`: `.any` would define the typealiases of
+/// `CollectionAliases.kt` ahead of their turn.
 enum LeanBundledPredeclareRowKind: UInt8 {
     case classOnly = 0
     case interfaceOnly = 1
@@ -810,6 +724,9 @@ struct LeanBundledPredeclareBasenameNominal: Equatable {
     let nominal: String
 }
 
+/// One early-predeclare target: source files whose top-level nominals must own
+/// their symbols before synthetic stub registration builds signatures that name
+/// them (the normal collectAllHeaders pass reaches them too late).
 struct LeanBundledPredeclareRowInput: Equatable {
     let packageFQName: [String]
     let kind: LeanBundledPredeclareRowKind
@@ -818,9 +735,36 @@ struct LeanBundledPredeclareRowInput: Equatable {
     let basenameNominals: [LeanBundledPredeclareBasenameNominal]
     let bundledStdlibOnly: Bool
     let skipFileIfDefined: [String]
+    /// Skips the whole sweep when this FQ name is already owned. Looked up once,
+    /// before the sweep. SymbolTable.lookup drains lazily imported entries and
+    /// allocates SymbolIDs: the choice and timing of these lookups are observable.
     let skipSweepIfDefined: [String]
     let shells: [String]
     let firstShellTypeParameter: String?
+
+    init(
+        packageFQName: [String] = [],
+        kind: LeanBundledPredeclareRowKind = .any,
+        names: [String] = [],
+        paths: [String] = [],
+        basenameNominals: [LeanBundledPredeclareBasenameNominal] = [],
+        bundledStdlibOnly: Bool = false,
+        skipFileIfDefined: [String] = [],
+        skipSweepIfDefined: [String] = [],
+        shells: [String] = [],
+        firstShellTypeParameter: String? = nil
+    ) {
+        self.packageFQName = packageFQName
+        self.kind = kind
+        self.names = names
+        self.paths = paths
+        self.basenameNominals = basenameNominals
+        self.bundledStdlibOnly = bundledStdlibOnly
+        self.skipFileIfDefined = skipFileIfDefined
+        self.skipSweepIfDefined = skipSweepIfDefined
+        self.shells = shells
+        self.firstShellTypeParameter = firstShellTypeParameter
+    }
 }
 
 struct LeanBundledPredeclareDeclInput: Equatable {

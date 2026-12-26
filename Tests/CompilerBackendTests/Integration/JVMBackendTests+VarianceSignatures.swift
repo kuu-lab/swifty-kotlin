@@ -67,5 +67,26 @@ extension JVMBackendTests {
             #expect(owner.stdout.contains("java.util.List<? extends fixture.OpenBox> unsuppressedDeclaration(java.util.List<? extends fixture.OpenBox>)"))
         }
     }
+
+    @Test
+    func explicitWildcardAnnotationsReachFunctionBoundsAndNestedCallbackTypes() throws {
+        try withWorkspace { root in
+            let source = #"""
+            import kotlin.jvm.JvmSuppressWildcards
+            import kotlin.jvm.JvmWildcard
+
+            fun <K, V, M : Map<out K, @JvmWildcard V>> M.observe(action: (Map.Entry<@JvmWildcard K, @JvmWildcard V>) -> @JvmSuppressWildcards Unit): M = this
+            fun <K, V, M : Map<out K, @JvmWildcard V>> M.observeIndexed(action: (Int, Map.Entry<@JvmWildcard K, @JvmWildcard V>) -> @JvmSuppressWildcards Unit): M = this
+            """#
+            let (app, status, diagnostics) = try m22Build(root: root, sources: [("ExplicitObservers.kt", source)], name: "app.jar")
+            try #require(status == 0, "\(diagnostics.map(\.message))")
+            let owner = try jvmTool("javap", ["-v", "-classpath", app.path, "ExplicitObserversKt"], root: root)
+            try #require(owner.exitCode == 0, "\(owner.stderr)")
+            let bound = "<K:Ljava/lang/Object;V:Ljava/lang/Object;M::Ljava/util/Map<+TK;+TV;>;>(TM;"
+            let entry = "Ljava/util/Map$Entry<+TK;+TV;>;"
+            #expect(owner.stdout.contains(bound + "Lkotlin/jvm/functions/Function1<-" + entry + "Lkotlin/Unit;>;)TM;"))
+            #expect(owner.stdout.contains(bound + "Lkotlin/jvm/functions/Function2<-Ljava/lang/Integer;-" + entry + "Lkotlin/Unit;>;)TM;"))
+        }
+    }
 }
 #endif

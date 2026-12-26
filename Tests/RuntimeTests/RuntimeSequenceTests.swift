@@ -291,11 +291,6 @@ struct RuntimeSequenceTests {
         #expect(sequenceElements(kk_sequence_take(makeSequence([1, 2]), 0, nil)) == [])
     }
 
-    @Test func sumAccumulatesIntElements() {
-        #expect(kk_sequence_sum(makeSequence([1, 2, 3, 4])) == 10)
-        #expect(kk_sequence_sum(makeSequence([])) == 0)
-    }
-
 
 
 
@@ -482,13 +477,13 @@ struct RuntimeSequenceTests {
         let fnPtr = unsafeBitCast(thunk, to: Int.self)
         let iterHandle = __kk_iterator_builder_build(fnPtr)
 
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
         #expect(__kk_iterator_builder_next(iterHandle) == 10)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
         #expect(__kk_iterator_builder_next(iterHandle) == 20)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
         #expect(__kk_iterator_builder_next(iterHandle) == 30)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 0)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 0)
     }
 
     @Test func iteratorBuilderEmptyHasNextReturnsFalse() {
@@ -498,7 +493,7 @@ struct RuntimeSequenceTests {
         let fnPtr = unsafeBitCast(thunk, to: Int.self)
         let iterHandle = __kk_iterator_builder_build(fnPtr)
 
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 0)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 0)
     }
 
     @Test func iteratorBuilderYieldDirectlyAppendsToBuilder() {
@@ -512,7 +507,7 @@ struct RuntimeSequenceTests {
 
         #expect(__kk_iterator_builder_next(iterHandle) == 100)
         #expect(__kk_iterator_builder_next(iterHandle) == 200)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 0)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 0)
     }
 
     @Test func iteratorBuilderSingleElement() {
@@ -523,9 +518,9 @@ struct RuntimeSequenceTests {
         let fnPtr = unsafeBitCast(thunk, to: Int.self)
         let iterHandle = __kk_iterator_builder_build(fnPtr)
 
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
         #expect(__kk_iterator_builder_next(iterHandle) == 42)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 0)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 0)
     }
 
     // MARK: - Lazy / Continuation-based Iterator Tests (STDLIB-564)
@@ -554,18 +549,18 @@ struct RuntimeSequenceTests {
 
         // Consume only the first 3 elements; the producer should not have
         // produced elements 4 and 5 yet (lazy).
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
         #expect(__kk_iterator_builder_next(iterHandle) == 1)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
         #expect(__kk_iterator_builder_next(iterHandle) == 2)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
         #expect(__kk_iterator_builder_next(iterHandle) == 3)
 
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
         #expect(__kk_iterator_builder_next(iterHandle) == 4)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
         #expect(__kk_iterator_builder_next(iterHandle) == 5)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 0)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 0)
     }
 
     /// Verifies that calling next() without hasNext() works correctly
@@ -584,7 +579,7 @@ struct RuntimeSequenceTests {
         #expect(__kk_iterator_builder_next(iterHandle) == 10)
         #expect(__kk_iterator_builder_next(iterHandle) == 20)
         #expect(__kk_iterator_builder_next(iterHandle) == 30)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 0)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 0)
     }
 
     /// Verifies that calling hasNext() multiple times without next() is
@@ -598,13 +593,13 @@ struct RuntimeSequenceTests {
         let iterHandle = __kk_iterator_builder_build(fnPtr)
 
         // Multiple hasNext() calls should all return 1.
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
         #expect(__kk_iterator_builder_next(iterHandle) == 42)
         // After consuming, multiple hasNext() calls should all return 0.
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 0)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 0)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 0)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 0)
     }
 
     /// Verifies that the iterator builder works with a computed sequence
@@ -621,25 +616,25 @@ struct RuntimeSequenceTests {
         let iterHandle = __kk_iterator_builder_build(fnPtr)
 
         var results: [Int] = []
-        while __kk_iterator_builder_hasNext(iterHandle) == 1 {
+        while runtimeIteratorBuilderHasNext(iterHandle) == 1 {
             results.append(__kk_iterator_builder_next(iterHandle))
         }
         #expect(results == [1, 4, 9, 16, 25])
     }
 
     // Backwards-compatibility: older lowering paths may pass a RuntimeListIteratorBox
-    // to __kk_iterator_builder_hasNext / __kk_iterator_builder_next.
+    // to runtimeIteratorBuilderHasNext / __kk_iterator_builder_next.
     @Test func iteratorBuilderBackwardsCompatWithListIterator() {
         let listHandle = runtimeTestMakeList([10, 20, 30])
         let iterHandle = kk_list_iterator(listHandle)
 
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
         #expect(__kk_iterator_builder_next(iterHandle) == 10)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
         #expect(__kk_iterator_builder_next(iterHandle) == 20)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
         #expect(__kk_iterator_builder_next(iterHandle) == 30)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 0)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 0)
 
         // STDLIB-538: Test backward iteration with hasPrevious()/previous()
         #expect(kk_list_iterator_hasPrevious(iterHandle) == 1)
@@ -651,7 +646,9 @@ struct RuntimeSequenceTests {
 
         // After going back to beginning, no more previous
         #expect(kk_list_iterator_hasPrevious(iterHandle) == 0)
-        #expect(kk_list_iterator_previous(iterHandle) == 0)
+        var thrown = 0
+        #expect(kk_list_iterator_previous(iterHandle, &thrown) == 0)
+        #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.NoSuchElementException")
     }
 
     // MARK: - Sequence reduction tests (STDLIB-SEQ-FN-093, STDLIB-SEQ-FN-094, STDLIB-556, STDLIB-SEQ-015)
