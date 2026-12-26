@@ -215,21 +215,8 @@ public fun <T> Sequence<T>.windowed(
 
 public fun <T, R> Sequence<T>.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false, transform: (List<T>) -> R): Sequence<R> = this.windowed(size, step, partialWindows).map(transform)
 
-public infix fun <T, R> Sequence<T>.zip(other: Sequence<R>): Sequence<Pair<T, R>> {
-    val source = this
-    return object : Sequence<Pair<T, R>> {
-        override fun iterator(): Iterator<Pair<T, R>> = object : Iterator<Pair<T, R>> {
-            val left = source.iterator()
-            val right = other.iterator()
-
-            override fun hasNext(): Boolean = left.hasNext() && right.hasNext()
-
-            override fun next(): Pair<T, R> {
-                return Pair(left.next(), right.next())
-            }
-        }
-    }
-}
+public infix fun <T, R> Sequence<T>.zip(other: Sequence<R>): Sequence<Pair<T, R>> =
+    zip(other) { a, b -> Pair(a, b) }
 
 public fun <T, R, V> Sequence<T>.zip(other: Sequence<R>, transform: (T, R) -> V): Sequence<V> {
     val source = this
