@@ -79,9 +79,9 @@ declare -a swift_build_args=("$@")
 # "error: index store path does not exist".
 if [[ "${KSWIFTK_CI_FAST_BUILD:-}" == "1" ]]; then
     echo "build_swift_tests.sh: enabling fast build flags." >&2
-    kswiftk_append_fast_build_flags swift_build_args "$SCRIPT_DIR/.." build
+    kswiftk_append_fast_build_flags swift_build_args "$SCRIPT_DIR/.."
 fi
-kswiftk_append_debug_info_flags swift_build_args build "$@"
+kswiftk_append_debug_info_flags swift_build_args "$@"
 kswiftk_append_linux_linker_flags swift_build_args build "$@"
 
 # Make sure any selected build system is applied to every invocation.

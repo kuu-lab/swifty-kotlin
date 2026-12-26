@@ -47,13 +47,7 @@ struct TypeCheckScopeBuilder {
                 sourceManager: sourceManager
             )
 
-            let suppressesInvisibleAccess = file.annotations.contains { annotation in
-                KnownCompilerAnnotation.suppress.matches(annotation.name)
-                    && annotation.arguments.contains { argument in
-                        let code = argument.filter { $0 != "\"" && $0 != "'" }
-                        return code == "INVISIBLE_MEMBER" || code == "INVISIBLE_REFERENCE"
-                    }
-            }
+            let suppressesInvisibleAccess = file.suppressesInvisibleAccess
             let checkInternalModuleVisibility = !suppressesInvisibleAccess
 
             let includePackageMember: (SymbolID) -> Bool = { symbolID in
@@ -449,12 +443,7 @@ struct TypeCheckScopeBuilder {
     ) {
         var usedAliasNames: Set<InternedString> = []
         var functionOnlyAliasNames: Set<InternedString> = []
-        let suppressesInvisibleAccess = file.annotations.contains { annotation in
-            KnownCompilerAnnotation.suppress.matches(annotation.name) && annotation.arguments.contains {
-                let code = $0.filter { $0 != "\"" && $0 != "'" }
-                return code == "INVISIBLE_MEMBER" || code == "INVISIBLE_REFERENCE"
-            }
-        }
+        let suppressesInvisibleAccess = file.suppressesInvisibleAccess
         let visibility = VisibilityChecker(
             symbols: sema.symbols, sourceManager: sourceManager, diagnostics: diagnostics, interner: interner,
             invisibleAccessFiles: suppressesInvisibleAccess ? [file.fileID.rawValue] : []
@@ -466,6 +455,16 @@ struct TypeCheckScopeBuilder {
                 return true
             }
             return visibility.isAccessible(symbol, fromFile: file.fileID, enclosingClass: nil)
+        }
+        func importWildcardPackageMembers(_ packageSymbols: [SymbolID], path: [InternedString]) {
+            let include: (SymbolID) -> Bool = { [self, sema] symbolID in
+                !shouldSkipDefaultImport(symbolID, sema: sema)
+                    && isAccessibleWildcardSymbol(symbolID)
+            }
+            for symbolID in packageSymbols where include(symbolID) {
+                wildcardImportScope.insert(symbolID)
+            }
+            wildcardImportScope.addPackage(path, include: include)
         }
         func validateExplicitImport(_ resolved: [SymbolID], range: SourceRange?) -> Bool {
             guard validatesImports else { return true }
@@ -616,17 +615,7 @@ struct TypeCheckScopeBuilder {
                     )
                 }
                 if !packageSymbols.isEmpty || indexHasMembers {
-                    for packageSymbol in packageSymbols {
-                        if shouldSkipDefaultImport(packageSymbol, sema: sema) {
-                            continue
-                        }
-                        if !isAccessibleWildcardSymbol(packageSymbol) { continue }
-                        wildcardImportScope.insert(packageSymbol)
-                    }
-                    wildcardImportScope.addPackage(importDecl.path) { [self, sema] symbolID in
-                        !shouldSkipDefaultImport(symbolID, sema: sema)
-                            && isAccessibleWildcardSymbol(symbolID)
-                    }
+                    importWildcardPackageMembers(packageSymbols, path: importDecl.path)
                 }
                 continue
             }
@@ -742,17 +731,9 @@ struct TypeCheckScopeBuilder {
             }
 
             if sema.symbols.importPathContributesMembers(importDecl.path, isWildcard: importDecl.isWildcard) {
-                for importedSymbol in topLevelSymbolsByPackage[importDecl.path] ?? [] {
-                    if shouldSkipDefaultImport(importedSymbol, sema: sema) {
-                        continue
-                    }
-                    if !isAccessibleWildcardSymbol(importedSymbol) { continue }
-                    wildcardImportScope.insert(importedSymbol)
-                }
-                wildcardImportScope.addPackage(importDecl.path) { [self, sema] symbolID in
-                    !shouldSkipDefaultImport(symbolID, sema: sema)
-                        && isAccessibleWildcardSymbol(symbolID)
-                }
+                importWildcardPackageMembers(
+                    topLevelSymbolsByPackage[importDecl.path] ?? [], path: importDecl.path
+                )
             }
         }
     }
@@ -908,5 +889,17 @@ struct TypeCheckScopeBuilder {
             ["kotlin", "text", "Typography"],
         ]
         return Set(names.map { $0.map(interner.intern) })
+    }
+}
+
+extension ASTFile {
+    var suppressesInvisibleAccess: Bool {
+        annotations.contains { annotation in
+            KnownCompilerAnnotation.suppress.matches(annotation.name)
+                && annotation.arguments.contains { argument in
+                    let code = argument.filter { $0 != "\"" && $0 != "'" }
+                    return code == "INVISIBLE_MEMBER" || code == "INVISIBLE_REFERENCE"
+                }
+        }
     }
 }

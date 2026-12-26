@@ -109,7 +109,12 @@ enum DiagnosticRegistry {
     private static let suppressionAliases: [String: [String]] = [
         "UPPER_BOUND_VIOLATED_IN_TYPE_OPERATOR_OR_PARAMETER_BOUNDS_WARNING": ["KSWIFTK-SEMA-BOUND"],
         "UPPER_BOUND_VIOLATED_IN_TYPE_OPERATOR_OR_PARAMETER_BOUNDS_ERROR": ["KSWIFTK-SEMA-BOUND"],
+        "IMPLICIT_NOTHING_RETURN_TYPE": ["KSWIFTK-SEMA-IMPLICIT-NOTHING-RETURN"],
         "UNCHECKED_CAST": ["KSWIFTK-SEMA-UNCHECKED-CAST"],
+        "NON_SUSPEND_OVERRIDDEN_BY_SUSPEND": ["KSWIFTK-SEMA-NON-SUSPEND-OVERRIDDEN-BY-SUSPEND"],
+        "SUSPEND_OVERRIDDEN_BY_NON_SUSPEND": ["KSWIFTK-SEMA-SUSPEND-OVERRIDDEN-BY-NON-SUSPEND"],
+        "VIRTUAL_MEMBER_HIDDEN": ["KSWIFTK-SEMA-OVERRIDE"],
+        "IMPLICIT_NOTHING_PROPERTY_TYPE": ["KSWIFTK-SEMA-IMPLICIT-NOTHING-PROPERTY"],
         // kotlinc reports every non-exhaustive `when` error as NO_ELSE_IN_WHEN:
         // sealed subjects name the missing branches (KSWIFTK-SEMA-0071) while
         // enum/Boolean/subject-less and other closed-domain subjects take the
@@ -142,7 +147,9 @@ enum DiagnosticRegistry {
         "OPT_IN_USAGE": ["KSWIFTK-SEMA-OPT-IN"],
         "UNCHECKED_IS": ["KSWIFTK-SEMA-ERASED-TYPE"],
         "CANNOT_CHECK_FOR_ERASED": ["KSWIFTK-SEMA-ERASED-TYPE"],
+        "REDECLARATION": ["KSWIFTK-TYPE-0002", "KSWIFTK-SEMA-0436"],
         "ANNOTATION_TARGET": ["KSWIFTK-SEMA-ANNOTATION-TARGET"],
+        "INAPPLICABLE_OPERATOR_MODIFIER": ["KSWIFTK-SEMA-OPERATOR-RESULT-TYPE", "KSWIFTK-SEMA-OPERATOR-EQUALS-OVERRIDE"],
         "NON_REPEATABLE_ANNOTATION": ["KSWIFTK-SEMA-ANNOTATION-NOT-REPEATABLE"],
         "ANNOTATION_ARGUMENT_MUST_BE_CONST": ["KSWIFTK-SEMA-ANNOTATION-ARGUMENT-CONST"],
         // kotlinc K2 position-specific type-mismatch names (verified against
@@ -153,14 +160,18 @@ enum DiagnosticRegistry {
         "INITIALIZER_TYPE_MISMATCH": ["KSWIFTK-SEMA-0468"],
         "RETURN_TYPE_MISMATCH": ["KSWIFTK-SEMA-0469"],
         "ASSIGNMENT_TYPE_MISMATCH": ["KSWIFTK-SEMA-0470"],
+        "FORBIDDEN_VARARG_PARAMETER_TYPE": ["KSWIFTK-SEMA-FORBIDDEN-VARARG-TYPE"],
         "EQUALITY_NOT_APPLICABLE": ["KSWIFTK-SEMA-0471"],
         "FORBIDDEN_IDENTITY_EQUALS": ["KSWIFTK-SEMA-0472"],
         "ARGUMENT_TYPE_MISMATCH": [
             "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-TYPE", "KSWIFTK-SEMA-0473",
         ],
+        "EXTENSION_PROPERTY_WITH_BACKING_FIELD": ["KSWIFTK-SEMA-EXTENSION-PROPERTY-INITIALIZER"],
         "GETTER_VISIBILITY_DIFFERS_FROM_PROPERTY_VISIBILITY": ["KSWIFTK-SEMA-0476"],
+        "DEFAULT_VALUE_NOT_ALLOWED_IN_OVERRIDE": ["KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS"],
         "SETTER_VISIBILITY_INCONSISTENT_WITH_PROPERTY_VISIBILITY": ["KSWIFTK-SEMA-0477"],
         "CANNOT_WEAKEN_ACCESS_PRIVILEGE": ["KSWIFTK-SEMA-0478"],
+        "REPEATED_BOUND": ["KSWIFTK-SEMA-REPEATED-BOUND"],
         "CANNOT_CHANGE_ACCESS_PRIVILEGE": ["KSWIFTK-SEMA-0479"],
         "TOO_MANY_ARGUMENTS": ["KSWIFTK-SEMA-ANNOTATION-ARGUMENT-ARITY"],
         "ANONYMOUS_FUNCTION_PARAMETER_WITH_DEFAULT_VALUE": ["KSWIFTK-SEMA-ANONYMOUS-DEFAULT-VALUE"],
@@ -168,6 +179,8 @@ enum DiagnosticRegistry {
             "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-ARITY", "KSWIFTK-SEMA-0480",
         ],
         "DATA_CLASS_COPY_VISIBILITY": ["KSWIFTK-SEMA-DATA-COPY-VISIBILITY"],
+        "USELESS_VARARG_ON_PARAMETER": ["KSWIFTK-SEMA-USELESS-ANONYMOUS-VARARG"],
+        "ILLEGAL_INLINE_PARAMETER_MODIFIER": ["KSWIFTK-SEMA-ILLEGAL-INLINE-PARAMETER-MODIFIER"],
         "NOT_YET_SUPPORTED_LOCAL_INLINE_FUNCTION": ["KSWIFTK-SEMA-0400"],
     ]
 
@@ -634,6 +647,12 @@ enum DiagnosticRegistry {
             summary: "Cannot access 'this' before the instance has been initialized."
         ),
         DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-USELESS-ANONYMOUS-VARARG",
+            pass: "SEMA",
+            defaultSeverity: .warning,
+            summary: "The vararg modifier is ignored on parameters of anonymous functions."
+        ),
+        DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-UNCHECKED-CAST",
             pass: "SEMA",
             defaultSeverity: .warning,
@@ -872,6 +891,12 @@ enum DiagnosticRegistry {
             codeActions: [DiagnosticCodeAction(title: "Remove 'final' modifier from base declaration")]
         ),
         DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-IMPLICIT-NOTHING-PROPERTY",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Property type 'Nothing' needs to be specified explicitly."
+        ),
+        DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-INFER",
             pass: "SEMA",
             defaultSeverity: .error,
@@ -883,6 +908,24 @@ enum DiagnosticRegistry {
             defaultSeverity: .error,
             summary: "Missing 'override' keyword on overriding member.",
             codeActions: [DiagnosticCodeAction(title: "Add 'override' keyword")]
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "An overriding function is not allowed to specify default values for its parameters."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-NON-SUSPEND-OVERRIDDEN-BY-SUSPEND",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Suspend function cannot override a non-suspend function."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-SUSPEND-OVERRIDDEN-BY-NON-SUSPEND",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Non-suspend function cannot override a suspend function."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-OVERRIDE-NOTHING",
@@ -921,6 +964,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "Type argument does not satisfy upper bound constraint."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-REPEATED-BOUND",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Type parameter already has this bound."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0305",
@@ -964,6 +1013,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "Returns are not allowed for functions with expression body."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-IMPLICIT-NOTHING-RETURN",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Return type 'Nothing' needs to be specified explicitly."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0312",
@@ -1147,6 +1202,12 @@ enum DiagnosticRegistry {
             summary: "Extension property must have accessors or be abstract."
         ),
         DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-EXTENSION-PROPERTY-INITIALIZER",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Extension property cannot be initialized because it has no backing field."
+        ),
+        DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0426",
             pass: "SEMA",
             defaultSeverity: .error,
@@ -1207,10 +1268,22 @@ enum DiagnosticRegistry {
             summary: "An interface cannot extend a class."
         ),
         DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-OPERATOR-RESULT-TYPE",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Operator modifier is not applicable to a function with this return type."
+        ),
+        DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0439",
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "An inner-class supertype requires a receiver of the containing class."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-OPERATOR-EQUALS-OVERRIDE",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Equality operator must override 'equals()' in Any."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0440",
@@ -1223,6 +1296,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "Multiple vararg parameters are prohibited."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-FORBIDDEN-VARARG-TYPE",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Prohibited vararg parameter type."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0442",
@@ -1283,6 +1362,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "An inline parameter cannot be inlined in a context where non-local returns are not allowed."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-ILLEGAL-INLINE-PARAMETER-MODIFIER",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Modifier is only allowed for function parameters of an inline function."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0451",
@@ -1479,6 +1564,12 @@ enum DiagnosticRegistry {
 
 
     static let typeDescriptors: [DiagnosticDescriptor] = [
+        DiagnosticDescriptor(
+            code: "KSWIFTK-TYPE-0002",
+            pass: "TYPE",
+            defaultSeverity: .error,
+            summary: "Duplicate function parameter name."
+        ),
         DiagnosticDescriptor(
             code: "KSWIFTK-TYPE-0003",
             pass: "TYPE",

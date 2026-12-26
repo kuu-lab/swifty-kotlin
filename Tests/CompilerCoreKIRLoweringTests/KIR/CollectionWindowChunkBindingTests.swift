@@ -4,6 +4,76 @@ import Testing
 
 @Suite
 struct CollectionChunkedBindingTests {
+    @Test(arguments: [false, true])
+    func selectedSourceChunkedCallbackSkipsRawHOFAdaptation(recovered: Bool) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let range = makeRange()
+        let owner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["pkg", "Box"])
+        let receiverType = fixture.types.make(.classType(ClassType(classSymbol: owner)))
+        let receiver = appendTypedExpr(.intLiteral(0, range), type: receiverType, fixture: fixture)
+        let loweredReceiver = fixture.kirArena.appendTemporary(type: receiverType)
+        let callbackType = fixture.types.make(.functionType(FunctionType(
+            params: [fixture.types.intType], returnType: fixture.types.intType
+        )))
+        let callbackLocal = defineSemanticSymbol(in: fixture, kind: .valueParameter, fqName: ["pkg", "callback"])
+        let callbackFunction = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["pkg", "callbackBody"])
+        let callable = fixture.kirArena.appendExpr(.symbolRef(callbackFunction), type: callbackType)
+        let capture = fixture.kirArena.appendExpr(.intLiteral(7), type: fixture.types.intType)
+        fixture.driver.ctx.registerCallableValue(
+            callable, symbol: callbackFunction, callee: interner.intern("callbackBody"),
+            captureArguments: [capture], hasClosureParam: true
+        )
+        fixture.driver.ctx.setLocalValue(callable, for: callbackLocal)
+        let callback = appendTypedExpr(.nameRef(interner.intern("callback"), range), type: callbackType, fixture: fixture)
+        fixture.bindings.bindIdentifier(callback, symbol: callbackLocal)
+        fixture.bindings.markCollectionHOFLambdaExpr(callback)
+
+        let calleeName = interner.intern("chunked")
+        let selected = fixture.symbols.define(
+            kind: .function, name: calleeName, fqName: [interner.intern("pkg"), calleeName],
+            declSite: range, visibility: .public, flags: .inlineFunction
+        )
+        fixture.symbols.setFunctionSignature(FunctionSignature(
+            receiverType: receiverType, parameterTypes: [callbackType], returnType: fixture.types.intType,
+            valueParameterAllowsNonLocalReturn: [true]
+        ), for: selected)
+        let args = [CallArgument(expr: callback)]
+        let call = appendTypedExpr(
+            .memberCall(receiver: receiver, callee: calleeName, typeArgs: [], args: args, range: range),
+            type: fixture.types.intType, fixture: fixture
+        )
+        #expect(fixture.driver.callLowerer.recoverSelectedMemberCallBinding(
+            exprID: call, argumentCount: args.count, sema: fixture.sema
+        ) == nil)
+        if recovered {
+            fixture.bindings.bindCallableTarget(call, target: .symbol(selected))
+        } else {
+            fixture.bindings.bindCall(
+                call, binding: CallBinding(chosenCallee: selected, substitutedTypeArguments: [], parameterMapping: [0: 0])
+            )
+        }
+
+        var instructions: [KIRInstruction] = []
+        let result = fixture.driver.callLowerer.lowerMemberLikeCallExpr(
+            call, receiverExpr: receiver, calleeName: calleeName, args: args, ast: fixture.ast,
+            sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            propertyConstantInitializers: [:], requireNonNullableReceiverForConstFold: false,
+            prependReceiverForUnresolvedCollectionCall: true, instructions: &instructions,
+            loweredReceiverOverride: loweredReceiver
+        )
+        let selectedCalls = instructions.filter {
+            guard case let .call(symbol, _, _, _, _, _, _, _) = $0 else { return false }
+            return symbol == selected
+        }
+        try #require(selectedCalls.count == 1)
+        let selectedCall = try #require(selectedCalls.first)
+        guard case let .call(_, _, arguments, returned, _, _, _, _) = selectedCall else { return }
+        #expect(arguments == [loweredReceiver, callable])
+        #expect(returned == result)
+        #expect(fixture.driver.ctx.callableValueInfo(for: callable)?.captureArguments == [capture])
+    }
+
     @Test
     func selectedChunkedTransformUsesTheKotlinDeclaration() throws {
         let ctx = try kirContext(

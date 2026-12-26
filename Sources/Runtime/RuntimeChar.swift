@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 private func runtimeUnicodeScalar(_ value: Int) -> UnicodeScalar? {
     UnicodeScalar(value)
@@ -16,6 +17,7 @@ private func runtimeSingleUnicodeScalarValue(_ string: String) -> Int? {
 /// Swift only exposes the full mapping, which expands ß -> "SS" and maps
 /// "ᾀ" -> "ἈΙ"; the simple mapping of the latter is its titlecase form.
 func runtimeSimpleUppercaseValue(_ value: UInt32) -> UInt32? {
+    if value < 0x80 { return (0x61 ... 0x7A).contains(value) ? value - 0x20 : value }
     guard let scalar = UnicodeScalar(value) else { return nil }
     if let single = runtimeSingleUnicodeScalarValue(scalar.properties.uppercaseMapping) {
         return UInt32(single)
@@ -30,6 +32,7 @@ func runtimeSimpleUppercaseValue(_ value: UInt32) -> UInt32? {
 /// The only unconditional multi-scalar lowercase is U+0130 -> "i\u{307}",
 /// whose simple mapping is plain "i".
 func runtimeSimpleLowercaseValue(_ value: UInt32) -> UInt32? {
+    if value < 0x80 { return (0x41 ... 0x5A).contains(value) ? value + 0x20 : value }
     guard let scalar = UnicodeScalar(value) else { return nil }
     if let single = runtimeSingleUnicodeScalarValue(scalar.properties.lowercaseMapping) {
         return UInt32(single)
@@ -143,6 +146,7 @@ public func __kk_char_titlecase_code(_ code: Int) -> Int {
 
 @_cdecl("__kk_char_uppercase_locale")
 public func __kk_char_uppercase_locale(_ code: Int, _ localeRaw: Int) -> Int {
+    if let surrogate = charRuntimeIdentityStringForSurrogate(code) { return surrogate }
     guard let scalar = runtimeUnicodeScalar(code) else {
         return runtimeMakeUTF8StringRaw("\u{FFFD}")
     }
@@ -154,6 +158,7 @@ public func __kk_char_uppercase_locale(_ code: Int, _ localeRaw: Int) -> Int {
 
 @_cdecl("__kk_char_lowercase_locale")
 public func __kk_char_lowercase_locale(_ code: Int, _ localeRaw: Int) -> Int {
+    if let surrogate = charRuntimeIdentityStringForSurrogate(code) { return surrogate }
     guard let scalar = runtimeUnicodeScalar(code) else {
         return runtimeMakeUTF8StringRaw("\u{FFFD}")
     }
@@ -168,24 +173,10 @@ public func __kk_char_digit_value(_ code: Int) -> Int {
     charDigitValueForRadix(code)
 }
 
-/// Unicode numeric value for Java's Character.getNumericValue; returns -1
-/// when the scalar has no numeric value and -2 when its value is not a
-/// representable non-negative integer.
+/// Java Character.getNumericValue uses the pinned Unicode 15.0 numeric data.
 @_cdecl("__kk_char_numeric_value")
 public func __kk_char_numeric_value(_ code: Int) -> Int {
-    guard let scalar = runtimeUnicodeScalar(code),
-          let value = scalar.properties.numericValue
-    else {
-        return -1
-    }
-    guard value.isFinite,
-          value >= 0,
-          value == value.rounded(),
-          value <= Double(Int32.max)
-    else {
-        return -2
-    }
-    return Int(value)
+    JavaCharacterNumericData.value(at: code)
 }
 
 public func kk_char_minus(_ lhsRaw: Int, _ rhsRaw: Int) -> Int {
@@ -278,7 +269,6 @@ public func kk_char_isJavaIdentifierPart(_ value: Int) -> Int {
          .decimalNumber,
          .nonspacingMark,
          .spacingMark,
-         .enclosingMark,
          .connectorPunctuation,
          .currencySymbol:
         return kk_box_bool(1)

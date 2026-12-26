@@ -753,14 +753,14 @@ struct TypeCheckHelpers {
         case knownNames.collect:
             guard argumentCount >= 1 else { return nil }
             return sema.types.unitType
-        case knownNames.mapMember, knownNames.take,
+        case knownNames.take,
              knownNames.transform, knownNames.takeWhile, knownNames.dropWhile,
              knownNames.buffer, knownNames.conflate, knownNames.flowOn,
              knownNames.debounce, knownNames.sample,
              knownNames.zip, knownNames.combine, knownNames.merge:
             guard argumentCount == 1 || argumentCount == 2 else { return nil }
             return sema.types.nullableAnyType
-        case knownNames.toList, knownNames.first:
+        case knownNames.toList:
             guard argumentCount == 0 || argumentCount == 1 else { return nil }
             return sema.types.anyType
         default:

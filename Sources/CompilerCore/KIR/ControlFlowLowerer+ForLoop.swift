@@ -921,13 +921,7 @@ extension ControlFlowLowerer {
             canThrow: true,
             thrownResult: thrownResult
         ))
-        let continueAfterIteratorLabel = driver.ctx.makeLoopLabel()
-        let rethrowIteratorLabel = driver.ctx.makeLoopLabel()
-        instructions.append(.jumpIfNotNull(value: thrownResult, target: rethrowIteratorLabel))
-        instructions.append(.jump(continueAfterIteratorLabel))
-        instructions.append(.label(rethrowIteratorLabel))
-        instructions.append(.rethrow(value: thrownResult))
-        instructions.append(.label(continueAfterIteratorLabel))
+        driver.ctx.emitRethrowIfThrown(thrownResult, into: &instructions)
 
         let continueLabel = driver.ctx.makeLoopLabel()
         let breakLabel = driver.ctx.makeLoopLabel()

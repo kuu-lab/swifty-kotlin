@@ -188,6 +188,13 @@ def scan(source: str) -> SwiftSource:
             depth = max(0, depth - 1)
         elif (name := tokens[i + 1]).isidentifier():
             if token in TYPE_DECLARATIONS and (token != "class" or name not in ("func", "var", "let")):
+                # A plain, top-level, empty extension has no members or
+                # conformance. Do not make a sibling test extension required
+                # just because a removed test left an empty block behind.
+                # Qualified/conformance/where clauses and conditional or helper
+                # declarations have additional tokens and remain conservative.
+                if token == "extension" and depth == 0 and tokens[i + 2:i + 4] == ["{", "}"]:
+                    continue
                 # Include qualified/namespace-nested suite names conservatively.
                 suites.add(name)
                 if token != "extension":
@@ -251,16 +258,21 @@ def scan(source: str) -> SwiftSource:
     )
 
 
-def suite_matcher(test_filter: str):
-    """Compile the suite predicate once for all candidates of one filter."""
+def split_filter(test_filter: str) -> tuple[str, str]:
     prefix = MODULE_RE.match(test_filter)
     if prefix is None:
         raise ValueError(f"Cannot extract module from {test_filter!r}")
     # A slash inside a character class (e.g. [^/]+) is not a separator.
     suffix = test_filter[prefix.end():]
     parts = SUITE_PREFIX.match(suffix)
-    pattern = re.compile(parts.group())
-    return pattern.fullmatch if suffix[parts.end():].startswith("/") else pattern.match
+    return parts.group(), suffix[parts.end():]
+
+
+def suite_matcher(test_filter: str):
+    """Compile the suite predicate once for all candidates of one filter."""
+    suite, remainder = split_filter(test_filter)
+    pattern = re.compile(suite)
+    return pattern.fullmatch if remainder.startswith("/") else pattern.match
 
 
 def matches_suite(test_filter: str, suite: str) -> bool:
@@ -293,12 +305,7 @@ def method_pattern(test_filter: str) -> re.Pattern[str] | None:
     filter depends on a signature rather than a name prefix, use whole-suite
     selection. The manifest uses name prefixes, alternatives, and wildcards.
     """
-    prefix = MODULE_RE.match(test_filter)
-    if prefix is None:
-        raise ValueError(f"Cannot extract module from {test_filter!r}")
-    suffix = test_filter[prefix.end():]
-    parts = SUITE_PREFIX.match(suffix)
-    remainder = suffix[parts.end():]
+    _, remainder = split_filter(test_filter)
     if not remainder.startswith("/") or len(remainder) == 1:
         return None
     pattern = remainder[1:]

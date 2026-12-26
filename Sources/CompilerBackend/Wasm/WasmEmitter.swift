@@ -186,7 +186,7 @@ final class WasmModuleContext {
         static let enumEntryTypeID: Int64 = -9_018
         /// Token-keyed metadata registry record produced by
         /// `$__kk_wasm_token_record`: `{token@16, s0@24, s1@32, s2@40, s3@48,
-        /// enumEntries@56, castName@64, pad@72, regHead@80}`. The s* slots are domain-local: for a
+        /// enumEntries@56, castName@64, enumBoxHead@72, regHead@80}`. The s* slots are domain-local: for a
         /// typeToken record s0 caches the KClass/KTypeParameter box, s1 the
         /// value-class toString fn, s2 the enum values array; for an
         /// object-handle record s0/s1/s2 hold the toString/equals/hashCode
@@ -194,6 +194,7 @@ final class WasmModuleContext {
         static let metaRecordTypeID: Int64 = -9_019
         static let metaRecordEnumEntriesOffset: Int64 = 56
         static let metaRecordCastNameOffset: Int64 = 64
+        static let metaRecordEnumBoxHeadOffset: Int64 = 72
         /// Registration node in a record's regHead list:
         /// `{kind@16, argc@24, a0@32..a7@88, next@96}`.
         static let regEntryTypeID: Int64 = -9_020
@@ -236,6 +237,8 @@ final class WasmModuleContext {
         static let closedFloatRangeTypeID: Int64 = -9_033
         static let openDoubleRangeTypeID: Int64 = -9_034
         static let openFloatRangeTypeID: Int64 = -9_035
+        // Private handle behind java.lang.ThreadLocal's source Long field.
+        static let threadLocalBoxTypeID: Int64 = -9_036
         static let valueClassBoxMarker: Int64 = -9_030
         static let valueClassBoxMarkerOffset: Int64 = metaOffset
         static let valueClassBoxPayloadOffset: Int64 = 16
