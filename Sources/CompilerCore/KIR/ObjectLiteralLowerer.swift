@@ -689,26 +689,19 @@ final class ObjectLiteralLowerer {
         }
         var visited: Set<SymbolID> = []
         while let enclosing = current, visited.insert(enclosing).inserted {
-            if let companion = sema.symbols.companionObjectSymbol(for: enclosing),
-               sema.types.isNominalSubtypeSymbol(companion, of: ownerSymbol)
-            {
-                return companion
-            }
-            var classQueue = sema.symbols.directSupertypes(for: enclosing).filter {
-                sema.symbols.symbol($0)?.kind == .class
-            }
-            var classVisited: Set<SymbolID> = [enclosing]
+            var classQueue = [enclosing]
+            var classVisited: Set<SymbolID> = []
             var classIndex = 0
             while classIndex < classQueue.count {
-                let superclass = classQueue[classIndex]
+                let candidate = classQueue[classIndex]
                 classIndex += 1
-                guard classVisited.insert(superclass).inserted else { continue }
-                if let companion = sema.symbols.companionObjectSymbol(for: superclass),
+                guard classVisited.insert(candidate).inserted else { continue }
+                if let companion = sema.symbols.companionObjectSymbol(for: candidate),
                    sema.types.isNominalSubtypeSymbol(companion, of: ownerSymbol)
                 {
                     return companion
                 }
-                classQueue.append(contentsOf: sema.symbols.directSupertypes(for: superclass).filter {
+                classQueue.append(contentsOf: sema.symbols.directSupertypes(for: candidate).filter {
                     sema.symbols.symbol($0)?.kind == .class
                 })
             }
