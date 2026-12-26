@@ -282,6 +282,21 @@ extension OverloadResolver {
         typeSystem: TypeSystem
     ) -> Bool {
         guard !typeVarBySymbol.isEmpty else { return false }
+        // Only terminal roots bypass the callback graph walk. The decision is
+        // still obtained from Lean; compound types retain the existing search.
+        switch typeSystem.kind(of: type) {
+        case let .typeParam(parameter):
+            return requireLeanResult(LeanParser.containsTerminalTypeVariable(
+                root: type, node: .parameter(
+                    isMapped: typeVarBySymbol[parameter.symbol] != nil,
+                    isCaptured: parameter.capture != nil
+                )
+            ))
+        case .intersection, .classType, .kClassType, .functionType:
+            break
+        default:
+            return requireLeanResult(LeanParser.containsTerminalTypeVariable(root: type, node: .children([])))
+        }
         return requireLeanResult(LeanParser.containsTypeVariable(root: type) { type in
             switch typeSystem.kind(of: type) {
             case let .typeParam(parameter):
@@ -493,9 +508,28 @@ extension OverloadResolver {
                 )]
             case .nonNullSubtypeToVar:
                 let nonNullSubtype = typeSystem.makeNonNullable(subtype)
+                // A nullable caller parameter still has an implicit Any? bound
+                // after removing its written '?'. For an inferred U : Any in
+                // a nullable parameter U?, the admitted non-null portion is
+                // T & Any, not T. Keep the ordinary unconstrained U? inference
+                // (which can infer T itself), platform types and captures.
+                let lowerBound: TypeID
+                if typeParam.nullability == .nullable,
+                   case let .typeParam(callerParameter) = typeSystem.kind(of: subtype),
+                   callerParameter.capture == nil,
+                   callerParameter.nullability != .platformType,
+                   typeVarBySymbol[callerParameter.symbol] == nil
+                       || rigidSubtypeTypeParameters.contains(callerParameter.symbol),
+                   typeSystem.canHoldNull(nonNullSubtype),
+                   !typeSystem.canHoldNull(typeSystem.makeNonNullable(supertype))
+                {
+                    lowerBound = typeSystem.definitelyNonNullForm(of: nonNullSubtype)
+                } else {
+                    lowerBound = nonNullSubtype
+                }
                 return [VariableConstraint(
                     kind: .subtype,
-                    left: .type(nonNullSubtype),
+                    left: .type(lowerBound),
                     right: .variable(variable),
                     blameRange: blameRange
                 )]

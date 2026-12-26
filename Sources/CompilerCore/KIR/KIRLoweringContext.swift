@@ -486,41 +486,33 @@ final class KIRLoweringContext {
     }
 
     func breakLabel(for name: InternedString?) -> Int32? {
-        if let name {
-            if let localTarget = loopControlStack.last(where: { $0.name == name })?.breakLabel {
-                return localTarget
-            }
-            guard currentLambdaAllowsNonLocalBreakContinue,
-                  let enclosingTarget = enclosingLoopControlStack.last(where: { $0.name == name })?.breakLabel
-            else { return nil }
-            return KIRExternalLoopJump.marker(for: enclosingTarget)
-        }
-        if let localTarget = loopControlStack.last?.breakLabel {
-            return localTarget
-        }
-        guard currentLambdaAllowsNonLocalBreakContinue,
-              let enclosingTarget = enclosingLoopControlStack.last?.breakLabel
-        else { return nil }
-        return KIRExternalLoopJump.marker(for: enclosingTarget)
+        loopLabel(for: name) { $0.breakLabel }
     }
 
     func continueLabel(for name: InternedString?) -> Int32? {
-        if let name {
-            if let localTarget = loopControlStack.last(where: { $0.name == name })?.continueLabel {
-                return localTarget
-            }
-            guard currentLambdaAllowsNonLocalBreakContinue,
-                  let enclosingTarget = enclosingLoopControlStack.last(where: { $0.name == name })?.continueLabel
-            else { return nil }
-            return KIRExternalLoopJump.marker(for: enclosingTarget)
+        loopLabel(for: name) { $0.continueLabel }
+    }
+
+    private func loopLabel(
+        for name: InternedString?,
+        select: ((continueLabel: Int32, breakLabel: Int32, name: InternedString?)) -> Int32
+    ) -> Int32? {
+        let local = if let name {
+            loopControlStack.last(where: { $0.name == name })
+        } else {
+            loopControlStack.last
         }
-        if let localTarget = loopControlStack.last?.continueLabel {
-            return localTarget
+        if let local {
+            return select(local)
         }
-        guard currentLambdaAllowsNonLocalBreakContinue,
-              let enclosingTarget = enclosingLoopControlStack.last?.continueLabel
-        else { return nil }
-        return KIRExternalLoopJump.marker(for: enclosingTarget)
+        guard currentLambdaAllowsNonLocalBreakContinue else { return nil }
+        let enclosing = if let name {
+            enclosingLoopControlStack.last(where: { $0.name == name })
+        } else {
+            enclosingLoopControlStack.last
+        }
+        guard let enclosing else { return nil }
+        return KIRExternalLoopJump.marker(for: select(enclosing))
     }
 
 

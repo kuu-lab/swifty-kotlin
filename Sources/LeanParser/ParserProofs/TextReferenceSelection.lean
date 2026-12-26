@@ -135,19 +135,12 @@ def defaultedMatch (name receiver : String) (actuals : List String) (candidate :
     (candidate.parameters.drop actuals.length).all fun parameter =>
       parameter.hasFallback
 
-/-- First table index satisfying `pred`, scanning in declaration order. -/
-def scanOperations (pred : Candidate → Bool) : List Candidate → Nat → Option Nat
-  | [], _ => none
-  | candidate :: rest, index =>
-    if pred candidate then some index else scanOperations pred rest (index + 1)
-
 /-- Operation selection: the exact scan covers the whole table before the
     trailing-default scan starts, so an exact match anywhere outranks every
     defaulted candidate. -/
 def selectOperation (candidates : List Candidate) (name receiver : String) (actuals : List String) : Option Nat :=
-  match scanOperations (exactMatch name receiver actuals) candidates 0 with
-  | some index => some index
-  | none => scanOperations (defaultedMatch name receiver actuals) candidates 0
+  candidates.findIdx? (exactMatch name receiver actuals) <|>
+    candidates.findIdx? (defaultedMatch name receiver actuals)
 
 /-- Full target selection: library entries first, otherwise the text-source
     gate, receiver mapping, and the ordered operation scan. -/
@@ -173,46 +166,24 @@ def selectTarget (libraryEntry : Option LibraryFacts) (query : Query) (candidate
 
 -- Scan ordering lemmas
 
-/-- A failed scan means no element of the list satisfies the predicate. -/
-theorem scanOperations_none_complete (pred : Candidate → Bool) :
-    ∀ (candidates : List Candidate) (start : Nat),
-      scanOperations pred candidates start = none →
-        ∀ candidate ∈ candidates, pred candidate = false := by
-  intro candidates
-  induction candidates <;> grind [scanOperations]
-
-/-- A successful scan means some element of the list satisfies the predicate. -/
-theorem scanOperations_some_exists (pred : Candidate → Bool) :
-    ∀ (candidates : List Candidate) (start : Nat),
-      (∃ candidate ∈ candidates, pred candidate = true) →
-        scanOperations pred candidates start ≠ none := by
-  intro candidates
-  induction candidates <;> grind [scanOperations]
-
 /-- A successful scan splits the list into a non-matching prefix, the first
     match at the scanned index, and an unexamined suffix. -/
-theorem scanOperations_split (pred : Candidate → Bool) :
-    ∀ (candidates : List Candidate) (start : Nat) (result : Nat),
-      scanOperations pred candidates start = some result →
-        ∃ (pre : List Candidate) (post : List Candidate) (candidate : Candidate),
-          candidates = pre ++ candidate :: post ∧
-            start + pre.length = result ∧
-            pred candidate = true ∧
-            ∀ element ∈ pre, pred element = false := by
-  intro candidates
-  induction candidates with
-  | nil => grind [scanOperations]
-  | cons head tail ih =>
-    intro start result scan
-    cases headMatch : pred head with
-    | true =>
-      have : result = start := by grind [scanOperations]
-      exact ⟨[], tail, head, by grind⟩
-    | false =>
-      have tailScan : scanOperations pred tail (start + 1) = some result := by
-        grind [scanOperations]
-      rcases ih (start + 1) result tailScan with ⟨pre, post, candidate, h⟩
-      exact ⟨head :: pre, post, candidate, by grind⟩
+private theorem findIdx_split (pred : Candidate → Bool)
+    (candidates : List Candidate) (result : Nat)
+    (scan : candidates.findIdx? pred = some result) :
+    ∃ (pre : List Candidate) (post : List Candidate) (candidate : Candidate),
+      candidates = pre ++ candidate :: post ∧
+        pre.length = result ∧
+        pred candidate = true ∧
+        ∀ element ∈ pre, pred element = false := by
+  obtain ⟨bound, hit, prior⟩ := List.findIdx?_eq_some_iff_getElem.mp scan
+  refine ⟨candidates.take result, candidates.drop (result + 1), candidates[result], ?_, ?_, hit, ?_⟩
+  · rw [← List.drop_eq_getElem_cons bound, List.take_append_drop]
+  · simp [Nat.min_eq_left (Nat.le_of_lt bound)]
+  · intro element member
+    obtain ⟨j, hj, eq⟩ := List.mem_iff_getElem.mp member
+    have lt : j < result := by simpa [List.length_take, Nat.min_eq_left (Nat.le_of_lt bound)] using hj
+    simpa [← eq, List.getElem_take] using prior j lt
 
 theorem char_array_receiver_maps_regardless_of_nullability (isNullable : Bool) :
     receiverNameOf "[C" isNullable = some "CharArray" := by
@@ -272,17 +243,13 @@ theorem missing_fallback_rejects_defaulted
       contradiction
   simp [defaultedMatch, hNotAll]
 
-private theorem scanOperations_append_first (pred : Candidate → Bool)
-    (pre post : List Candidate) (candidate : Candidate) (start : Nat)
+private theorem findIdx_append_first (pred : Candidate → Bool)
+    (pre post : List Candidate) (candidate : Candidate)
     (hPre : ∀ c ∈ pre, pred c = false)
     (hHit : pred candidate = true) :
-    scanOperations pred (pre ++ candidate :: post) start = some (start + pre.length) := by
-  induction pre generalizing start with
-  | nil => simp [scanOperations, hHit]
-  | cons head tail ih =>
-    have hHead : pred head = false := hPre head (by simp)
-    have hTail : ∀ c ∈ tail, pred c = false := fun c hc => hPre c (by simp [hc])
-    simp [scanOperations, hHead, ih (start + 1) hTail, Nat.add_assoc, Nat.add_comm 1]
+    (pre ++ candidate :: post).findIdx? pred = some pre.length := by
+  rw [List.findIdx?_append, List.findIdx?_eq_none_iff.mpr hPre, List.findIdx?_cons]
+  simp [hHit]
 
 theorem exact_beats_earlier_defaulted
     (pre post : List Candidate) (candidate : Candidate)
@@ -291,7 +258,7 @@ theorem exact_beats_earlier_defaulted
     (hExact : exactMatch name receiver actuals candidate = true) :
     selectOperation (pre ++ candidate :: post) name receiver actuals = some pre.length := by
   unfold selectOperation
-  rw [scanOperations_append_first (exactMatch name receiver actuals) pre post candidate 0
+  rw [findIdx_append_first (exactMatch name receiver actuals) pre post candidate
     hNoEarlierExact hExact]
   simp
 
@@ -302,20 +269,10 @@ theorem defaulted_answers_without_exact
     (hNoEarlierDef : ∀ c ∈ pre, defaultedMatch name receiver actuals c = false)
     (hDef : defaultedMatch name receiver actuals candidate = true) :
     selectOperation (pre ++ candidate :: post) name receiver actuals = some pre.length := by
-  have hExactNone : scanOperations (exactMatch name receiver actuals) (pre ++ candidate :: post) 0 = none := by
-    cases hScan : scanOperations (exactMatch name receiver actuals) (pre ++ candidate :: post) 0 with
-    | none => rfl
-    | some idx =>
-      rcases scanOperations_split (exactMatch name receiver actuals) (pre ++ candidate :: post) 0 idx hScan with
-        ⟨p, q, c, hEq, _, hTrue, _⟩
-      have hMem : c ∈ pre ++ candidate :: post := by rw [hEq]; simp
-      have hFalse := hNoExact c hMem
-      rw [hFalse] at hTrue
-      contradiction
   unfold selectOperation
-  rw [hExactNone, scanOperations_append_first (defaultedMatch name receiver actuals) pre post candidate 0
-    hNoEarlierDef hDef]
-  simp
+  rw [List.findIdx?_eq_none_iff.mpr hNoExact,
+    findIdx_append_first (defaultedMatch name receiver actuals) pre post candidate hNoEarlierDef hDef]
+  rfl
 
 -- Priority theorems
 
@@ -331,10 +288,12 @@ theorem select_operation_exact_priority
         pre.length = result ∧
         exactMatch name receiver actuals candidate = true ∧
         ∀ element ∈ pre, exactMatch name receiver actuals element = false := by
-  have exactScan := scanOperations_some_exists (exactMatch name receiver actuals) candidates 0 exactExists
-  have h : scanOperations (exactMatch name receiver actuals) candidates 0 = some result := by
-    grind [selectOperation]
-  simpa using scanOperations_split (exactMatch name receiver actuals) candidates 0 result h
+  have exactScan := List.findIdx?_eq_some_of_exists exactExists
+  have h : candidates.findIdx? (exactMatch name receiver actuals) = some result := by
+    have eq : candidates.findIdx (exactMatch name receiver actuals) = result := by
+      simpa [selectOperation, exactScan] using selected
+    simpa [eq] using exactScan
+  exact findIdx_split (exactMatch name receiver actuals) candidates result h
 
 /-- Trailing-default selections only happen when no exact match exists
     anywhere in the table, and the chosen row is the first defaulted match
@@ -349,15 +308,10 @@ theorem select_operation_defaulted_only_without_exact
         defaultedMatch name receiver actuals candidate = true ∧
         (∀ element ∈ pre, defaultedMatch name receiver actuals element = false) ∧
         (candidate.parameters.drop actuals.length).all (fun parameter => parameter.hasFallback) = true := by
-  have h : scanOperations (defaultedMatch name receiver actuals) candidates 0 = some result := by
-    cases scanned : scanOperations (exactMatch name receiver actuals) candidates 0 with
-    | none => grind [selectOperation]
-    | some index =>
-      obtain ⟨pre, post, candidate, h⟩ :=
-        scanOperations_split (exactMatch name receiver actuals) candidates 0 index scanned
-      grind
+  have h : candidates.findIdx? (defaultedMatch name receiver actuals) = some result := by
+    simpa [selectOperation, List.findIdx?_eq_none_iff.mpr noExact] using selected
   obtain ⟨pre, post, candidate, h⟩ :=
-    scanOperations_split (defaultedMatch name receiver actuals) candidates 0 result h
+    findIdx_split (defaultedMatch name receiver actuals) candidates result h
   exact ⟨pre, post, candidate, by grind [defaultedMatch]⟩
 
 theorem char_iterator_adaptation_wins (facts : LibraryFacts)
