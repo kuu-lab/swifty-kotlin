@@ -663,7 +663,14 @@ extension CallTypeChecker {
         let requiredReceiver: [InternedString]
         if owner.fqName == names.kotlinSequenceFQName {
             requiredReceiver = names.kotlinSequenceFQName
-        } else if owner.fqName == names.kotlinCollectionsSetFQName {
+        } else if let collection = sema.symbols.lookupNominal(fqName: names.kotlinCollectionsCollectionFQName),
+                  let list = sema.symbols.lookupNominal(fqName: names.kotlinCollectionsListFQName),
+                  (receiver.classSymbol == collection || sema.types.isNominalSubtypeSymbol(receiver.classSymbol, of: collection)),
+                  receiver.classSymbol != list,
+                  !sema.types.isNominalSubtypeSymbol(receiver.classSymbol, of: list)
+        {
+            // Non-List collections inherit the generic Iterable accumulator
+            // contract. List also has specialized reductions, so keep it separate.
             requiredReceiver = names.kotlinCollectionsIterableFQName
         } else {
             return false

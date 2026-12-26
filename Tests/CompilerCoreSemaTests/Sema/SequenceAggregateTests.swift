@@ -445,19 +445,21 @@ struct SequenceNaturalSortResolutionTests {
 }
 
 extension SequenceAggregateReceiverTypeTests {
-    @Test(arguments: ["Sequence", "Set"], ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"])
+    @Test(arguments: ["Sequence", "Set", "Collection", "MutableCollection", "MutableSet", "Bag"], ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"])
     func typedReductionValuesRequireApplicableCallback(receiver: String, member: String) throws {
         let indexed = member.contains("Indexed")
         let params = indexed ? "Int,Int,Int" : "Int,Int"
         let wrongParams = indexed ? "String,Int,Int" : "String,Int"
+        let declaration = receiver == "Bag" ? "interface Bag<T> : Collection<T>" : ""
         for transform in ["(\(wrongParams))->Int", "(\(params))->String"] {
             _ = try semaContext(from: """
+                \(declaration)
                 fun invalid(xs: \(receiver)<Int>, f:\(transform)) = xs.\(member)(f)
                 """, expecting: [.error(atLeast: true)], includeStdlib: true)
         }
     }
 
-    @Test(arguments: ["Sequence", "Set"], ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"])
+    @Test(arguments: ["Sequence", "Set", "Collection", "MutableCollection", "MutableSet", "Bag"], ["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"])
     func typedReductionValuesPreserveAccumulatorAndLexicalSelection(receiver: String, member: String) throws {
         let indexed = member.contains("Indexed")
         let nullable = member.hasSuffix("OrNull")
@@ -466,8 +468,10 @@ extension SequenceAggregateReceiverTypeTests {
         let wideParams = indexed ? "Int,Any,Int" : "Any,Int"
         let invoke = indexed ? #"f("abc",1,2)"# : #"f("abc",2)"#
         let suffix = nullable ? "?" : ""
+        let declaration = receiver == "Bag" ? "interface Bag<T> : Collection<T>" : ""
         let ctx = try semaContext(from: """
             package probe
+            \(declaration)
             fun \(receiver)<Int>.\(member)(f:(\(wrongParams))->Int):String = "own:" + \(invoke)
             fun a(xs:\(receiver)<Int>, f:(\(params))->Int):Int\(suffix) = xs.\(member)(f)
             fun b(xs:\(receiver)<Int>, f:(\(wrongParams))->Int):String = xs.\(member)(f)
