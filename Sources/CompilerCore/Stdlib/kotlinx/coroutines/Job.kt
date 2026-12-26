@@ -34,6 +34,9 @@ public interface Job : CoroutineContext.Element {
     @KsSymbolName("kk_job_is_cancelled")
     public val isCancelled: Boolean
 
+    @KsSymbolName("__kk_job_parent")
+    public val parent: Job?
+
     @KsSymbolName("kk_job_start")
     public fun start(): Boolean
 
@@ -165,9 +168,6 @@ internal external fun __kkJobDisposeCompletionHandler(job: Job, handlerID: Int)
 @KsSymbolName("__kk_job_children")
 internal external fun __kkJobChildren(job: Job): List<Job>
 
-@KsSymbolName("__kk_job_parent")
-internal external fun __kkJobParent(job: Job): Job?
-
 @KsSymbolName("kk_context_get_job")
 internal external fun __kkContextJobHandle(context: CoroutineContext): Long
 
@@ -184,9 +184,6 @@ public fun Job.getCancellationException(): CancellationException = __kkJobGetCan
 
 public val Job.children: Sequence<Job>
     get() = __kkJobChildren(this).asSequence()
-
-public val Job.parent: Job?
-    get() = __kkJobParent(this)
 
 public fun Job.cancelChildren(cause: CancellationException? = null) {
     for (child in children) {

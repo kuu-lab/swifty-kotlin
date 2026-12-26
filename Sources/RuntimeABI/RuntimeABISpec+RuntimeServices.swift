@@ -61,7 +61,7 @@ public extension RuntimeABISpec {
         atomicABI.nt("__kk_atomic_ref_exchange", "receiver new"),
         atomicABI.nt("__kk_atomic_ref_compareAndExchange", "receiver expect update"),
 
-        atomicABI.th("kk_atomic_ref_array_compareAndSetAt", "receiver index expect update"),
+        atomicABI.nt("kk_atomic_ref_array_compareAndSetAt", "receiver index expect update"),
     ]
 }
 
@@ -374,7 +374,7 @@ public extension RuntimeABISpec {
 private let exceptionABI = RuntimeABISectionBuilder("Exception")
 
 public extension RuntimeABISpec {
-    static let bridgeThrowableNewSpec: RuntimeABIFunctionSpec = exceptionABI.th("__kk_throwable_new", "message:nullableOpaquePointer", ret: .opaquePointer)
+    static let bridgeThrowableNewSpec: RuntimeABIFunctionSpec = exceptionABI.nt("__kk_throwable_new", "message:nullableOpaquePointer", ret: .opaquePointer)
     static let bridgeThrowableNewCauseSpec: RuntimeABIFunctionSpec = exceptionABI.nt("__kk_throwable_new_cause", "causeRaw", ret: .opaquePointer)
     static let bridgeThrowableSetOptionsSpec: RuntimeABIFunctionSpec = exceptionABI.nt("__kk_throwable_set_options", "throwableRaw suppressionEnabledRaw writableStackTraceRaw")
     static let bridgeNoWhenBranchMatchedExceptionNewSpec: RuntimeABIFunctionSpec = exceptionABI.nt("__kk_no_when_branch_matched_exception_new")
@@ -502,14 +502,14 @@ public extension RuntimeABISpec {
         exceptionABI.nt("__kk_uninitialized_property_access_exception_new_message", "messageRaw"),
         exceptionABI.nt("__kk_uninitialized_property_access_exception_new_message_cause", "messageRaw causeRaw"),
         exceptionABI.nt("__kk_uninitialized_property_access_exception_new_cause", "causeRaw"),
-        exceptionABI.th("kk_negative_array_size_exception_new"),
-        exceptionABI.th("kk_negative_array_size_exception_new_message", "messageRaw"),
+        exceptionABI.nt("kk_negative_array_size_exception_new"),
+        exceptionABI.nt("kk_negative_array_size_exception_new_message", "messageRaw"),
         throwableIsCancellationSpec,
         exceptionABI.nt("kk_abort_unreachable", "outThrown"),
         bridgeSynchronizedSpec,
         exceptionABI.nt("__kk_assertions_enabled"),
         exceptionABI.nt("kk_assertions_set_enabled", "enabled"),
-        exceptionABI.th("kk_dispatch_error"),
+        exceptionABI.nt("kk_dispatch_error"),
         exceptionABI.nt("__kk_throwable_message", "throwableRaw"),
         exceptionABI.nt("__kk_throwable_setMessage", "throwableRaw messageRaw"),
         exceptionABI.nt("__kk_throwable_cause", "throwableRaw"),
@@ -638,7 +638,6 @@ public extension RuntimeABISpec {
         "kk_int_narrow",
         "kk_lambda_invoke",
         "kk_op_add",
-        "kk_op_dmul",
         "kk_op_ishl",
         "kk_op_ishr",
         "kk_op_iushr",
@@ -647,10 +646,6 @@ public extension RuntimeABISpec {
         "kk_op_lushr",
         "kk_op_mul",
         "kk_op_sub",
-        "kk_op_uge",
-        "kk_op_ugt",
-        "kk_op_ule",
-        "kk_op_ult",
         "kk_op_uminus",
         "kk_op_uplus",
         "kk_uint_narrow",

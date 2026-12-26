@@ -1,6 +1,6 @@
 import ParserProofs.JVMToJvm
-import ParserProofs.Runtime.JVMToJvm
-import ParserProofs.Runtime.JVMAnnotationToTailrec
+import ParserProofs.Runtime.JVMClassfileAndCodegenRuntime
+import ParserProofs.Runtime.JVMAnnotationToSignature
 
 section
 
