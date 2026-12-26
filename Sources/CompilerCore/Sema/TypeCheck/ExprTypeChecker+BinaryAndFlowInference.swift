@@ -1343,55 +1343,39 @@ extension ExprTypeChecker {
             return sema.types.errorType
         }
 
+        func promotedArithmeticType() -> TypeID {
+            if lhs == doubleType || rhs == doubleType {
+                return doubleType
+            } else if lhs == floatType || rhs == floatType {
+                return floatType
+            } else if lhs == longType || rhs == longType {
+                return longType
+            } else if lhs == ulongType || rhs == ulongType {
+                return ulongType
+            } else if lhsIsUnsigned || rhsIsUnsigned {
+                return uintType
+            } else {
+                return intType
+            }
+        }
+
         switch op {
         case .add:
             if lhs == charType && (rhs == intType || rhsIsNothingOperand) {
                 type = charType
-            } else if lhs == doubleType || rhs == doubleType {
-                type = doubleType
-            } else if lhs == floatType || rhs == floatType {
-                type = floatType
-            } else if lhs == longType || rhs == longType {
-                type = longType
-            } else if lhs == ulongType || rhs == ulongType {
-                type = ulongType
-            } else if lhsIsUnsigned || rhsIsUnsigned {
-                type = uintType
             } else {
-                type = intType
+                type = promotedArithmeticType()
             }
         case .subtract:
             if lhs == charType && rhs == charType {
                 type = intType
             } else if lhs == charType && rhs == intType {
                 type = charType
-            } else if lhs == doubleType || rhs == doubleType {
-                type = doubleType
-            } else if lhs == floatType || rhs == floatType {
-                type = floatType
-            } else if lhs == longType || rhs == longType {
-                type = longType
-            } else if lhs == ulongType || rhs == ulongType {
-                type = ulongType
-            } else if lhsIsUnsigned || rhsIsUnsigned {
-                type = uintType
             } else {
-                type = intType
+                type = promotedArithmeticType()
             }
         case .multiply, .divide, .modulo:
-            if lhs == doubleType || rhs == doubleType {
-                type = doubleType
-            } else if lhs == floatType || rhs == floatType {
-                type = floatType
-            } else if lhs == longType || rhs == longType {
-                type = longType
-            } else if lhs == ulongType || rhs == ulongType {
-                type = ulongType
-            } else if lhsIsUnsigned || rhsIsUnsigned {
-                type = uintType
-            } else {
-                type = intType
-            }
+            type = promotedArithmeticType()
         case .equal, .notEqual, .identityEqual, .notIdentityEqual, .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
             type = boolType
         case .logicalAnd, .logicalOr:

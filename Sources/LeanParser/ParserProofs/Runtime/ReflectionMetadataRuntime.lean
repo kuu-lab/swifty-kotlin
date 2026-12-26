@@ -49,13 +49,8 @@ structure Result where
   bodyStart : UInt64
   stringRanges : Array UInt64
 
-private def rangeWordsRev : List StringRange → List UInt64 → List UInt64
-  | [], acc => acc.reverse
-  | range :: rest, acc =>
-    rangeWordsRev rest (UInt64.ofNat range.finish :: UInt64.ofNat range.start :: acc)
-
 private def rangeWords (ranges : List StringRange) : List UInt64 :=
-  rangeWordsRev ranges []
+  (ranges.foldl (fun acc range => UInt64.ofNat range.finish :: UInt64.ofNat range.start :: acc) []).reverse
 
 -- @describe word ParserProofs.Runtime.CompactMetadataIndex.run
 def run (input : Input) : Result :=

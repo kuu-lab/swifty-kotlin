@@ -2,8 +2,59 @@
 @testable import Runtime
 import Testing
 
+private final class RuntimeArrayLoadOverrideProbe: RuntimeArrayBox {
+    override func value(at index: Int) -> RuntimeValue {
+        RuntimeValue(raw: 123)
+    }
+}
+
 @Suite
 struct RuntimeNativeByteArrayAccessorsTests {
+
+    @Test
+    func arrayLoadPathsPreserveBoundsAndNativeByteView() throws {
+        let empty = RuntimeArrayBox(length: 0)
+        #expect(empty.legacyRawValueIfInBounds(0) == nil)
+        #expect(empty.legacyRawValueIfInBounds(-1) == nil)
+
+        let array = RuntimeArrayBox(length: 3)
+        array[0] = -129
+        array.setValue(255, at: 1, anyFallbackTag: 9)
+        array[2] = 128
+        #expect(array.value(at: 1).anyFallbackTag == 9)
+        for (i, expected) in [-129, 255, 128].enumerated() {
+            #expect(array[i] == expected)
+            #expect(array.legacyRawValueIfInBounds(i) == expected)
+            #expect(array.value(at: i).legacyRawValue == expected)
+        }
+        for i in [-1, 3, Int.max] {
+            #expect(array.legacyRawValueIfInBounds(i) == nil)
+        }
+
+        let bytes = try #require(array.nativeByteAddress(at: 0))
+        for (i, expected) in [127, -1, -128].enumerated() {
+            #expect(array[i] == expected)
+            #expect(array.legacyRawValueIfInBounds(i) == expected)
+            #expect(array.value(at: i).legacyRawValue == expected)
+        }
+        bytes.pointee = 0xFF
+        #expect(array[0] == -1)
+        #expect(array.legacyRawValueIfInBounds(0) == -1)
+        #expect(array.value(at: 0).legacyRawValue == -1)
+        for i in [-1, 3, Int.max] {
+            #expect(array.legacyRawValueIfInBounds(i) == nil)
+        }
+    }
+
+    @Test
+    func rawArrayLoadsDoNotDispatchToValueOverride() {
+        let array = RuntimeArrayLoadOverrideProbe(length: 1)
+        array[0] = 42
+        #expect(array.value(at: 0).legacyRawValue == 123)
+        #expect(array[0] == 42)
+        #expect(array.legacyRawValueIfInBounds(0) == 42)
+        #expect(array.legacyRawValueIfInBounds(1) == nil)
+    }
 
     @Test
     func testSignedByteArrayLoadsUseLittleEndianLayout() {

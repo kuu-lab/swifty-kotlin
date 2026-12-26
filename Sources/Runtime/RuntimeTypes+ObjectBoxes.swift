@@ -133,12 +133,7 @@ class RuntimeArrayBox {
     subscript(index: Int) -> Int {
         get {
             storage.viewLock.lock()
-            let value: RuntimeValue
-            if let bytes = storage.nativeBytes {
-                value = RuntimeValue(raw: Int(Int8(bitPattern: bytes[index])))
-            } else {
-                value = storage.values[index]
-            }
+            let value = loadValueUnlocked(at: index)
             storage.viewLock.unlock()
             return value.legacyRawValue
         }
@@ -184,25 +179,20 @@ class RuntimeArrayBox {
 
     func legacyRawValueIfInBounds(_ index: Int) -> Int? {
         storage.viewLock.lock()
-        let value: RuntimeValue
-        if let bytes = storage.nativeBytes {
-            guard index >= 0, index < bytes.count else {
-                storage.viewLock.unlock()
-                return nil
-            }
-            value = RuntimeValue(raw: Int(Int8(bitPattern: bytes[index])))
-        } else {
-            guard index >= 0, index < storage.values.count else {
-                storage.viewLock.unlock()
-                return nil
-            }
-            value = storage.values[index]
+        guard index >= 0, index < (storage.nativeBytes?.count ?? storage.values.count) else {
+            storage.viewLock.unlock()
+            return nil
         }
+        let value = loadValueUnlocked(at: index)
         storage.viewLock.unlock()
         return value.legacyRawValue
     }
 
     func value(at index: Int) -> RuntimeValue {
+        loadValueUnlocked(at: index)
+    }
+
+    private func loadValueUnlocked(at index: Int) -> RuntimeValue {
         if let bytes = storage.nativeBytes { return RuntimeValue(raw: Int(Int8(bitPattern: bytes[index]))) }
         return storage.values[index]
     }

@@ -92,13 +92,13 @@ final class InlineLoweringPass: LoweringPass {
 
     func run(module: KIRModule, ctx: KIRContext) throws {
         lambdaCaptureArgsByExpr.removeAll(keepingCapacity: true)
-        nonLocalReturnTargets = Set(module.arena.declarations.flatMap { declaration -> [KIRReturnTarget] in
-            guard case let .function(function) = declaration else { return [] }
-            return function.body.compactMap { instruction in
-                if case let .nonLocalReturn(_, target) = instruction { return target }
-                return nil
+        var targets: Set<KIRReturnTarget> = []
+        for case let .function(function) in module.arena.declarations {
+            for case let .nonLocalReturn(_, target?) in function.body {
+                targets.insert(target)
             }
-        })
+        }
+        nonLocalReturnTargets = targets
         let unitType = ctx.sema?.types.unitType
         _ = stats.takeSplit()
         let index = InlineExpansionIndex(
@@ -175,7 +175,13 @@ final class InlineLoweringPass: LoweringPass {
         var aliases: [KIRExprID: KIRExprID] = [:]
         var didExpand = false
         var nextPending: [Int: InlinePendingCall] = [:]
-        let callerBodyIndex = InlineCallerBodyIndex(body: callerBody, stats: stats)
+        var callerBodyIndex: InlineCallerBodyIndex?
+        func getCallerBodyIndex() -> InlineCallerBodyIndex {
+            if let callerBodyIndex { return callerBodyIndex }
+            let index = InlineCallerBodyIndex(body: callerBody, stats: stats)
+            callerBodyIndex = index
+            return index
+        }
         var emittedDefinedExprs = InlineDefinedExprIndex(stats: stats)
 
         for (instructionIndex, originalInstruction) in callerBody.enumerated() {
@@ -235,7 +241,7 @@ final class InlineLoweringPass: LoweringPass {
                    argExpr: callableExpr,
                    arena: module.arena,
                    allFunctionsBySymbol: index.allFunctionsBySymbol,
-                   callerBodyIndex: callerBodyIndex,
+                   callerBodyIndex: getCallerBodyIndex(),
                    ctx: ctx
                )
             {
@@ -381,7 +387,7 @@ final class InlineLoweringPass: LoweringPass {
                 allFunctionsBySymbol: index.allFunctionsBySymbol,
                 module: module,
                 ctx: ctx,
-                callerBodyIndex: callerBodyIndex,
+                callerBodyIndex: getCallerBodyIndex(),
                 calleeFacts: calleeFacts,
                 labels: &labels,
                 expansionBudget: budget,

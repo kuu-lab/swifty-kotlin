@@ -30,6 +30,46 @@ end ParserProofs.Tests.SamPluginTransport
 
 end
 
+section
+namespace ParserProofs.Tests.StdlibArtifactCompatibilityCursor
+open ParserProofs.Runtime.StdlibArtifactCompatibilityFFI
+
+private def frame (s : Option String) : Array UInt64 :=
+  match s with
+  | none => #[0,0]
+  | some s =>
+    let units := s.toList.map (fun c => UInt64.ofNat c.toNat)
+    #[1, UInt64.ofNat units.length] ++ units.toArray
+
+private def fields (profile : Option String) (expected : String) : List (Option String) :=
+  [some "KSwiftKStdlib", some "stdlib", some "2.4.20", some "2.4.20",
+   some "compiler", some "compiler", some "aarch64", some "aarch64",
+   profile, some expected, some "hash", some "hash"]
+
+private def wire (version : UInt64) (xs : List (Option String)) : Array UInt64 :=
+  xs.foldl (fun acc x => acc ++ frame x) #[1,version]
+
+private def result (words : Array UInt64) : Bool × UInt64 × UInt64 × UInt64 :=
+  let r := run ⟨words⟩
+  (r.valid,r.code,r.version,r.profile)
+
+private def good := wire 1 (fields none "full")
+#guard result good == (true,0,1,0)
+#guard result (wire 2 (fields (some "minimal") "minimal")) == (true,1,2,1)
+#guard result (wire 3 (fields none "full")) == (true,2,0,0)
+#guard result (wire 1 ((fields none "full").set 1 (some "wrong"))) == (true,4,0,0)
+#guard result (wire 1 ((fields none "full").set 3 none)) == (false,0,0,0)
+#guard result (wire 1 ((fields none "full").set 11 (some "wrong"))) == (true,9,0,0)
+#guard result (good.push 0) == (false,0,0,0)
+#guard result (good.extract 0 (good.size - 1)) == (false,0,0,0)
+#guard result (good.set! 2 2) == (false,0,0,0)
+#guard result (good.set! 4 65536) == (false,0,0,0)
+#guard result (good.set! 3 18446744073709551615) == (false,0,0,0)
+#guard result (#[] : Array UInt64) == (false,0,0,0)
+
+end ParserProofs.Tests.StdlibArtifactCompatibilityCursor
+end
+
 /- Original test module: StdlibRuntimeSupportCases. -/
 
 section

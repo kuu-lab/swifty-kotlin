@@ -238,6 +238,18 @@ final class ObjectLiteralLowerer {
             canThrow: false
         ))
 
+        func storeField(_ value: KIRExprID, offset: Int, canThrow: Bool, into instructions: inout [KIRInstruction]) {
+            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: intType)
+            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
+            let unusedResult = arena.appendTemporary(type: sema.types.anyType)
+            instructions.append(.call(
+                callee: interner.intern("kk_array_set"),
+                arguments: [objectValue, offsetExpr, value],
+                result: unusedResult,
+                canThrow: canThrow
+            ))
+        }
+
         appendNominalSupertypeEdgeRegistrations(
             childSymbol: objectSymbol, sema: sema, arena: arena,
             interner: interner, instructions: &instructions
@@ -294,15 +306,7 @@ final class ObjectLiteralLowerer {
             let propertyType = sema.symbols.propertyType(for: propertySymbol) ?? sema.types.anyType
             let nullExpr = arena.appendExpr(.null, type: propertyType)
             instructions.append(.constValue(result: nullExpr, value: .null))
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
-            let unusedResult = arena.appendTemporary(type: sema.types.anyType)
-            instructions.append(.call(
-                callee: interner.intern("kk_array_set"),
-                arguments: [objectValue, offsetExpr, nullExpr],
-                result: unusedResult,
-                canThrow: false
-            ))
+            storeField(nullExpr, offset: fieldOffset, canThrow: false, into: &instructions)
         }
         // KSP-CAP-001: materialize outer locals/parameters and any enclosing
         // receiver captured by this object's member functions into instance fields, while the
@@ -325,15 +329,7 @@ final class ObjectLiteralLowerer {
             else {
                 continue
             }
-            let captureOffsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: intType)
-            instructions.append(.constValue(result: captureOffsetExpr, value: .intLiteral(Int64(fieldOffset))))
-            let captureSetResult = arena.appendTemporary(type: sema.types.anyType)
-            instructions.append(.call(
-                callee: interner.intern("kk_array_set"),
-                arguments: [objectValue, captureOffsetExpr, captureValue],
-                result: captureSetResult,
-                canThrow: true
-            ))
+            storeField(captureValue, offset: fieldOffset, canThrow: true, into: &instructions)
         }
 
         emitObjectLiteralSuperConstructorCall(
@@ -473,15 +469,7 @@ final class ObjectLiteralLowerer {
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
-            let unusedResult = arena.appendTemporary(type: sema.types.anyType)
-            instructions.append(.call(
-                callee: interner.intern("kk_array_set"),
-                arguments: [objectValue, offsetExpr, initializerValue],
-                result: unusedResult,
-                canThrow: true
-            ))
+            storeField(initializerValue, offset: fieldOffset, canThrow: true, into: &instructions)
         }
 
         return objectValue
@@ -701,26 +689,19 @@ final class ObjectLiteralLowerer {
         }
         var visited: Set<SymbolID> = []
         while let enclosing = current, visited.insert(enclosing).inserted {
-            if let companion = sema.symbols.companionObjectSymbol(for: enclosing),
-               sema.types.isNominalSubtypeSymbol(companion, of: ownerSymbol)
-            {
-                return companion
-            }
-            var classQueue = sema.symbols.directSupertypes(for: enclosing).filter {
-                sema.symbols.symbol($0)?.kind == .class
-            }
-            var classVisited: Set<SymbolID> = [enclosing]
+            var classQueue = [enclosing]
+            var classVisited: Set<SymbolID> = []
             var classIndex = 0
             while classIndex < classQueue.count {
-                let superclass = classQueue[classIndex]
+                let candidate = classQueue[classIndex]
                 classIndex += 1
-                guard classVisited.insert(superclass).inserted else { continue }
-                if let companion = sema.symbols.companionObjectSymbol(for: superclass),
+                guard classVisited.insert(candidate).inserted else { continue }
+                if let companion = sema.symbols.companionObjectSymbol(for: candidate),
                    sema.types.isNominalSubtypeSymbol(companion, of: ownerSymbol)
                 {
                     return companion
                 }
-                classQueue.append(contentsOf: sema.symbols.directSupertypes(for: superclass).filter {
+                classQueue.append(contentsOf: sema.symbols.directSupertypes(for: candidate).filter {
                     sema.symbols.symbol($0)?.kind == .class
                 })
             }

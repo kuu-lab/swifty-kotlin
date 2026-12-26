@@ -179,6 +179,6 @@ struct RuntimeBufferedWriterTests {
             return 0
         }
         fileHandle.truncateFile(atOffset: 0)
-        return registerRuntimeObject(RuntimeOutputStreamBox(fileHandle: fileHandle))
+        return registerRuntimeObject(RuntimeOutputStreamBox(sink: RuntimeFileHandleOutputStreamSink(fileHandle: fileHandle)))
     }
 }

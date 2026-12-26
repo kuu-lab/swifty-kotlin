@@ -273,6 +273,26 @@ assert "arr.push" not in typed and "result.starts.getD" not in typed
 assert "let bytes: [UInt8]" in sw and "let starts: [UInt64]" in sw
 assert "kswiftk_typed_op_" in dispatch
 
+# Compact metadata string tables use both existing bulk transports. The
+# fixed field count follows the packed byte array in the unchanged v1 frame.
+metadata_strings_op = {
+    "module": "ParserProofs.Runtime.CompactMetadataWireRuntime",
+    "signature": {
+        "abi": "word",
+        "function": "ParserProofs.Runtime.CompactMetadataStrings.run",
+        "input": {"name": "ParserProofs.Runtime.CompactMetadataStrings.ScanInput",
+                  "fields": [["bytes", "ByteArray"], ["fieldCount", "UInt64"]]},
+        "output": {"name": "ParserProofs.Runtime.CompactMetadataStrings.ScanResult",
+                   "fields": [["words", "Array UInt64"]]},
+    },
+}
+Generate.generate([metadata_strings_op], out)
+typed = "".join(p.read_text() for p in out.glob("TypedDispatch*.lean"))
+assert "let byteArray := readBytes ctx 2 byteCount.toUInt64" in typed
+assert "fieldCount := (readWord ctx (2 + packedWords + 0).toUInt64)" in typed
+assert "writeWords ctx 0 result.words" in typed
+assert "arr.push" not in typed and "result.words.getD" not in typed
+
 print("PASS: Python binding generator unit tests")
 PY
 
