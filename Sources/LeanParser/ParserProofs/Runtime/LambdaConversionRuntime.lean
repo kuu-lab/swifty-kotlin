@@ -106,7 +106,7 @@ structure ArityInput where
 structure ArityResult where
   accepts : Bool
 
--- @describe word ParserProofs.Runtime.SamFactoryLambdaArity.run
+-- @describe scalar ParserProofs.Runtime.SamFactoryLambdaArity.run
 def run (input : ArityInput) : ArityResult :=
   ⟨acceptsLambdaArity input.lambdaParams.toNat input.functionParams.toNat⟩
 

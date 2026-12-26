@@ -8,6 +8,39 @@ import Testing
 @Suite
 struct CodegenPhaseTimingTests {
     @Test
+    func libraryLinkageSelectionKeepsBothBundledOriginsForConsumersOnly() {
+        let sourceManager = SourceManager()
+        let bundled = sourceManager.addFile(path: "bundled.kt", contents: Data(), origin: .bundledStdlib)
+        let residual = sourceManager.addFile(path: "residual.kt", contents: Data(), origin: .residualStdlib)
+        let user = sourceManager.addFile(path: "user.kt", contents: Data())
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        func define(_ name: String, file: FileID?) -> SymbolID {
+            let id = interner.intern(name)
+            let site = file.map { file in
+                let location = SourceLocation(file: file, offset: 0)
+                return SourceRange(start: location, end: location)
+            }
+            return symbols.define(
+                kind: .function, name: id, fqName: [id], declSite: site, visibility: .public
+            )
+        }
+        let bundledSymbol = define("bundled", file: bundled)
+        let residualSymbol = define("residual", file: residual)
+        _ = define("user", file: user)
+        _ = define("imported", file: nil)
+        #expect(CodegenPhase.libraryLinkOnceODRSymbols(
+            stdlibOnly: false, sourceManager: sourceManager, symbols: symbols
+        ) == [bundledSymbol, residualSymbol])
+        #expect(CodegenPhase.libraryLinkOnceODRSymbols(
+            stdlibOnly: true, sourceManager: sourceManager, symbols: symbols
+        ).isEmpty)
+        #expect(CodegenPhase.libraryLinkOnceODRSymbols(
+            stdlibOnly: false, sourceManager: sourceManager, symbols: nil
+        ).isEmpty)
+    }
+
+    @Test
     func inlineArtifactReferenceSetPreservesExistingInstructionUseRules() {
         let ids = (0..<14).map { KIRExprID(rawValue: Int32($0)) }
         let name = StringInterner().intern("callee")
