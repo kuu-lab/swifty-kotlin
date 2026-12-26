@@ -443,7 +443,7 @@ Output words: [valid, decision, operationIndexPlusOne] with decision
 namespace ParserProofs.Runtime.TextReferenceSelection
 
 open ParserProofs.TextReferenceSelection
-open ParserProofs.Runtime.DescriptionTransport (readU64 readFlag readString readStrings)
+open ParserProofs.Runtime.DescriptionTransport (readU64 readFlag readString readStrings readMany)
 
 structure ScanInput where
   bytes : ByteArray
@@ -478,12 +478,8 @@ def readParameter (bytes : ByteArray) (pos : Nat) : Option (CandidateParameter �
   let (hasFallback, finish) ← readFlag bytes afterVariadic
   some (⟨descriptor, variadic, hasFallback⟩, finish)
 
-def readParameters (bytes : ByteArray) (pos : Nat) : Nat → Option (List CandidateParameter × Nat)
-  | 0 => some ([], pos)
-  | count + 1 => do
-    let (parameter, next) ← readParameter bytes pos
-    let (parameters, finish) ← readParameters bytes next count
-    some (parameter :: parameters, finish)
+def readParameters (bytes : ByteArray) (pos count : Nat) : Option (List CandidateParameter × Nat) :=
+  readMany (readParameter bytes) count pos
 
 def readCandidate (bytes : ByteArray) (pos : Nat) : Option (Candidate × Nat) := do
   let (name, afterName) ← readString bytes pos
@@ -492,12 +488,8 @@ def readCandidate (bytes : ByteArray) (pos : Nat) : Option (Candidate × Nat) :=
   let (parameters, finish) ← readParameters bytes afterCount parameterCount
   some (⟨name, receiver, parameters⟩, finish)
 
-def readCandidates (bytes : ByteArray) (pos : Nat) : Nat → Option (List Candidate × Nat)
-  | 0 => some ([], pos)
-  | count + 1 => do
-    let (candidate, next) ← readCandidate bytes pos
-    let (candidates, finish) ← readCandidates bytes next count
-    some (candidate :: candidates, finish)
+def readCandidates (bytes : ByteArray) (pos count : Nat) : Option (List Candidate × Nat) :=
+  readMany (readCandidate bytes) count pos
 
 def parseInput (bytes : ByteArray) : Option (Option LibraryFacts × Query × List Candidate) := do
   let (hasLibraryEntry, afterEntry) ← readU64 bytes 0

@@ -74,10 +74,12 @@ private func runtimeTimeZoneOffset(milliseconds: Int, in timeZone: Foundation.Ti
     return timeZone.secondsFromGMT(for: timestamp) * 1_000
 }
 
-private func runtimeTimeZoneRawOffset(in timeZone: Foundation.TimeZone) -> Int {
-    let january = Date(timeIntervalSince1970: 1_578_096_000) // 2020-01-15T00:00:00Z
-    let july = Date(timeIntervalSince1970: 1_594_771_200) // 2020-07-15T00:00:00Z
-    return min(timeZone.secondsFromGMT(for: january), timeZone.secondsFromGMT(for: july)) * 1_000
+private func runtimeTimeZoneDaylightOffset(in timeZone: Foundation.TimeZone, at date: Date) -> Int {
+    Int(timeZone.daylightSavingTimeOffset(for: date) * 1_000)
+}
+
+private func runtimeTimeZoneRawOffset(in timeZone: Foundation.TimeZone, at date: Date) -> Int {
+    timeZone.secondsFromGMT(for: date) * 1_000 - runtimeTimeZoneDaylightOffset(in: timeZone, at: date)
 }
 
 private func runtimeDate(milliseconds: Int) -> Date {
@@ -85,11 +87,14 @@ private func runtimeDate(milliseconds: Int) -> Date {
 }
 
 private func runtimeEpochMilliseconds(_ date: Date) -> Int {
-    let milliseconds = date.timeIntervalSince1970 * 1_000
+    // java.util.Calendar has integral millisecond precision. Foundation Date
+    // round trips through Double seconds, so truncation can lose an exact
+    // millisecond (especially near the Unix epoch and before the epoch).
+    let milliseconds = (date.timeIntervalSince1970 * 1_000).rounded()
     guard milliseconds.isFinite, milliseconds >= Double(Int.min), milliseconds < Double(Int.max) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: Calendar time is outside the supported range")
     }
-    return Int(milliseconds.rounded(.towardZero))
+    return Int(milliseconds)
 }
 
 private func runtimeCalendarComponents(_ box: RuntimeCalendarBox) -> DateComponents {
@@ -114,9 +119,8 @@ private func runtimeCalendarField(_ field: Int, box: RuntimeCalendarBox) -> Int 
     case 12: return components.minute ?? 0
     case 13: return components.second ?? 0
     case 14: return ((components.nanosecond ?? 0) + 500_000) / 1_000_000
-    case 15: return runtimeTimeZoneRawOffset(in: box.calendar.timeZone)
-    case 16: return runtimeTimeZoneOffset(milliseconds: runtimeEpochMilliseconds(box.date), in: box.calendar.timeZone)
-            - runtimeTimeZoneRawOffset(in: box.calendar.timeZone)
+    case 15: return runtimeTimeZoneRawOffset(in: box.calendar.timeZone, at: box.date)
+    case 16: return runtimeTimeZoneDaylightOffset(in: box.calendar.timeZone, at: box.date)
     default:
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: Calendar.get received unsupported field \(field)")
     }
@@ -205,7 +209,9 @@ private func runtimeCalendarSetField(_ field: Int, value: Int, box: RuntimeCalen
         }
         box.pendingWeekFields[field] = value
     case 5: components.day = value
-    case 6: components.day = value
+    case 6:
+        components.month = 1
+        components.day = value
     case 9:
         let hour = components.hour ?? 0
         components.hour = (hour % 12) + value * 12
@@ -235,6 +241,23 @@ private func runtimeCalendarSetField(_ field: Int, value: Int, box: RuntimeCalen
     }
 }
 
+// Java Calendar's day-based additions preserve the intended local date and
+// wall time across offset transitions. For nonexistent wall dates (e.g. a
+// skipped civil day), keep the unadjusted target if offset correction would
+// leave the intended date, matching GregorianCalendar.add.
+private func runtimeCalendarAddWallTime(_ seconds: Double, box: RuntimeCalendarBox) {
+    guard seconds != 0 else { return }
+    let original = box.date
+    let timeZone = box.calendar.timeZone
+    let originalOffset = timeZone.secondsFromGMT(for: original)
+    let target = original.addingTimeInterval(seconds)
+    let correction = originalOffset - timeZone.secondsFromGMT(for: target)
+    let adjusted = target.addingTimeInterval(Double(correction))
+    let intendedDay = ((original.timeIntervalSince1970 + Double(originalOffset) + seconds) / 86_400).rounded(.down)
+    let adjustedDay = ((adjusted.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: adjusted))) / 86_400).rounded(.down)
+    box.date = intendedDay == adjustedDay ? adjusted : target
+}
+
 private func runtimeCalendarAddField(_ field: Int, amount: Int, box: RuntimeCalendarBox) {
     let component: Foundation.Calendar.Component
     switch field {
@@ -243,11 +266,20 @@ private func runtimeCalendarAddField(_ field: Int, amount: Int, box: RuntimeCale
     case 2: component = .month
     case 3: component = .weekOfYear
     case 4: component = .weekOfMonth
-    case 5, 6, 7, 8: component = .day
-    case 9, 10, 11: component = .hour
+    case 5, 6, 7: component = .day
+    case 8:
+        runtimeCalendarAddWallTime(Double(amount) * 604_800, box: box)
+        return
+    case 9:
+        runtimeCalendarAddWallTime(Double(amount) * 43_200, box: box)
+        return
+    case 10, 11: component = .hour
     case 12: component = .minute
     case 13: component = .second
-    case 14: component = .nanosecond
+    case 14:
+        // Calendar.MILLISECOND is an elapsed millisecond, not a nanosecond.
+        box.date = box.date.addingTimeInterval(Double(amount) / 1_000)
+        return
     default:
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: Calendar.add received unsupported field \(field)")
     }
@@ -261,19 +293,70 @@ public func __kk_time_zone_get_default() -> Int {
     registerRuntimeObject(RuntimeTimeZoneBox(.current), typeID: runtimeTimeZoneNominalTypeID)
 }
 
+// java.util.TimeZone accepts a case-sensitive GMT custom ID with one/two
+// hour digits, optional two minute digits (with or without a colon), and
+// normalizes it to GMT±HH:mm. Foundation's parser is not the Java grammar.
+private func runtimeJavaCustomTimeZone(_ id: String) -> RuntimeTimeZoneBox? {
+    let bytes = Array(id.utf8)
+    guard bytes.count >= 5, bytes.prefix(3).elementsEqual([0x47, 0x4D, 0x54]),
+          bytes[3] == 0x2B || bytes[3] == 0x2D else { return nil }
+    let parts = bytes.dropFirst(4).split(separator: 0x3A, omittingEmptySubsequences: false)
+    func decimal(_ digits: ArraySlice<UInt8>) -> Int? {
+        guard !digits.isEmpty, digits.allSatisfy({ (0x30 ... 0x39).contains($0) }) else { return nil }
+        return digits.reduce(0) { $0 * 10 + Int($1 - 0x30) }
+    }
+    let hours: Int
+    let minutes: Int
+    switch parts.count {
+    case 1:
+        let digits = parts[0]
+        guard (1 ... 4).contains(digits.count) else { return nil }
+        if digits.count <= 2 {
+            guard let parsed = decimal(digits) else { return nil }
+            hours = parsed
+            minutes = 0
+        } else {
+            guard let h = decimal(digits.dropLast(2)),
+                  let m = decimal(digits.suffix(2)) else { return nil }
+            hours = h
+            minutes = m
+        }
+    case 2:
+        guard (1 ... 2).contains(parts[0].count), parts[1].count == 2,
+              let h = decimal(parts[0]), let m = decimal(parts[1]) else { return nil }
+        hours = h
+        minutes = m
+    default:
+        return nil
+    }
+    guard hours <= 23, minutes <= 59 else { return nil }
+    let sign = bytes[3] == 0x2D ? -1 : 1
+    let seconds = sign * (hours * 3_600 + minutes * 60)
+    // Foundation limits fixed offsets to ±18h. Do not fabricate a time zone
+    // that Calendar would interpret incorrectly outside that range.
+    guard let zone = Foundation.TimeZone(secondsFromGMT: seconds) else { return nil }
+    let hourText = hours < 10 ? "0\(hours)" : "\(hours)"
+    let minuteText = minutes < 10 ? "0\(minutes)" : "\(minutes)"
+    let signText = sign < 0 ? "-" : "+"
+    return RuntimeTimeZoneBox(zone, identifier: "GMT\(signText)\(hourText):\(minuteText)")
+}
+
+private func runtimeJavaTimeZone(_ id: String) -> RuntimeTimeZoneBox {
+    let upper = id.uppercased()
+    if ["GMT+", "GMT-", "UTC+", "UTC-", "UT+", "UT-"].contains(where: { upper.hasPrefix($0) }) {
+        if let custom = runtimeJavaCustomTimeZone(id) { return custom }
+    } else if let timeZone = Foundation.TimeZone(identifier: id) {
+        return RuntimeTimeZoneBox(timeZone, identifier: id)
+    }
+    return RuntimeTimeZoneBox(Foundation.TimeZone(secondsFromGMT: 0)!)
+}
+
 @_cdecl("__kk_time_zone_get_time_zone")
 public func __kk_time_zone_get_time_zone(_ idRaw: Int) -> Int {
     guard let id = runtimeStringBox(fromRaw: idRaw)?.value else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_time_zone_get_time_zone received invalid String handle")
     }
-    if let timeZone = Foundation.TimeZone(identifier: id) {
-        return registerRuntimeObject(
-            RuntimeTimeZoneBox(timeZone, identifier: id),
-            typeID: runtimeTimeZoneNominalTypeID
-        )
-    }
-    let fallback = Foundation.TimeZone(secondsFromGMT: 0)!
-    return registerRuntimeObject(RuntimeTimeZoneBox(fallback), typeID: runtimeTimeZoneNominalTypeID)
+    return registerRuntimeObject(runtimeJavaTimeZone(id), typeID: runtimeTimeZoneNominalTypeID)
 }
 
 @_cdecl("__kk_time_zone_get_id")
@@ -285,7 +368,8 @@ public func __kk_time_zone_get_id(_ timeZoneRaw: Int) -> Int {
 
 @_cdecl("__kk_time_zone_get_raw_offset")
 public func __kk_time_zone_get_raw_offset(_ timeZoneRaw: Int) -> Int {
-    runtimeTimeZoneRawOffset(in: requiredRuntimeTimeZone(timeZoneRaw, symbol: "__kk_time_zone_get_raw_offset").timeZone)
+    let timeZone = requiredRuntimeTimeZone(timeZoneRaw, symbol: "__kk_time_zone_get_raw_offset").timeZone
+    return runtimeTimeZoneRawOffset(in: timeZone, at: Date())
 }
 
 @_cdecl("__kk_time_zone_get_offset")
@@ -322,9 +406,28 @@ public func __kk_calendar_create(_ timeZoneRaw: Int) -> Int {
     var calendar = Foundation.Calendar(identifier: .gregorian)
     calendar.locale = runtimeDefaultFoundationLocale()
     calendar.timeZone = timeZoneBox.timeZone
-    let box = RuntimeCalendarBox(calendar: calendar, timeZoneIdentifier: timeZoneBox.identifier)
+    // Java Calendar starts at System.currentTimeMillis(), not a fractional
+    // Foundation timestamp. Floor the current clock once before storing it.
+    let nowMillis = Int((Date().timeIntervalSince1970 * 1_000).rounded(.down))
+    let box = RuntimeCalendarBox(calendar: calendar, date: runtimeDate(milliseconds: nowMillis),
+                                 timeZoneIdentifier: timeZoneBox.identifier)
     runtimeCalendarMaterializeWeekFields(box)
     return registerRuntimeObject(box, typeID: runtimeCalendarNominalTypeID)
+}
+
+// GregorianCalendar resolves an ambiguous wall-clock time to the later
+// occurrence. Foundation date(from:) may return the earlier occurrence,
+// including non-hour transitions. Only shift if the same local time exists
+// on the other side of the next backwards offset transition.
+private func runtimeCalendarLaterRepeatedTime(_ date: Date, in zone: Foundation.TimeZone) -> Date {
+    guard let transition = zone.nextDaylightSavingTimeTransition(after: date) else { return date }
+    let beforeOffset = zone.secondsFromGMT(for: date)
+    let afterOffset = zone.secondsFromGMT(for: transition)
+    let difference = beforeOffset - afterOffset
+    guard difference > 0 else { return date }
+    let later = date.addingTimeInterval(Double(difference))
+    guard later >= transition, zone.secondsFromGMT(for: later) == afterOffset else { return date }
+    return later
 }
 
 /// Atomically builds a calendar for explicit wall-clock fields so intermediate
@@ -357,7 +460,9 @@ public func __kk_calendar_create_fields(
     components.minute = minute
     components.second = second
     components.nanosecond = 0
-    let date = calendar.date(from: components) ?? Date(timeIntervalSince1970: 0)
+    let date = calendar.date(from: components).map {
+        runtimeCalendarLaterRepeatedTime($0, in: calendar.timeZone)
+    } ?? Date(timeIntervalSince1970: 0)
     let box = RuntimeCalendarBox(calendar: calendar, date: date, timeZoneIdentifier: timeZoneBox.identifier)
     runtimeCalendarMaterializeWeekFields(box)
     return registerRuntimeObject(box, typeID: runtimeCalendarNominalTypeID)
@@ -581,7 +686,12 @@ private func runtimeCalendarActualMaximum(_ field: Int, box: RuntimeCalendarBox)
     case 6:
         return runtimeCalendarRangeMaximum(.day, in: .year, field: field, box: box)
     case 8:
-        return runtimeCalendarRangeMaximum(.weekdayOrdinal, in: .month, field: field, box: box)
+        // The maximum is the number of occurrences of the current weekday,
+        // not the largest ordinal reached by any weekday in this month.
+        let components = runtimeCalendarComponents(box)
+        let lastDay = runtimeCalendarRangeMaximum(.day, in: .month, field: 5, box: box)
+        let day = components.day ?? 1
+        return (components.weekdayOrdinal ?? 1) + (lastDay - day) / 7
     case 0, 7, 9, 10, 11, 12, 13, 14, 15, 16:
         return runtimeCalendarFieldBound(
             runtimeCalendarFieldMaxValues, field,

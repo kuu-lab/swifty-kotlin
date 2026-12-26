@@ -44,6 +44,22 @@ extension CallTypeChecker {
         func notShadowedBySource(_ candidate: SymbolID) -> Bool {
             !ctx.isImportedSymbolShadowedBySource(candidate)
         }
+        func recordDeferredConstraints(callSiteReceiver: TypeID, declaredReceiver: TypeID) {
+            if let constraints = deferredBuilderReceiverConstraints(
+                callSiteReceiver: callSiteReceiver,
+                declaredReceiver: declaredReceiver,
+                ctx: ctx
+            ) {
+                ctx.builderInference?.constraints.append(contentsOf: constraints)
+            }
+        }
+        func recordDeferredConstraints(for candidates: [SymbolID], callSiteReceiver: TypeID) {
+            guard candidates.count == 1,
+                  let candidate = candidates.first,
+                  let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType
+            else { return }
+            recordDeferredConstraints(callSiteReceiver: callSiteReceiver, declaredReceiver: receiver)
+        }
         func receiverMatches(_ candidate: SymbolID) -> Bool {
             guard notShadowedBySource(candidate),
                   let symbol = ctx.cachedSymbol(candidate),
@@ -68,17 +84,7 @@ extension CallTypeChecker {
                     && callShapeMatches?(candidate) != false
             })
             if !localFunctionCandidates.isEmpty {
-                if localFunctionCandidates.count == 1,
-                   let candidate = localFunctionCandidates.first,
-                   let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
-                   let constraints = deferredBuilderReceiverConstraints(
-                       callSiteReceiver: nonNullReceiverForScope,
-                       declaredReceiver: receiver,
-                       ctx: ctx
-                   )
-                {
-                    ctx.builderInference?.constraints.append(contentsOf: constraints)
-                }
+                recordDeferredConstraints(for: localFunctionCandidates, callSiteReceiver: nonNullReceiverForScope)
                 return localFunctionCandidates
             }
         }
@@ -91,13 +97,7 @@ extension CallTypeChecker {
                callSiteReceiver: memberLookupType, declaredReceiver: receiver, ctx: ctx
            )
         {
-            if let constraints = deferredBuilderReceiverConstraints(
-                callSiteReceiver: memberLookupType,
-                declaredReceiver: receiver,
-                ctx: ctx
-            ) {
-                ctx.builderInference?.constraints.append(contentsOf: constraints)
-            }
+            recordDeferredConstraints(callSiteReceiver: memberLookupType, declaredReceiver: receiver)
             return [local.symbol]
         }
         var scopeCandidates = ctx.valueScopeLookup(calleeName, matching: receiverMatches).matches
@@ -146,7 +146,11 @@ extension CallTypeChecker {
         )
         if !requiresInfix, !arrayConversionSourceCandidates.isEmpty {
             scopeCandidates = arrayConversionSourceCandidates
-        } else if !requiresInfix, !primitiveArraySourceCandidates.isEmpty {
+        } else if !requiresInfix, !primitiveArraySourceCandidates.isEmpty,
+                  !(callShapeMatches.map { scopeCandidates.contains(where: $0) } ?? false)
+        {
+            // Keep a scoped candidate that already matches the ordinary call
+            // shape instead of replacing its tier with the registry.
             scopeCandidates = primitiveArraySourceCandidates
         }
         if scopeCandidates.isEmpty, !requiresScopedBitwiseExtension {
@@ -341,17 +345,7 @@ extension CallTypeChecker {
                     && (!requiresInfix || sema.symbols.symbol($0)?.flags.contains(.infixFunction) == true)
             }
         }
-        if scopeCandidates.count == 1,
-           let candidate = scopeCandidates.first,
-           let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
-           let constraints = deferredBuilderReceiverConstraints(
-               callSiteReceiver: nonNullReceiverForScope,
-               declaredReceiver: receiver,
-               ctx: ctx
-           )
-        {
-            ctx.builderInference?.constraints.append(contentsOf: constraints)
-        }
+        recordDeferredConstraints(for: scopeCandidates, callSiteReceiver: nonNullReceiverForScope)
         return shadowFilteredExtensionCandidates(scopeCandidates, sema: sema)
     }
 
