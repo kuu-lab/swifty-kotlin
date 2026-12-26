@@ -346,8 +346,8 @@ public extension RuntimeABISpec {
         collectionSortedABI.th("__kk_sorted_map_higher_key", "mapRaw key outThrown"),
         collectionSortedABI.th("__kk_sorted_map_first_entry", "mapRaw outThrown"),
         collectionSortedABI.th("__kk_sorted_map_last_entry", "mapRaw outThrown"),
-        collectionSortedABI.th("__kk_sorted_map_poll_first_entry", "mapRaw"),
-        collectionSortedABI.th("__kk_sorted_map_poll_last_entry", "mapRaw"),
+        collectionSortedABI.th("__kk_sorted_map_poll_first_entry", "mapRaw outThrown"),
+        collectionSortedABI.th("__kk_sorted_map_poll_last_entry", "mapRaw outThrown"),
         collectionSortedABI.nt("__kk_sorted_map_descending", "mapRaw"),
         collectionSortedABI.nt("__kk_sorted_map_descending_key_set", "mapRaw"),
     ]

@@ -106,6 +106,8 @@ extension WasmRuntimeHelpers {
             return .ctor(fqName: "java.sql.SQLException", messageArg: 0, causeArg: nil)
         case "$__kk_wasm_io_exception_new_message":
             return .ctor(fqName: "kotlinx.io.IOException", messageArg: 0, causeArg: nil)
+        case "$__kk_wasm_malformed_input_exception_new_message":
+            return .ctor(fqName: "java.nio.charset.MalformedInputException", messageArg: 0, causeArg: nil)
         case "__kk_throwable_message", "__kkThrowableMessage": return .message
         case "__kk_throwable_setMessage", "__kkThrowableSetMessage": return .setMessage
         case "__kk_throwable_cause", "__kkThrowableCause": return .cause
@@ -183,6 +185,11 @@ extension WasmRuntimeHelpers {
                 ("kotlinx.io.IOException", "java.io.IOException"),
                 ("java.io.IOException", "kotlin.Exception"),
             ] : []
+            let codingEdges = fqName == "java.nio.charset.MalformedInputException" ? [
+                ("java.nio.charset.MalformedInputException", "java.nio.charset.CharacterCodingException"),
+                ("java.nio.charset.CharacterCodingException", "kotlin.text.CharacterCodingException"),
+                ("kotlin.text.CharacterCodingException", "kotlin.Exception"),
+            ] : []
             let platformEdges: [(String, String)]
             switch fqName {
             case "java.lang.ArrayStoreException":
@@ -192,7 +199,7 @@ extension WasmRuntimeHelpers {
             default:
                 platformEdges = []
             }
-            for (child, parent) in throwableHierarchyEdges + ioEdges + platformEdges {
+            for (child, parent) in throwableHierarchyEdges + ioEdges + codingEdges + platformEdges {
                 code.i64Const(stableNominalTypeID(child))
                 code.i64Const(stableNominalTypeID(parent))
                 code.call(edgeHelper)

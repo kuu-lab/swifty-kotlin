@@ -1,6 +1,8 @@
 @testable import CompilerCore
-@testable import CompilerTestSupport
+import Foundation
+import TestStdlibCache
 import Testing
+@testable import CompilerTestSupport
 
 @Suite
 struct OrdinaryLambdaReturnTypeLeanTests {
@@ -154,3 +156,69 @@ struct InferredFunctionReturnLeanTests {
     }
 }
 #endif
+
+@Suite
+struct CallableReferenceUnitCoercionTests {
+    @Test
+    func boundBooleanReferenceCoercesInsideGenericReceiverLambda() throws {
+        let source = """
+        class StringSink {
+            fun add(value: String): Boolean = true
+        }
+
+        fun <T> T.apply2(block: T.() -> Unit): T {
+            block()
+            return this
+        }
+
+        fun use(sink: StringSink): String = "oak".apply2(sink::add)
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        let errors = ctx.errorDiagnostics
+        #expect(errors.isEmpty, "A bound Boolean reference should adapt to a Unit block: \(errors)")
+    }
+
+    @Test
+    func boundBooleanReferenceCoercesToConcreteUnitFunctionType() throws {
+        let source = """
+        class StringSink {
+            fun add(value: String): Boolean = true
+        }
+
+        fun consume(block: String.() -> Unit) {}
+        fun use(sink: StringSink) { consume(sink::add) }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError)
+    }
+
+    @Test
+    func storedBooleanFunctionValueDoesNotCoerceToUnit() throws {
+        let source = """
+        fun consume(block: (String) -> Unit) {}
+        fun returnsBoolean(value: String): Boolean = true
+
+        fun use() {
+            val callback: (String) -> Boolean = ::returnsBoolean
+            consume(callback)
+        }
+        """
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+        #expect(ctx.diagnostics.hasError)
+    }
+
+    @Test
+    func storedCallableReferenceValueDoesNotCoerceToUnit() throws {
+        let source = """
+        fun consume(block: String.() -> Unit) {}
+        fun returnsBoolean(value: String): Boolean = true
+
+        fun use() {
+            val callback = ::returnsBoolean
+            consume(callback)
+        }
+        """
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+        #expect(ctx.diagnostics.hasError)
+    }
+}
