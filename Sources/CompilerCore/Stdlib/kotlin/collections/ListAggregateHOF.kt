@@ -38,20 +38,20 @@ public inline fun <T> List<T>.reduceOrNull(operation: (T, T) -> T): T? =
 public inline fun <T> List<T>.reduceIndexedOrNull(operation: (Int, T, T) -> T): T? =
     (this as Iterable<T>).reduceIndexedOrNull(operation)
 
-public inline fun <T> List<T>.reduceRight(operation: (T, T) -> T): T {
+public inline fun <S, T : S> List<T>.reduceRight(operation: (T, S) -> S): S {
     val iterator = listIterator(size)
     if (!iterator.hasPrevious()) throw UnsupportedOperationException("Empty list can't be reduced.")
-    var accumulator = iterator.previous()
+    var accumulator: S = iterator.previous()
     while (iterator.hasPrevious()) {
         accumulator = operation(iterator.previous(), accumulator)
     }
     return accumulator
 }
 
-public inline fun <T> List<T>.reduceRightIndexed(operation: (Int, T, T) -> T): T {
+public inline fun <S, T : S> List<T>.reduceRightIndexed(operation: (Int, T, S) -> S): S {
     val iterator = listIterator(size)
     if (!iterator.hasPrevious()) throw UnsupportedOperationException("Empty list can't be reduced.")
-    var accumulator = iterator.previous()
+    var accumulator: S = iterator.previous()
     while (iterator.hasPrevious()) {
         val index = iterator.previousIndex()
         accumulator = operation(index, iterator.previous(), accumulator)
@@ -59,20 +59,20 @@ public inline fun <T> List<T>.reduceRightIndexed(operation: (Int, T, T) -> T): T
     return accumulator
 }
 
-public inline fun <T> List<T>.reduceRightOrNull(operation: (T, T) -> T): T? {
+public inline fun <S, T : S> List<T>.reduceRightOrNull(operation: (T, S) -> S): S? {
     val iterator = listIterator(size)
     if (!iterator.hasPrevious()) return null
-    var accumulator = iterator.previous()
+    var accumulator: S = iterator.previous()
     while (iterator.hasPrevious()) {
         accumulator = operation(iterator.previous(), accumulator)
     }
     return accumulator
 }
 
-public inline fun <T> List<T>.reduceRightIndexedOrNull(operation: (Int, T, T) -> T): T? {
+public inline fun <S, T : S> List<T>.reduceRightIndexedOrNull(operation: (Int, T, S) -> S): S? {
     val iterator = listIterator(size)
     if (!iterator.hasPrevious()) return null
-    var accumulator = iterator.previous()
+    var accumulator: S = iterator.previous()
     while (iterator.hasPrevious()) {
         val index = iterator.previousIndex()
         accumulator = operation(index, iterator.previous(), accumulator)
