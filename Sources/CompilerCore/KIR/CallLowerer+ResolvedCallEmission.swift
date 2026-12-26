@@ -986,16 +986,22 @@ extension CallLowerer {
             instructions.append(.copy(from: finalArgIDs[0], to: result))
             return result
         }
-        // A declared floating-point addition still needs the same operand
+        // A declared floating-point operator still needs the same operand
         // promotion as its binary syntax before calling the primitive ABI.
         if let chosen,
            sema.symbols.symbol(chosen)?.flags.contains(.compilerDefinedMember) == true,
            let linkName = sema.symbols.externalLinkName(for: chosen),
-           linkName == "kk_op_fadd" || linkName == "kk_op_dadd",
            finalArgIDs.count == 2
         {
-            instructions.append(.binary(op: .add, lhs: finalArgIDs[0], rhs: finalArgIDs[1], result: result))
-            return result
+            let operation: KIRBinaryOp? = switch linkName {
+            case "kk_op_fadd", "kk_op_dadd": .add
+            case "kk_op_fsub", "kk_op_dsub": .subtract
+            default: nil
+            }
+            if let operation {
+                instructions.append(.binary(op: operation, lhs: finalArgIDs[0], rhs: finalArgIDs[1], result: result))
+                return result
+            }
         }
         let defaultStubOwner = chosen.map { driver.callSupportLowerer.defaultStubOwnerSymbol(for: $0, sema: sema, callBinding: callBinding) }
         if callNormalized.hasOmittedDefaultArguments,
