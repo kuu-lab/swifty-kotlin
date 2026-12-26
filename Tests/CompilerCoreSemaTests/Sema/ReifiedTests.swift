@@ -6,6 +6,37 @@ import Testing
 
 @Suite(.serialized)
 struct ReifiedCallableReferenceTests {
+    @Test
+    func erasedTypeParametersCannotSupplyReifiedCallArguments() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.typeOf
+        import kotlin.reflect.typeOf as reflected
+        inline fun <reified T> token(): Boolean = true
+        inline fun <reified T> inferredToken(value: T): Boolean = true
+        inline fun <reified T> Any.extensionToken(): Boolean = true
+        class Holder { inline fun <reified T> memberToken(): Boolean = true }
+
+        fun <T> bare() = token<T>()
+        fun <T> member(value: Holder) = value.memberToken<T>()
+        fun <T> extensionCall(value: Any) = value.extensionToken<T>()
+        fun <T> qualified() = kotlin.reflect.typeOf<T>()
+        fun <T> aliased() = reflected<T>()
+        fun <T : CharSequence> nullableErased() = typeOf<T?>()
+        fun <T> inferredErased(value: T) = inferredToken(value)
+        fun <T : CharSequence> inferredBounded(value: T) = inferredToken(value)
+
+        inline fun <reified T : CharSequence> forwarded() = token<T?>()
+        fun concrete() = token<String>()
+        fun <T> nested() = typeOf<List<T>>()
+        fun <T> ordinary(value: T): T = value
+        fun <T> inferred(value: T): T = ordinary(value)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-REIFIED", atLeast: true)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.map(\.code) == Array(repeating: "KSWIFTK-SEMA-REIFIED", count: 8))
+        #expect(ctx.errorDiagnostics.allSatisfy {
+            $0.message.contains("Cannot use 'T' as reified type parameter.")
+        })
+    }
+
     private var repository: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()

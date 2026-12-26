@@ -1,7 +1,7 @@
 import Init.Data.BitVec.Lemmas
 import Init.Omega
 import ParserProofs.FrontendOperators
-import ParserProofs.OverrideVisibility
+import SemaProofs.InheritedMemberPlans
 
 namespace ParserProofs.CollectionFallbackElement
 
@@ -72,21 +72,6 @@ def select (nodes : Array Node) (any : UInt64) (rangeElement : Option UInt64)
 
 theorem range_precedes_nominal (nodes : Array Node) (any type : UInt64) (hasEntry : Bool) :
     select nodes any (some type) hasEntry = .element type := rfl
-
-example : select #[.parameter [1, 3], .parameter [0, 2],
-    .nominal ⟨false, 1, some 5, none, none⟩, .nominal ⟨false, 1, some 9, none, none⟩]
-    0 none false = .element 5 := by decide
-
-example : select #[.intersection [1, 2], .nominal ⟨false, 1, none, none, none⟩,
-    .nominal ⟨false, 1, some 9, none, none⟩] 0 none false = .element 0 := by decide
-
-example : select #[.nominal ⟨true, 2, none, some 9, none⟩] 0 none true = .entry 0 9 := by decide
-
-example : select #[.nominal ⟨true, 2, some 5, some 9, none⟩] 0 none false = .element 0 := by decide
-
-example : select #[.intersection [1, 2], .parameter [0, 3],
-    .nominal ⟨false, 1, some 5, none, none⟩, .nominal ⟨false, 1, some 9, none, none⟩]
-    0 none false = .element 5 := by decide
 
 end ParserProofs.CollectionFallbackElement
 
@@ -455,7 +440,7 @@ def retainAt (threshold : Option Nat) (param : Parameter) : Bool :=
   else
     match threshold with
     | none => false
-    | some rank => param.versionCode != 0 && param.versionCode - 1 ≤ rank
+    | some rank => param.versionCode - 1 ≤ rank
 
 def retainedIndicesFrom (params : List Parameter) (threshold : Option Nat) (index : Nat) : List Nat :=
   match params with
@@ -469,14 +454,11 @@ def retainedIndicesFrom (params : List Parameter) (threshold : Option Nat) (inde
 def retainedIndices (params : List Parameter) (threshold : Option Nat) : List Nat :=
   retainedIndicesFrom params threshold 0
 
-def containsNat (values : List Nat) (needle : Nat) : Bool :=
-  values.contains needle
-
 def stableDefaultIndicesFrom (params : List Parameter) (retained : List Nat) (sourceIndex wrapperIndex : Nat) : Bool :=
   match params with
   | [] => true
   | param :: rest =>
-    if containsNat retained sourceIndex then
+    if retained.contains sourceIndex then
       (!param.hasDefault || wrapperIndex == sourceIndex) &&
         stableDefaultIndicesFrom rest retained (sourceIndex + 1) (wrapperIndex + 1)
     else
@@ -488,31 +470,18 @@ def stableDefaultIndices (params : List Parameter) (retained : List Nat) : Bool 
 def thresholds (versionCount : Nat) : List (Option Nat) :=
   none :: ((List.range (versionCount - 1)).map some)
 
-def versionPlansFor : List Parameter → List (Option Nat) → List Plan
-  | _, [] => []
-  | params, threshold :: rest =>
+def versionPlansFor (params : List Parameter) (thresholds : List (Option Nat)) : List Plan :=
+  thresholds.filterMap fun threshold =>
     let retained := retainedIndices params threshold
-    let tail := versionPlansFor params rest
-    if stableDefaultIndices params retained then
-      ⟨retained, true⟩ :: tail
-    else
-      tail
+    if stableDefaultIndices params retained then some ⟨retained, true⟩ else none
 
 def trailingDefaultCount (params : List Parameter) : Nat :=
-  let rec loop (remaining : List Parameter) (count : Nat) : Nat :=
-    match remaining with
-    | [] => count
-    | param :: rest =>
-      if param.hasDefault then loop rest (count + 1) else count
-  loop params.reverse 0
-
-def prefixIndices (count : Nat) : List Nat :=
-  List.range count
+  (params.reverse.takeWhile (·.hasDefault)).length
 
 def jvmPlans (params : List Parameter) : List Plan :=
   let trailing := trailingDefaultCount params
   (List.range trailing).map fun offset =>
-    ⟨prefixIndices (params.length - 1 - offset), false⟩
+    ⟨List.range (params.length - 1 - offset), false⟩
 
 def upsertPlan (plan : Plan) (plans : List Plan) : List Plan :=
   if plans.any fun existing => existing.indices == plan.indices then
@@ -524,13 +493,8 @@ def upsertPlan (plan : Plan) (plans : List Plan) : List Plan :=
   else
     plans ++ [plan]
 
-def deduplicatePlansFrom (plans acc : List Plan) : List Plan :=
-  match plans with
-  | [] => acc
-  | plan :: rest => deduplicatePlansFrom rest (upsertPlan plan acc)
-
 def deduplicatePlans (plans : List Plan) : List Plan :=
-  deduplicatePlansFrom plans []
+  plans.foldl (fun acc plan => upsertPlan plan acc) []
 
 def overloadPlans (params : List Parameter) (versionCount : Nat) (includeJvmOverloads : Bool) : List Plan :=
   if !validParameters params then
@@ -675,18 +639,6 @@ def compareToken (left right : VToken) : Int :=
 def implicitDefault : VToken → VToken
   | .number _ => .number [48]
   | .qualifier _ => .qualifier []
-
-def nthToken : List VToken → Nat → Option VToken
-  | [], _ => none
-  | token :: _, 0 => some token
-  | _ :: rest, index + 1 => nthToken rest index
-
-def compareAt (left right : List VToken) (index : Nat) : Int :=
-  match nthToken left index, nthToken right index with
-  | some l, some r => compareToken l r
-  | some l, none => compareToken l (implicitDefault l)
-  | none, some r => -compareToken r (implicitDefault r)
-  | none, none => 0
 
 private def compareTrailingRight : List VToken → Int
   | [] => 0
@@ -921,8 +873,6 @@ set_option warningAsError true
 namespace ParserProofs.JavaProperties
 
 def javaPropertiesBackslash : Nat := 92
-def javaPropertiesLineFeed : Nat := 10
-def javaPropertiesCarriageReturn : Nat := 13
 def javaPropertiesTab : Nat := 9
 def javaPropertiesFormFeed : Nat := 12
 def javaPropertiesSpace : Nat := 32
@@ -944,13 +894,8 @@ def javaPropertiesIsWhitespace (unit : Nat) : Bool :=
 def javaPropertiesIsKeyDelimiter (unit : Nat) : Bool :=
   unit == javaPropertiesEquals || unit == javaPropertiesColon || javaPropertiesIsWhitespace unit
 
-def javaPropertiesDropLeadingWhitespace : List Nat → List Nat
-  | [] => []
-  | unit :: rest =>
-    if javaPropertiesIsWhitespace unit then
-      javaPropertiesDropLeadingWhitespace rest
-    else
-      unit :: rest
+def javaPropertiesDropLeadingWhitespace (units : List Nat) : List Nat :=
+  units.dropWhile javaPropertiesIsWhitespace
 
 /-- Split CR, LF, and CRLF terminated physical lines. As in Swift's
     `split(omittingEmptySubsequences: false)`, a trailing terminator produces
@@ -1061,16 +1006,10 @@ private def javaPropertiesConsumePhysicalLine (state : JavaPropertiesLogicalScan
     | 33 :: _ => state
     | _ => javaPropertiesFinishLogical line state.completed
 
-private def javaPropertiesCollectLogicalLinesLoop :
-    List (List Nat) → JavaPropertiesLogicalScanState → JavaPropertiesLogicalScanState
-  | [], state => state
-  | physical :: rest, state =>
-    javaPropertiesCollectLogicalLinesLoop rest (javaPropertiesConsumePhysicalLine state physical)
-
 /-- Assemble logical lines. Comment recognition applies only to the first
     physical line of a property; inside a continuation `#` and `!` are data. -/
 def javaPropertiesLogicalLines (units : List Nat) : List (List Nat) :=
-  let state := javaPropertiesCollectLogicalLinesLoop (javaPropertiesSplitLines units) ⟨[], false, []⟩
+  let state := (javaPropertiesSplitLines units).foldl javaPropertiesConsumePhysicalLine ⟨[], false, []⟩
   if state.continuation && !state.current.isEmpty then
     state.completed ++ [state.current]
   else

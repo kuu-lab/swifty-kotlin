@@ -1,0 +1,72 @@
+//@ file PrimitiveArraySliceAndAccess Int Long Byte Short Char Boolean Float Double
+//@ header
+package kotlin.collections
+
+import kotlin.random.Random
+
+//@ body
+public fun {{T}}Array.take(n: Int): List<{{T}}> = asList().take(n)
+
+public fun {{T}}Array.takeLast(n: Int): List<{{T}}> = asList().takeLast(n)
+
+public fun {{T}}Array.drop(n: Int): List<{{T}}> = asList().drop(n)
+
+public fun {{T}}Array.dropLast(n: Int): List<{{T}}> = asList().dropLast(n)
+
+public fun {{T}}Array.slice(indices: IntRange): List<{{T}}> {
+    if (indices.isEmpty()) return emptyList()
+    return copyOfRange(indices.start, indices.endInclusive + 1).asList()
+}
+
+public fun {{T}}Array.slice(indices: Iterable<Int>): List<{{T}}> = asList().slice(indices)
+
+public fun {{T}}Array.elementAtOrNull(index: Int): {{T}}? =
+    if (index >= 0 && index < size) this[index] else null
+
+public fun {{T}}Array.elementAt(index: Int): {{T}} = this[index]
+
+//@ only Float Double
+public fun {{T}}Array.indexOf(element: {{T}}): Int {
+    var index = 0
+    while (index < size) {
+        if (this[index] == element) return index
+        index++
+    }
+    return -1
+}
+//@ else
+public fun {{T}}Array.indexOf(element: {{T}}): Int = asList().indexOf(element)
+
+public fun {{T}}Array.lastIndexOf(element: {{T}}): Int = asList().lastIndexOf(element)
+//@ end
+
+public inline fun {{T}}Array.indexOfFirst(predicate: ({{T}}) -> Boolean): Int =
+    asList().indexOfFirst(predicate)
+
+public inline fun {{T}}Array.indexOfLast(predicate: ({{T}}) -> Boolean): Int =
+    asList().indexOfLast(predicate)
+
+public fun {{T}}Array.fill(element: {{T}}, fromIndex: Int = 0, toIndex: Int = size) {
+    if (fromIndex > toIndex) throw IllegalArgumentException("fromIndex($fromIndex) > toIndex($toIndex)")
+    if (fromIndex < 0) throw ArrayIndexOutOfBoundsException("Array index out of range: $fromIndex")
+    if (toIndex > size) throw ArrayIndexOutOfBoundsException("Array index out of range: $toIndex")
+    var index = fromIndex
+    while (index < toIndex) {
+        this[index] = element
+        index++
+    }
+}
+
+public fun {{T}}Array.random(): {{T}} = random(Random.Default)
+
+public fun {{T}}Array.random(random: Random): {{T}} {
+    if (size == 0) throw NoSuchElementException("Array is empty.")
+    return this[random.nextInt(size)]
+}
+
+public fun {{T}}Array.randomOrNull(): {{T}}? = randomOrNull(Random.Default)
+
+public fun {{T}}Array.randomOrNull(random: Random): {{T}}? {
+    if (size == 0) return null
+    return this[random.nextInt(size)]
+}

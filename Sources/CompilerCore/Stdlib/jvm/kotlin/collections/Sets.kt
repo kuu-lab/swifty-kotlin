@@ -63,12 +63,6 @@ public operator fun <T> Set<T>.minus(element: T): Set<T> {
 public operator fun <T> Set<T>.minus(elements: Iterable<T>): Set<T> {
     val removed = if (elements is Collection<*>) elements as Collection<T> else elements.toList()
     if (removed.isEmpty()) return this.toSet()
-    if (removed is Set<*>) {
-        val membership = removed as Set<T>
-        val result = __jvmCopySet(this)
-        __jvmRemoveAllCollection(result, membership)
-        return result
-    }
     val result = __jvmCopySet(this)
     __jvmRemoveAllCollection(result, removed)
     return result

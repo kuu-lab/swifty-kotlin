@@ -17,7 +17,7 @@ import Testing
 //               kk_future_is_ready / kk_future_getState (STDLIB-NATIVE-CONCURRENT-ABI-002)
 //   - TransferMode: kk_transfer_object (STDLIB-NATIVE-CONCURRENT-ABI-003)
 //   - Worker.executeAfter: kk_worker_execute_after (STDLIB-NATIVE-CONCURRENT-ABI-005)
-//   - freeze() / isFrozen: kk_freeze_object / kk_is_frozen
+//   - freeze() / isFrozen: runtimeFreezeObject / kk_is_frozen
 //   - AtomicInt (legacy kotlin.native.concurrent.AtomicInt / unified kotlin.concurrent.AtomicInt):
 //             compareAndSet semantics — already tested in isolation via AtomicInt cdecl wrappers
 //   - AtomicLong: compareAndSet semantics — ditto
@@ -129,6 +129,56 @@ struct RuntimeWorkerTests {
         }
     }
 
+    @Test func workerQueueModesPreserveAdmissionTimingAndCurrentWorker() {
+        final class Probe: @unchecked Sendable {
+            private let lock = NSLock()
+            private var records: [(Int?, UInt64)] = []
+
+            func append() {
+                lock.lock()
+                defer { lock.unlock() }
+                records.append((RuntimeWorkerBox.currentWorkerHandle(), DispatchTime.now().uptimeNanoseconds))
+            }
+
+            func snapshot() -> [(Int?, UInt64)] {
+                lock.lock()
+                defer { lock.unlock() }
+                return records
+            }
+        }
+
+        let worker = RuntimeWorkerBox(name: "queue-modes")
+        defer { worker.requestTermination(processScheduled: true) }
+        let expected = Int(bitPattern: Unmanaged.passUnretained(worker).toOpaque())
+        let probe = Probe()
+        let immediateDone = DispatchSemaphore(value: 0)
+        let delayedDone = DispatchSemaphore(value: 0)
+        #expect(worker.execute {
+            probe.append()
+            immediateDone.signal()
+        })
+        let deadline = DispatchTime.now() + .milliseconds(25)
+        #expect(worker.executeAfter(deadline: deadline) {
+            probe.append()
+            delayedDone.signal()
+        })
+        #expect(immediateDone.wait(timeout: .now() + .seconds(5)) == .success)
+        #expect(delayedDone.wait(timeout: .now() + .seconds(5)) == .success)
+        _ = worker.processQueue()
+        #expect(!worker.processQueue())
+        let records = probe.snapshot()
+        #expect(records.count == 2)
+        if records.count == 2 {
+            #expect(records[0].0 == expected && records[1].0 == expected)
+            #expect(records[0].1 <= records[1].1)
+            #expect(records[1].1 >= deadline.uptimeNanoseconds)
+        }
+        worker.requestTermination(processScheduled: true)
+        #expect(!worker.execute { probe.append() })
+        #expect(!worker.executeAfter(deadline: .now()) { probe.append() })
+        #expect(probe.snapshot().count == 2)
+    }
+
     @Test func workerExecuteDeclinedAfterTermination() {
         let workerHandle = kk_worker_new(0)
         _ = kk_worker_request_termination(workerHandle, 1)
@@ -156,7 +206,7 @@ struct RuntimeFreezeTests {
 
     @Test func freezeObjectReturnsSameHandle() {
         let handle = makeRawHandleForFreezeTest()
-        let result = kk_freeze_object(handle)
+        let result = runtimeFreezeObject(handle)
         #expect(result == handle)
     }
 
@@ -167,14 +217,14 @@ struct RuntimeFreezeTests {
 
     @Test func freezeIsIdempotent() {
         let handle = makeRawHandleForFreezeTest()
-        kk_freeze_object(handle)
-        kk_freeze_object(handle) // second call must not crash
+        runtimeFreezeObject(handle)
+        runtimeFreezeObject(handle) // second call must not crash
         #expect(kk_is_frozen(handle) == 1)
     }
 
     @Test func freezeNullHandleIsNoOp() {
         // freeze(0) must not crash.
-        let result = kk_freeze_object(0)
+        let result = runtimeFreezeObject(0)
         #expect(result == 0)
     }
 
@@ -185,7 +235,7 @@ struct RuntimeFreezeTests {
     @Test func distinctObjectsHaveIndependentFreezeState() {
         let handleA = makeRawHandleForFreezeTest()
         let handleB = makeRawHandleForFreezeTest()
-        kk_freeze_object(handleA)
+        runtimeFreezeObject(handleA)
         #expect(kk_is_frozen(handleA) == 1)
         #expect(kk_is_frozen(handleB) == 0,
                 "Freezing object A must not affect object B")

@@ -52,3 +52,35 @@ struct TestStdlibCompilerIdentityTests {
     }
 }
 #endif
+
+#if !canImport(Darwin)
+@testable import CompilerBackend
+import Testing
+#endif
+
+@Suite
+struct TestStdlibCompilerIdentityFramingTests {
+    @Test
+    func fingerprintsLengthPrefixedUTF8AndRelevantEnvironmentOnly() {
+        var environment = [
+            "KSWIFTK_CUSTOM": "é漢字\0",
+            "SDKROOT": "/sdk:🚄",
+            "LD_PRELOAD": "",
+            "KSWIFTK_Z": "e\u{301}",
+            "KSWIFTK_STDLIB_JOBS": "4",
+            "KSWIFTK_DAEMON_SOCKET": "ignored",
+            "UNRELATED": "ignored",
+        ]
+        #expect(TestStdlibCompilerIdentity.environmentFingerprint(environment)
+            == "4989b4051b8574f10a9885e2dd5320ff5847bc15b51c6b4113a1fe201a9b7b53")
+        environment["KSWIFTK_STDLIB_JOBS"] = "8"
+        environment["UNRELATED"] = "changed"
+        #expect(TestStdlibCompilerIdentity.environmentFingerprint(environment)
+            == "4989b4051b8574f10a9885e2dd5320ff5847bc15b51c6b4113a1fe201a9b7b53")
+        environment["KSWIFTK_CUSTOM"] = "new"
+        #expect(TestStdlibCompilerIdentity.environmentFingerprint(environment)
+            == "2c7d7ecf1e4d07ae5f4ec6331302d433fe2a83248afa93158e588a761f9e6e4c")
+        #expect(TestStdlibCompilerIdentity.environmentFingerprint(["HOME": "ignored"])
+            == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+    }
+}

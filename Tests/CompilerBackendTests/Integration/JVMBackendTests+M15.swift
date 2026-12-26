@@ -6,6 +6,50 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func primitiveJavaClassUsesStaticKotlinTypeAndEvaluatesReceiver() throws {
+        let source = """
+        fun <T:Any> generic(t:T) = t.javaClass.name
+        inline fun <T:Any> genericInline(t:T) = t.javaClass.name
+        inline fun <reified T:Any> genericReified(t:T) = t.javaClass.name
+        fun Int.implicitPrimitive() = javaClass.name
+        fun <T:Any> T.implicitGeneric() = javaClass.name
+        class Shadow { val javaClass = "shadow" }
+        var count=0
+        fun effect():Int { count+=1; return 3 }
+        fun main() {
+         println(1.javaClass.name)
+         println(1L.javaClass.name)
+         println(1.toByte().javaClass.name)
+         println(1.toShort().javaClass.name)
+         println(1.0.javaClass.name)
+         println(1f.javaClass.name)
+         println(true.javaClass.name)
+         println('x'.javaClass.name)
+         println(1u.javaClass.name)
+         println(Unit.javaClass.name)
+         val box:Any = 1
+         println(box.javaClass.name)
+         val nullable:Int?=1
+         println(nullable?.javaClass?.name)
+         println(generic(1))
+         println(genericInline(1))
+         println(genericReified(1))
+         println(1.implicitPrimitive())
+         println(1.implicitGeneric())
+         println(effect().javaClass.name+":"+count)
+         println(Shadow().javaClass)
+        }
+        """
+        let runtime = try m11Runtime().components(separatedBy: ":")
+        try assertJVMOutput(
+            source,
+            expected: "int\nlong\nbyte\nshort\ndouble\nfloat\nboolean\nchar\nkotlin.UInt\nkotlin.Unit\njava.lang.Integer\njava.lang.Integer\njava.lang.Integer\njava.lang.Integer\njava.lang.Integer\nint\njava.lang.Integer\nint:1\nshadow\n",
+            mode: .jvmJar,
+            classpath: runtime, runtimeClasspath: runtime, useJarLauncher: false
+        )
+    }
+
+    @Test
     func m15OfficialKotlinConsumesReifiedAndInlineSuspend() throws {
         try withWorkspace { root in
             let result = try compile("""

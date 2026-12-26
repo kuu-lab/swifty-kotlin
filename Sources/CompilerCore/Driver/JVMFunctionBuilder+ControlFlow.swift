@@ -87,55 +87,85 @@ extension JVMFunctionBuilder {
             }
             let lower = try requireValue(lhs), upper = try requireValue(rhs)
             let rangeType = try program.expressionType(id)
-            guard lower.type == .int, upper.type == .int,
-                  rangeType.referenceName == "kotlin/ranges/IntRange" else {
-                throw fail("JVM rangeUntil expressions currently require Int operands and IntRange.", id)
+            let rangeClass: String
+            let elementType: JVMValueType
+            let minimum: JVMConstant
+            let one: JVMConstant
+            let zero: JVMConstant
+            switch rangeType.referenceName {
+            case "kotlin/ranges/IntRange" where lower.type == .int && upper.type == .int:
+                rangeClass = "kotlin/ranges/IntRange"
+                elementType = .int
+                minimum = .int(Int32.min)
+                one = .int(1)
+                zero = .int(0)
+            case "kotlin/ranges/LongRange"
+                where [.byte, .short, .int, .long].contains(lower.type)
+                    && [.byte, .short, .int, .long].contains(upper.type):
+                rangeClass = "kotlin/ranges/LongRange"
+                elementType = .long
+                minimum = .long(Int64.min)
+                one = .long(1)
+                zero = .long(0)
+            default:
+                throw fail("JVM rangeUntil expressions currently require signed integral operands and a matching IntRange or LongRange.", id)
             }
-
+            let first = try convert(lower, to: elementType)
+            let exclusiveEnd = try convert(upper, to: elementType)
             let result = try value(rangeType)
             let empty = label(), done = label()
             let isMinimum = try value(.boolean)
-            instructions.append(.binary(.equal, upper, try constant(.int(Int32.min), .int), isMinimum))
+            instructions.append(.binary(.equal, exclusiveEnd, try constant(minimum, elementType), isMinimum))
             instructions.append(.jumpIfFalse(isMinimum, empty))
             let emptyRange = try constructJDK(
-                "kotlin/ranges/IntRange", parameters: [.int, .int],
-                arguments: [try constant(.int(1), .int), try constant(.int(0), .int)]
+                rangeClass, parameters: [elementType, elementType],
+                arguments: [try constant(one, elementType), try constant(zero, elementType)]
             )
             instructions.append(.copy(emptyRange, result))
             jump(done)
 
             mark(empty)
-            let inclusiveEnd = try value(.int)
-            instructions.append(.binary(.subtract, upper, try constant(.int(1), .int), inclusiveEnd))
+            let inclusiveEnd = try value(elementType)
+            instructions.append(.binary(.subtract, exclusiveEnd, try constant(one, elementType), inclusiveEnd))
             let range = try constructJDK(
-                "kotlin/ranges/IntRange", parameters: [.int, .int],
-                arguments: [lower, inclusiveEnd]
+                rangeClass, parameters: [elementType, elementType],
+                arguments: [first, inclusiveEnd]
             )
             instructions.append(.copy(range, result))
             mark(done)
             return result
         }
         if op == .downTo {
-            let first = try requireValue(lhs), last = try requireValue(rhs)
-            guard first.type == .int, last.type == .int else {
-                throw fail("JVM downTo expressions currently require Int operands.", id)
+            if let symbol = program.sema.bindings.callBinding(for: id)?.chosenCallee,
+               program.inlineDeclarations[symbol] != nil || program.references[symbol] != nil || program.methods[symbol] != nil {
+                let args = [CallArgument(expr: rhs)]
+                if let call = try inlineCall(args, receiver: lhs, id: id)
+                    ?? sourceCall(args, receiver: lhs, id: id) { return call.value }
             }
-            // The range marker maps Int-backed expressions to IntRange, but
-            // downTo returns IntProgression. Its factory is on the companion.
-            let progression: JVMValueType = .reference("kotlin/ranges/IntProgression", nullable: false)
-            let companionType: JVMValueType = .reference("kotlin/ranges/IntProgression$Companion", nullable: false)
+            let first = try requireValue(lhs), last = try requireValue(rhs)
+            let signedOperands: Set<JVMValueType> = [.byte, .short, .int, .long]
+            guard signedOperands.contains(first.type), signedOperands.contains(last.type) else {
+                throw fail("JVM downTo expressions currently require signed integer operands.", id)
+            }
+            let element: JVMValueType = first.type == .long || last.type == .long ? .long : .int
+            let owner = element == .long ? "kotlin/ranges/LongProgression" : "kotlin/ranges/IntProgression"
+            let progression: JVMValueType = .reference(owner, nullable: false)
+            let companionType: JVMValueType = .reference(owner + "$Companion", nullable: false)
             let companion = try value(companionType)
             instructions.append(.getStatic(
-                JVMField(owner: "kotlin/ranges/IntProgression", name: "Companion", type: companionType, access: 0x19),
+                JVMField(owner: owner, name: "Companion", type: companionType, access: 0x19),
                 companion
             ))
             return try jdkCall(
-                "kotlin/ranges/IntProgression$Companion",
+                owner + "$Companion",
                 "fromClosedRange",
-                [.int, .int, .int],
+                [element, element, element],
                 progression,
                 receiver: companion,
-                arguments: [first, last, try constant(.int(-1), .int)]
+                arguments: [
+                    try convert(first, to: element), try convert(last, to: element),
+                    try (element == .long ? constant(.long(-1), .long) : constant(.int(-1), .int)),
+                ]
             )
         }
         if [.add, .subtract, .multiply, .divide, .modulo].contains(op) {

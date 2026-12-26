@@ -6,4 +6,5 @@
 package kotlin
 
 @kotlin.annotation.Target(AnnotationTarget.FILE, AnnotationTarget.CLASS)
-public annotation class MustUseReturnValues()
+@kotlin.SinceKotlin("2.3")
+public annotation class MustUseReturnValues
