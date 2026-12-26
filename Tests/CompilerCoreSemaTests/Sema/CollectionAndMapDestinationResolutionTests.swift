@@ -315,6 +315,54 @@ extension CollectionDestinationResolutionTests {
             "probe.\(nullableMap)", "probe.\(map)",
         ])
     }
+
+    @Test(arguments: ["List", "Set"], [false, true])
+    func destinationIterableTransformValueRejectsWrongSignature(receiver: String, indexed: Bool) throws {
+        let member = indexed ? "flatMapIndexedTo" : "flatMapTo"
+        let params = indexed ? "Int,Int" : "Int"
+        let wrongParams = indexed ? "String,Int" : "String"
+        for transform in ["(\(params))->Iterable<Int>?", "(\(wrongParams))->Iterable<Int>"] {
+            _ = try semaContext(from: """
+                fun invalid(xs: \(receiver)<Int>, dest: MutableList<Int>, f:\(transform)) =
+                    xs.\(member)(dest,f)
+                """, expecting: [.error(atLeast: true)], includeStdlib: true)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func destinationIterableTransformValuesUseApplicableSourceAndLexicalOverloads(indexed: Bool) throws {
+        let member = indexed ? "flatMapIndexedTo" : "flatMapTo"
+        let params = indexed ? "Int,Int" : "Int"
+        let wrongParams = indexed ? "String,Int" : "String"
+        let invoke = indexed ? #"f("abc",3)"# : #"f("abc")"#
+        let ctx = try semaContext(from: """
+            package probe
+            fun List<Int>.\(member)(dest:MutableList<Int>, f:(\(wrongParams))->Iterable<Int>):String =
+                "list:" + \(invoke).toList().size
+            fun Set<Int>.\(member)(dest:MutableList<Int>, f:(\(wrongParams))->Iterable<Int>):String =
+                "set:" + \(invoke).toList().size
+            fun a(xs:List<Int>, dest:MutableList<Int>, f:(\(params))->Iterable<Int>):MutableList<Int> = xs.\(member)(dest,f)
+            fun b(xs:Set<Int>, dest:MutableList<Int>, f:(\(params))->Iterable<Int>):MutableList<Int> = xs.\(member)(dest,f)
+            fun c(xs:List<Int>, dest:MutableList<Int>, f:(\(wrongParams))->Iterable<Int>):String = xs.\(member)(dest,f)
+            fun d(xs:Set<Int>, dest:MutableList<Int>, f:(\(wrongParams))->Iterable<Int>):String = xs.\(member)(dest,f)
+            """, includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expression in
+            guard case let .memberCall(_, name, _, _, _) = expression else { return false }
+            return ctx.interner.resolve(name) == member
+        }
+        var targets: [String] = []
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            targets.append(callee.fqName.map(ctx.interner.resolve).joined(separator: "."))
+        }
+        #expect(targets.sorted() == [
+            "kotlin.collections.\(member)", "kotlin.collections.\(member)",
+            "probe.\(member)", "probe.\(member)",
+        ])
+    }
 }
 
 @Suite
