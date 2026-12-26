@@ -683,10 +683,9 @@ extension DataFlowSemaPhase {
             guard contextReceiverRefIDs.isEmpty else {
                 return nil
             }
-            var paramTypes: [TypeID] = []
-            if let receiverRefID {
-                guard let receiverType = resolveTypeRefForInheritance(
-                    receiverRefID, currentPackage: currentPackage,
+            func resolve(_ ref: TypeRefID) -> TypeID? {
+                resolveTypeRefForInheritance(
+                    ref, currentPackage: currentPackage,
                     imports: imports,
                     enclosingTypeParameters: enclosingTypeParameters,
                     enclosingClassScopes: enclosingClassScopes,
@@ -695,34 +694,18 @@ extension DataFlowSemaPhase {
                     candidateIsVisible: candidateIsVisible,
                     diagnostics: diagnostics,
                     usageRange: usageRange
-                ) else { return nil }
+                )
+            }
+            var paramTypes: [TypeID] = []
+            if let receiverRefID {
+                guard let receiverType = resolve(receiverRefID) else { return nil }
                 paramTypes.append(receiverType)
             }
             for paramRef in paramRefIDs {
-                guard let paramType = resolveTypeRefForInheritance(
-                    paramRef, currentPackage: currentPackage,
-                    imports: imports,
-                    enclosingTypeParameters: enclosingTypeParameters,
-                    enclosingClassScopes: enclosingClassScopes,
-                    ast: ast,
-                    symbols: symbols, types: types, interner: interner,
-                    candidateIsVisible: candidateIsVisible,
-                    diagnostics: diagnostics,
-                    usageRange: usageRange
-                ) else { return nil }
+                guard let paramType = resolve(paramRef) else { return nil }
                 paramTypes.append(paramType)
             }
-            guard let returnType = resolveTypeRefForInheritance(
-                returnRefID, currentPackage: currentPackage,
-                imports: imports,
-                enclosingTypeParameters: enclosingTypeParameters,
-                enclosingClassScopes: enclosingClassScopes,
-                ast: ast,
-                symbols: symbols, types: types, interner: interner,
-                candidateIsVisible: candidateIsVisible,
-                diagnostics: diagnostics,
-                usageRange: usageRange
-            ) else { return nil }
+            guard let returnType = resolve(returnRefID) else { return nil }
             let functionSymbol: SymbolID?
             if isSuspend {
                 functionSymbol = types.suspendFunctionNInterfaceSymbols[paramTypes.count]
@@ -1412,74 +1395,35 @@ extension DataFlowSemaPhase {
         usageRange: SourceRange? = nil
     ) -> TypeID? {
         let nullability: Nullability = nullable ? .nullable : .nonNull
-        var contextReceiverTypes: [TypeID] = []
-        for contextReceiverRef in contextReceiverRefIDs {
-            guard let contextReceiverType = resolveTypeRefForInheritance(
-                contextReceiverRef,
-                currentPackage: currentPackage,
+        func resolve(_ ref: TypeRefID) -> TypeID? {
+            resolveTypeRefForInheritance(
+                ref, currentPackage: currentPackage,
                 imports: imports,
                 enclosingTypeParameters: enclosingTypeParameters,
                 enclosingClassScopes: enclosingClassScopes,
                 ast: ast,
-                symbols: symbols,
-                types: types,
-                interner: interner,
+                symbols: symbols, types: types, interner: interner,
                 candidateIsVisible: candidateIsVisible,
                 diagnostics: diagnostics,
                 usageRange: usageRange
-            ) else { return nil }
+            )
+        }
+        var contextReceiverTypes: [TypeID] = []
+        for contextReceiverRef in contextReceiverRefIDs {
+            guard let contextReceiverType = resolve(contextReceiverRef) else { return nil }
             contextReceiverTypes.append(contextReceiverType)
         }
         var receiverType: TypeID?
         if let receiverRefID {
-            guard let resolved = resolveTypeRefForInheritance(
-                receiverRefID,
-                currentPackage: currentPackage,
-                imports: imports,
-                enclosingTypeParameters: enclosingTypeParameters,
-                enclosingClassScopes: enclosingClassScopes,
-                ast: ast,
-                symbols: symbols,
-                types: types,
-                interner: interner,
-                candidateIsVisible: candidateIsVisible,
-                diagnostics: diagnostics,
-                usageRange: usageRange
-            ) else { return nil }
+            guard let resolved = resolve(receiverRefID) else { return nil }
             receiverType = resolved
         }
         var paramTypes: [TypeID] = []
         for paramRef in paramRefIDs {
-            guard let paramType = resolveTypeRefForInheritance(
-                paramRef,
-                currentPackage: currentPackage,
-                imports: imports,
-                enclosingTypeParameters: enclosingTypeParameters,
-                enclosingClassScopes: enclosingClassScopes,
-                ast: ast,
-                symbols: symbols,
-                types: types,
-                interner: interner,
-                candidateIsVisible: candidateIsVisible,
-                diagnostics: diagnostics,
-                usageRange: usageRange
-            ) else { return nil }
+            guard let paramType = resolve(paramRef) else { return nil }
             paramTypes.append(paramType)
         }
-        guard let returnType = resolveTypeRefForInheritance(
-            returnRefID,
-            currentPackage: currentPackage,
-            imports: imports,
-            enclosingTypeParameters: enclosingTypeParameters,
-            enclosingClassScopes: enclosingClassScopes,
-            ast: ast,
-            symbols: symbols,
-            types: types,
-            interner: interner,
-            candidateIsVisible: candidateIsVisible,
-            diagnostics: diagnostics,
-            usageRange: usageRange
-        ) else { return nil }
+        guard let returnType = resolve(returnRefID) else { return nil }
         return types.make(.functionType(FunctionType(
             contextReceivers: contextReceiverTypes,
             receiver: receiverType, params: paramTypes, returnType: returnType, isSuspend: isSuspend, nullability: nullability
