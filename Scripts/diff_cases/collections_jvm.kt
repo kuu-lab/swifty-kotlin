@@ -4672,6 +4672,43 @@ private fun caseArraySortedWith() {
     println(values.isSortedWith(descending))
 }
 
+private fun caseIterableSubtractMembership() {
+    for (mode in 0..4) {
+        val rhsCollection = mode % 2 == 0
+        val trace = mutableListOf<String>()
+        val leftValues = listOf<String?>("x", null, "x", "z")
+        val rightValues = listOf<String?>(null, "x")
+        val left: Iterable<String?> = object : Iterable<String?> {
+            override fun iterator(): Iterator<String?> {
+                trace.add("left iterator")
+                return leftValues.iterator()
+            }
+        }
+        val right: Iterable<String?> = if (rhsCollection) object : Collection<String?> {
+            override val size: Int get() { trace.add("right size"); return rightValues.size }
+            override fun isEmpty(): Boolean = rightValues.isEmpty()
+            override fun contains(element: String?): Boolean {
+                trace.add("contains:$element")
+                if (mode == 2 && element == null) error("membership")
+                return if (mode == 4) false else rightValues.contains(element)
+            }
+            override fun containsAll(elements: Collection<String?>): Boolean = rightValues.containsAll(elements)
+            override fun iterator(): Iterator<String?> {
+                trace.add("right iterator")
+                return rightValues.iterator()
+            }
+        } else object : Iterable<String?> {
+            override fun iterator(): Iterator<String?> {
+                trace.add("right iterator")
+                if (mode == 3) error("right acquisition")
+                return rightValues.iterator()
+            }
+        }
+        try { println("${left subtract right}:$trace") }
+        catch (e: IllegalStateException) { println("${e.message}:$trace") }
+    }
+}
+
 private fun caseArraySetAlgebra() {
     val values: Array<out String?> = arrayOf("b", null, "a", "b", "c")
     val other: Iterable<String?> = listOf("c", "d", null, "b", "d")
@@ -6194,6 +6231,8 @@ fun main() {
     caseArraySortedWith()
     println("[array_set_algebra]")
     caseArraySetAlgebra()
+    println("[iterable_subtract_membership]")
+    caseIterableSubtractMembership()
     println("[sequence_flat_map_sequence_destination]")
     caseSequenceFlatMapSequenceDestination()
     println("[sequence_minus_operators]")
