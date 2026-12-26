@@ -237,6 +237,8 @@ final class WasmModuleContext {
         static let closedFloatRangeTypeID: Int64 = -9_033
         static let openDoubleRangeTypeID: Int64 = -9_034
         static let openFloatRangeTypeID: Int64 = -9_035
+        // Private handle behind java.lang.ThreadLocal's source Long field.
+        static let threadLocalBoxTypeID: Int64 = -9_036
         static let valueClassBoxMarker: Int64 = -9_030
         static let valueClassBoxMarkerOffset: Int64 = metaOffset
         static let valueClassBoxPayloadOffset: Int64 = 16

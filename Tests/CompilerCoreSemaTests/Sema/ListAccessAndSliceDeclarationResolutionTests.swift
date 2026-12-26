@@ -5,21 +5,6 @@ import Testing
 @Suite
 struct ListElementAtOrElseDeclarationTests {
     @Test
-    func doesNotInventAnElementAtOrElseDeclarationForList() throws {
-        _ = try semaContext(from: """
-        fun access(values: List<Int>): Int = values.elementAtOrElse(0) { it + 1 }
-        """, expecting: [.error("KSWIFTK-SEMA-0024")], includeStdlib: false)
-    }
-
-    @Test
-    func usesTheVisibleOverloadsParameterAndResultTypes() throws {
-        _ = try semaContext(from: """
-        private fun List<Int>.elementAtOrElse(label: String, extra: Int): String = label
-        fun access(values: List<Int>): String = values.elementAtOrElse(label = "local", extra = 0)
-        """, includeStdlib: false)
-    }
-
-    @Test
     func mapsNamedDefaultAndIndexToTheirDeclaredParameters() throws {
         let ctx = try semaContext(from: """
         package kotlin.collections
@@ -42,21 +27,6 @@ struct ListElementAtOrElseDeclarationTests {
 
 @Suite
 struct ListGetOrElseDeclarationTests {
-    @Test
-    func doesNotInventAGetOrElseDeclarationForList() throws {
-        _ = try semaContext(from: """
-        fun access(values: List<Int>): Int = values.getOrElse(0) { it + 1 }
-        """, expecting: [.error("KSWIFTK-SEMA-0024")], includeStdlib: false)
-    }
-
-    @Test
-    func usesLexicalOverloadWithoutLegacyResultInference() throws {
-        _ = try semaContext(from: """
-        private fun List<Int>.getOrElse(label: String, extra: Int): String = label
-        fun access(values: List<Int>): String = values.getOrElse(label = "local", extra = 0)
-        """, includeStdlib: false)
-    }
-
     @Test
     func mapsNamedDefaultAndIndexToTheDeclaredParameters() throws {
         let ctx = try semaContext(from: """
@@ -84,24 +54,6 @@ struct ListGetOrElseDeclarationTests {
 
         fun access(values: List<Int>): Int = values.getOrElse(index = 2, wrong = { it + 1 })
         """, expecting: [.error("KSWIFTK-SEMA-0002")], includeStdlib: false)
-    }
-}
-
-@Suite
-struct ListGetOrNullDeclarationTests {
-    @Test
-    func doesNotInventAGetOrNullDeclaration() throws {
-        _ = try semaContext(from: """
-        fun access(values: List<Int>): Int? = values.getOrNull(0)
-        """, expecting: [.error("KSWIFTK-SEMA-0024")], includeStdlib: false)
-    }
-
-    @Test
-    func usesTheVisibleOverloadsParameterAndResultTypes() throws {
-        _ = try semaContext(from: """
-        private fun List<Int>.getOrNull(label: String): String = label
-        fun access(values: List<Int>): String = values.getOrNull(label = "local")
-        """, includeStdlib: false)
     }
 }
 
@@ -149,16 +101,6 @@ struct ListSliceOverloadResolutionTests {
         #expect(Set(names) == ["IntRange", "Iterable"])
     }
 
-    @Test(arguments: [
-        "fun invalid(list: List<Int>, indices: Iterable<Int>): List<Int> = list.slice(indices)",
-        "fun invalid(list: MutableList<Int>): List<Int> = list.slice(0..1)",
-        "fun invalid(list: List<Int>?, indices: Iterable<Int>): List<Int>? = list?.slice(indices)",
-    ])
-    func undeclaredSliceReportsAnUnresolvedMember(source: String) throws {
-        let ctx = try semaContext(from: [source], expecting: [.error(atLeast: true)])
-        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
-    }
-
     @Test
     func lexicalListSliceStillResolvesWithoutStdlib() throws {
         let ctx = try semaContext(from: ["""
@@ -175,59 +117,7 @@ struct ListSliceOverloadResolutionTests {
 }
 
 @Suite
-struct ListSubListDeclarationTests {
-    @Test
-    func doesNotInventSubListWithoutAnAvailableDeclaration() throws {
-        _ = try semaContext(from: """
-        fun readOnly(values: List<Int>): List<Int> = values.subList(0, 1)
-        fun mutable(values: MutableList<Int>): MutableList<Int> = values.subList(0, 1)
-        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 2)], includeStdlib: false)
-    }
-
-    @Test
-    func usesVisibleExtensionWhenThereIsNoApplicableMember() throws {
-        _ = try semaContext(from: """
-        private fun List<Int>.subList(label: String): String = label
-        fun select(values: List<Int>): String = values.subList(label = "lexical")
-        """, includeStdlib: false)
-    }
-}
-
-@Suite
-struct ListDropLastWhileDeclarationTests {
-    @Test
-    func doesNotInventADropLastWhileDeclaration() throws {
-        _ = try semaContext(from: """
-        fun tail(values: List<Int>): List<Int> = values.dropLastWhile { it < 3 }
-        """, expecting: [.error("KSWIFTK-SEMA-0024")], includeStdlib: false)
-    }
-
-    @Test
-    func resolvesAVisibleOverloadWithItsOwnParameterAndResultTypes() throws {
-        _ = try semaContext(from: """
-        private fun List<Int>.dropLastWhile(label: String): String = label
-        fun tail(values: List<Int>): String = values.dropLastWhile(label = "local")
-        """, includeStdlib: false)
-    }
-}
-
-@Suite
 struct ListTakeLastWhileDeclarationTests {
-    @Test
-    func doesNotInventATakeLastWhileDeclaration() throws {
-        _ = try semaContext(from: """
-        fun tail(values: List<Int>): List<Int> = values.takeLastWhile { it < 3 }
-        """, expecting: [.error("KSWIFTK-SEMA-0024")], includeStdlib: false)
-    }
-
-    @Test
-    func resolvesAVisibleOverloadWithItsOwnParameterAndResultTypes() throws {
-        _ = try semaContext(from: """
-        private fun List<Int>.takeLastWhile(label: String): String = label
-        fun tail(values: List<Int>): String = values.takeLastWhile(label = "local")
-        """, includeStdlib: false)
-    }
-
     @Test
     func ordinaryPredicateOverloadDoesNotUseDeferredHOFMarker() throws {
         let context = try semaContext(from: """

@@ -195,14 +195,7 @@ extension KIRLoweringDriver {
         }
         ctx.setImplicitReceiver(symbol: companionSymbol, exprID: companionObjectValue)
 
-        let boolType = sema.types.booleanType
-        let trueExpr = arena.appendExpr(.boolLiteral(true), type: boolType)
-        body.append(.constValue(result: trueExpr, value: .boolLiteral(true)))
-        let flagLoadExpr = arena.appendExpr(.symbolRef(flagSymbol), type: boolType)
-        body.append(.loadGlobal(result: flagLoadExpr, symbol: flagSymbol))
-        let alreadyInitializedLabel = ctx.makeLoopLabel()
-        body.append(.jumpIfEqual(lhs: flagLoadExpr, rhs: trueExpr, target: alreadyInitializedLabel))
-        body.append(.storeGlobal(value: trueExpr, symbol: flagSymbol))
+        let alreadyInitializedLabel = emitLazyInitFlagCheck(flagSymbol, shared: shared, body: &body)
 
         // KUU-3225: this ensure-init is the owner class's <clinit>. On the
         // JVM its supertype companions initialize first — the superclass

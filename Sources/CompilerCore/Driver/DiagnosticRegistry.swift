@@ -111,6 +111,9 @@ enum DiagnosticRegistry {
         "UPPER_BOUND_VIOLATED_IN_TYPE_OPERATOR_OR_PARAMETER_BOUNDS_ERROR": ["KSWIFTK-SEMA-BOUND"],
         "IMPLICIT_NOTHING_RETURN_TYPE": ["KSWIFTK-SEMA-IMPLICIT-NOTHING-RETURN"],
         "UNCHECKED_CAST": ["KSWIFTK-SEMA-UNCHECKED-CAST"],
+        "NON_SUSPEND_OVERRIDDEN_BY_SUSPEND": ["KSWIFTK-SEMA-NON-SUSPEND-OVERRIDDEN-BY-SUSPEND"],
+        "SUSPEND_OVERRIDDEN_BY_NON_SUSPEND": ["KSWIFTK-SEMA-SUSPEND-OVERRIDDEN-BY-NON-SUSPEND"],
+        "VIRTUAL_MEMBER_HIDDEN": ["KSWIFTK-SEMA-OVERRIDE"],
         "IMPLICIT_NOTHING_PROPERTY_TYPE": ["KSWIFTK-SEMA-IMPLICIT-NOTHING-PROPERTY"],
         // kotlinc reports every non-exhaustive `when` error as NO_ELSE_IN_WHEN:
         // sealed subjects name the missing branches (KSWIFTK-SEMA-0071) while
@@ -144,7 +147,7 @@ enum DiagnosticRegistry {
         "OPT_IN_USAGE": ["KSWIFTK-SEMA-OPT-IN"],
         "UNCHECKED_IS": ["KSWIFTK-SEMA-ERASED-TYPE"],
         "CANNOT_CHECK_FOR_ERASED": ["KSWIFTK-SEMA-ERASED-TYPE"],
-        "REDECLARATION": ["KSWIFTK-TYPE-0002"],
+        "REDECLARATION": ["KSWIFTK-TYPE-0002", "KSWIFTK-SEMA-0436"],
         "ANNOTATION_TARGET": ["KSWIFTK-SEMA-ANNOTATION-TARGET"],
         "INAPPLICABLE_OPERATOR_MODIFIER": ["KSWIFTK-SEMA-OPERATOR-RESULT-TYPE", "KSWIFTK-SEMA-OPERATOR-EQUALS-OVERRIDE"],
         "NON_REPEATABLE_ANNOTATION": ["KSWIFTK-SEMA-ANNOTATION-NOT-REPEATABLE"],
@@ -163,6 +166,7 @@ enum DiagnosticRegistry {
         "ARGUMENT_TYPE_MISMATCH": [
             "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-TYPE", "KSWIFTK-SEMA-0473",
         ],
+        "EXTENSION_PROPERTY_WITH_BACKING_FIELD": ["KSWIFTK-SEMA-EXTENSION-PROPERTY-INITIALIZER"],
         "GETTER_VISIBILITY_DIFFERS_FROM_PROPERTY_VISIBILITY": ["KSWIFTK-SEMA-0476"],
         "DEFAULT_VALUE_NOT_ALLOWED_IN_OVERRIDE": ["KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS"],
         "SETTER_VISIBILITY_INCONSISTENT_WITH_PROPERTY_VISIBILITY": ["KSWIFTK-SEMA-0477"],
@@ -912,6 +916,18 @@ enum DiagnosticRegistry {
             summary: "An overriding function is not allowed to specify default values for its parameters."
         ),
         DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-NON-SUSPEND-OVERRIDDEN-BY-SUSPEND",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Suspend function cannot override a non-suspend function."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-SUSPEND-OVERRIDDEN-BY-NON-SUSPEND",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Non-suspend function cannot override a suspend function."
+        ),
+        DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-OVERRIDE-NOTHING",
             pass: "SEMA",
             defaultSeverity: .error,
@@ -1184,6 +1200,12 @@ enum DiagnosticRegistry {
             pass: "SEMA",
             defaultSeverity: .error,
             summary: "Extension property must have accessors or be abstract."
+        ),
+        DiagnosticDescriptor(
+            code: "KSWIFTK-SEMA-EXTENSION-PROPERTY-INITIALIZER",
+            pass: "SEMA",
+            defaultSeverity: .error,
+            summary: "Extension property cannot be initialized because it has no backing field."
         ),
         DiagnosticDescriptor(
             code: "KSWIFTK-SEMA-0426",

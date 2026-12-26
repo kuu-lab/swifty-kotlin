@@ -155,7 +155,50 @@ private fun case_list_min_of_or_null_with_scaled_key() {
     println(emptyList<Int>().minOfOrNull { it * 10 } == null)
 }
 
+private class SharedNullableEndsList(private val values: List<String?>) : AbstractList<String?>() {
+    val trace = StringBuilder()
+    override val size: Int get() { trace.append("S;"); return values.size }
+    override fun isEmpty(): Boolean { trace.append("E;"); return values.isEmpty() }
+    override fun get(index: Int): String? { trace.append("G$index;"); return values[index] }
+    override fun iterator(): Iterator<String?> { trace.append("I;"); return values.iterator() }
+}
+
+private class SharedNullableEndsIterable(private val values: List<String?>) : Iterable<String?> {
+    val trace = StringBuilder()
+    private var used = false
+    override fun iterator(): Iterator<String?> {
+        if (used) throw IllegalStateException("second")
+        used = true
+        trace.append("I;")
+        val delegate = values.iterator()
+        return object : Iterator<String?> {
+            override fun hasNext(): Boolean { trace.append("H;"); return delegate.hasNext() }
+            override fun next(): String? { trace.append("N;"); return delegate.next() }
+        }
+    }
+}
+
+private fun sharedNullableEndsProbe() {
+    for (values in listOf(emptyList<String?>(), listOf(null), listOf("a", null, "b"))) {
+        val list = SharedNullableEndsList(values)
+        val typed: List<String?> = list
+        println("${typed.firstOrNull()}:${list.trace}")
+        list.trace.clear()
+        println("${typed.lastOrNull()}:${list.trace}")
+        val erased: Iterable<String?> = list
+        list.trace.clear()
+        println("${erased.firstOrNull()}:${list.trace}")
+        list.trace.clear()
+        println("${erased.lastOrNull()}:${list.trace}")
+        val first = SharedNullableEndsIterable(values)
+        println("${first.firstOrNull()}:${first.trace}")
+        val last = SharedNullableEndsIterable(values)
+        println("${last.lastOrNull()}:${last.trace}")
+    }
+}
+
 private fun caseCodegenIterableFirstFamilyUsesSourceImplementation() {
+    sharedNullableEndsProbe()
     println(describeCollectionFirstFamily(listOf(1, 2, 3)))
 }
 
@@ -542,7 +585,60 @@ private fun caseCodegenListToMapKeepsLastValueForDuplicateKeys() {
     println(map.containsKey(3))
 }
 
+private class SharedOrEmptyTrace : AbstractCollection<String?>() {
+    var reads = 0
+    override val size: Int get() { reads++; return 0 }
+    override fun iterator(): Iterator<String?> { reads++; return emptyList<String?>().iterator() }
+}
+
+private fun sharedCollectionOrEmptyProbe() {
+    val absent: Collection<String?>? = null
+    println(absent.orEmpty() === emptyList<String?>())
+    val traced = SharedOrEmptyTrace()
+    val present: Collection<String?>? = traced
+    println("${present.orEmpty() === traced}:${traced.reads}")
+    val mutable = mutableListOf<String?>(null, "a")
+    val source: Collection<String?>? = mutable
+    val result: Collection<String?> = source.orEmpty()
+    println(result === mutable)
+    mutable.add("b")
+    println(result)
+    val empty: Collection<String?>? = mutableListOf()
+    println(empty.orEmpty() === empty)
+    val list: List<String?>? = null
+    val listResult: List<String?> = list.orEmpty()
+    println(listResult === emptyList<String?>())
+}
+
+private class NativeJoinMarkedText(val label: String) : CharSequence {
+    override val length: Int get() = label.length
+    override fun get(index: Int): Char = label[index]
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = label.subSequence(startIndex, endIndex)
+    override fun toString(): String = "converted:$label"
+}
+
+private class NativeJoinObservedAppendable : Appendable {
+    val events = mutableListOf<String>()
+    override fun append(value: CharSequence?): Appendable {
+        events.add(when (value) {
+            null -> "null"
+            is NativeJoinMarkedText -> "marked:${value.label}"
+            else -> "sequence:$value"
+        })
+        return this
+    }
+    override fun append(value: CharSequence?, startIndex: Int, endIndex: Int): Appendable {
+        events.add("range:$value:$startIndex:$endIndex")
+        return this
+    }
+    override fun append(value: Char): Appendable {
+        events.add("char:$value")
+        return this
+    }
+}
+
 private fun caseCodegenListKSP429SurfaceUsesBundledImplementations() {
+    sharedCollectionOrEmptyProbe()
     val values = listOf(1, 2, 3)
     println((null as List<Int>?).orEmpty())
 
@@ -557,6 +653,31 @@ private fun caseCodegenListKSP429SurfaceUsesBundledImplementations() {
     val nullableValues: List<Int>? = values
     println(nullableValues?.joinToString(","))
     println(nullableValues?.joinToString(prefix = "<", postfix = ">"))
+    val mixed: List<Any?> = listOf(null, "null", 'x', 42, NativeJoinMarkedText("element"))
+    val separator = NativeJoinMarkedText("sep")
+    val prefix = NativeJoinMarkedText("prefix")
+    val postfix = NativeJoinMarkedText("postfix")
+    val truncated = NativeJoinMarkedText("truncated")
+    val observed = NativeJoinObservedAppendable()
+    println(mixed.joinTo(observed, separator, prefix, postfix) === observed)
+    println(observed.events)
+    val limited = NativeJoinObservedAppendable()
+    println(mixed.asSequence().joinTo(limited, separator, prefix, postfix, 1, truncated) === limited)
+    println(limited.events)
+    val zero = NativeJoinObservedAppendable()
+    mixed.joinTo(zero, separator, prefix, postfix, 0, truncated)
+    println(zero.events)
+    val transformed = NativeJoinObservedAppendable()
+    mixed.joinTo(transformed, separator, prefix, postfix, 2, truncated) {
+        NativeJoinMarkedText(if (it == null) "replacement" else "value")
+    }
+    println(transformed.events)
+    val sequenceTransform = NativeJoinObservedAppendable()
+    mixed.asSequence().joinTo(sequenceTransform, separator, prefix, postfix, 0, truncated) { error("unexpected transform") }
+    println(sequenceTransform.events)
+    val empty = NativeJoinObservedAppendable()
+    emptyList<Any?>().joinTo(empty, separator, prefix, postfix)
+    println(empty.events)
 }
 
 private fun case_list_plus_set_appends_members() {
@@ -1416,6 +1537,93 @@ private fun caseCodegenCollectionPlusHandlesListAndMapVariants() {
 private fun caseCodegenCollectionPlusElementAppendsElementToIterableAsList() {
     println(listOf(1, 2).plusElement(3))
     println(setOf("a", "b").plusElement("c"))
+    val nestedList: Iterable<List<Int>> = listOf(listOf(1))
+    println(nestedList.plusElement(listOf(2, 3)))
+    val nestedArray: Iterable<Array<Int>> = listOf(arrayOf(1))
+    println(nestedArray.plusElement(arrayOf(2, 3)).map { it.toList() })
+    val nestedIterable: Iterable<Iterable<Int>> = listOf(listOf(1))
+    println(nestedIterable.plusElement(listOf(2, 3)).map { it.toList() })
+    val nestedSequence: Iterable<Sequence<Int>> = listOf(sequenceOf(1))
+    println(nestedSequence.plusElement(sequenceOf(2, 3)).map { it.toList() })
+    println(listOf<Int?>(null, 1, 1).plusElement(null))
+
+    val trace = mutableListOf<String>()
+    val oneShot = object : Iterable<Int> {
+        var consumed = false
+        override fun iterator(): Iterator<Int> {
+            if (consumed) throw IllegalStateException("already consumed")
+            consumed = true
+            trace.add("iterator")
+            return object : Iterator<Int> {
+                var position = 0
+                override fun hasNext(): Boolean = position < 2
+                override fun next(): Int {
+                    trace.add("next:$position")
+                    return ++position
+                }
+            }
+        }
+    }
+    println(oneShot.plusElement(3))
+    println(trace)
+    val throwing = object : Iterable<Int> {
+        override fun iterator(): Iterator<Int> {
+            trace.add("throwing-iterator")
+            return object : Iterator<Int> {
+                var position = 0
+                override fun hasNext(): Boolean = position < 3
+                override fun next(): Int {
+                    trace.add("throwing-next:$position")
+                    if (position++ == 1) throw IllegalStateException("source")
+                    return 1
+                }
+            }
+        }
+    }
+    trace.clear()
+    try {
+        throwing.plusElement(7.also { trace.add("argument") })
+        println("unexpected")
+    } catch (error: IllegalStateException) {
+        println(error.message)
+    }
+    println(trace)
+}
+
+private class NativeMutableShuffleObserved(
+    initial: List<Int?>,
+    private val mode: Int
+) : AbstractMutableList<Int?>() {
+    val values = initial.toMutableList()
+    var trace = ""
+    override val size: Int get() {
+        trace += "size;"
+        return values.size
+    }
+    override fun get(index: Int): Int? {
+        trace += "get$index;"
+        return values[index]
+    }
+    override fun set(index: Int, element: Int?): Int? {
+        trace += "set$index=$element;"
+        val previous = values.set(index, element)
+        if (mode == 1) return 99
+        if (mode == 2) error("after-set")
+        return previous
+    }
+    override fun add(index: Int, element: Int?) { values.add(index, element) }
+    override fun removeAt(index: Int): Int? = values.removeAt(index)
+}
+
+private class NativeMutableShuffleObservedRandom(
+    private val traceList: NativeMutableShuffleObserved,
+    private val self: Boolean
+) : kotlin.random.Random() {
+    override fun nextBits(bitCount: Int): Int = error("unexpected bits")
+    override fun nextInt(until: Int): Int {
+        traceList.trace += "draw$until;"
+        return if (self) until - 1 else 0
+    }
 }
 
 private fun caseDeclaredMutableListShuffle() {
@@ -1433,6 +1641,18 @@ private fun caseDeclaredMutableListShuffle() {
     println(empty)
     val nullable: MutableList<Int>? = null
     println(nullable?.shuffle(random = kotlin.random.Random(8)))
+    for (mode in 0..2) {
+        for (self in listOf(false, true)) {
+            val observed = NativeMutableShuffleObserved(listOf(1, null, 3), mode)
+            val list: MutableList<Int?> = observed
+            try { list.shuffle(NativeMutableShuffleObservedRandom(observed, self)) }
+            catch (e: IllegalStateException) { println(e.message) }
+            println("${observed.values}:${observed.trace}")
+        }
+    }
+    val seeded = mutableListOf(1, 2, 3, 4, 5)
+    seeded.shuffle(kotlin.random.Random(42))
+    println(seeded)
 }
 
 private fun caseCodegenCollectionRandomReadsCollectionReceivers() {
@@ -1446,6 +1666,46 @@ private fun caseCodegenCollectionRandomOrNullReadsCollectionReceivers() {
     println(emptySet<Int>().randomOrNull() == null)
     val values: Collection<Int> = setOf(7)
     println(values.randomOrNull())
+}
+
+private class FoldRightDispatchProbe(private val count: Int, private val failure: Int) : AbstractList<Int>() {
+    var calls = ""
+    override val size: Int get() {
+        calls += "S"
+        return count
+    }
+    override fun isEmpty(): Boolean {
+        calls += "E"
+        return count == 0
+    }
+    override fun get(index: Int): Int {
+        calls += "G"
+        return index + 1
+    }
+    override fun listIterator(index: Int): ListIterator<Int> {
+        calls += "I"
+        if (failure == 1) throw IllegalStateException("backward iterator")
+        val inner = (if (count == 0) emptyList<Int>() else listOf(1, 2)).listIterator(index)
+        return object : ListIterator<Int> {
+            override fun hasPrevious(): Boolean {
+                calls += "H"
+                return inner.hasPrevious()
+            }
+            override fun previousIndex(): Int {
+                calls += "X"
+                if (failure == 2) throw IllegalStateException("previous index")
+                return inner.previousIndex()
+            }
+            override fun previous(): Int {
+                calls += "P"
+                if (failure == 3) throw IllegalStateException("previous")
+                return inner.previous()
+            }
+            override fun hasNext(): Boolean = inner.hasNext()
+            override fun next(): Int = inner.next()
+            override fun nextIndex(): Int = inner.nextIndex()
+        }
+    }
 }
 
 private fun case_list_fold_right() {
@@ -1469,6 +1729,24 @@ private fun case_list_fold_right() {
         if (index == 0) item else acc
     })
     println(widened)
+
+    for (mode in 0..1) {
+        for (scenario in 0..4) {
+            val probe = FoldRightDispatchProbe(if (scenario == 0) 0 else 2, if (scenario < 2) 0 else scenario - 1)
+            val custom: List<Int> = probe
+            try {
+                val answer = if (mode == 0) {
+                    custom.foldRight(0) { item, acc -> probe.calls += "C"; item + acc }
+                } else {
+                    custom.foldRightIndexed(0) { index, item, acc -> probe.calls += "C"; index + item + acc }
+                }
+                println(answer)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
+    }
 }
 
 private fun case_list_get_or_null() {
@@ -1769,6 +2047,34 @@ private fun caseReadOnlyMapRejectsMutableMapCastAndFrozenMutation() {
     println("mutable-size=" + mutable.size)
 }
 
+private class ForwardFoldDispatchProbe(private val count: Int, private val failure: Int) : AbstractList<Int>() {
+    var calls = ""
+    override val size: Int get() {
+        calls += "S"
+        if (failure == 2) throw IllegalStateException("fold size")
+        return count
+    }
+    override fun get(index: Int): Int {
+        calls += "G"
+        return index + 1
+    }
+    override fun iterator(): Iterator<Int> {
+        calls += "I"
+        if (failure == 1) throw IllegalStateException("fold iterator")
+        val inner = (if (count == 0) emptyList<Int>() else listOf(1, 2)).iterator()
+        return object : Iterator<Int> {
+            override fun hasNext(): Boolean {
+                calls += "H"
+                return inner.hasNext()
+            }
+            override fun next(): Int {
+                calls += "N"
+                return inner.next()
+            }
+        }
+    }
+}
+
 private fun case_list_indexed_ops() {
     val nums = listOf(10, 20, 30, 40, 50)
 
@@ -1801,6 +2107,24 @@ private fun case_list_indexed_ops() {
     // scanIndexed (alias of runningFoldIndexed)
     val scanned = listOf(1, 2, 3).scanIndexed(0) { index, acc, value -> acc + value * index }
     println(scanned) // [0, 0, 2, 8]
+
+    for (mode in 0..1) {
+        for (scenario in 0..3) {
+            val probe = ForwardFoldDispatchProbe(if (scenario == 0 || scenario == 2) 0 else 2, if (scenario < 2) 0 else scenario - 1)
+            val custom: List<Int> = probe
+            try {
+                val answer = if (mode == 0) {
+                    custom.fold(0) { acc, value -> probe.calls += "C"; acc + value }
+                } else {
+                    custom.foldIndexed(0) { index, acc, value -> probe.calls += "C"; index + acc + value }
+                }
+                println(answer)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
+    }
 }
 
 private fun caseCodegenCollectionRunningFoldIndexedUsesListRuntime() {
@@ -1849,6 +2173,34 @@ fun runningReduceFailOnTwo(value: Int): Int {
     return value
 }
 
+private class RunningReduceDispatchProbe(private val count: Int, private val failure: Int) : AbstractList<Int>() {
+    var calls = ""
+    override val size: Int get() {
+        calls += "S"
+        if (failure == 2) throw IllegalStateException("reduce size")
+        return count
+    }
+    override fun get(index: Int): Int {
+        calls += "G"
+        return index + 1
+    }
+    override fun iterator(): Iterator<Int> {
+        calls += "I"
+        if (failure == 1) throw IllegalStateException("reduce iterator")
+        val inner = (if (count == 0) emptyList<Int>() else listOf(1, 2)).iterator()
+        return object : Iterator<Int> {
+            override fun hasNext(): Boolean {
+                calls += "H"
+                return inner.hasNext()
+            }
+            override fun next(): Int {
+                calls += "N"
+                return inner.next()
+            }
+        }
+    }
+}
+
 private fun caseIterableRunningReduceGenericOverloads() {
     val widened: Iterable<Int> = listOf(1, 2, 3)
     println(widened.runningReduce { acc, value -> acc + value })
@@ -1883,6 +2235,26 @@ private fun caseIterableRunningReduceGenericOverloads() {
 
     println(listOf(1, 2, 3).runningReduce { acc, value -> acc + value })
     println(listOf(1, 2, 3).asSequence().runningReduce { acc, value -> acc + value }.toList())
+
+    for (mode in 0..3) {
+        for (scenario in 0..3) {
+            val probe = RunningReduceDispatchProbe(if (scenario == 0) 0 else 2, if (scenario < 2) 0 else scenario - 1)
+            val list: List<Int> = probe
+            val iterable: Iterable<Int> = probe
+            try {
+                val reduced = when (mode) {
+                    0 -> list.runningReduce { acc, value -> probe.calls += "C"; acc + value }
+                    1 -> list.runningReduceIndexed { index, acc, value -> probe.calls += "C"; index + acc + value }
+                    2 -> iterable.runningReduce { acc, value -> probe.calls += "C"; acc + value }
+                    else -> iterable.runningReduceIndexed { index, acc, value -> probe.calls += "C"; index + acc + value }
+                }
+                println(reduced)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
+    }
 }
 
 private fun caseIterableRunningReductionsUseDeclaredOverloads() {
@@ -2534,6 +2906,34 @@ private fun caseCodegenCollectionReduceIndexedReadsIterableReceivers() {
     println(values.reduceIndexed { index, acc, value -> index + acc - acc + value - value })
 }
 
+private class ForwardReduceDispatchProbe(private val count: Int, private val failure: Int) : AbstractList<Int>() {
+    var calls = ""
+    override val size: Int get() {
+        calls += "S"
+        if (failure == 2) throw IllegalStateException("reduce size")
+        return count
+    }
+    override fun get(index: Int): Int {
+        calls += "G"
+        return index + 1
+    }
+    override fun iterator(): Iterator<Int> {
+        calls += "I"
+        if (failure == 1) throw IllegalStateException("reduce iterator")
+        val inner = (if (count == 0) emptyList<Int>() else if (count == 1) listOf(1) else listOf(1, 2)).iterator()
+        return object : Iterator<Int> {
+            override fun hasNext(): Boolean {
+                calls += "H"
+                return inner.hasNext()
+            }
+            override fun next(): Int {
+                calls += "N"
+                return inner.next()
+            }
+        }
+    }
+}
+
 private fun caseCodegenCollectionReduceIndexedOrNullUsesListRuntime() {
     val empty = listOf<Int>().reduceIndexedOrNull { index, acc, value -> acc + index * value }
     println(empty)
@@ -2543,6 +2943,67 @@ private fun caseCodegenCollectionReduceIndexedOrNullUsesListRuntime() {
 
     val multi = listOf(1, 2, 3, 4).reduceIndexedOrNull { index, acc, value -> acc + index * value }
     println(multi)
+
+    for (mode in 0..2) {
+        for (scenario in 0..4) {
+            val count = when (scenario) { 0, 3 -> 0; 1 -> 1; else -> 2 }
+            val probe = ForwardReduceDispatchProbe(count, if (scenario < 3) 0 else scenario - 2)
+            val custom: List<Int> = probe
+            try {
+                val reduced = when (mode) {
+                    0 -> custom.reduceIndexed { index, acc, value -> probe.calls += "C"; index + acc + value }
+                    1 -> custom.reduceOrNull { acc, value -> probe.calls += "C"; acc + value }
+                    else -> custom.reduceIndexedOrNull { index, acc, value -> probe.calls += "C"; index + acc + value }
+                }
+                println(reduced)
+            } catch (e: UnsupportedOperationException) {
+                println(e.message)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
+    }
+}
+
+private class ReduceRightDispatchProbe(private val count: Int, private val failure: Int) : AbstractList<Int>() {
+    var calls = ""
+    override val size: Int get() {
+        calls += "S"
+        return count
+    }
+    override fun isEmpty(): Boolean {
+        calls += "E"
+        return count == 0
+    }
+    override fun get(index: Int): Int {
+        calls += "G"
+        return index + 1
+    }
+    override fun listIterator(index: Int): ListIterator<Int> {
+        calls += "I"
+        if (failure == 1) throw IllegalStateException("backward iterator")
+        val inner = (if (count == 0) emptyList<Int>() else if (count == 1) listOf(1) else listOf(1, 2)).listIterator(index)
+        return object : ListIterator<Int> {
+            override fun hasPrevious(): Boolean {
+                calls += "H"
+                return inner.hasPrevious()
+            }
+            override fun previousIndex(): Int {
+                calls += "X"
+                if (failure == 2) throw IllegalStateException("previous index")
+                return inner.previousIndex()
+            }
+            override fun previous(): Int {
+                calls += "P"
+                if (failure == 3) throw IllegalStateException("previous")
+                return inner.previous()
+            }
+            override fun hasNext(): Boolean = inner.hasNext()
+            override fun next(): Int = inner.next()
+            override fun nextIndex(): Int = inner.nextIndex()
+        }
+    }
 }
 
 private fun case_list_reduce_indexed() {
@@ -2555,6 +3016,28 @@ private fun case_list_reduce_indexed() {
     while (i < running.size) {
         println(running[i])
         i += 1
+    }
+
+    for (mode in 0..3) {
+        for (scenario in 0..5) {
+            val count = when (scenario) { 0, 3 -> 0; 1 -> 1; else -> 2 }
+            val probe = ReduceRightDispatchProbe(count, if (scenario < 3) 0 else scenario - 2)
+            val custom: List<Int> = probe
+            try {
+                val answer = when (mode) {
+                    0 -> custom.reduceRight { item, acc -> probe.calls += "C"; item + acc }
+                    1 -> custom.reduceRightIndexed { index, item, acc -> probe.calls += "C"; index + item + acc }
+                    2 -> custom.reduceRightOrNull { item, acc -> probe.calls += "C"; item + acc }
+                    else -> custom.reduceRightIndexedOrNull { index, item, acc -> probe.calls += "C"; index + item + acc }
+                }
+                println(answer)
+            } catch (e: UnsupportedOperationException) {
+                println(e.message)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
     }
 }
 
@@ -2731,10 +3214,51 @@ private fun caseCodegenCollectionRequireNoNullsChecksIterableReceivers() {
     println(checked.toList())
 }
 
+private class RunningFoldDispatchProbe(private val count: Int, private val failIterator: Boolean) : AbstractList<Int>() {
+    var calls = ""
+    override val size: Int get() {
+        calls += "S"
+        return count
+    }
+    override fun get(index: Int): Int {
+        calls += "G"
+        return index + 1
+    }
+    override fun iterator(): Iterator<Int> {
+        calls += "I"
+        if (failIterator) throw IllegalStateException("fold iterator")
+        return if (count == 0) emptyList<Int>().iterator() else listOf(1, 2).iterator()
+    }
+}
+
 private fun caseCodegenCollectionRunningFoldUsesListRuntime() {
     val values = listOf(1, 2, 3)
     println(values.runningFold(10) { acc, value -> acc + value })
     println(listOf<Int>().runningFold(7) { acc, value -> acc + value })
+
+    for (mode in 0..7) {
+        for (scenario in 0..2) {
+            val probe = RunningFoldDispatchProbe(if (scenario == 0) 0 else 2, scenario == 2)
+            val list: List<Int> = probe
+            val iterable: Iterable<Int> = probe
+            try {
+                val folded = when (mode) {
+                    0 -> list.scan(0) { acc, value -> probe.calls += "C"; acc + value }
+                    1 -> list.runningFold(0) { acc, value -> probe.calls += "C"; acc + value }
+                    2 -> list.scanIndexed(0) { index, acc, value -> probe.calls += "C"; index + acc + value }
+                    3 -> list.runningFoldIndexed(0) { index, acc, value -> probe.calls += "C"; index + acc + value }
+                    4 -> iterable.scan(0) { acc, value -> probe.calls += "C"; acc + value }
+                    5 -> iterable.runningFold(0) { acc, value -> probe.calls += "C"; acc + value }
+                    6 -> iterable.scanIndexed(0) { index, acc, value -> probe.calls += "C"; index + acc + value }
+                    else -> iterable.runningFoldIndexed(0) { index, acc, value -> probe.calls += "C"; index + acc + value }
+                }
+                println(folded)
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
+    }
 }
 
 private fun caseCodegenCollectionRemoveAllMutatesListsAndSets() {
@@ -2919,6 +3443,24 @@ private fun case_list_sumof_maxby_minby() {
     println(empty.minByOrNull { value: String -> value.length })
 }
 
+private class ListSumSelectorProbe(private val count: Int, private val failure: Int) : AbstractList<Int>() {
+    var calls = ""
+    override val size: Int get() {
+        calls += "S"
+        if (failure == 2) throw IllegalStateException("sum size")
+        return count
+    }
+    override fun get(index: Int): Int {
+        calls += "G"
+        return index + 1
+    }
+    override fun iterator(): Iterator<Int> {
+        calls += "I"
+        if (failure == 1) throw IllegalStateException("sum iterator")
+        return (if (count == 0) emptyList<Int>() else listOf(1, 2)).iterator()
+    }
+}
+
 private fun case_list_sumof_numeric() {
     val values = listOf(1, 2, 3)
     println(values.sumOf { it })
@@ -2935,6 +3477,21 @@ private fun case_list_sumof_numeric() {
     println(emptyList<Int>().sumOf { it.toUInt() })
     println(emptyList<Int>().sumOf { it.toULong() })
     println(listOf(Int.MAX_VALUE, 1).sumOf { it.toUInt() })
+
+    for (mode in 0..1) {
+        for (scenario in 0..3) {
+            val probe = ListSumSelectorProbe(if (scenario == 0 || scenario == 2) 0 else 2, if (scenario < 2) 0 else scenario - 1)
+            val list: List<Int> = probe
+            val selectInt: (Int) -> Int = { value -> probe.calls += "C"; value + Int.MAX_VALUE }
+            val selectLong: (Int) -> Long = { value -> probe.calls += "C"; value.toLong() + Long.MAX_VALUE }
+            try {
+                if (mode == 0) println(list.sumOf(selectInt)) else println(list.sumOf(selectLong))
+            } catch (e: IllegalStateException) {
+                println(e.message)
+            }
+            println(probe.calls)
+        }
+    }
 }
 
 private fun case_list_to_array() {
@@ -6257,7 +6814,53 @@ private fun case_list_access_single_nullable() {
     println(escapeListPredicateSingle(listOf(1, 2, 3)))
 }
 
+private class SharedRequiredEndsList(private val values: List<String?>) : AbstractList<String?>() {
+    val trace = StringBuilder()
+    override val size: Int get() { trace.append("S;"); return values.size }
+    override fun isEmpty(): Boolean { trace.append("E;"); return values.isEmpty() }
+    override fun get(index: Int): String? { trace.append("G$index;"); return values[index] }
+    override fun iterator(): Iterator<String?> { trace.append("I;"); return values.iterator() }
+}
+
+private class SharedRequiredEndsIterable(private val values: List<String?>) : Iterable<String?> {
+    val trace = StringBuilder()
+    private var used = false
+    override fun iterator(): Iterator<String?> {
+        if (used) throw IllegalStateException("second")
+        used = true
+        trace.append("I;")
+        val delegate = values.iterator()
+        return object : Iterator<String?> {
+            override fun hasNext(): Boolean { trace.append("H;"); return delegate.hasNext() }
+            override fun next(): String? { trace.append("N;"); return delegate.next() }
+        }
+    }
+}
+
+private fun sharedRequiredObserve(trace: StringBuilder, block: () -> String?) {
+    try { println("${block()}:$trace") }
+    catch (e: NoSuchElementException) { println("${e.message}:$trace") }
+    trace.clear()
+}
+
+private fun sharedRequiredEndsProbe() {
+    for (values in listOf(emptyList<String?>(), listOf(null), listOf("a", null, "b"))) {
+        val list = SharedRequiredEndsList(values)
+        val typed: List<String?> = list
+        sharedRequiredObserve(list.trace) { typed.first() }
+        sharedRequiredObserve(list.trace) { typed.last() }
+        val erased: Iterable<String?> = list
+        sharedRequiredObserve(list.trace) { erased.first() }
+        sharedRequiredObserve(list.trace) { erased.last() }
+        val first = SharedRequiredEndsIterable(values)
+        sharedRequiredObserve(first.trace) { first.first() }
+        val last = SharedRequiredEndsIterable(values)
+        sharedRequiredObserve(last.trace) { last.last() }
+    }
+}
+
 private fun case_list_access_first_last() {
+    sharedRequiredEndsProbe()
     val nums = listOf(10, 20, 30)
     println(nums.first())
     println(nums.last())

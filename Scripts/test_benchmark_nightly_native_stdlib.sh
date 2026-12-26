@@ -9,6 +9,11 @@ trap 'rm -rf "$scratch"' EXIT
 fixture_package="$scratch/package"
 mkdir -p "$fixture_package/Scripts"
 cp "$script_dir/benchmark_nightly_native_stdlib.sh" "$script_dir/benchmark_native_stdlib.py"     "$script_dir/compare_native_codegen_benchmarks.py" "$fixture_package/Scripts/"
+# The resource sampler module is present only in recorder variants that use it.
+# Missing required imports still fail when the actual recorder is run.
+if [[ -f "$script_dir/native_benchmark_resources.py" ]]; then
+    cp "$script_dir/native_benchmark_resources.py" "$fixture_package/Scripts/"
+fi
 git -C "$fixture_package" init -q
 git -C "$fixture_package" add Scripts
 git -C "$fixture_package" -c user.name=Fixture -c user.email=fixture@example.invalid     -c commit.gpgsign=false commit -qm fixture

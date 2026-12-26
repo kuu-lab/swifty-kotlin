@@ -168,21 +168,11 @@ extension InlineLoweringPass {
         defer { budget.leave() }
         guard budget.permitsAdditional(arguments.count, outputCount: 0, arena: module.arena) else { return nil }
         var lambdaParamValues: [SymbolID: KIRExprID] = [:]
-        let paramCount = lambdaFunction.params.count
-        if arguments.count == paramCount {
-            for (param, arg) in zip(lambdaFunction.params, arguments) {
-                lambdaParamValues[param.symbol] = arg
-            }
-        } else if arguments.count < paramCount {
-            let offset = paramCount - arguments.count
-            for i in 0 ..< arguments.count {
-                lambdaParamValues[lambdaFunction.params[offset + i].symbol] = arguments[i]
-            }
-        } else {
-            let offset = arguments.count - paramCount
-            for i in 0 ..< paramCount {
-                lambdaParamValues[lambdaFunction.params[i].symbol] = arguments[offset + i]
-            }
+        for (param, arg) in zip(
+            lambdaFunction.params.suffix(arguments.count),
+            arguments.suffix(lambdaFunction.params.count)
+        ) {
+            lambdaParamValues[param.symbol] = arg
         }
 
         var localExprMap: [KIRExprID: KIRExprID] = [:]
@@ -265,39 +255,17 @@ extension InlineLoweringPass {
             case .beginBlock, .endBlock:
                 continue
 
-            case .nop:
-                lowered.append(.nop)
-
-            case let .label(id):
-                lowered.append(.label(labelRemap[id] ?? id))
-
-            case let .jump(target):
-                let remappedTarget: Int32
-                if let externalTarget = KIRExternalLoopJump.label(for: target) {
-                    remappedTarget = KIRExternalLoopJump.marker(for: labelRemap[externalTarget] ?? externalTarget)
-                } else {
-                    remappedTarget = labelRemap[target] ?? target
-                }
-                lowered.append(.jump(remappedTarget))
-
-            case let .jumpIfEqual(lhs, rhs, target):
-                lowered.append(
-                    .jumpIfEqual(
-                        lhs: InlineExprAliasing.resolveAlias(of: lhs, aliases: localExprMap),
-                        rhs: InlineExprAliasing.resolveAlias(of: rhs, aliases: localExprMap),
-                        target: labelRemap[target] ?? target
-                    )
-                )
+            case .nop, .label, .jump, .jumpIfEqual, .jumpIfNotNull,
+                 .beginFinallyGuard, .endFinallyGuard, .beginFinallyCleanup, .endFinallyCleanup,
+                 .endNonLocalReturnScope:
+                lowered.append(InlineExprCloning.cloneControlFlowInstruction(
+                    instruction, aliases: localExprMap, labelRemap: labelRemap
+                ))
 
             case .returnUnit:
                 hasNormalReturn = true
                 if needsMergeLabel {
-                    if mergeResult == nil {
-                        returnedExpr = nil
-                    }
                     lowered.append(.jump(exitLabel))
-                } else {
-                    returnedExpr = nil
                 }
 
             case let .returnValue(value):
@@ -325,16 +293,10 @@ extension InlineLoweringPass {
                 )
                 lowered.append(.constValue(result: loweredResult, value: value))
 
-            case let .binary(op, lhs, rhs, result):
-                let loweredResult = InlineExprCloning.cloneOrReuseExpr(result, localExprMap: &localExprMap, in: module.arena)
-                lowered.append(
-                    .binary(
-                        op: op,
-                        lhs: InlineExprAliasing.resolveAlias(of: lhs, aliases: localExprMap),
-                        rhs: InlineExprAliasing.resolveAlias(of: rhs, aliases: localExprMap),
-                        result: loweredResult
-                    )
-                )
+            case .binary, .virtualCall, .storeGlobal, .loadGlobal, .rethrow, .unary, .nullAssert:
+                lowered.append(InlineExprCloning.cloneExpressionInstruction(
+                    instruction, localExprMap: &localExprMap, in: module.arena
+                ))
 
             case let .call(symbol, callee, args, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
                 guard budget.permitsAdditional(
@@ -364,39 +326,11 @@ extension InlineLoweringPass {
                     )
                 )
 
-            case let .virtualCall(symbol, callee, receiver, args, result, canThrow, thrownResult, dispatch):
-                let loweredResult = result.map { expr -> KIRExprID in
-                    InlineExprCloning.cloneOrReuseExpr(expr, localExprMap: &localExprMap, in: module.arena)
-                }
-                let loweredThrownResult = thrownResult.map { expr -> KIRExprID in
-                    InlineExprCloning.cloneOrReuseExpr(expr, localExprMap: &localExprMap, in: module.arena)
-                }
-                lowered.append(
-                    .virtualCall(
-                        symbol: symbol,
-                        callee: callee,
-                        receiver: InlineExprAliasing.resolveAlias(of: receiver, aliases: localExprMap),
-                        arguments: args.map { InlineExprAliasing.resolveAlias(of: $0, aliases: localExprMap) },
-                        result: loweredResult,
-                        canThrow: canThrow,
-                        thrownResult: loweredThrownResult,
-                        dispatch: dispatch
-                    )
-                )
-
             case let .returnIfEqual(lhs, rhs):
                 lowered.append(
                     .returnIfEqual(
                         lhs: InlineExprAliasing.resolveAlias(of: lhs, aliases: localExprMap),
                         rhs: InlineExprAliasing.resolveAlias(of: rhs, aliases: localExprMap)
-                    )
-                )
-
-            case let .jumpIfNotNull(value, target):
-                lowered.append(
-                    .jumpIfNotNull(
-                        value: InlineExprAliasing.resolveAlias(of: value, aliases: localExprMap),
-                        target: labelRemap[target] ?? target
                     )
                 )
 
@@ -410,42 +344,6 @@ extension InlineLoweringPass {
                 let loweredTo = InlineExprCloning.cloneOrReuseExpr(to, localExprMap: &localExprMap, in: module.arena)
                 lowered.append(.copy(from: loweredFrom, to: loweredTo))
 
-            case let .storeGlobal(value, symbol):
-                lowered.append(
-                    .storeGlobal(
-                        value: InlineExprAliasing.resolveAlias(of: value, aliases: localExprMap),
-                        symbol: symbol
-                    )
-                )
-
-            case let .loadGlobal(result, symbol):
-                let loweredResult = InlineExprCloning.cloneOrReuseExpr(result, localExprMap: &localExprMap, in: module.arena)
-                lowered.append(.loadGlobal(result: loweredResult, symbol: symbol))
-
-            case let .rethrow(value):
-                lowered.append(
-                    .rethrow(value: InlineExprAliasing.resolveAlias(of: value, aliases: localExprMap))
-                )
-
-            case let .unary(op, operand, result):
-                let loweredResult = InlineExprCloning.cloneOrReuseExpr(result, localExprMap: &localExprMap, in: module.arena)
-                lowered.append(
-                    .unary(
-                        op: op,
-                        operand: InlineExprAliasing.resolveAlias(of: operand, aliases: localExprMap),
-                        result: loweredResult
-                    )
-                )
-
-            case let .nullAssert(operand, result):
-                let loweredResult = InlineExprCloning.cloneOrReuseExpr(result, localExprMap: &localExprMap, in: module.arena)
-                lowered.append(
-                    .nullAssert(
-                        operand: InlineExprAliasing.resolveAlias(of: operand, aliases: localExprMap),
-                        result: loweredResult
-                    )
-                )
-
             case let .nonLocalReturn(value, target):
                 hasNonLocalReturn = true
                 if let value {
@@ -454,24 +352,13 @@ extension InlineLoweringPass {
                     lowered.append(.nonLocalReturn(nil, target: target))
                 }
 
-            case .beginFinallyGuard:
-                lowered.append(.beginFinallyGuard)
-
-            case .beginFinallyCleanup, .endFinallyCleanup:
-                lowered.append(instruction)
-
             case let .beginNonLocalReturnScope(value, target, function):
                 let slot = InlineExprCloning.cloneOrReuseExpr(value, localExprMap: &localExprMap, in: module.arena)
                 lowered.append(.beginNonLocalReturnScope(value: slot, target: labelRemap[target] ?? target, function: function))
 
-            case .endNonLocalReturnScope:
-                lowered.append(.endNonLocalReturnScope)
-
             case let .resumeNonLocalReturn(value):
                 lowered.append(.resumeNonLocalReturn(InlineExprAliasing.resolveAlias(of: value, aliases: localExprMap)))
 
-            case .endFinallyGuard:
-                lowered.append(.endFinallyGuard)
             }
         }
 
@@ -516,19 +403,63 @@ extension InlineLoweringPass {
             labels: &labels,
             dispatchLabel: dispatchLabel
         )
-        let paths = lambdaExpansion.callPaths
-        let aliasPaths = lambdaExpansion.callExternalLoopAliasPaths
+        let calls = lambdaExpansion.callsInOrder
         var callIndex = 0
         for instruction in routed.instructions {
             if case .call = instruction {
-                callAncestries[lowered.instructions.count] = paths[callIndex]
-                callExternalLoopAliases[lowered.instructions.count] = aliasPaths[callIndex]
+                let call = calls[callIndex]
+                callAncestries[lowered.instructions.count] = call.ancestry
+                callExternalLoopAliases[lowered.instructions.count] = call.externalLoopAliases
                 callIndex += 1
             }
             lowered.append(instruction)
         }
         if let label = routed.throwDispatchLabel {
             lowered.append(.label(label))
+        }
+    }
+}
+
+extension InlineExprCloning {
+    static func cloneControlFlowInstruction(
+        _ instruction: KIRInstruction,
+        aliases: [KIRExprID: KIRExprID],
+        labelRemap: [Int32: Int32]
+    ) -> KIRInstruction {
+        switch instruction {
+        case .nop, .beginFinallyGuard, .endFinallyGuard, .beginFinallyCleanup, .endFinallyCleanup,
+             .endNonLocalReturnScope:
+            return instruction
+
+        case let .label(id):
+            return .label(labelRemap[id] ?? id)
+
+        case let .jump(target):
+            let remappedTarget: Int32
+            if let externalTarget = KIRExternalLoopJump.label(for: target) {
+                remappedTarget = KIRExternalLoopJump.marker(for: labelRemap[externalTarget] ?? externalTarget)
+            } else {
+                remappedTarget = labelRemap[target] ?? target
+            }
+            return .jump(remappedTarget)
+
+        case let .jumpIfEqual(lhs, rhs, target):
+            return .jumpIfEqual(
+                lhs: InlineExprAliasing.resolveAlias(of: lhs, aliases: aliases),
+                rhs: InlineExprAliasing.resolveAlias(of: rhs, aliases: aliases),
+                target: labelRemap[target] ?? target
+            )
+
+        case let .jumpIfNotNull(value, target):
+            return .jumpIfNotNull(
+                value: InlineExprAliasing.resolveAlias(of: value, aliases: aliases),
+                target: labelRemap[target] ?? target
+            )
+
+        case .beginBlock, .endBlock, .returnUnit, .returnValue, .returnIfEqual, .constValue,
+             .binary, .unary, .nullAssert, .call, .virtualCall, .copy, .storeGlobal, .loadGlobal,
+             .rethrow, .nonLocalReturn, .resumeNonLocalReturn, .beginNonLocalReturnScope:
+            preconditionFailure("Expected an inline control-flow instruction")
         }
     }
 }

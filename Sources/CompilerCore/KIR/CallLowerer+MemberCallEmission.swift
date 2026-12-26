@@ -1819,6 +1819,8 @@ extension CallLowerer {
         instructions: inout [KIRInstruction]
     ) -> Bool {
         guard callee == interner.intern("kk_sequence_reduceRightOrNull")
+                || callee == interner.intern("kk_sequence_reduce")
+                || callee == interner.intern("kk_sequence_reduceOrNull")
                 || callee == interner.intern("kk_list_sortedBy"),
               sourceArgExprs.count == 1
         else { return false }

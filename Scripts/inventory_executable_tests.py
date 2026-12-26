@@ -14,6 +14,7 @@ from pathlib import PurePosixPath
 
 MARKERS = re.compile(r"\b(?:assertKotlinOutput|assertKotlinExecutableOutput|diffCaseSource|runRuntimeParity|compileAndRunKotlin|runKotlinExecutable)\b")
 FUNCTION = re.compile(r"\bfunc\s+(\w+)\s*\(")
+QUOTE_START = re.compile(r'(#+)?("""|")')
 SHA = re.compile(r"[a-f0-9]{64}\Z")
 FIXTURE = re.compile(r'\s*let (\w+) = try (?:CompilerTestSupport\.)?diffCaseSource\("([\w.-]+\.kt)"(?:, file: #filePath)?\)\s*')
 LITERAL = re.compile(r'"""([\s\S]*?)"""')
@@ -105,7 +106,7 @@ def swift_mask(source):
                     i += 1
             blank(start, i)
         else:
-            match = re.match(r'(#+)?("""|")', source[i:]) if source[i] in '#"' else None
+            match = QUOTE_START.match(source, i) if source[i] in '#"' else None
             if not match:
                 i += 1
                 continue
@@ -126,8 +127,7 @@ def swift_mask(source):
     return "".join(out)
 
 
-def methods(source):
-    masked = swift_mask(source)
+def methods(masked):
     # Walk braces in the masked file, so a Kotlin literal does not end a method.
     for match in FUNCTION.finditer(masked):
         start = match.start()
@@ -260,7 +260,7 @@ def audit_file(commit, path, source, lookup):
     if not uses:
         return []
     covered, rows = set(), []
-    for name, start, end, body in methods(source):
+    for name, start, end, body in methods(masked):
         marks = [(pos, marker) for pos, marker in uses if start <= pos < end]
         if marks:
             covered.update(pos for pos, _ in marks)

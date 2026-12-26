@@ -32,6 +32,9 @@ out.mkdir()
 if os.environ.get("FAKE_LINK") == "1": (out/"link").symlink_to(out/"out.o")
 if os.environ.get("FAKE_FIFO") == "1": os.mkfifo(out/"fifo")
 print("===== Phase Timing Summary =====",file=sys.stderr)
+for phase in ["LoadSources", "Lex", "Parse", "BuildAST", "Sema", "BuildKIR", "Lowerings", "Codegen", "Link"]:
+    print(f"{phase}   100.00   11.1%", file=sys.stderr)
+print("TOTAL   900.00   100.0%", file=sys.stderr)
 PY
 chmod +x "$tmp/compiler"
 common=(--compiler "$tmp/compiler" --compiler-revision "$head" --compiler-build release

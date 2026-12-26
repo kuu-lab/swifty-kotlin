@@ -1063,6 +1063,23 @@ final class ExprTypeChecker {
         let interner = ctx.interner
         let containsName = interner.intern("contains")
 
+        func bindResolvedContains(_ chosen: SymbolID, resolved: ResolvedCall) {
+            sema.bindings.bindCall(exprID, binding: CallBinding(
+                chosenCallee: chosen,
+                substitutedTypeArguments: resolved.substitutedTypeArguments
+                    .sorted { $0.key.rawValue < $1.key.rawValue }.map { $0.value },
+                parameterMapping: resolved.parameterMapping
+            ))
+        }
+
+        func bindSingleArgumentContains(_ chosen: SymbolID) {
+            sema.bindings.bindCall(exprID, binding: CallBinding(
+                chosenCallee: chosen,
+                substitutedTypeArguments: [],
+                parameterMapping: [0: 0]
+            ))
+        }
+
         func containsExtensionCandidates(receiverType: TypeID) -> [SymbolID] {
             func visibleExtensions(_ candidates: [SymbolID]) -> [SymbolID] {
                 ctx.filterByVisibility(candidates).visible.filter {
@@ -1123,12 +1140,7 @@ final class ExprTypeChecker {
                 implicitReceiverType: sourceReceiver, ctx: ctx.sema
             )
             if let chosen = resolved.chosenCallee {
-                sema.bindings.bindCall(exprID, binding: CallBinding(
-                    chosenCallee: chosen,
-                    substitutedTypeArguments: resolved.substitutedTypeArguments
-                        .sorted { $0.key.rawValue < $1.key.rawValue }.map { $0.value },
-                    parameterMapping: resolved.parameterMapping
-                ))
+                bindResolvedContains(chosen, resolved: resolved)
             } else if let diagnostic = resolved.diagnostic {
                 ctx.sema.diagnostics.emit(diagnostic)
             }
@@ -1165,12 +1177,7 @@ final class ExprTypeChecker {
             )
             let resolved = memberResult.chosenCallee != nil ? memberResult : extensionResult ?? memberResult
             if let chosen = resolved.chosenCallee {
-                sema.bindings.bindCall(exprID, binding: CallBinding(
-                    chosenCallee: chosen,
-                    substitutedTypeArguments: resolved.substitutedTypeArguments
-                        .sorted { $0.key.rawValue < $1.key.rawValue }.map { $0.value },
-                    parameterMapping: resolved.parameterMapping
-                ))
+                bindResolvedContains(chosen, resolved: resolved)
             } else if let diagnostic = resolved.diagnostic {
                 ctx.sema.diagnostics.emit(diagnostic)
             } else if let expectedElementType = driver.helpers.rangeLikeDeclaredElementType(
@@ -1236,16 +1243,7 @@ final class ExprTypeChecker {
                     ctx: ctx.sema
                 )
                 if let chosen = memberCall.chosenCallee {
-                    sema.bindings.bindCall(
-                        exprID,
-                        binding: CallBinding(
-                            chosenCallee: chosen,
-                            substitutedTypeArguments: memberCall.substitutedTypeArguments
-                                .sorted(by: { $0.key.rawValue < $1.key.rawValue })
-                                .map { _, value in value },
-                            parameterMapping: memberCall.parameterMapping
-                        )
-                    )
+                    bindResolvedContains(chosen, resolved: memberCall)
                     return true
                 }
             }
@@ -1279,16 +1277,7 @@ final class ExprTypeChecker {
                     ctx: ctx.sema
                 )
                 if let chosen = resolved.chosenCallee {
-                    sema.bindings.bindCall(
-                        exprID,
-                        binding: CallBinding(
-                            chosenCallee: chosen,
-                            substitutedTypeArguments: resolved.substitutedTypeArguments
-                                .sorted(by: { $0.key.rawValue < $1.key.rawValue })
-                                .map { _, value in value },
-                            parameterMapping: resolved.parameterMapping
-                        )
-                    )
+                    bindResolvedContains(chosen, resolved: resolved)
                     return true
                 }
                 let hasBundledRangeCandidate = driver.callChecker
@@ -1412,14 +1401,7 @@ final class ExprTypeChecker {
                    interner: interner
                )
             {
-                sema.bindings.bindCall(
-                    exprID,
-                    binding: CallBinding(
-                        chosenCallee: member,
-                        substitutedTypeArguments: [],
-                        parameterMapping: [0: 0]
-                    )
-                )
+                bindSingleArgumentContains(member)
                 return
             }
             if !isLongLiteral {
@@ -1457,16 +1439,7 @@ final class ExprTypeChecker {
                         ctx: ctx.sema
                     )
                     if let chosen = resolved.chosenCallee {
-                        sema.bindings.bindCall(
-                            exprID,
-                            binding: CallBinding(
-                                chosenCallee: chosen,
-                                substitutedTypeArguments: resolved.substitutedTypeArguments
-                                    .sorted(by: { $0.key.rawValue < $1.key.rawValue })
-                                    .map { _, value in value },
-                                parameterMapping: resolved.parameterMapping
-                            )
-                        )
+                        bindResolvedContains(chosen, resolved: resolved)
                         return
                     }
                 }
@@ -1481,14 +1454,7 @@ final class ExprTypeChecker {
                 sema: sema,
                 interner: interner
             ) {
-                sema.bindings.bindCall(
-                    exprID,
-                    binding: CallBinding(
-                        chosenCallee: sourceSymbol,
-                        substitutedTypeArguments: [],
-                        parameterMapping: [0: 0]
-                    )
-                )
+                bindSingleArgumentContains(sourceSymbol)
                 return
             }
         }
@@ -1531,14 +1497,7 @@ final class ExprTypeChecker {
                    interner: interner
                )
             {
-                sema.bindings.bindCall(
-                    exprID,
-                    binding: CallBinding(
-                        chosenCallee: member,
-                        substitutedTypeArguments: [],
-                        parameterMapping: [0: 0]
-                    )
-                )
+                bindSingleArgumentContains(member)
                 return
             }
             if let sourceSymbol = driver.callChecker.sourceRangeHOFSymbol(
@@ -1551,14 +1510,7 @@ final class ExprTypeChecker {
                 sema: sema,
                 interner: interner
             ) {
-                sema.bindings.bindCall(
-                    exprID,
-                    binding: CallBinding(
-                        chosenCallee: sourceSymbol,
-                        substitutedTypeArguments: [],
-                        parameterMapping: [0: 0]
-                    )
-                )
+                bindSingleArgumentContains(sourceSymbol)
                 return
             }
         }
@@ -1588,14 +1540,7 @@ final class ExprTypeChecker {
                 sema: sema,
                 interner: interner
             ) {
-                sema.bindings.bindCall(
-                    exprID,
-                    binding: CallBinding(
-                        chosenCallee: sourceSymbol,
-                        substitutedTypeArguments: [],
-                        parameterMapping: [0: 0]
-                    )
-                )
+                bindSingleArgumentContains(sourceSymbol)
                 return
             }
         }
@@ -1780,16 +1725,7 @@ final class ExprTypeChecker {
             return
         }
 
-        sema.bindings.bindCall(
-            exprID,
-            binding: CallBinding(
-                chosenCallee: chosen,
-                substitutedTypeArguments: resolved.substitutedTypeArguments
-                    .sorted(by: { $0.key.rawValue < $1.key.rawValue })
-                    .map { _, value in value },
-                parameterMapping: resolved.parameterMapping
-            )
-        )
+        bindResolvedContains(chosen, resolved: resolved)
         driver.callChecker.contextualizeResolvedIntegerArguments(
             args: [CallArgument(expr: elementExpr)],
             resolved: resolved,

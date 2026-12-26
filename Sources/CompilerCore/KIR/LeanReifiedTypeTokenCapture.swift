@@ -46,7 +46,6 @@ enum LeanReifiedTypeTokenCapture {
             let index = typeIDs.count
             indexes[type] = index
             typeIDs.append(type)
-            nodes.append(Node(shape: .other, symbol: nil, reified: false, edges: []))
             return index
         }
 
@@ -57,9 +56,8 @@ enum LeanReifiedTypeTokenCapture {
         mutating func build(_ roots: [TypeID]) -> (input: [UInt64], nodeCount: Int) {
             var rootIndices: [Int] = []
             for root in roots { rootIndices.append(intern(root)) }
-            var cursor = 0
-            while cursor < typeIDs.count {
-                let typeID = typeIDs[cursor]
+            while nodes.count < typeIDs.count {
+                let typeID = typeIDs[nodes.count]
                 let node: Node
                 switch types.kind(of: typeID) {
                 case let .typeParam(parameter):
@@ -104,14 +102,12 @@ enum LeanReifiedTypeTokenCapture {
                 default:
                     node = Node(shape: .other, symbol: nil, reified: false, edges: [])
                 }
-                nodes[cursor] = node
-                cursor += 1
+                nodes.append(node)
             }
 
-            let resolvedNodes = nodes
-            var input = [UInt64(rootIndices.count), UInt64(resolvedNodes.count)]
+            var input = [UInt64(rootIndices.count), UInt64(nodes.count)]
             input.append(contentsOf: rootIndices.map(UInt64.init))
-            for node in resolvedNodes {
+            for node in nodes {
                 input.append(node.shape.rawValue)
                 input.append(node.symbol.map { UInt64(UInt32(bitPattern: $0.rawValue)) } ?? 0)
                 input.append(node.reified ? 1 : 0)
@@ -121,7 +117,7 @@ enum LeanReifiedTypeTokenCapture {
                     input.append(edge.target.map { UInt64($0) } ?? .max)
                 }
             }
-            return (input, resolvedNodes.count)
+            return (input, nodes.count)
         }
     }
 

@@ -265,10 +265,7 @@ private func runtimeCollectionSize(_ collRaw: Int, outThrown: UnsafeMutablePoint
     if let set = runtimeSetBox(from: collRaw) {
         return set.count
     }
-    if let sourceSize = runtimeSourceCollectionSize(collRaw, outThrown: outThrown) {
-        return sourceSize
-    }
-    return 0
+    return runtimeSourceCollectionSize(collRaw, outThrown: outThrown) ?? 0
 }
 
 @_cdecl("__kk_collection_isEmpty")
@@ -401,24 +398,21 @@ public func kk_mutable_set_addAll_sequence(_ setRaw: Int, _ sequenceRaw: Int) ->
     return runtimeMutableSetAddAllSequence(setRaw: setRaw, sequenceRaw: sequenceRaw)
 }
 
-@_cdecl("__kk_mutable_set_removeAll")
-public func kk_mutable_set_removeAll(
+private func runtimeMutableSetFilter(
     _ setRaw: Int,
     _ collectionRaw: Int,
+    removeMatches: Bool,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     runtimeThrowingBridge(outThrown) {
         guard let set = runtimeSetBox(from: setRaw) else {
-            if let result = runtimeSourceInterfaceCall1(
+            return runtimeSourceInterfaceCall1(
                 setRaw, collectionRaw,
                 interfaceTypeID: runtimeStableNominalTypeID(fqName: "kotlin.collections.MutableSet"),
-                methodSlot: 4,
-                context: "MutableSet.removeAll dispatch",
+                methodSlot: removeMatches ? 4 : 5,
+                context: removeMatches ? "MutableSet.removeAll dispatch" : "MutableSet.retainAll dispatch",
                 outThrown: outThrown
-            ) {
-                return result
-            }
-            return 0
+            ) ?? 0
         }
         if runtimeThrowIfReadOnlySet(set, outThrown) {
             return 0
@@ -429,10 +423,19 @@ public func kk_mutable_set_removeAll(
         let contains = runtimeCollectionMembership(collectionRaw, values: collectionValues)
         let originalCount = set.count
         _ = set.removeAll { elem in
-            contains(elem.legacyRawValue)
+            contains(elem.legacyRawValue) == removeMatches
         }
         return set.count != originalCount ? 1 : 0
     }
+}
+
+@_cdecl("__kk_mutable_set_removeAll")
+public func kk_mutable_set_removeAll(
+    _ setRaw: Int,
+    _ collectionRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    runtimeMutableSetFilter(setRaw, collectionRaw, removeMatches: true, outThrown)
 }
 
 @_cdecl("__kk_mutable_set_retainAll")
@@ -441,32 +444,7 @@ public func kk_mutable_set_retainAll(
     _ collectionRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    runtimeThrowingBridge(outThrown) {
-        guard let set = runtimeSetBox(from: setRaw) else {
-            if let result = runtimeSourceInterfaceCall1(
-                setRaw, collectionRaw,
-                interfaceTypeID: runtimeStableNominalTypeID(fqName: "kotlin.collections.MutableSet"),
-                methodSlot: 5,
-                context: "MutableSet.retainAll dispatch",
-                outThrown: outThrown
-            ) {
-                return result
-            }
-            return 0
-        }
-        if runtimeThrowIfReadOnlySet(set, outThrown) {
-            return 0
-        }
-        guard let collectionValues = runtimeCollectionValues(from: collectionRaw) else {
-            return 0
-        }
-        let contains = runtimeCollectionMembership(collectionRaw, values: collectionValues)
-        let originalCount = set.count
-        _ = set.removeAll { elem in
-            !contains(elem.legacyRawValue)
-        }
-        return set.count != originalCount ? 1 : 0
-    }
+    runtimeMutableSetFilter(setRaw, collectionRaw, removeMatches: false, outThrown)
 }
 
 
@@ -480,10 +458,8 @@ private func runtimeMapOf(
     var values: [Int] = []
     if count > 0, let arrays = runtimeMapArrayPair(keysRaw: keysArrayRaw, valuesRaw: valuesArrayRaw) {
         let effectiveCount = min(count, arrays.keys.count, arrays.values.count)
-        if effectiveCount > 0 {
-            keys = Array(arrays.keys.prefix(effectiveCount))
-            values = Array(arrays.values.prefix(effectiveCount))
-        }
+        keys = Array(arrays.keys.prefix(effectiveCount))
+        values = Array(arrays.values.prefix(effectiveCount))
     }
     (keys, values) = runtimeNormalizeMapEntries(keys: keys, values: values)
     return registerRuntimeObject(RuntimeMapBox(keys: keys, values: values), typeID: typeID)
@@ -537,22 +513,16 @@ public func kk_map_of(_ keysArrayRaw: Int, _ valuesArrayRaw: Int, _ count: Int) 
     if count == 0 {
         return emptyMapSingletonRaw
     }
-    if count == 1 {
-        let raw = runtimeMapOf(
-            keysArrayRaw: keysArrayRaw,
-            valuesArrayRaw: valuesArrayRaw,
-            count: count,
-            typeID: mapRuntimeTypeID
-        )
-        runtimeMapBox(from: raw)?.freeze()
-        return raw
-    }
-    return runtimeMapOf(
+    let raw = runtimeMapOf(
         keysArrayRaw: keysArrayRaw,
         valuesArrayRaw: valuesArrayRaw,
         count: count,
-        typeID: linkedHashMapRuntimeTypeID
+        typeID: count == 1 ? mapRuntimeTypeID : linkedHashMapRuntimeTypeID
     )
+    if count == 1 {
+        runtimeMapBox(from: raw)?.freeze()
+    }
+    return raw
 }
 
 @_cdecl("__kk_hash_map_of")
@@ -814,10 +784,9 @@ private func runtimeMapGet(_ mapRaw: Int, key: Int) -> Int {
     guard let map = runtimeMapBox(from: mapRaw) else {
         return runtimeSourceMapGet(mapRaw, key: key) ?? runtimeNullSentinelInt
     }
-    guard let index = map.index(ofRawKey: key) else {
-        return runtimeNullSentinelInt
-    }
-    guard let value = map.runtimeValue(at: index) else {
+    guard let index = map.index(ofRawKey: key),
+          let value = map.runtimeValue(at: index)
+    else {
         return runtimeNullSentinelInt
     }
     map.recordAccess(at: index)
@@ -835,10 +804,8 @@ public func kk_map_set_access_order(_ mapRaw: Int, _ accessOrder: Int) -> Int {
 @_cdecl("__kk_map_contains_key")
 public func kk_map_contains_key(_ mapRaw: Int, _ key: Int) -> Int {
     guard let map = runtimeMapBox(from: mapRaw) else {
-        if let sourceResult = runtimeSourceMapContainsKey(mapRaw, key: key) {
-            return sourceResult
-        }
-        return kk_op_contains(kk_map_keys(mapRaw), key)
+        return runtimeSourceMapContainsKey(mapRaw, key: key)
+            ?? kk_op_contains(kk_map_keys(mapRaw), key)
     }
     return map.index(ofRawKey: key) != nil ? 1 : 0
 }
@@ -846,10 +813,8 @@ public func kk_map_contains_key(_ mapRaw: Int, _ key: Int) -> Int {
 @_cdecl("__kk_map_contains_value")
 public func kk_map_contains_value(_ mapRaw: Int, _ value: Int) -> Int {
     guard let map = runtimeMapBox(from: mapRaw) else {
-        if let sourceResult = runtimeSourceMapContainsValue(mapRaw, value: value) {
-            return sourceResult
-        }
-        return kk_op_contains(kk_map_values(mapRaw), value)
+        return runtimeSourceMapContainsValue(mapRaw, value: value)
+            ?? kk_op_contains(kk_map_values(mapRaw), value)
     }
     return map.values.contains(where: { map.valuesEqual($0, value) }) ? 1 : 0
 }
@@ -891,46 +856,26 @@ public func kk_map_has_default(_ mapRaw: Int) -> Int {
     }
     return map.defaultValueFnPtr == 0 ? 0 : 1
 }
-@_cdecl("__kk_map_withDefault")
-public func kk_map_withDefault(_ mapRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
-    guard let map = runtimeMapBox(from: mapRaw) else {
-        return registerRuntimeObject(RuntimeMapBox(
-            keys: [],
-            values: [],
-            defaultValueFnPtr: fnPtr,
-            defaultValueClosureRaw: closureRaw
-        ))
-    }
-    return registerRuntimeObject(RuntimeMapBox(
-        keys: map.keys,
-        values: map.values,
+private func runtimeMapBoxWithDefault(_ mapRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> RuntimeMapBox {
+    let map = runtimeMapBox(from: mapRaw)
+    return RuntimeMapBox(
+        keys: map?.keys ?? [],
+        values: map?.values ?? [],
         defaultValueFnPtr: fnPtr,
         defaultValueClosureRaw: closureRaw,
         backingMap: map
-    ))
+    )
+}
+
+@_cdecl("__kk_map_withDefault")
+public func kk_map_withDefault(_ mapRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
+    registerRuntimeObject(runtimeMapBoxWithDefault(mapRaw, fnPtr, closureRaw))
 }
 
 @_cdecl("__kk_mutable_map_withDefault")
 public func kk_mutable_map_withDefault(_ mapRaw: Int, _ fnPtr: Int, _ closureRaw: Int) -> Int {
-    guard let map = runtimeMapBox(from: mapRaw) else {
-        return registerRuntimeObject(
-            RuntimeMapBox(
-                keys: [],
-                values: [],
-                defaultValueFnPtr: fnPtr,
-                defaultValueClosureRaw: closureRaw
-            ),
-            typeID: mutableMapRuntimeTypeID
-        )
-    }
-    return registerRuntimeObject(
-        RuntimeMapBox(
-            keys: map.keys,
-            values: map.values,
-            defaultValueFnPtr: fnPtr,
-            defaultValueClosureRaw: closureRaw,
-            backingMap: map
-        ),
+    registerRuntimeObject(
+        runtimeMapBoxWithDefault(mapRaw, fnPtr, closureRaw),
         typeID: mutableMapRuntimeTypeID
     )
 }
