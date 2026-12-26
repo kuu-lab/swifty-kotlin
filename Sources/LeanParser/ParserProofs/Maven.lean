@@ -491,6 +491,49 @@ theorem integer_overflow_keeps_word_encoding_instance :
     encodeVersion (String.ofList (List.replicate 25 '9')) =
       [.word (String.ofList (List.replicate 25 '9')).toUTF8.data.toList] := by decide +kernel
 
+private theorem comparePart_swap (left right : Part) :
+    (comparePart left right).swap = comparePart right left := by
+  cases left <;> cases right <;> simp only [comparePart, Ordering.swap_then]
+  · exact Nat.compare_swap _ _
+  · rfl
+  · rfl
+  · rw [Nat.compare_swap, ← Std.OrientedOrd.eq_swap]
+
+private theorem comparePart_eq (left right : Part) :
+    comparePart left right = .eq ↔ left = right := by
+  cases left <;> cases right <;>
+    simp [comparePart, Ordering.then_eq_eq]
+  exact congrArg qualifierRank
+
+private theorem compareVersion_cons (left right : Part) (leftRest rightRest : List Part) :
+    compareVersion (left :: leftRest) (right :: rightRest) =
+      (comparePart left right).then (compareVersion leftRest rightRest) := by
+  cases order : comparePart left right <;> simp [compareVersion, order, Ordering.then]
+
+theorem compareVersion_swap (left right : List Part) :
+    (compareVersion left right).swap = compareVersion right left := by
+  induction left generalizing right with
+  | nil => cases right <;> simp [compareVersion]
+  | cons left leftRest ih =>
+    cases right with
+    | nil => rfl
+    | cons right rightRest =>
+      simp only [compareVersion_cons, Ordering.swap_then, comparePart_swap, ih]
+
+/-- Any two spellings with the same normalized parts tie, and no proper prefix ties. -/
+theorem compareVersion_eq (left right : List Part) :
+    compareVersion left right = .eq ↔ left = right := by
+  induction left generalizing right with
+  | nil =>
+    cases right with
+    | nil => simp [compareVersion]
+    | cons right _ => cases right <;> simp [compareVersion, compareExtra]
+  | cons left leftRest ih =>
+    cases right with
+    | nil => cases left <;> simp [compareVersion, compareExtra]
+    | cons right rightRest =>
+      simp [compareVersion_cons, Ordering.then_eq_eq, comparePart_eq, ih]
+
 end ParserProofs.MavenVersion
 
 namespace ParserProofs.MavenRequests
@@ -559,9 +602,6 @@ theorem mrSelect_mem_pool {requests : Array MRRequest} {position : Nat}
 private theorem compare_nat_self (a : Nat) : compare a a = .eq := by
   exact Std.ReflOrd.compare_self
 
-private theorem compare_nat_swap (a b : Nat) : compare a b = (compare b a).swap := by
-  exact Std.OrientedOrd.eq_swap
-
 private theorem compare_nat_eq_iff (a b : Nat) : compare a b = .eq ↔ a = b := by
   exact Std.LawfulEqOrd.compare_eq_iff_eq
 
@@ -574,9 +614,6 @@ private theorem compare_nat_lt_iff (a b : Nat) : compare a b = .lt ↔ a < b := 
 private theorem compare_bytes_self (a : List UInt8) : compare a a = .eq := by
   exact Std.ReflOrd.compare_self
 
-private theorem compare_bytes_swap (a b : List UInt8) : compare a b = (compare b a).swap := by
-  exact Std.OrientedOrd.eq_swap
-
 private theorem compare_bytes_eq_iff (a b : List UInt8) : compare a b = .eq ↔ a = b := by
   exact Std.LawfulEqOrd.compare_eq_iff_eq
 
@@ -586,29 +623,6 @@ private theorem compare_bytes_trans_lt (a b c : List UInt8)
 
 private theorem comparePart_self (a : Part) : comparePart a a = .eq := by
   cases a <;> simp [comparePart]
-
-private theorem comparePart_swap (a b : Part) : comparePart a b = (comparePart b a).swap := by
-  cases a <;> cases b <;> simp only [comparePart]
-  · exact compare_nat_swap _ _
-  · rfl
-  · rfl
-  · rw [compare_nat_swap (qualifierRank _) (qualifierRank _), compare_bytes_swap]
-    cases compare (qualifierRank _) (qualifierRank _) <;> rfl
-
-private theorem comparePart_eq_iff (a b : Part) : comparePart a b = .eq ↔ a = b := by
-  cases a <;> cases b <;> simp only [comparePart]
-  · simp
-  · simp
-  · simp
-  · cases h : compare (qualifierRank _) (qualifierRank _) with
-    | lt =>
-      simp only [Ordering.then, reduceCtorEq, false_iff, Part.word.injEq]
-      intro heq; subst heq; simp at h
-    | gt =>
-      simp only [Ordering.then, reduceCtorEq, false_iff, Part.word.injEq]
-      intro heq; subst heq; simp at h
-    | eq =>
-      simp [Ordering.then]
 
 private theorem comparePart_trans_lt (a b c : Part)
     (hab : comparePart a b = .lt) (hbc : comparePart b c = .lt) : comparePart a c = .lt := by
@@ -667,43 +681,6 @@ private theorem compareVersion_self (a : List Part) : compareVersion a a = .eq :
   | nil => rfl
   | cons x xs ih => simp [compareVersion, comparePart_self, ih]
 
-private theorem compareVersion_swap (a b : List Part) :
-    compareVersion a b = (compareVersion b a).swap := by
-  induction a generalizing b with
-  | nil =>
-    cases b with
-    | nil => rfl
-    | cons y ys => simp [compareVersion]
-  | cons x xs ih =>
-    cases b with
-    | nil => simp [compareVersion]
-    | cons y ys =>
-      simp only [compareVersion, comparePart_swap x y]
-      cases comparePart y x <;> simp [Ordering.swap, ih ys]
-
-private theorem compareVersion_eq_iff (a b : List Part) : compareVersion a b = .eq ↔ a = b := by
-  induction a generalizing b with
-  | nil =>
-    cases b with
-    | nil => simp [compareVersion]
-    | cons y ys => cases y <;> simp [compareVersion, compareExtra, Ordering.swap]
-  | cons x xs ih =>
-    cases b with
-    | nil => cases x <;> simp [compareVersion, compareExtra]
-    | cons y ys =>
-      simp only [compareVersion]
-      cases hxy : comparePart x y with
-      | lt =>
-        have hne : x ≠ y := fun h => by subst h; simp [comparePart_self] at hxy
-        simp [hne]
-      | gt =>
-        have hne : x ≠ y := fun h => by subst h; simp [comparePart_self] at hxy
-        simp [hne]
-      | eq =>
-        have heq := (comparePart_eq_iff x y).mp hxy
-        subst heq
-        simp [ih ys]
-
 private theorem compareVersion_trans_lt (a b c : List Part)
     (hab : compareVersion a b = .lt) (hbc : compareVersion b c = .lt) :
     compareVersion a c = .lt := by
@@ -733,8 +710,8 @@ private theorem compareVersion_trans_lt (a b c : List Part)
         cases h1 : comparePart x y <;> simp [h1] at hab
         · cases h2 : comparePart y z <;> simp [h2] at hbc
           · rw [comparePart_trans_lt x y z h1 h2]
-          · have heq := (comparePart_eq_iff y z).mp h2; subst heq; rw [h1]
-        · have heq := (comparePart_eq_iff x y).mp h1; subst heq
+          · have heq := (comparePart_eq y z).mp h2; subst heq; rw [h1]
+        · have heq := (comparePart_eq x y).mp h1; subst heq
           cases h2 : comparePart x z <;> simp [h2] at hbc ⊢
           exact ih ys zs hab hbc
 
@@ -777,7 +754,7 @@ private theorem mrSelectFastGo_spec (requests : Array MRRequest)
     · simp only [hgt, ↓reduceIte]
       have hpos_gt' : mrCompare requests pos best = .gt := eq_of_beq hgt
       have hbest_lt_pos : mrCompare requests best pos = .lt := by
-        have := compareVersion_swap (mrAt requests pos).parts (mrAt requests best).parts
+        have := (compareVersion_swap (mrAt requests best).parts (mrAt requests pos).parts).symm
         change compareVersion (mrAt requests pos).parts (mrAt requests best).parts = .gt at hpos_gt'
         rw [hpos_gt'] at this
         change compareVersion (mrAt requests best).parts (mrAt requests pos).parts = .lt
@@ -792,7 +769,7 @@ private theorem mrSelectFastGo_spec (requests : Array MRRequest)
             cases hc : mrCompare requests x best with
             | lt => exact compareVersion_trans_lt _ _ _ hc hbest_lt_pos
             | eq =>
-              have heq := (compareVersion_eq_iff _ _).mp hc
+              have heq := (compareVersion_eq _ _).mp hc
               change compareVersion (mrAt requests x).parts (mrAt requests pos).parts = .lt
               rw [heq]; exact hbest_lt_pos
             | gt => exact absurd hc hxb
@@ -859,7 +836,7 @@ private theorem mrSelectFastGo_spec (requests : Array MRRequest)
         | eq => exact absurd hc (hd.2 hlt)
         | gt => exact absurd hc hd.1
       have hgt_cmp : mrCompare requests winner other = .gt := by
-        have := compareVersion_swap (mrAt requests other).parts (mrAt requests winner).parts
+        have := (compareVersion_swap (mrAt requests winner).parts (mrAt requests other).parts).symm
         change compareVersion (mrAt requests other).parts (mrAt requests winner).parts = .lt at hlt_cmp
         rw [hlt_cmp] at this
         change compareVersion (mrAt requests winner).parts (mrAt requests other).parts = .gt

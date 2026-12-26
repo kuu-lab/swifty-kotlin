@@ -76,12 +76,7 @@ func withSemaSubPhaseTiming<T>(
     ctx: CompilationContext,
     _ body: () throws -> T
 ) rethrows -> T {
-    guard let timer = ctx.phaseTimer else { return try body() }
-    let start = DispatchTime.now().uptimeNanoseconds
-    defer {
-        timer.recordSubPhase(name, startTime: start, endTime: DispatchTime.now().uptimeNanoseconds)
-    }
-    return try body()
+    try PhaseTimer.measureSubPhase(name, timer: ctx.phaseTimer, body)
 }
 
 public final class SemaPhase: CompilerPhase {

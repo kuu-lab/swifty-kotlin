@@ -1,4 +1,17 @@
 extension CallLowerer {
+    func emitRegisteredCallableRef(
+        _ info: KIRCallableValueInfo, type: TypeID,
+        arena: KIRArena, instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let ref = arena.appendExpr(.symbolRef(info.symbol), type: type)
+        instructions.append(.constValue(result: ref, value: .symbolRef(info.symbol)))
+        driver.ctx.registerCallableValue(
+            ref, symbol: info.symbol, callee: info.callee,
+            captureArguments: info.captureArguments, hasClosureParam: info.hasClosureParam
+        )
+        return ref
+    }
+
     func adaptCoroutineLauncherBlock(
         chosenCallee: SymbolID?,
         sourceArgExprs: [ExprID],
@@ -78,7 +91,7 @@ extension CallLowerer {
         let captures: [KIRExprID]
         if let callable {
             captures = callable.hasClosureParam
-                ? [makeFunctionValueClosureRawArgument(
+                ? [makeClosureRawOrBoxedArgument(
                     callableInfo: callable, sema: sema, arena: arena,
                     interner: interner, instructions: &instructions
                 )] : callable.captureArguments
@@ -228,17 +241,9 @@ extension CallLowerer {
                instructions: &instructions
             )
         {
-            let adaptedExpr = arena.appendExpr(
-                .symbolRef(adaptedInfo.symbol),
-                type: arena.exprType(lambdaID) ?? sema.types.anyType
-            )
-            instructions.append(.constValue(result: adaptedExpr, value: .symbolRef(adaptedInfo.symbol)))
-            driver.ctx.registerCallableValue(
-                adaptedExpr,
-                symbol: adaptedInfo.symbol,
-                callee: adaptedInfo.callee,
-                captureArguments: adaptedInfo.captureArguments,
-                hasClosureParam: adaptedInfo.hasClosureParam
+            let adaptedExpr = emitRegisteredCallableRef(
+                adaptedInfo, type: arena.exprType(lambdaID) ?? sema.types.anyType,
+                arena: arena, instructions: &instructions
             )
             lambdaID = adaptedExpr
             resolvedCallableInfo = adaptedInfo
@@ -307,17 +312,9 @@ extension CallLowerer {
                 symbolIDOffsetBase: -710_000
            )
         {
-            let adaptedExpr = arena.appendExpr(
-                .symbolRef(adapted.symbol),
-                type: arena.exprType(loweredArgID) ?? sema.types.anyType
-            )
-            instructions.append(.constValue(result: adaptedExpr, value: .symbolRef(adapted.symbol)))
-            driver.ctx.registerCallableValue(
-                adaptedExpr,
-                symbol: adapted.symbol,
-                callee: adapted.callee,
-                captureArguments: adapted.captureArguments,
-                hasClosureParam: adapted.hasClosureParam
+            let adaptedExpr = emitRegisteredCallableRef(
+                adapted, type: arena.exprType(loweredArgID) ?? sema.types.anyType,
+                arena: arena, instructions: &instructions
             )
             loweredCallableID = adaptedExpr
         }
@@ -332,20 +329,30 @@ extension CallLowerer {
         return [fnPtrExpr, envPtrExpr]
     }
 
-    private func makeClosureRawArgument(
-        callableInfo: KIRCallableValueInfo?,
+    /// BufferedReader's native callbacks use an explicit closure ABI.
+    /// Expand known raw callable metadata while it is still available.
+    /// Boxed and opaque values retain their normal runtime dispatch: the
+    /// reader bridge's invocation helper resolves such values itself.
+    func adaptBufferedReaderRuntimeCallback(
+        callee: InternedString,
+        sourceArgExprs: [ExprID],
+        arguments: inout [KIRExprID],
         sema: SemaModule,
         arena: KIRArena,
+        interner: StringInterner,
         instructions: inout [KIRInstruction]
-    ) -> KIRExprID {
-        if let callableInfo,
-           let closureRaw = callableInfo.captureArguments.first
-        {
-            return closureRaw
-        }
-        let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-        instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-        return zeroExpr
+    ) {
+        guard callee == interner.intern("__kk_buffered_reader_useLines")
+                || callee == interner.intern("__kk_buffered_reader_forEachLine"),
+              sourceArgExprs.count == 1, arguments.count == 2,
+              let info = driver.ctx.callableValueInfo(for: arguments[1]),
+              !info.isFunctionValueBox
+        else { return }
+        let callback = makeCollectionHOFExpandedArguments(
+            loweredArgID: arguments[1], argExprID: sourceArgExprs[0],
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
+        arguments = [arguments[0]] + callback
     }
 
     /// Builds the single `closureRaw` slot for the `(fnPtr, closureRaw)` ABI:
@@ -356,27 +363,27 @@ extension CallLowerer {
     /// collection-HOF-marked lambda must go through this — using
     /// `callableInfo.captureArguments.first` directly silently drops captures
     /// beyond the first once there are 2 or more.
-    private func makeClosureRawOrBoxedArgument(
+    func makeClosureRawOrBoxedArgument(
         callableInfo: KIRCallableValueInfo?,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        guard let callableInfo else {
-            return makeClosureRawArgument(callableInfo: nil, sema: sema, arena: arena, instructions: &instructions)
+        if let callableInfo,
+           let closureRaw = makeBoxedCallableCaptureArguments(
+               callableInfo: callableInfo,
+               sema: sema,
+               arena: arena,
+               interner: interner,
+               instructions: &instructions
+           ).first
+        {
+            return closureRaw
         }
-        let boxedCaptureArguments = makeBoxedCallableCaptureArguments(
-            callableInfo: callableInfo,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
-        if let boxedCaptureArgument = boxedCaptureArguments.first {
-            return boxedCaptureArgument
-        }
-        return makeClosureRawArgument(callableInfo: callableInfo, sema: sema, arena: arena, instructions: &instructions)
+        let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
+        instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+        return zeroExpr
     }
 
     func materializeNominalFunctionValue(
@@ -518,17 +525,9 @@ extension CallLowerer {
                 erasedFunctionType: functionType
            )
         {
-            let adaptedExpr = arena.appendExpr(
-                .symbolRef(adaptedInfo.symbol),
-                type: arena.exprType(loweredCallableID) ?? sema.types.anyType
-            )
-            instructions.append(.constValue(result: adaptedExpr, value: .symbolRef(adaptedInfo.symbol)))
-            driver.ctx.registerCallableValue(
-                adaptedExpr,
-                symbol: adaptedInfo.symbol,
-                callee: adaptedInfo.callee,
-                captureArguments: adaptedInfo.captureArguments,
-                hasClosureParam: adaptedInfo.hasClosureParam
+            let adaptedExpr = emitRegisteredCallableRef(
+                adaptedInfo, type: arena.exprType(loweredCallableID) ?? sema.types.anyType,
+                arena: arena, instructions: &instructions
             )
             loweredCallableID = adaptedExpr
             resolvedCallableInfo = adaptedInfo
@@ -562,7 +561,7 @@ extension CallLowerer {
             type: sema.types.intType
         )
         instructions.append(.constValue(result: fnPtrExpr, value: .symbolRef(resolvedCallableInfo.symbol)))
-        let closureRaw = makeFunctionValueClosureRawArgument(
+        let closureRaw = makeClosureRawOrBoxedArgument(
             callableInfo: resolvedCallableInfo,
             sema: sema,
             arena: arena,
@@ -751,13 +750,7 @@ extension CallLowerer {
                 }).first else {
                     continue
                 }
-                functionType = FunctionType(
-                    receiver: concreteFunctionType.receiver.map { _ in sema.types.anyType },
-                    params: concreteFunctionType.params.map { _ in sema.types.anyType },
-                    returnType: sema.types.anyType,
-                    isSuspend: concreteFunctionType.isSuspend,
-                    isCallableReference: concreteFunctionType.isCallableReference
-                )
+                functionType = concreteFunctionType.erasedForCallableValueABI(to: sema.types.anyType)
                 identityCheckFunctionType = resolvedDeclaredParameterFunctionType(
                     parameterType: parameterType,
                     signature: signature,
@@ -933,13 +926,7 @@ extension CallLowerer {
             thrownResult: thrownResult
         ))
         if let thrownResult {
-            let continueLabel = driver.ctx.makeLoopLabel()
-            let rethrowLabel = driver.ctx.makeLoopLabel()
-            body.append(.jumpIfNotNull(value: thrownResult, target: rethrowLabel))
-            body.append(.jump(continueLabel))
-            body.append(.label(rethrowLabel))
-            body.append(.rethrow(value: thrownResult))
-            body.append(.label(continueLabel))
+            driver.ctx.emitRethrowIfThrown(thrownResult, into: &body)
         }
 
         let boxedResult = arena.appendTemporary(type: returnType)
@@ -1073,17 +1060,9 @@ extension CallLowerer {
                 arena: arena,
                 interner: interner
             )
-            let adapterExpr = arena.appendExpr(
-                .symbolRef(adapterInfo.symbol),
-                type: arena.exprType(loweredArgID) ?? sema.types.anyType
-            )
-            instructions.append(.constValue(result: adapterExpr, value: .symbolRef(adapterInfo.symbol)))
-            driver.ctx.registerCallableValue(
-                adapterExpr,
-                symbol: adapterInfo.symbol,
-                callee: adapterInfo.callee,
-                captureArguments: adapterInfo.captureArguments,
-                hasClosureParam: true
+            let adapterExpr = emitRegisteredCallableRef(
+                adapterInfo, type: arena.exprType(loweredArgID) ?? sema.types.anyType,
+                arena: arena, instructions: &instructions
             )
             fnPtr = adapterExpr
             callableInfo = adapterInfo
@@ -1098,9 +1077,27 @@ extension CallLowerer {
         return (fnPtr, closureRaw)
     }
 
+    // KIR arguments are in parameter order, while source expressions retain
+    // evaluation order (including reversed named arguments).
+    func workerExecuteAfterOperationExpr(
+        sourceArgExprs: [ExprID],
+        callBinding: CallBinding?
+    ) -> ExprID? {
+        if let callBinding {
+            guard let index = callBinding.parameterMapping.first(where: { $0.value == 1 })?.key,
+                  sourceArgExprs.indices.contains(index)
+            else {
+                return nil
+            }
+            return sourceArgExprs[index]
+        }
+        return sourceArgExprs.last
+    }
+
     func appendClosureArgumentsIfNeeded(
         _ loweredArguments: [KIRExprID],
         originalArgs: [CallArgument],
+        callBinding: CallBinding? = nil,
         chosenCallee: SymbolID,
         sema: SemaModule,
         arena: KIRArena,
@@ -1114,13 +1111,17 @@ extension CallLowerer {
         // Worker.execute has an explicit receiver followed by:
         // (mode, producer, job). The runtime ABI expects both lambdas as
         // (fnPtr, closureRaw) pairs.
-        if externalLinkName == "kk_worker_execute",
-           loweredArguments.count == originalArgs.count + 1,
-           originalArgs.count == 3
+        if (externalLinkName == "kk_worker_execute"
+                && loweredArguments.count == originalArgs.count + 1
+                && originalArgs.count == 3)
+            || (externalLinkName == "kk_worker_execute"
+                && loweredArguments.count == originalArgs.count
+                && originalArgs.count == 4)
         {
+            let producerIndex = originalArgs.count - 2
             let producerArgs = makeClosureThunkExpandedArguments(
                 loweredArgID: loweredArguments[2],
-                argExprID: originalArgs[1].expr,
+                argExprID: originalArgs[producerIndex].expr,
                 sema: sema,
                 arena: arena,
                 interner: interner,
@@ -1128,7 +1129,7 @@ extension CallLowerer {
             )
             let jobArgs = makeCollectionHOFExpandedArguments(
                 loweredArgID: loweredArguments[3],
-                argExprID: originalArgs[2].expr,
+                argExprID: originalArgs[producerIndex + 1].expr,
                 sema: sema,
                 arena: arena,
                 interner: interner,
@@ -1136,27 +1137,27 @@ extension CallLowerer {
             )
             return [loweredArguments[0], loweredArguments[1]] + producerArgs + jobArgs
         }
-        if externalLinkName == "kk_worker_execute",
-           loweredArguments.count == originalArgs.count,
-           originalArgs.count == 4
+
+        // The bundled Worker.executeAfter validates its delay before calling
+        // the private external bridge. Both syntactic receiver forms must
+        // forward the operation as the four-slot runtime ABI
+        // (worker, delay, fnPtr, closureRaw), never a boxed function value.
+        if externalLinkName == "kk_worker_execute_after",
+           loweredArguments.count == 3,
+           originalArgs.count == 2 || originalArgs.count == 3,
+           let operation = workerExecuteAfterOperationExpr(
+               sourceArgExprs: originalArgs.map(\.expr), callBinding: callBinding
+           )
         {
-            let producerArgs = makeClosureThunkExpandedArguments(
+            let operationArgs = makeClosureThunkExpandedArguments(
                 loweredArgID: loweredArguments[2],
-                argExprID: originalArgs[2].expr,
+                argExprID: operation,
                 sema: sema,
                 arena: arena,
                 interner: interner,
                 instructions: &instructions
             )
-            let jobArgs = makeCollectionHOFExpandedArguments(
-                loweredArgID: loweredArguments[3],
-                argExprID: originalArgs[3].expr,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            return [loweredArguments[0], loweredArguments[1]] + producerArgs + jobArgs
+            return Array(loweredArguments.prefix(2)) + operationArgs
         }
 
         guard loweredArguments.count == originalArgs.count else {
@@ -1293,11 +1294,9 @@ extension CallLowerer {
             return [loweredArguments[0], loweredArguments[1], fnPtrExpr, envPtrExpr]
         }
 
-        let legacyNames: Set = ["__kk_sequence_generate"]
-        if legacyNames.contains(externalLinkName), loweredArguments.count == 2 {
+        if externalLinkName == "__kk_sequence_generate", loweredArguments.count == 2 {
             var seedArgument = loweredArguments[0]
-            if externalLinkName == "__kk_sequence_generate",
-               let seedCallableInfo = driver.ctx.callableValueInfo(for: loweredArguments[0]),
+            if let seedCallableInfo = driver.ctx.callableValueInfo(for: loweredArguments[0]),
                let seedFunctionType = sema.bindings.exprTypes[originalArgs[0].expr],
                case let .functionType(functionType) = sema.types.kind(of: sema.types.makeNonNullable(seedFunctionType)),
                functionType.params.isEmpty
@@ -1314,40 +1313,15 @@ extension CallLowerer {
                 seedArgument = seedResult
             }
 
-            var finalArgs = [seedArgument]
-            if externalLinkName == "__kk_sequence_generate" {
-                let expanded = expandGenerateSequenceNextFunction(
-                    loweredArgID: loweredArguments[1],
-                    argExprID: originalArgs[1].expr,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                )
-                finalArgs.append(expanded.fnPtr)
-                finalArgs.append(expanded.closureRaw)
-            } else {
-                // Multi-capture lambdas (>= 2 captures) must be packed into a
-                // closure object here, matching the (closureRaw, ...) ABI that
-                // LambdaLowerer generates for these collection-HOF-marked
-                // lambdas. Forwarding captureArguments.first directly hands the
-                // lambda body a raw capture value instead of a closure object,
-                // which it then misreads via kk_array_get_inbounds — wrong
-                // values for small offsets, out-of-bounds crashes for larger
-                // ones.
-                let callableInfo = sema.bindings.isCollectionHOFLambdaExpr(originalArgs[1].expr)
-                    ? driver.ctx.callableValueInfo(for: loweredArguments[1])
-                    : nil
-                finalArgs.append(loweredArguments[1])
-                finalArgs.append(makeClosureRawOrBoxedArgument(
-                    callableInfo: callableInfo,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                ))
-            }
-            return finalArgs
+            let expanded = expandGenerateSequenceNextFunction(
+                loweredArgID: loweredArguments[1],
+                argExprID: originalArgs[1].expr,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                instructions: &instructions
+            )
+            return [seedArgument, expanded.fnPtr, expanded.closureRaw]
         }
 
         let ioCallbacks: (count: Int, rangeIndex: Int)?
@@ -1445,28 +1419,6 @@ extension CallLowerer {
         return loweredArguments
     }
 
-    private func makeFunctionValueClosureRawArgument(
-        callableInfo: KIRCallableValueInfo,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID {
-        let boxedCaptureArguments = makeBoxedCallableCaptureArguments(
-            callableInfo: callableInfo,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
-        if let closureRaw = boxedCaptureArguments.first {
-            return closureRaw
-        }
-        let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-        instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-        return zeroExpr
-    }
-
     func makeClosureThunkCallableAdapter(
         callableInfo: KIRCallableValueInfo?,
         loweredArgID: KIRExprID,
@@ -1526,13 +1478,7 @@ extension CallLowerer {
             thrownResult: thrownResult
         ))
         if let thrownResult {
-            let continueLabel = driver.ctx.makeLoopLabel()
-            let rethrowLabel = driver.ctx.makeLoopLabel()
-            body.append(.jumpIfNotNull(value: thrownResult, target: rethrowLabel))
-            body.append(.jump(continueLabel))
-            body.append(.label(rethrowLabel))
-            body.append(.rethrow(value: thrownResult))
-            body.append(.label(continueLabel))
+            driver.ctx.emitRethrowIfThrown(thrownResult, into: &body)
         }
 
         let adapterReturnType = returnsErasedValue ? sema.types.anyType : functionType.returnType
@@ -1580,4 +1526,15 @@ extension CallLowerer {
         )
     }
 
+}
+
+extension FunctionType {
+    /// The existing erased callable-value adapter shape deliberately uses
+    /// default context receivers, nullability and throws information.
+    func erasedForCallableValueABI(to anyType: TypeID) -> FunctionType {
+        FunctionType(
+            receiver: receiver.map { _ in anyType }, params: params.map { _ in anyType },
+            returnType: anyType, isSuspend: isSuspend, isCallableReference: isCallableReference
+        )
+    }
 }

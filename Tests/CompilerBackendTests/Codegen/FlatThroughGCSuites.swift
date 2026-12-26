@@ -88,5 +88,23 @@ struct GCRootLivenessPlannerTests {
         }
         #expect(packed == expected)
     }
+
+    @Test
+    func backwardRingPropagatesAcrossMultipleWords() throws {
+        // Reverse initial worklist order forces re-enqueueing through a cycle,
+        // including across 64-bit packed-word boundaries.
+        let blockCount = 257
+        let starts = Array(0 ..< blockCount)
+        let successors = starts.map { [$0 == 0 ? blockCount - 1 : $0 - 1] }
+        var uses = Array(repeating: [Int](), count: blockCount)
+        uses[0] = [0, 63, 64, 128]
+        let defs = Array(repeating: [Int](), count: blockCount)
+        let packed = try #require(LeanGCRootLivenessPlanner.packedRows(
+            rootCount: 129, blockStarts: starts, successors: successors, uses: uses, defs: defs
+        ))
+        let row: [UInt64] = [(UInt64(1) << 63) | 1, 1, 1]
+        #expect(packed == Array(repeating: row, count: blockCount * 2).flatMap { $0 })
+    }
+
 }
 #endif

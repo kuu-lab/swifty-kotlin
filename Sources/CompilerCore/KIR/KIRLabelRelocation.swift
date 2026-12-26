@@ -93,20 +93,7 @@ enum KIRLabelRelocation {
     }
 
     static func labelIDs(of instruction: KIRInstruction) -> [Int32] {
-        switch instruction {
-        case let .label(id):
-            return [id]
-        case let .jump(target):
-            return KIRExternalLoopJump.label(for: target) == nil ? [target] : []
-        case let .jumpIfEqual(_, _, target):
-            return [target]
-        case let .jumpIfNotNull(_, target):
-            return [target]
-        case let .beginNonLocalReturnScope(_, target, _):
-            return [target]
-        default:
-            return []
-        }
+        maxLabelID(of: instruction).map { [$0] } ?? []
     }
 
     static func rewriteLabels(
