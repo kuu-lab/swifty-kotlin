@@ -37,6 +37,17 @@ final class LambdaLowerer {
         self.driver = driver
     }
 
+    private func prepareLambdaScope(_ scopeSnapshot: KIRLoweringContext.ScopeSnapshot, allowsNonLocalReturn: Bool) {
+        driver.ctx.resetScopeForFunction()
+        driver.ctx.currentLambdaAllowsNonLocalReturn = allowsNonLocalReturn
+        driver.ctx.currentLambdaAllowsNonLocalBreakContinue = allowsNonLocalReturn
+        driver.ctx.nonLocalReturnTarget = scopeSnapshot.nonLocalReturnTarget ?? scopeSnapshot.currentFunctionSymbol
+        if allowsNonLocalReturn {
+            driver.ctx.enclosingLoopControlStack = scopeSnapshot.enclosingLoopControlStack + scopeSnapshot.loopControlStack
+            driver.ctx.nextLoopLabel = max(scopeSnapshot.nextLoopLabel, 10000)
+        }
+    }
+
     func normalizeHOFPrimitiveParameter(
         _ exprID: KIRExprID,
         type: TypeID,
@@ -364,14 +375,7 @@ final class LambdaLowerer {
             driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains($0)
         } ?? false
         defer { driver.ctx.restoreScope(scopeSnapshot) }
-        driver.ctx.resetScopeForFunction()
-        driver.ctx.currentLambdaAllowsNonLocalReturn = allowsNonLocalReturn
-        driver.ctx.currentLambdaAllowsNonLocalBreakContinue = allowsNonLocalReturn
-        driver.ctx.nonLocalReturnTarget = scopeSnapshot.nonLocalReturnTarget ?? scopeSnapshot.currentFunctionSymbol
-        if allowsNonLocalReturn {
-            driver.ctx.enclosingLoopControlStack = scopeSnapshot.enclosingLoopControlStack + scopeSnapshot.loopControlStack
-            driver.ctx.nextLoopLabel = max(scopeSnapshot.nextLoopLabel, 10000)
-        }
+        prepareLambdaScope(scopeSnapshot, allowsNonLocalReturn: allowsNonLocalReturn)
 
         var lambdaBody: [KIRInstruction] = [.beginBlock]
         func bindCapture(
@@ -795,14 +799,7 @@ final class LambdaLowerer {
 
         let scopeSnapshot = driver.ctx.saveScope()
         defer { driver.ctx.restoreScope(scopeSnapshot) }
-        driver.ctx.resetScopeForFunction()
-        driver.ctx.currentLambdaAllowsNonLocalReturn = allowsNonLocalReturn
-        driver.ctx.currentLambdaAllowsNonLocalBreakContinue = allowsNonLocalReturn
-        driver.ctx.nonLocalReturnTarget = scopeSnapshot.nonLocalReturnTarget ?? scopeSnapshot.currentFunctionSymbol
-        if allowsNonLocalReturn {
-            driver.ctx.enclosingLoopControlStack = scopeSnapshot.enclosingLoopControlStack + scopeSnapshot.loopControlStack
-            driver.ctx.nextLoopLabel = max(scopeSnapshot.nextLoopLabel, 10000)
-        }
+        prepareLambdaScope(scopeSnapshot, allowsNonLocalReturn: allowsNonLocalReturn)
 
         var lambdaBody: [KIRInstruction] = [.beginBlock]
 
