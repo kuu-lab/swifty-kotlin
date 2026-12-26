@@ -1051,20 +1051,14 @@ extension CallLowerer {
             kirOp = .subtract
         case .multiply:
             kirOp = .multiply
-        case .divide:
-            if let bt = boundType, case let .primitive(prim, _) = sema.types.kind(of: bt),
-               prim == .float || prim == .double {
-                kirOp = .divide
+        case .divide, .modulo:
+            if let bt = boundType, isFloatingPointPrimitiveType(bt, types: sema.types) {
+                kirOp = op == .divide ? .divide : .modulo
             } else {
-                instructions.append(.call(callee: interner.intern("kk_op_div"), arguments: [lhsID, rhsID], result: result, canThrow: false))
-                return result
-            }
-        case .modulo:
-            if let bt = boundType, case let .primitive(prim, _) = sema.types.kind(of: bt),
-               prim == .float || prim == .double {
-                kirOp = .modulo
-            } else {
-                instructions.append(.call(callee: interner.intern("kk_op_mod"), arguments: [lhsID, rhsID], result: result, canThrow: false))
+                instructions.append(.call(
+                    callee: interner.intern(op == .divide ? "kk_op_div" : "kk_op_mod"),
+                    arguments: [lhsID, rhsID], result: result, canThrow: false
+                ))
                 return result
             }
         case .equal:
