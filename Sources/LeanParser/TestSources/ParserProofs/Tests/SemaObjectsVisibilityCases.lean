@@ -193,7 +193,7 @@ namespace ParserProofs.Tests.ExtensionShadowFilter
 
 open ParserProofs.ExtensionShadowFilter
 
-private def row (id : Nat) (bundled : Bool) : ShadowCandidate :=
+private def userRow (id : Nat) : ShadowCandidate :=
   { id := id
     fqName := 1
     receiver := 2
@@ -201,11 +201,10 @@ private def row (id : Nat) (bundled : Bool) : ShadowCandidate :=
     returnType := 4
     typeParamArity := 0
     isSuspend := false
-    isBundled := bundled
+    isBundled := false
     signaturePresent := true }
 
-private def userRow (id : Nat) : ShadowCandidate := row id false
-private def bundledRow (id : Nat) : ShadowCandidate := row id true
+private def bundledRow (id : Nat) : ShadowCandidate := { userRow id with isBundled := true }
 
 -- A user-side twin suppresses the bundled copy regardless of relative order.
 example : survivorIndices [userRow 1, bundledRow 2] = [0] := by decide

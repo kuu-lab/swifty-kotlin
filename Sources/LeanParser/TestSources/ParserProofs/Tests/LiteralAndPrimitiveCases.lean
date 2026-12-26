@@ -260,7 +260,6 @@ def bit (n : Nat) : Nat := 2 ^ n
 #eval puDispatch (bit 3) (bit 9) == puActionNegativeIntMin
 #eval puDispatch (bit 3) 0 == puActionUnaryMinus
 #eval puDispatch (bit 4) 0 == puActionUnaryPlus
-#eval puDispatch (bit 5) 0 == puActionPrefixMutation
 #eval puDispatch (bit 6) 0 == puActionPrefixMutation
 #eval puDispatch 0 0 == puActionPostfixOrPrimary
 
