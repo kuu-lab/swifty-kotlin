@@ -5,6 +5,10 @@ abstract class AbstractList<T> protected constructor() {
     open fun isEmpty(): Boolean = false
     open fun contains(element: T): Boolean = false
     open fun get(index: Int): T = null!!
+    open fun set(index: Int, element: T): T = null!!
+    open fun add(index: Int, element: T) {}
+    open fun iterator(): kotlin.collections.Iterator<T> = null!!
+    open fun clear() {}
     open fun listIterator(): ListIterator<T> = null!!
     open fun listIterator(index: Int): ListIterator<T> = null!!
 }

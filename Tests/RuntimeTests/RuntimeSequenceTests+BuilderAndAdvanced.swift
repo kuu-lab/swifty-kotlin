@@ -270,11 +270,11 @@ extension RuntimeSequenceTests {
         let entryPoint = unsafeBitCast(cpsIteratorBuilderEntry, to: Int.self)
         let iterHandle = __kk_iterator_builder_build_coro(entryPoint, cpsIteratorBuilderFunctionID, 0)
 
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
         #expect(__kk_iterator_builder_next(iterHandle) == 5)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 1)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 1)
         #expect(__kk_iterator_builder_next(iterHandle) == 8)
-        #expect(__kk_iterator_builder_hasNext(iterHandle) == 0)
+        #expect(runtimeIteratorBuilderHasNext(iterHandle) == 0)
     }
 
     @Test(arguments: [[Int](), [42]])

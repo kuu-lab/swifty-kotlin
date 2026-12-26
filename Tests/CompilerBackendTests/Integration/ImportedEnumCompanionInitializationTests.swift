@@ -42,7 +42,10 @@ struct ImportedEnumCompanionInitializationTests {
 
         enum class Imported(val value: Int) {
             Alpha(record(1));
-            companion object { val marker = record(2) }
+            companion object {
+                val marker = record(2)
+                fun values(index: Int): Int = index + marker
+            }
         }
         """.write(to: producer, atomically: true, encoding: .utf8)
 
@@ -106,7 +109,10 @@ struct ImportedEnumCompanionInitializationTests {
             val marker = Imported.marker
             val entry = Imported.Alpha.value
             val order = observedOrder()
-            val divisor = if (marker == 2 && entry == 1 && order == 12) 1 else 0
+            val generatedCount = Imported.values().size
+            val custom = Imported.values(7)
+            val explicit = Imported.Companion.values(7)
+            val divisor = if (marker == 2 && entry == 1 && order == 12 && generatedCount == 1 && custom == 9 && explicit == 9) 1 else 0
             validated = 1 / divisor
         }
         """.write(to: consumer, atomically: true, encoding: .utf8)

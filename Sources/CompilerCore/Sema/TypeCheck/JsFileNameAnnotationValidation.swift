@@ -2,6 +2,7 @@ import Foundation
 
 extension TypeCheckDriver {
     func validateJsFileNameAnnotationArguments(in files: [ASTFile]) {
+        let knownNames = KnownCompilerNames(interner: interner)
         for file in files {
             for annotation in file.annotations {
                 guard let annotationSymbol = resolveAnnotationSymbol(
@@ -9,15 +10,15 @@ extension TypeCheckDriver {
                     in: file,
                     symbols: sema.symbols,
                     interner: interner
-                ), let fqName = sema.symbols.symbol(annotationSymbol)?.fqName.map(interner.resolve)
+                ), let fqName = sema.symbols.symbol(annotationSymbol)?.fqName
                 else {
                     continue
                 }
 
                 let kind: LeanParser.JsFileNameAnnotationKind
                 switch fqName {
-                case ["kotlin", "js", "JsFileName"]: kind = .fileName
-                case ["kotlin", "js", "ExperimentalJsFileName"]: kind = .experimentalMarker
+                case knownNames.kotlinJsJsFileNameFQName: kind = .fileName
+                case knownNames.kotlinJsExperimentalJsFileNameFQName: kind = .experimentalMarker
                 default: continue
                 }
 

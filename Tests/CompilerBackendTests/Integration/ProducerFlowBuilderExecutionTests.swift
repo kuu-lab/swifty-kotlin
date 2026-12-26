@@ -9,24 +9,9 @@ struct ProducerFlowBuilderExecutionTests {
             .deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    private func fixture(_ suffix: String) throws -> String {
+    private func fixtureSource() throws -> String {
         try String(contentsOf: repository.appendingPathComponent(
-            "Tests/SharedFixtures/Kotlin/kotlinx_coroutines_flow_builder_inference.\(suffix)"), encoding: .utf8)
-    }
-
-    @Test
-    func inferredFlowTypesExecuteLikePublishedCoroutines() throws {
-        try withDirectory { directory in
-            let input = directory.appendingPathComponent("flow.kt").path
-            let output = directory.appendingPathComponent("flow").path
-            try fixture("kt").write(toFile: input, atomically: true, encoding: .utf8)
-            try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
-                moduleName: "ProducerFlowBuilder", inputs: [input], outputPath: output, emit: .executable,
-                target: defaultTargetTriple(), optLevel: .O0,
-                stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
-            )))
-            try expectFixtureOutput(output)
-        }
+            "Scripts/diff_cases/coroutines_flow_builder_inference.kt"), encoding: .utf8)
     }
 
     @Test
@@ -34,7 +19,7 @@ struct ProducerFlowBuilderExecutionTests {
         try withDirectory { directory in
             let stdlib = try testStdlibArtifactPath()
             let level = try #require(OptimizationLevel(rawValue: 0))
-            let source = try fixture("kt")
+            let source = try fixtureSource()
             let boundary = try #require(source.range(of: "fun main() = runBlocking {"))
             let producer = directory.appendingPathComponent("producer.kt").path
             let library = directory.appendingPathComponent("FlowProducer").path
@@ -64,7 +49,34 @@ struct ProducerFlowBuilderExecutionTests {
                 moduleName: "FlowConsumer", inputs: [consumer], outputPath: output, emit: .executable,
                 searchPaths: [library + ".kklib"], target: defaultTargetTriple(), optLevel: level, stdlibLibraryPath: stdlib
             )))
-            try expectFixtureOutput(output, prefix: "[consumer]\n[11]\n[member-consumer]\n")
+            let result = try CommandRunner.run(executable: output, arguments: [])
+            #expect(result.exitCode == 0, "\(result.stderr)")
+            #expect(result.stdout == """
+            [consumer]
+            [11]
+            [member-consumer]
+            [1, 2]
+            [1, 2]
+            [text]
+            [1, null]
+            [1, mixed]
+            [3]
+            [4]
+            [alias]
+            [5]
+            [13]
+            [value:1, value:2]
+            [6]
+            [7]
+            [generic]
+            [10, 1]
+            [10, 2]
+            [slot]
+            [8]
+            [9]
+            [member]
+
+            """)
         }
     }
 
@@ -106,12 +118,6 @@ struct ProducerFlowBuilderExecutionTests {
             #expect(result.exitCode == 0, "\(result.stderr)")
             #expect(result.stdout == "11\n")
         }
-    }
-
-    private func expectFixtureOutput(_ output: String, prefix: String = "") throws {
-        let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout == prefix + (try fixture("expected")))
     }
 
     private func withDirectory(_ body: (URL) throws -> Void) throws {

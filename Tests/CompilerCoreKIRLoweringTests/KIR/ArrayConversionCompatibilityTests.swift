@@ -1,0 +1,118 @@
+import Testing
+@testable import CompilerCore
+@testable import CompilerTestSupport
+
+@Suite
+struct ArrayToListCompatibilityTests {
+    static let shapes = [
+        ("IntArray", "array.toList()"),
+        ("LongArray", "array.toList()"),
+        ("Array<String?>", "array.toList()"),
+        ("LongArray?", "array?.toList()"),
+    ]
+
+    @Test
+    func sourceDeclarationsProvideAllFormerCompatibilityShapes() throws {
+        let source = Self.shapes.enumerated().map { index, shape in
+            "fun copyArrayAsList\(index)(array: \(shape.0)) = \(shape.1)"
+        }.joined(separator: "\n")
+        let context = try kirContext(from: source, includeStdlib: true)
+        let module = try #require(context.kir)
+        let sema = try #require(context.sema)
+        let expected = ["kotlin", "collections", "toList"].map(context.interner.intern)
+        for index in Self.shapes.indices {
+            let body = try findKIRFunctionBody(named: "copyArrayAsList\(index)", in: module, interner: context.interner)
+            let declared = body.compactMap { instruction -> SymbolID? in
+                guard case let .call(symbol?, _, arguments, _, _, _, _, _) = instruction,
+                      arguments.count == 1,
+                      sema.symbols.symbol(symbol)?.fqName == expected
+                else { return nil }
+                return symbol
+            }
+            try #require(declared.count == 1)
+            let symbol = try #require(declared.first)
+            #expect(sema.symbols.isSourceBackedSymbol(symbol))
+        }
+    }
+
+    @Test(arguments: Self.shapes)
+    func missingDeclarationsAreDiagnosedBeforeLowering(arrayType: String, expression: String) throws {
+        _ = try semaContext(
+            from: "fun copyArrayAsList(array: \(arrayType)) = \(expression)",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "'toList'")],
+            includeStdlib: false
+        )
+    }
+}
+
+@Suite
+struct ArrayToMutableListCompatibilityTests {
+    @Test(arguments: [
+        ("IntArray", "array.toMutableList()"),
+        ("LongArray", "array.toMutableList()"),
+        ("Array<String?>", "array.toMutableList()"),
+        ("LongArray?", "array?.toMutableList()"),
+    ])
+    func ordinaryLoweringRetainsReceiverOnlyFallback(arrayType: String, expression: String) throws {
+        let ctx = try kirContext(
+            from: "fun copyArrayAsMutableList(array: \(arrayType)) = \(expression)",
+            includeStdlib: false
+        )
+        let body = try findKIRFunctionBody(named: "copyArrayAsMutableList", in: try #require(ctx.kir), interner: ctx.interner)
+        let calls = body.filter { instruction in
+            guard case let .call(_, name, _, _, _, _, _, _) = instruction else { return false }
+            return ctx.interner.resolve(name) == "kk_array_toMutableList"
+        }
+        try #require(calls.count == 1)
+        guard case let .call(symbol, _, arguments, _, canThrow, thrown, _, _) = calls[0] else {
+            Issue.record("Expected a receiver-only array toMutableList runtime call")
+            return
+        }
+        #expect(symbol == nil)
+        #expect(arguments.count == 1)
+        #expect(!canThrow)
+        #expect(thrown == nil)
+    }
+}
+
+@Suite
+struct PrimitiveArrayToTypedArrayCompatibilityTests {
+    // Bypass Sema deliberately: primitive array toTypedArray requires a source
+    // declaration in ordinary source, but KIR also accepts missing bindings.
+    @Test(arguments: ["IntArray", "LongArray", "CharArray"])
+    func unresolvedKIRRetainsReceiverOnlyRuntimeCall(_ arrayName: String) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let range = makeRange()
+        let array = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["kotlin", arrayName])
+        let arrayType = fixture.types.make(
+            .classType(ClassType(classSymbol: array, args: [], nullability: .nonNull))
+        )
+        let receiver = appendTypedExpr(.intLiteral(0, range), type: arrayType, fixture: fixture)
+        let loweredReceiver = fixture.kirArena.appendTemporary(type: arrayType)
+        let member = interner.intern("toTypedArray")
+        let call = appendTypedExpr(
+            .memberCall(receiver: receiver, callee: member, typeArgs: [], args: [], range: range),
+            type: fixture.types.anyType,
+            fixture: fixture
+        )
+        var instructions: [KIRInstruction] = []
+        let result = fixture.driver.callLowerer.lowerMemberLikeCallExpr(
+            call, receiverExpr: receiver, calleeName: member, args: [], ast: fixture.ast,
+            sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+            propertyConstantInitializers: [:], requireNonNullableReceiverForConstFold: false,
+            prependReceiverForUnresolvedCollectionCall: true, instructions: &instructions,
+            loweredReceiverOverride: loweredReceiver
+        )
+        guard case let .call(symbol, name, arguments, returned, canThrow, thrown, _, _) = try #require(instructions.last) else {
+            Issue.record("Expected a receiver-only runtime call")
+            return
+        }
+        #expect(symbol == nil)
+        #expect(interner.resolve(name) == "__kk_array_copyOf")
+        #expect(arguments == [loweredReceiver])
+        #expect(returned == result)
+        #expect(!canThrow)
+        #expect(thrown == nil)
+    }
+}

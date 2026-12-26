@@ -1,77 +1,29 @@
 struct BoxingCalleeTable {
-    private struct PrimitiveCalleeNames {
-        let box: String
-        let unbox: String
-    }
-
-    private struct PrimitiveCalleeRule {
-        let primitives: [PrimitiveType]
-        let names: PrimitiveCalleeNames
-    }
-
     private struct InternedPrimitiveCallees {
         let box: InternedString
         let unbox: InternedString
     }
 
-    private static let primitiveCalleeRules: [PrimitiveCalleeRule] = [
-        PrimitiveCalleeRule(
-            primitives: [.int],
-            names: PrimitiveCalleeNames(box: "kk_box_int", unbox: "kk_unbox_int")
-        ),
-        PrimitiveCalleeRule(
-            primitives: [.byte],
-            names: PrimitiveCalleeNames(box: "kk_box_byte", unbox: "kk_unbox_int")
-        ),
-        PrimitiveCalleeRule(
-            primitives: [.short],
-            names: PrimitiveCalleeNames(box: "kk_box_short", unbox: "kk_unbox_int")
-        ),
-        PrimitiveCalleeRule(
-            primitives: [.uint],
-            names: PrimitiveCalleeNames(box: "kk_box_uint", unbox: "kk_unbox_int")
-        ),
-        PrimitiveCalleeRule(
-            primitives: [.ubyte],
-            names: PrimitiveCalleeNames(box: "kk_box_ubyte", unbox: "kk_unbox_int")
-        ),
-        PrimitiveCalleeRule(
-            primitives: [.ushort],
-            names: PrimitiveCalleeNames(box: "kk_box_ushort", unbox: "kk_unbox_int")
-        ),
-        PrimitiveCalleeRule(
-            primitives: [.long],
-            names: PrimitiveCalleeNames(box: "kk_box_long", unbox: "kk_unbox_long")
-        ),
-        PrimitiveCalleeRule(
-            primitives: [.ulong],
-            names: PrimitiveCalleeNames(box: "kk_box_ulong", unbox: "kk_unbox_ulong")
-        ),
-        PrimitiveCalleeRule(
-            primitives: [.boolean],
-            names: PrimitiveCalleeNames(box: "kk_box_bool", unbox: "kk_unbox_bool")
-        ),
-        PrimitiveCalleeRule(
-            primitives: [.float],
-            names: PrimitiveCalleeNames(box: "kk_box_float", unbox: "kk_unbox_float")
-        ),
-        PrimitiveCalleeRule(
-            primitives: [.double],
-            names: PrimitiveCalleeNames(box: "kk_box_double", unbox: "kk_unbox_double")
-        ),
-        PrimitiveCalleeRule(
-            primitives: [.char],
-            names: PrimitiveCalleeNames(box: "kk_box_char", unbox: "kk_unbox_char")
-        ),
+    private static let primitiveCalleeRules: [(primitive: PrimitiveType, box: String, unbox: String)] = [
+        (.int, "kk_box_int", "kk_unbox_int"),
+        (.byte, "kk_box_byte", "kk_unbox_int"),
+        (.short, "kk_box_short", "kk_unbox_int"),
+        (.uint, "kk_box_uint", "kk_unbox_int"),
+        (.ubyte, "kk_box_ubyte", "kk_unbox_int"),
+        (.ushort, "kk_box_ushort", "kk_unbox_int"),
+        (.long, "kk_box_long", "kk_unbox_long"),
+        (.ulong, "kk_box_ulong", "kk_unbox_ulong"),
+        (.boolean, "kk_box_bool", "kk_unbox_bool"),
+        (.float, "kk_box_float", "kk_unbox_float"),
+        (.double, "kk_box_double", "kk_unbox_double"),
+        (.char, "kk_box_char", "kk_unbox_char"),
     ]
 
     static let primitiveBoxingCalleeNamesByPrimitive: [PrimitiveType: String] = {
         var result: [PrimitiveType: String] = [:]
         for rule in primitiveCalleeRules {
-            for primitive in rule.primitives {
-                precondition(result[primitive] == nil, "Duplicate boxing callee rule for \(primitive)")
-                result[primitive] = rule.names.box
-            }
+            precondition(result[rule.primitive] == nil, "Duplicate boxing callee rule for \(rule.primitive)")
+            result[rule.primitive] = rule.box
         }
         return result
     }()
@@ -79,10 +31,8 @@ struct BoxingCalleeTable {
     static let primitiveUnboxingCalleeNamesByPrimitive: [PrimitiveType: String] = {
         var result: [PrimitiveType: String] = [:]
         for rule in primitiveCalleeRules {
-            for primitive in rule.primitives {
-                precondition(result[primitive] == nil, "Duplicate unboxing callee rule for \(primitive)")
-                result[primitive] = rule.names.unbox
-            }
+            precondition(result[rule.primitive] == nil, "Duplicate unboxing callee rule for \(rule.primitive)")
+            result[rule.primitive] = rule.unbox
         }
         return result
     }()
@@ -150,7 +100,7 @@ struct BoxingCalleeTable {
     private let staticNonNullOnlyBoxOverridesByPrimitive: [PrimitiveType: InternedString]
     private let stringCallees: InternedPrimitiveCallees
     private let unitCallee: InternedString
-    private let nonNullDoubleUnboxCallees: (legacy: InternedString, staticPrimitive: InternedString)
+    private let staticNonNullDoubleUnboxCallee: InternedString
 
     init(interner: StringInterner) {
         var internedByName: [String: InternedString] = [:]
@@ -166,13 +116,11 @@ struct BoxingCalleeTable {
         var callees: [PrimitiveType: InternedPrimitiveCallees] = [:]
         for rule in Self.primitiveCalleeRules {
             let internedCallees = InternedPrimitiveCallees(
-                box: intern(rule.names.box),
-                unbox: intern(rule.names.unbox)
+                box: intern(rule.box),
+                unbox: intern(rule.unbox)
             )
-            for primitive in rule.primitives {
-                precondition(callees[primitive] == nil, "Duplicate primitive boxing rule for \(primitive)")
-                callees[primitive] = internedCallees
-            }
+            precondition(callees[rule.primitive] == nil, "Duplicate primitive boxing rule for \(rule.primitive)")
+            callees[rule.primitive] = internedCallees
         }
         calleesByPrimitive = callees
         stringCallees = InternedPrimitiveCallees(
@@ -180,10 +128,7 @@ struct BoxingCalleeTable {
             unbox: intern("kk_string_to_flat")
         )
         unitCallee = intern("kk_box_unit")
-        nonNullDoubleUnboxCallees = (
-            legacy: intern("kk_unbox_double_nonnull"),
-            staticPrimitive: intern("kk_unbox_double_nonnull_static")
-        )
+        staticNonNullDoubleUnboxCallee = intern("kk_unbox_double_nonnull_static")
 
         var nonNullOverrides: [PrimitiveType: InternedString] = [:]
         for (primitive, name) in Self.nonNullOnlyBoxCalleeOverridesByPrimitive {
@@ -265,12 +210,14 @@ struct BoxingCalleeTable {
         guard let primitive = Self.primitive(for: kind, requireNonNull: requireNonNull) else {
             return nil
         }
-        if primitive == .double, Self.isProvablyNonNull(kind) {
-            return preferStaticPrimitive ? nonNullDoubleUnboxCallees.staticPrimitive : nonNullDoubleUnboxCallees.legacy
-        }
         if preferStaticPrimitive {
+            if primitive == .double, Self.isProvablyNonNull(kind) {
+                return staticNonNullDoubleUnboxCallee
+            }
             return staticUnboxCalleesByPrimitive[primitive]
         }
+        // The generic Double unbox passes the sentinel through unchanged. Unlike
+        // boxing, it needs no separate non-null entry point for negative zero.
         return unboxCallee(for: primitive)
     }
 
