@@ -1,8 +1,10 @@
-import ParserProofs.AndroidPackagingPlans
+import ParserProofs.ArchivePackagingPlans
 import ParserProofs.Android
 import ParserProofs.Runtime.AndroidRuntime
+import ParserProofs.Runtime.DescriptionTransport
 import ParserProofs.Runtime.ManifestMergeFFI
 import ParserProofs.AndroidDIPlugins
+import ParserProofs.Runtime.AndroidDIPluginsRuntime
 
 section
 
@@ -24,6 +26,27 @@ example : isPackaged (bytes "資料/../🙂.json") (bytes "資料/../🙂.JSON")
   decide +kernel
 
 end ParserProofs.Tests.AndroidJavaResources
+
+end
+
+section
+
+namespace ParserProofs.Tests.AndroidDuplicateRuntimeEncoding
+
+open ParserProofs.Runtime.HiltViewModelMethodIdentity (versionTag)
+open ParserProofs.Runtime.GlanceActivityActionTarget (encodeIndex)
+
+#guard versionTag .none == 0
+#guard versionTag .legacy == 1
+#guard versionTag .keyed == 2
+#guard encodeIndex none == 0
+#guard encodeIndex (some 0) == 1
+#guard encodeIndex (some 1) == 2
+#guard encodeIndex (some 18446744073709551614) == 18446744073709551615
+#guard encodeIndex (some 18446744073709551615) == 0
+#guard encodeIndex (some 18446744073709551616) == 1
+
+end ParserProofs.Tests.AndroidDuplicateRuntimeEncoding
 
 end
 
@@ -80,6 +103,36 @@ example :
   decide +kernel
 
 end ParserProofs.Tests.AndroidResourceOverlay
+
+end
+
+section
+
+namespace ParserProofs.Tests.HiltClasspathWire
+
+open ParserProofs.Runtime.HiltViewModelClasspath
+
+private def word (n : Nat) : List UInt8 :=
+  (List.range 8).map (fun i => UInt8.ofNat (n / 256^i))
+private def frame (xs : List UInt8) : List UInt8 := word xs.length ++ xs
+private def classRow (present status : Nat) (owner : List UInt8) : List UInt8 :=
+  word present ++ word status ++ frame owner ++ word 0
+private def emptyRow : List UInt8 := classRow 0 0 []
+private def validInput : List UInt8 :=
+  word 1 ++ word 0 ++ classRow 1 99 "資料é".toUTF8.toList ++ emptyRow ++ emptyRow
+private def scan (xs : List UInt8) : ScanResult := run ⟨xs.toByteArray⟩
+
+#guard (scan validInput).wellFormed == 1
+#guard (scan validInput).rejection == 1
+#guard (scan (word 1 ++ word 2 ++ emptyRow ++ emptyRow ++ emptyRow)).wellFormed == 0
+#guard (scan (word 2 ++ word 0 ++ emptyRow ++ emptyRow ++ emptyRow)).wellFormed == 0
+#guard (scan (word 1 ++ word 0 ++ classRow 2 0 [] ++ emptyRow ++ emptyRow)).wellFormed == 0
+#guard (scan (word 1 ++ word 0 ++ classRow 1 3 [255] ++ emptyRow ++ emptyRow)).wellFormed == 0
+#guard (scan (validInput ++ [0])).wellFormed == 0
+#guard (List.range validInput.length).all (fun length => (scan (validInput.take length)).wellFormed == 0)
+#guard (scan (word 1 ++ word 0 ++ word 0 ++ word 0 ++ frame [] ++ word 18446744073709551615)).wellFormed == 0
+
+end ParserProofs.Tests.HiltClasspathWire
 
 end
 
@@ -177,6 +230,36 @@ example : (mmMergeChildren 100 [leaf 3 [(9, 90)], leaf 3 [(9, 91), (8, 80)]] ⟨
 
 end ParserProofs.Tests
 
+namespace ParserProofs.Tests.MetroEntrySelectionWire
+
+open ParserProofs.Runtime.MetroEntrySelection
+
+private def word (n : Nat) : List UInt8 :=
+  (List.range 8).map (fun i => UInt8.ofNat (n / 256^i))
+private def frame (xs : List UInt8) : List UInt8 := word xs.length ++ xs
+private def method (id : Nat) (key : List UInt8) (flags parameters : Nat) : List UInt8 :=
+  word id ++ frame key ++ word flags ++ word parameters
+private def owner (interfaces : List Nat) (methods : List (List UInt8)) : List UInt8 :=
+  word interfaces.length ++ interfaces.flatMap word ++ word methods.length ++ methods.flatten
+private def wire (owners : List (List UInt8)) : List UInt8 :=
+  word owners.length ++ owners.flatten
+private def scan (xs : List UInt8) : Array UInt64 := (run ⟨xs.toByteArray⟩).words
+private def validInput : List UInt8 :=
+  wire [owner [1] [method 9 "z".toUTF8.toList 1 0], owner [0] [method 7 "é".toUTF8.toList 1 0]]
+
+#guard scan (wire []) == #[1, 0]
+#guard scan (wire [owner [] [method 9 "a".toUTF8.toList 1 0]]) == #[1, 1, 9]
+#guard scan (wire [owner [] [method 9 "a".toUTF8.toList 3 0]]) == #[0, 9]
+#guard scan (wire [owner [] [method 9 "a".toUTF8.toList 1 1]]) == #[0, 9]
+#guard scan (wire [owner [] [method 9 "a".toUTF8.toList 5 0]]) == #[0, 9]
+#guard scan validInput == #[1, 2, 9, 7]
+#guard scan (validInput ++ [0]) == #[2]
+#guard (List.range validInput.length).all (fun length => scan (validInput.take length) == #[2])
+#guard scan (wire [owner [] [method 9 [255] 1 0]]) == #[2]
+#guard scan (word 18446744073709551615) == #[2]
+
+end ParserProofs.Tests.MetroEntrySelectionWire
+
 namespace ParserProofs.Tests.ManifestMergeOutput
 
 open ParserProofs Runtime.ManifestMergeFFI
@@ -231,6 +314,27 @@ end
 
 section
 
+namespace ParserProofs.Tests.GlanceActivityActionCall
+
+open ParserProofs.GlanceActivityAction
+open ParserProofs.Runtime.GlanceActivityActionCall
+
+#guard (nthSlot [] 0).isNone
+#guard encodeSlotAt [] 0 == 255
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 0 == 0
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 1 == 1
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 2 == 2
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 3 == 3
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 4 == 4
+#guard encodeSlotAt [.activity, .explicitParameters, .zeroParameters, .defaultMask, .zeroMarker] 5 == 255
+#guard (nthSlot [.activity] 18446744073709551615).isNone
+
+end ParserProofs.Tests.GlanceActivityActionCall
+
+end
+
+section
+
 /- Original module: MetroQualifierKey. -/
 
 namespace ParserProofs.Tests.MetroQualifierKey
@@ -255,6 +359,14 @@ private def overrideInput : List UInt8 :=
   ) 3
 
 example : canonicalQualifierKey overrideInput = some (bytes "LQa=I2,z=I3") := by decide +kernel
+
+-- Canonical key order is UTF-8 byte order, including prefixes and high bytes.
+private def orderInput : List UInt8 :=
+  ann "LQ" (intElement "é" 1 ++ intElement "aa" 2 ++ intElement "a" 3 ++ intElement "z" 4) 4
+
+example : canonicalQualifierKey orderInput = some (bytes "LQa=I3,aa=I2,z=I4,é=I1") := by decide +kernel
+example : canonicalQualifierKey (orderInput ++ [0]) = none := by decide +kernel
+
 
 theorem array_order_is_preserved :
     text (encodeValue (.array [.int 1, .int 2])) = "[I1,I2]" ∧
@@ -292,6 +404,66 @@ theorem nested_explicit_values_override_defaults :
        .mk (bytes "first") (.string (bytes "x"))])) = "LNfirst=s1:x" := by
   decide +kernel
 
+
+-- The runtime transport retains its byte count, little-endian lanes and padding.
+#guard ParserProofs.Runtime.MetroQualifierKey.packOutput [] == #[0]
+#guard ParserProofs.Runtime.MetroQualifierKey.packOutput [255] == #[1, 255]
+#guard ParserProofs.Runtime.MetroQualifierKey.packOutput [1, 2, 3, 4, 5, 6, 7] == #[7, 0x07060504030201]
+#guard ParserProofs.Runtime.MetroQualifierKey.packOutput [1, 2, 3, 4, 5, 6, 7, 8] == #[8, 0x0807060504030201]
+#guard ParserProofs.Runtime.MetroQualifierKey.packOutput [1, 2, 3, 4, 5, 6, 7, 8, 255] == #[9, 0x0807060504030201, 255]
+#guard (ParserProofs.Runtime.MetroQualifierKey.run ⟨ByteArray.empty⟩).words == #[0]
+#guard (ParserProofs.Runtime.MetroQualifierKey.run ⟨(orderInput ++ [0]).toByteArray⟩).words == #[0]
+#guard (ParserProofs.Runtime.MetroQualifierKey.run ⟨orderInput.toByteArray⟩).words ==
+  ParserProofs.Runtime.MetroQualifierKey.packOutput (bytes "LQa=I3,aa=I2,z=I4,é=I1")
+
 end ParserProofs.Tests.MetroQualifierKey
 
+end
+
+section
+
+/-! ## Android XML serialization byte packing -/
+
+namespace ParserProofs.Tests.AndroidXMLSerializationWire
+
+open ParserProofs.Runtime.AndroidXMLSerialization
+open ParserProofs.Runtime.DescriptionTransport (pushU64LE pushStringFrame)
+
+private def start (name : String) (attributes : List (String × String)) (text : String) : ByteArray :=
+  let head := pushStringFrame (pushU64LE (pushU64LE ByteArray.empty 1) 0) name
+  let fields := attributes.foldl (fun out (key, value) => pushStringFrame (pushStringFrame out key) value)
+    (pushU64LE head attributes.length)
+  pushU64LE (pushStringFrame fields text) 0
+
+private def one (event : ByteArray) : ByteArray := pushU64LE ByteArray.empty 1 ++ event
+private def empty := run ⟨pushU64LE ByteArray.empty 0⟩
+private def simple := run ⟨one (start "x" [] "")⟩
+private def escaped := run ⟨one (start "a" [("k", "&")] "日本語")⟩
+
+#guard empty.words == #[39, 0x6576206C6D783F3C, 0x31223D6E6F697372, 0x6F636E652022302E, 0x7475223D676E6964, 0xA3E3F22382D66]
+#guard simple.words == #[45, 0x6576206C6D783F3C, 0x31223D6E6F697372, 0x6F636E652022302E, 0x7475223D676E6964, 0x3C0A3E3F22382D66, 0xA3E2F2078]
+#guard escaped.words == #[66, 0x6576206C6D783F3C, 0x31223D6E6F697372, 0x6F636E652022302E, 0x7475223D676E6964, 0x3C0A3E3F22382D66, 0x6D6126223D6B2061, 0xE6A597E63E223B70, 0x612F3C9EAAE8AC9C, 0xA3E]
+#guard (run ⟨one (start "x" [] "") ++ ByteArray.mk #[0]⟩).words == #[0]
+#guard (run ⟨ByteArray.empty⟩).words == #[0]
+#guard (run ⟨one (pushU64LE ByteArray.empty 1)⟩).words == #[0]
+
+end ParserProofs.Tests.AndroidXMLSerializationWire
+
+end
+
+section
+namespace ParserProofs.Tests.AndroidStandardListControls
+open ParserProofs.AndroidSDKVersion
+#guard avStripReversedZeros [] == []
+#guard avStripReversedZeros [0,0,7,0,-1] == [7,0,-1]
+#guard avStripReversedZeros [0,0,0] == []
+#guard avNormalizeComponents [0,4,0,0] == [0,4]
+#guard avBytesLess [] [0]
+#guard !(avBytesLess [255] [0])
+#guard avBytesLess [255] [255,0]
+#guard !(avBytesLess [255,0] [255,0])
+#guard avBytesLess [0,255] [1,0]
+open ParserProofs.AndroidXMLSerialization
+#guard trimChars [' ', '\t', 'x', ' ', '\n'] == ['x']
+end ParserProofs.Tests.AndroidStandardListControls
 end

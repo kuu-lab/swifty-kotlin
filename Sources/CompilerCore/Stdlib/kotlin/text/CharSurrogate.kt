@@ -10,13 +10,6 @@ public fun Char.isHighSurrogate(): Boolean = this >= '\uD800' && this <= '\uDBFF
 
 public fun Char.isLowSurrogate(): Boolean = this >= '\uDC00' && this <= '\uDFFF'
 
-public fun CharSequence.hasSurrogatePairAt(index: Int): Boolean {
-    return index >= 0
-            && index <= length - 2
-            && this[index].isHighSurrogate()
-            && this[index + 1].isLowSurrogate()
-}
-
 @kotlin.experimental.ExperimentalNativeApi
 public fun Char.Companion.isSupplementaryCodePoint(codepoint: Int): Boolean =
     codepoint in 0x10000..0x10FFFF

@@ -402,45 +402,41 @@ extension CallTypeChecker {
         let sema = ctx.sema
         let interner = ctx.interner
         let invokeName = interner.intern("invoke")
-        var invokeCandidates = driver.helpers.collectMemberFunctionCandidates(
-            named: invokeName,
-            receiverType: calleeType,
-            sema: sema,
-            interner: interner
-        ).filter { candidateID in
-            sema.symbols.symbol(candidateID)?.flags.contains(.operatorFunction) == true
-        }
         var contextInapplicableCandidates: [SymbolID] = []
-        if !invokeCandidates.isEmpty,
-           contextApplicableCallCandidates(
-               invokeCandidates,
-               ctx: ctx,
-               argumentLabels: argumentLabels
-           ).isEmpty
-        {
-            contextInapplicableCandidates = invokeCandidates
-            invokeCandidates = []
-        }
-        if invokeCandidates.isEmpty {
-            invokeCandidates = collectDispatchReceiverMemberExtensionCandidates(
-                named: invokeName,
-                extensionReceiverType: sema.types.makeNonNullable(calleeType),
-                ctx: ctx
-            ).filter { candidateID in
+        func contextFilteredOperators(_ candidates: [SymbolID]) -> [SymbolID] {
+            let operators = candidates.filter { candidateID in
                 sema.symbols.symbol(candidateID)?.flags.contains(.operatorFunction) == true
             }
-            if !invokeCandidates.isEmpty,
+            if !operators.isEmpty,
                contextApplicableCallCandidates(
-                   invokeCandidates,
+                   operators,
                    ctx: ctx,
                    argumentLabels: argumentLabels
                ).isEmpty
             {
                 if contextInapplicableCandidates.isEmpty {
-                    contextInapplicableCandidates = invokeCandidates
+                    contextInapplicableCandidates = operators
                 }
-                invokeCandidates = []
+                return []
             }
+            return operators
+        }
+        var invokeCandidates = contextFilteredOperators(
+            driver.helpers.collectMemberFunctionCandidates(
+                named: invokeName,
+                receiverType: calleeType,
+                sema: sema,
+                interner: interner
+            )
+        )
+        if invokeCandidates.isEmpty {
+            invokeCandidates = contextFilteredOperators(
+                collectDispatchReceiverMemberExtensionCandidates(
+                    named: invokeName,
+                    extensionReceiverType: sema.types.makeNonNullable(calleeType),
+                    ctx: ctx
+                )
+            )
         }
         // Nominal lookup does not see a user-declared extension such as
         // `operator fun String.invoke(n: Int)`, so use a scope fallback only

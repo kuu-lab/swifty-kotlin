@@ -10,6 +10,7 @@ struct SignedFloatingConversionSourceTests {
         fun Int.floatValue(): Float = toFloat()
         fun Long.floatValue(): Float = toFloat()
         fun Long.doubleValue(): Double = toDouble()
+        fun Double.floatValue(): Float = toFloat()
         fun Float.keepFloat(): Float = toFloat()
         fun Double.keepDouble(): Double = toDouble()
         """
@@ -37,12 +38,13 @@ struct SignedFloatingConversionSourceTests {
                 }
                 return context.sourceManager.path(of: range.start.file) == path
             }
-            #expect(calls.count == 5)
+            #expect(calls.count == 6)
 
             let cases = [
                 ("Int", "toFloat", sema.types.intType, sema.types.floatType, "kk_int_to_float"),
                 ("Long", "toFloat", sema.types.longType, sema.types.floatType, "kk_long_to_float"),
                 ("Long", "toDouble", sema.types.longType, sema.types.doubleType, "kk_long_to_double"),
+                ("Double", "toFloat", sema.types.doubleType, sema.types.floatType, "kk_double_to_float"),
                 ("Float", "toFloat", sema.types.floatType, sema.types.floatType, "kk_primitive_identity"),
                 ("Double", "toDouble", sema.types.doubleType, sema.types.doubleType, "kk_primitive_identity"),
             ]

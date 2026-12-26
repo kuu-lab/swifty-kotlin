@@ -184,7 +184,8 @@ extension CollectionLiteralConstructionLoweringPass {
                     callee: lookup.kkCollectionToArrayListName,
                     arguments: [constructorArguments[0]],
                     result: result,
-                    canThrow: false
+                    canThrow: true,
+                    thrownResult: thrownResult
                 ))
                 if let result { state.listExprIDs.insert(result.rawValue) }
                 return true
@@ -362,7 +363,7 @@ extension CollectionLiteralConstructionLoweringPass {
                 loweredBody.append(.call(
                     callee: lookup.kkTreeSetNewCollectionName,
                     arguments: Array(arguments.suffix(1)), result: result,
-                    canThrow: false
+                    canThrow: true, thrownResult: thrownResult
                 ))
             case .sortedSet:
                 loweredBody.append(.call(

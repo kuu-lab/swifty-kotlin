@@ -7,8 +7,7 @@ private class SelectorComparator<T, R: Comparable<R>>(val selector: (T) -> R?, v
     override fun compare(a: T, b: T): Int {
         val first = if (descending) selector(b) else selector(a)
         val second = if (descending) selector(a) else selector(b)
-        if (first === second) return 0
-        if (first == null) return -1
+        if (first == null) return if (second == null) 0 else -1
         if (second == null) return 1
         return first.compareTo(second)
     }

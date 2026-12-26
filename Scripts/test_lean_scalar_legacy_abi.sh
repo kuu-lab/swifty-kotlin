@@ -13,8 +13,57 @@ from pathlib import Path
 
 sys.path.insert(0, sys.argv[1])
 from Scalar import generate_scalars
+from FieldTypes import register_enum
 
 out = Path(sys.argv[2])
+# The shared registry preserves insertion order, key identity and first cases.
+small = {"kind": "enum", "name": "ParserProofs.Test.Mode", "cases": ["in", "x"]}
+wide = {"kind": "enum", "name": "ParserProofs.Test.Wide", "cases": [f"c{i}" for i in range(256)]}
+entries = {}
+assert register_enum(entries, (small["name"], "UInt8"), "decodeEnum", small) == "decodeEnum_0"
+assert register_enum(entries, (small["name"], "UInt8"), "decodeEnum", small) == "decodeEnum_0"
+assert register_enum(entries, (small["name"], "UInt16"), "decodeEnum", small) == "decodeEnum_1"
+assert list(entries) == [(small["name"], "UInt8"), (small["name"], "UInt16")]
+assert entries[(small["name"], "UInt8")][1] == small["cases"]
+assert register_enum(entries, (small["name"], "UInt8"), "ignored", {"cases": ["other"]}) == "decodeEnum_0"
+assert entries[(small["name"], "UInt8")][1] == small["cases"]
+
+# All six scalar input forms in one record, including a repeated enum,
+# the wide optional enum carrier and the two-argument Option UIntN.
+mixed = out / "mixed"
+mixed.mkdir()
+fields = [
+    ["number", "UInt8"], ["flag", "Bool"], ["mode", small],
+    ["maybeFlag", {"kind": "option", "inner": "Bool"}],
+    ["maybeWide", {"kind": "option", "inner": wide}],
+    ["maybeNumber", {"kind": "option", "inner": "UInt32"}], ["again", small],
+]
+generate_scalars([{"module": "ParserProofs.Runtime.Mixed", "signature": {
+    "abi": "scalar", "function": "ParserProofs.Runtime.Mixed.run",
+    "input": {"name": "Mixed.Input", "fields": fields},
+    "output": {"name": "Mixed.Result", "fields": [["ok", "Bool"]]},
+}}], mixed)
+mixed_c = (mixed / "TypedScalar.c").read_text()
+mixed_swift = (mixed / "Scalar.swift").read_text()
+mixed_lean = (mixed / "TypedScalar.lean").read_text()
+assert "(uint8_t arg_0, uint8_t arg_1, uint8_t arg_2, uint8_t arg_3, uint16_t arg_4, uint8_t arg_5_has, uint32_t arg_5_val, uint8_t arg_6)" in mixed_c
+assert "let raw = entry(row.number, row.flag ? 1 : 0, row.mode.rawValue, row.maybeFlag.map { $0 ? 2 : 1 } ?? 0, row.maybeWide.map { UInt16($0.rawValue) + 1 } ?? 0, row.maybeNumber != nil ? 1 : 0, row.maybeNumber ?? 0, row.again.rawValue)" in mixed_swift
+assert mixed_lean.count("def decodeEnum_0 :") == 1
+assert "decodeEnum_0 arg_2" in mixed_lean and "decodeEnum_0 arg_6" in mixed_lean
+assert "def decodeOptEnum_0 : UInt16" in mixed_lean
+assert "(match arg_5_has, arg_5_val with | 0, 0 => some none | 1, v => some (some v) | _, _ => none)" in mixed_lean
+
+for bad in ("Nat", "ByteArray", {"kind": "option", "inner": "Nat"}, {"kind": "option", "inner": {"kind": "option", "inner": "Bool"}}):
+    try:
+        generate_scalars([{"module": "ParserProofs.Runtime.Bad", "signature": {
+            "abi": "scalar", "function": "ParserProofs.Runtime.Bad.run",
+            "input": {"name": "Bad.Input", "fields": [["bad", bad]]},
+            "output": {"name": "Bad.Result", "fields": [["ok", "Bool"]]},
+        }}], mixed)
+    except ValueError as error:
+        assert "unsupported scalar ABI" in str(error)
+    else:
+        raise AssertionError(f"accepted unsupported scalar input: {bad}")
 module = "ParserProofs.Runtime.JVMCallsContextRuntime"
 operations = [
     {

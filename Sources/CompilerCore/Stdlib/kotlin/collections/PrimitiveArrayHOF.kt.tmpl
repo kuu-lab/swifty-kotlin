@@ -491,21 +491,11 @@ public fun <R> {{T}}Array.fold(initial: R, operation: (R, {{T}}) -> R): R {
 }
 
 //@ only UByte UShort UInt ULong
-public inline fun <R> {{T}}Array.scanIndexed(initial: R, operation: (Int, R, {{T}}) -> R): List<R> {
+public inline fun <R> {{T}}Array.scanIndexed(initial: R, operation: (Int, R, {{T}}) -> R): List<R> =
 //@ else
-public fun <R> {{T}}Array.scanIndexed(initial: R, operation: (Int, R, {{T}}) -> R): List<R> {
+public fun <R> {{T}}Array.scanIndexed(initial: R, operation: (Int, R, {{T}}) -> R): List<R> =
 //@ end
-    val result = mutableListOf<R>()
-    var accumulator = initial
-    result.add(accumulator)
-    var i = 0
-    while (i < this.size) {
-        accumulator = operation(i, accumulator, this[i])
-        result.add(accumulator)
-        i++
-    }
-    return result
-}
+    runningFoldIndexed(initial, operation)
 
 //@ only UByte UShort UInt ULong
 public inline fun <R> {{T}}Array.scan(initial: R, operation: (R, {{T}}) -> R): List<R> =

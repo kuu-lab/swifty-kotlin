@@ -56,6 +56,10 @@ extension CallTypeChecker {
                 interner: request.interner
             ) == .ulongRange
             && driver.callChecker.isContextualizableUnsignedIntegerLiteral(request.args[0].expr, ast: request.ast)
+        let longRangeLiteralMember = isLongRangeLiteralContainsCall
+            ? applicableWideRangeContainsMember(request, receiverType: receiverType, kind: .longRange) : nil
+        let ulongRangeLiteralMember = isULongRangeLiteralContainsCall
+            ? applicableWideRangeContainsMember(request, receiverType: receiverType, kind: .ulongRange) : nil
         // Skip lambda literals and callable refs so that their first inference
         // happens inside prepareCallArguments with a contextual expected type,
         // preventing a stale no-expectedType binding from poisoning the cache.
@@ -139,7 +143,7 @@ extension CallTypeChecker {
                     break
                 }
             }
-            if isLongRangeLiteralContainsCall {
+            if longRangeLiteralMember != nil {
                 return driver.inferExpr(
                     arg.expr,
                     ctx: memberArgumentCtx,
@@ -147,7 +151,7 @@ extension CallTypeChecker {
                     expectedType: request.sema.types.longType
                 )
             }
-            if isULongRangeLiteralContainsCall {
+            if ulongRangeLiteralMember != nil {
                 return driver.inferExpr(
                     arg.expr,
                     ctx: memberArgumentCtx,
@@ -246,6 +250,9 @@ extension CallTypeChecker {
         if request.calleeName == request.knownNames.invoke,
            request.explicitTypeArgs.isEmpty,
            request.sema.types.uniqueStructuralFunctionType(for: baseLookupReceiverType) != nil,
+           !hasApplicableExtensionForUnsafeStructuralInvoke(
+               request, receiverType: baseLookupReceiverType, argTypes: argTypes, locals: locals
+           ),
            let result = inferCallableValueInvocation(
                request.id,
                calleeType: baseLookupReceiverType,
@@ -410,95 +417,6 @@ extension CallTypeChecker {
             ?? channelBoundReceiverType
             ?? lookupReceiverType
 
-        // A precompiled `UIntRange.contains(UInt)` can otherwise lose to the
-        // inherited `ClosedRange<T>.contains(T)` member before the ordinary
-        // range source fallback runs. Bind the exact bundled overload first,
-        // while leaving a same-scope user extension to normal overload rules.
-        let hasScopedExactUIntRangeContains = {
-            guard !isSuperCall,
-                  request.calleeName == request.knownNames.contains,
-                  request.args.count == 1,
-                  argTypes == [request.sema.types.uintType],
-                  MemberRuntimeDispatch.rangeReceiverKind(
-                      receiverExpr: request.receiverID,
-                      receiverType: lookupReceiverType,
-                      sema: request.sema,
-                      interner: request.interner
-                  ) == .uintRange,
-                  let actualReceiver = driver.helpers.nominalSymbol(of: memberLookupType, types: request.sema.types),
-                  let actualOwner = request.sema.symbols.symbol(actualReceiver)?.fqName
-            else {
-                return false
-            }
-            return collectScopedRangeUserExtensionCandidates(
-                named: request.calleeName,
-                receiverType: memberLookupType,
-                ctx: request.ctx,
-                sema: request.sema,
-                interner: request.interner
-            ).contains { candidate in
-                guard let parentID = request.sema.symbols.parentSymbol(for: candidate),
-                      let parent = request.sema.symbols.symbol(parentID),
-                      !parent.fqName.starts(with: request.knownNames.kotlinRangesPackage),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes == [request.sema.types.uintType],
-                      let declaredReceiver = signature.receiverType,
-                      let declaredSymbol = driver.helpers.nominalSymbol(of: declaredReceiver, types: request.sema.types),
-                      let declaredOwner = request.sema.symbols.symbol(declaredSymbol)?.fqName
-                else {
-                    return false
-                }
-                return declaredOwner == actualOwner
-            }
-        }()
-
-        if !hasScopedExactUIntRangeContains,
-           !isSuperCall,
-           request.calleeName == request.knownNames.contains,
-           request.args.count == 1,
-           argTypes == [request.sema.types.uintType],
-           MemberRuntimeDispatch.rangeReceiverKind(
-               receiverExpr: request.receiverID,
-               receiverType: lookupReceiverType,
-               sema: request.sema,
-               interner: request.interner
-           ) == .uintRange,
-           let sourceType = bindSourceRangeHOFCall(
-               request.id,
-               calleeName: request.calleeName,
-               receiverID: request.receiverID,
-               args: request.args,
-               safeCall: request.safeCall,
-               ctx: request.ctx,
-               locals: &locals
-           )
-        {
-            return sourceType
-        }
-
-        if !isSuperCall,
-           request.calleeName == request.knownNames.isEmpty,
-           request.args.isEmpty,
-           sourceLevelRangeMemberReceiverKind(
-               receiverExpr: request.receiverID,
-               receiverType: lookupReceiverType,
-               sema: request.sema,
-               interner: request.interner,
-               allowSyntacticRangeExpression: true
-           ) == .ulongRange,
-           let sourceType = bindSourceRangeHOFCall(
-               request.id,
-               calleeName: request.calleeName,
-               receiverID: request.receiverID,
-               args: request.args,
-               safeCall: request.safeCall,
-               ctx: request.ctx,
-               locals: &locals
-           )
-        {
-            return sourceType
-        }
-
         let classNameReceiverNominalSymbol: SymbolID? = {
             func nominalSymbol(for symbolID: SymbolID) -> SymbolID? {
                 guard let symbol = request.sema.symbols.symbol(symbolID) else { return nil }
@@ -606,7 +524,8 @@ extension CallTypeChecker {
             rangeSourceMemberLookupType: rangeSourceMemberLookupType,
             declaredRangeCandidates: declaredRangeSource?.candidates,
             isSourceBackedProgressionExtremum: progressionExtremumLookupType != nil,
-            isLongRangeLiteralContainsCall: isLongRangeLiteralContainsCall,
+            isLongRangeLiteralContainsCall: longRangeLiteralMember != nil,
+            wideRangeLiteralMember: longRangeLiteralMember ?? ulongRangeLiteralMember,
             callableReferenceFunctionType: callableReferenceFunctionType,
             locals: locals,
             typeAliasConstructor: &typeAliasConstructor
@@ -697,8 +616,8 @@ extension CallTypeChecker {
             isClassNameReceiver: isClassNameReceiver,
             isSuperCall: isSuperCall,
             companionReceiverType: companionReceiverType,
-            isLongRangeLiteralContainsCall: isLongRangeLiteralContainsCall,
-            isULongRangeLiteralContainsCall: isULongRangeLiteralContainsCall,
+            isLongRangeLiteralContainsCall: longRangeLiteralMember != nil,
+            isULongRangeLiteralContainsCall: ulongRangeLiteralMember != nil,
             typeAliasConstructor: typeAliasConstructor,
             locals: &locals
         )

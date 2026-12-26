@@ -76,21 +76,16 @@ public enum TestStdlibCompilerIdentity {
         let sources = BundledStdlib.bundledStdlibSources()
         guard !sources.isEmpty else { return .failure(.stdlibSourcesEmpty) }
         var input = Data()
-        func append(_ value: String) {
-            let bytes = Data(value.utf8)
-            input.append(Data("\(bytes.count):".utf8))
-            input.append(bytes)
-        }
-        append("test-stdlib-worker-context-v1")
-        append(ProcessInfo.processInfo.operatingSystemVersionString)
+        input.appendLengthPrefixed("test-stdlib-worker-context-v1")
+        input.appendLengthPrefixed(ProcessInfo.processInfo.operatingSystemVersionString)
         let target = TargetTriple.hostDefault()
-        append("\(target.arch)-\(target.vendor)-\(target.os)-\(target.osVersion ?? "")")
-        append(llvmIdentity)
+        input.appendLengthPrefixed("\(target.arch)-\(target.vendor)-\(target.os)-\(target.osVersion ?? "")")
+        input.appendLengthPrefixed(llvmIdentity)
         for source in sources.sorted(by: { $0.path < $1.path }) {
-            append(source.path)
-            append(FileFingerprint.compute(for: source.path, contents: source.contents).contentHash)
+            input.appendLengthPrefixed(source.path)
+            input.appendLengthPrefixed(FileFingerprint.compute(for: source.path, contents: source.contents).contentHash)
         }
-        append(environmentFingerprint(ProcessInfo.processInfo.environment))
+        input.appendLengthPrefixed(environmentFingerprint(ProcessInfo.processInfo.environment))
         return .success(FileFingerprint.compute(for: "test-stdlib-worker-context", contents: input).contentHash)
     }
 
@@ -130,23 +125,18 @@ public enum TestStdlibCompilerIdentity {
 
     private static func candidateLibrariesFingerprint(files: inout [String: LinuxDigest]) -> String? {
         var input = Data()
-        func append(_ value: String) {
-            let bytes = Data(value.utf8)
-            input.append(Data("\(bytes.count):".utf8))
-            input.append(bytes)
-        }
         for candidate in LLVMCAPIBindings.candidateLibraryPaths() {
-            append(candidate)
+            input.appendLengthPrefixed(candidate)
             switch TrustedFileSystem.inspectLoadableFile(candidate) {
             case .trusted(let resolved):
                 guard let digest = linuxDigest(resolved, files: &files) else { return nil }
-                append("trusted")
-                append(resolved)
-                append(digest)
+                input.appendLengthPrefixed("trusted")
+                input.appendLengthPrefixed(resolved)
+                input.appendLengthPrefixed(digest)
             case .rejected(let component, let reason):
-                append("rejected")
-                append(component)
-                append(reason.diagnosticDetail)
+                input.appendLengthPrefixed("rejected")
+                input.appendLengthPrefixed(component)
+                input.appendLengthPrefixed(reason.diagnosticDetail)
             }
         }
         return FileFingerprint.compute(for: "test-stdlib-llvm-candidates", contents: input).contentHash
@@ -170,9 +160,7 @@ public enum TestStdlibCompilerIdentity {
                 return .failure(.llvmIdentityUnavailable("could not hash \(resolved) (missing or changed while reading)"))
             }
             for value in [path, resolved, digest] {
-                let bytes = Data(value.utf8)
-                input.append(Data("\(bytes.count):".utf8))
-                input.append(bytes)
+                input.appendLengthPrefixed(value)
             }
         }
         return .success(FileFingerprint.compute(for: "test-stdlib-linux-images", contents: input).contentHash)
@@ -231,28 +219,18 @@ public enum TestStdlibCompilerIdentity {
     ]
 
     private static func relevantEnvironment(from environment: [String: String]) -> [String: String] {
-        var filtered: [String: String] = [:]
-        for (key, value) in environment {
-            if key.hasPrefix("KSWIFTK_"), !ignoredCompilerEnvironmentKeys.contains(key) {
-                filtered[key] = value
-            } else if relevantLoaderEnvironmentKeys.contains(key) {
-                filtered[key] = value
-            }
+        environment.filter { key, _ in
+            (key.hasPrefix("KSWIFTK_") && !ignoredCompilerEnvironmentKeys.contains(key))
+                || relevantLoaderEnvironmentKeys.contains(key)
         }
-        return filtered
     }
 
     static func environmentFingerprint(_ environment: [String: String]) -> String {
         let relevant = relevantEnvironment(from: environment)
         var data = Data()
-        func append(_ value: String) {
-            let bytes = Data(value.utf8)
-            data.append(Data("\(bytes.count):".utf8))
-            data.append(bytes)
-        }
         for key in relevant.keys.sorted() {
-            append(key)
-            append(relevant[key] ?? "")
+            data.appendLengthPrefixed(key)
+            data.appendLengthPrefixed(relevant[key] ?? "")
         }
         return FileFingerprint.compute(for: "test-stdlib-environment", contents: data).contentHash
     }
@@ -287,5 +265,12 @@ public enum TestStdlibCompilerIdentity {
         #else
         return nil
         #endif
+    }
+}
+
+private extension Data {
+    mutating func appendLengthPrefixed(_ value: String) {
+        append(contentsOf: "\(value.utf8.count):".utf8)
+        append(contentsOf: value.utf8)
     }
 }
