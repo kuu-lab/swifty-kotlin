@@ -2306,7 +2306,44 @@ private fun caseMapOperatorShadowing() {
     println(total)
 }
 
+private class MapCopyObserved(private val mode: Int): Map<String, Int?> {
+    private val source = mapOf("a" to null)
+    var trace = ""
+    private var reads = 0
+    override val size: Int get() {
+        trace += "size;"
+        if (reads++ > 0 && mode == 1) error("second size")
+        return source.size
+    }
+    override val keys: Set<String> get() {
+        trace += "keys;"
+        if (mode == 2) error("keys")
+        return source.keys
+    }
+    override val entries: Set<Map.Entry<String, Int?>> get() {
+        trace += "entries;"
+        if (mode == 3) error("entries")
+        return source.entries
+    }
+    override val values: Collection<Int?> get() = source.values
+    override fun get(key: String): Int? {
+        trace += "get$key;"
+        if (mode == 2) error("get")
+        return source[key]
+    }
+    override fun isEmpty(): Boolean = source.isEmpty()
+    override fun containsKey(key: String): Boolean = source.containsKey(key)
+    override fun containsValue(value: Int?): Boolean = source.containsValue(value)
+}
+
 private fun case_list_to_map() {
+    for (mode in 0..3) {
+        val observed = MapCopyObserved(mode)
+        val source: Map<String, Int?> = observed
+        try { println(source.toMap()) }
+        catch (e: IllegalStateException) { println(e.message) }
+        println(observed.trace)
+    }
     val list = listOf("a" to 1, "b" to 2, "c" to 3)
     val map = list.toMap()
     println(map)
