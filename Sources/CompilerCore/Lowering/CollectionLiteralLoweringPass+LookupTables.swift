@@ -53,6 +53,9 @@ final class CollectionLiteralLookupTables {
     // name-only match would erase that distinction. Their results are
     // classified per resolved overload in +PreScan.swift instead (KUU-3850).
     let sequenceRuntimeBridgeReturningNames: Set<InternedString>
+    // Raw text producer spellings are not ABI promises; their selected
+    // declaration must be checked before inferring a runtime representation.
+    let sequenceTextProducerNames: Set<InternedString>
     let staticTypeClassification: StaticTypeClassificationNames
     private let collectionHOFRuntimeNames: [CollectionHOFRuntimeKey: InternedString]
 
@@ -67,9 +70,11 @@ final class CollectionLiteralLookupTables {
         fileIOLookup = FileIOLookupNames(interner: interner)
         commonLookup = CommonLookupNames(interner: interner)
 
-        sequenceRuntimeBridgeReturningNames = [
+        sequenceTextProducerNames = [
             interner.intern("lineSequence"),
             interner.intern("splitToSequence"),
+        ]
+        sequenceRuntimeBridgeReturningNames = [
             arrayLookup.kkListAsSequenceName,
             arrayLookup.kkArrayAsSequenceName,
             sequenceLookup.kkSequenceBuilderBuildName,
@@ -118,25 +123,14 @@ final class CollectionLiteralLookupTables {
     var kkListIteratorPreviousIndexName: InternedString { listLookup.kkListIteratorPreviousIndexName }
     var kkCollectionToArrayListName: InternedString { listLookup.kkCollectionToArrayListName }
     var kkCollectionToCollectionName: InternedString { listLookup.kkCollectionToCollectionName }
-    var kkListGroupByName: InternedString { listLookup.kkListGroupByName }
-    var kkListGroupByTransformName: InternedString { listLookup.kkListGroupByTransformName }
-    var kkListAssociateByName: InternedString { listLookup.kkListAssociateByName }
-    var kkListAssociateByTransformName: InternedString { listLookup.kkListAssociateByTransformName }
-    var kkListAssociateWithName: InternedString { listLookup.kkListAssociateWithName }
-    var kkListAssociateName: InternedString { listLookup.kkListAssociateName }
-    var kkListAssociateByToName: InternedString { listLookup.kkListAssociateByToName }
-    var kkListAssociateWithToName: InternedString { listLookup.kkListAssociateWithToName }
-    var kkListGroupByToName: InternedString { listLookup.kkListGroupByToName }
     var kkListZipBridgeName: InternedString { listLookup.kkListZipBridgeName }
     var kkListZipTransformBridgeName: InternedString { listLookup.kkListZipTransformBridgeName }
     var kkListZipWithNextBridgeName: InternedString { listLookup.kkListZipWithNextBridgeName }
     var kkListZipWithNextTransformBridgeName: InternedString { listLookup.kkListZipWithNextTransformBridgeName }
-    var kkListUnzipName: InternedString { listLookup.kkListUnzipName }
     var kkListChunkedBridgeName: InternedString { listLookup.kkListChunkedBridgeName }
     var kkListChunkedTransformBridgeName: InternedString { listLookup.kkListChunkedTransformBridgeName }
     var kkListWindowedBridgeName: InternedString { listLookup.kkListWindowedBridgeName }
     var kkListWindowedTransformBridgeName: InternedString { listLookup.kkListWindowedTransformBridgeName }
-    var kkListPartitionName: InternedString { listLookup.kkListPartitionName }
     var listIteratorMemberName: InternedString { listLookup.listIteratorMemberName }
     var hasPreviousName: InternedString { listLookup.hasPreviousName }
     var previousName: InternedString { listLookup.previousName }

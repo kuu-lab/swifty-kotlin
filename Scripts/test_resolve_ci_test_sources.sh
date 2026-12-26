@@ -162,6 +162,42 @@ with TemporaryDirectory() as temp:
         "printf '%s\\n' 'ExampleTests.FooTests/works()'\n", encoding="utf-8")
     assert verify_discovered_filters([valid], args=["--skip-build"], repo_root=root, env=env)
     assert not verify_discovered_filters([valid, absent], args=["--skip-build"], repo_root=root, env=env)
+# A truly empty plain extension neither supplies a declaration nor makes a
+# sibling extension's unmatched tests required. Empty conformance/where
+# clauses and non-empty conditional helpers remain conservative.
+for empty in ("extension FooTests {}", "extension FooTests { /* no members */ }"):
+    source = scan(empty)
+    assert "FooTests" not in source.suites
+    assert "FooTests" not in source.declarations
+    assert "FooTests" not in source.extensions
+for nonempty in (
+    "extension FooTests: Marker {}",
+    "extension FooTests where T == Int {}",
+    "extension FooTests { #if ENABLED\nfunc helper() {}\n#endif }",
+    "extension FooTests { func helper() {} }",
+):
+    assert scan(nonempty).extensions["FooTests"].required
+
+with TemporaryDirectory() as temp:
+    root = Path(temp)
+    path = root / "Tests/ExampleTests"
+    path.mkdir(parents=True)
+    files = {
+        "Primary.swift": "struct FooTests { @Test func works() {} }",
+        "Unmatched.swift": "extension FooTests {}\nextension FooTests { @Test func other() {} }",
+        "Unrelated.swift": "extension FooTests {}\nstruct BarTests { @Test func bar() {} }",
+        "Conformance.swift": "extension FooTests: Marker {}\nstruct Other { @Test func test() {} }",
+        "Conditional.swift": "extension FooTests { #if ENABLED\nfunc helper() {}\n#endif }",
+    }
+    for name, source in files.items():
+        (path / name).write_text(source, encoding="utf-8")
+    targets = [{"type": "test", "name": "ExampleTests", "exclude": []}]
+    narrow = LeanCheck("ffi", r"^ExampleTests\.FooTests/works", "ExampleTests")
+    whole = LeanCheck("ffi", r"^ExampleTests\.FooTests/", "ExampleTests")
+    expected = {"Primary.swift", "Conformance.swift", "Conditional.swift"}
+    assert set(resolve(root, targets, [narrow])["ExampleTests"]) == expected
+    assert set(resolve(root, targets, [whole])["ExampleTests"]) == expected | {"Unmatched.swift"}
+
 # A method filter keeps the primary suite and only matching extensions, while
 # retaining test-free or referenced helper extensions and conservative fallbacks.
 assert matches_method(r"^ExampleTests\.FooTests/(works|more)", "FooTests", "moreCases")

@@ -23,7 +23,7 @@ public fun Instant.Companion.fromEpochSeconds(
 
 private fun instantFromEpochSeconds(epochSeconds: Long, nanosecondAdjustment: Long): Instant {
     val secondsAdjustment = instantFloorDiv(nanosecondAdjustment, INSTANT_NANOS_PER_SECOND)
-    val normalizedSeconds = instantSaturatingAdd(epochSeconds, secondsAdjustment)
+    val normalizedSeconds = saturatingAdd(epochSeconds, secondsAdjustment)
     if (normalizedSeconds < INSTANT_MIN_SECOND) {
         return __kk_instant_from_epoch_seconds(INSTANT_MIN_SECOND, 0L)
     }
@@ -46,15 +46,3 @@ public fun Instant.Companion.parse(input: CharSequence): Instant {
 
 public fun Instant.Companion.parseOrNull(input: CharSequence): Instant? =
     instantParseOrNull(input.toString())
-
-private fun instantFloorDiv(value: Long, divisor: Long): Long {
-    val quotient = value / divisor
-    val remainder = value % divisor
-    return if (remainder < 0L) quotient - 1L else quotient
-}
-
-private fun instantSaturatingAdd(lhs: Long, rhs: Long): Long {
-    if (rhs > 0L && lhs > Long.MAX_VALUE - rhs) return Long.MAX_VALUE
-    if (rhs < 0L && lhs < Long.MIN_VALUE - rhs) return Long.MIN_VALUE
-    return lhs + rhs
-}

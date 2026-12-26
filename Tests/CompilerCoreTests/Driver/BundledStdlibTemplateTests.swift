@@ -146,6 +146,29 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
+    func testOptionalPrimitiveTemplateKeepsNominalPathsAndTypeSpecificBodies() throws {
+        let sources = try BundledStdlib.collectBundledStdlibSources()
+        let cases = [("Double", "0.0"), ("Int", "0"), ("Long", "0L")]
+        for (type, zero) in cases {
+            let name = "Optional\(type)"
+            let path = "__bundled_java/util/\(name).kt"
+            let matches = sources.filter { $0.path == path }
+            #expect(matches.count == 1)
+            let source = try #require(matches.first)
+            let text = String(decoding: source.contents, as: UTF8.self)
+            #expect(text.contains("import java.util.function.\(type)Consumer"))
+            #expect(text.contains("import java.util.function.\(type)Supplier"))
+            #expect(text.contains("import java.util.stream.\(type)Stream"))
+            #expect(text.contains("public class \(name) private constructor"))
+            #expect(text.contains("public fun getAs\(type)(): \(type)"))
+            #expect(text.contains("public fun empty(): \(name) = \(name)(false, \(zero))"))
+            #expect(text.contains("value.toBits() == other.value.toBits()") == (type == "Double"))
+            #expect(text.contains("value == other.value") == (type != "Double"))
+            #expect(text.contains("override fun hashCode(): Int"))
+        }
+    }
+
+    @Test
     func testPrimitiveArrayIndexedFiltersKeepUnsignedInlineOnlyOutOfTheOwner() throws {
         let manifest = try JVMStdlibCatalog.manifest()
         let native = try BundledStdlib.collectBundledStdlibSources()
