@@ -223,13 +223,6 @@ public fun ULongArray.sliceArray(indices: Collection<Int>): ULongArray {
     return result
 }
 
-@Suppress("UNCHECKED_CAST")
-public fun <T> Array<T>.sliceArray(indices: IntRange): Array<T> {
-    if (indices.start > indices.endInclusive) return copyOfRange(0, 0)
-    val result = copyOfRange(indices.start, indices.endInclusive + 1)
-    return result as Array<T>
-}
-
 public fun IntArray.sliceArray(indices: IntRange): IntArray =
     if (indices.start > indices.endInclusive) IntArray(0) else copyOfRange(indices.start, indices.endInclusive + 1)
 

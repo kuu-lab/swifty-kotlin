@@ -332,6 +332,35 @@ class RuntimeInputStreamBox: RuntimeChildReferenceProviding, RuntimeReaderInputS
         return Int(byte(at: offset))
     }
 
+    // ByteArrayInputStream.read(ByteArray, offset, count) uses an overlap-safe
+    // copy of the backing array and returns EOF before a zero-length read.
+    var isByteArrayBacked: Bool {
+        arrayRaw.flatMap { runtimeArrayBox(from: $0) } != nil
+    }
+
+    func readByteArrayRange(into destination: RuntimeArrayBox, offset destinationOffset: Int, count: Int) -> Int? {
+        guard let arrayRaw, let source = runtimeArrayBox(from: arrayRaw) else { return nil }
+        if available() == 0 { return -1 }
+        let copied = min(count, available())
+        // Match System.arraycopy for an overlapping copy without a temporary
+        // buffer proportional to the requested read length.
+        if source === destination, destinationOffset > offset, destinationOffset < offset + copied {
+            for index in (0 ..< copied).reversed() {
+                destination[destinationOffset + index] = Int(Int8(truncatingIfNeeded: source[offset + index]))
+            }
+        } else {
+            for index in 0 ..< copied {
+                destination[destinationOffset + index] = Int(Int8(truncatingIfNeeded: source[offset + index]))
+            }
+        }
+        offset += copied
+        return copied
+    }
+
+    // ByteArrayInputStream checks EOF before the zero-length read case.
+    // In-memory byte-array streams are the only native streams whose close is a no-op.
+    func emptyReadResult() -> Int { closeIsNoOp && offset >= end ? -1 : 0 }
+
     func available() -> Int { closed ? 0 : max(0, end - offset) }
 
     func skip(_ count: Int) -> Int {

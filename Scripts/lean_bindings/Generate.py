@@ -1,4 +1,5 @@
 """Generate fixed-record bindings from Lean's elaborated function and field types."""
+from collections import Counter
 import hashlib
 import json
 import re
@@ -14,6 +15,7 @@ from FieldTypes import (
     lean_ctor_name,
     lean_ident,
     lean_qualified_name,
+    register_enum,
     render_swift_enums,
     swift_enum_type,
     swift_ident,
@@ -395,7 +397,7 @@ def generate_enum_codes(
         "property": 0, "field": 0, "backingField": 0, "typeParameter": 0,
         "valueParameter": 0, "local": 0, "label": 0,
     }
-    if {name for name, _ in symbol_kinds} != set(scope_owner_codes):
+    if symbol_names != set(scope_owner_codes):
         raise ValueError("type-annotation owner-code table must cover every SymbolKind case exactly once")
     swift += ["extension SymbolKind {", "    var typeAnnotationScopeOwnerCode: UInt64 {", "        switch self {"]
     swift.extend(
@@ -404,7 +406,7 @@ def generate_enum_codes(
     swift += ["        }", "    }", "}"]
     for name, symbol in (("other", "package"), ("nominal", "class"), ("typeAlias", "typeAlias")):
         code = scope_owner_codes[symbol]
-        lean.append(f"def typeAnnotationScopeOwner{name[0].upper() + name[1:]} : Nat := {code}")
+        lean.append(f"def {lean_constant('typeAnnotationScopeOwner', name)} : Nat := {code}")
     swift += ["extension PrimitiveType {", "    var typeSignatureOrdinal: UInt8 {", "        switch self {"]
     swift.extend(
         f"        case .{name}: return {ordinal}"
@@ -513,13 +515,7 @@ LEGACY_WORD_PLAN_EXPORTS.update({
 
 
 def register_shard_enum(table, prefix, spec):
-    name = spec["name"]
-    entry = table.get(name)
-    if entry is None:
-        helper = f"{prefix}_{len(table)}"
-        table[name] = (helper, list(spec["cases"]))
-        return helper
-    return entry[0]
+    return register_enum(table, spec["name"], prefix, spec)
 
 
 LEGACY_WORD_PLAN_EXPORTS["ParserProofs.Runtime.DeclarationHashRangesFFI.run"] = (
@@ -993,6 +989,11 @@ def swift_scan_operation(name, inputs, outputs, key):
                   "        words.append(Self.key)",
                   f"        words.append(UInt64(self.{first_field}.count))",
                   f"        words.append(contentsOf: self.{first_field})"]
+    elif name in {"SourceLineStarts", "CompactMetadataStrings"}:
+        # These operations transport whole source files or metadata tables.
+        # Leave other (often short Sema) request encoders unchanged.
+        binding = "var" if fixed else "let"
+        encode = [f"        {binding} words = Self.encodeByteInvocationWords(self.{first_field}, fixedWordCount: {fixed_in_words})"]
     else:
         encode = [f"        var words: [UInt64] = [Self.key, UInt64(self.{first_field}.count)]",
                   "        var index = 0",
@@ -1305,6 +1306,22 @@ def generate(operations, out):
     (out / "Generated.swift").write_text("\n".join(swift) + "\n")
 
 
+def verify_described_operations(operations, directives_path):
+    expected = Counter()
+    for line in directives_path.read_text(encoding="utf-8").splitlines():
+        command, abi, function = line.split()
+        if command != "#describe":
+            raise ValueError(f"invalid describe directive: {line}")
+        expected[(abi, function)] += 1
+    if not expected:
+        raise ValueError("no expected Lean describe directives")
+    actual = Counter((operation["signature"]["abi"], operation["signature"]["function"])
+                     for operation in operations)
+    if actual != expected:
+        raise ValueError(f"Lean describe output does not match directives: "
+                         f"missing={dict(expected - actual)} unexpected={dict(actual - expected)}")
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "--enum-codes":
         generate_enum_codes(
@@ -1313,4 +1330,9 @@ if __name__ == "__main__":
             Path(sys.argv[10]), Path(sys.argv[11])
         )
     else:
-        generate([json.loads(line) for line in sys.stdin if line.strip()], Path(sys.argv[1]))
+        operations = [json.loads(line) for line in sys.stdin if line.strip()]
+        if len(sys.argv) == 4 and sys.argv[2] == "--expected-directives":
+            verify_described_operations(operations, Path(sys.argv[3]))
+        elif len(sys.argv) != 2:
+            raise ValueError("expected output directory and optional --expected-directives path")
+        generate(operations, Path(sys.argv[1]))

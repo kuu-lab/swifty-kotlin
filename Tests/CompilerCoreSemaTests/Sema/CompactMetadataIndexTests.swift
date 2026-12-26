@@ -8,6 +8,17 @@ import Testing
 @Suite
 struct CompactMetadataIndexTests {
 
+    @Test
+    func compactAssemblyCapacityIsExactAndBounded() {
+        let limit = MetadataEncoder.compactAssemblyReservationLimit
+        #expect(MetadataEncoder.compactAssemblyCapacity([34, 0, 0, 0]) == 34)
+        #expect(MetadataEncoder.compactAssemblyCapacity([34, 9_663_159, 4_496_560, 19_897_587]) == 34_057_340)
+        #expect(MetadataEncoder.compactAssemblyCapacity([limit - 1, 1]) == limit)
+        #expect(MetadataEncoder.compactAssemblyCapacity([limit, 1]) == nil)
+        #expect(MetadataEncoder.compactAssemblyCapacity([Int.max, Int.max]) == nil)
+        #expect(MetadataEncoder.compactAssemblyCapacity([1, -1]) == nil)
+    }
+
     @Test(arguments: CompactMetadataIndex.kinds, CompactMetadataIndex.visibilities)
     func compactShellAndBodyMatchV2(kind: SymbolKind, visibility: Visibility) throws {
         let record = MetadataRecord(
@@ -206,9 +217,9 @@ struct CompactMetadataIndexTests {
         let stringOffset = try #require(data.range(of: Data("f1234".utf8)))
         invalidUTF8[stringOffset.lowerBound] = 0xFF
         #expect(IndexedMetadataFile(data: invalidUTF8) == nil)
-        // Flags in the first and last table chunks (most-significant byte so
-        // the reserved-bit check trips rather than setting boolean flags).
-        for entryIndex in [0, 4999] {
+        // Flags across the table and word-batch boundaries (most-significant
+        // byte so the reserved-bit check trips rather than setting booleans).
+        for entryIndex in [0, 1023, 1024, 1025, 2047, 2048, 4999] {
             var corrupt = data
             corrupt[table + entryIndex * CompactMetadataIndex.entrySize + 23] = 0xFF
             #expect(IndexedMetadataFile(data: corrupt) == nil)

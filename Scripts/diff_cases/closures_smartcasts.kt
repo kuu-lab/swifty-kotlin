@@ -2113,6 +2113,33 @@ private fun caseMigratedNominalCallback() {
 
 
 val <T> T.migratedGenericBoundaryNullableAccept: (T) -> String get() = { "property" }
+@JvmInline value class NullableRefValue(val ref: NullableRefPayloadHolder)
+class NullableRefPayloadHolder(val name: String)
+
+fun checkNullableRefValue(v: NullableRefValue?, expected: NullableRefPayloadHolder) {
+    println(v == null)
+    println(v?.ref?.name)
+    println(v?.ref === expected)
+    println(v?.ref === v?.ref)
+    if (v != null) {
+        println(v.ref.name)
+        println(v.ref === expected)
+        println(v!!.ref === expected)
+    }
+}
+
+private fun caseNullableReferenceBackedValueClass() {
+    val payload = NullableRefPayloadHolder("shared")
+    val value: NullableRefValue = NullableRefValue(payload)
+    println(value.ref.name)
+    println(value.ref === payload)
+    checkNullableRefValue(value, payload)
+    checkNullableRefValue(null, payload)
+    val erased: Any = value
+    println((erased as? NullableRefValue)?.ref?.name)
+    println((erased as? NullableRefValue)?.ref === payload)
+}
+
 private fun caseMigratedGenericBoundaryNullable() { val x: String? = null; println(x.migratedGenericBoundaryNullableAccept(null)) }
 
 class MigratedGenericBoundaryOwnerBox<T>(val value: T)
@@ -2258,6 +2285,8 @@ fun main() {
     caseMigratedDirectExtensionCallback()
     println("[genericBoundary_nullable]")
     caseMigratedGenericBoundaryNullable()
+    println("[nullable_reference_backed_value_class]")
+    caseNullableReferenceBackedValueClass()
     println("[genericBoundary_owner]")
     caseMigratedGenericBoundaryOwner()
     println("[genericBoundary_object]")

@@ -26,12 +26,6 @@ public fun <T> Array<out T>.sort() {
     (this as Array<Any?>).stableSortWith(naturalOrderUnchecked())
 }
 
-public fun <T> Array<out T>.sortedWith(comparator: Comparator<in T>): List<T> {
-    val result = this.toList().toMutableList()
-    result.stableSortWith(comparator)
-    return result
-}
-
 public fun <T, R : Comparable<R>> Array<out T>.sortedBy(selector: (T) -> R?): List<T> {
     val result = this.toList().toMutableList()
     result.stableSortBySelector(selector, false)
