@@ -582,6 +582,7 @@ enum WasmRuntimeHelpers {
         "__kk_string_compareTo_member": 2,
         "__kk_string_intern": 1,
         "__kk_bytearray_decodeToString_range_throw": 4,
+        "__kk_bytearray_decodeToString_charset": 2,
         "__kk_ktypeprojection_get_type": 1,
         "kk_char_toIntOrNull": 1,
         "__kk_kclass_nested_classes": 1,
@@ -1006,7 +1007,10 @@ enum WasmRuntimeHelpers {
             emitStringCopyIntoCharArrayBody(&code, ctx: ctx)
         case "__kk_bytearray_decodeToString_range_throw":
             extraLocals = 13
-            emitByteArrayDecodeUTF8RangeBody(&code, ctx: ctx)
+            emitByteArrayDecodeBody(&code, ctx: ctx)
+        case "__kk_bytearray_decodeToString_charset":
+            extraLocals = 17
+            emitByteArrayDecodeBody(&code, ctx: ctx, explicitCharset: true)
         case "__kk_chararray_range_to_string":
             extraLocals = 8
             emitCharArrayRangeToStringBody(&code, ctx: ctx)
