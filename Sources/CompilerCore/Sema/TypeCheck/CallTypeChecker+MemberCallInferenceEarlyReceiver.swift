@@ -282,10 +282,9 @@ extension CallTypeChecker {
                 if actualReturn == sequenceFQName && (isNominalSet || (isNominalList && isNamedTransform)) {
                     requiredReturn = sequenceFQName
                 } else if isNamedTransform,
-                          actualReturn == names.kotlinCollectionsIterableFQName
-                              || actualReturn == names.kotlinCollectionsListFQName
+                          receiverClassifier(sema: sema, interner: ctx.interner).isIterableSubtypeType(transform.returnType)
                 {
-                    // Nominal List extends Collection/Iterable.
+                    // Follow declared nominal inheritance rather than a collection-name whitelist.
                     requiredReturn = names.kotlinCollectionsIterableFQName
                 } else {
                     return false
