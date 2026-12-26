@@ -1329,6 +1329,39 @@ struct RuntimeGCTests {
         }
     }
 
+    @Test func indexedHeapFieldsPreserveHolesAndClearEmptyMirrors() {
+        withDummyTypeInfo { typeInfo in
+            let heap = Int(bitPattern: kk_alloc(16, typeInfo))
+            let list = registerRuntimeObject(RuntimeListBox(elements: []))
+            let heapKey = UInt(bitPattern: heap)
+            let listKey = UInt(bitPattern: list)
+            let pairBox = RuntimePairBox(firstValue: RuntimeValue(charScalar: 65), secondValue: RuntimeValue(raw: heap))
+            let pair = registerRuntimeObject(pairBox)
+            let triple = registerRuntimeObject(RuntimeTripleBox(first: 0, second: list, third: heap))
+            let sequence = registerRuntimeObject(RuntimeSequenceBox(steps: [.delegatedSource(raw: list), .delegatedSource(raw: list)]))
+            let storage = RuntimeCoroutineRootStorage()
+            let storageID = ObjectIdentifier(storage)
+            runtimeStorage.withGCLock { state in
+                runtimeRecordCoroutineHeapRootsLocked([0, heap, list, 0, list], storage: storage, state: &state)
+                #expect(state.retainedCoroutineHeapFields[storageID]?.fields == [1: heapKey, 2: listKey, 4: listKey])
+                #expect(state.retainedObjectHeapFields[UInt(bitPattern: pair)] == [1: heapKey])
+                #expect(state.retainedObjectHeapFields[UInt(bitPattern: triple)] == [1: listKey, 2: heapKey])
+                #expect(state.retainedObjectHeapFields[UInt(bitPattern: sequence)] == [0: listKey, 1: listKey])
+                runtimeRecordCoroutineHeapRootsLocked([0], storage: storage, state: &state)
+                #expect(state.retainedCoroutineHeapFields[storageID] == nil)
+            }
+            pairBox.setSecondValue(RuntimeValue(raw: 0))
+            runtimeStorage.withGCLock { state in
+                #expect(state.retainedObjectHeapFields[UInt(bitPattern: pair)] == nil)
+            }
+            #expect(kk_object_release(pair) == 1)
+            #expect(kk_object_release(triple) == 1)
+            #expect(kk_object_release(sequence) == 1)
+            #expect(kk_object_release(list) == 1)
+            kk_gc_collect()
+        }
+    }
+
     @Test func coroutineAndFutureMirrorsIncludeOrdinaryObjects() {
         let object = kk_object_new(0, 1)
         let key = UInt(bitPattern: object)

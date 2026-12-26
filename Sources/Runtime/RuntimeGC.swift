@@ -527,17 +527,28 @@ func runtimeClearThreadPendingGCRootsLocked(threadID: ObjectIdentifier, state: i
     }
 }
 
+private extension GCState {
+    @inline(__always)
+    borrowing func trackedHeapFields<Element>(
+        _ values: [Element], rawValue: (Element) -> Int?
+    ) -> [Int: UInt] {
+        var fields: [Int: UInt] = [:]
+        for (index, value) in values.enumerated() {
+            guard let raw = rawValue(value) else { continue }
+            let key = UInt(bitPattern: raw)
+            if heapObjects[key] != nil || objectPointers.contains(key) {
+                fields[index] = key
+            }
+        }
+        return fields
+    }
+}
+
 func runtimeRecordCoroutineHeapRootsLocked(
     _ values: [Int], storage: RuntimeCoroutineRootStorage, state: inout GCState
 ) {
     let storageID = ObjectIdentifier(storage)
-    var fields: [Int: UInt] = [:]
-    for (index, raw) in values.enumerated() {
-        let key = UInt(bitPattern: raw)
-        if state.heapObjects[key] != nil || state.objectPointers.contains(key) {
-            fields[index] = key
-        }
-    }
+    let fields = state.trackedHeapFields(values, rawValue: { $0 })
     if fields.isEmpty {
         state.retainedCoroutineHeapFields.removeValue(forKey: storageID)
     } else {
@@ -623,13 +634,7 @@ func recordRetainedBoxManagedHeapFieldsLocked(_ box: AnyObject, owner: UInt, sta
 private func recordDelegatedSequenceReferencesLocked(
     _ references: [Int], owner: UInt, state: inout GCState
 ) {
-    var fields: [Int: UInt] = [:]
-    for (index, raw) in references.enumerated() {
-        let child = UInt(bitPattern: raw)
-        if state.heapObjects[child] != nil || state.objectPointers.contains(child) {
-            fields[index] = child
-        }
-    }
+    let fields = state.trackedHeapFields(references, rawValue: { $0 })
     if fields.isEmpty {
         state.retainedObjectHeapFields.removeValue(forKey: owner)
     } else {
@@ -640,14 +645,7 @@ private func recordDelegatedSequenceReferencesLocked(
 private func recordRetainedBoxManagedHeapValuesLocked(
     _ values: [RuntimeValue], owner: UInt, state: inout GCState
 ) {
-    var fields: [Int: UInt] = [:]
-    for (index, value) in values.enumerated() {
-        guard let raw = value.childReferenceRawValue else { continue }
-        let child = UInt(bitPattern: raw)
-        if state.heapObjects[child] != nil || state.objectPointers.contains(child) {
-            fields[index] = child
-        }
-    }
+    let fields = state.trackedHeapFields(values, rawValue: { $0.childReferenceRawValue })
     if fields.isEmpty {
         state.retainedObjectHeapFields.removeValue(forKey: owner)
     } else {
