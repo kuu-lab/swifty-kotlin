@@ -94,7 +94,7 @@ extension BuildKIRRegressionTests {
         fun safeDivide(a: Int, b: Int): Int {
             try {
                 return a / b
-            } catch (e: Any) {
+            } catch (e: Throwable) {
                 return 0
             }
         }
@@ -316,6 +316,37 @@ extension BuildKIRRegressionTests {
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main0", in: module, interner: ctx.interner)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let splitName = ctx.interner.intern("split")
+        let splitExpressions = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let expression = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(expression, in: ctx),
+                  case let .memberCall(_, callee, _, arguments, _) = ast.arena.expr(expression),
+                  callee == splitName, arguments.count == 1
+            else { return nil }
+            return expression
+        }
+        try #require(splitExpressions.count == 1)
+        let splitExpression = try #require(splitExpressions.first)
+        let binding = try #require(sema.bindings.callBinding(for: splitExpression))
+        let selected = binding.chosenCallee
+        let declaration = try #require(sema.symbols.symbol(selected))
+        let signature = try #require(sema.symbols.functionSignature(for: selected))
+        #expect(declaration.fqName.map(ctx.interner.resolve) == ["kotlin", "text", "split"])
+        #expect(sema.symbols.isSourceBackedSymbol(selected))
+        #expect(!sema.symbols.isSyntheticStubSymbol(selected))
+        #expect(signature.receiverType == sema.types.stringType)
+        #expect(signature.parameterTypes == [sema.types.stringType])
+        #expect(signature.valueParameterHasDefaultValues == [false])
+        #expect(binding.parameterMapping == [0: 0])
+        let selectedCalls = mainBody.filter { instruction in
+            guard case let .call(symbol, _, arguments, result, _, _, _, _) = instruction else { return false }
+            return symbol == selected && arguments.count == 2 && result != nil
+        }
+        #expect(selectedCalls.count == 1)
+        #expect(!callsSymbol(SyntheticSymbolScheme.defaultStubSymbol(for: selected), in: mainBody))
+
         let callees = extractCallees(from: mainBody, interner: ctx.interner)
         #expect(!callees.contains("kk_string_split_flat"), "String.split should no longer lower directly to kk_string_split_flat: \(callees)")
         #expect(!(callees.contains { $0.contains("split$default") }),

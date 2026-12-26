@@ -83,10 +83,6 @@ final class InlineExpansionIndex {
         self.arena = module.arena
     }
 
-    func origin(of symbol: SymbolID) -> Origin? {
-        origins[symbol]
-    }
-
     func isBodyless(_ symbol: SymbolID) -> Bool {
         bodylessInlineSymbols.contains(symbol)
     }
@@ -272,25 +268,22 @@ final class InlineExpansionIndex {
         interner: StringInterner,
         externalLinkName: (SymbolID) -> String?
     ) -> Bool {
-        var hasKnownSymbol = false
-        var knownSymbolIsBodyless = false
-        var declaredNameExists = false
-        var declaredNameMatches = false
-        var externalNameMatches = false
-        if let callSymbol {
-            hasKnownSymbol = true
-            knownSymbolIsBodyless = bodylessInlineSymbols.contains(callSymbol)
-            if knownSymbolIsBodyless {
-                let declaredName = allFunctionsBySymbol[callSymbol]?.name
-                    ?? inlineFunctionsBySymbol[callSymbol]?.name
-                    ?? importedStore.descriptors[callSymbol]?.name
-                declaredNameExists = declaredName != nil
-                declaredNameMatches = callee == declaredName
-                if declaredName != nil, !declaredNameMatches,
-                   let linkName = externalLinkName(callSymbol) {
-                    externalNameMatches = interner.intern(linkName) == callee
-                }
-            }
+        let hasKnownSymbol = callSymbol != nil
+        let knownSymbolIsBodyless = callSymbol.map { bodylessInlineSymbols.contains($0) } ?? false
+        let declaredName: InternedString? = if let callSymbol, knownSymbolIsBodyless {
+            allFunctionsBySymbol[callSymbol]?.name
+                ?? inlineFunctionsBySymbol[callSymbol]?.name
+                ?? importedStore.descriptors[callSymbol]?.name
+        } else {
+            nil
+        }
+        let declaredNameExists = declaredName != nil
+        let declaredNameMatches = callee == declaredName
+        let externalNameMatches: Bool = if let callSymbol, declaredNameExists, !declaredNameMatches,
+                                           let linkName = externalLinkName(callSymbol) {
+            interner.intern(linkName) == callee
+        } else {
+            false
         }
         let candidates = inlineFunctionsByName[callee] ?? []
         return requireLeanResult(LeanParser.inlineMandatoryExpansion(
@@ -306,61 +299,38 @@ final class InlineExpansionIndex {
     }
 
     func recursiveBodylessCallees(includingEmittedInlineFunctions: Bool = false) -> Set<SymbolID> {
-        let graph = recursiveCallGraph(includingEmittedInlineFunctions: includingEmittedInlineFunctions)
-        let positions = requireLeanResult(leanRecursivePositions(symbols: graph.symbols, edges: graph.edges))
-        precondition(positions.count == Set(positions).count, "Lean inline recursion plan returned duplicate positions")
-        return Set(positions.map { graph.symbols[$0] })
-    }
-
-    private func recursiveCallGraph(
-        includingEmittedInlineFunctions: Bool
-    ) -> (symbols: [SymbolID], edges: [SymbolID: Set<SymbolID>]) {
         let graphSymbols = includingEmittedInlineFunctions
             ? bodylessInlineSymbols.union(inlineFunctionsBySymbol.keys)
             : bodylessInlineSymbols
-        var edges: [SymbolID: Set<SymbolID>] = [:]
-        for symbol in graphSymbols {
-            guard let body = (allFunctionsBySymbol[symbol] ?? inlineFunctionsBySymbol[symbol])?.body else {
-                continue
-            }
-            var targets: Set<SymbolID> = []
-            for instruction in body {
-                guard case let .call(callee, _, _, _, _, _, _, _) = instruction,
-                      let callee, graphSymbols.contains(callee)
-                else {
-                    continue
-                }
-                targets.insert(callee)
-            }
-            if !targets.isEmpty {
-                edges[symbol] = targets
-            }
-        }
-        return (graphSymbols.sorted { $0.rawValue < $1.rawValue }, edges)
-    }
-
-    private func leanRecursivePositions(
-        symbols: [SymbolID],
-        edges: [SymbolID: Set<SymbolID>]
-    ) -> [Int]? {
+        let symbols = graphSymbols.sorted { $0.rawValue < $1.rawValue }
         var positionsBySymbol: [SymbolID: Int] = [:]
         positionsBySymbol.reserveCapacity(symbols.count)
         for (position, symbol) in symbols.enumerated() {
             positionsBySymbol[symbol] = position
         }
+
         var adjacency: [[Int]] = []
         adjacency.reserveCapacity(symbols.count)
         for symbol in symbols {
-            let targets = edges[symbol] ?? []
-            var row: [Int] = []
-            row.reserveCapacity(targets.count)
-            for target in targets {
-                guard let position = positionsBySymbol[target] else { return nil }
-                row.append(position)
+            guard let body = (allFunctionsBySymbol[symbol] ?? inlineFunctionsBySymbol[symbol])?.body else {
+                adjacency.append([])
+                continue
             }
-            adjacency.append(row.sorted())
+            var targets: Set<Int> = []
+            for instruction in body {
+                guard case let .call(callee, _, _, _, _, _, _, _) = instruction,
+                      let callee, let position = positionsBySymbol[callee]
+                else {
+                    continue
+                }
+                targets.insert(position)
+            }
+            adjacency.append(targets.sorted())
         }
-        return LeanParser.inlineRecursiveCallees(in: adjacency)
+
+        let positions = requireLeanResult(LeanParser.inlineRecursiveCallees(in: adjacency))
+        precondition(positions.count == Set(positions).count, "Lean inline recursion plan returned duplicate positions")
+        return Set(positions.map { symbols[$0] })
     }
 
     func recordExpansion(of symbol: SymbolID, to function: KIRFunction) {
@@ -387,15 +357,15 @@ final class InlineExpansionIndex {
 
 struct InlineCalleeFacts {
     let reboundParamSymbols: Set<SymbolID>
-    var bodyOwnsNonLocalReturn = false
-    var inlineReturnCount = 0
-    var hasReturnIfEqual = false
-    var hasValueReturn = false
-    var mergeSlotExprs: Set<KIRExprID> = []
+    let bodyOwnsNonLocalReturn: Bool
+    let inlineReturnCount: Int
+    let hasReturnIfEqual: Bool
+    let hasValueReturn: Bool
+    let mergeSlotExprs: Set<KIRExprID>
     var lambdaParamSymbols: Set<SymbolID> = []
     var lambdaParamByCalleeName: [InternedString: SymbolID] = [:]
     var usesErasedLambdaABI = false
-    var bodyLabelIDs: [Int32] = []
+    let bodyLabelIDs: [Int32]
 
     init(function: KIRFunction, sema: SemaModule?) {
         let instructionFacts = requireLeanResult(LeanParser.inlineCalleeInstructionFacts(in: function))
@@ -405,13 +375,9 @@ struct InlineCalleeFacts {
         hasReturnIfEqual = instructionFacts.hasReturnIfEqual
         hasValueReturn = instructionFacts.hasValueReturn
         mergeSlotExprs = instructionFacts.mergeSlotExprs
-        for instruction in function.body {
-            switch instruction {
-            case let .label(id):
-                bodyLabelIDs.append(id)
-            default:
-                break
-            }
+        bodyLabelIDs = function.body.compactMap { instruction in
+            guard case let .label(id) = instruction else { return nil }
+            return id
         }
 
         guard let sema else { return }

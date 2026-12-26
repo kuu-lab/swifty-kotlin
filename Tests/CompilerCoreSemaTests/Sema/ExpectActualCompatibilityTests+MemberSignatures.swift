@@ -1,0 +1,250 @@
+#if canImport(Testing)
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Foundation
+import Testing
+
+extension ExpectActualCompatibilityTests {
+    @Test
+    func leanAbstractMemberFlagsSelectsBodylessOverload() throws {
+        let ctx = makeContextFromSource("""
+        package sample
+        expect abstract class Platform {
+            fun read(value: Int): Int
+            fun read(value: String): Int
+            fun read(value: Long): Int
+            fun read(value: Boolean): Int
+        }
+        """, includeStdlib: false)
+        _ = ctx.sourceManager.addFile(
+            path: "__bundled_actual_platform.kt",
+            contents: Data("""
+            package sample
+            actual abstract class Platform {
+                actual external fun read(value: Long): Int
+                actual fun read(value: String): Int = 1
+                @kotlin.internal.KsSymbolName("platform_read_bool")
+                actual fun read(value: Boolean): Int
+                actual fun read(value: Int): Int
+            }
+            """.utf8),
+            origin: .bundledStdlib
+        )
+        try runSema(ctx)
+        assertExpectedDiagnostics([], in: ctx)
+        let sema = try #require(ctx.sema)
+        let name = ["sample", "Platform", "read"].map { ctx.interner.intern($0) }
+        let overloads = sema.symbols.lookupAll(fqName: name).compactMap { sema.symbols.symbol($0) }
+        let abstractMembers = overloads.filter {
+            $0.flags.contains(.actualDeclaration) && $0.flags.contains(.abstractType)
+        }
+        #expect(abstractMembers.count == 1)
+        let abstractMember = try #require(abstractMembers.first)
+        #expect(sema.symbols.functionSignature(for: abstractMember.id)?.parameterTypes == [sema.types.intType])
+    }
+
+    @Test
+    func leanAbstractMemberFlagsRejectsMismatchedOverload() throws {
+        let ctx = try semaContext(from: [
+            """
+            package sample
+            expect abstract class Platform {
+                fun read(value: Int): Int
+            }
+            """,
+            """
+            package sample
+            actual abstract class Platform {
+                actual fun read(value: Int): Int = value
+                actual fun read(value: String): Int
+            }
+            """,
+        ], expecting: [.error("KSWIFTK-SEMA-0009", containing: "function 'read' without a body must be abstract")],
+           includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let name = ["sample", "Platform", "read"].map { ctx.interner.intern($0) }
+        let overloads = sema.symbols.lookupAll(fqName: name).compactMap { sema.symbols.symbol($0) }
+        let actual = try #require(overloads.first {
+            $0.flags.contains(.actualDeclaration)
+                && sema.symbols.functionSignature(for: $0.id)?.parameterTypes == [sema.types.stringType]
+        })
+        #expect(!actual.flags.contains(.abstractType))
+    }
+}
+
+extension ExpectActualCompatibilityTests {
+    @Test func leanFunctionSignaturePairsOwnerAndCallableTypeParameters() throws {
+        let ctx = try semaContext(
+            from: [
+                """
+                expect class Container<A> {
+                    fun <T : A> A.choose(item: T): T
+                }
+                """,
+                """
+                actual class Container<B> {
+                    actual fun <U : B> B.choose(item: U): U = item
+                }
+                """,
+            ],
+            includeStdlib: false
+        )
+        let sema = try #require(ctx.sema)
+        let path = ["Container", "choose"].map { ctx.interner.intern($0) }
+        let declarations = sema.symbols.lookupAll(fqName: path).compactMap { sema.symbols.symbol($0) }
+        let expected = try #require(declarations.first { $0.flags.contains(.expectDeclaration) })
+        let actual = try #require(declarations.first { $0.flags.contains(.actualDeclaration) })
+        #expect(sema.symbols.actualSymbol(for: expected.id) == actual.id)
+    }
+
+    @Test func leanFunctionSignatureRejectsDifferentSecondaryUpperBound() throws {
+        _ = try semaContext(
+            from: [
+                """
+                interface First
+                interface ExpectedSecond
+                interface ActualSecond
+                expect fun <T> choose(item: T): T where T : First, T : ExpectedSecond
+                """,
+                """
+                actual fun <U> choose(item: U): U where U : First, U : ActualSecond = item
+                """,
+            ],
+            expecting: [.error("KSWIFTK-MPP-UNRESOLVED", containing: "none were compatible")],
+            includeStdlib: false
+        )
+    }
+}
+
+extension ExpectActualCompatibilityTests {
+    @Test
+    func inferenceDeferralValidatesPublishedPropertyAndReturnTypes() throws {
+        _ = try semaContext(
+            from: [
+                """
+                expect val acceptedProperty: Int
+                expect val rejectedProperty: Int
+                expect fun acceptedFunction(): Int
+                expect fun rejectedFunction(): Int
+                """,
+                """
+                actual val acceptedProperty = 1
+                actual val rejectedProperty = "value"
+                actual fun acceptedFunction() = 1
+                actual fun rejectedFunction() = "value"
+                """,
+            ],
+            expecting: [
+                .error("KSWIFTK-MPP-UNRESOLVED", containing: "'rejectedProperty'. The actual declaration's inferred type"),
+                .error("KSWIFTK-MPP-UNRESOLVED", containing: "'rejectedFunction'. The actual declaration's inferred type"),
+            ],
+            includeStdlib: false
+        )
+    }
+
+    @Test
+    func inferenceDeferralRejectsExplicitTypesAndBlockBodiesDuringMatching() throws {
+        _ = try semaContext(
+            from: [
+                """
+                expect val explicitProperty: Int
+                expect fun explicitFunction(): Int
+                expect fun blockFunction(): Int
+                """,
+                """
+                actual val explicitProperty: Any? = 1
+                actual fun explicitFunction(): Any = 1
+                actual fun blockFunction() {}
+                """,
+            ],
+            expecting: [
+                .error("KSWIFTK-MPP-UNRESOLVED", containing: "'explicitProperty'. Found 1 actual candidates"),
+                .error("KSWIFTK-MPP-UNRESOLVED", containing: "'explicitFunction'. Found 1 actual candidates"),
+                .error("KSWIFTK-MPP-UNRESOLVED", containing: "'blockFunction'. Found 1 actual candidates"),
+            ],
+            includeStdlib: false
+        )
+    }
+}
+
+@Suite
+struct ExpectActualAbstractCompletenessTests {
+    @Test
+    func concreteActualMayImplementAnAbstractMemberInheritedByExpectClass() throws {
+        let ctx = try semaContext(from: [
+            """
+            abstract class Token { abstract fun match(): Int }
+            expect class RegexToken : Token { constructor() }
+            """,
+            """
+            actual class RegexToken actual constructor() : Token() {
+                override fun match() = 3
+            }
+            """,
+        ], includeStdlib: true)
+
+        let errors = ctx.errorDiagnostics
+        #expect(errors.isEmpty, "The expect declaration must defer completeness to its actual: \(errors)")
+
+        let sema = try #require(ctx.sema)
+        let regexToken = [ctx.interner.intern("RegexToken")]
+        let classes = sema.symbols.lookupAll(fqName: regexToken)
+            .compactMap { sema.symbols.symbol($0) }
+        let expectClass = try #require(classes.first { $0.flags.contains(.expectDeclaration) })
+        let actualClass = try #require(classes.first { $0.flags.contains(.actualDeclaration) })
+        #expect(sema.symbols.actualSymbol(for: expectClass.id) == actualClass.id)
+    }
+
+    @Test
+    func concreteActualStillMustImplementAnInheritedAbstractMember() throws {
+        let ctx = try semaContext(from: [
+            """
+            abstract class Token { abstract fun match(): Int }
+            expect class RegexToken : Token { constructor() }
+            """,
+            """
+            actual class RegexToken actual constructor() : Token()
+            """,
+        ], expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
+
+        let errors = ctx.errorDiagnostics
+        #expect(errors.count == 1, "Only the concrete actual should report the missing implementation: \(errors)")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-ABSTRACT")
+        #expect(errors.first?.message.contains("'match'") == true)
+    }
+
+}
+
+@Suite
+struct ExpectActualCovariantOverrideReturnTypeTests {
+    @Test
+    func covariantOverrideOfExpectActualMemberTypeChecks() throws {
+        // Regression: Okio 3.16.2's `expect class Buffer` overrides
+        // `fun emit(): BufferedSink` with `override fun emit(): Buffer`.
+        // Override validation ran before expect/actual linking, so the
+        // return-type covariance check could not bridge the two class
+        // symbols and reported a false KSWIFTK-SEMA-OVERRIDE-RETURN.
+        _ = try semaContext(from: [
+            """
+            package sample.kmp
+            expect interface Greeter {
+              fun greet(): Greeter
+            }
+            expect class Impl : Greeter {
+              override fun greet(): Impl
+            }
+            """,
+            """
+            package sample.kmp
+            actual interface Greeter {
+              actual fun greet(): Greeter
+            }
+            actual class Impl : Greeter {
+              actual override fun greet(): Impl = this
+            }
+            """,
+        ], includeStdlib: true)
+    }
+}
+
+#endif

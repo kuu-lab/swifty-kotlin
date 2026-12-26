@@ -260,7 +260,7 @@ struct KIRBuildClassLoweringTests {
         fun main() = Box()
         """
 
-        let ctx = try kirContext(from: source, includeStdlib: true)
+        let ctx = try kirContext(from: source, includeStdlib: false)
 
         let module = try #require(ctx.kir)
         let functionNames = findAllKIRFunctions(in: module).map { function in
@@ -282,7 +282,7 @@ struct KIRBuildClassLoweringTests {
         fun main() = Child()
         """
 
-        let ctx = try kirContext(from: source, includeStdlib: true)
+        let ctx = try kirContext(from: source, includeStdlib: false)
 
         let module = try #require(ctx.kir)
         let childConstructors = findAllKIRFunctions(in: module).compactMap { function -> KIRFunction? in

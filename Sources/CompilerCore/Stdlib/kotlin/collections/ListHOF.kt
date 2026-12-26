@@ -77,17 +77,6 @@ public fun <T, R, C : MutableCollection<R>> List<T>.flatMapTo(destination: C, tr
     return destination
 }
 
-public fun <T, R> List<T>.flatMapIndexed(transform: (Int, T) -> Iterable<R>): List<R> {
-    val result = mutableListOf<R>()
-    var i = 0
-    while (i < size) {
-        val nestedIterator = transform(i, this[i]).iterator()
-        while (nestedIterator.hasNext()) { result.add(nestedIterator.next()) }
-        i += 1
-    }
-    return result
-}
-
 public fun <T, R, C : MutableCollection<R>> List<T>.flatMapIndexedTo(destination: C, transform: (Int, T) -> Iterable<R>): C {
     var i = 0
     while (i < size) {

@@ -18,12 +18,13 @@ enum JVMClassFile {
             methods.append(JVMMethodCode(name: try pool.utf8("main"), descriptor: try pool.utf8(launcherDescriptor), access: 0x0009, code: launcher.data, stack: 0, locals: 1, frames: nil))
         }
         let metadata = try JVMMetadata.annotation(program, pool: pool)
-        return try write(name: program.internalClassName, superclass: "java/lang/Object", interfaces: [], access: 0x0031, fields: program.properties.compactMap(\.field) + program.extraFields, fieldSignatures: Dictionary(uniqueKeysWithValues: program.properties.compactMap { property in property.field.flatMap { field in (property.fieldGenericSignature ?? property.genericSignature).flatMap { $0 == field.type.descriptor ? nil : (field.key, $0) } } }), methods: methods, sourceFile: program.sourceFileName, metadata: metadata, annotations: program.annotations, signature: nil, classIndex: classIndex, rootClassName: program.internalClassName, majorVersion: target.classFileMajorVersion, pool: pool)
+        return try write(name: program.internalClassName, superclass: "java/lang/Object", interfaces: [], access: 0x0031, fields: program.properties.compactMap(\.field) + program.extraFields, fieldSignatures: Dictionary(uniqueKeysWithValues: program.properties.compactMap { property in property.field.flatMap { field in (property.fieldGenericSignature ?? property.genericSignature).flatMap { $0 == field.type.descriptor ? nil : (field.key, $0) } } }), methods: methods, sourceFile: program.sourceFileName, metadata: metadata, annotations: program.annotations.filter { $0.descriptor != JVMMetadata.filePackageAnnotation }, signature: nil, classIndex: classIndex, rootClassName: program.internalClassName, majorVersion: target.classFileMajorVersion, pool: pool)
     }
     static func emit(_ type: JVMClass, program: JVMProgram, target: JVMTarget = .java8, javaParameters: Bool = false, classIndex: ClassIndex) throws -> Data {
         if type.isFileFacade {
             var facade = JVMProgram(internalClassName: type.name, sourceFileName: type.sourceFileName ?? program.sourceFileName, functions: type.functions, hasMain: false, moduleName: program.moduleName)
             facade.properties = type.properties; facade.extraFields = type.extraFields; facade.typeAliases = type.typeAliases
+            facade.annotations = type.annotations.filter { $0.descriptor == JVMMetadata.filePackageAnnotation }
             facade.classes = program.classes
             return try emit(facade, target: target, javaParameters: javaParameters, classIndex: classIndex)
         }

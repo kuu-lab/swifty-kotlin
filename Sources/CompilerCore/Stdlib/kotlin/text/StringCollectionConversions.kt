@@ -70,7 +70,7 @@ public fun String.toCharArray(
 ): CharArray {
     if (startIndex < 0 || endIndex > this.length) throw IndexOutOfBoundsException()
     if (startIndex > endIndex) throw IllegalArgumentException()
-    if (destinationOffset < 0 || destinationOffset + (endIndex - startIndex) > destination.size) {
+    if (destinationOffset < 0 || destinationOffset > destination.size - (endIndex - startIndex)) {
         throw IndexOutOfBoundsException()
     }
     var index = startIndex
@@ -95,7 +95,7 @@ public fun CharSequence.toTypedArray(): Array<Char> {
 
 public fun <C : MutableCollection<in Char>> CharSequence.toCollection(destination: C): C {
     var index = 0
-    val length = __kk_string_struct_get_length(this)
+    val length = this.length
     while (index < length) {
         destination.add(this[index])
         index++

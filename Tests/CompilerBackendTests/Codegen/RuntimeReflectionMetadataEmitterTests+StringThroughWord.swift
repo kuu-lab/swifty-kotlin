@@ -68,4 +68,24 @@ extension RuntimeReflectionMetadataEmitterTests {
         #expect(data.suffix(name.utf8.count).elementsEqual(name.utf8))
     }
 }
+
+extension RuntimeReflectionMetadataEmitterTests {
+    @Test(arguments: 0 ... 15)
+    func fallbackWordsPreserveLittleEndianOrderAndPadTail(byteCount: Int) {
+        let data = Data((0 ..< byteCount).map { UInt8(truncatingIfNeeded: $0 * 61 + 0x80) })
+        var indices: [Int] = []
+        var words: [UInt64] = []
+        RuntimeReflectionMetadataEmitter.forEachMetadataWord(data) { index, word in
+            indices.append(index)
+            words.append(word)
+        }
+        #expect(indices == Array(0 ..< (byteCount + 7) / 8))
+        let encoded = words.flatMap { word in
+            (0 ..< 8).map { UInt8(truncatingIfNeeded: word >> ($0 * 8)) }
+        }
+        #expect(Array(encoded.prefix(byteCount)) == Array(data))
+        #expect(encoded.dropFirst(byteCount).allSatisfy { $0 == 0 })
+        #expect(encoded.count == ((byteCount + 7) / 8) * 8)
+    }
+}
 #endif

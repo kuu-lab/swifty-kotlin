@@ -395,29 +395,9 @@ extension ExprTypeChecker {
                     "'field' can only be used inside a property getter or setter body.",
                     range: nameRange
                 )
-            } else if let privateMember = driver.helpers.inaccessiblePrivateImplicitReceiverMember(
-                named: name, ctx: ctx
-            ) {
-                driver.helpers.emitVisibilityError(
-                    for: privateMember,
-                    name: interner.resolve(name),
-                    range: nameRange,
-                    diagnostics: ctx.sema.diagnostics
-                )
-            } else if let privateClassifier = driver.helpers.inaccessiblePrivateNestedClassifier(
-                named: name, ctx: ctx
-            ) {
-                driver.helpers.emitVisibilityError(
-                    for: privateClassifier,
-                    name: interner.resolve(name),
-                    range: nameRange,
-                    diagnostics: ctx.sema.diagnostics
-                )
             } else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0022",
-                    "Unresolved reference '\(interner.resolve(name))'.",
-                    range: nameRange
+                reportUnresolvedReceiverName(
+                    name, resolvedName: interner.resolve(name), nameRange: nameRange, ctx: ctx
                 )
             }
             sema.bindings.bindExprType(id, type: sema.types.errorType)
@@ -583,6 +563,27 @@ extension ExprTypeChecker {
         )
         sema.bindings.bindExprType(id, type: sema.types.errorType)
         return sema.types.errorType
+    }
+
+    private func reportUnresolvedReceiverName(
+        _ name: InternedString,
+        resolvedName: @autoclosure () -> String,
+        nameRange: SourceRange?,
+        ctx: TypeInferenceContext
+    ) {
+        if let hidden = driver.helpers.inaccessiblePrivateImplicitReceiverMember(named: name, ctx: ctx)
+            ?? driver.helpers.inaccessiblePrivateNestedClassifier(named: name, ctx: ctx)
+        {
+            driver.helpers.emitVisibilityError(
+                for: hidden, name: resolvedName(), range: nameRange, diagnostics: ctx.sema.diagnostics
+            )
+        } else {
+            ctx.sema.diagnostics.error(
+                "KSWIFTK-SEMA-0022",
+                "Unresolved reference '\(resolvedName())'.",
+                range: nameRange
+            )
+        }
     }
 
     private func resolveImplicitReceiverMember(
@@ -830,31 +831,9 @@ extension ExprTypeChecker {
             return staticMember.type
         }
         if emitDiagnosticOnFailure, !sawUnsafeMember {
-            if let privateMember = driver.helpers.inaccessiblePrivateImplicitReceiverMember(
-                named: name, ctx: ctx
-            ) {
-                driver.helpers.emitVisibilityError(
-                    for: privateMember,
-                    name: resolvedName,
-                    range: nameRange,
-                    diagnostics: ctx.sema.diagnostics
-                )
-            } else if let privateClassifier = driver.helpers.inaccessiblePrivateNestedClassifier(
-                named: name, ctx: ctx
-            ) {
-                driver.helpers.emitVisibilityError(
-                    for: privateClassifier,
-                    name: resolvedName,
-                    range: nameRange,
-                    diagnostics: ctx.sema.diagnostics
-                )
-            } else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0022",
-                    "Unresolved reference '\(resolvedName)'.",
-                    range: nameRange
-                )
-            }
+            reportUnresolvedReceiverName(
+                name, resolvedName: resolvedName, nameRange: nameRange, ctx: ctx
+            )
             sema.bindings.bindExprType(id, type: sema.types.errorType)
             return sema.types.errorType
         }
