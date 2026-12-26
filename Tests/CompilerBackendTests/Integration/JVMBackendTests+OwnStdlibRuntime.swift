@@ -672,6 +672,36 @@ extension JVMBackendTests {
     }
 
     @Test
+    func ownStdlibOrdinaryClassAnnotationAndNestedClasses() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            """
+            import kotlin.reflect.full.*
+            annotation class Mark(val name: String = "default", val amount: Int = 7)
+            class Outer {
+                class Nested
+                object Singleton
+                interface Face
+            }
+            fun main() {
+                println(Outer::class.nestedClasses.map { it.simpleName!! }.sorted().joinToString("|"))
+                println(Outer.Nested::class.nestedClasses.size)
+                val ctor = Mark::class.constructors.single()
+                println(ctor.parameters.map { it.name + ":" + it.isOptional }.joinToString("|"))
+                val mark = ctor.callBy(emptyMap())
+                println(mark.name + ":" + mark.amount)
+                println(ctor.call("explicit", 9).name)
+            }
+            """.write(to: root.appendingPathComponent("Probe.kt"), atomically: true, encoding: .utf8)
+            _ = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "Probe.kt", "-d", "consumer.jar"], root: root)
+            let result = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.path, "ProbeKt"])
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "Face|Nested|Singleton\n0\nname:true|amount:true\ndefault:7\nexplicit\n")
+        }
+    }
+
+    @Test
     func ownStdlibOrdinaryClassHierarchyPreservesGenericReflection() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
