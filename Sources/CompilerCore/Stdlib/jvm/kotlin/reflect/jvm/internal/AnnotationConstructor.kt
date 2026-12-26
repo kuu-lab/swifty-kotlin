@@ -10,7 +10,7 @@ internal fun constructAnnotation(type: Any, arguments: Map<String, Any?>): Any {
         if (value == null) throw IllegalArgumentException("Missing annotation argument: $name")
         val resultType = (method as java.lang.reflect.Method).getReturnType()
         values[name] = if (value is KClass<*>) value.java
-        else if (value is Array<*> && (resultType as java.lang.Class<*>).isArray() && __jvmClassName(__jvmComponentType(resultType)) == "java.lang.Class") {
+        else if (value is Array<*> && (resultType as java.lang.Class<*>).isArray() && __jvmClassName((resultType as java.lang.Class<*>).getComponentType()!!) == "java.lang.Class") {
             val classes = arrayOfNulls<java.lang.Class<*>>(value.size)
             var index = 0
             while (index < value.size) {
