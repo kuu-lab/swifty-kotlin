@@ -208,6 +208,55 @@ private final class ThreadLocalBackgroundValueBox: @unchecked Sendable {
     }
 }
 
+// These contexts contain only inert test identities and scalar values. They
+// exercise production transitions without touching the singleton or test gate.
+@Suite
+struct RuntimeThreadLocalStateContextTests {
+    @Test(arguments: [0, 42, runtimeNullSentinelInt])
+    func independentContextsKeepSameKeysAndOwnerRetirementSeparate(value: Int) {
+        let firstOwner = NSObject()
+        let secondOwner = NSObject()
+        let owner = ObjectIdentifier(firstOwner)
+        let otherOwner = ObjectIdentifier(secondOwner)
+        withExtendedLifetime((firstOwner, secondOwner)) {
+            var first = ThreadLocalState()
+            var second = ThreadLocalState()
+            let receiver: UInt = 1
+            let otherReceiver: UInt = 2
+
+            #expect(first.value(receiver: receiver, owner: owner) == nil)
+            first.store(receiver: receiver, owner: owner, value: value)
+            first.store(receiver: receiver, owner: otherOwner, value: 17)
+            first.store(receiver: otherReceiver, owner: owner, value: 23)
+            second.store(receiver: receiver, owner: owner, value: 101)
+            second.store(receiver: otherReceiver, owner: owner, value: 102)
+            #expect(first.value(receiver: receiver, owner: owner) == value)
+            #expect(second.value(receiver: receiver, owner: owner) == 101)
+            #expect(first.threadLocalReceiversByOwner[owner] == Set([receiver, otherReceiver]))
+
+            first.store(receiver: otherReceiver, owner: owner, value: 24)
+            #expect(first.value(receiver: otherReceiver, owner: owner) == 24)
+            for _ in 0..<2 { first.remove(receiver: otherReceiver, owner: owner) }
+            #expect(first.threadLocalValues[otherReceiver] == nil)
+            #expect(first.threadLocalReceiversByOwner[owner] == Set([receiver]))
+            #expect(second.value(receiver: otherReceiver, owner: owner) == 102)
+
+            for _ in 0..<2 { first.retireOwner(owner) }
+            #expect(first.value(receiver: receiver, owner: owner) == nil)
+            #expect(first.value(receiver: receiver, owner: otherOwner) == 17)
+            #expect(first.threadLocalReceiversByOwner[owner] == nil)
+            #expect(first.threadLocalReceiversByOwner[otherOwner] == Set([receiver]))
+            #expect(second.value(receiver: receiver, owner: owner) == 101)
+            #expect(second.threadLocalReceiversByOwner[owner] == Set([receiver, otherReceiver]))
+
+            first.remove(receiver: receiver, owner: otherOwner)
+            #expect(first.threadLocalValues.isEmpty && first.threadLocalReceiversByOwner.isEmpty)
+            second.retireOwner(owner)
+            #expect(second.threadLocalValues.isEmpty && second.threadLocalReceiversByOwner.isEmpty)
+        }
+    }
+}
+
 @Suite(.runtimeIsolation(.gcAndThreadLocal))
 struct RuntimeThreadLocalTests {
     @Test func removeClearsCurrentThreadValue() {
