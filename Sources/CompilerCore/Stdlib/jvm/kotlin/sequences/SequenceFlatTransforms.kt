@@ -192,27 +192,44 @@ public fun <T, R> Sequence<T>.flatMapIndexed(transform: (Int, T) -> Sequence<R>)
     val source = this
     return object : Sequence<R> {
         override fun iterator(): Iterator<R> = object : Iterator<R> {
-            val sourceIterator = source.iterator()
+            var sourceIterator: Iterator<T>? = null
+            var currentIterator: Iterator<R>? = null
             var index = 0
-            var currentIterator: Iterator<R> = emptySequence<R>().iterator()
-
-            fun ensureNext() {
-                while (!currentIterator.hasNext()) {
-                    if (!sourceIterator.hasNext()) return
-                    currentIterator = transform(index, sourceIterator.next()).iterator()
-                    index = index + 1
-                }
-            }
+            var state = -2
 
             override fun hasNext(): Boolean {
-                ensureNext()
-                return currentIterator.hasNext()
+                if (state == 0) return true
+                if (state == -1) return false
+                if (state == -3) throw IllegalStateException("Iterator has failed.")
+                if (state == 1) {
+                    if (currentIterator!!.hasNext()) {
+                        state = 0
+                        return true
+                    }
+                    currentIterator = null
+                }
+                state = -3
+                if (sourceIterator == null) sourceIterator = source.iterator()
+                val iterator = sourceIterator!!
+                while (iterator.hasNext()) {
+                    val element = iterator.next()
+                    val currentIndex = index++
+                    if (currentIndex < 0) throw ArithmeticException("Index overflow has happened.")
+                    val inner = transform(currentIndex, element).iterator()
+                    if (inner.hasNext()) {
+                        currentIterator = inner
+                        state = 0
+                        return true
+                    }
+                }
+                state = -1
+                return false
             }
 
             override fun next(): R {
-                ensureNext()
-                if (!currentIterator.hasNext()) throw NoSuchElementException()
-                return currentIterator.next()
+                if (!hasNext()) throw NoSuchElementException()
+                state = 1
+                return currentIterator!!.next()
             }
         }
     }
