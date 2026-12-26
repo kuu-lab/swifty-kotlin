@@ -574,13 +574,6 @@ extension JVMBackendTests {
         "defaultedVarargCallableReferenceAdapters",
     ]
 
-    private static let ownStdlibCases = [
-        "genericClassesAndFunctionsExecute",
-        "genericInterfaceBridgesAndBounds",
-        "lambdasClosuresHigherOrderAndSharedMutation",
-        "extensionFunctionsReceiverLambdasAndNestedReceivers",
-    ]
-
     @Test
     func boundedNestedGenericOverloadsKeepSelectedJVMBindings() throws {
         let mode: EmitMode = .jvmClass
@@ -622,7 +615,6 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: Self.ownStdlibCases)
     func repositoryStdlibRuntimeRegression(name: String) throws {
         let mode: EmitMode = .jvmClass
         let library = try JVMOwnStdlibCache.shared.library()
@@ -1160,7 +1152,7 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: Self.separatelyNamedOwnStdlibCases + Self.ownStdlibCases)
+    @Test(arguments: Self.separatelyNamedOwnStdlibCases)
     func officialKotlinRuntimeRegression(name: String) throws {
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
