@@ -3503,6 +3503,42 @@ private class TraceShuffleRandom : kotlin.random.Random() {
     }
 }
 
+private class MutableShuffleObserved(
+    initial: List<Int?>,
+    private val mode: Int
+) : AbstractMutableList<Int?>() {
+    val values = initial.toMutableList()
+    var trace = ""
+    override val size: Int get() {
+        trace += "size;"
+        return values.size
+    }
+    override fun get(index: Int): Int? {
+        trace += "get$index;"
+        return values[index]
+    }
+    override fun set(index: Int, element: Int?): Int? {
+        trace += "set$index=$element;"
+        val previous = values.set(index, element)
+        if (mode == 1) return 99
+        if (mode == 2) error("after-set")
+        return previous
+    }
+    override fun add(index: Int, element: Int?) { values.add(index, element) }
+    override fun removeAt(index: Int): Int? = values.removeAt(index)
+}
+
+private class MutableShuffleObservedRandom(
+    private val traceList: MutableShuffleObserved,
+    private val self: Boolean
+) : kotlin.random.Random() {
+    override fun nextBits(bitCount: Int): Int = error("unexpected bits")
+    override fun nextInt(until: Int): Int {
+        traceList.trace += "draw$until;"
+        return if (self) until - 1 else 0
+    }
+}
+
 private fun caseIterableShuffledRandom() {
     val source: Iterable<String?> = mutableListOf("a", null, "b", "a", "c")
     val random = TraceShuffleRandom()
@@ -3513,6 +3549,18 @@ private fun caseIterableShuffledRandom() {
     val empty: Iterable<String?> = emptyList()
     val single: Iterable<String?> = listOf(null)
     println("empty=${empty.shuffled(emptyRandom)}:single=${single.shuffled(emptyRandom)}:bounds=${emptyRandom.trace}")
+    for (mode in 0..2) {
+        for (self in listOf(false, true)) {
+            val observed = MutableShuffleObserved(listOf(1, null, 3), mode)
+            val list: MutableList<Int?> = observed
+            try { list.shuffle(MutableShuffleObservedRandom(observed, self)) }
+            catch (e: IllegalStateException) { println(e.message) }
+            println("${observed.values}:${observed.trace}")
+        }
+    }
+    val seeded = mutableListOf(1, 2, 3, 4, 5)
+    seeded.shuffle(kotlin.random.Random(42))
+    println(seeded)
 }
 
 private fun caseIterableFilterIndexed() {
