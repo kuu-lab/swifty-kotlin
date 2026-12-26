@@ -2509,6 +2509,59 @@ private fun caseEdgeStringHOFMap() {
     println("abc".map { it })
     println("".map { it })
     println("abc".mapIndexed { i, c -> i })
+    class MapIndexedText(var value: String, private val firstLength: Int? = null) : CharSequence {
+        val events = mutableListOf<String>()
+        private var reads = 0
+        override val length: Int
+            get() {
+                val current = if (reads++ == 0) firstLength ?: value.length else value.length
+                events.add("length:$current")
+                return current
+            }
+        override fun get(index: Int): Char {
+            events.add("get:$index")
+            return value[index]
+        }
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = error("unexpected subsequence")
+    }
+    for (input in listOf("", "abz", "\u0000\uD800\uDC00")) {
+        val receiver = MapIndexedText(input)
+        val result: List<Pair<Int, Int>> = receiver.mapIndexed { index, c ->
+            receiver.events.add("transform:$index:${c.code}")
+            index to c.code
+        }
+        println(result)
+        println(receiver.events)
+        val nullable: List<String?> = receiver.mapIndexed { index, c -> if (index % 2 == 0) null else c.toString() }
+        println(nullable)
+    }
+    for (replacement in listOf("abz", "a", "")) {
+        val receiver = MapIndexedText("ab")
+        try {
+            val result: List<Int?> = receiver.mapIndexed { index, c ->
+                receiver.events.add("transform:$index:${c.code}")
+                if (index == 0) receiver.value = replacement
+                if (index == 0) null else c.code
+            }
+            println(result)
+        } catch (_: IndexOutOfBoundsException) { println("mapIndexed:index-error") }
+        println(receiver.events)
+    }
+    for (first in listOf(0, 1, 3)) {
+        val receiver = MapIndexedText("ab", first)
+        try { println(receiver.mapIndexed { index, c -> receiver.events.add("transform:$index:${c.code}"); index }) }
+        catch (_: IndexOutOfBoundsException) { println("mapIndexed:length-index-error") }
+        println(receiver.events)
+    }
+    val mapIndexedFailureReceiver = MapIndexedText("ab")
+    try { mapIndexedFailureReceiver.mapIndexed { index, c -> mapIndexedFailureReceiver.events.add("transform:$index:${c.code}"); if (index == 1) error("mapIndexed:callback"); c } }
+    catch (e: IllegalStateException) { println("${e.message}:${mapIndexedFailureReceiver.events}") }
+    fun mapIndexedNonlocal(): String {
+        val receiver: CharSequence = "ab"
+        receiver.mapIndexed { index, _ -> if (index == 1) return "mapIndexed:return"; index }
+        return "missed"
+    }
+    println(mapIndexedNonlocal())
     println("abc".mapNotNull { if (it != 'b') it else null })
     println("xyz".mapNotNull { if (it == 'a') it else null })
     println("".mapNotNull { it })

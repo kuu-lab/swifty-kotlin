@@ -241,11 +241,10 @@ public inline fun <R> CharSequence.map(transform: (Char) -> R): List<R> {
     return result
 }
 
-public fun <R> CharSequence.mapIndexed(transform: (Int, Char) -> R): List<R> {
-    val result = mutableListOf<R>()
+public inline fun <R> CharSequence.mapIndexed(transform: (index: Int, Char) -> R): List<R> {
+    val result = ArrayList<R>(this.length)
     var i = 0
-    val sz = this.length
-    while (i < sz) {
+    while (i < this.length) {
         result.add(transform(i, this[i]))
         i++
     }
