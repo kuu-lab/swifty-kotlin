@@ -85,10 +85,13 @@ struct RuntimeEncodeDecodeTests {
         return registerRuntimeObject(box)
     }
 
-    private func expectMalformedInputException(_ thrown: Int) throws {
+    private func expectMalformedInputException(
+        _ thrown: Int,
+        expectedMessage: String = runtimeMalformedInputExceptionDefaultMessage
+    ) throws {
         let box = try #require(runtimeThrowableBox(from: thrown))
         #expect(box.exceptionFQName == "java.nio.charset.MalformedInputException")
-        #expect(box.message == runtimeMalformedInputExceptionDefaultMessage)
+        #expect(box.message == expectedMessage)
         #expect(runtimeThrowableBoxHasExactType(box, RuntimeMalformedInputExceptionBox.self))
         #expect(box.exceptionHierarchyFQNames.contains("kotlin.text.CharacterCodingException"))
         #expect(box.exceptionHierarchyFQNames.contains("kotlin.Exception"))
@@ -422,11 +425,14 @@ struct RuntimeEncodeDecodeTests {
             }
         }
 
-        for bytes in [[0xef, 0xbb], [0xed, 0xa0, 0x80], [0xc3, 0x28]] {
+        // JVM strict decoding reports the complete malformed subsequence length;
+        // Native CInterop retains its independent default diagnostic.
+        let malformed: [([Int], Int)] = [([0xef, 0xbb], 2), ([0xed, 0xa0, 0x80], 3), ([0xc3, 0x28], 1)]
+        for (bytes, malformedLength) in malformed {
             let raw = makeArrayRaw(bytes)
             var thrown = 0
             _ = __kk_bytearray_decodeToString_range_throw(raw, 0, bytes.count, 1, &thrown)
-            try expectMalformedInputException(thrown)
+            try expectMalformedInputException(thrown, expectedMessage: "Input length = \(malformedLength)")
             _ = __kk_byteArray_toKString(raw, 0, bytes.count, 1, &thrown)
             try expectMalformedInputException(thrown)
         }
