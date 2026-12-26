@@ -1138,33 +1138,25 @@ extension CallLowerer {
         // omitted parameters, including the limit and truncation marker.
         // Recover the mask from the source call labels and materialize the
         // Kotlin defaults before emitting the direct source-backed call.
-        let usesStdlibJoinToStringDefaults = calleeStr == "joinToString" && isSourceBackedStdlibJoinToString(
-            chosenCallee: chosen, sema: sema, interner: interner
-        )
-        let sourceBackedJoinToStringMask: Int64 = {
-            guard calleeStr == "joinToString",
-                  usesStdlibJoinToStringDefaults,
-                  finalArguments.count >= 4,
-                  !args.contains(where: { ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true })
-            else {
-                return 0
-            }
-            return joinToStringDefaultMask(sourceArguments: args, interner: interner)
-        }()
-        let joinToStringMask = safeNormalized.defaultMask | sourceBackedJoinToStringMask
-        if joinToStringMask != 0,
-           calleeStr == "joinToString",
-           usesStdlibJoinToStringDefaults,
+        if calleeStr == "joinToString",
+           isSourceBackedStdlibJoinToString(chosenCallee: chosen, sema: sema, interner: interner),
            finalArguments.count >= 4
         {
-            materializeJoinToStringDefaultArguments(
-                joinToStringMask,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions.instructions,
-                arguments: &finalArguments
-            )
+            let sourceBackedJoinToStringMask: Int64 =
+                args.contains(where: { ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true })
+                ? 0
+                : joinToStringDefaultMask(sourceArguments: args, interner: interner)
+            let joinToStringMask = safeNormalized.defaultMask | sourceBackedJoinToStringMask
+            if joinToStringMask != 0 {
+                materializeJoinToStringDefaultArguments(
+                    joinToStringMask,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner,
+                    instructions: &instructions.instructions,
+                    arguments: &finalArguments
+                )
+            }
         }
 
         let safeDefaultStubOwner = chosen.map {
